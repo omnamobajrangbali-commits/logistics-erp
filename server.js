@@ -5,14 +5,58 @@ const path = require("path");
 const { Pool } = require("pg");
 
 const PORT = process.env.PORT || 3001;
-// DATABASE CONNECTION DIAGNOSTIC
-const dbHost = new URL(process.env.DATABASE_URL).hostname;
-console.log("DATABASE HOST:", dbHost);
+
+// DATABASE CONNECTION CONFIGURATION
+
+const requiredDbVars = [
+    "DB_HOST",
+    "DB_PORT",
+    "DB_NAME",
+    "DB_USER",
+    "DB_PASSWORD"
+];
+
+const missingDbVars = requiredDbVars.filter(
+    key => !process.env[key]
+);
+
+if (missingDbVars.length) {
+    console.error(
+        "MISSING DATABASE SETTINGS:",
+        missingDbVars.join(", ")
+    );
+    process.exit(1);
+}
 
 const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }
+    host: process.env.DB_HOST.trim(),
+    port: Number(process.env.DB_PORT),
+    database: process.env.DB_NAME.trim(),
+    user: process.env.DB_USER.trim(),
+    password: process.env.DB_PASSWORD,
+    ssl: {
+        rejectUnauthorized: true
+    },
+    connectionTimeoutMillis: 10000,
+    max: 5
 });
+
+console.log("DATABASE HOST:", process.env.DB_HOST);
+console.log("DATABASE USER:", process.env.DB_USER);
+
+// AUTOMATIC DATABASE CONNECTION TEST
+
+pool.query("SELECT 1")
+    .then(() => {
+        console.log("DATABASE CONNECTED SUCCESSFULLY");
+    })
+    .catch(err => {
+        console.error(
+            "DATABASE CONNECTION FAILED:",
+            err.message
+        );
+    });
+
 
 pool.on("error", (err) => {
     console.error("DB Pool Warning:", err.message);
