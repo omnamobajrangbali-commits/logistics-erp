@@ -179,6 +179,16 @@ columns.forEach(([label]) => {
     `;
     headerRow.appendChild(th);
 });
+const actionHeader = document.createElement("th");
+actionHeader.textContent = "ACTION";
+actionHeader.style.cssText = `
+    background:#17365d;
+    color:#ffffff;
+    padding:15px;
+    text-align:center;
+    border:1px solid #34516f;
+`;
+headerRow.appendChild(actionHeader);               
 
 thead.appendChild(headerRow);
 table.appendChild(thead);
