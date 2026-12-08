@@ -270,32 +270,12 @@
                 <button type="button" id="changeCompanyBtn" class="change-company-button">CHANGE COMPANY</button>
             </section>
 
-            <!-- MAIN NAVIGATION TABS -->
+            <!-- MASTER DATA IS CAPTURED THROUGH OPERATIONAL WORKFLOWS -->
             <nav class="erp-main-navigation" aria-label="Main Navigation">
-                <button type="button" class="erp-nav-tab active" data-module-code="DB" aria-pressed="true">
-                    <span class="tab-code">DB</span>
-                    <span class="tab-name">DASHBOARD</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="MST" aria-pressed="false">
-                    <span class="tab-code">MST</span>
-                    <span class="tab-name">MASTERS</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="OPS" aria-pressed="false">
-                    <span class="tab-code">OPS</span>
-                    <span class="tab-name">OPERATIONS</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="FIN" aria-pressed="false">
-                    <span class="tab-code">FIN</span>
-                    <span class="tab-name">FINANCE</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="RPT" aria-pressed="false">
-                    <span class="tab-code">RPT</span>
-                    <span class="tab-name">REPORTS</span>
-                </button>
+                <button type="button" class="erp-nav-tab" data-module-code="DB" aria-pressed="false"><span class="tab-code">DB</span><span class="tab-name">DASHBOARD</span></button>
+                <button type="button" class="erp-nav-tab active" data-module-code="OPS" aria-pressed="true"><span class="tab-code">OPS</span><span class="tab-name">OPERATIONS</span></button>
+                <button type="button" class="erp-nav-tab" data-module-code="FIN" aria-pressed="false"><span class="tab-code">FIN</span><span class="tab-name">FINANCE</span></button>
+                <button type="button" class="erp-nav-tab" data-module-code="RPT" aria-pressed="false"><span class="tab-code">RPT</span><span class="tab-name">REPORTS</span></button>
             </nav>
 
             <section class="erp-module-workspace" id="erpModuleWorkspace" aria-live="polite">
@@ -304,7 +284,56 @@
                     <h2 id="erpModuleTitle">DASHBOARD</h2>
                 </div>
                 <p id="erpModuleDescription">COMPANY DASHBOARD WORKSPACE</p>
-                <div id="companyModuleContainer"></div>
+                <div id="companyModuleContainer">
+                    <section class="enquiry-panel" id="enquiryModule">
+                        <div class="enquiry-toolbar">
+                            <div><h3>NEW TRANSPORT ENQUIRY</h3><p>Capture the customer's requirement as part of the normal enquiry process.</p></div>
+                            <button type="button" id="showEnquiryListBtn" class="secondary-action">VIEW ENQUIRIES</button>
+                        </div>
+                        <form id="enquiryForm">
+                            <section class="enquiry-stage">
+                                <div class="enquiry-stage-heading"><span>01</span><div><h4>CUSTOMER &amp; CONTACT</h4><p>Who has approached us?</p></div></div>
+                                <div class="form-grid">
+                                    <div class="form-group"><label for="enqCustomerName">Customer / Business Name *</label><input id="enqCustomerName" required placeholder="Enter customer or business name"></div>
+                                    <div class="form-group"><label for="enqContactPerson">Contact Person *</label><input id="enqContactPerson" required placeholder="Enter contact person"></div>
+                                    <div class="form-group"><label for="enqMobile">Mobile Number *</label><input id="enqMobile" type="tel" required placeholder="Enter mobile number"></div>
+                                    <div class="form-group"><label for="enqDesignation">Designation</label><input id="enqDesignation" placeholder="Contact person's designation"></div>
+                                    <div class="form-group"><label for="enqEmail">Email</label><input id="enqEmail" type="email" placeholder="Email address"></div>
+                                    <div class="form-group"><label for="enqLeadSource">Enquiry Source</label><input id="enqLeadSource" placeholder="How did the enquiry come?"></div>
+                                </div>
+                            </section>
+                            <section class="enquiry-stage">
+                                <div class="enquiry-stage-heading"><span>02</span><div><h4>TRANSPORT REQUIREMENT</h4><p>Where does the material need to move?</p></div></div>
+                                <div class="form-grid">
+                                    <div class="form-group"><label for="enqFromPin">Pickup PIN Code *</label><input id="enqFromPin" required maxlength="6" inputmode="numeric" placeholder="6-digit PIN"></div>
+                                    <div class="form-group"><label for="enqFromCity">Pickup City</label><input id="enqFromCity" placeholder="Pickup city"></div>
+                                    <div class="form-group"><label for="enqFromState">Pickup State</label><input id="enqFromState" placeholder="Pickup state"></div>
+                                    <div class="form-group"><label for="enqFromLandmark">Pickup Location / Landmark</label><input id="enqFromLandmark" placeholder="Area, plant or landmark"></div>
+                                    <div class="form-group"><label for="enqToPin">Delivery PIN Code *</label><input id="enqToPin" required maxlength="6" inputmode="numeric" placeholder="6-digit PIN"></div>
+                                    <div class="form-group"><label for="enqToCity">Delivery City</label><input id="enqToCity" placeholder="Delivery city"></div>
+                                    <div class="form-group"><label for="enqToState">Delivery State</label><input id="enqToState" placeholder="Delivery state"></div>
+                                    <div class="form-group"><label for="enqToLandmark">Delivery Location / Landmark</label><input id="enqToLandmark" placeholder="Area, plant or landmark"></div>
+                                </div>
+                            </section>
+                            <section class="enquiry-stage">
+                                <div class="enquiry-stage-heading"><span>03</span><div><h4>MATERIAL &amp; VEHICLE REQUIREMENT</h4><p>Basic details needed to understand the load.</p></div></div>
+                                <div class="form-grid">
+                                    <div class="form-group"><label for="enqMaterialNature">Nature of Material *</label><input id="enqMaterialNature" required placeholder="What material is being transported?"></div>
+                                    <div class="form-group"><label for="enqMaterialSize">Material Size / Packaging</label><input id="enqMaterialSize" placeholder="Bag, pallet, loose, dimensions etc."></div>
+                                    <div class="form-group"><label for="enqWeightTon">Approx. Weight (Ton)</label><input id="enqWeightTon" type="number" min="0" step="0.01" placeholder="Approximate weight"></div>
+                                    <div class="form-group"><label for="enqTruckType">Vehicle Type</label><input id="enqTruckType" placeholder="Required vehicle type"></div>
+                                    <div class="form-group"><label for="enqLoadType">Load Type</label><select id="enqLoadType"><option value="FTL">FULL TRUCK LOAD (FTL)</option><option value="PTL">PART TRUCK LOAD (PTL)</option><option value="OTHER">OTHER / TO BE CONFIRMED</option></select></div>
+                                </div>
+                            </section>
+                            <div class="enquiry-actions"><button type="submit" id="saveEnquiryBtn">SAVE ENQUIRY</button><button type="reset" class="secondary-action">CLEAR FORM</button></div>
+                            <p id="enquirySaveStatus" class="enquiry-status" aria-live="polite"></p>
+                        </form>
+                        <section id="enquiryListPanel" hidden>
+                            <div class="enquiry-list-heading"><h3>SAVED ENQUIRIES</h3><button type="button" id="backToEnquiryBtn" class="secondary-action">BACK TO FORM</button></div>
+                            <p id="enquiryListStatus" class="enquiry-status" aria-live="polite"></p><div id="enquiryListContainer" class="enquiry-list-container"></div>
+                        </section>
+                    </section>
+                </div>
             </section>
 
         </div>
