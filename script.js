@@ -425,6 +425,8 @@ function initializeERPMainNavigation() {
             if (titleElement && info) titleElement.textContent = info.title;
             if (descriptionElement && info) descriptionElement.textContent = info.description;
 
+            const enquiryPanel = document.getElementById("enquiryModule");
+            if (enquiryPanel) enquiryPanel.hidden = moduleCode !== "OPS";
             if (moduleCode === "OPS") initializeEnquiryModule();
             console.log("ACTIVE ERP MODULE:", moduleCode);
         });
