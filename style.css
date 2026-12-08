@@ -1,0 +1,227 @@
+/* =================================
+   RAJA LOGISTICS ERP - COMPANY CREATION
+   ================================= */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --primary: #174a78;
+    --primary-dark: #102f4d;
+    --text: #263445;
+    --muted: #64748b;
+    --border: #dce3eb;
+    --surface: #ffffff;
+    --page: #f1f4f8;
+    --focus: rgba(23, 74, 120, 0.12);
+}
+
+body {
+    font-family: "Roboto Mono", monospace;
+    background: var(--page);
+    color: var(--text);
+    text-transform: uppercase;
+    line-height: 1.5;
+}
+
+.top-header {
+    background: linear-gradient(120deg, #0a4da6, #12375e);
+    color: #fff;
+    padding: 22px 35px;
+    border-bottom: 3px solid #04192e;
+    box-shadow: 0 3px 12px rgba(15, 35, 55, 0.15);
+}
+
+.top-header h1 {
+    font-size: 24px;
+    letter-spacing: 1px;
+    margin-bottom: 5px;
+}
+
+.top-header p {
+    font-size: 13px;
+    opacity: 0.92;
+}
+
+.main-container {
+    width: min(1400px, 100%);
+    margin: 0 auto;
+    padding: 28px 24px 48px;
+}
+
+.welcome-section,
+.company-section {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 26px 30px;
+    margin: 0 auto 22px;
+    box-shadow: 0 3px 12px rgba(31, 51, 73, 0.04);
+}
+
+.welcome-section h2 {
+    color: #1e3a5f;
+    font-size: 21px;
+    margin-bottom: 8px;
+}
+
+.welcome-section p {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 18px;
+}
+
+button {
+    background: linear-gradient(145deg, #294765, #172b46);
+    color: #fff;
+    border: 0;
+    padding: 12px 24px;
+    border-radius: 6px;
+    cursor: pointer;
+    font: 600 13px "Roboto Mono", monospace;
+    box-shadow: 0 4px 0 #101f33, 0 6px 10px rgba(0, 0, 0, 0.16);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+button:hover {
+    background: linear-gradient(145deg, #e9e102, #e73e06);
+    transform: translateY(-1px);
+}
+
+button:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #4d04cd;
+}
+
+.section-heading {
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 16px;
+    margin-bottom: 24px;
+}
+
+.section-heading h2 {
+    color: #1e3a5f;
+    font-size: 18px;
+    margin-bottom: 6px;
+}
+
+.section-heading p {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px 24px;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+.form-group label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #34465c;
+}
+
+.form-group input,
+.form-group select {
+    width: 100%;
+    min-height: 41px;
+    padding: 9px 11px;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    background: #fff;
+    color: var(--text);
+    font: 12px "Roboto Mono", monospace;
+    outline: none;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--focus);
+}
+
+.form-group input[type="file"] {
+    padding: 7px;
+}
+
+.sub-section-title {
+    color: var(--primary);
+    font-size: 13px;
+    margin: 25px 0 17px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+#systemMessage {
+    margin-top: 15px;
+    margin-bottom: 0;
+    font-size: 12px;
+    font-weight: 700;
+    color: #17623a;
+}
+
+@media (max-width: 900px) {
+    .form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .main-container {
+        padding: 16px 12px 32px;
+    }
+
+    .top-header {
+        padding: 18px 16px;
+    }
+
+    .top-header h1 {
+        font-size: 19px;
+    }
+
+    .welcome-section,
+    .company-section {
+        padding: 19px 16px;
+    }
+
+    .form-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+}
+/* PIN CODE STATUS */
+
+.pin-status {
+    display: block;
+    min-height: 16px;
+    font-size: 11px;
+    margin-top: 4px;
+}
+
+.pin-status.is-loading {
+    color: #1d5f9b;
+}
+
+.pin-status.is-success {
+    color: #17623a;
+}
+
+.pin-status.is-error {
+    color: #b42318;
+}
+#companyCreationPane[hidden]{
+    display:none!important;
+}
+

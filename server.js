@@ -1,0 +1,203 @@
+require("dotenv").config();
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const { Pool } = require("pg");
+
+const PORT = 3001;
+
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: { rejectUnauthorized: false }
+});
+
+pool.on("error", (err) => {
+    console.error("DB Pool Warning:", err.message);
+});
+
+const mimeTypes = {
+    ".html": "text/html",
+    ".css": "text/css",
+    ".js": "application/javascript"
+};
+
+function sendJson(res, status, data) {
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(data));
+}
+
+function readBody(req) {
+    return new Promise((resolve, reject) => {
+        let body = "";
+        req.on("data", chunk => body += chunk.toString());
+        req.on("end", () => {
+            try { resolve(JSON.parse(body)); } catch { reject(new Error("INVALID_JSON")); }
+        });
+    });
+}
+
+const server = http.createServer(async (req, res) => {
+    const urlPath = req.url.split("?")[0];
+
+    // 1. GET COMPANIES
+    if (req.method === "GET" && urlPath === "/api/companies") {
+        try {
+            const r = await pool.query("SELECT * FROM company_master ORDER BY company_id DESC");
+            return sendJson(res, 200, { success: true, companies: r.rows });
+        } catch (err) {
+            return sendJson(res, 500, { success: false, message: "Error loading companies" });
+        }
+    }
+
+    // 2. SAVE COMPANY
+    if (req.method === "POST" && urlPath === "/api/company") {
+        try {
+            const d = await readBody(req);
+            const sql = `INSERT INTO company_master (
+                company_legal_name, trade_display_name, business_constitution, business_type,
+                commencement_date, cin_llpin, pan, tan, gstin, gst_registration_type,
+                gst_registration_date, msme_udyam_number, iec_code, registered_address_line1,
+                registered_address_line2, registered_pin, registered_city, registered_state,
+                registered_country, communication_address_line1, communication_address_line2,
+                communication_pin, communication_city, communication_state, communication_country,
+                official_contact_number, official_email, company_website
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)
+            RETURNING company_id, company_legal_name`;
+
+            const vals = [
+                d.companyLegalName, d.companyDisplayName || null, d.companyConstitution, d.companyBusinessType,
+                d.companyStartDate || null, d.companyCIN || null, d.companyPAN, d.companyTAN || null,
+                d.companyGSTIN || null, d.companyGSTType || null, d.companyGSTDate || null, d.companyMSME || null,
+                d.companyIEC || null, d.registeredAddress1, d.registeredAddress2 || null, d.registeredPIN,
+                d.registeredCity, d.registeredState, d.registeredCountry || "India", d.communicationAddress1 || null,
+                d.communicationAddress2 || null, d.communicationPIN || null, d.communicationCity || null,
+                d.communicationState || null, d.communicationCountry || "India", d.companyContact,
+                d.companyEmail, d.companyWebsite || null
+            ];
+            const r = await pool.query(sql, vals);
+            return sendJson(res, 201, { success: true, message: "Company saved!", company: r.rows[0] });
+        } catch (err) {
+            return sendJson(res, 500, { success: false, message: err.message });
+        }
+    }
+
+    // 3. GET CUSTOMERS
+    if (req.method === "GET" && urlPath.startsWith("/api/customers/")) {
+        try {
+            const cid = Number(urlPath.split("/")[3]);
+            const r = await pool.query("SELECT * FROM customer_master WHERE company_id = $1 ORDER BY customer_name", [cid]);
+            return sendJson(res, 200, { success: true, customers: r.rows });
+        } catch (err) {
+            return sendJson(res, 500, { success: false, message: err.message });
+        }
+    }
+
+    // 4. GET ENQUIRIES
+    if (req.method === "GET" && urlPath.startsWith("/api/enquiries/")) {
+        try {
+            const cid = Number(urlPath.split("/")[3]);
+            const r = await pool.query("SELECT * FROM enquiries WHERE company_id = $1 ORDER BY enquiry_id DESC", [cid]);
+            return sendJson(res, 200, { success: true, enquiries: r.rows });
+        } catch (err) {
+            return sendJson(res, 500, { success: false, message: err.message });
+        }
+    }
+
+    // 5. SAVE ENQUIRY
+    if (req.method === "POST" && urlPath === "/api/enquiry") {
+        try {
+            const d = await readBody(req);
+            const cid = Number(d.companyId);
+            const cname = String(d.customerName).trim();
+
+            let cust = await pool.query(
+                "SELECT customer_id FROM customer_master WHERE company_id = $1 AND LOWER(customer_name) = LOWER($2)",
+                [cid, cname]
+            );
+
+            let customerId;
+            if (cust.rows.length > 0) {
+                customerId = cust.rows[0].customer_id;
+            } else {
+                const nc = await pool.query(
+                    "INSERT INTO customer_master (company_id, customer_name, contact_person, mobile, designation, email, city, state, pincode) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING customer_id",
+                    [cid, cname, d.contactPerson, d.mobile, d.designation || null, d.email || null, d.fromCity || null, d.fromState || null, d.fromPin]
+                );
+                customerId = nc.rows[0].customer_id;
+            }
+
+            const enq = await pool.query(
+                `INSERT INTO enquiries (
+                    company_id, customer_id, customer_name, contact_person, mobile, designation, email,
+                    from_pincode, from_city, from_state, from_landmark, to_pincode, to_city, to_state,
+                    to_landmark, material_nature, material_size, weight_ton, truck_type, load_type, lead_source
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING enquiry_id`,
+                [
+                    cid, customerId, cname, d.contactPerson, d.mobile, d.designation || null, d.email || null,
+                    d.fromPin, d.fromCity || null, d.fromState || null, d.fromLandmark || null,
+                    d.toPin, d.toCity || null, d.toState || null, d.toLandmark || null,
+                    d.materialNature, d.materialSize || null, d.weightTon ? Number(d.weightTon) : null,
+                    d.truckType || null, d.loadType || "FTL", d.leadSource || null
+                ]
+            );
+
+            return sendJson(res, 201, {
+                success: true,
+                message: "Enquiry Saved & Customer Synced!",
+                enquiryId: enq.rows[0].enquiry_id
+            });
+        } catch (err) {
+            return sendJson(res, 500, { success: false, message: err.message });
+        }
+    }
+
+    // 6. CIN & GSTIN LOOKUP
+    if (req.method === "GET" && urlPath.startsWith("/api/lookup/")) {
+        const val = urlPath.split("/")[3].toUpperCase().trim();
+        try {
+            const ex = await pool.query("SELECT * FROM company_master WHERE cin_llpin = $1 OR gstin = $1 LIMIT 1", [val]);
+            if (ex.rows.length > 0) return sendJson(res, 200, { success: true, source: "DATABASE", data: ex.rows[0] });
+        } catch {}
+
+        const cinStates = { WB: "West Bengal", DL: "Delhi", MH: "Maharashtra", KA: "Karnataka", TN: "Tamil Nadu", GJ: "Gujarat" };
+        const gstStates = { "19": "West Bengal", "07": "Delhi", "27": "Maharashtra", "29": "Karnataka", "33": "Tamil Nadu", "24": "Gujarat" };
+        const cinTypes = { PTC: "Private Limited Company", PLC: "Public Limited Company", LLP: "Limited Liability Partnership" };
+        const panTypes = { C: "Private Limited Company", P: "Proprietorship", F: "Partnership / LLP" };
+
+        let extracted = {};
+        if (val.length === 21) {
+            extracted.registered_state = cinStates[val.substring(6, 8)] || "";
+            extracted.business_constitution = cinTypes[val.substring(12, 15)] || "";
+        } else if (val.length === 15) {
+            extracted.pan = val.substring(2, 12);
+            extracted.registered_state = gstStates[val.substring(0, 2)] || "";
+            extracted.business_constitution = panTypes[extracted.pan[3]] || "";
+        }
+        return sendJson(res, 200, { success: true, source: "AUTO_DECODED", data: extracted });
+    }
+
+    // 7. PIN CODE API
+    if (req.method === "GET" && urlPath.startsWith("/api/pincode/")) {
+        try {
+            const pin = urlPath.split("/")[3];
+            const apiRes = await fetch("https://api." + "postalpincode.in/pincode/" + pin);
+            const text = await apiRes.text();
+            res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+            return res.end(text);
+        } catch {
+            return sendJson(res, 502, { error: "PIN API failed" });
+        }
+    }
+
+    // 8. STATIC FILES
+    const file = urlPath === "/" ? "index.html" : path.basename(urlPath);
+    fs.readFile(path.join(__dirname, file), (err, content) => {
+        if (err) { res.writeHead(404); return res.end("Not found"); }
+        res.writeHead(200, { "Content-Type": mimeTypes[path.extname(file)] || "text/plain" });
+        res.end(content);
+    });
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+    console.log("RAJA LOGISTICS ERP RUNNING ON http://127.0.0.1:" + PORT);
+});
