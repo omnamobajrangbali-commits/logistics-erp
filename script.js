@@ -354,3 +354,47 @@ if (document.readyState === "loading") {
     loadBusinessTypes();
 }
 
+/* =========================================
+   RAJA ERP - MAIN TAB NAVIGATION
+   ========================================= */
+
+function initializeERPMainNavigation() {
+
+    const navigationTabs = document.querySelectorAll(
+        ".erp-nav-tab"
+    );
+
+    navigationTabs.forEach(function(tab) {
+
+        tab.addEventListener("click", function() {
+
+            navigationTabs.forEach(function(item) {
+                item.classList.remove("active");
+                item.setAttribute("aria-pressed", "false");
+            });
+
+            tab.classList.add("active");
+            tab.setAttribute("aria-pressed", "true");
+
+            const moduleCode = tab.dataset.moduleCode;
+
+            document.documentElement.dataset.activeModule = moduleCode;
+
+            console.log("ACTIVE ERP MODULE:", moduleCode);
+
+        });
+
+    });
+
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener(
+        "DOMContentLoaded",
+        initializeERPMainNavigation
+    );
+} else {
+    initializeERPMainNavigation();
+}
+
+
