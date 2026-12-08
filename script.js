@@ -190,3 +190,167 @@ document.addEventListener("DOMContentLoaded", function () {
                             if (activeHeading) {
                                 activeHeading.textContent = `${company.company_legal_name} (ID: ${company.company_id})`;
                             }
+                                       alert("ACTIVE COMPANY SELECTED: " + company.company_legal_name);
+        });
+
+        actionTd.appendChild(selectBtn);
+        tr.appendChild(actionTd);
+        tbody.appendChild(tr);
+    });
+
+    if (companyListStatus) {
+        companyListStatus.textContent = records.length + " COMPANY RECORD(S) FOUND.";
+    }
+}
+
+search.addEventListener("input", function () {
+    const keyword = search.value.trim().toUpperCase();
+    const filtered = result.companies.filter(company =>
+        columns.some(([label, key]) => String(company[key] ?? "").toUpperCase().includes(keyword))
+    );
+    renderCompanyRows(filtered);
+});
+
+wrapper.appendChild(table);
+companyListContainer.style.display = "block";
+companyListContainer.appendChild(search);
+companyListContainer.appendChild(wrapper);
+
+renderCompanyRows(result.companies);
+            } catch (error) {
+                if (companyListStatus) companyListStatus.textContent = error.message;
+            } finally {
+                viewCompaniesBtn.disabled = false;
+            }
+        });
+    }
+
+    // 4. PIN CODE LOOKUP
+    setupPinLookup("registeredPIN", "registeredCity", "registeredState", "registeredPINStatus");
+    setupPinLookup("communicationPIN", "communicationCity", "communicationState", "communicationPINStatus");
+
+    // 5. CIN & GSTIN AUTO-FILL
+    async function handleTaxOrCinLookup(val) {
+        if (systemMessage) systemMessage.textContent = "CHECKING " + val + "...";
+        try {
+            const res = await fetch("/api/lookup/" + val);
+            const result = await res.json();
+            if (!result.success) return;
+
+            const d = result.data;
+            if (d.company_legal_name) document.getElementById("companyLegalName").value = d.company_legal_name;
+            if (d.business_constitution) document.getElementById("companyConstitution").value = d.business_constitution;
+            if (d.pan) document.getElementById("companyPAN").value = d.pan;
+            if (d.gstin) document.getElementById("companyGSTIN").value = d.gstin;
+            if (d.registered_state) document.getElementById("registeredState").value = d.registered_state;
+
+            if (systemMessage) {
+                systemMessage.textContent = "AUTO-FILLED: " + [d.company_legal_name, d.registered_state, d.business_constitution, d.pan ? "PAN: " + d.pan : ""].filter(Boolean).join(" | ");
+            }
+        } catch (err) {
+            console.error(err);
+        }
+    }
+
+    const cinBox = document.getElementById("companyCIN");
+    if (cinBox) {
+        cinBox.addEventListener("input", () => {
+            const val = cinBox.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 21);
+            cinBox.value = val;
+            if (val.length === 21) handleTaxOrCinLookup(val);
+        });
+    }
+
+    const gstBox = document.getElementById("companyGSTIN");
+    if (gstBox) {
+        gstBox.addEventListener("input", () => {
+            const val = gstBox.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15);
+            gstBox.value = val;
+            if (val.length === 15) handleTaxOrCinLookup(val);
+        });
+    }
+});
+
+function setupPinLookup(pinId, cityId, stateId, statusId) {
+    const pinInput = document.getElementById(pinId);
+    const cityInput = document.getElementById(cityId);
+    const stateInput = document.getElementById(stateId);
+    const statusMessage = document.getElementById(statusId);
+
+    if (!pinInput || !cityInput || !stateInput || !statusMessage) return;
+
+    let requestNumber = 0;
+
+    pinInput.addEventListener("input", async function () {
+        const pin = pinInput.value.replace(/\D/g, "").slice(0, 6);
+        pinInput.value = pin;
+        requestNumber++;
+        const currentRequest = requestNumber;
+
+        if (pin.length !== 6) {
+            statusMessage.textContent = "";
+            statusMessage.className = "pin-status";
+            return;
+        }
+
+        statusMessage.textContent = "Checking PIN Code...";
+        statusMessage.className = "pin-status is-loading";
+
+        try {
+            const response = await fetch("/api/pincode/" + pin);
+            if (!response.ok) throw new Error("PIN API failed.");
+            const result = await response.json();
+            if (currentRequest !== requestNumber) return;
+
+            if (!result || result[0].Status !== "Success" || !result[0].PostOffice || result[0].PostOffice.length === 0) {
+                statusMessage.textContent = "INVALID PIN CODE.";
+                statusMessage.className = "pin-status is-error";
+                return;
+            }
+
+            const office = result[0].PostOffice[0];
+            cityInput.value = office.District || office.Block || office.Name || "";
+            stateInput.value = office.State || "";
+
+            statusMessage.textContent = "LOCATION FOUND: " + cityInput.value + ", " + stateInput.value;
+            statusMessage.className = "pin-status is-success";
+        } catch (error) {
+            if (currentRequest !== requestNumber) return;
+            statusMessage.textContent = "LOOKUP FAILED. ENTER MANUALLY.";
+            statusMessage.className = "pin-status is-error";
+        }
+    });
+}
+
+// LOAD BUSINESS TYPE MASTER
+async function loadBusinessTypes() {
+    const dropdown = document.getElementById("companyBusinessType");
+    if (!dropdown) return;
+
+    try {
+        const response = await fetch("/api/business-types");
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error("Unable to load business types");
+        }
+
+        dropdown.innerHTML = "<option value=''>Select Business Type</option>";
+        data.businessTypes.forEach(item => {
+            const option = document.createElement("option");
+            option.value = item.business_type;
+            option.textContent = item.business_type;
+            dropdown.appendChild(option);
+        });
+    } catch (error) {
+        console.error("Business Type Master:", error);
+        dropdown.innerHTML = "<option value=''>Error loading master</option>";
+    }
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", loadBusinessTypes);
+} else {
+    loadBusinessTypes();
+}
+
