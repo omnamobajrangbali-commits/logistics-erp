@@ -116,34 +116,131 @@ document.addEventListener("DOMContentLoaded", function () {
                     return;
                 }
 
-                if (companyListStatus) companyListStatus.textContent = result.companies.length + " COMPANY RECORD(S) FOUND.";
-                result.companies.forEach(company => {
-                    const card = document.createElement("div");
-                    card.className = "company-record-card";
+                if (companyListStatus) {
+    companyListStatus.textContent =
+        result.companies.length + " COMPANY RECORD(S) FOUND.";
+}
 
-                    const heading = document.createElement("h3");
-                    heading.textContent = company.company_legal_name || "";
-                    card.appendChild(heading);
+const columns = [
+    ["COMPANY ID", "company_id"],
+    ["COMPANY LEGAL NAME", "company_legal_name"],
+    ["TRADE NAME", "trade_display_name"],
+    ["CONSTITUTION", "business_constitution"],
+    ["BUSINESS TYPE", "business_type"],
+    ["PAN", "pan"],
+    ["GSTIN", "gstin"],
+    ["CONTACT NUMBER", "official_contact_number"],
+    ["EMAIL", "official_email"],
+    ["CITY", "registered_city"],
+    ["STATE", "registered_state"]
+];
 
-                    [
-                        ["Company ID", company.company_id],
-                        ["Trade Name", company.trade_display_name],
-                        ["Constitution", company.business_constitution],
-                        ["Business Type", company.business_type],
-                        ["PAN", company.pan],
-                        ["GSTIN", company.gstin],
-                        ["Contact", company.official_contact_number],
-                        ["Email", company.official_email],
-                        ["City", company.registered_city],
-                        ["State", company.registered_state]
-                    ].forEach(([label, value]) => {
-                        const p = document.createElement("p");
-                        p.textContent = label + ": " + (value || "Not Available");
-                        card.appendChild(p);
-                    });
+const search = document.createElement("input");
+search.type = "search";
+search.placeholder = "Search Company Name, PAN, GSTIN...";
+search.style.cssText = `
+    width:100%;
+    padding:14px;
+    margin-bottom:16px;
+    border:1px solid #b8c7da;
+    border-radius:6px;
+    font-size:14px;
+    box-sizing:border-box;
+`;
 
-                    companyListContainer.appendChild(card);
-                });
+const wrapper = document.createElement("div");
+wrapper.style.cssText = `
+    width:100%;
+    overflow-x:auto;
+    border:1px solid #d5deea;
+    border-radius:8px;
+`;
+
+const table = document.createElement("table");
+table.style.cssText = `
+    width:100%;
+    border-collapse:collapse;
+    white-space:nowrap;
+    font-size:13px;
+`;
+
+const thead = document.createElement("thead");
+const headerRow = document.createElement("tr");
+
+columns.forEach(([label]) => {
+    const th = document.createElement("th");
+    th.textContent = label;
+    th.style.cssText = `
+        background:#17365d;
+        color:#ffffff;
+        padding:15px;
+        text-align:left;
+        border:1px solid #34516f;
+    `;
+    headerRow.appendChild(th);
+});
+
+thead.appendChild(headerRow);
+table.appendChild(thead);
+
+const tbody = document.createElement("tbody");
+table.appendChild(tbody);
+
+function renderCompanyRows(records) {
+    tbody.replaceChildren();
+
+    records.forEach((company, index) => {
+        const tr = document.createElement("tr");
+        tr.style.background =
+            index % 2 === 0 ? "#ffffff" : "#f1f5f9";
+
+        columns.forEach(([label, key]) => {
+            const td = document.createElement("td");
+
+            td.textContent =
+                company[key] == null || company[key] === ""
+                ? "-"
+                : String(company[key]).toUpperCase();
+
+            td.style.cssText = `
+                padding:14px;
+                border:1px solid #d5deea;
+                color:#17365d;
+            `;
+
+            tr.appendChild(td);
+        });
+
+        tbody.appendChild(tr);
+    });
+
+    if (companyListStatus) {
+        companyListStatus.textContent =
+            records.length + " COMPANY RECORD(S) FOUND.";
+    }
+}
+
+search.addEventListener("input", function () {
+    const keyword = search.value.trim().toUpperCase();
+
+    const filtered = result.companies.filter(company =>
+        columns.some(([label, key]) =>
+            String(company[key] ?? "")
+                .toUpperCase()
+                .includes(keyword)
+        )
+    );
+
+    renderCompanyRows(filtered);
+});
+
+wrapper.appendChild(table);
+
+companyListContainer.style.display = "block";
+companyListContainer.appendChild(search);
+companyListContainer.appendChild(wrapper);
+
+renderCompanyRows(result.companies);
             } catch (error) {
                 if (companyListStatus) companyListStatus.textContent = error.message;
             } finally {
