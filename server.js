@@ -34,9 +34,15 @@ const pool = new Pool({
     database: process.env.DB_NAME.trim(),
     user: process.env.DB_USER.trim(),
     password: process.env.DB_PASSWORD,
+
     ssl: {
-        rejectUnauthorized: true
+        rejectUnauthorized: true,
+        ca: fs.readFileSync(
+            path.join(__dirname, "prod-ca-2021.crt"),
+            "utf8"
+        )
     },
+
     connectionTimeoutMillis: 10000,
     max: 5
 });
