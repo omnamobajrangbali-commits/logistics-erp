@@ -222,8 +222,7 @@ function renderCompanyRows(records) {
         });
 
         tbody.appendChild(tr);
-    });
-        // ACTION CELL WITH SELECT BUTTON
+           // ACTION CELL WITH SELECT BUTTON
         const actionTd = document.createElement("td");
         actionTd.style.cssText = `
             padding:10px 14px;
@@ -256,6 +255,7 @@ function renderCompanyRows(records) {
             records.length + " COMPANY RECORD(S) FOUND.";
     }
 }
+ });
 
 search.addEventListener("input", function () {
     const keyword = search.value.trim().toUpperCase();
