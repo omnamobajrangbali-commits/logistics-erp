@@ -223,6 +223,33 @@ function renderCompanyRows(records) {
 
         tbody.appendChild(tr);
     });
+        // ACTION CELL WITH SELECT BUTTON
+        const actionTd = document.createElement("td");
+        actionTd.style.cssText = `
+            padding:10px 14px;
+            border:1px solid #d5deea;
+            text-align:center;
+        `;
+
+        const selectBtn = document.createElement("button");
+        selectBtn.type = "button";
+        selectBtn.textContent = "SELECT";
+        selectBtn.style.cssText = `
+            padding:7px 14px;
+            font-size:11px;
+        `;
+
+        selectBtn.addEventListener("click", () => {
+            localStorage.setItem("activeCompany", JSON.stringify(company));
+            const activeHeading = document.querySelector("#activeCompanyName, .active-company-section h3");
+            if (activeHeading) {
+                activeHeading.textContent = `${company.company_legal_name} (ID: ${company.company_id})`;
+            }
+            alert("ACTIVE COMPANY SELECTED: " + company.company_legal_name);
+        });
+
+        actionTd.appendChild(selectBtn);
+        tr.appendChild(actionTd);
 
     if (companyListStatus) {
         companyListStatus.textContent =
