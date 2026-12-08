@@ -5,6 +5,9 @@ const path = require("path");
 const { Pool } = require("pg");
 
 const PORT = process.env.PORT || 3001;
+// DATABASE CONNECTION DIAGNOSTIC
+const dbHost = new URL(process.env.DATABASE_URL).hostname;
+console.log("DATABASE HOST:", dbHost);
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
