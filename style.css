@@ -225,3 +225,109 @@ button:active {
     display:none!important;
 }
 
+/* =========================================
+   RAJA ERP - CLASSIC 3D MAIN NAVIGATION
+   ========================================= */
+
+.erp-main-navigation {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    padding: 15px;
+    margin-bottom: 25px;
+
+    background: linear-gradient(180deg, #dce1e6, #bfc6ce);
+    border: 1px solid #9da8b3;
+    border-radius: 7px;
+    box-shadow:
+        inset 0 2px 3px #ffffff,
+        0 3px 7px rgba(0, 0, 0, 0.16);
+}
+
+.erp-nav-tab {
+    min-height: 76px;
+    padding: 10px 8px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+
+    color: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.3);
+    border-bottom: 6px solid rgba(0, 0, 0, 0.32);
+    border-radius: 5px;
+
+    font-family: "Roboto Mono", monospace;
+    cursor: pointer;
+
+    box-shadow:
+        inset 0 2px 2px rgba(255,255,255,0.35),
+        0 3px 5px rgba(0,0,0,0.20);
+
+    transition: all 0.15s ease;
+}
+
+.erp-nav-tab[data-module-code="DB"] {
+    background: linear-gradient(180deg, #477ca5, #244c70);
+}
+
+.erp-nav-tab[data-module-code="MST"] {
+    background: linear-gradient(180deg, #659476, #315b41);
+}
+
+.erp-nav-tab[data-module-code="OPS"] {
+    background: linear-gradient(180deg, #bd945b, #805722);
+}
+
+.erp-nav-tab[data-module-code="FIN"] {
+    background: linear-gradient(180deg, #927eaf, #584674);
+}
+
+.erp-nav-tab[data-module-code="RPT"] {
+    background: linear-gradient(180deg, #669ba1, #32666d);
+}
+
+.erp-nav-tab .tab-code {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.erp-nav-tab .tab-name {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+}
+
+.erp-nav-tab:hover {
+    filter: brightness(1.12);
+    transform: translateY(-2px);
+}
+
+.erp-nav-tab.active {
+    transform: translateY(2px);
+    border-bottom-width: 2px;
+
+    box-shadow:
+        inset 0 3px 6px rgba(0,0,0,0.25),
+        0 1px 2px rgba(0,0,0,0.15);
+
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+}
+
+@media (max-width: 850px) {
+    .erp-main-navigation {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 520px) {
+    .erp-main-navigation {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+
