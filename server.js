@@ -113,6 +113,28 @@ const server = http.createServer(async (req, res) => {
     }
 
     // 1. GET COMPANIES
+    // GET BUSINESS TYPE MASTER
+if (req.method === "GET" && urlPath === "/api/business-types") {
+    try {
+        const r = await pool.query(`
+            SELECT id, business_type
+            FROM public.business_type_master
+            WHERE is_active = TRUE
+            ORDER BY business_type ASC
+        `);
+
+        return sendJson(res, 200, {
+            success: true,
+            businessTypes: r.rows
+        });
+
+    } catch (err) {
+        return sendJson(res, 500, {
+            success: false,
+            message: "Error loading business types"
+        });
+    }
+}
     if (req.method === "GET" && urlPath === "/api/companies") {
         try {
             const r = await pool.query("SELECT * FROM company_master ORDER BY company_id DESC");
