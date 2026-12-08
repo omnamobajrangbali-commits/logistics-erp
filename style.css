@@ -331,3 +331,229 @@ button:active {
 }
 
 
+
+
+/* =========================================
+   RAJA ERP - COMPANY GATEWAY AND WORKSPACE
+   ========================================= */
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    background: #d6dbe0;
+}
+
+.top-header {
+    background: linear-gradient(180deg, #294b68, #17334c);
+    border-bottom: 4px solid #10263a;
+}
+
+.main-container {
+    width: min(1600px, 100%);
+}
+
+.welcome-section,
+.company-section,
+.company-list-section,
+.company-save-section,
+.erp-module-workspace {
+    background: #f8fafc;
+    border: 1px solid #aeb8c2;
+    border-radius: 5px;
+    box-shadow: 0 2px 5px rgba(26, 43, 60, 0.12);
+}
+
+.welcome-section,
+.company-list-section {
+    margin-bottom: 20px;
+}
+
+button {
+    border-radius: 4px;
+    background: linear-gradient(180deg, #466987, #294760);
+    box-shadow: 0 4px 0 #193247, 0 5px 8px rgba(0, 0, 0, 0.16);
+}
+
+button:hover {
+    background: linear-gradient(180deg, #557c9c, #345a78);
+    transform: translateY(-1px);
+}
+
+button:active {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 #193247;
+}
+
+#companyCreationPanel {
+    margin-bottom: 22px;
+}
+
+.company-save-section {
+    padding: 22px 28px;
+    margin-bottom: 22px;
+}
+
+#companySaveStatus,
+#companyListStatus {
+    margin-top: 12px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+#companySaveStatus.is-success {
+    color: #17623a;
+}
+
+#companySaveStatus.is-error {
+    color: #b42318;
+}
+
+#companySaveStatus.is-loading {
+    color: #1d5f9b;
+}
+
+.active-company-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+    background: linear-gradient(180deg, #eef1f4, #cbd2d9);
+    border: 1px solid #929eaa;
+    border-top: 4px solid #294b68;
+    border-radius: 5px;
+    box-shadow: inset 0 1px 0 #ffffff, 0 3px 7px rgba(0,0,0,0.13);
+}
+
+.active-company-caption {
+    display: block;
+    color: #526273;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    margin-bottom: 5px;
+}
+
+.active-company-details h2 {
+    color: #173650;
+    font-size: 21px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.active-company-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin-top: 7px;
+    color: #435466;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.change-company-button {
+    flex: 0 0 auto;
+    background: linear-gradient(180deg, #687989, #435565);
+    box-shadow: 0 4px 0 #293946, 0 5px 8px rgba(0,0,0,0.15);
+}
+
+.erp-main-navigation {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+    padding: 16px;
+    margin-bottom: 22px;
+    background: linear-gradient(180deg, #e2e6ea, #bfc7cf);
+    border: 1px solid #929eaa;
+    border-radius: 5px;
+    box-shadow: inset 0 2px 3px #ffffff, 0 3px 7px rgba(0,0,0,0.16);
+}
+
+.erp-nav-tab {
+    min-height: 88px;
+    border-radius: 4px;
+    border-bottom-width: 7px;
+}
+
+.erp-nav-tab .tab-code {
+    font-size: 14px;
+}
+
+.erp-nav-tab .tab-name {
+    font-size: 14px;
+}
+
+.erp-nav-tab.active {
+    filter: brightness(0.94);
+    outline: 2px solid #ffffff;
+    outline-offset: 1px;
+}
+
+.erp-module-workspace {
+    min-height: 420px;
+    padding: 28px 30px;
+    border-top: 4px solid #7c8996;
+}
+
+.workspace-heading {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #cbd3db;
+    margin-bottom: 18px;
+}
+
+.workspace-module-code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 52px;
+    min-height: 42px;
+    padding: 6px 10px;
+    color: #ffffff;
+    background: linear-gradient(180deg, #466987, #294760);
+    border: 1px solid #193247;
+    border-bottom: 4px solid #193247;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.workspace-heading h2 {
+    color: #203d56;
+    font-size: 22px;
+}
+
+#erpModuleDescription {
+    color: #687787;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+@media (max-width: 850px) {
+    .erp-main-navigation {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .active-company-bar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .active-company-details h2 {
+        font-size: 17px;
+    }
+
+    .erp-main-navigation {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .erp-module-workspace {
+        padding: 20px 16px;
+    }
+}

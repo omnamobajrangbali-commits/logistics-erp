@@ -5,11 +5,48 @@ document.addEventListener("DOMContentLoaded", function () {
     const startButton = document.getElementById("startButton");
     const companyCreationPanel = document.getElementById("companyCreationPanel");
     const systemMessage = document.getElementById("systemMessage");
+    const companyAccessPanel = document.getElementById("companyAccessPanel");
+    const erpWorkspace = document.getElementById("erpWorkspace");
+    const changeCompanyBtn = document.getElementById("changeCompanyBtn");
+
+    function openCompanyWorkspace(company) {
+        const legalName = company.company_legal_name || company.trade_display_name || "SELECTED COMPANY";
+        const companyType = company.business_type || "NOT SPECIFIED";
+        const companyId = company.company_id ?? "";
+
+        const activeName = document.getElementById("activeCompanyName");
+        const activeType = document.getElementById("activeCompanyType");
+        const activeId = document.getElementById("activeCompanyId");
+
+        if (activeName) activeName.textContent = legalName;
+        if (activeType) activeType.textContent = "BUSINESS TYPE: " + companyType;
+        if (activeId) activeId.textContent = "COMPANY ID: " + companyId;
+
+        if (companyAccessPanel) companyAccessPanel.hidden = true;
+        if (erpWorkspace) erpWorkspace.hidden = false;
+
+        document.documentElement.dataset.activeCompanyId = String(companyId);
+        document.documentElement.dataset.activeCompanyName = legalName;
+
+        const dashboardTab = document.querySelector('.erp-nav-tab[data-module-code="DB"]');
+        if (dashboardTab) dashboardTab.click();
+
+        if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    if (changeCompanyBtn) {
+        changeCompanyBtn.addEventListener("click", function () {
+            if (erpWorkspace) erpWorkspace.hidden = true;
+            if (companyAccessPanel) companyAccessPanel.hidden = false;
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        });
+    }
 
     // 1. START / CREATE COMPANY BUTTON
     if (startButton && companyCreationPanel) {
         startButton.addEventListener("click", function () {
             companyCreationPanel.hidden = false;
+            startButton.setAttribute("aria-expanded", "true");
             if (systemMessage) systemMessage.textContent = "COMPANY CREATION MODULE STARTED!";
             companyCreationPanel.scrollIntoView({ behavior: "smooth", block: "start" });
         });
@@ -84,6 +121,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     companySaveStatus.textContent = result.message + " COMPANY ID: " + result.company.company_id;
                     companySaveStatus.className = "is-success";
                 }
+                const savedCompaniesButton = document.getElementById("viewCompaniesBtn");
+                if (savedCompaniesButton) savedCompaniesButton.click();
             } catch (error) {
                 if (companySaveStatus) {
                     companySaveStatus.textContent = error.message;
@@ -186,12 +225,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         selectBtn.addEventListener("click", () => {
                             localStorage.setItem("activeCompany", JSON.stringify(company));
-                            const activeHeading = document.querySelector("#activeCompanyName, .active-company-section h3");
-                            if (activeHeading) {
-                                activeHeading.textContent = `${company.company_legal_name} (ID: ${company.company_id})`;
-                            }
-                                       alert("ACTIVE COMPANY SELECTED: " + company.company_legal_name);
-        });
+                            openCompanyWorkspace(company);
+                        });
 
         actionTd.appendChild(selectBtn);
         tr.appendChild(actionTd);
@@ -359,15 +394,18 @@ if (document.readyState === "loading") {
    ========================================= */
 
 function initializeERPMainNavigation() {
+    const navigationTabs = document.querySelectorAll(".erp-nav-tab");
 
-    const navigationTabs = document.querySelectorAll(
-        ".erp-nav-tab"
-    );
+    const moduleInfo = {
+        DB:  { title: "DASHBOARD",  description: "COMPANY DASHBOARD WORKSPACE" },
+        MST: { title: "MASTERS",    description: "MASTER DATA WORKSPACE" },
+        OPS: { title: "OPERATIONS", description: "OPERATIONAL WORKSPACE" },
+        FIN: { title: "FINANCE",    description: "FINANCE AND ACCOUNTS WORKSPACE" },
+        RPT: { title: "REPORTS",    description: "REPORTING WORKSPACE" }
+    };
 
     navigationTabs.forEach(function(tab) {
-
         tab.addEventListener("click", function() {
-
             navigationTabs.forEach(function(item) {
                 item.classList.remove("active");
                 item.setAttribute("aria-pressed", "false");
@@ -377,24 +415,24 @@ function initializeERPMainNavigation() {
             tab.setAttribute("aria-pressed", "true");
 
             const moduleCode = tab.dataset.moduleCode;
-
+            const info = moduleInfo[moduleCode];
             document.documentElement.dataset.activeModule = moduleCode;
 
+            const codeElement = document.getElementById("erpModuleCode");
+            const titleElement = document.getElementById("erpModuleTitle");
+            const descriptionElement = document.getElementById("erpModuleDescription");
+
+            if (codeElement) codeElement.textContent = moduleCode;
+            if (titleElement && info) titleElement.textContent = info.title;
+            if (descriptionElement && info) descriptionElement.textContent = info.description;
+
             console.log("ACTIVE ERP MODULE:", moduleCode);
-
         });
-
     });
-
 }
 
 if (document.readyState === "loading") {
-    document.addEventListener(
-        "DOMContentLoaded",
-        initializeERPMainNavigation
-    );
+    document.addEventListener("DOMContentLoaded", initializeERPMainNavigation);
 } else {
     initializeERPMainNavigation();
 }
-
-
