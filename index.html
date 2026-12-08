@@ -1,394 +1,317 @@
-
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>RAJA LOGISTICS ERP | Company Creation</title>
+    <title>RAJA LOGISTICS ERP</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
 
-    <!-- HEADER -->
     <header class="top-header">
-        <h1>🚚LOGISTICS ERP🚚</h1>
-        <p>🌐Company Management System</p>
+        <h1>RAJA LOGISTICS ERP</h1>
+        <p>COMPANY MANAGEMENT SYSTEM</p>
     </header>
 
     <main class="main-container">
-        
-<!-- RAJA ERP MAIN NAVIGATION -->
-<nav class="erp-main-navigation" aria-label="Main Navigation">
 
-    <button type="button"
-            class="erp-nav-tab active"
-            data-module-code="DB"
-            aria-pressed="true">
-        <span class="tab-code">DB</span>
-        <span class="tab-name">DASHBOARD</span>
-    </button>
+        <!-- COMPANY REGISTRATION AND SELECTION SCREEN -->
+        <div id="companyAccessPanel">
 
-    <button type="button"
-            class="erp-nav-tab"
-            data-module-code="MST"
-            aria-pressed="false">
-        <span class="tab-code">MST</span>
-        <span class="tab-name">MASTERS</span>
-    </button>
+            <section class="welcome-section">
+                <div class="section-heading">
+                    <h2>COMPANY CREATION</h2>
+                    <p>Register your company details to establish your organisation in the ERP system.</p>
+                </div>
+                <button type="button" id="startButton" aria-expanded="false" aria-controls="companyCreationPanel">
+                    CREATE COMPANY
+                </button>
+                <p id="systemMessage" aria-live="polite"></p>
+            </section>
 
-    <button type="button"
-            class="erp-nav-tab"
-            data-module-code="OPS"
-            aria-pressed="false">
-        <span class="tab-code">OPS</span>
-        <span class="tab-name">OPERATIONS</span>
-    </button>
+            <div id="companyCreationPanel" hidden>
 
-    <button type="button"
-            class="erp-nav-tab"
-            data-module-code="FIN"
-            aria-pressed="false">
-        <span class="tab-code">FIN</span>
-        <span class="tab-name">FINANCE</span>
-    </button>
+                <!-- 01. COMPANY IDENTITY -->
+                <section class="company-section">
+                    <div class="section-heading">
+                        <h2>01. COMPANY IDENTITY</h2>
+                        <p>Basic legal and business identification details</p>
+                    </div>
 
-    <button type="button"
-            class="erp-nav-tab"
-            data-module-code="RPT"
-            aria-pressed="false">
-        <span class="tab-code">RPT</span>
-        <span class="tab-name">REPORTS</span>
-    </button>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="companyLegalName">Company Legal Name *</label>
+                            <input type="text" id="companyLegalName" placeholder="Enter registered legal name" required>
+                        </div>
 
-</nav>
-<!-- END MAIN NAVIGATION -->
+                        <div class="form-group">
+                            <label for="companyDisplayName">Trade / Display Name</label>
+                            <input type="text" id="companyDisplayName" placeholder="Enter display name">
+                        </div>
 
+                        <div class="form-group">
+                            <label for="companyConstitution">Business Constitution *</label>
+                            <select id="companyConstitution" required>
+                                <option value="">Select Constitution</option>
+                                <option>Proprietorship</option>
+                                <option>Partnership</option>
+                                <option>Limited Liability Partnership (LLP)</option>
+                                <option>Private Limited Company</option>
+                                <option>Public Limited Company</option>
+                                <option>Other</option>
+                            </select>
+                        </div>
 
-        <!-- WELCOME -->
-        <section class="welcome-section">
-            <h2>Company Creation</h2>
-            <p>
-                Register your company details to establish
-                your organisation in the ERP system.
-            </p>
+                        <div class="form-group">
+                            <label for="companyBusinessType">Business Type *</label>
+                            <select id="companyBusinessType" required>
+                                <option value="">Select Business Type</option>
+                            </select>
+                        </div>
 
-            <button id="startButton">Create Company</button>
-            <p id="systemMessage"></p>
-        </section>
-        <div id="companyCreationPanel"hidden>
-        <!-- COMPANY IDENTITY -->
-        <section class="company-section">
+                        <div class="form-group">
+                            <label for="companyStartDate">Date of Incorporation / Commencement</label>
+                            <input type="date" id="companyStartDate">
+                        </div>
 
-            <div class="section-heading">
-                <h2>01. Company Identity</h2>
-                <p>Basic legal and business identification details</p>
+                        <div class="form-group">
+                            <label for="companyCIN">CIN / LLPIN</label>
+                            <input type="text" id="companyCIN" placeholder="Enter CIN / LLPIN, if applicable">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyLogo">Company Logo</label>
+                            <input type="file" id="companyLogo" accept=".jpg,.jpeg,.png">
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 02. TAX AND STATUTORY REGISTRATION -->
+                <section class="company-section">
+                    <div class="section-heading">
+                        <h2>02. TAX &amp; STATUTORY REGISTRATION</h2>
+                        <p>Government registration and tax identification details</p>
+                    </div>
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="companyPAN">PAN *</label>
+                            <input type="text" id="companyPAN" placeholder="Enter PAN" maxlength="10" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyTAN">TAN</label>
+                            <input type="text" id="companyTAN" placeholder="Enter TAN" maxlength="10">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyGSTIN">GSTIN</label>
+                            <input type="text" id="companyGSTIN" placeholder="Enter GSTIN" maxlength="15">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyGSTType">GST Registration Type</label>
+                            <select id="companyGSTType">
+                                <option value="">Select Registration Type</option>
+                                <option>Regular</option>
+                                <option>Composition</option>
+                                <option>Other</option>
+                                <option>Not Registered</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyGSTDate">GST Registration Date</label>
+                            <input type="date" id="companyGSTDate">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyMSME">MSME / Udyam Registration Number</label>
+                            <input type="text" id="companyMSME" placeholder="Enter Udyam Registration Number">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyIEC">IEC (Import Export Code)</label>
+                            <input type="text" id="companyIEC" placeholder="Enter IEC, if applicable" maxlength="10">
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 03. REGISTERED AND COMMUNICATION ADDRESS -->
+                <section class="company-section">
+                    <div class="section-heading">
+                        <h2>03. REGISTERED &amp; COMMUNICATION ADDRESS</h2>
+                        <p>Official registered office and correspondence details</p>
+                    </div>
+
+                    <h3 class="sub-section-title">A. REGISTERED OFFICE ADDRESS</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="registeredAddress1">Address Line 1 *</label>
+                            <input type="text" id="registeredAddress1" placeholder="Building / House / Office" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registeredAddress2">Address Line 2</label>
+                            <input type="text" id="registeredAddress2" placeholder="Street / Area / Locality">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registeredPIN">PIN Code *</label>
+                            <input type="text" id="registeredPIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric" required>
+                            <small class="pin-status" id="registeredPINStatus"></small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registeredCity">City *</label>
+                            <input type="text" id="registeredCity" placeholder="Enter City" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registeredState">State *</label>
+                            <input type="text" id="registeredState" placeholder="Enter State" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registeredCountry">Country</label>
+                            <input type="text" id="registeredCountry" value="India">
+                        </div>
+                    </div>
+
+                    <h3 class="sub-section-title">B. COMMUNICATION ADDRESS</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="communicationAddress1">Address Line 1</label>
+                            <input type="text" id="communicationAddress1" placeholder="Building / House / Office">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="communicationAddress2">Address Line 2</label>
+                            <input type="text" id="communicationAddress2" placeholder="Street / Area / Locality">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="communicationPIN">PIN Code</label>
+                            <input type="text" id="communicationPIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric">
+                            <small class="pin-status" id="communicationPINStatus"></small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="communicationCity">City</label>
+                            <input type="text" id="communicationCity" placeholder="Enter City">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="communicationState">State</label>
+                            <input type="text" id="communicationState" placeholder="Enter State">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="communicationCountry">Country</label>
+                            <input type="text" id="communicationCountry" value="India">
+                        </div>
+                    </div>
+
+                    <h3 class="sub-section-title">C. OFFICIAL CONTACT DETAILS</h3>
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label for="companyContact">Official Contact Number *</label>
+                            <input type="tel" id="companyContact" placeholder="Enter contact number" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyEmail">Official Email Address *</label>
+                            <input type="email" id="companyEmail" placeholder="Enter official email" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="companyWebsite">Company Website</label>
+                            <input type="url" id="companyWebsite" placeholder="https://www.example.com">
+                        </div>
+                    </div>
+                </section>
+
+                <section class="company-save-section">
+                    <button type="button" id="saveCompanyBtn">SAVE COMPANY</button>
+                    <p id="companySaveStatus" aria-live="polite"></p>
+                </section>
             </div>
 
-            <div class="form-grid">
-
-                                <div class="form-group">
-                    <label>Company Website</label>
-                    <input type="url" id="companyWebsite"
-                           placeholder="https://www.example.com">
+            <!-- SAVED COMPANY RECORDS -->
+            <section class="company-list-section">
+                <div class="section-heading">
+                    <h2>COMPANY MASTER RECORDS</h2>
+                    <p>View all companies registered in the ERP system</p>
                 </div>
 
-            </div>
-        </section>
+                <button type="button" id="viewCompaniesBtn">VIEW SAVED COMPANIES</button>
+                <div id="companyListStatus" aria-live="polite"></div>
+                <div id="companyListContainer"></div>
+            </section>
 
-                <div class="form-group">
-                    <label>Trade / Display Name</label>
-                    <input type="text" id="companyDisplayName"
-                           placeholder="Enter display name">
-                </div>
-
-                <div class="form-group">
-                    <label>Business Constitution *</label>
-                    <select id="companyConstitution">
-                        <option value="">Select Constitution</option>
-                        <option>Proprietorship</option>
-                        <option>Partnership</option>
-                        <option>Limited Liability Partnership (LLP)</option>
-                        <option>Private Limited Company</option>
-                        <option>Public Limited Company</option>
-                        <option>Other</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label>Business Type *</label>
-                   <select id="companyBusinessType" required>
-    <option value="">Select Business Type</option>
-</select>
-
-                </div>
-
-                <div class="form-group">
-                    <label>Date of Incorporation / Commencement</label>
-                    <input type="date" id="companyStartDate">
-                </div>
-
-                <div class="form-group">
-                    <label>CIN / LLPIN</label>
-                    <input type="text" id="companyCIN"
-                           placeholder="Enter CIN / LLPIN, if applicable">
-                </div>
-
-                <div class="form-group">
-                    <label>Company Logo</label>
-                    <input type="file" id="companyLogo"
-                           accept=".jpg,.jpeg,.png">
-                </div>
-
-            </div>
-
-
-        </section>
-
-        <!-- TAX & STATUTORY REGISTRATION -->
-        <section class="company-section">
-
-            <div class="section-heading">
-                <h2>02. Tax & Statutory Registration</h2>
-                <p>Government registration and tax identification details</p>
-            </div>
-
-            <div class="form-grid">
-
-                <div class="form-group">
-                    <label>PAN *</label>
-                    <input type="text" id="companyPAN"
-                           placeholder="Enter PAN"
-                           maxlength="10">
-                </div>
-
-                <div class="form-group">
-                    <label>TAN</label>
-                    <input type="text" id="companyTAN"
-                           placeholder="Enter TAN"
-                           maxlength="10">
-                </div>
-
-                <div class="form-group">
-                    <label>GSTIN</label>
-                    <input type="text" id="companyGSTIN"
-                           placeholder="Enter GSTIN"
-                           maxlength="15">
-                </div>
-
-                <div class="form-group">
-                    <label>GST Registration Type</label>
-                    <select id="companyGSTType">
-                        <option value="">Select Registration Type</option>
-                        <option>Regular</option>
-                        <option>Composition</option>
-                        <option>Other</option>
-                        <option>Not Registered</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label>GST Registration Date</label>
-                    <input type="date" id="companyGSTDate">
-                </div>
-
-                <div class="form-group">
-                    <label>MSME / Udyam Registration Number</label>
-                    <input type="text" id="companyMSME"
-                           placeholder="Enter Udyam Registration Number">
-                </div>
-
-                <div class="form-group">
-                    <label>IEC (Import Export Code)</label>
-                    <input type="text" id="companyIEC"
-                           placeholder="Enter IEC, if applicable"
-                           maxlength="10">
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- REGISTERED & COMMUNICATION ADDRESS -->
-        <section class="company-section">
-
-            <div class="section-heading">
-                <h2>03. Registered & Communication Address</h2>
-                <p>Official registered office and correspondence details</p>
-            </div>
-
-            <!-- REGISTERED OFFICE -->
-            <h3 class="sub-section-title">A. Registered Office Address</h3>
-
-            <div class="form-grid">
-
-                <div class="form-group">
-                    <label>Address Line 1 *</label>
-                    <input type="text" id="registeredAddress1"
-                           placeholder="Building / House / Office">
-                </div>
-
-                <div class="form-group">
-                    <label>Address Line 2</label>
-                    <input type="text" id="registeredAddress2"
-                           placeholder="Street / Area / Locality">
-                </div>
-
-                <div class="form-group">
-                    <label>PIN Code *</label>
-                    <input type="text" id="registeredPIN"
-                    placeholder="Enter 6-digit PIN Code"
-                           maxlength="6">
-                           <small class="pin-status" id="registeredPINStatus"></small>
-                </div>
-
-                <div class="form-group">
-                    <label>City *</label>
-                    <input type="text" id="registeredCity"
-                           placeholder="Enter City">
-                </div>
-
-                <div class="form-group">
-                    <label>State *</label>
-                    <input type="text" id="registeredState"
-                           placeholder="Enter State">
-                </div>
-
-                <div class="form-group">
-                    <label>Country</label>
-                    <input type="text" id="registeredCountry"
-                           value="India">
-                </div>
-
-            </div>
-
-            <!-- COMMUNICATION ADDRESS -->
-            <h3 class="sub-section-title">B. Communication Address</h3>
-
-            <div class="form-grid">
-
-                <div class="form-group">
-                    <label>Address Line 1</label>
-                    <input type="text" id="communicationAddress1"
-                           placeholder="Building / House / Office">
-                </div>
-
-                <div class="form-group">
-                    <label>Address Line 2</label>
-                    <input type="text" id="communicationAddress2"
-                           placeholder="Street / Area / Locality">
-                </div>
-
-                
-    <div class="form-group">
-    <label>PIN Code</label>
-
-    <input type="text"
-           id="communicationPIN"
-           placeholder="Enter 6-digit PIN Code"
-           maxlength="6"
-           inputmode="numeric">
-
-    <small class="pin-status"
-           id="communicationPINStatus"></small>
-</div>
-
-
-                <div class="form-group">
-                    <label>City</label>
-                    <input type="text" id="communicationCity"
-                           placeholder="Enter City">
-                </div>
-
-                <div class="form-group">
-                    <label>State</label>
-                    <input type="text" id="communicationState"
-                           placeholder="Enter State">
-                </div>
-
-                <div class="form-group">
-                    <label>Country</label>
-                    <input type="text" id="communicationCountry"
-                           value="India">
-                </div>
-
-            </div>
-
-            <!-- OFFICIAL CONTACT -->
-            <h3 class="sub-section-title">C. Official Contact Details</h3>
-
-            <div class="form-grid">
-
-                <div class="form-group">
-                    <label>Official Contact Number *</label>
-                    <input type="tel" id="companyContact"
-                           placeholder="Enter contact number">
-                </div>
-
-                <div class="form-group">
-                    <label>Official Email Address *</label>
-                    <input type="email" id="companyEmail"
-                           placeholder="Enter official email">
-                </div>
-
-                <div class="form-group">
-                    <label>Company Website</label>
-                    <input type="url" id="companyWebsite"
-                           placeholder="https://www.example.com">
-                           </div>
-        </section>
-
-        <!-- SAVE COMPANY -->
-        <section class="company-save-section">
-            <button type="button" id="saveCompanyBtn">
-                SAVE COMPANY
-            </button>
-            <p id="companySaveStatus"></p>
-        </section>
         </div>
-        <!-- VIEW SAVED COMPANIES -->
-        <section class="company-list-section">
+        <!-- END COMPANY REGISTRATION AND SELECTION SCREEN -->
 
-            <div class="section-heading">
-                <h2>02. Company Master Records</h2>
-                <p>View all companies registered in the ERP system</p>
-            </div>
+        <!-- MAIN ERP WORKSPACE - OPENS AFTER COMPANY SELECTION -->
+        <div id="erpWorkspace" hidden>
 
-            <button type="button" id="viewCompaniesBtn">
-                VIEW SAVED COMPANIES
-            </button>
+            <section class="active-company-bar" id="selectedCompanyPanel">
+                <div class="active-company-details">
+                    <span class="active-company-caption">ACTIVE COMPANY</span>
+                    <h2 id="activeCompanyName">COMPANY NAME</h2>
+                    <div class="active-company-meta">
+                        <span id="activeCompanyType">BUSINESS TYPE</span>
+                        <span id="activeCompanyId">COMPANY ID</span>
+                    </div>
+                </div>
+                <button type="button" id="changeCompanyBtn" class="change-company-button">CHANGE COMPANY</button>
+            </section>
 
-            <div id="companyListStatus"></div>
+            <!-- MAIN NAVIGATION TABS -->
+            <nav class="erp-main-navigation" aria-label="Main Navigation">
+                <button type="button" class="erp-nav-tab active" data-module-code="DB" aria-pressed="true">
+                    <span class="tab-code">DB</span>
+                    <span class="tab-name">DASHBOARD</span>
+                </button>
 
-            <div id="companyListContainer"></div>
-<div id="selectedCompanyPanel" hidden>
+                <button type="button" class="erp-nav-tab" data-module-code="MST" aria-pressed="false">
+                    <span class="tab-code">MST</span>
+                    <span class="tab-name">MASTERS</span>
+                </button>
 
-    <h2>ACTIVE COMPANY</h2>
+                <button type="button" class="erp-nav-tab" data-module-code="OPS" aria-pressed="false">
+                    <span class="tab-code">OPS</span>
+                    <span class="tab-name">OPERATIONS</span>
+                </button>
 
-    <h3 id="activeCompanyName"></h3>
+                <button type="button" class="erp-nav-tab" data-module-code="FIN" aria-pressed="false">
+                    <span class="tab-code">FIN</span>
+                    <span class="tab-name">FINANCE</span>
+                </button>
 
-    <p id="activeCompanyType"></p>
+                <button type="button" class="erp-nav-tab" data-module-code="RPT" aria-pressed="false">
+                    <span class="tab-code">RPT</span>
+                    <span class="tab-name">REPORTS</span>
+                </button>
+            </nav>
 
-    <p id="activeCompanyId"></p>
+            <section class="erp-module-workspace" id="erpModuleWorkspace" aria-live="polite">
+                <div class="workspace-heading">
+                    <span class="workspace-module-code" id="erpModuleCode">DB</span>
+                    <h2 id="erpModuleTitle">DASHBOARD</h2>
+                </div>
+                <p id="erpModuleDescription">COMPANY DASHBOARD WORKSPACE</p>
+                <div id="companyModuleContainer"></div>
+            </section>
 
-    <button type="button" id="changeCompanyBtn">
-        CHANGE COMPANY
-    </button>
-
-    <div id="companyModuleContainer"></div>
-
-</div>
-        </section>
+        </div>
+        <!-- END MAIN ERP WORKSPACE -->
 
     </main>
 
     <script src="script.js"></script>
-
 </body>
 </html>
