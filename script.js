@@ -28,8 +28,8 @@ document.addEventListener("DOMContentLoaded", function () {
         document.documentElement.dataset.activeCompanyId = String(companyId);
         document.documentElement.dataset.activeCompanyName = legalName;
 
-        const dashboardTab = document.querySelector('.erp-nav-tab[data-module-code="DB"]');
-        if (dashboardTab) dashboardTab.click();
+        const operationsTab = document.querySelector('.erp-nav-tab[data-module-code="OPS"]');
+        if (operationsTab) operationsTab.click();
 
         if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -398,8 +398,7 @@ function initializeERPMainNavigation() {
 
     const moduleInfo = {
         DB:  { title: "DASHBOARD",  description: "COMPANY DASHBOARD WORKSPACE" },
-        MST: { title: "MASTERS",    description: "MASTER DATA WORKSPACE" },
-        OPS: { title: "OPERATIONS", description: "OPERATIONAL WORKSPACE" },
+        OPS: { title: "OPERATIONS", description: "ENQUIRY AND OPERATIONAL WORKSPACE" },
         FIN: { title: "FINANCE",    description: "FINANCE AND ACCOUNTS WORKSPACE" },
         RPT: { title: "REPORTS",    description: "REPORTING WORKSPACE" }
     };
@@ -426,6 +425,7 @@ function initializeERPMainNavigation() {
             if (titleElement && info) titleElement.textContent = info.title;
             if (descriptionElement && info) descriptionElement.textContent = info.description;
 
+            if (moduleCode === "OPS") initializeEnquiryModule();
             console.log("ACTIVE ERP MODULE:", moduleCode);
         });
     });
@@ -435,4 +435,129 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializeERPMainNavigation);
 } else {
     initializeERPMainNavigation();
+}
+
+/* ENQUIRY-FIRST OPERATIONS MODULE */
+let enquiryModuleInitialized = false;
+function initializeEnquiryModule() {
+    if (enquiryModuleInitialized) return;
+    const form = document.getElementById("enquiryForm");
+    if (!form) return;
+    enquiryModuleInitialized = true;
+    const get = id => document.getElementById(id);
+    const saveButton = get("saveEnquiryBtn");
+    const status = get("enquirySaveStatus");
+    const listPanel = get("enquiryListPanel");
+    const listContainer = get("enquiryListContainer");
+    const listStatus = get("enquiryListStatus");
+    const activeCompanyId = () => Number(document.documentElement.dataset.activeCompanyId || 0);
+    const setStatus = (message, type) => {
+        status.textContent = message;
+        status.className = "enquiry-status " + (type || "");
+    };
+    const showForm = () => { form.hidden = false; listPanel.hidden = true; };
+
+    async function loadEnquiries() {
+        const companyId = activeCompanyId();
+        if (!companyId) return;
+        listStatus.textContent = "LOADING ENQUIRIES...";
+        listStatus.className = "enquiry-status is-loading";
+        listContainer.replaceChildren();
+        try {
+            const response = await fetch("/api/enquiries/" + companyId);
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.message || "Unable to load enquiries.");
+            const rows = result.enquiries || [];
+            if (!rows.length) { listStatus.textContent = "NO ENQUIRIES FOUND FOR THIS COMPANY."; return; }
+            const columns = [
+                ["ENQUIRY ID", "enquiry_id"], ["CUSTOMER", "customer_name"],
+                ["CONTACT", "contact_person"], ["MOBILE", "mobile"],
+                ["PICKUP", "from_city"], ["DELIVERY", "to_city"],
+                ["MATERIAL", "material_nature"], ["WEIGHT (TON)", "weight_ton"]
+            ];
+            const table = document.createElement("table");
+            const thead = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            columns.forEach(([label]) => {
+                const th = document.createElement("th");
+                th.textContent = label;
+                headRow.appendChild(th);
+            });
+            thead.appendChild(headRow);
+            table.appendChild(thead);
+            const tbody = document.createElement("tbody");
+            rows.forEach(record => {
+                const tr = document.createElement("tr");
+                columns.forEach(([, key]) => {
+                    const td = document.createElement("td");
+                    td.textContent = record[key] == null || record[key] === "" ? "-" : String(record[key]);
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            listContainer.appendChild(table);
+            listStatus.textContent = rows.length + " ENQUIRY RECORD(S) FOUND.";
+            listStatus.className = "enquiry-status is-success";
+        } catch (error) {
+            listStatus.textContent = error.message;
+            listStatus.className = "enquiry-status is-error";
+        }
+    }
+
+    get("showEnquiryListBtn").addEventListener("click", async () => {
+        form.hidden = true;
+        listPanel.hidden = false;
+        await loadEnquiries();
+    });
+    get("backToEnquiryBtn").addEventListener("click", showForm);
+
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const companyId = activeCompanyId();
+        if (!companyId) return setStatus("PLEASE SELECT AN ACTIVE COMPANY FIRST.", "is-error");
+        const value = id => get(id).value.trim();
+        const payload = {
+            companyId,
+            customerName: value("enqCustomerName"),
+            contactPerson: value("enqContactPerson"),
+            mobile: value("enqMobile"),
+            designation: value("enqDesignation"),
+            email: value("enqEmail"),
+            leadSource: value("enqLeadSource"),
+            fromPin: value("enqFromPin"),
+            fromCity: value("enqFromCity"),
+            fromState: value("enqFromState"),
+            fromLandmark: value("enqFromLandmark"),
+            toPin: value("enqToPin"),
+            toCity: value("enqToCity"),
+            toState: value("enqToState"),
+            toLandmark: value("enqToLandmark"),
+            materialNature: value("enqMaterialNature"),
+            materialSize: value("enqMaterialSize"),
+            weightTon: value("enqWeightTon"),
+            truckType: value("enqTruckType"),
+            loadType: value("enqLoadType")
+        };
+        if (!/^\d{6}$/.test(payload.fromPin) || !/^\d{6}$/.test(payload.toPin)) {
+            return setStatus("PLEASE ENTER VALID 6-DIGIT PICKUP AND DELIVERY PIN CODES.", "is-error");
+        }
+        saveButton.disabled = true;
+        setStatus("SAVING ENQUIRY...", "is-loading");
+        try {
+            const response = await fetch("/api/enquiry", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.message || "Enquiry could not be saved.");
+            setStatus("ENQUIRY SAVED SUCCESSFULLY. ENQUIRY ID: " + result.enquiryId, "is-success");
+            form.reset();
+        } catch (error) {
+            setStatus(error.message, "is-error");
+        } finally {
+            saveButton.disabled = false;
+        }
+    });
 }
