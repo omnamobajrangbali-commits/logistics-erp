@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
 
-const PORT = 3001;
+const PORT = process.env.PORT || 3001;
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -191,6 +191,12 @@ const server = http.createServer(async (req, res) => {
 
     // 8. STATIC FILES
     const file = urlPath === "/" ? "index.html" : path.basename(urlPath);
+    const allowedFiles = ["index.html", "style.css", "script.js"];
+
+if (!allowedFiles.includes(file)) {
+    res.writeHead(404);
+    return res.end("Not found");
+}
     fs.readFile(path.join(__dirname, file), (err, content) => {
         if (err) { res.writeHead(404); return res.end("Not found"); }
         res.writeHead(200, { "Content-Type": mimeTypes[path.extname(file)] || "text/plain" });
@@ -198,6 +204,6 @@ const server = http.createServer(async (req, res) => {
     });
 });
 
-server.listen(PORT, "127.0.0.1", () => {
+server.listen(PORT, "0.0.0.0", () => {
     console.log("RAJA LOGISTICS ERP RUNNING ON http://127.0.0.1:" + PORT);
 });
