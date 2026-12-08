@@ -248,3 +248,37 @@ function setupPinLookup(pinId, cityId, stateId, statusId) {
         }
     });
 }
+// LOAD BUSINESS TYPE MASTER
+async function loadBusinessTypes() {
+    const dropdown = document.getElementById("companyBusinessType");
+
+    if (!dropdown) return;
+
+    try {
+        const response = await fetch("/api/business-types");
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error("Unable to load business types");
+        }
+
+        dropdown.innerHTML = '<option value="">Select Business Type</option>';
+
+        data.businessTypes.forEach(item => {
+            const option = document.createElement("option");
+            option.value = item.business_type;
+            option.textContent = item.business_type;
+            dropdown.appendChild(option);
+        });
+
+    } catch (error) {
+        console.error("Business Type Master:", error);
+        dropdown.innerHTML = '<option value="">Error loading master</option>';
+    }
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", loadBusinessTypes);
+} else {
+    loadBusinessTypes();
+}
