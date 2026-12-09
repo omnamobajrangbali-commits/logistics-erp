@@ -1124,3 +1124,93 @@ button:active {
 }
 
 /* END ERP GATEWAY & LOGIN DESIGN */
+/* =========================================
+   DYNAMIC INDUSTRY THEME ENGINE
+   ========================================= */
+
+:root {
+    --industry-color: #315d7f;
+    --industry-dark: #19364f;
+    --industry-light: #e6ebf0;
+}
+
+/* ACTIVE COMPANY HEADER */
+
+html[data-industry] .top-header {
+    background: linear-gradient(
+        135deg,
+        var(--industry-color),
+        var(--industry-dark)
+    );
+    border-bottom: 5px solid var(--industry-dark);
+}
+
+html[data-industry] .active-company-bar {
+    background: linear-gradient(
+        180deg,
+        #ffffff,
+        var(--industry-light)
+    );
+    border-left: 6px solid var(--industry-color);
+}
+
+/* FINANCIAL PERIOD */
+
+html[data-industry] .financial-period-bar {
+    background: linear-gradient(
+        180deg,
+        #ffffff,
+        var(--industry-light)
+    );
+    border-top: 4px solid var(--industry-color);
+}
+
+/* WORKSPACE */
+
+html[data-industry] .erp-module-workspace {
+    border-top: 4px solid var(--industry-color);
+    box-shadow: 0 4px 12px #00000018;
+}
+
+/* ACTIVE NAVIGATION BUTTON */
+
+html[data-industry] .erp-nav-tab.active {
+    outline: 2px solid var(--industry-color);
+    outline-offset: 3px;
+}
+
+/* INDUSTRY BASED 3D BUTTON */
+
+.industry-button {
+    background: linear-gradient(
+        180deg,
+        var(--industry-color),
+        var(--industry-dark)
+    );
+    color: #ffffff;
+    border: 1px solid var(--industry-dark);
+    border-radius: 5px;
+    box-shadow:
+        inset 0 2px 3px #ffffff55,
+        0 5px 0 var(--industry-dark),
+        0 7px 10px #00000030;
+}
+
+.industry-button:hover {
+    filter: brightness(1.15);
+}
+
+.industry-button:active {
+    transform: translateY(4px);
+    box-shadow: 0 1px 2px #00000030;
+}
+
+/* INDUSTRY WORKSPACE BACKGROUND */
+
+html[data-industry] body {
+    background-color: var(--industry-light);
+    background-image:
+        linear-gradient(#ffffff45 1px, transparent 1px),
+        linear-gradient(90deg, #ffffff45 1px, transparent 1px);
+    background-size: 28px 28px;
+}
