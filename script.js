@@ -638,3 +638,273 @@ function resetIndustryTheme() {
     root.style.removeProperty("--industry-dark");
     root.style.removeProperty("--industry-light");
 }
+
+// =========================================
+// GATEWAY & DUAL LOGIN DESIGN ENGINE
+// =========================================
+
+function updateGatewayLoginDesign(mode) {
+
+    const panel = document.getElementById(
+        "erpLoginPanel"
+    );
+
+    if (!panel) return;
+
+    const isAdmin = mode === "create";
+
+    panel.dataset.loginMode =
+        isAdmin ? "create" : "select";
+
+    const setText = (id, value) => {
+
+        const element = document.getElementById(id);
+
+        if (element) {
+            element.textContent = value;
+        }
+
+    };
+
+    // ADMIN AUTHORIZATION DESIGN
+
+    if (isAdmin) {
+
+        setText(
+            "gwLoginWindowTitle",
+            "ENTERPRISE ADMIN AUTHORIZATION"
+        );
+
+        setText(
+            "gwLoginBreadcrumb",
+            "Create Company"
+        );
+
+        setText(
+            "gwLoginVisualTitle",
+            "Company Administration"
+        );
+
+        setText(
+            "gwLoginVisualText",
+            "NEW ORGANISATION REGISTRATION"
+        );
+
+        setText(
+            "gwLoginFeature1",
+            "Company Registration"
+        );
+
+        setText(
+            "gwLoginFeature2",
+            "Organisation Configuration"
+        );
+
+        setText(
+            "gwLoginFeature3",
+            "Administrative Permissions"
+        );
+
+        setText(
+            "gwWelcomeTitle",
+            "Administrator Login"
+        );
+
+        setText(
+            "gwUsernameLabel",
+            "ADMIN USER ID"
+        );
+
+        setText(
+            "erpLoginBtn",
+            "AUTHORIZE & CONTINUE"
+        );
+
+        setText(
+            "gwLoginStatus",
+            "RESTRICTED ADMINISTRATIVE ACCESS"
+        );
+
+    } else {
+
+        // COMPANY ACCESS LOGIN DESIGN
+
+        setText(
+            "gwLoginWindowTitle",
+            "ENTERPRISE COMPANY ACCESS"
+        );
+
+        setText(
+            "gwLoginBreadcrumb",
+            "Select Company"
+        );
+
+        setText(
+            "gwLoginVisualTitle",
+            "Business Workspace"
+        );
+
+        setText(
+            "gwLoginVisualText",
+            "ONE SYSTEM. MULTIPLE COMPANIES."
+        );
+
+        setText(
+            "gwLoginFeature1",
+            "Authorized Company Access"
+        );
+
+        setText(
+            "gwLoginFeature2",
+            "Integrated Business Modules"
+        );
+
+        setText(
+            "gwLoginFeature3",
+            "Centralized Data Management"
+        );
+
+        setText(
+            "gwWelcomeTitle",
+            "Welcome Back"
+        );
+
+        setText(
+            "gwUsernameLabel",
+            "USER ID"
+        );
+
+        setText(
+            "erpLoginBtn",
+            "LOGIN & SELECT COMPANY"
+        );
+
+        setText(
+            "gwLoginStatus",
+            "AUTHORIZED COMPANY ACCESS"
+        );
+
+    }
+
+    const username = document.getElementById(
+        "erpLoginUsername"
+    );
+
+    if (username) {
+
+        username.placeholder = isAdmin
+            ? "Enter Administrator ID"
+            : "Enter User ID";
+
+    }
+
+    resetGatewayPasswordVisibility();
+
+}
+
+
+// =========================================
+// PASSWORD VISIBILITY RESET
+// =========================================
+
+function resetGatewayPasswordVisibility() {
+
+    const password = document.getElementById(
+        "erpLoginPassword"
+    );
+
+    const toggle = document.getElementById(
+        "gwTogglePassword"
+    );
+
+    if (password) {
+        password.type = "password";
+    }
+
+    if (toggle) {
+
+        toggle.textContent = "SHOW";
+
+        toggle.setAttribute(
+            "aria-pressed", "false"
+        );
+
+        toggle.setAttribute(
+            "aria-label", "Show password"
+        );
+
+    }
+
+}
+
+
+// =========================================
+// PASSWORD SHOW / HIDE CONTROL
+// =========================================
+
+function initializeGatewayLoginDesign() {
+
+    const password = document.getElementById(
+        "erpLoginPassword"
+    );
+
+    const toggle = document.getElementById(
+        "gwTogglePassword"
+    );
+
+    const form = document.getElementById(
+        "erpLoginForm"
+    );
+
+    if (!password || !toggle || !form) return;
+
+    toggle.addEventListener("click", function () {
+
+        const makeVisible =
+            password.type === "password";
+
+        password.type = makeVisible
+            ? "text"
+            : "password";
+
+        toggle.textContent = makeVisible
+            ? "HIDE"
+            : "SHOW";
+
+        toggle.setAttribute(
+            "aria-pressed",
+            String(makeVisible)
+        );
+
+        toggle.setAttribute(
+            "aria-label",
+            makeVisible
+                ? "Hide password"
+                : "Show password"
+        );
+
+    });
+
+    form.addEventListener("reset", function () {
+        resetGatewayPasswordVisibility();
+    });
+
+    form.addEventListener("submit", function () {
+        resetGatewayPasswordVisibility();
+    }, true);
+
+}
+
+if (document.readyState === "loading") {
+
+    document.addEventListener(
+        "DOMContentLoaded",
+        initializeGatewayLoginDesign
+    );
+
+} else {
+
+    initializeGatewayLoginDesign();
+
+}
+
