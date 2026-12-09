@@ -3,6 +3,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
+const adminApi = require("./admin-api");
 
 const PORT = process.env.PORT || 3001;
 
@@ -130,7 +131,7 @@ async function getSession(req) {
 }
 async function hasCompanyAccess(user, cid) {
     if (!Number.isSafeInteger(cid) || cid < 1 || cid > 2147483647) return false;
-    const r = await pool.query(`SELECT c.company_id FROM public.company_master c WHERE c.company_id=$1 AND ($2::boolean OR EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$3 AND a.is_active=TRUE))`, [cid,user.is_super_admin,user.user_id]);
+    const r = await pool.query(`SELECT c.company_id FROM public.company_master c WHERE c.company_id=$1 AND EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)`, [cid,user.user_id]);
     return r.rowCount > 0;
 }
 function deny(res, status, message) { return sendJson(res,status,{success:false,message}); }
@@ -173,7 +174,7 @@ const server = http.createServer(async (req, res) => {
             const d = await readBody(req);
             const name = String(d.username || "").trim().toLowerCase();
             const pw = typeof d.password === "string" ? d.password : "";
-            if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || !["create","select"].includes(d.mode)) return deny(res,400,"INVALID LOGIN DETAILS");
+            if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || !["create","select","admin"].includes(d.mode)) return deny(res,400,"INVALID LOGIN DETAILS");
             const key = name, now = Date.now();
             let limit = attempts.get(key);
             if (!limit || limit.until <= now) { limit={count:0,until:now+15*60000}; attempts.set(key,limit); }
@@ -184,6 +185,7 @@ const server = http.createServer(async (req, res) => {
             const valid=await verifyPassword(pw,u?.password_hash || "0".repeat(32)+":"+"0".repeat(128));
             if(!u || !valid) return deny(res,401,"INVALID USER ID OR PASSWORD");
             if(d.mode==="create" && !u.is_super_admin && !u.can_create_company) return deny(res,403,"COMPANY CREATION NOT PERMITTED");
+            if(d.mode==="admin" && !u.is_super_admin) return deny(res,403,"ADMINISTRATION ACCESS DENIED");
             attempts.delete(key); sessions.delete(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
             sessions.set(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,mode:d.mode});
@@ -198,6 +200,10 @@ const server = http.createServer(async (req, res) => {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {user,session}=authSession;
         req.erpUser=user;
+        if(urlPath.startsWith("/api/admin/")) {
+            return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
+        }
+        if(session.mode==="admin") return deny(res,403,"USE COMPANY LOGIN FOR COMPANY OPERATIONS");
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
             const d=await readBody(req), cid=Number(d.companyId);
             if(session.mode!=="select" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
@@ -209,7 +215,7 @@ const server = http.createServer(async (req, res) => {
             if(session.mode!=="create" || (!user.is_super_admin && !user.can_create_company)) return deny(res,403,"COMPANY CREATION NOT PERMITTED");
         }
         if(req.method==="GET" && urlPath==="/api/companies") {
-            const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type FROM public.company_master c WHERE $1::boolean OR EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE) ORDER BY c.company_id DESC`,[user.is_super_admin,user.user_id]);
+            const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type FROM public.company_master c WHERE EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$1 AND a.is_active=TRUE) ORDER BY c.company_id DESC`,[user.user_id]);
             return sendJson(res,200,{success:true,companies:r.rows});
         }
         const match=urlPath.match(/^\/api\/(?:customers|enquiries)\/(\d+)$/);
@@ -373,7 +379,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     if (req.method === "GET" && urlPath.startsWith("/api/lookup/")) {
         const val = urlPath.split("/")[3].toUpperCase().trim();
         try {
-            const ex = await pool.query(`SELECT c.* FROM public.company_master c WHERE (c.cin_llpin=$1 OR c.gstin=$1) AND ($2::boolean OR EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$3 AND a.is_active=TRUE)) LIMIT 1`, [val,req.erpUser.is_super_admin,req.erpUser.user_id]);
+            const ex = await pool.query(`SELECT c.* FROM public.company_master c WHERE (c.cin_llpin=$1 OR c.gstin=$1) AND EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE) LIMIT 1`, [val,req.erpUser.user_id]);
             if (ex.rows.length > 0) return sendJson(res, 200, { success: true, source: "DATABASE", data: ex.rows[0] });
         } catch {}
 
@@ -416,7 +422,10 @@ const allowedFiles = [
     "index.html",
     "style.css",
     "script.js",
-    "gateway.css"
+    "gateway.css",
+    "admin.html",
+    "admin.css",
+    "admin.js"
 ];
 
 if (!allowedFiles.includes(file)) {
