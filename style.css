@@ -500,26 +500,26 @@ button:active {
 .workspace-heading {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding-bottom: 12px;
+    gap: 15px;
+    padding-bottom: 18px;
     border-bottom: 1px solid #cbd3db;
-    margin-bottom: 12px;
+    margin-bottom: 18px;
 }
 
 .workspace-module-code {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 32px;
-    min-height: 22px;
-    padding: 3px 5px;
+    min-width: 52px;
+    min-height: 42px;
+    padding: 6px 10px;
     color: #ffffff;
     background: linear-gradient(180deg, #466987, #294760);
     border: 1px solid #193247;
-    border-bottom: 2px solid #0606d1;
-    border-radius: 2px;
-    font-size: 6px;
-    font-weight: 300;
+    border-bottom: 4px solid #193247;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 800;
 }
 
 .workspace-heading h2 {
