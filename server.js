@@ -88,7 +88,101 @@ function readBody(req) {
         });
     });
 }
+// =========================================
+// SUPER ADMIN ACCOUNT INITIALIZATION
+// =========================================
 
+const crypto = require("node:crypto");
+
+function hashPassword(password) {
+    const salt = crypto.randomBytes(16).toString("hex");
+
+    const hash = crypto.scryptSync(
+        password,
+        salt,
+        64
+    ).toString("hex");
+
+    return salt + ":" + hash;
+}
+
+async function initializeSuperAdmin() {
+
+    const username = (
+        process.env.SUPER_ADMIN_USERNAME || ""
+    ).trim().toLowerCase();
+
+    const password =
+        process.env.SUPER_ADMIN_PASSWORD || "";
+
+    if (!username || !password) {
+        console.log("SUPER ADMIN SETUP VARIABLES NOT PROVIDED");
+        return;
+    }
+
+    try {
+
+        const existing = await pool.query(
+            `SELECT user_id, is_super_admin, is_active
+             FROM public.user_master
+             WHERE LOWER(TRIM(username)) = $1`,
+            [username]
+        );
+
+        if (existing.rows.length > 0) {
+
+            const user = existing.rows[0];
+
+            if (user.is_super_admin && user.is_active) {
+                console.log("SUPER ADMIN ALREADY EXISTS");
+            } else {
+                console.error("SUPER ADMIN USERNAME CONFLICT");
+            }
+
+            return;
+        }
+
+        if (!/^[a-z0-9_.-]+$/.test(username)) {
+            throw new Error("INVALID ADMIN USERNAME");
+        }
+
+        if (password.length < 12) {
+            throw new Error("ADMIN PASSWORD MUST HAVE AT LEAST 12 CHARACTERS");
+        }
+
+        const passwordHash = hashPassword(password);
+
+        await pool.query(
+            `INSERT INTO public.user_master (
+                full_name,
+                username,
+                password_hash,
+                is_super_admin,
+                can_create_company,
+                is_active
+            )
+            VALUES ($1, $2, $3, TRUE, TRUE, TRUE)
+            ON CONFLICT DO NOTHING`,
+            [
+                username.replace(/[_.-]/g, " ").toUpperCase(),
+                username,
+                passwordHash
+            ]
+        );
+
+        console.log("SUPER ADMIN INITIALIZATION COMPLETE");
+
+    } catch (error) {
+
+        console.error(
+            "SUPER ADMIN SETUP FAILED:",
+            error.message
+        );
+
+    }
+}
+
+initializeSuperAdmin();
 const server = http.createServer(async (req, res) => {
     const urlPath = req.url.split("?")[0];
         // ERP TEMPORARY LOGIN SECURITY
