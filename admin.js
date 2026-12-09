@@ -11,8 +11,14 @@ async function api(url, body) {
         method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), cache:"no-store"
     });
     let result;
-    try { result=await response.json(); } catch { throw Object.assign(new Error("UNABLE TO CONNECT TO ERP SERVER"),{status:response.status}); }
-    if (!response.ok || !result.success) throw Object.assign(new Error(result.message || "REQUEST FAILED"),{status:response.status});
+try {
+    result = await response.json();
+} catch {
+    throw Object.assign(
+        new Error("SERVER ERROR: HTTP " + response.status + " | " + url),
+        { status: response.status }
+    );
+}    if (!response.ok || !result.success) throw Object.assign(new Error(result.message || "REQUEST FAILED"),{status:response.status});
     return result;
 }
 function showLogin(text="") {
