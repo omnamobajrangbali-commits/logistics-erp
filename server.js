@@ -183,6 +183,117 @@ async function initializeSuperAdmin() {
 }
 
 initializeSuperAdmin();
+// =========================================
+// ERP PASSWORD VERIFICATION & SESSION
+// =========================================
+
+const erpSessions = new Map();
+
+function verifyPassword(password, savedHash) {
+    try {
+        const [salt, originalHash] = savedHash.split(":");
+
+        if (!salt || !originalHash) return false;
+
+        const calculatedHash = crypto.scryptSync(
+            password,
+            salt,
+            64
+        );
+
+        const storedHash = Buffer.from(originalHash, "hex");
+
+        if (calculatedHash.length !== storedHash.length) {
+            return false;
+        }
+
+        return crypto.timingSafeEqual(
+            calculatedHash,
+            storedHash
+        );
+
+    } catch {
+        return false;
+    }
+}
+
+function createErpSession(userId) {
+
+    const token = crypto.randomBytes(32).toString("hex");
+
+    erpSessions.set(token, {
+        userId: userId,
+        expiresAt: Date.now() + 8 * 60 * 60 * 1000
+    });
+
+    return token;
+}
+
+async function getErpSession(req) {
+
+    const cookies = req.headers.cookie || "";
+
+    const match = cookies.match(
+        /(?:^|;\s*)erp_session=([a-f0-9]{64})(?:;|$)/
+    );
+
+    if (!match) return null;
+
+    const token = match[1];
+    const session = erpSessions.get(token);
+
+    if (!session) return null;
+
+    if (session.expiresAt <= Date.now()) {
+        erpSessions.delete(token);
+        return null;
+    }
+
+    const result = await pool.query(`
+        SELECT user_id, full_name, username,
+               is_super_admin, can_create_company
+        FROM public.user_master
+        WHERE user_id = $1
+        AND is_active = TRUE
+    `, [session.userId]);
+
+    if (!result.rows.length) {
+        erpSessions.delete(token);
+        return null;
+    }
+
+    return {
+        token,
+        user: result.rows[0]
+    };
+}
+
+async function hasCompanyAccess(user, companyId) {
+
+    if (user.is_super_admin) return true;
+
+    const result = await pool.query(`
+        SELECT access_id
+        FROM public.user_company_access
+        WHERE user_id = $1
+        AND company_id = $2
+        AND is_active = TRUE
+    `, [user.user_id, companyId]);
+
+    return result.rows.length > 0;
+}
+
+// REMOVE EXPIRED SESSIONS
+
+setInterval(() => {
+    const now = Date.now();
+
+    for (const [token, session] of erpSessions) {
+        if (session.expiresAt <= now) {
+            erpSessions.delete(token);
+        }
+    }
+}, 60000).unref();
 const server = http.createServer(async (req, res) => {
     const urlPath = req.url.split("?")[0];
         // ERP TEMPORARY LOGIN SECURITY
