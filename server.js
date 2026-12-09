@@ -82,218 +82,61 @@ function sendJson(res, status, data) {
 function readBody(req) {
     return new Promise((resolve, reject) => {
         let body = "";
-        req.on("data", chunk => body += chunk.toString());
+        req.on("data", chunk => { body += chunk.toString(); if (body.length > 65536) { reject(new Error("REQUEST TOO LARGE")); req.destroy(); } });
+        req.on("error", reject);
         req.on("end", () => {
             try { resolve(JSON.parse(body)); } catch { reject(new Error("INVALID_JSON")); }
         });
     });
 }
-// =========================================
-// SUPER ADMIN ACCOUNT INITIALIZATION
-// =========================================
+
 
 const crypto = require("node:crypto");
-
-function hashPassword(password) {
+const { promisify } = require("node:util");
+const scrypt = promisify(crypto.scrypt);
+const sessions = new Map();
+const attempts = new Map();
+const sessionAge = 8 * 60 * 60 * 1000;
+const cookie = token => `erp_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${token ? 28800 : 0}`;
+async function hashPassword(password) {
     const salt = crypto.randomBytes(16).toString("hex");
-
-    const hash = crypto.scryptSync(
-        password,
-        salt,
-        64
-    ).toString("hex");
-
-    return salt + ":" + hash;
+    return salt + ":" + (await scrypt(password, salt, 64)).toString("hex");
 }
-
+async function verifyPassword(password, saved) {
+    const [salt, hash] = String(saved || "").split(":");
+    if (!/^[a-f0-9]{32}$/.test(salt || "") || !/^[a-f0-9]{128}$/.test(hash || "")) return false;
+    return crypto.timingSafeEqual(await scrypt(password, salt, 64), Buffer.from(hash, "hex"));
+}
 async function initializeSuperAdmin() {
-
-    const username = (
-        process.env.SUPER_ADMIN_USERNAME || ""
-    ).trim().toLowerCase();
-
-    const password =
-        process.env.SUPER_ADMIN_PASSWORD || "";
-
-    if (!username || !password) {
-        console.log("SUPER ADMIN SETUP VARIABLES NOT PROVIDED");
-        return;
+    const username = (process.env.SUPER_ADMIN_USERNAME || "").trim().toLowerCase();
+    const password = process.env.SUPER_ADMIN_PASSWORD || "";
+    if (!username || !password) return;
+    if (!/^[a-z0-9_.-]{1,80}$/.test(username) || password.length < 12 || password.length > 256) throw new Error("INVALID SUPER ADMIN SETUP");
+    const existing = await pool.query("SELECT user_id, is_super_admin, is_active FROM public.user_master WHERE LOWER(TRIM(username))=$1", [username]);
+    if (existing.rowCount) {
+        if (!existing.rows[0].is_super_admin || !existing.rows[0].is_active) throw new Error("SUPER ADMIN USERNAME CONFLICT");
+        console.log("SUPER ADMIN ALREADY EXISTS"); return;
     }
-
-    try {
-
-        const existing = await pool.query(
-            `SELECT user_id, is_super_admin, is_active
-             FROM public.user_master
-             WHERE LOWER(TRIM(username)) = $1`,
-            [username]
-        );
-
-        if (existing.rows.length > 0) {
-
-            const user = existing.rows[0];
-
-            if (user.is_super_admin && user.is_active) {
-                console.log("SUPER ADMIN ALREADY EXISTS");
-            } else {
-                console.error("SUPER ADMIN USERNAME CONFLICT");
-            }
-
-            return;
-        }
-
-        if (!/^[a-z0-9_.-]+$/.test(username)) {
-            throw new Error("INVALID ADMIN USERNAME");
-        }
-
-        if (password.length < 8) {
-            throw new Error("ADMIN PASSWORD MUST HAVE AT LEAST 8 CHARACTERS");
-        }
-
-        const passwordHash = hashPassword(password);
-
-        await pool.query(
-            `INSERT INTO public.user_master (
-                full_name,
-                username,
-                password_hash,
-                is_super_admin,
-                can_create_company,
-                is_active
-            )
-            VALUES ($1, $2, $3, TRUE, TRUE, TRUE)
-            ON CONFLICT DO NOTHING`,
-            [
-                username.replace(/[_.-]/g, " ").toUpperCase(),
-                username,
-                passwordHash
-            ]
-        );
-
-        console.log("SUPER ADMIN INITIALIZATION COMPLETE");
-
-    } catch (error) {
-
-        console.error(
-            "SUPER ADMIN SETUP FAILED:",
-            error.message
-        );
-
-    }
+    await pool.query(`INSERT INTO public.user_master (full_name, username, password_hash, is_super_admin, can_create_company, is_active) VALUES ($1,$2,$3,TRUE,TRUE,TRUE) ON CONFLICT DO NOTHING`, [username.replace(/[_.-]/g," ").toUpperCase(),username,await hashPassword(password)]);
+    console.log("SUPER ADMIN INITIALIZATION COMPLETE");
 }
-
-initializeSuperAdmin();
-// =========================================
-// ERP PASSWORD VERIFICATION & SESSION
-// =========================================
-
-const erpSessions = new Map();
-
-function verifyPassword(password, savedHash) {
-    try {
-        const [salt, originalHash] = savedHash.split(":");
-
-        if (!salt || !originalHash) return false;
-
-        const calculatedHash = crypto.scryptSync(
-            password,
-            salt,
-            64
-        );
-
-        const storedHash = Buffer.from(originalHash, "hex");
-
-        if (calculatedHash.length !== storedHash.length) {
-            return false;
-        }
-
-        return crypto.timingSafeEqual(
-            calculatedHash,
-            storedHash
-        );
-
-    } catch {
-        return false;
-    }
+function sessionToken(req) { return (req.headers.cookie || "").match(/(?:^|;\s*)erp_session=([a-f0-9]{64})(?:;|$)/)?.[1]; }
+async function getSession(req) {
+    const token = sessionToken(req), session = sessions.get(token);
+    if (!session || session.expires <= Date.now()) { sessions.delete(token); return null; }
+    const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
+    if (!r.rowCount) { sessions.delete(token); return null; }
+    return { token, session, user:r.rows[0] };
 }
-
-function createErpSession(userId) {
-
-    const token = crypto.randomBytes(32).toString("hex");
-
-    erpSessions.set(token, {
-        userId: userId,
-        expiresAt: Date.now() + 8 * 60 * 60 * 1000
-    });
-
-    return token;
+async function hasCompanyAccess(user, cid) {
+    if (!Number.isSafeInteger(cid) || cid < 1 || cid > 2147483647) return false;
+    const r = await pool.query(`SELECT c.company_id FROM public.company_master c WHERE c.company_id=$1 AND ($2::boolean OR EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$3 AND a.is_active=TRUE))`, [cid,user.is_super_admin,user.user_id]);
+    return r.rowCount > 0;
 }
+function deny(res, status, message) { return sendJson(res,status,{success:false,message}); }
+setInterval(()=>{ const now=Date.now(); for(const [k,v] of sessions) if(v.expires<=now) sessions.delete(k); for(const [k,v] of attempts) if(v.until<=now) attempts.delete(k); },60000).unref();
+initializeSuperAdmin().catch(e=>console.error("SUPER ADMIN SETUP FAILED:",e.message));
 
-async function getErpSession(req) {
-
-    const cookies = req.headers.cookie || "";
-
-    const match = cookies.match(
-        /(?:^|;\s*)erp_session=([a-f0-9]{64})(?:;|$)/
-    );
-
-    if (!match) return null;
-
-    const token = match[1];
-    const session = erpSessions.get(token);
-
-    if (!session) return null;
-
-    if (session.expiresAt <= Date.now()) {
-        erpSessions.delete(token);
-        return null;
-    }
-
-    const result = await pool.query(`
-        SELECT user_id, full_name, username,
-               is_super_admin, can_create_company
-        FROM public.user_master
-        WHERE user_id = $1
-        AND is_active = TRUE
-    `, [session.userId]);
-
-    if (!result.rows.length) {
-        erpSessions.delete(token);
-        return null;
-    }
-
-    return {
-        token,
-        user: result.rows[0]
-    };
-}
-
-async function hasCompanyAccess(user, companyId) {
-
-    if (user.is_super_admin) return true;
-
-    const result = await pool.query(`
-        SELECT access_id
-        FROM public.user_company_access
-        WHERE user_id = $1
-        AND company_id = $2
-        AND is_active = TRUE
-    `, [user.user_id, companyId]);
-
-    return result.rows.length > 0;
-}
-
-// REMOVE EXPIRED SESSIONS
-
-setInterval(() => {
-    const now = Date.now();
-
-    for (const [token, session] of erpSessions) {
-        if (session.expiresAt <= now) {
-            erpSessions.delete(token);
-        }
-    }
-}, 60000).unref();
 const server = http.createServer(async (req, res) => {
     const urlPath = req.url.split("?")[0];
         // ERP TEMPORARY LOGIN SECURITY
@@ -317,6 +160,76 @@ const server = http.createServer(async (req, res) => {
         return res.end("Login Required");
     }
 
+    try {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (urlPath.startsWith("/api/")) {
+        if (!["GET","HEAD"].includes(req.method)) {
+            // Same-origin JSON requests only; no cross-site form submissions.
+            if (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)) return deny(res,403,"INVALID REQUEST ORIGIN");
+            if (req.method === "POST" && !/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return deny(res,415,"JSON REQUIRED");
+        }
+        if (req.method === "POST" && urlPath === "/api/auth/login") {
+            const d = await readBody(req);
+            const name = String(d.username || "").trim().toLowerCase();
+            const pw = typeof d.password === "string" ? d.password : "";
+            if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || !["create","select"].includes(d.mode)) return deny(res,400,"INVALID LOGIN DETAILS");
+            const key = name, now = Date.now();
+            let limit = attempts.get(key);
+            if (!limit || limit.until <= now) { limit={count:0,until:now+15*60000}; attempts.set(key,limit); }
+            if (limit.count>=8 || attempts.size>10000) return deny(res,429,"TOO MANY ATTEMPTS. TRY AGAIN LATER.");
+            limit.count++;
+            const r = await pool.query("SELECT user_id, full_name, username, password_hash, is_super_admin, can_create_company FROM public.user_master WHERE LOWER(TRIM(username))=$1 AND is_active=TRUE",[name]);
+            const u=r.rows[0];
+            const valid=await verifyPassword(pw,u?.password_hash || "0".repeat(32)+":"+"0".repeat(128));
+            if(!u || !valid) return deny(res,401,"INVALID USER ID OR PASSWORD");
+            if(d.mode==="create" && !u.is_super_admin && !u.can_create_company) return deny(res,403,"COMPANY CREATION NOT PERMITTED");
+            attempts.delete(key); sessions.delete(sessionToken(req));
+            const token=crypto.randomBytes(32).toString("hex");
+            sessions.set(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,mode:d.mode});
+            res.setHeader("Set-Cookie",cookie(token));
+            delete u.password_hash;
+            return sendJson(res,200,{success:true,user:u});
+        }
+        if(req.method==="POST" && urlPath==="/api/auth/logout") {
+            sessions.delete(sessionToken(req)); res.setHeader("Set-Cookie",cookie("")); return sendJson(res,200,{success:true});
+        }
+        const authSession=await getSession(req);
+        if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
+        const {user,session}=authSession;
+        req.erpUser=user;
+        if(req.method==="POST" && urlPath==="/api/auth/select-company") {
+            const d=await readBody(req), cid=Number(d.companyId);
+            if(session.mode!=="select" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const r=await pool.query("SELECT * FROM public.company_master WHERE company_id=$1",[cid]);
+            if(!r.rowCount) return deny(res,404,"COMPANY NOT FOUND");
+            session.companyId=cid; return sendJson(res,200,{success:true,company:r.rows[0]});
+        }
+        if(urlPath==="/api/company" || urlPath.startsWith("/api/lookup/")) {
+            if(session.mode!=="create" || (!user.is_super_admin && !user.can_create_company)) return deny(res,403,"COMPANY CREATION NOT PERMITTED");
+        }
+        if(req.method==="GET" && urlPath==="/api/companies") {
+            const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type FROM public.company_master c WHERE $1::boolean OR EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE) ORDER BY c.company_id DESC`,[user.is_super_admin,user.user_id]);
+            return sendJson(res,200,{success:true,companies:r.rows});
+        }
+        const match=urlPath.match(/^\/api\/(?:customers|enquiries)\/(\d+)$/);
+        if(urlPath.startsWith("/api/customers/") || urlPath.startsWith("/api/enquiries/")) {
+            const cid=Number(match?.[1]);
+            if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+        }
+        if(req.method==="GET" && urlPath.startsWith("/api/financial-years/")) {
+            const cid=Number(urlPath.split("/")[3]);
+            if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            await pool.query(`WITH f AS (SELECT EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Kolkata') - INTERVAL '3 months')::int AS y) INSERT INTO public.financial_year_master(company_id,financial_year,start_date,end_date) SELECT $1,y::text||'-'||RIGHT((y+1)::text,2),MAKE_DATE(y,4,1),MAKE_DATE(y+1,3,31) FROM f ON CONFLICT(company_id,financial_year) DO NOTHING`,[cid]);
+            const r=await pool.query(`SELECT id,financial_year,start_date::text,end_date::text,status,(NOW() AT TIME ZONE 'Asia/Kolkata')::date BETWEEN start_date AND end_date AS is_current FROM public.financial_year_master WHERE company_id=$1 ORDER BY start_date DESC`,[cid]);
+            return sendJson(res,200,{success:true,years:r.rows});
+        }
+        if(req.method==="POST" && urlPath==="/api/enquiry") {
+            const d=await readBody(req); const cid=Number(d.companyId);
+            if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            req.erpBody=d;
+        }
+    }
     // 1. GET COMPANIES
     // GET BUSINESS TYPE MASTER
 if (req.method === "GET" && urlPath === "/api/business-types") {
@@ -340,15 +253,6 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
         });
     }
 }
-    if (req.method === "GET" && urlPath === "/api/companies") {
-        try {
-            const r = await pool.query("SELECT * FROM company_master ORDER BY company_id DESC");
-            return sendJson(res, 200, { success: true, companies: r.rows });
-        } catch (err) {
-            return sendJson(res, 500, { success: false, message: "Error loading companies" });
-        }
-    }
-
     // 2. SAVE COMPANY
     if (req.method === "POST" && urlPath === "/api/company") {
         try {
@@ -374,10 +278,18 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                 d.communicationState || null, d.communicationCountry || "India", d.companyContact,
                 d.companyEmail, d.companyWebsite || null
             ];
-            const r = await pool.query(sql, vals);
+            const client = await pool.connect();
+            let r;
+            try {
+                await client.query("BEGIN");
+                r = await client.query(sql, vals);
+                await client.query("INSERT INTO public.user_company_access(user_id,company_id) VALUES ($1,$2) ON CONFLICT(user_id,company_id) DO NOTHING",[req.erpUser.user_id,r.rows[0].company_id]);
+                await client.query("COMMIT");
+            } catch(e) { await client.query("ROLLBACK"); throw e; }
+            finally { client.release(); }
             return sendJson(res, 201, { success: true, message: "Company saved!", company: r.rows[0] });
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: err.message });
+            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
         }
     }
 
@@ -388,7 +300,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             const r = await pool.query("SELECT * FROM customer_master WHERE company_id = $1 ORDER BY customer_name", [cid]);
             return sendJson(res, 200, { success: true, customers: r.rows });
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: err.message });
+            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
         }
     }
 
@@ -399,14 +311,14 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             const r = await pool.query("SELECT * FROM enquiries WHERE company_id = $1 ORDER BY enquiry_id DESC", [cid]);
             return sendJson(res, 200, { success: true, enquiries: r.rows });
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: err.message });
+            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
         }
     }
 
     // 5. SAVE ENQUIRY
     if (req.method === "POST" && urlPath === "/api/enquiry") {
         try {
-            const d = await readBody(req);
+            const d = req.erpBody;
             const cid = Number(d.companyId);
             const cname = String(d.customerName).trim();
 
@@ -447,7 +359,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                 enquiryId: enq.rows[0].enquiry_id
             });
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: err.message });
+            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
         }
     }
 
@@ -455,7 +367,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     if (req.method === "GET" && urlPath.startsWith("/api/lookup/")) {
         const val = urlPath.split("/")[3].toUpperCase().trim();
         try {
-            const ex = await pool.query("SELECT * FROM company_master WHERE cin_llpin = $1 OR gstin = $1 LIMIT 1", [val]);
+            const ex = await pool.query(`SELECT c.* FROM public.company_master c WHERE (c.cin_llpin=$1 OR c.gstin=$1) AND ($2::boolean OR EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$3 AND a.is_active=TRUE)) LIMIT 1`, [val,req.erpUser.is_super_admin,req.erpUser.user_id]);
             if (ex.rows.length > 0) return sendJson(res, 200, { success: true, source: "DATABASE", data: ex.rows[0] });
         } catch {}
 
@@ -489,6 +401,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
         }
     }
 
+    if (urlPath.startsWith("/api/")) return deny(res,404,"API NOT FOUND");
     // 8. STATIC FILES
     const file = urlPath === "/" ? "index.html" : path.basename(urlPath);
     const allowedFiles = ["index.html", "style.css", "script.js"];
@@ -502,6 +415,10 @@ if (!allowedFiles.includes(file)) {
         res.writeHead(200, { "Content-Type": mimeTypes[path.extname(file)] || "text/plain" });
         res.end(content);
     });
+    } catch (err) {
+        console.error("REQUEST FAILED:",err.message);
+        if (!res.headersSent && !res.destroyed) deny(res,500,"REQUEST FAILED");
+    }
 });
 
 server.listen(PORT, "0.0.0.0", () => {
