@@ -99,6 +99,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         document.documentElement.dataset.activeCompanyId = String(companyId);
         document.documentElement.dataset.activeCompanyName = legalName;
+      applyIndustryTheme(company.business_type);
 
         const dashboardTab = document.querySelector('.erp-nav-tab[data-module-code="DB"]');
         if (dashboardTab) dashboardTab.click();
@@ -107,8 +108,12 @@ document.addEventListener("DOMContentLoaded", function () {
         if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
-    if (changeCompanyBtn) changeCompanyBtn.addEventListener("click", logoutHome);
-
+ if (changeCompanyBtn) {
+    changeCompanyBtn.addEventListener("click", function () {
+        resetIndustryTheme();
+        logoutHome();
+    });
+}
     // 1. START / CREATE COMPANY BUTTON
     if (startButton && companyCreationPanel) {
         startButton.addEventListener("click", function () {
