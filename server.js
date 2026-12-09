@@ -408,20 +408,23 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     }
 
     if (urlPath.startsWith("/api/")) return deny(res,404,"API NOT FOUND");
-    // 8. STATIC FILES
-    const file = urlPath === "/" ? "index.html" : path.basename(urlPath);
-    const allowedFiles = [
-    "/",
-    "/index.html",
-    "/style.css",
-    "/script.js"
-    "/gateway.css"
+    
+// 8. STATIC FILES
+const file = urlPath === "/" ? "index.html" : path.basename(urlPath);
+
+const allowedFiles = [
+    "index.html",
+    "style.css",
+    "script.js",
+    "gateway.css"
 ];
+
 if (!allowedFiles.includes(file)) {
     res.writeHead(404);
     return res.end("Not found");
 }
-    fs.readFile(path.join(__dirname, file), (err, content) => {
+
+        fs.readFile(path.join(__dirname, file), (err, content) => {
         if (err) { res.writeHead(404); return res.end("Not found"); }
         res.writeHead(200, { "Content-Type": mimeTypes[path.extname(file)] || "text/plain" });
         res.end(content);
