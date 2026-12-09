@@ -510,16 +510,16 @@ button:active {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 52px;
-    min-height: 42px;
-    padding: 6px 10px;
+    min-width: 32px;
+    min-height: 22px;
+    padding: 3px 5px;
     color: #ffffff;
     background: linear-gradient(180deg, #466987, #294760);
     border: 1px solid #193247;
-    border-bottom: 4px solid #193247;
-    border-radius: 4px;
-    font-size: 13px;
-    font-weight: 800;
+    border-bottom: 2px solid #0606d1;
+    border-radius: 2px;
+    font-size: 6px;
+    font-weight: 300;
 }
 
 .workspace-heading h2 {
