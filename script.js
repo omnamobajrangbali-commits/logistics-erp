@@ -50,6 +50,7 @@ document.addEventListener("DOMContentLoaded", function () {
         try { await api("/api/auth/logout",{}); } catch(e) { console.error("Logout request failed",e); }
     }
     function openLogin(mode) {
+       updateGatewayLoginDesign(mode);
         generation++;
         loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
         loginForm.reset(); loginMessage.textContent="";
