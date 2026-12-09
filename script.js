@@ -80,7 +80,7 @@ document.addEventListener("DOMContentLoaded", function () {
         home();
     } else { console.error("GATEWAY HTML NOT FOUND"); show(companyAccessPanel,false); }
 
-   openCompanyWorkspace(company){
+   function openCompanyWorkspace(company){
     applyIndustryTheme(company.business_type);
         const legalName = company.company_legal_name || company.trade_display_name || "SELECTED COMPANY";
         const companyType = company.business_type || "NOT SPECIFIED";
