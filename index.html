@@ -19,7 +19,140 @@
     <main class="main-container">
 
         <!-- COMPANY REGISTRATION AND SELECTION SCREEN -->
-        <div id="companyAccessPanel">
+        <!-- ERP GATEWAY DASHBOARD -->
+
+<section id="erpGateway" class="erp-gateway" hidden>
+
+    <div class="gateway-heading">
+        <span class="gateway-caption">
+            INTEGRATED BUSINESS MANAGEMENT SYSTEM
+        </span>
+
+        <h2>COMPANY GATEWAY</h2>
+
+        <p>SELECT AN OPTION TO CONTINUE</p>
+    </div>
+
+    <div class="gateway-options">
+
+        <button type="button"
+                id="gatewayCreateBtn"
+                class="gateway-card gateway-create">
+
+            <span class="gateway-symbol">+</span>
+            <strong>CREATE COMPANY</strong>
+            <small>REGISTER A NEW ORGANISATION</small>
+
+        </button>
+
+        <button type="button"
+                id="gatewaySelectBtn"
+                class="gateway-card gateway-select">
+
+            <span class="gateway-symbol">&#9638;</span>
+            <strong>SELECT COMPANY</strong>
+            <small>ACCESS EXISTING ORGANISATION</small>
+
+        </button>
+
+    </div>
+
+    <div class="gateway-footer">
+        SECURE ENTERPRISE ACCESS
+    </div>
+
+</section>
+
+
+<!-- AUTHENTICATION PANEL -->
+
+<section id="erpLoginPanel"
+         class="erp-login-panel"
+         hidden>
+
+    <div class="login-card">
+
+        <div class="login-heading">
+
+            <span class="login-symbol">&#128274;</span>
+
+            <h2 id="loginTitle">
+                USER AUTHORIZATION
+            </h2>
+
+            <p id="loginDescription"></p>
+
+            <strong id="loginCompanyName"></strong>
+
+        </div>
+
+        <form id="erpLoginForm">
+
+            <div class="login-field">
+
+                <label for="erpLoginUsername">
+                    USER ID
+                </label>
+
+                <input type="text"
+                       id="erpLoginUsername"
+                       autocomplete="username"
+                       placeholder="Enter User ID"
+                       required>
+
+            </div>
+
+            <div class="login-field">
+
+                <label for="erpLoginPassword">
+                    PASSWORD
+                </label>
+
+                <input type="password"
+                       id="erpLoginPassword"
+                       autocomplete="current-password"
+                       placeholder="Enter Password"
+                       required>
+
+            </div>
+
+            <div class="login-actions">
+
+                <button type="submit"
+                        id="erpLoginBtn">
+                    SECURE LOGIN
+                </button>
+
+                <button type="button"
+                        id="loginBackBtn">
+                    BACK
+                </button>
+
+            </div>
+
+            <div id="erpLoginMessage"
+                 role="status"
+                 aria-live="polite">
+            </div>
+
+        </form>
+
+    </div>
+
+</section>
+
+
+<!-- COMPANY REGISTRATION AND SELECTION -->
+
+<div id="companyAccessPanel">
+
+    <div id="companyGatewayToolbar" hidden>
+
+        <button type="button" id="backToGatewayBtn">
+            BACK TO GATEWAY
+        </button>
+
+    </div>
 
             <section class="welcome-section">
                 <div class="section-heading">
