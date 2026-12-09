@@ -551,3 +551,84 @@ async function initializeFinancialPeriod(companyId) {
         rebuild();commit();
     } catch(e) {if(!signal.aborted){msg.className="is-error";msg.textContent=e.message;}}
 }
+// =========================================
+// DYNAMIC INDUSTRY THEME ENGINE
+// =========================================
+
+async function applyIndustryTheme(businessType) {
+
+    resetIndustryTheme();
+
+    const root = document.documentElement;
+    const companyId = root.dataset.activeCompanyId;
+
+    try {
+
+        const response = await fetch("/api/business-types");
+
+        if (!response.ok) {
+            throw new Error("Industry master unavailable");
+        }
+
+        const result = await response.json();
+
+        if (!result.success) return;
+
+        const normalize = value =>
+            String(value || "").trim().toUpperCase();
+
+        const industry = result.businessTypes.find(item =>
+            normalize(item.business_type) ===
+            normalize(businessType)
+        );
+
+        if (!industry) return;
+
+        // Prevent an old request applying to another company
+
+        if (root.dataset.activeCompanyId !== companyId) return;
+
+        if (normalize(
+            document.getElementById("activeCompanyType")
+                ?.textContent.replace(/^BUSINESS TYPE:\s*/i, "")
+        ) !== normalize(businessType)) return;
+
+        const validColor = (value, fallback) =>
+            /^#[0-9A-Fa-f]{6}$/.test(value || "")
+                ? value
+                : fallback;
+
+        root.dataset.industry = industry.image_key || "corporate";
+
+        root.style.setProperty(
+            "--industry-color",
+            validColor(industry.theme_color, "#315d7f")
+        );
+
+        root.style.setProperty(
+            "--industry-dark",
+            validColor(industry.theme_dark_color, "#19364f")
+        );
+
+        root.style.setProperty(
+            "--industry-light",
+            validColor(industry.theme_light_color, "#e6ebf0")
+        );
+
+    } catch (error) {
+
+        console.error("INDUSTRY THEME ERROR:", error);
+
+    }
+}
+
+function resetIndustryTheme() {
+
+    const root = document.documentElement;
+
+    delete root.dataset.industry;
+
+    root.style.removeProperty("--industry-color");
+    root.style.removeProperty("--industry-dark");
+    root.style.removeProperty("--industry-light");
+}
