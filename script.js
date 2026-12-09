@@ -9,6 +9,77 @@ document.addEventListener("DOMContentLoaded", function () {
     const erpWorkspace = document.getElementById("erpWorkspace");
     const changeCompanyBtn = document.getElementById("changeCompanyBtn");
 
+
+    const gateway = document.getElementById("erpGateway");
+    const loginPanel = document.getElementById("erpLoginPanel");
+    const toolbar = document.getElementById("companyGatewayToolbar");
+    const welcome = companyAccessPanel.querySelector(".welcome-section");
+    const listSection = companyAccessPanel.querySelector(".company-list-section");
+    const loginForm = document.getElementById("erpLoginForm");
+    const loginMessage = document.getElementById("erpLoginMessage");
+    let loginMode = "select", generation = 0;
+    const show = (el, visible) => { if(el) el.hidden = !visible; };
+    async function api(url, body) {
+        const r = await fetch(url, body === undefined ? {cache:"no-store"} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+        const d = await r.json();
+        if(!r.ok || !d.success) throw new Error(d.message || "REQUEST FAILED");
+        return d;
+    }
+    function home() {
+        generation++;
+        if(periodController) periodController.abort();
+        for(const field of companyCreationPanel.querySelectorAll("input,select,textarea")) {
+            if(field.tagName==="SELECT") field.selectedIndex=0;
+            else if(field.type==="checkbox" || field.type==="radio") field.checked=field.defaultChecked;
+            else field.value=field.type==="file"?"":field.defaultValue;
+        }
+        for(const id of ["companySaveStatus","systemMessage","activeCompanyName","activeCompanyType","activeCompanyId"]) { const el=document.getElementById(id); if(el) el.textContent=""; }
+        delete document.documentElement.dataset.financialYear;
+        delete document.documentElement.dataset.periodFrom;
+        delete document.documentElement.dataset.periodTo;
+        show(gateway,true); show(loginPanel,false); show(companyAccessPanel,false); show(erpWorkspace,false);
+        loginForm.reset(); loginMessage.textContent="";
+        document.getElementById("companyListContainer").replaceChildren();
+        document.getElementById("companyListStatus").textContent="";
+        delete document.documentElement.dataset.activeCompanyId;
+        delete document.documentElement.dataset.activeCompanyName;
+        try { localStorage.removeItem("activeCompany"); } catch {}
+    }
+    async function logoutHome() {
+        home();
+        try { await api("/api/auth/logout",{}); } catch(e) { console.error("Logout request failed",e); }
+    }
+    function openLogin(mode) {
+        generation++;
+        loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
+        loginForm.reset(); loginMessage.textContent="";
+        document.getElementById("loginTitle").textContent=mode==="create"?"ADMIN AUTHORIZATION":"COMPANY ACCESS LOGIN";
+        document.getElementById("loginDescription").textContent=mode==="create"?"AUTHORIZED USERS ONLY":"SIGN IN TO VIEW YOUR AUTHORIZED COMPANIES";
+        document.getElementById("loginCompanyName").textContent="";
+        document.getElementById("erpLoginUsername").focus();
+    }
+    if(gateway && loginPanel && loginForm) {
+        document.getElementById("gatewayCreateBtn").onclick=()=>openLogin("create");
+        document.getElementById("gatewaySelectBtn").onclick=()=>openLogin("select");
+        document.getElementById("loginBackBtn").onclick=logoutHome;
+        document.getElementById("backToGatewayBtn").onclick=logoutHome;
+        loginForm.addEventListener("submit",async e=>{
+            e.preventDefault(); const btn=document.getElementById("erpLoginBtn");
+            const mode=loginMode, stamp=generation;
+            btn.disabled=true; document.getElementById("loginBackBtn").disabled=true; loginMessage.className="is-loading"; loginMessage.textContent="VERIFYING...";
+            try {
+                await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
+                if(stamp!==generation) return;
+                loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
+                show(welcome,mode==="create"); show(companyCreationPanel,mode==="create"); show(listSection,mode==="select");
+                if(mode==="create") await loadBusinessTypes();
+                else document.getElementById("viewCompaniesBtn").click();
+            } catch(err) { if(stamp===generation) { loginMessage.className="is-error"; loginMessage.textContent=err.message; } }
+            finally { btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; }
+        });
+        home();
+    } else { console.error("GATEWAY HTML NOT FOUND"); show(companyAccessPanel,false); }
+
     function openCompanyWorkspace(company) {
         const legalName = company.company_legal_name || company.trade_display_name || "SELECTED COMPANY";
         const companyType = company.business_type || "NOT SPECIFIED";
@@ -31,16 +102,11 @@ document.addEventListener("DOMContentLoaded", function () {
         const dashboardTab = document.querySelector('.erp-nav-tab[data-module-code="DB"]');
         if (dashboardTab) dashboardTab.click();
 
+        initializeFinancialPeriod(companyId);
         if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
-    if (changeCompanyBtn) {
-        changeCompanyBtn.addEventListener("click", function () {
-            if (erpWorkspace) erpWorkspace.hidden = true;
-            if (companyAccessPanel) companyAccessPanel.hidden = false;
-            window.scrollTo({ top: 0, behavior: "smooth" });
-        });
-    }
+    if (changeCompanyBtn) changeCompanyBtn.addEventListener("click", logoutHome);
 
     // 1. START / CREATE COMPANY BUTTON
     if (startButton && companyCreationPanel) {
@@ -121,8 +187,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     companySaveStatus.textContent = result.message + " COMPANY ID: " + result.company.company_id;
                     companySaveStatus.className = "is-success";
                 }
-                const savedCompaniesButton = document.getElementById("viewCompaniesBtn");
-                if (savedCompaniesButton) savedCompaniesButton.click();
+                // Company creation remains separate from company selection.
             } catch (error) {
                 if (companySaveStatus) {
                     companySaveStatus.textContent = error.message;
@@ -159,14 +224,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     ["COMPANY ID", "company_id"],
                     ["COMPANY LEGAL NAME", "company_legal_name"],
                     ["TRADE NAME", "trade_display_name"],
-                    ["CONSTITUTION", "business_constitution"],
-                    ["BUSINESS TYPE", "business_type"],
-                    ["PAN", "pan"],
-                    ["GSTIN", "gstin"],
-                    ["CONTACT NUMBER", "official_contact_number"],
-                    ["EMAIL", "official_email"],
-                    ["CITY", "registered_city"],
-                    ["STATE", "registered_state"]
+                    ["BUSINESS TYPE", "business_type"]
                 ];
 
                 const search = document.createElement("input");
@@ -223,9 +281,14 @@ document.addEventListener("DOMContentLoaded", function () {
                         selectBtn.textContent = "SELECT";
                         selectBtn.style.cssText = "padding:7px 14px; font-size:11px;";
 
-                        selectBtn.addEventListener("click", () => {
-                            localStorage.setItem("activeCompany", JSON.stringify(company));
-                            openCompanyWorkspace(company);
+                        selectBtn.addEventListener("click", async () => {
+                            selectBtn.disabled=true;
+                            const stamp=generation;
+                            try {
+                                const data=await api("/api/auth/select-company",{companyId:company.company_id});
+                                if(stamp===generation) openCompanyWorkspace(data.company);
+                            } catch(e) { if(stamp===generation && companyListStatus) companyListStatus.textContent=e.message; }
+                            finally { selectBtn.disabled=false; }
                         });
 
         actionTd.appendChild(selectBtn);
@@ -383,12 +446,6 @@ async function loadBusinessTypes() {
     }
 }
 
-if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", loadBusinessTypes);
-} else {
-    loadBusinessTypes();
-}
-
 /* =========================================
    RAJA ERP - MAIN TAB NAVIGATION
    ========================================= */
@@ -435,4 +492,62 @@ if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializeERPMainNavigation);
 } else {
     initializeERPMainNavigation();
+}
+
+
+// FINANCIAL PERIOD CONTROL
+let periodController;
+async function initializeFinancialPeriod(companyId) {
+    if(periodController) periodController.abort();
+    periodController=new AbortController();
+    const signal=periodController.signal;
+    const $=id=>document.getElementById(id);
+    const fy=$("financialYear"), type=$("periodType"), part=$("periodValue"), from=$("periodFromDate"), to=$("periodToDate"), apply=$("applyPeriodBtn"), reset=$("resetPeriodBtn"), msg=$("periodMessage"), status=$("financialYearStatus"), display=$("activePeriodDisplay"), group=$("periodValueGroup");
+    if(![fy,type,part,from,to,apply,reset,msg,status,display,group].every(Boolean)) return;
+    const controls=[fy,type,part,from,to,apply,reset];
+    controls.forEach(x=>x.disabled=true);
+    fy.replaceChildren(); type.replaceChildren(); part.replaceChildren(); from.value=""; to.value=""; display.textContent="NOT SELECTED"; status.textContent="";
+    delete document.documentElement.dataset.periodFrom; delete document.documentElement.dataset.periodTo; delete document.documentElement.dataset.financialYear;
+    msg.textContent="LOADING FINANCIAL YEARS..."; msg.className="is-loading";
+    const iso=d=>d.toISOString().slice(0,10);
+    const fmt=s=>s.split("-").reverse().join("/");
+    const date=(y,m,d)=>new Date(Date.UTC(y,m,d));
+    const opts=(el,arr)=>{el.replaceChildren(); for(const [v,l] of arr) el.add(new Option(l,v));};
+    try {
+        const r=await fetch("/api/financial-years/"+companyId,{cache:"no-store",signal}); const data=await r.json();
+        if(!r.ok || !data.success) throw new Error(data.message || "FINANCIAL YEAR LOAD FAILED");
+        if(signal.aborted || document.documentElement.dataset.activeCompanyId!==String(companyId)) return;
+        const years=data.years;
+        if(!years.length) throw new Error("NO FINANCIAL YEARS FOUND");
+        opts(fy,years.map(y=>[String(y.id),y.financial_year]));
+        opts(type,[["year","FULL FINANCIAL YEAR"],["quarter","QUARTERLY"],["month","MONTHLY"],["week","WEEKLY"],["custom","CUSTOM DATE RANGE"]]);
+        const current=years.find(y=>y.is_current)||years[0]; fy.value=String(current.id);
+        controls.forEach(x=>x.disabled=false);
+        const chosen=()=>years.find(y=>String(y.id)===fy.value);
+        function valid(){const f=chosen(); return !!(f&&from.value&&to.value&&from.value<=to.value&&from.value>=f.start_date&&to.value<=f.end_date);}
+        function dates(){
+            const f=chosen(), y=Number(f.start_date.slice(0,4)), i=Number(part.value||0);
+            status.textContent="FY STATUS: "+f.status;
+            from.min=to.min=f.start_date; from.max=to.max=f.end_date;
+            from.readOnly=to.readOnly=type.value!=="custom";
+            if(type.value==="year"){from.value=f.start_date;to.value=f.end_date;}
+            if(type.value==="quarter"){from.value=iso(date(y,3+i*3,1));to.value=iso(date(y,6+i*3,0));}
+            if(type.value==="month"){from.value=iso(date(y,3+i,1));to.value=iso(date(y,4+i,0));}
+            if(type.value==="week"){const a=new Date(Date.parse(f.start_date)+i*604800000);from.value=iso(a);to.value=iso(new Date(Math.min(a.getTime()+518400000,Date.parse(f.end_date))));}
+            apply.disabled=!valid(); msg.className="";msg.textContent="";
+        }
+        function rebuild(){
+            const f=chosen(), y=Number(f.start_date.slice(0,4));
+            group.hidden=!["quarter","month","week"].includes(type.value);
+            if(type.value==="quarter"){ $("periodValueLabel").textContent="QUARTER"; opts(part,["APR–JUN","JUL–SEP","OCT–DEC","JAN–MAR"].map((v,i)=>[String(i),`Q${i+1} ${v}`])); }
+            if(type.value==="month"){ $("periodValueLabel").textContent="MONTH"; opts(part,Array.from({length:12},(_,i)=>[String(i),date(y,3+i,1).toLocaleString("en-IN",{month:"long",year:"numeric",timeZone:"UTC"}).toUpperCase()])); }
+            if(type.value==="week"){ $("periodValueLabel").textContent="WEEK"; const count=Math.ceil((Date.parse(f.end_date)-Date.parse(f.start_date)+86400000)/604800000); opts(part,Array.from({length:count},(_,i)=>[String(i),"WEEK "+(i+1)])); }
+            from.value=f.start_date;to.value=f.end_date;dates();
+        }
+        function commit(){ if(!valid()){msg.className="is-error";msg.textContent="INVALID DATE RANGE";return;} const root=document.documentElement.dataset;root.financialYear=chosen().financial_year;root.periodFrom=from.value;root.periodTo=to.value; display.textContent=fmt(from.value)+" — "+fmt(to.value);msg.className="is-success";msg.textContent="PERIOD APPLIED"; document.dispatchEvent(new CustomEvent("erp:period-change",{detail:{companyId,financialYear:root.financialYear,from:root.periodFrom,to:root.periodTo}})); }
+        fy.addEventListener("change",rebuild,{signal});type.addEventListener("change",rebuild,{signal});part.addEventListener("change",dates,{signal});
+        for(const el of [from,to]) el.addEventListener("input",()=>{apply.disabled=!valid();msg.className=valid()?"":"is-error";msg.textContent=valid()?"":"SELECT DATES WITHIN FINANCIAL YEAR";},{signal});
+        apply.addEventListener("click",commit,{signal});reset.addEventListener("click",()=>{fy.value=String(current.id);type.value="year";rebuild();commit();},{signal});
+        rebuild();commit();
+    } catch(e) {if(!signal.aborted){msg.className="is-error";msg.textContent=e.message;}}
 }
