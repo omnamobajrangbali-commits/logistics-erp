@@ -235,7 +235,13 @@ const server = http.createServer(async (req, res) => {
 if (req.method === "GET" && urlPath === "/api/business-types") {
     try {
         const r = await pool.query(`
-            SELECT id, business_type
+           SELECT
+    id,
+    business_type,
+    theme_color,
+    theme_dark_color,
+    theme_light_color,
+    image_key
             FROM public.business_type_master
             WHERE is_active = TRUE
             ORDER BY business_type ASC
