@@ -81,8 +81,7 @@ document.addEventListener("DOMContentLoaded", function () {
     } else { console.error("GATEWAY HTML NOT FOUND"); show(companyAccessPanel,false); }
 
    function openCompanyWorkspace(company){
-    applyIndustryTheme(company.business_type);
-        const legalName = company.company_legal_name || company.trade_display_name || "SELECTED COMPANY";
+      const legalName = company.company_legal_name || company.trade_display_name || "SELECTED COMPANY";
         const companyType = company.business_type || "NOT SPECIFIED";
         const companyId = company.company_id ?? "";
 
