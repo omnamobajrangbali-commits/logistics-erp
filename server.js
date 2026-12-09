@@ -146,8 +146,8 @@ async function initializeSuperAdmin() {
             throw new Error("INVALID ADMIN USERNAME");
         }
 
-        if (password.length < 12) {
-            throw new Error("ADMIN PASSWORD MUST HAVE AT LEAST 12 CHARACTERS");
+        if (password.length < 8) {
+            throw new Error("ADMIN PASSWORD MUST HAVE AT LEAST 8 CHARACTERS");
         }
 
         const passwordHash = hashPassword(password);
