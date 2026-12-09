@@ -415,6 +415,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     "/index.html",
     "/style.css",
     "/script.js"
+    "/gateway.css"
 ];
 if (!allowedFiles.includes(file)) {
     res.writeHead(404);
