@@ -1319,3 +1319,10 @@ html[data-industry] body {
   font-weight: 700;
   margin-top: 3px;
 }
+.gw-right {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 280px;
+}
+
