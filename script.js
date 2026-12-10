@@ -908,41 +908,43 @@ if (document.readyState === "loading") {
 
 }
 
-/* ===== RAJA ERP ANALOG LIVE CLOCK ===== */
+function updateErpWatch() {
+  const now = new Date();
 
-function updateERPWatch() {
+  // Analog Hands Rotation
+  const sec = now.getSeconds();
+  const min = now.getMinutes();
+  const hr = now.getHours();
 
-    const now = new Date();
+  const secDeg = sec * 6;
+  const minDeg = min * 6 + sec * 0.1;
+  const hrDeg = (hr % 12) * 30 + min * 0.5;
 
-    const hours = now.getHours() % 12;
-    const minutes = now.getMinutes();
-    const seconds = now.getSeconds();
+  const hourHand = document.getElementById('hourHand');
+  const minuteHand = document.getElementById('minuteHand');
+  const secondHand = document.getElementById('secondHand');
 
-    const hourAngle = (hours * 30) + (minutes * 0.5);
-    const minuteAngle = (minutes * 6) + (seconds * 0.1);
-    const secondAngle = seconds * 6;
+  if (hourHand && minuteHand && secondHand) {
+    hourHand.style.transform = `rotate(${hrDeg}deg)`;
+    minuteHand.style.transform = `rotate(${minDeg}deg)`;
+    secondHand.style.transform = `rotate(${secDeg}deg)`;
+  }
 
-    document.getElementById("hourHand").style.transform =
-        `translateX(-50%) rotate(${hourAngle}deg)`;
+  // Day & Date Update
+  const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
-    document.getElementById("minuteHand").style.transform =
-        `translateX(-50%) rotate(${minuteAngle}deg)`;
+  const dayEl = document.getElementById('watchDay');
+  const dateEl = document.getElementById('watchDate');
 
-    document.getElementById("secondHand").style.transform =
-        `translateX(-50%) rotate(${secondAngle}deg)`;
-
-    document.getElementById("watchDay").textContent =
-        now.toLocaleDateString("en-IN", {
-            weekday: "long"
-        }).toUpperCase();
-
-    document.getElementById("watchDate").textContent =
-        now.toLocaleDateString("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric"
-        }).toUpperCase();
+  if (dayEl) dayEl.textContent = days[now.getDay()];
+  if (dateEl) {
+    const d = String(now.getDate()).padStart(2, '0');
+    const m = months[now.getMonth()];
+    const y = now.getFullYear();
+    dateEl.textContent = `${d} ${m} ${y}`;
+  }
 }
 
-updateERPWatch();
-setInterval(updateERPWatch, 1000);
+setInterval(updateErpWatch, 1000);
+updateErpWatch();
