@@ -516,10 +516,13 @@ const allowedFiles = [
 
     "security-admin.css",
     "security-admin.js",
-    "workspace-security.js"
+    "workspace-security.js",
+
+    "transaction.css",
+    "transaction-engine.js",
+    "transaction-admin.js"
 
 ];
-
 if (!allowedFiles.includes(file)) {
     res.writeHead(404);
     return res.end("Not found");
