@@ -1260,76 +1260,29 @@ html[data-industry] body {
   letter-spacing: 1.5px;
 }
 
-/* Watch + Day/Date Container */
+/* Card ke right side wale box mein clock ko center karne ke liye */
 .erp-live-watch {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 14px;
+  justify-content: center;
+  height: 100%;
+  padding: 20px;
 }
 
-/* Classic Round Analog Clock */
+/* Badi aur clear Analog Watch */
 .analog-watch {
-  position: relative;
-  width: 78px;
-  height: 78px;
-  border: 3px solid #29b6f6;
-  border-radius: 50%;
-  background: radial-gradient(circle, #1e4d75, #0f2940);
-  box-shadow: 0 0 12px rgba(41, 182, 246, 0.35);
+  width: 150px;
+  height: 150px;
+  border-width: 4px;
 }
 
-.clock-number {
-  position: absolute;
-  color: #ffffff;
-  font-family: 'Roboto Mono', monospace;
-  font-size: 10px;
-  font-weight: 700;
-}
+/* Sui (Hands) ka size bhi thoda bada kar */
+.hour-hand   { width: 4px; height: 42px; margin-left: -2px; }
+.minute-hand { width: 3px; height: 55px; margin-left: -1.5px; }
+.second-hand { width: 2px; height: 62px; margin-left: -1px; }
 
-.n12 { top: 3px; left: 50%; transform: translateX(-50%); }
-.n3  { right: 5px; top: 50%; transform: translateY(-50%); }
-.n6  { bottom: 3px; left: 50%; transform: translateX(-50%); }
-.n9  { left: 5px; top: 50%; transform: translateY(-50%); }
+.clock-number { font-size: 14px; }
 
-/* Clock Hands (Sui) */
-.clock-hand {
-  position: absolute;
-  bottom: 50%;
-  left: 50%;
-  transform-origin: bottom center;
-  border-radius: 4px;
-}
-
-.hour-hand   { width: 3px; height: 20px; background: #ffffff; margin-left: -1.5px; }
-.minute-hand { width: 2px; height: 27px; background: #90caf9; margin-left: -1px; }
-.second-hand { width: 1.5px; height: 31px; background: #ff5252; margin-left: -0.75px; }
-
-.clock-center {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  background: #29b6f6;
-  border-radius: 50%;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-/* Day & Date Text */
-.watch-info {
-  text-align: right;
-  font-family: 'Roboto Mono', monospace;
-}
-
-.watch-day {
-  color: #29b6f6;
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.watch-date {
-  color: #e2e8f0;
-  font-size: 12px;
-  margin-top: 2px;
-}
+.watch-day  { font-size: 16px; margin-top: 12px; }
+.watch-date { font-size: 14px; }
