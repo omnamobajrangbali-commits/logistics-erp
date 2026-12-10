@@ -1391,4 +1391,153 @@ html[data-industry] body {
   background: #475569;
   border-radius: 4px;
 }
+/* ===== 1. PURANE MONITOR SVG KO HIDE KARO ===== */
+#erpGateway svg,
+.gw-right svg {
+  display: none !important;
+}
+
+/* ===== 2. RIGHT BOX KO CENTER AUR COMPACT KARO ===== */
+.gw-right {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 20px !important;
+}
+
+/* ===== 3. NAYA ADVANCE COMPUTER MONITOR WIDGET ===== */
+.erp-terminal-widget {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  width: 100% !important;
+  max-width: 340px !important;
+}
+
+.terminal-screen {
+  width: 100% !important;
+  background: linear-gradient(145deg, #16334d, #0d2134) !important;
+  border: 6px solid #223548 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 12px 24px rgba(15, 35, 55, 0.25) !important;
+  overflow: hidden !important;
+}
+
+.terminal-topbar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 8px 12px !important;
+  background: #0b1928 !important;
+  border-bottom: 1px solid #234260 !important;
+}
+
+.terminal-topbar .dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  display: inline-block !important;
+}
+.dot.red    { background: #ef4444 !important; }
+.dot.yellow { background: #f59e0b !important; }
+.dot.green  { background: #10b981 !important; }
+
+.terminal-title {
+  margin-left: auto !important;
+  color: #7dd3fc !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+}
+
+.terminal-body {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-around !important;
+  padding: 20px 15px !important;
+  gap: 12px !important;
+}
+
+/* Dark Glowing Analog Clock */
+.analog-watch {
+  position: relative !important;
+  width: 110px !important;
+  height: 110px !important;
+  flex-shrink: 0 !important;
+  border: 3px solid #38bdf8 !important;
+  border-radius: 50% !important;
+  background: radial-gradient(circle, #1e4263, #0f2438) !important;
+  box-shadow: 0 0 15px rgba(56, 189, 248, 0.35) !important;
+}
+
+.clock-number {
+  position: absolute !important;
+  color: #ffffff !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+.n12 { top: 4px !important; left: 50% !important; transform: translateX(-50%) !important; }
+.n3  { right: 6px !important; top: 50% !important; transform: translateY(-50%) !important; }
+.n6  { bottom: 4px !important; left: 50% !important; transform: translateX(-50%) !important; }
+.n9  { left: 6px !important; top: 50% !important; transform: translateY(-50%) !important; }
+
+.clock-hand {
+  position: absolute !important;
+  bottom: 50% !important;
+  left: 50% !important;
+  transform-origin: bottom center !important;
+  border-radius: 4px !important;
+}
+.hour-hand   { width: 3.5px !important; height: 28px !important; background: #ffffff !important; margin-left: -1.75px !important; }
+.minute-hand { width: 2.5px !important; height: 40px !important; background: #7dd3fc !important; margin-left: -1.25px !important; }
+.second-hand { width: 1.5px !important; height: 45px !important; background: #f87171 !important; margin-left: -0.75px !important; }
+
+.clock-center {
+  position: absolute !important;
+  width: 8px !important;
+  height: 8px !important;
+  background: #38bdf8 !important;
+  border-radius: 50% !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+}
+
+.watch-info {
+  text-align: left !important;
+}
+.watch-day {
+  color: #38bdf8 !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+}
+.watch-date {
+  color: #e2e8f0 !important;
+  font-size: 12px !important;
+  margin-top: 4px !important;
+}
+.terminal-badge {
+  display: inline-block !important;
+  margin-top: 10px !important;
+  padding: 3px 8px !important;
+  background: rgba(16, 185, 129, 0.15) !important;
+  border: 1px solid #10b981 !important;
+  border-radius: 4px !important;
+  color: #34d399 !important;
+  font-size: 9px !important;
+  font-weight: 700 !important;
+}
+
+/* Monitor Stand */
+.terminal-stand {
+  width: 44px !important;
+  height: 22px !important;
+  background: linear-gradient(180deg, #64748b, #94a3b8) !important;
+}
+.terminal-base {
+  width: 110px !important;
+  height: 7px !important;
+  background: #475569 !important;
+  border-radius: 4px !important;
+}
 
