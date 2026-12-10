@@ -1,4 +1,5 @@
 "use strict";
+const management = require("./security-management");
 
 const {
 
@@ -50,6 +51,8 @@ module.exports = async function securityApi({
 
     }
 
+
+    if (urlPath === "/api/admin/security/manage") return management({req,res,urlPath,user,session,pool,readBody,sendJson,deny});
 
     const query = new URL(
 
@@ -391,7 +394,7 @@ if (
 
             const target = await client.query(`
 
-                SELECT user_id, is_super_admin
+                SELECT user_id, is_super_admin, is_active
 
                 FROM public.user_master
 
@@ -400,7 +403,7 @@ if (
             `, [userId]);
 
 
-            if (!target.rowCount) {
+            if (!target.rowCount || !target.rows[0].is_active) {
 
                 await client.query("ROLLBACK");
 
