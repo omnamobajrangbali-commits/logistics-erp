@@ -6,6 +6,7 @@ const { Pool } = require("pg");
 const adminApi = require("./admin-api");
 const securityApi = require("./security-api");
 const customerApi = require("./customer-api");
+const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 
