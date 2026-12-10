@@ -1240,41 +1240,86 @@ html[data-industry] body {
   font-size: 12px;
   letter-spacing: 1.5px;
 }
-
-/* ===== CLASSIC ANALOG WATCH (FOR GATEWAY CARD) ===== */
-.erp-live-watch {
+/* ===== ADVANCE COMPUTER TERMINAL CLOCK WIDGET ===== */
+.erp-terminal-widget {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  margin: auto;
+  width: 100%;
+  padding: 10px 0;
 }
 
+.terminal-screen {
+  width: 100%;
+  max-width: 310px;
+  background: linear-gradient(145deg, #16334d, #0d2134);
+  border: 6px solid #223548;
+  border-radius: 12px;
+  box-shadow: 0 12px 24px rgba(15, 35, 55, 0.25);
+  overflow: hidden;
+}
+
+.terminal-topbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #0b1928;
+  border-bottom: 1px solid #234260;
+}
+
+.terminal-topbar .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.dot.red    { background: #ef4444; }
+.dot.yellow { background: #f59e0b; }
+.dot.green  { background: #10b981; }
+
+.terminal-title {
+  margin-left: auto;
+  color: #7dd3fc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.terminal-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 20px 16px;
+  gap: 12px;
+}
+
+/* Modern Dark Analog Watch inside Screen */
 .analog-watch {
   position: relative;
-  width: 155px;
-  height: 155px;
-  border: 4px solid #294b68;
+  width: 115px;
+  height: 115px;
+  flex-shrink: 0;
+  border: 3px solid #38bdf8;
   border-radius: 50%;
-  background: radial-gradient(circle, #ffffff, #e2e8f0);
+  background: radial-gradient(circle, #1e4263, #0f2438);
   box-shadow:
-    inset 0 2px 8px rgba(0, 0, 0, 0.15),
-    0 6px 16px rgba(23, 54, 93, 0.18);
+    inset 0 0 12px rgba(0, 0, 0, 0.5),
+    0 0 14px rgba(56, 189, 248, 0.3);
 }
 
 .clock-number {
   position: absolute;
-  color: #17365d;
+  color: #f8fafc;
   font-family: 'Roboto Mono', monospace;
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 11px;
+  font-weight: 700;
 }
 
-.n12 { top: 6px; left: 50%; transform: translateX(-50%); }
-.n3  { right: 8px; top: 50%; transform: translateY(-50%); }
-.n6  { bottom: 6px; left: 50%; transform: translateX(-50%); }
-.n9  { left: 8px; top: 50%; transform: translateY(-50%); }
+.n12 { top: 4px; left: 50%; transform: translateX(-50%); }
+.n3  { right: 6px; top: 50%; transform: translateY(-50%); }
+.n6  { bottom: 4px; left: 50%; transform: translateX(-50%); }
+.n9  { left: 6px; top: 50%; transform: translateY(-50%); }
 
 .clock-hand {
   position: absolute;
@@ -1284,45 +1329,66 @@ html[data-industry] body {
   border-radius: 4px;
 }
 
-.hour-hand   { width: 4px; height: 42px; background: #17365d; margin-left: -2px; }
-.minute-hand { width: 3px; height: 56px; background: #294b68; margin-left: -1.5px; }
-.second-hand { width: 2px; height: 64px; background: #dc2626; margin-left: -1px; }
+.hour-hand   { width: 3.5px; height: 30px; background: #ffffff; margin-left: -1.75px; }
+.minute-hand { width: 2.5px; height: 42px; background: #7dd3fc; margin-left: -1.25px; }
+.second-hand { width: 1.5px; height: 48px; background: #f87171; margin-left: -0.75px; }
 
 .clock-center {
   position: absolute;
-  width: 9px;
-  height: 9px;
-  background: #17365d;
-  border: 2px solid #ffffff;
+  width: 8px;
+  height: 8px;
+  background: #38bdf8;
+  border: 2px solid #0f2438;
   border-radius: 50%;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
 }
 
+/* Day, Date & Online Badge */
 .watch-info {
-  text-align: center;
+  text-align: left;
   font-family: 'Roboto Mono', monospace;
-  margin-top: 14px;
 }
 
 .watch-day {
-  color: #17365d;
-  font-size: 16px;
+  color: #38bdf8;
+  font-size: 15px;
   font-weight: 800;
-  letter-spacing: 1px;
+  letter-spacing: 0.5px;
 }
 
 .watch-date {
-  color: #475569;
-  font-size: 13px;
-  font-weight: 700;
-  margin-top: 3px;
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 4px;
 }
-.gw-right {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 280px;
+
+.terminal-badge {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 3px 8px;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1px solid #10b981;
+  border-radius: 4px;
+  color: #34d399;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+}
+
+/* Monitor Stand */
+.terminal-stand {
+  width: 44px;
+  height: 22px;
+  background: linear-gradient(180deg, #64748b, #94a3b8);
+}
+
+.terminal-base {
+  width: 110px;
+  height: 7px;
+  background: #475569;
+  border-radius: 4px;
 }
 
