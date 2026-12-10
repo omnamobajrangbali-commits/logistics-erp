@@ -209,6 +209,31 @@ if (urlPath.startsWith("/api/admin/security/")) {
             return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         }
         if(session.mode==="admin") return deny(res,403,"USE COMPANY LOGIN FOR COMPANY OPERATIONS");
+        // ============================================
+// CENTRAL TRANSACTION CODE API
+// ============================================
+
+if (
+    urlPath === "/api/transactions" ||
+    urlPath.startsWith("/api/transactions/")
+) {
+
+    return await transactionApi({
+
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny,
+        hasCompanyAccess
+
+    });
+
+}
         if(req.method==="GET" && urlPath==="/api/security/me") {
             const cid=session.companyId;
             if(session.mode!=="select" || !await hasCompanyAccess(user,cid))return deny(res,403,"COMPANY ACCESS DENIED");
