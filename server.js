@@ -140,27 +140,6 @@ initializeSuperAdmin().catch(e=>console.error("SUPER ADMIN SETUP FAILED:",e.mess
 
 const server = http.createServer(async (req, res) => {
     const urlPath = req.url.split("?")[0];
-        // ERP TEMPORARY LOGIN SECURITY
-    const auth = req.headers.authorization || "";
-    const username = process.env.ERP_USERNAME;
-    const password = process.env.ERP_PASSWORD;
-
-    if (!username || !password) {
-        res.writeHead(503);
-        return res.end("ERP Security Not Configured");
-    }
-
-    const expectedAuth = "Basic " +
-        Buffer.from(username + ":" + password).toString("base64");
-
-    if (auth !== expectedAuth) {
-        res.writeHead(401, {
-            "WWW-Authenticate": 'Basic realm="Logistics ERP"',
-            "Content-Type": "text/plain"
-        });
-        return res.end("Login Required");
-    }
-
     try {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
