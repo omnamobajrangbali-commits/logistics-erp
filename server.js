@@ -181,6 +181,27 @@ const server = http.createServer(async (req, res) => {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {user,session}=authSession;
         req.erpUser=user;
+        // ============================================
+// CENTRAL SECURITY ADMINISTRATION
+// ============================================
+
+if (urlPath.startsWith("/api/admin/security/")) {
+
+    return await securityApi({
+
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny
+
+    });
+
+}
         if(urlPath.startsWith("/api/admin/")) {
             return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         }
