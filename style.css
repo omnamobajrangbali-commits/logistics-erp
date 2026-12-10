@@ -1547,4 +1547,19 @@ html[data-industry] body {
 .gw-right > div:first-child:not(.erp-terminal-widget) {
   display: none !important;
 }
+/* Monitor ko right box ke hisab se wide aur full-fit karne ke liye */
+.erp-terminal-widget {
+  max-width: 100% !important;
+  padding: 0 15px !important;
+}
+
+.terminal-screen {
+  max-width: 440px !important;
+  width: 100% !important;
+}
+
+.terminal-body {
+  padding: 26px 28px !important;
+  gap: 24px !important;
+}
 
