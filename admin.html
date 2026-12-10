@@ -54,8 +54,70 @@
                 </form>
             </section>
         </div>
-        <footer><span>● ADMINISTRATION CONTROL</span><span>ERP 1.0</span></footer>
-    </section>
+        <!-- CENTRAL AUTHORIZATION MANAGEMENT START -->
+
+<section id="authorizationSection" class="sa-window">
+
+    <div class="sa-title">
+        CENTRAL AUTHORIZATION MANAGEMENT
+    </div>
+
+    <div class="sa-content">
+
+        <div class="sa-select-grid">
+
+            <div>
+                <label for="saUser">SELECT USER</label>
+                <select id="saUser"></select>
+            </div>
+
+            <div>
+                <label for="saCompany">SELECT COMPANY</label>
+                <select id="saCompany"></select>
+            </div>
+
+        </div>
+
+        <div class="sa-toolbar">
+
+            <button type="button" id="saLoad">
+                LOAD PERMISSIONS
+            </button>
+
+            <button type="button" id="saExpand">
+                EXPAND ALL
+            </button>
+
+            <button type="button" id="saCollapse">
+                COLLAPSE ALL
+            </button>
+
+            <button type="button" id="saSave"
+                    class="green" disabled>
+                SAVE PERMISSIONS
+            </button>
+
+        </div>
+
+        <div id="saPermissionTree"></div>
+
+        <div id="saMessage"
+             role="status"
+             aria-live="polite">
+        </div>
+
+    </div>
+
+</section>
+
+<!-- CENTRAL AUTHORIZATION MANAGEMENT END -->
+
+<footer>
+    <span>● ADMINISTRATION CONTROL</span>
+    <span>ERP 1.0</span>
+</footer>
+
+</section>
     <p id="startupMessage" role="status">Checking authorization…</p>
 </main>
 </body>
