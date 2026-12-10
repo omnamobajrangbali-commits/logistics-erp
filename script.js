@@ -948,3 +948,95 @@ function updateErpWatch() {
 
 setInterval(updateErpWatch, 1000);
 updateErpWatch();
+document.addEventListener("DOMContentLoaded", function () {
+  const gwMain = document.querySelector("#erpGateway .gw-main");
+  if (!gwMain) return;
+
+  // Purana .gw-visual hata kar fresh 4D Monitor box lagao
+  const oldVisual = gwMain.querySelector(".gw-visual");
+  if (oldVisual) oldVisual.remove();
+
+  const rightBox = document.createElement("div");
+  rightBox.className = "gw-visual gw-4d-stage";
+  rightBox.innerHTML = `
+    <div class="monitor-4d-wrapper">
+      <div class="monitor-4d-glow"></div>
+      <div class="monitor-4d-frame">
+        <div class="monitor-4d-header">
+          <div class="m-dots">
+            <span class="d-red"></span>
+            <span class="d-amber"></span>
+            <span class="d-green"></span>
+          </div>
+          <span class="m-brand">RAJA ERP • CORE ENGINE 4.0</span>
+          <span class="m-live">LIVE</span>
+        </div>
+
+        <div class="monitor-4d-screen">
+          <div class="m-grid-bg"></div>
+          
+          <div class="analog-watch-4d">
+            <div class="watch-ring"></div>
+            <span class="c-num n12">12</span>
+            <span class="c-num n3">3</span>
+            <span class="c-num n6">6</span>
+            <span class="c-num n9">9</span>
+            <div class="c-hand h-hand" id="hourHand"></div>
+            <div class="c-hand m-hand" id="minuteHand"></div>
+            <div class="c-hand s-hand" id="secondHand"></div>
+            <div class="c-center"></div>
+          </div>
+
+          <div class="m-telemetry">
+            <div class="m-day" id="watchDay">THURSDAY</div>
+            <div class="m-date" id="watchDate">10 DEC 2026</div>
+            <div class="m-divider"></div>
+            <div class="m-status-row">
+              <span class="pulse-dot"></span> SERVER ACTIVE
+            </div>
+            <div class="m-bars">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="monitor-4d-neck"></div>
+      <div class="monitor-4d-base"></div>
+    </div>
+    <div class="gw-4d-caption">
+      <strong>INTEGRATED ERP PLATFORM</strong>
+      <span>ONE SYSTEM • MULTIPLE BUSINESSES</span>
+    </div>
+  `;
+
+  gwMain.appendChild(rightBox);
+
+  // Instant Analog Clock Engine
+  function run4dClock() {
+    const now = new Date();
+    const sec = now.getSeconds();
+    const min = now.getMinutes();
+    const hr = now.getHours();
+
+    const sEl = document.getElementById("secondHand");
+    const mEl = document.getElementById("minuteHand");
+    const hEl = document.getElementById("hourHand");
+
+    if (sEl) sEl.style.transform = `rotate(${sec * 6}deg)`;
+    if (mEl) mEl.style.transform = `rotate(${min * 6 + sec * 0.1}deg)`;
+    if (hEl) hEl.style.transform = `rotate(${(hr % 12) * 30 + min * 0.5}deg)`;
+
+    const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+    const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    const dEl = document.getElementById("watchDay");
+    const dtEl = document.getElementById("watchDate");
+
+    if (dEl) dEl.textContent = days[now.getDay()];
+    if (dtEl) {
+      dtEl.textContent = `${String(now.getDate()).padStart(2, "0")} ${months[now.getMonth()]} ${now.getFullYear()}`;
+    }
+  }
+  setInterval(run4dClock, 1000);
+  run4dClock();
+});
+
