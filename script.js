@@ -908,3 +908,48 @@ if (document.readyState === "loading") {
 
 }
 
+
+/* =================================
+   RAJA ERP - CLASSIC LIVE WATCH
+================================= */
+
+function updateERPWatch() {
+
+    const now = new Date();
+
+    const dayElement = document.getElementById("watchDay");
+    const timeElement = document.getElementById("watchTime");
+    const dateElement = document.getElementById("watchDate");
+
+    // Check HTML elements
+    if (!dayElement || !timeElement || !dateElement) {
+        return;
+    }
+
+    // LIVE DAY
+    dayElement.textContent = now.toLocaleDateString("en-IN", {
+        weekday: "long"
+    }).toUpperCase();
+
+    // LIVE TIME
+    timeElement.textContent = now.toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+    });
+
+    // LIVE DATE
+    dateElement.textContent = now.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+    }).toUpperCase();
+
+}
+
+// Update immediately
+updateERPWatch();
+
+// Refresh every second
+setInterval(updateERPWatch, 1000);
