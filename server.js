@@ -446,15 +446,22 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
 const file = urlPath === "/" ? "index.html" : path.basename(urlPath);
 
 const allowedFiles = [
+
     "index.html",
     "style.css",
     "script.js",
     "gateway.css",
+
     "admin.html",
     "admin.css",
     "admin.js",
+
     "customer.css",
-    "customer.js"
+    "customer.js",
+
+    "security-admin.css",
+    "security-admin.js"
+
 ];
 
 if (!allowedFiles.includes(file)) {
