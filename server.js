@@ -186,6 +186,33 @@ const server = http.createServer(async (req, res) => {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {user,session}=authSession;
         req.erpUser=user;
+        // TRANSACTION CODE ADMINISTRATION
+
+if (
+
+    urlPath === "/api/admin/transactions" ||
+
+    urlPath.startsWith(
+        "/api/admin/transactions/"
+    )
+
+) {
+
+    return await transactionAdminApi({
+
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny
+
+    });
+
+}
         // ============================================
 // CENTRAL SECURITY ADMINISTRATION
 // ============================================
