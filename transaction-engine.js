@@ -321,9 +321,9 @@
             name.type = "button";
 
             name.onclick = () =>
-                execute(
-                    transaction.transaction_code
-                );
+    window.erpTransactions.execute(
+        transaction.transaction_code
+    );
 
             const star = el(
 
