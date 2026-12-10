@@ -431,6 +431,7 @@ const allowedFiles = [
     "admin.html",
     "admin.css",
     "admin.js"
+    "customer.js"
 ];
 
 if (!allowedFiles.includes(file)) {
