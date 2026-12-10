@@ -1214,75 +1214,108 @@ html[data-industry] body {
         linear-gradient(90deg, #ffffff45 1px, transparent 1px);
     background-size: 28px 28px;
 }
-/* ===== COMPACT ERP HEADER ===== */
-
+/* ===== COMPACT CLEAN ERP HEADER ===== */
 .top-header {
-    min-height: 115px;
-    height: 115px;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 30px;
-    position: relative;
-}
-
-.top-header h1,
-.top-header p {
-    margin: 0;
-}
-
-.top-header p {
-    margin-top: 5px;
-}
-
-/* Header Layout */
-.top-header {
+  min-height: 105px;
+  height: 105px;
+  box-sizing: border-box;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  justify-content: center;
   padding: 14px 40px;
-  background-color: #163b5c;
-  border-bottom: 2px solid #29b6f6;
+  background: linear-gradient(180deg, #294b68, #17334c);
+  border-bottom: 4px solid #10263a;
 }
 
-.header-left h1 {
+.top-header h1 {
   margin: 0;
   color: #ffffff;
   font-size: 24px;
   letter-spacing: 1px;
 }
 
-.header-left p {
+.top-header p {
   margin: 4px 0 0 0;
   color: #90caf9;
   font-size: 12px;
   letter-spacing: 1.5px;
 }
 
-/* Card ke right side wale box mein clock ko center karne ke liye */
+/* ===== CLASSIC ANALOG WATCH (FOR GATEWAY CARD) ===== */
 .erp-live-watch {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
   padding: 20px;
+  margin: auto;
 }
 
-/* Badi aur clear Analog Watch */
 .analog-watch {
-  width: 150px;
-  height: 150px;
-  border-width: 4px;
+  position: relative;
+  width: 155px;
+  height: 155px;
+  border: 4px solid #294b68;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff, #e2e8f0);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.15),
+    0 6px 16px rgba(23, 54, 93, 0.18);
 }
 
-/* Sui (Hands) ka size bhi thoda bada kar */
-.hour-hand   { width: 4px; height: 42px; margin-left: -2px; }
-.minute-hand { width: 3px; height: 55px; margin-left: -1.5px; }
-.second-hand { width: 2px; height: 62px; margin-left: -1px; }
+.clock-number {
+  position: absolute;
+  color: #17365d;
+  font-family: 'Roboto Mono', monospace;
+  font-size: 14px;
+  font-weight: 800;
+}
 
-.clock-number { font-size: 14px; }
+.n12 { top: 6px; left: 50%; transform: translateX(-50%); }
+.n3  { right: 8px; top: 50%; transform: translateY(-50%); }
+.n6  { bottom: 6px; left: 50%; transform: translateX(-50%); }
+.n9  { left: 8px; top: 50%; transform: translateY(-50%); }
 
-.watch-day  { font-size: 16px; margin-top: 12px; }
-.watch-date { font-size: 14px; }
+.clock-hand {
+  position: absolute;
+  bottom: 50%;
+  left: 50%;
+  transform-origin: bottom center;
+  border-radius: 4px;
+}
+
+.hour-hand   { width: 4px; height: 42px; background: #17365d; margin-left: -2px; }
+.minute-hand { width: 3px; height: 56px; background: #294b68; margin-left: -1.5px; }
+.second-hand { width: 2px; height: 64px; background: #dc2626; margin-left: -1px; }
+
+.clock-center {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: #17365d;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.watch-info {
+  text-align: center;
+  font-family: 'Roboto Mono', monospace;
+  margin-top: 14px;
+}
+
+.watch-day {
+  color: #17365d;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.watch-date {
+  color: #475569;
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 3px;
+}
