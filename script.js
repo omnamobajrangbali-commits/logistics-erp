@@ -908,48 +908,41 @@ if (document.readyState === "loading") {
 
 }
 
-
-/* =================================
-   RAJA ERP - CLASSIC LIVE WATCH
-================================= */
+/* ===== RAJA ERP ANALOG LIVE CLOCK ===== */
 
 function updateERPWatch() {
 
     const now = new Date();
 
-    const dayElement = document.getElementById("watchDay");
-    const timeElement = document.getElementById("watchTime");
-    const dateElement = document.getElementById("watchDate");
+    const hours = now.getHours() % 12;
+    const minutes = now.getMinutes();
+    const seconds = now.getSeconds();
 
-    // Check HTML elements
-    if (!dayElement || !timeElement || !dateElement) {
-        return;
-    }
+    const hourAngle = (hours * 30) + (minutes * 0.5);
+    const minuteAngle = (minutes * 6) + (seconds * 0.1);
+    const secondAngle = seconds * 6;
 
-    // LIVE DAY
-    dayElement.textContent = now.toLocaleDateString("en-IN", {
-        weekday: "long"
-    }).toUpperCase();
+    document.getElementById("hourHand").style.transform =
+        `translateX(-50%) rotate(${hourAngle}deg)`;
 
-    // LIVE TIME
-    timeElement.textContent = now.toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true
-    });
+    document.getElementById("minuteHand").style.transform =
+        `translateX(-50%) rotate(${minuteAngle}deg)`;
 
-    // LIVE DATE
-    dateElement.textContent = now.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric"
-    }).toUpperCase();
+    document.getElementById("secondHand").style.transform =
+        `translateX(-50%) rotate(${secondAngle}deg)`;
 
+    document.getElementById("watchDay").textContent =
+        now.toLocaleDateString("en-IN", {
+            weekday: "long"
+        }).toUpperCase();
+
+    document.getElementById("watchDate").textContent =
+        now.toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric"
+        }).toUpperCase();
 }
 
-// Update immediately
 updateERPWatch();
-
-// Refresh every second
 setInterval(updateERPWatch, 1000);
