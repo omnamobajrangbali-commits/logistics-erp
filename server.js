@@ -7,6 +7,8 @@ const adminApi = require("./admin-api");
 const securityApi = require("./security-api");
 const customerApi = require("./customer-api");
 const transactionApi = require("./transaction-api");
+const transactionAdminApi =
+    require("./transaction-admin-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 
