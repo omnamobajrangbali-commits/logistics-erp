@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
 const adminApi = require("./admin-api");
+const securityApi = require("./security-api");
 const customerApi = require("./customer-api");
 
 const PORT = process.env.PORT || 3001;
