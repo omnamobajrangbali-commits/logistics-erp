@@ -1,111 +1,134 @@
 "use strict";
 
 // ============================================
-// CENTRAL ERP SECURITY ENGINE
+// UNIVERSAL ERP SECURITY ENGINE
 // ============================================
 
 async function checkPermission(
-    db,
+    pool,
     userId,
     companyId,
     resourceCode,
     actionCode
 ) {
 
-    const result = await db.query(`
+    const result = await pool.query(`
+
+        WITH actor AS (
+
+            SELECT user_id, is_super_admin
+
+            FROM public.user_master
+
+            WHERE user_id = $1
+            AND is_active = TRUE
+
+        ),
+
+        company_access AS (
+
+            SELECT 1
+
+            FROM public.user_company_access
+
+            WHERE user_id = $1
+            AND company_id = $2
+            AND is_active = TRUE
+
+        ),
+
+        valid_resource AS (
+
+            SELECT 1
+
+            FROM public.erp_resource_actions ra
+
+            JOIN public.erp_resources r
+                ON r.resource_code = ra.resource_code
+
+            JOIN public.erp_modules m
+                ON m.module_code = r.module_code
+
+            JOIN public.erp_actions a
+                ON a.action_code = ra.action_code
+
+            WHERE ra.resource_code = $3
+            AND ra.action_code = $4
+
+            AND ra.is_active = TRUE
+            AND r.is_active = TRUE
+            AND m.is_active = TRUE
+            AND a.is_active = TRUE
+
+        ),
+
+        individual AS (
+
+            SELECT is_allowed
+
+            FROM public.erp_user_permissions
+
+            WHERE user_id = $1
+            AND company_id = $2
+            AND resource_code = $3
+            AND action_code = $4
+
+        ),
+
+        role_result AS (
+
+            SELECT BOOL_AND(rp.is_allowed) AS allowed
+
+            FROM public.erp_user_roles ur
+
+            JOIN public.erp_roles ro
+                ON ro.role_id = ur.role_id
+                AND ro.company_id = ur.company_id
+
+            JOIN public.erp_role_permissions rp
+                ON rp.role_id = ur.role_id
+                AND rp.company_id = ur.company_id
+
+            WHERE ur.user_id = $1
+            AND ur.company_id = $2
+            AND ur.is_active = TRUE
+            AND ro.is_active = TRUE
+
+            AND rp.resource_code = $3
+            AND rp.action_code = $4
+
+        )
 
         SELECT CASE
 
-            WHEN u.user_id IS NULL
-                THEN FALSE
-
-            WHEN u.is_active IS NOT TRUE
-                THEN FALSE
-
             WHEN NOT EXISTS (
-
-                SELECT 1
-                FROM public.user_company_access ca
-
-                WHERE ca.user_id = u.user_id
-                AND ca.company_id = $2
-                AND ca.is_active = TRUE
-
+                SELECT 1 FROM actor
             ) THEN FALSE
 
             WHEN NOT EXISTS (
-
-                SELECT 1
-
-                FROM public.erp_resource_actions ra
-
-                JOIN public.erp_resources r
-                    ON r.resource_code = ra.resource_code
-
-                JOIN public.erp_modules m
-                    ON m.module_code = r.module_code
-
-                JOIN public.erp_actions a
-                    ON a.action_code = ra.action_code
-
-                WHERE ra.resource_code = $3
-                AND ra.action_code = $4
-
-                AND ra.is_active = TRUE
-                AND r.is_active = TRUE
-                AND m.is_active = TRUE
-                AND a.is_active = TRUE
-
+                SELECT 1 FROM company_access
             ) THEN FALSE
 
-            WHEN u.is_super_admin = TRUE
-                THEN TRUE
+            WHEN NOT EXISTS (
+                SELECT 1 FROM valid_resource
+            ) THEN FALSE
+
+            WHEN EXISTS (
+                SELECT 1 FROM actor
+                WHERE is_super_admin = TRUE
+            ) THEN TRUE
 
             ELSE COALESCE(
 
-                (
-                    SELECT p.is_allowed
+                (SELECT is_allowed FROM individual),
 
-                    FROM public.erp_user_permissions p
-
-                    WHERE p.company_id = $2
-                    AND p.user_id = u.user_id
-                    AND p.resource_code = $3
-                    AND p.action_code = $4
-                ),
-
-                (
-                    SELECT BOOL_AND(p.is_allowed)
-
-                    FROM public.erp_user_roles ur
-
-                    JOIN public.erp_roles r
-                        ON r.company_id = ur.company_id
-                        AND r.role_id = ur.role_id
-
-                    JOIN public.erp_role_permissions p
-                        ON p.company_id = ur.company_id
-                        AND p.role_id = ur.role_id
-
-                    WHERE ur.company_id = $2
-                    AND ur.user_id = u.user_id
-
-                    AND ur.is_active = TRUE
-                    AND r.is_active = TRUE
-
-                    AND p.resource_code = $3
-                    AND p.action_code = $4
-                ),
+                (SELECT allowed FROM role_result),
 
                 FALSE
 
             )
 
         END AS allowed
-
-        FROM public.user_master u
-
-        WHERE u.user_id = $1
 
     `, [
 
@@ -117,17 +140,16 @@ async function checkPermission(
     ]);
 
     return result.rows[0]?.allowed === true;
-
 }
 
 
 // ============================================
-// REQUIRE RESOURCE PERMISSION
+// REQUIRED BACKEND PERMISSION
 // ============================================
 
 async function requirePermission(
-    db,
-    user,
+    pool,
+    userId,
     companyId,
     resourceCode,
     actionCode
@@ -135,8 +157,8 @@ async function requirePermission(
 
     const allowed = await checkPermission(
 
-        db,
-        user.user_id,
+        pool,
+        userId,
         companyId,
         resourceCode,
         actionCode
@@ -146,184 +168,270 @@ async function requirePermission(
     if (!allowed) {
 
         const error = new Error(
-
-            "ACCESS DENIED: " +
-            resourceCode +
-            " / " +
-            actionCode
-
+            "ACCESS DENIED"
         );
 
         error.statusCode = 403;
 
         throw error;
-
     }
 
     return true;
-
 }
 
 
 // ============================================
-// REGISTER NEW ERP RESOURCE
+// FIELD PERMISSION ENGINE
 // ============================================
 
-async function registerResource(db, config) {
+async function getFieldPermissions(
+    pool,
+    userId,
+    companyId,
+    resourceCode
+) {
 
-    const {
+    const result = await pool.query(`
 
-        moduleCode,
-        resourceCode,
-        resourceName,
-        resourceType = "FORM",
-        displayOrder = 0,
-        actions = ["VIEW"]
+        WITH actor AS (
 
-    } = config;
+            SELECT u.is_super_admin
 
-    const client = await db.connect();
+            FROM public.user_master u
 
-    try {
+            JOIN public.user_company_access ca
+                ON ca.user_id = u.user_id
 
-        await client.query("BEGIN");
+            WHERE u.user_id = $1
+            AND ca.company_id = $2
 
-        const actionList = [...new Set(actions)];
+            AND u.is_active = TRUE
+            AND ca.is_active = TRUE
 
-        if (!actionList.length) {
+        ),
 
-            throw new Error("RESOURCE ACTIONS REQUIRED");
+        role_fields AS (
 
+            SELECT
+
+                fp.field_key,
+
+                BOOL_AND(fp.can_view) AS can_view,
+
+                BOOL_AND(fp.can_edit) AS can_edit
+
+            FROM public.erp_user_roles ur
+
+            JOIN public.erp_roles ro
+                ON ro.role_id = ur.role_id
+                AND ro.company_id = ur.company_id
+
+            JOIN public.erp_role_field_permissions fp
+                ON fp.role_id = ur.role_id
+                AND fp.company_id = ur.company_id
+
+            WHERE ur.user_id = $1
+            AND ur.company_id = $2
+
+            AND ur.is_active = TRUE
+            AND ro.is_active = TRUE
+
+            AND fp.resource_code = $3
+
+            GROUP BY fp.field_key
+
+        ),
+
+        resolved AS (
+
+            SELECT
+
+                f.field_key,
+                f.field_name,
+                f.field_group,
+
+                CASE
+
+                    WHEN NOT EXISTS (
+                        SELECT 1 FROM actor
+                    ) THEN FALSE
+
+                    WHEN EXISTS (
+                        SELECT 1 FROM actor
+                        WHERE is_super_admin = TRUE
+                    ) THEN TRUE
+
+                    ELSE COALESCE(
+
+                        up.can_view,
+
+                        rf.can_view,
+
+                        NOT f.is_sensitive
+
+                    )
+
+                END AS can_view,
+
+                CASE
+
+                    WHEN NOT EXISTS (
+                        SELECT 1 FROM actor
+                    ) THEN FALSE
+
+                    WHEN EXISTS (
+                        SELECT 1 FROM actor
+                        WHERE is_super_admin = TRUE
+                    ) THEN TRUE
+
+                    ELSE COALESCE(
+
+                        up.can_edit,
+
+                        rf.can_edit,
+
+                        NOT f.is_sensitive
+
+                    )
+
+                END AS can_edit
+
+            FROM public.erp_resource_fields f
+
+            LEFT JOIN public.erp_field_permissions up
+                ON up.resource_code = f.resource_code
+                AND up.field_key = f.field_key
+                AND up.user_id = $1
+                AND up.company_id = $2
+
+            LEFT JOIN role_fields rf
+                ON rf.field_key = f.field_key
+
+            WHERE f.resource_code = $3
+            AND f.is_active = TRUE
+
+        )
+
+        SELECT
+
+            field_key,
+            field_name,
+            field_group,
+            can_view,
+
+            (can_view AND can_edit) AS can_edit
+
+        FROM resolved
+
+    `, [
+
+        userId,
+        companyId,
+        resourceCode
+
+    ]);
+
+    return Object.fromEntries(
+
+        result.rows.map(row => [
+
+            row.field_key,
+
+            {
+                can_view: row.can_view,
+                can_edit: row.can_edit
+            }
+
+        ])
+
+    );
+}
+
+
+// ============================================
+// FILTER UNAUTHORIZED RESPONSE FIELDS
+// ============================================
+
+function filterReadableFields(
+    record,
+    permissions,
+    systemFields = []
+) {
+
+    if (!record) return record;
+
+    const allowed = new Set(systemFields);
+
+    return Object.fromEntries(
+
+        Object.entries(record).filter(
+
+            ([field]) =>
+
+                allowed.has(field) ||
+
+                permissions[field]?.can_view === true
+
+        )
+
+    );
+}
+
+
+// ============================================
+// VALIDATE INCOMING FIELDS
+// ============================================
+
+function validateWritableFields(
+    input,
+    permissions,
+    systemFields = []
+) {
+
+    const allowed = new Set(systemFields);
+
+    for (const field of Object.keys(input)) {
+
+        if (allowed.has(field)) continue;
+
+        if (permissions[field]?.can_edit !== true) {
+
+            const error = new Error(
+
+                "FIELD ACCESS DENIED: " + field
+
+            );
+
+            error.statusCode = 403;
+
+            throw error;
         }
-
-        const validActions = await client.query(`
-
-            SELECT action_code
-
-            FROM public.erp_actions
-
-            WHERE action_code = ANY($1::text[])
-            AND is_active = TRUE
-
-        `, [actionList]);
-
-        if (validActions.rowCount !== actionList.length) {
-
-            throw new Error("INVALID RESOURCE ACTION");
-
-        }
-
-        await client.query(`
-
-            INSERT INTO public.erp_resources (
-
-                resource_code,
-                module_code,
-                resource_name,
-                resource_type,
-                display_order
-
-            )
-
-            VALUES ($1,$2,$3,$4,$5)
-
-            ON CONFLICT (resource_code)
-            DO NOTHING
-
-        `, [
-
-            resourceCode,
-            moduleCode,
-            resourceName,
-            resourceType,
-            displayOrder
-
-        ]);
-
-        const registered = await client.query(`
-
-            SELECT module_code, resource_type
-
-            FROM public.erp_resources
-
-            WHERE resource_code = $1
-
-        `, [resourceCode]);
-
-        if (
-
-            registered.rows[0]?.module_code !== moduleCode ||
-
-            registered.rows[0]?.resource_type !== resourceType
-
-        ) {
-
-            throw new Error("RESOURCE CODE CONFLICT");
-
-        }
-
-        for (const action of actionList) {
-
-            await client.query(`
-
-                INSERT INTO public.erp_resource_actions (
-
-                    resource_code,
-                    action_code
-
-                )
-
-                VALUES ($1,$2)
-
-                ON CONFLICT DO NOTHING
-
-            `, [
-
-                resourceCode,
-                action
-
-            ]);
-
-        }
-
-        await client.query("COMMIT");
-
-        return true;
-
-    } catch (error) {
-
-        await client.query("ROLLBACK");
-
-        throw error;
-
-    } finally {
-
-        client.release();
-
     }
 
+    return true;
 }
 
 
 // ============================================
-// FETCH EFFECTIVE USER PERMISSIONS
+// ALL EFFECTIVE FORM PERMISSIONS
 // ============================================
 
 async function getUserPermissions(
-    db,
+    pool,
     userId,
     companyId
 ) {
 
-    const result = await db.query(`
+    const registry = await pool.query(`
 
         SELECT
 
             m.module_code,
             m.module_name,
+
             r.resource_code,
             r.resource_name,
-            r.resource_type,
+
             a.action_code,
             a.action_name
 
@@ -347,41 +455,43 @@ async function getUserPermissions(
 
             m.display_order,
             r.display_order,
-            r.resource_code,
             a.display_order
 
     `);
 
     const permissions = [];
 
-    for (const row of result.rows) {
+    for (const row of registry.rows) {
 
         const allowed = await checkPermission(
 
-            db,
+            pool,
+
             userId,
+
             companyId,
+
             row.resource_code,
+
             row.action_code
 
         );
 
         if (allowed) {
 
-            permissions.push(row);
+            permissions.push({
 
+                ...row,
+
+                is_allowed: true
+
+            });
         }
-
     }
 
     return permissions;
-
 }
 
-
-// ============================================
-// EXPORT CENTRAL SECURITY FUNCTIONS
-// ============================================
 
 module.exports = {
 
@@ -389,7 +499,11 @@ module.exports = {
 
     requirePermission,
 
-    registerResource,
+    getFieldPermissions,
+
+    filterReadableFields,
+
+    validateWritableFields,
 
     getUserPermissions
 
