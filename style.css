@@ -1540,4 +1540,11 @@ html[data-industry] body {
   background: #475569 !important;
   border-radius: 4px !important;
 }
+/* Purane computer graphic aur image ko hide karo */
+.gw-right img,
+.gw-visual,
+.gw-illustration,
+.gw-right > div:first-child:not(.erp-terminal-widget) {
+  display: none !important;
+}
 
