@@ -77,27 +77,47 @@ module.exports = async function securityApi({
 
 
 // ============================================
-// 01. FETCH ALL REGISTERED RESOURCES
+// FETCH DYNAMIC MODULES AND RESOURCES
 // ============================================
 
-    if (
+if (
 
-        req.method === "GET" &&
+    req.method === "GET" &&
 
-        urlPath === "/api/admin/security/resources"
+    urlPath === "/api/admin/security/resources"
 
-    ) {
+) {
 
-        const result = await pool.query(`
+    const [modules, resources] = await Promise.all([
+
+        pool.query(`
+
+            SELECT
+                module_code,
+                module_name,
+                parent_module_code,
+                display_order
+
+            FROM public.erp_modules
+
+            WHERE is_active = TRUE
+
+            ORDER BY display_order, module_name
+
+        `),
+
+        pool.query(`
 
             SELECT
 
                 m.module_code,
                 m.module_name,
+                m.parent_module_code,
 
                 r.resource_code,
                 r.resource_name,
                 r.resource_type,
+                r.parent_resource_code,
 
                 a.action_code,
                 a.action_name
@@ -121,23 +141,28 @@ module.exports = async function securityApi({
             ORDER BY
 
                 m.display_order,
+
                 r.display_order,
+
                 r.resource_code,
+
                 a.display_order
 
-        `);
+        `)
 
-        return sendJson(res, 200, {
+    ]);
 
-            success: true,
+    return sendJson(res, 200, {
 
-            resources: result.rows
+        success: true,
 
-        });
+        modules: modules.rows,
 
-    }
+        resources: resources.rows
 
+    });
 
+}
 // ============================================
 // 02. FETCH USER PERMISSIONS
 // ============================================
