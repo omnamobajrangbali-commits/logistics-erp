@@ -1,0 +1,361 @@
+/* =========================================
+   CUSTOMER MASTER DESIGN
+   ========================================= */
+
+#cmRoot {
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #263b50;
+    margin-top: 20px;
+    text-transform: none;
+}
+
+#cmRoot * {
+    box-sizing: border-box;
+}
+
+#cmRoot [hidden] {
+    display: none !important;
+}
+
+.cm-window {
+    background: #f2f5f8;
+    border: 1px solid #9bafc1;
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.cm-titlebar {
+    background: linear-gradient(
+        #527a9c,
+        #234966
+    );
+    color: white;
+    padding: 14px 18px;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.cm-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+    background: linear-gradient(
+        #ffffff,
+        #ced9e3
+    );
+    border-bottom: 1px solid #a3b5c5;
+}
+
+#cmRoot button {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 10px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px solid #829aaf;
+    color: #24445e;
+    background: linear-gradient(
+        #ffffff,
+        #d1dce6
+    );
+    box-shadow: 0 3px 0 #8b9daf;
+}
+
+#cmRoot button:hover {
+    filter: brightness(1.06);
+}
+
+#cmRoot button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+#cmRoot .cm-blue {
+    color: white;
+    background: linear-gradient(
+        #699dc5,
+        #32658f
+    );
+    box-shadow: 0 3px 0 #204761;
+}
+
+#cmRoot .cm-green {
+    color: white;
+    background: linear-gradient(
+        #69ab80,
+        #326c46
+    );
+    box-shadow: 0 3px 0 #244c32;
+}
+
+#cmRoot .cm-red {
+    color: white;
+    background: linear-gradient(
+        #d87777,
+        #a33333
+    );
+    box-shadow: 0 3px 0 #792626;
+}
+
+.cm-layout {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 16px;
+    padding: 16px;
+}
+
+.cm-sidebar,
+.cm-editor {
+    background: white;
+    border: 1px solid #c0ccd8;
+    border-radius: 5px;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.cm-section-title {
+    background: linear-gradient(
+        #f8fafc,
+        #d4e0ea
+    );
+    padding: 12px 15px;
+    font-weight: 700;
+    font-size: 13px;
+    color: #254c6e;
+    border-bottom: 1px solid #b8c8d6;
+}
+
+.cm-search-area {
+    padding: 12px;
+}
+
+#cmRoot input,
+#cmRoot select {
+    width: 100%;
+    min-height: 42px;
+    padding: 10px 12px;
+    font: 14px "Segoe UI", Arial, sans-serif;
+    border: 1px solid #aabccc;
+    border-radius: 4px;
+    background: white;
+    color: #263b50;
+}
+
+#cmRoot input:focus,
+#cmRoot select:focus {
+    outline: 2px solid #a8cee9;
+    border-color: #457ca8;
+}
+
+.cm-list {
+    padding: 0 12px 12px;
+    max-height: 620px;
+    overflow-y: auto;
+}
+
+#cmRoot .cm-customer-row {
+    display: block;
+    text-align: left;
+    width: 100%;
+    margin-bottom: 8px;
+    padding: 12px;
+    box-shadow: none;
+    background: #f6f8fb;
+}
+
+#cmRoot .cm-customer-row.cm-selected {
+    border-color: #397ba9;
+    background: #dcebf7;
+}
+
+.cm-customer-row small {
+    display: block;
+    color: #61778a;
+    margin-top: 5px;
+    font-weight: 400;
+}
+
+.cm-profile-header {
+    padding: 20px;
+    border-bottom: 1px solid #d6e0e8;
+}
+
+.cm-profile-header h2 {
+    font-size: 21px;
+    color: #234966;
+    margin: 6px 0;
+    overflow-wrap: anywhere;
+}
+
+.cm-code {
+    font-size: 12px;
+    color: #61778a;
+    font-weight: 600;
+}
+
+.cm-completeness {
+    margin-top: 20px;
+}
+
+.cm-progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 7px;
+}
+
+.cm-progress-track {
+    height: 12px;
+    background: #e3eaf0;
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.cm-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(
+        90deg,
+        #326b98,
+        #429568
+    );
+    transition: width .25s ease;
+}
+
+.cm-pending {
+    color: #a56416;
+    font-size: 12px;
+    margin-top: 10px;
+    line-height: 1.6;
+}
+
+.cm-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 12px;
+    background: #edf2f6;
+    border-bottom: 1px solid #b9c9d7;
+}
+
+#cmRoot .cm-tab {
+    box-shadow: none;
+    font-size: 12px;
+}
+
+#cmRoot .cm-tab.cm-active {
+    color: white;
+    background: #315f85;
+}
+
+.cm-page {
+    padding: 20px;
+}
+
+.cm-form-grid {
+    display: grid;
+    grid-template-columns: repeat(
+        2,
+        minmax(0, 1fr)
+    );
+    gap: 18px;
+}
+
+.cm-field {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+.cm-field label {
+    color: #344e66;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.cm-field.cm-required input {
+    border-left: 4px solid #c28a38;
+}
+
+.cm-full {
+    grid-column: 1 / -1;
+}
+
+.cm-subheading {
+    color: #315f85;
+    font-size: 14px;
+    border-bottom: 1px solid #cedae4;
+    padding-bottom: 10px;
+    margin: 25px 0 15px;
+}
+
+.cm-message {
+    padding: 12px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.cm-message.cm-error {
+    color: #a62626;
+    background: #fff0f0;
+}
+
+.cm-message.cm-success {
+    color: #21673a;
+    background: #e9f6ed;
+}
+
+.cm-empty {
+    color: #6a7e90;
+    font-size: 13px;
+    padding: 15px;
+    background: #f5f8fa;
+    border: 1px dashed #b8c8d6;
+    border-radius: 4px;
+}
+
+.cm-record {
+    padding: 12px;
+    margin-bottom: 8px;
+    border: 1px solid #cbd6e0;
+    border-radius: 4px;
+    background: #f8fafc;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 850px) {
+
+    .cm-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .cm-list {
+        max-height: 240px;
+    }
+}
+
+@media (max-width: 550px) {
+
+    .cm-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cm-page,
+    .cm-layout {
+        padding: 12px;
+    }
+
+    #cmRoot input,
+    #cmRoot select {
+        font-size: 16px;
+    }
+
+    #cmRoot .cm-tab {
+        flex: 1 1 45%;
+    }
+}
