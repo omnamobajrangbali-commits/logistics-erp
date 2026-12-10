@@ -6,6 +6,8 @@ const { Pool } = require("pg");
 const adminApi = require("./admin-api");
 const securityApi = require("./security-api");
 const customerApi = require("./customer-api");
+const securityEngine = require("./security-engine");
+const guards = require("./security-guards");
 
 const PORT = process.env.PORT || 3001;
 
@@ -206,6 +208,14 @@ if (urlPath.startsWith("/api/admin/security/")) {
             return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         }
         if(session.mode==="admin") return deny(res,403,"USE COMPANY LOGIN FOR COMPANY OPERATIONS");
+        if(req.method==="GET" && urlPath==="/api/security/me") {
+            const cid=session.companyId;
+            if(session.mode!=="select" || !await hasCompanyAccess(user,cid))return deny(res,403,"COMPANY ACCESS DENIED");
+            const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
+            const fields={};
+            for(const resource of new Set(permissions.map(p=>p.resource_code)))fields[resource]=await securityEngine.getFieldPermissions(pool,user.user_id,cid,resource);
+            return sendJson(res,200,{success:true,companyId:cid,isSuperAdmin:user.is_super_admin,permissions,fields});
+        }
         // ============================================
 // CUSTOMER MASTER API
 // ============================================
@@ -234,9 +244,11 @@ if (
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
             const d=await readBody(req), cid=Number(d.companyId);
             if(session.mode!=="select" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
-            const r=await pool.query("SELECT * FROM public.company_master WHERE company_id=$1",[cid]);
+            const r=await pool.query("SELECT company_id,company_legal_name,trade_display_name,business_type FROM public.company_master WHERE company_id=$1",[cid]);
             if(!r.rowCount) return deny(res,404,"COMPANY NOT FOUND");
-            session.companyId=cid; return sendJson(res,200,{success:true,company:r.rows[0]});
+            session.companyId=cid;
+            const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
+            return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
         if(urlPath==="/api/company" || urlPath.startsWith("/api/lookup/")) {
             if(session.mode!=="create" || (!user.is_super_admin && !user.can_create_company)) return deny(res,403,"COMPANY CREATION NOT PERMITTED");
@@ -260,6 +272,9 @@ if (
         if(req.method==="POST" && urlPath==="/api/enquiry") {
             const d=await readBody(req); const cid=Number(d.companyId);
             if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            if(!d||typeof d!=="object"||Array.isArray(d))return deny(res,400,"INVALID REQUEST");
+            const fp=await guards.authorize(pool,user,cid,guards.ENQUIRY,"CREATE");
+            guards.validateMapped(d,guards.enquiryFields,fp,["companyId"]);
             req.erpBody=d;
         }
     }
@@ -328,7 +343,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             finally { client.release(); }
             return sendJson(res, 201, { success: true, message: "Company saved!", company: r.rows[0] });
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
+            return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
         }
     }
 
@@ -336,10 +351,11 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     if (req.method === "GET" && urlPath.startsWith("/api/customers/")) {
         try {
             const cid = Number(urlPath.split("/")[3]);
-            const r = await pool.query("SELECT * FROM customer_master WHERE company_id = $1 ORDER BY customer_name", [cid]);
-            return sendJson(res, 200, { success: true, customers: r.rows });
+            const fp=await guards.authorize(pool,req.erpUser,cid,guards.CUSTOMER,"VIEW");
+            const r=await pool.query("SELECT * FROM customer_master WHERE company_id=$1 ORDER BY customer_id",[cid]);
+            return sendJson(res,200,{success:true,customers:r.rows.map(row=>guards.filterReadableFields(row,fp,['customer_id']))});
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
+            return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
         }
     }
 
@@ -347,10 +363,11 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     if (req.method === "GET" && urlPath.startsWith("/api/enquiries/")) {
         try {
             const cid = Number(urlPath.split("/")[3]);
-            const r = await pool.query("SELECT * FROM enquiries WHERE company_id = $1 ORDER BY enquiry_id DESC", [cid]);
-            return sendJson(res, 200, { success: true, enquiries: r.rows });
+            const fp=await guards.authorize(pool,req.erpUser,cid,guards.ENQUIRY,"VIEW");
+            const r=await pool.query("SELECT * FROM enquiries WHERE company_id=$1 ORDER BY enquiry_id DESC",[cid]);
+            return sendJson(res,200,{success:true,enquiries:r.rows.map(row=>guards.filterReadableFields(row,fp,['enquiry_id','customer_id']))});
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
+            return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
         }
     }
 
@@ -359,9 +376,16 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
         try {
             const d = req.erpBody;
             const cid = Number(d.companyId);
-            const cname = String(d.customerName).trim();
+            const cname=typeof d.customerName==='string'?d.customerName.trim():'';
+            if(!cname)return deny(res,400,"CUSTOMER NAME REQUIRED");
+            const view=await guards.authorize(pool,req.erpUser,cid,guards.CUSTOMER,"VIEW");
+            if(!view.customer_name?.can_view)return deny(res,403,"CUSTOMER NAME ACCESS DENIED");
+            const client=await pool.connect();
+            try {
+            await client.query("BEGIN");
+            await client.query("SELECT pg_advisory_xact_lock($1::int,$2::int)",[62104,cid]);
 
-            let cust = await pool.query(
+            let cust = await client.query(
                 "SELECT customer_id FROM customer_master WHERE company_id = $1 AND LOWER(customer_name) = LOWER($2)",
                 [cid, cname]
             );
@@ -370,14 +394,17 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             if (cust.rows.length > 0) {
                 customerId = cust.rows[0].customer_id;
             } else {
-                const nc = await pool.query(
+                const fp=await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"CREATE");
+                const input=Object.fromEntries(Object.entries(d).filter(([k])=>Object.hasOwn(guards.customerFromEnquiry,k)));
+                guards.validateMapped(input,guards.customerFromEnquiry,fp);
+                const nc = await client.query(
                     "INSERT INTO customer_master (company_id, customer_name, contact_person, mobile, designation, email, city, state, pincode) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING customer_id",
                     [cid, cname, d.contactPerson, d.mobile, d.designation || null, d.email || null, d.fromCity || null, d.fromState || null, d.fromPin]
                 );
                 customerId = nc.rows[0].customer_id;
             }
 
-            const enq = await pool.query(
+            const enq = await client.query(
                 `INSERT INTO enquiries (
                     company_id, customer_id, customer_name, contact_person, mobile, designation, email,
                     from_pincode, from_city, from_state, from_landmark, to_pincode, to_city, to_state,
@@ -392,13 +419,15 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                 ]
             );
 
+            await client.query("COMMIT");
             return sendJson(res, 201, {
                 success: true,
                 message: "Enquiry Saved & Customer Synced!",
                 enquiryId: enq.rows[0].enquiry_id
             });
+            } catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
         } catch (err) {
-            return sendJson(res, 500, { success: false, message: "DATABASE OPERATION FAILED" });
+            return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
         }
     }
 
@@ -460,7 +489,8 @@ const allowedFiles = [
     "customer.js",
 
     "security-admin.css",
-    "security-admin.js"
+    "security-admin.js",
+    "workspace-security.js"
 
 ];
 
@@ -476,10 +506,10 @@ if (!allowedFiles.includes(file)) {
     });
     } catch (err) {
         console.error("REQUEST FAILED:",err.message);
-        if (!res.headersSent && !res.destroyed) deny(res,500,"REQUEST FAILED");
+        if (!res.headersSent && !res.destroyed) deny(res,err.statusCode||500,err.statusCode?err.message:"REQUEST FAILED");
     }
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-    console.log("RAJA LOGISTICS ERP RUNNING ON http://127.0.0.1:" + PORT);
+    console.log("LOGISTICS ERP RUNNING ON http://127.0.0.1:" + PORT);
 });
