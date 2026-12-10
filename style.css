@@ -1562,4 +1562,32 @@ html[data-industry] body {
   padding: 26px 28px !important;
   gap: 24px !important;
 }
+/* ===== MONITOR WAPAS LAANE AUR FULL-FIT KARNE KE LIYE ===== */
+.gw-right,
+.erp-terminal-widget,
+.terminal-screen,
+.terminal-body {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.gw-right {
+  flex: 1 1 45% !important;
+  min-width: 360px !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+.erp-terminal-widget {
+  flex-direction: column !important;
+  align-items: center !important;
+  width: 100% !important;
+  max-width: 440px !important;
+}
+
+.terminal-screen {
+  flex-direction: column !important;
+  width: 100% !important;
+}
 
