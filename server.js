@@ -4,6 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
 const adminApi = require("./admin-api");
+const customerApi = require("./customer-api");
 
 const PORT = process.env.PORT || 3001;
 
@@ -183,6 +184,31 @@ const server = http.createServer(async (req, res) => {
             return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         }
         if(session.mode==="admin") return deny(res,403,"USE COMPANY LOGIN FOR COMPANY OPERATIONS");
+        // ============================================
+// CUSTOMER MASTER API
+// ============================================
+
+if (
+    urlPath === "/api/customer-master" ||
+    urlPath.startsWith("/api/customer-master/")
+) {
+
+    return await customerApi({
+
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny,
+        hasCompanyAccess
+
+    });
+
+}
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
             const d=await readBody(req), cid=Number(d.companyId);
             if(session.mode!=="select" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
