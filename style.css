@@ -1214,119 +1214,128 @@ html[data-industry] body {
         linear-gradient(90deg, #ffffff45 1px, transparent 1px);
     background-size: 28px 28px;
 }
+/* ===== COMPACT ERP HEADER ===== */
 
-/* =================================
-   RAJA ERP - CLASSIC LIVE WATCH
-================================= */
-
-.erp-live-watch {
-    width: 118px;
-    height: 118px;
-    flex: 0 0 118px;
+.top-header {
+    min-height: 115px;
+    height: 115px;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    justify-content: center;
-    margin-left: auto;
+    justify-content: space-between;
+    padding: 10px 30px;
+    position: relative;
 }
 
-.watch-bezel {
-    width: 110px;
-    height: 110px;
-    padding: 6px;
-    box-sizing: border-box;
-    border-radius: 50%;
-
-    background: linear-gradient(
-        135deg,
-        #ffffff,
-        #aeb8c2,
-        #596b7c,
-        #e5e9ed,
-        #7d8995,
-        #ffffff
-    );
-
-    border: 2px solid #dce5ed;
-
-    box-shadow:
-        0 4px 10px rgba(0, 0, 0, 0.55),
-        inset 0 2px 4px rgba(255, 255, 255, 0.9),
-        inset 0 -3px 5px rgba(0, 0, 0, 0.5);
+.top-header h1,
+.top-header p {
+    margin: 0;
 }
 
-.watch-dial {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-    box-sizing: border-box;
+.top-header p {
+    margin-top: 5px;
+}
 
-    background: radial-gradient(
-        circle at 35% 30%,
-        #344e68,
-        #14283d 70%,
-        #081522
-    );
+/* ===== ANALOG WATCH ===== */
 
-    border: 2px solid #d5bd83;
-
+.erp-live-watch {
+    width: 105px;
+    height: 105px;
+    flex: 0 0 105px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    gap: 2px;
+    margin-left: auto;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
 
-    color: #ffffff;
+.analog-watch {
+    width: 82px;
+    height: 82px;
+    position: relative;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fffdf5, #e5dfcf);
+    border: 6px solid #aeb7bf;
+    outline: 2px solid #e7edf2;
+    box-shadow:
+        0 3px 8px rgba(0,0,0,.45),
+        inset 0 0 5px rgba(0,0,0,.25);
+}
+
+.analog-watch::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border: 1px solid #b9a36d;
+    border-radius: 50%;
+}
+
+.clock-number {
+    position: absolute;
+    color: #20364c;
     font-family: Georgia, serif;
+    font-size: 12px;
+    font-weight: bold;
+    z-index: 2;
+}
 
-    box-shadow: inset 0 0 12px #000000;
+.n12 { top: 5px; left: 50%; transform: translateX(-50%); }
+.n3  { right: 7px; top: 50%; transform: translateY(-50%); }
+.n6  { bottom: 4px; left: 50%; transform: translateX(-50%); }
+.n9  { left: 7px; top: 50%; transform: translateY(-50%); }
+
+.clock-hand {
+    position: absolute;
+    left: 50%;
+    bottom: 50%;
+    transform-origin: bottom center;
+    border-radius: 5px;
+    z-index: 3;
+}
+
+.hour-hand {
+    width: 4px;
+    height: 20px;
+    background: #20364c;
+}
+
+.minute-hand {
+    width: 3px;
+    height: 27px;
+    background: #20364c;
+}
+
+.second-hand {
+    width: 1px;
+    height: 32px;
+    background: #b33b32;
+}
+
+.clock-center {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #b33b32;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
 }
 
 .watch-day {
-    font-size: 10px;
-    font-weight: bold;
-    letter-spacing: 1.5px;
+    font-size: 8px;
     color: #f0d18a;
-    margin-bottom: 5px;
-}
-
-.watch-time {
-    font-size: 16px;
     font-weight: bold;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.5px;
-    white-space: nowrap;
+    letter-spacing: 1px;
 }
 
 .watch-date {
-    font-size: 9px;
-    color: #e1e8ef;
-    margin-top: 5px;
-    letter-spacing: 0.8px;
-    white-space: nowrap;
+    font-size: 8px;
+    color: #ffffff;
 }
 
-/* Smaller screens */
-@media (max-width: 600px) {
-    .erp-live-watch {
-        width: 90px;
-        height: 90px;
-        flex-basis: 90px;
-    }
-
-    .watch-bezel {
-        width: 86px;
-        height: 86px;
-        padding: 5px;
-    }
-
-    .watch-day {
-        font-size: 8px;
-    }
-
-    .watch-time {
-        font-size: 12px;
-    }
-
-    .watch-date {
-        font-size: 7px;
-    }
-}
