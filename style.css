@@ -1670,12 +1670,18 @@ html[data-industry] body {
 }
 
 
-/* =====================================
-   RAJA ERP - HEADER TRANSACTION CODE
-===================================== */
+
+/* TRANSACTION CODE SEARCH */
 
 .top-header {
-    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.header-brand {
+    flex-shrink: 0;
 }
 
 .raja-tcode-bar {
@@ -1688,33 +1694,80 @@ html[data-industry] body {
 }
 
 .raja-tcode-bar label {
-    color: #ffffff;
+    color: #fff;
     font-size: 11px;
     font-weight: 700;
+    white-space: nowrap;
 }
 
-.raja-tcode-bar input {
-    width: 145px;
-    padding: 7px 9px;
+.tcode-search-wrap {
+    position: relative;
+    width: 240px;
+}
+
+.tcode-search-wrap input {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 10px;
     border: 1px solid #9ca3af;
-    border-radius: 3px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
+    border-radius: 4px;
+    font-size: 12px;
 }
 
 .raja-tcode-bar button {
-    padding: 7px 13px;
+    padding: 8px 14px;
     background: #dce8f3;
     color: #174a78;
-    border: 1px solid #ffffff;
-    border-radius: 3px;
+    border: 1px solid #fff;
+    border-radius: 4px;
     font-weight: 700;
     cursor: pointer;
 }
 
-.raja-tcode-bar button:hover {
-    background: #ffffff;
+.tcode-results {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    width: 100%;
+    background: #fff;
+    color: #1e293b;
+    border: 1px solid #94a3b8;
+    border-radius: 4px;
+    box-shadow: 0 5px 15px #0003;
+    z-index: 9999;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.tcode-results[hidden] {
+    display: none !important;
+}
+
+.tcode-result-item {
+    padding: 9px 11px;
+    cursor: pointer;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.tcode-result-item:hover,
+.tcode-result-item.active {
+    background: #eaf2fa;
+}
+
+.tcode-result-item strong {
+    display: block;
+    color: #174a78;
+    font-size: 12px;
+}
+
+.tcode-result-item small {
+    color: #64748b;
+    font-size: 11px;
+}
+
+#rajaTcodeMessage {
+    color: #fff;
+    font-size: 11px;
 }
 
 #rajaTcodeMessage {
