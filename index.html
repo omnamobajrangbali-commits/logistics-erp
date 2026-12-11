@@ -22,7 +22,22 @@
 // ======================================
 // RAJA ERP - TRANSACTION CODE NAVIGATION
 // ======================================
+<div class="raja-tcode-bar">
+    <label for="rajaTcodeInput">RAJA TRANSACTION CODE</label>
 
+    <input
+        type="text"
+        id="rajaTcodeInput"
+        placeholder="Enter Transaction Code"
+        autocomplete="off"
+    >
+
+    <button type="button" id="rajaTcodeOpenBtn">
+        OPEN
+    </button>
+
+    <span id="rajaTcodeMessage"></span>
+</div>
 const rajaTcodeRoutes = {
     "RJ-CMP-001": "company-create.html",
     "RJ-CMP-002": "company-select.html",
