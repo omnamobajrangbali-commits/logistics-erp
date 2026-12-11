@@ -1715,12 +1715,12 @@ html[data-industry] body {
 }
 
 .raja-tcode-bar button {
-    padding: 6px 8px;
+    padding: 8px 14px;
     background: #dce8f3;
     color: #174a78;
     border: 1px solid #fff;
-    border-radius: 2px;
-    font-weight: 500;
+    border-radius: 4px;
+    font-weight: 700;
     cursor: pointer;
 }
 
