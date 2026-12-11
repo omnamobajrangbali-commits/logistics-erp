@@ -1669,3 +1669,50 @@ html[data-industry] body {
   font-size: 10px;
 }
 
+/* =====================================
+   RAJA ERP - TRANSACTION CODE BAR
+===================================== */
+
+.raja-tcode-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 12px auto;
+    padding: 8px 14px;
+}
+
+.raja-tcode-bar label {
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.raja-tcode-bar input {
+    width: 220px;
+    padding: 9px 12px;
+    border: 1px solid #9ca3af;
+    border-radius: 3px;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.raja-tcode-bar button {
+    padding: 9px 22px;
+    background: #dce8f3;
+    color: #174a78;
+    border: 1px solid #ffffff;
+    border-radius: 3px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.raja-tcode-bar button:hover {
+    background: #ffffff;
+}
+
+#rajaTcodeMessage {
+    color: #ffffff;
+    font-size: 12px;
+}
+
