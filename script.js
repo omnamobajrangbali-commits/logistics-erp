@@ -1040,3 +1040,45 @@ document.addEventListener("DOMContentLoaded", function () {
   run4dClock();
 });
 
+// ======================================
+// RAJA ERP - TRANSACTION CODE NAVIGATION
+// ======================================
+
+const rajaTcodeRoutes = {
+    "RJ-CMP-001": "company-create.html",
+    "RJ-CMP-002": "company-select.html",
+    "RJ-ADM-001": "admin.html"
+};
+
+const rajaTcodeInput = document.getElementById("rajaTcodeInput");
+const rajaTcodeOpenBtn = document.getElementById("rajaTcodeOpenBtn");
+const rajaTcodeMessage = document.getElementById("rajaTcodeMessage");
+
+function openRajaTransaction() {
+    const code = rajaTcodeInput.value.trim().toUpperCase();
+
+    if (!code) {
+        rajaTcodeMessage.textContent = "Please enter a T-Code.";
+        return;
+    }
+
+    const targetPage = rajaTcodeRoutes[code];
+
+    if (!targetPage) {
+        rajaTcodeMessage.textContent = "Invalid Transaction Code.";
+        return;
+    }
+
+    window.location.href = targetPage;
+}
+
+if (rajaTcodeOpenBtn && rajaTcodeInput && rajaTcodeMessage) {
+    rajaTcodeOpenBtn.addEventListener("click", openRajaTransaction);
+
+    rajaTcodeInput.addEventListener("keydown", function(event) {
+        if (event.key === "Enter") {
+            openRajaTransaction();
+        }
+    });
+}
+
