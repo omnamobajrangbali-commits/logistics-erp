@@ -19,66 +19,27 @@
         <h1>RAJA ERP</h1>
         <p>COMPANY MANAGEMENT SYSTEM</p>
         
-// ======================================
-// RAJA ERP - TRANSACTION CODE NAVIGATION
-// ======================================
-<div class="raja-tcode-bar">
-    <label for="rajaTcodeInput">RAJA TRANSACTION CODE</label>
+<header class="top-header">
+    <h1>RAJA ERP</h1>
+    <p>COMPANY MANAGEMENT SYSTEM</p>
 
-    <input
-        type="text"
-        id="rajaTcodeInput"
-        placeholder="Enter Transaction Code"
-        autocomplete="off"
-    >
+    <div class="raja-tcode-bar">
+        <label for="rajaTcodeInput">RAJA TRANSACTION CODE</label>
 
-    <button type="button" id="rajaTcodeOpenBtn">
-        OPEN
-    </button>
+        <input
+            type="text"
+            id="rajaTcodeInput"
+            placeholder="Enter Transaction Code"
+            autocomplete="off"
+        >
 
-    <span id="rajaTcodeMessage"></span>
-</div>
-const rajaTcodeRoutes = {
-    "RJ-CMP-001": "company-create.html",
-    "RJ-CMP-002": "company-select.html",
-    "RJ-ADM-001": "admin.html"
-};
+        <button type="button" id="rajaTcodeOpenBtn">
+            OPEN
+        </button>
 
-const rajaTcodeInput = document.getElementById("rajaTcodeInput");
-const rajaTcodeOpenBtn = document.getElementById("rajaTcodeOpenBtn");
-const rajaTcodeMessage = document.getElementById("rajaTcodeMessage");
-
-function openRajaTransaction() {
-
-    const code = rajaTcodeInput.value.trim().toUpperCase();
-
-    if (!code) {
-        rajaTcodeMessage.textContent = "Please enter a T-Code.";
-        return;
-    }
-
-    const targetPage = rajaTcodeRoutes[code];
-
-    if (!targetPage) {
-        rajaTcodeMessage.textContent = "Invalid Transaction Code.";
-        return;
-    }
-
-    window.location.href = targetPage;
-}
-
-if (rajaTcodeOpenBtn) {
-    rajaTcodeOpenBtn.addEventListener("click", openRajaTransaction);
-}
-
-if (rajaTcodeInput) {
-    rajaTcodeInput.addEventListener("keydown", function(event) {
-        if (event.key === "Enter") {
-            openRajaTransaction();
-        }
-    });
-}
-
+        <span id="rajaTcodeMessage"></span>
+    </div>
+</header>
     </header>
 
     <main class="main-container">
