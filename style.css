@@ -1671,32 +1671,36 @@ html[data-industry] body {
 
 
 
+
 /* TRANSACTION CODE SEARCH */
 
 .top-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: nowrap;
-    gap: 12px;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    width: 100% !important;
     box-sizing: border-box;
-    width: 100%;
+    gap: 12px;
     padding: 12px 20px;
+    text-align: left !important;
 }
 
 .header-brand {
     flex: 0 0 auto;
-    min-width: 0;
+    margin: 0 auto 0 0 !important;
+    text-align: left !important;
 }
 
 .raja-tcode-bar {
     display: flex;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: flex-end;
-    flex: 0 1 auto;
-    min-width: 0;
     gap: 7px;
-    margin: 0;
+    margin: 0 0 0 auto !important;
+    text-align: left !important;
 }
 
 .raja-tcode-bar label {
@@ -1775,10 +1779,5 @@ html[data-industry] body {
 
 #rajaTcodeMessage {
     color: #fff;
-    font-size: 11px;
-}
-
-#rajaTcodeMessage {
-    color: #ffffff;
     font-size: 11px;
 }
