@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RAJA ERP</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css">
@@ -18,6 +18,52 @@
     <header class="top-header">
         <h1>RAJA ERP</h1>
         <p>COMPANY MANAGEMENT SYSTEM</p>
+        
+// ======================================
+// RAJA ERP - TRANSACTION CODE NAVIGATION
+// ======================================
+
+const rajaTcodeRoutes = {
+    "RJ-CMP-001": "company-create.html",
+    "RJ-CMP-002": "company-select.html",
+    "RJ-ADM-001": "admin.html"
+};
+
+const rajaTcodeInput = document.getElementById("rajaTcodeInput");
+const rajaTcodeOpenBtn = document.getElementById("rajaTcodeOpenBtn");
+const rajaTcodeMessage = document.getElementById("rajaTcodeMessage");
+
+function openRajaTransaction() {
+
+    const code = rajaTcodeInput.value.trim().toUpperCase();
+
+    if (!code) {
+        rajaTcodeMessage.textContent = "Please enter a T-Code.";
+        return;
+    }
+
+    const targetPage = rajaTcodeRoutes[code];
+
+    if (!targetPage) {
+        rajaTcodeMessage.textContent = "Invalid Transaction Code.";
+        return;
+    }
+
+    window.location.href = targetPage;
+}
+
+if (rajaTcodeOpenBtn) {
+    rajaTcodeOpenBtn.addEventListener("click", openRajaTransaction);
+}
+
+if (rajaTcodeInput) {
+    rajaTcodeInput.addEventListener("keydown", function(event) {
+        if (event.key === "Enter") {
+            openRajaTransaction();
+        }
+    });
+}
+
     </header>
 
     <main class="main-container">
