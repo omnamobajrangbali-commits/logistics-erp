@@ -9,7 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css">
     <link rel="stylesheet" href="/gateway.css">
-    <link rel="stylesheet" href="/customer.css">
+
     <link rel="stylesheet" href="/transaction.css">
     <script src="/transaction-admin.js" defer></script>
 </head>
@@ -1089,50 +1089,37 @@
 
 <!-- END FINANCIAL PERIOD CONTROL -->
 
-            <!-- MAIN NAVIGATION TABS -->
-            <nav class="erp-main-navigation" aria-label="Main Navigation">
-                <button type="button" class="erp-nav-tab active" data-module-code="DB" aria-pressed="true">
-                    <span class="tab-code">DB</span>
-                    <span class="tab-name">DASHBOARD</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="MST" aria-pressed="false">
-                    <span class="tab-code">MST</span>
-                    <span class="tab-name">MASTERS</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="OPS" aria-pressed="false">
-                    <span class="tab-code">OPS</span>
-                    <span class="tab-name">OPERATIONS</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="FIN" aria-pressed="false">
-                    <span class="tab-code">FIN</span>
-                    <span class="tab-name">FINANCE</span>
-                </button>
-
-                <button type="button" class="erp-nav-tab" data-module-code="RPT" aria-pressed="false">
-                    <span class="tab-code">RPT</span>
-                    <span class="tab-name">REPORTS</span>
-                </button>
-            </nav>
-
-            <section class="erp-module-workspace" id="erpModuleWorkspace" aria-live="polite">
-                <div class="workspace-heading">
-                    <span class="workspace-module-code" id="erpModuleCode">DB</span>
-                    <h2 id="erpModuleTitle">DASHBOARD</h2>
+            <!-- ERP SIDE NAVIGATION + INDIVIDUAL SCREEN AREA -->
+            <div class="erp-shell-layout">
+                <aside class="erp-command-sidebar" id="erpCommandSidebar" aria-label="ERP Navigation">
+                    <div class="erp-sidebar-heading"><span class="erp-sidebar-kicker">RAJA ERP</span><strong>WORKSPACE MENU</strong><small>SELECT A SCREEN OR USE T-CODE</small></div>
+                    <nav class="erp-main-navigation" aria-label="Main Navigation">
+                        <button type="button" class="erp-nav-tab active" data-module-code="DB" aria-pressed="true"><span class="tab-code">DB</span><span class="tab-name">DASHBOARD</span></button>
+                        <button type="button" class="erp-nav-tab" data-module-code="ENQ" aria-pressed="false"><span class="tab-code">ENQ</span><span class="tab-name">ENQUIRIES</span></button>
+                        <button type="button" class="erp-nav-tab" data-module-code="MST" aria-pressed="false"><span class="tab-code">MST</span><span class="tab-name">MASTERS</span></button>
+                        <button type="button" class="erp-nav-tab" data-module-code="OPS" aria-pressed="false"><span class="tab-code">OPS</span><span class="tab-name">OPERATIONS</span></button>
+                        <button type="button" class="erp-nav-tab" data-module-code="FIN" aria-pressed="false"><span class="tab-code">FIN</span><span class="tab-name">FINANCE</span></button>
+                        <button type="button" class="erp-nav-tab" data-module-code="RPT" aria-pressed="false"><span class="tab-code">RPT</span><span class="tab-name">REPORTS</span></button>
+                    </nav>
+                    <div class="erp-sidebar-note"><span class="erp-sidebar-note-dot"></span><span>COMPANY WORKSPACE ACTIVE</span></div>
+                </aside>
+                <div class="erp-screen-column">
+                    <section class="erp-module-workspace" id="erpModuleWorkspace" aria-live="polite">
+                        <div class="workspace-heading"><span class="workspace-module-code" id="erpModuleCode">DB</span><h2 id="erpModuleTitle">DASHBOARD</h2></div>
+                        <p id="erpModuleDescription">COMPANY DASHBOARD WORKSPACE</p>
+                        <div id="companyModuleContainer"></div>
+                    </section>
+                    <div id="erpScreenHost"></div>
                 </div>
-                <p id="erpModuleDescription">COMPANY DASHBOARD WORKSPACE</p>
-                <div id="companyModuleContainer"></div>
-            </section>
-
+            </div>
+            <!-- END ERP SIDE NAVIGATION + SCREEN AREA -->
         </div>
         <!-- END MAIN ERP WORKSPACE -->
 
     </main>
 
     <script src="script.js"></script>
-    <script src="/customer.js"></script>
+
     <script src="/workspace-security.js"></script>
     <script src="/transaction-engine.js"></script>
 </body>
