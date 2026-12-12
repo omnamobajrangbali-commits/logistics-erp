@@ -316,3 +316,29 @@
 .erp-tcode-headerbar #tcStatus{flex-basis:100%;min-height:0;color:#d5eafa;font-size:10px}
 #erpReturnToWorkspace{margin:0 0 14px}
 @media(max-width:760px){.erp-tcode-headerbar{align-items:stretch;flex-wrap:wrap}.erp-tcode-headerbar .tc-search{flex-basis:100%;order:2}.erp-tcode-headerbar .tc-label{align-self:center}.erp-tcode-headerbar .tc-btn{flex:1 1 30%}}
+
+
+/* COMPANY SELECTOR - SEARCH, COMPANY CODE AND PROFILE */
+.company-list-section{margin-top:24px;padding:22px;border:1px solid #d8e3ed;border-radius:16px;background:linear-gradient(145deg,#fff,#f7fafd);box-shadow:0 10px 28px rgba(20,48,75,.06)}
+.company-list-section .section-heading h2{color:#173d5d;letter-spacing:.6px}
+#companyListStatus{margin:12px 0;color:#56728a;font-size:12px;font-weight:700}
+#companyListContainer input[type=search]{height:48px!important;padding:0 16px!important;border:1px solid #9eb6ca!important;border-radius:10px!important;box-shadow:0 3px 12px rgba(22,58,88,.06);outline:none}
+#companyListContainer input[type=search]:focus{border-color:#267bb4!important;box-shadow:0 0 0 4px rgba(38,123,180,.13)}
+#companyListContainer table{border-collapse:separate!important;border-spacing:0!important;background:#fff}
+#companyListContainer th{position:sticky;top:0;letter-spacing:.45px;font-size:11px}
+#companyListContainer td{vertical-align:middle}
+.company-row-action{margin:3px;padding:8px 13px;border:1px solid #9ab4c9;border-radius:7px;font-size:10px;font-weight:800;letter-spacing:.35px;cursor:pointer;transition:transform .15s ease,box-shadow .15s ease}
+.company-row-action:hover{transform:translateY(-1px);box-shadow:0 4px 10px rgba(20,48,75,.12)}
+.company-view-action{background:#edf5fb;color:#1d5d88}
+.company-select-action{background:linear-gradient(135deg,#2c8b64,#176744);border-color:#176744;color:#fff}
+.company-details-dialog{width:min(760px,calc(100vw - 32px));max-height:82vh;padding:0;border:1px solid #b8cbd9;border-radius:16px;box-shadow:0 24px 70px rgba(5,24,40,.3)}
+.company-details-dialog::backdrop{background:rgba(7,24,40,.58);backdrop-filter:blur(3px)}
+.company-details-head{display:flex;justify-content:space-between;align-items:center;padding:20px 24px;background:linear-gradient(115deg,#102f4d,#235b80);color:#fff}
+.company-details-head span{font-size:10px;font-weight:800;letter-spacing:1.4px;color:#a9dcff}
+.company-details-head h2{margin:6px 0 0;font-size:20px}
+.company-details-head button{width:36px;height:36px;border:1px solid #ffffff55;border-radius:9px;background:#ffffff18;color:#fff;font-size:24px;cursor:pointer}
+.company-details-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:#e0e8ef;padding:1px}
+.company-detail-item{display:flex;flex-direction:column;gap:7px;padding:15px;background:#fff;min-width:0}
+.company-detail-item span{font-size:9px;font-weight:800;letter-spacing:.8px;color:#70869a}
+.company-detail-item strong{font-size:12px;color:#173d5d;overflow-wrap:anywhere}
+@media(max-width:600px){.company-details-body{grid-template-columns:1fr}.company-list-section{padding:14px}}
