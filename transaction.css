@@ -273,3 +273,34 @@
 .tc-admin{margin:0;border-radius:12px;box-shadow:0 8px 24px rgba(24,54,82,.07)}
 @media(max-width:900px){.erp-shell-layout{grid-template-columns:225px minmax(0,1fr);gap:13px}}
 @media(max-width:680px){.erp-shell-layout{grid-template-columns:1fr}.erp-command-sidebar{padding:12px}.erp-main-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}.erp-nav-tab{min-height:42px;padding:8px}.erp-sidebar-note{display:none}.erp-module-workspace{min-height:320px}}
+
+
+/* RAJA ERP SCREEN FLOW - CLEAN SINGLE-PURPOSE SCREENS */
+.erp-tcode-host{width:100%;margin:0 0 16px}
+.erp-screen-panel{width:100%;box-sizing:border-box;padding:26px;background:#fff;border:1px solid #d7e1eb;border-radius:16px;box-shadow:0 10px 30px rgba(20,48,75,.07);margin:0 0 18px}
+.erp-screen-panel[hidden],.erp-module-detail[hidden],.erp-module-explorer[hidden]{display:none!important}
+.erp-screen-heading{margin:0 0 24px;padding:0 0 18px;border-bottom:1px solid #e4ebf2}
+.erp-screen-kicker{display:block;color:#4c83a9;font-size:10px;font-weight:800;letter-spacing:1.6px;margin-bottom:8px}
+.erp-screen-heading h2{margin:0;color:#183b59;font-size:25px;letter-spacing:.4px}
+.erp-screen-heading p{margin:8px 0 0;color:#6c8092;font-size:13px}
+.erp-module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.erp-module-card{display:flex;flex-direction:column;align-items:flex-start;min-height:178px;padding:20px;border:1px solid #d8e3ed;border-radius:13px;background:linear-gradient(145deg,#fff,#f5f9fc);color:#1a3c59;text-align:left;cursor:pointer;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.erp-module-card:hover{transform:translateY(-4px);border-color:#6aa5d0;box-shadow:0 12px 25px rgba(31,83,121,.13)}
+.erp-module-card:focus-visible,.erp-back-button:focus-visible{outline:3px solid #79bdf0;outline-offset:3px}
+.module-card-code{display:grid;place-items:center;width:42px;height:34px;margin-bottom:15px;border-radius:8px;background:#e2f0fa;color:#245a80;font-size:11px;font-weight:900;letter-spacing:.6px}
+.erp-module-card strong{font-size:14px;letter-spacing:.5px}
+.erp-module-card small{margin-top:8px;color:#72869a;font-size:11px;line-height:1.5}
+.module-card-open{margin-top:auto;padding-top:18px;color:#2673a7;font-size:10px;font-weight:800;letter-spacing:.6px}
+.erp-module-detail{min-height:340px}
+.erp-back-button{margin-bottom:20px;padding:10px 14px;border:1px solid #b8cad9;border-radius:8px;background:#f4f8fb;color:#315b78;font-size:11px;font-weight:800;cursor:pointer}
+.erp-module-content{min-height:180px}
+.erp-empty-state{padding:28px;border:1px dashed #c6d5e2;border-radius:12px;background:#f8fbfd;color:#536e83}
+.erp-empty-state strong{font-size:12px;letter-spacing:1px}
+.erp-empty-state p{font-size:12px;line-height:1.6}
+#financialPeriodScreen .financial-period-bar{margin:0;border:0;box-shadow:none;padding:0}
+#financialPeriodScreen .financial-period-heading h3{font-size:24px;color:#183b59}
+#financialPeriodScreen .financial-period-grid{max-width:100%}
+#financialPeriodScreen #periodMessage{margin-top:14px}
+#erpTransactionBar{display:flex}
+@media(max-width:900px){.erp-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.erp-screen-panel{padding:16px}.erp-module-grid{grid-template-columns:1fr}.erp-screen-heading h2{font-size:21px}}
