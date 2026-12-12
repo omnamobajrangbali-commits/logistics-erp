@@ -107,6 +107,12 @@ document.addEventListener("DOMContentLoaded", function () {
         const dashboardTab = document.querySelector('.erp-nav-tab[data-module-code="DB"]');
         if (dashboardTab) dashboardTab.click();
 
+        const periodScreen = document.getElementById("financialPeriodScreen");
+        const moduleWorkspace = document.getElementById("erpModuleWorkspace");
+        const selectedCompanyPanel = document.getElementById("selectedCompanyPanel");
+        if (periodScreen) periodScreen.hidden = false;
+        if (moduleWorkspace) moduleWorkspace.hidden = true;
+        if (selectedCompanyPanel) selectedCompanyPanel.hidden = true;
         initializeFinancialPeriod(companyId);
         if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -462,44 +468,40 @@ async function loadBusinessTypes() {
    ========================================= */
 
 function initializeERPMainNavigation() {
-    const navigationTabs = document.querySelectorAll(".erp-nav-tab");
-
-    const moduleInfo = {
-        DB:  { title: "DASHBOARD",  description: "COMPANY DASHBOARD WORKSPACE" },
-        ENQ: { title: "ENQUIRIES", description: "ENQUIRY WORKSPACE" },
-        MST: { title: "MASTERS",    description: "MASTER DATA WORKSPACE" },
-        OPS: { title: "OPERATIONS", description: "OPERATIONAL WORKSPACE" },
-        FIN: { title: "FINANCE",    description: "FINANCE AND ACCOUNTS WORKSPACE" },
-        RPT: { title: "REPORTS",    description: "REPORTING WORKSPACE" }
+    const cards = document.querySelectorAll(".erp-module-card");
+    const explorer = document.getElementById("erpModuleExplorer");
+    const detail = document.getElementById("erpModuleScreen");
+    const back = document.getElementById("erpBackToModules");
+    const title = document.getElementById("erpModuleTitle");
+    const description = document.getElementById("erpModuleDescription");
+    const screenCode = document.getElementById("erpActiveScreenCode");
+    const info = {
+        DB:  { title: "DASHBOARD", description: "COMPANY DASHBOARD WORKSPACE" },
+        ENQ: { title: "ENQUIRIES", description: "ENQUIRY MANAGEMENT WORKSPACE" },
+        MST: { title: "MASTERS", description: "MASTER DATA WORKSPACE" },
+        OPS: { title: "OPERATIONS", description: "LOGISTICS OPERATIONS WORKSPACE" },
+        FIN: { title: "FINANCE", description: "FINANCE AND ACCOUNTS WORKSPACE" },
+        RPT: { title: "REPORTS", description: "REPORTING AND ANALYSIS WORKSPACE" }
     };
-
-    navigationTabs.forEach(function(tab) {
-        tab.addEventListener("click", function() {
-            navigationTabs.forEach(function(item) {
-                item.classList.remove("active");
-                item.setAttribute("aria-pressed", "false");
-            });
-
-            tab.classList.add("active");
-            tab.setAttribute("aria-pressed", "true");
-
-            const moduleCode = tab.dataset.moduleCode;
-            const info = moduleInfo[moduleCode];
-            document.documentElement.dataset.activeModule = moduleCode;
-
-            const codeElement = document.getElementById("erpModuleCode");
-            const titleElement = document.getElementById("erpModuleTitle");
-            const descriptionElement = document.getElementById("erpModuleDescription");
-
-            if (codeElement) codeElement.textContent = moduleCode;
-            if (titleElement && info) titleElement.textContent = info.title;
-            if (descriptionElement && info) descriptionElement.textContent = info.description;
-
-            console.log("ACTIVE ERP MODULE:", moduleCode);
-        });
+    cards.forEach(card => card.addEventListener("click", () => {
+        const code = card.dataset.moduleCode;
+        const screen = card.dataset.screenCode;
+        const item = info[code];
+        if (!item || !detail || !explorer) return;
+        explorer.hidden = true;
+        detail.hidden = false;
+        if (title) title.textContent = item.title;
+        if (description) description.textContent = item.description;
+        if (screenCode) screenCode.textContent = "SCREEN CODE: " + screen;
+        document.documentElement.dataset.activeModule = code;
+        document.documentElement.dataset.activeScreenCode = screen;
+    }));
+    if (back) back.addEventListener("click", () => {
+        if (detail) detail.hidden = true;
+        if (explorer) explorer.hidden = false;
+        delete document.documentElement.dataset.activeScreenCode;
     });
 }
-
 if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initializeERPMainNavigation);
 } else {
@@ -556,11 +558,24 @@ async function initializeFinancialPeriod(companyId) {
             if(type.value==="week"){ $("periodValueLabel").textContent="WEEK"; const count=Math.ceil((Date.parse(f.end_date)-Date.parse(f.start_date)+86400000)/604800000); opts(part,Array.from({length:count},(_,i)=>[String(i),"WEEK "+(i+1)])); }
             from.value=f.start_date;to.value=f.end_date;dates();
         }
-        function commit(){ if(!valid()){msg.className="is-error";msg.textContent="INVALID DATE RANGE";return;} const root=document.documentElement.dataset;root.financialYear=chosen().financial_year;root.periodFrom=from.value;root.periodTo=to.value; display.textContent=fmt(from.value)+" — "+fmt(to.value);msg.className="is-success";msg.textContent="PERIOD APPLIED"; document.dispatchEvent(new CustomEvent("erp:period-change",{detail:{companyId,financialYear:root.financialYear,from:root.periodFrom,to:root.periodTo}})); }
+        function commit(){
+            if(!valid()){msg.className="is-error";msg.textContent="INVALID DATE RANGE";return;}
+            const root=document.documentElement;
+            root.dataset.financialYear=chosen().financial_year;
+            root.dataset.periodFrom=from.value;
+            root.dataset.periodTo=to.value;
+            display.textContent=fmt(from.value)+" — "+fmt(to.value);
+            msg.className="is-success";msg.textContent="PERIOD APPLIED";
+            const periodScreen=$("financialPeriodScreen");
+            const moduleWorkspace=$("erpModuleWorkspace");
+            if(periodScreen) periodScreen.hidden=true;
+            if(moduleWorkspace) moduleWorkspace.hidden=false;
+            document.dispatchEvent(new CustomEvent("erp:period-change",{detail:{companyId,financialYear:root.dataset.financialYear,from:root.dataset.periodFrom,to:root.dataset.periodTo}}));
+        }
         fy.addEventListener("change",rebuild,{signal});type.addEventListener("change",rebuild,{signal});part.addEventListener("change",dates,{signal});
         for(const el of [from,to]) el.addEventListener("input",()=>{apply.disabled=!valid();msg.className=valid()?"":"is-error";msg.textContent=valid()?"":"SELECT DATES WITHIN FINANCIAL YEAR";},{signal});
         apply.addEventListener("click",commit,{signal});reset.addEventListener("click",()=>{fy.value=String(current.id);type.value="year";rebuild();commit();},{signal});
-        rebuild();commit();
+        rebuild();
     } catch(e) {if(!signal.aborted){msg.className="is-error";msg.textContent=e.message;}}
 }
 // =========================================
