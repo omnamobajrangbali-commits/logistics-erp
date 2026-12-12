@@ -210,7 +210,7 @@ if (req.method === "GET" && urlPath === "/health") {
             const apiKey = process.env.RESEND_API_KEY || "";
             const toEmail = String(process.env.ADMIN_OTP_EMAIL || "").trim().toLowerCase();
             const fromEmail = String(process.env.ADMIN_OTP_FROM || "").trim();
-            if (!apiKey || !/^\\S+@\\S+\\.\\S+$/.test(toEmail) || !/^.+<[^<>]+@[^<>]+>$/.test(fromEmail) || !process.env.SUPER_ADMIN_USERNAME) {
+            if (!apiKey || !/^\S+@\S+\.\S+$/.test(toEmail) || !/^.+<[^<>]+@[^<>]+>$/.test(fromEmail) || !process.env.SUPER_ADMIN_USERNAME) {
                 return deny(res, 503, "ADMIN EMAIL OTP IS NOT CONFIGURED. CHECK RENDER ENVIRONMENT VARIABLES.");
             }
             const ip = String(req.socket?.remoteAddress || "unknown");
