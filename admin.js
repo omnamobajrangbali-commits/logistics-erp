@@ -128,6 +128,8 @@ async function logout(home=false) {
     finally{busy=false;updateControls();}
 }
 $("logoutButton").addEventListener("click",()=>logout());
+$("adminBackGateway").addEventListener("click",()=>logout(true));
+$("loginBackGateway").addEventListener("click",event=>{event.preventDefault();location.assign("/");});
 $("backHome").addEventListener("click",e=>{e.preventDefault();logout(true);});
 loadUsers().catch(err=>showLogin([401,403].includes(err.status)?"":err.message));
 
