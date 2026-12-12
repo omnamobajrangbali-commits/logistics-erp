@@ -72,7 +72,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
                 if(stamp!==generation) return;
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
-                show(welcome,mode==="create"); show(companyCreationPanel,mode==="create"); show(listSection,mode==="select");
+                show(welcome,mode==="create"); show(companyCreationPanel,false); show(listSection,mode==="select");
                 if(mode==="create") await loadBusinessTypes();
                 else document.getElementById("viewCompaniesBtn").click();
             } catch(err) { if(stamp===generation) { loginMessage.className="is-error"; loginMessage.textContent=err.message; } }
@@ -174,11 +174,16 @@ document.addEventListener("DOMContentLoaded", function () {
             toggle.className = "company-section-toggle";
             toggle.setAttribute("aria-expanded", "false");
             toggle.innerHTML = `
-                <span class="company-toggle-heading"></span>
+                <span class="company-toggle-heading">
+                    <span class="company-toggle-title"></span>
+                    <span class="company-toggle-description"></span>
+                </span>
                 <span class="company-section-count" data-section-count>0 Filled · 0 To Be Filled · 0 Total Fields</span>
                 <span class="company-toggle-chevron" aria-hidden="true">⌄</span>
             `;
-            toggle.querySelector(".company-toggle-heading").appendChild(heading);
+            toggle.querySelector(".company-toggle-title").textContent = heading.querySelector("h2")?.textContent || ("SECTION " + (index + 1));
+            toggle.querySelector(".company-toggle-description").textContent = heading.querySelector("p")?.textContent || "";
+            heading.remove();
             section.append(toggle, body);
             body.hidden = true;
             toggle.addEventListener("click", () => {
