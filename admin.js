@@ -98,6 +98,7 @@ async function sendAdminOtp() {
     try {
         const result=await api("/api/auth/admin-otp/send",{});
         $("otpEntry").hidden=false;
+        $("sendAdminOtp").hidden=true;
         $("adminOtp").value="";
         message("loginMessage",result.message+" "+result.mobileMasked,"success");
         $("adminOtp").focus();
