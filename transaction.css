@@ -342,3 +342,28 @@
 .company-detail-item span{font-size:9px;font-weight:800;letter-spacing:.8px;color:#70869a}
 .company-detail-item strong{font-size:12px;color:#173d5d;overflow-wrap:anywhere}
 @media(max-width:600px){.company-details-body{grid-template-columns:1fr}.company-list-section{padding:14px}}
+
+
+/* ADVANCED COMMAND PALETTE */
+.erp-tcode-headerbar{position:relative;gap:10px;padding:14px 16px;background:linear-gradient(112deg,#0b2034 0%,#123c5b 55%,#1b5679 100%);border:1px solid #4e7897;border-radius:14px;box-shadow:0 12px 28px rgba(8,34,55,.2),inset 0 1px 0 rgba(255,255,255,.12)}
+.erp-tcode-headerbar:before{content:"";width:3px;align-self:stretch;border-radius:5px;background:linear-gradient(#7ed2ff,#42d3a2)}
+.erp-tcode-headerbar .tc-label{display:flex;align-items:center;gap:7px;padding:0 7px;color:#c7edff;font-size:12px;letter-spacing:1.8px}
+.erp-tcode-headerbar .tc-label:before{content:"⌘";display:grid;place-items:center;width:27px;height:27px;border:1px solid #73b6df;border-radius:8px;background:#ffffff12;color:#8ed4ff;font-size:16px}
+.erp-tcode-headerbar .tc-search{position:relative;flex:1 1 320px;min-width:190px}
+.erp-tcode-headerbar #tcInput{height:43px;padding:0 14px;border:1px solid #a8c9df;border-radius:9px;background:#f8fcff;color:#102f49;font-size:12px;box-shadow:0 3px 9px #061a2b30}
+.erp-tcode-headerbar #tcInput::placeholder{color:#6c8294}
+.erp-tcode-headerbar .tc-btn{min-height:38px;padding:8px 13px;border:1px solid #70a2c4;border-radius:9px;background:linear-gradient(135deg,#367fac,#205574);color:#f3faff;font-weight:800;letter-spacing:.45px;box-shadow:0 3px 8px #061a2b30}
+.erp-tcode-headerbar .tc-btn-quiet{background:#ffffff12;border-color:#6a8da7;color:#d8efff}
+.erp-tcode-headerbar .tc-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 7px 15px #061a2b45;filter:brightness(1.12)}
+.erp-tcode-headerbar #tcStatus{flex-basis:100%;padding:5px 8px 0;color:#c8e4f5;font-size:10px}
+.tc-help-panel{position:absolute;z-index:5000;right:12px;top:calc(100% + 8px);width:min(360px,calc(100vw - 36px));padding:16px;border:1px solid #a9c4d8;border-radius:12px;background:#fff;color:#27465f;box-shadow:0 16px 38px #102b4233;display:grid;gap:9px;font-size:11px;line-height:1.5}
+.tc-help-panel[hidden]{display:none}
+.tc-help-panel strong{color:#16466a;letter-spacing:.8px}
+.tc-help-panel span{padding-left:10px;border-left:2px solid #76b8e0}
+.tc-view-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;padding:11px 14px;border-bottom:1px solid #d6e3ed;background:linear-gradient(90deg,#f3f8fc,#fff)}
+.tc-view-kicker{font-size:10px;font-weight:900;letter-spacing:1.2px;color:#52738c}
+.tc-view-back{padding:8px 13px;border:1px solid #a9bfd0;border-radius:8px;background:#edf5fa;color:#235777;font-size:10px;font-weight:900;cursor:pointer}
+.erp-screen-code{display:block;margin-top:5px;color:#7590a4;font-size:9px;font-weight:800;letter-spacing:1px}
+.erp-module-heading-row{display:flex;align-items:center;justify-content:space-between;gap:18px}
+#backToFinancialPeriod,#backToCompanySelection{white-space:nowrap}
+@media(max-width:760px){.erp-module-heading-row{align-items:flex-start;flex-direction:column}.erp-tcode-headerbar{flex-wrap:wrap}.erp-tcode-headerbar .tc-search{flex-basis:100%;order:3}.tc-help-panel{right:0}}
