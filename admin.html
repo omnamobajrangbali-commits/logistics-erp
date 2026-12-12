@@ -112,6 +112,185 @@
 
 <!-- CENTRAL AUTHORIZATION MANAGEMENT END -->
 
+<!-- ==========================================
+     T-CODE MASTER START
+========================================== -->
+
+<section id="tcodeMasterSection" class="tc-window">
+
+    <!-- SECTION HEADER -->
+    <div class="tc-title">
+        T-CODE MASTER
+    </div>
+
+    <div class="tc-content">
+
+        <!-- T-CODE REGISTRATION -->
+        <div class="tc-section-title">
+            TRANSACTION CODE REGISTRATION
+        </div>
+
+        <form id="tcodeForm" autocomplete="off">
+
+            <div class="tc-form-grid">
+
+                <div>
+                    <label for="tcodeCode">T-CODE *</label>
+                    <input
+                        type="text"
+                        id="tcodeCode"
+                        placeholder="Example: RJ-CUS-001"
+                        maxlength="40"
+                        required
+                    >
+                </div>
+
+                <div>
+                    <label for="tcodeName">TRANSACTION NAME *</label>
+                    <input
+                        type="text"
+                        id="tcodeName"
+                        placeholder="Enter Transaction Name"
+                        maxlength="120"
+                        required
+                    >
+                </div>
+
+                <div>
+                    <label for="tcodeModule">MODULE *</label>
+                    <select id="tcodeModule" required>
+                        <option value="">SELECT MODULE</option>
+                        <option value="MASTER">MASTER</option>
+                        <option value="OPERATIONS">OPERATIONS</option>
+                        <option value="FINANCE">FINANCE</option>
+                        <option value="REPORTS">REPORTS</option>
+                        <option value="ADMIN">ADMINISTRATION</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="tcodeFormName">FORM *</label>
+                    <select id="tcodeFormName" required>
+                        <option value="">SELECT FORM</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="tcodeFormId">FORM ID</label>
+                    <input
+                        type="text"
+                        id="tcodeFormId"
+                        placeholder="Mapped Form ID"
+                        readonly
+                    >
+                </div>
+
+                <div>
+                    <label for="tcodeAssignment">ASSIGNMENT *</label>
+                    <select id="tcodeAssignment" required>
+                        <option value="">SELECT ASSIGNMENT</option>
+                        <option value="ADMIN">ADMINISTRATOR</option>
+                        <option value="ALL_AUTHORIZED">ALL AUTHORIZED USERS</option>
+                        <option value="SELECTED_ROLES">SELECTED ROLES</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="tcodeStatus">STATUS *</label>
+                    <select id="tcodeStatus" required>
+                        <option value="ACTIVE">ACTIVE</option>
+                        <option value="INACTIVE">INACTIVE</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="tcodeDisplayOrder">DISPLAY ORDER</label>
+                    <input
+                        type="number"
+                        id="tcodeDisplayOrder"
+                        min="1"
+                        placeholder="Enter Order"
+                    >
+                </div>
+
+                <div class="tc-full-width">
+                    <label for="tcodeDescription">DESCRIPTION</label>
+                    <textarea
+                        id="tcodeDescription"
+                        rows="3"
+                        maxlength="500"
+                        placeholder="Describe this transaction..."
+                    ></textarea>
+                </div>
+
+            </div>
+
+            <!-- FORM ACTIONS -->
+            <div class="tc-actions">
+
+                <button type="submit" id="saveTcodeBtn">
+                    SAVE T-CODE
+                </button>
+
+                <button type="button" id="updateTcodeBtn">
+                    UPDATE
+                </button>
+
+                <button type="button" id="resetTcodeBtn">
+                    RESET
+                </button>
+
+            </div>
+
+            <p id="tcodeMessage" role="status" aria-live="polite"></p>
+
+        </form>
+
+        <!-- REGISTERED T-CODES -->
+        <div class="tc-section-title">
+            REGISTERED TRANSACTION CODES
+        </div>
+
+        <div class="tc-search">
+            <input
+                type="text"
+                id="tcodeMasterSearch"
+                placeholder="Search T-Code, Name or Module..."
+            >
+        </div>
+
+        <div class="tc-table-container">
+
+            <table id="tcodeMasterTable">
+
+                <thead>
+                    <tr>
+                        <th>SR. NO.</th>
+                        <th>T-CODE</th>
+                        <th>TRANSACTION NAME</th>
+                        <th>MODULE</th>
+                        <th>FORM</th>
+                        <th>ASSIGNMENT</th>
+                        <th>STATUS</th>
+                        <th>ACTION</th>
+                    </tr>
+                </thead>
+
+                <tbody id="tcodeMasterTableBody">
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- ==========================================
+     T-CODE MASTER END
+========================================== -->
+
 <footer>
     <span>● ADMINISTRATION CONTROL</span>
     <span>ERP 1.0</span>
