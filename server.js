@@ -104,30 +104,6 @@ const { promisify } = require("node:util");
 const scrypt = promisify(crypto.scrypt);
 const sessions = new Map();
 const attempts = new Map();
-const adminOtpSendLimits = new Map();
-const adminOtpVerifyLimits = new Map();
-const pendingAdminEmailOtps = new Map();
-function adminOtpLimit(map, key, max, windowMs, cooldownMs = 0) {
-    const now = Date.now();
-    let item = map.get(key);
-    if (!item || now - item.startedAt >= windowMs) {
-        item = { count: 0, startedAt: now, lastAt: 0 };
-        map.set(key, item);
-    }
-    if (item.count >= max || (cooldownMs && now - item.lastAt < cooldownMs)) return false;
-    item.count++;
-    item.lastAt = now;
-    return true;
-}
-function maskAdminEmail(value) {
-    const parts = String(value || "").split("@");
-    if (parts.length !== 2) return "registered email";
-    const name = parts[0];
-    return (name.length > 2 ? name.slice(0, 2) : name.slice(0, 1)) + "****@" + parts[1];
-}
-function adminEmailOtpHash(otp) {
-    return crypto.createHmac("sha256", process.env.RESEND_API_KEY || "missing-key").update(String(otp)).digest();
-}
 const sessionAge = 8 * 60 * 60 * 1000;
 const cookie = token => `erp_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${token ? 28800 : 0}`;
 async function hashPassword(password) {
@@ -205,85 +181,11 @@ if (req.method === "GET" && urlPath === "/health") {
             if (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)) return deny(res,403,"INVALID REQUEST ORIGIN");
             if (req.method === "POST" && !/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return deny(res,415,"JSON REQUIRED");
         }
-
-        if (req.method === "POST" && urlPath === "/api/auth/admin-email-otp/send") {
-            const apiKey = process.env.RESEND_API_KEY || "";
-            const toEmail = String(process.env.ADMIN_OTP_EMAIL || "").trim().toLowerCase();
-            const fromEmail = String(process.env.ADMIN_OTP_FROM || "").trim();
-            if (!apiKey || !/^\S+@\S+\.\S+$/.test(toEmail) || !/^.+<[^<>]+@[^<>]+>$/.test(fromEmail) || !process.env.SUPER_ADMIN_USERNAME) {
-                return deny(res, 503, "ADMIN EMAIL OTP IS NOT CONFIGURED. CHECK RENDER ENVIRONMENT VARIABLES.");
-            }
-            const ip = String(req.socket?.remoteAddress || "unknown");
-            if (!adminOtpLimit(adminOtpSendLimits, ip, 5, 15 * 60 * 1000, 60 * 1000)) {
-                return deny(res, 429, "OTP REQUEST LIMIT REACHED. PLEASE WAIT BEFORE TRYING AGAIN.");
-            }
-            const otp = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
-            const otpHash = adminEmailOtpHash(otp);
-            try {
-                const response = await fetch("https://api.resend.com/emails", {
-                    method: "POST",
-                    headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        from: fromEmail,
-                        to: [toEmail],
-                        subject: "RAJA ERP Administrator Login OTP",
-                        text: "Your RAJA ERP administrator login OTP is " + otp + ". It expires in 5 minutes. Do not share this code with anyone.",
-                        html: "<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #dbe3ed;border-radius:12px\"><h2 style=\"color:#174a78\">RAJA ERP</h2><p>Your administrator login verification code is:</p><div style=\"font-size:32px;font-weight:700;letter-spacing:8px;padding:16px 0\">" + otp + "</div><p>This code expires in 5 minutes. Do not share it with anyone.</p></div>"
-                    })
-                });
-                const result = await response.json().catch(() => ({}));
-                if (!response.ok || !result.id) {
-                    console.error("RESEND ADMIN OTP SEND FAILED:", response.status, result.message || result.name || "UNKNOWN");
-                    return deny(res, 502, "EMAIL OTP COULD NOT BE SENT. CHECK RESEND SENDER DOMAIN AND ACCOUNT.");
-                }
-                pendingAdminEmailOtps.set("system-admin", { hash: otpHash, expires: Date.now() + 5 * 60 * 1000 });
-                return sendJson(res, 200, { success: true, message: "OTP SENT TO REGISTERED ADMIN EMAIL.", emailMasked: maskAdminEmail(toEmail) });
-            } catch (error) {
-                console.error("RESEND ADMIN OTP SEND ERROR:", error.message);
-                return deny(res, 502, "EMAIL OTP SERVICE IS TEMPORARILY UNAVAILABLE.");
-            }
-        }
-        if (req.method === "POST" && urlPath === "/api/auth/admin-email-otp/verify") {
-            const d = await readBody(req);
-            const otp = typeof d.otp === "string" ? d.otp.trim() : "";
-            const username = String(process.env.SUPER_ADMIN_USERNAME || "").trim().toLowerCase();
-            const pending = pendingAdminEmailOtps.get("system-admin");
-            if (!process.env.RESEND_API_KEY || !process.env.ADMIN_OTP_EMAIL || !username) {
-                return deny(res, 503, "ADMIN EMAIL OTP IS NOT CONFIGURED. CHECK RENDER ENVIRONMENT VARIABLES.");
-            }
-            if (!/^[0-9]{6}$/.test(otp)) return deny(res, 400, "ENTER THE 6-DIGIT OTP.");
-            const ip = String(req.socket?.remoteAddress || "unknown");
-            if (!adminOtpLimit(adminOtpVerifyLimits, ip, 8, 15 * 60 * 1000)) {
-                return deny(res, 429, "TOO MANY OTP ATTEMPTS. REQUEST A NEW OTP LATER.");
-            }
-            if (!pending || pending.expires <= Date.now()) {
-                pendingAdminEmailOtps.delete("system-admin");
-                return deny(res, 401, "OTP IS EXPIRED. REQUEST A NEW OTP.");
-            }
-            const submittedHash = adminEmailOtpHash(otp);
-            if (!crypto.timingSafeEqual(submittedHash, pending.hash)) {
-                return deny(res, 401, "OTP IS INVALID.");
-            }
-            pendingAdminEmailOtps.delete("system-admin");
-            const found = await pool.query(
-                "SELECT user_id, full_name, username, is_super_admin, can_create_company FROM public.user_master WHERE LOWER(TRIM(username))=$1 AND is_active=TRUE AND is_super_admin=TRUE",
-                [username]
-            );
-            const user = found.rows[0];
-            if (!user) return deny(res, 403, "ACTIVE SYSTEM ADMINISTRATOR ACCOUNT NOT FOUND.");
-            sessions.delete(sessionToken(req));
-            const token = crypto.randomBytes(32).toString("hex");
-            sessions.set(token, { userId: user.user_id, expires: Date.now() + sessionAge, companyId: null, mode: "admin" });
-            res.setHeader("Set-Cookie", cookie(token));
-            adminOtpVerifyLimits.delete(ip);
-            return sendJson(res, 200, { success: true, user });
-        }
-
         if (req.method === "POST" && urlPath === "/api/auth/login") {
             const d = await readBody(req);
             const name = String(d.username || "").trim().toLowerCase();
             const pw = typeof d.password === "string" ? d.password : "";
-            if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || !["create","select"].includes(d.mode)) return deny(res,400,"INVALID LOGIN DETAILS");
+            if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || !["create","select","admin"].includes(d.mode)) return deny(res,400,"INVALID LOGIN DETAILS");
             const key = name, now = Date.now();
             let limit = attempts.get(key);
             if (!limit || limit.until <= now) { limit={count:0,until:now+15*60000}; attempts.set(key,limit); }
