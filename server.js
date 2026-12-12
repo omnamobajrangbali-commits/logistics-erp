@@ -150,6 +150,31 @@ const server = http.createServer(async (req, res) => {
     try {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+        // ============================================
+// ERP LAUNCHER - SERVER HEALTH CHECK
+// ============================================
+
+if (req.method === "GET" && urlPath === "/health") {
+
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "no-store");
+
+    try {
+
+        await pool.query("SELECT 1");
+
+        return sendJson(res, 200, {
+            ready: true
+        });
+
+    } catch (error) {
+
+        return sendJson(res, 503, {
+            ready: false
+        });
+
+    }
+}
     if (urlPath.startsWith("/api/")) {
         if (!["GET","HEAD"].includes(req.method)) {
             // Same-origin JSON requests only; no cross-site form submissions.
