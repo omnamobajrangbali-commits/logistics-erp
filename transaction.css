@@ -304,3 +304,15 @@
 #erpTransactionBar{display:flex}
 @media(max-width:900px){.erp-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.erp-screen-panel{padding:16px}.erp-module-grid{grid-template-columns:1fr}.erp-screen-heading h2{font-size:21px}}
+
+
+/* T-CODE launcher sits in the screen header, not in a navigation sidebar */
+.erp-tcode-host{position:relative}
+.erp-tcode-headerbar{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:9px;margin:0 0 16px;padding:12px 15px;border:1px solid #c9d9e7;border-radius:12px;background:linear-gradient(110deg,#102f4d,#1c4c70);box-shadow:0 8px 20px rgba(15,47,75,.12)}
+.erp-tcode-headerbar .tc-label{flex:0 0 auto;color:#b8e2ff;font-size:11px;font-weight:900;letter-spacing:1.5px}
+.erp-tcode-headerbar .tc-search{flex:1 1 300px;max-width:none;min-width:180px}
+.erp-tcode-headerbar #tcInput{height:40px;border:1px solid #a8c2d8;border-radius:8px;background:#fff;color:#173b59;font-size:12px}
+.erp-tcode-headerbar .tc-btn{width:auto;min-height:38px;padding:8px 13px;border:1px solid #6c9abb;border-radius:8px;background:linear-gradient(135deg,#4389b9,#245a7c);font-size:10px;white-space:nowrap}
+.erp-tcode-headerbar #tcStatus{flex-basis:100%;min-height:0;color:#d5eafa;font-size:10px}
+#erpReturnToWorkspace{margin:0 0 14px}
+@media(max-width:760px){.erp-tcode-headerbar{align-items:stretch;flex-wrap:wrap}.erp-tcode-headerbar .tc-search{flex-basis:100%;order:2}.erp-tcode-headerbar .tc-label{align-self:center}.erp-tcode-headerbar .tc-btn{flex:1 1 30%}}
