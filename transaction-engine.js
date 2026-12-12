@@ -663,6 +663,17 @@
         const workspace =
             $("erpModuleWorkspace");
 
+        const returnButton = $("erpReturnToWorkspace");
+        if (returnButton) {
+            returnButton.onclick = () => {
+                root.hidden = true;
+                root.replaceChildren();
+                if (workspace) workspace.hidden = false;
+                returnButton.hidden = true;
+                state.activeTransaction = null;
+            };
+        }
+
         const screenHost =
             $("erpScreenHost");
 
@@ -685,6 +696,7 @@
             if (state.activeTransaction) {
                 root.hidden = false;
                 if (workspace) workspace.hidden = true;
+                if (returnButton) returnButton.hidden = false;
             }
         };
 
@@ -785,6 +797,8 @@
 
                 $("tcView").hidden = false;
                 $("erpModuleWorkspace").hidden = true;
+                const returnButton = $("erpReturnToWorkspace");
+                if (returnButton) returnButton.hidden = false;
             }
         },
 
