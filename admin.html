@@ -17,14 +17,14 @@
         <div class="login-layout">
             <div class="login-art"><span class="emblem">⚙</span><h2>Administration</h2><p>Central access control</p><small>Authorized system administrators only</small></div>
             <form id="loginForm" class="login-form" autocomplete="off">
-                <h2>Administrator Mobile Verification</h2>
-                <p>Secure OTP will be sent to the registered System Administrator mobile number.</p>
-                <button class="blue" id="sendAdminOtp" type="button">SEND LOGIN OTP</button>
+                <h2>Administrator Email Verification</h2>
+                <p>A secure one-time password will be sent to the registered System Administrator email address.</p>
+                <button class="blue" id="sendAdminOtp" type="button">SEND EMAIL OTP</button>
                 <div id="otpEntry" hidden>
-                    <label for="adminOtp">6-DIGIT OTP</label>
-                    <input id="adminOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter OTP">
-                    <button class="blue" id="verifyAdminOtp" type="button">VERIFY OTP &amp; CONTINUE</button>
-                    <button id="resendAdminOtp" type="button">RESEND OTP</button>
+                    <label for="adminOtp">6-DIGIT EMAIL OTP</label>
+                    <input id="adminOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter email OTP">
+                    <button class="blue" id="verifyAdminOtp" type="button">VERIFY EMAIL OTP &amp; CONTINUE</button>
+                    <button id="resendAdminOtp" type="button">RESEND EMAIL OTP</button>
                 </div>
                 <p class="message" id="loginMessage" role="status" aria-live="polite"></p>
             </form>
