@@ -13,7 +13,7 @@
 <header class="top"><div><strong>RAJA ERP</strong><small>ENTERPRISE ADMINISTRATION</small></div><a href="/" id="backHome">⌂ Company Gateway</a></header>
 <main>
     <section class="window login" id="adminLogin" hidden>
-        <div class="bar">▣ SYSTEM ADMINISTRATION | AUTHORIZATION</div>
+        <div class="bar"><span>▣ SYSTEM ADMINISTRATION | AUTHORIZATION</span><a class="admin-back-link" href="/" id="loginBackGateway">← BACK TO GATEWAY</a></div>
         <div class="login-layout">
             <div class="login-art"><span class="emblem">⚙</span><h2>Administration</h2><p>Central access control</p><small>Authorized system administrators only</small></div>
             <form id="loginForm" class="login-form">
@@ -26,8 +26,8 @@
         </div>
     </section>
     <section class="window" id="adminPanel" hidden>
-        <div class="bar"><span>▣ SYSTEM ADMINISTRATION</span><span>ACCESS CONTROL</span></div>
-        <div class="toolbar"><span id="adminName">Administrator</span><span class="grow"></span><button id="refreshButton" type="button">↻ Refresh</button><button id="logoutButton" type="button">Log out</button></div>
+        <div class="bar"><span>▣ SYSTEM ADMINISTRATION</span><span>USER &amp; TRANSACTION ACCESS CONTROL</span></div>
+        <div class="toolbar"><button id="adminBackGateway" type="button" class="admin-back-button">← BACK TO GATEWAY</button><span id="adminName">Administrator</span><span class="grow"></span><button id="refreshButton" type="button">↻ Refresh</button><button id="logoutButton" type="button">Log out</button></div>
         <div class="layout">
             <aside class="subwindow">
                 <div class="subbar">REGISTERED USERS <span id="userCount"></span></div>
