@@ -163,3 +163,15 @@
         grid-column: auto;
     }
 }
+
+
+/* CONSISTENT ADMINISTRATION NAVIGATION */
+.top{position:sticky;top:0;z-index:100;padding:15px 28px;background:linear-gradient(110deg,#102f4d,#1b5277);border-bottom:3px solid #0a2338}
+.top a,.admin-back-link{display:inline-flex;align-items:center;gap:7px;padding:10px 14px;border:1px solid #8bb4d0;border-radius:9px;background:#ffffff12;color:#eff9ff!important;font-size:11px;font-weight:800;letter-spacing:.4px;text-decoration:none;transition:all .18s ease}
+.top a:hover,.admin-back-link:hover{background:#ffffff25;transform:translateY(-1px)}
+.admin-back-button{padding:9px 13px;border:1px solid #9bb7cc;border-radius:8px;background:linear-gradient(#fff,#e8f1f7);color:#204e6d;font-size:11px;font-weight:800;cursor:pointer}
+.admin-back-button:hover{background:#dcecf7;border-color:#5d91b5}
+#adminLogin .bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#adminPanel .toolbar{gap:10px;flex-wrap:wrap}
+#adminPanel .toolbar #adminName{font-weight:800;color:#204866}
+@media(max-width:600px){.top{padding:12px 14px}.top strong{font-size:19px}.top a,.admin-back-link{font-size:9px;padding:8px 9px}main{margin:16px auto;padding:0 10px}}
