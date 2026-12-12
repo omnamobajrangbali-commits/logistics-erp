@@ -26,10 +26,7 @@ function showLogin(text="") {
     resetEditor();
     $("adminPanel").hidden=true; $("startupMessage").hidden=true; $("adminLogin").hidden=false;
     $("loginForm").reset(); message("loginMessage",text,text?"error":"");
-    $("otpEntry").hidden=true; $("sendAdminOtp").hidden=false; $("sendAdminOtp").disabled=false;
-    $("verifyAdminOtp").disabled=false; $("resendAdminOtp").disabled=false;
-    $("adminOtp").value="";
-    $("sendAdminOtp").focus();
+    $("loginUsername").focus();
 }
 function renderUsers() {
     const needle=$("searchUsers").value.trim().toLowerCase(), list=$("userList");
@@ -91,42 +88,13 @@ async function loadUsers() {
     $("startupMessage").hidden=true; $("adminLogin").hidden=true; $("adminPanel").hidden=false;
     resetEditor();
 }
-async function sendAdminOtp() {
-    $("sendAdminOtp").disabled=true;
-    $("resendAdminOtp").disabled=true;
-    message("loginMessage","SENDING OTP...");
+$("loginForm").addEventListener("submit",async e=>{
+    e.preventDefault(); $("loginButton").disabled=true; message("loginMessage","VERIFYING...");
     try {
-        const result=await api("/api/auth/admin-email-otp/send",{});
-        $("otpEntry").hidden=false;
-        $("sendAdminOtp").hidden=true;
-        $("adminOtp").value="";
-        message("loginMessage",result.message+" "+result.emailMasked,"success");
-        $("adminOtp").focus();
-    } catch(err) {
-        message("loginMessage",err.message,"error");
-    } finally {
-        $("sendAdminOtp").disabled=false;
-        $("resendAdminOtp").disabled=false;
-    }
-}
-$("sendAdminOtp").addEventListener("click",sendAdminOtp);
-$("resendAdminOtp").addEventListener("click",sendAdminOtp);
-$("verifyAdminOtp").addEventListener("click",async()=>{
-    const otp=$("adminOtp").value.trim();
-    if(!/^[0-9]{6}$/.test(otp)){message("loginMessage","ENTER THE 6-DIGIT OTP.","error");return;}
-    $("verifyAdminOtp").disabled=true;
-    $("resendAdminOtp").disabled=true;
-    message("loginMessage","VERIFYING OTP...");
-    try {
-        await api("/api/auth/admin-email-otp/verify",{otp});
-        $("loginForm").reset();
-        await loadUsers();
-    } catch(err) {
-        message("loginMessage",err.message,"error");
-    } finally {
-        $("verifyAdminOtp").disabled=false;
-        $("resendAdminOtp").disabled=false;
-    }
+        await api("/api/auth/login",{username:$("loginUsername").value,password:$("loginPassword").value,mode:"admin"});
+        $("loginForm").reset(); await loadUsers();
+    } catch(err) { message("loginMessage",err.message,"error"); }
+    finally { $("loginPassword").value=""; $("loginButton").disabled=false; }
 });
 $("searchUsers").addEventListener("input",renderUsers);
 $("searchCompanies").addEventListener("input",renderCompanies);
