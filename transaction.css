@@ -910,3 +910,206 @@
 @media(prefers-reduced-motion:reduce){
     #erpModuleExplorer .erp-module-card,#erpModuleExplorer .module-card-icon,#erpModuleExplorer .module-card-open{transition:none!important}
 }
+
+
+/* =========================================================
+   RAJA ERP — ALWAYS-VISIBLE STATUS + PROFESSIONAL ACTIONS
+   Keep labels readable at rest; hover only enhances the control.
+   ========================================================= */
+
+/* Authorized transaction count / loading / error status */
+.erp-tcode-headerbar #tcStatus{
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:flex-start!important;
+    flex:0 1 100%!important;
+    width:max-content!important;
+    max-width:100%!important;
+    min-height:34px!important;
+    box-sizing:border-box!important;
+    margin:2px 0 0!important;
+    padding:7px 12px!important;
+    border:1px solid #8fb4d1!important;
+    border-left:4px solid #2563eb!important;
+    border-radius:8px!important;
+    background:linear-gradient(100deg,#eaf4ff,#f8fbff)!important;
+    color:#173b59!important;
+    -webkit-text-fill-color:#173b59!important;
+    font-size:11px!important;
+    font-weight:900!important;
+    letter-spacing:.45px!important;
+    line-height:1.35!important;
+    opacity:1!important;
+    visibility:visible!important;
+    text-shadow:none!important;
+    overflow-wrap:anywhere!important;
+}
+.erp-tcode-headerbar #tcStatus.tc-success{
+    border-left-color:#16834a!important;
+    border-color:#9bcdb0!important;
+    background:linear-gradient(100deg,#e8f8ee,#f7fdf9)!important;
+    color:#14532d!important;
+    -webkit-text-fill-color:#14532d!important;
+}
+.erp-tcode-headerbar #tcStatus.tc-error{
+    border-left-color:#dc2626!important;
+    border-color:#e8aaaa!important;
+    background:linear-gradient(100deg,#fff0f0,#fffafa)!important;
+    color:#991b1b!important;
+    -webkit-text-fill-color:#991b1b!important;
+}
+
+/* Shared button behaviour: readable before hover and during hover */
+.erp-tcode-headerbar .tc-btn,
+.erp-back-button,
+.tc-view-back,
+#applyPeriodBtn,
+#resetPeriodBtn,
+#erpReturnToWorkspace{
+    display:inline-flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:7px!important;
+    min-height:40px!important;
+    box-sizing:border-box!important;
+    padding:9px 15px!important;
+    border:1px solid transparent!important;
+    border-bottom-width:4px!important;
+    border-radius:9px!important;
+    color:#fff!important;
+    -webkit-text-fill-color:#fff!important;
+    font-family:inherit!important;
+    font-size:11px!important;
+    font-weight:900!important;
+    letter-spacing:.45px!important;
+    line-height:1.15!important;
+    text-align:center!important;
+    text-decoration:none!important;
+    text-shadow:0 1px 1px rgba(0,0,0,.18)!important;
+    white-space:normal!important;
+    opacity:1!important;
+    visibility:visible!important;
+    cursor:pointer!important;
+    box-shadow:0 3px 0 rgba(15,41,66,.20),0 5px 12px rgba(15,41,66,.10),inset 0 1px 0 rgba(255,255,255,.28)!important;
+    transition:transform .2s ease,box-shadow .2s ease,filter .2s ease,background .2s ease!important;
+}
+.erp-tcode-headerbar .tc-btn:hover:not(:disabled),
+.erp-back-button:hover,
+.tc-view-back:hover,
+#applyPeriodBtn:hover,
+#resetPeriodBtn:hover,
+#erpReturnToWorkspace:hover{
+    color:#fff!important;
+    -webkit-text-fill-color:#fff!important;
+    filter:brightness(1.12) saturate(1.08)!important;
+    transform:translateY(-2px)!important;
+    box-shadow:0 5px 0 rgba(15,41,66,.20),0 9px 18px rgba(15,41,66,.18),inset 0 1px 0 rgba(255,255,255,.35)!important;
+}
+.erp-tcode-headerbar .tc-btn:active:not(:disabled),
+.erp-back-button:active,
+.tc-view-back:active,
+#applyPeriodBtn:active,
+#resetPeriodBtn:active,
+#erpReturnToWorkspace:active{
+    transform:translateY(2px)!important;
+    border-bottom-width:1px!important;
+    box-shadow:0 1px 2px rgba(15,41,66,.18)!important;
+}
+.erp-tcode-headerbar .tc-btn:disabled{
+    opacity:.55!important;
+    cursor:not-allowed!important;
+    filter:grayscale(.25)!important;
+}
+
+/* Command bar: distinct colours by purpose */
+.erp-tcode-headerbar #tcGo{
+    background:linear-gradient(145deg,#16a36a,#087443)!important;
+    border-color:#8be0b5!important;border-bottom-color:#075b35!important;
+}
+.erp-tcode-headerbar #tcFavorites{
+    background:linear-gradient(145deg,#d99a22,#a96a08)!important;
+    border-color:#f6d48a!important;border-bottom-color:#855006!important;
+}
+.erp-tcode-headerbar #tcRecent{
+    background:linear-gradient(145deg,#3287c5,#185b91)!important;
+    border-color:#a8d7f5!important;border-bottom-color:#12446e!important;
+}
+.erp-tcode-headerbar #tcClear{
+    background:linear-gradient(145deg,#64748b,#475569)!important;
+    border-color:#cbd5e1!important;border-bottom-color:#334155!important;
+    color:#fff!important;-webkit-text-fill-color:#fff!important;
+}
+.erp-tcode-headerbar #tcHelp{
+    background:linear-gradient(145deg,#0d9488,#0f625d)!important;
+    border-color:#99f6e4!important;border-bottom-color:#134e4a!important;
+    color:#fff!important;-webkit-text-fill-color:#fff!important;
+}
+.erp-tcode-headerbar #tcRefresh{
+    background:linear-gradient(145deg,#8062c7,#59369b)!important;
+    border-color:#c4b5fd!important;border-bottom-color:#432879!important;
+}
+
+/* Back controls: navy, persistent high contrast, never hover-only */
+.erp-back-button,
+.tc-view-back,
+#erpReturnToWorkspace{
+    background:linear-gradient(145deg,#285b83,#173b5b)!important;
+    border-color:#9dc6e2!important;
+    border-bottom-color:#102b43!important;
+    color:#fff!important;
+    -webkit-text-fill-color:#fff!important;
+    text-shadow:0 1px 1px rgba(0,0,0,.2)!important;
+    opacity:1!important;
+    visibility:visible!important;
+}
+.erp-back-button::first-letter,
+.tc-view-back::first-letter,
+#erpReturnToWorkspace::first-letter{color:#bfdbfe}
+
+/* Financial period actions */
+#applyPeriodBtn{
+    background:linear-gradient(145deg,#159b65,#087345)!important;
+    border-color:#9be3bf!important;border-bottom-color:#075b35!important;
+}
+#resetPeriodBtn{
+    background:linear-gradient(145deg,#d97706,#a94d08)!important;
+    border-color:#fed7aa!important;border-bottom-color:#843b0b!important;
+}
+
+/* Keyboard users receive a clear focus indicator */
+.erp-tcode-headerbar .tc-btn:focus-visible,
+.erp-back-button:focus-visible,
+.tc-view-back:focus-visible,
+#applyPeriodBtn:focus-visible,
+#resetPeriodBtn:focus-visible,
+#erpReturnToWorkspace:focus-visible{
+    outline:3px solid #fbbf24!important;
+    outline-offset:3px!important;
+}
+
+/* Small screens: keep buttons visible and easy to tap */
+@media(max-width:600px){
+    .erp-tcode-headerbar .tc-btn,
+    .erp-back-button,
+    .tc-view-back,
+    #applyPeriodBtn,
+    #resetPeriodBtn,
+    #erpReturnToWorkspace{
+        min-height:42px!important;
+        padding:9px 11px!important;
+        font-size:10px!important;
+    }
+    .erp-tcode-headerbar #tcStatus{
+        flex-basis:100%!important;
+        width:100%!important;
+    }
+}
+
+@media(prefers-reduced-motion:reduce){
+    .erp-tcode-headerbar .tc-btn,
+    .erp-back-button,
+    .tc-view-back,
+    #applyPeriodBtn,
+    #resetPeriodBtn,
+    #erpReturnToWorkspace{transition:none!important}
+}
