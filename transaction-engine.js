@@ -588,7 +588,9 @@
                 ".erp-main-navigation"
             );
 
-        if (!navigation) return;
+        const sidebar = $("erpCommandSidebar");
+
+        if (!navigation || !sidebar) return;
 
         if ($("erpTransactionBar")) return;
 
@@ -653,13 +655,7 @@
 
         `;
 
-        const header = document.querySelector(".top-header");
-
-        if (header) {
-            header.insertAdjacentElement("afterend", bar);
-        } else {
-            navigation.before(bar);
-        }
+        sidebar.append(bar);
 
         const root = el("section", "tc-admin");
 
@@ -670,7 +666,12 @@
         const workspace =
             $("erpModuleWorkspace");
 
-        if (workspace) {
+        const screenHost =
+            $("erpScreenHost");
+
+        if (screenHost) {
+            screenHost.append(root);
+        } else if (workspace) {
             workspace.after(root);
         } else {
             navigation.after(root);
@@ -686,6 +687,7 @@
 
             if (state.activeTransaction) {
                 root.hidden = false;
+                if (workspace) workspace.hidden = true;
             }
         };
 
@@ -739,6 +741,8 @@
                     root.hidden = true;
                     root.replaceChildren();
 
+                    if (workspace) workspace.hidden = false;
+
                     state.activeTransaction = null;
                 }
             }
@@ -748,6 +752,8 @@
 
             root.hidden = true;
             root.replaceChildren();
+
+            if (workspace) workspace.hidden = false;
 
             refresh();
 
@@ -781,6 +787,7 @@
             if (state.activeTransaction) {
 
                 $("tcView").hidden = false;
+                $("erpModuleWorkspace").hidden = true;
             }
         },
 
