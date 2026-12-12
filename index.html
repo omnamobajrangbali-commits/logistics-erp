@@ -1026,7 +1026,8 @@
 <section class="financial-period-bar" id="financialPeriodPanel">
 
     <div class="financial-period-heading">
-        <h3>FINANCIAL PERIOD CONTROL</h3>
+        <div><h3>FINANCIAL PERIOD CONTROL</h3><small class="erp-screen-code">SCREEN CODE: FY-CTRL-001</small></div>
+        <button type="button" id="backToCompanySelection" class="erp-back-button">← BACK TO COMPANY SELECTION</button>
         <span id="financialYearStatus"></span>
     </div>
 
@@ -1105,10 +1106,9 @@
 
             <section id="erpModuleWorkspace" class="erp-screen-panel erp-module-workspace" hidden>
                 <div class="erp-screen-heading">
-                    <span class="erp-screen-kicker">RAJA ERP / COMPANY WORKSPACE</span>
+                    <div class="erp-module-heading-row"><div><span class="erp-screen-kicker">RAJA ERP / COMPANY WORKSPACE</span>
                     <h2>MODULE EXPLORER</h2>
-                    <p>Choose one module to open its dedicated workspace.</p>
-                </div>
+                    <p>Choose one module to open its dedicated workspace.</p></div><button type="button" id="backToFinancialPeriod" class="erp-back-button">← BACK TO FINANCIAL PERIOD</button></div>
                 <div class="erp-module-grid" id="erpModuleExplorer">
                     <button type="button" class="erp-module-card" data-module-code="DB" data-screen-code="DB-HOME-001"><span class="module-card-code">DB</span><strong>DASHBOARD</strong><small>Company overview and key activity</small><span class="module-card-open">OPEN MODULE →</span></button>
                     <button type="button" class="erp-module-card" data-module-code="ENQ" data-screen-code="ENQ-HOME-001"><span class="module-card-code">ENQ</span><strong>ENQUIRIES</strong><small>Enquiry management workspace</small><span class="module-card-open">OPEN MODULE →</span></button>
@@ -1129,7 +1129,7 @@
                     </div>
                 </section>
             </section>
-            <button type="button" id="erpReturnToWorkspace" class="erp-back-button" hidden>← RETURN TO WORKSPACE</button>
+            <button type="button" id="erpReturnToWorkspace" class="erp-back-button" hidden>← BACK TO PREVIOUS SCREEN</button>
             <div id="erpScreenHost"></div>
             <!-- END RAJA ERP SCREEN FLOW -->
         </div>
