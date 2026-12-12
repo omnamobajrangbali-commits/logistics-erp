@@ -97,6 +97,9 @@ document.addEventListener("DOMContentLoaded", function () {
         if (companyAccessPanel) companyAccessPanel.hidden = true;
         if (erpWorkspace) erpWorkspace.hidden = false;
 
+        const gatewayTcodeBar = document.querySelector(".raja-tcode-bar");
+        if (gatewayTcodeBar) gatewayTcodeBar.hidden = true;
+
         document.documentElement.dataset.activeCompanyId = String(companyId);
         document.documentElement.dataset.activeCompanyName = legalName;
       applyIndustryTheme(company.business_type);
@@ -111,6 +114,8 @@ document.addEventListener("DOMContentLoaded", function () {
  if (changeCompanyBtn) {
     changeCompanyBtn.addEventListener("click", function () {
         resetIndustryTheme();
+        const gatewayTcodeBar = document.querySelector(".raja-tcode-bar");
+        if (gatewayTcodeBar) gatewayTcodeBar.hidden = false;
         logoutHome();
     });
 }
@@ -461,6 +466,7 @@ function initializeERPMainNavigation() {
 
     const moduleInfo = {
         DB:  { title: "DASHBOARD",  description: "COMPANY DASHBOARD WORKSPACE" },
+        ENQ: { title: "ENQUIRIES", description: "ENQUIRY WORKSPACE" },
         MST: { title: "MASTERS",    description: "MASTER DATA WORKSPACE" },
         OPS: { title: "OPERATIONS", description: "OPERATIONAL WORKSPACE" },
         FIN: { title: "FINANCE",    description: "FINANCE AND ACCOUNTS WORKSPACE" },
