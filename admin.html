@@ -28,7 +28,16 @@
     <section class="window" id="adminPanel" hidden>
         <div class="bar"><span>▣ SYSTEM ADMINISTRATION</span><span>USER &amp; TRANSACTION ACCESS CONTROL</span></div>
         <div class="toolbar"><button id="adminBackGateway" type="button" class="admin-back-button">← BACK TO GATEWAY</button><span id="adminName">Administrator</span><span class="grow"></span><button id="refreshButton" type="button">↻ Refresh</button><button id="logoutButton" type="button">Log out</button></div>
-        <div class="layout">
+        <nav class="admin-screen-nav" aria-label="Administration screens">
+            <button type="button" class="active" data-admin-screen="users">USER &amp; COMPANY MANAGEMENT</button>
+            <button type="button" data-admin-screen="security">SECURITY &amp; PERMISSIONS</button>
+            <button type="button" data-admin-screen="tcodes">T-CODE MASTER</button>
+        </nav>
+        <div class="admin-screen-caption" id="adminScreenCaption">
+            <span>ADMINISTRATION / USER &amp; COMPANY MANAGEMENT</span>
+            <small>Manage registered users and company access</small>
+        </div>
+        <div class="layout" id="adminUsersScreen">
             <aside class="subwindow">
                 <div class="subbar">REGISTERED USERS <span id="userCount"></span></div>
                 <div class="list-controls"><input id="searchUsers" placeholder="Search name or user ID" aria-label="Search users"><button class="blue" id="newUser" type="button">+ NEW USER</button></div>
@@ -56,7 +65,7 @@
         </div>
         <!-- CENTRAL AUTHORIZATION MANAGEMENT START -->
 
-<section id="authorizationSection" class="sa-window">
+<section id="authorizationSection" class="sa-window" hidden>
 
     <div class="sa-title">
         CENTRAL AUTHORIZATION MANAGEMENT
@@ -116,7 +125,7 @@
      T-CODE MASTER START
 ========================================== -->
 
-<section id="tcodeMasterSection" class="tc-window">
+<section id="tcodeMasterSection" class="tc-window" hidden>
 
     <!-- SECTION HEADER -->
     <div class="tc-title">
