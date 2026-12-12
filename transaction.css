@@ -402,3 +402,7 @@
 .erp-screen-code{color:#526f86}
 .erp-tcode-headerbar .tc-label{color:#f4fbff!important;text-shadow:0 1px 2px rgba(0,0,0,.35)}
 .erp-tcode-headerbar #tcStatus{color:#eef8ff!important}
+
+.company-toggle-heading{display:grid;gap:5px}
+.company-toggle-title{color:#173b59;font-size:14px;font-weight:900;letter-spacing:.35px}
+.company-toggle-description{color:#526c80;font-size:11px;font-weight:500;line-height:1.45}
