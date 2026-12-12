@@ -131,6 +131,58 @@ $("logoutButton").addEventListener("click",()=>logout());
 $("adminBackGateway").addEventListener("click",()=>logout(true));
 $("loginBackGateway").addEventListener("click",event=>{event.preventDefault();location.assign("/");});
 $("backHome").addEventListener("click",e=>{e.preventDefault();logout(true);});
+
+/* ADMINISTRATION: SEPARATE SCREEN NAVIGATION */
+(() => {
+    const screens = {
+        users: {
+            node: $("adminUsersScreen"),
+            title: "ADMINISTRATION / USER & COMPANY MANAGEMENT",
+            subtitle: "Manage registered users and company access"
+        },
+        security: {
+            node: $("authorizationSection"),
+            title: "ADMINISTRATION / SECURITY & PERMISSIONS",
+            subtitle: "Control user roles, screen access and permissions"
+        },
+        tcodes: {
+            node: $("tcodeMasterSection"),
+            title: "ADMINISTRATION / T-CODE MASTER",
+            subtitle: "Register and maintain transaction codes"
+        }
+    };
+
+    const caption = $("adminScreenCaption");
+    const navButtons = [...document.querySelectorAll("[data-admin-screen]")];
+
+    function openAdminScreen(key) {
+        if (!screens[key]) return;
+        for (const [name, screen] of Object.entries(screens)) {
+            if (screen.node) screen.node.hidden = name !== key;
+        }
+        navButtons.forEach(button => {
+            const active = button.dataset.adminScreen === key;
+            button.classList.toggle("active", active);
+            button.setAttribute("aria-current", active ? "page" : "false");
+        });
+        if (caption) {
+            caption.replaceChildren();
+            const title = document.createElement("span");
+            title.textContent = screens[key].title;
+            const subtitle = document.createElement("small");
+            subtitle.textContent = screens[key].subtitle;
+            caption.append(title, subtitle);
+        }
+        window.scrollTo({top: 0, behavior: "smooth"});
+    }
+
+    navButtons.forEach(button => {
+        button.addEventListener("click", () => openAdminScreen(button.dataset.adminScreen));
+    });
+    window.RAJA_ADMIN_OPEN_SCREEN = openAdminScreen;
+    openAdminScreen("users");
+})();
+
 loadUsers().catch(err=>showLogin([401,403].includes(err.status)?"":err.message));
 
 /* =====================================
