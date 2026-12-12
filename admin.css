@@ -175,3 +175,38 @@
 #adminPanel .toolbar{gap:10px;flex-wrap:wrap}
 #adminPanel .toolbar #adminName{font-weight:800;color:#204866}
 @media(max-width:600px){.top{padding:12px 14px}.top strong{font-size:19px}.top a,.admin-back-link{font-size:9px;padding:8px 9px}main{margin:16px auto;padding:0 10px}}
+
+
+/* ADMIN SEPARATE SCREENS + MOBILE NAVIGATION */
+.admin-screen-nav{
+    display:flex;gap:9px;flex-wrap:wrap;padding:14px 18px;
+    background:linear-gradient(180deg,#f8fbfd,#e5edf4);
+    border-bottom:1px solid #c3d2df;
+}
+.admin-screen-nav button{
+    flex:1 1 190px;min-height:43px;padding:11px 14px;
+    border:1px solid #a9bfd0;border-radius:8px;
+    background:linear-gradient(#fff,#e8f0f6);color:#244d6b;
+    font-size:11px;font-weight:800;letter-spacing:.35px;
+    box-shadow:0 2px 0 #b8c8d5;
+}
+.admin-screen-nav button.active{
+    color:#fff;border-color:#123e60;
+    background:linear-gradient(135deg,#174a78,#102f4d);
+    box-shadow:0 3px 0 #0b263d,0 5px 12px #163c5a24;
+}
+.admin-screen-nav button:focus-visible{outline:3px solid #7eb8e4;outline-offset:2px}
+.admin-screen-caption{
+    display:flex;flex-direction:column;gap:4px;padding:17px 22px 5px;
+    color:#173f5d;font-weight:800;font-size:13px;letter-spacing:.45px;
+}
+.admin-screen-caption small{font-size:11px;font-weight:500;letter-spacing:0;color:#64798a}
+#adminUsersScreen{min-width:0}
+#authorizationSection,#tcodeMasterSection{margin:18px 20px 22px}
+#adminPanel footer{margin-top:16px}
+@media(max-width:600px){
+    .admin-screen-nav{display:grid;grid-template-columns:1fr;padding:10px;gap:8px}
+    .admin-screen-nav button{width:100%;min-height:42px}
+    .admin-screen-caption{padding:14px 13px 4px}
+    #authorizationSection,#tcodeMasterSection{margin:12px 10px 16px}
+}
