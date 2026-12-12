@@ -109,6 +109,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const periodScreen = document.getElementById("financialPeriodScreen");
         const moduleWorkspace = document.getElementById("erpModuleWorkspace");
+        const tcodeBar = document.getElementById("erpTransactionBar");
+        const tcodeHost = document.getElementById("erpTcodeHost");
+        if (tcodeHost) tcodeHost.hidden = false;
+        if (tcodeBar) tcodeBar.hidden = false;
         const selectedCompanyPanel = document.getElementById("selectedCompanyPanel");
         if (periodScreen) periodScreen.hidden = false;
         if (moduleWorkspace) moduleWorkspace.hidden = true;
@@ -221,6 +225,12 @@ document.addEventListener("DOMContentLoaded", function () {
     const companyListStatus = document.getElementById("companyListStatus");
     const companyListContainer = document.getElementById("companyListContainer");
 
+    const companyDetailsDialog = document.getElementById("companyDetailsDialog");
+    const closeCompanyDetailsBtn = document.getElementById("closeCompanyDetailsBtn");
+    if (closeCompanyDetailsBtn && companyDetailsDialog) {
+        closeCompanyDetailsBtn.addEventListener("click", () => companyDetailsDialog.close ? companyDetailsDialog.close() : companyDetailsDialog.removeAttribute("open"));
+    }
+
     if (viewCompaniesBtn && companyListContainer) {
         viewCompaniesBtn.addEventListener("click", async function () {
             try {
@@ -237,8 +247,12 @@ document.addEventListener("DOMContentLoaded", function () {
                     return;
                 }
 
+                const companyCode = company => {
+                    const raw = String(company.company_id ?? "").replace(/\\D/g, "");
+                    return raw ? "RJ-CMP-" + raw.padStart(4, "0") : "RJ-CMP-" + String(company.company_id || "").toUpperCase();
+                };
                 const columns = [
-                    ["COMPANY ID", "company_id"],
+                    ["COMPANY CODE", "__company_code"],
                     ["COMPANY LEGAL NAME", "company_legal_name"],
                     ["TRADE NAME", "trade_display_name"],
                     ["BUSINESS TYPE", "business_type"]
@@ -246,7 +260,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 const search = document.createElement("input");
                 search.type = "search";
-                search.placeholder = "Search Company Name, PAN, GSTIN...";
+                search.placeholder = "Search by Company Name, Trade Name, Company Code, Company ID, PAN or GSTIN...";
                 search.style.cssText = "width:100%; padding:14px; margin-bottom:16px; border:1px solid #b8c7da; border-radius:6px; font-size:14px; box-sizing:border-box;";
 
                 const wrapper = document.createElement("div");
@@ -285,7 +299,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         columns.forEach(([label, key]) => {
                             const td = document.createElement("td");
-                            td.textContent = company[key] == null || company[key] === "" ? "-" : String(company[key]).toUpperCase();
+                            td.textContent = key === "__company_code" ? companyCode(company) : (company[key] == null || company[key] === "" ? "-" : String(company[key]).toUpperCase());
                             td.style.cssText = "padding:14px; border:1px solid #d5deea; color:#17365d;";
                             tr.appendChild(td);
                         });
@@ -293,10 +307,38 @@ document.addEventListener("DOMContentLoaded", function () {
                         const actionTd = document.createElement("td");
                         actionTd.style.cssText = "padding:10px 14px; border:1px solid #d5deea; text-align:center;";
 
+                        const viewBtn = document.createElement("button");
+                        viewBtn.type = "button";
+                        viewBtn.textContent = "VIEW";
+                        viewBtn.className = "company-row-action company-view-action";
+                        viewBtn.addEventListener("click", () => {
+                            const dialog = document.getElementById("companyDetailsDialog");
+                            const title = document.getElementById("companyDetailsTitle");
+                            const body = document.getElementById("companyDetailsBody");
+                            if (!dialog || !title || !body) return;
+                            title.textContent = company.company_legal_name || company.trade_display_name || "COMPANY PROFILE";
+                            const fields = [
+                                ["COMPANY CODE", companyCode(company)], ["COMPANY ID", company.company_id],
+                                ["LEGAL NAME", company.company_legal_name], ["TRADE NAME", company.trade_display_name],
+                                ["BUSINESS TYPE", company.business_type], ["PAN", company.pan], ["GSTIN", company.gstin],
+                                ["REGISTERED STATE", company.registered_state], ["REGISTERED CITY", company.registered_city],
+                                ["EMAIL", company.email], ["CONTACT", company.contact_number]
+                            ];
+                            body.replaceChildren();
+                            fields.forEach(([label, value]) => {
+                                const item = document.createElement("div"); item.className = "company-detail-item";
+                                const caption = document.createElement("span"); caption.textContent = label;
+                                const valueNode = document.createElement("strong"); valueNode.textContent = value == null || value === "" ? "—" : String(value);
+                                item.append(caption, valueNode); body.appendChild(item);
+                            });
+                            if (typeof dialog.showModal === "function") dialog.showModal();
+                            else dialog.setAttribute("open", "");
+                        });
+
                         const selectBtn = document.createElement("button");
                         selectBtn.type = "button";
                         selectBtn.textContent = "SELECT";
-                        selectBtn.style.cssText = "padding:7px 14px; font-size:11px;";
+                        selectBtn.className = "company-row-action company-select-action";
 
                         selectBtn.addEventListener("click", async () => {
                             selectBtn.disabled=true;
@@ -308,7 +350,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             finally { selectBtn.disabled=false; }
                         });
 
-        actionTd.appendChild(selectBtn);
+        actionTd.append(viewBtn, selectBtn);
         tr.appendChild(actionTd);
         tbody.appendChild(tr);
     });
@@ -321,7 +363,7 @@ document.addEventListener("DOMContentLoaded", function () {
 search.addEventListener("input", function () {
     const keyword = search.value.trim().toUpperCase();
     const filtered = result.companies.filter(company =>
-        columns.some(([label, key]) => String(company[key] ?? "").toUpperCase().includes(keyword))
+        [companyCode(company), company.company_id, company.company_legal_name, company.trade_display_name, company.business_type, company.pan, company.gstin].some(value => String(value ?? "").toUpperCase().includes(keyword))
     );
     renderCompanyRows(filtered);
 });
