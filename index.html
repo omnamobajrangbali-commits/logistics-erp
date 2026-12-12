@@ -1008,86 +1008,7 @@
                 </div>
                 <button type="button" id="changeCompanyBtn" class="change-company-button">CHANGE COMPANY</button>
             </section>
-            <!-- FINANCIAL PERIOD CONTROL -->
-
-<section class="financial-period-bar" id="financialPeriodPanel">
-
-    <div class="financial-period-heading">
-        <h3>FINANCIAL PERIOD CONTROL</h3>
-        <span id="financialYearStatus"></span>
-    </div>
-
-    <div class="financial-period-grid">
-
-        <!-- FINANCIAL YEAR -->
-        <div class="period-field">
-            <label for="financialYear">FINANCIAL YEAR</label>
-            <select id="financialYear">
-                <option value="">SELECT FY</option>
-            </select>
-        </div>
-
-        <!-- PERIOD TYPE -->
-        <div class="period-field">
-            <label for="periodType">PERIOD TYPE</label>
-            <select id="periodType">
-                <option value="">SELECT PERIOD</option>
-            </select>
-        </div>
-
-        <!-- MONTH / QUARTER / WEEK -->
-        <div class="period-field" id="periodValueGroup" hidden>
-            <label for="periodValue" id="periodValueLabel">
-                SELECT PERIOD
-            </label>
-            <select id="periodValue">
-                <option value="">SELECT</option>
-            </select>
-        </div>
-
-        <!-- FROM DATE -->
-        <div class="period-field">
-            <label for="periodFromDate">FROM DATE</label>
-            <input type="date" id="periodFromDate">
-        </div>
-
-        <!-- TO DATE -->
-        <div class="period-field">
-            <label for="periodToDate">TO DATE</label>
-            <input type="date" id="periodToDate">
-        </div>
-
-        <!-- APPLY AND RESET BUTTONS -->
-        <div class="period-actions">
-
-            <button type="button" id="applyPeriodBtn">
-                APPLY PERIOD
-            </button>
-
-            <button type="button" id="resetPeriodBtn">
-                RESET
-            </button>
-
-        </div>
-
-    </div>
-
-    <!-- ACTIVE PERIOD DISPLAY -->
-    <div class="active-period-info">
-
-        <span>ACTIVE PERIOD:</span>
-
-        <strong id="activePeriodDisplay">
-            NOT SELECTED
-        </strong>
-
-    </div>
-
-    <div id="periodMessage" aria-live="polite"></div>
-
-</section>
-
-<!-- END FINANCIAL PERIOD CONTROL -->
+            
 
             <!-- RAJA ERP SCREEN FLOW -->
             <div id="erpTcodeHost" class="erp-tcode-host"></div>
@@ -1201,6 +1122,7 @@
                     </div>
                 </section>
             </section>
+            <div id="erpScreenHost"></div>
             <!-- END RAJA ERP SCREEN FLOW -->
         </div>
         <!-- END MAIN ERP WORKSPACE -->
