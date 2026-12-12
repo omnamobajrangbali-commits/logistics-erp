@@ -130,3 +130,351 @@ async function logout(home=false) {
 $("logoutButton").addEventListener("click",()=>logout());
 $("backHome").addEventListener("click",e=>{e.preventDefault();logout(true);});
 loadUsers().catch(err=>showLogin([401,403].includes(err.status)?"":err.message));
+
+/* =====================================
+   T-CODE MASTER JAVASCRIPT
+===================================== */
+
+(() => {
+    "use strict";
+
+    const STORAGE_KEY = "rajaERP_tcodeMaster";
+
+    const form = document.getElementById("tcodeForm");
+    const codeInput = document.getElementById("tcodeCode");
+    const nameInput = document.getElementById("tcodeName");
+    const moduleInput = document.getElementById("tcodeModule");
+    const formNameInput = document.getElementById("tcodeFormName");
+    const formIdInput = document.getElementById("tcodeFormId");
+    const assignmentInput = document.getElementById("tcodeAssignment");
+    const statusInput = document.getElementById("tcodeStatus");
+    const orderInput = document.getElementById("tcodeDisplayOrder");
+    const descriptionInput = document.getElementById("tcodeDescription");
+
+    const saveButton = document.getElementById("saveTcodeBtn");
+    const updateButton = document.getElementById("updateTcodeBtn");
+    const resetButton = document.getElementById("resetTcodeBtn");
+    const searchInput = document.getElementById("tcodeMasterSearch");
+    const tableBody = document.getElementById("tcodeMasterTableBody");
+    const messageBox = document.getElementById("tcodeMessage");
+
+    if (!form || !codeInput || !nameInput || !moduleInput || !tableBody) {
+        console.warn("T-CODE MASTER: HTML ELEMENTS NOT FOUND");
+        return;
+    }
+
+    let records = [];
+    let editingId = null;
+
+    function showMessage(text, type = "") {
+        if (!messageBox) return;
+        messageBox.textContent = text;
+        messageBox.className = "message " + type;
+    }
+
+    function loadRecords() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+            records = Array.isArray(saved) ? saved : [];
+        } catch {
+            records = [];
+        }
+    }
+
+    function saveRecords() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function resetForm() {
+        form.reset();
+        editingId = null;
+
+        if (saveButton) saveButton.hidden = false;
+        if (updateButton) updateButton.hidden = true;
+
+        if (formIdInput) formIdInput.value = "";
+
+        showMessage("");
+    }
+
+    function getFormRegistry() {
+        let registry = window.RAJA_FORM_REGISTRY;
+
+        if (!registry) {
+            try {
+                registry = JSON.parse(
+                    localStorage.getItem("rajaERP_formRegistry") || "[]"
+                );
+            } catch {
+                registry = [];
+            }
+        }
+
+        if (Array.isArray(registry)) return registry;
+
+        if (registry && typeof registry === "object") {
+            return Object.values(registry).flat();
+        }
+
+        return [];
+    }
+
+    function populateForms() {
+        if (!formNameInput) return;
+
+        const selectedModule = moduleInput.value.trim();
+        const registry = getFormRegistry();
+
+        const availableForms = registry.filter(item => {
+            if (!item || typeof item !== "object") return false;
+
+            const itemModule = String(
+                item.module || item.moduleName || ""
+            ).trim();
+
+            return !selectedModule ||
+                itemModule.toLowerCase() === selectedModule.toLowerCase();
+        });
+
+        const previousValue = formNameInput.value;
+
+        formNameInput.replaceChildren();
+
+        const placeholder = document.createElement("option");
+        placeholder.value = "";
+        placeholder.textContent = availableForms.length
+            ? "Select Form"
+            : "No registered forms available";
+        formNameInput.append(placeholder);
+
+        availableForms.forEach(item => {
+            const option = document.createElement("option");
+
+            const formName = item.formName || item.name || item.title || "";
+            const formId = item.formId || item.id || item.code || "";
+
+            option.value = String(formName);
+            option.textContent = String(formName);
+
+            option.dataset.formId = String(formId);
+
+            formNameInput.append(option);
+        });
+
+        if (previousValue) {
+            formNameInput.value = previousValue;
+        }
+
+        updateFormId();
+    }
+
+    function updateFormId() {
+        if (!formIdInput || !formNameInput) return;
+
+        const selected = formNameInput.selectedOptions[0];
+        formIdInput.value = selected?.dataset.formId || "";
+    }
+
+    function renderTable() {
+        const search = searchInput
+            ? searchInput.value.trim().toLowerCase()
+            : "";
+
+        tableBody.replaceChildren();
+
+        const filtered = records.filter(item => {
+            const text = [
+                item.code,
+                item.name,
+                item.module,
+                item.formName,
+                item.formId,
+                item.assignment,
+                item.status
+            ].join(" ").toLowerCase();
+
+            return text.includes(search);
+        });
+
+        if (!filtered.length) {
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+
+            cell.colSpan = 8;
+            cell.textContent = "NO T-CODE RECORDS FOUND";
+            cell.className = "empty";
+
+            row.append(cell);
+            tableBody.append(row);
+            return;
+        }
+
+        filtered.forEach(item => {
+            const row = document.createElement("tr");
+
+            [
+                item.code,
+                item.name,
+                item.module,
+                item.formName,
+                item.formId,
+                item.assignment,
+                item.status,
+                item.displayOrder
+            ].forEach(value => {
+                const cell = document.createElement("td");
+                cell.textContent = value ?? "";
+                row.append(cell);
+            });
+
+            const actionCell = document.createElement("td");
+
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.textContent = "EDIT";
+            editButton.addEventListener("click", () => editRecord(item.id));
+
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.textContent = "DELETE";
+            deleteButton.addEventListener("click", () => deleteRecord(item.id));
+
+            actionCell.append(editButton, deleteButton);
+            row.append(actionCell);
+
+            tableBody.append(row);
+        });
+    }
+
+    function getFormData() {
+        return {
+            code: codeInput.value.trim().toUpperCase(),
+            name: nameInput.value.trim(),
+            module: moduleInput.value.trim(),
+            formName: formNameInput?.value.trim() || "",
+            formId: formIdInput?.value.trim() || "",
+            assignment: assignmentInput?.value || "",
+            status: statusInput?.value || "Active",
+            displayOrder: Number(orderInput?.value || 0),
+            description: descriptionInput?.value.trim() || ""
+        };
+    }
+
+    function validateRecord(item) {
+        if (!item.code || !item.name || !item.module) {
+            showMessage("PLEASE FILL T-CODE, NAME AND MODULE.", "error");
+            return false;
+        }
+
+        const duplicate = records.some(record =>
+            record.code.toLowerCase() === item.code.toLowerCase() &&
+            record.id !== editingId
+        );
+
+        if (duplicate) {
+            showMessage("THIS T-CODE ALREADY EXISTS.", "error");
+            return false;
+        }
+
+        return true;
+    }
+
+    function editRecord(id) {
+        const item = records.find(record => record.id === id);
+        if (!item) return;
+
+        editingId = id;
+
+        codeInput.value = item.code;
+        nameInput.value = item.name;
+        moduleInput.value = item.module;
+
+        populateForms();
+
+        if (formNameInput) formNameInput.value = item.formName || "";
+        if (formIdInput) formIdInput.value = item.formId || "";
+        if (assignmentInput) assignmentInput.value = item.assignment || "";
+        if (statusInput) statusInput.value = item.status || "Active";
+        if (orderInput) orderInput.value = item.displayOrder ?? "";
+        if (descriptionInput) descriptionInput.value = item.description || "";
+
+        if (saveButton) saveButton.hidden = true;
+        if (updateButton) updateButton.hidden = false;
+
+        showMessage("EDITING T-CODE: " + item.code);
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function deleteRecord(id) {
+        const item = records.find(record => record.id === id);
+        if (!item) return;
+
+        if (!confirm("DELETE T-CODE " + item.code + "?")) return;
+
+        records = records.filter(record => record.id !== id);
+        saveRecords();
+        renderTable();
+        showMessage("T-CODE DELETED SUCCESSFULLY.", "success");
+
+        if (editingId === id) resetForm();
+    }
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+
+        const item = getFormData();
+        if (!validateRecord(item)) return;
+
+        if (editingId !== null) {
+            const index = records.findIndex(record => record.id === editingId);
+            if (index === -1) return;
+
+            records[index] = { ...records[index], ...item };
+            showMessage("T-CODE UPDATED SUCCESSFULLY.", "success");
+        } else {
+            records.push({
+                id: Date.now().toString(),
+                ...item
+            });
+
+            showMessage("T-CODE SAVED SUCCESSFULLY.", "success");
+        }
+
+        saveRecords();
+        renderTable();
+        resetForm();
+    });
+
+    if (updateButton) {
+        updateButton.addEventListener("click", () => {
+            if (form.requestSubmit) form.requestSubmit();
+            else form.dispatchEvent(new Event("submit", {
+                bubbles: true,
+                cancelable: true
+            }));
+        });
+    }
+
+    if (resetButton) {
+        resetButton.addEventListener("click", resetForm);
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener("input", renderTable);
+    }
+
+    moduleInput.addEventListener("change", populateForms);
+
+    if (formNameInput) {
+        formNameInput.addEventListener("change", updateFormId);
+    }
+
+    loadRecords();
+    populateForms();
+    renderTable();
+    resetForm();
+
+    console.log("T-CODE MASTER: INITIALIZED SUCCESSFULLY");
+})();
+
+
