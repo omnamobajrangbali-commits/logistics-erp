@@ -107,3 +107,290 @@ module.exports = async function adminApi({ req, res, urlPath, user, session, poo
     }
     return sendJson(res,200,{success:true,userId:savedId,reLogin,message:"USER SAVED SUCCESSFULLY"});
 };
+
+/* =====================================
+   T-CODE MASTER JAVASCRIPT
+===================================== */
+
+(() => {
+    "use strict";
+
+    const STORAGE_KEY = "rajaERP_tcodeMaster";
+
+    const form = document.getElementById("tcodeForm");
+    const codeInput = document.getElementById("tcodeCode");
+    const nameInput = document.getElementById("tcodeName");
+    const moduleInput = document.getElementById("tcodeModule");
+    const formInput = document.getElementById("tcodeFormName");
+    const formIdInput = document.getElementById("tcodeFormId");
+    const assignmentInput = document.getElementById("tcodeAssignment");
+    const statusInput = document.getElementById("tcodeStatus");
+    const orderInput = document.getElementById("tcodeDisplayOrder");
+    const descriptionInput = document.getElementById("tcodeDescription");
+    const searchInput = document.getElementById("tcodeMasterSearch");
+    const tableBody = document.getElementById("tcodeMasterTableBody");
+    const message = document.getElementById("tcodeMessage");
+
+    const saveButton = document.getElementById("saveTcodeBtn");
+    const updateButton = document.getElementById("updateTcodeBtn");
+    const resetButton = document.getElementById("resetTcodeBtn");
+
+    if (!form || !codeInput || !tableBody) {
+        console.warn("T-CODE MASTER: HTML elements not found.");
+        return;
+    }
+
+    let records = [];
+    let editingCode = null;
+
+    try {
+        records = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+        if (!Array.isArray(records)) records = [];
+    } catch (error) {
+        records = [];
+    }
+
+    // Registered forms must come from the ERP Form Registry.
+    // Each entry: { module, name, id }
+    function loadFormRegistry() {
+        let registry = window.RAJA_FORM_REGISTRY;
+
+        if (!Array.isArray(registry)) {
+            try {
+                registry = JSON.parse(
+                    localStorage.getItem("rajaERP_formRegistry") || "[]"
+                );
+            } catch (error) {
+                registry = [];
+            }
+        }
+
+        return Array.isArray(registry) ? registry : [];
+    }
+
+    function populateForms() {
+        const selectedModule = moduleInput.value;
+        const previousValue = formInput.value;
+        const registry = loadFormRegistry();
+
+        formInput.innerHTML =
+            '<option value="">SELECT FORM</option>';
+
+        registry
+            .filter(item => item.module === selectedModule)
+            .forEach(item => {
+                const option = document.createElement("option");
+                option.value = item.id;
+                option.textContent = item.name;
+                option.dataset.formId = item.id;
+                formInput.appendChild(option);
+            });
+
+        if ([...formInput.options].some(o => o.value === previousValue)) {
+            formInput.value = previousValue;
+        }
+
+        updateFormId();
+    }
+
+    function updateFormId() {
+        const selected = formInput.selectedOptions[0];
+        formIdInput.value = selected?.dataset.formId || "";
+    }
+
+    function showMessage(text, success = true) {
+        message.textContent = text;
+        message.style.color = success ? "#15803d" : "#dc2626";
+    }
+
+    function saveRecords() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
+
+    function resetForm() {
+        form.reset();
+        editingCode = null;
+        codeInput.disabled = false;
+        saveButton.hidden = false;
+        updateButton.hidden = true;
+        populateForms();
+        showMessage("");
+    }
+
+    function renderTable() {
+        const query = (searchInput?.value || "").trim().toLowerCase();
+
+        tableBody.innerHTML = "";
+
+        const filtered = records.filter(item =>
+            [
+                item.code,
+                item.name,
+                item.module,
+                item.formName,
+                item.assignment
+            ].some(value =>
+                String(value || "").toLowerCase().includes(query)
+            )
+        );
+
+        filtered.forEach((item, index) => {
+            const tr = document.createElement("tr");
+
+            const values = [
+                index + 1,
+                item.code,
+                item.name,
+                item.module,
+                item.formName,
+                item.assignment,
+                item.status
+            ];
+
+            values.forEach(value => {
+                const td = document.createElement("td");
+                td.textContent = value ?? "";
+                tr.appendChild(td);
+            });
+
+            const actionCell = document.createElement("td");
+
+            const editButton = document.createElement("button");
+            editButton.type = "button";
+            editButton.textContent = "EDIT";
+            editButton.addEventListener("click", () => editRecord(item.code));
+
+            const deleteButton = document.createElement("button");
+            deleteButton.type = "button";
+            deleteButton.textContent = "DELETE";
+            deleteButton.addEventListener("click", () => deleteRecord(item.code));
+
+            actionCell.append(editButton, deleteButton);
+            tr.appendChild(actionCell);
+            tableBody.appendChild(tr);
+        });
+
+        if (!filtered.length) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td");
+            td.colSpan = 8;
+            td.textContent = "No T-Codes registered.";
+            tr.appendChild(td);
+            tableBody.appendChild(tr);
+        }
+    }
+
+    function getFormData() {
+        const selected = formInput.selectedOptions[0];
+
+        return {
+            code: codeInput.value.trim().toUpperCase(),
+            name: nameInput.value.trim(),
+            module: moduleInput.value,
+            formName: selected?.textContent || "",
+            formId: formIdInput.value,
+            assignment: assignmentInput.value,
+            status: statusInput.value,
+            displayOrder: Number(orderInput.value) || 0,
+            description: descriptionInput.value.trim()
+        };
+    }
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+
+        const data = getFormData();
+
+        if (!data.code || !data.name || !data.module ||
+            !data.formId || !data.assignment) {
+            showMessage("Please complete all required fields and select a registered form.", false);
+            return;
+        }
+
+        const duplicate = records.some(item =>
+            item.code.toUpperCase() === data.code &&
+            item.code !== editingCode
+        );
+
+        if (duplicate) {
+            showMessage("This T-Code already exists.", false);
+            return;
+        }
+
+        records.push(data);
+        saveRecords();
+        renderTable();
+        resetForm();
+        showMessage("T-Code saved successfully.");
+    });
+
+    function editRecord(code) {
+        const item = records.find(record => record.code === code);
+        if (!item) return;
+
+        editingCode = code;
+
+        codeInput.value = item.code;
+        codeInput.disabled = true;
+        nameInput.value = item.name;
+        moduleInput.value = item.module;
+
+        populateForms();
+        formInput.value = item.formId;
+        updateFormId();
+
+        assignmentInput.value = item.assignment;
+        statusInput.value = item.status;
+        orderInput.value = item.displayOrder || "";
+        descriptionInput.value = item.description || "";
+
+        saveButton.hidden = true;
+        updateButton.hidden = false;
+
+        showMessage("Editing: " + item.code);
+        form.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    updateButton.addEventListener("click", () => {
+        if (!editingCode) return;
+
+        const data = getFormData();
+        const index = records.findIndex(item => item.code === editingCode);
+
+        if (index < 0) return;
+
+        if (!data.name || !data.module || !data.formId || !data.assignment) {
+            showMessage("Please complete all required fields and select a registered form.", false);
+            return;
+        }
+
+        records[index] = data;
+        saveRecords();
+        renderTable();
+        resetForm();
+        showMessage("T-Code updated successfully.");
+    });
+
+    function deleteRecord(code) {
+        if (!confirm("Delete T-Code " + code + "?")) return;
+
+        records = records.filter(item => item.code !== code);
+        saveRecords();
+        renderTable();
+        showMessage("T-Code deleted.");
+    }
+
+    resetButton.addEventListener("click", resetForm);
+    moduleInput.addEventListener("change", populateForms);
+    formInput.addEventListener("change", updateFormId);
+
+    if (searchInput) {
+        searchInput.addEventListener("input", renderTable);
+    }
+
+    updateButton.hidden = true;
+    populateForms();
+    renderTable();
+
+    console.log("T-CODE MASTER: INITIALIZED SUCCESSFULLY");
+})();
