@@ -209,3 +209,30 @@
         grid-template-columns: 1fr;
     }
 }
+
+
+/* Advanced T-CODE launcher: fixed position in the main header area */
+.erp-tcode-headerbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 18px;
+    background: #e5edf5;
+    border-bottom: 1px solid #a3b6c9;
+    font-family: Arial, sans-serif;
+    position: relative;
+    z-index: 100;
+}
+
+.erp-tcode-headerbar[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 600px) {
+    .erp-tcode-headerbar {
+        padding: 8px;
+    }
+}
