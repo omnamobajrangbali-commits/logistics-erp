@@ -129,14 +129,107 @@ document.addEventListener("DOMContentLoaded", function () {
         logoutHome();
     });
 }
-    // 1. START / CREATE COMPANY BUTTON
+    // 1. CREATE COMPANY PANEL + SECTION TOGGLES + LIVE COMPLETION TRACKER
+    let refreshCompanyProgress = () => {};
     if (startButton && companyCreationPanel) {
         startButton.addEventListener("click", function () {
-            companyCreationPanel.hidden = false;
-            startButton.setAttribute("aria-expanded", "true");
-            if (systemMessage) systemMessage.textContent = "COMPANY CREATION MODULE STARTED!";
-            companyCreationPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+            const willOpen = companyCreationPanel.hidden;
+            companyCreationPanel.hidden = !willOpen;
+            startButton.setAttribute("aria-expanded", String(willOpen));
+            startButton.textContent = willOpen ? "HIDE COMPANY FORM" : "CREATE COMPANY";
+            if (systemMessage) systemMessage.textContent = willOpen ? "COMPANY CREATION MODULE OPENED." : "COMPANY CREATION MODULE COLLAPSED.";
+            if (willOpen) {
+                refreshCompanyProgress();
+                companyCreationPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
         });
+    }
+
+    if (companyCreationPanel) {
+        const progress = document.createElement("section");
+        progress.className = "company-form-progress";
+        progress.id = "companyFormProgress";
+        progress.setAttribute("aria-label", "Company form completion");
+        progress.innerHTML = `
+            <div class="company-progress-heading">
+                <div><span>COMPANY REGISTRATION</span><strong>OVERALL FORM COMPLETION</strong></div>
+                <b id="companyOverallPercent">0%</b>
+            </div>
+            <div class="company-progress-track" role="progressbar" aria-label="Overall form completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="companyOverallFill"></span></div>
+            <div class="company-progress-counts" id="companyOverallCounts">0 Filled · 0 To Be Filled · 0 Total Fields</div>
+        `;
+        companyCreationPanel.prepend(progress);
+
+        const sections = Array.from(companyCreationPanel.querySelectorAll(".company-section"));
+        sections.forEach((section, index) => {
+            const heading = section.querySelector(":scope > .section-heading");
+            if (!heading) return;
+            const body = document.createElement("div");
+            body.className = "company-section-body";
+            const children = Array.from(section.children).filter(node => node !== heading);
+            children.forEach(node => body.appendChild(node));
+
+            const toggle = document.createElement("button");
+            toggle.type = "button";
+            toggle.className = "company-section-toggle";
+            toggle.setAttribute("aria-expanded", "false");
+            toggle.innerHTML = `
+                <span class="company-toggle-heading"></span>
+                <span class="company-section-count" data-section-count>0 Filled · 0 To Be Filled · 0 Total Fields</span>
+                <span class="company-toggle-chevron" aria-hidden="true">⌄</span>
+            `;
+            toggle.querySelector(".company-toggle-heading").appendChild(heading);
+            section.append(toggle, body);
+            body.hidden = true;
+            toggle.addEventListener("click", () => {
+                const open = body.hidden;
+                body.hidden = !open;
+                toggle.setAttribute("aria-expanded", String(open));
+                section.classList.toggle("is-open", open);
+            });
+            section.dataset.progressSection = String(index + 1);
+        });
+
+        const getFields = root => Array.from(root.querySelectorAll("input, select, textarea"))
+            .filter(field => !field.disabled && field.type !== "button" && field.type !== "submit" && field.type !== "reset");
+        const isFilled = field => field.type === "file"
+            ? Boolean(field.files && field.files.length)
+            : field.type === "checkbox" || field.type === "radio"
+                ? field.checked
+                : String(field.value || "").trim() !== "";
+
+        const setProgress = (track, fill, counts, percent, filled, total) => {
+            const remaining = total - filled;
+            const value = total ? Math.round((filled / total) * 100) : 0;
+            if (fill) fill.style.width = value + "%";
+            if (percent) percent.textContent = value + "%";
+            if (counts) counts.textContent = `${filled} Filled · ${remaining} To Be Filled · ${total} Total Fields`;
+            if (track) track.setAttribute("aria-valuenow", String(value));
+            if (track) track.style.setProperty("--completion", value + "%");
+        };
+
+        refreshCompanyProgress = () => {
+            let allFilled = 0, allTotal = 0;
+            sections.forEach(section => {
+                const fields = getFields(section);
+                const filled = fields.filter(isFilled).length;
+                allFilled += filled;
+                allTotal += fields.length;
+                const count = section.querySelector("[data-section-count]");
+                if (count) count.textContent = `${filled} Filled · ${fields.length - filled} To Be Filled · ${fields.length} Total Fields`;
+            });
+            setProgress(
+                companyCreationPanel.querySelector(".company-progress-track"),
+                document.getElementById("companyOverallFill"),
+                document.getElementById("companyOverallCounts"),
+                document.getElementById("companyOverallPercent"),
+                allFilled,
+                allTotal
+            );
+        };
+        companyCreationPanel.addEventListener("input", refreshCompanyProgress);
+        companyCreationPanel.addEventListener("change", refreshCompanyProgress);
+        refreshCompanyProgress();
     }
 
     // 2. SAVE COMPANY BUTTON
