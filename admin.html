@@ -16,11 +16,16 @@
         <div class="bar"><span>▣ SYSTEM ADMINISTRATION | AUTHORIZATION</span><a class="admin-back-link" href="/" id="loginBackGateway">← BACK TO GATEWAY</a></div>
         <div class="login-layout">
             <div class="login-art"><span class="emblem">⚙</span><h2>Administration</h2><p>Central access control</p><small>Authorized system administrators only</small></div>
-            <form id="loginForm" class="login-form">
-                <h2>Administrator Login</h2>
-                <label for="loginUsername">ADMIN USER ID</label><input id="loginUsername" autocomplete="username" required maxlength="80">
-                <label for="loginPassword">PASSWORD</label><input id="loginPassword" type="password" autocomplete="current-password" required maxlength="256">
-                <button class="blue" id="loginButton" type="submit">AUTHORIZE &amp; CONTINUE</button>
+            <form id="loginForm" class="login-form" autocomplete="off">
+                <h2>Administrator Mobile Verification</h2>
+                <p>Secure OTP will be sent to the registered System Administrator mobile number.</p>
+                <button class="blue" id="sendAdminOtp" type="button">SEND LOGIN OTP</button>
+                <div id="otpEntry" hidden>
+                    <label for="adminOtp">6-DIGIT OTP</label>
+                    <input id="adminOtp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter OTP">
+                    <button class="blue" id="verifyAdminOtp" type="button">VERIFY OTP &amp; CONTINUE</button>
+                    <button id="resendAdminOtp" type="button">RESEND OTP</button>
+                </div>
                 <p class="message" id="loginMessage" role="status" aria-live="polite"></p>
             </form>
         </div>
