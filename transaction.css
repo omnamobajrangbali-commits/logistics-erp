@@ -236,3 +236,40 @@
         padding: 8px;
     }
 }
+
+
+/* RAJA ERP - SIDE NAVIGATION & SCREEN LAYOUT */
+.erp-shell-layout{display:grid;grid-template-columns:268px minmax(0,1fr);gap:20px;align-items:start;margin-top:18px}
+.erp-command-sidebar{min-width:0;padding:18px 14px;border:1px solid #cbd8e5;border-radius:14px;background:linear-gradient(180deg,#102f4d 0%,#0b2238 100%);box-shadow:0 12px 28px rgba(12,38,62,.16);color:#edf6ff}
+.erp-sidebar-heading{display:flex;flex-direction:column;gap:5px;padding:4px 8px 16px;border-bottom:1px solid rgba(219,235,250,.18)}
+.erp-sidebar-kicker{color:#7dc4ff;font-size:10px;font-weight:800;letter-spacing:2px}
+.erp-sidebar-heading strong{font-size:14px;letter-spacing:.7px}
+.erp-sidebar-heading small{color:#a9bfd3;font-size:9px;letter-spacing:.35px}
+.erp-main-navigation{display:grid;gap:7px;margin:15px 0}
+.erp-nav-tab{display:flex;align-items:center;gap:11px;width:100%;min-height:46px;padding:9px 11px;border:1px solid transparent;border-radius:9px;background:transparent;color:#d6e5f2;text-align:left;cursor:pointer;transition:background .18s ease,border-color .18s ease,transform .18s ease,box-shadow .18s ease}
+.erp-nav-tab .tab-code{display:inline-grid;place-items:center;flex:0 0 38px;height:29px;border-radius:7px;background:rgba(174,207,235,.13);color:#9ed3ff;font-size:10px;font-weight:800;letter-spacing:.3px}
+.erp-nav-tab .tab-name{font-size:11px;font-weight:700;letter-spacing:.35px}
+.erp-nav-tab:hover{transform:translateX(3px);border-color:rgba(119,190,245,.38);background:rgba(94,159,210,.16);color:#fff}
+.erp-nav-tab:focus-visible,.tc-btn:focus-visible,#tcInput:focus-visible{outline:3px solid #78c6ff;outline-offset:2px}
+.erp-nav-tab.active{border-color:rgba(112,194,255,.65);background:linear-gradient(100deg,#1766a0,#174b75);color:#fff;box-shadow:0 6px 15px rgba(0,0,0,.18)}
+.erp-nav-tab.active .tab-code{background:#d8efff;color:#123e61}
+.erp-sidebar-note{display:flex;align-items:center;gap:8px;margin:16px 7px 2px;padding-top:13px;border-top:1px solid rgba(219,235,250,.18);color:#a9bfd3;font-size:9px;letter-spacing:.3px}
+.erp-sidebar-note-dot{width:7px;height:7px;border-radius:50%;background:#49d49b;box-shadow:0 0 0 4px rgba(73,212,155,.13)}
+.erp-screen-column{min-width:0}
+.erp-module-workspace{min-height:430px;margin:0;border:1px solid #d7e1eb;border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(24,54,82,.07)}
+.erp-module-workspace[hidden]{display:none!important}
+#erpScreenHost{min-width:0}
+.erp-tcode-headerbar{display:flex;flex-direction:column;align-items:stretch;gap:9px;width:100%;box-sizing:border-box;margin-top:15px;padding:13px 11px;border:1px solid rgba(130,186,226,.28);border-radius:10px;background:rgba(5,22,38,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.06);font-family:inherit}
+.erp-tcode-headerbar .tc-label{color:#8ed0ff;font-size:11px;letter-spacing:1.2px}
+.erp-tcode-headerbar .tc-search{width:100%;max-width:none;min-width:0}
+.erp-tcode-headerbar #tcInput{height:42px;border:1px solid #9bb7ce;border-radius:8px;background:#f8fbff;color:#153b59;font-family:inherit;font-size:11px;transition:border-color .18s ease,box-shadow .18s ease}
+.erp-tcode-headerbar #tcInput:focus{border-color:#62b9f4;box-shadow:0 0 0 4px rgba(98,185,244,.17);outline:none}
+.erp-tcode-headerbar .tc-btn{width:100%;min-height:38px;border:1px solid #4c82a9;border-radius:8px;background:linear-gradient(135deg,#3e83b4,#225476);font-family:inherit;font-size:10px;letter-spacing:.45px;transition:transform .16s ease,box-shadow .16s ease,filter .16s ease}
+.erp-tcode-headerbar .tc-btn:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.12);box-shadow:0 5px 12px rgba(0,0,0,.2)}
+.erp-tcode-headerbar #tcStatus{min-height:28px;color:#b8d6eb;font-size:9px;line-height:1.5}
+.erp-tcode-headerbar .tc-menu{z-index:6000;max-height:300px;border-radius:9px;overflow-x:hidden}
+.erp-tcode-headerbar .tc-item{transition:background .15s ease}
+.erp-tcode-headerbar .tc-item:hover{background:#e7f3fc}
+.tc-admin{margin:0;border-radius:12px;box-shadow:0 8px 24px rgba(24,54,82,.07)}
+@media(max-width:900px){.erp-shell-layout{grid-template-columns:225px minmax(0,1fr);gap:13px}}
+@media(max-width:680px){.erp-shell-layout{grid-template-columns:1fr}.erp-command-sidebar{padding:12px}.erp-main-navigation{grid-template-columns:repeat(2,minmax(0,1fr))}.erp-nav-tab{min-height:42px;padding:8px}.erp-sidebar-note{display:none}.erp-module-workspace{min-height:320px}}
