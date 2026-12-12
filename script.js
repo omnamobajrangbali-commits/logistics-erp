@@ -535,12 +535,28 @@ function initializeERPMainNavigation() {
         if (title) title.textContent = item.title;
         if (description) description.textContent = item.description;
         if (screenCode) screenCode.textContent = "SCREEN CODE: " + screen;
+        document.documentElement.dataset.erpCurrentScreen = "module-detail";
         document.documentElement.dataset.activeModule = code;
         document.documentElement.dataset.activeScreenCode = screen;
     }));
+    const backToCompanySelection = document.getElementById("backToCompanySelection");
+    if (backToCompanySelection) backToCompanySelection.addEventListener("click", () => {
+        const change = document.getElementById("changeCompanyBtn");
+        if (change) change.click();
+    });
+    const backToFinancialPeriod = document.getElementById("backToFinancialPeriod");
+    if (backToFinancialPeriod) backToFinancialPeriod.addEventListener("click", () => {
+        if (explorer) explorer.closest("#erpModuleWorkspace").hidden = true;
+        const detailPanel = document.getElementById("erpModuleScreen");
+        if (detailPanel) detailPanel.hidden = true;
+        const period = document.getElementById("financialPeriodScreen");
+        if (period) period.hidden = false;
+        document.documentElement.dataset.erpCurrentScreen = "financial-period";
+    });
     if (back) back.addEventListener("click", () => {
         if (detail) detail.hidden = true;
         if (explorer) explorer.hidden = false;
+        document.documentElement.dataset.erpCurrentScreen = "module-home";
         delete document.documentElement.dataset.activeScreenCode;
     });
 }
@@ -612,6 +628,7 @@ async function initializeFinancialPeriod(companyId) {
             const moduleWorkspace=$("erpModuleWorkspace");
             if(periodScreen) periodScreen.hidden=true;
             if(moduleWorkspace) moduleWorkspace.hidden=false;
+            document.documentElement.dataset.erpCurrentScreen = "module-home";
             document.dispatchEvent(new CustomEvent("erp:period-change",{detail:{companyId,financialYear:root.dataset.financialYear,from:root.dataset.periodFrom,to:root.dataset.periodTo}}));
         }
         fy.addEventListener("change",rebuild,{signal});type.addEventListener("change",rebuild,{signal});part.addEventListener("change",dates,{signal});
