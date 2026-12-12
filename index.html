@@ -1089,30 +1089,119 @@
 
 <!-- END FINANCIAL PERIOD CONTROL -->
 
-            <!-- ERP SIDE NAVIGATION + INDIVIDUAL SCREEN AREA -->
-            <div class="erp-shell-layout">
-                <aside class="erp-command-sidebar" id="erpCommandSidebar" aria-label="ERP Navigation">
-                    <div class="erp-sidebar-heading"><span class="erp-sidebar-kicker">RAJA ERP</span><strong>WORKSPACE MENU</strong><small>SELECT A SCREEN OR USE T-CODE</small></div>
-                    <nav class="erp-main-navigation" aria-label="Main Navigation">
-                        <button type="button" class="erp-nav-tab active" data-module-code="DB" aria-pressed="true"><span class="tab-code">DB</span><span class="tab-name">DASHBOARD</span></button>
-                        <button type="button" class="erp-nav-tab" data-module-code="ENQ" aria-pressed="false"><span class="tab-code">ENQ</span><span class="tab-name">ENQUIRIES</span></button>
-                        <button type="button" class="erp-nav-tab" data-module-code="MST" aria-pressed="false"><span class="tab-code">MST</span><span class="tab-name">MASTERS</span></button>
-                        <button type="button" class="erp-nav-tab" data-module-code="OPS" aria-pressed="false"><span class="tab-code">OPS</span><span class="tab-name">OPERATIONS</span></button>
-                        <button type="button" class="erp-nav-tab" data-module-code="FIN" aria-pressed="false"><span class="tab-code">FIN</span><span class="tab-name">FINANCE</span></button>
-                        <button type="button" class="erp-nav-tab" data-module-code="RPT" aria-pressed="false"><span class="tab-code">RPT</span><span class="tab-name">REPORTS</span></button>
-                    </nav>
-                    <div class="erp-sidebar-note"><span class="erp-sidebar-note-dot"></span><span>COMPANY WORKSPACE ACTIVE</span></div>
-                </aside>
-                <div class="erp-screen-column">
-                    <section class="erp-module-workspace" id="erpModuleWorkspace" aria-live="polite">
-                        <div class="workspace-heading"><span class="workspace-module-code" id="erpModuleCode">DB</span><h2 id="erpModuleTitle">DASHBOARD</h2></div>
-                        <p id="erpModuleDescription">COMPANY DASHBOARD WORKSPACE</p>
-                        <div id="companyModuleContainer"></div>
-                    </section>
-                    <div id="erpScreenHost"></div>
+            <!-- RAJA ERP SCREEN FLOW -->
+            <div id="erpTcodeHost" class="erp-tcode-host"></div>
+
+            <section id="financialPeriodScreen" class="erp-screen-panel">
+                
+
+<section class="financial-period-bar" id="financialPeriodPanel">
+
+    <div class="financial-period-heading">
+        <h3>FINANCIAL PERIOD CONTROL</h3>
+        <span id="financialYearStatus"></span>
+    </div>
+
+    <div class="financial-period-grid">
+
+        <!-- FINANCIAL YEAR -->
+        <div class="period-field">
+            <label for="financialYear">FINANCIAL YEAR</label>
+            <select id="financialYear">
+                <option value="">SELECT FY</option>
+            </select>
+        </div>
+
+        <!-- PERIOD TYPE -->
+        <div class="period-field">
+            <label for="periodType">PERIOD TYPE</label>
+            <select id="periodType">
+                <option value="">SELECT PERIOD</option>
+            </select>
+        </div>
+
+        <!-- MONTH / QUARTER / WEEK -->
+        <div class="period-field" id="periodValueGroup" hidden>
+            <label for="periodValue" id="periodValueLabel">
+                SELECT PERIOD
+            </label>
+            <select id="periodValue">
+                <option value="">SELECT</option>
+            </select>
+        </div>
+
+        <!-- FROM DATE -->
+        <div class="period-field">
+            <label for="periodFromDate">FROM DATE</label>
+            <input type="date" id="periodFromDate">
+        </div>
+
+        <!-- TO DATE -->
+        <div class="period-field">
+            <label for="periodToDate">TO DATE</label>
+            <input type="date" id="periodToDate">
+        </div>
+
+        <!-- APPLY AND RESET BUTTONS -->
+        <div class="period-actions">
+
+            <button type="button" id="applyPeriodBtn">
+                APPLY PERIOD
+            </button>
+
+            <button type="button" id="resetPeriodBtn">
+                RESET
+            </button>
+
+        </div>
+
+    </div>
+
+    <!-- ACTIVE PERIOD DISPLAY -->
+    <div class="active-period-info">
+
+        <span>ACTIVE PERIOD:</span>
+
+        <strong id="activePeriodDisplay">
+            NOT SELECTED
+        </strong>
+
+    </div>
+
+    <div id="periodMessage" aria-live="polite"></div>
+
+</section>
+
+
+            </section>
+
+            <section id="erpModuleWorkspace" class="erp-screen-panel erp-module-workspace" hidden>
+                <div class="erp-screen-heading">
+                    <span class="erp-screen-kicker">RAJA ERP / COMPANY WORKSPACE</span>
+                    <h2>MODULE EXPLORER</h2>
+                    <p>Choose one module to open its dedicated workspace.</p>
                 </div>
-            </div>
-            <!-- END ERP SIDE NAVIGATION + SCREEN AREA -->
+                <div class="erp-module-grid" id="erpModuleExplorer">
+                    <button type="button" class="erp-module-card" data-module-code="DB" data-screen-code="DB-HOME-001"><span class="module-card-code">DB</span><strong>DASHBOARD</strong><small>Company overview and key activity</small><span class="module-card-open">OPEN MODULE →</span></button>
+                    <button type="button" class="erp-module-card" data-module-code="ENQ" data-screen-code="ENQ-HOME-001"><span class="module-card-code">ENQ</span><strong>ENQUIRIES</strong><small>Enquiry management workspace</small><span class="module-card-open">OPEN MODULE →</span></button>
+                    <button type="button" class="erp-module-card" data-module-code="MST" data-screen-code="MST-HOME-001"><span class="module-card-code">MST</span><strong>MASTERS</strong><small>Business master data workspace</small><span class="module-card-open">OPEN MODULE →</span></button>
+                    <button type="button" class="erp-module-card" data-module-code="OPS" data-screen-code="OPS-HOME-001"><span class="module-card-code">OPS</span><strong>OPERATIONS</strong><small>Logistics and operational activities</small><span class="module-card-open">OPEN MODULE →</span></button>
+                    <button type="button" class="erp-module-card" data-module-code="FIN" data-screen-code="FIN-HOME-001"><span class="module-card-code">FIN</span><strong>FINANCE</strong><small>Financial and accounting workspace</small><span class="module-card-open">OPEN MODULE →</span></button>
+                    <button type="button" class="erp-module-card" data-module-code="RPT" data-screen-code="RPT-HOME-001"><span class="module-card-code">RPT</span><strong>REPORTS</strong><small>Business reports and analysis</small><span class="module-card-open">OPEN MODULE →</span></button>
+                </div>
+                <section id="erpModuleScreen" class="erp-module-detail" hidden>
+                    <button type="button" id="erpBackToModules" class="erp-back-button">← BACK TO MODULES</button>
+                    <div class="erp-screen-heading">
+                        <span class="erp-screen-kicker" id="erpActiveScreenCode">SCREEN CODE</span>
+                        <h2 id="erpModuleTitle">MODULE</h2>
+                        <p id="erpModuleDescription">MODULE WORKSPACE</p>
+                    </div>
+                    <div id="companyModuleContainer" class="erp-module-content">
+                        <div class="erp-empty-state"><strong>MODULE WORKSPACE</strong><p>Screen layout is ready. Individual forms will be connected in the next stage.</p></div>
+                    </div>
+                </section>
+            </section>
+            <!-- END RAJA ERP SCREEN FLOW -->
         </div>
         <!-- END MAIN ERP WORKSPACE -->
 
