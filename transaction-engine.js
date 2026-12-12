@@ -595,7 +595,7 @@
 
         bar.id = "erpTransactionBar";
         bar.className = "erp-tcode-headerbar";
-        bar.hidden = true;
+        bar.hidden = false;
 
         bar.innerHTML = `
 
@@ -696,6 +696,8 @@
             if (state.activeTransaction) {
                 root.hidden = false;
                 if (workspace) workspace.hidden = true;
+                const periodScreen = $("financialPeriodScreen");
+                if (periodScreen) periodScreen.hidden = true;
                 if (returnButton) returnButton.hidden = false;
             }
         };
@@ -797,6 +799,8 @@
 
                 $("tcView").hidden = false;
                 $("erpModuleWorkspace").hidden = true;
+                const periodScreen = $("financialPeriodScreen");
+                if (periodScreen) periodScreen.hidden = true;
                 const returnButton = $("erpReturnToWorkspace");
                 if (returnButton) returnButton.hidden = false;
             }
