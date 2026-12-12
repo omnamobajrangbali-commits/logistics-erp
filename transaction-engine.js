@@ -595,6 +595,7 @@
         const bar = el("div");
 
         bar.id = "erpTransactionBar";
+        bar.className = "erp-tcode-headerbar";
         bar.hidden = true;
 
         bar.innerHTML = `
@@ -652,7 +653,13 @@
 
         `;
 
-        navigation.before(bar);
+        const header = document.querySelector(".top-header");
+
+        if (header) {
+            header.insertAdjacentElement("afterend", bar);
+        } else {
+            navigation.before(bar);
+        }
 
         const root = el("section", "tc-admin");
 
@@ -663,7 +670,11 @@
         const workspace =
             $("erpModuleWorkspace");
 
-        workspace.after(root);
+        if (workspace) {
+            workspace.after(root);
+        } else {
+            navigation.after(root);
+        }
 
         const originalExecute = execute;
 
