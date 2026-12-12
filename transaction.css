@@ -406,3 +406,93 @@
 .company-toggle-heading{display:grid;gap:5px}
 .company-toggle-title{color:#173b59;font-size:14px;font-weight:900;letter-spacing:.35px}
 .company-toggle-description{color:#526c80;font-size:11px;font-weight:500;line-height:1.45}
+
+
+/* =========================================================
+   MODULE EXPLORER — PERMANENT TAG LEGIBILITY + PREMIUM HOVER
+   Targets the actual .erp-module-card elements in index.html.
+   Keep every label visible before, during and after hover.
+   ========================================================= */
+#erpModuleExplorer .erp-module-card,
+#erpModuleExplorer .erp-module-card:visited {
+    color: #173b59 !important;
+    background: linear-gradient(145deg, #ffffff 0%, #f1f7fc 100%) !important;
+    border: 1px solid #b8cddd !important;
+    border-bottom: 4px solid #789bb5 !important;
+    box-shadow: 0 4px 10px rgba(19, 55, 82, .09), inset 0 1px 0 #fff !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    filter: none !important;
+    transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease, background .22s ease !important;
+}
+#erpModuleExplorer .erp-module-card .module-card-code {
+    display: inline-grid !important;
+    place-items: center !important;
+    min-width: 46px !important;
+    min-height: 34px !important;
+    padding: 0 9px !important;
+    margin-bottom: 14px !important;
+    color: #ffffff !important;
+    background: linear-gradient(145deg, #276f9f, #17496e) !important;
+    border: 1px solid #17496e !important;
+    border-bottom: 3px solid #103650 !important;
+    border-radius: 8px !important;
+    font-weight: 900 !important;
+    letter-spacing: .8px !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+#erpModuleExplorer .erp-module-card strong {
+    display: block !important;
+    color: #123b5a !important;
+    font-size: 14px !important;
+    font-weight: 900 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+#erpModuleExplorer .erp-module-card small {
+    display: block !important;
+    color: #4d667b !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    line-height: 1.55 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+#erpModuleExplorer .erp-module-card .module-card-open {
+    display: block !important;
+    color: #075d91 !important;
+    font-size: 10px !important;
+    font-weight: 900 !important;
+    letter-spacing: .7px !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+#erpModuleExplorer .erp-module-card:hover {
+    color: #123b5a !important;
+    background: linear-gradient(145deg, #ffffff 0%, #e6f2fb 100%) !important;
+    border-color: #4e91bd !important;
+    border-bottom-color: #27658f !important;
+    transform: translateY(-3px) !important;
+    box-shadow: 0 12px 24px rgba(19, 72, 108, .17), 0 0 0 2px rgba(65, 145, 194, .12), inset 0 1px 0 #fff !important;
+    filter: none !important;
+    opacity: 1 !important;
+}
+#erpModuleExplorer .erp-module-card:hover .module-card-code,
+#erpModuleExplorer .erp-module-card:hover strong,
+#erpModuleExplorer .erp-module-card:hover small,
+#erpModuleExplorer .erp-module-card:hover .module-card-open {
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+#erpModuleExplorer .erp-module-card:active {
+    transform: translateY(-1px) !important;
+    box-shadow: 0 4px 9px rgba(19, 72, 108, .13) !important;
+}
+#erpModuleExplorer .erp-module-card:focus-visible {
+    outline: 3px solid #e0a52e !important;
+    outline-offset: 3px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    #erpModuleExplorer .erp-module-card { transition: none !important; }
+}
