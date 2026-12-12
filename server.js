@@ -104,6 +104,24 @@ const { promisify } = require("node:util");
 const scrypt = promisify(crypto.scrypt);
 const sessions = new Map();
 const attempts = new Map();
+const adminOtpSendLimits = new Map();
+const adminOtpVerifyLimits = new Map();
+function adminOtpLimit(map, key, max, windowMs, cooldownMs = 0) {
+    const now = Date.now();
+    let item = map.get(key);
+    if (!item || now - item.startedAt >= windowMs) {
+        item = { count: 0, startedAt: now, lastAt: 0 };
+        map.set(key, item);
+    }
+    if (item.count >= max || (cooldownMs && now - item.lastAt < cooldownMs)) return false;
+    item.count++;
+    item.lastAt = now;
+    return true;
+}
+function maskAdminMobile(value) {
+    const digits = String(value || "").replace(/[^0-9]/g, "");
+    return digits.length >= 4 ? "******" + digits.slice(-4) : "registered mobile";
+}
 const sessionAge = 8 * 60 * 60 * 1000;
 const cookie = token => `erp_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${token ? 28800 : 0}`;
 async function hashPassword(password) {
@@ -181,11 +199,78 @@ if (req.method === "GET" && urlPath === "/health") {
             if (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)) return deny(res,403,"INVALID REQUEST ORIGIN");
             if (req.method === "POST" && !/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return deny(res,415,"JSON REQUIRED");
         }
+
+        if (req.method === "POST" && urlPath === "/api/auth/admin-otp/send") {
+            const authkey = process.env.MSG91_AUTHKEY || "";
+            const templateId = process.env.MSG91_OTP_TEMPLATE_ID || "";
+            const mobile = String(process.env.ADMIN_OTP_MOBILE || "").replace(/[^0-9]/g, "");
+            if (!authkey || !templateId || !/^91[6-9][0-9]{9}$/.test(mobile) || !process.env.SUPER_ADMIN_USERNAME) {
+                return deny(res, 503, "ADMIN OTP IS NOT CONFIGURED. CHECK RENDER ENVIRONMENT VARIABLES.");
+            }
+            const ip = String(req.socket?.remoteAddress || "unknown");
+            if (!adminOtpLimit(adminOtpSendLimits, ip, 5, 15 * 60 * 1000, 60 * 1000)) {
+                return deny(res, 429, "OTP REQUEST LIMIT REACHED. PLEASE WAIT BEFORE TRYING AGAIN.");
+            }
+            try {
+                const query = new URLSearchParams({ template_id: templateId, mobile, otp_length: "6", otp_expiry: "5", realTimeResponse: "1" });
+                const response = await fetch("https://control.msg91.com/api/v5/otp?" + query.toString(), {
+                    method: "POST",
+                    headers: { authkey, "content-type": "application/json" },
+                    body: "{}"
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.type !== "success") {
+                    console.error("MSG91 ADMIN OTP SEND FAILED:", response.status, result.message || result.type || "UNKNOWN");
+                    return deny(res, 502, "OTP COULD NOT BE SENT. CHECK MSG91 TEMPLATE AND ACCOUNT.");
+                }
+                return sendJson(res, 200, { success: true, message: "OTP SENT TO REGISTERED ADMIN MOBILE.", mobileMasked: maskAdminMobile(mobile) });
+            } catch (error) {
+                console.error("MSG91 ADMIN OTP SEND ERROR:", error.message);
+                return deny(res, 502, "OTP SERVICE IS TEMPORARILY UNAVAILABLE.");
+            }
+        }
+        if (req.method === "POST" && urlPath === "/api/auth/admin-otp/verify") {
+            const d = await readBody(req);
+            const otp = typeof d.otp === "string" ? d.otp.trim() : "";
+            const authkey = process.env.MSG91_AUTHKEY || "";
+            const mobile = String(process.env.ADMIN_OTP_MOBILE || "").replace(/[^0-9]/g, "");
+            const username = String(process.env.SUPER_ADMIN_USERNAME || "").trim().toLowerCase();
+            if (!authkey || !/^91[6-9][0-9]{9}$/.test(mobile) || !username) {
+                return deny(res, 503, "ADMIN OTP IS NOT CONFIGURED. CHECK RENDER ENVIRONMENT VARIABLES.");
+            }
+            if (!/^[0-9]{6}$/.test(otp)) return deny(res, 400, "ENTER THE 6-DIGIT OTP.");
+            const ip = String(req.socket?.remoteAddress || "unknown");
+            if (!adminOtpLimit(adminOtpVerifyLimits, ip, 8, 15 * 60 * 1000)) {
+                return deny(res, 429, "TOO MANY OTP ATTEMPTS. REQUEST A NEW OTP LATER.");
+            }
+            try {
+                const query = new URLSearchParams({ otp, mobile });
+                const response = await fetch("https://control.msg91.com/api/v5/otp/verify?" + query.toString(), { method: "GET", headers: { authkey } });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.type !== "success") return deny(res, 401, "OTP IS INVALID OR EXPIRED.");
+                const found = await pool.query(
+                    "SELECT user_id, full_name, username, is_super_admin, can_create_company FROM public.user_master WHERE LOWER(TRIM(username))=$1 AND is_active=TRUE AND is_super_admin=TRUE",
+                    [username]
+                );
+                const user = found.rows[0];
+                if (!user) return deny(res, 403, "ACTIVE SYSTEM ADMINISTRATOR ACCOUNT NOT FOUND.");
+                sessions.delete(sessionToken(req));
+                const token = crypto.randomBytes(32).toString("hex");
+                sessions.set(token, { userId: user.user_id, expires: Date.now() + sessionAge, companyId: null, mode: "admin" });
+                res.setHeader("Set-Cookie", cookie(token));
+                adminOtpVerifyLimits.delete(ip);
+                return sendJson(res, 200, { success: true, user });
+            } catch (error) {
+                console.error("MSG91 ADMIN OTP VERIFY ERROR:", error.message);
+                return deny(res, 502, "OTP VERIFICATION SERVICE IS TEMPORARILY UNAVAILABLE.");
+            }
+        }
+
         if (req.method === "POST" && urlPath === "/api/auth/login") {
             const d = await readBody(req);
             const name = String(d.username || "").trim().toLowerCase();
             const pw = typeof d.password === "string" ? d.password : "";
-            if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || !["create","select","admin"].includes(d.mode)) return deny(res,400,"INVALID LOGIN DETAILS");
+            if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || !["create","select"].includes(d.mode)) return deny(res,400,"INVALID LOGIN DETAILS");
             const key = name, now = Date.now();
             let limit = attempts.get(key);
             if (!limit || limit.until <= now) { limit={count:0,until:now+15*60000}; attempts.set(key,limit); }
