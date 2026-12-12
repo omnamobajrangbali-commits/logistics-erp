@@ -96,11 +96,11 @@ async function sendAdminOtp() {
     $("resendAdminOtp").disabled=true;
     message("loginMessage","SENDING OTP...");
     try {
-        const result=await api("/api/auth/admin-otp/send",{});
+        const result=await api("/api/auth/admin-email-otp/send",{});
         $("otpEntry").hidden=false;
         $("sendAdminOtp").hidden=true;
         $("adminOtp").value="";
-        message("loginMessage",result.message+" "+result.mobileMasked,"success");
+        message("loginMessage",result.message+" "+result.emailMasked,"success");
         $("adminOtp").focus();
     } catch(err) {
         message("loginMessage",err.message,"error");
@@ -118,7 +118,7 @@ $("verifyAdminOtp").addEventListener("click",async()=>{
     $("resendAdminOtp").disabled=true;
     message("loginMessage","VERIFYING OTP...");
     try {
-        await api("/api/auth/admin-otp/verify",{otp});
+        await api("/api/auth/admin-email-otp/verify",{otp});
         $("loginForm").reset();
         await loadUsers();
     } catch(err) {
