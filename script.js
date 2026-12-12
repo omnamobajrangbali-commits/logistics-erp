@@ -248,7 +248,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 const companyCode = company => {
-                    const raw = String(company.company_id ?? "").replace(/\\D/g, "");
+                    const raw = String(company.company_id ?? "").replace(/\D/g, "");
                     return raw ? "RJ-CMP-" + raw.padStart(4, "0") : "RJ-CMP-" + String(company.company_id || "").toUpperCase();
                 };
                 const columns = [
