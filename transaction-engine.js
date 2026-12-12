@@ -583,14 +583,11 @@
 
     function init() {
 
-        const navigation =
-            document.querySelector(
-                ".erp-main-navigation"
-            );
+        const navigation = document.getElementById("erpModuleExplorer") || document.querySelector(".erp-main-navigation");
 
-        const sidebar = $("erpCommandSidebar");
+        const host = $("erpTcodeHost");
 
-        if (!navigation || !sidebar) return;
+        if (!navigation || !host) return;
 
         if ($("erpTransactionBar")) return;
 
@@ -655,7 +652,7 @@
 
         `;
 
-        sidebar.append(bar);
+        host.append(bar);
 
         const root = el("section", "tc-admin");
 
