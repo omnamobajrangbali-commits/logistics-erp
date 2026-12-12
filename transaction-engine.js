@@ -639,11 +639,19 @@
                 class="tc-btn"
             >RECENT</button>
 
+            <button type="button" id="tcClear" class="tc-btn tc-btn-quiet">CLEAR</button>
+            <button type="button" id="tcHelp" class="tc-btn tc-btn-quiet">HELP</button>
             <button
                 type="button"
                 id="tcRefresh"
                 class="tc-btn"
-            >REFRESH</button>
+            >↻ REFRESH</button>
+            <div id="tcHelpPanel" class="tc-help-panel" hidden>
+                <strong>QUICK COMMAND GUIDE</strong>
+                <span>Type a T-CODE or transaction name, choose an authorized result, then press GO.</span>
+                <span>Use ★ Favorites for saved shortcuts and Recent for recently opened transactions.</span>
+                <span>Press Enter to execute and Esc to close suggestions.</span>
+            </div>
 
             <span
                 id="tcStatus"
@@ -657,22 +665,30 @@
         const root = el("section", "tc-admin");
 
         root.id = "tcView";
-
+        root.innerHTML = '<div class="tc-view-toolbar"><span class="tc-view-kicker">RAJA ERP / TRANSACTION WORKSPACE</span><button type="button" id="tcViewBack" class="tc-view-back">← BACK</button></div>';
         root.hidden = true;
 
         const workspace =
             $("erpModuleWorkspace");
 
         const returnButton = $("erpReturnToWorkspace");
-        if (returnButton) {
-            returnButton.onclick = () => {
-                root.hidden = true;
-                root.replaceChildren();
+        let previousScreen = "module-home";
+        const goBack = () => {
+            root.hidden = true;
+            root.replaceChildren();
+            if (returnButton) returnButton.hidden = true;
+            const period = $("financialPeriodScreen");
+            if (previousScreen === "financial-period" && period) {
+                period.hidden = false;
+                if (workspace) workspace.hidden = true;
+            } else {
                 if (workspace) workspace.hidden = false;
-                returnButton.hidden = true;
-                state.activeTransaction = null;
-            };
-        }
+                if (period) period.hidden = true;
+            }
+            state.activeTransaction = null;
+            document.documentElement.dataset.erpCurrentScreen = previousScreen;
+        };
+        if (returnButton) returnButton.onclick = goBack;
 
         const screenHost =
             $("erpScreenHost");
@@ -688,7 +704,7 @@
         const originalExecute = execute;
 
         $("tcGo").onclick = async () => {
-
+            previousScreen = $("financialPeriodScreen") && !$("financialPeriodScreen").hidden ? "financial-period" : "module-home";
             await originalExecute(
                 $("tcInput").value
             );
@@ -699,6 +715,7 @@
                 const periodScreen = $("financialPeriodScreen");
                 if (periodScreen) periodScreen.hidden = true;
                 if (returnButton) returnButton.hidden = false;
+                document.documentElement.dataset.erpCurrentScreen = "transaction";
             }
         };
 
@@ -721,6 +738,18 @@
             }
         };
 
+        $("tcClear").onclick = () => {
+            $("tcInput").value = "";
+            closeMenu();
+            $("tcHelpPanel").hidden = true;
+            status(state.transactions.length + " AUTHORIZED TRANSACTIONS");
+            $("tcInput").focus();
+        };
+        $("tcHelp").onclick = () => {
+            $("tcHelpPanel").hidden = !$("tcHelpPanel").hidden;
+            closeMenu();
+        };
+        $("tcViewBack").onclick = goBack;
         $("tcFavorites").onclick = () =>
 
             showResults(
@@ -763,9 +792,9 @@
 
             root.hidden = true;
             root.replaceChildren();
-
             if (workspace) workspace.hidden = false;
-
+            const period = $("financialPeriodScreen");
+            if (period) period.hidden = true;
             refresh();
 
         }).observe(
