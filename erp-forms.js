@@ -140,7 +140,7 @@ function branchMaster(){
   finally{btn.disabled=false;}
  };
  $("efBranchNew").onclick=reset;$("efBranchReset").onclick=reset;$("efBranchRefresh").onclick=load;
- $("efBackToMaster").onclick=()=>{host.classList.remove("ef-fullscreen-host");if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const erp=$("erpWorkspace");if(erp)erp.hidden=true;const gateway=$("erpGateway");if(gateway)gateway.hidden=false;}else{home("MST");}};
+ $("efBackToMaster").onclick=()=>{host.classList.remove("ef-fullscreen-host");if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const erp=$("erpWorkspace");if(erp)erp.hidden=true;const gateway=$("erpGateway");if(gateway)gateway.hidden=false;const companyPanel=$("companyAccessPanel");if(companyPanel)companyPanel.hidden=false;}else{home("MST");}};
  load();
 }
 
