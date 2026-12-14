@@ -5,6 +5,7 @@
  const has=(resource,action='VIEW')=>!!rights?.permissions?.some(p=>p.resource_code===resource&&p.action_code===action);
  function moduleAllowed(code){return rights?.isSuperAdmin||rights?.permissions?.some(p=>p.module_code===code&&p.action_code==='VIEW');}
  function apply(){for(const t of tabs()){const allow=!!moduleAllowed(t.dataset.moduleCode);t.disabled=!allow;t.hidden=!allow;t.style.display=allow?'':'none';}
+  for(const card of document.querySelectorAll('.erp-module-card[data-module-code]')){const allow=!!moduleAllowed(card.dataset.moduleCode);card.disabled=!allow;card.hidden=!allow;card.style.display=allow?'':'none';}
   for(const node of document.querySelectorAll('[data-security-resource]')){const r=node.dataset.securityResource;const a=node.dataset.securityAction||'VIEW';const ok=has(r,a);node.hidden=!ok;if('disabled'in node)node.disabled=!ok;}
   for(const node of document.querySelectorAll('[data-security-field][data-security-resource]')){const p=rights?.fields?.[node.dataset.securityResource]?.[node.dataset.securityField];node.hidden=!p?.can_view;if('readOnly'in node)node.readOnly=!p?.can_edit;if('disabled'in node)node.disabled=!p?.can_edit;}
  }
