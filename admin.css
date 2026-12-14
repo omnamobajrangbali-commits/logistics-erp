@@ -237,3 +237,26 @@
 .org-children{display:flex;flex-direction:column;gap:9px;margin:9px 0 0 23px;padding-left:14px;border-left:2px solid #cbd9e4}
 .org-empty{padding:28px 14px;text-align:center;border:1px dashed #b8c8d5;border-radius:6px;color:#6b8091;font-size:12px}
 @media(max-width:850px){.org-layout{grid-template-columns:1fr}.org-window{margin:12px 10px}.org-node{align-items:flex-start;flex-direction:column}.org-node-actions{justify-content:flex-start}}
+
+
+/* ORGANIZATION HIERARCHY DATABASE + EMPLOYEE ASSIGNMENT */
+#organizationHierarchyScreen{display:block}
+.org-layout{align-items:start}
+.org-panel>label{display:block;margin:14px 0 6px;font-size:11px;font-weight:800;color:#38546c}
+.org-panel>select{width:100%;min-height:39px;padding:9px 10px;border:1px solid #b7c6d2;border-radius:5px;background:#fff;color:#243b50;font:inherit}
+.org-people-panel{padding:0 18px 20px}
+.org-people-panel .org-panel{padding:18px}
+.org-person-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.org-person-grid>div{min-width:0}
+.org-person-grid label{display:block;margin:0 0 6px;font-size:11px;font-weight:800;color:#38546c}
+.org-person-grid input,.org-person-grid select{width:100%;min-height:39px;padding:9px 10px;border:1px solid #b7c6d2;border-radius:5px;background:#fff;color:#243b50;font:inherit}
+.org-person-table-wrap{width:100%;overflow:auto;margin-top:16px}
+.org-person-table{width:100%;border-collapse:collapse;font-size:12px}
+.org-person-table th,.org-person-table td{padding:10px 9px;border:1px solid #d7e1e9;text-align:left;white-space:nowrap}
+.org-person-table th{background:#174a78;color:#fff;font-size:10px;letter-spacing:.3px}
+.org-person-table tbody tr:nth-child(even){background:#f1f6fb}
+.org-person-table button{padding:5px 8px;margin:2px;font-size:9px}
+#orgPersonMessage{min-height:20px;font-size:12px;font-weight:700;color:#315d82}
+#orgPersonMessage.error{color:#a92424}#orgPersonMessage.success{color:#267044}
+@media(max-width:850px){.org-person-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.org-person-grid{grid-template-columns:1fr}.org-people-panel{padding:0 10px 14px}}
