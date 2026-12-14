@@ -1092,44 +1092,42 @@
 
 
 /* =========================================
-   GATEWAY CARD POSITION + DISTINCT ACCESS
-   CREATE and SELECT stay side-by-side.
-   ADMINISTRATION is a separate full-width row.
+   GATEWAY ACTIONS — NUMBERED VERTICAL LIST
 ========================================= */
 #erpGateway .gw-options {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    counter-reset: gateway-step;
     align-items: stretch;
-    gap: 18px;
+    gap: 14px;
 }
 
-#erpGateway .gw-options .gw-create-blue,
-#erpGateway .gw-options .gw-select-green {
-    grid-column: auto;
-    min-height: 112px;
-}
-
-#erpGateway .gw-options .gw-admin-purple {
-    grid-column: 1 / -1;
-    min-height: 76px;
+#erpGateway .gw-options .gw-action {
+    grid-column: 1;
+    min-height: 86px;
     max-width: 100%;
-    margin-top: 2px;
+    margin: 0;
+    counter-increment: gateway-step;
 }
 
-#erpGateway .gw-options .gw-admin-purple .gw-action-icon {
-    width: 52px;
-    height: 52px;
-    flex-basis: 52px;
+#erpGateway .gw-options .gw-action::before {
+    content: counter(gateway-step, decimal-leading-zero);
+    display: grid;
+    place-items: center;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    border-radius: 6px;
+    background: #e8eef4;
+    color: #294b68;
+    border: 1px solid #bdcbd7;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: .5px;
 }
 
 @media (max-width: 700px) {
     #erpGateway .gw-options {
-        grid-template-columns: 1fr;
-    }
-
-    #erpGateway .gw-options .gw-create-blue,
-    #erpGateway .gw-options .gw-select-green,
-    #erpGateway .gw-options .gw-admin-purple {
-        grid-column: 1;
+        grid-template-columns: minmax(0, 1fr);
     }
 }
