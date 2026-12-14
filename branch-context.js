@@ -15,13 +15,15 @@
   root.dataset.activeBranchId=String(branch.branch_id);
   root.dataset.activeBranchCode=branch.branch_code||"";
   root.dataset.activeBranchName=branch.branch_name||"";
-  const select=$("activeBranchSelect"),code=$("activeBranchCode");
+  const select=$("activeBranchSelect"),code=$("activeBranchCode"),control=$("activeBranchControl");
+  if(control)control.hidden=false;
   if(select)select.value=String(branch.branch_id);
   if(code)code.textContent=(branch.branch_code||"")+" · "+(branch.branch_name||"");
   document.dispatchEvent(new CustomEvent("erp:branchchange",{detail:{branch}}));
  }
  function clear(){
-  const select=$("activeBranchSelect");
+  const select=$("activeBranchSelect"),control=$("activeBranchControl");
+  if(control)control.hidden=true;
   if(select){select.replaceChildren(new Option("SELECT COMPANY FIRST",""));select.disabled=true;}
   if($("activeBranchCode"))$("activeBranchCode").textContent="NO ACTIVE BRANCH";
   delete root.dataset.activeBranchId;delete root.dataset.activeBranchCode;delete root.dataset.activeBranchName;
