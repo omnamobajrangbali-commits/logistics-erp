@@ -930,7 +930,7 @@
                 </section>
 
                 <section class="company-save-section">
-                    <button type="button" id="saveCompanyBtn" data-action-code="MST-COMPANY-CREATE-001">SAVE COMPANY</button>
+                    <button type="button" id="saveCompanyBtn" data-security-resource="MST_COMPANY" data-security-action="CREATE" data-action-code="MST-COMPANY-CREATE-001">SAVE COMPANY</button>
                     <p id="companySaveStatus" aria-live="polite"></p>
                 </section>
             </div>
@@ -945,7 +945,7 @@
                 <button type="button" id="viewCompaniesBtn">VIEW SAVED COMPANIES</button>
                 <div id="companyListStatus" aria-live="polite"></div>
                 <div id="companyListContainer"></div>
-                <dialog id="companyDetailsDialog" class="company-details-dialog">
+                <dialog id="companyDetailsDialog" class="company-details-dialog" data-screen-code="MST-COMPANY-VIEW-003">
                     <div class="company-details-head">
                         <div><span>COMPANY PROFILE</span><h2 id="companyDetailsTitle">COMPANY NAME</h2></div>
                         <button type="button" id="closeCompanyDetailsBtn">← BACK TO COMPANY REGISTER</button>
