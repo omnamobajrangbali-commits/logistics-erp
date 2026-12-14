@@ -14,6 +14,7 @@ function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.cla
 function status(root,text,type){const node=root.querySelector("[data-status]");if(node){node.textContent=text||"";node.className="ef-status "+(type||"");}}
 function home(code){
  const host=$("companyModuleContainer");if(!host)return;
+  host.replaceChildren();
  if(code==="OPS"){
   host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION</header><div class="ef-toolbar"><button id="efOpenEnquiry">01 · ENQUIRY FORM</button></div></section>';
   $("efOpenEnquiry").onclick=enquiry;
@@ -25,7 +26,7 @@ function home(code){
 }
 document.addEventListener("click",event=>{
  const card=event.target.closest?.(".erp-module-card[data-module-code]");
- if(card&&["OPS","MST"].includes(card.dataset.moduleCode))setTimeout(()=>home(card.dataset.moduleCode),0);
+ if(card)setTimeout(()=>home(card.dataset.moduleCode),0);
 });
 function lookup(inputId,type,addButton){
  let timer;
