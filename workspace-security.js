@@ -2,7 +2,7 @@
 (()=>{
  let stamp=0,active=null,rights=null;
  const tabs=()=>[...document.querySelectorAll('.erp-nav-tab[data-module-code]')];
- const has=(resource,action='VIEW')=>!!rights?.permissions?.some(p=>p.resource_code===resource&&p.action_code===action);
+ const has=(resource,action='VIEW')=>{const code=action==='CREATE'?'ENTRY':action;return !!rights?.permissions?.some(p=>p.resource_code===resource&&p.action_code===code);};
  function moduleAllowed(code){return rights?.isSuperAdmin||rights?.permissions?.some(p=>p.module_code===code&&p.action_code==='VIEW');}
  function apply(){for(const t of tabs()){const allow=!!moduleAllowed(t.dataset.moduleCode);t.disabled=!allow;t.hidden=!allow;t.style.display=allow?'':'none';}
   for(const card of document.querySelectorAll('.erp-module-card[data-module-code]')){const allow=!!moduleAllowed(card.dataset.moduleCode);card.disabled=!allow;card.hidden=!allow;card.style.display=allow?'':'none';}
