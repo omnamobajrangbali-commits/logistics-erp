@@ -42,6 +42,8 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("companyListContainer").replaceChildren();
         document.getElementById("companyListStatus").textContent="";
         delete document.documentElement.dataset.activeCompanyId;
+        const branchControl=document.getElementById("activeBranchControl");
+        if(branchControl) branchControl.hidden=true;
         delete document.documentElement.dataset.activeCompanyName;
         try { localStorage.removeItem("activeCompany"); } catch {}
     }
@@ -113,6 +115,8 @@ document.addEventListener("DOMContentLoaded", function () {
         if (gatewayTcodeBar) gatewayTcodeBar.hidden = true;
 
         document.documentElement.dataset.activeCompanyId = String(companyId);
+        const branchControl=document.getElementById("activeBranchControl");
+        if(branchControl) branchControl.hidden=false;
         document.documentElement.dataset.activeCompanyName = legalName;
       applyIndustryTheme(company.business_type);
 
