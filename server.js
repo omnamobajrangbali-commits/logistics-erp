@@ -409,9 +409,8 @@ if (
             const searchable = ["customer_name","customer_code","trade_name","customer_group","business_constitution","nature_of_business","contact_person","mobile","contact_phone","designation","email","city","state","pincode","company_email","company_phone","company_address","pan","gstin","cin_llpin","udyam_number","tan_number","epfo_registration_number","esic_registration_number","iec_number","factory_licence_number","shops_establishment_number","trade_licence_number","fssai_licence_number","pollution_consent_number"];
             const cols = searchable.filter(k=>fp[k]?.can_view);
             const where = cols.map(k=>`strpos(lower(coalesce(${k}::text,'')),lower($2))>0`).join(" OR ") || "FALSE";
-            const branchRows=await pool.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE AND ($2::boolean OR EXISTS(SELECT 1 FROM public.user_branch_access a WHERE a.company_id=$1 AND a.branch_id=branch_master.branch_id AND a.user_id=$3 AND a.is_active=TRUE))",[session.companyId,!!user.is_super_admin,user.user_id]);
-            const branchIds=branchRows.rows.map(x=>String(x.branch_id));
-            const r = await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,contact_person,mobile,designation,email,business_constitution,pincode,city,state,company_email,company_phone,company_address FROM public.customer_master WHERE company_id=$1 AND branch_id=ANY($3::bigint[]) AND ($2='' OR ${where}) ORDER BY customer_name LIMIT 20`,[session.companyId,q,branchIds]);
+            if(!await hasBranchAccess(user,session.companyId,session.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const r = await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,contact_person,mobile,designation,email,business_constitution,pincode,city,state,company_email,company_phone,company_address FROM public.customer_master WHERE company_id=$1 AND branch_id=$3 AND ($2='' OR ${where}) ORDER BY customer_name LIMIT 20`,[session.companyId,q,session.branchId]);
             return sendJson(res,200,{success:true,customers:r.rows.map(row=>guards.filterReadableFields(row,fp,["customer_id","customer_code"]))});
         }
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
@@ -539,7 +538,8 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
         try {
             const cid = Number(urlPath.split("/")[3]);
             const fp=await guards.authorize(pool,req.erpUser,cid,guards.CUSTOMER,"VIEW");
-            const r=await pool.query("SELECT * FROM customer_master WHERE company_id=$1 ORDER BY customer_id",[cid]);
+            if(!await hasBranchAccess(req.erpUser,cid,session.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const r=await pool.query("SELECT * FROM customer_master WHERE company_id=$1 AND branch_id=$2 ORDER BY customer_id",[cid,session.branchId]);
             return sendJson(res,200,{success:true,customers:r.rows.map(row=>guards.filterReadableFields(row,fp,['customer_id']))});
         } catch (err) {
             return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
