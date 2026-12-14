@@ -3,6 +3,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { Pool } = require("pg");
+const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
@@ -206,7 +207,8 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {user,session}=authSession;
         req.erpUser=user;
-                // ============================================
+                if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
+        // ============================================
 // CENTRAL TRANSACTION CODE API
 // ============================================
 
