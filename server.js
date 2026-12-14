@@ -281,6 +281,52 @@ if (
             const userAccess=canAssignBranches ? (await pool.query("SELECT branch_id,user_id::text FROM public.user_branch_access WHERE company_id=$1 AND is_active=TRUE",[cid])).rows : [];
             return sendJson(res,200,{success:true,branches:branches.rows.map(row=>guards.filterReadableFields(row,branchViewFields,["branch_id","branch_code"])),assignableUsers:users,userAccess});
         }
+        if (req.method === "GET" && /^\\/api\\/branches\\/\\d+$/.test(urlPath)) {
+            const cid=session.companyId,bid=Number(urlPath.split("/")[3]);
+            if(session.mode!=="admin" || !await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const fp=await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
+            const result=await pool.query("SELECT branch_id,company_id,branch_code,branch_name,billing_name,address_line1,address_line2,pincode,city,state,country,contact_number,email,is_default,is_active,uses_company_address,uses_company_billing_name,uses_company_contact FROM public.branch_master WHERE company_id=$1 AND branch_id=$2",[cid,bid]);
+            if(!result.rowCount) return deny(res,404,"BRANCH NOT FOUND");
+            return sendJson(res,200,{success:true,branch:guards.filterReadableFields(result.rows[0],fp,["branch_id","company_id","branch_code","is_default","is_active"])});
+        }
+        if (urlPath === "/api/branches/update" && req.method === "POST") {
+            const cid=session.companyId;
+            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const fp=await guards.authorize(pool,user,cid,"MST_BRANCH","EDIT");
+            const d=await readBody(req),bid=Number(d.branchId);
+            if(!Number.isSafeInteger(bid)||bid<1) return deny(res,400,"INVALID BRANCH");
+            const name=String(d.branchName||"").trim(),billingInput=String(d.billingName||"").trim();
+            const useCompanyAddress=d.useCompanyAddress!==false;
+            const addressInput=String(d.addressLine1||"").trim(),cityInput=String(d.city||"").trim(),stateInput=String(d.state||"").trim();
+            const pincodeInput=String(d.pincode||"").trim(),phoneInput=String(d.contactNumber||"").trim(),emailInput=String(d.email||"").trim();
+            if(!name||name.length>120||billingInput.length>160) return deny(res,400,"VALID BRANCH NAME OR BILLING NAME");
+            if(!useCompanyAddress&&(!addressInput||addressInput.length>250||!cityInput||cityInput.length>100||!stateInput||stateInput.length>100)) return deny(res,400,"BRANCH ADDRESS, CITY AND STATE ARE REQUIRED WHEN COMPANY ADDRESS IS NOT USED");
+            if(pincodeInput&&!/^\\d{5,10}$/.test(pincodeInput)) return deny(res,400,"INVALID PIN CODE");
+            if(emailInput&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailInput)||emailInput.length>160)) return deny(res,400,"INVALID EMAIL");
+            const input={branchName:name,billingName:billingInput,useCompanyAddress,addressLine1:addressInput,addressLine2:String(d.addressLine2||"").trim(),pincode:pincodeInput,city:cityInput,state:stateInput,country:String(d.country||"India").trim(),contactNumber:phoneInput,email:emailInput};
+            guards.validateMapped(input,{branchName:"branch_name",billingName:"billing_name",useCompanyAddress:"uses_company_address",addressLine1:"address_line1",addressLine2:"address_line2",pincode:"pincode",city:"city",state:"state",country:"country",contactNumber:"contact_number",email:"email"},fp);
+            const db=await pool.connect();
+            try{
+                await db.query("BEGIN");
+                const old=await db.query("SELECT branch_id,is_default FROM public.branch_master WHERE company_id=$1 AND branch_id=$2 AND is_active=TRUE FOR UPDATE",[cid,bid]);
+                if(!old.rowCount) throw Object.assign(Error("BRANCH NOT FOUND"),{statusCode:404});
+                const company=(await db.query("SELECT company_legal_name,trade_display_name,registered_address_line1,registered_address_line2,registered_pin,registered_city,registered_state,registered_country,official_contact_number,official_email FROM public.company_master WHERE company_id=$1",[cid])).rows[0];
+                if(!company) throw Object.assign(Error("COMPANY NOT FOUND"),{statusCode:404});
+                const billing=billingInput||company.trade_display_name||company.company_legal_name;
+                const address=useCompanyAddress?company.registered_address_line1:addressInput;
+                const address2=useCompanyAddress?company.registered_address_line2:(input.addressLine2||null);
+                const pincode=useCompanyAddress?company.registered_pin:(pincodeInput||null);
+                const city=useCompanyAddress?company.registered_city:cityInput;
+                const state=useCompanyAddress?company.registered_state:stateInput;
+                const country=useCompanyAddress?(company.registered_country||"India"):(input.country||"India");
+                const phone=phoneInput||company.official_contact_number||null,email=emailInput||company.official_email||null;
+                const updated=await db.query("UPDATE public.branch_master SET branch_name=$3,billing_name=$4,address_line1=$5,address_line2=$6,pincode=$7,city=$8,state=$9,country=$10,contact_number=$11,email=$12,uses_company_address=$13,uses_company_billing_name=$14,uses_company_contact=$15,updated_at=NOW() WHERE company_id=$1 AND branch_id=$2 RETURNING branch_id,branch_code,branch_name,billing_name,is_default",[cid,bid,name,billing,address,address2,pincode,city,state,country,phone,email,useCompanyAddress,!billingInput,!phoneInput&&!emailInput]);
+                await db.query("INSERT INTO public.erp_security_audit(company_id,event_type,new_value,changed_by,remarks) VALUES($1,'BRANCH_UPDATED',$2::jsonb,$3,$4)",[cid,JSON.stringify(updated.rows[0]),user.user_id,"BRANCH MASTER"]);
+                await db.query("COMMIT");
+                return sendJson(res,200,{success:true,branch:updated.rows[0]});
+            }catch(e){try{await db.query("ROLLBACK")}catch{}return deny(res,e.statusCode||500,e.message||"BRANCH UPDATE FAILED")}
+            finally{db.release()}
+        }
         if (urlPath === "/api/branches/assign" && req.method === "POST") {
             const cid=session.companyId;
             if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
