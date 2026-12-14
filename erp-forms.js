@@ -64,7 +64,7 @@ function branchMaster(){
   const readOnly=mode==="view";
   root.querySelectorAll("#efBranchForm input").forEach(input=>{input.disabled=readOnly||(selectedIsDefault&&input.id==="efBranchName");});
   $("efBranchSave").hidden=readOnly||!(mode==="new"?canCreate():canEdit());
-  $("efBranchSave").dataset.securityAction=mode==="new"?"CREATE":"EDIT";
+  $("efBranchSave").dataset.securityAction=mode==="new"?"CREATE":"EDIT";$("efBranchSave").dataset.actionCode=mode==="new"?"MST-BRANCH-CREATE-001":"MST-BRANCH-EDIT-002";
   $("efBranchSave").textContent=mode==="new"?"SAVE NEW BRANCH":"UPDATE BRANCH";
   $("efBranchReset").hidden=readOnly;
   $("efBranchAssignSave").hidden=readOnly||!canAssign()||!userBox.querySelector("input");
