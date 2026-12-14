@@ -56,7 +56,7 @@ function lookup(inputId,type,addButton){
 }
 function enquiry(){
  const host=$("companyModuleContainer");if(!cid())return;
- host.innerHTML='<section class="ef-window" id="efEnq"><header class="ef-title">NEW ENQUIRY · OPERATIONS</header><div class="ef-toolbar"><button id="efReset">NEW ENQUIRY</button><button id="efSave">SAVE ENQUIRY</button><button id="efRegister">ENQUIRY REGISTER</button></div><div class="ef-body">'+
+ host.innerHTML='<section class="ef-window" id="efEnq"><header class="ef-title">NEW ENQUIRY · OPERATIONS</header><div class="ef-toolbar"><button id="efReset">NEW ENQUIRY</button><button id="efSave">SAVE ENQUIRY</button></div><div class="ef-body">'+
  '<section class="ef-section"><h3>01 · ENQUIRY BASIC DETAILS</h3><div class="ef-grid">'+
  '<label class="ef-field"><span>ENQUIRY ID</span><input id="efId" readonly placeholder="Generated after save"></label><label class="ef-field"><span>ENQUIRY DATE & TIME</span><input id="efDate" readonly></label>'+
  '<div class="ef-field ef-customer"><label>CUSTOMER / PARTY NAME *</label><input id="efParty" autocomplete="off" placeholder="Search existing customer"><div id="efPartyBox" class="ef-suggest" hidden></div><button id="efCreateCustomer" type="button" hidden>+ CREATE NEW CUSTOMER</button><input id="efPartyId" type="hidden"></div>'+
@@ -115,7 +115,7 @@ function enquiry(){
   catch(error){status(root,error.message,"error");}
   finally{$("efSave").disabled=false;}
  };
- $("efReset").onclick=reset;$("efRegister").onclick=register;reset();
+ $("efReset").onclick=reset;reset();
 }
 async function register(){
  try{
