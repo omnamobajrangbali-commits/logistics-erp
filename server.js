@@ -273,7 +273,36 @@ if (
                   AND u.is_super_admin=FALSE
                 ORDER BY u.full_name
             `,[cid])).rows : [];
-            return sendJson(res,200,{success:true,branches:branches.rows.map(row=>guards.filterReadableFields(row,branchViewFields,["branch_id","branch_code"])),assignableUsers:users});
+            const userAccess=canAssignBranches ? (await pool.query("SELECT branch_id,user_id::text FROM public.user_branch_access WHERE company_id=$1 AND is_active=TRUE",[cid])).rows : [];
+            return sendJson(res,200,{success:true,branches:branches.rows.map(row=>guards.filterReadableFields(row,branchViewFields,["branch_id","branch_code"])),assignableUsers:users,userAccess});
+        }
+        if (urlPath === "/api/branches/assign" && req.method === "POST") {
+            const cid=session.companyId;
+            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            await guards.authorize(pool,user,cid,"MST_BRANCH","ASSIGN");
+            const d=await readBody(req),bid=Number(d.branchId);
+            if(!Number.isSafeInteger(bid)||bid<1||!Array.isArray(d.userIds)||d.userIds.length>200) return deny(res,400,"INVALID BRANCH ASSIGNMENT");
+            const ids=[...new Set(d.userIds.map(String))];
+            if(ids.some(x=>!/^[1-9][0-9]{0,18}$/.test(x))) return deny(res,400,"INVALID USER ID");
+            const db=await pool.connect();
+            try {
+                await db.query("BEGIN");
+                const branch=await db.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND branch_id=$2 AND is_active=TRUE FOR UPDATE",[cid,bid]);
+                if(!branch.rowCount) throw Object.assign(Error("BRANCH NOT FOUND"),{statusCode:404});
+                if(ids.length){
+                    const valid=await db.query("SELECT u.user_id::text FROM public.user_master u JOIN public.user_company_access a ON a.user_id=u.user_id WHERE a.company_id=$1 AND a.is_active AND u.is_active AND NOT u.is_super_admin AND u.user_id=ANY($2::bigint[])",[cid,ids]);
+                    if(valid.rowCount!==ids.length) throw Object.assign(Error("ONE OR MORE USERS DO NOT HAVE ACTIVE COMPANY ACCESS"),{statusCode:400});
+                }
+                const assigned=[...new Set([...ids,String(user.user_id)])];
+                await db.query("UPDATE public.user_branch_access SET is_active=FALSE WHERE company_id=$1 AND branch_id=$2 AND NOT(user_id=ANY($3::bigint[]))",[cid,bid,assigned]);
+                await db.query("INSERT INTO public.user_branch_access(company_id,branch_id,user_id,assigned_by) SELECT $1,$2,x,$3 FROM unnest($4::bigint[]) x ON CONFLICT(company_id,branch_id,user_id) DO UPDATE SET is_active=TRUE,assigned_by=EXCLUDED.assigned_by,assigned_at=now()",[cid,bid,user.user_id,assigned]);
+                await db.query("INSERT INTO public.erp_security_audit(company_id,event_type,new_value,changed_by,remarks) VALUES($1,'BRANCH_ACCESS_UPDATED',$2::jsonb,$3,$4)",[cid,JSON.stringify({branchId:bid,userIds:assigned}),user.user_id,"BRANCH MASTER"]);
+                await db.query("COMMIT");
+                return sendJson(res,200,{success:true,assignedUserCount:assigned.length});
+            } catch(e) {
+                try{await db.query("ROLLBACK");}catch{}
+                return deny(res,e.statusCode||500,e.message||"BRANCH ASSIGNMENT FAILED");
+            } finally {db.release();}
         }
         if (urlPath === "/api/branch/context" && req.method === "GET") {
             const cid=session.companyId;
