@@ -629,11 +629,12 @@ function initializeERPMainNavigation() {
     const screenCode = document.getElementById("erpActiveScreenCode");
     const info = {
         DB:  { title: "DASHBOARD", description: "COMPANY DASHBOARD WORKSPACE" },
-        ENQ: { title: "ENQUIRIES", description: "ENQUIRY MANAGEMENT WORKSPACE" },
-        MST: { title: "MASTERS", description: "MASTER DATA WORKSPACE" },
-        OPS: { title: "OPERATIONS", description: "LOGISTICS OPERATIONS WORKSPACE" },
+        CRM: { title: "CRM", description: "CUSTOMER RELATIONSHIP MANAGEMENT WORKSPACE" },
+        MST: { title: "MASTER", description: "CUSTOMER MASTER WORKSPACE" },
+        OPS: { title: "OPERATION", description: "ENQUIRY FORM WORKSPACE" },
         FIN: { title: "FINANCE", description: "FINANCE AND ACCOUNTS WORKSPACE" },
-        RPT: { title: "REPORTS", description: "REPORTING AND ANALYSIS WORKSPACE" }
+        RPT: { title: "REPORT", description: "REPORTING AND ANALYSIS WORKSPACE" },
+        HRA: { title: "HRA", description: "HUMAN RESOURCES AND ADMINISTRATION WORKSPACE" }
     };
     cards.forEach(card => card.addEventListener("click", () => {
         const code = card.dataset.moduleCode;
