@@ -33,7 +33,7 @@ document.addEventListener("click",event=>{
 function branchMaster(){
  if(!cid())return;
  const host=$("companyModuleContainer");host.classList.add("ef-fullscreen-host");
- host.innerHTML=`<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <button type="button" id="efBackToMaster" class="ef-back-to-fy">← BACK</button><span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>BRANCH REGISTER</h3><input id="efBranchSearch" type="search" placeholder="Search branch code, name or city"><div class="ef-table-wrap ef-branch-register-wrap"><table class="ef-table ef-branch-register"><thead><tr><th>BRANCH CODE</th><th>BRANCH NAME</th><th>LOCATION</th><th>TYPE</th><th>ACTIONS</th></tr></thead><tbody id="efBranchRows"></tbody></table></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm" data-resource-code="MST_BRANCH" data-form-code="MST_BRANCH"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
+ host.innerHTML=`<section class="ef-window" id="efBranchMaster" data-resource-code="MST_BRANCH" data-form-code="MST_BRANCH" data-screen-code="MST-BRANCH-001"><header class="ef-title">BRANCH MASTER <button type="button" id="efBackToMaster" class="ef-back-to-fy">← BACK</button><span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-action-code="MST-BRANCH-CREATE-001">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>BRANCH REGISTER</h3><input id="efBranchSearch" type="search" placeholder="Search branch code, name or city"><div class="ef-table-wrap ef-branch-register-wrap"><table class="ef-table ef-branch-register"><thead><tr><th>BRANCH CODE</th><th>BRANCH NAME</th><th>LOCATION</th><th>TYPE</th><th>ACTIONS</th></tr></thead><tbody id="efBranchRows"></tbody></table></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm" data-resource-code="MST_BRANCH" data-form-code="MST_BRANCH"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
  <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" data-field-code="MST_BRANCH_BRANCH_NAME" maxlength="120" required></label>
  <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" data-field-code="MST_BRANCH_BILLING_NAME" maxlength="160" placeholder="Blank = company display name"></label>
  <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" data-field-code="MST_BRANCH_CONTACT_NUMBER" maxlength="30"></label>
@@ -56,7 +56,7 @@ function branchMaster(){
  function renderBranches(){
   const query=$("efBranchSearch").value.trim().toLowerCase();const rows=allBranches.filter(b=>[b.branch_code,b.branch_name,b.billing_name,b.city,b.state].some(v=>String(v||"").toLowerCase().includes(query)));const body=$("efBranchRows");body.replaceChildren();
   if(!rows.length){const tr=el("tr");const td=el("td","","NO BRANCH RECORDS FOUND");td.colSpan=5;tr.append(td);body.append(tr);return;}
-  rows.forEach(b=>{const tr=el("tr");tr.append(el("td","",b.branch_code||""),el("td","",b.branch_name||""),el("td","",[b.city,b.state].filter(Boolean).join(", ")||"Company address"),el("td","",b.is_default?"HEAD OFFICE":"BRANCH"));const td=el("td","ef-branch-actions");const view=el("button","","VIEW");view.type="button";view.disabled=!window.erpSecurity?.can("MST_BRANCH","VIEW");view.onclick=()=>openBranch(b,"view");const edit=el("button","","EDIT");edit.type="button";edit.disabled=!canEdit();edit.onclick=()=>openBranch(b,"edit");const access=el("button","","ACCESS");access.type="button";access.hidden=!canAssign();access.onclick=()=>selectBranchForAccess(b);td.append(view,edit,access);tr.append(td);body.append(tr);});
+  rows.forEach(b=>{const tr=el("tr");tr.append(el("td","",b.branch_code||""),el("td","",b.branch_name||""),el("td","",[b.city,b.state].filter(Boolean).join(", ")||"Company address"),el("td","",b.is_default?"HEAD OFFICE":"BRANCH"));const td=el("td","ef-branch-actions");const view=el("button","","VIEW");view.type="button";view.dataset.actionCode="MST-BRANCH-VIEW-003";view.disabled=!window.erpSecurity?.can("MST_BRANCH","VIEW");view.onclick=()=>openBranch(b,"view");const edit=el("button","","EDIT");edit.type="button";edit.dataset.actionCode="MST-BRANCH-EDIT-002";edit.disabled=!canEdit();edit.onclick=()=>openBranch(b,"edit");const select=el("button","","SELECT");select.type="button";select.dataset.actionCode="MST-BRANCH-SELECT-004";select.onclick=()=>selectBranch(b,select);const access=el("button","","ACCESS");access.type="button";access.hidden=!canAssign();access.onclick=()=>selectBranchForAccess(b);td.append(view,edit,select,access);tr.append(td);body.append(tr);});
  }
  function syncAddressMode(){const use=$("efBranchUseCompanyAddress").checked;$("efBranchAddressFields").hidden=use;["efBranchAddress1","efBranchCity","efBranchState"].forEach(id=>$(id).required=!use);}
  $("efBranchUseCompanyAddress").addEventListener("change",syncAddressMode);
@@ -91,6 +91,12 @@ function branchMaster(){
    if(active)selectBranchForAccess(active);
    status(root,"BRANCH REGISTER LOADED","success");
   }catch(error){status(root,error.message,"error");}
+ }
+ async function selectBranch(branch,button){
+  try{button.disabled=true;await api("/api/branch/select",{branchId:Number(branch.branch_id)});if(window.erpBranch)await window.erpBranch.refresh();
+   if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const ws=$("erpModuleWorkspace"),detail=$("erpModuleScreen"),period=$("financialPeriodScreen");if(ws)ws.hidden=true;if(detail)detail.hidden=true;if(period)period.hidden=false;host.classList.remove("ef-fullscreen-host");host.replaceChildren();document.documentElement.dataset.erpCurrentScreen="financial-period";}
+   else{host.classList.remove("ef-fullscreen-host");home("MST");}
+  }catch(error){status(root,error.message,"error");button.disabled=false;}
  }
  function selectBranchForAccess(branch){
   selectedBranchId=String(branch.branch_id);
@@ -134,11 +140,12 @@ function branchMaster(){
   finally{btn.disabled=false;}
  };
  $("efBranchNew").onclick=reset;$("efBranchReset").onclick=reset;$("efBranchRefresh").onclick=load;
- $("efBackToMaster").onclick=()=>{host.classList.remove("ef-fullscreen-host");if(window.__erpBranchFromFY){const workspace=$("erpModuleWorkspace"),period=$("financialPeriodScreen");if(workspace)workspace.hidden=true;if(period)period.hidden=false;document.documentElement.dataset.erpCurrentScreen="financial-period";window.__erpBranchFromFY=false;}else{home("MST");}};
+ $("efBackToMaster").onclick=()=>{host.classList.remove("ef-fullscreen-host");if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const erp=$("erpWorkspace");if(erp)erp.hidden=true;const gateway=$("erpGateway");if(gateway)gateway.hidden=false;}else{home("MST");}};
  load();
 }
 
-function lookup(inputId,type,addButton){
+window.erpForms={openBranchMaster:branchMaster};
+ function lookup(inputId,type,addButton){
  let timer;
  const input=$(inputId),box=$(inputId+"Box");
  input.addEventListener("input",()=>{
