@@ -301,7 +301,7 @@ function customer(){
  function page(name){root.querySelectorAll("[data-page]").forEach(item=>item.hidden=item.dataset.page!==name);root.querySelectorAll("[data-tab]").forEach(item=>item.classList.toggle("active",item.dataset.tab===name));}
  root.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>page(button.dataset.tab));
  function reset(){
-  selected=null;root.querySelectorAll("input").forEach(input=>{if(input.type!=="file")input.value="";});
+  selected=null;$("efSaveCustomer").dataset.actionCode="MST-CUSTOMER-CREATE-002";root.querySelectorAll("input").forEach(input=>{if(input.type!=="file")input.value="";});
   customerDocs.forEach(([key])=>{const select=$("efyes_"+key);select.value="";$("efc_"+key).hidden=true;$("eff_"+key).disabled=true;});
   $("efCode").textContent="NEW CUSTOMER";page("basic");status(root,"");
  }
@@ -320,7 +320,7 @@ function customer(){
    [...customerBasic,...customerContact].forEach(([key])=>{const input=$("efc_"+key);if(input)input.value=record[key]||"";});
    const flags=record.statutory_applicability||{};
    customerDocs.forEach(([key])=>{const select=$("efyes_"+key);select.value=flags[key]===true?"true":flags[key]===false?"false":"";$("efc_"+key).value=record[key]||"";$("efc_"+key).hidden=select.value!=="true";$("eff_"+key).disabled=select.value!=="true";});
-   $("efCode").textContent=record.customer_code||("CUS-"+String(record.customer_id).padStart(6,"0"));page("basic");status(root,"CUSTOMER LOADED","success");
+   $("efCode").textContent=record.customer_code||("CUS-"+String(record.customer_id).padStart(6,"0"));$("efSaveCustomer").dataset.actionCode="MST-CUSTOMER-EDIT-003";page("basic");status(root,"CUSTOMER LOADED","success");
   }catch(error){status(root,error.message,"error");}
  }
  async function save(){
@@ -332,7 +332,7 @@ function customer(){
   if(payload.pincode&&!/^\d{6}$/.test(payload.pincode)){status(root,"PIN CODE MUST BE 6 DIGITS","error");page("basic");return;}
   $("efSaveCustomer").disabled=true;
   try{
-   const data=await api("/api/customer-master/save",payload);selected=data.customer.customer_id;
+   const data=await api("/api/customer-master/save",payload);selected=data.customer.customer_id;$("efSaveCustomer").dataset.actionCode="MST-CUSTOMER-EDIT-003";
    $("efCode").textContent=data.customer.customer_code||("CUS-"+selected);status(root,"CUSTOMER SAVED SUCCESSFULLY","success");await list();
   }catch(error){status(root,error.message,"error");}
   finally{$("efSaveCustomer").disabled=false;}
