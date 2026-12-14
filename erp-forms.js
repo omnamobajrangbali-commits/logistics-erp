@@ -1,45 +1,206 @@
 "use strict";
 (()=>{
-const $=id=>document.getElementById(id), cid=()=>document.documentElement.dataset.activeCompanyId||"";
-async function api(url,body){const o={cache:"no-store",credentials:"same-origin"};if(body!==undefined){o.method="POST";o.headers={"Content-Type":"application/json"};o.body=JSON.stringify(body);}const r=await fetch(url,o),d=await r.json();if(!r.ok||!d.success)throw Error(d.message||"REQUEST FAILED");return d;}
-function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
-function msg(root,text,type){const n=root.querySelector("[data-status]");if(n){n.textContent=text;n.className="ef-status "+(type||"");}}
-function home(code){const h=$("companyModuleContainer");if(!h)return;if(code==="OPS"){h.innerHTML='<section class="ef-window"><header class="ef-title">OPERATIONS WORKSPACE</header><div class="ef-toolbar"><button id="efOpenEnquiry">01 · CREATE ENQUIRY</button><button id="efOpenRegister">02 · ENQUIRY REGISTER</button></div></section>';$("efOpenEnquiry").onclick=enquiry;$("efOpenRegister").onclick=register;}if(code==="MST"){h.innerHTML='<section class="ef-window"><header class="ef-title">MASTER DATA WORKSPACE</header><div class="ef-toolbar"><button id="efOpenCustomer">01 · CUSTOMER MASTER</button></div></section>';$("efOpenCustomer").onclick=customer;}}
-document.addEventListener("click",e=>{const c=e.target.closest?.(".erp-module-card[data-module-code]");if(c&&["OPS","MST"].includes(c.dataset.moduleCode))setTimeout(()=>home(c.dataset.moduleCode),0);});
-function enquiry(){
-const h=$("companyModuleContainer");if(!cid())return;
-h.innerHTML='<section class="ef-window" id="efEnq"><header class="ef-title">NEW ENQUIRY · OPERATIONS</header><div class="ef-toolbar"><button id="efReset">NEW ENQUIRY</button><button id="efSave">SAVE ENQUIRY</button><button id="efRegister">ENQUIRY REGISTER</button></div><div class="ef-body"><section class="ef-section"><h3>01 · ENQUIRY BASIC DETAILS</h3><div class="ef-grid"><label class="ef-field"><span>ENQUIRY ID</span><input id="efId" readonly placeholder="Generated after save"></label><label class="ef-field"><span>ENQUIRY DATE & TIME</span><input id="efDate" readonly></label><div class="ef-field ef-customer"><label>CUSTOMER / PARTY NAME</label><input id="efParty" autocomplete="off" placeholder="Search Customer Master"><div id="efPartyBox" class="ef-suggest" hidden></div><button id="efCreateCustomer" type="button" hidden>+ CREATE NEW CUSTOMER</button><input id="efPartyId" type="hidden"></div><div class="ef-field"><label>LEAD / ENQUIRY SOURCE</label><input id="efSource" autocomplete="off"><div id="efSourceBox" class="ef-suggest" hidden></div><button data-add="LEAD_SOURCE" type="button">+ ADD TO MASTER</button></div><label class="ef-field"><span>CONTACT PERSON NAME</span><input id="efPerson"></label><label class="ef-field"><span>MOBILE NUMBER</span><input id="efMobile" type="tel"></label><label class="ef-field"><span>DESIGNATION</span><input id="efDesignation"></label><label class="ef-field"><span>EMAIL ID</span><input id="efEmail" type="email"></label></div><div id="efInline" class="ef-inline" hidden><b>NEW CUSTOMER BASIC PROFILE</b><p class="ef-hint">New customer will be created in Customer Master with a permanent Customer ID when this enquiry is saved.</p></div></section><section class="ef-section"><h3>02 · ROUTE & LOCATION DETAILS</h3><div class="ef-route"><div><h4>LOADING (FROM)</h4><div class="ef-grid"><label class="ef-field"><span>PIN CODE</span><input id="efFromPin" maxlength="6"></label><label class="ef-field"><span>CITY / DISTRICT</span><input id="efFromCity"></label><label class="ef-field"><span>STATE</span><input id="efFromState"></label><label class="ef-field"><span>LANDMARK</span><input id="efFromLandmark"></label></div></div><div><h4>UNLOADING (TO)</h4><div class="ef-grid"><label class="ef-field"><span>PIN CODE</span><input id="efToPin" maxlength="6"></label><label class="ef-field"><span>CITY / DISTRICT</span><input id="efToCity"></label><label class="ef-field"><span>STATE</span><input id="efToState"></label><label class="ef-field"><span>LANDMARK</span><input id="efToLandmark"></label></div></div></div></section><section class="ef-section"><h3>03 · MATERIAL & CARGO DETAILS</h3><div class="ef-grid"><div class="ef-field"><label>MATERIAL / COMMODITY NAME</label><input id="efMaterial"><div id="efMaterialBox" class="ef-suggest" hidden></div><button data-add="MATERIAL" type="button">+ ADD TO MASTER</button></div><div class="ef-field"><label>PACKAGING TYPE</label><input id="efPackaging"><div id="efPackagingBox" class="ef-suggest" hidden></div><button data-add="PACKAGING" type="button">+ ADD TO MASTER</button></div><label class="ef-field"><span>HEIGHT</span><input id="efHeight" type="number" min="0" step=".001"></label><label class="ef-field"><span>WIDTH</span><input id="efWidth" type="number" min="0" step=".001"></label><label class="ef-field"><span>LENGTH</span><input id="efLength" type="number" min="0" step=".001"></label><label class="ef-field"><span>WEIGHT (TON)</span><input id="efWeight" type="number" min="0" step=".001"></label></div></section><section class="ef-section"><h3>04 · VEHICLE & SCHEDULE REQUIREMENT</h3><div class="ef-grid"><div class="ef-field"><label>LOAD TYPE</label><input id="efLoadType" value="FTL"><div id="efLoadTypeBox" class="ef-suggest" hidden></div><button data-add="LOAD_TYPE" type="button">+ ADD TO MASTER</button></div><div class="ef-field"><label>REQUIRED TRUCK TYPE</label><input id="efTruckType"><div id="efTruckTypeBox" class="ef-suggest" hidden></div><button data-add="TRUCK_TYPE" type="button">+ ADD TO MASTER</button></div><label class="ef-field"><span>NO. OF TRUCKS REQUIRED</span><input id="efTruckCount" type="number" min="1" step="1"></label><label class="ef-field"><span>EXPECTED LOADING DATE</span><input id="efLoadDate" type="date"></label><label class="ef-field"><span>TARGET / EXPECTED RATE (₹)</span><input id="efRate" type="number" min="0" step=".01"></label></div></section><div data-status class="ef-status"></div></div></section>';
-const root=$("efEnq");let searchTimer;let createNewCustomer=false;
-function stamp(){$("efDate").value=new Date().toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});}
-function reset(){root.querySelectorAll("input").forEach(i=>{if(!["efId","efDate","efLoadType"].includes(i.id))i.value="";});$("efId").value="";$("efLoadType").value="FTL";$("efPartyId").value="";$("efInline").hidden=true;$("efCreateCustomer").hidden=true;stamp();msg(root,"");}
-$("efParty").oninput=()=>{clearTimeout(searchTimer);createNewCustomer=false;$("efPartyId").value="";const q=$("efParty").value.trim();searchTimer=setTimeout(async()=>{const box=$("efPartyBox");if(q.length<2){box.hidden=true;$("efCreateCustomer").hidden=true;return;}try{const d=await api("/api/enquiry/customers?q="+encodeURIComponent(q));box.replaceChildren();d.customers.forEach(c=>{const b=el("button","ef-suggestion");b.type="button";b.append(el("b","",c.customer_name),el("small","",c.customer_code||("CUS-"+c.customer_id)));b.onclick=()=>{$("efParty").value=c.customer_name;$("efPartyId").value=c.customer_id;createNewCustomer=false;$("efPerson").value=c.contact_person||"";$("efMobile").value=c.mobile||"";$("efDesignation").value=c.designation||"";$("efEmail").value=c.email||"";box.hidden=true;$("efCreateCustomer").hidden=true;};box.append(b);});box.hidden=!d.customers.length;$("efCreateCustomer").hidden=d.customers.some(c=>c.customer_name.toLowerCase()===q.toLowerCase());}catch(e){msg(root,e.message,"error");}},250);};
-$("efCreateCustomer").onclick=()=>{createNewCustomer=true;$("efInline").hidden=false;$("efCreateCustomer").hidden=true;};
-const lookups=[["LEAD_SOURCE","efSource"],["MATERIAL","efMaterial"],["PACKAGING","efPackaging"],["LOAD_TYPE","efLoadType"],["TRUCK_TYPE","efTruckType"]];
-lookups.forEach(([type,id])=>{let t;$ (id).oninput=()=>{clearTimeout(t);const q=$(id).value.trim(),box=$(id+"Box");t=setTimeout(async()=>{if(!q){box.hidden=true;return;}try{const d=await api("/api/lookup-master?type="+type+"&q="+encodeURIComponent(q));box.replaceChildren();d.values.forEach(v=>{const b=el("button","ef-suggestion",v.lookup_value);b.type="button";b.onclick=()=>{$(id).value=v.lookup_value;box.hidden=true;};box.append(b);});box.hidden=!d.values.length;}catch{box.hidden=true;}},200);};});
-root.querySelectorAll("[data-add]").forEach(b=>b.onclick=async()=>{const type=b.dataset.add,id=lookups.find(x=>x[0]===type)[1],value=$(id).value.trim();if(!value)return msg(root,"TYPE A VALUE FIRST","error");try{const d=await api("/api/lookup-master",{type,value});$(id).value=d.value.lookup_value;msg(root,"ADDED TO MASTER: "+d.value.lookup_value,"success");}catch(e){msg(root,e.message,"error");}});
-async function pin(a,b,c){const v=$(a).value.trim();if(!/^\d{6}$/.test(v))return;try{const r=await fetch("/api/pincode/"+v),d=await r.json();if(d.Status==="Success"&&d.PostOffice?.length){$(b).value=d.PostOffice[0].District||d.PostOffice[0].Name||"";$(c).value=d.PostOffice[0].State||"";}}catch{}}
-$("efFromPin").onblur=()=>pin("efFromPin","efFromCity","efFromState");$("efToPin").onblur=()=>pin("efToPin","efToCity","efToState");
-$("efSave").onclick=async()=>{const name=$("efParty").value.trim();if(!name)return msg(root,"CUSTOMER / PARTY NAME REQUIRED","error");if(!$("efPartyId").value&&!createNewCustomer)return msg(root,"CUSTOMER NOT SELECTED. CLICK + CREATE NEW CUSTOMER TO REGISTER A NEW PARTY.","error");const d={companyId:Number(cid()),customerId:$("efPartyId").value||null,customerName:name,leadSource:$("efSource").value||null,contactPerson:$("efPerson").value||null,mobile:$("efMobile").value||null,designation:$("efDesignation").value||null,email:$("efEmail").value||null,fromPin:$("efFromPin").value||null,fromCity:$("efFromCity").value||null,fromState:$("efFromState").value||null,fromLandmark:$("efFromLandmark").value||null,toPin:$("efToPin").value||null,toCity:$("efToCity").value||null,toState:$("efToState").value||null,toLandmark:$("efToLandmark").value||null,materialNature:$("efMaterial").value||null,packagingType:$("efPackaging").value||null,cargoHeight:$("efHeight").value||null,cargoWidth:$("efWidth").value||null,cargoLength:$("efLength").value||null,weightTon:$("efWeight").value||null,loadType:$("efLoadType").value||null,truckType:$("efTruckType").value||null,noOfTrucks:$("efTruckCount").value||null,expectedLoadingDate:$("efLoadDate").value||null,expectedRate:$("efRate").value||null};$("efSave").disabled=true;try{const out=await api("/api/enquiry",d);$("efId").value="ENQ-"+String(out.enquiryId).padStart(7,"0");$("efPartyId").value=out.customerId;msg(root,"ENQUIRY SAVED · "+$("efId").value+" · CUSTOMER ID "+out.customerId,"success");}catch(e){msg(root,e.message,"error");}finally{$("efSave").disabled=false;}};
-$("efReset").onclick=reset;$("efRegister").onclick=register;reset();
+const $=id=>document.getElementById(id);
+const cid=()=>document.documentElement.dataset.activeCompanyId||"";
+async function api(url,body){
+ const options={cache:"no-store",credentials:"same-origin"};
+ if(body!==undefined){options.method="POST";options.headers={"Content-Type":"application/json"};options.body=JSON.stringify(body);}
+ const response=await fetch(url,options);
+ const data=await response.json();
+ if(!response.ok||!data.success)throw Error(data.message||"REQUEST FAILED");
+ return data;
 }
-async function register(){try{const d=await api("/api/enquiries/"+encodeURIComponent(cid()));const h=$("companyModuleContainer");h.innerHTML='<section class="ef-window"><header class="ef-title">ENQUIRY REGISTER</header><div class="ef-toolbar"><button id="efBack">← BACK TO ENQUIRY</button></div><div class="ef-table-wrap"><table class="ef-table"><thead><tr><th>ID</th><th>DATE</th><th>CUSTOMER</th><th>FROM</th><th>TO</th><th>MATERIAL</th><th>TRUCK</th></tr></thead><tbody id="efRows"></tbody></table></div></section>';d.enquiries.forEach(r=>{const tr=el("tr");[r.enquiry_id,r.enquiry_datetime||r.created_at,r.customer_name,[r.from_city,r.from_state].filter(Boolean).join(", "),[r.to_city,r.to_state].filter(Boolean).join(", "),r.material_nature,r.truck_type].forEach(v=>tr.append(el("td","",v==null?"":String(v))));$("efRows").append(tr);});$("efBack").onclick=enquiry;}catch(e){$("companyModuleContainer").textContent=e.message;}}
-const customerBasic=[["customer_name","COMPANY NAME"],["business_constitution","TYPE OF COMPANY"],["trade_name","TRADE NAME"],["nature_of_business","NATURE OF BUSINESS"],["pincode","PIN CODE"],["city","CITY"],["state","STATE"],["company_address","ADDRESS"],["company_email","COMPANY EMAIL ID"],["company_phone","COMPANY CONTACT NO"]];
-const customerContact=[["contact_person","PERSON NAME"],["mobile","CONTACT NO"],["designation","DESIGNATION"],["email","EMAIL ID"]];
+function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
+function status(root,text,type){const node=root.querySelector("[data-status]");if(node){node.textContent=text||"";node.className="ef-status "+(type||"");}}
+function home(code){
+ const host=$("companyModuleContainer");if(!host)return;
+ if(code==="OPS"){
+  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATIONS WORKSPACE</header><div class="ef-toolbar"><button id="efOpenEnquiry">01 · CREATE ENQUIRY</button><button id="efOpenRegister">02 · ENQUIRY REGISTER</button></div></section>';
+  $("efOpenEnquiry").onclick=enquiry;$("efOpenRegister").onclick=register;
+ }
+ if(code==="MST"){
+  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER DATA WORKSPACE</header><div class="ef-toolbar"><button id="efOpenCustomer">01 · CUSTOMER MASTER</button></div></section>';
+  $("efOpenCustomer").onclick=customer;
+ }
+}
+document.addEventListener("click",event=>{
+ const card=event.target.closest?.(".erp-module-card[data-module-code]");
+ if(card&&["OPS","MST"].includes(card.dataset.moduleCode))setTimeout(()=>home(card.dataset.moduleCode),0);
+});
+function lookup(inputId,type,addButton){
+ let timer;
+ const input=$(inputId),box=$(inputId+"Box");
+ input.addEventListener("input",()=>{
+  clearTimeout(timer);const query=input.value.trim();
+  timer=setTimeout(async()=>{
+   if(!query){box.hidden=true;return;}
+   try{
+    const data=await api("/api/lookup-master?type="+type+"&q="+encodeURIComponent(query));
+    box.replaceChildren();
+    data.values.forEach(value=>{
+     const button=el("button","ef-suggestion",value.lookup_value);button.type="button";
+     button.onclick=()=>{input.value=value.lookup_value;box.hidden=true;};
+     box.append(button);
+    });
+    box.hidden=!data.values.length;
+   }catch{box.hidden=true;}
+  },180);
+ });
+ if(addButton){
+  addButton.onclick=async()=>{
+   const value=input.value.trim();if(!value)return alert("Pehle value type karo.");
+   try{const data=await api("/api/lookup-master",{type,value});input.value=data.value.lookup_value;box.hidden=true;}
+   catch(error){alert(error.message);}
+  };
+ }
+}
+function enquiry(){
+ const host=$("companyModuleContainer");if(!cid())return;
+ host.innerHTML='<section class="ef-window" id="efEnq"><header class="ef-title">NEW ENQUIRY · OPERATIONS</header><div class="ef-toolbar"><button id="efReset">NEW ENQUIRY</button><button id="efSave">SAVE ENQUIRY</button><button id="efRegister">ENQUIRY REGISTER</button></div><div class="ef-body">'+
+ '<section class="ef-section"><h3>01 · ENQUIRY BASIC DETAILS</h3><div class="ef-grid">'+
+ '<label class="ef-field"><span>ENQUIRY ID</span><input id="efId" readonly placeholder="Generated after save"></label><label class="ef-field"><span>ENQUIRY DATE & TIME</span><input id="efDate" readonly></label>'+
+ '<div class="ef-field ef-customer"><label>CUSTOMER / PARTY NAME *</label><input id="efParty" autocomplete="off" placeholder="Search existing customer"><div id="efPartyBox" class="ef-suggest" hidden></div><button id="efCreateCustomer" type="button" hidden>+ CREATE NEW CUSTOMER</button><input id="efPartyId" type="hidden"></div>'+
+ '<div class="ef-field"><label>LEAD / ENQUIRY SOURCE</label><input id="efSource" autocomplete="off"><div id="efSourceBox" class="ef-suggest" hidden></div><button id="efAddSource" type="button">+ ADD TO MASTER</button></div>'+
+ '<label class="ef-field"><span>CONTACT PERSON NAME *</span><input id="efPerson" required></label><label class="ef-field"><span>MOBILE NUMBER *</span><input id="efMobile" type="tel" required></label><label class="ef-field"><span>DESIGNATION</span><input id="efDesignation"></label><label class="ef-field"><span>EMAIL ID</span><input id="efEmail" type="email"></label></div>'+
+ '<div id="efNewCustomerBox" class="ef-inline" hidden><b>NEW CUSTOMER BASIC DETAILS</b><p class="ef-hint">Enquiry save karte hi Customer Master mein permanent Customer ID banega.</p><div class="ef-grid">'+
+ '<label class="ef-field"><span>TYPE OF COMPANY</span><input id="efCompanyType" autocomplete="off"><div id="efCompanyTypeBox" class="ef-suggest" hidden></div><button id="efAddCompanyType" type="button">+ ADD TO MASTER</button></label>'+
+ '<label class="ef-field"><span>COMPANY PIN CODE</span><input id="efCompanyPin" maxlength="6"></label><label class="ef-field"><span>COMPANY CITY</span><input id="efCompanyCity"></label><label class="ef-field"><span>COMPANY STATE</span><input id="efCompanyState"></label>'+
+ '<label class="ef-field"><span>COMPANY EMAIL</span><input id="efCompanyEmail" type="email"></label><label class="ef-field"><span>COMPANY CONTACT NO</span><input id="efCompanyPhone" type="tel"></label><label class="ef-field ef-full"><span>COMPANY ADDRESS</span><input id="efCompanyAddress"></label></div></div></section>'+
+ '<section class="ef-section"><h3>02 · ROUTE & LOCATION DETAILS</h3><div class="ef-route"><div><h4>LOADING (FROM)</h4><div class="ef-grid"><label class="ef-field"><span>PIN CODE *</span><input id="efFromPin" maxlength="6" required></label><label class="ef-field"><span>CITY / DISTRICT</span><input id="efFromCity"></label><label class="ef-field"><span>STATE</span><input id="efFromState"></label><label class="ef-field"><span>LANDMARK</span><input id="efFromLandmark"></label></div></div><div><h4>UNLOADING (TO)</h4><div class="ef-grid"><label class="ef-field"><span>PIN CODE *</span><input id="efToPin" maxlength="6" required></label><label class="ef-field"><span>CITY / DISTRICT</span><input id="efToCity"></label><label class="ef-field"><span>STATE</span><input id="efToState"></label><label class="ef-field"><span>LANDMARK</span><input id="efToLandmark"></label></div></div></div></section>'+
+ '<section class="ef-section"><h3>03 · MATERIAL & CARGO DETAILS</h3><div class="ef-grid"><div class="ef-field"><label>MATERIAL / COMMODITY NAME *</label><input id="efMaterial" autocomplete="off"><div id="efMaterialBox" class="ef-suggest" hidden></div><button id="efAddMaterial" type="button">+ ADD TO MASTER</button></div><div class="ef-field"><label>PACKAGING TYPE</label><input id="efPackaging" autocomplete="off"><div id="efPackagingBox" class="ef-suggest" hidden></div><button id="efAddPackaging" type="button">+ ADD TO MASTER</button></div><label class="ef-field"><span>HEIGHT</span><input id="efHeight" type="number" min="0" step=".001"></label><label class="ef-field"><span>WIDTH</span><input id="efWidth" type="number" min="0" step=".001"></label><label class="ef-field"><span>LENGTH</span><input id="efLength" type="number" min="0" step=".001"></label><label class="ef-field"><span>WEIGHT (TON)</span><input id="efWeight" type="number" min="0" step=".001"></label></div></section>'+
+ '<section class="ef-section"><h3>04 · VEHICLE & SCHEDULE REQUIREMENT</h3><div class="ef-grid"><div class="ef-field"><label>LOAD TYPE</label><input id="efLoadType" value="FTL" autocomplete="off"><div id="efLoadTypeBox" class="ef-suggest" hidden></div><button id="efAddLoadType" type="button">+ ADD TO MASTER</button></div><div class="ef-field"><label>REQUIRED TRUCK TYPE</label><input id="efTruckType" autocomplete="off"><div id="efTruckTypeBox" class="ef-suggest" hidden></div><button id="efAddTruckType" type="button">+ ADD TO MASTER</button></div><label class="ef-field"><span>NO. OF TRUCKS REQUIRED</span><input id="efTruckCount" type="number" min="1" step="1"></label><label class="ef-field"><span>EXPECTED LOADING DATE</span><input id="efLoadDate" type="date"></label><label class="ef-field"><span>TARGET / EXPECTED RATE (₹)</span><input id="efRate" type="number" min="0" step=".01"></label></div></section><div data-status class="ef-status"></div></div></section>';
+ const root=$("efEnq");let searchTimer,creating=false;
+ const stamp=()=>$("efDate").value=new Date().toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"});
+ function reset(){root.querySelectorAll("input").forEach(input=>{if(!["efId","efDate","efLoadType"].includes(input.id))input.value="";});$("efId").value="";$("efLoadType").value="FTL";$("efPartyId").value="";$("efNewCustomerBox").hidden=true;$("efCreateCustomer").hidden=true;creating=false;stamp();status(root,"");}
+ $("efParty").oninput=()=>{
+  clearTimeout(searchTimer);creating=false;$("efPartyId").value="";const query=$("efParty").value.trim();
+  searchTimer=setTimeout(async()=>{
+   const box=$("efPartyBox");if(query.length<2){box.hidden=true;$("efCreateCustomer").hidden=true;return;}
+   try{
+    const data=await api("/api/enquiry/customers?q="+encodeURIComponent(query));box.replaceChildren();
+    data.customers.forEach(customer=>{
+     const button=el("button","ef-suggestion");button.type="button";button.append(el("b","",customer.customer_name),el("small","",customer.customer_code||("CUS-"+customer.customer_id)));
+     button.onclick=()=>{$("efParty").value=customer.customer_name;$("efPartyId").value=customer.customer_id;$("efPerson").value=customer.contact_person||"";$("efMobile").value=customer.mobile||"";$("efDesignation").value=customer.designation||"";$("efEmail").value=customer.email||"";$("efCompanyType").value=customer.business_constitution||"";$("efCompanyPin").value=customer.pincode||"";$("efCompanyCity").value=customer.city||"";$("efCompanyState").value=customer.state||"";$("efCompanyEmail").value=customer.company_email||"";$("efCompanyPhone").value=customer.company_phone||"";$("efCompanyAddress").value=customer.company_address||"";box.hidden=true;$("efCreateCustomer").hidden=true;$("efNewCustomerBox").hidden=true;};
+     box.append(button);
+    });
+    box.hidden=!data.customers.length;$("efCreateCustomer").hidden=data.customers.some(c=>c.customer_name.toLowerCase()===query.toLowerCase());
+   }catch(error){status(root,error.message,"error");}
+  },220);
+ };
+ $("efCreateCustomer").onclick=()=>{creating=true;$("efNewCustomerBox").hidden=false;$("efCreateCustomer").hidden=true;$("efPartyId").value="";};
+ lookup("efSource","LEAD_SOURCE",$("efAddSource"));
+ lookup("efMaterial","MATERIAL",$("efAddMaterial"));
+ lookup("efPackaging","PACKAGING",$("efAddPackaging"));
+ lookup("efLoadType","LOAD_TYPE",$("efAddLoadType"));
+ lookup("efTruckType","TRUCK_TYPE",$("efAddTruckType"));
+ lookup("efCompanyType","COMPANY_TYPE",$("efAddCompanyType"));
+ async function pin(inputId,cityId,stateId){
+  const value=$(inputId).value.trim();if(!/^\d{6}$/.test(value))return;
+  try{const response=await fetch("/api/pincode/"+value,{cache:"no-store"});const data=await response.json();if(data.Status==="Success"&&data.PostOffice?.length){$(cityId).value=data.PostOffice[0].District||data.PostOffice[0].Name||"";$(stateId).value=data.PostOffice[0].State||"";}}
+  catch{status(root,"PIN CODE LOOKUP FAILED. CITY / STATE MANUALLY ENTER KARO.","error");}
+ }
+ $("efFromPin").onblur=()=>pin("efFromPin","efFromCity","efFromState");
+ $("efToPin").onblur=()=>pin("efToPin","efToCity","efToState");
+ $("efCompanyPin").onblur=()=>pin("efCompanyPin","efCompanyCity","efCompanyState");
+ $("efSave").onclick=async()=>{
+  const required=[["efParty","CUSTOMER / PARTY NAME"],["efPerson","CONTACT PERSON"],["efMobile","MOBILE NUMBER"],["efFromPin","LOADING PIN CODE"],["efToPin","UNLOADING PIN CODE"],["efMaterial","MATERIAL / COMMODITY"]];
+  for(const [id,label] of required)if(!$(id).value.trim()){status(root,label+" REQUIRED","error");$(id).focus();return;}
+  if(!/^\d{6}$/.test($("efFromPin").value.trim())||!/^\d{6}$/.test($("efToPin").value.trim())){status(root,"VALID 6-DIGIT LOADING AND UNLOADING PIN REQUIRED","error");return;}
+  if(!$("efPartyId").value&&!creating){status(root,"EXISTING CUSTOMER SELECT KARO YA + CREATE NEW CUSTOMER CLICK KARO","error");return;}
+  if(creating&&$("efCompanyPin").value&&!/^\d{6}$/.test($("efCompanyPin").value.trim())){status(root,"CUSTOMER COMPANY PIN CODE INVALID","error");return;}
+  const data={companyId:Number(cid()),customerId:$("efPartyId").value||null,customerName:$("efParty").value.trim(),leadSource:$("efSource").value||null,contactPerson:$("efPerson").value.trim(),mobile:$("efMobile").value.trim(),designation:$("efDesignation").value||null,email:$("efEmail").value||null,fromPin:$("efFromPin").value.trim(),fromCity:$("efFromCity").value||null,fromState:$("efFromState").value||null,fromLandmark:$("efFromLandmark").value||null,toPin:$("efToPin").value.trim(),toCity:$("efToCity").value||null,toState:$("efToState").value||null,toLandmark:$("efToLandmark").value||null,materialNature:$("efMaterial").value.trim(),packagingType:$("efPackaging").value||null,cargoHeight:$("efHeight").value||null,cargoWidth:$("efWidth").value||null,cargoLength:$("efLength").value||null,weightTon:$("efWeight").value||null,loadType:$("efLoadType").value||null,truckType:$("efTruckType").value||null,noOfTrucks:$("efTruckCount").value||null,expectedLoadingDate:$("efLoadDate").value||null,expectedRate:$("efRate").value||null};
+  if(creating)Object.assign(data,{companyType:$("efCompanyType").value||null,companyEmail:$("efCompanyEmail").value||null,companyPhone:$("efCompanyPhone").value||null,companyAddress:$("efCompanyAddress").value||null,fromPin:$("efCompanyPin").value||data.fromPin,fromCity:$("efCompanyCity").value||data.fromCity,fromState:$("efCompanyState").value||data.fromState});
+  $("efSave").disabled=true;
+  try{const result=await api("/api/enquiry",data);$("efId").value="ENQ-"+String(result.enquiryId).padStart(7,"0");$("efPartyId").value=result.customerId;creating=false;status(root,"ENQUIRY SAVED · "+$("efId").value+" · CUSTOMER ID "+result.customerId,"success");}
+  catch(error){status(root,error.message,"error");}
+  finally{$("efSave").disabled=false;}
+ };
+ $("efReset").onclick=reset;$("efRegister").onclick=register;reset();
+}
+async function register(){
+ try{
+  const data=await api("/api/enquiries/"+encodeURIComponent(cid()));const host=$("companyModuleContainer");
+  host.innerHTML='<section class="ef-window"><header class="ef-title">ENQUIRY REGISTER</header><div class="ef-toolbar"><button id="efBack">← BACK TO ENQUIRY</button></div><div class="ef-table-wrap"><table class="ef-table"><thead><tr><th>ID</th><th>DATE</th><th>CUSTOMER</th><th>FROM</th><th>TO</th><th>MATERIAL</th><th>TRUCK</th></tr></thead><tbody id="efRows"></tbody></table></div></section>';
+  data.enquiries.forEach(row=>{const tr=el("tr");[row.enquiry_id,row.enquiry_datetime||row.created_at,row.customer_name,[row.from_city,row.from_state].filter(Boolean).join(", "),[row.to_city,row.to_state].filter(Boolean).join(", "),row.material_nature,row.truck_type].forEach(value=>tr.append(el("td","",value==null?"":String(value))));$("efRows").append(tr);});
+  $("efBack").onclick=enquiry;
+ }catch(error){$("companyModuleContainer").textContent=error.message;}
+}
+const customerBasic=[["customer_name","COMPANY NAME","text"],["business_constitution","TYPE OF COMPANY","lookup"],["trade_name","TRADE NAME","text"],["nature_of_business","NATURE OF BUSINESS","lookup"],["pincode","PIN CODE","text"],["city","CITY","text"],["state","STATE","text"],["company_address","ADDRESS","text"],["company_email","COMPANY EMAIL ID","email"],["company_phone","COMPANY CONTACT NO","tel"]];
+const customerContact=[["contact_person","PERSON NAME","text"],["mobile","CONTACT NO","tel"],["designation","DESIGNATION","text"],["email","EMAIL ID","email"]];
 const customerDocs=[["pan","PAN NO"],["gstin","GSTIN / VAT / CST"],["cin_llpin","CIN / COMPANY ESTABLISHMENT NO"],["udyam_number","MSME / UDYAM"],["tan_number","TAN NO"],["epfo_registration_number","EPFO REGISTRATION NO"],["esic_registration_number","ESIC REGISTRATION NO"],["iec_number","IEC NUMBER"],["factory_licence_number","FACTORY LICENCE NUMBER"],["shops_establishment_number","SHOPS & ESTABLISHMENT"],["trade_licence_number","TRADE LICENCE"],["fssai_licence_number","FSSAI LICENCE"],["pollution_consent_number","POLLUTION CONTROL BOARD CONSENT"]];
 function customer(){
-if(!cid())return;const h=$("companyModuleContainer");h.innerHTML='<section class="ef-window" id="efCustomer"><header class="ef-title">CUSTOMER MASTER</header><div class="ef-toolbar"><button id="efNew">+ NEW CUSTOMER</button><button id="efSaveCustomer">SAVE CUSTOMER</button><button id="efRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>CUSTOMER REGISTER</h3><input id="efSearch" placeholder="Search company, code, PAN, GSTIN"><div id="efRows"></div></aside><main class="ef-editor"><div class="ef-code">CUSTOMER ID: <b id="efCode">NEW CUSTOMER</b></div><nav class="ef-tabs"><button data-tab="basic" class="active">1 · COMPANY BASIC DETAILS</button><button data-tab="contact">2 · CONTACT PERSON</button><button data-tab="statutory">3 · STATUTORY DETAILS</button><button data-tab="attachment">4 · ATTACHMENT</button></nav><section class="ef-page" data-page="basic"><div class="ef-grid" id="efBasic"></div></section><section class="ef-page" data-page="contact" hidden><div class="ef-grid" id="efContact"></div></section><section class="ef-page" data-page="statutory" hidden><p class="ef-hint">YES select karne par number field khulega; NO par hide hoga.</p><div id="efStatutory"></div></section><section class="ef-page" data-page="attachment" hidden><p class="ef-warning">Attachment tab foundation ready. Secure file storage connection next stage mein add hoga; abhi files upload/save nahi hoti.</p><div id="efAttachments"></div></section><div data-status class="ef-status"></div></main></div></section>';
-const root=$("efCustomer");let selected=null;
-function addFields(arr,where){arr.forEach(([k,l])=>{const label=el("label","ef-field");label.append(el("span","",l));const input=el("input");input.id="efc_"+k;input.maxLength=250;label.append(input);$(where).append(label);});}
-addFields(customerBasic,"efBasic");addFields(customerContact,"efContact");
-customerDocs.forEach(([k,l])=>{const row=el("div","ef-doc-row");row.append(el("strong","",l));const yes=el("select");yes.id="efyes_"+k;yes.innerHTML='<option value="">SELECT YES / NO</option><option value="true">YES</option><option value="false">NO</option>';const input=el("input");input.id="efc_"+k;input.placeholder=l;input.hidden=true;yes.onchange=()=>{input.hidden=yes.value!=="true";if(yes.value==="false")input.value="";};row.append(yes,input);$("efStatutory").append(row);const att=el("div","ef-doc-row");att.append(el("strong","",l+" ATTACHMENT"));const file=el("input");file.type="file";file.disabled=true;file.id="eff_"+k;yes.addEventListener("change",()=>file.disabled=yes.value!=="true");att.append(file);$("efAttachments").append(att);});
-function page(p){root.querySelectorAll("[data-page]").forEach(x=>x.hidden=x.dataset.page!==p);root.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x.dataset.tab===p));}
-root.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>page(b.dataset.tab));
-function reset(){selected=null;root.querySelectorAll("input").forEach(i=>i.value="");customerDocs.forEach(([k])=>{const s=$("efyes_"+k);s.value="";$("efc_"+k).hidden=true;$("eff_"+k).disabled=true;});$("efCode").textContent="NEW CUSTOMER";page("basic");msg(root,"");}
-async function list(){try{const d=await api("/api/customer-master?q="+encodeURIComponent($("efSearch").value.trim()));$("efRows").replaceChildren();d.customers.forEach(c=>{const b=el("button","ef-customer-row");b.type="button";b.append(el("b","",c.customer_name),el("small","",c.customer_code||("CUS-"+c.customer_id)));b.onclick=()=>open(c.customer_id);$("efRows").append(b);});}catch(e){msg(root,e.message,"error");}}
-async function open(id){try{const d=await api("/api/customer-master/"+id),c=d.customer;selected=c.customer_id;[...customerBasic,...customerContact].forEach(([k])=>$("efc_"+k).value=c[k]||"");const flags=c.statutory_applicability||{};customerDocs.forEach(([k])=>{const s=$("efyes_"+k);s.value=flags[k]===true?"true":flags[k]===false?"false":"";$("efc_"+k).value=c[k]||"";$("efc_"+k).hidden=s.value!=="true";$("eff_"+k).disabled=s.value!=="true";});$("efCode").textContent=c.customer_code||("CUS-"+String(c.customer_id).padStart(6,"0"));page("basic");msg(root,"CUSTOMER LOADED","success");}catch(e){msg(root,e.message,"error");}}
-async function save(){const p={customer_id:selected,statutory_applicability:{}};[...customerBasic,...customerContact].forEach(([k])=>p[k]=$("efc_"+k).value.trim()||null);customerDocs.forEach(([k])=>{const y=$("efyes_"+k).value;p.statutory_applicability[k]=y==="true";p[k]=y==="true"?$("efc_"+k).value.trim()||null:null;});if(!p.customer_name){msg(root,"COMPANY NAME REQUIRED","error");page("basic");return;}if(p.pan&&!/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(p.pan)){msg(root,"INVALID PAN FORMAT","error");page("statutory");return;}$("efSaveCustomer").disabled=true;try{const d=await api("/api/customer-master/save",p);selected=d.customer.customer_id;$("efCode").textContent=d.customer.customer_code||("CUS-"+selected);msg(root,"CUSTOMER SAVED SUCCESSFULLY","success");await list();}catch(e){msg(root,e.message,"error");}finally{$("efSaveCustomer").disabled=false;}}
-$("efNew").onclick=reset;$("efSaveCustomer").onclick=save;$("efRefresh").onclick=list;let t;$("efSearch").oninput=()=>{clearTimeout(t);t=setTimeout(list,250);};
-$("efc_pincode").onblur=async()=>{const p=$("efc_pincode").value.trim();if(!/^\d{6}$/.test(p))return;try{const r=await fetch("/api/pincode/"+p),d=await r.json();if(d.Status==="Success"&&d.PostOffice?.length){$("efc_city").value=d.PostOffice[0].District||d.PostOffice[0].Name||"";$("efc_state").value=d.PostOffice[0].State||"";}}catch{}};
-reset();list();
+ if(!cid())return;const host=$("companyModuleContainer");
+ host.innerHTML='<section class="ef-window" id="efCustomer"><header class="ef-title">CUSTOMER MASTER</header><div class="ef-toolbar"><button id="efNew">+ NEW CUSTOMER</button><button id="efSaveCustomer">SAVE CUSTOMER</button><button id="efRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>CUSTOMER REGISTER</h3><input id="efSearch" placeholder="Search company, customer code, PAN, GSTIN"><div id="efRows"></div></aside><main class="ef-editor"><div class="ef-code">CUSTOMER ID: <b id="efCode">NEW CUSTOMER</b></div><nav class="ef-tabs"><button data-tab="basic" class="active">1 · COMPANY BASIC DETAILS</button><button data-tab="contact">2 · CONTACT PERSON</button><button data-tab="statutory">3 · STATUTORY DETAILS</button><button data-tab="attachment">4 · ATTACHMENT</button></nav><section class="ef-page" data-page="basic"><div class="ef-grid" id="efBasic"></div></section><section class="ef-page" data-page="contact" hidden><div class="ef-grid" id="efContact"></div></section><section class="ef-page" data-page="statutory" hidden><p class="ef-hint">Har document ke liye YES / NO select karo. YES par number field khulega.</p><div id="efStatutory"></div></section><section class="ef-page" data-page="attachment" hidden><p class="ef-warning">Private document storage abhi configure nahi hai. Isliye file upload ko disabled rakha hai; koi file save hone ka galat claim nahi hoga.</p><div id="efAttachments"></div></section><div data-status class="ef-status"></div></main></div></section>';
+ const root=$("efCustomer");let selected=null;
+ function addFields(fields,target){
+  fields.forEach(([key,label,type])=>{
+   const wrap=el("label","ef-field");wrap.append(el("span","",label));
+   const input=el("input");input.id="efc_"+key;input.type=type==="lookup"?"text":type;input.maxLength=250;wrap.append(input);
+   if(type==="lookup"){
+    const lookupType=key==="business_constitution"?"COMPANY_TYPE":"NATURE_OF_BUSINESS";
+    const box=el("div","ef-suggest");box.id=input.id+"Box";box.hidden=true;wrap.append(box);
+    const add=el("button","","+ ADD TO MASTER");add.type="button";wrap.append(add);lookup(input.id,lookupType,add);
+   }
+   $(target).append(wrap);
+  });
+ }
+ addFields(customerBasic,"efBasic");addFields(customerContact,"efContact");
+ customerDocs.forEach(([key,label])=>{
+  const row=el("div","ef-doc-row");row.append(el("strong","",label));
+  const yes=el("select");yes.id="efyes_"+key;yes.innerHTML='<option value="">SELECT YES / NO</option><option value="true">YES</option><option value="false">NO</option>';
+  const input=el("input");input.id="efc_"+key;input.placeholder=label;input.hidden=true;
+  yes.onchange=()=>{input.hidden=yes.value!=="true";if(yes.value==="false")input.value="";};
+  row.append(yes,input);$("efStatutory").append(row);
+  const attachment=el("div","ef-doc-row");attachment.append(el("strong","",label+" ATTACHMENT"));
+  const file=el("input");file.type="file";file.disabled=true;file.id="eff_"+key;attachment.append(file);$("efAttachments").append(attachment);
+  yes.addEventListener("change",()=>file.disabled=yes.value!=="true");
+ });
+ function page(name){root.querySelectorAll("[data-page]").forEach(item=>item.hidden=item.dataset.page!==name);root.querySelectorAll("[data-tab]").forEach(item=>item.classList.toggle("active",item.dataset.tab===name));}
+ root.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>page(button.dataset.tab));
+ function reset(){
+  selected=null;root.querySelectorAll("input").forEach(input=>{if(input.type!=="file")input.value="";});
+  customerDocs.forEach(([key])=>{const select=$("efyes_"+key);select.value="";$("efc_"+key).hidden=true;$("eff_"+key).disabled=true;});
+  $("efCode").textContent="NEW CUSTOMER";page("basic");status(root,"");
+ }
+ async function list(){
+  try{
+   const data=await api("/api/customer-master?q="+encodeURIComponent($("efSearch").value.trim()));$("efRows").replaceChildren();
+   data.customers.forEach(record=>{
+    const button=el("button","ef-customer-row");button.type="button";button.append(el("b","",record.customer_name),el("small","",record.customer_code||("CUS-"+record.customer_id)));
+    button.onclick=()=>open(record.customer_id);$("efRows").append(button);
+   });
+  }catch(error){status(root,error.message,"error");}
+ }
+ async function open(id){
+  try{
+   const data=await api("/api/customer-master/"+id),record=data.customer;selected=record.customer_id;
+   [...customerBasic,...customerContact].forEach(([key])=>{const input=$("efc_"+key);if(input)input.value=record[key]||"";});
+   const flags=record.statutory_applicability||{};
+   customerDocs.forEach(([key])=>{const select=$("efyes_"+key);select.value=flags[key]===true?"true":flags[key]===false?"false":"";$("efc_"+key).value=record[key]||"";$("efc_"+key).hidden=select.value!=="true";$("eff_"+key).disabled=select.value!=="true";});
+   $("efCode").textContent=record.customer_code||("CUS-"+String(record.customer_id).padStart(6,"0"));page("basic");status(root,"CUSTOMER LOADED","success");
+  }catch(error){status(root,error.message,"error");}
+ }
+ async function save(){
+  const payload={customer_id:selected,statutory_applicability:{}};
+  [...customerBasic,...customerContact].forEach(([key])=>payload[key]=$("efc_"+key).value.trim()||null);
+  customerDocs.forEach(([key])=>{const answer=$("efyes_"+key).value;payload.statutory_applicability[key]=answer==="true";payload[key]=answer==="true"?$("efc_"+key).value.trim()||null:null;});
+  if(!payload.customer_name){status(root,"COMPANY NAME REQUIRED","error");page("basic");return;}
+  if(payload.pan&&!/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(payload.pan)){status(root,"INVALID PAN FORMAT","error");page("statutory");return;}
+  if(payload.pincode&&!/^\d{6}$/.test(payload.pincode)){status(root,"PIN CODE MUST BE 6 DIGITS","error");page("basic");return;}
+  $("efSaveCustomer").disabled=true;
+  try{
+   const data=await api("/api/customer-master/save",payload);selected=data.customer.customer_id;
+   $("efCode").textContent=data.customer.customer_code||("CUS-"+selected);status(root,"CUSTOMER SAVED SUCCESSFULLY","success");await list();
+  }catch(error){status(root,error.message,"error");}
+  finally{$("efSaveCustomer").disabled=false;}
+ }
+ $("efNew").onclick=reset;$("efSaveCustomer").onclick=save;$("efRefresh").onclick=list;
+ let timer;$("efSearch").oninput=()=>{clearTimeout(timer);timer=setTimeout(list,220);};
+ $("efc_pincode").onblur=async()=>{
+  const pin=$("efc_pincode").value.trim();if(!/^\d{6}$/.test(pin))return;
+  try{const response=await fetch("/api/pincode/"+pin,{cache:"no-store"}),data=await response.json();if(data.Status==="Success"&&data.PostOffice?.length){$("efc_city").value=data.PostOffice[0].District||data.PostOffice[0].Name||"";$("efc_state").value=data.PostOffice[0].State||"";}}
+  catch{status(root,"PIN CODE LOOKUP FAILED. CITY / STATE MANUALLY ENTER KARO.","error");}
+ };
+ reset();list();
 }
 })();
