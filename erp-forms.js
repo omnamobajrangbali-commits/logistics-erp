@@ -126,7 +126,7 @@ async function register(){
  }catch(error){$("companyModuleContainer").textContent=error.message;}
 }
 const customerBasic=[["customer_name","COMPANY NAME","text"],["business_constitution","TYPE OF COMPANY","lookup"],["trade_name","TRADE NAME","text"],["nature_of_business","NATURE OF BUSINESS","lookup"],["pincode","PIN CODE","text"],["city","CITY","text"],["state","STATE","text"],["company_address","ADDRESS","text"],["company_email","COMPANY EMAIL ID","email"],["company_phone","COMPANY CONTACT NO","tel"]];
-const customerContact=[["contact_person","PERSON NAME","text"],["mobile","CONTACT NO","tel"],["designation","DESIGNATION","text"],["email","EMAIL ID","email"]];
+const customerContact=[["contact_person","PERSON NAME","text"],["mobile","CONTACT NO","tel"],["contact_phone","PHONE NO","tel"],["designation","DESIGNATION","text"],["email","EMAIL ID","email"]];
 const customerDocs=[["pan","PAN NO"],["gstin","GSTIN / VAT / CST"],["cin_llpin","CIN / COMPANY ESTABLISHMENT NO"],["udyam_number","MSME / UDYAM"],["tan_number","TAN NO"],["epfo_registration_number","EPFO REGISTRATION NO"],["esic_registration_number","ESIC REGISTRATION NO"],["iec_number","IEC NUMBER"],["factory_licence_number","FACTORY LICENCE NUMBER"],["shops_establishment_number","SHOPS & ESTABLISHMENT"],["trade_licence_number","TRADE LICENCE"],["fssai_licence_number","FSSAI LICENCE"],["pollution_consent_number","POLLUTION CONTROL BOARD CONSENT"]];
 function customer(){
  if(!cid())return;const host=$("companyModuleContainer");
