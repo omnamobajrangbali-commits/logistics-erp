@@ -23,7 +23,7 @@ module.exports = async function transactionApi({
     // COMPANY SESSION SECURITY
 
     if (
-        session.mode !== "select" ||
+        session.mode !== "admin" ||
         !companyId ||
         !await hasCompanyAccess(user, companyId)
     ) {
