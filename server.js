@@ -246,6 +246,31 @@ if (
 
 }
         // BRANCH CONTEXT AND BRANCH MASTER
+        if (urlPath === "/api/branches" && req.method === "GET") {
+            const cid=session.companyId;
+            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
+            const branches=await pool.query(`
+                SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default,b.is_active
+                FROM public.branch_master b
+                WHERE b.company_id=$1
+                  AND ($2::boolean OR EXISTS(
+                    SELECT 1 FROM public.user_branch_access a
+                    WHERE a.company_id=b.company_id AND a.branch_id=b.branch_id
+                      AND a.user_id=$3 AND a.is_active=TRUE
+                  ))
+                ORDER BY b.is_default DESC,b.branch_name
+            `,[cid,!!user.is_super_admin,user.user_id]);
+            const users=user.is_super_admin ? (await pool.query(`
+                SELECT u.user_id::text,u.full_name,u.username
+                FROM public.user_master u
+                JOIN public.user_company_access a ON a.user_id=u.user_id
+                WHERE a.company_id=$1 AND a.is_active=TRUE AND u.is_active=TRUE
+                  AND u.is_super_admin=FALSE
+                ORDER BY u.full_name
+            `,[cid])).rows : [];
+            return sendJson(res,200,{success:true,branches:branches.rows,assignableUsers:users});
+        }
         if (urlPath === "/api/branch/context" && req.method === "GET") {
             const cid=session.companyId;
             if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
@@ -677,7 +702,9 @@ const allowedFiles = [
     "transaction-engine.js",
     "transaction-admin.js",
     "erp-forms.js",
-    "erp-forms.css"
+    "erp-forms.css",
+    "branch-context.js",
+    "branch.css"
 
 ];
 if (!allowedFiles.includes(file)) {
