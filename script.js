@@ -366,6 +366,9 @@ document.addEventListener("DOMContentLoaded", function () {
         closeCompanyDetailsBtn.addEventListener("click", () => companyDetailsDialog.close ? companyDetailsDialog.close() : companyDetailsDialog.removeAttribute("open"));
     }
 
+    const backFromCompanyEditBtn=document.getElementById("backFromCompanyEditBtn");
+    if(backFromCompanyEditBtn)backFromCompanyEditBtn.addEventListener("click",()=>{if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}editingCompanyId=null;if(saveCompanyBtn)saveCompanyBtn.textContent="SAVE COMPANY";const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";});
+
     if (viewCompaniesBtn && companyListContainer) {
         viewCompaniesBtn.addEventListener("click", async function () {
             try {
@@ -470,7 +473,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                   ["COMMUNICATION COUNTRY",d.communication_country],["OFFICIAL CONTACT",d.official_contact_number],["OFFICIAL EMAIL",d.official_email],["WEBSITE",d.company_website]
                                 ];
                                 body.replaceChildren();
-                                fields.forEach(([label,value])=>{const item=document.createElement("div");item.className="company-detail-item";const caption=document.createElement("span");caption.textContent=label;const valueNode=document.createElement("strong");valueNode.textContent=value==null||value===""?"—":String(value);item.append(caption,valueNode);body.appendChild(item);});
+                                const dateFields=new Set(["COMMENCEMENT DATE","GST REGISTRATION DATE"]);fields.forEach(([label,value])=>{const item=document.createElement("div");item.className="company-detail-item";const caption=document.createElement("span");caption.textContent=label;const valueNode=document.createElement("strong");let shown=value;if(dateFields.has(label)&&value){const dt=new Date(value);if(!Number.isNaN(dt.getTime()))shown=dt.toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"});}valueNode.textContent=shown==null||shown===""?"—":String(shown);item.append(caption,valueNode);body.appendChild(item);});
                                 if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","");
                             }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
                         });
@@ -487,6 +490,8 @@ document.addEventListener("DOMContentLoaded", function () {
                                     editingCompanyId=d.company_id;
                                     const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="UPDATE COMPANY";
                                     if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}
+                                     const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";
+                                     const saveAction=document.getElementById("saveCompanyBtn");if(saveAction)saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";
                                     if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
                                     if(companySaveStatus){companySaveStatus.textContent="EDITING COMPANY "+companyCode(d);companySaveStatus.className="is-loading";}
                                 }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
