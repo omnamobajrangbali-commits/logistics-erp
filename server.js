@@ -554,9 +554,8 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
         try {
             const cid = Number(urlPath.split("/")[3]);
             const fp=await guards.authorize(pool,req.erpUser,cid,guards.ENQUIRY,"VIEW");
-            const branchRows=await pool.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE AND ($2::boolean OR EXISTS(SELECT 1 FROM public.user_branch_access a WHERE a.company_id=$1 AND a.branch_id=branch_master.branch_id AND a.user_id=$3 AND a.is_active=TRUE))",[cid,!!req.erpUser.is_super_admin,req.erpUser.user_id]);
-            const branchIds=branchRows.rows.map(x=>String(x.branch_id));
-            const r=await pool.query("SELECT * FROM enquiries WHERE company_id=$1 AND branch_id=$2 ORDER BY enquiry_id DESC",[cid,session.branchId]);
+            if(!await hasBranchAccess(req.erpUser,cid,session.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const r=await pool.query("SELECT e.*,b.branch_code,b.branch_name,b.billing_name FROM enquiries e LEFT JOIN public.branch_master b ON b.company_id=e.company_id AND b.branch_id=e.branch_id WHERE e.company_id=$1 AND e.branch_id=$2 ORDER BY e.enquiry_id DESC",[cid,session.branchId]);
             return sendJson(res,200,{success:true,enquiries:r.rows.map(row=>guards.filterReadableFields(row,fp,['enquiry_id','customer_id']))});
         } catch (err) {
             return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
@@ -584,7 +583,8 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                     if (!selected.rowCount) { await client.query("ROLLBACK"); return deny(res,404,"CUSTOMER NOT FOUND"); }
                     customerName = selected.rows[0].customer_name;
                 } else {
-                    const existing = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND lower(trim(customer_name))=lower(trim($2))",[cid,cname]);
+                    const existing = await client.query("SELECT customer_id,customer_name,branch_id FROM public.customer_master WHERE company_id=$1 AND lower(trim(customer_name))=lower(trim($2))",[cid,cname]);
+                    if (existing.rowCount && String(existing.rows[0].branch_id)!==String(session.branchId)) { await client.query("ROLLBACK"); return deny(res,409,"CUSTOMER EXISTS IN ANOTHER BRANCH. SWITCH TO THAT BRANCH TO USE IT."); }
                     if (existing.rowCount) {
                         customerId = existing.rows[0].customer_id;
                         customerName = existing.rows[0].customer_name;
