@@ -147,3 +147,78 @@
  #companyModuleContainer #efBranchMaster .ef-branch-form-view{padding:12px 10px 20px}
  #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar{align-items:flex-start;flex-direction:column}
 }
+
+
+/* Branch Register: use the complete workspace width, like Module Explorer */
+#companyModuleContainer #efBranchMaster #efBranchRegisterView{
+  display:block!important;
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+}
+#companyModuleContainer #efBranchMaster .ef-register-full{
+  display:block!important;
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  margin:0!important;
+  min-height:calc(100dvh - 260px);
+  overflow:hidden;
+}
+#companyModuleContainer #efBranchMaster .ef-branch-register-wrap{
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  box-sizing:border-box!important;
+  padding:0 18px 20px!important;
+  overflow-x:auto!important;
+}
+#companyModuleContainer #efBranchMaster .ef-branch-register{
+  width:100%!important;
+  min-width:0!important;
+  table-layout:fixed!important;
+  font-size:13px!important;
+}
+#companyModuleContainer #efBranchMaster .ef-branch-register th,
+#companyModuleContainer #efBranchMaster .ef-branch-register td{
+  padding:13px 12px!important;
+  overflow-wrap:anywhere;
+}
+#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(1){width:15%}
+#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(2){width:21%}
+#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(3){width:25%}
+#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(4){width:13%}
+#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(5){width:26%}
+#companyModuleContainer #efBranchMaster .ef-branch-register td:last-child{
+  overflow:visible;
+}
+#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions{
+  display:flex!important;
+  align-items:center;
+  gap:7px!important;
+  flex-wrap:wrap!important;
+  margin:0!important;
+}
+#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button{
+  min-width:62px;
+  padding:8px 11px!important;
+}
+#companyModuleContainer #efBranchMaster #efBranchSearch{
+  width:calc(100% - 36px)!important;
+  margin:16px 18px!important;
+  min-height:42px;
+}
+#companyModuleContainer #efBranchMaster .ef-branch-register tbody tr:hover{
+  background:#f2f7fb;
+}
+#companyModuleContainer #efBranchMaster #efBranchRegisterView>.ef-toolbar{
+  padding:14px 20px!important;
+}
+@media(max-width:760px){
+  #companyModuleContainer #efBranchMaster .ef-register-full{min-height:0}
+  #companyModuleContainer #efBranchMaster .ef-branch-register{min-width:760px!important;table-layout:auto!important}
+  #companyModuleContainer #efBranchMaster .ef-branch-register th,
+  #companyModuleContainer #efBranchMaster .ef-branch-register td{white-space:nowrap}
+}
