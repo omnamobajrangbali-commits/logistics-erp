@@ -552,12 +552,40 @@ if (
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
-        if(urlPath==="/api/company" || urlPath.startsWith("/api/lookup/")) {
+        if(urlPath==="/api/company" || urlPath.startsWith("/api/company/") || urlPath.startsWith("/api/lookup/")) {
             if(session.mode!=="admin" || !user.is_super_admin) return deny(res,403,"ADMINISTRATION ACCESS DENIED");
         }
         if(req.method==="GET" && urlPath==="/api/companies") {
-            const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type FROM public.company_master c WHERE ($1::boolean OR EXISTS(SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)) ORDER BY c.company_id DESC`,[!!user.is_super_admin,user.user_id]);
+            const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type,c.pan,c.gstin,c.registered_city,c.registered_state,c.official_email,c.official_contact_number FROM public.company_master c WHERE ($1::boolean OR EXISTS(SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)) ORDER BY c.company_id DESC`,[!!user.is_super_admin,user.user_id]);
             return sendJson(res,200,{success:true,companies:r.rows});
+        }
+        const companyDetailMatch=urlPath.match(/^\\/api\\/company\\/(\\d+)$/);
+        if(req.method==="GET"&&companyDetailMatch){
+            if(!user.is_super_admin) return deny(res,403,"SYSTEM ADMINISTRATOR ACCESS REQUIRED");
+            const id=Number(companyDetailMatch[1]);
+            if(!Number.isSafeInteger(id)||id<1) return deny(res,400,"INVALID COMPANY");
+            const result=await pool.query("SELECT * FROM public.company_master WHERE company_id=$1",[id]);
+            if(!result.rowCount) return deny(res,404,"COMPANY NOT FOUND");
+            return sendJson(res,200,{success:true,company:result.rows[0]});
+        }
+        if(req.method==="POST"&&urlPath==="/api/company/update"){
+            if(!user.is_super_admin) return deny(res,403,"SYSTEM ADMINISTRATOR ACCESS REQUIRED");
+            const d=await readBody(req),id=Number(d.companyId);
+            if(!Number.isSafeInteger(id)||id<1) return deny(res,400,"INVALID COMPANY");
+            const required=["companyLegalName","companyConstitution","companyBusinessType","companyPAN","registeredAddress1","registeredPIN","registeredCity","registeredState","companyContact","companyEmail"];
+            if(required.some(k=>typeof d[k]!=="string"||!d[k].trim())) return deny(res,400,"PLEASE FILL ALL REQUIRED COMPANY FIELDS");
+            const vals=[d.companyLegalName.trim(),d.companyDisplayName||null,d.companyConstitution,d.companyBusinessType,d.companyStartDate||null,d.companyCIN||null,d.companyPAN.trim().toUpperCase(),d.companyTAN||null,d.companyGSTIN||null,d.companyGSTType||null,d.companyGSTDate||null,d.companyMSME||null,d.companyIEC||null,d.registeredAddress1.trim(),d.registeredAddress2||null,d.registeredPIN.trim(),d.registeredCity.trim(),d.registeredState.trim(),d.registeredCountry||"India",d.communicationAddress1||null,d.communicationAddress2||null,d.communicationPIN||null,d.communicationCity||null,d.communicationState||null,d.communicationCountry||"India",d.companyContact.trim(),d.companyEmail.trim(),d.companyWebsite||null];
+            const db=await pool.connect();
+            try{
+                await db.query("BEGIN");
+                const updated=await db.query(`UPDATE public.company_master SET company_legal_name=$2,trade_display_name=$3,business_constitution=$4,business_type=$5,commencement_date=$6,cin_llpin=$7,pan=$8,tan=$9,gstin=$10,gst_registration_type=$11,gst_registration_date=$12,msme_udyam_number=$13,iec_code=$14,registered_address_line1=$15,registered_address_line2=$16,registered_pin=$17,registered_city=$18,registered_state=$19,registered_country=$20,communication_address_line1=$21,communication_address_line2=$22,communication_pin=$23,communication_city=$24,communication_state=$25,communication_country=$26,official_contact_number=$27,official_email=$28,company_website=$29 WHERE company_id=$1 RETURNING company_id,company_legal_name,trade_display_name,business_type`,[id,...vals]);
+                if(!updated.rowCount) throw Object.assign(Error("COMPANY NOT FOUND"),{statusCode:404});
+                await db.query("UPDATE public.branch_master SET updated_at=NOW() WHERE company_id=$1 AND is_default=TRUE",[id]);
+                await db.query("INSERT INTO public.erp_security_audit(company_id,event_type,new_value,changed_by,remarks) VALUES($1,'COMPANY_UPDATED',$2::jsonb,$3,$4)",[id,JSON.stringify(updated.rows[0]),user.user_id,"COMPANY MASTER"]);
+                await db.query("COMMIT");
+                return sendJson(res,200,{success:true,message:"Company updated!",company:updated.rows[0]});
+            }catch(e){try{await db.query("ROLLBACK")}catch{}return deny(res,e.statusCode||(e.code==="23505"?409:500),e.statusCode?e.message:e.code==="23505"?"COMPANY PAN / GSTIN ALREADY EXISTS":"COMPANY UPDATE FAILED")}
+            finally{db.release()}
         }
         const match=urlPath.match(/^\/api\/(?:customers|enquiries)\/(\d+)$/);
         if(urlPath.startsWith("/api/customers/") || urlPath.startsWith("/api/enquiries/")) {
