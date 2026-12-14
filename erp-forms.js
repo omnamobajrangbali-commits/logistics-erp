@@ -301,7 +301,7 @@ function customer(){
  function page(name){root.querySelectorAll("[data-page]").forEach(item=>item.hidden=item.dataset.page!==name);root.querySelectorAll("[data-tab]").forEach(item=>item.classList.toggle("active",item.dataset.tab===name));}
  root.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>page(button.dataset.tab));
  function reset(){
-  selected=null;$("efSaveCustomer").dataset.actionCode="MST-CUSTOMER-CREATE-002";$("efSaveCustomer").dataset.securityAction="CREATE";root.querySelectorAll("input").forEach(input=>{if(input.type!=="file")input.value="";});
+  selected=null;$("efSaveCustomer").dataset.actionCode="MST-CUSTOMER-CREATE-002";$("efSaveCustomer").dataset.securityAction="CREATE";$("efSaveCustomer").hidden=!window.erpSecurity?.can("MST_CUSTOMER","CREATE");$("efNew").hidden=!window.erpSecurity?.can("MST_CUSTOMER","CREATE");root.querySelectorAll("input").forEach(input=>{if(input.type!=="file")input.value="";});
   customerDocs.forEach(([key])=>{const select=$("efyes_"+key);select.value="";$("efc_"+key).hidden=true;$("eff_"+key).disabled=true;});
   $("efCode").textContent="NEW CUSTOMER";page("basic");status(root,"");
  }
