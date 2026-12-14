@@ -552,9 +552,10 @@ if (
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
-        if(urlPath==="/api/company" || urlPath.startsWith("/api/company/") || urlPath.startsWith("/api/lookup/")) {
+        if(urlPath==="/api/company" || urlPath==="/api/company/update" || urlPath.startsWith("/api/lookup/")) {
             if(session.mode!=="admin" || !user.is_super_admin) return deny(res,403,"ADMINISTRATION ACCESS DENIED");
         }
+        if(urlPath.startsWith("/api/company/") && session.mode!=="admin") return deny(res,403,"COMPANY ACCESS REQUIRED");
         if(req.method==="GET" && urlPath==="/api/companies") {
             const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type,c.pan,c.gstin,c.registered_city,c.registered_state,c.official_email,c.official_contact_number FROM public.company_master c WHERE ($1::boolean OR EXISTS(SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)) ORDER BY c.company_id DESC`,[!!user.is_super_admin,user.user_id]);
             return sendJson(res,200,{success:true,companies:r.rows});
