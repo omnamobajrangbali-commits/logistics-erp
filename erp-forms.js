@@ -48,8 +48,15 @@ function branchMaster(){
  </div></section><section class="ef-page" id="efBranchAssignmentSection"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar"><button type="button" id="efBranchAssignSave" data-security-resource="MST_BRANCH" data-security-action="ASSIGN">SAVE ACCESS FOR SELECTED BRANCH</button></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave" data-security-resource="MST_BRANCH" data-security-action="CREATE">SAVE NEW BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></div></section>`;
  const root=$("efBranchMaster"),userBox=$("efBranchUsers"),branchStamp=$("efBranchActiveStamp");
  const registerView=$("efBranchRegisterView"),formView=$("efBranchFormView");
- const showRegister=()=>{registerView.hidden=false;formView.hidden=true;};
- const showForm=()=>{registerView.hidden=true;formView.hidden=false;};
+ const masterHeader=root.querySelector(".ef-title"),companyContext=root.querySelector(".ef-company-context");
+ const showRegister=()=>{
+  registerView.hidden=false;formView.hidden=true;
+  masterHeader.hidden=false;companyContext.hidden=false;
+ };
+ const showForm=()=>{
+  registerView.hidden=true;formView.hidden=false;
+  masterHeader.hidden=true;companyContext.hidden=true;
+ };
  $("efBackToBranchRegister").onclick=showRegister;root.dataset.screenCode=window.__erpBranchBeforeFY?"MST-BRANCH-SELECT-001":"MST-BRANCH-001";
  let selectedBranchId=null,editingBranchId=null,selectedIsDefault=false,userAccess=[],allBranches=[];
  const canCreate=()=>!!window.erpSecurity?.can("MST_BRANCH","CREATE");
