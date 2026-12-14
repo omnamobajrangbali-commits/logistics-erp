@@ -34,17 +34,17 @@ function branchMaster(){
  if(!cid())return;
  const host=$("companyModuleContainer");
  host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
- <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" maxlength="120" required></label>
- <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" maxlength="160" placeholder="Blank = company display name"></label>
- <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" maxlength="30"></label>
- <label class="ef-field"><span>EMAIL</span><input id="efBranchEmail" type="email" maxlength="160"></label>
- </div></section><section class="ef-page"><h3>02 · BRANCH ADDRESS</h3><label class="ef-field ef-full"><span><input type="checkbox" id="efBranchUseCompanyAddress" checked> USE COMPANY REGISTERED ADDRESS</span><small class="ef-hint">Checked rahega toh company address branch address ke roop mein use hoga. Uncheck karke branch ka alag address bhar sakte ho.</small></label><div class="ef-grid" id="efBranchAddressFields" hidden>
- <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" maxlength="250"></label>
- <label class="ef-field ef-full"><span>ADDRESS LINE 2</span><input id="efBranchAddress2" maxlength="250"></label>
- <label class="ef-field"><span>PIN CODE</span><input id="efBranchPin" maxlength="10"></label>
- <label class="ef-field"><span>CITY *</span><input id="efBranchCity" maxlength="100"></label>
- <label class="ef-field"><span>STATE *</span><input id="efBranchState" maxlength="100"></label>
- <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" value="India" maxlength="100"></label>
+ <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" data-field-code="MST_BRANCH_BRANCH_NAME" maxlength="120" required></label>
+ <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" data-field-code="MST_BRANCH_BILLING_NAME" maxlength="160" placeholder="Blank = company display name"></label>
+ <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" data-field-code="MST_BRANCH_CONTACT_NUMBER" maxlength="30"></label>
+ <label class="ef-field"><span>EMAIL</span><input id="efBranchEmail" data-field-code="MST_BRANCH_EMAIL" type="email" maxlength="160"></label>
+ </div></section><section class="ef-page"><h3>02 · BRANCH ADDRESS</h3><label class="ef-field ef-full"><span><input type="checkbox" id="efBranchUseCompanyAddress" data-field-code="MST_BRANCH_USES_COMPANY_ADDRESS" checked> USE COMPANY REGISTERED ADDRESS</span><small class="ef-hint">Checked rahega toh company address branch address ke roop mein use hoga. Uncheck karke branch ka alag address bhar sakte ho.</small></label><div class="ef-grid" id="efBranchAddressFields" hidden>
+ <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" data-field-code="MST_BRANCH_ADDRESS_LINE1" maxlength="250"></label>
+ <label class="ef-field ef-full"><span>ADDRESS LINE 2</span><input id="efBranchAddress2" data-field-code="MST_BRANCH_ADDRESS_LINE2" maxlength="250"></label>
+ <label class="ef-field"><span>PIN CODE</span><input id="efBranchPin" data-field-code="MST_BRANCH_PINCODE" maxlength="10"></label>
+ <label class="ef-field"><span>CITY *</span><input id="efBranchCity" data-field-code="MST_BRANCH_CITY" maxlength="100"></label>
+ <label class="ef-field"><span>STATE *</span><input id="efBranchState" data-field-code="MST_BRANCH_STATE" maxlength="100"></label>
+ <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" data-field-code="MST_BRANCH_COUNTRY" value="India" maxlength="100"></label>
  </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar"><button type="button" id="efBranchAssignSave">SAVE ACCESS FOR SELECTED BRANCH</button></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE NEW BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
  const root=$("efBranchMaster"),userBox=$("efBranchUsers");
  const canCreateBranch=!!window.erpSecurity?.can("MST_BRANCH","CREATE");
