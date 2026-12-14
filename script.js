@@ -58,8 +58,8 @@ document.addEventListener("DOMContentLoaded", function () {
         generation++;
         loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
         loginForm.reset(); loginMessage.textContent="";
-        document.getElementById("loginTitle").textContent="ADMIN LOGIN";
-        document.getElementById("loginDescription").textContent="ADMINISTRATOR ACCESS ONLY";
+        document.getElementById("loginTitle").textContent=intent==="select"?"USER / BRANCH LOGIN":"ADMIN LOGIN";
+        document.getElementById("loginDescription").textContent=intent==="select"?"USE YOUR ASSIGNED COMPANY AND BRANCH ACCESS":"ADMINISTRATOR ACCESS ONLY";
         document.getElementById("loginCompanyName").textContent="";
         document.getElementById("erpLoginUsername").focus();
     }
@@ -74,12 +74,14 @@ document.addEventListener("DOMContentLoaded", function () {
             const mode=loginMode, stamp=generation;
             btn.disabled=true; document.getElementById("loginBackBtn").disabled=true; loginMessage.className="is-loading"; loginMessage.textContent="VERIFYING...";
             try {
-                await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
+                const loginResult=await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
                 if(stamp!==generation) return;
                 if (gatewayIntent === "administration") {
+                    if(!loginResult.user?.is_super_admin) throw new Error("ADMINISTRATION ACCESS DENIED");
                     window.location.assign("/admin.html");
                     return;
                 }
+                if(gatewayIntent==="create"&&!loginResult.user?.is_super_admin) throw new Error("ONLY SYSTEM ADMINISTRATOR CAN CREATE A COMPANY");
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
                 show(welcome,true); show(companyCreationPanel,false); show(listSection,true);
                 await loadBusinessTypes();
