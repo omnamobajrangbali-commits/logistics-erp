@@ -151,6 +151,12 @@ module.exports = async function organizationApi({req,res,urlPath,user,session,po
             if(!r.rowCount){await client.query("ROLLBACK");return deny(res,404,"EMPLOYEE NOT FOUND");}
             const savedId=r.rows[0].employee_id;
             if(nodeId){
+                const validNode=await client.query("SELECT node_id FROM public.organization_nodes WHERE company_id=$1 AND node_id=$2 AND is_active=TRUE",[cid,nodeId]);
+                if(!validNode.rowCount){await client.query("ROLLBACK");return deny(res,400,"SELECT AN ACTIVE ORGANIZATION NODE");}
+                if(managerId){
+                    const validManager=await client.query("SELECT employee_id FROM public.organization_people WHERE company_id=$1 AND employee_id=$2 AND is_active=TRUE",[cid,managerId]);
+                    if(!validManager.rowCount){await client.query("ROLLBACK");return deny(res,400,"SELECT AN ACTIVE REPORTING MANAGER");}
+                }
                 if(managerId===savedId){await client.query("ROLLBACK");return deny(res,400,"EMPLOYEE CANNOT REPORT TO THEMSELVES");}
                 if(managerId){
                     const loop=await client.query(`WITH RECURSIVE reporting_chain AS (
