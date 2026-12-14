@@ -435,6 +435,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         const actionTd = document.createElement("td");
                         actionTd.style.cssText = "padding:10px 14px; border:1px solid #d5deea; text-align:center;";
 
+                        if(company.can_view){
                         const viewBtn = document.createElement("button");
                         viewBtn.type = "button";
                         viewBtn.textContent = "VIEW";
@@ -464,8 +465,9 @@ document.addEventListener("DOMContentLoaded", function () {
                                 if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","");
                             }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
                         });
+                        }
 
-                        if(isSystemAdmin){
+                        if(company.can_edit){
                             const editBtn=document.createElement("button");
                             editBtn.type="button";editBtn.textContent="EDIT";editBtn.className="company-row-action company-edit-action";
                             editBtn.addEventListener("click",async()=>{
@@ -498,7 +500,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             finally { selectBtn.disabled=false; }
                         });
 
-        actionTd.prepend(viewBtn);
+        if(company.can_view) actionTd.prepend(viewBtn);
         actionTd.append(selectBtn);
         tr.appendChild(actionTd);
         tbody.appendChild(tr);
