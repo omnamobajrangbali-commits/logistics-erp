@@ -46,3 +46,8 @@
 #companyModuleContainer .ef-table th{background:#e9f0f5;color:#315873}
 @media(max-width:850px){#companyModuleContainer .ef-layout{grid-template-columns:1fr}#companyModuleContainer .ef-route{grid-template-columns:1fr}}
 @media(max-width:560px){#companyModuleContainer .ef-grid{grid-template-columns:1fr}#companyModuleContainer .ef-doc-row{grid-template-columns:1fr}#companyModuleContainer .ef-tabs button{flex:1 1 45%}}
+
+#companyModuleContainer .ef-field.ef-full{grid-column:1/-1}
+#companyModuleContainer .ef-field .ef-suggest{top:calc(100% - 2px)}
+#companyModuleContainer .ef-doc-row input:disabled{background:#eef2f5;color:#7b8c98;cursor:not-allowed}
+#companyModuleContainer .ef-status{white-space:pre-wrap}
