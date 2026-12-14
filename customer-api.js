@@ -3,8 +3,8 @@ const {CUSTOMER,authorize,maskProfile,filterReadableFields,validateWritableField
 
 // Customer Master phase 1: identity, search, legacy contact display and audit.
 // All requests use the authenticated user's selected company, never a body company ID.
-const fields = ["customer_name", "trade_name", "customer_group", "business_constitution", "nature_of_business", "pan", "cin_llpin", "udyam_number"];
-const labels = {customer_name:"Customer name", trade_name:"Trade name", customer_group:"Customer group", business_constitution:"Constitution of business", nature_of_business:"Nature of business", pan:"PAN", cin_llpin:"CIN / LLPIN", udyam_number:"UDYAM number"};
+const fields = ["customer_name", "trade_name", "customer_group", "business_constitution", "nature_of_business", "contact_person", "mobile", "designation", "email", "city", "state", "pincode", "company_email", "company_phone", "company_address", "pan", "gstin", "cin_llpin", "udyam_number", "tan_number", "epfo_registration_number", "esic_registration_number", "iec_number", "factory_licence_number", "shops_establishment_number", "trade_licence_number", "fssai_licence_number", "pollution_consent_number", "statutory_applicability"];
+const labels = {customer_name:"Company name", trade_name:"Trade name", customer_group:"Customer group", business_constitution:"Company type", nature_of_business:"Nature of business", contact_person:"Contact person", mobile:"Contact number", designation:"Designation", email:"Contact email", city:"City", state:"State", pincode:"PIN code", company_email:"Company email", company_phone:"Company contact number", company_address:"Company address", pan:"PAN", gstin:"GSTIN / VAT / CST", cin_llpin:"CIN / LLPIN", udyam_number:"MSME / Udyam", tan_number:"TAN", epfo_registration_number:"EPFO registration", esic_registration_number:"ESIC registration", iec_number:"IEC", factory_licence_number:"Factory licence", shops_establishment_number:"Shops & Establishment", trade_licence_number:"Trade licence", fssai_licence_number:"FSSAI licence", pollution_consent_number:"Pollution Control Board consent", statutory_applicability:"Statutory applicability"};
 const clean = v => typeof v === "string" ? v.trim() || null : null;
 const present = v => v !== null && v !== undefined && String(v).trim() !== "";
 
@@ -33,11 +33,11 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         const fp=await authorize(pool,user,cid,CUSTOMER,"VIEW");
         const q = (new URL(req.url,"http://localhost").searchParams.get("q") || "").trim().slice(0,150);
         // Only search fields the caller may read; never search hidden GST/PAN as an oracle.
-        const searchColumns=["customer_name","customer_code","pan","trade_name"].filter(k=>fp[k]?.can_view);
+        const searchColumns=["customer_name","customer_code","pan","gstin","cin_llpin","trade_name"].filter(k=>fp[k]?.can_view);
         const predicates=searchColumns.map(k=>`strpos(lower(coalesce(${k},'')),lower($2))>0`);
         if(fp['gstRegistrations.gstin']?.can_view)predicates.push("EXISTS (SELECT 1 FROM public.customer_gst_registrations g WHERE g.company_id=$1 AND g.customer_id=customer_master.customer_id AND g.is_active=TRUE AND lower(g.gstin)=lower($2))");
         const order=fp.customer_name?.can_view?'customer_name,customer_id':'customer_id';
-        const r=await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,customer_status,pan FROM public.customer_master WHERE company_id=$1 AND ($2='' OR ${predicates.join(' OR ')||'FALSE'}) ORDER BY ${order} LIMIT 100`,[cid,q]);
+        const r=await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,customer_status,pan,gstin,cin_llpin FROM public.customer_master WHERE company_id=$1 AND ($2='' OR ${predicates.join(' OR ')||'FALSE'}) ORDER BY ${order} LIMIT 100`,[cid,q]);
         return sendJson(res,200,{success:true,customers:r.rows.map(r=>filterReadableFields(r,fp,['customer_id'])),limit:100});
     }
     const match = urlPath.match(/^\/api\/customer-master\/(\d+)$/);
@@ -59,11 +59,17 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
     for(const k of Object.keys(d))if(k!=="customer_id"&&!fields.includes(k))return deny(res,400,"UNKNOWN FIELD: "+k);
     const patch={};
     for(const k of fields) if(Object.prototype.hasOwnProperty.call(d,k)) {
+        if (k === "statutory_applicability") {
+            if (d[k] !== null && (typeof d[k] !== "object" || Array.isArray(d[k]))) return deny(res,400,"INVALID FIELD: "+k);
+            patch[k] = d[k] && Object.fromEntries(Object.entries(d[k]).filter(([key,value]) => /^[a-z_]{2,60}$/.test(key) && typeof value === "boolean"));
+            continue;
+        }
         if(d[k]!==null&&typeof d[k]!=="string") return deny(res,400,"INVALID FIELD: "+k);
         patch[k]=clean(d[k]);
         if(patch[k]&&patch[k].length>250) return deny(res,400,"FIELD TOO LONG: "+k);
     }
     if(patch.pan) {patch.pan=patch.pan.toUpperCase();if(!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(patch.pan))return deny(res,400,"INVALID PAN FORMAT");}
+    for (const k of ["gstin","cin_llpin","udyam_number","tan_number","epfo_registration_number","esic_registration_number","iec_number","factory_licence_number","shops_establishment_number","trade_licence_number","fssai_licence_number","pollution_consent_number"]) if (patch[k]) patch[k]=patch[k].toUpperCase();
     const db=await pool.connect();
     try {
         await db.query("BEGIN");
@@ -80,14 +86,33 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         }
         const next={...old,...patch};
         if(!present(next.customer_name)){await db.query("ROLLBACK");return deny(res,400,"CUSTOMER NAME REQUIRED");}
-        const dup=await db.query("SELECT customer_id FROM public.customer_master WHERE company_id=$1 AND ($2::int IS NULL OR customer_id<>$2) AND (lower(trim(customer_name))=lower(trim($3)) OR ($4::text IS NOT NULL AND upper(trim(pan))=$4)) LIMIT 1",[cid,id,next.customer_name,next.pan||null]);
+        const dup=await db.query("SELECT customer_id FROM public.customer_master WHERE company_id=$1 AND ($2::int IS NULL OR customer_id<>$2) AND (lower(trim(customer_name))=lower(trim($3)) OR ($4::text IS NOT NULL AND upper(trim(pan))=$4) OR ($5::text IS NOT NULL AND upper(trim(cin_llpin))=$5) OR ($6::text IS NOT NULL AND upper(trim(gstin))=$6)) LIMIT 1",[cid,id,next.customer_name,next.pan||null,next.cin_llpin||null,next.gstin||null]);
         if(dup.rowCount){await db.query("ROLLBACK");return deny(res,409,"POSSIBLE DUPLICATE CUSTOMER");}
         const vals=fields.map(k=>next[k]??null);
         let saved;
         if(id===null){
-            saved=(await db.query(`INSERT INTO public.customer_master(company_id,${fields.join(',')},creation_source,created_by,updated_by,updated_at) VALUES ($1,${fields.map((_,i)=>'$'+(i+2)).join(',')},'CUSTOMER_MASTER',$10,$10,NOW()) RETURNING *`,[cid,...vals,user.user_id])).rows[0];
+            saved=(await db.query(`INSERT INTO public.customer_master(company_id,${fields.join(',')},creation_source,created_by,updated_by,updated_at) VALUES ($1,${fields.map((_,i)=>','CUSTOMER_MASTER',${fields.length+2},${fields.length+2},NOW()) RETURNING *`,[cid,...vals,user.user_id])).rows[0];
         }else{
-            saved=(await db.query(`UPDATE public.customer_master SET ${fields.map((k,i)=>k+'=$'+(i+3)).join(',')},updated_by=$11,updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 RETURNING *`,[cid,id,...vals,user.user_id])).rows[0];
+            saved=(await db.query(`UPDATE public.customer_master SET ${fields.map((k,i)=>k+'=$'+(i+3)).join(',')},updated_by=${fields.length+3},updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 RETURNING *`,[cid,id,...vals,user.user_id])).rows[0];
+        }
+        for(const k of fields){
+            const before=old?.[k]??null, after=saved[k]??null;
+            if(before===after)continue;
+            await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
+        }
+        const p=await profile(db,cid,saved.customer_id);
+        await db.query("COMMIT");
+        return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
+    } catch(e){
+        try{await db.query("ROLLBACK");}catch{}
+        if(e.code==='23505')return deny(res,409,"DUPLICATE CUSTOMER");
+        console.error("CUSTOMER SAVE FAILED",e.code||e.message);
+        return deny(res,500,"CUSTOMER SAVE FAILED");
+    }finally{db.release();}
+};
++(i+2)).join(',')},'CUSTOMER_MASTER',${fields.length+2},${fields.length+2},NOW()) RETURNING *`,[cid,...vals,user.user_id])).rows[0];
+        }else{
+            saved=(await db.query(`UPDATE public.customer_master SET ${fields.map((k,i)=>k+'=$'+(i+3)).join(',')},updated_by=@@USERIDUPDATE@@,updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 RETURNING *`,[cid,id,...vals,user.user_id])).rows[0];
         }
         for(const k of fields){
             const before=old?.[k]??null, after=saved[k]??null;
