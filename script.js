@@ -17,7 +17,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const listSection = companyAccessPanel.querySelector(".company-list-section");
     const loginForm = document.getElementById("erpLoginForm");
     const loginMessage = document.getElementById("erpLoginMessage");
-    let loginMode = "select", generation = 0;
+    let loginMode = "admin", generation = 0;
     const show = (el, visible) => { if(el) el.hidden = !visible; };
     async function api(url, body) {
         const r = await fetch(url, body === undefined ? {cache:"no-store"} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -54,14 +54,13 @@ document.addEventListener("DOMContentLoaded", function () {
         generation++;
         loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
         loginForm.reset(); loginMessage.textContent="";
-        document.getElementById("loginTitle").textContent=mode==="create"?"ADMIN AUTHORIZATION":"COMPANY ACCESS LOGIN";
-        document.getElementById("loginDescription").textContent=mode==="create"?"AUTHORIZED USERS ONLY":"SIGN IN TO VIEW YOUR AUTHORIZED COMPANIES";
+        document.getElementById("loginTitle").textContent="ADMIN LOGIN";
+        document.getElementById("loginDescription").textContent="ADMINISTRATOR ACCESS ONLY";
         document.getElementById("loginCompanyName").textContent="";
         document.getElementById("erpLoginUsername").focus();
     }
     if(gateway && loginPanel && loginForm) {
-        document.getElementById("gatewayCreateBtn").onclick=()=>openLogin("create");
-        document.getElementById("gatewaySelectBtn").onclick=()=>openLogin("select");
+        document.getElementById("gatewayCreateBtn").onclick=()=>openLogin("admin");
         document.getElementById("loginBackBtn").onclick=logoutHome;
         document.getElementById("backToGatewayBtn").onclick=logoutHome;
         loginForm.addEventListener("submit",async e=>{
@@ -72,9 +71,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
                 if(stamp!==generation) return;
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
-                show(welcome,mode==="create"); show(companyCreationPanel,false); show(listSection,mode==="select");
-                if(mode==="create") await loadBusinessTypes();
-                else document.getElementById("viewCompaniesBtn").click();
+                show(welcome,true); show(companyCreationPanel,false); show(listSection,true);
+                await loadBusinessTypes();
+                document.getElementById("viewCompaniesBtn").click();
             } catch(err) { if(stamp===generation) { loginMessage.className="is-error"; loginMessage.textContent=err.message; } }
             finally { btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; }
         });
