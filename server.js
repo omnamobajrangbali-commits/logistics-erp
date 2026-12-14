@@ -259,6 +259,11 @@ if (urlPath.startsWith("/api/admin/security/")) {
     });
 
 }
+        if (urlPath.startsWith("/api/admin/organization/")) {
+            return await organizationApi({
+                req, res, urlPath, user, session, pool, readBody, sendJson, deny
+            });
+        }
         if(urlPath.startsWith("/api/admin/")) {
             return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         }
