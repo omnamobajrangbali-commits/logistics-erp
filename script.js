@@ -435,8 +435,9 @@ document.addEventListener("DOMContentLoaded", function () {
                         const actionTd = document.createElement("td");
                         actionTd.style.cssText = "padding:10px 14px; border:1px solid #d5deea; text-align:center;";
 
+                        let viewBtn=null;
                         if(company.can_view){
-                        const viewBtn = document.createElement("button");
+                        viewBtn = document.createElement("button");
                         viewBtn.type = "button";
                         viewBtn.textContent = "VIEW";
                         viewBtn.className = "company-row-action company-view-action";
@@ -500,7 +501,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             finally { selectBtn.disabled=false; }
                         });
 
-        if(company.can_view) actionTd.prepend(viewBtn);
+        if(viewBtn) actionTd.prepend(viewBtn);
         actionTd.append(selectBtn);
         tr.appendChild(actionTd);
         tbody.appendChild(tr);
