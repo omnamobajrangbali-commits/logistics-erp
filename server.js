@@ -204,7 +204,10 @@ if (req.method === "GET" && urlPath === "/health") {
             const u=r.rows[0];
             const valid=await verifyPassword(pw,u?.password_hash || "0".repeat(32)+":"+"0".repeat(128));
             if(!u || !valid) return deny(res,401,"INVALID USER ID OR PASSWORD");
-            if(!u.is_super_admin) return deny(res,403,"ADMINISTRATION ACCESS DENIED");
+            if(!u.is_super_admin){
+                const access=await pool.query("SELECT 1 FROM public.user_company_access WHERE user_id=$1 AND is_active=TRUE LIMIT 1",[u.user_id]);
+                if(!access.rowCount) return deny(res,403,"NO COMPANY ACCESS ASSIGNED. CONTACT YOUR ADMINISTRATOR.");
+            }
             attempts.delete(key); sessions.delete(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
             sessions.set(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,mode:d.mode});
@@ -351,7 +354,7 @@ if (
         }
         if(req.method==="GET" && urlPath==="/api/security/me") {
             const cid=session.companyId;
-            if(session.mode!=="admin" || !user.is_super_admin || !await hasCompanyAccess(user,cid))return deny(res,403,"COMPANY ACCESS DENIED");
+            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid))return deny(res,403,"COMPANY ACCESS DENIED");
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             const fields={};
             for(const resource of new Set(permissions.map(p=>p.resource_code)))fields[resource]=await securityEngine.getFieldPermissions(pool,user.user_id,cid,resource);
@@ -420,10 +423,11 @@ if (
         }
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
             const d=await readBody(req), cid=Number(d.companyId);
-            if(session.mode!=="admin" || !user.is_super_admin) return deny(res,403,"ADMIN LOGIN REQUIRED");
+            if(session.mode!=="admin") return deny(res,403,"LOGIN REQUIRED");
             const r=await pool.query("SELECT company_id,company_legal_name,trade_display_name,business_type FROM public.company_master WHERE company_id=$1",[cid]);
             if(!r.rowCount) return deny(res,404,"COMPANY NOT FOUND");
-            await pool.query("INSERT INTO public.user_company_access(user_id,company_id,is_active) VALUES ($1,$2,TRUE) ON CONFLICT(user_id,company_id) DO UPDATE SET is_active=TRUE",[user.user_id,cid]);
+            if(user.is_super_admin) await pool.query("INSERT INTO public.user_company_access(user_id,company_id,is_active) VALUES ($1,$2,TRUE) ON CONFLICT(user_id,company_id) DO UPDATE SET is_active=TRUE",[user.user_id,cid]);
+            else if(!await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
             session.companyId=cid;
             const branchAccess=await pool.query("SELECT b.branch_id FROM public.branch_master b LEFT JOIN public.user_branch_access a ON a.company_id=b.company_id AND a.branch_id=b.branch_id AND a.user_id=$2 AND a.is_active=TRUE WHERE b.company_id=$1 AND b.is_active=TRUE AND ($3::boolean OR a.user_id IS NOT NULL) ORDER BY (b.is_default AND ($3::boolean OR a.user_id IS NOT NULL)) DESC,b.branch_id LIMIT 1",[cid,user.user_id,!!user.is_super_admin]);
             if(!branchAccess.rowCount) return deny(res,403,"NO ACTIVE BRANCH ACCESS. CONTACT COMPANY ADMINISTRATOR.");
@@ -435,7 +439,7 @@ if (
             if(session.mode!=="admin" || !user.is_super_admin) return deny(res,403,"ADMINISTRATION ACCESS DENIED");
         }
         if(req.method==="GET" && urlPath==="/api/companies") {
-            const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type FROM public.company_master c ORDER BY c.company_id DESC`);
+            const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type FROM public.company_master c WHERE ($1::boolean OR EXISTS(SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)) ORDER BY c.company_id DESC`,[!!user.is_super_admin,user.user_id]);
             return sendJson(res,200,{success:true,companies:r.rows});
         }
         const match=urlPath.match(/^\/api\/(?:customers|enquiries)\/(\d+)$/);
