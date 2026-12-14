@@ -33,7 +33,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         const fp=await authorize(pool,user,cid,CUSTOMER,"VIEW");
         const q = (new URL(req.url,"http://localhost").searchParams.get("q") || "").trim().slice(0,150);
         // Only search fields the caller may read; never search hidden GST/PAN as an oracle.
-        const searchColumns=["customer_name","customer_code","pan","gstin","cin_llpin","trade_name"].filter(k=>fp[k]?.can_view);
+        const searchColumns=[...new Set([...fields,"customer_code"])].filter(k=>k!=="statutory_applicability"&&fp[k]?.can_view);
         const predicates=searchColumns.map(k=>`strpos(lower(coalesce(${k},'')),lower($2))>0`);
         if(fp['gstRegistrations.gstin']?.can_view)predicates.push("EXISTS (SELECT 1 FROM public.customer_gst_registrations g WHERE g.company_id=$1 AND g.customer_id=customer_master.customer_id AND g.is_active=TRUE AND lower(g.gstin)=lower($2))");
         const order=fp.customer_name?.can_view?'customer_name,customer_id':'customer_id';
