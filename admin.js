@@ -149,6 +149,11 @@ $("backHome").addEventListener("click",e=>{e.preventDefault();logout(true);});
             node: $("tcodeMasterSection"),
             title: "ADMINISTRATION / T-CODE MASTER",
             subtitle: "Register and maintain transaction codes"
+        },
+        organization: {
+            node: $("organizationHierarchyScreen"),
+            title: "ADMINISTRATION / ORGANIZATIONAL HIERARCHY",
+            subtitle: "Build a flexible, company-specific organization structure"
         }
     };
 
