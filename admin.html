@@ -1,13 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="refresh" content="0;url=/">
-<title>RAJA ERP | Company Gateway</title>
-</head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>RAJA ERP | Administration Control Centre</title><link rel="stylesheet" href="/admin.css"><script src="/admin.js" defer></script></head>
 <body>
-<p>Administration user management has been retired. <a href="/">Return to Company Gateway</a>.</p>
-<script>window.location.replace("/");</script>
-</body>
-</html>
+<header class="admin-top"><div><b>RAJA LOGISTICS ERP</b><span>ADMINISTRATION CONTROL CENTRE</span></div><button id="adminLogout">LOG OUT</button></header>
+<main class="admin-shell"><aside class="admin-side"><h2>SECURITY & ACCESS</h2><button class="nav active" data-view="users">User Master</button><button class="nav" data-view="roles">Role Master</button><button class="nav" data-view="permissions">Permission Master</button><button class="nav" data-view="company">Company Access Control</button><button class="nav" data-view="audit">Security Audit Log</button><a href="/">← Company Gateway</a></aside>
+<section class="admin-content"><div class="page-head"><div><small>SYSTEM ADMINISTRATOR</small><h1 id="pageTitle">User Master</h1><p>Central control for users, roles and company security.</p></div><span class="live">● SECURE SESSION</span></div><div id="adminMessage" role="status"></div>
+<section class="view" id="view-users"><div class="panel"><h2>Create / Update User</h2><form id="userForm"><input type="hidden" id="userId"><div class="fields"><label>Full Name<input id="fullName" required maxlength="150"></label><label>Username<input id="username" required maxlength="80"></label><label>Password <small>(new user required; minimum 12 characters)</small><input id="password" type="password" minlength="12"></label><label>Company Access<select id="companyIds" multiple size="4"></select></label></div><div class="checks"><label><input id="canCreateCompany" type="checkbox"> Can Create Company</label><label><input id="isActive" type="checkbox" checked> Active User</label></div><button class="primary" type="submit">SAVE USER</button><button type="reset" class="secondary">CLEAR</button></form></div><div class="panel"><h2>Existing Users</h2><div class="table-wrap"><table><thead><tr><th>User</th><th>Username</th><th>Type</th><th>Status</th><th>Action</th></tr></thead><tbody id="usersBody"></tbody></table></div></div></section>
+<section class="view" id="view-roles" hidden><div class="panel"><h2>Role Master</h2><form id="roleForm"><input type="hidden" id="roleId"><div class="fields"><label>Company<select id="roleCompany" required></select></label><label>Role Name<input id="roleName" required maxlength="120"></label><label>Description<input id="roleDescription" maxlength="500"></label></div><button class="primary" type="submit">SAVE ROLE</button></form></div><div class="panel"><h2>Existing Roles</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Description</th><th>Status</th></tr></thead><tbody id="rolesBody"></tbody></table></div></div></section>
+<section class="view" id="view-permissions" hidden><div class="panel"><h2>Permission Master</h2><p>Action permissions and field-level View/Edit controls are stored by company and role.</p><div id="permissionSummary"></div></div></section>
+<section class="view" id="view-company" hidden><div class="panel"><h2>Company Access Control</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>User</th><th>Access</th></tr></thead><tbody id="accessBody"></tbody></table></div></div></section>
+<section class="view" id="view-audit" hidden><div class="panel"><h2>Security Audit Log</h2><p>Latest administrative security events.</p><div class="table-wrap"><table><thead><tr><th>Time</th><th>Event</th><th>User</th><th>Company</th></tr></thead><tbody id="auditBody"></tbody></table></div></div></section>
+</section></main></body></html>
