@@ -45,32 +45,56 @@ function branchMaster(){
  <label class="ef-field"><span>CITY *</span><input id="efBranchCity" maxlength="100" required></label>
  <label class="ef-field"><span>STATE *</span><input id="efBranchState" maxlength="100" required></label>
  <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" value="India" maxlength="100"></label>
- </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
+ </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar"><button type="button" id="efBranchAssignSave">SAVE ACCESS FOR SELECTED BRANCH</button></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE NEW BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
  const root=$("efBranchMaster"),userBox=$("efBranchUsers");
+ let selectedBranchId=null,userAccess=[];
  const branchStamp=$("efBranchActiveStamp");
  const showBranch=()=>{if(branchStamp)branchStamp.textContent="CURRENT ENTRY CONTEXT: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
  showBranch();document.addEventListener("erp:branchchange",showBranch);
  async function load(){
   try{
    const data=await api("/api/branches");
+   const branches=data.branches||[];
+   const users=data.assignableUsers||[];
+   userAccess=data.userAccess||[];
    $("efBranchRows").replaceChildren();
-   (data.branches||[]).forEach(b=>{
+   branches.forEach(b=>{
     const button=el("button","ef-customer-row");
     button.type="button";
     button.append(el("b","",b.branch_name),el("small","",b.branch_code+" · "+b.city+", "+b.state+(b.is_default?" · DEFAULT":"")));
-    button.onclick=()=>{$("efBranchCode").textContent=b.branch_code+" · "+b.branch_name;};
+    button.onclick=()=>selectBranchForAccess(b);
     $("efBranchRows").append(button);
    });
    userBox.replaceChildren();
-   (data.assignableUsers||[]).forEach(u=>{
+   users.forEach(u=>{
     const label=el("label","ef-branch-user");
     const input=el("input");input.type="checkbox";input.value=u.user_id;
     label.append(input,el("span","",u.full_name+" ("+u.username+")"));userBox.append(label);
    });
-   if(!(data.assignableUsers||[]).length)userBox.append(el("p","ef-hint","USER ASSIGNMENT IS MANAGED BY COMPANY ADMINISTRATION."));
+   const assignBtn=$("efBranchAssignSave");
+   if(assignBtn)assignBtn.hidden=!users.length;
+   if(!users.length)userBox.append(el("p","ef-hint","USER ASSIGNMENT IS MANAGED BY COMPANY ADMINISTRATION."));
+   const active=branches.find(b=>String(b.branch_id)===String(selectedBranchId))||branches.find(b=>String(b.branch_id)===String(window.erpBranch?.activeId()))||branches.find(b=>b.is_default)||branches[0];
+   if(active)selectBranchForAccess(active);
    status(root,"BRANCH REGISTER LOADED","success");
   }catch(error){status(root,error.message,"error");}
  }
+ function selectBranchForAccess(branch){
+  selectedBranchId=String(branch.branch_id);
+  $("efBranchCode").textContent=branch.branch_code+" · "+branch.branch_name;
+  const assigned=new Set(userAccess.filter(x=>String(x.branch_id)===selectedBranchId).map(x=>String(x.user_id)));
+  userBox.querySelectorAll("input[type=checkbox]").forEach(input=>input.checked=assigned.has(String(input.value)));
+ }
+ $("efBranchAssignSave").onclick=async()=>{
+  if(!selectedBranchId){status(root,"SELECT A BRANCH FIRST","error");return;}
+  const btn=$("efBranchAssignSave");btn.disabled=true;
+  try{
+   const userIds=[...userBox.querySelectorAll("input:checked")].map(x=>x.value);
+   await api("/api/branches/assign",{branchId:Number(selectedBranchId),userIds});
+   status(root,"BRANCH USER ACCESS UPDATED","success");await load();
+  }catch(error){status(root,error.message,"error");}
+  finally{btn.disabled=false;}
+ };
  function reset(){root.querySelectorAll("input").forEach(x=>{if(x.type==="checkbox")x.checked=false;else if(x.id!=="efBranchCountry")x.value="";});$("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";status(root,"");}
  $("efBranchForm").onsubmit=async event=>{
   event.preventDefault();const btn=$("efBranchSave");btn.disabled=true;
@@ -83,6 +107,7 @@ function branchMaster(){
   };
   try{
    const saved=await api("/api/branches/create",payload);
+   selectedBranchId=String(saved.branch.branch_id);
    $("efBranchCode").textContent=saved.branch.branch_code+" · "+saved.branch.branch_name;
    await api("/api/branch/select",{branchId:saved.branch.branch_id});
    if(window.erpBranch)await window.erpBranch.refresh();
