@@ -268,21 +268,27 @@ if (
 }
         // Dynamic, company-scoped lookup master used by Enquiry fields.
         if (urlPath === "/api/lookup-master" && req.method === "GET") {
-            const fp = await guards.authorize(pool,user,session.companyId,guards.ENQUIRY,"VIEW");
             const params = new URL(req.url,"http://localhost").searchParams;
             const type = String(params.get("type") || "").toUpperCase();
             const q = String(params.get("q") || "").trim().slice(0,100);
-            const allowed = ["LEAD_SOURCE","MATERIAL","PACKAGING","LOAD_TYPE","TRUCK_TYPE"];
-            if (!allowed.includes(type)) return deny(res,400,"INVALID LOOKUP TYPE");
+            const customerTypes = ["COMPANY_TYPE","NATURE_OF_BUSINESS"];
+            const enquiryTypes = ["LEAD_SOURCE","MATERIAL","PACKAGING","LOAD_TYPE","TRUCK_TYPE"];
+            if (customerTypes.includes(type)) await guards.authorize(pool,user,session.companyId,guards.CUSTOMER,"VIEW");
+            else if (enquiryTypes.includes(type)) await guards.authorize(pool,user,session.companyId,guards.ENQUIRY,"VIEW");
+            else return deny(res,400,"INVALID LOOKUP TYPE");
             const r = await pool.query("SELECT lookup_id,lookup_type,lookup_value FROM public.erp_lookup_values WHERE company_id=$1 AND lookup_type=$2 AND is_active=TRUE AND ($3='' OR strpos(lower(lookup_value),lower($3))>0) ORDER BY lookup_value LIMIT 20",[session.companyId,type,q]);
             return sendJson(res,200,{success:true,values:r.rows});
         }
         if (urlPath === "/api/lookup-master" && req.method === "POST") {
-            await guards.authorize(pool,user,session.companyId,guards.ENQUIRY,"CREATE");
             const d = await readBody(req);
             const type = String(d?.type || "").toUpperCase();
             const value = typeof d?.value === "string" ? d.value.trim().replace(/\\s+/g," ") : "";
-            if (!["LEAD_SOURCE","MATERIAL","PACKAGING","LOAD_TYPE","TRUCK_TYPE"].includes(type) || !value || value.length>120) return deny(res,400,"INVALID MASTER VALUE");
+            const customerTypes = ["COMPANY_TYPE","NATURE_OF_BUSINESS"];
+            const enquiryTypes = ["LEAD_SOURCE","MATERIAL","PACKAGING","LOAD_TYPE","TRUCK_TYPE"];
+            if (customerTypes.includes(type)) await guards.authorize(pool,user,session.companyId,guards.CUSTOMER,"CREATE");
+            else if (enquiryTypes.includes(type)) await guards.authorize(pool,user,session.companyId,guards.ENQUIRY,"CREATE");
+            else return deny(res,400,"INVALID LOOKUP TYPE");
+            if (!value || value.length>120) return deny(res,400,"INVALID MASTER VALUE");
             const r = await pool.query("INSERT INTO public.erp_lookup_values(company_id,lookup_type,lookup_value,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(company_id,lookup_type,normalized_value) DO UPDATE SET is_active=TRUE RETURNING lookup_id,lookup_type,lookup_value",[session.companyId,type,value,user.user_id]);
             return sendJson(res,201,{success:true,value:r.rows[0]});
         }
@@ -324,11 +330,17 @@ if (
             return sendJson(res,200,{success:true,years:r.rows});
         }
         if(req.method==="POST" && urlPath==="/api/enquiry") {
-            const d=await readBody(req); const cid=Number(d.companyId);
-            if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const d=await readBody(req);
             if(!d||typeof d!=="object"||Array.isArray(d))return deny(res,400,"INVALID REQUEST");
+            const cid=Number(d.companyId);
+            if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
             const fp=await guards.authorize(pool,user,cid,guards.ENQUIRY,"CREATE");
             guards.validateMapped(d,guards.enquiryFields,fp,["companyId","customerId"]);
+            for (const [key,label] of [["customerName","CUSTOMER NAME"],["contactPerson","CONTACT PERSON"],["mobile","MOBILE NUMBER"],["fromPin","LOADING PIN CODE"],["toPin","UNLOADING PIN CODE"],["materialNature","MATERIAL / COMMODITY"]]) {
+                if (typeof d[key] !== "string" || !d[key].trim()) return deny(res,400,label+" REQUIRED");
+            }
+            if (!/^\\d{6}$/.test(d.fromPin.trim()) || !/^\\d{6}$/.test(d.toPin.trim())) return deny(res,400,"VALID 6-DIGIT PIN CODES REQUIRED");
+            if (!/^\\+?[0-9() -]{7,20}$/.test(d.mobile.trim())) return deny(res,400,"INVALID MOBILE NUMBER");
             req.erpBody=d;
         }
     }
@@ -451,13 +463,14 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                     } else {
                         const input = Object.fromEntries(Object.entries({
                             customerName:cname,contactPerson:d.contactPerson,mobile:d.mobile,designation:d.designation,email:d.email,
-                            fromPin:d.fromPin,fromCity:d.fromCity,fromState:d.fromState
+                            fromPin:d.fromPin,fromCity:d.fromCity,fromState:d.fromState,companyType:d.companyType,
+                            companyEmail:d.companyEmail,companyPhone:d.companyPhone,companyAddress:d.companyAddress
                         }).filter(([,v])=>v!==undefined && v!==null && String(v).trim()!==""));
                         const customerFp = await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"CREATE");
                         guards.validateMapped(input,guards.customerFromEnquiry,customerFp);
                         const created = await client.query(
-                            "INSERT INTO public.customer_master(company_id,customer_name,contact_person,mobile,designation,email,city,state,pincode,creation_source,created_by,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'ENQUIRY',$10,$10,NOW()) RETURNING customer_id",
-                            [cid,cname,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.fromCity||null,d.fromState||null,d.fromPin||null,req.erpUser.user_id]
+                            "INSERT INTO public.customer_master(company_id,customer_name,business_constitution,contact_person,mobile,designation,email,city,state,pincode,company_email,company_phone,company_address,creation_source,created_by,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'ENQUIRY',$14,$14,NOW()) RETURNING customer_id",
+                            [cid,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.fromCity||null,d.fromState||null,d.fromPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
                         );
                         customerId = created.rows[0].customer_id;
                     }
