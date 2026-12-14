@@ -121,7 +121,7 @@ async function register(){
  try{
   const data=await api("/api/enquiries/"+encodeURIComponent(cid()));const host=$("companyModuleContainer");
   host.innerHTML='<section class="ef-window"><header class="ef-title">ENQUIRY REGISTER</header><div class="ef-toolbar"><button id="efBack">← BACK TO ENQUIRY</button></div><div class="ef-table-wrap"><table class="ef-table"><thead><tr><th>ID</th><th>DATE</th><th>CUSTOMER</th><th>FROM</th><th>TO</th><th>MATERIAL</th><th>TRUCK</th></tr></thead><tbody id="efRows"></tbody></table></div></section>';
-  data.enquiries.forEach(row=>{const tr=el("tr");[row.enquiry_id,row.enquiry_datetime||row.created_at,row.customer_name,[row.from_city,row.from_state].filter(Boolean).join(", "),[row.to_city,row.to_state].filter(Boolean).join(", "),row.material_nature,row.truck_type].forEach(value=>tr.append(el("td","",value==null?"":String(value))));$("efRows").append(tr);});
+  data.enquiries.forEach(row=>{const tr=el("tr");["ENQ-"+String(row.enquiry_id).padStart(7,"0"),row.enquiry_datetime||row.created_at,row.customer_name,[row.from_city,row.from_state].filter(Boolean).join(", "),[row.to_city,row.to_state].filter(Boolean).join(", "),row.material_nature,row.truck_type].forEach(value=>tr.append(el("td","",value==null?"":String(value))));$("efRows").append(tr);});
   $("efBack").onclick=enquiry;
  }catch(error){$("companyModuleContainer").textContent=error.message;}
 }
