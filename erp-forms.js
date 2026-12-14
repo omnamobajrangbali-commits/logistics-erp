@@ -33,91 +33,106 @@ document.addEventListener("click",event=>{
 function branchMaster(){
  if(!cid())return;
  const host=$("companyModuleContainer");
- host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
+ host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
  <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" data-field-code="MST_BRANCH_BRANCH_NAME" maxlength="120" required></label>
  <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" data-field-code="MST_BRANCH_BILLING_NAME" maxlength="160" placeholder="Blank = company display name"></label>
  <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" data-field-code="MST_BRANCH_CONTACT_NUMBER" maxlength="30"></label>
  <label class="ef-field"><span>EMAIL</span><input id="efBranchEmail" data-field-code="MST_BRANCH_EMAIL" type="email" maxlength="160"></label>
- </div></section><section class="ef-page"><h3>02 · BRANCH ADDRESS</h3><label class="ef-field ef-full"><span><input type="checkbox" id="efBranchUseCompanyAddress" data-field-code="MST_BRANCH_USES_COMPANY_ADDRESS" checked> USE COMPANY REGISTERED ADDRESS</span><small class="ef-hint">Checked rahega toh company address branch address ke roop mein use hoga. Uncheck karke branch ka alag address bhar sakte ho.</small></label><div class="ef-grid" id="efBranchAddressFields" hidden>
+ </div></section><section class="ef-page"><h3>02 · BRANCH ADDRESS</h3><label class="ef-field ef-full"><span><input type="checkbox" id="efBranchUseCompanyAddress" data-field-code="MST_BRANCH_USES_COMPANY_ADDRESS" checked> USE COMPANY REGISTERED ADDRESS</span><small class="ef-hint">Checked rahega toh Company Master ka registered address use hoga. Uncheck karke branch ka alag address bhar sakte ho.</small></label><div class="ef-grid" id="efBranchAddressFields" hidden>
  <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" data-field-code="MST_BRANCH_ADDRESS_LINE1" maxlength="250"></label>
  <label class="ef-field ef-full"><span>ADDRESS LINE 2</span><input id="efBranchAddress2" data-field-code="MST_BRANCH_ADDRESS_LINE2" maxlength="250"></label>
  <label class="ef-field"><span>PIN CODE</span><input id="efBranchPin" data-field-code="MST_BRANCH_PINCODE" maxlength="10"></label>
  <label class="ef-field"><span>CITY *</span><input id="efBranchCity" data-field-code="MST_BRANCH_CITY" maxlength="100"></label>
  <label class="ef-field"><span>STATE *</span><input id="efBranchState" data-field-code="MST_BRANCH_STATE" maxlength="100"></label>
  <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" data-field-code="MST_BRANCH_COUNTRY" value="India" maxlength="100"></label>
- </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar"><button type="button" id="efBranchAssignSave">SAVE ACCESS FOR SELECTED BRANCH</button></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE NEW BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
- const root=$("efBranchMaster"),userBox=$("efBranchUsers");
- const canCreateBranch=!!window.erpSecurity?.can("MST_BRANCH","CREATE");
- $("efBranchNew").hidden=!canCreateBranch;
- $("efBranchSave").hidden=!canCreateBranch;
- let selectedBranchId=null,userAccess=[];
- const branchStamp=$("efBranchActiveStamp");
+ </div></section><section class="ef-page" id="efBranchAssignmentSection"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar"><button type="button" id="efBranchAssignSave" data-security-resource="MST_BRANCH" data-security-action="ASSIGN">SAVE ACCESS FOR SELECTED BRANCH</button></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave" data-security-resource="MST_BRANCH" data-security-action="CREATE">SAVE NEW BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
+ const root=$("efBranchMaster"),userBox=$("efBranchUsers"),branchStamp=$("efBranchActiveStamp");
+ let selectedBranchId=null,editingBranchId=null,selectedIsDefault=false,userAccess=[];
+ const canCreate=()=>!!window.erpSecurity?.can("MST_BRANCH","CREATE");
+ const canEdit=()=>!!window.erpSecurity?.can("MST_BRANCH","EDIT");
+ const canAssign=()=>!!window.erpSecurity?.can("MST_BRANCH","ASSIGN");
  const showBranch=()=>{if(branchStamp)branchStamp.textContent="CURRENT ENTRY CONTEXT: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
  showBranch();document.addEventListener("erp:branchchange",showBranch);
+ function syncAddressMode(){const use=$("efBranchUseCompanyAddress").checked;$("efBranchAddressFields").hidden=use;["efBranchAddress1","efBranchCity","efBranchState"].forEach(id=>$(id).required=!use);}
+ $("efBranchUseCompanyAddress").addEventListener("change",syncAddressMode);
+ function setFormMode(mode,branch){
+  const readOnly=mode==="view";
+  root.querySelectorAll("#efBranchForm input").forEach(input=>{input.disabled=readOnly||(selectedIsDefault&&input.id==="efBranchName");});
+  $("efBranchSave").hidden=readOnly||!(mode==="new"?canCreate():canEdit());
+  $("efBranchSave").dataset.securityAction=mode==="new"?"CREATE":"EDIT";
+  $("efBranchSave").textContent=mode==="new"?"SAVE NEW BRANCH":"UPDATE BRANCH";
+  $("efBranchReset").hidden=readOnly;
+  $("efBranchAssignSave").hidden=readOnly||!canAssign()||!userBox.querySelector("input");
+  $("efBranchAssignmentSection").hidden=!canAssign();
+  if(branch&&branch.is_default)$("efBranchName").title="Head Office name is fixed. Update its legal identity in Company Master.";
+  else $("efBranchName").title="";
+ }
+ function reset(){
+  editingBranchId=null;selectedIsDefault=false;selectedBranchId=null;
+  root.querySelectorAll("#efBranchForm input").forEach(x=>{x.disabled=false;if(x.type==="checkbox")x.checked=x.id==="efBranchUseCompanyAddress";else if(x.id!=="efBranchCountry")x.value="";});
+  $("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";syncAddressMode();setFormMode("new");
+  $("efBranchSave").hidden=!canCreate();status(root,"NEW BRANCH ENTRY");
+ }
  async function load(){
   try{
-   const data=await api("/api/branches");
-   const branches=data.branches||[];
-   const users=data.assignableUsers||[];
-   userAccess=data.userAccess||[];
+   const data=await api("/api/branches");const branches=data.branches||[];
+   const users=data.assignableUsers||[];userAccess=data.userAccess||[];
    $("efBranchRows").replaceChildren();
    branches.forEach(b=>{
-    const button=el("button","ef-customer-row");
-    button.type="button";
-    button.append(el("b","",b.branch_name),el("small","",b.branch_code+" · "+b.city+", "+b.state+(b.is_default?" · DEFAULT":"")));
-    button.onclick=()=>selectBranchForAccess(b);
-    $("efBranchRows").append(button);
+    const card=el("div","ef-branch-card");
+    const name=el("b","",b.branch_name);
+    const meta=el("small","",b.branch_code+" · "+(b.city||"")+" "+(b.state||"")+(b.is_default?" · HEAD OFFICE":""));
+    const actions=el("div","ef-branch-actions");
+    const view=el("button","","VIEW");view.type="button";view.disabled=!window.erpSecurity?.can("MST_BRANCH","VIEW");view.onclick=()=>openBranch(b,"view");
+    const edit=el("button","","EDIT");edit.type="button";edit.disabled=!canEdit();edit.onclick=()=>openBranch(b,"edit");
+    const access=el("button","","ACCESS");access.type="button";access.onclick=()=>selectBranchForAccess(b);access.hidden=!canAssign();
+    actions.append(view,edit,access);card.append(name,meta,actions);$("efBranchRows").append(card);
    });
    userBox.replaceChildren();
-   users.forEach(u=>{
-    const label=el("label","ef-branch-user");
-    const input=el("input");input.type="checkbox";input.value=u.user_id;
-    label.append(input,el("span","",u.full_name+" ("+u.username+")"));userBox.append(label);
-   });
-   const assignBtn=$("efBranchAssignSave");
-   if(assignBtn)assignBtn.hidden=!users.length;
-   if(!users.length)userBox.append(el("p","ef-hint","USER ASSIGNMENT IS MANAGED BY COMPANY ADMINISTRATION."));
-   const active=branches.find(b=>String(b.branch_id)===String(selectedBranchId))||branches.find(b=>String(b.branch_id)===String(window.erpBranch?.activeId()))||branches.find(b=>b.is_default)||branches[0];
+   users.forEach(u=>{const label=el("label","ef-branch-user"),input=el("input");input.type="checkbox";input.value=u.user_id;label.append(input,el("span","",u.full_name+" ("+u.username+")"));userBox.append(label);});
+   if(!users.length)userBox.append(el("p","ef-hint","NO ACTIVE COMPANY USERS AVAILABLE FOR BRANCH ASSIGNMENT."));
+   $("efBranchAssignSave").hidden=!canAssign()||!users.length;
+   const active=branches.find(b=>String(b.branch_id)===String(window.erpBranch?.activeId()))||branches.find(b=>b.is_default)||branches[0];
    if(active)selectBranchForAccess(active);
    status(root,"BRANCH REGISTER LOADED","success");
   }catch(error){status(root,error.message,"error");}
  }
  function selectBranchForAccess(branch){
   selectedBranchId=String(branch.branch_id);
-  $("efBranchCode").textContent=branch.branch_code+" · "+branch.branch_name;
+  $("efBranchCode").textContent=(branch.branch_code||"")+" · "+branch.branch_name;
   const assigned=new Set(userAccess.filter(x=>String(x.branch_id)===selectedBranchId).map(x=>String(x.user_id)));
   userBox.querySelectorAll("input[type=checkbox]").forEach(input=>input.checked=assigned.has(String(input.value)));
+ }
+ async function openBranch(branch,mode){
+  try{
+   const data=await api("/api/branches/"+branch.branch_id),b=data.branch;
+   editingBranchId=String(b.branch_id);selectedBranchId=editingBranchId;selectedIsDefault=!!b.is_default;
+   $("efBranchCode").textContent=(b.branch_code||"")+" · "+b.branch_name;
+   $("efBranchName").value=b.branch_name||"";$("efBranchBilling").value=b.uses_company_billing_name?"":(b.billing_name||"");
+   $("efBranchPhone").value=b.uses_company_contact?"":(b.contact_number||"");$("efBranchEmail").value=b.uses_company_contact?"":(b.email||"");
+   $("efBranchUseCompanyAddress").checked=!!b.uses_company_address;
+   $("efBranchAddress1").value=b.uses_company_address?"":(b.address_line1||"");$("efBranchAddress2").value=b.uses_company_address?"":(b.address_line2||"");
+   $("efBranchPin").value=b.uses_company_address?"":(b.pincode||"");$("efBranchCity").value=b.uses_company_address?"":(b.city||"");
+   $("efBranchState").value=b.uses_company_address?"":(b.state||"");$("efBranchCountry").value=b.uses_company_address?"India":(b.country||"India");
+   syncAddressMode();selectBranchForAccess(b);setFormMode(mode,b);
+   status(root,mode==="view"?"BRANCH DETAILS LOADED":"EDITING BRANCH","success");
+  }catch(error){status(root,error.message,"error");}
  }
  $("efBranchAssignSave").onclick=async()=>{
   if(!selectedBranchId){status(root,"SELECT A BRANCH FIRST","error");return;}
   const btn=$("efBranchAssignSave");btn.disabled=true;
-  try{
-   const userIds=[...userBox.querySelectorAll("input:checked")].map(x=>x.value);
-   await api("/api/branches/assign",{branchId:Number(selectedBranchId),userIds});
-   status(root,"BRANCH USER ACCESS UPDATED","success");await load();
-  }catch(error){status(root,error.message,"error");}
-  finally{btn.disabled=false;}
+  try{const userIds=[...userBox.querySelectorAll("input:checked")].map(x=>x.value);await api("/api/branches/assign",{branchId:Number(selectedBranchId),userIds});status(root,"BRANCH USER ACCESS UPDATED","success");await load();}
+  catch(error){status(root,error.message,"error");}finally{btn.disabled=false;}
  };
- function syncAddressMode(){const use=$("efBranchUseCompanyAddress").checked;$("efBranchAddressFields").hidden=use;["efBranchAddress1","efBranchCity","efBranchState"].forEach(id=>$(id).required=!use);}
- $("efBranchUseCompanyAddress").addEventListener("change",syncAddressMode);syncAddressMode();
- function reset(){root.querySelectorAll("input").forEach(x=>{if(x.type==="checkbox")x.checked=x.id==="efBranchUseCompanyAddress";else if(x.id!=="efBranchCountry")x.value="";});$("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";syncAddressMode();status(root,"");}
  $("efBranchForm").onsubmit=async event=>{
   event.preventDefault();const btn=$("efBranchSave");btn.disabled=true;
-  const payload={
-   branchName:$("efBranchName").value.trim(),billingName:$("efBranchBilling").value.trim(),
-   useCompanyAddress:$("efBranchUseCompanyAddress").checked,
-   contactNumber:$("efBranchPhone").value.trim(),email:$("efBranchEmail").value.trim(),
-   addressLine1:$("efBranchAddress1").value.trim(),addressLine2:$("efBranchAddress2").value.trim(),
-   pincode:$("efBranchPin").value.trim(),city:$("efBranchCity").value.trim(),state:$("efBranchState").value.trim(),
-   country:$("efBranchCountry").value.trim(),userIds:[...userBox.querySelectorAll("input:checked")].map(x=>x.value)
-  };
+  const payload={branchId:editingBranchId?Number(editingBranchId):undefined,branchName:$("efBranchName").value.trim(),billingName:$("efBranchBilling").value.trim(),useCompanyAddress:$("efBranchUseCompanyAddress").checked,contactNumber:$("efBranchPhone").value.trim(),email:$("efBranchEmail").value.trim(),addressLine1:$("efBranchAddress1").value.trim(),addressLine2:$("efBranchAddress2").value.trim(),pincode:$("efBranchPin").value.trim(),city:$("efBranchCity").value.trim(),state:$("efBranchState").value.trim(),country:$("efBranchCountry").value.trim(),userIds:[...userBox.querySelectorAll("input:checked")].map(x=>x.value)};
   try{
-   const saved=await api("/api/branches/create",payload);
-   selectedBranchId=String(saved.branch.branch_id);
-   $("efBranchCode").textContent=saved.branch.branch_code+" · "+saved.branch.branch_name;
-   await api("/api/branch/select",{branchId:saved.branch.branch_id});
-   if(window.erpBranch)await window.erpBranch.refresh();
-   status(root,"BRANCH CREATED AND ACCESS ASSIGNED","success");reset();await load();
+   const saved=await api(editingBranchId?"/api/branches/update":"/api/branches/create",payload);
+   selectedBranchId=String(saved.branch.branch_id);$("efBranchCode").textContent=saved.branch.branch_code+" · "+saved.branch.branch_name;
+   if(!editingBranchId){await api("/api/branch/select",{branchId:saved.branch.branch_id});if(window.erpBranch)await window.erpBranch.refresh();}
+   status(root,editingBranchId?"BRANCH UPDATED SUCCESSFULLY":"BRANCH CREATED SUCCESSFULLY","success");
+   await load();await openBranch(saved.branch,"view");
   }catch(error){status(root,error.message,"error");}
   finally{btn.disabled=false;}
  };
