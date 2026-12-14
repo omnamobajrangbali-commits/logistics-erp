@@ -559,7 +559,9 @@ const allowedFiles = [
 
     "transaction.css",
     "transaction-engine.js",
-    "transaction-admin.js"
+    "transaction-admin.js",
+    "erp-forms.js",
+    "erp-forms.css"
 
 ];
 if (!allowedFiles.includes(file)) {
