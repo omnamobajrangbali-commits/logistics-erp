@@ -116,28 +116,9 @@
 ========================================= */
 
 .gw-main {
-    display: grid;
-
-    grid-template-columns:
-        minmax(0, 1fr)
-        minmax(0, .9fr);
-
-    align-items: center;
-    gap: 32px;
-
+    display: block;
     padding: 34px;
-
-    background:
-        radial-gradient(
-            ellipse at 85% 50%,
-            #ffffffb0,
-            transparent 65%
-        ),
-        linear-gradient(
-            135deg,
-            #f7f9fb,
-            #d9e2eb
-        );
+    background: linear-gradient(135deg, #f7f9fb, #d9e2eb);
 }
 
 .gw-left {
@@ -174,6 +155,8 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+    width: 100%;
+    max-width: 760px;
 }
 
 .gw-blue {
