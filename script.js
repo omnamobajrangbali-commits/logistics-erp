@@ -694,6 +694,21 @@ function initializeERPMainNavigation() {
         const change = document.getElementById("changeCompanyBtn");
         if (change) change.click();
     });
+    const openBranchBeforeFY=document.getElementById("openBranchMasterBeforeFY");
+    if(openBranchBeforeFY) openBranchBeforeFY.addEventListener("click",()=>{
+        if(!window.erpSecurity?.can("MST_BRANCH","VIEW")){alert("BRANCH MASTER VIEW PERMISSION NOT ASSIGNED.");return;}
+        const period=document.getElementById("financialPeriodScreen");
+        const workspace=document.getElementById("erpModuleWorkspace");
+        const explorer=document.getElementById("erpModuleExplorer");
+        const detail=document.getElementById("erpModuleScreen");
+        if(period)period.hidden=true;
+        if(workspace)workspace.hidden=false;
+        if(explorer)explorer.hidden=false;
+        if(detail)detail.hidden=true;
+        const masterCard=document.querySelector('.erp-module-card[data-module-code="MST"]');
+        if(masterCard)masterCard.click();
+        setTimeout(()=>document.getElementById("efOpenBranch")?.click(),0);
+    });
     const backToFinancialPeriod = document.getElementById("backToFinancialPeriod");
     if (backToFinancialPeriod) backToFinancialPeriod.addEventListener("click", () => {
         if (explorer) explorer.closest("#erpModuleWorkspace").hidden = true;
