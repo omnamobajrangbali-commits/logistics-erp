@@ -12,6 +12,7 @@
 
     <link rel="stylesheet" href="/transaction.css">
     <link rel="stylesheet" href="/erp-forms.css">
+    <link rel="stylesheet" href="/branch.css">
     <script src="/transaction-admin.js" defer></script>
 </head>
 <body> 
@@ -977,6 +978,13 @@
                         <span id="activeCompanyType">BUSINESS TYPE</span>
                         <span id="activeCompanyId">COMPANY ID</span>
                     </div>
+                    <div class="active-branch-control">
+                        <label for="activeBranchSelect">ACTIVE BRANCH</label>
+                        <select id="activeBranchSelect" disabled>
+                            <option value="">LOADING BRANCH...</option>
+                        </select>
+                        <span id="activeBranchCode">BRANCH CODE</span>
+                    </div>
                 </div>
                 <button type="button" id="changeCompanyBtn" class="change-company-button">CHANGE COMPANY</button>
             </section>
@@ -1134,6 +1142,7 @@
     <script src="script.js"></script>
 
     <script src="/workspace-security.js"></script>
+    <script src="/branch-context.js"></script>
     <script src="/transaction-engine.js"></script>
     <script src="/erp-forms.js"></script>
 </body>
