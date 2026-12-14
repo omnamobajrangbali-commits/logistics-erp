@@ -318,9 +318,5 @@ function customer(){
  };
  reset();list();
 }
-if(window.erpTransactions){
- window.erpTransactions.registerView("BRANCH_MASTER",branchMaster);
- window.erpTransactions.registerView("CUSTOMER_MASTER",customer);
- window.erpTransactions.registerView("ENQUIRY_FORM",enquiry);
-}
+
 })();
