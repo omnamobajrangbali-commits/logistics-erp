@@ -281,7 +281,7 @@ if (
             const userAccess=canAssignBranches ? (await pool.query("SELECT branch_id,user_id::text FROM public.user_branch_access WHERE company_id=$1 AND is_active=TRUE",[cid])).rows : [];
             return sendJson(res,200,{success:true,branches:branches.rows.map(row=>guards.filterReadableFields(row,branchViewFields,["branch_id","branch_code"])),assignableUsers:users,userAccess});
         }
-        if (req.method === "GET" && /^\\/api\\/branches\\/\\d+$/.test(urlPath)) {
+        if (req.method === "GET" && /^\/api\/branches\/\d+$/.test(urlPath)) {
             const cid=session.companyId,bid=Number(urlPath.split("/")[3]);
             if(session.mode!=="admin" || !await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
             const fp=await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
@@ -559,7 +559,7 @@ if (
             const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type,c.pan,c.gstin,c.registered_city,c.registered_state,c.official_email,c.official_contact_number FROM public.company_master c WHERE ($1::boolean OR EXISTS(SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)) ORDER BY c.company_id DESC`,[!!user.is_super_admin,user.user_id]);
             return sendJson(res,200,{success:true,companies:r.rows});
         }
-        const companyDetailMatch=urlPath.match(/^\\/api\\/company\\/(\\d+)$/);
+        const companyDetailMatch=urlPath.match(/^\/api\/company\/(\d+)$/);
         if(req.method==="GET"&&companyDetailMatch){
             const id=Number(companyDetailMatch[1]);
             if(!user.is_super_admin && !await hasCompanyAccess(user,id)) return deny(res,403,"COMPANY ACCESS DENIED");
