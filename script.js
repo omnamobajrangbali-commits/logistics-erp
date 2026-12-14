@@ -88,7 +88,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
                 const canCreateCompany=!!loginResult.user?.is_super_admin;
                 isSystemAdmin=canCreateCompany;
-                show(welcome,canCreateCompany); show(document.getElementById("startButton"),canCreateCompany);
+                show(welcome,canCreateCompany && gatewayIntent!=="select"); show(document.getElementById("startButton"),canCreateCompany && gatewayIntent!=="select");
                 show(companyCreationPanel,false); show(listSection,true);
                 await loadBusinessTypes();
                 if (gatewayIntent === "create") {
