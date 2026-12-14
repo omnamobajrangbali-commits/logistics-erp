@@ -103,81 +103,12 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         const updateUserParam="$"+(fields.length+3);
         let saved;
         if(id===null){
+            const insertColumns=fields.join(",");
+            const insertPlaceholders=fields.map((_,i)=>"$"+(i+3)).join(",");
+            const insertUserParam="$"+(fields.length+3);
             saved=(await db.query(
                 `INSERT INTO public.customer_master(company_id,branch_id,created_branch_id,${insertColumns},creation_source,created_by,updated_by,updated_at)
-                 VALUES ($1,$2,$2,${insertPlaceholders.replace(/\$(\d+)/g,(_,n)=>'
-            )).rows[0];
-        }else{
-            saved=(await db.query(
-                `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
-                 WHERE company_id=$1 AND customer_id=$2 RETURNING *`,
-                [cid,id,...vals,user.user_id]
-            )).rows[0];
-        }
-        for(const k of fields){
-            const before=old?.[k]??null, after=saved[k]??null;
-            if(before===after)continue;
-            await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
-        }
-        const p=await profile(db,cid,saved.customer_id,branchIds);
-        await db.query("COMMIT");
-        return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
-    } catch(e){
-        try{await db.query("ROLLBACK");}catch{}
-        if(e.code==='23505')return deny(res,409,"DUPLICATE CUSTOMER");
-        console.error("CUSTOMER SAVE FAILED",e.code||e.message);
-        return deny(res,500,"CUSTOMER SAVE FAILED");
-    }finally{db.release();}
-};
-+(Number(n)+1))},'CUSTOMER_MASTER',${insertUserParam.replace(/\$(\d+)/g,(_,n)=>'
-            )).rows[0];
-        }else{
-            saved=(await db.query(
-                `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
-                 WHERE company_id=$1 AND customer_id=$2 RETURNING *`,
-                [cid,id,...vals,user.user_id]
-            )).rows[0];
-        }
-        for(const k of fields){
-            const before=old?.[k]??null, after=saved[k]??null;
-            if(before===after)continue;
-            await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
-        }
-        const p=await profile(db,cid,saved.customer_id);
-        await db.query("COMMIT");
-        return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
-    } catch(e){
-        try{await db.query("ROLLBACK");}catch{}
-        if(e.code==='23505')return deny(res,409,"DUPLICATE CUSTOMER");
-        console.error("CUSTOMER SAVE FAILED",e.code||e.message);
-        return deny(res,500,"CUSTOMER SAVE FAILED");
-    }finally{db.release();}
-};
-+(Number(n)+1))},${insertUserParam.replace(/\$(\d+)/g,(_,n)=>'
-            )).rows[0];
-        }else{
-            saved=(await db.query(
-                `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
-                 WHERE company_id=$1 AND customer_id=$2 RETURNING *`,
-                [cid,id,...vals,user.user_id]
-            )).rows[0];
-        }
-        for(const k of fields){
-            const before=old?.[k]??null, after=saved[k]??null;
-            if(before===after)continue;
-            await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
-        }
-        const p=await profile(db,cid,saved.customer_id);
-        await db.query("COMMIT");
-        return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
-    } catch(e){
-        try{await db.query("ROLLBACK");}catch{}
-        if(e.code==='23505')return deny(res,409,"DUPLICATE CUSTOMER");
-        console.error("CUSTOMER SAVE FAILED",e.code||e.message);
-        return deny(res,500,"CUSTOMER SAVE FAILED");
-    }finally{db.release();}
-};
-+(Number(n)+1))},NOW()) RETURNING *`,
+                 VALUES ($1,$2,$2,${insertPlaceholders},'CUSTOMER_MASTER',${insertUserParam},${insertUserParam},NOW()) RETURNING *`,
                 [cid,session.branchId,...vals,user.user_id]
             )).rows[0];
         }else{
@@ -192,7 +123,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
             if(before===after)continue;
             await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
         }
-        const p=await profile(db,cid,saved.customer_id);
+        const p=await profile(db,cid,saved.customer_id,branchIds);
         await db.query("COMMIT");
         return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
     } catch(e){
