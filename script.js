@@ -49,8 +49,10 @@ document.addEventListener("DOMContentLoaded", function () {
         home();
         try { await api("/api/auth/logout",{}); } catch(e) { console.error("Logout request failed",e); }
     }
-    function openLogin(mode) {
+    let gatewayIntent = "admin";
+    function openLogin(mode, intent = "admin") {
        updateGatewayLoginDesign(mode);
+        gatewayIntent = intent;
         generation++;
         loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
         loginForm.reset(); loginMessage.textContent="";
@@ -60,7 +62,9 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("erpLoginUsername").focus();
     }
     if(gateway && loginPanel && loginForm) {
-        document.getElementById("gatewayCreateBtn").onclick=()=>openLogin("admin");
+        document.getElementById("gatewayCreateBtn").onclick=()=>openLogin("admin","create");
+        document.getElementById("gatewaySelectBtn").onclick=()=>openLogin("admin","select");
+        document.getElementById("gatewayAdminLoginBtn").onclick=()=>openLogin("admin","admin");
         document.getElementById("loginBackBtn").onclick=logoutHome;
         document.getElementById("backToGatewayBtn").onclick=logoutHome;
         loginForm.addEventListener("submit",async e=>{
@@ -73,7 +77,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
                 show(welcome,true); show(companyCreationPanel,false); show(listSection,true);
                 await loadBusinessTypes();
-                document.getElementById("viewCompaniesBtn").click();
+                if (gatewayIntent === "create") {
+                    document.getElementById("startButton").click();
+                } else {
+                    document.getElementById("viewCompaniesBtn").click();
+                }
+                gatewayIntent = "admin";
             } catch(err) { if(stamp===generation) { loginMessage.className="is-error"; loginMessage.textContent=err.message; } }
             finally { btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; }
         });
