@@ -47,6 +47,9 @@ function branchMaster(){
  <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" value="India" maxlength="100"></label>
  </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar"><button type="button" id="efBranchAssignSave">SAVE ACCESS FOR SELECTED BRANCH</button></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE NEW BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
  const root=$("efBranchMaster"),userBox=$("efBranchUsers");
+ const canCreateBranch=!!window.erpSecurity?.can("MST_BRANCH","CREATE");
+ $("efBranchNew").hidden=!canCreateBranch;
+ $("efBranchSave").hidden=!canCreateBranch;
  let selectedBranchId=null,userAccess=[];
  const branchStamp=$("efBranchActiveStamp");
  const showBranch=()=>{if(branchStamp)branchStamp.textContent="CURRENT ENTRY CONTEXT: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
