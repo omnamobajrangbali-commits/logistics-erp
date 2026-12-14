@@ -8,8 +8,9 @@ const customerApi = require("./customer-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
+const { DEMO_USER, handleDemoRequest } = require("./preview-demo");
 
-const PORT = process.env.PORT || 3001;
+const PORT = process.env.PORT || 3000;
 
 // DATABASE CONNECTION CONFIGURATION
 
@@ -25,53 +26,64 @@ const missingDbVars = requiredDbVars.filter(
     key => !process.env[key]
 );
 
-if (missingDbVars.length) {
-    console.error(
-        "MISSING DATABASE SETTINGS:",
-        missingDbVars.join(", ")
-    );
-    process.exit(1);
+let pool;
+const mockPool = {
+    query: async () => ({ rows: [], rowCount: 0 }),
+    connect: async () => ({
+        query: async () => ({ rows: [], rowCount: 0 }),
+        release: () => {}
+    }),
+    on: () => {},
+    end: async () => {}
+};
+
+const hasDatabaseConfig = !missingDbVars.length || Boolean(process.env.DATABASE_URL);
+
+if (hasDatabaseConfig) {
+    try {
+        const sslCertPath = path.join(__dirname, "prod-ca-2021.crt");
+        const poolConfig = process.env.DATABASE_URL
+            ? {
+                connectionString: process.env.DATABASE_URL,
+                connectionTimeoutMillis: 10000,
+                max: 5
+            }
+            : {
+                host: process.env.DB_HOST.trim(),
+                port: Number(process.env.DB_PORT),
+                database: process.env.DB_NAME.trim(),
+                user: process.env.DB_USER.trim(),
+                password: process.env.DB_PASSWORD,
+                ssl: fs.existsSync(sslCertPath)
+                    ? {
+                        rejectUnauthorized: true,
+                        ca: fs.readFileSync(sslCertPath, "utf8")
+                    }
+                    : undefined,
+                connectionTimeoutMillis: 10000,
+                max: 5
+            };
+        pool = new Pool(poolConfig);
+        console.log("DATABASE HOST:", process.env.DB_HOST || "(DATABASE_URL)");
+        console.log("DATABASE USER:", process.env.DB_USER || "(DATABASE_URL)");
+        pool.query("SELECT 1")
+            .then(() => {
+                console.log("DATABASE CONNECTED SUCCESSFULLY");
+            })
+            .catch(err => {
+                console.warn("DATABASE CONNECTION FAILED (falling back to mock):", err.message);
+            });
+        pool.on("error", (err) => {
+            console.error("DB Pool Warning:", err.message);
+        });
+    } catch (err) {
+        console.warn("DB not connected — mock active:", err.message);
+        pool = mockPool;
+    }
+} else {
+    console.warn("DB not connected — mock active (missing:", missingDbVars.join(", ") + ")");
+    pool = mockPool;
 }
-
-const pool = new Pool({
-    host: process.env.DB_HOST.trim(),
-    port: Number(process.env.DB_PORT),
-    database: process.env.DB_NAME.trim(),
-    user: process.env.DB_USER.trim(),
-    password: process.env.DB_PASSWORD,
-
-    ssl: {
-        rejectUnauthorized: true,
-        ca: fs.readFileSync(
-            path.join(__dirname, "prod-ca-2021.crt"),
-            "utf8"
-        )
-    },
-
-    connectionTimeoutMillis: 10000,
-    max: 5
-});
-
-console.log("DATABASE HOST:", process.env.DB_HOST);
-console.log("DATABASE USER:", process.env.DB_USER);
-
-// AUTOMATIC DATABASE CONNECTION TEST
-
-pool.query("SELECT 1")
-    .then(() => {
-        console.log("DATABASE CONNECTED SUCCESSFULLY");
-    })
-    .catch(err => {
-        console.error(
-            "DATABASE CONNECTION FAILED:",
-            err.message
-        );
-    });
-
-
-pool.on("error", (err) => {
-    console.error("DB Pool Warning:", err.message);
-});
 
 const mimeTypes = {
     ".html": "text/html; charset=utf-8",
@@ -102,7 +114,11 @@ const scrypt = promisify(crypto.scrypt);
 const sessions = new Map();
 const attempts = new Map();
 const sessionAge = 8 * 60 * 60 * 1000;
-const cookie = token => `erp_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${token ? 28800 : 0}`;
+const cookie = (token, req) => {
+    const isHttps = req?.headers?.["x-forwarded-proto"] === "https" || req?.socket?.encrypted;
+    const attrs = isHttps ? "SameSite=None; Secure" : "SameSite=Lax";
+    return `erp_session=${token}; Path=/; HttpOnly; ${attrs}; Max-Age=${token ? 28800 : 0}`;
+};
 async function hashPassword(password) {
     const salt = crypto.randomBytes(16).toString("hex");
     return salt + ":" + (await scrypt(password, salt, 64)).toString("hex");
@@ -129,6 +145,7 @@ function sessionToken(req) { return (req.headers.cookie || "").match(/(?:^|;\s*)
 async function getSession(req) {
     const token = sessionToken(req), session = sessions.get(token);
     if (!session || session.expires <= Date.now()) { sessions.delete(token); return null; }
+    if (session.isDemo && !hasDatabaseConfig) return { token, session, user: DEMO_USER };
     const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
     if (!r.rowCount) { sessions.delete(token); return null; }
     return { token, session, user:r.rows[0] };
@@ -211,17 +228,32 @@ if (req.method === "GET" && urlPath === "/health") {
             attempts.delete(key); sessions.delete(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
             sessions.set(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,mode:d.mode});
-            res.setHeader("Set-Cookie",cookie(token));
+            res.setHeader("Set-Cookie",cookie(token,req));
             delete u.password_hash;
             return sendJson(res,200,{success:true,user:u});
         }
+        if(req.method==="GET" && urlPath==="/api/preview-status") {
+            return sendJson(res,200,{success:true,previewDemoAvailable:!hasDatabaseConfig});
+        }
+        if(req.method==="POST" && urlPath==="/api/auth/preview-demo") {
+            if(hasDatabaseConfig) return deny(res,403,"PREVIEW DEMO MODE IS DISABLED");
+            sessions.delete(sessionToken(req));
+            const token=crypto.randomBytes(32).toString("hex");
+            sessions.set(token,{userId:DEMO_USER.user_id,expires:Date.now()+sessionAge,companyId:null,mode:"admin",isDemo:true});
+            res.setHeader("Set-Cookie",cookie(token,req));
+            return sendJson(res,200,{success:true,user:DEMO_USER});
+        }
         if(req.method==="POST" && urlPath==="/api/auth/logout") {
-            sessions.delete(sessionToken(req)); res.setHeader("Set-Cookie",cookie("")); return sendJson(res,200,{success:true});
+            sessions.delete(sessionToken(req)); res.setHeader("Set-Cookie",cookie("",req)); return sendJson(res,200,{success:true});
         }
         const authSession=await getSession(req);
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {user,session}=authSession;
         req.erpUser=user;
+        if(!hasDatabaseConfig && session.isDemo) {
+            const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
+            if(handled!==false) return;
+        }
                 if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         // ============================================
 // CENTRAL TRANSACTION CODE API

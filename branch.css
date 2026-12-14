@@ -9,7 +9,8 @@
 #companyModuleContainer .ef-branch-user input{width:16px;height:16px;accent-color:#174a78}
 #companyModuleContainer #efBranchMaster .ef-editor{min-width:0}
 #companyModuleContainer #efBranchMaster .ef-page h3{margin:0 0 14px;color:#174a78;font-size:13px;letter-spacing:.04em}
-#companyModuleContainer #efBranchMaster .ef-register{max-width:300px}
+#companyModuleContainer #efBranchMaster .ef-register:not(.ef-register-full){max-width:300px}
+#companyModuleContainer #efBranchMaster .ef-register-full{width:100%;max-width:none}
 #companyModuleContainer #efBranchMaster .ef-toolbar{display:flex;gap:8px;flex-wrap:wrap}
 #companyModuleContainer #efBranchMaster .ef-toolbar button{min-height:36px}
 #companyModuleContainer #efBranchMaster .ef-hint{font-size:11px;color:#63778b;line-height:1.6}

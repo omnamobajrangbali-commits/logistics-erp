@@ -55,6 +55,41 @@ document.addEventListener("DOMContentLoaded", function () {
         try { await api("/api/auth/logout",{}); } catch(e) { console.error("Logout request failed",e); }
     }
     let gatewayIntent = "admin";
+    let previewDemoAvailable = false;
+    const previewDemoBtn = document.getElementById("previewDemoBtn");
+    async function checkPreviewDemoStatus() {
+        try {
+            const data = await api("/api/preview-status");
+            previewDemoAvailable = Boolean(data.previewDemoAvailable);
+        } catch {
+            previewDemoAvailable = false;
+        }
+        if (previewDemoBtn) previewDemoBtn.hidden = !previewDemoAvailable;
+    }
+    checkPreviewDemoStatus();
+
+    async function completeLogin(loginResult, stamp) {
+        if(stamp!==generation) return;
+        if (gatewayIntent === "administration") {
+            if(!loginResult.user?.is_super_admin) throw new Error("ADMINISTRATION ACCESS DENIED");
+            window.location.assign("/admin.html");
+            return;
+        }
+        if(gatewayIntent==="create"&&!loginResult.user?.is_super_admin) throw new Error("ONLY SYSTEM ADMINISTRATOR CAN CREATE A COMPANY");
+        loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
+        const canCreateCompany=!!loginResult.user?.is_super_admin;
+        isSystemAdmin=canCreateCompany;
+        show(welcome,canCreateCompany && gatewayIntent!=="select"); show(document.getElementById("startButton"),canCreateCompany && gatewayIntent!=="select");
+        show(companyCreationPanel,false); show(listSection,true);
+        await loadBusinessTypes();
+        if (gatewayIntent === "create") {
+            document.getElementById("startButton").click();
+        } else {
+            document.getElementById("viewCompaniesBtn").click();
+        }
+        gatewayIntent = "admin";
+    }
+
     function openLogin(mode, intent = "admin") {
        updateGatewayLoginDesign(mode);
         gatewayIntent = intent;
@@ -64,6 +99,7 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("loginTitle").textContent=intent==="select"?"USER / BRANCH LOGIN":"ADMIN LOGIN";
         document.getElementById("loginDescription").textContent=intent==="select"?"USE YOUR ASSIGNED COMPANY AND BRANCH ACCESS":"ADMINISTRATOR ACCESS ONLY";
         document.getElementById("loginCompanyName").textContent="";
+        if (previewDemoBtn) previewDemoBtn.hidden = !previewDemoAvailable;
         document.getElementById("erpLoginUsername").focus();
     }
     if(gateway && loginPanel && loginForm) {
@@ -72,33 +108,32 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("gatewayAdminBtn").onclick=()=>openLogin("admin","administration");
         document.getElementById("loginBackBtn").onclick=logoutHome;
         document.getElementById("backToGatewayBtn").onclick=logoutHome;
+        if (previewDemoBtn) {
+            previewDemoBtn.addEventListener("click", async () => {
+                if (!previewDemoAvailable) return;
+                const btn=document.getElementById("erpLoginBtn"), back=document.getElementById("loginBackBtn"), stamp=generation;
+                previewDemoBtn.disabled=true; if(btn)btn.disabled=true; if(back)back.disabled=true;
+                loginMessage.className="is-loading"; loginMessage.textContent="ENTERING PREVIEW DEMO MODE...";
+                try {
+                    const loginResult=await api("/api/auth/preview-demo",{});
+                    await completeLogin(loginResult, stamp);
+                } catch(err) {
+                    if(stamp===generation) { loginMessage.className="is-error"; loginMessage.textContent=err.message; }
+                } finally {
+                    previewDemoBtn.disabled=false; if(btn)btn.disabled=false; if(back)back.disabled=false;
+                }
+            });
+        }
         loginForm.addEventListener("submit",async e=>{
             e.preventDefault(); const btn=document.getElementById("erpLoginBtn");
             const mode=loginMode, stamp=generation;
-            btn.disabled=true; document.getElementById("loginBackBtn").disabled=true; loginMessage.className="is-loading"; loginMessage.textContent="VERIFYING...";
+            btn.disabled=true; document.getElementById("loginBackBtn").disabled=true; if(previewDemoBtn)previewDemoBtn.disabled=true;
+            loginMessage.className="is-loading"; loginMessage.textContent="VERIFYING...";
             try {
                 const loginResult=await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
-                if(stamp!==generation) return;
-                if (gatewayIntent === "administration") {
-                    if(!loginResult.user?.is_super_admin) throw new Error("ADMINISTRATION ACCESS DENIED");
-                    window.location.assign("/admin.html");
-                    return;
-                }
-                if(gatewayIntent==="create"&&!loginResult.user?.is_super_admin) throw new Error("ONLY SYSTEM ADMINISTRATOR CAN CREATE A COMPANY");
-                loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
-                const canCreateCompany=!!loginResult.user?.is_super_admin;
-                isSystemAdmin=canCreateCompany;
-                show(welcome,canCreateCompany && gatewayIntent!=="select"); show(document.getElementById("startButton"),canCreateCompany && gatewayIntent!=="select");
-                show(companyCreationPanel,false); show(listSection,true);
-                await loadBusinessTypes();
-                if (gatewayIntent === "create") {
-                    document.getElementById("startButton").click();
-                } else {
-                    document.getElementById("viewCompaniesBtn").click();
-                }
-                gatewayIntent = "admin";
+                await completeLogin(loginResult, stamp);
             } catch(err) { if(stamp===generation) { loginMessage.className="is-error"; loginMessage.textContent=err.message; } }
-            finally { btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; }
+            finally { btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; if(previewDemoBtn)previewDemoBtn.disabled=false; }
         });
         home();
     } else { console.error("GATEWAY HTML NOT FOUND"); show(companyAccessPanel,false); }

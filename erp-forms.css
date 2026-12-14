@@ -132,225 +132,29 @@
 
 /* Branch Master: separate register and form screens */
 #companyModuleContainer #efBranchMaster [hidden]{display:none!important}
-#companyModuleContainer #efBranchMaster .ef-branch-register-view{width:100%;padding:0 20px 22px;box-sizing:border-box}
-#companyModuleContainer #efBranchMaster .ef-register-full{width:100%;max-width:none;box-sizing:border-box;min-height:0;border-radius:8px;box-shadow:0 2px 10px rgba(25,52,76,.06)}
+#companyModuleContainer #efBranchMaster .ef-branch-register-view{width:100%;padding:0 0 22px;box-sizing:border-box}
+#companyModuleContainer #efBranchMaster .ef-branch-register-view>.ef-toolbar{position:static;padding:12px 20px;margin:0}
+#companyModuleContainer #efBranchMaster .ef-register-full{width:calc(100% - 40px);max-width:none;margin:16px 20px 0;box-sizing:border-box;min-height:0;border-radius:8px;box-shadow:0 2px 10px rgba(25,52,76,.06)}
 #companyModuleContainer #efBranchMaster .ef-register-full h3{padding:16px 18px;font-size:14px}
 #companyModuleContainer #efBranchMaster .ef-branch-register-wrap{max-height:none;overflow:auto;padding:0 16px 18px}
 #companyModuleContainer #efBranchMaster .ef-branch-register{width:100%;min-width:760px}
-#companyModuleContainer #efBranchMaster .ef-branch-form-view{width:100%;max-width:1240px;margin:0 auto;padding:18px 22px 28px;box-sizing:border-box}
-#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px;padding:12px 16px;background:#fff;border:1px solid #d5e0e8;border-radius:7px}
-#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar .ef-code{padding:0;border:0;background:transparent}
+#companyModuleContainer #efBranchMaster .ef-branch-register tbody tr.ef-branch-row{cursor:pointer;transition:background .12s ease}
+#companyModuleContainer #efBranchMaster .ef-branch-register tbody tr.ef-branch-row:hover{background:#eef5fb}
+#companyModuleContainer #efBranchMaster .ef-branch-register-view>.ef-status{margin:12px 20px 0;border-radius:6px}
+#companyModuleContainer #efBranchMaster .ef-branch-form-view{width:100%;min-height:100dvh;padding:0 0 28px;box-sizing:border-box}
+#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 18px;padding:16px 22px;background:#173f5e;color:#fff;box-shadow:0 3px 12px #102c4425}
+#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar span,#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar strong,#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar small{display:block}
+#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar span{font-size:10px;letter-spacing:1px;opacity:.8}
+#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar strong{font-size:18px;margin:4px 0}
+#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar .ef-code{padding:0;border:0;background:transparent;color:#d8e6f2;font-size:11px;opacity:.9}
+#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar .ef-code b{color:#fff}
+#companyModuleContainer #efBranchMaster #efBranchForm{max-width:1240px;margin:0 auto;padding:0 22px;box-sizing:border-box}
 #companyModuleContainer #efBranchMaster #efBranchForm>.ef-page{margin:0 0 14px;background:#fff;border:1px solid #d5e0e8;border-radius:8px;box-shadow:0 2px 8px rgba(25,52,76,.04)}
 #companyModuleContainer #efBranchMaster #efBranchForm>.ef-toolbar{position:static;display:flex;justify-content:flex-start;border:1px solid #d5e0e8;border-radius:7px}
+#companyModuleContainer #efBranchMaster #efBranchForm>.ef-status{margin-top:12px;border-radius:6px}
 @media(max-width:650px){
- #companyModuleContainer #efBranchMaster .ef-branch-register-view{padding:0 10px 16px}
- #companyModuleContainer #efBranchMaster .ef-branch-form-view{padding:12px 10px 20px}
- #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar{align-items:flex-start;flex-direction:column}
-}
-
-
-/* Branch Register: use the complete workspace width, like Module Explorer */
-#companyModuleContainer #efBranchMaster #efBranchRegisterView{
-  display:block!important;
-  width:100%!important;
-  max-width:none!important;
-  min-width:0!important;
-  box-sizing:border-box!important;
-}
-#companyModuleContainer #efBranchMaster .ef-register-full{
-  display:block!important;
-  width:100%!important;
-  max-width:none!important;
-  min-width:0!important;
-  box-sizing:border-box!important;
-  margin:0!important;
-  min-height:calc(100dvh - 260px);
-  overflow:hidden;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register-wrap{
-  width:100%!important;
-  max-width:none!important;
-  min-width:0!important;
-  box-sizing:border-box!important;
-  padding:0 18px 20px!important;
-  overflow-x:auto!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register{
-  width:100%!important;
-  min-width:0!important;
-  table-layout:fixed!important;
-  font-size:13px!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register th,
-#companyModuleContainer #efBranchMaster .ef-branch-register td{
-  padding:13px 12px!important;
-  overflow-wrap:anywhere;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(1){width:15%}
-#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(2){width:21%}
-#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(3){width:25%}
-#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(4){width:13%}
-#companyModuleContainer #efBranchMaster .ef-branch-register th:nth-child(5){width:26%}
-#companyModuleContainer #efBranchMaster .ef-branch-register td:last-child{
-  overflow:visible;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions{
-  display:flex!important;
-  align-items:center;
-  gap:7px!important;
-  flex-wrap:wrap!important;
-  margin:0!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button{
-  min-width:62px;
-  padding:8px 11px!important;
-}
-#companyModuleContainer #efBranchMaster #efBranchSearch{
-  width:calc(100% - 36px)!important;
-  margin:16px 18px!important;
-  min-height:42px;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register tbody tr:hover{
-  background:#f2f7fb;
-}
-#companyModuleContainer #efBranchMaster #efBranchRegisterView>.ef-toolbar{
-  padding:14px 20px!important;
-}
-@media(max-width:760px){
-  #companyModuleContainer #efBranchMaster .ef-register-full{min-height:0}
-  #companyModuleContainer #efBranchMaster .ef-branch-register{min-width:760px!important;table-layout:auto!important}
-  #companyModuleContainer #efBranchMaster .ef-branch-register th,
-  #companyModuleContainer #efBranchMaster .ef-branch-register td{white-space:nowrap}
-}
-
-
-/* Branch Master — colourful 3D workspace styling */
-#companyModuleContainer #efBranchMaster{
-  background:linear-gradient(145deg,#eaf3fb 0%,#f5f8fc 48%,#e8f1fa 100%)!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register-view{
-  padding-top:18px!important;
-}
-#companyModuleContainer #efBranchMaster #efBranchRegisterView>.ef-toolbar{
-  position:relative!important;top:auto!important;
-  margin:0 0 18px!important;padding:16px 18px!important;
-  border:1px solid #c4d8e9!important;border-radius:12px!important;
-  background:linear-gradient(135deg,#dcecf9,#f8fbff 55%,#d7e9f7)!important;
-  box-shadow:0 5px 0 #b7cfe2,0 10px 22px rgba(31,78,116,.13)!important;
-}
-#companyModuleContainer #efBranchMaster #efBranchRegisterView>.ef-toolbar button{
-  min-height:44px!important;padding:11px 20px!important;
-  border:1px solid #8eabc2!important;border-bottom:4px solid #527b9b!important;
-  border-radius:8px!important;
-  background:linear-gradient(180deg,#ffffff 0%,#e7f2fb 55%,#c9deef 100%)!important;
-  color:#17496e!important;font-weight:900!important;letter-spacing:.35px;
-  box-shadow:0 4px 9px rgba(23,73,110,.16),inset 0 1px 0 #fff!important;
-  transition:transform .16s ease,box-shadow .16s ease,filter .16s ease;
-}
-#companyModuleContainer #efBranchMaster #efBranchRegisterView>.ef-toolbar button:first-child{
-  color:#fff!important;border-color:#17618e!important;border-bottom-color:#0d3e62!important;
-  background:linear-gradient(180deg,#42a5d8 0%,#1675ad 58%,#105783 100%)!important;
-  box-shadow:0 4px 0 #0b4167,0 8px 15px rgba(15,89,135,.25),inset 0 1px 0 #8dd4f4!important;
-}
-#companyModuleContainer #efBranchMaster #efBranchRegisterView>.ef-toolbar button:hover{
-  transform:translateY(-2px);filter:brightness(1.04);
-  box-shadow:0 6px 12px rgba(23,73,110,.22)!important;
-}
-#companyModuleContainer #efBranchMaster #efBranchRegisterView>.ef-toolbar button:active{
-  transform:translateY(2px);box-shadow:0 1px 2px rgba(23,73,110,.2)!important;
-}
-#companyModuleContainer #efBranchMaster .ef-register-full{
-  border:1px solid #c5d7e6!important;border-radius:13px!important;
-  background:linear-gradient(145deg,#ffffff,#f7fbff)!important;
-  box-shadow:0 5px 0 #d0dfeb,0 12px 28px rgba(29,72,108,.13)!important;
-}
-#companyModuleContainer #efBranchMaster .ef-register-full h3{
-  padding:17px 20px!important;
-  color:#fff!important;font-size:15px!important;letter-spacing:.65px;
-  background:linear-gradient(110deg,#174a70 0%,#247eae 55%,#39a6c8 100%)!important;
-  border-bottom:1px solid #1a648f;
-  text-shadow:0 1px 2px rgba(0,0,0,.2);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 3px 8px rgba(20,70,105,.16);
-}
-#companyModuleContainer #efBranchMaster #efBranchSearch{
-  width:calc(100% - 36px)!important;margin:17px 18px!important;
-  min-height:44px!important;padding:11px 14px!important;
-  border:1px solid #b4cadd!important;border-radius:8px!important;
-  background:linear-gradient(180deg,#fff,#f1f7fc)!important;
-  box-shadow:inset 0 2px 4px rgba(26,72,108,.06),0 2px 5px rgba(26,72,108,.06)!important;
-}
-#companyModuleContainer #efBranchMaster #efBranchSearch:focus{
-  outline:3px solid rgba(47,145,196,.18)!important;border-color:#3289b8!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register-wrap{
-  padding:0 18px 20px!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register{
-  border-collapse:separate!important;border-spacing:0!important;
-  overflow:hidden;border:1px solid #c9d9e6;border-radius:9px;
-  box-shadow:0 3px 10px rgba(28,69,103,.07);
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register th{
-  padding:15px 13px!important;color:#fff!important;
-  background:linear-gradient(180deg,#367fa9,#205a82)!important;
-  border-color:#174a70!important;font-size:11px!important;
-  letter-spacing:.45px;text-shadow:0 1px 1px rgba(0,0,0,.18);
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register td{
-  padding:15px 13px!important;background:#fff;
-  border-color:#dce7ef!important;color:#294b65;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register tbody tr:nth-child(even) td{
-  background:linear-gradient(90deg,#f0f7fc,#f8fbfe)!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register tbody tr:hover td{
-  background:#e3f3fc!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions{
-  gap:8px!important;flex-wrap:wrap!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button{
-  min-width:64px!important;padding:8px 12px!important;
-  border-radius:6px!important;border:1px solid #a8bfd1!important;
-  border-bottom:3px solid #7899b2!important;
-  background:linear-gradient(180deg,#fff,#e6eff6)!important;
-  color:#24516f!important;font-size:10px!important;font-weight:900!important;
-  box-shadow:0 3px 6px rgba(28,69,103,.12),inset 0 1px 0 #fff!important;
-  transition:transform .15s ease,filter .15s ease;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button:nth-child(1){
-  background:linear-gradient(180deg,#8bd5f2,#319acb)!important;color:#073f60!important;
-  border-color:#2888b7!important;border-bottom-color:#17658e!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button:nth-child(2){
-  background:linear-gradient(180deg,#ffe19a,#f2ad35)!important;color:#69400a!important;
-  border-color:#dfa02f!important;border-bottom-color:#b97818!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button:nth-child(3){
-  background:linear-gradient(180deg,#8ce0b1,#2ba96c)!important;color:#064b2c!important;
-  border-color:#24945d!important;border-bottom-color:#176a42!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button:nth-child(4){
-  background:linear-gradient(180deg,#c9b8fa,#8866d8)!important;color:#fff!important;
-  border-color:#7656c1!important;border-bottom-color:#533a95!important;
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button:hover{
-  transform:translateY(-2px);filter:brightness(1.05);
-}
-#companyModuleContainer #efBranchMaster .ef-branch-register .ef-branch-actions button:active{
-  transform:translateY(2px);
-}
-#companyModuleContainer #efBranchMaster .ef-branch-form-view .ef-branch-form-toolbar,
-#companyModuleContainer #efBranchMaster #efBranchForm>.ef-page{
-  border:1px solid #c5d8e7!important;border-radius:11px!important;
-  box-shadow:0 4px 0 #d5e2ed,0 9px 20px rgba(29,72,108,.09)!important;
-}
-#companyModuleContainer #efBranchMaster #efBranchForm>.ef-page h3{
-  margin:-17px -17px 17px!important;padding:15px 18px!important;
-  color:#fff!important;border-radius:10px 10px 0 0;
-  background:linear-gradient(105deg,#20577f,#2789b4 65%,#48b6c7)!important;
-  letter-spacing:.45px;text-shadow:0 1px 2px rgba(0,0,0,.18);
-}
-#companyModuleContainer #efBranchMaster .ef-branch-form-toolbar{
-  background:linear-gradient(135deg,#fff,#eaf4fb)!important;
+ #companyModuleContainer #efBranchMaster .ef-branch-register-view>.ef-toolbar{padding:12px}
+ #companyModuleContainer #efBranchMaster .ef-register-full{width:calc(100% - 20px);margin:12px 10px 0}
+ #companyModuleContainer #efBranchMaster #efBranchForm{padding:0 10px}
+ #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar{align-items:flex-start;flex-direction:column;padding:14px}
 }
