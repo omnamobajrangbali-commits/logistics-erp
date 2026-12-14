@@ -4,3 +4,13 @@
 .active-branch-control select:disabled{opacity:.8;cursor:not-allowed}
 #activeBranchCode{font-size:11px;color:#52677c;font-weight:700}
 @media(max-width:700px){.active-branch-control{align-items:flex-start;flex-direction:column}.active-branch-control select{width:100%}}
+#companyModuleContainer .ef-branch-users{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:12px}
+#companyModuleContainer .ef-branch-user{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #d6e0e9;border-radius:7px;background:#f8fbfe;color:#29445c;font-size:12px;font-weight:600}
+#companyModuleContainer .ef-branch-user input{width:16px;height:16px;accent-color:#174a78}
+#companyModuleContainer #efBranchMaster .ef-editor{min-width:0}
+#companyModuleContainer #efBranchMaster .ef-page h3{margin:0 0 14px;color:#174a78;font-size:13px;letter-spacing:.04em}
+#companyModuleContainer #efBranchMaster .ef-register{max-width:300px}
+#companyModuleContainer #efBranchMaster .ef-toolbar{display:flex;gap:8px;flex-wrap:wrap}
+#companyModuleContainer #efBranchMaster .ef-toolbar button{min-height:36px}
+#companyModuleContainer #efBranchMaster .ef-hint{font-size:11px;color:#63778b;line-height:1.6}
+@media(max-width:760px){#companyModuleContainer #efBranchMaster .ef-layout{grid-template-columns:1fr}#companyModuleContainer #efBranchMaster .ef-register{max-width:none}}
