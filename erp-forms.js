@@ -16,11 +16,11 @@ function home(code){
  const host=$("companyModuleContainer");if(!host)return;
   host.replaceChildren();
  if(code==="OPS"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION</header><div class="ef-toolbar"><button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="VIEW" data-form-code="OPS_ENQUIRY">01 · ENQUIRY FORM</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION</header><div class="ef-toolbar"><button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="OPS_ENQUIRY">01 · ENQUIRY FORM</button></div></section>';
   $("efOpenEnquiry").onclick=enquiry;
  }
  if(code==="MST"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER</header><div class="ef-toolbar"><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="VIEW" data-form-code="MST_BRANCH">01 · BRANCH MASTER</button><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="VIEW" data-form-code="MST_CUSTOMER">02 · CUSTOMER MASTER</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER</header><div class="ef-toolbar"><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="OPEN" data-form-code="MST_BRANCH">01 · BRANCH MASTER</button><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="MST_CUSTOMER">02 · CUSTOMER MASTER</button></div></section>';
   $("efOpenCustomer").onclick=customer;
   $("efOpenBranch").onclick=branchMaster;
  }
@@ -170,7 +170,7 @@ function lookup(inputId,type,addButton){
 }
 function enquiry(){
  const host=$("companyModuleContainer");if(!cid())return;
- host.innerHTML='<section class="ef-window" id="efEnq" data-resource-code="OPS_ENQUIRY" data-form-code="OPS_ENQUIRY"><header class="ef-title">NEW ENQUIRY · OPERATIONS <span class="ef-branch-stamp" id="efEntryBranch">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efReset">NEW ENQUIRY</button><button id="efSave">SAVE ENQUIRY</button></div><div class="ef-body">'+
+ host.innerHTML='<section class="ef-window" id="efEnq" data-resource-code="OPS_ENQUIRY" data-form-code="OPS_ENQUIRY"><header class="ef-title">NEW ENQUIRY · OPERATIONS <span class="ef-branch-stamp" id="efEntryBranch">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efReset">NEW ENQUIRY</button><button id="efSave" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE">SAVE ENQUIRY</button></div><div class="ef-body">'+
  '<section class="ef-section"><h3>01 · ENQUIRY BASIC DETAILS</h3><div class="ef-grid">'+
  '<label class="ef-field"><span>ENQUIRY ID</span><input id="efId" readonly placeholder="Generated after save"></label><label class="ef-field"><span>ENQUIRY DATE & TIME</span><input id="efDate" readonly></label>'+
  '<div class="ef-field ef-customer"><label>CUSTOMER / PARTY NAME *</label><input id="efParty" autocomplete="off" placeholder="Search existing customer"><div id="efPartyBox" class="ef-suggest" hidden></div><button id="efCreateCustomer" type="button" hidden>+ CREATE NEW CUSTOMER</button><input id="efPartyId" type="hidden"></div>'+
