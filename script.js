@@ -341,8 +341,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
                 if(editingCompanyId){
                     editingCompanyId = null;
-                    saveCompanyBtn.textContent = "SAVE COMPANY";
+                    saveCompanyBtn.textContent = "SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";
+                    if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}
+                    if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}
+                    const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";
                     document.getElementById("viewCompaniesBtn")?.click();
+                    if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}
                 }
                 // Company creation remains separate from company selection.
             } catch (error) {
@@ -369,7 +373,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     const backFromCompanyEditBtn=document.getElementById("backFromCompanyEditBtn");
-    if(backFromCompanyEditBtn)backFromCompanyEditBtn.addEventListener("click",()=>{if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}editingCompanyId=null;if(saveCompanyBtn)saveCompanyBtn.textContent="SAVE COMPANY";const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";});
+    if(backFromCompanyEditBtn)backFromCompanyEditBtn.addEventListener("click",()=>{if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}editingCompanyId=null;if(saveCompanyBtn)saveCompanyBtn.textContent="SAVE COMPANY";if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
 
     if (viewCompaniesBtn && companyListContainer) {
         viewCompaniesBtn.addEventListener("click", async function () {
