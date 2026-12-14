@@ -8,8 +8,8 @@ const labels = {customer_name:"Company name", trade_name:"Trade name", customer_
 const clean = v => typeof v === "string" ? v.trim() || null : null;
 const present = v => v !== null && v !== undefined && String(v).trim() !== "";
 
-async function profile(db, cid, id) {
-    const result = await db.query("SELECT * FROM public.customer_master WHERE company_id=$1 AND customer_id=$2", [cid,id]);
+async function profile(db, cid, id, branchIds) {
+    const result = await db.query("SELECT * FROM public.customer_master WHERE company_id=$1 AND customer_id=$2 AND branch_id=ANY($3::bigint[])", [cid,id,branchIds]);
     if (!result.rowCount) return null;
     const customer = result.rows[0];
     const [contacts, addresses, gst, rules] = await Promise.all([
@@ -26,9 +26,16 @@ async function profile(db, cid, id) {
         completeness:{scope:"BASIC_PROFILE_ONLY",total:applicable.length,completed:applicable.length-pending.length,percentage:applicable.length?Math.round(100*(applicable.length-pending.length)/applicable.length):null,pending:pending.map(r=>({key:r.field_key,label:r.field_label}))}};
 }
 
+async function accessibleBranchIds(db,cid,user) {
+    if(user.is_super_admin) return (await db.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE",[cid])).rows.map(r=>String(r.branch_id));
+    return (await db.query("SELECT branch_id FROM public.user_branch_access WHERE company_id=$1 AND user_id=$2 AND is_active=TRUE",[cid,user.user_id])).rows.map(r=>String(r.branch_id));
+}
+
 module.exports = async function customerApi({req,res,urlPath,user,session,pool,readBody,sendJson,deny,hasCompanyAccess}) {
     const cid = session.companyId;
     if (session.mode !== "admin" || !Number.isSafeInteger(cid) || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+    const branchIds=await accessibleBranchIds(pool,cid,user);
+    if(!branchIds.length || !branchIds.includes(String(session.branchId))) return deny(res,403,"BRANCH ACCESS DENIED");
     if (req.method === "GET" && urlPath === "/api/customer-master") {
         const fp=await authorize(pool,user,cid,CUSTOMER,"VIEW");
         const q = (new URL(req.url,"http://localhost").searchParams.get("q") || "").trim().slice(0,150);
@@ -37,7 +44,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         const predicates=searchColumns.map(k=>`strpos(lower(coalesce(${k},'')),lower($2))>0`);
         if(fp['gstRegistrations.gstin']?.can_view)predicates.push("EXISTS (SELECT 1 FROM public.customer_gst_registrations g WHERE g.company_id=$1 AND g.customer_id=customer_master.customer_id AND g.is_active=TRUE AND lower(g.gstin)=lower($2))");
         const order=fp.customer_name?.can_view?'customer_name,customer_id':'customer_id';
-        const r=await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,customer_status,pan,gstin,cin_llpin FROM public.customer_master WHERE company_id=$1 AND ($2='' OR ${predicates.join(' OR ')||'FALSE'}) ORDER BY ${order} LIMIT 100`,[cid,q]);
+        const r=await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,customer_status,pan,gstin,cin_llpin FROM public.customer_master WHERE company_id=$1 AND branch_id=ANY($3::bigint[]) AND ($2='' OR ${predicates.join(' OR ')||'FALSE'}) ORDER BY ${order} LIMIT 100`,[cid,q,branchIds]);
         return sendJson(res,200,{success:true,customers:r.rows.map(r=>filterReadableFields(r,fp,['customer_id'])),limit:100});
     }
     const match = urlPath.match(/^\/api\/customer-master\/(\d+)$/);
@@ -45,7 +52,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         const fp=await authorize(pool,user,cid,CUSTOMER,"VIEW");
         const id=Number(match[1]);
         if (!Number.isSafeInteger(id)||id<1||id>2147483647) return deny(res,400,"INVALID CUSTOMER ID");
-        const p=await profile(pool,cid,id);
+        const p=await profile(pool,cid,id,branchIds);
         return p?sendJson(res,200,{success:true,...maskProfile(p,fp)}):deny(res,404,"CUSTOMER NOT FOUND");
     }
     if (req.method !== "POST" || urlPath !== "/api/customer-master/save") return deny(res,404,"CUSTOMER API NOT FOUND");
@@ -75,7 +82,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         await db.query("BEGIN");
         // Serialize Customer Master saves within a company; existing enquiry API is not yet integrated.
         await db.query("SELECT pg_advisory_xact_lock($1::int,$2::int)",[62104,cid]);
-        const old=id===null?null:(await db.query("SELECT * FROM public.customer_master WHERE company_id=$1 AND customer_id=$2 FOR UPDATE",[cid,id])).rows[0];
+        const old=id===null?null:(await db.query("SELECT * FROM public.customer_master WHERE company_id=$1 AND customer_id=$2 AND branch_id=ANY($3::bigint[]) FOR UPDATE",[cid,id,branchIds])).rows[0];
         if(id!==null&&!old){await db.query("ROLLBACK");return deny(res,404,"CUSTOMER NOT FOUND");}
         // A read-only field may be round-tripped by an older client if unchanged.
         // Hidden fields must be omitted; never let an empty input erase them.
@@ -97,9 +104,81 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         let saved;
         if(id===null){
             saved=(await db.query(
-                `INSERT INTO public.customer_master(company_id,${insertColumns},creation_source,created_by,updated_by,updated_at)
-                 VALUES ($1,${insertPlaceholders},'CUSTOMER_MASTER',${insertUserParam},${insertUserParam},NOW()) RETURNING *`,
-                [cid,...vals,user.user_id]
+                `INSERT INTO public.customer_master(company_id,branch_id,created_branch_id,${insertColumns},creation_source,created_by,updated_by,updated_at)
+                 VALUES ($1,$2,$2,${insertPlaceholders.replace(/\$(\d+)/g,(_,n)=>'
+            )).rows[0];
+        }else{
+            saved=(await db.query(
+                `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
+                 WHERE company_id=$1 AND customer_id=$2 RETURNING *`,
+                [cid,id,...vals,user.user_id]
+            )).rows[0];
+        }
+        for(const k of fields){
+            const before=old?.[k]??null, after=saved[k]??null;
+            if(before===after)continue;
+            await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
+        }
+        const p=await profile(db,cid,saved.customer_id,branchIds);
+        await db.query("COMMIT");
+        return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
+    } catch(e){
+        try{await db.query("ROLLBACK");}catch{}
+        if(e.code==='23505')return deny(res,409,"DUPLICATE CUSTOMER");
+        console.error("CUSTOMER SAVE FAILED",e.code||e.message);
+        return deny(res,500,"CUSTOMER SAVE FAILED");
+    }finally{db.release();}
+};
++(Number(n)+1))},'CUSTOMER_MASTER',${insertUserParam.replace(/\$(\d+)/g,(_,n)=>'
+            )).rows[0];
+        }else{
+            saved=(await db.query(
+                `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
+                 WHERE company_id=$1 AND customer_id=$2 RETURNING *`,
+                [cid,id,...vals,user.user_id]
+            )).rows[0];
+        }
+        for(const k of fields){
+            const before=old?.[k]??null, after=saved[k]??null;
+            if(before===after)continue;
+            await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
+        }
+        const p=await profile(db,cid,saved.customer_id);
+        await db.query("COMMIT");
+        return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
+    } catch(e){
+        try{await db.query("ROLLBACK");}catch{}
+        if(e.code==='23505')return deny(res,409,"DUPLICATE CUSTOMER");
+        console.error("CUSTOMER SAVE FAILED",e.code||e.message);
+        return deny(res,500,"CUSTOMER SAVE FAILED");
+    }finally{db.release();}
+};
++(Number(n)+1))},${insertUserParam.replace(/\$(\d+)/g,(_,n)=>'
+            )).rows[0];
+        }else{
+            saved=(await db.query(
+                `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
+                 WHERE company_id=$1 AND customer_id=$2 RETURNING *`,
+                [cid,id,...vals,user.user_id]
+            )).rows[0];
+        }
+        for(const k of fields){
+            const before=old?.[k]??null, after=saved[k]??null;
+            if(before===after)continue;
+            await db.query(`INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,old_value,new_value,source_module,changed_by) VALUES ($1,$2,$3,'customer_master',$4,$5,$6::jsonb,$7::jsonb,'CUSTOMER_MASTER',$8)`,[cid,saved.customer_id,id===null?'CREATE':'UPDATE',String(saved.customer_id),k,JSON.stringify(before),JSON.stringify(after),user.user_id]);
+        }
+        const p=await profile(db,cid,saved.customer_id);
+        await db.query("COMMIT");
+        return sendJson(res,id===null?201:200,{success:true,...maskProfile(p,fp)});
+    } catch(e){
+        try{await db.query("ROLLBACK");}catch{}
+        if(e.code==='23505')return deny(res,409,"DUPLICATE CUSTOMER");
+        console.error("CUSTOMER SAVE FAILED",e.code||e.message);
+        return deny(res,500,"CUSTOMER SAVE FAILED");
+    }finally{db.release();}
+};
++(Number(n)+1))},NOW()) RETURNING *`,
+                [cid,session.branchId,...vals,user.user_id]
             )).rows[0];
         }else{
             saved=(await db.query(
