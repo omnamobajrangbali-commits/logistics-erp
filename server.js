@@ -138,6 +138,18 @@ async function hasCompanyAccess(user, cid) {
     const r = await pool.query(`SELECT c.company_id FROM public.company_master c WHERE c.company_id=$1 AND EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)`, [cid,user.user_id]);
     return r.rowCount > 0;
 }
+
+async function hasBranchAccess(user, cid, bid) {
+    if (!Number.isSafeInteger(cid) || cid < 1 || !Number.isSafeInteger(bid) || bid < 1) return false;
+    const companyOk = await hasCompanyAccess(user,cid);
+    if (!companyOk) return false;
+    if (user.is_super_admin) {
+        const r=await pool.query("SELECT 1 FROM public.branch_master WHERE company_id=$1 AND branch_id=$2 AND is_active=TRUE",[cid,bid]);
+        return r.rowCount>0;
+    }
+    const r=await pool.query("SELECT 1 FROM public.user_branch_access WHERE company_id=$1 AND branch_id=$2 AND user_id=$3 AND is_active=TRUE",[cid,bid,user.user_id]);
+    return r.rowCount>0;
+}
 function deny(res, status, message) { return sendJson(res,status,{success:false,message}); }
 setInterval(()=>{ const now=Date.now(); for(const [k,v] of sessions) if(v.expires<=now) sessions.delete(k); for(const [k,v] of attempts) if(v.until<=now) attempts.delete(k); },60000).unref();
 initializeSuperAdmin().catch(e=>console.error("SUPER ADMIN SETUP FAILED:",e.message));
@@ -233,6 +245,80 @@ if (
     });
 
 }
+        // BRANCH CONTEXT AND BRANCH MASTER
+        if (urlPath === "/api/branch/context" && req.method === "GET") {
+            const cid=session.companyId;
+            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const branches=await pool.query(`
+                SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default
+                FROM public.branch_master b
+                WHERE b.company_id=$1 AND b.is_active=TRUE
+                  AND ($2::boolean OR EXISTS(
+                    SELECT 1 FROM public.user_branch_access a
+                    WHERE a.company_id=b.company_id AND a.branch_id=b.branch_id
+                      AND a.user_id=$3 AND a.is_active=TRUE
+                  ))
+                ORDER BY b.is_default DESC,b.branch_name
+            `,[cid,!!user.is_super_admin,user.user_id]);
+            const users=user.is_super_admin ? (await pool.query(`
+                SELECT u.user_id::text,u.full_name,u.username
+                FROM public.user_master u
+                JOIN public.user_company_access a ON a.user_id=u.user_id
+                WHERE a.company_id=$1 AND a.is_active=TRUE AND u.is_active=TRUE
+                  AND u.is_super_admin=FALSE
+                ORDER BY u.full_name
+            `,[cid])).rows : [];
+            const active=branches.rows.find(b=>String(b.branch_id)===String(session.branchId)) || branches.rows.find(b=>b.is_default) || null;
+            return sendJson(res,200,{success:true,companyId:cid,activeBranch:active,branches:branches.rows,assignableUsers:users});
+        }
+        if (urlPath === "/api/branch/select" && req.method === "POST") {
+            const d=await readBody(req),bid=Number(d.branchId),cid=session.companyId;
+            if(!Number.isSafeInteger(bid)||!await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
+            session.branchId=bid;
+            const r=await pool.query("SELECT branch_id,branch_code,branch_name,billing_name,city,state FROM public.branch_master WHERE company_id=$1 AND branch_id=$2",[cid,bid]);
+            return sendJson(res,200,{success:true,branch:r.rows[0]});
+        }
+        if (urlPath === "/api/branches/create" && req.method === "POST") {
+            const cid=session.companyId;
+            if(session.mode!=="admin" || !Number.isSafeInteger(cid) || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            await guards.authorize(pool,user,cid,"MST_BRANCH","CREATE");
+            const d=await readBody(req);
+            const name=String(d.branchName||"").trim(),billing=String(d.billingName||"").trim();
+            const address=String(d.addressLine1||"").trim(),city=String(d.city||"").trim(),state=String(d.state||"").trim();
+            const pincode=String(d.pincode||"").trim(),phone=String(d.contactNumber||"").trim(),email=String(d.email||"").trim();
+            if(!name||name.length>120||!billing||billing.length>160||!address||address.length>250||!city||city.length>100||!state||state.length>100) return deny(res,400,"BRANCH NAME, BILLING NAME AND ADDRESS ARE REQUIRED");
+            if(pincode&&!/^\\d{5,10}$/.test(pincode)) return deny(res,400,"INVALID PIN CODE");
+            if(email&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>160)) return deny(res,400,"INVALID EMAIL");
+            if(!Array.isArray(d.userIds)||d.userIds.length>200) return deny(res,400,"INVALID BRANCH USER ASSIGNMENTS");
+            const ids=[...new Set(d.userIds.map(String))];
+            if(ids.some(x=>!/^[1-9][0-9]{0,18}$/.test(x))) return deny(res,400,"INVALID USER ID");
+            const db=await pool.connect();
+            try {
+                await db.query("BEGIN");
+                if(ids.length){
+                    const valid=await db.query("SELECT u.user_id::text FROM public.user_master u JOIN public.user_company_access a ON a.user_id=u.user_id WHERE a.company_id=$1 AND a.is_active AND u.is_active AND NOT u.is_super_admin AND u.user_id=ANY($2::bigint[])",[cid,ids]);
+                    if(valid.rowCount!==ids.length) throw Object.assign(Error("ONE OR MORE USERS DO NOT HAVE ACTIVE COMPANY ACCESS"),{statusCode:400});
+                }
+                const saved=await db.query(`
+                    INSERT INTO public.branch_master(company_id,branch_name,billing_name,address_line1,address_line2,pincode,city,state,country,contact_number,email,is_default,created_by)
+                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,$12)
+                    RETURNING branch_id,branch_code,branch_name,billing_name,is_default
+                `,[cid,name,billing,address,String(d.addressLine2||"").trim()||null,pincode||null,city,state,String(d.country||"India").trim(),phone||null,email||null,user.user_id]);
+                const bid=saved.rows[0].branch_id;
+                const assigned=[...new Set([...ids,String(user.user_id)])];
+                await db.query(`
+                    INSERT INTO public.user_branch_access(company_id,branch_id,user_id,assigned_by)
+                    SELECT $1,$2,x,$3 FROM unnest($4::bigint[]) x
+                    ON CONFLICT(company_id,branch_id,user_id) DO UPDATE SET is_active=true,assigned_by=EXCLUDED.assigned_by,assigned_at=now()
+                `,[cid,bid, user.user_id, assigned]);
+                await db.query("INSERT INTO public.erp_security_audit(company_id,event_type,new_value,changed_by,remarks) VALUES($1,'BRANCH_CREATED',$2::jsonb,$3,$4)",[cid,JSON.stringify(saved.rows[0]),user.user_id,"BRANCH MASTER"]);
+                await db.query("COMMIT");
+                return sendJson(res,201,{success:true,branch:saved.rows[0]});
+            } catch(e) {
+                try{await db.query("ROLLBACK");}catch{}
+                return deny(res,e.statusCode||(e.code==="23505"?409:500),e.statusCode?e.message:e.code==="23505"?"BRANCH NAME ALREADY EXISTS":"BRANCH SAVE FAILED");
+            } finally {db.release();}
+        }
         if(req.method==="GET" && urlPath==="/api/security/me") {
             const cid=session.companyId;
             if(session.mode!=="admin" || !user.is_super_admin || !await hasCompanyAccess(user,cid))return deny(res,403,"COMPANY ACCESS DENIED");
@@ -308,6 +394,10 @@ if (
             if(!r.rowCount) return deny(res,404,"COMPANY NOT FOUND");
             await pool.query("INSERT INTO public.user_company_access(user_id,company_id,is_active) VALUES ($1,$2,TRUE) ON CONFLICT(user_id,company_id) DO UPDATE SET is_active=TRUE",[user.user_id,cid]);
             session.companyId=cid;
+            const defaultBranch=await pool.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE ORDER BY is_default DESC,branch_id LIMIT 1",[cid]);
+            if(!defaultBranch.rowCount) return deny(res,409,"COMPANY HAS NO ACTIVE BRANCH");
+            session.branchId=defaultBranch.rows[0].branch_id;
+            if(user.is_super_admin) await pool.query("INSERT INTO public.user_branch_access(company_id,branch_id,user_id,assigned_by) VALUES($1,$2,$3,$3) ON CONFLICT(company_id,branch_id,user_id) DO UPDATE SET is_active=TRUE",[cid,session.branchId,user.user_id]);
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
@@ -472,8 +562,8 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                         const customerFp = await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"CREATE");
                         guards.validateMapped(input,guards.customerFromEnquiry,customerFp);
                         const created = await client.query(
-                            "INSERT INTO public.customer_master(company_id,customer_name,business_constitution,contact_person,mobile,designation,email,city,state,pincode,company_email,company_phone,company_address,creation_source,created_by,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'ENQUIRY',$14,$14,NOW()) RETURNING customer_id",
-                            [cid,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.customerCity||null,d.customerState||null,d.customerPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
+                            "INSERT INTO public.customer_master(company_id,branch_id,created_branch_id,customer_name,business_constitution,contact_person,mobile,designation,email,city,state,pincode,company_email,company_phone,company_address,creation_source,created_by,updated_by,updated_at) VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ENQUIRY',$15,$15,NOW()) RETURNING customer_id",
+                            [cid,session.branchId,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.customerCity||null,d.customerState||null,d.customerPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
                         );
                         customerId = created.rows[0].customer_id;
                         await client.query(
@@ -492,15 +582,15 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                 for (const n of [rate,height,width,length,weight]) if (n !== null && (!Number.isFinite(n) || n < 0)) { await client.query("ROLLBACK"); return deny(res,400,"INVALID NUMERIC VALUE"); }
                 const saved = await client.query(
                     `INSERT INTO public.enquiries(
-                        company_id,customer_id,customer_name,contact_person,mobile,designation,email,
+                        company_id,branch_id,created_branch_id,customer_id,customer_name,contact_person,mobile,designation,email,
                         from_pincode,from_city,from_state,from_landmark,to_pincode,to_city,to_state,to_landmark,
                         material_nature,packaging_type,cargo_height,cargo_width,cargo_length,material_size,weight_ton,
                         truck_type,no_of_trucks,load_type,lead_source,expected_loading_date,expected_rate,enquiry_datetime
                     ) VALUES (
-                        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-                        $21,$22,$23,$24,$25,$26,$27,$28,NOW()
+                        $1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+                        $21,$22,$23,$24,$25,$26,$27,$28,$29,NOW()
                     ) RETURNING enquiry_id,enquiry_datetime`,
-                    [cid,customerId,customerName,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,
+                    [cid,session.branchId,customerId,customerName,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,
                      d.fromPin||null,d.fromCity||null,d.fromState||null,d.fromLandmark||null,d.toPin||null,d.toCity||null,d.toState||null,d.toLandmark||null,
                      d.materialNature||null,d.packagingType||null,height,width,length,d.materialSize||null,weight,d.truckType||null,trucks,d.loadType||null,d.leadSource||null,
                      d.expectedLoadingDate||null,rate]
