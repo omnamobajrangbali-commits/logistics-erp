@@ -15,11 +15,11 @@ function status(root,text,type){const node=root.querySelector("[data-status]");i
 function home(code){
  const host=$("companyModuleContainer");if(!host)return;
  if(code==="OPS"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATIONS WORKSPACE</header><div class="ef-toolbar"><button id="efOpenEnquiry">01 · CREATE ENQUIRY</button><button id="efOpenRegister">02 · ENQUIRY REGISTER</button></div></section>';
-  $("efOpenEnquiry").onclick=enquiry;$("efOpenRegister").onclick=register;
+  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION</header><div class="ef-toolbar"><button id="efOpenEnquiry">01 · ENQUIRY FORM</button></div></section>';
+  $("efOpenEnquiry").onclick=enquiry;
  }
  if(code==="MST"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER DATA WORKSPACE</header><div class="ef-toolbar"><button id="efOpenCustomer">01 · CUSTOMER MASTER</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER</header><div class="ef-toolbar"><button id="efOpenCustomer">01 · CUSTOMER MASTER</button></div></section>';
   $("efOpenCustomer").onclick=customer;
  }
 }
