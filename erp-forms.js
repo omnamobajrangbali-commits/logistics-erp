@@ -33,7 +33,7 @@ document.addEventListener("click",event=>{
 function branchMaster(){
  if(!cid())return;
  const host=$("companyModuleContainer");
- host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS</header><div class="ef-toolbar"><button id="efBranchNew">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
+ host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
  <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" maxlength="120" required></label>
  <label class="ef-field"><span>BILLING DISPLAY NAME *</span><input id="efBranchBilling" maxlength="160" required></label>
  <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" maxlength="30"></label>
@@ -47,6 +47,9 @@ function branchMaster(){
  <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" value="India" maxlength="100"></label>
  </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
  const root=$("efBranchMaster"),userBox=$("efBranchUsers");
+ const branchStamp=$("efBranchActiveStamp");
+ const showBranch=()=>{if(branchStamp)branchStamp.textContent="CURRENT ENTRY CONTEXT: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
+ showBranch();document.addEventListener("erp:branchchange",showBranch);
  async function load(){
   try{
    const data=await api("/api/branches");
