@@ -64,7 +64,6 @@ document.addEventListener("DOMContentLoaded", function () {
     if(gateway && loginPanel && loginForm) {
         document.getElementById("gatewayCreateBtn").onclick=()=>openLogin("admin","create");
         document.getElementById("gatewaySelectBtn").onclick=()=>openLogin("admin","select");
-        document.getElementById("gatewayAdminLoginBtn").onclick=()=>openLogin("admin","admin");
         document.getElementById("loginBackBtn").onclick=logoutHome;
         document.getElementById("backToGatewayBtn").onclick=logoutHome;
         loginForm.addEventListener("submit",async e=>{
