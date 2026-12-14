@@ -696,7 +696,7 @@ function initializeERPMainNavigation() {
     });
     const openBranchBeforeFY=document.getElementById("openBranchMasterBeforeFY");
     if(openBranchBeforeFY) openBranchBeforeFY.addEventListener("click",()=>{
-        if(!window.erpSecurity?.can("MST_BRANCH","VIEW")){alert("BRANCH MASTER VIEW PERMISSION NOT ASSIGNED.");return;}
+        if(!window.erpSecurity?.can("MST_BRANCH","OPEN")){alert("BRANCH MASTER VIEW PERMISSION NOT ASSIGNED.");return;}
         const period=document.getElementById("financialPeriodScreen");
         const workspace=document.getElementById("erpModuleWorkspace");
         const explorer=document.getElementById("erpModuleExplorer");
