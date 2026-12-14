@@ -558,7 +558,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             const fp=await guards.authorize(pool,req.erpUser,cid,guards.ENQUIRY,"VIEW");
             if(!await hasBranchAccess(req.erpUser,cid,session.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
             const r=await pool.query("SELECT e.*,b.branch_code,b.branch_name,b.billing_name FROM enquiries e LEFT JOIN public.branch_master b ON b.company_id=e.company_id AND b.branch_id=e.branch_id WHERE e.company_id=$1 AND e.branch_id=$2 ORDER BY e.enquiry_id DESC",[cid,session.branchId]);
-            return sendJson(res,200,{success:true,enquiries:r.rows.map(row=>guards.filterReadableFields(row,fp,['enquiry_id','customer_id']))});
+            return sendJson(res,200,{success:true,enquiries:r.rows.map(row=>guards.filterReadableFields(row,fp,['enquiry_id','customer_id','branch_id','created_branch_id','branch_code','branch_name','billing_name']))});
         } catch (err) {
             return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
         }
