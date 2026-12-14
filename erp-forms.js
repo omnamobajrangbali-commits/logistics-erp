@@ -230,7 +230,7 @@ function customer(){
   try{
    const data=await api("/api/customer-master?q="+encodeURIComponent($("efSearch").value.trim()));$("efRows").replaceChildren();
    data.customers.forEach(record=>{
-    const button=el("button","ef-customer-row");button.type="button";button.append(el("b","",record.customer_name),el("small","",record.customer_code||("CUS-"+record.customer_id)));
+    const button=el("button","ef-customer-row");button.type="button";button.append(el("b","",record.customer_name),el("small","",(record.customer_code||("CUS-"+record.customer_id))+(record.branch_code?" · "+record.branch_code+" "+(record.branch_name||""):"")));
     button.onclick=()=>open(record.customer_id);$("efRows").append(button);
    });
   }catch(error){status(root,error.message,"error");}
