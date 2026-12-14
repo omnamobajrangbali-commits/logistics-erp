@@ -1,0 +1,48 @@
+#companyModuleContainer .ef-window{font-family:Arial,sans-serif;color:#20394f;background:#f4f7fa;border:1px solid #b8c7d4;border-radius:6px;overflow:hidden;margin-top:12px}
+#companyModuleContainer .ef-title{display:block;background:linear-gradient(135deg,#24577d,#173a58);color:#fff;padding:15px 18px;font-size:15px;font-weight:800}
+#companyModuleContainer .ef-toolbar{display:flex;flex-wrap:wrap;gap:9px;padding:12px;background:#e7eef4;border-bottom:1px solid #c4d1dc}
+#companyModuleContainer .ef-toolbar button,#companyModuleContainer .ef-launch button{border:1px solid #8199ad;background:linear-gradient(#fff,#d9e3eb);color:#24445f;padding:10px 15px;border-radius:4px;font-weight:700;cursor:pointer}
+#companyModuleContainer .ef-toolbar button:hover{filter:brightness(1.04)}
+#companyModuleContainer .ef-body{padding:14px}
+#companyModuleContainer .ef-section{background:#fff;border:1px solid #d2dde6;border-radius:5px;margin-bottom:13px;padding:15px}
+#companyModuleContainer .ef-section h3{margin:0 0 14px;padding-bottom:9px;border-bottom:1px solid #d9e3eb;color:#2c638b;font-size:13px}
+#companyModuleContainer .ef-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+#companyModuleContainer .ef-field{display:flex;flex-direction:column;gap:6px;position:relative;min-width:0}
+#companyModuleContainer .ef-field>span,#companyModuleContainer .ef-field>label{font-size:11px;font-weight:800;color:#38546b}
+#companyModuleContainer .ef-field input,#companyModuleContainer .ef-register input,#companyModuleContainer .ef-doc-row input,#companyModuleContainer .ef-doc-row select{box-sizing:border-box;width:100%;min-height:39px;padding:9px 10px;border:1px solid #b9c8d5;border-radius:4px;background:#fff;color:#20394f;font:13px Arial,sans-serif}
+#companyModuleContainer .ef-field input:focus{outline:2px solid #c2e0f4;border-color:#4788b5}
+#companyModuleContainer .ef-route{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+#companyModuleContainer .ef-route>div{padding:12px;background:#f8fafc;border:1px solid #e1e8ee;border-radius:4px}
+#companyModuleContainer .ef-route h4{margin:0 0 12px;color:#285d83;font-size:12px}
+#companyModuleContainer .ef-field button,#companyModuleContainer .ef-customer button{align-self:flex-start;border:0;background:none;color:#1971a4;text-decoration:underline;font-size:11px;font-weight:700;cursor:pointer;padding:2px}
+#companyModuleContainer .ef-customer{position:relative}
+#companyModuleContainer .ef-suggest{position:absolute;z-index:30;top:100%;left:0;right:0;max-height:220px;overflow:auto;background:#fff;border:1px solid #9fb4c5;box-shadow:0 6px 16px #16344c22}
+#companyModuleContainer .ef-suggestion{display:block;width:100%;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid #e6edf2;background:#fff;cursor:pointer;color:#23445e}
+#companyModuleContainer .ef-suggestion b,#companyModuleContainer .ef-suggestion small{display:block}
+#companyModuleContainer .ef-suggestion small{font-size:10px;color:#6b8295;margin-top:3px}
+#companyModuleContainer .ef-inline{padding:12px;margin-top:12px;background:#f1f7fb;border:1px dashed #9eb7ca;border-radius:4px}
+#companyModuleContainer .ef-hint{font-size:12px;color:#60788c;line-height:1.5}
+#companyModuleContainer .ef-warning{padding:11px;background:#fff7e9;border:1px solid #efd39d;color:#805716;font-size:12px;line-height:1.5}
+#companyModuleContainer .ef-status{padding:12px 16px;min-height:18px;font-size:12px;font-weight:700;color:#38556d}
+#companyModuleContainer .ef-status.error{color:#a52626;background:#fff0f0}
+#companyModuleContainer .ef-status.success{color:#216a3c;background:#edf8f0}
+#companyModuleContainer .ef-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;padding:14px}
+#companyModuleContainer .ef-register,#companyModuleContainer .ef-editor{background:#fff;border:1px solid #d0dbe4;border-radius:5px;min-width:0;overflow:hidden}
+#companyModuleContainer .ef-register h3{margin:0;padding:13px;background:#e8eff5;color:#2c5878;font-size:13px}
+#companyModuleContainer .ef-register>input{width:calc(100% - 22px);margin:11px}
+#companyModuleContainer .ef-customer-row{display:block;width:calc(100% - 22px);margin:6px 11px;padding:10px;text-align:left;background:#f5f8fb;border:1px solid #d6e0e8;border-radius:4px;color:#23445e;cursor:pointer}
+#companyModuleContainer .ef-customer-row b,#companyModuleContainer .ef-customer-row small{display:block}
+#companyModuleContainer .ef-customer-row small{font-size:11px;color:#687f92;margin-top:4px}
+#companyModuleContainer .ef-code{padding:13px 17px;background:#f8fafc;border-bottom:1px solid #e0e7ed;font-size:12px;color:#315873}
+#companyModuleContainer .ef-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:10px;background:#eaf0f5;border-bottom:1px solid #cad6df}
+#companyModuleContainer .ef-tabs button{padding:9px 11px;border:1px solid #aebfcd;border-radius:4px;background:#fff;color:#34566f;font-size:11px;font-weight:700;cursor:pointer}
+#companyModuleContainer .ef-tabs button.active{background:#2e638b;color:#fff;border-color:#244e6e}
+#companyModuleContainer .ef-page{padding:17px}
+#companyModuleContainer .ef-doc-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(145px,190px) minmax(180px,1fr);gap:10px;align-items:center;padding:9px;margin-bottom:8px;background:#f8fafc;border:1px solid #e0e7ed;border-radius:4px}
+#companyModuleContainer .ef-doc-row strong{font-size:11px;color:#36536a}
+#companyModuleContainer .ef-table-wrap{overflow:auto;padding:12px}
+#companyModuleContainer .ef-table{border-collapse:collapse;width:100%;font-size:12px;background:#fff}
+#companyModuleContainer .ef-table th,#companyModuleContainer .ef-table td{padding:9px;border:1px solid #d9e2e9;text-align:left}
+#companyModuleContainer .ef-table th{background:#e9f0f5;color:#315873}
+@media(max-width:850px){#companyModuleContainer .ef-layout{grid-template-columns:1fr}#companyModuleContainer .ef-route{grid-template-columns:1fr}}
+@media(max-width:560px){#companyModuleContainer .ef-grid{grid-template-columns:1fr}#companyModuleContainer .ef-doc-row{grid-template-columns:1fr}#companyModuleContainer .ef-tabs button{flex:1 1 45%}}
