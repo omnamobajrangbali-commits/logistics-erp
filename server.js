@@ -266,6 +266,34 @@ if (
     });
 
 }
+        // Dynamic, company-scoped lookup master used by Enquiry fields.
+        if (urlPath === "/api/lookup-master" && req.method === "GET") {
+            const fp = await guards.authorize(pool,user,session.companyId,guards.ENQUIRY,"VIEW");
+            const params = new URL(req.url,"http://localhost").searchParams;
+            const type = String(params.get("type") || "").toUpperCase();
+            const q = String(params.get("q") || "").trim().slice(0,100);
+            const allowed = ["LEAD_SOURCE","MATERIAL","PACKAGING","LOAD_TYPE","TRUCK_TYPE"];
+            if (!allowed.includes(type)) return deny(res,400,"INVALID LOOKUP TYPE");
+            const r = await pool.query("SELECT lookup_id,lookup_type,lookup_value FROM public.erp_lookup_values WHERE company_id=$1 AND lookup_type=$2 AND is_active=TRUE AND ($3='' OR strpos(lower(lookup_value),lower($3))>0) ORDER BY lookup_value LIMIT 20",[session.companyId,type,q]);
+            return sendJson(res,200,{success:true,values:r.rows});
+        }
+        if (urlPath === "/api/lookup-master" && req.method === "POST") {
+            await guards.authorize(pool,user,session.companyId,guards.ENQUIRY,"CREATE");
+            const d = await readBody(req);
+            const type = String(d?.type || "").toUpperCase();
+            const value = typeof d?.value === "string" ? d.value.trim().replace(/\\s+/g," ") : "";
+            if (!["LEAD_SOURCE","MATERIAL","PACKAGING","LOAD_TYPE","TRUCK_TYPE"].includes(type) || !value || value.length>120) return deny(res,400,"INVALID MASTER VALUE");
+            const r = await pool.query("INSERT INTO public.erp_lookup_values(company_id,lookup_type,lookup_value,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(company_id,lookup_type,normalized_value) DO UPDATE SET is_active=TRUE RETURNING lookup_id,lookup_type,lookup_value",[session.companyId,type,value,user.user_id]);
+            return sendJson(res,201,{success:true,value:r.rows[0]});
+        }
+        if (req.method === "GET" && urlPath === "/api/enquiry/customers") {
+            const fp = await guards.authorize(pool,user,session.companyId,guards.CUSTOMER,"VIEW");
+            const q = (new URL(req.url,"http://localhost").searchParams.get("q") || "").trim().slice(0,100);
+            const cols = ["customer_name","trade_name","customer_code","mobile"].filter(k=>fp[k]?.can_view);
+            const where = cols.map(k=>`strpos(lower(coalesce(${k}::text,'')),lower($2))>0`).join(" OR ") || "FALSE";
+            const r = await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,contact_person,mobile,designation,email FROM public.customer_master WHERE company_id=$1 AND ($2='' OR ${where}) ORDER BY customer_name LIMIT 20`,[session.companyId,q]);
+            return sendJson(res,200,{success:true,customers:r.rows.map(row=>guards.filterReadableFields(row,fp,["customer_id","customer_code"]))});
+        }
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
             const d=await readBody(req), cid=Number(d.companyId);
             if(session.mode!=="admin" || !user.is_super_admin) return deny(res,403,"ADMIN LOGIN REQUIRED");
@@ -300,7 +328,7 @@ if (
             if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
             if(!d||typeof d!=="object"||Array.isArray(d))return deny(res,400,"INVALID REQUEST");
             const fp=await guards.authorize(pool,user,cid,guards.ENQUIRY,"CREATE");
-            guards.validateMapped(d,guards.enquiryFields,fp,["companyId"]);
+            guards.validateMapped(d,guards.enquiryFields,fp,["companyId","customerId"]);
             req.erpBody=d;
         }
     }
@@ -402,57 +430,66 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
         try {
             const d = req.erpBody;
             const cid = Number(d.companyId);
-            const cname=typeof d.customerName==='string'?d.customerName.trim():'';
-            if(!cname)return deny(res,400,"CUSTOMER NAME REQUIRED");
-            const view=await guards.authorize(pool,req.erpUser,cid,guards.CUSTOMER,"VIEW");
-            if(!view.customer_name?.can_view)return deny(res,403,"CUSTOMER NAME ACCESS DENIED");
-            const client=await pool.connect();
+            const cname = typeof d.customerName === "string" ? d.customerName.trim() : "";
+            if (!cname && !d.customerId) return deny(res,400,"CUSTOMER NAME REQUIRED");
+            const client = await pool.connect();
             try {
-            await client.query("BEGIN");
-            await client.query("SELECT pg_advisory_xact_lock($1::int,$2::int)",[62104,cid]);
-
-            let cust = await client.query(
-                "SELECT customer_id FROM customer_master WHERE company_id = $1 AND LOWER(customer_name) = LOWER($2)",
-                [cid, cname]
-            );
-
-            let customerId;
-            if (cust.rows.length > 0) {
-                customerId = cust.rows[0].customer_id;
-            } else {
-                const fp=await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"CREATE");
-                const input=Object.fromEntries(Object.entries(d).filter(([k])=>Object.hasOwn(guards.customerFromEnquiry,k)));
-                guards.validateMapped(input,guards.customerFromEnquiry,fp);
-                const nc = await client.query(
-                    "INSERT INTO customer_master (company_id, customer_name, contact_person, mobile, designation, email, city, state, pincode) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING customer_id",
-                    [cid, cname, d.contactPerson, d.mobile, d.designation || null, d.email || null, d.fromCity || null, d.fromState || null, d.fromPin]
+                await client.query("BEGIN");
+                await client.query("SELECT pg_advisory_xact_lock($1::int,$2::int)",[62104,cid]);
+                let customerId = d.customerId == null || d.customerId === "" ? null : Number(d.customerId);
+                let customerName = cname;
+                if (customerId !== null) {
+                    if (!Number.isSafeInteger(customerId) || customerId < 1) return deny(res,400,"INVALID CUSTOMER");
+                    const selected = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
+                    if (!selected.rowCount) { await client.query("ROLLBACK"); return deny(res,404,"CUSTOMER NOT FOUND"); }
+                    customerName = selected.rows[0].customer_name;
+                } else {
+                    const existing = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND lower(trim(customer_name))=lower(trim($2))",[cid,cname]);
+                    if (existing.rowCount) {
+                        customerId = existing.rows[0].customer_id;
+                        customerName = existing.rows[0].customer_name;
+                    } else {
+                        const input = Object.fromEntries(Object.entries({
+                            customerName:cname,contactPerson:d.contactPerson,mobile:d.mobile,designation:d.designation,email:d.email,
+                            fromPin:d.fromPin,fromCity:d.fromCity,fromState:d.fromState
+                        }).filter(([,v])=>v!==undefined && v!==null && String(v).trim()!==""));
+                        const customerFp = await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"CREATE");
+                        guards.validateMapped(input,guards.customerFromEnquiry,customerFp);
+                        const created = await client.query(
+                            "INSERT INTO public.customer_master(company_id,customer_name,contact_person,mobile,designation,email,city,state,pincode,creation_source,created_by,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'ENQUIRY',$10,$10,NOW()) RETURNING customer_id",
+                            [cid,cname,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.fromCity||null,d.fromState||null,d.fromPin||null,req.erpUser.user_id]
+                        );
+                        customerId = created.rows[0].customer_id;
+                    }
+                }
+                const trucks = d.noOfTrucks === "" || d.noOfTrucks == null ? null : Number(d.noOfTrucks);
+                const rate = d.expectedRate === "" || d.expectedRate == null ? null : Number(d.expectedRate);
+                const height = d.cargoHeight === "" || d.cargoHeight == null ? null : Number(d.cargoHeight);
+                const width = d.cargoWidth === "" || d.cargoWidth == null ? null : Number(d.cargoWidth);
+                const length = d.cargoLength === "" || d.cargoLength == null ? null : Number(d.cargoLength);
+                const weight = d.weightTon === "" || d.weightTon == null ? null : Number(d.weightTon);
+                if (trucks !== null && (!Number.isInteger(trucks) || trucks < 1 || trucks > 10000)) { await client.query("ROLLBACK"); return deny(res,400,"INVALID TRUCK COUNT"); }
+                for (const n of [rate,height,width,length,weight]) if (n !== null && (!Number.isFinite(n) || n < 0)) { await client.query("ROLLBACK"); return deny(res,400,"INVALID NUMERIC VALUE"); }
+                const saved = await client.query(
+                    `INSERT INTO public.enquiries(
+                        company_id,customer_id,customer_name,contact_person,mobile,designation,email,
+                        from_pincode,from_city,from_state,from_landmark,to_pincode,to_city,to_state,to_landmark,
+                        material_nature,packaging_type,cargo_height,cargo_width,cargo_length,material_size,weight_ton,
+                        truck_type,no_of_trucks,load_type,lead_source,expected_loading_date,expected_rate,enquiry_datetime
+                    ) VALUES (
+                        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+                        NULL,$21,$22,$23,$24,$25,$26,$27,NOW()
+                    ) RETURNING enquiry_id,enquiry_datetime`,
+                    [cid,customerId,customerName,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,
+                     d.fromPin||null,d.fromCity||null,d.fromState||null,d.fromLandmark||null,d.toPin||null,d.toCity||null,d.toState||null,d.toLandmark||null,
+                     d.materialNature||null,d.packagingType||null,height,width,length,d.materialSize||null,weight,d.truckType||null,trucks,d.loadType||null,d.leadSource||null,
+                     d.expectedLoadingDate||null,rate]
                 );
-                customerId = nc.rows[0].customer_id;
-            }
-
-            const enq = await client.query(
-                `INSERT INTO enquiries (
-                    company_id, customer_id, customer_name, contact_person, mobile, designation, email,
-                    from_pincode, from_city, from_state, from_landmark, to_pincode, to_city, to_state,
-                    to_landmark, material_nature, material_size, weight_ton, truck_type, load_type, lead_source
-                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING enquiry_id`,
-                [
-                    cid, customerId, cname, d.contactPerson, d.mobile, d.designation || null, d.email || null,
-                    d.fromPin, d.fromCity || null, d.fromState || null, d.fromLandmark || null,
-                    d.toPin, d.toCity || null, d.toState || null, d.toLandmark || null,
-                    d.materialNature, d.materialSize || null, d.weightTon ? Number(d.weightTon) : null,
-                    d.truckType || null, d.loadType || "FTL", d.leadSource || null
-                ]
-            );
-
-            await client.query("COMMIT");
-            return sendJson(res, 201, {
-                success: true,
-                message: "Enquiry Saved & Customer Synced!",
-                enquiryId: enq.rows[0].enquiry_id
-            });
-            } catch(e){await client.query("ROLLBACK");throw e;}finally{client.release();}
-        } catch (err) {
+                await client.query("COMMIT");
+                return sendJson(res,201,{success:true,message:"ENQUIRY SAVED",enquiryId:saved.rows[0].enquiry_id,enquiryDateTime:saved.rows[0].enquiry_datetime,customerId});
+            } catch(e) { await client.query("ROLLBACK"); throw e; }
+            finally { client.release(); }
+        } catch(err) {
             return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
         }
     }
