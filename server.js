@@ -253,6 +253,7 @@ if (
             const cid=session.companyId;
             if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
             const branchViewFields=await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
+            const canAssignBranches=user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,cid,"MST_BRANCH","ASSIGN");
             const branches=await pool.query(`
                 SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default,b.is_active
                 FROM public.branch_master b
@@ -263,8 +264,7 @@ if (
                       AND a.user_id=$3 AND a.is_active=TRUE
                   ))
                 ORDER BY b.is_default DESC,b.branch_name
-            `,[cid,!!user.is_super_admin,user.user_id]);
-            const canAssignBranches=user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,cid,"MST_BRANCH","ASSIGN");
+            `,[cid,canAssignBranches,user.user_id]);
             const users=canAssignBranches ? (await pool.query(`
                 SELECT u.user_id::text,u.full_name,u.username
                 FROM public.user_master u
