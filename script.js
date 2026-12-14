@@ -705,6 +705,8 @@ function initializeERPMainNavigation() {
         document.documentElement.dataset.erpCurrentScreen = "module-detail";
         document.documentElement.dataset.activeModule = code;
         document.documentElement.dataset.activeScreenCode = screen;
+        detail.dataset.actionCode = "MOD-" + code + "-OPEN-002";
+        detail.dataset.screenCode = screen;
     }));
     const backToCompanySelection = document.getElementById("backToCompanySelection");
     if (backToCompanySelection) backToCompanySelection.addEventListener("click", () => {
@@ -811,6 +813,10 @@ async function initializeFinancialPeriod(companyId) {
             const moduleWorkspace=$("erpModuleWorkspace");
             if(periodScreen) periodScreen.hidden=true;
             if(moduleWorkspace) moduleWorkspace.hidden=false;
+            const explorer=document.getElementById("erpModuleExplorer");
+            const detail=document.getElementById("erpModuleScreen");
+            if(explorer)explorer.hidden=false;
+            if(detail)detail.hidden=true;
             document.documentElement.dataset.erpCurrentScreen = "module-home";
             document.dispatchEvent(new CustomEvent("erp:period-change",{detail:{companyId,financialYear:root.dataset.financialYear,from:root.dataset.periodFrom,to:root.dataset.periodTo}}));
         }
