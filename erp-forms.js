@@ -16,11 +16,11 @@ function home(code){
  const host=$("companyModuleContainer");if(!host)return;
   host.classList.remove("ef-fullscreen-host");host.replaceChildren();
  if(code==="OPS"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION</header><div class="ef-toolbar"><button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="OPS_ENQUIRY">01 · ENQUIRY FORM</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION</header><div class="ef-toolbar"><button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="OPS_ENQUIRY" data-action-code="OPS-ENQUIRY-OPEN-001">01 · ENQUIRY FORM</button></div></section>';
   $("efOpenEnquiry").onclick=enquiry;
  }
  if(code==="MST"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER</header><div class="ef-toolbar"><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="OPEN" data-form-code="MST_BRANCH">01 · BRANCH MASTER</button><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="MST_CUSTOMER">02 · CUSTOMER MASTER</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER</header><div class="ef-toolbar"><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="OPEN" data-form-code="MST_BRANCH" data-action-code="MST-BRANCH-OPEN-001">01 · BRANCH MASTER</button><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="MST_CUSTOMER" data-action-code="MST-CUSTOMER-OPEN-001">02 · CUSTOMER MASTER</button></div></section>';
   $("efOpenCustomer").onclick=customer;
   $("efOpenBranch").onclick=branchMaster;
  }
