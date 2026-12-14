@@ -33,7 +33,7 @@ document.addEventListener("click",event=>{
 function branchMaster(){
  if(!cid())return;
  const host=$("companyModuleContainer");
- host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
+ host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <button type="button" id="efBackToFY" class="ef-back-to-fy">← BACK TO FINANCIAL YEAR</button><span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
  <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" data-field-code="MST_BRANCH_BRANCH_NAME" maxlength="120" required></label>
  <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" data-field-code="MST_BRANCH_BILLING_NAME" maxlength="160" placeholder="Blank = company display name"></label>
  <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" data-field-code="MST_BRANCH_CONTACT_NUMBER" maxlength="30"></label>
@@ -137,6 +137,7 @@ function branchMaster(){
   finally{btn.disabled=false;}
  };
  $("efBranchNew").onclick=reset;$("efBranchReset").onclick=reset;$("efBranchRefresh").onclick=load;
+ $("efBackToFY").onclick=()=>{const workspace=$("erpModuleWorkspace"),period=$("financialPeriodScreen");if(workspace)workspace.hidden=true;if(period)period.hidden=false;document.documentElement.dataset.erpCurrentScreen="financial-period";};
  load();
 }
 
