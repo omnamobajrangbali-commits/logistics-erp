@@ -80,6 +80,10 @@
             </p>
 
             <div class="gw-options">
+
+                <!-- GATEWAY ACTION PLACEHOLDER gatewayCreateBtn -->
+
+                
                 <button type="button" id="gatewayAdminBtn" class="gw-action gw-admin-purple">
                     <span class="gw-action-icon" style="font-size:34px;">♙</span>
                     <span class="gw-action-text">
@@ -89,25 +93,45 @@
                     </span>
                     <span class="gw-arrow">›</span>
                 </button>
-                <button type="button" id="gatewayCreateBtn" class="gw-action gw-create-blue">
+
+                <button type="button"
+                        id="gatewayCreateBtn"
+                        class="gw-action gw-create-blue">
+
                     <span class="gw-action-icon">
-                        <svg viewBox="0 0 64 64" aria-hidden="true">
-                            <path d="M10 14L34 5L53 14L29 24Z" fill="#a4d8ff"/>
-                            <path d="M10 14V53L29 61V24Z" fill="#478fc6"/>
-                            <path d="M29 24L53 14V53L29 61Z" fill="#20547f"/>
-                            <path d="M17 25L24 28V35L17 32Z M17 39L24 42V49L17 46Z" fill="#e8f5ff"/>
-                            <circle cx="48" cy="45" r="14" fill="#245e39"/>
-                            <circle cx="48" cy="42" r="13" fill="#62b87d"/>
-                            <path d="M41 42H55M48 35V49" stroke="white" stroke-width="4"/>
+                        <svg viewBox="0 0 64 64"
+                             aria-hidden="true">
+                            <path d="M10 14L34 5L53 14L29 24Z"
+                                  fill="#a4d8ff"/>
+                            <path d="M10 14V53L29 61V24Z"
+                                  fill="#478fc6"/>
+                            <path d="M29 24L53 14V53L29 61Z"
+                                  fill="#20547f"/>
+                            <path d="M17 25L24 28V35L17 32Z
+                                     M17 39L24 42V49L17 46Z"
+                                  fill="#e8f5ff"/>
+                            <circle cx="48" cy="45" r="14"
+                                    fill="#245e39"/>
+                            <circle cx="48" cy="42" r="13"
+                                    fill="#62b87d"/>
+                            <path d="M41 42H55M48 35V49"
+                                  stroke="white"
+                                  stroke-width="4"/>
                         </svg>
                     </span>
+
                     <span class="gw-action-text">
                         <strong>CREATE COMPANY</strong>
                         <small>Register a new business in RAJA ERP</small>
-                        <small class="gw-access-type">ADMINISTRATOR ACCESS REQUIRED</small>
+                        <small class="gw-access-type">
+                            ADMINISTRATOR ACCESS REQUIRED
+                        </small>
                     </span>
+
                     <span class="gw-arrow">›</span>
+
                 </button>
+
                 <button type="button" id="gatewaySelectBtn" class="gw-action gw-select-green">
                     <span class="gw-action-icon" style="font-size:34px;">▣</span>
                     <span class="gw-action-text">
@@ -117,9 +141,257 @@
                     </span>
                     <span class="gw-arrow">›</span>
                 </button>
+
+                
+
+
+
+            </div>
+
+        </div>
+
+        <!-- ERP SYSTEM VECTOR GRAPHIC -->
+
+        <div class="gw-visual">
+
+            <svg viewBox="0 0 420 290"
+                 class="gw-erp-graphic"
+                 role="img"
+                 aria-label="Integrated ERP system illustration">
+
+                <defs>
+                    <linearGradient id="gwMonitor"
+                                    x1="0" y1="0"
+                                    x2="0" y2="1">
+                        <stop offset="0%" stop-color="#648dad"/>
+                        <stop offset="100%" stop-color="#19354f"/>
+                    </linearGradient>
+
+                    <linearGradient id="gwSilver"
+                                    x1="0" y1="0"
+                                    x2="1" y2="1">
+                        <stop offset="0%" stop-color="#ffffff"/>
+                        <stop offset="100%" stop-color="#92a7ba"/>
+                    </linearGradient>
+
+                    <pattern id="gwGrid"
+                             width="20" height="20"
+                             patternUnits="userSpaceOnUse">
+                        <path d="M20 0H0V20"
+                              fill="none"
+                              stroke="#9cb3c5"
+                              stroke-width=".6"
+                              opacity=".35"/>
+                    </pattern>
+                </defs>
+
+                <rect width="420" height="290"
+                      fill="url(#gwGrid)" rx="6"/>
+
+                <ellipse cx="210" cy="257"
+                         rx="145" ry="18"
+                         fill="#8399ad" opacity=".25"/>
+
+                <!-- Desktop monitor -->
+
+                <rect x="72" y="30"
+                      width="278" height="185"
+                      rx="9" fill="#152d45"/>
+
+                <rect x="77" y="35"
+                      width="268" height="173"
+                      rx="6" fill="url(#gwMonitor)"
+                      stroke="#8aa9bf"/>
+
+                <rect x="87" y="45"
+                      width="248" height="145"
+                      rx="2" fill="#f5f8fb"/>
+
+                <!-- ERP top navigation -->
+
+                <rect x="87" y="45"
+                      width="248" height="22"
+                      fill="#244f75"/>
+
+                <text x="96" y="59"
+                      font-size="9" font-weight="bold"
+                      fill="white">
+                    ENTERPRISE RESOURCE PLANNING
+                </text>
+
+                <!-- Sidebar -->
+
+                <rect x="87" y="67"
+                      width="58" height="123"
+                      fill="#d2dfe9"/>
+
+                <g fill="#718da5">
+                    <rect x="96" y="80" width="40" height="5" rx="2"/>
+                    <rect x="96" y="94" width="31" height="5" rx="2"/>
+                    <rect x="96" y="108" width="37" height="5" rx="2"/>
+                    <rect x="96" y="122" width="28" height="5" rx="2"/>
+                    <rect x="96" y="136" width="40" height="5" rx="2"/>
+                    <rect x="96" y="150" width="33" height="5" rx="2"/>
+                </g>
+
+                <!-- Dashboard cards -->
+
+                <rect x="153" y="76" width="40" height="34" rx="3" fill="#377eae"/>
+                <rect x="197" y="76" width="40" height="34" rx="3" fill="#489460"/>
+                <rect x="241" y="76" width="40" height="34" rx="3" fill="#c79436"/>
+                <rect x="285" y="76" width="40" height="34" rx="3" fill="#886bb0"/>
+
+                <g fill="white" font-size="8" text-anchor="middle">
+                    <text x="173" y="96">MST</text>
+                    <text x="217" y="96">OPS</text>
+                    <text x="261" y="96">FIN</text>
+                    <text x="305" y="96">RPT</text>
+                </g>
+
+                <!-- Reports -->
+
+                <g stroke="#ccd6df" stroke-width="1">
+                    <path d="M153 125H240M153 143H240M153 161H240M153 178H240"/>
+                </g>
+
+                <rect x="159" y="151" width="10" height="27" fill="#4188be"/>
+                <rect x="173" y="137" width="10" height="41" fill="#549b69"/>
+                <rect x="187" y="143" width="10" height="35" fill="#d6a147"/>
+                <rect x="201" y="125" width="10" height="53" fill="#8267ae"/>
+                <rect x="215" y="134" width="10" height="44" fill="#4188be"/>
+                <rect x="229" y="116" width="10" height="62" fill="#549b69"/>
+
+                <circle cx="290" cy="150" r="25"
+                        stroke="#dce5eb"
+                        stroke-width="12" fill="none"/>
+
+                <circle cx="290" cy="150" r="25"
+                        stroke="#3787bc"
+                        stroke-width="12"
+                        stroke-dasharray="65 157"
+                        fill="none"/>
+
+                <circle cx="290" cy="150" r="25"
+                        stroke="#4c9a63"
+                        stroke-width="12"
+                        stroke-dasharray="47 157"
+                        stroke-dashoffset="-65"
+                        fill="none"/>
+
+                <!-- Monitor stand -->
+
+                <path d="M191 215H231L241 246H181Z"
+                      fill="url(#gwSilver)"
+                      stroke="#71899d"/>
+
+                <rect x="164" y="244"
+                      width="94" height="9"
+                      rx="3" fill="#45627d"/>
+
+                <!-- Database illustration -->
+
+                <path d="M17 161V224
+                         C17 246 79 246 79 224V161Z"
+                      fill="#337baa"
+                      stroke="#204e72"/>
+
+                <ellipse cx="48" cy="161" rx="31" ry="12"
+                         fill="#9acbe8"
+                         stroke="#376d94"/>
+
+                <path d="M17 181C17 201 79 201 79 181
+                         M17 202C17 222 79 222 79 202"
+                      fill="none"
+                      stroke="#a0d3ef"
+                      stroke-width="2"/>
+                
+
+              <div class="erp-terminal-widget">
+    <div class="terminal-screen">
+        <div class="terminal-topbar">
+            <span class="dot red"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+            <span class="terminal-title">RAJA ERP LIVE CLOCK</span>
+        </div>
+
+        <div class="terminal-body">
+            <div class="analog-watch">
+                <div class="clock-number n12">12</div>
+                <div class="clock-number n3">3</div>
+                <div class="clock-number n6">6</div>
+                <div class="clock-number n9">9</div>
+
+                <div class="clock-hand hour-hand" id="hourHand"></div>
+                <div class="clock-hand minute-hand" id="minuteHand"></div>
+                <div class="clock-hand second-hand" id="secondHand"></div>
+
+                <div class="clock-center"></div>
+            </div>
+
+            <div class="watch-info">
+                <div class="watch-day" id="watchDay"></div>
+                <div class="watch-date" id="watchDate"></div>
+                <div class="terminal-badge">● SYSTEM ONLINE</div>
             </div>
         </div>
     </div>
+    <div class="terminal-stand"></div>
+    <div class="terminal-base"></div>
+</div>
+
+            <strong>INTEGRATED ERP PLATFORM</strong>
+
+            <span>
+                ONE SYSTEM · MULTIPLE BUSINESSES
+            </span>
+
+        </div>
+
+    </div>
+
+    <div class="gw-feature-strip">
+
+        <div>
+            <b class="gw-feature-icon gf-blue">▤</b>
+            <span>MASTER DATA</span>
+        </div>
+
+        <div>
+            <b class="gw-feature-icon gf-orange">⚙</b>
+            <span>OPERATIONS</span>
+        </div>
+
+        <div>
+            <b class="gw-feature-icon gf-green">₹</b>
+            <span>FINANCE</span>
+        </div>
+
+        <div>
+            <b class="gw-feature-icon gf-purple">▥</b>
+            <span>REPORTING</span>
+        </div>
+
+        <div>
+            <b class="gw-feature-icon gf-teal">♙</b>
+            <span>USER ACCESS</span>
+        </div>
+
+        <div>
+            <b class="gw-feature-icon gf-steel">▣</b>
+            <span>MULTI-COMPANY</span>
+        </div>
+
+    </div>
+
+    <div class="gw-statusbar">
+        <span class="gw-status-dot"></span>
+        COMPANY GATEWAY
+        <span class="gw-status-right">
+            ENTERPRISE PLATFORM | VERSION 1.0
+        </span>
+    </div>
+
 </section>
 
 
