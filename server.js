@@ -453,6 +453,8 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                 let customerName = cname;
                 if (customerId !== null) {
                     if (!Number.isSafeInteger(customerId) || customerId < 1) { await client.query("ROLLBACK"); return deny(res,400,"INVALID CUSTOMER"); }
+                    const customerViewFp = await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"VIEW");
+                    if (customerViewFp.customer_name?.can_view !== true) { await client.query("ROLLBACK"); return deny(res,403,"CUSTOMER NAME VIEW NOT PERMITTED"); }
                     const selected = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
                     if (!selected.rowCount) { await client.query("ROLLBACK"); return deny(res,404,"CUSTOMER NOT FOUND"); }
                     customerName = selected.rows[0].customer_name;
