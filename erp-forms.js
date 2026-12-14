@@ -196,6 +196,20 @@ function customer(){
  }
  $("efNew").onclick=reset;$("efSaveCustomer").onclick=save;$("efRefresh").onclick=list;
  let timer;$("efSearch").oninput=()=>{clearTimeout(timer);timer=setTimeout(list,220);};
+ let duplicateTimer;
+ $("efc_customer_name").oninput=()=>{
+  clearTimeout(duplicateTimer);
+  const value=$("efc_customer_name").value.trim();
+  if(value.length<3){status(root,"");return;}
+  duplicateTimer=setTimeout(async()=>{
+   try{
+    const found=await api("/api/customer-master?q="+encodeURIComponent(value));
+    const matches=found.customers.filter(item=>item.customer_name&&item.customer_name.toLowerCase()===value.toLowerCase()&&item.customer_id!==selected);
+    if(matches.length)status(root,"CUSTOMER NAME ALREADY EXISTS — REGISTER SE SELECT KARO","error");
+    else if(found.customers.length)status(root,"SIMILAR CUSTOMER RECORDS MIL SAKTE HAIN — SAVE SE PEHLE REGISTER CHECK KARO","");
+   }catch{}
+  },250);
+ };
  $("efc_pincode").onblur=async()=>{
   const pin=$("efc_pincode").value.trim();if(!/^\d{6}$/.test(pin))return;
   try{const response=await fetch("/api/pincode/"+pin,{cache:"no-store"}),data=await response.json();if(data.Status==="Success"&&data.PostOffice?.length){$("efc_city").value=data.PostOffice[0].District||data.PostOffice[0].Name||"";$("efc_state").value=data.PostOffice[0].State||"";}}
