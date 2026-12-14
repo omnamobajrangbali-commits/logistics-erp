@@ -96,9 +96,9 @@
         const parentId=parent.value||null;
         if(parentId&&!nodes.some(n=>n.id===parentId&&n.active)){setMessage("Select a valid active parent node.","error");return;}
         nodes.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now())+"-"+Math.random().toString(16).slice(2),type:type.value,parentId,name:nodeName,code:nodeCode,description:desc.value.trim(),active:$("orgNodeActive").checked,createdAt:new Date().toISOString()});
-        save();form.reset();$("orgNodeActive").checked=true;code.value=nextCode(type.value);refreshParentOptions();render();setMessage("Node added to this browser preview.","success");
+        save();form.reset();code.dataset.touched="";$("orgNodeActive").checked=true;code.value=nextCode(type.value);refreshParentOptions();render();setMessage("Node added to this browser preview.","success");
     });
-    $("resetOrgNode").addEventListener("click",()=>{form.reset();$("orgNodeActive").checked=true;code.value=nextCode(type.value);setMessage("");});
+    $("resetOrgNode").addEventListener("click",()=>{form.reset();code.dataset.touched="";$("orgNodeActive").checked=true;code.value=nextCode(type.value);setMessage("");});
     name.addEventListener("input",()=>{if(!code.dataset.touched)code.value=nextCode(type.value);});
     code.addEventListener("input",()=>{code.dataset.touched="true";});
     search.addEventListener("input",render);
