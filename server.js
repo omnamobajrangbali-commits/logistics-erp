@@ -295,7 +295,8 @@ if (
         if (req.method === "GET" && urlPath === "/api/enquiry/customers") {
             const fp = await guards.authorize(pool,user,session.companyId,guards.CUSTOMER,"VIEW");
             const q = (new URL(req.url,"http://localhost").searchParams.get("q") || "").trim().slice(0,100);
-            const cols = ["customer_name","trade_name","customer_code","mobile"].filter(k=>fp[k]?.can_view);
+            const searchable = ["customer_name","customer_code","trade_name","customer_group","business_constitution","nature_of_business","contact_person","mobile","designation","email","city","state","pincode","company_email","company_phone","company_address","pan","gstin","cin_llpin","udyam_number","tan_number","epfo_registration_number","esic_registration_number","iec_number","factory_licence_number","shops_establishment_number","trade_licence_number","fssai_licence_number","pollution_consent_number"];
+            const cols = searchable.filter(k=>fp[k]?.can_view);
             const where = cols.map(k=>`strpos(lower(coalesce(${k}::text,'')),lower($2))>0`).join(" OR ") || "FALSE";
             const r = await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,contact_person,mobile,designation,email,business_constitution,pincode,city,state,company_email,company_phone,company_address FROM public.customer_master WHERE company_id=$1 AND ($2='' OR ${where}) ORDER BY customer_name LIMIT 20`,[session.companyId,q]);
             return sendJson(res,200,{success:true,customers:r.rows.map(row=>guards.filterReadableFields(row,fp,["customer_id","customer_code"]))});
@@ -473,6 +474,10 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                             [cid,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.customerCity||null,d.customerState||null,d.customerPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
                         );
                         customerId = created.rows[0].customer_id;
+                        await client.query(
+                            "INSERT INTO public.customer_audit_log(company_id,customer_id,action_type,table_name,record_id,field_name,new_value,source_module,changed_by) VALUES($1,$2,'CREATE','customer_master',$3,'customer_name',$4::jsonb,'OPS_ENQUIRY',$5)",
+                            [cid,customerId,String(customerId),JSON.stringify(cname),req.erpUser.user_id]
+                        );
                     }
                 }
                 const trucks = d.noOfTrucks === "" || d.noOfTrucks == null ? null : Number(d.noOfTrucks);
@@ -536,6 +541,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     if (req.method === "GET" && urlPath.startsWith("/api/pincode/")) {
         try {
             const pin = urlPath.split("/")[3];
+            if (!/^\\d{6}$/.test(pin || "")) return sendJson(res,400,{success:false,message:"INVALID PIN CODE"});
             const apiRes = await fetch("https://api." + "postalpincode.in/pincode/" + pin);
             const text = await apiRes.text();
             res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
