@@ -1,0 +1,6 @@
+.active-branch-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.active-branch-control label{font-size:11px;font-weight:800;letter-spacing:.08em;color:#52677c}
+.active-branch-control select{min-width:190px;max-width:100%;padding:8px 10px;border:1px solid #a9bfd2;border-radius:6px;background:#fff;color:#174a78;font:600 12px "Roboto Mono",monospace}
+.active-branch-control select:disabled{opacity:.8;cursor:not-allowed}
+#activeBranchCode{font-size:11px;color:#52677c;font-weight:700}
+@media(max-width:700px){.active-branch-control{align-items:flex-start;flex-direction:column}.active-branch-control select{width:100%}}
