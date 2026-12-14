@@ -53,3 +53,48 @@
 #companyModuleContainer .ef-status{white-space:pre-wrap}
 
 .pre-fy-branch-access{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 20px;margin:0 0 20px;background:#edf4fa;border:1px solid #cbd9e6;border-left:4px solid #245b83;border-radius:7px}.pre-fy-branch-access div{display:flex;flex-direction:column;gap:5px}.pre-fy-branch-access strong{color:#173e5d;font-size:14px;letter-spacing:.7px}.pre-fy-branch-access small{color:#62798d}.pre-fy-branch-access button,.ef-back-to-fy{border:1px solid #c4d3e0;background:#fff;color:#174a70;border-radius:5px;padding:9px 13px;font-weight:700;cursor:pointer}.ef-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ef-back-to-fy{margin-left:auto;font-size:11px}.ef-branch-card{padding:12px;margin:8px 0;border:1px solid #d6e0e9;border-radius:6px;background:#fff;display:flex;flex-direction:column;gap:6px}.ef-branch-card>b{color:#214d70}.ef-branch-card small{color:#71869a}.ef-branch-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}.ef-branch-actions button{padding:6px 10px;border:1px solid #cbd7e2;border-radius:4px;background:#f5f8fb;color:#244f72;cursor:pointer;font-size:11px}.ef-branch-actions button:disabled{opacity:.4;cursor:not-allowed}@media(max-width:650px){.pre-fy-branch-access{align-items:flex-start;flex-direction:column}.ef-back-to-fy{margin-left:0}}
+
+
+/* SAP-style full-screen working window */
+#companyModuleContainer.ef-fullscreen-host{
+ position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;
+ max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;
+ z-index:100000!important;overflow:auto!important;background:#eef3f8!important;
+}
+#companyModuleContainer.ef-fullscreen-host .ef-window{
+ min-height:100dvh!important;height:auto!important;margin:0!important;border:0!important;
+ border-radius:0!important;overflow:visible!important;box-shadow:none!important;
+}
+#companyModuleContainer.ef-fullscreen-host .ef-title{
+ position:sticky;top:0;z-index:20;min-height:62px;box-sizing:border-box;
+ display:flex;align-items:center;gap:14px;padding:14px 22px;
+ box-shadow:0 2px 8px rgba(20,45,68,.12);
+}
+#companyModuleContainer.ef-fullscreen-host .ef-toolbar{position:sticky;top:62px;z-index:15}
+#companyModuleContainer.ef-fullscreen-host .ef-layout{
+ grid-template-columns:minmax(300px,360px) minmax(0,1fr);
+ align-items:start;min-height:calc(100dvh - 112px);gap:16px;padding:18px 20px;
+}
+#companyModuleContainer.ef-fullscreen-host .ef-register,
+#companyModuleContainer.ef-fullscreen-host .ef-editor{
+ min-height:calc(100dvh - 150px);border-radius:8px;box-shadow:0 2px 10px rgba(25,52,76,.06);
+}
+#companyModuleContainer.ef-fullscreen-host .ef-editor{overflow:visible}
+#companyModuleContainer .ef-branch-register-wrap{padding:0 10px 12px;max-height:calc(100dvh - 245px)}
+#companyModuleContainer .ef-branch-register{font-size:12px;min-width:100%}
+#companyModuleContainer .ef-branch-register th{position:sticky;top:0;white-space:nowrap}
+#companyModuleContainer .ef-branch-register td{vertical-align:middle}
+#companyModuleContainer .ef-branch-register .ef-branch-actions{display:flex;gap:5px;flex-wrap:nowrap;margin:0}
+#companyModuleContainer .ef-branch-register .ef-branch-actions button{padding:7px 9px;white-space:nowrap}
+#companyModuleContainer #efBranchSearch{box-sizing:border-box;width:calc(100% - 22px);margin:12px 11px;padding:10px 12px;border:1px solid #b9c8d5;border-radius:5px;font-size:13px}
+#companyModuleContainer .ef-back-to-fy{margin-left:auto;flex:0 0 auto}
+@media(max-width:900px){
+ #companyModuleContainer.ef-fullscreen-host .ef-layout{grid-template-columns:1fr}
+ #companyModuleContainer.ef-fullscreen-host .ef-register{min-height:auto}
+ #companyModuleContainer.ef-fullscreen-host .ef-editor{min-height:60vh}
+}
+@media(max-width:560px){
+ #companyModuleContainer.ef-fullscreen-host .ef-title{align-items:flex-start;flex-wrap:wrap;padding:12px}
+ #companyModuleContainer.ef-fullscreen-host .ef-back-to-fy{margin-left:0}
+ #companyModuleContainer.ef-fullscreen-host .ef-layout{padding:10px;gap:10px}
+}
