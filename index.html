@@ -25,6 +25,14 @@
         <p>COMPANY MANAGEMENT SYSTEM</p>
     </div>
 
+    <div class="active-branch-control" id="activeBranchControl" hidden>
+        <label for="activeBranchSelect">ACTIVE BRANCH</label>
+        <select id="activeBranchSelect" disabled>
+            <option value="">SELECT COMPANY FIRST</option>
+        </select>
+        <span id="activeBranchCode">NO ACTIVE BRANCH</span>
+    </div>
+
     <div class="raja-tcode-bar">
         <label for="rajaTcodeInput">T-CODE</label>
 
@@ -977,13 +985,6 @@
                     <div class="active-company-meta">
                         <span id="activeCompanyType">BUSINESS TYPE</span>
                         <span id="activeCompanyId">COMPANY ID</span>
-                    </div>
-                    <div class="active-branch-control">
-                        <label for="activeBranchSelect">ACTIVE BRANCH</label>
-                        <select id="activeBranchSelect" disabled>
-                            <option value="">LOADING BRANCH...</option>
-                        </select>
-                        <span id="activeBranchCode">BRANCH CODE</span>
                     </div>
                 </div>
                 <button type="button" id="changeCompanyBtn" class="change-company-button">CHANGE COMPANY</button>
