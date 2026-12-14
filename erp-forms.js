@@ -20,14 +20,77 @@ function home(code){
   $("efOpenEnquiry").onclick=enquiry;
  }
  if(code==="MST"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER</header><div class="ef-toolbar"><button id="efOpenCustomer">01 · CUSTOMER MASTER</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER</header><div class="ef-toolbar"><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="VIEW">01 · BRANCH MASTER</button><button id="efOpenCustomer">02 · CUSTOMER MASTER</button></div></section>';
   $("efOpenCustomer").onclick=customer;
+  $("efOpenBranch").onclick=branchMaster;
  }
 }
 document.addEventListener("click",event=>{
  const card=event.target.closest?.(".erp-module-card[data-module-code]");
  if(card)setTimeout(()=>home(card.dataset.moduleCode),0);
 });
+
+function branchMaster(){
+ if(!cid())return;
+ const host=$("companyModuleContainer");
+ host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS</header><div class="ef-toolbar"><button id="efBranchNew">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
+ <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" maxlength="120" required></label>
+ <label class="ef-field"><span>BILLING DISPLAY NAME *</span><input id="efBranchBilling" maxlength="160" required></label>
+ <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" maxlength="30"></label>
+ <label class="ef-field"><span>EMAIL</span><input id="efBranchEmail" type="email" maxlength="160"></label>
+ </div></section><section class="ef-page"><h3>02 · BRANCH ADDRESS</h3><div class="ef-grid">
+ <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" maxlength="250" required></label>
+ <label class="ef-field ef-full"><span>ADDRESS LINE 2</span><input id="efBranchAddress2" maxlength="250"></label>
+ <label class="ef-field"><span>PIN CODE</span><input id="efBranchPin" maxlength="10"></label>
+ <label class="ef-field"><span>CITY *</span><input id="efBranchCity" maxlength="100" required></label>
+ <label class="ef-field"><span>STATE *</span><input id="efBranchState" maxlength="100" required></label>
+ <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" value="India" maxlength="100"></label>
+ </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
+ const root=$("efBranchMaster"),userBox=$("efBranchUsers");
+ async function load(){
+  try{
+   const data=await api("/api/branch/context");
+   $("efBranchRows").replaceChildren();
+   (data.branches||[]).forEach(b=>{
+    const button=el("button","ef-customer-row");
+    button.type="button";
+    button.append(el("b","",b.branch_name),el("small","",b.branch_code+" · "+b.city+", "+b.state+(b.is_default?" · DEFAULT":"")));
+    button.onclick=()=>{$("efBranchCode").textContent=b.branch_code+" · "+b.branch_name;};
+    $("efBranchRows").append(button);
+   });
+   userBox.replaceChildren();
+   (data.assignableUsers||[]).forEach(u=>{
+    const label=el("label","ef-branch-user");
+    const input=el("input");input.type="checkbox";input.value=u.user_id;
+    label.append(input,el("span","",u.full_name+" ("+u.username+")"));userBox.append(label);
+   });
+   if(!(data.assignableUsers||[]).length)userBox.append(el("p","ef-hint","USER ASSIGNMENT IS MANAGED BY COMPANY ADMINISTRATION."));
+   status(root,"BRANCH REGISTER LOADED","success");
+  }catch(error){status(root,error.message,"error");}
+ }
+ function reset(){root.querySelectorAll("input").forEach(x=>{if(x.type==="checkbox")x.checked=false;else if(x.id!=="efBranchCountry")x.value="";});$("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";status(root,"");}
+ $("efBranchForm").onsubmit=async event=>{
+  event.preventDefault();const btn=$("efBranchSave");btn.disabled=true;
+  const payload={
+   branchName:$("efBranchName").value.trim(),billingName:$("efBranchBilling").value.trim(),
+   contactNumber:$("efBranchPhone").value.trim(),email:$("efBranchEmail").value.trim(),
+   addressLine1:$("efBranchAddress1").value.trim(),addressLine2:$("efBranchAddress2").value.trim(),
+   pincode:$("efBranchPin").value.trim(),city:$("efBranchCity").value.trim(),state:$("efBranchState").value.trim(),
+   country:$("efBranchCountry").value.trim(),userIds:[...userBox.querySelectorAll("input:checked")].map(x=>x.value)
+  };
+  try{
+   const saved=await api("/api/branches/create",payload);
+   $("efBranchCode").textContent=saved.branch.branch_code+" · "+saved.branch.branch_name;
+   await api("/api/branch/select",{branchId:saved.branch.branch_id});
+   if(window.erpBranch)await window.erpBranch.refresh();
+   status(root,"BRANCH CREATED AND ACCESS ASSIGNED","success");reset();await load();
+  }catch(error){status(root,error.message,"error");}
+  finally{btn.disabled=false;}
+ };
+ $("efBranchNew").onclick=reset;$("efBranchReset").onclick=reset;$("efBranchRefresh").onclick=load;
+ load();
+}
+
 function lookup(inputId,type,addButton){
  let timer;
  const input=$(inputId),box=$(inputId+"Box");
@@ -218,4 +281,5 @@ function customer(){
  };
  reset();list();
 }
+if(window.erpTransactions)window.erpTransactions.registerView("BRANCH_MASTER",branchMaster);
 })();
