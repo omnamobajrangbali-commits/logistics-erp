@@ -334,7 +334,7 @@ if (
             const d=await readBody(req),bid=Number(d.branchId),cid=session.companyId;
             if(!Number.isSafeInteger(bid)||!await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
             session.branchId=bid;
-            const r=await pool.query("SELECT branch_id,branch_code,branch_name,billing_name,city,state FROM public.branch_master WHERE company_id=$1 AND branch_id=$2",[cid,bid]);
+            const r=await pool.query("SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.address_line1,b.address_line2,b.pincode,b.city,b.state,b.country,b.contact_number,b.email,b.uses_company_address,b.uses_company_billing_name,b.uses_company_contact,c.company_legal_name,c.trade_display_name,c.registered_address_line1 AS company_address_line1,c.registered_address_line2 AS company_address_line2,c.registered_pin AS company_pin,c.registered_city AS company_city,c.registered_state AS company_state,c.registered_country AS company_country,c.official_contact_number AS company_contact_number,c.official_email AS company_email FROM public.branch_master b JOIN public.company_master c ON c.company_id=b.company_id WHERE b.company_id=$1 AND b.branch_id=$2",[cid,bid]);
             return sendJson(res,200,{success:true,branch:r.rows[0]});
         }
         if (urlPath === "/api/branches/create" && req.method === "POST") {
@@ -342,13 +342,15 @@ if (
             if(session.mode!=="admin" || !Number.isSafeInteger(cid) || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
             const branchWriteFields=await guards.authorize(pool,user,cid,"MST_BRANCH","CREATE");
             const d=await readBody(req);
-            const name=String(d.branchName||"").trim(),billing=String(d.billingName||"").trim();
-            const address=String(d.addressLine1||"").trim(),city=String(d.city||"").trim(),state=String(d.state||"").trim();
-            const pincode=String(d.pincode||"").trim(),phone=String(d.contactNumber||"").trim(),email=String(d.email||"").trim();
-            if(!name||name.length>120||!billing||billing.length>160||!address||address.length>250||!city||city.length>100||!state||state.length>100) return deny(res,400,"BRANCH NAME, BILLING NAME AND ADDRESS ARE REQUIRED");
-            if(pincode&&!/^\\d{5,10}$/.test(pincode)) return deny(res,400,"INVALID PIN CODE");
-            if(email&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>160)) return deny(res,400,"INVALID EMAIL");
-            const branchInput=Object.fromEntries(Object.entries({branchName:name,billingName:billing,addressLine1:address,addressLine2:d.addressLine2,pincode,city,state,country:d.country||"India",contactNumber:phone,email}).filter(([,v])=>v!==undefined&&v!==null&&String(v).trim()!==""));
+            const name=String(d.branchName||"").trim(),billingInput=String(d.billingName||"").trim();
+            const useCompanyAddress=d.useCompanyAddress!==false;
+            const addressInput=String(d.addressLine1||"").trim(),cityInput=String(d.city||"").trim(),stateInput=String(d.state||"").trim();
+            const pincodeInput=String(d.pincode||"").trim(),phoneInput=String(d.contactNumber||"").trim(),emailInput=String(d.email||"").trim();
+            if(!name||name.length>120||billingInput.length>160) return deny(res,400,"VALID BRANCH NAME OR BILLING NAME");
+            if(!useCompanyAddress&&(!addressInput||addressInput.length>250||!cityInput||cityInput.length>100||!stateInput||stateInput.length>100)) return deny(res,400,"BRANCH ADDRESS, CITY AND STATE ARE REQUIRED WHEN COMPANY ADDRESS IS NOT USED");
+            if(pincodeInput&&!/^\\d{5,10}$/.test(pincodeInput)) return deny(res,400,"INVALID PIN CODE");
+            if(emailInput&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailInput)||emailInput.length>160)) return deny(res,400,"INVALID EMAIL");
+            const branchInput=Object.fromEntries(Object.entries({branchName:name,billingName:billingInput,addressLine1:addressInput,addressLine2:d.addressLine2,pincode:pincodeInput,city:cityInput,state:stateInput,country:d.country||"India",contactNumber:phoneInput,email:emailInput}).filter(([,v])=>v!==undefined&&v!==null&&String(v).trim()!==""));
             guards.validateMapped(branchInput,{branchName:"branch_name",billingName:"billing_name",addressLine1:"address_line1",addressLine2:"address_line2",pincode:"pincode",city:"city",state:"state",country:"country",contactNumber:"contact_number",email:"email"},branchWriteFields);
             if(!Array.isArray(d.userIds)||d.userIds.length>200) return deny(res,400,"INVALID BRANCH USER ASSIGNMENTS");
             const ids=[...new Set(d.userIds.map(String))];
@@ -361,11 +363,17 @@ if (
                     const valid=await db.query("SELECT u.user_id::text FROM public.user_master u JOIN public.user_company_access a ON a.user_id=u.user_id WHERE a.company_id=$1 AND a.is_active AND u.is_active AND NOT u.is_super_admin AND u.user_id=ANY($2::bigint[])",[cid,ids]);
                     if(valid.rowCount!==ids.length) throw Object.assign(Error("ONE OR MORE USERS DO NOT HAVE ACTIVE COMPANY ACCESS"),{statusCode:400});
                 }
-                const saved=await db.query(`
-                    INSERT INTO public.branch_master(company_id,branch_name,billing_name,address_line1,address_line2,pincode,city,state,country,contact_number,email,is_default,created_by)
-                    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,$12)
-                    RETURNING branch_id,branch_code,branch_name,billing_name,is_default
-                `,[cid,name,billing,address,String(d.addressLine2||"").trim()||null,pincode||null,city,state,String(d.country||"India").trim(),phone||null,email||null,user.user_id]);
+                const company=(await db.query("SELECT company_legal_name,trade_display_name,registered_address_line1,registered_address_line2,registered_pin,registered_city,registered_state,registered_country,official_contact_number,official_email FROM public.company_master WHERE company_id=$1 FOR UPDATE",[cid])).rows[0];
+                if(!company) throw Object.assign(Error("COMPANY NOT FOUND"),{statusCode:404});
+                const billing=billingInput||company.trade_display_name||company.company_legal_name;
+                const address=useCompanyAddress?company.registered_address_line1:addressInput;
+                const address2=useCompanyAddress?company.registered_address_line2:(String(d.addressLine2||"").trim()||null);
+                const pincode=useCompanyAddress?company.registered_pin:(pincodeInput||null);
+                const city=useCompanyAddress?company.registered_city:cityInput;
+                const state=useCompanyAddress?company.registered_state:stateInput;
+                const country=useCompanyAddress?company.registered_country:(String(d.country||"India").trim());
+                const phone=phoneInput||company.official_contact_number||null,email=emailInput||company.official_email||null;
+                const saved=await db.query("INSERT INTO public.branch_master(company_id,branch_name,billing_name,address_line1,address_line2,pincode,city,state,country,contact_number,email,is_default,uses_company_address,uses_company_billing_name,uses_company_contact,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,false,$12,$13,$14,$15) RETURNING branch_id,branch_code,branch_name,billing_name,is_default",[cid,name,billing,address,address2,pincode,city,state,country,phone,email,useCompanyAddress,!billingInput,!phoneInput&&!emailInput,user.user_id]);
                 const bid=saved.rows[0].branch_id;
                 const assigned=[...new Set([...ids,String(user.user_id)])];
                 await db.query(`
@@ -558,10 +566,10 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             try {
                 await client.query("BEGIN");
                 r = await client.query(sql, vals);
+                const headOffice=(await client.query("INSERT INTO public.branch_master(company_id,branch_name,billing_name,address_line1,address_line2,pincode,city,state,country,contact_number,email,is_default,uses_company_address,uses_company_billing_name,uses_company_contact,created_by) SELECT company_id,'Head Office',COALESCE(NULLIF(trade_display_name,''),company_legal_name),registered_address_line1,registered_address_line2,registered_pin,registered_city,registered_state,COALESCE(registered_country,'India'),official_contact_number,official_email,TRUE,TRUE,TRUE,TRUE,$2 FROM public.company_master WHERE company_id=$1 RETURNING branch_id",[r.rows[0].company_id,req.erpUser.user_id])).rows[0];
+                if(!headOffice) throw new Error("HEAD OFFICE CREATION FAILED");
                 await client.query("INSERT INTO public.user_company_access(user_id,company_id) VALUES ($1,$2) ON CONFLICT(user_id,company_id) DO NOTHING",[req.erpUser.user_id,r.rows[0].company_id]);
-                const defaultBranch=(await client.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_default=TRUE AND is_active=TRUE",[r.rows[0].company_id])).rows[0];
-                if(!defaultBranch) throw new Error("DEFAULT BRANCH CREATION FAILED");
-                await client.query("INSERT INTO public.user_branch_access(company_id,branch_id,user_id,assigned_by) VALUES($1,$2,$3,$3) ON CONFLICT(company_id,branch_id,user_id) DO UPDATE SET is_active=TRUE",[r.rows[0].company_id,defaultBranch.branch_id,req.erpUser.user_id]);
+                await client.query("INSERT INTO public.user_branch_access(company_id,branch_id,user_id,assigned_by) VALUES($1,$2,$3,$3) ON CONFLICT(company_id,branch_id,user_id) DO UPDATE SET is_active=TRUE",[r.rows[0].company_id,headOffice.branch_id,req.erpUser.user_id]);
                 await client.query("COMMIT");
             } catch(e) { await client.query("ROLLBACK"); throw e; }
             finally { client.release(); }
