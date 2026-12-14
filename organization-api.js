@@ -152,6 +152,17 @@ module.exports = async function organizationApi({req,res,urlPath,user,session,po
             const savedId=r.rows[0].employee_id;
             if(nodeId){
                 if(managerId===savedId){await client.query("ROLLBACK");return deny(res,400,"EMPLOYEE CANNOT REPORT TO THEMSELVES");}
+                if(managerId){
+                    const loop=await client.query(`WITH RECURSIVE reporting_chain AS (
+                        SELECT employee_id,manager_employee_id FROM public.organization_employee_assignments
+                        WHERE company_id=$1 AND employee_id=$2 AND is_active=TRUE AND effective_to IS NULL
+                        UNION ALL
+                        SELECT a.employee_id,a.manager_employee_id FROM public.organization_employee_assignments a
+                        JOIN reporting_chain r ON a.employee_id=r.manager_employee_id
+                        WHERE a.company_id=$1 AND a.is_active=TRUE AND a.effective_to IS NULL
+                    ) SELECT 1 FROM reporting_chain WHERE employee_id=$3 LIMIT 1`,[cid,managerId,savedId]);
+                    if(loop.rowCount){await client.query("ROLLBACK");return deny(res,400,"THIS REPORTING MANAGER WOULD CREATE A REPORTING LOOP");}
+                }
                 await client.query("UPDATE public.organization_employee_assignments SET is_active=FALSE,effective_to=CURRENT_DATE WHERE company_id=$1 AND employee_id=$2 AND is_active=TRUE AND effective_to IS NULL",[cid,savedId]);
                 await client.query(`INSERT INTO public.organization_employee_assignments(company_id,employee_id,node_id,manager_employee_id)
                     VALUES($1,$2,$3,$4)`,[cid,savedId,nodeId,managerId]);
