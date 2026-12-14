@@ -493,8 +493,6 @@ document.addEventListener("DOMContentLoaded", function () {
                                     editingCompanyId=d.company_id;
                                     const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="UPDATE COMPANY";
                                     if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";const saveAction=document.getElementById("saveCompanyBtn");if(saveAction)saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";
-                                     const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";
-                                     const saveAction=document.getElementById("saveCompanyBtn");if(saveAction)saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";
                                     if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
                                     if(companySaveStatus){companySaveStatus.textContent="EDITING COMPANY "+companyCode(d);companySaveStatus.className="is-loading";}
                                 }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
