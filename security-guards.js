@@ -2,7 +2,7 @@
 const {checkPermission,getFieldPermissions,filterReadableFields,validateWritableFields}=require('./security-engine');
 const CUSTOMER='MST_CUSTOMER', ENQUIRY='OPS_ENQUIRY';
 const enquiryFields={customerName:'customer_name',customerId:'customer_id',contactPerson:'contact_person',mobile:'mobile',designation:'designation',email:'email',fromPin:'from_pincode',fromCity:'from_city',fromState:'from_state',fromLandmark:'from_landmark',toPin:'to_pincode',toCity:'to_city',toState:'to_state',toLandmark:'to_landmark',materialNature:'material_nature',packagingType:'packaging_type',cargoHeight:'cargo_height',cargoWidth:'cargo_width',cargoLength:'cargo_length',weightTon:'weight_ton',truckType:'truck_type',noOfTrucks:'no_of_trucks',expectedLoadingDate:'expected_loading_date',expectedRate:'expected_rate',loadType:'load_type',leadSource:'lead_source'};
-const customerFromEnquiry={customerName:'customer_name',contactPerson:'contact_person',mobile:'mobile',designation:'designation',email:'email',fromPin:'pincode',fromCity:'city',fromState:'state'};
+const customerFromEnquiry={customerName:'customer_name',contactPerson:'contact_person',mobile:'mobile',designation:'designation',email:'email',fromPin:'pincode',fromCity:'city',fromState:'state',companyType:'business_constitution',companyEmail:'company_email',companyPhone:'company_phone',companyAddress:'company_address'};
 function denied(message='ACCESS DENIED'){throw Object.assign(new Error(message),{statusCode:403});}
 async function authorize(db,user,cid,resource,action){
  if(!await checkPermission(db,user.user_id,cid,resource,action))denied(`${resource}: ${action} NOT PERMITTED`);
