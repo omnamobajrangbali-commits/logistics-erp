@@ -34,8 +34,9 @@ async function accessibleBranchIds(db,cid,user) {
 module.exports = async function customerApi({req,res,urlPath,user,session,pool,readBody,sendJson,deny,hasCompanyAccess}) {
     const cid = session.companyId;
     if (session.mode !== "admin" || !Number.isSafeInteger(cid) || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
-    const branchIds=await accessibleBranchIds(pool,cid,user);
-    if(!branchIds.length || !branchIds.includes(String(session.branchId))) return deny(res,403,"BRANCH ACCESS DENIED");
+    const accessibleBranches=await accessibleBranchIds(pool,cid,user);
+    if(!session.branchId || !accessibleBranches.includes(String(session.branchId))) return deny(res,403,"BRANCH ACCESS DENIED");
+    const branchIds=[String(session.branchId)];
     if (req.method === "GET" && urlPath === "/api/customer-master") {
         const fp=await authorize(pool,user,cid,CUSTOMER,"VIEW");
         const q = (new URL(req.url,"http://localhost").searchParams.get("q") || "").trim().slice(0,150);
