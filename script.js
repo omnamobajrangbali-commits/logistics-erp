@@ -83,7 +83,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
                 if(gatewayIntent==="create"&&!loginResult.user?.is_super_admin) throw new Error("ONLY SYSTEM ADMINISTRATOR CAN CREATE A COMPANY");
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
-                show(welcome,true); show(companyCreationPanel,false); show(listSection,true);
+                const canCreateCompany=!!loginResult.user?.is_super_admin;
+                show(welcome,canCreateCompany); show(document.getElementById("startButton"),canCreateCompany);
+                show(companyCreationPanel,false); show(listSection,true);
                 await loadBusinessTypes();
                 if (gatewayIntent === "create") {
                     document.getElementById("startButton").click();
