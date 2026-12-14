@@ -36,7 +36,7 @@ module.exports = async function organizationApi({req,res,urlPath,user,session,po
                 LEFT JOIN public.organization_nodes n ON n.company_id=p.company_id AND n.node_id=a.node_id
                 LEFT JOIN public.organization_people m ON m.company_id=p.company_id AND m.employee_id=a.manager_employee_id
                 WHERE p.company_id=$1 ORDER BY p.full_name`,[cid]),
-            pool.query("SELECT user_id::text,full_name,username FROM public.user_master WHERE is_active=TRUE ORDER BY full_name")
+            pool.query("SELECT u.user_id::text,u.full_name,u.username FROM public.user_master u JOIN public.user_company_access a ON a.user_id=u.user_id AND a.company_id=$1 AND a.is_active=TRUE WHERE u.is_active=TRUE ORDER BY u.full_name",[cid])
         ]);
         return sendJson(res,200,{success:true,types:types.rows,nodes:nodes.rows,people:people.rows,users:users.rows});
     }
@@ -184,9 +184,16 @@ module.exports = async function organizationApi({req,res,urlPath,user,session,po
     }
     if(urlPath==="/api/admin/organization/people/status") {
         if(!/^[1-9]\d{0,18}$/.test(String(d.employeeId||""))||typeof d.isActive!=="boolean")return deny(res,400,"INVALID EMPLOYEE STATUS");
-        const r=await pool.query("UPDATE public.organization_people SET is_active=$1,updated_at=NOW() WHERE company_id=$2 AND employee_id=$3 RETURNING employee_id",[d.isActive,cid,d.employeeId]);
-        if(!r.rowCount)return deny(res,404,"EMPLOYEE NOT FOUND");
-        return sendJson(res,200,{success:true});
+        const client=await pool.connect();
+        try{
+            await client.query("BEGIN");
+            const r=await client.query("UPDATE public.organization_people SET is_active=$1,updated_at=NOW() WHERE company_id=$2 AND employee_id=$3 RETURNING employee_id",[d.isActive,cid,d.employeeId]);
+            if(!r.rowCount){await client.query("ROLLBACK");return deny(res,404,"EMPLOYEE NOT FOUND");}
+            if(!d.isActive)await client.query("UPDATE public.organization_employee_assignments SET is_active=FALSE,effective_to=COALESCE(effective_to,CURRENT_DATE) WHERE company_id=$1 AND employee_id=$2 AND is_active=TRUE",[cid,d.employeeId]);
+            await client.query("COMMIT");
+            return sendJson(res,200,{success:true});
+        }catch(err){await client.query("ROLLBACK").catch(()=>{});throw err;}
+        finally{client.release();}
     }
     return deny(res,404,"ORGANIZATION API NOT FOUND");
 };
