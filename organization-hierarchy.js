@@ -146,7 +146,7 @@
     $("addOrgType").addEventListener("click",async()=>{
         const label=prompt("New organization level name (e.g. Business Unit):");if(!label||!label.trim())return;
         const clean=label.trim(),prefix=(prompt("Code prefix (2-10 letters/numbers):",clean.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6)||"ORG")||"").trim().toUpperCase();
-        const code=clean.toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,38);
+        const code=clean.toUpperCase().replace(/[^A-Z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,32);
         try{await api("/api/admin/organization/types",{companyId:cid(),label:clean,prefix,code:"CUSTOM_"+code});await loadCompanyData();msg("orgMessage","New organization level saved.","success");}
         catch(err){msg("orgMessage",err.message,"error");}
     });
