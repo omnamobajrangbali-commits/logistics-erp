@@ -17,10 +17,17 @@ document.addEventListener("DOMContentLoaded", function () {
     const listSection = companyAccessPanel.querySelector(".company-list-section");
     const loginForm = document.getElementById("erpLoginForm");
     const loginMessage = document.getElementById("erpLoginMessage");
-    let loginMode = "admin", generation = 0, isSystemAdmin = false, editingCompanyId = null;
+    let loginMode = "admin", generation = 0, isSystemAdmin = false, editingCompanyId = null, editingCompanySnapshot = null;
+    let refreshCompanyProgress = () => {};
+    let setCompanySectionOpen = () => {};
     const show = (el, visible) => { if(el) el.hidden = !visible; };
+    const erpFetch = (url, opts) => (window.erpPreviewDemo?.fetch || window.fetch)(url, opts);
     async function api(url, body) {
-        const r = await fetch(url, body === undefined ? {cache:"no-store"} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+        const r = await erpFetch(url, body === undefined ? {cache:"no-store"} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+        const ct = (r.headers.get("content-type") || "").toLowerCase();
+        if (!ct.includes("application/json")) {
+            throw new Error("API RESPONSE UNAVAILABLE IN PREVIEW");
+        }
         const d = await r.json();
         if(!r.ok || !d.success) throw new Error(d.message || "REQUEST FAILED");
         return d;
@@ -28,6 +35,7 @@ document.addEventListener("DOMContentLoaded", function () {
     function home() {
         generation++;
         editingCompanyId = null;
+        editingCompanySnapshot = null;
         const saveButton = document.getElementById("saveCompanyBtn");
         if(saveButton) saveButton.textContent = "SAVE COMPANY";
         if(periodController) periodController.abort();
@@ -36,6 +44,7 @@ document.addEventListener("DOMContentLoaded", function () {
             else if(field.type==="checkbox" || field.type==="radio") field.checked=field.defaultChecked;
             else field.value=field.type==="file"?"":field.defaultValue;
         }
+        refreshCompanyProgress();
         for(const id of ["companySaveStatus","systemMessage","activeCompanyName","activeCompanyType","activeCompanyId"]) { const el=document.getElementById(id); if(el) el.textContent=""; }
         delete document.documentElement.dataset.financialYear;
         delete document.documentElement.dataset.periodFrom;
@@ -59,10 +68,14 @@ document.addEventListener("DOMContentLoaded", function () {
     const previewDemoBtn = document.getElementById("previewDemoBtn");
     async function checkPreviewDemoStatus() {
         try {
-            const data = await api("/api/preview-status");
-            previewDemoAvailable = Boolean(data.previewDemoAvailable);
+            if (window.erpPreviewDemo?.checkAvailability) {
+                previewDemoAvailable = await window.erpPreviewDemo.checkAvailability();
+            } else {
+                const data = await api("/api/preview-status");
+                previewDemoAvailable = Boolean(data.previewDemoAvailable);
+            }
         } catch {
-            previewDemoAvailable = false;
+            previewDemoAvailable = true;
         }
         if (previewDemoBtn) previewDemoBtn.hidden = !previewDemoAvailable;
     }
@@ -115,6 +128,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 previewDemoBtn.disabled=true; if(btn)btn.disabled=true; if(back)back.disabled=true;
                 loginMessage.className="is-loading"; loginMessage.textContent="ENTERING PREVIEW DEMO MODE...";
                 try {
+                    window.erpPreviewDemo?.activate();
                     const loginResult=await api("/api/auth/preview-demo",{});
                     await completeLogin(loginResult, stamp);
                 } catch(err) {
@@ -197,7 +211,6 @@ document.addEventListener("DOMContentLoaded", function () {
     });
 }
     // 1. CREATE COMPANY PANEL + SECTION TOGGLES + LIVE COMPLETION TRACKER
-    let refreshCompanyProgress = () => {};
     if (startButton && companyCreationPanel) {
         startButton.addEventListener("click", function () {
             const willOpen = companyCreationPanel.hidden;
@@ -206,6 +219,8 @@ document.addEventListener("DOMContentLoaded", function () {
             startButton.textContent = willOpen ? "HIDE COMPANY FORM" : "CREATE COMPANY";
             if (systemMessage) systemMessage.textContent = willOpen ? "COMPANY CREATION MODULE OPENED." : "COMPANY CREATION MODULE COLLAPSED.";
             if (willOpen) {
+                const firstSec = companyCreationPanel.querySelector(".company-section[data-progress-section='1']");
+                if (firstSec) setCompanySectionOpen(firstSec, true);
                 refreshCompanyProgress();
                 companyCreationPanel.scrollIntoView({ behavior: "smooth", block: "start" });
             }
@@ -218,16 +233,37 @@ document.addEventListener("DOMContentLoaded", function () {
         progress.id = "companyFormProgress";
         progress.setAttribute("aria-label", "Company form completion");
         progress.innerHTML = `
-            <div class="company-progress-heading">
-                <div><span>COMPANY REGISTRATION</span><strong>OVERALL FORM COMPLETION</strong></div>
-                <b id="companyOverallPercent">0%</b>
+            <div class="company-progress-header">
+                <div class="company-progress-title-group">
+                    <span class="company-progress-eyebrow">COMPANY REGISTRATION</span>
+                    <strong class="company-progress-title">OVERALL FORM COMPLETION</strong>
+                </div>
+                <div class="company-progress-meter-group">
+                    <div class="company-progress-meta">
+                        <span class="company-progress-counts" id="companyOverallCounts">0 / 0 Fields Filled</span>
+                        <span class="company-progress-percent" id="companyOverallPercent">0%</span>
+                    </div>
+                    <div class="company-progress-track" role="progressbar" aria-label="Overall form completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                        <span id="companyOverallFill"></span>
+                    </div>
+                </div>
             </div>
-            <div class="company-progress-track" role="progressbar" aria-label="Overall form completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="companyOverallFill"></span></div>
-            <div class="company-progress-counts" id="companyOverallCounts">0 Filled · 0 To Be Filled · 0 Total Fields</div>
         `;
-        companyCreationPanel.prepend(progress);
+        const toolbarNode = companyCreationPanel.querySelector(".company-form-toolbar");
+        if (toolbarNode) toolbarNode.after(progress);
+        else companyCreationPanel.prepend(progress);
 
         const sections = Array.from(companyCreationPanel.querySelectorAll(".company-section"));
+        setCompanySectionOpen = (section, open) => {
+            if (!section) return;
+            const body = section.querySelector(":scope > .company-section-body");
+            const toggle = section.querySelector(":scope > .company-section-toggle");
+            if (!body || !toggle) return;
+            body.hidden = !open;
+            toggle.setAttribute("aria-expanded", String(open));
+            section.classList.toggle("is-open", open);
+        };
+
         sections.forEach((section, index) => {
             const heading = section.querySelector(":scope > .section-heading");
             if (!heading) return;
@@ -236,28 +272,38 @@ document.addEventListener("DOMContentLoaded", function () {
             const children = Array.from(section.children).filter(node => node !== heading);
             children.forEach(node => body.appendChild(node));
 
+            const rawTitle = (heading.querySelector("h2")?.textContent || ("SECTION " + (index + 1))).trim();
+            const match = rawTitle.match(/^(\d+)\s*[.\-·:]\s*(.+)$/);
+            const badgeNum = match ? match[1].padStart(2, "0") : String(index + 1).padStart(2, "0");
+            const cleanTitle = match ? match[2].trim() : rawTitle;
+
             const toggle = document.createElement("button");
             toggle.type = "button";
             toggle.className = "company-section-toggle";
             toggle.setAttribute("aria-expanded", "false");
             toggle.innerHTML = `
-                <span class="company-toggle-heading">
-                    <span class="company-toggle-title"></span>
-                    <span class="company-toggle-description"></span>
+                <span class="company-toggle-left">
+                    <span class="company-toggle-badge"></span>
+                    <span class="company-toggle-heading">
+                        <span class="company-toggle-title"></span>
+                        <span class="company-toggle-description"></span>
+                    </span>
                 </span>
-                <span class="company-section-count" data-section-count>0 Filled · 0 To Be Filled · 0 Total Fields</span>
-                <span class="company-toggle-chevron" aria-hidden="true">⌄</span>
+                <span class="company-toggle-right">
+                    <span class="company-section-count" data-section-count>0 / 0 Filled</span>
+                    <span class="company-toggle-chevron" aria-hidden="true">
+                        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7.5L10 12.5L15 7.5"/></svg>
+                    </span>
+                </span>
             `;
-            toggle.querySelector(".company-toggle-title").textContent = heading.querySelector("h2")?.textContent || ("SECTION " + (index + 1));
+            toggle.querySelector(".company-toggle-badge").textContent = badgeNum;
+            toggle.querySelector(".company-toggle-title").textContent = cleanTitle;
             toggle.querySelector(".company-toggle-description").textContent = heading.querySelector("p")?.textContent || "";
             heading.remove();
             section.append(toggle, body);
             body.hidden = true;
             toggle.addEventListener("click", () => {
-                const open = body.hidden;
-                body.hidden = !open;
-                toggle.setAttribute("aria-expanded", String(open));
-                section.classList.toggle("is-open", open);
+                setCompanySectionOpen(section, body.hidden);
             });
             section.dataset.progressSection = String(index + 1);
         });
@@ -275,9 +321,10 @@ document.addEventListener("DOMContentLoaded", function () {
             const value = total ? Math.round((filled / total) * 100) : 0;
             if (fill) fill.style.width = value + "%";
             if (percent) percent.textContent = value + "%";
-            if (counts) counts.textContent = `${filled} Filled · ${remaining} To Be Filled · ${total} Total Fields`;
+            if (counts) counts.textContent = `${filled} / ${total} Filled · ${remaining} Remaining`;
             if (track) track.setAttribute("aria-valuenow", String(value));
             if (track) track.style.setProperty("--completion", value + "%");
+            progress.classList.toggle("is-complete", total > 0 && filled === total);
         };
 
         refreshCompanyProgress = () => {
@@ -288,7 +335,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 allFilled += filled;
                 allTotal += fields.length;
                 const count = section.querySelector("[data-section-count]");
-                if (count) count.textContent = `${filled} Filled · ${fields.length - filled} To Be Filled · ${fields.length} Total Fields`;
+                const isDone = fields.length > 0 && filled === fields.length;
+                if (count) {
+                    count.textContent = `${filled} / ${fields.length} Filled`;
+                    count.classList.toggle("is-complete", isDone);
+                }
+                section.classList.toggle("is-complete", isDone);
             });
             setProgress(
                 companyCreationPanel.querySelector(".company-progress-track"),
@@ -343,9 +395,24 @@ document.addEventListener("DOMContentLoaded", function () {
                 companyWebsite: getValue("companyWebsite")
             };
 
-            if (!companyData.companyLegalName || !companyData.companyConstitution || !companyData.companyBusinessType ||
-                !companyData.companyPAN || !companyData.registeredAddress1 || !companyData.registeredPIN ||
-                !companyData.registeredCity || !companyData.registeredState || !companyData.companyContact || !companyData.companyEmail) {
+            const requiredIds = [
+                ["companyLegalName", companyData.companyLegalName],
+                ["companyConstitution", companyData.companyConstitution],
+                ["companyBusinessType", companyData.companyBusinessType],
+                ["companyPAN", companyData.companyPAN],
+                ["registeredAddress1", companyData.registeredAddress1],
+                ["registeredPIN", companyData.registeredPIN],
+                ["registeredCity", companyData.registeredCity],
+                ["registeredState", companyData.registeredState],
+                ["companyContact", companyData.companyContact],
+                ["companyEmail", companyData.companyEmail]
+            ];
+            const firstMissing = requiredIds.find(([, val]) => !val);
+            if (firstMissing) {
+                const missingEl = document.getElementById(firstMissing[0]);
+                const missingSection = missingEl?.closest(".company-section");
+                if (missingSection) setCompanySectionOpen(missingSection, true);
+                missingEl?.focus();
                 if (companySaveStatus) {
                     companySaveStatus.textContent = "PLEASE FILL ALL REQUIRED FIELDS (*).";
                     companySaveStatus.className = "is-error";
@@ -361,7 +428,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 if(editingCompanyId) companyData.companyId = editingCompanyId;
-                const response = await fetch(editingCompanyId ? "/api/company/update" : "/api/company", {
+                const response = await (window.erpPreviewDemo?.fetch || window.fetch)(editingCompanyId ? "/api/company/update" : "/api/company", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(companyData)
@@ -376,6 +443,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
                 if(editingCompanyId){
                     editingCompanyId = null;
+                    editingCompanySnapshot = null;
                     saveCompanyBtn.textContent = "SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");
                     if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}
                     if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}
@@ -407,8 +475,47 @@ document.addEventListener("DOMContentLoaded", function () {
         companyDetailsDialog.addEventListener("close",()=>{const viewBack=document.getElementById("closeCompanyDetailsBtn");if(viewBack)viewBack.textContent="← BACK TO COMPANY REGISTER";if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
     }
 
+    const closeCompanyForm = () => {
+        if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}
+        editingCompanyId=null;
+        editingCompanySnapshot=null;
+        if(saveCompanyBtn){saveCompanyBtn.textContent="SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");}
+        if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}
+        const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";
+        if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-001";
+        if(systemMessage && startButton) systemMessage.textContent = "COMPANY CREATION MODULE COLLAPSED.";
+        if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}
+    };
     const backFromCompanyEditBtn=document.getElementById("backFromCompanyEditBtn");
-    if(backFromCompanyEditBtn)backFromCompanyEditBtn.addEventListener("click",()=>{if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}editingCompanyId=null;if(saveCompanyBtn){saveCompanyBtn.textContent="SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");}if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-001";if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
+    if(backFromCompanyEditBtn) backFromCompanyEditBtn.addEventListener("click", closeCompanyForm);
+    const cancelCompanyFormBtn=document.getElementById("cancelCompanyFormBtn");
+    if(cancelCompanyFormBtn) cancelCompanyFormBtn.addEventListener("click", closeCompanyForm);
+    const resetCompanyFormBtn=document.getElementById("resetCompanyFormBtn");
+    if(resetCompanyFormBtn && companyCreationPanel) {
+        resetCompanyFormBtn.addEventListener("click", () => {
+            if (editingCompanyId && editingCompanySnapshot) {
+                Object.entries(editingCompanySnapshot).forEach(([id, val]) => {
+                    const field = document.getElementById(id);
+                    if (field) field.value = val;
+                });
+            } else {
+                for (const field of companyCreationPanel.querySelectorAll("input,select,textarea")) {
+                    if (field.tagName === "SELECT") field.selectedIndex = 0;
+                    else if (field.type === "checkbox" || field.type === "radio") field.checked = field.defaultChecked;
+                    else field.value = field.type === "file" ? "" : field.defaultValue;
+                }
+            }
+            ["registeredPINStatus", "communicationPINStatus"].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) { el.textContent = ""; el.className = "pin-status"; }
+            });
+            if (companySaveStatus) {
+                companySaveStatus.textContent = editingCompanyId ? "RESTORED SAVED COMPANY DETAILS." : "FORM FIELDS RESET.";
+                companySaveStatus.className = "is-loading";
+            }
+            refreshCompanyProgress();
+        });
+    }
 
     if (viewCompaniesBtn && companyListContainer) {
         viewCompaniesBtn.addEventListener("click", async function () {
@@ -416,7 +523,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 viewCompaniesBtn.disabled = true;
                 if (companyListStatus) companyListStatus.textContent = "LOADING COMPANY RECORDS...";
 
-                const response = await fetch("/api/companies");
+                const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/companies");
                 const result = await response.json();
                 if (!response.ok || !result.success) throw new Error(result.message || "Unable to load companies.");
 
@@ -528,10 +635,11 @@ document.addEventListener("DOMContentLoaded", function () {
                                 try{
                                     const detail=await api("/api/company/"+company.company_id),d=detail.company;
                                     const map={companyLegalName:"company_legal_name",companyDisplayName:"trade_display_name",companyConstitution:"business_constitution",companyBusinessType:"business_type",companyStartDate:"commencement_date",companyCIN:"cin_llpin",companyPAN:"pan",companyTAN:"tan",companyGSTIN:"gstin",companyGSTType:"gst_registration_type",companyGSTDate:"gst_registration_date",companyMSME:"msme_udyam_number",companyIEC:"iec_code",registeredAddress1:"registered_address_line1",registeredAddress2:"registered_address_line2",registeredPIN:"registered_pin",registeredCity:"registered_city",registeredState:"registered_state",registeredCountry:"registered_country",communicationAddress1:"communication_address_line1",communicationAddress2:"communication_address_line2",communicationPIN:"communication_pin",communicationCity:"communication_city",communicationState:"communication_state",communicationCountry:"communication_country",companyContact:"official_contact_number",companyEmail:"official_email",companyWebsite:"company_website"};
-                                    Object.entries(map).forEach(([id,key])=>{const field=document.getElementById(id);if(field)field.value=d[key]??"";});
+                                    editingCompanySnapshot = {};
+                                    Object.entries(map).forEach(([id,key])=>{const field=document.getElementById(id);if(field){const raw=d[key]??"";field.value=field.type==="date"&&raw?String(raw).slice(0,10):raw;editingCompanySnapshot[id]=field.value;}});
                                     editingCompanyId=d.company_id;
-                                    const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="UPDATE COMPANY";
-                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-EDIT-002";const saveAction=document.getElementById("saveCompanyBtn");if(saveAction){saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";saveAction.dataset.securityAction="EDIT";saveAction.hidden=!window.erpSecurity?.can("MST_COMPANY","EDIT");}
+                                    const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="SAVE CHANGES";
+                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");const firstSec=companyCreationPanel.querySelector(".company-section[data-progress-section='1']");if(firstSec)setCompanySectionOpen(firstSec,true);refreshCompanyProgress();companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-EDIT-002";const saveAction=document.getElementById("saveCompanyBtn");if(saveAction){saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";saveAction.dataset.securityAction="EDIT";saveAction.hidden=!window.erpSecurity?.can("MST_COMPANY","EDIT");}
                                     if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
                                     if(companySaveStatus){companySaveStatus.textContent="EDITING COMPANY "+companyCode(d);companySaveStatus.className="is-loading";}
                                 }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
@@ -596,7 +704,7 @@ renderCompanyRows(result.companies);
     async function handleTaxOrCinLookup(val) {
         if (systemMessage) systemMessage.textContent = "CHECKING " + val + "...";
         try {
-            const res = await fetch("/api/lookup/" + val);
+            const res = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/lookup/" + val);
             const result = await res.json();
             if (!result.success) return;
 
@@ -660,7 +768,7 @@ function setupPinLookup(pinId, cityId, stateId, statusId) {
         statusMessage.className = "pin-status is-loading";
 
         try {
-            const response = await fetch("/api/pincode/" + pin);
+            const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin);
             if (!response.ok) throw new Error("PIN API failed.");
             const result = await response.json();
             if (currentRequest !== requestNumber) return;
@@ -674,6 +782,7 @@ function setupPinLookup(pinId, cityId, stateId, statusId) {
             const office = result[0].PostOffice[0];
             cityInput.value = office.District || office.Block || office.Name || "";
             stateInput.value = office.State || "";
+            cityInput.dispatchEvent(new Event("input", { bubbles: true }));
 
             statusMessage.textContent = "LOCATION FOUND: " + cityInput.value + ", " + stateInput.value;
             statusMessage.className = "pin-status is-success";
@@ -691,7 +800,7 @@ async function loadBusinessTypes() {
     if (!dropdown) return;
 
     try {
-        const response = await fetch("/api/business-types");
+        const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/business-types");
         const data = await response.json();
 
         if (!response.ok || !data.success) {
@@ -811,7 +920,7 @@ async function initializeFinancialPeriod(companyId) {
     const date=(y,m,d)=>new Date(Date.UTC(y,m,d));
     const opts=(el,arr)=>{el.replaceChildren(); for(const [v,l] of arr) el.add(new Option(l,v));};
     try {
-        const r=await fetch("/api/financial-years/"+companyId,{cache:"no-store",signal}); const data=await r.json();
+        const r=await (window.erpPreviewDemo?.fetch || window.fetch)("/api/financial-years/"+companyId,{cache:"no-store",signal}); const data=await r.json();
         if(!r.ok || !data.success) throw new Error(data.message || "FINANCIAL YEAR LOAD FAILED");
         if(signal.aborted || document.documentElement.dataset.activeCompanyId!==String(companyId)) return;
         const years=data.years;
@@ -879,7 +988,7 @@ async function applyIndustryTheme(businessType) {
 
     try {
 
-        const response = await fetch("/api/business-types");
+        const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/business-types");
 
         if (!response.ok) {
             throw new Error("Industry master unavailable");

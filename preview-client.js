@@ -1,0 +1,1037 @@
+"use strict";
+(() => {
+    const DEMO_FLAG_KEY = "raja_erp_preview_demo";
+    const DEMO_STORE_KEY = "raja_erp_demo_store_v1";
+    const nativeFetch = window.fetch.bind(window);
+
+    const DEMO_USER = {
+        user_id: 1,
+        full_name: "PREVIEW ADMINISTRATOR",
+        username: "preview_admin",
+        is_super_admin: true,
+        can_create_company: true,
+        is_active: true
+    };
+
+    const businessTypes = [
+        { id: 1, business_type: "LOGISTICS & SUPPLY CHAIN", theme_color: "#24577d", theme_dark_color: "#173a58", theme_light_color: "#e6eef5", image_key: "logistics" },
+        { id: 2, business_type: "FREIGHT FORWARDING", theme_color: "#2b6b5f", theme_dark_color: "#1a463e", theme_light_color: "#e6f2ef", image_key: "freight" },
+        { id: 3, business_type: "WAREHOUSING & DISTRIBUTION", theme_color: "#5f4b8b", theme_dark_color: "#3d2f5d", theme_light_color: "#eeeaf6", image_key: "warehouse" },
+        { id: 4, business_type: "MANUFACTURING & TRADING", theme_color: "#7a542e", theme_dark_color: "#4e341b", theme_light_color: "#f5efe8", image_key: "corporate" }
+    ];
+
+    const modulesCatalog = [
+        { module_code: "DB", module_name: "DASHBOARD", display_order: 1 },
+        { module_code: "CRM", module_name: "CRM", display_order: 2 },
+        { module_code: "MST", module_name: "MASTER", display_order: 3 },
+        { module_code: "OPS", module_name: "OPERATION", display_order: 4 },
+        { module_code: "FIN", module_name: "FINANCE", display_order: 5 },
+        { module_code: "RPT", module_name: "REPORT", display_order: 6 },
+        { module_code: "HRA", module_name: "HRA", display_order: 7 }
+    ];
+
+    const resourcesCatalog = [
+        { resource_code: "MST_COMPANY", module_code: "MST", module_name: "MASTER", resource_name: "Company Master", resource_type: "FORM", display_order: 1 },
+        { resource_code: "MST_BRANCH", module_code: "MST", module_name: "MASTER", resource_name: "Branch Master", resource_type: "FORM", display_order: 2 },
+        { resource_code: "MST_CUSTOMER", module_code: "MST", module_name: "MASTER", resource_name: "Customer Master", resource_type: "FORM", display_order: 3 },
+        { resource_code: "OPS_ENQUIRY", module_code: "OPS", module_name: "OPERATION", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 }
+    ];
+
+    const resourceActions = [
+        ["MST_COMPANY", "ENTRY"], ["MST_COMPANY", "VIEW"], ["MST_COMPANY", "EDIT"],
+        ["MST_BRANCH", "ENTRY"], ["MST_BRANCH", "VIEW"], ["MST_BRANCH", "EDIT"], ["MST_BRANCH", "ASSIGN"],
+        ["MST_CUSTOMER", "ENTRY"], ["MST_CUSTOMER", "VIEW"], ["MST_CUSTOMER", "EDIT"],
+        ["OPS_ENQUIRY", "ENTRY"], ["OPS_ENQUIRY", "VIEW"], ["OPS_ENQUIRY", "EDIT"]
+    ];
+
+    const branchFields = [
+        "branch_name", "billing_name", "uses_company_address", "address_line1", "address_line2",
+        "pincode", "city", "state", "country", "contact_number", "email"
+    ];
+
+    const customerFields = [
+        "customer_name", "trade_name", "customer_group", "business_constitution", "nature_of_business",
+        "contact_person", "mobile", "contact_phone", "designation", "email", "city", "state", "pincode",
+        "company_email", "company_phone", "company_address", "pan", "gstin", "cin_llpin", "udyam_number",
+        "tan_number", "epfo_registration_number", "esic_registration_number", "iec_number",
+        "factory_licence_number", "shops_establishment_number", "trade_licence_number",
+        "fssai_licence_number", "pollution_consent_number", "statutory_applicability"
+    ];
+
+    function createInitialStore() {
+        return {
+            activeCompanyId: null,
+            activeBranchId: null,
+            nextCompanyId: 3,
+            nextBranchId: 5,
+            nextCustomerId: 2,
+            nextEnquiryId: 1,
+            nextLookupId: 8,
+            nextUserId: 4,
+            nextRoleId: 3,
+            companies: [
+                {
+                    company_id: 1,
+                    company_legal_name: "RAJA LOGISTICS PRIVATE LIMITED",
+                    trade_display_name: "RAJA LOGISTICS",
+                    business_constitution: "Private Limited Company",
+                    business_type: "LOGISTICS & SUPPLY CHAIN",
+                    commencement_date: "2018-04-01",
+                    cin_llpin: "U63090WB2018PTC225410",
+                    pan: "AAHCR1234F",
+                    tan: "CALR12345A",
+                    gstin: "19AAHCR1234F1Z5",
+                    gst_registration_type: "Regular",
+                    gst_registration_date: "2018-07-01",
+                    msme_udyam_number: "UDYAM-WB-10-0012456",
+                    iec_code: "AAHCR1234F",
+                    registered_address_line1: "42 Park Street, 4th Floor",
+                    registered_address_line2: "Near Mullick Bazar",
+                    registered_pin: "700016",
+                    registered_city: "Kolkata",
+                    registered_state: "West Bengal",
+                    registered_country: "India",
+                    communication_address_line1: "42 Park Street, 4th Floor",
+                    communication_address_line2: "Near Mullick Bazar",
+                    communication_pin: "700016",
+                    communication_city: "Kolkata",
+                    communication_state: "West Bengal",
+                    communication_country: "India",
+                    official_contact_number: "+91 33 4001 8800",
+                    official_email: "info@rajalogistics.example.com",
+                    company_website: "https://rajalogistics.example.com"
+                },
+                {
+                    company_id: 2,
+                    company_legal_name: "BHARAT FREIGHT CARRIERS LLP",
+                    trade_display_name: "BHARAT FREIGHT",
+                    business_constitution: "Limited Liability Partnership (LLP)",
+                    business_type: "FREIGHT FORWARDING",
+                    commencement_date: "2020-06-15",
+                    cin_llpin: "AAS-4821",
+                    pan: "AAHFB5678K",
+                    tan: "MUMB56789B",
+                    gstin: "27AAHFB5678K1Z2",
+                    gst_registration_type: "Regular",
+                    gst_registration_date: "2020-07-01",
+                    msme_udyam_number: null,
+                    iec_code: null,
+                    registered_address_line1: "Plot 18, Sector 19, Vashi",
+                    registered_address_line2: "Transport Nagar",
+                    registered_pin: "400703",
+                    registered_city: "Navi Mumbai",
+                    registered_state: "Maharashtra",
+                    registered_country: "India",
+                    communication_address_line1: null,
+                    communication_address_line2: null,
+                    communication_pin: null,
+                    communication_city: null,
+                    communication_state: null,
+                    communication_country: "India",
+                    official_contact_number: "+91 22 2789 4410",
+                    official_email: "ops@bharatfreight.example.com",
+                    company_website: "https://bharatfreight.example.com"
+                }
+            ],
+            branches: [
+                {
+                    branch_id: 1,
+                    company_id: 1,
+                    branch_code: "RJ-BR-0001",
+                    branch_name: "Head Office",
+                    billing_name: "RAJA LOGISTICS",
+                    address_line1: "42 Park Street, 4th Floor",
+                    address_line2: "Near Mullick Bazar",
+                    pincode: "700016",
+                    city: "Kolkata",
+                    state: "West Bengal",
+                    country: "India",
+                    contact_number: "+91 33 4001 8800",
+                    email: "info@rajalogistics.example.com",
+                    is_default: true,
+                    is_active: true,
+                    uses_company_address: true,
+                    uses_company_billing_name: true,
+                    uses_company_contact: true
+                },
+                {
+                    branch_id: 2,
+                    company_id: 1,
+                    branch_code: "RJ-BR-0002",
+                    branch_name: "Mumbai West Hub",
+                    billing_name: "RAJA LOGISTICS - MUMBAI",
+                    address_line1: "Unit 12, Logistics Park, Andheri East",
+                    address_line2: "Saki Naka",
+                    pincode: "400072",
+                    city: "Mumbai",
+                    state: "Maharashtra",
+                    country: "India",
+                    contact_number: "+91 22 4912 3300",
+                    email: "mumbai@rajalogistics.example.com",
+                    is_default: false,
+                    is_active: true,
+                    uses_company_address: false,
+                    uses_company_billing_name: false,
+                    uses_company_contact: false
+                },
+                {
+                    branch_id: 3,
+                    company_id: 1,
+                    branch_code: "RJ-BR-0003",
+                    branch_name: "Delhi NCR Hub",
+                    billing_name: "RAJA LOGISTICS - DELHI NCR",
+                    address_line1: "Plot 9, ICD Road, Tuglakabad",
+                    address_line2: "Okhla Industrial Area",
+                    pincode: "110020",
+                    city: "New Delhi",
+                    state: "Delhi",
+                    country: "India",
+                    contact_number: "+91 11 4108 7700",
+                    email: "delhi@rajalogistics.example.com",
+                    is_default: false,
+                    is_active: true,
+                    uses_company_address: false,
+                    uses_company_billing_name: false,
+                    uses_company_contact: false
+                },
+                {
+                    branch_id: 4,
+                    company_id: 2,
+                    branch_code: "RJ-BR-0004",
+                    branch_name: "Head Office",
+                    billing_name: "BHARAT FREIGHT",
+                    address_line1: "Plot 18, Sector 19, Vashi",
+                    address_line2: "Transport Nagar",
+                    pincode: "400703",
+                    city: "Navi Mumbai",
+                    state: "Maharashtra",
+                    country: "India",
+                    contact_number: "+91 22 2789 4410",
+                    email: "ops@bharatfreight.example.com",
+                    is_default: true,
+                    is_active: true,
+                    uses_company_address: true,
+                    uses_company_billing_name: true,
+                    uses_company_contact: true
+                }
+            ],
+            users: [
+                { user_id: "1", full_name: "PREVIEW ADMINISTRATOR", username: "preview_admin", is_super_admin: true, can_create_company: true, is_active: true, created_at: "2026-01-01T00:00:00Z" },
+                { user_id: "2", full_name: "ARJUN SHARMA", username: "arjun.ops", is_super_admin: false, can_create_company: false, is_active: true, created_at: "2026-02-10T00:00:00Z" },
+                { user_id: "3", full_name: "PRIYA NAIR", username: "priya.branch", is_super_admin: false, can_create_company: false, is_active: true, created_at: "2026-03-05T00:00:00Z" }
+            ],
+            userCompanyAccess: [
+                { user_id: "2", company_id: 1, is_active: true },
+                { user_id: "3", company_id: 1, is_active: true },
+                { user_id: "2", company_id: 2, is_active: true }
+            ],
+            userBranchAccess: [
+                { company_id: 1, branch_id: 1, user_id: "2" },
+                { company_id: 1, branch_id: 2, user_id: "2" },
+                { company_id: 1, branch_id: 2, user_id: "3" },
+                { company_id: 1, branch_id: 3, user_id: "3" },
+                { company_id: 2, branch_id: 4, user_id: "2" }
+            ],
+            userPermissions: [],
+            roles: [
+                { role_id: "1", company_id: 1, role_name: "BRANCH MANAGER", description: "Full branch operations and master access", is_active: true },
+                { role_id: "2", company_id: 1, role_name: "OPERATIONS EXECUTIVE", description: "Enquiry entry and customer view", is_active: true }
+            ],
+            customers: [
+                {
+                    customer_id: 1,
+                    company_id: 1,
+                    branch_id: 1,
+                    created_branch_id: 1,
+                    customer_code: "CUS-000001",
+                    customer_name: "EASTERN STEEL WORKS LTD",
+                    trade_name: "EASTERN STEEL",
+                    customer_group: "CORPORATE",
+                    business_constitution: "Public Limited Company",
+                    nature_of_business: "Steel Manufacturing",
+                    contact_person: "Rajesh Verma",
+                    mobile: "9830011223",
+                    contact_phone: "03322114455",
+                    designation: "Logistics Manager",
+                    email: "rajesh@easternsteel.example.com",
+                    city: "Kolkata",
+                    state: "West Bengal",
+                    pincode: "700001",
+                    company_email: "dispatch@easternsteel.example.com",
+                    company_phone: "03322114400",
+                    company_address: "14 Netaji Subhas Road, Kolkata",
+                    pan: "AAACE1234K",
+                    gstin: "19AAACE1234K1Z1",
+                    customer_status: "ACTIVE",
+                    statutory_applicability: { pan: true, gstin: true }
+                }
+            ],
+            enquiries: [],
+            lookupValues: [
+                { lookup_id: 1, lookup_type: "LEAD_SOURCE", lookup_value: "Direct Referral" },
+                { lookup_id: 2, lookup_type: "MATERIAL", lookup_value: "Steel Coils" },
+                { lookup_id: 3, lookup_type: "PACKAGING", lookup_value: "Palletized" },
+                { lookup_id: 4, lookup_type: "LOAD_TYPE", lookup_value: "FTL" },
+                { lookup_id: 5, lookup_type: "TRUCK_TYPE", lookup_value: "32 FT MXL" },
+                { lookup_id: 6, lookup_type: "COMPANY_TYPE", lookup_value: "Private Limited Company" },
+                { lookup_id: 7, lookup_type: "NATURE_OF_BUSINESS", lookup_value: "Manufacturing" }
+            ],
+            audit: [
+                { audit_id: 1, company_id: 1, target_user_id: "1", event_type: "PREVIEW_DEMO_SESSION_STARTED", changed_by: "1", changed_at: new Date().toISOString() }
+            ]
+        };
+    }
+
+    let memoryStore = null;
+    function loadStore() {
+        if (memoryStore) return memoryStore;
+        try {
+            const raw = localStorage.getItem(DEMO_STORE_KEY);
+            if (raw) {
+                memoryStore = JSON.parse(raw);
+                return memoryStore;
+            }
+        } catch {}
+        memoryStore = createInitialStore();
+        saveStore(memoryStore);
+        return memoryStore;
+    }
+
+    function saveStore(store) {
+        memoryStore = store;
+        try {
+            localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(store));
+        } catch {}
+    }
+
+    function jsonResponse(status, payload) {
+        return new Response(JSON.stringify(payload), {
+            status,
+            headers: { "Content-Type": "application/json; charset=utf-8" }
+        });
+    }
+
+    function isDemoActive() {
+        if (window.__erpPreviewDemoActive) return true;
+        try {
+            return localStorage.getItem(DEMO_FLAG_KEY) === "1";
+        } catch {
+            return false;
+        }
+    }
+
+    function setDemoActive(active) {
+        window.__erpPreviewDemoActive = Boolean(active);
+        try {
+            if (active) localStorage.setItem(DEMO_FLAG_KEY, "1");
+            else localStorage.removeItem(DEMO_FLAG_KEY);
+        } catch {}
+    }
+
+    function parseBody(init) {
+        if (!init || !init.body) return {};
+        if (typeof init.body === "string") {
+            try { return JSON.parse(init.body); } catch { return {}; }
+        }
+        return {};
+    }
+
+    function buildSecurityPayload(cid) {
+        const permissions = resourceActions.map(([resource_code, action_code]) => {
+            const res = resourcesCatalog.find(r => r.resource_code === resource_code);
+            return {
+                module_code: res.module_code,
+                module_name: res.module_name,
+                resource_code,
+                resource_name: res.resource_name,
+                action_code,
+                action_name: action_code,
+                is_allowed: true
+            };
+        });
+        const fields = {
+            MST_BRANCH: Object.fromEntries(branchFields.map(k => [k, { can_view: true, can_edit: true }])),
+            MST_CUSTOMER: Object.fromEntries(customerFields.map(k => [k, { can_view: true, can_edit: true }]))
+        };
+        return { companyId: cid, isSuperAdmin: true, permissions, fields };
+    }
+
+    function formatBranchForList(store, b) {
+        const c = store.companies.find(x => x.company_id === b.company_id);
+        return {
+            branch_id: b.branch_id,
+            branch_code: b.branch_code,
+            branch_name: b.branch_name,
+            billing_name: b.uses_company_billing_name ? (c?.trade_display_name || c?.company_legal_name || b.billing_name) : b.billing_name,
+            city: b.uses_company_address ? (c?.registered_city || b.city) : b.city,
+            state: b.uses_company_address ? (c?.registered_state || b.state) : b.state,
+            is_default: b.is_default,
+            is_active: b.is_active,
+            uses_company_address: b.uses_company_address,
+            uses_company_billing_name: b.uses_company_billing_name,
+            uses_company_contact: b.uses_company_contact
+        };
+    }
+
+    function handleDemoApi(urlStr, init) {
+        const parsed = new URL(urlStr, window.location.origin);
+        const urlPath = parsed.pathname;
+        const method = String(init?.method || "GET").toUpperCase();
+        const store = loadStore();
+
+        if (method === "GET" && urlPath === "/api/preview-status") {
+            return jsonResponse(200, { success: true, previewDemoAvailable: true });
+        }
+
+        if (method === "POST" && urlPath === "/api/auth/preview-demo") {
+            setDemoActive(true);
+            return jsonResponse(200, { success: true, user: DEMO_USER });
+        }
+
+        if (method === "POST" && urlPath === "/api/auth/logout") {
+            setDemoActive(false);
+            store.activeCompanyId = null;
+            store.activeBranchId = null;
+            saveStore(store);
+            return jsonResponse(200, { success: true });
+        }
+
+        if (method === "POST" && urlPath === "/api/auth/login") {
+            return jsonResponse(401, {
+                success: false,
+                message: "Database API unavailable in preview. Use PREVIEW BYPASS / DEMO MODE."
+            });
+        }
+
+        if (method === "GET" && urlPath === "/api/business-types") {
+            return jsonResponse(200, { success: true, businessTypes });
+        }
+
+        if (method === "GET" && urlPath === "/api/companies") {
+            return jsonResponse(200, {
+                success: true,
+                companies: store.companies.map(c => ({
+                    company_id: c.company_id,
+                    company_legal_name: c.company_legal_name,
+                    trade_display_name: c.trade_display_name,
+                    business_type: c.business_type,
+                    pan: c.pan,
+                    gstin: c.gstin,
+                    registered_city: c.registered_city,
+                    registered_state: c.registered_state,
+                    official_email: c.official_email,
+                    official_contact_number: c.official_contact_number,
+                    can_view: true,
+                    can_edit: true
+                }))
+            });
+        }
+
+        const companyMatch = urlPath.match(/^\/api\/company\/(\d+)$/);
+        if (method === "GET" && companyMatch) {
+            const id = Number(companyMatch[1]);
+            const c = store.companies.find(x => x.company_id === id);
+            return c
+                ? jsonResponse(200, { success: true, company: c })
+                : jsonResponse(404, { success: false, message: "COMPANY NOT FOUND" });
+        }
+
+        if (method === "POST" && urlPath === "/api/company") {
+            const d = parseBody(init);
+            const cid = store.nextCompanyId++;
+            const company = {
+                company_id: cid,
+                company_legal_name: String(d.companyLegalName || "").trim(),
+                trade_display_name: d.companyDisplayName || null,
+                business_constitution: d.companyConstitution,
+                business_type: d.companyBusinessType,
+                commencement_date: d.companyStartDate || null,
+                cin_llpin: d.companyCIN || null,
+                pan: String(d.companyPAN || "").trim().toUpperCase(),
+                tan: d.companyTAN || null,
+                gstin: d.companyGSTIN || null,
+                gst_registration_type: d.companyGSTType || null,
+                gst_registration_date: d.companyGSTDate || null,
+                msme_udyam_number: d.companyMSME || null,
+                iec_code: d.companyIEC || null,
+                registered_address_line1: d.registeredAddress1,
+                registered_address_line2: d.registeredAddress2 || null,
+                registered_pin: d.registeredPIN,
+                registered_city: d.registeredCity,
+                registered_state: d.registeredState,
+                registered_country: d.registeredCountry || "India",
+                communication_address_line1: d.communicationAddress1 || null,
+                communication_address_line2: d.communicationAddress2 || null,
+                communication_pin: d.communicationPIN || null,
+                communication_city: d.communicationCity || null,
+                communication_state: d.communicationState || null,
+                communication_country: d.communicationCountry || "India",
+                official_contact_number: d.companyContact,
+                official_email: d.companyEmail,
+                company_website: d.companyWebsite || null
+            };
+            store.companies.unshift(company);
+            const bid = store.nextBranchId++;
+            store.branches.push({
+                branch_id: bid,
+                company_id: cid,
+                branch_code: "RJ-BR-" + String(bid).padStart(4, "0"),
+                branch_name: "Head Office",
+                billing_name: company.trade_display_name || company.company_legal_name,
+                address_line1: company.registered_address_line1,
+                address_line2: company.registered_address_line2,
+                pincode: company.registered_pin,
+                city: company.registered_city,
+                state: company.registered_state,
+                country: company.registered_country,
+                contact_number: company.official_contact_number,
+                email: company.official_email,
+                is_default: true,
+                is_active: true,
+                uses_company_address: true,
+                uses_company_billing_name: true,
+                uses_company_contact: true
+            });
+            saveStore(store);
+            return jsonResponse(201, { success: true, message: "Company saved!", company: { company_id: cid, company_legal_name: company.company_legal_name } });
+        }
+
+        if (method === "POST" && urlPath === "/api/company/update") {
+            const d = parseBody(init);
+            const id = Number(d.companyId);
+            const c = store.companies.find(x => x.company_id === id);
+            if (!c) return jsonResponse(404, { success: false, message: "COMPANY NOT FOUND" });
+            Object.assign(c, {
+                company_legal_name: String(d.companyLegalName || "").trim(),
+                trade_display_name: d.companyDisplayName || null,
+                business_constitution: d.companyConstitution,
+                business_type: d.companyBusinessType,
+                commencement_date: d.companyStartDate || null,
+                cin_llpin: d.companyCIN || null,
+                pan: String(d.companyPAN || "").trim().toUpperCase(),
+                tan: d.companyTAN || null,
+                gstin: d.companyGSTIN || null,
+                gst_registration_type: d.companyGSTType || null,
+                gst_registration_date: d.companyGSTDate || null,
+                msme_udyam_number: d.companyMSME || null,
+                iec_code: d.companyIEC || null,
+                registered_address_line1: String(d.registeredAddress1 || "").trim(),
+                registered_address_line2: d.registeredAddress2 || null,
+                registered_pin: String(d.registeredPIN || "").trim(),
+                registered_city: String(d.registeredCity || "").trim(),
+                registered_state: String(d.registeredState || "").trim(),
+                registered_country: d.registeredCountry || "India",
+                communication_address_line1: d.communicationAddress1 || null,
+                communication_address_line2: d.communicationAddress2 || null,
+                communication_pin: d.communicationPIN || null,
+                communication_city: d.communicationCity || null,
+                communication_state: d.communicationState || null,
+                communication_country: d.communicationCountry || "India",
+                official_contact_number: String(d.companyContact || "").trim(),
+                official_email: String(d.companyEmail || "").trim(),
+                company_website: d.companyWebsite || null
+            });
+            saveStore(store);
+            return jsonResponse(200, { success: true, message: "Company updated!", company: c });
+        }
+
+        if (method === "POST" && urlPath === "/api/auth/select-company") {
+            const d = parseBody(init);
+            const cid = Number(d.companyId);
+            const c = store.companies.find(x => x.company_id === cid);
+            if (!c) return jsonResponse(404, { success: false, message: "COMPANY NOT FOUND" });
+            store.activeCompanyId = cid;
+            const companyBranches = store.branches.filter(b => b.company_id === cid && b.is_active);
+            const def = companyBranches.find(b => b.is_default) || companyBranches[0];
+            store.activeBranchId = def ? def.branch_id : null;
+            saveStore(store);
+            return jsonResponse(200, {
+                success: true,
+                company: {
+                    company_id: c.company_id,
+                    company_legal_name: c.company_legal_name,
+                    trade_display_name: c.trade_display_name,
+                    business_type: c.business_type
+                },
+                permissions: buildSecurityPayload(cid).permissions,
+                isSuperAdmin: true
+            });
+        }
+
+        const currentCid = Number(store.activeCompanyId || document.documentElement.dataset.activeCompanyId || 1);
+
+        if (method === "GET" && urlPath === "/api/security/me") {
+            return jsonResponse(200, { success: true, ...buildSecurityPayload(currentCid) });
+        }
+
+        if (method === "GET" && urlPath === "/api/branches") {
+            const list = store.branches.filter(b => b.company_id === currentCid).map(b => formatBranchForList(store, b));
+            const assignableUsers = store.users.filter(u => !u.is_super_admin).map(u => ({ user_id: u.user_id, full_name: u.full_name, username: u.username }));
+            const userAccess = store.userBranchAccess.filter(x => x.company_id === currentCid).map(x => ({ branch_id: x.branch_id, user_id: x.user_id }));
+            return jsonResponse(200, { success: true, branches: list, assignableUsers, userAccess });
+        }
+
+        const branchMatch = urlPath.match(/^\/api\/branches\/(\d+)$/);
+        if (method === "GET" && branchMatch) {
+            const bid = Number(branchMatch[1]);
+            const b = store.branches.find(x => x.company_id === currentCid && x.branch_id === bid);
+            return b
+                ? jsonResponse(200, { success: true, branch: b })
+                : jsonResponse(404, { success: false, message: "BRANCH NOT FOUND" });
+        }
+
+        if (method === "POST" && urlPath === "/api/branches/create") {
+            const c = store.companies.find(x => x.company_id === currentCid);
+            if (!c) return jsonResponse(404, { success: false, message: "COMPANY NOT FOUND" });
+            const d = parseBody(init);
+            const name = String(d.branchName || "").trim();
+            if (!name) return jsonResponse(400, { success: false, message: "VALID BRANCH NAME REQUIRED" });
+            const useCompanyAddress = d.useCompanyAddress !== false;
+            const billingInput = String(d.billingName || "").trim();
+            const phoneInput = String(d.contactNumber || "").trim();
+            const emailInput = String(d.email || "").trim();
+            const bid = store.nextBranchId++;
+            const branch = {
+                branch_id: bid,
+                company_id: currentCid,
+                branch_code: "RJ-BR-" + String(bid).padStart(4, "0"),
+                branch_name: name,
+                billing_name: billingInput || c.trade_display_name || c.company_legal_name,
+                address_line1: useCompanyAddress ? c.registered_address_line1 : String(d.addressLine1 || "").trim(),
+                address_line2: useCompanyAddress ? c.registered_address_line2 : (String(d.addressLine2 || "").trim() || null),
+                pincode: useCompanyAddress ? c.registered_pin : (String(d.pincode || "").trim() || null),
+                city: useCompanyAddress ? c.registered_city : String(d.city || "").trim(),
+                state: useCompanyAddress ? c.registered_state : String(d.state || "").trim(),
+                country: useCompanyAddress ? (c.registered_country || "India") : (String(d.country || "India").trim()),
+                contact_number: phoneInput || c.official_contact_number || null,
+                email: emailInput || c.official_email || null,
+                is_default: false,
+                is_active: true,
+                uses_company_address: useCompanyAddress,
+                uses_company_billing_name: !billingInput,
+                uses_company_contact: !phoneInput && !emailInput
+            };
+            store.branches.push(branch);
+            if (Array.isArray(d.userIds)) {
+                for (const uid of new Set(d.userIds.map(String))) {
+                    store.userBranchAccess.push({ company_id: currentCid, branch_id: bid, user_id: uid });
+                }
+            }
+            saveStore(store);
+            return jsonResponse(201, { success: true, branch });
+        }
+
+        if (method === "POST" && urlPath === "/api/branches/update") {
+            const c = store.companies.find(x => x.company_id === currentCid);
+            const d = parseBody(init);
+            const bid = Number(d.branchId);
+            const b = store.branches.find(x => x.company_id === currentCid && x.branch_id === bid);
+            if (!b || !c) return jsonResponse(404, { success: false, message: "BRANCH NOT FOUND" });
+            const useCompanyAddress = d.useCompanyAddress !== false;
+            const billingInput = String(d.billingName || "").trim();
+            const phoneInput = String(d.contactNumber || "").trim();
+            const emailInput = String(d.email || "").trim();
+            if (!b.is_default && d.branchName) b.branch_name = String(d.branchName).trim();
+            b.billing_name = billingInput || c.trade_display_name || c.company_legal_name;
+            b.address_line1 = useCompanyAddress ? c.registered_address_line1 : String(d.addressLine1 || "").trim();
+            b.address_line2 = useCompanyAddress ? c.registered_address_line2 : (String(d.addressLine2 || "").trim() || null);
+            b.pincode = useCompanyAddress ? c.registered_pin : (String(d.pincode || "").trim() || null);
+            b.city = useCompanyAddress ? c.registered_city : String(d.city || "").trim();
+            b.state = useCompanyAddress ? c.registered_state : String(d.state || "").trim();
+            b.country = useCompanyAddress ? (c.registered_country || "India") : (String(d.country || "India").trim());
+            b.contact_number = phoneInput || c.official_contact_number || null;
+            b.email = emailInput || c.official_email || null;
+            b.uses_company_address = useCompanyAddress;
+            b.uses_company_billing_name = !billingInput;
+            b.uses_company_contact = !phoneInput && !emailInput;
+            saveStore(store);
+            return jsonResponse(200, { success: true, branch: b });
+        }
+
+        if (method === "POST" && urlPath === "/api/branches/assign") {
+            const d = parseBody(init);
+            const bid = Number(d.branchId);
+            const ids = [...new Set((d.userIds || []).map(String))];
+            store.userBranchAccess = store.userBranchAccess.filter(x => !(x.company_id === currentCid && x.branch_id === bid));
+            for (const uid of ids) store.userBranchAccess.push({ company_id: currentCid, branch_id: bid, user_id: uid });
+            saveStore(store);
+            return jsonResponse(200, { success: true, assignedUserCount: ids.length });
+        }
+
+        if (method === "GET" && urlPath === "/api/branch/context") {
+            const list = store.branches.filter(b => b.company_id === currentCid && b.is_active).map(b => formatBranchForList(store, b));
+            const active = list.find(b => String(b.branch_id) === String(store.activeBranchId)) || list.find(b => b.is_default) || list[0] || null;
+            if (active) store.activeBranchId = active.branch_id;
+            saveStore(store);
+            return jsonResponse(200, {
+                success: true,
+                companyId: currentCid,
+                activeBranch: active,
+                branches: list,
+                assignableUsers: store.users.filter(u => !u.is_super_admin)
+            });
+        }
+
+        if (method === "POST" && urlPath === "/api/branch/select") {
+            const d = parseBody(init);
+            const bid = Number(d.branchId);
+            const b = store.branches.find(x => x.company_id === currentCid && x.branch_id === bid);
+            if (!b) return jsonResponse(404, { success: false, message: "BRANCH NOT FOUND" });
+            store.activeBranchId = bid;
+            saveStore(store);
+            return jsonResponse(200, { success: true, branch: formatBranchForList(store, b) });
+        }
+
+        if (method === "GET" && urlPath.startsWith("/api/financial-years/")) {
+            return jsonResponse(200, {
+                success: true,
+                years: [
+                    { id: 1, financial_year: "2026-27", start_date: "2026-04-01", end_date: "2027-03-31", status: "OPEN", is_current: true },
+                    { id: 2, financial_year: "2025-26", start_date: "2025-04-01", end_date: "2026-03-31", status: "CLOSED", is_current: false }
+                ]
+            });
+        }
+
+        if (method === "GET" && urlPath === "/api/customer-master") {
+            const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
+            const list = store.customers
+                .filter(c => c.company_id === currentCid && (!q || [c.customer_name, c.customer_code, c.pan, c.gstin].some(v => String(v || "").toLowerCase().includes(q))))
+                .map(c => {
+                    const b = store.branches.find(x => x.branch_id === c.branch_id);
+                    return { ...c, branch_code: b?.branch_code || "", branch_name: b?.branch_name || "" };
+                });
+            return jsonResponse(200, { success: true, customers: list, limit: 100 });
+        }
+
+        const custMatch = urlPath.match(/^\/api\/customer-master\/(\d+)$/);
+        if (method === "GET" && custMatch) {
+            const id = Number(custMatch[1]);
+            const c = store.customers.find(x => x.customer_id === id && x.company_id === currentCid);
+            if (!c) return jsonResponse(404, { success: false, message: "CUSTOMER NOT FOUND" });
+            return jsonResponse(200, {
+                success: true,
+                customer: c,
+                contacts: [],
+                addresses: [],
+                gstRegistrations: [],
+                completeness: { scope: "BASIC_PROFILE_ONLY", total: 3, completed: 3, percentage: 100, pending: [] }
+            });
+        }
+
+        if (method === "POST" && urlPath === "/api/customer-master/save") {
+            const d = parseBody(init);
+            if (!d.customer_name || !String(d.customer_name).trim()) {
+                return jsonResponse(400, { success: false, message: "CUSTOMER NAME REQUIRED" });
+            }
+            let saved;
+            if (d.customer_id) {
+                saved = store.customers.find(x => x.customer_id === Number(d.customer_id) && x.company_id === currentCid);
+                if (!saved) return jsonResponse(404, { success: false, message: "CUSTOMER NOT FOUND" });
+                Object.assign(saved, d);
+            } else {
+                const id = store.nextCustomerId++;
+                saved = {
+                    ...d,
+                    customer_id: id,
+                    company_id: currentCid,
+                    branch_id: store.activeBranchId || 1,
+                    created_branch_id: store.activeBranchId || 1,
+                    customer_code: "CUS-" + String(id).padStart(6, "0"),
+                    customer_status: "ACTIVE"
+                };
+                store.customers.push(saved);
+            }
+            saveStore(store);
+            return jsonResponse(d.customer_id ? 200 : 201, {
+                success: true,
+                customer: saved,
+                contacts: [],
+                addresses: [],
+                gstRegistrations: [],
+                completeness: { scope: "BASIC_PROFILE_ONLY", total: 3, completed: 3, percentage: 100, pending: [] }
+            });
+        }
+
+        if (method === "GET" && urlPath === "/api/enquiry/customers") {
+            const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
+            const list = store.customers.filter(c => c.company_id === currentCid && (!q || String(c.customer_name || "").toLowerCase().includes(q)));
+            return jsonResponse(200, { success: true, customers: list });
+        }
+
+        if (method === "POST" && urlPath === "/api/enquiry") {
+            const d = parseBody(init);
+            const id = store.nextEnquiryId++;
+            const now = new Date().toISOString();
+            store.enquiries.unshift({ enquiry_id: id, enquiry_datetime: now, ...d });
+            saveStore(store);
+            return jsonResponse(201, { success: true, message: "ENQUIRY SAVED", enquiryId: id, enquiryDateTime: now, customerId: d.customerId || 1 });
+        }
+
+        if (method === "GET" && urlPath.startsWith("/api/enquiries/")) {
+            return jsonResponse(200, { success: true, enquiries: store.enquiries });
+        }
+
+        if (urlPath === "/api/lookup-master" && method === "GET") {
+            const type = String(parsed.searchParams.get("type") || "").toUpperCase();
+            const q = String(parsed.searchParams.get("q") || "").trim().toLowerCase();
+            return jsonResponse(200, {
+                success: true,
+                values: store.lookupValues.filter(v => v.lookup_type === type && (!q || v.lookup_value.toLowerCase().includes(q)))
+            });
+        }
+
+        if (urlPath === "/api/lookup-master" && method === "POST") {
+            const d = parseBody(init);
+            const item = { lookup_id: store.nextLookupId++, lookup_type: String(d.type || "").toUpperCase(), lookup_value: String(d.value || "").trim() };
+            store.lookupValues.push(item);
+            saveStore(store);
+            return jsonResponse(201, { success: true, value: item });
+        }
+
+        if (method === "GET" && urlPath.startsWith("/api/lookup/")) {
+            const val = urlPath.split("/")[3]?.toUpperCase().trim() || "";
+            const cinStates = { WB: "West Bengal", DL: "Delhi", MH: "Maharashtra", KA: "Karnataka", TN: "Tamil Nadu", GJ: "Gujarat" };
+            const gstStates = { "19": "West Bengal", "07": "Delhi", "27": "Maharashtra", "29": "Karnataka", "33": "Tamil Nadu", "24": "Gujarat" };
+            const cinTypes = { PTC: "Private Limited Company", PLC: "Public Limited Company", LLP: "Limited Liability Partnership" };
+            const panTypes = { C: "Private Limited Company", P: "Proprietorship", F: "Partnership / LLP" };
+            const extracted = {};
+            if (val.length === 21) {
+                extracted.registered_state = cinStates[val.substring(6, 8)] || "";
+                extracted.business_constitution = cinTypes[val.substring(12, 15)] || "";
+            } else if (val.length === 15) {
+                extracted.pan = val.substring(2, 12);
+                extracted.registered_state = gstStates[val.substring(0, 2)] || "";
+                extracted.business_constitution = panTypes[extracted.pan[3]] || "";
+            }
+            return jsonResponse(200, { success: true, source: "AUTO_DECODED", data: extracted });
+        }
+
+        if (method === "GET" && urlPath.startsWith("/api/pincode/")) {
+            const pin = urlPath.split("/")[3] || "";
+            const map = { "700016": { District: "Kolkata", State: "West Bengal" }, "400072": { District: "Mumbai", State: "Maharashtra" }, "400703": { District: "Thane", State: "Maharashtra" }, "110020": { District: "New Delhi", State: "Delhi" } };
+            const office = map[pin] || { District: "Mumbai", State: "Maharashtra" };
+            return jsonResponse(200, [{ Status: "Success", PostOffice: [office] }]);
+        }
+
+        if (method === "GET" && urlPath === "/api/admin/users") {
+            return jsonResponse(200, {
+                success: true,
+                currentUserId: "1",
+                users: store.users,
+                companies: store.companies.map(c => ({ company_id: c.company_id, company_legal_name: c.company_legal_name, trade_display_name: c.trade_display_name })),
+                access: store.userCompanyAccess,
+                userPermissions: store.userPermissions
+            });
+        }
+
+        if (method === "POST" && urlPath === "/api/admin/users/save") {
+            const d = parseBody(init);
+            let uid = d.userId ? String(d.userId) : null;
+            if (uid) {
+                const u = store.users.find(x => String(x.user_id) === uid);
+                if (!u) return jsonResponse(404, { success: false, message: "USER NOT FOUND" });
+                u.full_name = String(d.fullName || "").trim();
+                u.username = String(d.username || "").trim().toLowerCase();
+                u.can_create_company = Boolean(d.canCreateCompany);
+                u.is_active = Boolean(d.isActive);
+            } else {
+                uid = String(store.nextUserId++);
+                store.users.push({
+                    user_id: uid,
+                    full_name: String(d.fullName || "").trim(),
+                    username: String(d.username || "").trim().toLowerCase(),
+                    is_super_admin: false,
+                    can_create_company: Boolean(d.canCreateCompany),
+                    is_active: Boolean(d.isActive),
+                    created_at: new Date().toISOString()
+                });
+            }
+            store.userCompanyAccess = store.userCompanyAccess.filter(x => String(x.user_id) !== uid);
+            for (const cid of new Set(d.companyIds || [])) {
+                store.userCompanyAccess.push({ user_id: uid, company_id: Number(cid), is_active: true });
+            }
+            saveStore(store);
+            return jsonResponse(200, { success: true, userId: uid });
+        }
+
+        if (method === "GET" && urlPath === "/api/admin/security/catalog") {
+            return jsonResponse(200, {
+                success: true,
+                modules: modulesCatalog,
+                resources: resourcesCatalog,
+                actions: [
+                    { action_code: "ENTRY", action_name: "ENTRY", display_order: 1 },
+                    { action_code: "VIEW", action_name: "VIEW", display_order: 2 },
+                    { action_code: "EDIT", action_name: "EDIT", display_order: 3 }
+                ],
+                resourceActions: resourceActions.map(([resource_code, action_code]) => ({ resource_code, action_code })),
+                fields: []
+            });
+        }
+
+        if (method === "GET" && urlPath === "/api/admin/roles") {
+            return jsonResponse(200, { success: true, roles: store.roles, permissions: [], fieldPermissions: [], assignments: [] });
+        }
+
+        if (method === "POST" && urlPath === "/api/admin/roles/save") {
+            const d = parseBody(init);
+            const rid = String(store.nextRoleId++);
+            store.roles.push({ role_id: rid, company_id: Number(d.companyId), role_name: String(d.roleName || "").trim(), description: d.description || "", is_active: true });
+            saveStore(store);
+            return jsonResponse(200, { success: true, roleId: rid });
+        }
+
+        if (method === "POST" && urlPath === "/api/admin/users/permissions") {
+            const d = parseBody(init);
+            const cid = Number(d.companyId), uid = String(d.userId);
+            store.userPermissions = store.userPermissions.filter(p => !(Number(p.company_id) === cid && String(p.user_id) === uid));
+            for (const p of (d.permissions || [])) {
+                store.userPermissions.push({ company_id: cid, user_id: uid, resource_code: p.resourceCode, action_code: p.actionCode, is_allowed: Boolean(p.isAllowed) });
+            }
+            saveStore(store);
+            return jsonResponse(200, { success: true, saved: (d.permissions || []).length });
+        }
+
+        if (method === "POST" && (urlPath === "/api/admin/roles/permissions" || urlPath === "/api/admin/users/assign-role" || urlPath === "/api/admin/roles/field-permissions" || urlPath === "/api/admin/users/field-permissions")) {
+            return jsonResponse(200, { success: true, saved: 0 });
+        }
+
+        if (method === "GET" && urlPath.startsWith("/api/customers/")) {
+            const cid = Number(urlPath.split("/")[3] || currentCid);
+            return jsonResponse(200, { success: true, customers: store.customers.filter(c => c.company_id === cid) });
+        }
+
+        if (method === "GET" && urlPath === "/api/branch/print-context") {
+            const c = store.companies.find(x => x.company_id === currentCid) || null;
+            const list = store.branches.filter(b => b.company_id === currentCid && b.is_active).map(b => formatBranchForList(store, b));
+            const active = list.find(b => String(b.branch_id) === String(store.activeBranchId)) || list.find(b => b.is_default) || list[0] || null;
+            return jsonResponse(200, { success: true, company: c, branch: active });
+        }
+
+        if (method === "GET" && urlPath === "/api/admin/audit") {
+            return jsonResponse(200, { success: true, events: store.audit });
+        }
+
+        if (method === "GET" && (urlPath === "/api/transactions" || urlPath === "/api/transactions/recent")) {
+            return jsonResponse(200, { success: true, transactions: [] });
+        }
+
+        if (method === "POST" && urlPath === "/api/transactions/favorite") {
+            return jsonResponse(200, { success: true });
+        }
+
+        if (method === "POST" && urlPath === "/api/transactions/execute") {
+            return jsonResponse(404, { success: false, message: "TRANSACTION NOT FOUND IN PREVIEW MODE" });
+        }
+
+        return jsonResponse(404, { success: false, message: "PREVIEW DEMO ROUTE NOT FOUND" });
+    }
+
+    let statusPromise = null;
+    async function checkAvailability() {
+        if (window.__erpStaticPreviewNoApi) return true;
+        if (!statusPromise) {
+            statusPromise = (async () => {
+                try {
+                    const res = await nativeFetch("/api/preview-status", { cache: "no-store" });
+                    const ct = (res.headers.get("content-type") || "").toLowerCase();
+                    if (!res.ok || !ct.includes("application/json")) {
+                        window.__erpStaticPreviewNoApi = true;
+                        return true;
+                    }
+                    const data = await res.json();
+                    const available = Boolean(data.previewDemoAvailable);
+                    if (!available) {
+                        // Production database is active: clear any stale preview flag and never intercept /api/*.
+                        setDemoActive(false);
+                    }
+                    return available;
+                } catch {
+                    window.__erpStaticPreviewNoApi = true;
+                    return true;
+                }
+            })();
+        }
+        return statusPromise;
+    }
+
+    async function extractInit(input, init) {
+        if (typeof input === "string" || !(typeof Request !== "undefined" && input instanceof Request)) {
+            return init || {};
+        }
+        const method = init?.method || input.method || "GET";
+        let body = init?.body;
+        if (body === undefined && method !== "GET" && method !== "HEAD") {
+            try { body = await input.clone().text(); } catch {}
+        }
+        return { ...(init || {}), method, body };
+    }
+
+    async function patchedFetch(input, init) {
+        const urlStr = typeof input === "string" ? input : input?.url || "";
+        const parsed = new URL(urlStr, window.location.origin);
+        if (parsed.origin !== window.location.origin || !parsed.pathname.startsWith("/api/")) {
+            return nativeFetch(input, init);
+        }
+
+        const available = await checkAvailability();
+
+        if (parsed.pathname === "/api/preview-status") {
+            return jsonResponse(200, { success: true, previewDemoAvailable: available });
+        }
+
+        if (!available) {
+            return nativeFetch(input, init);
+        }
+
+        if (parsed.pathname === "/api/auth/preview-demo") {
+            setDemoActive(true);
+            return jsonResponse(200, { success: true, user: DEMO_USER });
+        }
+
+        if (isDemoActive() || window.__erpStaticPreviewNoApi) {
+            const resolvedInit = await extractInit(input, init);
+            return handleDemoApi(urlStr, resolvedInit);
+        }
+
+        try {
+            const res = await nativeFetch(input, init);
+            const ct = (res.headers.get("content-type") || "").toLowerCase();
+            if (!ct.includes("application/json")) {
+                // Static/broken preview host returned HTML (e.g., 404 page) instead of JSON API.
+                window.__erpStaticPreviewNoApi = true;
+                const resolvedInit = await extractInit(input, init);
+                return handleDemoApi(urlStr, resolvedInit);
+            }
+            return res;
+        } catch (err) {
+            if (init?.signal?.aborted || err?.name === "AbortError") throw err;
+            window.__erpStaticPreviewNoApi = true;
+            const resolvedInit = await extractInit(input, init);
+            return handleDemoApi(urlStr, resolvedInit);
+        }
+    }
+
+    try {
+        const desc = Object.getOwnPropertyDescriptor(window, "fetch") || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(window), "fetch");
+        if (!desc || desc.configurable !== false) {
+            Object.defineProperty(window, "fetch", {
+                value: patchedFetch,
+                configurable: true,
+                writable: true,
+                enumerable: true
+            });
+        }
+    } catch {
+        try { window.fetch = patchedFetch; } catch {}
+    }
+
+    window.erpPreviewDemo = {
+        fetch: patchedFetch,
+        checkAvailability,
+        isActive: isDemoActive,
+        activate: () => setDemoActive(true),
+        deactivate: () => setDemoActive(false)
+    };
+})();
+

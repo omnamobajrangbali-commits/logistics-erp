@@ -6,7 +6,7 @@
  async function request(url,body){
   const options={cache:"no-store",credentials:"same-origin"};
   if(body!==undefined){options.method="POST";options.headers={"Content-Type":"application/json"};options.body=JSON.stringify(body);}
-  const response=await fetch(url,options),data=await response.json();
+  const response=await (window.erpPreviewDemo?.fetch||window.fetch)(url,options),data=await response.json();
   if(!response.ok||!data.success)throw Error(data.message||"BRANCH REQUEST FAILED");
   return data;
  }

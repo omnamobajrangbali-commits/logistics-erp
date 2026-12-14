@@ -4,16 +4,17 @@
 .active-branch-control select:disabled{opacity:.8;cursor:not-allowed}
 #activeBranchCode{font-size:11px;color:#52677c;font-weight:700}
 @media(max-width:700px){.active-branch-control{align-items:flex-start;flex-direction:column}.active-branch-control select{width:100%}}
-#companyModuleContainer .ef-branch-users{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:12px}
-#companyModuleContainer .ef-branch-user{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #d6e0e9;border-radius:7px;background:#f8fbfe;color:#29445c;font-size:12px;font-weight:600}
-#companyModuleContainer .ef-branch-user input{width:16px;height:16px;accent-color:#174a78}
+#companyModuleContainer .ef-branch-users{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:14px}
+#companyModuleContainer .ef-branch-user{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid #dce5ef;border-radius:8px;background:#f8fafc;color:#0f172a;font-size:13px;font-weight:600;text-transform:none;cursor:pointer;transition:border-color .15s ease,background .15s ease}
+#companyModuleContainer .ef-branch-user:hover{border-color:#94a3b8;background:#f1f5f9}
+#companyModuleContainer .ef-branch-user input{width:16px;height:16px;accent-color:#1d5f9b}
 #companyModuleContainer #efBranchMaster .ef-editor{min-width:0}
-#companyModuleContainer #efBranchMaster .ef-page h3{margin:0 0 14px;color:#174a78;font-size:13px;letter-spacing:.04em}
+#companyModuleContainer #efBranchMaster .ef-page h3{margin:0;color:#0f172a;font-size:14px;letter-spacing:.02em}
 #companyModuleContainer #efBranchMaster .ef-register:not(.ef-register-full){max-width:300px}
 #companyModuleContainer #efBranchMaster .ef-register-full{width:100%;max-width:none}
 #companyModuleContainer #efBranchMaster .ef-toolbar{display:flex;gap:8px;flex-wrap:wrap}
 #companyModuleContainer #efBranchMaster .ef-toolbar button{min-height:36px}
-#companyModuleContainer #efBranchMaster .ef-hint{font-size:11px;color:#63778b;line-height:1.6}
+#companyModuleContainer #efBranchMaster .ef-hint{font-size:12px;color:#64748b;line-height:1.55;text-transform:none}
 @media(max-width:760px){#companyModuleContainer #efBranchMaster .ef-layout{grid-template-columns:1fr}#companyModuleContainer #efBranchMaster .ef-register{max-width:none}}
 
 #activeBranchControl[hidden]{display:none!important}

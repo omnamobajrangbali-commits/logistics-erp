@@ -935,9 +935,15 @@
                     </div>
                 </section>
 
-                <section class="company-save-section">
-                    <button type="button" id="saveCompanyBtn" data-security-resource="MST_COMPANY" data-security-action="CREATE" data-action-code="MST-COMPANY-CREATE-001">SAVE COMPANY</button>
-                    <p id="companySaveStatus" aria-live="polite"></p>
+                <section class="company-save-section erp-sticky-footer">
+                    <div class="erp-footer-status-wrap">
+                        <p id="companySaveStatus" aria-live="polite"></p>
+                    </div>
+                    <div class="erp-footer-actions">
+                        <button type="button" id="cancelCompanyFormBtn" class="erp-btn erp-btn-secondary">CANCEL</button>
+                        <button type="button" id="resetCompanyFormBtn" class="erp-btn erp-btn-ghost">RESET</button>
+                        <button type="button" id="saveCompanyBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_COMPANY" data-security-action="CREATE" data-action-code="MST-COMPANY-CREATE-001">SAVE COMPANY</button>
+                    </div>
                 </section>
             </div>
 
@@ -1128,6 +1134,7 @@
 
     </main>
 
+    <script src="/preview-client.js"></script>
     <script src="script.js"></script>
 
     <script src="/workspace-security.js"></script>

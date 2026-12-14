@@ -30,7 +30,7 @@
             options.body = JSON.stringify(body);
         }
 
-        const response = await fetch(url, options);
+        const response = await (window.erpPreviewDemo?.fetch || window.fetch)(url, options);
         const result = await response.json();
 
         if (!response.ok || !result.success) {

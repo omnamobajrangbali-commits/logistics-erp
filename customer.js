@@ -66,7 +66,7 @@
 
         }
 
-        const response = await fetch(url, options);
+        const response = await (window.erpPreviewDemo?.fetch || window.fetch)(url, options);
 
         let data;
 

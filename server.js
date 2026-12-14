@@ -876,6 +876,7 @@ const allowedFiles = [
 
     "index.html",
     "style.css",
+    "preview-client.js",
     "script.js",
     "gateway.css",
 

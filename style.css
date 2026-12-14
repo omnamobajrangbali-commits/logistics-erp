@@ -2083,3 +2083,618 @@ button:focus-visible {
  #erpModuleWorkspace .erp-module-grid,#erpModuleWorkspace #erpModuleExplorer{grid-template-columns:1fr!important;gap:12px!important}
  #erpModuleWorkspace .erp-module-card{min-height:96px!important;padding:15px!important;grid-template-columns:34px 40px minmax(0,1fr) 20px!important;gap:10px!important}
 }
+
+/* =========================================================
+   ENTERPRISE SAAS FORM SYSTEM (SAP FIORI / ZOHO ERP)
+   Applied consistently to Company Master & Branch Master
+   ========================================================= */
+#companyCreationPanel,
+.erp-progress-card,
+#companyFormProgress,
+#efBranchFormProgress {
+ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+#companyCreationPanel {
+ color: #0f172a;
+}
+
+#companyCreationPanel.company-form-fullscreen {
+ background: #f4f7fb !important;
+ padding: 20px 24px 36px !important;
+}
+
+#companyCreationPanel .company-form-toolbar {
+ position: sticky;
+ top: 0;
+ z-index: 30;
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 16px;
+ padding: 14px 24px;
+ margin: 0 auto 16px;
+ max-width: 1240px;
+ background: #ffffff;
+ color: #0f172a;
+ border: 1px solid #dce5ef;
+ border-radius: 10px;
+ box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+#companyCreationPanel.company-form-fullscreen .company-form-toolbar {
+ top: -20px;
+ max-width: none;
+ margin: -20px -24px 20px;
+ border-radius: 0;
+ border-left: 0;
+ border-right: 0;
+ border-top: 0;
+ padding: 14px 28px;
+}
+
+#companyCreationPanel .company-form-toolbar span {
+ font-size: 11px;
+ font-weight: 700;
+ letter-spacing: 0.08em;
+ color: #1d5f9b;
+ opacity: 1;
+}
+
+#companyCreationPanel .company-form-toolbar strong {
+ font-size: 18px;
+ font-weight: 700;
+ color: #0f172a;
+ margin: 2px 0;
+ letter-spacing: -0.01em;
+}
+
+#companyCreationPanel .company-form-toolbar small {
+ font-size: 11px;
+ color: #64748b;
+ opacity: 1;
+ text-transform: none;
+}
+
+#companyCreationPanel #backFromCompanyEditBtn {
+ padding: 9px 16px !important;
+ border: 1px solid #cbd5e1 !important;
+ border-radius: 7px !important;
+ background: #ffffff !important;
+ color: #334155 !important;
+ font-family: inherit !important;
+ font-size: 12px !important;
+ font-weight: 600 !important;
+ letter-spacing: 0.03em !important;
+ box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+ transform: none !important;
+}
+
+#companyCreationPanel #backFromCompanyEditBtn:hover {
+ background: #f8fafc !important;
+ border-color: #94a3b8 !important;
+ transform: none !important;
+}
+
+/* 1. Clean Progress Header Card */
+.company-form-progress {
+ max-width: 1240px;
+ margin: 0 auto 16px;
+ padding: 18px 24px;
+ background: #ffffff;
+ border: 1px solid #dce5ef;
+ border-left: 4px solid #1d5f9b;
+ border-radius: 10px;
+ box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+ box-sizing: border-box;
+}
+
+.company-form-progress.is-complete {
+ border-left-color: #16a34a;
+}
+
+.company-progress-header {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 24px;
+ flex-wrap: wrap;
+}
+
+.company-progress-title-group {
+ display: flex;
+ flex-direction: column;
+ gap: 3px;
+ min-width: 220px;
+}
+
+.company-progress-eyebrow {
+ display: block;
+ font-size: 11px;
+ font-weight: 700;
+ letter-spacing: 0.08em;
+ text-transform: uppercase;
+ color: #1d5f9b;
+}
+
+.company-progress-title {
+ display: block;
+ font-size: 16px;
+ font-weight: 700;
+ color: #0f172a;
+ letter-spacing: 0.01em;
+}
+
+.company-progress-meter-group {
+ flex: 1 1 320px;
+ max-width: 460px;
+ display: flex;
+ flex-direction: column;
+ gap: 8px;
+}
+
+.company-progress-meta {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 12px;
+}
+
+.company-progress-counts {
+ font-size: 12px;
+ font-weight: 600;
+ color: #475569;
+ text-transform: none;
+}
+
+.company-progress-percent {
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ padding: 2px 10px;
+ border-radius: 999px;
+ background: #eff6ff;
+ border: 1px solid #bfdbfe;
+ color: #1d5f9b;
+ font-size: 12px;
+ font-weight: 700;
+ line-height: 1.4;
+}
+
+.company-form-progress.is-complete .company-progress-percent {
+ background: #ecfdf5;
+ border-color: #bbf7d0;
+ color: #15803d;
+}
+
+.company-progress-track {
+ position: relative;
+ width: 100%;
+ height: 8px;
+ border-radius: 999px;
+ background: #e2e8f0;
+ overflow: hidden;
+}
+
+.company-progress-track > span {
+ display: block;
+ width: 0%;
+ height: 100%;
+ border-radius: 999px;
+ background: linear-gradient(90deg, #2563eb, #1d5f9b);
+ transition: width 0.25s ease;
+}
+
+.company-form-progress.is-complete .company-progress-track > span {
+ background: linear-gradient(90deg, #22c55e, #16a34a);
+}
+
+/* 2. Modern Section Cards instead of bulky blue bars */
+#companyCreationPanel .company-section {
+ max-width: 1240px;
+ margin: 0 auto 16px !important;
+ padding: 0 !important;
+ background: #ffffff !important;
+ border: 1px solid #dce5ef !important;
+ border-left: 4px solid #1d5f9b !important;
+ border-radius: 10px !important;
+ box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05) !important;
+ overflow: hidden;
+}
+
+#companyCreationPanel .company-section.is-complete {
+ border-left-color: #16a34a !important;
+}
+
+#companyCreationPanel .company-section-toggle {
+ width: 100%;
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 16px;
+ padding: 16px 22px;
+ margin: 0;
+ background: #ffffff;
+ color: #0f172a;
+ border: 0;
+ border-radius: 0;
+ box-shadow: none;
+ font-family: inherit;
+ text-align: left;
+ cursor: pointer;
+ transform: none;
+ transition: background 0.15s ease;
+}
+
+#companyCreationPanel .company-section-toggle:hover {
+ background: #f8fafc;
+ box-shadow: none;
+ transform: none;
+}
+
+#companyCreationPanel .company-section-toggle:active {
+ background: #f1f5f9;
+ box-shadow: none;
+ transform: none;
+}
+
+#companyCreationPanel .company-section-toggle:focus-visible {
+ outline: 2px solid #1d5f9b;
+ outline-offset: -2px;
+}
+
+#companyCreationPanel .company-toggle-left {
+ display: flex;
+ align-items: center;
+ gap: 14px;
+ min-width: 0;
+}
+
+#companyCreationPanel .company-toggle-badge {
+ flex: 0 0 auto;
+ width: 34px;
+ height: 34px;
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ border-radius: 8px;
+ background: #eff6ff;
+ border: 1px solid #dbeafe;
+ color: #1d5f9b;
+ font-size: 13px;
+ font-weight: 700;
+}
+
+#companyCreationPanel .company-section.is-complete .company-toggle-badge {
+ background: #ecfdf5;
+ border-color: #bbf7d0;
+ color: #15803d;
+}
+
+#companyCreationPanel .company-toggle-heading {
+ display: flex;
+ flex-direction: column;
+ gap: 2px;
+ min-width: 0;
+}
+
+#companyCreationPanel .company-toggle-title {
+ font-size: 14px;
+ font-weight: 700;
+ color: #0f172a;
+ letter-spacing: 0.02em;
+ text-transform: uppercase;
+}
+
+#companyCreationPanel .company-toggle-description {
+ font-size: 12px;
+ font-weight: 400;
+ color: #64748b;
+ text-transform: none;
+ line-height: 1.4;
+}
+
+#companyCreationPanel .company-toggle-right {
+ flex: 0 0 auto;
+ display: flex;
+ align-items: center;
+ gap: 10px;
+}
+
+#companyCreationPanel .company-section-count {
+ display: inline-flex;
+ align-items: center;
+ padding: 4px 11px;
+ border-radius: 999px;
+ background: #f1f5f9;
+ border: 1px solid #e2e8f0;
+ color: #475569;
+ font-size: 11px;
+ font-weight: 600;
+ white-space: nowrap;
+ text-transform: none;
+}
+
+#companyCreationPanel .company-section-count.is-complete {
+ background: #ecfdf5;
+ border-color: #bbf7d0;
+ color: #15803d;
+}
+
+#companyCreationPanel .company-toggle-chevron {
+ width: 28px;
+ height: 28px;
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ border-radius: 6px;
+ background: #f8fafc;
+ border: 1px solid #e2e8f0;
+ color: #475569;
+ transition: transform 0.2s ease, background 0.15s ease;
+}
+
+#companyCreationPanel .company-section.is-open .company-toggle-chevron {
+ transform: rotate(180deg);
+ background: #eff6ff;
+ border-color: #bfdbfe;
+ color: #1d5f9b;
+}
+
+#companyCreationPanel .company-section-body {
+ padding: 22px 26px 26px;
+ border-top: 1px solid #e8eef5;
+ background: #ffffff;
+}
+
+/* 3. Spacious 2/3-Column Form Grid & Inputs */
+#companyCreationPanel .form-grid {
+ display: grid;
+ grid-template-columns: repeat(3, minmax(0, 1fr));
+ gap: 18px 22px;
+}
+
+#companyCreationPanel .form-group {
+ display: flex;
+ flex-direction: column;
+ gap: 6px;
+ min-width: 0;
+}
+
+#companyCreationPanel .form-group label {
+ font-size: 11px;
+ font-weight: 700;
+ letter-spacing: 0.05em;
+ text-transform: uppercase;
+ color: #475569;
+}
+
+#companyCreationPanel .form-group input,
+#companyCreationPanel .form-group select {
+ box-sizing: border-box;
+ width: 100%;
+ min-height: 41px;
+ padding: 9px 12px;
+ border: 1px solid #cbd5e1;
+ border-radius: 7px;
+ background: #ffffff;
+ color: #0f172a;
+ font-family: inherit;
+ font-size: 13px;
+ font-weight: 500;
+ text-transform: none;
+ transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#companyCreationPanel .form-group input::placeholder {
+ color: #94a3b8;
+ font-weight: 400;
+}
+
+#companyCreationPanel .form-group input:hover,
+#companyCreationPanel .form-group select:hover {
+ border-color: #94a3b8;
+}
+
+#companyCreationPanel .form-group input:focus,
+#companyCreationPanel .form-group select:focus {
+ border-color: #1d5f9b;
+ box-shadow: 0 0 0 3px rgba(29, 95, 155, 0.14);
+ outline: none;
+}
+
+#companyCreationPanel .form-group input[type="file"] {
+ padding: 7px 10px;
+ background: #f8fafc;
+}
+
+#companyCreationPanel .sub-section-title {
+ font-size: 12px;
+ font-weight: 700;
+ letter-spacing: 0.06em;
+ text-transform: uppercase;
+ color: #1d5f9b;
+ margin: 26px 0 16px;
+ padding-bottom: 8px;
+ border-bottom: 1px solid #e2e8f0;
+}
+
+#companyCreationPanel .company-section-body > .sub-section-title:first-child {
+ margin-top: 2px;
+}
+
+/* 4. Sticky Action Footer & Enterprise Buttons */
+.erp-sticky-footer,
+#companyCreationPanel .company-save-section.erp-sticky-footer {
+ position: sticky;
+ bottom: 0;
+ z-index: 35;
+ max-width: 1240px;
+ margin: 20px auto 0 !important;
+ padding: 14px 24px !important;
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 16px;
+ flex-wrap: wrap;
+ background: rgba(255, 255, 255, 0.96) !important;
+ backdrop-filter: blur(8px);
+ border: 1px solid #dce5ef !important;
+ border-radius: 10px !important;
+ box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08) !important;
+ box-sizing: border-box;
+}
+
+.erp-footer-status-wrap {
+ flex: 1 1 240px;
+ min-width: 0;
+}
+
+#companyCreationPanel #companySaveStatus {
+ margin: 0;
+ font-size: 12px;
+ font-weight: 600;
+ text-transform: none;
+}
+
+.erp-footer-actions {
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ flex-wrap: wrap;
+ margin-left: auto;
+}
+
+.erp-btn,
+#companyCreationPanel .erp-btn,
+#companyModuleContainer .erp-btn {
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ min-height: 40px;
+ padding: 9px 18px;
+ border-radius: 7px;
+ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+ font-size: 12px;
+ font-weight: 700;
+ letter-spacing: 0.04em;
+ text-transform: uppercase;
+ cursor: pointer;
+ transform: none;
+ box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+ transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.erp-btn:hover,
+#companyCreationPanel .erp-btn:hover,
+#companyModuleContainer .erp-btn:hover {
+ transform: none;
+}
+
+.erp-btn:active,
+#companyCreationPanel .erp-btn:active,
+#companyModuleContainer .erp-btn:active {
+ transform: translateY(1px);
+ box-shadow: none;
+}
+
+.erp-btn:disabled,
+#companyCreationPanel .erp-btn:disabled,
+#companyModuleContainer .erp-btn:disabled {
+ opacity: 0.55;
+ cursor: not-allowed;
+}
+
+.erp-btn-primary,
+#companyCreationPanel .erp-btn-primary,
+#companyModuleContainer .erp-btn-primary {
+ background: #1d5f9b;
+ color: #ffffff;
+ border: 1px solid #174d7e;
+}
+
+.erp-btn-primary:hover,
+#companyCreationPanel .erp-btn-primary:hover,
+#companyModuleContainer .erp-btn-primary:hover {
+ background: #174d7e;
+ border-color: #123e66;
+}
+
+.erp-btn-secondary,
+#companyCreationPanel .erp-btn-secondary,
+#companyModuleContainer .erp-btn-secondary {
+ background: #ffffff;
+ color: #334155;
+ border: 1px solid #cbd5e1;
+}
+
+.erp-btn-secondary:hover,
+#companyCreationPanel .erp-btn-secondary:hover,
+#companyModuleContainer .erp-btn-secondary:hover {
+ background: #f8fafc;
+ border-color: #94a3b8;
+}
+
+.erp-btn-ghost,
+#companyCreationPanel .erp-btn-ghost,
+#companyModuleContainer .erp-btn-ghost {
+ background: #f8fafc;
+ color: #475569;
+ border: 1px solid #e2e8f0;
+ box-shadow: none;
+}
+
+.erp-btn-ghost:hover,
+#companyCreationPanel .erp-btn-ghost:hover,
+#companyModuleContainer .erp-btn-ghost:hover {
+ background: #f1f5f9;
+ border-color: #cbd5e1;
+ color: #1e293b;
+}
+
+@media (max-width: 1024px) {
+ #companyCreationPanel .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+ }
+}
+
+@media (max-width: 640px) {
+ #companyCreationPanel.company-form-fullscreen {
+  padding: 12px 12px 24px !important;
+ }
+ #companyCreationPanel.company-form-fullscreen .company-form-toolbar {
+  margin: -12px -12px 14px;
+  padding: 12px 14px;
+  flex-direction: column;
+  align-items: flex-start;
+ }
+ .company-form-progress {
+  padding: 15px 16px;
+ }
+ #companyCreationPanel .company-section-toggle {
+  padding: 14px 16px;
+  flex-wrap: wrap;
+ }
+ #companyCreationPanel .company-toggle-right {
+  width: 100%;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e8f0;
+ }
+ #companyCreationPanel .company-section-body {
+  padding: 16px;
+ }
+ #companyCreationPanel .form-grid {
+  grid-template-columns: 1fr;
+  gap: 14px;
+ }
+ .erp-sticky-footer,
+ #companyCreationPanel .company-save-section.erp-sticky-footer {
+  padding: 12px 14px !important;
+ }
+ .erp-footer-actions {
+  width: 100%;
+  justify-content: flex-end;
+ }
+}
+

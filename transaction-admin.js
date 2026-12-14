@@ -28,7 +28,7 @@
             options.body = JSON.stringify(body);
         }
 
-        const response = await fetch(
+        const response = await (window.erpPreviewDemo?.fetch || window.fetch)(
             url,
             options
         );
