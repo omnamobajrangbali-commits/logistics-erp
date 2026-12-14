@@ -255,8 +255,13 @@ if (
             const branchViewFields=await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
             const canAssignBranches=user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,cid,"MST_BRANCH","ASSIGN");
             const branches=await pool.query(`
-                SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default,b.is_active
+                SELECT b.branch_id,b.branch_code,b.branch_name,
+                       CASE WHEN b.uses_company_billing_name THEN COALESCE(NULLIF(c.trade_display_name,''),c.company_legal_name) ELSE b.billing_name END AS billing_name,
+                       CASE WHEN b.uses_company_address THEN c.registered_city ELSE b.city END AS city,
+                       CASE WHEN b.uses_company_address THEN c.registered_state ELSE b.state END AS state,
+                       b.is_default,b.is_active,b.uses_company_address,b.uses_company_billing_name,b.uses_company_contact
                 FROM public.branch_master b
+                JOIN public.company_master c ON c.company_id=b.company_id
                 WHERE b.company_id=$1
                   AND ($2::boolean OR EXISTS(
                     SELECT 1 FROM public.user_branch_access a
@@ -329,6 +334,35 @@ if (
             const active=branches.rows.find(b=>String(b.branch_id)===String(session.branchId)) || branches.rows.find(b=>b.is_default) || null;
             if(active) session.branchId=active.branch_id;
             return sendJson(res,200,{success:true,companyId:cid,activeBranch:active,branches:branches.rows,assignableUsers:users});
+        }
+        if (urlPath === "/api/branch/print-context" && req.method === "GET") {
+            const cid=session.companyId,bid=session.branchId;
+            if(session.mode!=="admin" || !await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const result=await pool.query(`
+                SELECT c.company_legal_name,c.trade_display_name,c.pan AS company_pan,c.gstin AS company_gstin,
+                       c.registered_address_line1,c.registered_address_line2,c.registered_pin,c.registered_city,c.registered_state,c.registered_country,
+                       c.official_contact_number AS company_contact_number,c.official_email AS company_email,c.company_website,
+                       b.branch_id,b.branch_code,b.branch_name,
+                       CASE WHEN b.uses_company_billing_name THEN COALESCE(NULLIF(c.trade_display_name,''),c.company_legal_name) ELSE b.billing_name END AS billing_name,
+                       CASE WHEN b.uses_company_address THEN c.registered_address_line1 ELSE b.address_line1 END AS address_line1,
+                       CASE WHEN b.uses_company_address THEN c.registered_address_line2 ELSE b.address_line2 END AS address_line2,
+                       CASE WHEN b.uses_company_address THEN c.registered_pin ELSE b.pincode END AS pincode,
+                       CASE WHEN b.uses_company_address THEN c.registered_city ELSE b.city END AS city,
+                       CASE WHEN b.uses_company_address THEN c.registered_state ELSE b.state END AS state,
+                       CASE WHEN b.uses_company_address THEN c.registered_country ELSE b.country END AS country,
+                       CASE WHEN b.uses_company_contact THEN c.official_contact_number ELSE COALESCE(b.contact_number,c.official_contact_number) END AS contact_number,
+                       CASE WHEN b.uses_company_contact THEN c.official_email ELSE COALESCE(b.email,c.official_email) END AS email,
+                       b.is_default
+                FROM public.branch_master b
+                JOIN public.company_master c ON c.company_id=b.company_id
+                WHERE b.company_id=$1 AND b.branch_id=$2 AND b.is_active=TRUE
+            `,[cid,bid]);
+            if(!result.rowCount) return deny(res,404,"ACTIVE BRANCH NOT FOUND");
+            const row=result.rows[0];
+            return sendJson(res,200,{success:true,printContext:{
+                company:{legalName:row.company_legal_name,displayName:row.trade_display_name,pan:row.company_pan,gstin:row.company_gstin,address:{line1:row.registered_address_line1,line2:row.registered_address_line2,pincode:row.registered_pin,city:row.registered_city,state:row.registered_state,country:row.registered_country},phone:row.company_contact_number,email:row.company_email,website:row.company_website},
+                branch:{id:row.branch_id,code:row.branch_code,name:row.branch_name,billingName:row.billing_name,address:{line1:row.address_line1,line2:row.address_line2,pincode:row.pincode,city:row.city,state:row.state,country:row.country},phone:row.contact_number,email:row.email,isHeadOffice:row.is_default}
+            }});
         }
         if (urlPath === "/api/branch/select" && req.method === "POST") {
             const d=await readBody(req),bid=Number(d.branchId),cid=session.companyId;
