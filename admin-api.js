@@ -10,6 +10,10 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
   const [m,r,a,ra,f]=await Promise.all([pool.query("SELECT module_code,module_name,parent_module_code,display_order FROM public.erp_modules WHERE is_active ORDER BY display_order"),pool.query("SELECT resource_code,module_code,resource_name,resource_type,parent_resource_code,display_order FROM public.erp_resources WHERE is_active ORDER BY display_order"),pool.query("SELECT action_code,action_name,display_order FROM public.erp_actions WHERE is_active ORDER BY display_order"),pool.query("SELECT resource_code,action_code FROM public.erp_resource_actions WHERE is_active"),pool.query("SELECT resource_code,field_key,field_name,field_group,is_sensitive,display_order FROM public.erp_resource_fields WHERE is_active ORDER BY display_order")]);
   return sendJson(res,200,{success:true,modules:m.rows,resources:r.rows,actions:a.rows,resourceActions:ra.rows,fields:f.rows});
  }
+ if(req.method==="GET"&&urlPath==="/api/admin/audit"){
+  const r=await pool.query("SELECT audit_id,company_id,target_user_id,event_type,changed_by,changed_at FROM public.erp_security_audit ORDER BY changed_at DESC,audit_id DESC LIMIT 250");
+  return sendJson(res,200,{success:true,events:r.rows});
+ }
  if(req.method==="GET"&&urlPath==="/api/admin/roles"){
   const [r,p,f,a]=await Promise.all([pool.query("SELECT role_id::text,company_id,role_name,description,is_active FROM public.erp_roles ORDER BY company_id,role_name"),pool.query("SELECT company_id,role_id::text,resource_code,action_code,is_allowed FROM public.erp_role_permissions"),pool.query("SELECT company_id,role_id::text,resource_code,field_key,can_view,can_edit FROM public.erp_role_field_permissions"),pool.query("SELECT company_id,user_id::text,role_id::text,is_active FROM public.erp_user_roles")]);
   return sendJson(res,200,{success:true,roles:r.rows,permissions:p.rows,fieldPermissions:f.rows,assignments:a.rows});
