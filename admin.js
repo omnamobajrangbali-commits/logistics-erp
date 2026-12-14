@@ -1,25 +1,68 @@
 "use strict";
 document.addEventListener("DOMContentLoaded",()=>{
- const $=id=>document.getElementById(id), msg=(s,bad=false)=>{ $("adminMessage").textContent=s; $("adminMessage").className=bad?"error":"success"; };
- const api=async(url,body)=>{const r=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||"REQUEST FAILED");return d;};
- let users=[],companies=[],roles=[];
+ const $=id=>document.getElementById(id);
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- function showView(v){document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="view-"+v);document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===v));$("pageTitle").textContent=({users:"User Master",roles:"Role Master",permissions:"Permission Master",company:"Company Access Control",audit:"Security Audit Log"})[v];}
+ const msg=(s,bad=false)=>{ $("adminMessage").textContent=s; $("adminMessage").className=bad?"error":"success"; };
+ const api=async(url,body)=>{const r=await fetch(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||"REQUEST FAILED");return d;};
+ let users=[],companies=[],roles=[],resources=[],actions=[],userPermissions=[],access=[];
+ const allowedActions=["ENTRY","VIEW","EDIT"];
+ function showView(v){document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="view-"+v);document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===v));$("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"Security Audit Log"})[v];}
  document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
- async function load(){try{
-  const [u,r,c,a]=await Promise.all([api("/api/admin/users"),api("/api/admin/roles"),api("/api/admin/security/catalog"),api("/api/admin/audit")]);
-  users=u.users;companies=u.companies;roles=r.roles;
-  $("companyIds").innerHTML=companies.map(x=>'<option value="'+esc(x.company_id)+'">'+esc(x.company_legal_name||x.trade_display_name)+'</option>').join("");
-  $("roleCompany").innerHTML=companies.map(x=>'<option value="'+esc(x.company_id)+'">'+esc(x.company_legal_name||x.trade_display_name)+'</option>').join("");
-  $("usersBody").innerHTML=users.map(x=>'<tr><td>'+esc(x.full_name)+'</td><td>'+esc(x.username)+'</td><td>'+(x.is_super_admin?"SYSTEM ADMIN":"USER")+'</td><td>'+(x.is_active?"ACTIVE":"INACTIVE")+'</td><td>'+(x.is_super_admin?"PROTECTED":'<button data-edit="'+esc(x.user_id)+'">EDIT</button>')+'</td></tr>').join("");
-  $("rolesBody").innerHTML=roles.map(x=>'<tr><td>'+esc(companies.find(c=>String(c.company_id)===String(x.company_id))?.company_legal_name||x.company_id)+'</td><td>'+esc(x.role_name)+'</td><td>'+esc(x.description||"—")+'</td><td>'+(x.is_active?"ACTIVE":"INACTIVE")+'</td></tr>').join("");
-  $("accessBody").innerHTML=u.access.map(a=>'<tr><td>'+esc(companies.find(c=>String(c.company_id)===String(a.company_id))?.company_legal_name||a.company_id)+'</td><td>'+esc(users.find(x=>String(x.user_id)===String(a.user_id))?.full_name||a.user_id)+'</td><td>'+(a.is_active?"ACTIVE":"INACTIVE")+'</td></tr>').join("");
-  $("permissionSummary").textContent=c.modules.length+" modules · "+c.resources.length+" resources · "+c.actions.length+" actions · "+c.fields.length+" protected fields registered.";
-  $("auditBody").innerHTML=a.events.map(x=>'<tr><td>'+esc(x.changed_at||"—")+'</td><td>'+esc(x.event_type)+'</td><td>'+esc(x.target_user_id||x.changed_by||"—")+'</td><td>'+esc(x.company_id||"GLOBAL")+'</td></tr>').join("");
-  document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>{const x=users.find(v=>String(v.user_id)===b.dataset.edit);$("userId").value=x.user_id;$("fullName").value=x.full_name;$("username").value=x.username;$("password").value="";$("canCreateCompany").checked=x.can_create_company;$("isActive").checked=x.is_active;document.querySelectorAll("#companyIds option").forEach(o=>o.selected=u.access.some(a=>String(a.user_id)===String(x.user_id)&&String(a.company_id)===o.value&&a.is_active));$("userForm").scrollIntoView({behavior:"smooth"});}));
- }catch(e){msg(e.message,true);}}
- $("userForm").addEventListener("submit",async e=>{e.preventDefault();try{const d=await api("/api/admin/users/save",{userId:$("userId").value||null,fullName:$("fullName").value,username:$("username").value,password:$("password").value,isActive:$("isActive").checked,canCreateCompany:$("canCreateCompany").checked,companyIds:Array.from($("companyIds").selectedOptions).map(o=>Number(o.value))});msg("User saved: "+d.userId);$("userForm").reset();$("userId").value="";load();}catch(x){msg(x.message,true);}});
- $("roleForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/admin/roles/save",{companyId:Number($("roleCompany").value),roleName:$("roleName").value,description:$("roleDescription").value,roleId:$("roleId").value||null});msg("Role saved.");$("roleForm").reset();load();}catch(x){msg(x.message,true);}});
+ const companyLabel=x=>x.company_legal_name||x.trade_display_name||("COMPANY "+x.company_id);
+ function fillCompanies(){
+  const options=companies.map(x=>'<option value="'+esc(x.company_id)+'">'+esc(companyLabel(x))+'</option>').join("");
+  $("companyIds").innerHTML=options;$("roleCompany").innerHTML=options;$("permissionCompany").innerHTML=options;
+ }
+ function fillUsers(){
+  $("permissionUser").innerHTML=users.filter(x=>!x.is_super_admin).map(x=>'<option value="'+esc(x.user_id)+'">'+esc(x.full_name+' ('+x.username+')')+'</option>').join("");
+ }
+ function renderPermissionMatrix(){
+  const cid=$("permissionCompany").value,uid=$("permissionUser").value,body=$("userPermissionRows");
+  body.replaceChildren();
+  const current=new Map(userPermissions.filter(p=>String(p.company_id)===String(cid)&&String(p.user_id)===String(uid)).map(p=>[p.resource_code+"|"+p.action_code,p.is_allowed]));
+  const relevant=resources.slice().sort((a,b)=>(a.module_name||"").localeCompare(b.module_name||"")||(a.display_order||0)-(b.display_order||0));
+  for(const r of relevant){
+   const tr=document.createElement("tr");
+   const title=document.createElement("td");title.textContent=(r.module_name||r.module_code)+" / "+r.resource_name;tr.append(title);
+   const code=document.createElement("td");code.textContent=r.resource_code;code.className="resource-code";tr.append(code);
+   for(const action of allowedActions){
+    const td=document.createElement("td"),label=document.createElement("label");label.className="permission-check";
+    const input=document.createElement("input");input.type="checkbox";input.dataset.resource=r.resource_code;input.dataset.action=action;input.checked=current.get(r.resource_code+"|"+action)===true;
+    label.append(input);td.append(label);tr.append(td);
+   }
+   body.append(tr);
+  }
+  $("permissionStatus").textContent=uid&&cid?"Permissions loaded. Save after making changes.":"Select a company and user.";
+ }
+ async function load(){
+  try{
+   const [u,r,c,a]=await Promise.all([api("/api/admin/users"),api("/api/admin/roles"),api("/api/admin/security/catalog"),api("/api/admin/audit")]);
+   users=u.users||[];companies=u.companies||[];roles=r.roles||[];access=u.access||[];userPermissions=u.userPermissions||[];
+   resources=c.resources||[];actions=c.actions||[];
+   fillCompanies();fillUsers();
+   $("usersBody").innerHTML=users.map(x=>'<tr><td>'+esc(x.full_name)+'</td><td>'+esc(x.username)+'</td><td>'+(x.is_super_admin?"SYSTEM ADMIN":"USER")+'</td><td>'+(x.is_active?"ACTIVE":"INACTIVE")+'</td><td>'+(x.is_super_admin?"PROTECTED":'<button data-edit="'+esc(x.user_id)+'">EDIT</button>')+'</td></tr>').join("");
+   $("rolesBody").innerHTML=roles.map(x=>'<tr><td>'+esc(companyLabel(companies.find(c=>String(c.company_id)===String(x.company_id))||{company_id:x.company_id}))+'</td><td>'+esc(x.role_name)+'</td><td>'+esc(x.description||"—")+'</td><td>'+(x.is_active?"ACTIVE":"INACTIVE")+'</td></tr>').join("");
+   $("accessBody").innerHTML=access.map(a=>'<tr><td>'+esc(companyLabel(companies.find(c=>String(c.company_id)===String(a.company_id))||{company_id:a.company_id}))+'</td><td>'+esc(users.find(x=>String(x.user_id)===String(a.user_id))?.full_name||a.user_id)+'</td><td>'+(a.is_active?"ACTIVE":"INACTIVE")+'</td></tr>').join("");
+   $("permissionSummary").textContent=(c.modules||[]).length+" modules · "+resources.length+" module / submodule / form resources · ENTRY / VIEW / EDIT permission foundation active.";
+   $("auditBody").innerHTML=(a.events||[]).map(x=>'<tr><td>'+esc(x.changed_at||"—")+'</td><td>'+esc(x.event_type)+'</td><td>'+esc(x.target_user_id||x.changed_by||"—")+'</td><td>'+esc(x.company_id||"GLOBAL")+'</td></tr>').join("");
+   document.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>{const x=users.find(v=>String(v.user_id)===b.dataset.edit);$("userId").value=x.user_id;$("fullName").value=x.full_name;$("username").value=x.username;$("password").value="";$("canCreateCompany").checked=x.can_create_company;$("isActive").checked=x.is_active;document.querySelectorAll("#companyIds option").forEach(o=>o.selected=access.some(a=>String(a.user_id)===String(x.user_id)&&String(a.company_id)===o.value&&a.is_active));$("userForm").scrollIntoView({behavior:"smooth"});}));
+   renderPermissionMatrix();
+  }catch(e){msg(e.message,true);}
+ }
+ $("userForm").addEventListener("submit",async e=>{e.preventDefault();try{const d=await api("/api/admin/users/save",{userId:$("userId").value||null,fullName:$("fullName").value,username:$("username").value,password:$("password").value,isActive:$("isActive").checked,canCreateCompany:$("canCreateCompany").checked,companyIds:Array.from($("companyIds").selectedOptions).map(o=>Number(o.value))});msg("User saved: "+d.userId);$("userForm").reset();$("userId").value="";await load();}catch(x){msg(x.message,true);}});
+ $("resetUser").addEventListener("click",()=>{$("userForm").reset();$("userId").value="";});
+ $("roleForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/admin/roles/save",{companyId:Number($("roleCompany").value),roleName:$("roleName").value,description:$("roleDescription").value,roleId:$("roleId").value||null});msg("Role saved.");$("roleForm").reset();await load();}catch(x){msg(x.message,true);}});
+ $("permissionCompany").addEventListener("change",renderPermissionMatrix);
+ $("permissionUser").addEventListener("change",renderPermissionMatrix);
+ $("saveUserPermissions").addEventListener("click",async()=>{
+  const companyId=Number($("permissionCompany").value),userId=$("permissionUser").value;
+  if(!companyId||!userId){$("permissionStatus").textContent="SELECT COMPANY AND USER FIRST.";return;}
+  const permissions=[...$("userPermissionRows").querySelectorAll("input[data-resource]")].map(x=>({resourceCode:x.dataset.resource,actionCode:x.dataset.action,isAllowed:x.checked}));
+  const button=$("saveUserPermissions");button.disabled=true;$("permissionStatus").textContent="SAVING PERMISSIONS...";
+  try{await api("/api/admin/users/permissions",{companyId,userId,permissions});userPermissions=userPermissions.filter(p=>!(String(p.company_id)===String(companyId)&&String(p.user_id)===String(userId)));permissions.forEach(p=>userPermissions.push({company_id:companyId,user_id:userId,resource_code:p.resourceCode,action_code:p.actionCode,is_allowed:p.isAllowed}));$("permissionStatus").textContent="SAVED: "+permissions.length+" PERMISSION SETTINGS.";msg("User permissions saved.");}
+  catch(e){$("permissionStatus").textContent=e.message;msg(e.message,true);}
+  finally{button.disabled=false;}
+ });
  $("adminLogout").addEventListener("click",async()=>{try{await fetch("/api/auth/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.href="/";}});
  load();
 });
