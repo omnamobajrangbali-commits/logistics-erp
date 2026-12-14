@@ -369,7 +369,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const closeCompanyDetailsBtn = document.getElementById("closeCompanyDetailsBtn");
     if (closeCompanyDetailsBtn && companyDetailsDialog) {
         closeCompanyDetailsBtn.addEventListener("click", () => companyDetailsDialog.close ? companyDetailsDialog.close() : companyDetailsDialog.removeAttribute("open"));
-        companyDetailsDialog.addEventListener("close",()=>{if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
+        companyDetailsDialog.addEventListener("close",()=>{const viewBack=document.getElementById("closeCompanyDetailsBtn");if(viewBack)viewBack.textContent="← BACK TO COMPANY REGISTER";if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
     }
 
     const backFromCompanyEditBtn=document.getElementById("backFromCompanyEditBtn");
