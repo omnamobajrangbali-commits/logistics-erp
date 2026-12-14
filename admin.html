@@ -3,8 +3,45 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RAJA ERP</title>
+<title>RAJA ERP · USER ADMINISTRATION</title>
+<link rel="stylesheet" href="/admin.css">
 </head>
 <body>
-</body>
-</html>
+<header class="admin-top"><div><strong>RAJA ERP</strong><span>USER & SECURITY ADMINISTRATION</span></div><button id="adminLogout" type="button">LOG OUT</button></header>
+<div class="admin-shell">
+<aside class="admin-side"><h2>ADMINISTRATION</h2>
+<button class="nav active" data-view="users">USER MASTER</button>
+<button class="nav" data-view="permissions">USER PERMISSIONS</button>
+<button class="nav" data-view="roles">ROLE MASTER</button>
+<button class="nav" data-view="company">COMPANY ACCESS</button>
+<button class="nav" data-view="audit">SECURITY AUDIT</button>
+<a href="/">← BACK TO ERP</a></aside>
+<main class="admin-content">
+<div class="page-head"><div><small>CONTROL PANEL</small><h1 id="pageTitle">User Master</h1><p>Manage user accounts and access to company workspaces.</p></div><span class="live">● SECURE ADMIN SESSION</span></div>
+<p id="adminMessage" role="status"></p>
+<section class="view" id="view-users">
+<div class="panel"><h2>CREATE / EDIT USER</h2><form id="userForm"><input id="userId" type="hidden"><div class="fields">
+<label>FULL NAME<input id="fullName" required maxlength="150"></label>
+<label>USERNAME<input id="username" required maxlength="80"></label>
+<label>PASSWORD <small>(New user: required; edit: leave blank to keep current)</small><input id="password" type="password" minlength="12" maxlength="256"></label>
+<label>COMPANY ACCESS <small>Use Ctrl / Command to select multiple companies</small><select id="companyIds" multiple size="4"></select></label>
+</div><div class="checks"><label><input id="canCreateCompany" type="checkbox"> CAN CREATE COMPANY</label><label><input id="isActive" type="checkbox" checked> ACTIVE USER</label></div><button class="primary" type="submit">SAVE USER</button><button class="secondary" id="resetUser" type="button">NEW / RESET</button></form></div>
+<div class="panel"><h2>REGISTERED USERS</h2><div class="table-wrap"><table><thead><tr><th>Name</th><th>Username</th><th>Type</th><th>Status</th><th>Action</th></tr></thead><tbody id="usersBody"></tbody></table></div></div>
+</section>
+<section class="view" id="view-permissions" hidden>
+<div class="panel"><h2>MAP ENTRY / VIEW / EDIT ACCESS</h2><p>Choose a company and user. Tick only the actions that this user is allowed to perform on each module, submodule or form.</p>
+<div class="fields"><label>COMPANY<select id="permissionCompany"></select></label><label>USER<select id="permissionUser"></select></label></div>
+<div class="permission-legend"><span><b>ENTRY</b> Create / submit a new record</span><span><b>VIEW</b> Open and read records</span><span><b>EDIT</b> Modify existing records</span></div>
+<div class="table-wrap"><table class="permission-table"><thead><tr><th>MODULE / SUBMODULE / FORM</th><th>RESOURCE CODE</th><th>ENTRY</th><th>VIEW</th><th>EDIT</th></tr></thead><tbody id="userPermissionRows"></tbody></table></div>
+<div class="permission-actions"><button id="saveUserPermissions" class="primary" type="button">SAVE USER PERMISSIONS</button><span id="permissionStatus"></span></div>
+</div></section>
+<section class="view" id="view-roles" hidden>
+<div class="panel"><h2>ROLE MASTER</h2><form id="roleForm"><input id="roleId" type="hidden"><div class="fields"><label>COMPANY<select id="roleCompany"></select></label><label>ROLE NAME<input id="roleName" required maxlength="120"></label><label>DESCRIPTION<input id="roleDescription"></label></div><button class="primary" type="submit">SAVE ROLE</button></form></div>
+<div class="panel"><h2>REGISTERED ROLES</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Description</th><th>Status</th></tr></thead><tbody id="rolesBody"></tbody></table></div></div>
+</section>
+<section class="view" id="view-company" hidden><div class="panel"><h2>COMPANY ACCESS CONTROL</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>User</th><th>Access</th></tr></thead><tbody id="accessBody"></tbody></table></div></div></section>
+<section class="view" id="view-audit" hidden><div class="panel"><h2>SECURITY AUDIT LOG</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>User</th><th>Company</th></tr></thead><tbody id="auditBody"></tbody></table></div></div></section>
+<div class="panel"><small id="permissionSummary">Loading security catalogue...</small></div>
+</main></div>
+<script src="/admin.js"></script>
+</body></html>
