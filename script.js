@@ -135,13 +135,20 @@ document.addEventListener("DOMContentLoaded", function () {
         const moduleWorkspace = document.getElementById("erpModuleWorkspace");
         const tcodeBar = document.getElementById("erpTransactionBar");
         const tcodeHost = document.getElementById("erpTcodeHost");
-        if (tcodeHost) tcodeHost.hidden = false;
-        if (tcodeBar) tcodeBar.hidden = false;
+        if (tcodeHost) tcodeHost.hidden = true;
+        if (tcodeBar) tcodeBar.hidden = true;
         const selectedCompanyPanel = document.getElementById("selectedCompanyPanel");
-        if (periodScreen) periodScreen.hidden = false;
-        if (moduleWorkspace) moduleWorkspace.hidden = true;
+        if (periodScreen) periodScreen.hidden = true;
+        if (moduleWorkspace) moduleWorkspace.hidden = false;
+        const moduleScreen=document.getElementById("erpModuleScreen");
+        const moduleExplorer=document.getElementById("erpModuleExplorer");
+        if(moduleScreen)moduleScreen.hidden=false;
+        if(moduleExplorer)moduleExplorer.hidden=true;
         if (selectedCompanyPanel) selectedCompanyPanel.hidden = true;
         initializeFinancialPeriod(companyId);
+        window.__erpBranchBeforeFY=true;
+        if(window.erpForms?.openBranchMaster)window.erpForms.openBranchMaster();
+        else { if(companyListStatus)companyListStatus.textContent="BRANCH MASTER IS STILL LOADING. REFRESH ONCE."; }
         if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
@@ -440,6 +447,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         viewBtn = document.createElement("button");
                         viewBtn.type = "button";
                         viewBtn.textContent = "VIEW";
+                        viewBtn.dataset.actionCode="MST-COMPANY-VIEW-003";
                         viewBtn.className = "company-row-action company-view-action";
                         viewBtn.addEventListener("click", async () => {
                             const dialog = document.getElementById("companyDetailsDialog");
@@ -470,7 +478,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         if(company.can_edit){
                             const editBtn=document.createElement("button");
-                            editBtn.type="button";editBtn.textContent="EDIT";editBtn.className="company-row-action company-edit-action";
+                            editBtn.type="button";editBtn.textContent="EDIT";editBtn.dataset.actionCode="MST-COMPANY-EDIT-002";editBtn.className="company-row-action company-edit-action";
                             editBtn.addEventListener("click",async()=>{
                                 try{
                                     const detail=await api("/api/company/"+company.company_id),d=detail.company;
@@ -478,7 +486,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                     Object.entries(map).forEach(([id,key])=>{const field=document.getElementById(id);if(field)field.value=d[key]??"";});
                                     editingCompanyId=d.company_id;
                                     const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="UPDATE COMPANY";
-                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}
+                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}
                                     if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
                                     if(companySaveStatus){companySaveStatus.textContent="EDITING COMPANY "+companyCode(d);companySaveStatus.className="is-loading";}
                                 }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
@@ -490,6 +498,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         selectBtn.type = "button";
                         selectBtn.textContent = "SELECT";
                         selectBtn.className = "company-row-action company-select-action";
+                        selectBtn.dataset.actionCode="MST-COMPANY-SELECT-004";
 
                         selectBtn.addEventListener("click", async () => {
                             selectBtn.disabled=true;
