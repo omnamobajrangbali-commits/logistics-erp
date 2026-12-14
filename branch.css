@@ -14,3 +14,9 @@
 #companyModuleContainer #efBranchMaster .ef-toolbar button{min-height:36px}
 #companyModuleContainer #efBranchMaster .ef-hint{font-size:11px;color:#63778b;line-height:1.6}
 @media(max-width:760px){#companyModuleContainer #efBranchMaster .ef-layout{grid-template-columns:1fr}#companyModuleContainer #efBranchMaster .ef-register{max-width:none}}
+
+#activeBranchControl[hidden]{display:none!important}
+#activeBranchControl{flex:1 1 260px;max-width:520px;min-width:220px;padding:8px 12px;margin:0 12px;border-left:1px solid rgba(255,255,255,.28);color:#fff}
+#activeBranchControl label,#activeBranchControl #activeBranchCode{color:#e5eff8}
+#activeBranchControl select{border-color:#b8cce0}
+@media(max-width:760px){#activeBranchControl{order:3;flex-basis:100%;max-width:none;margin:8px 0 0;padding:6px 0;border-left:0}}
