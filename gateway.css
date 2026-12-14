@@ -1089,3 +1089,47 @@
         margin-left: 0;
     }
 }
+
+
+/* =========================================
+   GATEWAY CARD POSITION + DISTINCT ACCESS
+   CREATE and SELECT stay side-by-side.
+   ADMINISTRATION is a separate full-width row.
+========================================= */
+#erpGateway .gw-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 18px;
+}
+
+#erpGateway .gw-options .gw-create-blue,
+#erpGateway .gw-options .gw-select-green {
+    grid-column: auto;
+    min-height: 112px;
+}
+
+#erpGateway .gw-options .gw-admin-purple {
+    grid-column: 1 / -1;
+    min-height: 76px;
+    max-width: 100%;
+    margin-top: 2px;
+}
+
+#erpGateway .gw-options .gw-admin-purple .gw-action-icon {
+    width: 52px;
+    height: 52px;
+    flex-basis: 52px;
+}
+
+@media (max-width: 700px) {
+    #erpGateway .gw-options {
+        grid-template-columns: 1fr;
+    }
+
+    #erpGateway .gw-options .gw-create-blue,
+    #erpGateway .gw-options .gw-select-green,
+    #erpGateway .gw-options .gw-admin-purple {
+        grid-column: 1;
+    }
+}
