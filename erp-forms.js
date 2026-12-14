@@ -58,6 +58,7 @@ function branchMaster(){
  if(companyCode)companyCode.textContent="COMPANY CODE: RJ-CMP-"+String(cid()).padStart(4,"0");
  function openCompanyFromBranch(mode){
   window.__erpCompanyReturnToBranch=true;
+  const editBack=$("backFromCompanyEditBtn"),viewBack=$("closeCompanyDetailsBtn");if(editBack)editBack.textContent="← BACK TO BRANCH MASTER";if(viewBack)viewBack.textContent="← BACK TO BRANCH MASTER";
   const gateway=$("erpGateway"),panel=$("companyAccessPanel"),erp=$("erpWorkspace");
   if(gateway)gateway.hidden=false;if(panel)panel.hidden=false;if(erp)erp.hidden=true;
   const row=document.querySelector('#companyListContainer tr[data-company-id="'+cid()+'"]');
