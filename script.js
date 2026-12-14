@@ -828,10 +828,10 @@ function updateGatewayLoginDesign(mode) {
 
     if (!panel) return;
 
-    const isAdmin = mode === "create";
+    const isAdmin = mode === "admin";
 
     panel.dataset.loginMode =
-        isAdmin ? "create" : "select";
+        isAdmin ? "admin" : "select";
 
     const setText = (id, value) => {
 
@@ -849,12 +849,12 @@ function updateGatewayLoginDesign(mode) {
 
         setText(
             "gwLoginWindowTitle",
-            "ENTERPRISE ADMIN AUTHORIZATION"
+            "RAJA ERP ADMIN LOGIN"
         );
 
         setText(
             "gwLoginBreadcrumb",
-            "Create Company"
+            "Admin Login"
         );
 
         setText(
@@ -864,17 +864,17 @@ function updateGatewayLoginDesign(mode) {
 
         setText(
             "gwLoginVisualText",
-            "NEW ORGANISATION REGISTRATION"
+            "ADMINISTRATOR ACCESS — COMPANY MANAGEMENT"
         );
 
         setText(
             "gwLoginFeature1",
-            "Company Registration"
+            "User & Company Management"
         );
 
         setText(
             "gwLoginFeature2",
-            "Organisation Configuration"
+            "Company Selection & ERP Access"
         );
 
         setText(
@@ -894,12 +894,12 @@ function updateGatewayLoginDesign(mode) {
 
         setText(
             "erpLoginBtn",
-            "AUTHORIZE & CONTINUE"
+            "LOGIN & CONTINUE"
         );
 
         setText(
             "gwLoginStatus",
-            "RESTRICTED ADMINISTRATIVE ACCESS"
+            "SUPER ADMINISTRATOR ONLY"
         );
 
     } else {
@@ -1422,12 +1422,12 @@ function openRajaTransaction() {
 
     } else if (item.action === "select") {
 
-        const selectButton = document.getElementById("gatewaySelectBtn");
+        const adminButton = document.getElementById("gatewayCreateBtn");
 
-        if (selectButton) {
-            selectButton.click();
+        if (adminButton) {
+            adminButton.click();
         } else {
-            rajaTcodeMessage.textContent = "Select Company is unavailable.";
+            rajaTcodeMessage.textContent = "Admin Login is unavailable.";
         }
 
     } else if (item.action === "admin") {
