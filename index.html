@@ -726,7 +726,7 @@
                 <p id="systemMessage" aria-live="polite"></p>
             </section>
 
-            <div id="companyCreationPanel" hidden>
+            <div id="companyCreationPanel" data-resource-code="MST_COMPANY" data-form-code="MST_COMPANY" hidden>
 
                 <!-- 01. COMPANY IDENTITY -->
                 <section class="company-section">
@@ -738,17 +738,17 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="companyLegalName">Company Legal Name *</label>
-                            <input type="text" id="companyLegalName" placeholder="Enter registered legal name" required>
+                            <input type="text" id="companyLegalName" data-field-code="MST_COMPANY_COMPANY_LEGAL_NAME" placeholder="Enter registered legal name" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyDisplayName">Trade / Display Name</label>
-                            <input type="text" id="companyDisplayName" placeholder="Enter display name">
+                            <input type="text" id="companyDisplayName" data-field-code="MST_COMPANY_TRADE_DISPLAY_NAME" placeholder="Enter display name">
                         </div>
 
                         <div class="form-group">
                             <label for="companyConstitution">Business Constitution *</label>
-                            <select id="companyConstitution" required>
+                            <select id="companyConstitution" data-field-code="MST_COMPANY_BUSINESS_CONSTITUTION" required>
                                 <option value="">Select Constitution</option>
                                 <option>Proprietorship</option>
                                 <option>Partnership</option>
@@ -761,24 +761,24 @@
 
                         <div class="form-group">
                             <label for="companyBusinessType">Business Type *</label>
-                            <select id="companyBusinessType" required>
+                            <select id="companyBusinessType" data-field-code="MST_COMPANY_BUSINESS_TYPE" required>
                                 <option value="">Select Business Type</option>
                             </select>
                         </div>
 
                         <div class="form-group">
                             <label for="companyStartDate">Date of Incorporation / Commencement</label>
-                            <input type="date" id="companyStartDate">
+                            <input type="date" id="companyStartDate" data-field-code="MST_COMPANY_COMMENCEMENT_DATE">
                         </div>
 
                         <div class="form-group">
                             <label for="companyCIN">CIN / LLPIN</label>
-                            <input type="text" id="companyCIN" placeholder="Enter CIN / LLPIN, if applicable">
+                            <input type="text" id="companyCIN" data-field-code="MST_COMPANY_CIN_LLPIN" placeholder="Enter CIN / LLPIN, if applicable">
                         </div>
 
                         <div class="form-group">
                             <label for="companyLogo">Company Logo</label>
-                            <input type="file" id="companyLogo" accept=".jpg,.jpeg,.png">
+                            <input type="file" id="companyLogo" data-field-code="MST_COMPANY_COMPANY_LOGO" accept=".jpg,.jpeg,.png">
                         </div>
                     </div>
                 </section>
@@ -793,22 +793,22 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="companyPAN">PAN *</label>
-                            <input type="text" id="companyPAN" placeholder="Enter PAN" maxlength="10" required>
+                            <input type="text" id="companyPAN" data-field-code="MST_COMPANY_PAN" placeholder="Enter PAN" maxlength="10" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyTAN">TAN</label>
-                            <input type="text" id="companyTAN" placeholder="Enter TAN" maxlength="10">
+                            <input type="text" id="companyTAN" data-field-code="MST_COMPANY_TAN" placeholder="Enter TAN" maxlength="10">
                         </div>
 
                         <div class="form-group">
                             <label for="companyGSTIN">GSTIN</label>
-                            <input type="text" id="companyGSTIN" placeholder="Enter GSTIN" maxlength="15">
+                            <input type="text" id="companyGSTIN" data-field-code="MST_COMPANY_GSTIN" placeholder="Enter GSTIN" maxlength="15">
                         </div>
 
                         <div class="form-group">
                             <label for="companyGSTType">GST Registration Type</label>
-                            <select id="companyGSTType">
+                            <select id="companyGSTType" data-field-code="MST_COMPANY_GST_REGISTRATION_TYPE">
                                 <option value="">Select Registration Type</option>
                                 <option>Regular</option>
                                 <option>Composition</option>
@@ -819,17 +819,17 @@
 
                         <div class="form-group">
                             <label for="companyGSTDate">GST Registration Date</label>
-                            <input type="date" id="companyGSTDate">
+                            <input type="date" id="companyGSTDate" data-field-code="MST_COMPANY_GST_REGISTRATION_DATE">
                         </div>
 
                         <div class="form-group">
                             <label for="companyMSME">MSME / Udyam Registration Number</label>
-                            <input type="text" id="companyMSME" placeholder="Enter Udyam Registration Number">
+                            <input type="text" id="companyMSME" data-field-code="MST_COMPANY_MSME_UDYAM_NUMBER" placeholder="Enter Udyam Registration Number">
                         </div>
 
                         <div class="form-group">
                             <label for="companyIEC">IEC (Import Export Code)</label>
-                            <input type="text" id="companyIEC" placeholder="Enter IEC, if applicable" maxlength="10">
+                            <input type="text" id="companyIEC" data-field-code="MST_COMPANY_IEC_CODE" placeholder="Enter IEC, if applicable" maxlength="10">
                         </div>
                     </div>
                 </section>
@@ -845,33 +845,33 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="registeredAddress1">Address Line 1 *</label>
-                            <input type="text" id="registeredAddress1" placeholder="Building / House / Office" required>
+                            <input type="text" id="registeredAddress1" data-field-code="MST_COMPANY_REGISTERED_ADDRESS_LINE1" placeholder="Building / House / Office" required>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredAddress2">Address Line 2</label>
-                            <input type="text" id="registeredAddress2" placeholder="Street / Area / Locality">
+                            <input type="text" id="registeredAddress2" data-field-code="MST_COMPANY_REGISTERED_ADDRESS_LINE2" placeholder="Street / Area / Locality">
                         </div>
 
                         <div class="form-group">
                             <label for="registeredPIN">PIN Code *</label>
-                            <input type="text" id="registeredPIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric" required>
+                            <input type="text" id="registeredPIN" data-field-code="MST_COMPANY_REGISTERED_PIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric" required>
                             <small class="pin-status" id="registeredPINStatus"></small>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredCity">City *</label>
-                            <input type="text" id="registeredCity" placeholder="Enter City" required>
+                            <input type="text" id="registeredCity" data-field-code="MST_COMPANY_REGISTERED_CITY" placeholder="Enter City" required>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredState">State *</label>
-                            <input type="text" id="registeredState" placeholder="Enter State" required>
+                            <input type="text" id="registeredState" data-field-code="MST_COMPANY_REGISTERED_STATE" placeholder="Enter State" required>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredCountry">Country</label>
-                            <input type="text" id="registeredCountry" value="India">
+                            <input type="text" id="registeredCountry" data-field-code="MST_COMPANY_REGISTERED_COUNTRY" value="India">
                         </div>
                     </div>
 
@@ -879,33 +879,33 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="communicationAddress1">Address Line 1</label>
-                            <input type="text" id="communicationAddress1" placeholder="Building / House / Office">
+                            <input type="text" id="communicationAddress1" data-field-code="MST_COMPANY_COMMUNICATION_ADDRESS_LINE1" placeholder="Building / House / Office">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationAddress2">Address Line 2</label>
-                            <input type="text" id="communicationAddress2" placeholder="Street / Area / Locality">
+                            <input type="text" id="communicationAddress2" data-field-code="MST_COMPANY_COMMUNICATION_ADDRESS_LINE2" placeholder="Street / Area / Locality">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationPIN">PIN Code</label>
-                            <input type="text" id="communicationPIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric">
+                            <input type="text" id="communicationPIN" data-field-code="MST_COMPANY_COMMUNICATION_PIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric">
                             <small class="pin-status" id="communicationPINStatus"></small>
                         </div>
 
                         <div class="form-group">
                             <label for="communicationCity">City</label>
-                            <input type="text" id="communicationCity" placeholder="Enter City">
+                            <input type="text" id="communicationCity" data-field-code="MST_COMPANY_COMMUNICATION_CITY" placeholder="Enter City">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationState">State</label>
-                            <input type="text" id="communicationState" placeholder="Enter State">
+                            <input type="text" id="communicationState" data-field-code="MST_COMPANY_COMMUNICATION_STATE" placeholder="Enter State">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationCountry">Country</label>
-                            <input type="text" id="communicationCountry" value="India">
+                            <input type="text" id="communicationCountry" data-field-code="MST_COMPANY_COMMUNICATION_COUNTRY" value="India">
                         </div>
                     </div>
 
@@ -913,17 +913,17 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="companyContact">Official Contact Number *</label>
-                            <input type="tel" id="companyContact" placeholder="Enter contact number" required>
+                            <input type="tel" id="companyContact" data-field-code="MST_COMPANY_OFFICIAL_CONTACT_NUMBER" placeholder="Enter contact number" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyEmail">Official Email Address *</label>
-                            <input type="email" id="companyEmail" placeholder="Enter official email" required>
+                            <input type="email" id="companyEmail" data-field-code="MST_COMPANY_OFFICIAL_EMAIL" placeholder="Enter official email" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyWebsite">Company Website</label>
-                            <input type="url" id="companyWebsite" placeholder="https://www.example.com">
+                            <input type="url" id="companyWebsite" data-field-code="MST_COMPANY_COMPANY_WEBSITE" placeholder="https://www.example.com">
                         </div>
                     </div>
                 </section>
