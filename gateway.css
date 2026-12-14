@@ -190,6 +190,27 @@
     --btn-bg: #e2f0e7;
 }
 
+.gw-admin-purple {
+    --btn-primary: #7653a6;
+    --btn-light: #c9b6e8;
+    --btn-dark: #49336f;
+    --btn-bg: #eee8f7;
+}
+
+.gw-create-blue {
+    --btn-primary: #347eae;
+    --btn-light: #a9d4f2;
+    --btn-dark: #1e5278;
+    --btn-bg: #e3f0fa;
+}
+
+.gw-select-green {
+    --btn-primary: #3d9273;
+    --btn-light: #a8ddc7;
+    --btn-dark: #245f4a;
+    --btn-bg: #e3f3ec;
+}
+
 #erpGateway .gw-action {
     display: flex;
     flex-direction: row;
