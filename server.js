@@ -261,7 +261,8 @@ if (
                   ))
                 ORDER BY b.is_default DESC,b.branch_name
             `,[cid,!!user.is_super_admin,user.user_id]);
-            const users=user.is_super_admin ? (await pool.query(`
+            const canAssignBranches=user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,cid,"MST_BRANCH","ASSIGN");
+            const users=canAssignBranches ? (await pool.query(`
                 SELECT u.user_id::text,u.full_name,u.username
                 FROM public.user_master u
                 JOIN public.user_company_access a ON a.user_id=u.user_id
@@ -294,6 +295,7 @@ if (
                 ORDER BY u.full_name
             `,[cid])).rows : [];
             const active=branches.rows.find(b=>String(b.branch_id)===String(session.branchId)) || branches.rows.find(b=>b.is_default) || null;
+            if(active) session.branchId=active.branch_id;
             return sendJson(res,200,{success:true,companyId:cid,activeBranch:active,branches:branches.rows,assignableUsers:users});
         }
         if (urlPath === "/api/branch/select" && req.method === "POST") {
@@ -316,6 +318,7 @@ if (
             if(email&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>160)) return deny(res,400,"INVALID EMAIL");
             if(!Array.isArray(d.userIds)||d.userIds.length>200) return deny(res,400,"INVALID BRANCH USER ASSIGNMENTS");
             const ids=[...new Set(d.userIds.map(String))];
+            if(ids.length && !user.is_super_admin) await guards.authorize(pool,user,cid,"MST_BRANCH","ASSIGN");
             if(ids.some(x=>!/^[1-9][0-9]{0,18}$/.test(x))) return deny(res,400,"INVALID USER ID");
             const db=await pool.connect();
             try {
