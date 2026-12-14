@@ -831,7 +831,7 @@ function updateGatewayLoginDesign(mode) {
     const isAdmin = mode === "admin";
 
     panel.dataset.loginMode =
-        isAdmin ? "admin" : "select";
+        isAdmin ? "create" : "select";
 
     const setText = (id, value) => {
 
