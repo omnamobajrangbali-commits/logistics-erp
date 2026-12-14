@@ -35,15 +35,15 @@ function branchMaster(){
  const host=$("companyModuleContainer");
  host.innerHTML='<section class="ef-window" id="efBranchMaster"><header class="ef-title">BRANCH MASTER · COMPANY ACCESS POINTS <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-toolbar"><button id="efBranchNew">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-layout"><aside class="ef-register"><h3>REGISTERED BRANCHES</h3><div id="efBranchRows"></div></aside><main class="ef-editor"><div class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></div><form id="efBranchForm"><section class="ef-page"><h3>01 · BRANCH IDENTIFICATION</h3><div class="ef-grid">
  <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" maxlength="120" required></label>
- <label class="ef-field"><span>BILLING DISPLAY NAME *</span><input id="efBranchBilling" maxlength="160" required></label>
+ <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" maxlength="160" placeholder="Blank = company display name"></label>
  <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" maxlength="30"></label>
  <label class="ef-field"><span>EMAIL</span><input id="efBranchEmail" type="email" maxlength="160"></label>
- </div></section><section class="ef-page"><h3>02 · BRANCH ADDRESS</h3><div class="ef-grid">
- <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" maxlength="250" required></label>
+ </div></section><section class="ef-page"><h3>02 · BRANCH ADDRESS</h3><label class="ef-field ef-full"><span><input type="checkbox" id="efBranchUseCompanyAddress" checked> USE COMPANY REGISTERED ADDRESS</span><small class="ef-hint">Checked rahega toh company address branch address ke roop mein use hoga. Uncheck karke branch ka alag address bhar sakte ho.</small></label><div class="ef-grid" id="efBranchAddressFields" hidden>
+ <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" maxlength="250"></label>
  <label class="ef-field ef-full"><span>ADDRESS LINE 2</span><input id="efBranchAddress2" maxlength="250"></label>
  <label class="ef-field"><span>PIN CODE</span><input id="efBranchPin" maxlength="10"></label>
- <label class="ef-field"><span>CITY *</span><input id="efBranchCity" maxlength="100" required></label>
- <label class="ef-field"><span>STATE *</span><input id="efBranchState" maxlength="100" required></label>
+ <label class="ef-field"><span>CITY *</span><input id="efBranchCity" maxlength="100"></label>
+ <label class="ef-field"><span>STATE *</span><input id="efBranchState" maxlength="100"></label>
  <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" value="India" maxlength="100"></label>
  </div></section><section class="ef-page"><h3>03 · USER BRANCH ACCESS</h3><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar"><button type="button" id="efBranchAssignSave">SAVE ACCESS FOR SELECTED BRANCH</button></div></section><div class="ef-toolbar"><button type="submit" id="efBranchSave">SAVE NEW BRANCH</button><button type="button" id="efBranchReset">RESET</button></div><div data-status class="ef-status"></div></form></main></div></section>';
  const root=$("efBranchMaster"),userBox=$("efBranchUsers");
@@ -98,11 +98,14 @@ function branchMaster(){
   }catch(error){status(root,error.message,"error");}
   finally{btn.disabled=false;}
  };
- function reset(){root.querySelectorAll("input").forEach(x=>{if(x.type==="checkbox")x.checked=false;else if(x.id!=="efBranchCountry")x.value="";});$("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";status(root,"");}
+ function syncAddressMode(){const use=$("efBranchUseCompanyAddress").checked;$("efBranchAddressFields").hidden=use;["efBranchAddress1","efBranchCity","efBranchState"].forEach(id=>$(id).required=!use);}
+ $("efBranchUseCompanyAddress").addEventListener("change",syncAddressMode);syncAddressMode();
+ function reset(){root.querySelectorAll("input").forEach(x=>{if(x.type==="checkbox")x.checked=x.id==="efBranchUseCompanyAddress";else if(x.id!=="efBranchCountry")x.value="";});$("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";syncAddressMode();status(root,"");}
  $("efBranchForm").onsubmit=async event=>{
   event.preventDefault();const btn=$("efBranchSave");btn.disabled=true;
   const payload={
    branchName:$("efBranchName").value.trim(),billingName:$("efBranchBilling").value.trim(),
+   useCompanyAddress:$("efBranchUseCompanyAddress").checked,
    contactNumber:$("efBranchPhone").value.trim(),email:$("efBranchEmail").value.trim(),
    addressLine1:$("efBranchAddress1").value.trim(),addressLine2:$("efBranchAddress2").value.trim(),
    pincode:$("efBranchPin").value.trim(),city:$("efBranchCity").value.trim(),state:$("efBranchState").value.trim(),
