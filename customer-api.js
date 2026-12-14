@@ -99,6 +99,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         const vals=fields.map(k=>next[k]??null);
         const updateAssignments=fields.map((k,i)=>k+"=$"+(i+3)).join(",");
         const updateUserParam="$"+(fields.length+3);
+        const branchParam="$"+(fields.length+4);
         let saved;
         if(id===null){
             const insertColumns=fields.join(",");
@@ -112,7 +113,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         }else{
             saved=(await db.query(
                 `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
-                 WHERE company_id=$1 AND customer_id=$2 AND branch_id=ANY(${fields.length+4}::bigint[]) RETURNING *`,
+                 WHERE company_id=$1 AND customer_id=$2 AND branch_id=ANY(${branchParam}::bigint[]) RETURNING *`,
                 [cid,id,...vals,user.user_id,branchIds]
             )).rows[0];
         }
