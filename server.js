@@ -297,7 +297,7 @@ if (
             const q = (new URL(req.url,"http://localhost").searchParams.get("q") || "").trim().slice(0,100);
             const cols = ["customer_name","trade_name","customer_code","mobile"].filter(k=>fp[k]?.can_view);
             const where = cols.map(k=>`strpos(lower(coalesce(${k}::text,'')),lower($2))>0`).join(" OR ") || "FALSE";
-            const r = await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,contact_person,mobile,designation,email FROM public.customer_master WHERE company_id=$1 AND ($2='' OR ${where}) ORDER BY customer_name LIMIT 20`,[session.companyId,q]);
+            const r = await pool.query(`SELECT customer_id,customer_code,customer_name,trade_name,contact_person,mobile,designation,email,business_constitution,pincode,city,state,company_email,company_phone,company_address FROM public.customer_master WHERE company_id=$1 AND ($2='' OR ${where}) ORDER BY customer_name LIMIT 20`,[session.companyId,q]);
             return sendJson(res,200,{success:true,customers:r.rows.map(row=>guards.filterReadableFields(row,fp,["customer_id","customer_code"]))});
         }
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
