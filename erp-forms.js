@@ -49,7 +49,7 @@ function branchMaster(){
  const root=$("efBranchMaster"),userBox=$("efBranchUsers");
  async function load(){
   try{
-   const data=await api("/api/branch/context");
+   const data=await api("/api/branches");
    $("efBranchRows").replaceChildren();
    (data.branches||[]).forEach(b=>{
     const button=el("button","ef-customer-row");
