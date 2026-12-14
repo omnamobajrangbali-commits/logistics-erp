@@ -522,6 +522,9 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                 await client.query("BEGIN");
                 r = await client.query(sql, vals);
                 await client.query("INSERT INTO public.user_company_access(user_id,company_id) VALUES ($1,$2) ON CONFLICT(user_id,company_id) DO NOTHING",[req.erpUser.user_id,r.rows[0].company_id]);
+                const defaultBranch=(await client.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_default=TRUE AND is_active=TRUE",[r.rows[0].company_id])).rows[0];
+                if(!defaultBranch) throw new Error("DEFAULT BRANCH CREATION FAILED");
+                await client.query("INSERT INTO public.user_branch_access(company_id,branch_id,user_id,assigned_by) VALUES($1,$2,$3,$3) ON CONFLICT(company_id,branch_id,user_id) DO UPDATE SET is_active=TRUE",[r.rows[0].company_id,defaultBranch.branch_id,req.erpUser.user_id]);
                 await client.query("COMMIT");
             } catch(e) { await client.query("ROLLBACK"); throw e; }
             finally { client.release(); }
@@ -550,7 +553,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             const fp=await guards.authorize(pool,req.erpUser,cid,guards.ENQUIRY,"VIEW");
             const branchRows=await pool.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE AND ($2::boolean OR EXISTS(SELECT 1 FROM public.user_branch_access a WHERE a.company_id=$1 AND a.branch_id=branch_master.branch_id AND a.user_id=$3 AND a.is_active=TRUE))",[cid,!!req.erpUser.is_super_admin,req.erpUser.user_id]);
             const branchIds=branchRows.rows.map(x=>String(x.branch_id));
-            const r=await pool.query("SELECT * FROM enquiries WHERE company_id=$1 AND branch_id=ANY($2::bigint[]) ORDER BY enquiry_id DESC",[cid,branchIds]);
+            const r=await pool.query("SELECT * FROM enquiries WHERE company_id=$1 AND branch_id=$2 ORDER BY enquiry_id DESC",[cid,session.branchId]);
             return sendJson(res,200,{success:true,enquiries:r.rows.map(row=>guards.filterReadableFields(row,fp,['enquiry_id','customer_id']))});
         } catch (err) {
             return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
@@ -574,7 +577,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                     if (!Number.isSafeInteger(customerId) || customerId < 1) { await client.query("ROLLBACK"); return deny(res,400,"INVALID CUSTOMER"); }
                     const customerViewFp = await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"VIEW");
                     if (customerViewFp.customer_name?.can_view !== true) { await client.query("ROLLBACK"); return deny(res,403,"CUSTOMER NAME VIEW NOT PERMITTED"); }
-                    const selected = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
+                    const selected = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND customer_id=$2 AND branch_id=$3",[cid,customerId,session.branchId]);
                     if (!selected.rowCount) { await client.query("ROLLBACK"); return deny(res,404,"CUSTOMER NOT FOUND"); }
                     customerName = selected.rows[0].customer_name;
                 } else {
