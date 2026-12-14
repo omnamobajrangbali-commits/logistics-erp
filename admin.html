@@ -6,6 +6,7 @@
     <title>ERP | Administration</title>
     <link rel="stylesheet" href="/admin.css">
     <script src="/admin.js" defer></script>
+    <script src="/organization-hierarchy.js" defer></script>
     <link rel="stylesheet" href="/security-admin.css">
     <script src="/security-admin.js" defer></script>
 </head>
@@ -32,6 +33,7 @@
             <button type="button" class="active" data-admin-screen="users">USER &amp; COMPANY MANAGEMENT</button>
             <button type="button" data-admin-screen="security">SECURITY &amp; PERMISSIONS</button>
             <button type="button" data-admin-screen="tcodes">T-CODE MASTER</button>
+            <button type="button" data-admin-screen="organization">ORGANIZATIONAL HIERARCHY</button>
         </nav>
         <div class="admin-screen-caption" id="adminScreenCaption">
             <span>ADMINISTRATION / USER &amp; COMPANY MANAGEMENT</span>
@@ -63,6 +65,39 @@
                 </form>
             </section>
         </div>
+        <section id="organizationHierarchyScreen" class="org-window" hidden>
+            <div class="org-title">ORGANIZATIONAL HIERARCHY BUILDER</div>
+            <div class="org-intro">Create your own company structure. Add as many levels and node types as your organization needs.</div>
+            <div class="org-layout">
+                <section class="org-panel">
+                    <h3>CREATE ORGANIZATION NODE</h3>
+                    <form id="orgNodeForm">
+                        <label for="orgNodeType">NODE TYPE *</label>
+                        <div class="org-inline">
+                            <select id="orgNodeType" required>
+                                <option value="DEPARTMENT">Department</option><option value="ROLE_GROUP">Role Group</option><option value="ROLE">Role</option><option value="RANK">Rank</option><option value="DESIGNATION">Designation</option><option value="POSITION">Position</option><option value="CUSTOM">Custom Level</option>
+                            </select>
+                            <button type="button" id="addOrgType">+ Add Type</button>
+                        </div>
+                        <label for="orgParent">PARENT NODE</label>
+                        <select id="orgParent"><option value="">Company Root</option></select>
+                        <label for="orgNodeName">NAME *</label><input id="orgNodeName" maxlength="120" placeholder="e.g. Operations" required>
+                        <label for="orgNodeCode">CODE *</label><input id="orgNodeCode" maxlength="40" placeholder="Auto-generated code" required>
+                        <label for="orgNodeDescription">DESCRIPTION</label><textarea id="orgNodeDescription" rows="3" maxlength="500" placeholder="Purpose / responsibility"></textarea>
+                        <label class="org-check"><input id="orgNodeActive" type="checkbox" checked> Active</label>
+                        <div class="org-actions"><button class="green" type="submit" id="saveOrgNode">ADD TO STRUCTURE</button><button type="button" id="resetOrgNode">RESET</button></div>
+                        <p id="orgMessage" role="status" aria-live="polite"></p>
+                    </form>
+                    <div class="org-note"><strong>Preview mode:</strong> entries are saved in this browser for review. They are not yet written to the production database.</div>
+                </section>
+                <section class="org-panel">
+                    <div class="org-tree-head"><h3>ORGANIZATION STRUCTURE</h3><input id="orgSearch" placeholder="Search structure..." aria-label="Search organization structure"></div>
+                    <div class="org-summary" id="orgSummary">0 nodes created</div>
+                    <div id="orgTree" class="org-tree" aria-live="polite"></div>
+                </section>
+            </div>
+        </section>
+
         <!-- CENTRAL AUTHORIZATION MANAGEMENT START -->
 
 <section id="authorizationSection" class="sa-window" hidden>
