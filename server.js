@@ -510,6 +510,8 @@ const allowedFiles = [
     "admin.html",
     "admin.css",
     "admin.js",
+    "security-admin.css",
+    "security-admin.js",
 
     "customer.css",
     "customer.js",
