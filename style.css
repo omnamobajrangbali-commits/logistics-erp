@@ -2041,3 +2041,45 @@ button:focus-visible {
  #financialPeriodScreen,#erpModuleWorkspace,#erpModuleScreen{padding:12px!important}
  #financialPeriodScreen .financial-period-bar{margin:12px auto;padding:15px}
 }
+
+
+/* MODULE EXPLORER — controlled icon sizing and enterprise card grid */
+#erpModuleWorkspace .erp-module-grid,#erpModuleWorkspace #erpModuleExplorer{
+ display:grid!important;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))!important;
+ gap:20px!important;width:100%!important;max-width:1500px!important;margin:24px auto!important;
+ padding:0!important;align-items:stretch!important;
+}
+#erpModuleWorkspace .erp-module-card{
+ display:grid!important;grid-template-columns:42px 40px minmax(0,1fr) 24px!important;
+ align-items:center!important;gap:14px!important;min-width:0!important;min-height:112px!important;
+ width:100%!important;padding:20px!important;text-align:left!important;white-space:normal!important;
+ overflow:hidden!important;border:1px solid #d3dee8!important;border-radius:10px!important;
+ background:#fff!important;box-shadow:0 4px 14px rgba(25,55,80,.07)!important;color:#183b56!important;
+}
+#erpModuleWorkspace .module-card-icon{
+ display:flex!important;align-items:center!important;justify-content:center!important;
+ width:40px!important;height:40px!important;min-width:40px!important;max-width:40px!important;
+ overflow:hidden!important;border-radius:9px!important;background:#edf4fa!important;
+}
+#erpModuleWorkspace .module-card-icon svg{
+ display:block!important;width:30px!important;height:30px!important;min-width:30px!important;
+ max-width:30px!important;min-height:30px!important;max-height:30px!important;fill:none!important;
+ stroke:#245779!important;stroke-width:2.2!important;stroke-linecap:round!important;
+ stroke-linejoin:round!important;overflow:visible!important;
+}
+#erpModuleWorkspace .module-card-open svg{display:block!important;width:18px!important;height:18px!important;min-width:18px!important;max-width:18px!important;fill:none!important;stroke:#6c8192!important;stroke-width:2!important}
+#erpModuleWorkspace .module-card-number{
+ display:flex!important;align-items:center!important;justify-content:center!important;width:34px!important;height:34px!important;
+ border-radius:7px!important;background:#f1f5f9!important;color:#587084!important;font-size:12px!important;font-weight:800!important;
+}
+#erpModuleWorkspace .module-card-copy{display:flex!important;flex-direction:column!important;gap:6px!important;min-width:0!important;white-space:normal!important}
+#erpModuleWorkspace .module-card-copy strong{display:block!important;color:#173c59!important;font-size:15px!important;line-height:1.25!important;font-weight:800!important;letter-spacing:.45px!important;white-space:normal!important}
+#erpModuleWorkspace .module-card-copy small{display:block!important;color:#65798a!important;font-size:12px!important;line-height:1.5!important;font-weight:500!important;white-space:normal!important}
+#erpModuleWorkspace .erp-module-heading-row{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:20px!important;flex-wrap:wrap!important}
+#erpModuleWorkspace .erp-screen-heading h2{margin:7px 0!important;font-size:26px!important;line-height:1.25!important}
+#erpModuleWorkspace .erp-screen-heading p{margin:0!important;color:#64798a!important;font-size:14px!important;line-height:1.5!important}
+#erpModuleWorkspace .erp-module-card:hover{border-color:#8eafc8!important;box-shadow:0 9px 22px rgba(25,55,80,.12)!important;transform:translateY(-2px)!important}
+@media(max-width:650px){
+ #erpModuleWorkspace .erp-module-grid,#erpModuleWorkspace #erpModuleExplorer{grid-template-columns:1fr!important;gap:12px!important}
+ #erpModuleWorkspace .erp-module-card{min-height:96px!important;padding:15px!important;grid-template-columns:34px 40px minmax(0,1fr) 20px!important;gap:10px!important}
+}
