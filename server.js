@@ -559,8 +559,8 @@ if (
         if(req.method==="GET" && urlPath==="/api/companies") {
             const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type,c.pan,c.gstin,c.registered_city,c.registered_state,c.official_email,c.official_contact_number FROM public.company_master c WHERE ($1::boolean OR EXISTS(SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)) ORDER BY c.company_id DESC`,[!!user.is_super_admin,user.user_id]);
             const companies=await Promise.all(r.rows.map(async company=>{
-                const canView=!!user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,company.company_id,"MST_COMPANY","VIEW");
                 const canEdit=!!user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,company.company_id,"MST_COMPANY","EDIT");
+                const canView=!!user.is_super_admin || canEdit || await securityEngine.checkPermission(pool,user.user_id,company.company_id,"MST_COMPANY","VIEW");
                 return {...company,can_view:canView,can_edit:canEdit};
             }));
             return sendJson(res,200,{success:true,companies});
@@ -569,7 +569,7 @@ if (
         if(req.method==="GET"&&companyDetailMatch){
             const id=Number(companyDetailMatch[1]);
             if(!Number.isSafeInteger(id)||id<1) return deny(res,400,"INVALID COMPANY");
-            if(!user.is_super_admin && (!await hasCompanyAccess(user,id) || !await securityEngine.checkPermission(pool,user.user_id,id,"MST_COMPANY","VIEW"))) return deny(res,403,"COMPANY VIEW ACCESS DENIED");
+            if(!user.is_super_admin && (!await hasCompanyAccess(user,id) || (!await securityEngine.checkPermission(pool,user.user_id,id,"MST_COMPANY","VIEW") && !await securityEngine.checkPermission(pool,user.user_id,id,"MST_COMPANY","EDIT")))) return deny(res,403,"COMPANY VIEW ACCESS DENIED");
             const result=await pool.query("SELECT * FROM public.company_master WHERE company_id=$1",[id]);
             if(!result.rowCount) return deny(res,404,"COMPANY NOT FOUND");
             return sendJson(res,200,{success:true,company:result.rows[0]});
