@@ -92,11 +92,29 @@
                 </section>
                 <section class="org-panel">
                     <div class="org-tree-head"><h3>ORGANIZATION STRUCTURE</h3><input id="orgSearch" placeholder="Search structure..." aria-label="Search organization structure"></div>
+                    <label for="orgCompanySelect">SELECT COMPANY</label><select id="orgCompanySelect"><option value="">Loading companies...</option></select>
                     <div class="org-summary" id="orgSummary">0 nodes created</div>
                     <div id="orgTree" class="org-tree" aria-live="polite"></div>
                 </section>
             </div>
         </section>
+            <section class="org-people-panel">
+                <div class="org-panel">
+                    <h3>EMPLOYEE &amp; REPORTING ASSIGNMENT</h3>
+                    <form id="orgPersonForm">
+                        <div class="org-person-grid">
+                            <div><label for="orgEmployeeName">EMPLOYEE NAME *</label><input id="orgEmployeeName" maxlength="150" required placeholder="Employee full name"></div>
+                            <div><label for="orgEmployeeCode">EMPLOYEE CODE *</label><input id="orgEmployeeCode" maxlength="40" required placeholder="Auto-generated code"></div>
+                            <div><label for="orgLinkedUser">ERP LOGIN USER (OPTIONAL)</label><select id="orgLinkedUser"><option value="">Not linked</option></select></div>
+                            <div><label for="orgEmployeeNode">POSITION / ORGANIZATION NODE *</label><select id="orgEmployeeNode" required><option value="">Select a node</option></select></div>
+                            <div><label for="orgManager">REPORTING MANAGER</label><select id="orgManager"><option value="">No reporting manager</option></select></div>
+                        </div>
+                        <div class="org-actions"><button class="green" type="submit">SAVE EMPLOYEE ASSIGNMENT</button><button type="button" id="resetOrgPerson">RESET</button></div>
+                        <p id="orgPersonMessage" role="status" aria-live="polite"></p>
+                    </form>
+                    <div class="org-person-table-wrap"><table class="org-person-table"><thead><tr><th>EMPLOYEE</th><th>POSITION / NODE</th><th>REPORTS TO</th><th>ERP USER</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="orgPeopleBody"></tbody></table></div>
+                </div>
+            </section>
 
         <!-- CENTRAL AUTHORIZATION MANAGEMENT START -->
 
