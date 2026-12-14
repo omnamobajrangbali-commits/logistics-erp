@@ -212,60 +212,7 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {user,session}=authSession;
         req.erpUser=user;
-        // TRANSACTION CODE ADMINISTRATION
-
-if (
-
-    urlPath === "/api/admin/transactions" ||
-
-    urlPath.startsWith(
-        "/api/admin/transactions/"
-    )
-
-) {
-
-    return await transactionAdminApi({
-
-        req,
-        res,
-        urlPath,
-        user,
-        session,
-        pool,
-        readBody,
-        sendJson,
-        deny
-
-    });
-
-}
-        // ============================================
-// CENTRAL SECURITY ADMINISTRATION
-// ============================================
-
-if (urlPath.startsWith("/api/admin/security/")) {
-
-    return await securityApi({
-
-        req,
-        res,
-        urlPath,
-        user,
-        session,
-        pool,
-        readBody,
-        sendJson,
-        deny
-
-    });
-
-}
-        if (urlPath.startsWith("/api/admin/organization/")) {
-            return await organizationApi({
-                req, res, urlPath, user, session, pool, readBody, sendJson, deny
-            });
-        }
-        if(urlPath.startsWith("/api/admin/")) {
+                if(urlPath.startsWith("/api/admin/")) {
             return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         }
         if(session.mode==="admin") return deny(res,403,"USE COMPANY LOGIN FOR COMPANY OPERATIONS");
