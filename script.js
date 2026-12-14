@@ -365,6 +365,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const closeCompanyDetailsBtn = document.getElementById("closeCompanyDetailsBtn");
     if (closeCompanyDetailsBtn && companyDetailsDialog) {
         closeCompanyDetailsBtn.addEventListener("click", () => companyDetailsDialog.close ? companyDetailsDialog.close() : companyDetailsDialog.removeAttribute("open"));
+        companyDetailsDialog.addEventListener("close",()=>{if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
     }
 
     const backFromCompanyEditBtn=document.getElementById("backFromCompanyEditBtn");
@@ -434,6 +435,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
                     records.forEach((company, index) => {
                         const tr = document.createElement("tr");
+                        tr.dataset.companyId=String(company.company_id);
                         tr.style.background = index % 2 === 0 ? "#ffffff" : "#f1f5f9";
 
                         columns.forEach(([label, key]) => {
@@ -490,7 +492,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                     Object.entries(map).forEach(([id,key])=>{const field=document.getElementById(id);if(field)field.value=d[key]??"";});
                                     editingCompanyId=d.company_id;
                                     const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="UPDATE COMPANY";
-                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}
+                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";const saveAction=document.getElementById("saveCompanyBtn");if(saveAction)saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";
                                      const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";
                                      const saveAction=document.getElementById("saveCompanyBtn");if(saveAction)saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";
                                     if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
