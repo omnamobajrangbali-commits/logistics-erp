@@ -558,21 +558,26 @@ if (
         if(urlPath.startsWith("/api/company/") && session.mode!=="admin") return deny(res,403,"COMPANY ACCESS REQUIRED");
         if(req.method==="GET" && urlPath==="/api/companies") {
             const r=await pool.query(`SELECT c.company_id,c.company_legal_name,c.trade_display_name,c.business_type,c.pan,c.gstin,c.registered_city,c.registered_state,c.official_email,c.official_contact_number FROM public.company_master c WHERE ($1::boolean OR EXISTS(SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)) ORDER BY c.company_id DESC`,[!!user.is_super_admin,user.user_id]);
-            return sendJson(res,200,{success:true,companies:r.rows});
+            const companies=await Promise.all(r.rows.map(async company=>{
+                const canView=!!user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,company.company_id,"MST_COMPANY","VIEW");
+                const canEdit=!!user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,company.company_id,"MST_COMPANY","EDIT");
+                return {...company,can_view:canView,can_edit:canEdit};
+            }));
+            return sendJson(res,200,{success:true,companies});
         }
         const companyDetailMatch=urlPath.match(/^\/api\/company\/(\d+)$/);
         if(req.method==="GET"&&companyDetailMatch){
             const id=Number(companyDetailMatch[1]);
-            if(!user.is_super_admin && !await hasCompanyAccess(user,id)) return deny(res,403,"COMPANY ACCESS DENIED");
             if(!Number.isSafeInteger(id)||id<1) return deny(res,400,"INVALID COMPANY");
+            if(!user.is_super_admin && (!await hasCompanyAccess(user,id) || !await securityEngine.checkPermission(pool,user.user_id,id,"MST_COMPANY","VIEW"))) return deny(res,403,"COMPANY VIEW ACCESS DENIED");
             const result=await pool.query("SELECT * FROM public.company_master WHERE company_id=$1",[id]);
             if(!result.rowCount) return deny(res,404,"COMPANY NOT FOUND");
             return sendJson(res,200,{success:true,company:result.rows[0]});
         }
         if(req.method==="POST"&&urlPath==="/api/company/update"){
-            if(!user.is_super_admin) return deny(res,403,"SYSTEM ADMINISTRATOR ACCESS REQUIRED");
             const d=await readBody(req),id=Number(d.companyId);
             if(!Number.isSafeInteger(id)||id<1) return deny(res,400,"INVALID COMPANY");
+            if(!user.is_super_admin && (!await hasCompanyAccess(user,id) || !await securityEngine.checkPermission(pool,user.user_id,id,"MST_COMPANY","EDIT"))) return deny(res,403,"COMPANY EDIT ACCESS DENIED");
             const required=["companyLegalName","companyConstitution","companyBusinessType","companyPAN","registeredAddress1","registeredPIN","registeredCity","registeredState","companyContact","companyEmail"];
             if(required.some(k=>typeof d[k]!=="string"||!d[k].trim())) return deny(res,400,"PLEASE FILL ALL REQUIRED COMPANY FIELDS");
             const vals=[d.companyLegalName.trim(),d.companyDisplayName||null,d.companyConstitution,d.companyBusinessType,d.companyStartDate||null,d.companyCIN||null,d.companyPAN.trim().toUpperCase(),d.companyTAN||null,d.companyGSTIN||null,d.companyGSTType||null,d.companyGSTDate||null,d.companyMSME||null,d.companyIEC||null,d.registeredAddress1.trim(),d.registeredAddress2||null,d.registeredPIN.trim(),d.registeredCity.trim(),d.registeredState.trim(),d.registeredCountry||"India",d.communicationAddress1||null,d.communicationAddress2||null,d.communicationPIN||null,d.communicationCity||null,d.communicationState||null,d.communicationCountry||"India",d.companyContact.trim(),d.companyEmail.trim(),d.companyWebsite||null];
