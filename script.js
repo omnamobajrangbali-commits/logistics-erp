@@ -117,6 +117,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (activeId) activeId.textContent = "COMPANY ID: " + companyId;
 
         if (companyAccessPanel) companyAccessPanel.hidden = true;
+        const gateway=document.getElementById("erpGateway");if(gateway)gateway.hidden=true;
         if (erpWorkspace) erpWorkspace.hidden = false;
 
         const gatewayTcodeBar = document.querySelector(".raja-tcode-bar");
