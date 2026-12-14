@@ -249,7 +249,7 @@ if (
         if (urlPath === "/api/branches" && req.method === "GET") {
             const cid=session.companyId;
             if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
-            await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
+            const branchViewFields=await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
             const branches=await pool.query(`
                 SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default,b.is_active
                 FROM public.branch_master b
@@ -270,7 +270,7 @@ if (
                   AND u.is_super_admin=FALSE
                 ORDER BY u.full_name
             `,[cid])).rows : [];
-            return sendJson(res,200,{success:true,branches:branches.rows,assignableUsers:users});
+            return sendJson(res,200,{success:true,branches:branches.rows.map(row=>guards.filterReadableFields(row,branchViewFields,["branch_id","branch_code"])),assignableUsers:users});
         }
         if (urlPath === "/api/branch/context" && req.method === "GET") {
             const cid=session.companyId;
@@ -308,7 +308,7 @@ if (
         if (urlPath === "/api/branches/create" && req.method === "POST") {
             const cid=session.companyId;
             if(session.mode!=="admin" || !Number.isSafeInteger(cid) || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
-            await guards.authorize(pool,user,cid,"MST_BRANCH","CREATE");
+            const branchWriteFields=await guards.authorize(pool,user,cid,"MST_BRANCH","CREATE");
             const d=await readBody(req);
             const name=String(d.branchName||"").trim(),billing=String(d.billingName||"").trim();
             const address=String(d.addressLine1||"").trim(),city=String(d.city||"").trim(),state=String(d.state||"").trim();
@@ -316,6 +316,8 @@ if (
             if(!name||name.length>120||!billing||billing.length>160||!address||address.length>250||!city||city.length>100||!state||state.length>100) return deny(res,400,"BRANCH NAME, BILLING NAME AND ADDRESS ARE REQUIRED");
             if(pincode&&!/^\\d{5,10}$/.test(pincode)) return deny(res,400,"INVALID PIN CODE");
             if(email&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>160)) return deny(res,400,"INVALID EMAIL");
+            const branchInput=Object.fromEntries(Object.entries({branchName:name,billingName:billing,addressLine1:address,addressLine2:d.addressLine2,pincode,city,state,country:d.country||"India",contactNumber:phone,email}).filter(([,v])=>v!==undefined&&v!==null&&String(v).trim()!==""));
+            guards.validateMapped(branchInput,{branchName:"branch_name",billingName:"billing_name",addressLine1:"address_line1",addressLine2:"address_line2",pincode:"pincode",city:"city",state:"state",country:"country",contactNumber:"contact_number",email:"email"},branchWriteFields);
             if(!Array.isArray(d.userIds)||d.userIds.length>200) return deny(res,400,"INVALID BRANCH USER ASSIGNMENTS");
             const ids=[...new Set(d.userIds.map(String))];
             if(ids.length && !user.is_super_admin) await guards.authorize(pool,user,cid,"MST_BRANCH","ASSIGN");
