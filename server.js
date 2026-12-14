@@ -301,8 +301,8 @@ if (
             const pincodeInput=String(d.pincode||"").trim(),phoneInput=String(d.contactNumber||"").trim(),emailInput=String(d.email||"").trim();
             if(!name||name.length>120||billingInput.length>160) return deny(res,400,"VALID BRANCH NAME OR BILLING NAME");
             if(!useCompanyAddress&&(!addressInput||addressInput.length>250||!cityInput||cityInput.length>100||!stateInput||stateInput.length>100)) return deny(res,400,"BRANCH ADDRESS, CITY AND STATE ARE REQUIRED WHEN COMPANY ADDRESS IS NOT USED");
-            if(pincodeInput&&!/^\\d{5,10}$/.test(pincodeInput)) return deny(res,400,"INVALID PIN CODE");
-            if(emailInput&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailInput)||emailInput.length>160)) return deny(res,400,"INVALID EMAIL");
+            if(pincodeInput&&!/^\d{5,10}$/.test(pincodeInput)) return deny(res,400,"INVALID PIN CODE");
+            if(emailInput&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput)||emailInput.length>160)) return deny(res,400,"INVALID EMAIL");
             const input={branchName:name,billingName:billingInput,useCompanyAddress,addressLine1:addressInput,addressLine2:String(d.addressLine2||"").trim(),pincode:pincodeInput,city:cityInput,state:stateInput,country:String(d.country||"India").trim(),contactNumber:phoneInput,email:emailInput};
             guards.validateMapped(input,{branchName:"branch_name",billingName:"billing_name",useCompanyAddress:"uses_company_address",addressLine1:"address_line1",addressLine2:"address_line2",pincode:"pincode",city:"city",state:"state",country:"country",contactNumber:"contact_number",email:"email"},fp);
             const db=await pool.connect();
@@ -428,8 +428,8 @@ if (
             const pincodeInput=String(d.pincode||"").trim(),phoneInput=String(d.contactNumber||"").trim(),emailInput=String(d.email||"").trim();
             if(!name||name.length>120||billingInput.length>160) return deny(res,400,"VALID BRANCH NAME OR BILLING NAME");
             if(!useCompanyAddress&&(!addressInput||addressInput.length>250||!cityInput||cityInput.length>100||!stateInput||stateInput.length>100)) return deny(res,400,"BRANCH ADDRESS, CITY AND STATE ARE REQUIRED WHEN COMPANY ADDRESS IS NOT USED");
-            if(pincodeInput&&!/^\\d{5,10}$/.test(pincodeInput)) return deny(res,400,"INVALID PIN CODE");
-            if(emailInput&&(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailInput)||emailInput.length>160)) return deny(res,400,"INVALID EMAIL");
+            if(pincodeInput&&!/^\d{5,10}$/.test(pincodeInput)) return deny(res,400,"INVALID PIN CODE");
+            if(emailInput&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput)||emailInput.length>160)) return deny(res,400,"INVALID EMAIL");
             const branchInput=Object.fromEntries(Object.entries({branchName:name,billingName:billingInput,useCompanyAddress,addressLine1:addressInput,addressLine2:d.addressLine2,pincode:pincodeInput,city:cityInput,state:stateInput,country:d.country||"India",contactNumber:phoneInput,email:emailInput}).filter(([,v])=>v!==undefined&&v!==null&&String(v).trim()!==""));
             guards.validateMapped(branchInput,{branchName:"branch_name",billingName:"billing_name",useCompanyAddress:"uses_company_address",addressLine1:"address_line1",addressLine2:"address_line2",pincode:"pincode",city:"city",state:"state",country:"country",contactNumber:"contact_number",email:"email"},branchWriteFields);
             if(!Array.isArray(d.userIds)||d.userIds.length>200) return deny(res,400,"INVALID BRANCH USER ASSIGNMENTS");
