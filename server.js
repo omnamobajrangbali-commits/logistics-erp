@@ -421,10 +421,9 @@ if (
             if(!r.rowCount) return deny(res,404,"COMPANY NOT FOUND");
             await pool.query("INSERT INTO public.user_company_access(user_id,company_id,is_active) VALUES ($1,$2,TRUE) ON CONFLICT(user_id,company_id) DO UPDATE SET is_active=TRUE",[user.user_id,cid]);
             session.companyId=cid;
-            const defaultBranch=await pool.query("SELECT branch_id FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE ORDER BY is_default DESC,branch_id LIMIT 1",[cid]);
-            if(!defaultBranch.rowCount) return deny(res,409,"COMPANY HAS NO ACTIVE BRANCH");
-            session.branchId=defaultBranch.rows[0].branch_id;
-            if(user.is_super_admin) await pool.query("INSERT INTO public.user_branch_access(company_id,branch_id,user_id,assigned_by) VALUES($1,$2,$3,$3) ON CONFLICT(company_id,branch_id,user_id) DO UPDATE SET is_active=TRUE",[cid,session.branchId,user.user_id]);
+            const branchAccess=await pool.query("SELECT b.branch_id FROM public.branch_master b LEFT JOIN public.user_branch_access a ON a.company_id=b.company_id AND a.branch_id=b.branch_id AND a.user_id=$2 AND a.is_active=TRUE WHERE b.company_id=$1 AND b.is_active=TRUE AND ($3::boolean OR a.user_id IS NOT NULL) ORDER BY (b.is_default AND ($3::boolean OR a.user_id IS NOT NULL)) DESC,b.branch_id LIMIT 1",[cid,user.user_id,!!user.is_super_admin]);
+            if(!branchAccess.rowCount) return deny(res,403,"NO ACTIVE BRANCH ACCESS. CONTACT COMPANY ADMINISTRATOR.");
+            session.branchId=branchAccess.rows[0].branch_id;
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
