@@ -1,68 +1,13 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>ERP | Administration</title>
-    <link rel="stylesheet" href="/admin.css">
-    <script src="/admin.js" defer></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="0;url=/">
+<title>RAJA ERP | Company Gateway</title>
 </head>
 <body>
-<header class="top"><div><strong>RAJA ERP</strong><small>ENTERPRISE ADMINISTRATION</small></div><a href="/" id="backHome">⌂ Company Gateway</a></header>
-<main>
-    <section class="window login" id="adminLogin" hidden>
-        <div class="bar"><span>▣ SYSTEM ADMINISTRATION | AUTHORIZATION</span><a class="admin-back-link" href="/" id="loginBackGateway">← BACK TO GATEWAY</a></div>
-        <div class="login-layout">
-            <div class="login-art"><span class="emblem">⚙</span><h2>Administration</h2><p>Central access control</p><small>Authorized system administrators only</small></div>
-            <form id="loginForm" class="login-form">
-                <h2>Administrator Login</h2>
-                <label for="loginUsername">ADMIN USER ID</label><input id="loginUsername" autocomplete="username" required maxlength="80">
-                <label for="loginPassword">PASSWORD</label><input id="loginPassword" type="password" autocomplete="current-password" required maxlength="256">
-                <button class="blue" id="loginButton" type="submit">AUTHORIZE &amp; CONTINUE</button>
-                <p class="message" id="loginMessage" role="status" aria-live="polite"></p>
-            </form>
-        </div>
-    </section>
-    <section class="window" id="adminPanel" hidden>
-        <div class="bar"><span>▣ SYSTEM ADMINISTRATION</span><span>USER &amp; TRANSACTION ACCESS CONTROL</span></div>
-        <div class="toolbar"><button id="adminBackGateway" type="button" class="admin-back-button">← BACK TO GATEWAY</button><span id="adminName">Administrator</span><span class="grow"></span><button id="refreshButton" type="button">↻ Refresh</button><button id="logoutButton" type="button">Log out</button></div>
-        <div class="admin-screen-caption" id="adminScreenCaption">
-            <span>ADMINISTRATION / USER &amp; COMPANY MANAGEMENT</span>
-            <small>Manage registered users and company access</small>
-        </div>
-        <div class="layout" id="adminUsersScreen">
-            <aside class="subwindow">
-                <div class="subbar">REGISTERED USERS <span id="userCount"></span></div>
-                <div class="list-controls"><input id="searchUsers" placeholder="Search name or user ID" aria-label="Search users"><button class="blue" id="newUser" type="button">+ NEW USER</button></div>
-                <div id="userList" class="user-list"></div>
-            </aside>
-            <section class="subwindow">
-                <div class="subbar" id="formTitle">CREATE USER</div>
-                <form id="userForm" class="editor" autocomplete="off">
-                    <div class="formgrid">
-                        <div><label for="fullName">FULL NAME *</label><input id="fullName" maxlength="150" required></div>
-                        <div><label for="username">USER ID *</label><input id="username" maxlength="80" pattern="[A-Za-z0-9_.\-]+" autocomplete="off" required></div>
-                        <div><label for="newPassword" id="passwordLabel">PASSWORD *</label><input id="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required><small id="passwordHint">Minimum 12 characters.</small></div>
-                        <div><label for="confirmPassword">CONFIRM PASSWORD</label><input id="confirmPassword" type="password" autocomplete="new-password" maxlength="256"></div>
-                    </div>
-                    <div class="section-title">ACCOUNT AUTHORITY</div>
-                    <div class="checks"><label><input id="isActive" type="checkbox" checked> Active user</label><label><input id="canCreate" type="checkbox"> Allow company creation</label></div>
-                    <div class="section-title">ASSIGN COMPANY ACCESS</div>
-                    <input id="searchCompanies" placeholder="Search registered companies" aria-label="Search companies">
-                    <div id="companyList" class="companies"></div>
-                    <small>Only selected companies can be opened in the ERP workspace.</small>
-                    <div class="actions"><button class="green" id="saveUser" type="submit">SAVE USER</button><button id="cancelEdit" type="button">RESET / NEW</button></div>
-                    <p class="message" id="saveMessage" role="status" aria-live="polite"></p>
-                </form>
-            </section>
-        </div>
-<footer>
-    <span>● ADMINISTRATION CONTROL</span>
-    <span>ERP 1.0</span>
-</footer>
-
-</section>
-    <p id="startupMessage" role="status">Checking authorization…</p>
-</main>
+<p>Administration user management has been retired. <a href="/">Return to Company Gateway</a>.</p>
+<script>window.location.replace("/");</script>
 </body>
 </html>
