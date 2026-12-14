@@ -17,7 +17,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const listSection = companyAccessPanel.querySelector(".company-list-section");
     const loginForm = document.getElementById("erpLoginForm");
     const loginMessage = document.getElementById("erpLoginMessage");
-    let loginMode = "admin", generation = 0;
+    let loginMode = "admin", generation = 0, isSystemAdmin = false, editingCompanyId = null;
     const show = (el, visible) => { if(el) el.hidden = !visible; };
     async function api(url, body) {
         const r = await fetch(url, body === undefined ? {cache:"no-store"} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -27,6 +27,9 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     function home() {
         generation++;
+        editingCompanyId = null;
+        const saveButton = document.getElementById("saveCompanyBtn");
+        if(saveButton) saveButton.textContent = "SAVE COMPANY";
         if(periodController) periodController.abort();
         for(const field of companyCreationPanel.querySelectorAll("input,select,textarea")) {
             if(field.tagName==="SELECT") field.selectedIndex=0;
@@ -84,6 +87,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 if(gatewayIntent==="create"&&!loginResult.user?.is_super_admin) throw new Error("ONLY SYSTEM ADMINISTRATOR CAN CREATE A COMPANY");
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
                 const canCreateCompany=!!loginResult.user?.is_super_admin;
+                isSystemAdmin=canCreateCompany;
                 show(welcome,canCreateCompany); show(document.getElementById("startButton"),canCreateCompany);
                 show(companyCreationPanel,false); show(listSection,true);
                 await loadBusinessTypes();
@@ -313,7 +317,8 @@ document.addEventListener("DOMContentLoaded", function () {
                     companySaveStatus.className = "is-loading";
                 }
 
-                const response = await fetch("/api/company", {
+                if(editingCompanyId) companyData.companyId = editingCompanyId;
+                const response = await fetch(editingCompanyId ? "/api/company/update" : "/api/company", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(companyData)
@@ -323,8 +328,13 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (!response.ok || !result.success) throw new Error(result.message || "Company save failed.");
 
                 if (companySaveStatus) {
-                    companySaveStatus.textContent = result.message + " COMPANY ID: " + result.company.company_id;
+                    companySaveStatus.textContent = (result.message || (editingCompanyId ? "Company updated!" : "Company saved!")) + " COMPANY ID: " + result.company.company_id;
                     companySaveStatus.className = "is-success";
+                }
+                if(editingCompanyId){
+                    editingCompanyId = null;
+                    saveCompanyBtn.textContent = "SAVE COMPANY";
+                    document.getElementById("viewCompaniesBtn")?.click();
                 }
                 // Company creation remains separate from company selection.
             } catch (error) {
@@ -429,29 +439,49 @@ document.addEventListener("DOMContentLoaded", function () {
                         viewBtn.type = "button";
                         viewBtn.textContent = "VIEW";
                         viewBtn.className = "company-row-action company-view-action";
-                        viewBtn.addEventListener("click", () => {
+                        viewBtn.addEventListener("click", async () => {
                             const dialog = document.getElementById("companyDetailsDialog");
                             const title = document.getElementById("companyDetailsTitle");
                             const body = document.getElementById("companyDetailsBody");
                             if (!dialog || !title || !body) return;
-                            title.textContent = company.company_legal_name || company.trade_display_name || "COMPANY PROFILE";
-                            const fields = [
-                                ["COMPANY CODE", companyCode(company)], ["COMPANY ID", company.company_id],
-                                ["LEGAL NAME", company.company_legal_name], ["TRADE NAME", company.trade_display_name],
-                                ["BUSINESS TYPE", company.business_type], ["PAN", company.pan], ["GSTIN", company.gstin],
-                                ["REGISTERED STATE", company.registered_state], ["REGISTERED CITY", company.registered_city],
-                                ["EMAIL", company.email], ["CONTACT", company.contact_number]
-                            ];
-                            body.replaceChildren();
-                            fields.forEach(([label, value]) => {
-                                const item = document.createElement("div"); item.className = "company-detail-item";
-                                const caption = document.createElement("span"); caption.textContent = label;
-                                const valueNode = document.createElement("strong"); valueNode.textContent = value == null || value === "" ? "—" : String(value);
-                                item.append(caption, valueNode); body.appendChild(item);
-                            });
-                            if (typeof dialog.showModal === "function") dialog.showModal();
-                            else dialog.setAttribute("open", "");
+                            try{
+                                const detail=await api("/api/company/"+company.company_id);
+                                const d=detail.company;
+                                title.textContent=d.company_legal_name||d.trade_display_name||"COMPANY PROFILE";
+                                const fields=[
+                                  ["COMPANY CODE",companyCode(d)],["COMPANY ID",d.company_id],["LEGAL NAME",d.company_legal_name],["TRADE NAME",d.trade_display_name],
+                                  ["CONSTITUTION",d.business_constitution],["BUSINESS TYPE",d.business_type],["COMMENCEMENT DATE",d.commencement_date],
+                                  ["CIN / LLPIN",d.cin_llpin],["PAN",d.pan],["TAN",d.tan],["GSTIN",d.gstin],["GST TYPE",d.gst_registration_type],
+                                  ["GST REGISTRATION DATE",d.gst_registration_date],["MSME / UDYAM",d.msme_udyam_number],["IEC",d.iec_code],
+                                  ["REGISTERED ADDRESS",d.registered_address_line1],["REGISTERED ADDRESS 2",d.registered_address_line2],["REGISTERED PIN",d.registered_pin],
+                                  ["REGISTERED CITY",d.registered_city],["REGISTERED STATE",d.registered_state],["REGISTERED COUNTRY",d.registered_country],
+                                  ["COMMUNICATION ADDRESS",d.communication_address_line1],["COMMUNICATION ADDRESS 2",d.communication_address_line2],
+                                  ["COMMUNICATION PIN",d.communication_pin],["COMMUNICATION CITY",d.communication_city],["COMMUNICATION STATE",d.communication_state],
+                                  ["COMMUNICATION COUNTRY",d.communication_country],["OFFICIAL CONTACT",d.official_contact_number],["OFFICIAL EMAIL",d.official_email],["WEBSITE",d.company_website]
+                                ];
+                                body.replaceChildren();
+                                fields.forEach(([label,value])=>{const item=document.createElement("div");item.className="company-detail-item";const caption=document.createElement("span");caption.textContent=label;const valueNode=document.createElement("strong");valueNode.textContent=value==null||value===""?"—":String(value);item.append(caption,valueNode);body.appendChild(item);});
+                                if(typeof dialog.showModal==="function")dialog.showModal();else dialog.setAttribute("open","");
+                            }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
                         });
+
+                        if(isSystemAdmin){
+                            const editBtn=document.createElement("button");
+                            editBtn.type="button";editBtn.textContent="EDIT";editBtn.className="company-row-action company-edit-action";
+                            editBtn.addEventListener("click",async()=>{
+                                try{
+                                    const detail=await api("/api/company/"+company.company_id),d=detail.company;
+                                    const map={companyLegalName:"company_legal_name",companyDisplayName:"trade_display_name",companyConstitution:"business_constitution",companyBusinessType:"business_type",companyStartDate:"commencement_date",companyCIN:"cin_llpin",companyPAN:"pan",companyTAN:"tan",companyGSTIN:"gstin",companyGSTType:"gst_registration_type",companyGSTDate:"gst_registration_date",companyMSME:"msme_udyam_number",companyIEC:"iec_code",registeredAddress1:"registered_address_line1",registeredAddress2:"registered_address_line2",registeredPIN:"registered_pin",registeredCity:"registered_city",registeredState:"registered_state",registeredCountry:"registered_country",communicationAddress1:"communication_address_line1",communicationAddress2:"communication_address_line2",communicationPIN:"communication_pin",communicationCity:"communication_city",communicationState:"communication_state",communicationCountry:"communication_country",companyContact:"official_contact_number",companyEmail:"official_email",companyWebsite:"company_website"};
+                                    Object.entries(map).forEach(([id,key])=>{const field=document.getElementById(id);if(field)field.value=d[key]??"";});
+                                    editingCompanyId=d.company_id;
+                                    const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="UPDATE COMPANY";
+                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}
+                                    if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
+                                    if(companySaveStatus){companySaveStatus.textContent="EDITING COMPANY "+companyCode(d);companySaveStatus.className="is-loading";}
+                                }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
+                            });
+                            actionTd.appendChild(editBtn);
+                        }
 
                         const selectBtn = document.createElement("button");
                         selectBtn.type = "button";
@@ -468,7 +498,8 @@ document.addEventListener("DOMContentLoaded", function () {
                             finally { selectBtn.disabled=false; }
                         });
 
-        actionTd.append(viewBtn, selectBtn);
+        actionTd.prepend(viewBtn);
+        actionTd.append(selectBtn);
         tr.appendChild(actionTd);
         tbody.appendChild(tr);
     });
