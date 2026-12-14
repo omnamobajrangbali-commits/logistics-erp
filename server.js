@@ -335,7 +335,7 @@ if (
             const cid=Number(d.companyId);
             if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
             const fp=await guards.authorize(pool,user,cid,guards.ENQUIRY,"CREATE");
-            guards.validateMapped(d,guards.enquiryFields,fp,["companyId","customerId"]);
+            guards.validateMapped(d,guards.enquiryFields,fp,["companyId","customerId","companyType","companyEmail","companyPhone","companyAddress","customerPin","customerCity","customerState"]);
             for (const [key,label] of [["customerName","CUSTOMER NAME"],["contactPerson","CONTACT PERSON"],["mobile","MOBILE NUMBER"],["fromPin","LOADING PIN CODE"],["toPin","UNLOADING PIN CODE"],["materialNature","MATERIAL / COMMODITY"]]) {
                 if (typeof d[key] !== "string" || !d[key].trim()) return deny(res,400,label+" REQUIRED");
             }
@@ -463,14 +463,14 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                     } else {
                         const input = Object.fromEntries(Object.entries({
                             customerName:cname,contactPerson:d.contactPerson,mobile:d.mobile,designation:d.designation,email:d.email,
-                            fromPin:d.fromPin,fromCity:d.fromCity,fromState:d.fromState,companyType:d.companyType,
+                            customerPin:d.customerPin,customerCity:d.customerCity,customerState:d.customerState,companyType:d.companyType,
                             companyEmail:d.companyEmail,companyPhone:d.companyPhone,companyAddress:d.companyAddress
                         }).filter(([,v])=>v!==undefined && v!==null && String(v).trim()!==""));
                         const customerFp = await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"CREATE");
                         guards.validateMapped(input,guards.customerFromEnquiry,customerFp);
                         const created = await client.query(
                             "INSERT INTO public.customer_master(company_id,customer_name,business_constitution,contact_person,mobile,designation,email,city,state,pincode,company_email,company_phone,company_address,creation_source,created_by,updated_by,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'ENQUIRY',$14,$14,NOW()) RETURNING customer_id",
-                            [cid,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.fromCity||null,d.fromState||null,d.fromPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
+                            [cid,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.customerCity||null,d.customerState||null,d.customerPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
                         );
                         customerId = created.rows[0].customer_id;
                     }
