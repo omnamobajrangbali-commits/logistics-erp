@@ -439,7 +439,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                 let customerId = d.customerId == null || d.customerId === "" ? null : Number(d.customerId);
                 let customerName = cname;
                 if (customerId !== null) {
-                    if (!Number.isSafeInteger(customerId) || customerId < 1) return deny(res,400,"INVALID CUSTOMER");
+                    if (!Number.isSafeInteger(customerId) || customerId < 1) { await client.query("ROLLBACK"); return deny(res,400,"INVALID CUSTOMER"); }
                     const selected = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
                     if (!selected.rowCount) { await client.query("ROLLBACK"); return deny(res,404,"CUSTOMER NOT FOUND"); }
                     customerName = selected.rows[0].customer_name;
