@@ -478,7 +478,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                         truck_type,no_of_trucks,load_type,lead_source,expected_loading_date,expected_rate,enquiry_datetime
                     ) VALUES (
                         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
-                        NULL,$21,$22,$23,$24,$25,$26,$27,NOW()
+                        $21,$22,$23,$24,$25,$26,$27,$28,NOW()
                     ) RETURNING enquiry_id,enquiry_datetime`,
                     [cid,customerId,customerName,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,
                      d.fromPin||null,d.fromCity||null,d.fromState||null,d.fromLandmark||null,d.toPin||null,d.toCity||null,d.toState||null,d.toLandmark||null,
