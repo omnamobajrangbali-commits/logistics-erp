@@ -64,6 +64,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if(gateway && loginPanel && loginForm) {
         document.getElementById("gatewayCreateBtn").onclick=()=>openLogin("admin","create");
         document.getElementById("gatewaySelectBtn").onclick=()=>openLogin("admin","select");
+        document.getElementById("gatewayAdminBtn").onclick=()=>openLogin("admin","administration");
         document.getElementById("loginBackBtn").onclick=logoutHome;
         document.getElementById("backToGatewayBtn").onclick=logoutHome;
         loginForm.addEventListener("submit",async e=>{
@@ -73,6 +74,10 @@ document.addEventListener("DOMContentLoaded", function () {
             try {
                 await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
                 if(stamp!==generation) return;
+                if (gatewayIntent === "administration") {
+                    window.location.assign("/admin.html");
+                    return;
+                }
                 loginForm.reset(); show(loginPanel,false); show(companyAccessPanel,true); show(toolbar,true);
                 show(welcome,true); show(companyCreationPanel,false); show(listSection,true);
                 await loadBusinessTypes();
