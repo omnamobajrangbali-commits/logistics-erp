@@ -240,7 +240,6 @@
 
 
 /* ORGANIZATION HIERARCHY DATABASE + EMPLOYEE ASSIGNMENT */
-#organizationHierarchyScreen{display:block}
 .org-layout{align-items:start}
 .org-panel>label{display:block;margin:14px 0 6px;font-size:11px;font-weight:800;color:#38546c}
 .org-panel>select{width:100%;min-height:39px;padding:9px 10px;border:1px solid #b7c6d2;border-radius:5px;background:#fff;color:#243b50;font:inherit}
