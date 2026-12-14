@@ -12,6 +12,8 @@ async function checkPermission(
     actionCode
 ) {
 
+    const effectiveActionCode = actionCode === "CREATE" ? "ENTRY" : actionCode;
+
     const result = await pool.query(`
 
         WITH actor AS (
@@ -135,7 +137,7 @@ async function checkPermission(
         userId,
         companyId,
         resourceCode,
-        actionCode
+        effectiveActionCode
 
     ]);
 
