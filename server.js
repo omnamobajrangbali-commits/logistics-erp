@@ -552,7 +552,7 @@ if (
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
-        if(urlPath==="/api/company" || urlPath==="/api/company/update" || urlPath.startsWith("/api/lookup/")) {
+        if(urlPath==="/api/company" || urlPath.startsWith("/api/lookup/")) {
             if(session.mode!=="admin" || !user.is_super_admin) return deny(res,403,"ADMINISTRATION ACCESS DENIED");
         }
         if(urlPath.startsWith("/api/company/") && session.mode!=="admin") return deny(res,403,"COMPANY ACCESS REQUIRED");
