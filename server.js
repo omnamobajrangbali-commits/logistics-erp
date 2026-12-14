@@ -561,8 +561,8 @@ if (
         }
         const companyDetailMatch=urlPath.match(/^\\/api\\/company\\/(\\d+)$/);
         if(req.method==="GET"&&companyDetailMatch){
-            if(!user.is_super_admin) return deny(res,403,"SYSTEM ADMINISTRATOR ACCESS REQUIRED");
             const id=Number(companyDetailMatch[1]);
+            if(!user.is_super_admin && !await hasCompanyAccess(user,id)) return deny(res,403,"COMPANY ACCESS DENIED");
             if(!Number.isSafeInteger(id)||id<1) return deny(res,400,"INVALID COMPANY");
             const result=await pool.query("SELECT * FROM public.company_master WHERE company_id=$1",[id]);
             if(!result.rowCount) return deny(res,404,"COMPANY NOT FOUND");
