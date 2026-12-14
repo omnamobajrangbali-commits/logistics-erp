@@ -88,7 +88,7 @@
                         <div class="org-actions"><button class="green" type="submit" id="saveOrgNode">ADD TO STRUCTURE</button><button type="button" id="resetOrgNode">RESET</button></div>
                         <p id="orgMessage" role="status" aria-live="polite"></p>
                     </form>
-                    <div class="org-note"><strong>Preview mode:</strong> entries are saved in this browser for review. They are not yet written to the production database.</div>
+                    <div class="org-note"><strong>Connected mode:</strong> organization structure and employee assignments are saved in the company database.</div>
                 </section>
                 <section class="org-panel">
                     <div class="org-tree-head"><h3>ORGANIZATION STRUCTURE</h3><input id="orgSearch" placeholder="Search structure..." aria-label="Search organization structure"></div>
@@ -97,7 +97,6 @@
                     <div id="orgTree" class="org-tree" aria-live="polite"></div>
                 </section>
             </div>
-        </section>
             <section class="org-people-panel">
                 <div class="org-panel">
                     <h3>EMPLOYEE &amp; REPORTING ASSIGNMENT</h3>
@@ -115,6 +114,7 @@
                     <div class="org-person-table-wrap"><table class="org-person-table"><thead><tr><th>EMPLOYEE</th><th>POSITION / NODE</th><th>REPORTS TO</th><th>ERP USER</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="orgPeopleBody"></tbody></table></div>
                 </div>
             </section>
+        </section>
 
         <!-- CENTRAL AUTHORIZATION MANAGEMENT START -->
 
