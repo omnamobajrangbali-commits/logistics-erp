@@ -1,0 +1,678 @@
+"use strict";
+
+const KYC_KEYS = [
+    "pan",
+    "gstin",
+    "tan",
+    "cin_llpin",
+    "udyam",
+    "iec",
+    "epfo",
+    "esic",
+    "master_agreement"
+];
+
+const ALLOWED_ATTACHMENT_MIME = new Set([
+    "application/pdf",
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp"
+]);
+
+const VERIFICATION_STATUSES = new Set(["Pending", "Verified", "Rejected"]);
+const RISK_REMARKS = new Set(["Clear", "Minor Issue", "High Risk"]);
+
+function cleanStr(val, maxLen = 250) {
+    if (val === undefined || val === null) return "";
+    return String(val).trim().slice(0, maxLen);
+}
+
+function nullableStr(val, maxLen = 250) {
+    const s = cleanStr(val, maxLen);
+    return s === "" ? null : s;
+}
+
+function cleanNum(val, fallback = null) {
+    if (val === undefined || val === null || val === "") return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+function sanitizeAttachment(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const name = cleanStr(raw.name, 180);
+    const type = cleanStr(raw.type, 80).toLowerCase();
+    const size = Number(raw.size) || 0;
+    let dataUrl = null;
+    if (typeof raw.dataUrl === "string" && raw.dataUrl.length > 0) {
+        if (raw.dataUrl.length > 750000) {
+            throw Object.assign(new Error("ATTACHMENT FILE TOO LARGE (MAX 500 KB PER FILE)"), { statusCode: 400 });
+        }
+        const match = raw.dataUrl.match(/^data:([a-z0-9/+.-]+);base64,/i);
+        if (!match || !ALLOWED_ATTACHMENT_MIME.has(match[1].toLowerCase())) {
+            throw Object.assign(new Error("INVALID ATTACHMENT FORMAT (ONLY PDF, JPG, PNG, WEBP ALLOWED)"), { statusCode: 400 });
+        }
+        dataUrl = raw.dataUrl;
+    }
+    if (!name) return null;
+    return { name, type: type || "application/octet-stream", size: Math.max(0, Math.min(size, 5 * 1024 * 1024)), dataUrl };
+}
+
+function sanitizeKycDocs(raw, actorName) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const out = {};
+    for (const key of KYC_KEYS) {
+        const item = src[key] && typeof src[key] === "object" ? src[key] : {};
+        const applicable = item.applicable === true || item.applicable === "true" || item.applicable === "YES";
+        if (!applicable) {
+            out[key] = {
+                applicable: false,
+                docNumber: "",
+                attachment: null,
+                verificationStatus: "Pending",
+                riskRemark: "Clear",
+                verifiedBy: ""
+            };
+        } else {
+            const vStatus = VERIFICATION_STATUSES.has(item.verificationStatus) ? item.verificationStatus : "Pending";
+            const rRemark = RISK_REMARKS.has(item.riskRemark) ? item.riskRemark : "Clear";
+            out[key] = {
+                applicable: true,
+                docNumber: cleanStr(item.docNumber, 80).toUpperCase(),
+                attachment: sanitizeAttachment(item.attachment),
+                verificationStatus: vStatus,
+                riskRemark: rRemark,
+                verifiedBy: cleanStr(item.verifiedBy, 80) || (vStatus !== "Pending" ? actorName : "")
+            };
+        }
+    }
+    return out;
+}
+
+function sanitizeBankDetails(raw, actorName) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    const applicable = src.applicable === true || src.applicable === "true" || src.applicable === "YES";
+    if (!applicable) {
+        return {
+            applicable: false,
+            bankName: "",
+            accountNumber: "",
+            accountType: "Current",
+            ifscCode: "",
+            rtgsNeftCode: "",
+            cancelledCheque: null,
+            verificationStatus: "Pending",
+            riskRemark: "Clear",
+            verifiedBy: ""
+        };
+    }
+    const vStatus = VERIFICATION_STATUSES.has(src.verificationStatus) ? src.verificationStatus : "Pending";
+    const rRemark = RISK_REMARKS.has(src.riskRemark) ? src.riskRemark : "Clear";
+    return {
+        applicable: true,
+        bankName: cleanStr(src.bankName, 160),
+        accountNumber: cleanStr(src.accountNumber, 60),
+        accountType: cleanStr(src.accountType, 40) || "Current",
+        ifscCode: cleanStr(src.ifscCode, 20).toUpperCase(),
+        rtgsNeftCode: cleanStr(src.rtgsNeftCode, 30).toUpperCase(),
+        cancelledCheque: sanitizeAttachment(src.cancelledCheque),
+        verificationStatus: vStatus,
+        riskRemark: rRemark,
+        verifiedBy: cleanStr(src.verifiedBy, 80) || (vStatus !== "Pending" ? actorName : "")
+    };
+}
+
+function sanitizeBranchAddresses(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 30).map(item => {
+        const b = item && typeof item === "object" ? item : {};
+        return {
+            locationName: cleanStr(b.locationName, 120),
+            pinCode: cleanStr(b.pinCode, 10),
+            address: cleanStr(b.address, 300),
+            city: cleanStr(b.city, 100),
+            district: cleanStr(b.district, 100),
+            state: cleanStr(b.state, 100),
+            country: cleanStr(b.country, 80) || "India"
+        };
+    }).filter(b => b.locationName || b.address || b.pinCode || b.city);
+}
+
+function sanitizePoints(raw, type) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, 20).map(pt => {
+        const p = pt && typeof pt === "object" ? pt : {};
+        const base = {
+            pinCode: cleanStr(p.pinCode, 10),
+            city: cleanStr(p.city, 100),
+            state: cleanStr(p.state, 100),
+            addressLandmark: cleanStr(p.addressLandmark, 300),
+            accessibility: cleanStr(p.accessibility, 120),
+            approxHours: cleanStr(p.approxHours, 40)
+        };
+        if (type === "loading") {
+            base.loadingResponsibility = cleanStr(p.loadingResponsibility, 60) || "Customer";
+            base.placementDateTime = cleanStr(p.placementDateTime, 40);
+        } else {
+            base.unloadingResponsibility = cleanStr(p.unloadingResponsibility, 60) || "Customer";
+            base.deliveryDeadline = cleanStr(p.deliveryDeadline, 40);
+            base.ewayBillResponsibility = cleanStr(p.ewayBillResponsibility, 60) || "Customer";
+        }
+        return base;
+    });
+}
+
+async function fetchCompanyContext(db, cid) {
+    const r = await db.query(
+        `SELECT company_id, company_legal_name, trade_display_name, gstin, pan,
+                registered_address_line1, registered_address_line2, registered_pin,
+                registered_city, registered_state, registered_country,
+                official_contact_number, official_email
+         FROM public.company_master WHERE company_id = $1`,
+        [cid]
+    );
+    return r.rows[0] || null;
+}
+
+module.exports = async function handleCstEnqApi({
+    req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess, hasBranchAccess, securityEngine
+}) {
+    const cid = Number(session?.companyId);
+    if (!Number.isSafeInteger(cid) || cid < 1) return deny(res, 400, "ACTIVE COMPANY REQUIRED");
+    if (!await hasCompanyAccess(user, cid)) return deny(res, 403, "COMPANY ACCESS DENIED");
+
+    const actorName = cleanStr(user.username || user.full_name || ("USER-" + user.user_id), 80).toUpperCase();
+
+    async function canDo(resource, action) {
+        if (user.is_super_admin) return true;
+        return await securityEngine.checkPermission(pool, user.user_id, cid, resource, action);
+    }
+
+    // -----------------------------------------
+    // CST-01: LIST / SEARCH CUSTOMERS
+    // -----------------------------------------
+    if (req.method === "GET" && urlPath === "/api/cst/customers") {
+        if (!await canDo("MST_CUSTOMER", "VIEW")) return deny(res, 403, "CUSTOMER VIEW ACCESS DENIED");
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const q = cleanStr(params.get("q"), 120).toLowerCase();
+        const statusFilter = cleanStr(params.get("status"), 30);
+        const r = await pool.query(
+            `SELECT *
+             FROM public.customers
+             WHERE company_id = $1
+               AND ($2 = '' OR strpos(lower(coalesce(customer_code,'') || ' ' || coalesce(customer_name,'') || ' ' || coalesce(trade_name,'') || ' ' || coalesce(customer_type,'') || ' ' || coalesce(primary_contact_person,'') || ' ' || coalesce(mobile_number,'') || ' ' || coalesce(city,'') || ' ' || coalesce(state,'') || ' ' || coalesce(pan_number,'') || ' ' || coalesce(gstin_number,'')), $2) > 0)
+               AND ($3 = '' OR lower(coalesce(customer_status,'')) = lower($3))
+             ORDER BY customer_id DESC
+             LIMIT 200`,
+            [cid, q, statusFilter]
+        );
+        const companyContext = await fetchCompanyContext(pool, cid);
+        return sendJson(res, 200, { success: true, customers: r.rows, companyContext });
+    }
+
+    // -----------------------------------------
+    // CST-01: GET SINGLE CUSTOMER
+    // -----------------------------------------
+    const cstGetMatch = urlPath.match(/^\/api\/cst\/customers\/(\d+)$/);
+    if (req.method === "GET" && cstGetMatch) {
+        if (!await canDo("MST_CUSTOMER", "VIEW")) return deny(res, 403, "CUSTOMER VIEW ACCESS DENIED");
+        const id = Number(cstGetMatch[1]);
+        const r = await pool.query("SELECT * FROM public.customers WHERE company_id = $1 AND customer_id = $2", [cid, id]);
+        if (!r.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
+        const companyContext = await fetchCompanyContext(pool, cid);
+        return sendJson(res, 200, { success: true, customer: r.rows[0], companyContext });
+    }
+
+    // -----------------------------------------
+    // CST-01: SAVE CUSTOMER (SINGLE-ROW ARCHITECTURE)
+    // -----------------------------------------
+    if (req.method === "POST" && urlPath === "/api/cst/customers/save") {
+        const d = await readBody(req, 2 * 1024 * 1024);
+        if (!d || typeof d !== "object" || Array.isArray(d)) return deny(res, 400, "INVALID REQUEST BODY");
+
+        const isEdit = Boolean(d.customer_id);
+        if (!await canDo("MST_CUSTOMER", isEdit ? "EDIT" : "ENTRY")) {
+            return deny(res, 403, isEdit ? "CUSTOMER EDIT ACCESS DENIED" : "CUSTOMER CREATE ACCESS DENIED");
+        }
+
+        const customerName = cleanStr(d.customer_name, 250);
+        const primaryContact = cleanStr(d.primary_contact_person, 160);
+        const mobileNumber = cleanStr(d.mobile_number, 30);
+        const emailAddress = cleanStr(d.email_address, 180).toLowerCase();
+
+        if (!customerName) return deny(res, 400, "CUSTOMER NAME IS REQUIRED");
+        if (!primaryContact) return deny(res, 400, "PRIMARY CONTACT PERSON IS REQUIRED");
+        if (!mobileNumber || !/^\+?[0-9() -]{7,20}$/.test(mobileNumber)) return deny(res, 400, "VALID MOBILE NUMBER IS REQUIRED");
+        if (!emailAddress || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress)) return deny(res, 400, "VALID EMAIL ADDRESS IS REQUIRED");
+
+        const pinCode = nullableStr(d.pin_code, 10);
+        if (pinCode && !/^\d{6}$/.test(pinCode)) return deny(res, 400, "PIN CODE MUST BE 6 DIGITS");
+
+        const kycDocs = sanitizeKycDocs(d.kyc_documents, actorName);
+        if (kycDocs.pan.applicable && kycDocs.pan.docNumber && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycDocs.pan.docNumber)) {
+            return deny(res, 400, "INVALID PAN FORMAT (E.G. ABCDE1234F)");
+        }
+        if (kycDocs.gstin.applicable && kycDocs.gstin.docNumber && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(kycDocs.gstin.docNumber)) {
+            return deny(res, 400, "INVALID GSTIN FORMAT");
+        }
+
+        const bankDetails = sanitizeBankDetails(d.bank_details, actorName);
+        const branchAddresses = sanitizeBranchAddresses(d.branch_addresses);
+        const tabVerifications = d.tab_verifications && typeof d.tab_verifications === "object"
+            ? {
+                tab1: Boolean(d.tab_verifications.tab1),
+                tab2: Boolean(d.tab_verifications.tab2),
+                tab3: Boolean(d.tab_verifications.tab3),
+                tab4: Boolean(d.tab_verifications.tab4),
+                tab5: Boolean(d.tab_verifications.tab5),
+                tab6: Boolean(d.tab_verifications.tab6)
+            }
+            : { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+
+        const creditDays = Math.max(0, Math.trunc(cleanNum(d.credit_days, 0) || 0));
+        const creditLimit = Math.max(0, cleanNum(d.credit_limit, 0) || 0);
+        const turnover2y = cleanNum(d.turnover_last_2_years, null);
+        const projectedMonthly = cleanNum(d.projected_monthly_business, null);
+        const overallStatus = VERIFICATION_STATUSES.has(d.overall_verification_status) ? d.overall_verification_status : "Pending";
+        const verifiedBy = overallStatus === "Pending" ? cleanStr(d.verified_by, 80) : (cleanStr(d.verified_by, 80) || actorName);
+
+        const db = await pool.connect();
+        try {
+            await db.query("BEGIN");
+            await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71401, cid]);
+
+            let saved;
+            if (isEdit) {
+                const custId = Number(d.customer_id);
+                if (!Number.isSafeInteger(custId) || custId < 1) throw Object.assign(new Error("INVALID CUSTOMER ID"), { statusCode: 400 });
+                const existing = await db.query("SELECT customer_id, overall_verification_status, verification_date FROM public.customers WHERE company_id = $1 AND customer_id = $2", [cid, custId]);
+                if (!existing.rowCount) throw Object.assign(new Error("CUSTOMER NOT FOUND"), { statusCode: 404 });
+
+                const shouldStampVerify = overallStatus !== "Pending" && (!existing.rows[0].verification_date || existing.rows[0].overall_verification_status !== overallStatus);
+                const r = await db.query(
+                    `UPDATE public.customers SET
+                        customer_name = $3, customer_type = $4, legal_entity_type = $5, trade_name = $6,
+                        group_parent_company = $7, customer_status = $8, customer_since = $9, industry_sector = $10,
+                        website = $11, customer_category = $12, customer_source = $13,
+                        primary_contact_person = $14, designation = $15, mobile_number = $16, alternate_mobile = $17,
+                        email_address = $18, alternate_email = $19, landline = $20, whatsapp_number = $21,
+                        pin_code = $22, registered_address = $23, same_as_registered = $24, billing_address = $25,
+                        state = $26, district = $27, city = $28, country = $29, branch_addresses = $30::jsonb,
+                        pan_number = $31, gstin_number = $32, tan_number = $33, cin_llpin_number = $34,
+                        udyam_number = $35, iec_number = $36, epfo_number = $37, esic_number = $38,
+                        master_agreement_number = $39, kyc_documents = $40::jsonb, bank_details = $41::jsonb,
+                        payment_terms = $42, credit_days = $43, credit_limit = $44, default_currency = $45,
+                        tds_applicable = $46, tds_section = $47, gst_treatment = $48, default_billing_cycle = $49,
+                        turnover_last_2_years = $50, projected_monthly_business = $51,
+                        tab_verifications = $52::jsonb, modified_by = $53, modified_at = NOW(),
+                        overall_verification_status = $54, verified_by = $55,
+                        verification_date = CASE WHEN $56::boolean THEN NOW() WHEN $54 = 'Pending' THEN NULL ELSE verification_date END
+                     WHERE company_id = $1 AND customer_id = $2
+                     RETURNING *`,
+                    [
+                        cid, custId,
+                        customerName, nullableStr(d.customer_type, 60), nullableStr(d.legal_entity_type, 60), nullableStr(d.trade_name, 250),
+                        nullableStr(d.group_parent_company, 250), cleanStr(d.customer_status, 30) || "Active", nullableStr(d.customer_since, 20), nullableStr(d.industry_sector, 120),
+                        nullableStr(d.website, 250), nullableStr(d.customer_category, 5), nullableStr(d.customer_source, 120),
+                        primaryContact, nullableStr(d.designation, 120), mobileNumber, nullableStr(d.alternate_mobile, 30),
+                        emailAddress, nullableStr(d.alternate_email, 180), nullableStr(d.landline, 30), nullableStr(d.whatsapp_number, 30),
+                        pinCode, nullableStr(d.registered_address, 600), Boolean(d.same_as_registered), nullableStr(d.billing_address, 600),
+                        nullableStr(d.state, 100), nullableStr(d.district, 100), nullableStr(d.city, 100), cleanStr(d.country, 80) || "India", JSON.stringify(branchAddresses),
+                        nullableStr(kycDocs.pan.docNumber, 20), nullableStr(kycDocs.gstin.docNumber, 20), nullableStr(kycDocs.tan.docNumber, 20), nullableStr(kycDocs.cin_llpin.docNumber, 30),
+                        nullableStr(kycDocs.udyam.docNumber, 40), nullableStr(kycDocs.iec.docNumber, 30), nullableStr(kycDocs.epfo.docNumber, 40), nullableStr(kycDocs.esic.docNumber, 40),
+                        nullableStr(kycDocs.master_agreement.docNumber, 60), JSON.stringify(kycDocs), JSON.stringify(bankDetails),
+                        cleanStr(d.payment_terms, 40) || "Credit", creditDays, creditLimit, cleanStr(d.default_currency, 10) || "INR",
+                        Boolean(d.tds_applicable), d.tds_applicable ? nullableStr(d.tds_section, 20) : null, nullableStr(d.gst_treatment, 40), nullableStr(d.default_billing_cycle, 40),
+                        turnover2y, projectedMonthly,
+                        JSON.stringify(tabVerifications), actorName,
+                        overallStatus, nullableStr(verifiedBy, 80), shouldStampVerify
+                    ]
+                );
+                saved = r.rows[0];
+            } else {
+                const nextSeqRes = await db.query(
+                    "SELECT COALESCE(MAX(customer_id), 0) + 1 AS next_seq FROM public.customers WHERE company_id = $1",
+                    [cid]
+                );
+                const seqNum = Number(nextSeqRes.rows[0]?.next_seq || 1);
+                const customerCode = "CUST-" + String(seqNum).padStart(4, "0");
+                const r = await db.query(
+                    `INSERT INTO public.customers (
+                        company_id, branch_id, customer_code,
+                        customer_name, customer_type, legal_entity_type, trade_name,
+                        group_parent_company, customer_status, customer_since, industry_sector,
+                        website, customer_category, customer_source,
+                        primary_contact_person, designation, mobile_number, alternate_mobile,
+                        email_address, alternate_email, landline, whatsapp_number,
+                        pin_code, registered_address, same_as_registered, billing_address,
+                        state, district, city, country, branch_addresses,
+                        pan_number, gstin_number, tan_number, cin_llpin_number,
+                        udyam_number, iec_number, epfo_number, esic_number,
+                        master_agreement_number, kyc_documents, bank_details,
+                        payment_terms, credit_days, credit_limit, default_currency,
+                        tds_applicable, tds_section, gst_treatment, default_billing_cycle,
+                        turnover_last_2_years, projected_monthly_business,
+                        tab_verifications, created_by, created_at, modified_by, modified_at,
+                        overall_verification_status, verified_by, verification_date
+                     ) VALUES (
+                        $1, $2, $3,
+                        $4, $5, $6, $7,
+                        $8, $9, $10, $11,
+                        $12, $13, $14,
+                        $15, $16, $17, $18,
+                        $19, $20, $21, $22,
+                        $23, $24, $25, $26,
+                        $27, $28, $29, $30, $31::jsonb,
+                        $32, $33, $34, $35,
+                        $36, $37, $38, $39,
+                        $40, $41::jsonb, $42::jsonb,
+                        $43, $44, $45, $46,
+                        $47, $48, $49, $50,
+                        $51, $52,
+                        $53::jsonb, $54, NOW(), $54, NOW(),
+                        $55, $56, CASE WHEN $55 <> 'Pending' THEN NOW() ELSE NULL END
+                     ) RETURNING *`,
+                    [
+                        cid, session.branchId || null, customerCode,
+                        customerName, nullableStr(d.customer_type, 60), nullableStr(d.legal_entity_type, 60), nullableStr(d.trade_name, 250),
+                        nullableStr(d.group_parent_company, 250), cleanStr(d.customer_status, 30) || "Active", nullableStr(d.customer_since, 20), nullableStr(d.industry_sector, 120),
+                        nullableStr(d.website, 250), nullableStr(d.customer_category, 5), nullableStr(d.customer_source, 120),
+                        primaryContact, nullableStr(d.designation, 120), mobileNumber, nullableStr(d.alternate_mobile, 30),
+                        emailAddress, nullableStr(d.alternate_email, 180), nullableStr(d.landline, 30), nullableStr(d.whatsapp_number, 30),
+                        pinCode, nullableStr(d.registered_address, 600), Boolean(d.same_as_registered), nullableStr(d.billing_address, 600),
+                        nullableStr(d.state, 100), nullableStr(d.district, 100), nullableStr(d.city, 100), cleanStr(d.country, 80) || "India", JSON.stringify(branchAddresses),
+                        nullableStr(kycDocs.pan.docNumber, 20), nullableStr(kycDocs.gstin.docNumber, 20), nullableStr(kycDocs.tan.docNumber, 20), nullableStr(kycDocs.cin_llpin.docNumber, 30),
+                        nullableStr(kycDocs.udyam.docNumber, 40), nullableStr(kycDocs.iec.docNumber, 30), nullableStr(kycDocs.epfo.docNumber, 40), nullableStr(kycDocs.esic.docNumber, 40),
+                        nullableStr(kycDocs.master_agreement.docNumber, 60), JSON.stringify(kycDocs), JSON.stringify(bankDetails),
+                        cleanStr(d.payment_terms, 40) || "Credit", creditDays, creditLimit, cleanStr(d.default_currency, 10) || "INR",
+                        Boolean(d.tds_applicable), d.tds_applicable ? nullableStr(d.tds_section, 20) : null, nullableStr(d.gst_treatment, 40), nullableStr(d.default_billing_cycle, 40),
+                        turnover2y, projectedMonthly,
+                        JSON.stringify(tabVerifications), actorName,
+                        overallStatus, nullableStr(verifiedBy, 80)
+                    ]
+                );
+                saved = r.rows[0];
+            }
+            await db.query("COMMIT");
+            const companyContext = await fetchCompanyContext(pool, cid);
+            return sendJson(res, isEdit ? 200 : 201, { success: true, customer: saved, companyContext });
+        } catch (err) {
+            try { await db.query("ROLLBACK"); } catch {}
+            return deny(res, err.statusCode || 500, err.statusCode ? err.message : (err.message || "CUSTOMER SAVE FAILED"));
+        } finally {
+            db.release();
+        }
+    }
+
+    // -----------------------------------------
+    // ENQ-01: LIST / SEARCH ENQUIRIES
+    // -----------------------------------------
+    if (req.method === "GET" && urlPath === "/api/enq/enquiries") {
+        if (!await canDo("OPS_ENQUIRY", "VIEW")) return deny(res, 403, "ENQUIRY VIEW ACCESS DENIED");
+        if (session.branchId && !await hasBranchAccess(user, cid, session.branchId)) {
+            return deny(res, 403, "BRANCH ACCESS DENIED");
+        }
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const q = cleanStr(params.get("q"), 120).toLowerCase();
+        const statusFilter = cleanStr(params.get("status"), 30);
+        const r = await pool.query(
+            `SELECT e.*,
+                    c.customer_code AS linked_customer_code,
+                    c.customer_status AS linked_customer_status,
+                    c.payment_terms AS linked_payment_terms,
+                    c.credit_days AS linked_credit_days,
+                    c.credit_limit AS linked_credit_limit
+             FROM public.enquiries e
+             LEFT JOIN public.customers c ON c.company_id = e.company_id AND c.customer_id = e.customer_id
+             WHERE e.company_id = $1
+               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'')), $2) > 0)
+               AND ($3 = '' OR lower(coalesce(e.enquiry_status,'')) = lower($3))
+             ORDER BY e.enquiry_id DESC
+             LIMIT 200`,
+            [cid, q, statusFilter]
+        );
+        return sendJson(res, 200, { success: true, enquiries: r.rows });
+    }
+
+    // -----------------------------------------
+    // ENQ-01: GET SINGLE ENQUIRY
+    // -----------------------------------------
+    const enqGetMatch = urlPath.match(/^\/api\/enq\/enquiries\/(\d+)$/);
+    if (req.method === "GET" && enqGetMatch) {
+        if (!await canDo("OPS_ENQUIRY", "VIEW")) return deny(res, 403, "ENQUIRY VIEW ACCESS DENIED");
+        const id = Number(enqGetMatch[1]);
+        const r = await pool.query(
+            `SELECT e.*,
+                    c.customer_code AS linked_customer_code,
+                    c.customer_status AS linked_customer_status,
+                    c.payment_terms AS linked_payment_terms,
+                    c.credit_days AS linked_credit_days,
+                    c.credit_limit AS linked_credit_limit,
+                    c.overall_verification_status AS linked_verification_status
+             FROM public.enquiries e
+             LEFT JOIN public.customers c ON c.company_id = e.company_id AND c.customer_id = e.customer_id
+             WHERE e.company_id = $1 AND e.enquiry_id = $2`,
+            [cid, id]
+        );
+        if (!r.rowCount) return deny(res, 404, "ENQUIRY NOT FOUND");
+        return sendJson(res, 200, { success: true, enquiry: r.rows[0] });
+    }
+
+    // -----------------------------------------
+    // ENQ-01: SAVE ENQUIRY (STRICT CUSTOMER LINK)
+    // -----------------------------------------
+    if (req.method === "POST" && urlPath === "/api/enq/enquiries/save") {
+        const d = await readBody(req, 512 * 1024);
+        if (!d || typeof d !== "object" || Array.isArray(d)) return deny(res, 400, "INVALID REQUEST BODY");
+
+        const isEdit = Boolean(d.enquiry_id);
+        if (!await canDo("OPS_ENQUIRY", isEdit ? "EDIT" : "ENTRY")) {
+            return deny(res, 403, isEdit ? "ENQUIRY EDIT ACCESS DENIED" : "ENQUIRY CREATE ACCESS DENIED");
+        }
+        if (session.branchId && !await hasBranchAccess(user, cid, session.branchId)) {
+            return deny(res, 403, "BRANCH ACCESS DENIED");
+        }
+
+        const custId = Number(d.customer_id);
+        if (!Number.isSafeInteger(custId) || custId < 1) {
+            return deny(res, 400, "REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01) MUST BE SELECTED");
+        }
+
+        const loadingPoints = sanitizePoints(d.loading_points, "loading");
+        const unloadingPoints = sanitizePoints(d.unloading_points, "unloading");
+        if (!loadingPoints.length) return deny(res, 400, "AT LEAST ONE LOADING POINT IS REQUIRED");
+        if (!unloadingPoints.length) return deny(res, 400, "AT LEAST ONE UNLOADING POINT IS REQUIRED");
+        for (const lp of loadingPoints) {
+            if (!/^\d{6}$/.test(lp.pinCode)) return deny(res, 400, "VALID 6-DIGIT PIN CODE REQUIRED FOR ALL LOADING POINTS");
+        }
+        for (const up of unloadingPoints) {
+            if (!/^\d{6}$/.test(up.pinCode)) return deny(res, 400, "VALID 6-DIGIT PIN CODE REQUIRED FOR ALL UNLOADING POINTS");
+        }
+
+        const commodityName = cleanStr(d.commodity_name, 200);
+        if (!commodityName) return deny(res, 400, "COMMODITY / MATERIAL NAME IS REQUIRED");
+
+        const isLiquid = Boolean(d.is_liquid);
+        const returnLoadAllowed = Boolean(d.return_load_allowed);
+        const expectedVehicles = d.expected_vehicle_count === "" || d.expected_vehicle_count == null ? null : Math.max(1, Math.trunc(Number(d.expected_vehicle_count)));
+        const totalQty = cleanNum(d.total_quantity_tons, null);
+        const klCap = isLiquid ? cleanNum(d.kl_capacity, null) : null;
+        const cLen = !isLiquid ? cleanNum(d.cargo_length, null) : null;
+        const cWid = !isLiquid ? cleanNum(d.cargo_width, null) : null;
+        const cHgt = !isLiquid ? cleanNum(d.cargo_height, null) : null;
+        const unitWt = !isLiquid ? cleanNum(d.weight_per_unit, null) : null;
+
+        for (const num of [totalQty, klCap, cLen, cWid, cHgt, unitWt]) {
+            if (num !== null && num < 0) return deny(res, 400, "NUMERIC MEASUREMENTS CANNOT BE NEGATIVE");
+        }
+
+        const db = await pool.connect();
+        try {
+            await db.query("BEGIN");
+            await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71402, cid]);
+
+            const custRes = await db.query(
+                `SELECT customer_id, customer_code, customer_name, customer_type,
+                        primary_contact_person, mobile_number, email_address,
+                        customer_status, payment_terms, credit_days, credit_limit,
+                        default_currency, overall_verification_status
+                 FROM public.customers
+                 WHERE company_id = $1 AND customer_id = $2`,
+                [cid, custId]
+            );
+            if (!custRes.rowCount) {
+                await db.query("ROLLBACK");
+                return deny(res, 404, "LINKED CUSTOMER NOT FOUND IN CUSTOMER MASTER (CST-01)");
+            }
+            const c = custRes.rows[0];
+            if (String(c.customer_status || "").toLowerCase() === "blocked") {
+                await db.query("ROLLBACK");
+                return deny(res, 403, "CUSTOMER IS BLOCKED IN CUSTOMER MASTER");
+            }
+
+            const creditSnapshot = {
+                customer_status: c.customer_status,
+                payment_terms: c.payment_terms,
+                credit_days: c.credit_days,
+                credit_limit: c.credit_limit,
+                default_currency: c.default_currency,
+                overall_verification_status: c.overall_verification_status
+            };
+
+            const firstLoad = loadingPoints[0] || {};
+            const firstUnload = unloadingPoints[0] || {};
+            const contactPerson = cleanStr(d.contact_person, 160) || c.primary_contact_person;
+            const mobile = cleanStr(d.mobile, 30) || c.mobile_number;
+            const email = cleanStr(d.email, 180) || c.email_address;
+
+            let saved;
+            if (isEdit) {
+                const enqId = Number(d.enquiry_id);
+                if (!Number.isSafeInteger(enqId) || enqId < 1) throw Object.assign(new Error("INVALID ENQUIRY ID"), { statusCode: 400 });
+                const r = await db.query(
+                    `UPDATE public.enquiries SET
+                        enquiry_status = $3,
+                        customer_id = $4, customer_code = $5, customer_name = $6, customer_type = $7,
+                        contact_person = $8, mobile = $9, email = $10, credit_status_snapshot = $11::jsonb,
+                        enquiry_source = $12, reference_person = $13, source_remarks = $14,
+                        received_by_emp_id = $15, handled_by_emp_id = $16, assigned_branch = $17, assigned_department = $18,
+                        load_type = $19, commodity_name = $20, total_quantity_tons = $21, material_nature = $22, packaging_type = $23,
+                        is_liquid = $24, tanker_spec = $25, kl_capacity = $26,
+                        cargo_length = $27, cargo_width = $28, cargo_height = $29, dimension_unit = $30, weight_per_unit = $31,
+                        transit_insurance_by = $32, toll_border_tax_terms = $33, special_vehicle_demand = $34,
+                        special_vehicle_permit_required = $35, special_vehicle_permit_details = $36,
+                        special_driver_training_required = $37, special_driver_training_details = $38,
+                        damage_tolerance_limit = $39, damage_penalty_rate = $40, max_liability_cap = $41,
+                        total_expected_volume = $42, expected_vehicle_count = $43, dispatch_pattern = $44, dispatch_frequency_notes = $45,
+                        return_load_allowed = $46, return_turnaround_time = $47, billing_milestone = $48, pod_requirement = $49,
+                        loading_points = $50::jsonb, unloading_points = $51::jsonb,
+                        from_pincode = $52, from_city = $53, from_state = $54, to_pincode = $55, to_city = $56, to_state = $57,
+                        weight_ton = $21, truck_type = $34, no_of_trucks = $43, lead_source = $12,
+                        modified_by = $58, modified_at = NOW()
+                     WHERE company_id = $1 AND enquiry_id = $2
+                     RETURNING *`,
+                    [
+                        cid, enqId,
+                        cleanStr(d.enquiry_status, 30) || "Open",
+                        c.customer_id, c.customer_code, c.customer_name, nullableStr(c.customer_type, 60),
+                        contactPerson, mobile, email, JSON.stringify(creditSnapshot),
+                        nullableStr(d.enquiry_source, 60), nullableStr(d.reference_person, 160), nullableStr(d.source_remarks, 500),
+                        nullableStr(d.received_by_emp_id, 80), nullableStr(d.handled_by_emp_id, 80), nullableStr(d.assigned_branch, 120), nullableStr(d.assigned_department, 120),
+                        nullableStr(d.load_type, 60), commodityName, totalQty, nullableStr(d.material_nature, 60), nullableStr(d.packaging_type, 60),
+                        isLiquid, isLiquid ? nullableStr(d.tanker_spec, 160) : null, klCap,
+                        cLen, cWid, cHgt, cleanStr(d.dimension_unit, 10) || "ft", unitWt,
+                        nullableStr(d.transit_insurance_by, 60), nullableStr(d.toll_border_tax_terms, 60), nullableStr(d.special_vehicle_demand, 120),
+                        Boolean(d.special_vehicle_permit_required), d.special_vehicle_permit_required ? nullableStr(d.special_vehicle_permit_details, 200) : null,
+                        Boolean(d.special_driver_training_required), d.special_driver_training_required ? nullableStr(d.special_driver_training_details, 200) : null,
+                        nullableStr(d.damage_tolerance_limit, 120), nullableStr(d.damage_penalty_rate, 120), nullableStr(d.max_liability_cap, 120),
+                        nullableStr(d.total_expected_volume, 120), expectedVehicles, nullableStr(d.dispatch_pattern, 80), nullableStr(d.dispatch_frequency_notes, 250),
+                        returnLoadAllowed, returnLoadAllowed ? nullableStr(d.return_turnaround_time, 120) : null, nullableStr(d.billing_milestone, 60), nullableStr(d.pod_requirement, 60),
+                        JSON.stringify(loadingPoints), JSON.stringify(unloadingPoints),
+                        firstLoad.pinCode || null, firstLoad.city || null, firstLoad.state || null, firstUnload.pinCode || null, firstUnload.city || null, firstUnload.state || null,
+                        actorName
+                    ]
+                );
+                if (!r.rowCount) throw Object.assign(new Error("ENQUIRY NOT FOUND"), { statusCode: 404 });
+                saved = r.rows[0];
+            } else {
+                const yr = new Date().getFullYear();
+                const nextSeqRes = await db.query(
+                    "SELECT COALESCE(MAX(enquiry_id), 0) + 1 AS next_seq FROM public.enquiries WHERE company_id = $1",
+                    [cid]
+                );
+                const seqNum = Number(nextSeqRes.rows[0]?.next_seq || 1);
+                const enquiryNumber = `ENQ-${yr}-${String(seqNum).padStart(4, "0")}`;
+                const nowTime = new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
+                const r = await db.query(
+                    `INSERT INTO public.enquiries (
+                        company_id, branch_id, created_branch_id, enquiry_number, enquiry_date, enquiry_time, enquiry_datetime, enquiry_status,
+                        customer_id, customer_code, customer_name, customer_type, contact_person, mobile, email, credit_status_snapshot,
+                        enquiry_source, reference_person, source_remarks,
+                        received_by_emp_id, handled_by_emp_id, assigned_branch, assigned_department,
+                        load_type, commodity_name, total_quantity_tons, material_nature, packaging_type,
+                        is_liquid, tanker_spec, kl_capacity,
+                        cargo_length, cargo_width, cargo_height, dimension_unit, weight_per_unit,
+                        transit_insurance_by, toll_border_tax_terms, special_vehicle_demand,
+                        special_vehicle_permit_required, special_vehicle_permit_details,
+                        special_driver_training_required, special_driver_training_details,
+                        damage_tolerance_limit, damage_penalty_rate, max_liability_cap,
+                        total_expected_volume, expected_vehicle_count, dispatch_pattern, dispatch_frequency_notes,
+                        return_load_allowed, return_turnaround_time, billing_milestone, pod_requirement,
+                        loading_points, unloading_points,
+                        from_pincode, from_city, from_state, to_pincode, to_city, to_state,
+                        weight_ton, truck_type, no_of_trucks, lead_source,
+                        created_by, modified_by, modified_at
+                     ) VALUES (
+                        $1, $2, $2, $3, CURRENT_DATE, $4, NOW(), $5,
+                        $6, $7, $8, $9, $10, $11, $12, $13::jsonb,
+                        $14, $15, $16,
+                        $17, $18, $19, $20,
+                        $21, $22, $23, $24, $25,
+                        $26, $27, $28,
+                        $29, $30, $31, $32, $33,
+                        $34, $35, $36,
+                        $37, $38,
+                        $39, $40,
+                        $41, $42, $43,
+                        $44, $45, $46, $47,
+                        $48, $49, $50, $51,
+                        $52::jsonb, $53::jsonb,
+                        $54, $55, $56, $57, $58, $59,
+                        $23, $36, $45, $14,
+                        $60, $60, NOW()
+                     ) RETURNING *`,
+                    [
+                        cid, session.branchId || null, enquiryNumber, cleanStr(d.enquiry_time, 20) || nowTime, cleanStr(d.enquiry_status, 30) || "Open",
+                        c.customer_id, c.customer_code, c.customer_name, nullableStr(c.customer_type, 60), contactPerson, mobile, email, JSON.stringify(creditSnapshot),
+                        nullableStr(d.enquiry_source, 60), nullableStr(d.reference_person, 160), nullableStr(d.source_remarks, 500),
+                        nullableStr(d.received_by_emp_id, 80), nullableStr(d.handled_by_emp_id, 80), nullableStr(d.assigned_branch, 120), nullableStr(d.assigned_department, 120),
+                        nullableStr(d.load_type, 60), commodityName, totalQty, nullableStr(d.material_nature, 60), nullableStr(d.packaging_type, 60),
+                        isLiquid, isLiquid ? nullableStr(d.tanker_spec, 160) : null, klCap,
+                        cLen, cWid, cHgt, cleanStr(d.dimension_unit, 10) || "ft", unitWt,
+                        nullableStr(d.transit_insurance_by, 60), nullableStr(d.toll_border_tax_terms, 60), nullableStr(d.special_vehicle_demand, 120),
+                        Boolean(d.special_vehicle_permit_required), d.special_vehicle_permit_required ? nullableStr(d.special_vehicle_permit_details, 200) : null,
+                        Boolean(d.special_driver_training_required), d.special_driver_training_required ? nullableStr(d.special_driver_training_details, 200) : null,
+                        nullableStr(d.damage_tolerance_limit, 120), nullableStr(d.damage_penalty_rate, 120), nullableStr(d.max_liability_cap, 120),
+                        nullableStr(d.total_expected_volume, 120), expectedVehicles, nullableStr(d.dispatch_pattern, 80), nullableStr(d.dispatch_frequency_notes, 250),
+                        returnLoadAllowed, returnLoadAllowed ? nullableStr(d.return_turnaround_time, 120) : null, nullableStr(d.billing_milestone, 60), nullableStr(d.pod_requirement, 60),
+                        JSON.stringify(loadingPoints), JSON.stringify(unloadingPoints),
+                        firstLoad.pinCode || null, firstLoad.city || null, firstLoad.state || null, firstUnload.pinCode || null, firstUnload.city || null, firstUnload.state || null,
+                        actorName
+                    ]
+                );
+                saved = r.rows[0];
+            }
+
+            await db.query("COMMIT");
+            return sendJson(res, isEdit ? 200 : 201, { success: true, enquiry: saved });
+        } catch (err) {
+            try { await db.query("ROLLBACK"); } catch {}
+            return deny(res, err.statusCode || 500, err.statusCode ? err.message : (err.message || "ENQUIRY SAVE FAILED"));
+        } finally {
+            db.release();
+        }
+    }
+
+    return false;
+};

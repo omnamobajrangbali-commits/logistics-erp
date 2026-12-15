@@ -213,6 +213,256 @@ const customers = [
 let nextCustomerId = 2;
 const enquiries = [];
 let nextEnquiryId = 1;
+
+const cstCustomers = [
+    {
+        customer_id: 1,
+        company_id: 1,
+        branch_id: 1,
+        customer_code: "CUST-0001",
+        customer_name: "EASTERN STEEL WORKS LTD",
+        customer_type: "Shipper",
+        legal_entity_type: "Public Ltd",
+        trade_name: "EASTERN STEEL",
+        group_parent_company: "EASTERN INDUSTRIAL GROUP",
+        customer_status: "Active",
+        customer_since: "2022-04-01",
+        industry_sector: "Steel & Metals",
+        website: "https://easternsteel.example.com",
+        customer_category: "A",
+        customer_source: "Direct Corporate Tie-up",
+        primary_contact_person: "Rajesh Verma",
+        designation: "VP Logistics",
+        mobile_number: "9830011223",
+        alternate_mobile: "9830011229",
+        email_address: "rajesh@easternsteel.example.com",
+        alternate_email: "dispatch@easternsteel.example.com",
+        landline: "033-22114400",
+        whatsapp_number: "9830011223",
+        pin_code: "700001",
+        registered_address: "14 Netaji Subhas Road, B.B.D. Bagh",
+        same_as_registered: true,
+        billing_address: "14 Netaji Subhas Road, B.B.D. Bagh",
+        state: "West Bengal",
+        district: "Kolkata",
+        city: "Kolkata",
+        country: "India",
+        branch_addresses: [
+            { locationName: "Durgapur Rolling Plant", pinCode: "713203", address: "Plot 44, Industrial Estate, Durgapur", city: "Durgapur", district: "Paschim Bardhaman", state: "West Bengal", country: "India" }
+        ],
+        pan_number: "AAACE1234K",
+        gstin_number: "19AAACE1234K1Z1",
+        tan_number: "CALE12345B",
+        cin_llpin_number: "L27100WB2005PLC104210",
+        udyam_number: null,
+        iec_number: "0205011223",
+        epfo_number: null,
+        esic_number: null,
+        master_agreement_number: "MSA-ESW-2026-01",
+        kyc_documents: {
+            pan: { applicable: true, docNumber: "AAACE1234K", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
+            gstin: { applicable: true, docNumber: "19AAACE1234K1Z1", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
+            tan: { applicable: true, docNumber: "CALE12345B", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            cin_llpin: { applicable: true, docNumber: "L27100WB2005PLC104210", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
+            udyam: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            iec: { applicable: true, docNumber: "0205011223", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
+            epfo: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            esic: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            master_agreement: { applicable: true, docNumber: "MSA-ESW-2026-01", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" }
+        },
+        bank_details: {
+            applicable: true,
+            bankName: "HDFC Bank Ltd",
+            accountNumber: "50200044112233",
+            accountType: "Current",
+            ifscCode: "HDFC0000014",
+            rtgsNeftCode: "HDFC0000014",
+            cancelledCheque: null,
+            verificationStatus: "Verified",
+            riskRemark: "Clear",
+            verifiedBy: "PREVIEW_ADMIN"
+        },
+        payment_terms: "Credit",
+        credit_days: 30,
+        credit_limit: 1500000,
+        default_currency: "INR",
+        tds_applicable: true,
+        tds_section: "194C",
+        gst_treatment: "Registered",
+        default_billing_cycle: "Monthly",
+        turnover_last_2_years: 85000000,
+        projected_monthly_business: 1200000,
+        tab_verifications: { tab1: true, tab2: true, tab3: true, tab4: true, tab5: true, tab6: true },
+        created_by: "PREVIEW_ADMIN",
+        created_at: "2026-01-15T09:30:00Z",
+        modified_by: "PREVIEW_ADMIN",
+        modified_at: "2026-02-01T11:15:00Z",
+        overall_verification_status: "Verified",
+        verified_by: "PREVIEW_ADMIN",
+        verification_date: "2026-02-01T11:15:00Z"
+    },
+    {
+        customer_id: 2,
+        company_id: 1,
+        branch_id: 2,
+        customer_code: "CUST-0002",
+        customer_name: "APEX CHEMICALS & POLYMERS PVT LTD",
+        customer_type: "Corporate",
+        legal_entity_type: "Pvt Ltd",
+        trade_name: "APEX POLYMERS",
+        group_parent_company: "",
+        customer_status: "Active",
+        customer_since: "2024-07-10",
+        industry_sector: "Chemicals & Petrochemicals",
+        website: "https://apexpolymers.example.com",
+        customer_category: "A",
+        customer_source: "Tender",
+        primary_contact_person: "Sneha Kulkarni",
+        designation: "Supply Chain Head",
+        mobile_number: "9820044556",
+        alternate_mobile: "",
+        email_address: "sneha@apexpolymers.example.com",
+        alternate_email: "",
+        landline: "022-49012200",
+        whatsapp_number: "9820044556",
+        pin_code: "400072",
+        registered_address: "Plot C-19, MIDC Marol, Andheri East",
+        same_as_registered: true,
+        billing_address: "Plot C-19, MIDC Marol, Andheri East",
+        state: "Maharashtra",
+        district: "Mumbai",
+        city: "Mumbai",
+        country: "India",
+        branch_addresses: [],
+        pan_number: "AAACA9087M",
+        gstin_number: "27AAACA9087M1Z9",
+        tan_number: null,
+        cin_llpin_number: "U24100MH2019PTC320112",
+        udyam_number: null,
+        iec_number: null,
+        epfo_number: null,
+        esic_number: null,
+        master_agreement_number: null,
+        kyc_documents: {
+            pan: { applicable: true, docNumber: "AAACA9087M", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
+            gstin: { applicable: true, docNumber: "27AAACA9087M1Z9", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
+            tan: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            cin_llpin: { applicable: true, docNumber: "U24100MH2019PTC320112", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            udyam: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            iec: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            epfo: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            esic: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
+            master_agreement: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" }
+        },
+        bank_details: {
+            applicable: true,
+            bankName: "ICICI Bank",
+            accountNumber: "000405019922",
+            accountType: "Current",
+            ifscCode: "ICIC0000004",
+            rtgsNeftCode: "ICIC0000004",
+            cancelledCheque: null,
+            verificationStatus: "Pending",
+            riskRemark: "Clear",
+            verifiedBy: ""
+        },
+        payment_terms: "Credit",
+        credit_days: 45,
+        credit_limit: 2500000,
+        default_currency: "INR",
+        tds_applicable: true,
+        tds_section: "194C",
+        gst_treatment: "Registered",
+        default_billing_cycle: "Fortnightly",
+        turnover_last_2_years: 120000000,
+        projected_monthly_business: 1850000,
+        tab_verifications: { tab1: true, tab2: true, tab3: true, tab4: false, tab5: true, tab6: false },
+        created_by: "PREVIEW_ADMIN",
+        created_at: "2026-02-10T10:00:00Z",
+        modified_by: "PREVIEW_ADMIN",
+        modified_at: "2026-02-10T10:00:00Z",
+        overall_verification_status: "Pending",
+        verified_by: "",
+        verification_date: null
+    }
+];
+let nextCstCustomerId = 3;
+
+const cstEnquiries = [
+    {
+        enquiry_id: 1,
+        company_id: 1,
+        branch_id: 1,
+        enquiry_number: "ENQ-2026-0001",
+        enquiry_date: "2026-03-10",
+        enquiry_time: "10:30 AM",
+        enquiry_datetime: "2026-03-10T10:30:00Z",
+        enquiry_status: "Open",
+        customer_id: 1,
+        customer_code: "CUST-0001",
+        customer_name: "EASTERN STEEL WORKS LTD",
+        customer_type: "Shipper",
+        contact_person: "Rajesh Verma",
+        mobile: "9830011223",
+        email: "rajesh@easternsteel.example.com",
+        credit_status_snapshot: {
+            customer_status: "Active",
+            payment_terms: "Credit",
+            credit_days: 30,
+            credit_limit: 1500000,
+            default_currency: "INR",
+            overall_verification_status: "Verified"
+        },
+        enquiry_source: "Email",
+        reference_person: "Rajesh Verma",
+        source_remarks: "Monthly coil dispatch requirement",
+        received_by_emp_id: "EMP-102",
+        handled_by_emp_id: "EMP-108",
+        assigned_branch: "Head Office",
+        assigned_department: "FTL Operations",
+        load_type: "Full Truck Load (FTL)",
+        commodity_name: "HR Steel Coils",
+        total_quantity_tons: 28,
+        material_nature: "Bulk",
+        packaging_type: "Loose",
+        is_liquid: false,
+        tanker_spec: null,
+        kl_capacity: null,
+        cargo_length: 20,
+        cargo_width: 7,
+        cargo_height: 6,
+        dimension_unit: "ft",
+        weight_per_unit: 7,
+        transit_insurance_by: "Customer",
+        toll_border_tax_terms: "Included in Freight",
+        special_vehicle_demand: "32ft MXL",
+        special_vehicle_permit_required: false,
+        special_vehicle_permit_details: null,
+        special_driver_training_required: false,
+        special_driver_training_details: null,
+        damage_tolerance_limit: "0.25% Transit Moisture",
+        damage_penalty_rate: "Actual Repair / Deduction",
+        max_liability_cap: "Up to Invoice Value",
+        total_expected_volume: "140 MT / Month",
+        expected_vehicle_count: 2,
+        dispatch_pattern: "Regular Daily-Weekly Schedule",
+        dispatch_frequency_notes: "2 vehicles every Tuesday",
+        return_load_allowed: false,
+        return_turnaround_time: null,
+        billing_milestone: "On POD Submission",
+        pod_requirement: "Physical Hard-Copy POD",
+        loading_points: [
+            { pinCode: "700001", city: "Kolkata", state: "West Bengal", addressLandmark: "Durgapur Dispatch Yard Gate 2", loadingResponsibility: "Customer", accessibility: "24x7 Crane Available", approxHours: "3", placementDateTime: "2026-03-15T09:00" }
+        ],
+        unloading_points: [
+            { pinCode: "400072", city: "Mumbai", state: "Maharashtra", addressLandmark: "Andheri East Industrial Hub", unloadingResponsibility: "Customer", accessibility: "Night Entry Only", approxHours: "4", deliveryDeadline: "2026-03-19T18:00", ewayBillResponsibility: "Customer" }
+        ],
+        created_by: "PREVIEW_ADMIN",
+        modified_by: "PREVIEW_ADMIN",
+        modified_at: "2026-03-10T10:30:00Z"
+    }
+];
+let nextCstEnquiryId = 2;
 const lookupValues = [
     { lookup_id: 1, lookup_type: "LEAD_SOURCE", lookup_value: "Direct Referral" },
     { lookup_id: 2, lookup_type: "MATERIAL", lookup_value: "Steel Coils" },
@@ -653,6 +903,152 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
 
     if (req.method === "GET" && urlPath.startsWith("/api/enquiries/")) {
         return sendJson(res, 200, { success: true, enquiries });
+    }
+
+    // --- CST-01 & ENQ-01 Demo Endpoints ---
+    if (req.method === "GET" && urlPath === "/api/cst/customers") {
+        const cid = session.companyId;
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const q = (params.get("q") || "").trim().toLowerCase();
+        const statusFilter = (params.get("status") || "").trim().toLowerCase();
+        const list = cstCustomers.filter(c =>
+            c.company_id === cid &&
+            (!statusFilter || String(c.customer_status || "").toLowerCase() === statusFilter) &&
+            (!q || [c.customer_code, c.customer_name, c.trade_name, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number].some(v => String(v || "").toLowerCase().includes(q)))
+        );
+        const companyContext = companies.find(c => c.company_id === cid) || companies[0] || null;
+        return sendJson(res, 200, { success: true, customers: list, companyContext });
+    }
+
+    const cstOneMatch = urlPath.match(/^\/api\/cst\/customers\/(\d+)$/);
+    if (req.method === "GET" && cstOneMatch) {
+        const cid = session.companyId;
+        const id = Number(cstOneMatch[1]);
+        const c = cstCustomers.find(x => x.company_id === cid && x.customer_id === id);
+        if (!c) return deny(res, 404, "CUSTOMER NOT FOUND");
+        const companyContext = companies.find(x => x.company_id === cid) || companies[0] || null;
+        return sendJson(res, 200, { success: true, customer: c, companyContext });
+    }
+
+    if (req.method === "POST" && urlPath === "/api/cst/customers/save") {
+        const cid = session.companyId;
+        const d = await readBody(req, 2 * 1024 * 1024);
+        if (!String(d.customer_name || "").trim()) return deny(res, 400, "CUSTOMER NAME IS REQUIRED");
+        if (!String(d.primary_contact_person || "").trim()) return deny(res, 400, "PRIMARY CONTACT PERSON IS REQUIRED");
+        if (!String(d.mobile_number || "").trim()) return deny(res, 400, "VALID MOBILE NUMBER IS REQUIRED");
+        if (!String(d.email_address || "").trim()) return deny(res, 400, "VALID EMAIL ADDRESS IS REQUIRED");
+
+        const now = new Date().toISOString();
+        const actor = DEMO_USER.username.toUpperCase();
+        let saved;
+        if (d.customer_id) {
+            saved = cstCustomers.find(x => x.company_id === cid && x.customer_id === Number(d.customer_id));
+            if (!saved) return deny(res, 404, "CUSTOMER NOT FOUND");
+            Object.assign(saved, d, {
+                pan_number: d.kyc_documents?.pan?.applicable ? (d.kyc_documents.pan.docNumber || null) : null,
+                gstin_number: d.kyc_documents?.gstin?.applicable ? (d.kyc_documents.gstin.docNumber || null) : null,
+                modified_by: actor,
+                modified_at: now,
+                verification_date: d.overall_verification_status && d.overall_verification_status !== "Pending" ? (saved.verification_date || now) : null
+            });
+        } else {
+            const id = nextCstCustomerId++;
+            saved = {
+                ...d,
+                customer_id: id,
+                company_id: cid,
+                branch_id: session.branchId || 1,
+                customer_code: "CUST-" + String(id).padStart(4, "0"),
+                customer_status: d.customer_status || "Active",
+                pan_number: d.kyc_documents?.pan?.applicable ? (d.kyc_documents.pan.docNumber || null) : null,
+                gstin_number: d.kyc_documents?.gstin?.applicable ? (d.kyc_documents.gstin.docNumber || null) : null,
+                created_by: actor,
+                created_at: now,
+                modified_by: actor,
+                modified_at: now,
+                verification_date: d.overall_verification_status && d.overall_verification_status !== "Pending" ? now : null
+            };
+            cstCustomers.unshift(saved);
+        }
+        const companyContext = companies.find(c => c.company_id === cid) || companies[0] || null;
+        return sendJson(res, d.customer_id ? 200 : 201, { success: true, customer: saved, companyContext });
+    }
+
+    if (req.method === "GET" && urlPath === "/api/enq/enquiries") {
+        const cid = session.companyId;
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const q = (params.get("q") || "").trim().toLowerCase();
+        const statusFilter = (params.get("status") || "").trim().toLowerCase();
+        const list = cstEnquiries.filter(e =>
+            e.company_id === cid &&
+            (!statusFilter || String(e.enquiry_status || "").toLowerCase() === statusFilter) &&
+            (!q || [e.enquiry_number, e.customer_name, e.customer_code, e.commodity_name, e.load_type, e.enquiry_source].some(v => String(v || "").toLowerCase().includes(q)))
+        );
+        return sendJson(res, 200, { success: true, enquiries: list });
+    }
+
+    const enqOneMatch = urlPath.match(/^\/api\/enq\/enquiries\/(\d+)$/);
+    if (req.method === "GET" && enqOneMatch) {
+        const cid = session.companyId;
+        const id = Number(enqOneMatch[1]);
+        const e = cstEnquiries.find(x => x.company_id === cid && x.enquiry_id === id);
+        if (!e) return deny(res, 404, "ENQUIRY NOT FOUND");
+        return sendJson(res, 200, { success: true, enquiry: e });
+    }
+
+    if (req.method === "POST" && urlPath === "/api/enq/enquiries/save") {
+        const cid = session.companyId;
+        const d = await readBody(req, 512 * 1024);
+        const cust = cstCustomers.find(c => c.company_id === cid && c.customer_id === Number(d.customer_id));
+        if (!cust) return deny(res, 400, "REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01) MUST BE SELECTED");
+        if (!String(d.commodity_name || "").trim()) return deny(res, 400, "COMMODITY / MATERIAL NAME IS REQUIRED");
+        const now = new Date();
+        const actor = DEMO_USER.username.toUpperCase();
+        const creditSnapshot = {
+            customer_status: cust.customer_status,
+            payment_terms: cust.payment_terms,
+            credit_days: cust.credit_days,
+            credit_limit: cust.credit_limit,
+            default_currency: cust.default_currency,
+            overall_verification_status: cust.overall_verification_status
+        };
+        let saved;
+        if (d.enquiry_id) {
+            saved = cstEnquiries.find(x => x.company_id === cid && x.enquiry_id === Number(d.enquiry_id));
+            if (!saved) return deny(res, 404, "ENQUIRY NOT FOUND");
+            Object.assign(saved, d, {
+                customer_id: cust.customer_id,
+                customer_code: cust.customer_code,
+                customer_name: cust.customer_name,
+                customer_type: cust.customer_type,
+                credit_status_snapshot: creditSnapshot,
+                modified_by: actor,
+                modified_at: now.toISOString()
+            });
+        } else {
+            const id = nextCstEnquiryId++;
+            saved = {
+                ...d,
+                enquiry_id: id,
+                company_id: cid,
+                branch_id: session.branchId || 1,
+                enquiry_number: `ENQ-${now.getFullYear()}-${String(id).padStart(4, "0")}`,
+                enquiry_date: now.toISOString().slice(0, 10),
+                enquiry_time: now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }),
+                enquiry_datetime: now.toISOString(),
+                enquiry_status: d.enquiry_status || "Open",
+                customer_id: cust.customer_id,
+                customer_code: cust.customer_code,
+                customer_name: cust.customer_name,
+                customer_type: cust.customer_type,
+                credit_status_snapshot: creditSnapshot,
+                created_by: actor,
+                modified_by: actor,
+                modified_at: now.toISOString()
+            };
+            cstEnquiries.unshift(saved);
+        }
+        return sendJson(res, d.enquiry_id ? 200 : 201, { success: true, enquiry: saved });
     }
 
     if (urlPath === "/api/lookup-master" && req.method === "GET") {

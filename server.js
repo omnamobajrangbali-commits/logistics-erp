@@ -5,6 +5,7 @@ const path = require("path");
 const { Pool } = require("pg");
 const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
+const cstEnqApi = require("./cst-enq-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
@@ -96,10 +97,10 @@ function sendJson(res, status, data) {
     res.end(JSON.stringify(data));
 }
 
-function readBody(req) {
+function readBody(req, maxBytes = 65536) {
     return new Promise((resolve, reject) => {
         let body = "";
-        req.on("data", chunk => { body += chunk.toString(); if (body.length > 65536) { reject(new Error("REQUEST TOO LARGE")); req.destroy(); } });
+        req.on("data", chunk => { body += chunk.toString(); if (body.length > maxBytes) { reject(new Error("REQUEST TOO LARGE")); req.destroy(); } });
         req.on("error", reject);
         req.on("end", () => {
             try { resolve(JSON.parse(body)); } catch { reject(new Error("INVALID_JSON")); }
@@ -534,6 +535,24 @@ if (
     });
 
 }
+
+if (urlPath.startsWith("/api/cst/") || urlPath.startsWith("/api/enq/")) {
+    const handled = await cstEnqApi({
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny,
+        hasCompanyAccess,
+        hasBranchAccess,
+        securityEngine
+    });
+    if (handled !== false) return handled;
+}
         // Dynamic, company-scoped lookup master used by Enquiry fields.
         if (urlPath === "/api/lookup-master" && req.method === "GET") {
             const params = new URL(req.url,"http://localhost").searchParams;
@@ -898,6 +917,8 @@ const allowedFiles = [
     "transaction-admin.js",
     "erp-forms.js",
     "erp-forms.css",
+    "cst-master.js",
+    "enq-module.js",
     "branch-context.js",
     "branch.css"
 

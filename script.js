@@ -1460,3 +1460,253 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
 // ======================================
+// GLOBAL SAP-STYLE T-CODE ROUTER & CTRL+K PALETTE
+// ======================================
+(function initGlobalTcodeSystem() {
+  const TCODE_DIRECTORY = [
+    { code: "CMP-01", title: "Company Master", module: "MST", desc: "Create, edit & select company" },
+    { code: "BRN-01", title: "Branch Master", module: "MST", desc: "Manage branches & user access" },
+    { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement" },
+    { code: "ENQ-01", title: "Enquiry Entry Form", module: "OPS", desc: "Logistics enquiry register & 6-group entry" }
+  ];
+
+  function normalizeTcode(raw) {
+    let s = String(raw || "").trim().toUpperCase();
+    s = s.replace(/^\/[NO]\s*/i, "").trim();
+    const compact = s.replace(/[^A-Z0-9]/g, "");
+    if (compact === "CMP01" || compact === "CMP") return "CMP-01";
+    if (compact === "BRN01" || compact === "BRN") return "BRN-01";
+    if (compact === "CST01" || compact === "CST") return "CST-01";
+    if (compact === "ENQ01" || compact === "ENQ") return "ENQ-01";
+    return s;
+  }
+
+  let statusTimer = null;
+  function setTcodeStatus(msg, type = "") {
+    const el = document.getElementById("globalTcodeStatus");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.className = "tcode-status" + (type ? " is-" + type : "");
+    clearTimeout(statusTimer);
+    if (msg) {
+      statusTimer = setTimeout(() => {
+        el.textContent = "";
+        el.className = "tcode-status";
+      }, 4200);
+    }
+  }
+
+  function ensurePalette() {
+    let palette = document.getElementById("erpTcodePalette");
+    if (palette) return palette;
+    palette = document.createElement("div");
+    palette.id = "erpTcodePalette";
+    palette.className = "erp-tcode-palette";
+    palette.hidden = true;
+    palette.innerHTML = `
+      <div class="erp-tcode-palette-card" role="dialog" aria-modal="true" aria-label="T-Code Command Bar">
+        <div class="erp-tcode-palette-head">
+          <span>SAP-STYLE T-CODE QUICK NAVIGATION</span>
+          <span><kbd>ESC</kbd> CLOSE</span>
+        </div>
+        <form class="erp-tcode-palette-form" id="erpTcodePaletteForm" autocomplete="off">
+          <input id="erpTcodePaletteInput" type="text" placeholder="Type /n CST-01, ENQ-01, BRN-01, CMP-01..." maxlength="30">
+          <button type="submit" class="erp-btn erp-btn-primary">OPEN</button>
+        </form>
+        <div class="erp-tcode-palette-list" id="erpTcodePaletteList"></div>
+      </div>
+    `;
+    document.body.appendChild(palette);
+    const list = palette.querySelector("#erpTcodePaletteList");
+    TCODE_DIRECTORY.forEach(item => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "erp-tcode-palette-item";
+      const left = document.createElement("strong");
+      left.textContent = item.code;
+      const mid = document.createElement("span");
+      mid.textContent = item.title;
+      const right = document.createElement("small");
+      right.textContent = item.desc;
+      right.style.color = "#64748b";
+      btn.append(left, mid, right);
+      btn.addEventListener("click", () => {
+        palette.hidden = true;
+        openTcode(item.code);
+      });
+      list.appendChild(btn);
+    });
+    palette.addEventListener("click", e => {
+      if (e.target === palette) palette.hidden = true;
+    });
+    palette.querySelector("#erpTcodePaletteForm").addEventListener("submit", e => {
+      e.preventDefault();
+      const val = palette.querySelector("#erpTcodePaletteInput").value;
+      palette.hidden = true;
+      openTcode(val);
+    });
+    return palette;
+  }
+
+  function openPalette() {
+    const palette = ensurePalette();
+    palette.hidden = false;
+    const inp = palette.querySelector("#erpTcodePaletteInput");
+    if (inp) {
+      inp.value = "";
+      inp.focus();
+    }
+  }
+
+  function prepareWorkspaceModuleScreen(moduleTitle, formId) {
+    const gateway = document.getElementById("erpGateway");
+    const login = document.getElementById("erpLoginPanel");
+    const companyPanel = document.getElementById("companyAccessPanel");
+    const creationPanel = document.getElementById("companyCreationPanel");
+    const erp = document.getElementById("erpWorkspace");
+    const period = document.getElementById("financialPeriodScreen");
+    const ws = document.getElementById("erpModuleWorkspace");
+    const explorer = document.getElementById("erpModuleExplorer");
+    const detail = document.getElementById("erpModuleScreen");
+    const title = document.getElementById("erpModuleTitle");
+    const codeEl = document.getElementById("erpActiveScreenCode");
+    const selPanel = document.getElementById("selectedCompanyPanel");
+
+    if (creationPanel) {
+      creationPanel.classList.remove("company-form-fullscreen");
+      creationPanel.hidden = true;
+    }
+    if (gateway) gateway.hidden = true;
+    if (login) login.hidden = true;
+    if (companyPanel) companyPanel.hidden = true;
+    if (erp) erp.hidden = false;
+    if (selPanel) selPanel.hidden = true;
+    if (period) period.hidden = true;
+    if (ws) ws.hidden = false;
+    if (explorer) explorer.hidden = true;
+    if (detail) detail.hidden = false;
+    if (title) title.textContent = moduleTitle;
+    if (codeEl) codeEl.textContent = "FORM ID: " + formId;
+  }
+
+  function openTcode(rawCode) {
+    const code = normalizeTcode(rawCode);
+    const input = document.getElementById("globalTcodeInput");
+    if (!code) return;
+
+    const valid = TCODE_DIRECTORY.find(t => t.code === code);
+    if (!valid) {
+      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-01, BRN-01, CST-01, ENQ-01)", "error");
+      return;
+    }
+
+    const activeCid = document.documentElement.dataset.activeCompanyId || "";
+    const companyPanel = document.getElementById("companyAccessPanel");
+    const erpWorkspace = document.getElementById("erpWorkspace");
+    const gateway = document.getElementById("erpGateway");
+    const isLoggedIn = (companyPanel && !companyPanel.hidden) || (erpWorkspace && !erpWorkspace.hidden) || Boolean(activeCid);
+
+    if (code === "CMP-01") {
+      if (!isLoggedIn) {
+        setTcodeStatus("LOGIN FIRST TO OPEN CMP-01", "error");
+        if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
+        return;
+      }
+      const host = document.getElementById("companyModuleContainer");
+      if (host) {
+        host.classList.remove("ef-fullscreen-host");
+        host.replaceChildren();
+      }
+      const creationPanel = document.getElementById("companyCreationPanel");
+      if (creationPanel) {
+        creationPanel.classList.remove("company-form-fullscreen");
+        creationPanel.hidden = true;
+      }
+      if (erpWorkspace) erpWorkspace.hidden = true;
+      if (gateway) gateway.hidden = true;
+      if (companyPanel) companyPanel.hidden = false;
+      document.getElementById("viewCompaniesBtn")?.click();
+      setTcodeStatus("OPENED CMP-01 · COMPANY MASTER", "success");
+      if (input) input.value = "CMP-01";
+      return;
+    }
+
+    if (!activeCid) {
+      setTcodeStatus("SELECT A COMPANY FIRST TO OPEN " + code, "error");
+      if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
+      return;
+    }
+
+    if (code === "BRN-01") {
+      if (!window.erpForms?.openBranchMaster) {
+        setTcodeStatus("BRANCH MASTER IS LOADING...", "error");
+        return;
+      }
+      window.__erpBranchBeforeFY = false;
+      prepareWorkspaceModuleScreen("MASTER", "BRN-01");
+      window.erpForms.openBranchMaster();
+      setTcodeStatus("OPENED BRN-01 · BRANCH MASTER", "success");
+      if (input) input.value = "BRN-01";
+      return;
+    }
+
+    if (code === "CST-01") {
+      if (!window.erpForms?.openCustomerMaster) {
+        setTcodeStatus("CUSTOMER MASTER IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("MASTER", "CST-01");
+      window.erpForms.openCustomerMaster();
+      setTcodeStatus("OPENED CST-01 · CUSTOMER MASTER", "success");
+      if (input) input.value = "CST-01";
+      return;
+    }
+
+    if (code === "ENQ-01") {
+      if (!window.erpForms?.openEnquiryForm) {
+        setTcodeStatus("ENQUIRY FORM IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("OPERATION", "ENQ-01");
+      window.erpForms.openEnquiryForm();
+      setTcodeStatus("OPENED ENQ-01 · ENQUIRY ENTRY", "success");
+      if (input) input.value = "ENQ-01";
+    }
+  }
+
+  window.erpTcodeRouter = { open: openTcode, normalize: normalizeTcode, openPalette, directory: TCODE_DIRECTORY };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const form = document.getElementById("globalTcodeBar");
+    const input = document.getElementById("globalTcodeInput");
+    if (form && input) {
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        openTcode(input.value);
+      });
+      form.querySelectorAll(".tcode-chip[data-tcode]").forEach(btn => {
+        btn.addEventListener("click", () => openTcode(btn.dataset.tcode));
+      });
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === "k") {
+      e.preventDefault();
+      const host = document.getElementById("companyModuleContainer");
+      const compPanel = document.getElementById("companyCreationPanel");
+      const inFullscreenOverlay = (host && host.classList.contains("ef-fullscreen-host")) || (compPanel && compPanel.classList.contains("company-form-fullscreen"));
+      const headerInput = document.getElementById("globalTcodeInput");
+      if (inFullscreenOverlay || !headerInput || headerInput.offsetParent === null) {
+        openPalette();
+      } else {
+        headerInput.focus();
+        headerInput.select();
+      }
+    } else if (e.key === "Escape") {
+      const palette = document.getElementById("erpTcodePalette");
+      if (palette && !palette.hidden) palette.hidden = true;
+    }
+  });
+})();
+

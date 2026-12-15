@@ -23,6 +23,27 @@
         <p>COMPANY MANAGEMENT SYSTEM</p>
     </div>
 
+    <form id="globalTcodeBar" class="global-tcode-bar" autocomplete="off" novalidate>
+        <label for="globalTcodeInput" class="tcode-label">T-CODE</label>
+        <div class="tcode-input-wrap">
+            <input id="globalTcodeInput" type="text" list="globalTcodeList" placeholder="/n CST-01 · Ctrl+K" maxlength="30" aria-label="Enter T-Code command">
+            <datalist id="globalTcodeList">
+                <option value="CMP-01">Company Master</option>
+                <option value="BRN-01">Branch Master</option>
+                <option value="CST-01">Customer Master</option>
+                <option value="ENQ-01">Enquiry Entry Form</option>
+            </datalist>
+            <button type="submit" id="globalTcodeGo" class="tcode-go-btn">GO</button>
+        </div>
+        <div class="tcode-chips" role="group" aria-label="Quick T-Codes">
+            <button type="button" class="tcode-chip" data-tcode="CMP-01" title="Company Master (CMP-01)">CMP-01</button>
+            <button type="button" class="tcode-chip" data-tcode="BRN-01" title="Branch Master (BRN-01)">BRN-01</button>
+            <button type="button" class="tcode-chip" data-tcode="CST-01" title="Customer Master (CST-01)">CST-01</button>
+            <button type="button" class="tcode-chip" data-tcode="ENQ-01" title="Enquiry Form (ENQ-01)">ENQ-01</button>
+        </div>
+        <span id="globalTcodeStatus" class="tcode-status" aria-live="polite"></span>
+    </form>
+
     <div class="active-branch-control" id="activeBranchControl" hidden>
         <label for="activeBranchSelect">ACTIVE BRANCH</label>
         <select id="activeBranchSelect" disabled>
@@ -732,8 +753,8 @@
                 <p id="systemMessage" aria-live="polite"></p>
             </section>
 
-            <div id="companyCreationPanel" data-resource-code="MST_COMPANY" data-form-code="MST_COMPANY" data-screen-code="MST-COMPANY-001" hidden>
-                <div class="company-form-toolbar"><div><span>COMPANY MASTER</span><strong id="companyFormModeTitle">CREATE COMPANY</strong><small>FORM CODE: MST-COMPANY-001</small></div><button type="button" id="backFromCompanyEditBtn">← BACK TO COMPANY REGISTER</button></div>
+            <div id="companyCreationPanel" data-resource-code="MST_COMPANY" data-form-code="CMP-01" data-screen-code="MST-COMPANY-001" hidden>
+                <div class="company-form-toolbar"><div><span>COMPANY MASTER <b class="erp-form-id-badge">FORM ID: CMP-01</b></span><strong id="companyFormModeTitle">CREATE COMPANY</strong><small>FORM CODE: MST-COMPANY-001</small></div><button type="button" id="backFromCompanyEditBtn">← BACK TO COMPANY REGISTER</button></div>
 
                 <!-- 01. COMPANY IDENTITY -->
                 <section class="company-section">
@@ -948,9 +969,12 @@
             </div>
 
             <!-- SAVED COMPANY RECORDS -->
-            <section class="company-list-section">
+            <section class="company-list-section" data-form-code="CMP-01">
                 <div class="section-heading">
-                    <h2>COMPANY MASTER RECORDS</h2>
+                    <div class="company-register-title-row">
+                        <h2>COMPANY MASTER RECORDS</h2>
+                        <span class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CMP-01</span>
+                    </div>
                     <p>View all companies registered in the ERP system</p>
                 </div>
 
@@ -1139,6 +1163,8 @@
 
     <script src="/workspace-security.js"></script>
     <script src="/branch-context.js"></script>
+    <script src="/cst-master.js"></script>
+    <script src="/enq-module.js"></script>
     <script src="/erp-forms.js"></script>
 </body>
 </html>

@@ -1,0 +1,1329 @@
+"use strict";
+(() => {
+    const KYC_DEFS = [
+        { key: "pan", label: "PAN", placeholder: "ABCDE1234F" },
+        { key: "gstin", label: "GSTIN", placeholder: "19AAHCR1234F1Z5" },
+        { key: "tan", label: "TAN", placeholder: "CALR12345A" },
+        { key: "cin_llpin", label: "CIN / LLPIN", placeholder: "U63090WB2018PTC225410" },
+        { key: "udyam", label: "Udyam Registration", placeholder: "UDYAM-XX-00-0000000" },
+        { key: "iec", label: "IEC Number", placeholder: "10-digit IEC" },
+        { key: "epfo", label: "EPFO", placeholder: "EPFO Establishment Code" },
+        { key: "esic", label: "ESIC", placeholder: "ESIC Employer Code" },
+        { key: "master_agreement", label: "Master Agreement", placeholder: "Agreement Reference No." }
+    ];
+
+    const TABS = [
+        { id: "tab1", badge: "01", title: "Basic Identity", subtitle: "Legal profile, classification & business sector" },
+        { id: "tab2", badge: "02", title: "Contact Details", subtitle: "Primary contact person, phone & email channels" },
+        { id: "tab3", badge: "03", title: "Address & Locations", subtitle: "Registered/billing address & plant locations" },
+        { id: "tab4", badge: "04", title: "Statutory KYC, Bank & Compliance", subtitle: "9 statutory documents, bank verification & risk remarks" },
+        { id: "tab5", badge: "05", title: "Credit & Financial Terms", subtitle: "Payment terms, credit limit, TDS & credit agreement" },
+        { id: "tab6", badge: "06", title: "Audit & Final Approval", subtitle: "Audit trail timestamps & overall compliance sign-off" }
+    ];
+
+    const INDUSTRIES = [
+        "Steel & Metals", "Chemicals & Petrochemicals", "FMCG & Retail", "Automotive & Auto Parts",
+        "Pharmaceuticals & Healthcare", "Engineering & Machinery", "Cement & Construction",
+        "Textiles & Apparel", "Agriculture & Food Processing", "Electronics & Appliances", "E-Commerce & 3PL", "Other"
+    ];
+
+    function el(tag, cls, text) {
+        const node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function fmtDateTime(val) {
+        if (!val) return "AUTO ON SAVE";
+        const dt = new Date(val);
+        if (Number.isNaN(dt.getTime())) return String(val);
+        return dt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+    }
+
+    function fmtINR(val) {
+        const n = Number(val) || 0;
+        return n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatAddressObj(c) {
+        if (!c) return "Registered Office Address Not Available";
+        return [
+            c.registered_address_line1,
+            c.registered_address_line2,
+            c.registered_city,
+            c.registered_state,
+            c.registered_pin ? "PIN - " + c.registered_pin : "",
+            c.registered_country
+        ].filter(Boolean).join(", ");
+    }
+
+    function readAttachmentFile(file) {
+        return new Promise((resolve, reject) => {
+            if (!file) return resolve(null);
+            const allowed = ["application/pdf", "image/jpeg", "image/jpg", "image/png", "image/webp"];
+            if (!allowed.includes(String(file.type || "").toLowerCase())) {
+                return reject(new Error("Only PDF, JPG, PNG or WEBP files allowed."));
+            }
+            if (file.size > 500 * 1024) {
+                return reject(new Error("File too large. Maximum 500 KB allowed per attachment."));
+            }
+            const reader = new FileReader();
+            reader.onload = () => resolve({ name: file.name, size: file.size, type: file.type, dataUrl: String(reader.result || "") });
+            reader.onerror = () => reject(new Error("Unable to read selected file."));
+            reader.readAsDataURL(file);
+        });
+    }
+
+    function defaultKycState() {
+        const obj = {};
+        KYC_DEFS.forEach(d => {
+            obj[d.key] = { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" };
+        });
+        return obj;
+    }
+
+    function defaultBankState() {
+        return {
+            applicable: false,
+            bankName: "",
+            accountNumber: "",
+            accountType: "Current",
+            ifscCode: "",
+            rtgsNeftCode: "",
+            cancelledCheque: null,
+            verificationStatus: "Pending",
+            riskRemark: "Clear",
+            verifiedBy: ""
+        };
+    }
+
+    window.erpCustomerModule = function openCustomerMaster({ api, cid, home, status }) {
+        const host = document.getElementById("companyModuleContainer");
+        if (!host || !cid()) return;
+        host.classList.add("ef-fullscreen-host");
+
+        host.innerHTML = `
+        <section class="ef-window ef-saas-module" id="efCustomerMaster" data-resource-code="MST_CUSTOMER" data-form-code="CST-01" data-screen-code="CST-01">
+            <header class="ef-title">
+                <span>CUSTOMER MASTER</span>
+                <span class="erp-form-id-badge">FORM ID: CST-01</span>
+                <span class="ef-branch-stamp" id="cstBranchStamp">ACTIVE BRANCH</span>
+                <button type="button" class="ef-tcode-jump-btn" id="cstTcodeJump" title="Press Ctrl+K">T-CODE (Ctrl+K)</button>
+                <button type="button" id="cstCloseModule" class="ef-back-to-fy">← BACK TO MASTER</button>
+            </header>
+
+            <div class="ef-company-context">
+                <div>
+                    <span>SELECTED COMPANY</span>
+                    <strong id="cstCompanyName"></strong>
+                    <small id="cstCompanyCode"></small>
+                </div>
+                <div>
+                    <button type="button" id="cstRegisterTabBtn" class="erp-btn erp-btn-secondary">CUSTOMER REGISTER</button>
+                    <button type="button" id="cstNewTopBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">+ CREATE CUSTOMER</button>
+                </div>
+            </div>
+
+            <!-- VIEW 1: FULL-SCREEN CUSTOMER REGISTER -->
+            <div id="cstRegisterView" class="ef-saas-register-view">
+                <div class="ef-toolbar ef-saas-toolbar">
+                    <div class="ef-search-row">
+                        <input id="cstSearchInput" type="search" placeholder="Search by Customer ID, Name, Trade Name, Type, Contact, Mobile, PAN, GSTIN or City...">
+                        <select id="cstStatusFilter" aria-label="Filter by status">
+                            <option value="">All Statuses</option>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                            <option value="Blocked">Blocked</option>
+                        </select>
+                    </div>
+                    <div class="ef-toolbar-actions">
+                        <button type="button" id="cstRefreshBtn" class="erp-btn erp-btn-secondary">REFRESH</button>
+                        <button type="button" id="cstCreateBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">+ CREATE CUSTOMER</button>
+                    </div>
+                </div>
+                <div class="ef-register-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3>CUSTOMER REGISTER</h3>
+                            <p>Single-row master directory across all 6 KYC, location, credit & approval tabs</p>
+                        </div>
+                        <span class="ef-section-pill" id="cstTotalCountPill">0 Customers</span>
+                    </div>
+                    <div class="ef-table-wrap">
+                        <table class="ef-table ef-saas-table">
+                            <thead>
+                                <tr>
+                                    <th>CUSTOMER ID</th>
+                                    <th>CUSTOMER NAME</th>
+                                    <th>TYPE</th>
+                                    <th>CONTACT PERSON</th>
+                                    <th>MOBILE</th>
+                                    <th>CITY / STATE</th>
+                                    <th>CREDIT TERMS</th>
+                                    <th>STATUS</th>
+                                    <th>VERIFICATION</th>
+                                    <th>ACTIONS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cstRegisterRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div data-status class="ef-status"></div>
+            </div>
+
+            <!-- VIEW 2: 6-TAB CUSTOMER FORM -->
+            <div id="cstFormView" class="ef-saas-form-view" hidden>
+                <div class="ef-branch-form-toolbar">
+                    <div>
+                        <span>CUSTOMER MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CST-01</b></span>
+                        <strong id="cstFormModeTitle">CREATE CUSTOMER</strong>
+                        <small class="ef-code">CUSTOMER ID: <b id="cstCustomerCodeBadge">AUTO ON SAVE</b></small>
+                    </div>
+                    <div class="ef-form-toolbar-actions">
+                        <button type="button" id="cstTopAgreementBtn" class="erp-btn erp-btn-secondary">GENERATE CREDIT AGREEMENT</button>
+                        <button type="button" id="cstBackToRegisterBtn" class="erp-btn erp-btn-secondary">← BACK TO CUSTOMER REGISTER</button>
+                    </div>
+                </div>
+
+                <form id="cstForm" novalidate>
+                    <!-- OVERALL PROGRESS HEADER CARD -->
+                    <section class="company-form-progress ef-saas-progress" id="cstFormProgress">
+                        <div class="company-progress-header">
+                            <div class="company-progress-title-group">
+                                <span class="company-progress-eyebrow">CUSTOMER ONBOARDING (CST-01)</span>
+                                <strong class="company-progress-title">OVERALL FORM &amp; TAB VERIFICATION</strong>
+                            </div>
+                            <div class="company-progress-meter-group">
+                                <div class="company-progress-meta">
+                                    <span class="company-progress-counts" id="cstOverallCounts">0 / 0 Filled</span>
+                                    <span class="company-progress-percent" id="cstOverallPercent">0%</span>
+                                </div>
+                                <div class="company-progress-track" id="cstProgressTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                    <span id="cstOverallFill"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 6 TABS BAR -->
+                    <nav class="ef-tabs ef-branch-section-tabs ef-cst-tabs" id="cstTabBar" role="tablist"></nav>
+
+                    <!-- TAB PAGES CONTAINER -->
+                    <div id="cstPagesHost"></div>
+
+                    <!-- STICKY FOOTER -->
+                    <div class="ef-branch-sticky-footer erp-sticky-footer">
+                        <div class="ef-footer-left">
+                            <div class="ef-step-nav">
+                                <button type="button" id="cstPrevTabBtn" class="erp-btn erp-btn-ghost" hidden>← PREVIOUS</button>
+                                <button type="button" id="cstNextTabBtn" class="erp-btn erp-btn-ghost">NEXT →</button>
+                            </div>
+                            <div data-status class="ef-status"></div>
+                        </div>
+                        <div class="erp-footer-actions ef-branch-form-actions">
+                            <button type="button" id="cstCancelBtn" class="erp-btn erp-btn-secondary">CANCEL</button>
+                            <button type="button" id="cstResetBtn" class="erp-btn erp-btn-ghost">RESET</button>
+                            <button type="submit" id="cstSaveBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">SAVE CUSTOMER</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>`;
+
+        const root = document.getElementById("efCustomerMaster");
+        const regView = document.getElementById("cstRegisterView");
+        const formView = document.getElementById("cstFormView");
+        const tabBar = document.getElementById("cstTabBar");
+        const pagesHost = document.getElementById("cstPagesHost");
+
+        let customersList = [];
+        let companyContext = null;
+        let activeTab = "tab1";
+        let formMode = "new";
+        let editingCustomerId = null;
+        let editingSnapshot = null;
+        let kycState = defaultKycState();
+        let bankState = defaultBankState();
+        let branchAddresses = [];
+        let tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+
+        const showBranch = () => {
+            const stamp = document.getElementById("cstBranchStamp");
+            if (stamp) stamp.textContent = "ACTIVE BRANCH: " + (window.erpBranch?.activeName() || "NOT SELECTED") + " · " + (document.documentElement.dataset.activeBranchCode || "");
+        };
+        showBranch();
+        document.addEventListener("erp:branchchange", showBranch);
+
+        document.getElementById("cstCompanyName").textContent = document.documentElement.dataset.activeCompanyName || "SELECTED COMPANY";
+        document.getElementById("cstCompanyCode").textContent = "COMPANY CODE: RJ-CMP-" + String(cid()).padStart(4, "0");
+        document.getElementById("cstTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
+        document.getElementById("cstCloseModule").onclick = () => {
+            host.classList.remove("ef-fullscreen-host");
+            home("MST");
+        };
+
+        // Build 6 Tab Buttons + 6 Section Cards
+        TABS.forEach((t, idx) => {
+            const tabBtn = el("button", idx === 0 ? "active" : "");
+            tabBtn.type = "button";
+            tabBtn.dataset.cstTab = t.id;
+            const spanLbl = el("span", "", `${t.badge} · ${t.title.toUpperCase()}`);
+            const tick = el("span", "ef-tab-verified-dot", "✓");
+            tick.hidden = true;
+            tick.dataset.tabVerifiedDot = t.id;
+            tabBtn.append(spanLbl, tick);
+            tabBtn.onclick = () => switchTab(t.id);
+            tabBar.appendChild(tabBtn);
+
+            const sec = el("section", "ef-page ef-section-card");
+            sec.dataset.cstPage = t.id;
+            if (idx !== 0) sec.hidden = true;
+            sec.innerHTML = `
+                <div class="ef-section-card-head">
+                    <div class="ef-section-head-left">
+                        <span class="ef-section-badge">${t.badge}</span>
+                        <div class="ef-section-head-copy">
+                            <h3>${t.title.toUpperCase()}</h3>
+                            <p>${t.subtitle}</p>
+                        </div>
+                    </div>
+                    <div class="ef-section-head-right">
+                        <label class="ef-tab-verify-toggle">
+                            <input type="checkbox" id="cstVerify_${t.id}">
+                            <span>Tab Verified</span>
+                        </label>
+                        <span class="ef-section-pill" data-cst-section-count="${t.id}">0 / 0 Filled</span>
+                    </div>
+                </div>
+                <div class="ef-section-card-body" id="cstBody_${t.id}"></div>
+            `;
+            pagesHost.appendChild(sec);
+            sec.querySelector(`#cstVerify_${t.id}`).addEventListener("change", ev => {
+                tabVerifications[t.id] = ev.target.checked;
+                refreshProgress();
+            });
+        });
+
+        // TAB 1: BASIC IDENTITY
+        document.getElementById("cstBody_tab1").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>CUSTOMER ID (AUTO)</span><input id="cst_customer_code" readonly placeholder="Auto-generated (CUST-0001)"></label>
+                <label class="ef-field"><span>CUSTOMER NAME *</span><input id="cst_customer_name" required maxlength="250" placeholder="Registered legal customer name"></label>
+                <label class="ef-field"><span>CUSTOMER TYPE</span>
+                    <select id="cst_customer_type">
+                        <option value="">Select Type</option>
+                        <option>Shipper</option><option>Consignee</option><option>Broker</option><option>Freight Forwarder</option><option>Corporate</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>LEGAL ENTITY TYPE</span>
+                    <select id="cst_legal_entity_type">
+                        <option value="">Select Legal Entity</option>
+                        <option>Proprietorship</option><option>Partnership</option><option>LLP</option><option>Pvt Ltd</option><option>Public Ltd</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>TRADE NAME</span><input id="cst_trade_name" maxlength="250" placeholder="Commercial / brand name"></label>
+                <div class="ef-field ef-customer">
+                    <span>GROUP / PARENT COMPANY</span>
+                    <input id="cst_group_parent_company" autocomplete="off" maxlength="250" placeholder="Search or enter parent group">
+                    <div id="cstGroupSuggest" class="ef-suggest" hidden></div>
+                </div>
+                <label class="ef-field"><span>CUSTOMER STATUS</span>
+                    <select id="cst_customer_status">
+                        <option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Blocked">Blocked</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>CUSTOMER SINCE</span><input id="cst_customer_since" type="date"></label>
+                <label class="ef-field"><span>INDUSTRY / BUSINESS SECTOR</span>
+                    <select id="cst_industry_sector">
+                        <option value="">Select Sector</option>
+                        ${INDUSTRIES.map(ind => `<option>${ind}</option>`).join("")}
+                    </select>
+                </label>
+                <label class="ef-field"><span>WEBSITE (URL)</span><input id="cst_website" type="url" maxlength="250" placeholder="https://example.com"></label>
+                <label class="ef-field"><span>CUSTOMER CATEGORY</span>
+                    <select id="cst_customer_category">
+                        <option value="">Select Category</option>
+                        <option value="A">Category A (Key Account)</option>
+                        <option value="B">Category B (Standard)</option>
+                        <option value="C">Category C (Occasional)</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>CUSTOMER SOURCE</span>
+                    <select id="cst_customer_source">
+                        <option value="">Select Source</option>
+                        <option>Direct Corporate Tie-up</option><option>Sales Team</option><option>Reference</option>
+                        <option>Website</option><option>Tender</option><option>Broker Network</option><option>Other</option>
+                    </select>
+                </label>
+            </div>
+        `;
+
+        // TAB 2: CONTACT DETAILS
+        document.getElementById("cstBody_tab2").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>PRIMARY CONTACT PERSON *</span><input id="cst_primary_contact_person" required maxlength="160" placeholder="Full name"></label>
+                <label class="ef-field"><span>DESIGNATION</span><input id="cst_designation" maxlength="120" placeholder="e.g. Logistics Manager"></label>
+                <label class="ef-field"><span>MOBILE NUMBER *</span><input id="cst_mobile_number" type="tel" required maxlength="20" placeholder="+91 98XXXXXXXX"></label>
+                <label class="ef-field"><span>ALTERNATE MOBILE</span><input id="cst_alternate_mobile" type="tel" maxlength="20" placeholder="Alternate contact"></label>
+                <label class="ef-field"><span>EMAIL ADDRESS *</span><input id="cst_email_address" type="email" required maxlength="180" placeholder="contact@company.com"></label>
+                <label class="ef-field"><span>ALTERNATE EMAIL</span><input id="cst_alternate_email" type="email" maxlength="180" placeholder="accounts@company.com"></label>
+                <label class="ef-field"><span>LANDLINE</span><input id="cst_landline" type="tel" maxlength="30" placeholder="033-XXXXXXXX"></label>
+                <label class="ef-field"><span>WHATSAPP NUMBER</span><input id="cst_whatsapp_number" type="tel" maxlength="20" placeholder="WhatsApp updates number"></label>
+            </div>
+        `;
+
+        // TAB 3: ADDRESS & LOCATIONS
+        document.getElementById("cstBody_tab3").innerHTML = `
+            <div class="ef-grid ef-grid-4">
+                <label class="ef-field"><span>PIN CODE (6 DIGITS)</span>
+                    <input id="cst_pin_code" maxlength="6" placeholder="e.g. 700001">
+                    <small id="cstPinStatus" class="ef-pin-hint"></small>
+                </label>
+                <label class="ef-field"><span>STATE</span><input id="cst_state" maxlength="100" placeholder="Auto-fetched or manual"></label>
+                <label class="ef-field"><span>DISTRICT</span><input id="cst_district" maxlength="100" placeholder="District"></label>
+                <label class="ef-field"><span>CITY</span><input id="cst_city" maxlength="100" placeholder="City"></label>
+                <label class="ef-field"><span>COUNTRY</span><input id="cst_country" value="India" maxlength="80"></label>
+                <label class="ef-field ef-full"><span>REGISTERED ADDRESS</span><textarea id="cst_registered_address" rows="2" maxlength="600" placeholder="Full registered office address"></textarea></label>
+                <div class="ef-field ef-full">
+                    <label class="ef-checkbox-card">
+                        <span><input type="checkbox" id="cst_same_as_registered"> BILLING ADDRESS SAME AS REGISTERED ADDRESS</span>
+                    </label>
+                </div>
+                <label class="ef-field ef-full"><span>BILLING ADDRESS</span><textarea id="cst_billing_address" rows="2" maxlength="600" placeholder="Billing / invoicing address"></textarea></label>
+            </div>
+            <div class="ef-repeater-header">
+                <div>
+                    <h4>MULTIPLE BRANCH / PLANT ADDRESSES</h4>
+                    <p>Add additional dispatch plants, warehouses, or regional billing offices</p>
+                </div>
+                <button type="button" id="cstAddBranchAddrBtn" class="erp-btn erp-btn-secondary">+ Add Branch Address</button>
+            </div>
+            <div id="cstBranchAddrList" class="ef-repeater-list"></div>
+        `;
+
+        // TAB 4: STATUTORY KYC, BANK & COMPLIANCE
+        const bodyTab4 = document.getElementById("cstBody_tab4");
+        bodyTab4.innerHTML = `
+            <p class="ef-hint">Select <strong>YES / NO</strong> for each statutory document. Selecting <strong>NO</strong> freezes its inputs; selecting <strong>YES</strong> unlocks document number, attachment upload, verification status, risk remark, and verifier ID.</p>
+            <div id="cstKycRows" class="ef-kyc-grid"></div>
+            <div class="ef-bank-card" id="cstBankCard"></div>
+        `;
+
+        // TAB 5: CREDIT & FINANCIAL TERMS
+        document.getElementById("cstBody_tab5").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>PAYMENT TERMS</span>
+                    <select id="cst_payment_terms">
+                        <option value="Advance">Advance</option>
+                        <option value="Against Delivery">Against Delivery</option>
+                        <option value="Credit" selected>Credit</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>CREDIT DAYS</span><input id="cst_credit_days" type="number" min="0" step="1" value="30" placeholder="e.g. 30"></label>
+                <label class="ef-field"><span>CREDIT LIMIT</span><input id="cst_credit_limit" type="number" min="0" step="0.01" value="0" placeholder="Approved limit"></label>
+                <label class="ef-field"><span>DEFAULT CURRENCY</span>
+                    <select id="cst_default_currency">
+                        <option value="INR">INR (₹)</option>
+                        <option value="USD">USD ($)</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>TDS APPLICABLE</span>
+                    <select id="cst_tds_applicable">
+                        <option value="false">No</option>
+                        <option value="true">Yes</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>TDS SECTION</span>
+                    <select id="cst_tds_section" disabled>
+                        <option value="">Select Section</option>
+                        <option value="194C">194C (Contractors)</option>
+                        <option value="194J">194J (Professional)</option>
+                        <option value="194Q">194Q (Purchase of Goods)</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>GST TREATMENT</span>
+                    <select id="cst_gst_treatment">
+                        <option value="Registered">Registered</option>
+                        <option value="Unregistered">Unregistered</option>
+                        <option value="SEZ">SEZ</option>
+                        <option value="Composition">Composition</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>DEFAULT BILLING CYCLE</span>
+                    <select id="cst_default_billing_cycle">
+                        <option value="Per Trip">Per Trip</option>
+                        <option value="Weekly">Weekly</option>
+                        <option value="Fortnightly">Fortnightly</option>
+                        <option value="Monthly" selected>Monthly</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>TURNOVER OF LAST 2 YEARS (INR)</span><input id="cst_turnover_last_2_years" type="number" min="0" step="0.01" placeholder="e.g. 50000000"></label>
+                <label class="ef-field"><span>PROJECTED MONTHLY BUSINESS (INR)</span><input id="cst_projected_monthly_business" type="number" min="0" step="0.01" placeholder="e.g. 1000000"></label>
+            </div>
+            <div class="ef-agreement-callout">
+                <div>
+                    <strong>CUSTOMER CREDIT FACILITY &amp; PAYMENT UNDERTAKING AGREEMENT</strong>
+                    <p>Auto-generate a ready-to-print A4 legal undertaking pulling First Party company details, Second Party customer KYC/GSTIN, approved credit days, and credit limit across all 10 clauses.</p>
+                </div>
+                <button type="button" id="cstTab5AgreementBtn" class="erp-btn erp-btn-primary">GENERATE CREDIT AGREEMENT</button>
+            </div>
+        `;
+
+        // TAB 6: AUDIT & FINAL APPROVAL
+        document.getElementById("cstBody_tab6").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>CREATED BY (AUTO)</span><input id="cst_created_by" readonly placeholder="Auto on save"></label>
+                <label class="ef-field"><span>CREATED DATE (AUTO)</span><input id="cst_created_at" readonly placeholder="Auto on save"></label>
+                <label class="ef-field"><span>MODIFIED BY (AUTO)</span><input id="cst_modified_by" readonly placeholder="Auto on save"></label>
+                <label class="ef-field"><span>MODIFIED DATE (AUTO)</span><input id="cst_modified_at" readonly placeholder="Auto on save"></label>
+                <label class="ef-field"><span>OVERALL VERIFICATION STATUS</span>
+                    <select id="cst_overall_verification_status">
+                        <option value="Pending">Pending</option>
+                        <option value="Verified">Verified</option>
+                        <option value="Rejected">Rejected</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>VERIFIED BY (USER ID)</span><input id="cst_verified_by" maxlength="80" placeholder="Verifier User ID"></label>
+                <label class="ef-field"><span>VERIFICATION DATE (AUTO)</span><input id="cst_verification_date" readonly placeholder="Auto-stamped on verification"></label>
+            </div>
+        `;
+
+        // Build Tab 4 KYC Rows & Bank Card
+        function renderKycAndBank() {
+            const kycBox = document.getElementById("cstKycRows");
+            kycBox.replaceChildren();
+            KYC_DEFS.forEach(def => {
+                const state = kycState[def.key] || (kycState[def.key] = { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" });
+                const row = el("div", "ef-kyc-row" + (state.applicable ? "" : " is-frozen"));
+                const disabled = formMode === "view" || !state.applicable;
+
+                const head = el("div", "ef-kyc-row-head");
+                head.append(el("strong", "", def.label));
+                const yesNoSel = el("select", "ef-kyc-yn");
+                yesNoSel.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
+                yesNoSel.value = state.applicable ? "true" : "false";
+                yesNoSel.disabled = formMode === "view";
+                yesNoSel.onchange = () => {
+                    state.applicable = yesNoSel.value === "true";
+                    if (!state.applicable) {
+                        state.docNumber = "";
+                        state.attachment = null;
+                        state.verificationStatus = "Pending";
+                        state.riskRemark = "Clear";
+                        state.verifiedBy = "";
+                    }
+                    renderKycAndBank();
+                    refreshProgress();
+                };
+                head.append(yesNoSel);
+
+                const grid = el("div", "ef-kyc-row-fields");
+
+                const numWrap = el("label", "ef-field");
+                numWrap.append(el("span", "", "DOCUMENT NUMBER"));
+                const numInp = el("input");
+                numInp.value = state.docNumber || "";
+                numInp.placeholder = def.placeholder;
+                numInp.disabled = disabled;
+                numInp.oninput = () => { state.docNumber = numInp.value.toUpperCase(); refreshProgress(); };
+                numWrap.append(numInp);
+
+                const fileWrap = el("div", "ef-field");
+                fileWrap.append(el("span", "", "FILE ATTACHMENT"));
+                const fileInp = el("input");
+                fileInp.type = "file";
+                fileInp.accept = ".pdf,.jpg,.jpeg,.png,.webp";
+                fileInp.disabled = disabled;
+                const fileMeta = el("small", "ef-file-meta", state.attachment?.name ? `${state.attachment.name} (${Math.max(1, Math.round((state.attachment.size || 0) / 1024))} KB)` : "No file attached");
+                fileInp.onchange = async () => {
+                    const file = fileInp.files?.[0];
+                    if (!file) return;
+                    try {
+                        state.attachment = await readAttachmentFile(file);
+                        renderKycAndBank();
+                        status(root, `Attached ${file.name} to ${def.label}`, "success");
+                    } catch (err) {
+                        fileInp.value = "";
+                        status(root, err.message, "error");
+                    }
+                };
+                fileWrap.append(fileInp, fileMeta);
+                if (state.attachment?.name && !disabled) {
+                    const clearBtn = el("button", "ef-link-btn", "Remove file");
+                    clearBtn.type = "button";
+                    clearBtn.onclick = () => { state.attachment = null; renderKycAndBank(); };
+                    fileWrap.append(clearBtn);
+                }
+
+                const vWrap = el("label", "ef-field");
+                vWrap.append(el("span", "", "VERIFICATION STATUS"));
+                const vSel = el("select");
+                vSel.innerHTML = `<option>Pending</option><option>Verified</option><option>Rejected</option>`;
+                vSel.value = state.verificationStatus || "Pending";
+                vSel.disabled = disabled;
+                vSel.onchange = () => { state.verificationStatus = vSel.value; refreshProgress(); };
+                vWrap.append(vSel);
+
+                const rWrap = el("label", "ef-field");
+                rWrap.append(el("span", "", "RISK / AUDIT REMARK"));
+                const rSel = el("select");
+                rSel.innerHTML = `<option>Clear</option><option>Minor Issue</option><option>High Risk</option>`;
+                rSel.value = state.riskRemark || "Clear";
+                rSel.disabled = disabled;
+                rSel.onchange = () => { state.riskRemark = rSel.value; };
+                rWrap.append(rSel);
+
+                const byWrap = el("label", "ef-field");
+                byWrap.append(el("span", "", "VERIFIED BY (USER ID)"));
+                const byInp = el("input");
+                byInp.value = state.verifiedBy || "";
+                byInp.placeholder = "User ID";
+                byInp.disabled = disabled;
+                byInp.oninput = () => { state.verifiedBy = byInp.value; };
+                byWrap.append(byInp);
+
+                grid.append(numWrap, fileWrap, vWrap, rWrap, byWrap);
+                row.append(head, grid);
+                kycBox.append(row);
+            });
+
+            // Bank Details Card
+            const bankCard = document.getElementById("cstBankCard");
+            bankCard.replaceChildren();
+            bankCard.className = "ef-bank-card" + (bankState.applicable ? "" : " is-frozen");
+            const bDisabled = formMode === "view" || !bankState.applicable;
+
+            const bHead = el("div", "ef-kyc-row-head");
+            bHead.append(el("strong", "", "BANK DETAILS & CANCELLED CHEQUE COMPLIANCE"));
+            const bYn = el("select", "ef-kyc-yn");
+            bYn.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
+            bYn.value = bankState.applicable ? "true" : "false";
+            bYn.disabled = formMode === "view";
+            bYn.onchange = () => {
+                bankState.applicable = bYn.value === "true";
+                if (!bankState.applicable) bankState = defaultBankState();
+                renderKycAndBank();
+                refreshProgress();
+            };
+            bHead.append(bYn);
+
+            const bGrid = el("div", "ef-grid ef-grid-3");
+            const addBankField = (label, key, placeholder, type = "text") => {
+                const wrap = el("label", "ef-field");
+                wrap.append(el("span", "", label));
+                if (type === "accountType") {
+                    const sel = el("select");
+                    sel.innerHTML = `<option>Current</option><option>Savings</option><option>OD / CC</option>`;
+                    sel.value = bankState[key] || "Current";
+                    sel.disabled = bDisabled;
+                    sel.onchange = () => { bankState[key] = sel.value; };
+                    wrap.append(sel);
+                } else if (type === "verificationStatus") {
+                    const sel = el("select");
+                    sel.innerHTML = `<option>Pending</option><option>Verified</option><option>Rejected</option>`;
+                    sel.value = bankState[key] || "Pending";
+                    sel.disabled = bDisabled;
+                    sel.onchange = () => { bankState[key] = sel.value; };
+                    wrap.append(sel);
+                } else if (type === "riskRemark") {
+                    const sel = el("select");
+                    sel.innerHTML = `<option>Clear</option><option>Minor Issue</option><option>High Risk</option>`;
+                    sel.value = bankState[key] || "Clear";
+                    sel.disabled = bDisabled;
+                    sel.onchange = () => { bankState[key] = sel.value; };
+                    wrap.append(sel);
+                } else {
+                    const inp = el("input");
+                    inp.value = bankState[key] || "";
+                    inp.placeholder = placeholder || "";
+                    inp.disabled = bDisabled;
+                    inp.oninput = () => { bankState[key] = inp.value; refreshProgress(); };
+                    wrap.append(inp);
+                }
+                bGrid.append(wrap);
+            };
+            addBankField("BANK NAME", "bankName", "e.g. HDFC Bank Ltd");
+            addBankField("ACCOUNT NUMBER", "accountNumber", "Account Number");
+            addBankField("ACCOUNT TYPE", "accountType", "", "accountType");
+            addBankField("IFSC CODE", "ifscCode", "e.g. HDFC0000014");
+            addBankField("RTGS / NEFT CODE", "rtgsNeftCode", "IFSC / RTGS routing code");
+            addBankField("VERIFICATION STATUS", "verificationStatus", "", "verificationStatus");
+            addBankField("RISK / AUDIT REMARK", "riskRemark", "", "riskRemark");
+            addBankField("VERIFIED BY (USER ID)", "verifiedBy", "User ID");
+
+            const chqWrap = el("div", "ef-field");
+            chqWrap.append(el("span", "", "CANCELLED CHEQUE ATTACHMENT"));
+            const chqInp = el("input");
+            chqInp.type = "file";
+            chqInp.accept = ".pdf,.jpg,.jpeg,.png,.webp";
+            chqInp.disabled = bDisabled;
+            const chqMeta = el("small", "ef-file-meta", bankState.cancelledCheque?.name ? `${bankState.cancelledCheque.name} (${Math.max(1, Math.round((bankState.cancelledCheque.size || 0) / 1024))} KB)` : "No cheque attached");
+            chqInp.onchange = async () => {
+                const f = chqInp.files?.[0];
+                if (!f) return;
+                try {
+                    bankState.cancelledCheque = await readAttachmentFile(f);
+                    renderKycAndBank();
+                    status(root, `Attached ${f.name} as cancelled cheque`, "success");
+                } catch (err) {
+                    chqInp.value = "";
+                    status(root, err.message, "error");
+                }
+            };
+            chqWrap.append(chqInp, chqMeta);
+            bGrid.append(chqWrap);
+            bankCard.append(bHead, bGrid);
+        }
+
+        // Repeatable Branch / Plant Addresses
+        function renderBranchAddresses() {
+            const list = document.getElementById("cstBranchAddrList");
+            list.replaceChildren();
+            if (!branchAddresses.length) {
+                list.append(el("p", "ef-hint", "No additional branch or plant locations added yet."));
+                return;
+            }
+            branchAddresses.forEach((addr, idx) => {
+                const card = el("div", "ef-repeater-card");
+                const head = el("div", "ef-repeater-card-head");
+                head.append(el("strong", "", `Branch / Plant Location #${idx + 1}`));
+                if (formMode !== "view") {
+                    const rm = el("button", "erp-btn erp-btn-ghost ef-btn-sm", "Remove");
+                    rm.type = "button";
+                    rm.onclick = () => { branchAddresses.splice(idx, 1); renderBranchAddresses(); refreshProgress(); };
+                    head.append(rm);
+                }
+                const grid = el("div", "ef-grid ef-grid-4");
+                const addF = (label, key, placeholder, full = false) => {
+                    const w = el("label", "ef-field" + (full ? " ef-full" : ""));
+                    w.append(el("span", "", label));
+                    const inp = el("input");
+                    inp.value = addr[key] || "";
+                    inp.placeholder = placeholder || "";
+                    inp.disabled = formMode === "view";
+                    inp.oninput = () => { addr[key] = inp.value; };
+                    if (key === "pinCode") {
+                        inp.maxLength = 6;
+                        inp.onblur = async () => {
+                            const pin = inp.value.replace(/\D/g, "").slice(0, 6);
+                            inp.value = pin;
+                            addr.pinCode = pin;
+                            if (/^\d{6}$/.test(pin)) {
+                                try {
+                                    const r = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
+                                    const d = await r.json();
+                                    const resObj = Array.isArray(d) ? d[0] : d;
+                                    if (resObj?.Status === "Success" && resObj.PostOffice?.length) {
+                                        const po = resObj.PostOffice[0];
+                                        addr.district = po.District || addr.district;
+                                        addr.city = po.Block || po.District || po.Name || addr.city;
+                                        addr.state = po.State || addr.state;
+                                        renderBranchAddresses();
+                                    }
+                                } catch {}
+                            }
+                        };
+                    }
+                    w.append(inp);
+                    grid.append(w);
+                };
+                addF("LOCATION / PLANT NAME", "locationName", "e.g. Durgapur Plant");
+                addF("PIN CODE", "pinCode", "6-digit PIN");
+                addF("CITY", "city", "City");
+                addF("DISTRICT", "district", "District");
+                addF("STATE", "state", "State");
+                addF("COUNTRY", "country", "India");
+                addF("FULL ADDRESS", "address", "Plot / Street / Industrial Area", true);
+                card.append(head, grid);
+                list.append(card);
+            });
+        }
+
+        document.getElementById("cstAddBranchAddrBtn").onclick = () => {
+            if (formMode === "view") return;
+            branchAddresses.push({ locationName: "", pinCode: "", address: "", city: "", district: "", state: "", country: "India" });
+            renderBranchAddresses();
+        };
+
+        // Group / Parent Company searchable dropdown
+        const groupInput = document.getElementById("cst_group_parent_company");
+        const groupBox = document.getElementById("cstGroupSuggest");
+        groupInput.addEventListener("input", () => {
+            const q = groupInput.value.trim().toLowerCase();
+            if (!q) { groupBox.hidden = true; return; }
+            const poolNames = [...new Set([
+                ...customersList.map(c => c.group_parent_company).filter(Boolean),
+                ...customersList.map(c => c.customer_name).filter(Boolean)
+            ])].filter(name => name.toLowerCase().includes(q)).slice(0, 8);
+            groupBox.replaceChildren();
+            poolNames.forEach(name => {
+                const b = el("button", "ef-suggestion", name);
+                b.type = "button";
+                b.onclick = () => { groupInput.value = name; groupBox.hidden = true; };
+                groupBox.append(b);
+            });
+            groupBox.hidden = !poolNames.length;
+        });
+        document.addEventListener("click", e => {
+            if (!e.target.closest?.("#cst_group_parent_company, #cstGroupSuggest")) groupBox.hidden = true;
+        });
+
+        // Same as Registered Address sync
+        const sameAddrCb = document.getElementById("cst_same_as_registered");
+        const regAddrEl = document.getElementById("cst_registered_address");
+        const billAddrEl = document.getElementById("cst_billing_address");
+        function syncBillingAddr() {
+            if (sameAddrCb.checked) {
+                billAddrEl.value = regAddrEl.value;
+                billAddrEl.readOnly = true;
+            } else {
+                billAddrEl.readOnly = false;
+            }
+        }
+        sameAddrCb.addEventListener("change", () => { syncBillingAddr(); refreshProgress(); });
+        regAddrEl.addEventListener("input", () => { if (sameAddrCb.checked) billAddrEl.value = regAddrEl.value; });
+
+        // TDS Applicable toggle
+        const tdsAppEl = document.getElementById("cst_tds_applicable");
+        const tdsSecEl = document.getElementById("cst_tds_section");
+        function syncTds() {
+            const yes = tdsAppEl.value === "true";
+            tdsSecEl.disabled = formMode === "view" || !yes;
+            if (!yes) tdsSecEl.value = "";
+        }
+        tdsAppEl.addEventListener("change", () => { syncTds(); refreshProgress(); });
+
+        // PIN Auto-Fetch for Main Customer Address
+        const pinEl = document.getElementById("cst_pin_code");
+        const pinHint = document.getElementById("cstPinStatus");
+        pinEl.addEventListener("input", async () => {
+            const pin = pinEl.value.replace(/\D/g, "").slice(0, 6);
+            pinEl.value = pin;
+            if (pin.length !== 6) { pinHint.textContent = ""; return; }
+            pinHint.textContent = "Fetching PIN details...";
+            try {
+                const r = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
+                const d = await r.json();
+                const resObj = Array.isArray(d) ? d[0] : d;
+                if (resObj?.Status === "Success" && resObj.PostOffice?.length) {
+                    const po = resObj.PostOffice[0];
+                    document.getElementById("cst_district").value = po.District || "";
+                    document.getElementById("cst_city").value = po.Block || po.District || po.Name || "";
+                    document.getElementById("cst_state").value = po.State || "";
+                    pinHint.textContent = `Found: ${document.getElementById("cst_city").value}, ${document.getElementById("cst_state").value}`;
+                    refreshProgress();
+                } else {
+                    pinHint.textContent = "PIN not found — enter manually";
+                }
+            } catch {
+                pinHint.textContent = "Lookup failed — enter manually";
+            }
+        });
+
+        function switchTab(id) {
+            activeTab = id;
+            root.querySelectorAll("[data-cst-page]").forEach(p => { p.hidden = p.dataset.cstPage !== id; });
+            root.querySelectorAll("[data-cst-tab]").forEach(b => b.classList.toggle("active", b.dataset.cstTab === id));
+            const idx = TABS.findIndex(t => t.id === id);
+            document.getElementById("cstPrevTabBtn").hidden = idx <= 0;
+            document.getElementById("cstNextTabBtn").hidden = idx < 0 || idx >= TABS.length - 1;
+        }
+        document.getElementById("cstPrevTabBtn").onclick = () => {
+            const idx = TABS.findIndex(t => t.id === activeTab);
+            if (idx > 0) switchTab(TABS[idx - 1].id);
+        };
+        document.getElementById("cstNextTabBtn").onclick = () => {
+            const idx = TABS.findIndex(t => t.id === activeTab);
+            if (idx >= 0 && idx < TABS.length - 1) switchTab(TABS[idx + 1].id);
+        };
+
+        function refreshProgress() {
+            let totalAll = 0, filledAll = 0;
+            TABS.forEach(t => {
+                const body = document.getElementById("cstBody_" + t.id);
+                let fields = Array.from(body.querySelectorAll("input, select, textarea"))
+                    .filter(f => !f.disabled && !f.readOnly && f.type !== "file" && f.type !== "button" && f.type !== "checkbox");
+                if (t.id === "tab4") {
+                    const applicableDocs = KYC_DEFS.filter(d => kycState[d.key]?.applicable);
+                    const total4 = applicableDocs.length + (bankState.applicable ? 3 : 0);
+                    const filled4 = applicableDocs.filter(d => String(kycState[d.key]?.docNumber || "").trim() !== "").length
+                        + (bankState.applicable ? [bankState.bankName, bankState.accountNumber, bankState.ifscCode].filter(v => String(v || "").trim() !== "").length : 0);
+                    totalAll += Math.max(1, total4);
+                    filledAll += total4 ? filled4 : (Object.values(kycState).some(v => v) ? 0 : 0);
+                    const pill = root.querySelector(`[data-cst-section-count="${t.id}"]`);
+                    if (pill) {
+                        pill.textContent = total4 ? `${filled4} / ${total4} Filled` : "Configure YES/NO";
+                        pill.classList.toggle("is-complete", total4 > 0 && filled4 === total4);
+                    }
+                } else {
+                    const filled = fields.filter(f => String(f.value || "").trim() !== "").length;
+                    totalAll += fields.length;
+                    filledAll += filled;
+                    const pill = root.querySelector(`[data-cst-section-count="${t.id}"]`);
+                    if (pill) {
+                        pill.textContent = `${filled} / ${fields.length} Filled`;
+                        pill.classList.toggle("is-complete", fields.length > 0 && filled === fields.length);
+                    }
+                }
+                const dot = root.querySelector(`[data-tab-verified-dot="${t.id}"]`);
+                if (dot) dot.hidden = !tabVerifications[t.id];
+            });
+            const pct = totalAll ? Math.round((filledAll / totalAll) * 100) : 0;
+            document.getElementById("cstOverallFill").style.width = pct + "%";
+            document.getElementById("cstOverallPercent").textContent = pct + "%";
+            document.getElementById("cstOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${Object.values(tabVerifications).filter(Boolean).length}/6 Tabs Verified`;
+            document.getElementById("cstProgressTrack").setAttribute("aria-valuenow", String(pct));
+            document.getElementById("cstFormProgress").classList.toggle("is-complete", totalAll > 0 && filledAll === totalAll);
+        }
+
+        document.getElementById("cstForm").addEventListener("input", refreshProgress);
+        document.getElementById("cstForm").addEventListener("change", refreshProgress);
+
+        function showRegisterView() {
+            regView.hidden = false;
+            formView.hidden = true;
+            editingCustomerId = null;
+            editingSnapshot = null;
+        }
+
+        function setFormMode(mode) {
+            formMode = mode;
+            const ro = mode === "view";
+            document.getElementById("cstFormModeTitle").textContent = mode === "new" ? "CREATE CUSTOMER" : mode === "edit" ? "EDIT CUSTOMER" : "VIEW CUSTOMER";
+            document.getElementById("cstSaveBtn").hidden = ro;
+            document.getElementById("cstSaveBtn").textContent = mode === "new" ? "SAVE CUSTOMER" : "SAVE CHANGES";
+            document.getElementById("cstResetBtn").hidden = ro;
+            document.getElementById("cstCancelBtn").textContent = ro ? "BACK TO REGISTER" : "CANCEL";
+            document.getElementById("cstAddBranchAddrBtn").hidden = ro;
+            root.querySelectorAll("#cstForm input, #cstForm select, #cstForm textarea").forEach(elNode => {
+                if (["cst_customer_code", "cst_created_by", "cst_created_at", "cst_modified_by", "cst_modified_at", "cst_verification_date"].includes(elNode.id)) return;
+                elNode.disabled = ro;
+            });
+            syncBillingAddr();
+            syncTds();
+            renderKycAndBank();
+            renderBranchAddresses();
+        }
+
+        function applyCustomerData(c) {
+            const setVal = (id, v) => { const n = document.getElementById(id); if (n) n.value = v ?? ""; };
+            setVal("cst_customer_code", c.customer_code || "");
+            document.getElementById("cstCustomerCodeBadge").textContent = c.customer_code || "AUTO ON SAVE";
+            setVal("cst_customer_name", c.customer_name || "");
+            setVal("cst_customer_type", c.customer_type || "");
+            setVal("cst_legal_entity_type", c.legal_entity_type || "");
+            setVal("cst_trade_name", c.trade_name || "");
+            setVal("cst_group_parent_company", c.group_parent_company || "");
+            setVal("cst_customer_status", c.customer_status || "Active");
+            setVal("cst_customer_since", c.customer_since ? String(c.customer_since).slice(0, 10) : "");
+            setVal("cst_industry_sector", c.industry_sector || "");
+            setVal("cst_website", c.website || "");
+            setVal("cst_customer_category", c.customer_category || "");
+            setVal("cst_customer_source", c.customer_source || "");
+            setVal("cst_primary_contact_person", c.primary_contact_person || "");
+            setVal("cst_designation", c.designation || "");
+            setVal("cst_mobile_number", c.mobile_number || "");
+            setVal("cst_alternate_mobile", c.alternate_mobile || "");
+            setVal("cst_email_address", c.email_address || "");
+            setVal("cst_alternate_email", c.alternate_email || "");
+            setVal("cst_landline", c.landline || "");
+            setVal("cst_whatsapp_number", c.whatsapp_number || "");
+            setVal("cst_pin_code", c.pin_code || "");
+            setVal("cst_state", c.state || "");
+            setVal("cst_district", c.district || "");
+            setVal("cst_city", c.city || "");
+            setVal("cst_country", c.country || "India");
+            setVal("cst_registered_address", c.registered_address || "");
+            sameAddrCb.checked = Boolean(c.same_as_registered);
+            setVal("cst_billing_address", c.billing_address || "");
+            branchAddresses = Array.isArray(c.branch_addresses) ? JSON.parse(JSON.stringify(c.branch_addresses)) : [];
+
+            kycState = defaultKycState();
+            if (c.kyc_documents && typeof c.kyc_documents === "object") {
+                KYC_DEFS.forEach(def => {
+                    if (c.kyc_documents[def.key]) kycState[def.key] = { ...kycState[def.key], ...c.kyc_documents[def.key] };
+                });
+            }
+            bankState = c.bank_details && typeof c.bank_details === "object" ? { ...defaultBankState(), ...c.bank_details } : defaultBankState();
+
+            setVal("cst_payment_terms", c.payment_terms || "Credit");
+            setVal("cst_credit_days", c.credit_days ?? 30);
+            setVal("cst_credit_limit", c.credit_limit ?? 0);
+            setVal("cst_default_currency", c.default_currency || "INR");
+            setVal("cst_tds_applicable", c.tds_applicable ? "true" : "false");
+            setVal("cst_tds_section", c.tds_section || "");
+            setVal("cst_gst_treatment", c.gst_treatment || "Registered");
+            setVal("cst_default_billing_cycle", c.default_billing_cycle || "Monthly");
+            setVal("cst_turnover_last_2_years", c.turnover_last_2_years ?? "");
+            setVal("cst_projected_monthly_business", c.projected_monthly_business ?? "");
+
+            setVal("cst_created_by", c.created_by || "AUTO ON SAVE");
+            setVal("cst_created_at", fmtDateTime(c.created_at));
+            setVal("cst_modified_by", c.modified_by || "AUTO ON SAVE");
+            setVal("cst_modified_at", fmtDateTime(c.modified_at));
+            setVal("cst_overall_verification_status", c.overall_verification_status || "Pending");
+            setVal("cst_verified_by", c.verified_by || "");
+            setVal("cst_verification_date", c.verification_date ? fmtDateTime(c.verification_date) : "AUTO ON VERIFICATION");
+
+            tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false, ...(c.tab_verifications || {}) };
+            TABS.forEach(t => {
+                const cb = document.getElementById("cstVerify_" + t.id);
+                if (cb) cb.checked = Boolean(tabVerifications[t.id]);
+            });
+            syncBillingAddr();
+            syncTds();
+            renderKycAndBank();
+            renderBranchAddresses();
+            refreshProgress();
+        }
+
+        function collectPayload() {
+            const g = id => (document.getElementById(id)?.value || "").trim();
+            return {
+                customer_id: editingCustomerId || undefined,
+                customer_name: g("cst_customer_name"),
+                customer_type: g("cst_customer_type"),
+                legal_entity_type: g("cst_legal_entity_type"),
+                trade_name: g("cst_trade_name"),
+                group_parent_company: g("cst_group_parent_company"),
+                customer_status: g("cst_customer_status") || "Active",
+                customer_since: g("cst_customer_since") || null,
+                industry_sector: g("cst_industry_sector"),
+                website: g("cst_website"),
+                customer_category: g("cst_customer_category"),
+                customer_source: g("cst_customer_source"),
+                primary_contact_person: g("cst_primary_contact_person"),
+                designation: g("cst_designation"),
+                mobile_number: g("cst_mobile_number"),
+                alternate_mobile: g("cst_alternate_mobile"),
+                email_address: g("cst_email_address"),
+                alternate_email: g("cst_alternate_email"),
+                landline: g("cst_landline"),
+                whatsapp_number: g("cst_whatsapp_number"),
+                pin_code: g("cst_pin_code"),
+                registered_address: g("cst_registered_address"),
+                same_as_registered: sameAddrCb.checked,
+                billing_address: sameAddrCb.checked ? g("cst_registered_address") : g("cst_billing_address"),
+                state: g("cst_state"),
+                district: g("cst_district"),
+                city: g("cst_city"),
+                country: g("cst_country") || "India",
+                branch_addresses: branchAddresses,
+                kyc_documents: kycState,
+                bank_details: bankState,
+                payment_terms: g("cst_payment_terms") || "Credit",
+                credit_days: Number(g("cst_credit_days") || 0),
+                credit_limit: Number(g("cst_credit_limit") || 0),
+                default_currency: g("cst_default_currency") || "INR",
+                tds_applicable: g("cst_tds_applicable") === "true",
+                tds_section: g("cst_tds_section"),
+                gst_treatment: g("cst_gst_treatment") || "Registered",
+                default_billing_cycle: g("cst_default_billing_cycle") || "Monthly",
+                turnover_last_2_years: g("cst_turnover_last_2_years") === "" ? null : Number(g("cst_turnover_last_2_years")),
+                projected_monthly_business: g("cst_projected_monthly_business") === "" ? null : Number(g("cst_projected_monthly_business")),
+                tab_verifications: tabVerifications,
+                overall_verification_status: g("cst_overall_verification_status") || "Pending",
+                verified_by: g("cst_verified_by")
+            };
+        }
+
+        function openNewCustomer() {
+            regView.hidden = true;
+            formView.hidden = false;
+            editingCustomerId = null;
+            editingSnapshot = null;
+            applyCustomerData({ customer_status: "Active", country: "India", payment_terms: "Credit", credit_days: 30, credit_limit: 0, default_currency: "INR", gst_treatment: "Registered", default_billing_cycle: "Monthly", overall_verification_status: "Pending" });
+            setFormMode("new");
+            switchTab("tab1");
+            status(root, "NEW CUSTOMER REGISTRATION (CST-01)");
+        }
+
+        async function openCustomer(id, mode = "edit") {
+            try {
+                const res = await api("/api/cst/customers/" + id);
+                companyContext = res.companyContext || companyContext;
+                editingCustomerId = res.customer.customer_id;
+                editingSnapshot = JSON.parse(JSON.stringify(res.customer));
+                regView.hidden = true;
+                formView.hidden = false;
+                applyCustomerData(res.customer);
+                setFormMode(mode);
+                switchTab("tab1");
+                status(root, `${res.customer.customer_code} LOADED`, "success");
+            } catch (err) {
+                status(root, err.message, "error");
+            }
+        }
+
+        // ==========================================
+        // AUTO-GENERATED LEGAL CREDIT AGREEMENT (A4)
+        // ==========================================
+        function openCreditAgreementModal(customerData) {
+            const existing = document.getElementById("cstAgreementDialog");
+            if (existing) existing.remove();
+
+            const c = customerData || collectPayload();
+            const firstPartyName = companyContext?.company_legal_name || document.documentElement.dataset.activeCompanyName || "RAJA LOGISTICS PRIVATE LIMITED";
+            const firstPartyAddr = formatAddressObj(companyContext);
+            const firstPartyGst = companyContext?.gstin || "UNREGISTERED / NOT PROVIDED";
+
+            const secondPartyName = c.customer_name || "CUSTOMER LEGAL NAME";
+            const secondPartyAddr = [c.registered_address, c.city, c.district, c.state, c.pin_code ? "PIN - " + c.pin_code : "", c.country].filter(Boolean).join(", ") || "Customer Registered Address Not Provided";
+            const secondPartyGst = (c.kyc_documents?.gstin?.applicable && c.kyc_documents.gstin.docNumber) ? c.kyc_documents.gstin.docNumber : (c.gstin_number || "NOT PROVIDED");
+            const creditDays = Math.max(0, Number(c.credit_days ?? 30));
+            const creditLimit = fmtINR(c.credit_limit ?? 0);
+            const currency = c.default_currency || "INR";
+            const defaultJurisdiction = companyContext?.registered_city || c.city || "Kolkata";
+            const todayStr = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
+
+            const dialog = el("dialog", "cst-agreement-dialog");
+            dialog.id = "cstAgreementDialog";
+            dialog.innerHTML = `
+                <div class="cst-agr-controls no-print">
+                    <div class="cst-agr-controls-left">
+                        <strong>A4 LEGAL AGREEMENT PREVIEW</strong>
+                        <label>Overdue Interest (% p.a.) <input id="agrInterestInput" type="number" min="0" max="60" step="0.5" value="18"></label>
+                        <label>Jurisdiction City <input id="agrJurisdictionInput" type="text" maxlength="80" value=""></label>
+                    </div>
+                    <div class="cst-agr-controls-right">
+                        <button type="button" id="agrPrintBtn" class="erp-btn erp-btn-primary">PRINT / SAVE PDF</button>
+                        <button type="button" id="agrCloseBtn" class="erp-btn erp-btn-secondary">CLOSE</button>
+                    </div>
+                </div>
+                <div class="cst-a4-sheet" id="cstA4Sheet">
+                    <div class="cst-a4-header">
+                        <div class="cst-a4-kicker">LEGAL UNDERTAKING &amp; CREDIT FACILITY DEED</div>
+                        <h1>CUSTOMER CREDIT FACILITY &amp; PAYMENT UNDERTAKING AGREEMENT</h1>
+                        <p id="agrEffectiveLine"></p>
+                    </div>
+                    <div class="cst-a4-parties">
+                        <div class="cst-party-box">
+                            <span>FIRST PARTY (SERVICE PROVIDER)</span>
+                            <strong id="agrFirstName"></strong>
+                            <p id="agrFirstAddr"></p>
+                            <small id="agrFirstGst"></small>
+                        </div>
+                        <div class="cst-party-box">
+                            <span>SECOND PARTY (CUSTOMER / BORROWER)</span>
+                            <strong id="agrSecondName"></strong>
+                            <p id="agrSecondAddr"></p>
+                            <small id="agrSecondGst"></small>
+                        </div>
+                    </div>
+                    <div class="cst-a4-summary-strip" id="agrSummaryStrip"></div>
+                    <ol class="cst-a4-clauses" id="agrClausesList"></ol>
+                    <div class="cst-a4-signatures">
+                        <div class="cst-sign-block">
+                            <strong>FOR FIRST PARTY</strong>
+                            <span id="agrSignFirstName"></span>
+                            <div class="cst-sign-line">Authorised Signatory &amp; Seal</div>
+                        </div>
+                        <div class="cst-sign-block">
+                            <strong>FOR SECOND PARTY</strong>
+                            <span id="agrSignSecondName"></span>
+                            <div class="cst-sign-line">Authorised Signatory &amp; Company Stamp</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(dialog);
+
+            document.getElementById("agrJurisdictionInput").value = defaultJurisdiction;
+            document.getElementById("agrEffectiveLine").textContent = `Executed on ${todayStr} · Reference Customer Code: ${c.customer_code || "PENDING"}`;
+            document.getElementById("agrFirstName").textContent = firstPartyName;
+            document.getElementById("agrFirstAddr").textContent = firstPartyAddr;
+            document.getElementById("agrFirstGst").textContent = `GSTIN: ${firstPartyGst}`;
+            document.getElementById("agrSecondName").textContent = secondPartyName;
+            document.getElementById("agrSecondAddr").textContent = secondPartyAddr;
+            document.getElementById("agrSecondGst").textContent = `GSTIN: ${secondPartyGst}`;
+            document.getElementById("agrSignFirstName").textContent = firstPartyName;
+            document.getElementById("agrSignSecondName").textContent = secondPartyName;
+
+            function renderClauses() {
+                const interest = document.getElementById("agrInterestInput").value || "18";
+                const jurisdiction = document.getElementById("agrJurisdictionInput").value.trim() || defaultJurisdiction;
+
+                const summary = document.getElementById("agrSummaryStrip");
+                summary.replaceChildren();
+                [
+                    ["PAYMENT TERMS", c.payment_terms || "Credit"],
+                    ["APPROVED CREDIT DAYS", `${creditDays} Days`],
+                    ["SANCTIONED CREDIT LIMIT", `${currency === "USD" ? "$" : "Rs."} ${creditLimit}/-`],
+                    ["OVERDUE INTEREST", `${interest}% p.a.`],
+                    ["JURISDICTION", jurisdiction]
+                ].forEach(([lbl, val]) => {
+                    const box = el("div");
+                    box.append(el("span", "", lbl), el("strong", "", val));
+                    summary.append(box);
+                });
+
+                const clauses = [
+                    ["1. Grant of Credit Facility:", `The First Party (${firstPartyName}) agrees to extend logistics and freight credit facilities to the Second Party (${secondPartyName}) up to a maximum sanctioned Credit Limit of ${currency === "USD" ? "$" : "Rs."} ${creditLimit}/- with an approved credit period of ${creditDays} calendar days from the date of invoice or Proof of Delivery (POD) submission, whichever is agreed per consignment.`],
+                    ["2. Unconditional Payment Undertaking:", `The Second Party unconditionally undertakes to settle every freight, detention, loading/unloading, and ancillary charge invoice in full within ${creditDays} days without set-off, deduction, or unilateral adjustment, except statutory TDS deductions duly supported by Form 16A.`],
+                    ["3. Credit Limit Ceiling & Auto-Hold:", `If outstanding receivables (including unbilled dispatches) exceed ${currency === "USD" ? "$" : "Rs."} ${creditLimit}/- or any invoice remains unpaid beyond ${creditDays} days, the First Party reserves the absolute right to suspend further vehicle placements and withhold delivery/POD documents until overdue dues are cleared.`],
+                    ["4. Overdue Interest & Late Payment Compensation:", `Any invoice remaining unpaid after the due date of ${creditDays} days shall automatically attract simple/compounded interest at the rate of ${interest}% per annum from the due date until actual realization in the First Party's bank account.`],
+                    ["5. Invoice Verification & Dispute Window:", `The Second Party shall notify any billing discrepancy in writing within 7 (seven) days of receipt of the digital or physical invoice. Absent written objection within 7 days, the invoice shall be deemed conclusively accepted, undisputed, and payable in full.`],
+                    ["6. Statutory Compliance & GST / TDS:", `Both parties confirm validity of their respective GSTINs (${firstPartyGst} and ${secondPartyGst}). Any Input Tax Credit (ITC) loss or statutory penalty arising from incorrect GST particulars or delayed TDS remittance by the Second Party shall be indemnified on demand.`],
+                    ["7. Digital Records & Electronic Evidence (IT Act, 2000 & BSA, 2023):", `Both parties expressly agree that digital freight invoices, e-PODs, tracking logs, emails, WhatsApp confirmations, and ERP ledger statements maintained by the First Party constitute valid electronic records under Sections 4, 5 & 10A of the Information Technology Act, 2000, and are fully admissible as primary electronic evidence under Sections 61 to 63 of the Bharatiya Sakshya Adhiniyam, 2023 (BSA, 2023).`],
+                    ["8. Indemnity & Liability:", `The Second Party shall indemnify the First Party against any seizure, detention, tax penalty, or third-party claim arising from misdeclaration of cargo weight, hazardous nature, prohibited goods, or invalid E-Way Bill documentation supplied by the Second Party.`],
+                    ["9. Termination & Acceleration of Dues:", `Either party may terminate this credit arrangement with 15 days written notice; however, upon default, insolvency, or cheque dishonour, all outstanding amounts shall become immediately due and payable notwithstanding the unexpired credit period.`],
+                    ["10. Governing Law & Exclusive Jurisdiction:", `This Undertaking shall be governed by the laws of India. All disputes, recovery suits, or proceedings under Section 138 of the Negotiable Instruments Act, 1881 or commercial courts arising hereunder shall be subject to the exclusive jurisdiction of the competent courts at ${jurisdiction}, India.`]
+                ];
+
+                const list = document.getElementById("agrClausesList");
+                list.replaceChildren();
+                clauses.forEach(([head, body]) => {
+                    const li = el("li");
+                    const b = el("strong", "", head + " ");
+                    const span = el("span", "", body);
+                    li.append(b, span);
+                    list.append(li);
+                });
+            }
+
+            renderClauses();
+            document.getElementById("agrInterestInput").addEventListener("input", renderClauses);
+            document.getElementById("agrJurisdictionInput").addEventListener("input", renderClauses);
+            document.getElementById("agrPrintBtn").onclick = () => {
+                document.body.classList.add("cst-printing-agreement");
+                window.print();
+                setTimeout(() => document.body.classList.remove("cst-printing-agreement"), 500);
+            };
+            document.getElementById("agrCloseBtn").onclick = () => {
+                if (typeof dialog.close === "function") dialog.close();
+                dialog.remove();
+            };
+            if (typeof dialog.showModal === "function") dialog.showModal();
+            else dialog.setAttribute("open", "");
+        }
+
+        document.getElementById("cstTopAgreementBtn").onclick = () => openCreditAgreementModal(collectPayload());
+        document.getElementById("cstTab5AgreementBtn").onclick = () => openCreditAgreementModal(collectPayload());
+
+        // Render Register Table
+        function renderRegister() {
+            const q = document.getElementById("cstSearchInput").value.trim().toLowerCase();
+            const st = document.getElementById("cstStatusFilter").value.trim().toLowerCase();
+            const filtered = customersList.filter(c => {
+                if (st && String(c.customer_status || "").toLowerCase() !== st) return false;
+                if (!q) return true;
+                return [c.customer_code, c.customer_name, c.trade_name, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number]
+                    .some(v => String(v || "").toLowerCase().includes(q));
+            });
+
+            document.getElementById("cstTotalCountPill").textContent = `${filtered.length} Customers`;
+            const tbody = document.getElementById("cstRegisterRows");
+            tbody.replaceChildren();
+            if (!filtered.length) {
+                const tr = el("tr");
+                const td = el("td", "", "NO CUSTOMERS FOUND. CLICK '+ CREATE CUSTOMER' TO REGISTER.");
+                td.colSpan = 10;
+                tr.append(td);
+                tbody.append(tr);
+                return;
+            }
+
+            filtered.forEach(c => {
+                const tr = el("tr", "ef-branch-row");
+                const stBadge = el("span", "ef-status-badge is-" + String(c.customer_status || "Active").toLowerCase(), c.customer_status || "Active");
+                const vBadge = el("span", "ef-status-badge is-" + String(c.overall_verification_status || "Pending").toLowerCase(), c.overall_verification_status || "Pending");
+                const stTd = el("td"); stTd.append(stBadge);
+                const vTd = el("td"); vTd.append(vBadge);
+
+                const creditSummary = `${c.payment_terms || "Credit"} · ${c.credit_days ?? 0}d · ₹${Number(c.credit_limit || 0).toLocaleString("en-IN")}`;
+                tr.append(
+                    el("td", "ef-mono", c.customer_code || ""),
+                    el("td", "ef-strong-cell", c.customer_name || ""),
+                    el("td", "", c.customer_type || "—"),
+                    el("td", "", c.primary_contact_person || "—"),
+                    el("td", "", c.mobile_number || "—"),
+                    el("td", "", [c.city, c.state].filter(Boolean).join(", ") || "—"),
+                    el("td", "", creditSummary),
+                    stTd,
+                    vTd
+                );
+
+                const actTd = el("td", "ef-branch-actions");
+                const viewBtn = el("button", "", "VIEW");
+                viewBtn.type = "button";
+                viewBtn.onclick = () => openCustomer(c.customer_id, "view");
+                const editBtn = el("button", "", "EDIT");
+                editBtn.type = "button";
+                editBtn.onclick = () => openCustomer(c.customer_id, "edit");
+                const agrBtn = el("button", "", "AGREEMENT");
+                agrBtn.type = "button";
+                agrBtn.onclick = () => openCreditAgreementModal(c);
+                actTd.append(viewBtn, editBtn, agrBtn);
+                tr.append(actTd);
+
+                tr.addEventListener("click", ev => {
+                    if (ev.target.closest("button")) return;
+                    openCustomer(c.customer_id, "edit");
+                });
+                tbody.append(tr);
+            });
+        }
+
+        async function loadCustomers(preserveMsg = false) {
+            try {
+                const data = await api("/api/cst/customers");
+                customersList = data.customers || [];
+                companyContext = data.companyContext || companyContext;
+                renderRegister();
+                if (!preserveMsg) status(root, `LOADED ${customersList.length} CUSTOMER RECORDS`, "success");
+            } catch (err) {
+                status(root, err.message, "error");
+            }
+        }
+
+        // Save Customer
+        document.getElementById("cstForm").onsubmit = async ev => {
+            ev.preventDefault();
+            if (formMode === "view") return;
+            const payload = collectPayload();
+            if (!payload.customer_name) { switchTab("tab1"); document.getElementById("cst_customer_name").focus(); status(root, "CUSTOMER NAME IS REQUIRED", "error"); return; }
+            if (!payload.primary_contact_person) { switchTab("tab2"); document.getElementById("cst_primary_contact_person").focus(); status(root, "PRIMARY CONTACT PERSON IS REQUIRED", "error"); return; }
+            if (!payload.mobile_number) { switchTab("tab2"); document.getElementById("cst_mobile_number").focus(); status(root, "MOBILE NUMBER IS REQUIRED", "error"); return; }
+            if (!payload.email_address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email_address)) { switchTab("tab2"); document.getElementById("cst_email_address").focus(); status(root, "VALID EMAIL ADDRESS IS REQUIRED", "error"); return; }
+            if (payload.pin_code && !/^\d{6}$/.test(payload.pin_code)) { switchTab("tab3"); document.getElementById("cst_pin_code").focus(); status(root, "PIN CODE MUST BE 6 DIGITS", "error"); return; }
+            if (kycState.pan?.applicable && kycState.pan.docNumber && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycState.pan.docNumber)) { switchTab("tab4"); status(root, "INVALID PAN FORMAT (E.G. ABCDE1234F)", "error"); return; }
+            if (kycState.gstin?.applicable && kycState.gstin.docNumber && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(kycState.gstin.docNumber)) { switchTab("tab4"); status(root, "INVALID GSTIN FORMAT", "error"); return; }
+
+            const saveBtn = document.getElementById("cstSaveBtn");
+            saveBtn.disabled = true;
+            try {
+                const res = await api("/api/cst/customers/save", payload);
+                companyContext = res.companyContext || companyContext;
+                editingCustomerId = res.customer.customer_id;
+                editingSnapshot = JSON.parse(JSON.stringify(res.customer));
+                applyCustomerData(res.customer);
+                setFormMode("edit");
+                status(root, `CUSTOMER SAVED: ${res.customer.customer_code} · ${res.customer.customer_name}`, "success");
+                await loadCustomers(true);
+            } catch (err) {
+                status(root, err.message, "error");
+            } finally {
+                saveBtn.disabled = false;
+            }
+        };
+
+        document.getElementById("cstCreateBtn").onclick = openNewCustomer;
+        document.getElementById("cstNewTopBtn").onclick = openNewCustomer;
+        document.getElementById("cstRegisterTabBtn").onclick = showRegisterView;
+        document.getElementById("cstBackToRegisterBtn").onclick = showRegisterView;
+        document.getElementById("cstCancelBtn").onclick = showRegisterView;
+        document.getElementById("cstResetBtn").onclick = () => {
+            if (editingSnapshot) applyCustomerData(editingSnapshot);
+            else openNewCustomer();
+            status(root, editingSnapshot ? "RESTORED SAVED CUSTOMER DATA" : "FORM RESET");
+        };
+        document.getElementById("cstRefreshBtn").onclick = () => loadCustomers();
+        document.getElementById("cstSearchInput").addEventListener("input", renderRegister);
+        document.getElementById("cstStatusFilter").addEventListener("change", renderRegister);
+
+        showRegisterView();
+        loadCustomers();
+    };
+})();
