@@ -994,7 +994,7 @@
 <section class="financial-period-bar" id="financialPeriodPanel">
 
     <div class="financial-period-heading">
-        <div><h3>FINANCIAL PERIOD CONTROL</h3><small class="erp-screen-code">SCREEN CODE: FY-CTRL-001</small></div>
+        <div><h3>Set Working Period</h3><small class="erp-screen-code">Financial Period Control · FY-CTRL-001</small><span class="sap-context" data-sap-context></span></div>
         <button type="button" id="backToCompanySelection" class="erp-back-button">← BACK TO COMPANY SELECTION</button>
         <span id="financialYearStatus"></span>
     </div>
@@ -1043,7 +1043,7 @@
         <div class="period-actions">
 
             <button type="button" id="applyPeriodBtn">
-                APPLY PERIOD
+                Apply &amp; Continue →
             </button>
 
             <button type="button" id="resetPeriodBtn">
@@ -1073,10 +1073,11 @@
             </section>
 
             <section id="erpModuleWorkspace" class="erp-screen-panel erp-module-workspace" data-screen-code="ERP-MODULE-SELECT-001" hidden>
-                <div class="erp-screen-heading">
-                    <div class="erp-module-heading-row"><div><span class="erp-screen-kicker">RAJA ERP / COMPANY WORKSPACE</span>
-                    <h2>MODULE EXPLORER</h2>
-                    <p>Choose one module to open its dedicated workspace.</p></div><button type="button" id="backToFinancialPeriod" class="erp-back-button">← BACK TO FINANCIAL PERIOD</button></div>
+                <div class="sap-shell"><span class="sap-brand">▦ &nbsp; Enterprise ERP</span><span class="sap-shell-caption">Company Workspace</span><button type="button" id="backToFinancialPeriod" class="erp-back-button">← Financial Period</button></div>
+                <div class="erp-screen-heading sap-launch-heading">
+                    <div class="erp-module-heading-row"><div><span class="erp-screen-kicker">BUSINESS APPLICATIONS</span><h2>My Launchpad</h2><p class="sap-context" data-sap-context></p></div></div>
+                    <div class="sap-launch-tools"><label for="sapAppSearch">Find an application</label><input id="sapAppSearch" type="search" placeholder="Search modules…" autocomplete="off"><span id="sapSearchStatus" role="status"></span></div>
+                </div>
                 <div class="erp-module-grid" id="erpModuleExplorer" data-screen-code="ERP-MODULE-SELECT-001">
                     <button type="button" class="erp-module-card" data-module-code="DB" data-screen-code="DB-HOME-001" data-action-code="MOD-DB-SELECT-001">
                         <span class="module-card-number">01</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="7" width="38" height="27" rx="4"/><path d="M15 41h18M24 34v7M11 14h26M15 21h7M15 27h12"/></svg></span>
@@ -1140,5 +1141,25 @@
     <script src="/workspace-security.js"></script>
     <script src="/branch-context.js"></script>
     <script src="/erp-forms.js"></script>
+<script>
+(() => {
+ const root=document.documentElement, search=document.getElementById('sapAppSearch');
+ const cards=[...document.querySelectorAll('#erpModuleExplorer .erp-module-card')];
+ function context(){
+  const company=root.dataset.activeCompanyName || '';
+  const branch=root.dataset.activeBranchName || '';
+  const fy=document.getElementById('financialYear');
+  const year=fy?.selectedOptions[0]?.value ? fy.selectedOptions[0].textContent : '';
+  document.querySelectorAll('[data-sap-context]').forEach(e=>e.textContent=[company,branch,year].filter(Boolean).join(' · '));
+ }
+ function filter(){const q=search.value.trim().toLowerCase();let count=0;cards.forEach(c=>{const match=(c.textContent+' '+c.dataset.moduleCode).toLowerCase().includes(q);c.classList.toggle('sap-search-excluded',!match);if(match&&!c.hidden&&getComputedStyle(c).display!=='none')count++;});document.getElementById('sapSearchStatus').textContent=q?count+' matching applications':'';}
+ search.addEventListener('input',filter);
+ document.getElementById('financialYear').addEventListener('change',context);
+ document.addEventListener('erp:branchchange',context);
+ new MutationObserver(context).observe(root,{attributes:true,attributeFilter:['data-active-company-name','data-active-branch-name','data-erp-current-screen']});
+ new MutationObserver(()=>{context();filter();}).observe(document.getElementById('erpModuleExplorer'),{subtree:true,attributes:true,attributeFilter:['hidden','style','disabled']});
+ context();
+})();
+</script>
 </body>
 </html>
