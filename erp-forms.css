@@ -410,3 +410,19 @@
  #companyModuleContainer #efBranchMaster .ef-branch-form-actions{width:100%;justify-content:flex-end}
 }
 
+
+
+/* SAP-inspired module launch cards for CRM and Master */
+.ef-module-home{border:1px solid #c8d6e5;background:#f5f8fc}
+.ef-module-home>.ef-title{display:flex;align-items:center;justify-content:space-between;gap:16px;background:linear-gradient(110deg,#123d63,#1d5d88);color:#fff;padding:17px 22px;letter-spacing:.06em}
+.ef-screen-code{font-size:11px;font-weight:600;letter-spacing:.08em;color:#d5e8f7}
+.ef-module-launch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,390px));gap:16px;padding:22px}
+.ef-launch-card{display:grid;grid-template-columns:48px 1fr 22px;align-items:center;gap:14px;text-align:left;min-height:112px;padding:18px;border:1px solid #c5d5e4;border-left:4px solid #2877a8;border-radius:5px;background:linear-gradient(145deg,#fff,#f1f6fb);color:#173d5b;box-shadow:0 2px 7px rgba(25,55,82,.08);cursor:pointer;transition:box-shadow .18s ease,transform .18s ease,border-color .18s ease}
+.ef-launch-card:hover{transform:translateY(-2px);border-color:#4c8db8;box-shadow:0 8px 18px rgba(25,55,82,.14)}
+.ef-launch-no{display:grid;place-items:center;width:42px;height:42px;border-radius:5px;background:#e1edf6;color:#15527d;font-size:17px;font-weight:800}
+.ef-launch-copy{display:flex;flex-direction:column;gap:6px}
+.ef-launch-copy strong{font-size:14px;letter-spacing:.045em}
+.ef-launch-copy small{font-size:12px;line-height:1.45;color:#60778b}
+.ef-launch-copy em{font-size:10px;font-style:normal;font-weight:700;letter-spacing:.08em;color:#2877a8}
+.ef-launch-arrow{font-size:26px;color:#2877a8}
+@media(max-width:600px){.ef-module-home>.ef-title{align-items:flex-start;flex-direction:column}.ef-module-launch-grid{grid-template-columns:1fr;padding:14px}.ef-launch-card{min-width:0}}
