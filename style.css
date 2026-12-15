@@ -2698,3 +2698,47 @@ button:focus-visible {
  }
 }
 
+/* Company Edit premium theme — scoped to EDIT screen only. */
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] {
+ --ce-blue:#164b8c; --ce-ink:#152c49;
+ font-family:"Segoe UI",Arial,sans-serif;
+ background:radial-gradient(ellipse at top right,#dceafe,transparent 55%),linear-gradient(135deg,#edf3fa,#f7f9fc) !important;
+}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-form-toolbar {
+ background:linear-gradient(115deg,#102946,#174b82 65%,#2466aa)!important;
+ border:0!important; border-bottom:3px solid #38bdf8!important;
+ box-shadow:0 7px 22px #10294626; padding-block:20px;
+}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-form-toolbar span{color:#a7d8ff;letter-spacing:2px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-form-toolbar strong{color:#fff;font-size:25px;font-weight:750;letter-spacing:.5px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-form-toolbar small{color:#d6e6fa}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #backFromCompanyEditBtn{background:#ffffff16!important;color:white!important;border-color:#ffffff55!important;padding:12px 20px!important}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #backFromCompanyEditBtn:hover{background:#ffffff30!important}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-form-progress{background:linear-gradient(115deg,#fff,#eaf3ff);border-radius:14px;box-shadow:0 4px 16px #173c6810;padding:20px 26px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-progress-track{height:11px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section{--ce-accent:#2563a8;--ce-tint:#eaf3ff;--ce-dark:#19467e;border-left:5px solid var(--ce-accent)!important;border-radius:13px!important;box-shadow:0 5px 18px #173c6810!important;margin-bottom:18px!important}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section[data-progress-section="2"]{--ce-accent:#09856e;--ce-tint:#e6f8f3;--ce-dark:#076052}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section[data-progress-section="3"]{--ce-accent:#7953bc;--ce-tint:#f2ecfc;--ce-dark:#563692}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section-toggle{background:linear-gradient(105deg,var(--ce-tint),#fff)!important;padding-block:19px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section-toggle:hover{background:var(--ce-tint)!important}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-toggle-badge{width:42px;height:42px;background:var(--ce-accent)!important;color:#fff!important;border:0;box-shadow:0 3px 8px #152c4920;font-size:15px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-toggle-title{color:var(--ce-dark);font-size:15px;font-weight:750}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-toggle-description{color:#52647b;font-size:12px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-toggle-chevron{color:var(--ce-dark);background:var(--ce-tint);border-color:var(--ce-accent)}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section-count{font-size:12px;padding:5px 12px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section-body{padding:26px;background:#fff}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group label{color:#344b67;font-size:12px;font-weight:700;letter-spacing:.35px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group input,#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group select{box-sizing:border-box;min-height:46px;background:#f9fbfe;border:1px solid #cbd8e8;border-radius:8px;color:var(--ce-ink);font:500 14px "Segoe UI",Arial,sans-serif;transition:border-color .15s,box-shadow .15s}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group input:focus,#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group select:focus{background:white;border-color:var(--ce-accent);box-shadow:0 0 0 3px var(--ce-tint);outline:none}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group input:disabled,#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group select:disabled,#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .form-group input[readonly]{background:#edf1f6;color:#65748a;cursor:not-allowed}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .sub-section-title{background:var(--ce-tint);color:var(--ce-dark);padding:12px 15px;border-left:3px solid var(--ce-accent);border-radius:6px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-save-section.erp-sticky-footer{background:#142e4b!important;border:1px solid #284b70!important;border-radius:12px!important;box-shadow:0 -5px 24px #152c4926!important}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #companySaveStatus{color:#c5e0ff;font-size:13px}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #companySaveStatus.is-error{color:#fecaca}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #companySaveStatus.is-success{color:#a7f3d0}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .erp-footer-actions button{min-height:44px;padding:10px 20px;border-radius:7px;font-size:13px;font-weight:700}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #saveCompanyBtn:not([hidden]){background:linear-gradient(180deg,#19a575,#087451);border-color:#39c493;color:white;box-shadow:0 3px 0 #06553d}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #cancelCompanyFormBtn{background:#ffffff15;border-color:#ffffff55;color:#fff}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] #resetCompanyFormBtn{background:#fff1d4;border-color:#e8bd62;color:#754b08}
+#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] [hidden]{display:none!important}
+@media(max-width:640px){#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-section-body{padding:16px}#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .company-form-toolbar strong{font-size:21px}#companyCreationPanel[data-screen-code="MST-COMPANY-EDIT-002"] .erp-footer-actions button{flex:1 1 auto;padding-inline:12px}}
