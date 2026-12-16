@@ -33,13 +33,13 @@
                 <option value="CST-01">Customer Master</option>
                 <option value="ENQ-01">Enquiry Entry Form</option>
             </datalist>
-            <button type="submit" id="globalTcodeGo" class="tcode-go-btn">GO</button>
+            <button type="submit" id="globalTcodeGo" class="tcode-go-btn" data-tip="Execute T-Code command">GO</button>
         </div>
         <div class="tcode-chips" role="group" aria-label="Quick T-Codes">
-            <button type="button" class="tcode-chip" data-tcode="CMP-01" title="Company Master (CMP-01)">CMP-01</button>
-            <button type="button" class="tcode-chip" data-tcode="BRN-01" title="Branch Master (BRN-01)">BRN-01</button>
-            <button type="button" class="tcode-chip" data-tcode="CST-01" title="Customer Master (CST-01)">CST-01</button>
-            <button type="button" class="tcode-chip" data-tcode="ENQ-01" title="Enquiry Form (ENQ-01)">ENQ-01</button>
+            <button type="button" class="tcode-chip" data-tcode="CMP-01" data-tip="Open Company Master (CMP-01)">CMP-01</button>
+            <button type="button" class="tcode-chip" data-tcode="BRN-01" data-tip="Open Branch Master (BRN-01)">BRN-01</button>
+            <button type="button" class="tcode-chip" data-tcode="CST-01" data-tip="Open Customer Master (CST-01)">CST-01</button>
+            <button type="button" class="tcode-chip" data-tcode="ENQ-01" data-tip="Open Logistics Enquiry (ENQ-01)">ENQ-01</button>
         </div>
         <span id="globalTcodeStatus" class="tcode-status" aria-live="polite"></span>
     </form>
@@ -736,8 +736,8 @@
 
     <div id="companyGatewayToolbar" hidden>
 
-        <button type="button" id="backToGatewayBtn">
-            BACK TO GATEWAY
+        <button type="button" id="backToGatewayBtn" class="erp-icon-btn" aria-label="Back to Gateway" data-tip="Back to Company Gateway">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         </button>
 
     </div>
@@ -754,7 +754,7 @@
             </section>
 
             <div id="companyCreationPanel" data-resource-code="MST_COMPANY" data-form-code="CMP-01" data-screen-code="MST-COMPANY-001" hidden>
-                <div class="company-form-toolbar"><div><span>COMPANY MASTER <b class="erp-form-id-badge">FORM ID: CMP-01</b></span><strong id="companyFormModeTitle">CREATE COMPANY</strong><small>FORM CODE: MST-COMPANY-001</small></div><button type="button" id="backFromCompanyEditBtn">← BACK TO COMPANY REGISTER</button></div>
+                <div class="company-form-toolbar"><div><span>COMPANY MASTER <b class="erp-form-id-badge">FORM ID: CMP-01</b></span><strong id="companyFormModeTitle">CREATE COMPANY</strong><small>FORM CODE: MST-COMPANY-001</small></div><button type="button" id="backFromCompanyEditBtn" class="erp-icon-btn is-dark" aria-label="Back to Company Register" data-tip="Back to Company Register"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button></div>
 
                 <!-- 01. COMPANY IDENTITY -->
                 <section class="company-section">
@@ -960,10 +960,10 @@
                     <div class="erp-footer-status-wrap">
                         <p id="companySaveStatus" aria-live="polite"></p>
                     </div>
-                    <div class="erp-footer-actions">
-                        <button type="button" id="cancelCompanyFormBtn" class="erp-btn erp-btn-secondary">CANCEL</button>
-                        <button type="button" id="resetCompanyFormBtn" class="erp-btn erp-btn-ghost">RESET</button>
-                        <button type="button" id="saveCompanyBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_COMPANY" data-security-action="CREATE" data-action-code="MST-COMPANY-CREATE-001">SAVE COMPANY</button>
+                    <div class="erp-footer-actions erp-act-dock">
+                        <button type="button" id="cancelCompanyFormBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Cancel &amp; Back" data-tip="Cancel &amp; return to Company Register"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+                        <button type="button" id="resetCompanyFormBtn" class="erp-btn erp-btn-ghost erp-icon-btn is-warn" aria-label="Reset Form" data-tip="Reset unsaved changes in Company form"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+                        <button type="button" id="saveCompanyBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_COMPANY" data-security-action="CREATE" data-action-code="MST-COMPANY-CREATE-001" data-tip="Save Company Master"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg><span>SAVE</span></button>
                     </div>
                 </section>
             </div>
@@ -984,7 +984,7 @@
                 <dialog id="companyDetailsDialog" class="company-details-dialog" data-screen-code="MST-COMPANY-VIEW-003">
                     <div class="company-details-head">
                         <div><span>COMPANY PROFILE</span><h2 id="companyDetailsTitle">COMPANY NAME</h2></div>
-                        <button type="button" id="closeCompanyDetailsBtn">← BACK TO COMPANY REGISTER</button>
+                        <button type="button" id="closeCompanyDetailsBtn" class="erp-icon-btn" aria-label="Back to Company Register" data-tip="Close preview &amp; return to Company Register"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
                     </div>
                     <div id="companyDetailsBody" class="company-details-body"></div>
                 </dialog>
@@ -1005,7 +1005,7 @@
                         <span id="activeCompanyId">COMPANY ID</span>
                     </div>
                 </div>
-                <button type="button" id="changeCompanyBtn" class="change-company-button">CHANGE COMPANY</button>
+                <button type="button" id="changeCompanyBtn" class="change-company-button erp-icon-btn" aria-label="Change Company" data-tip="Switch active company"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
             </section>
             
 
@@ -1019,7 +1019,7 @@
 
     <div class="financial-period-heading">
         <div><h3>FINANCIAL PERIOD CONTROL</h3><small class="erp-screen-code">SCREEN CODE: FY-CTRL-001</small></div>
-        <button type="button" id="backToCompanySelection" class="erp-back-button">← BACK TO COMPANY SELECTION</button>
+        <button type="button" id="backToCompanySelection" class="erp-back-button erp-icon-btn" aria-label="Back to Company Selection" data-tip="Back to Company Selection"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
         <span id="financialYearStatus"></span>
     </div>
 
@@ -1100,7 +1100,7 @@
                 <div class="erp-screen-heading">
                     <div class="erp-module-heading-row"><div><span class="erp-screen-kicker">RAJA ERP / COMPANY WORKSPACE</span>
                     <h2>MODULE EXPLORER</h2>
-                    <p>Choose one module to open its dedicated workspace.</p></div><button type="button" id="backToFinancialPeriod" class="erp-back-button">← BACK TO FINANCIAL PERIOD</button></div>
+                    <p>Choose one module to open its dedicated workspace.</p></div><button type="button" id="backToFinancialPeriod" class="erp-back-button erp-icon-btn" aria-label="Back to Financial Period" data-tip="Back to Financial Period Control"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button></div>
                 <div class="erp-module-grid" id="erpModuleExplorer" data-screen-code="ERP-MODULE-SELECT-001">
                     <button type="button" class="erp-module-card" data-module-code="DB" data-screen-code="DB-HOME-001" data-action-code="MOD-DB-SELECT-001">
                         <span class="module-card-number">01</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="7" width="38" height="27" rx="4"/><path d="M15 41h18M24 34v7M11 14h26M15 21h7M15 27h12"/></svg></span>
@@ -1139,7 +1139,7 @@
                     </button>
                 </div>
                 <section id="erpModuleScreen" class="erp-module-detail" data-screen-code="ERP-MODULE-OPEN-002" hidden>
-                    <button type="button" id="erpBackToModules" class="erp-back-button">← BACK TO MODULES</button>
+                    <button type="button" id="erpBackToModules" class="erp-back-button erp-icon-btn" aria-label="Back to Modules" data-tip="Back to Module Explorer (01–07)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
                     <div class="erp-screen-heading">
                         <span class="erp-screen-kicker" id="erpActiveScreenCode">SCREEN CODE</span>
                         <h2 id="erpModuleTitle">MODULE</h2>
@@ -1150,7 +1150,7 @@
                     </div>
                 </section>
             </section>
-            <button type="button" id="erpReturnToWorkspace" class="erp-back-button" hidden>← BACK TO PREVIOUS SCREEN</button>
+            <button type="button" id="erpReturnToWorkspace" class="erp-back-button erp-icon-btn" aria-label="Back to Previous Screen" data-tip="Return to previous workspace screen" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
             <div id="erpScreenHost"></div>
             <!-- END RAJA ERP SCREEN FLOW -->
         </div>

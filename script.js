@@ -37,7 +37,7 @@ document.addEventListener("DOMContentLoaded", function () {
         editingCompanyId = null;
         editingCompanySnapshot = null;
         const saveButton = document.getElementById("saveCompanyBtn");
-        if(saveButton) saveButton.textContent = "SAVE COMPANY";
+        if(saveButton) window.erpSetBtn?.(saveButton, "save", "SAVE", "Save Company Master");
         if(periodController) periodController.abort();
         for(const field of companyCreationPanel.querySelectorAll("input,select,textarea")) {
             if(field.tagName==="SELECT") field.selectedIndex=0;
@@ -461,7 +461,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 if(editingCompanyId){
                     editingCompanyId = null;
                     editingCompanySnapshot = null;
-                    saveCompanyBtn.textContent = "SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");
+                    saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");
+                    window.erpSetBtn?.(saveCompanyBtn, "save", "SAVE", "Save Company Master");
                     if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}
                     document.body.classList.remove("erp-fullscreen-lock");
                     show(welcome, isSystemAdmin);
@@ -499,7 +500,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const closeCompanyDetailsBtn = document.getElementById("closeCompanyDetailsBtn");
     if (closeCompanyDetailsBtn && companyDetailsDialog) {
         closeCompanyDetailsBtn.addEventListener("click", () => companyDetailsDialog.close ? companyDetailsDialog.close() : companyDetailsDialog.removeAttribute("open"));
-        companyDetailsDialog.addEventListener("close",()=>{const viewBack=document.getElementById("closeCompanyDetailsBtn");if(viewBack)viewBack.textContent="← BACK TO COMPANY REGISTER";if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
+        companyDetailsDialog.addEventListener("close",()=>{const viewBack=document.getElementById("closeCompanyDetailsBtn");if(viewBack)window.erpSetBtn?.(viewBack,"back","","Close preview & return to Company Register");if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}});
     }
 
     const closeCompanyForm = () => {
@@ -509,7 +510,7 @@ document.addEventListener("DOMContentLoaded", function () {
         show(listSection, true);
         editingCompanyId=null;
         editingCompanySnapshot=null;
-        if(saveCompanyBtn){saveCompanyBtn.textContent="SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");}
+        if(saveCompanyBtn){window.erpSetBtn?.(saveCompanyBtn,"save","SAVE","Save Company Master");saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");}
         if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}
         const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";
         if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-001";
@@ -629,9 +630,9 @@ document.addEventListener("DOMContentLoaded", function () {
                         if(company.can_view){
                         viewBtn = document.createElement("button");
                         viewBtn.type = "button";
-                        viewBtn.textContent = "VIEW";
                         viewBtn.dataset.actionCode="MST-COMPANY-VIEW-003";
-                        viewBtn.className = "company-row-action company-view-action";
+                        viewBtn.className = "company-row-action company-view-action is-icon";
+                        window.erpSetBtn?.(viewBtn, "eye", "", "View complete company registration profile");
                         viewBtn.addEventListener("click", async () => {
                             const dialog = document.getElementById("companyDetailsDialog");
                             const title = document.getElementById("companyDetailsTitle");
@@ -661,7 +662,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         if(company.can_edit){
                             const editBtn=document.createElement("button");
-                            editBtn.type="button";editBtn.textContent="EDIT";editBtn.dataset.actionCode="MST-COMPANY-EDIT-002";editBtn.className="company-row-action company-edit-action";
+                            editBtn.type="button";editBtn.dataset.actionCode="MST-COMPANY-EDIT-002";editBtn.className="company-row-action company-edit-action is-icon";
+                            window.erpSetBtn?.(editBtn, "edit", "", "Edit company identity, tax & address details");
                             editBtn.addEventListener("click",async()=>{
                                 try{
                                     const detail=await api("/api/company/"+company.company_id),d=detail.company;
@@ -669,7 +671,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                     editingCompanySnapshot = {};
                                     Object.entries(map).forEach(([id,key])=>{const field=document.getElementById(id);if(field){const raw=d[key]??"";field.value=field.type==="date"&&raw?String(raw).slice(0,10):raw;editingCompanySnapshot[id]=field.value;}});
                                     editingCompanyId=d.company_id;
-                                    const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="SAVE CHANGES";
+                                    const save=document.getElementById("saveCompanyBtn");if(save)window.erpSetBtn?.(save,"save","UPDATE","Save edited company details");
                                     if(companyCreationPanel){show(welcome,false);show(listSection,false);document.body.classList.add("erp-fullscreen-lock");companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");const firstSec=companyCreationPanel.querySelector(".company-section[data-progress-section='1']");if(firstSec)setCompanySectionOpen(firstSec,true);refreshCompanyProgress();companyCreationPanel.scrollTo?.(0,0);}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-EDIT-002";const saveAction=document.getElementById("saveCompanyBtn");if(saveAction){saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";saveAction.dataset.securityAction="EDIT";saveAction.hidden=!window.erpSecurity?.can("MST_COMPANY","EDIT");}
                                     if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
                                     if(companySaveStatus){companySaveStatus.textContent="EDITING COMPANY "+companyCode(d);companySaveStatus.className="is-loading";}
@@ -680,9 +682,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
                         const selectBtn = document.createElement("button");
                         selectBtn.type = "button";
-                        selectBtn.textContent = "SELECT";
-                        selectBtn.className = "company-row-action company-select-action";
+                        selectBtn.className = "company-row-action company-select-action is-icon";
                         selectBtn.dataset.actionCode="MST-COMPANY-SELECT-004";
+                        window.erpSetBtn?.(selectBtn, "select", "", "Open this company workspace");
 
                         selectBtn.addEventListener("click", async () => {
                             selectBtn.disabled=true;
@@ -1859,9 +1861,45 @@ document.addEventListener("DOMContentLoaded", function () {
 })();
 
 // ======================================
-// GLOBAL HOVER COMMENT TOOLTIPS & SCREENSHOT UTILITY
+// SHARED SVG SYMBOL ICONS, HOVER COMMENTS & SCREENSHOT FAB
 // ======================================
 (function initHoverTooltipsAndScreenshot() {
+  const ICONS = {
+    back: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+    list: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+    cancel: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-15.5-6.3L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 15.5 6.3L21 16"/><path d="M16 16h5v5"/></svg>',
+    save: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    tcode: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
+    select: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>',
+    switchCo: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+    key: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3"/></svg>',
+    unlock: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>',
+    print: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m1 0v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6h10z"/></svg>',
+    camera: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>'
+  };
+
+  window.erpIcons = ICONS;
+  window.erpSetBtn = function (el, iconKey, label, tip) {
+    if (!el) return;
+    const svg = ICONS[iconKey] || "";
+    if (label) {
+      el.innerHTML = `${svg}<span>${label}</span>`;
+    } else {
+      el.innerHTML = svg;
+    }
+    if (tip) {
+      el.dataset.tip = tip;
+      el.setAttribute("aria-label", tip);
+    }
+  };
+
   const TOOLTIP_BY_ID = {
     gatewayAdminBtn: "Open System Administration console for users, roles & security",
     gatewayCreateBtn: "Register a new company profile in RAJA ERP",
@@ -1873,54 +1911,61 @@ document.addEventListener("DOMContentLoaded", function () {
     startButton: "Open the Company Registration form (CMP-01)",
     viewCompaniesBtn: "Refresh the registered companies table",
     saveCompanyBtn: "Save company registration / updates to database",
-    cancelCompanyFormBtn: "Close form and return to Company Register",
+    cancelCompanyFormBtn: "Cancel & return to Company Register",
     resetCompanyFormBtn: "Reset unsaved changes in Company form",
-    backFromCompanyEditBtn: "Close Company Master form and go back",
+    backFromCompanyEditBtn: "Back to Company Register",
+    closeCompanyDetailsBtn: "Close preview & return to Company Register",
     changeCompanyBtn: "Switch to a different company or return to Gateway",
     applyPeriodBtn: "Lock selected Financial Year & Period and open Module Explorer",
     resetPeriodBtn: "Reset Financial Period filters",
-    backToCompanySelection: "Go back to Company Register",
-    backToFinancialPeriod: "Return to Financial Period Control",
-    erpBackToModules: "Go back to Module Explorer (01–07)",
+    backToCompanySelection: "Back to Company Selection",
+    backToFinancialPeriod: "Back to Financial Period Control",
+    erpBackToModules: "Back to Module Explorer (01–07)",
+    erpReturnToWorkspace: "Return to previous workspace screen",
     globalTcodeGo: "Run T-Code command (e.g. CST-01, ENQ-01, BRN-01, CMP-01)",
     efBranchNew: "Create a new Branch location (BRN-01)",
     efBranchRefresh: "Reload Branch Register from server",
     efBranchSave: "Save branch details & user assignments",
     efBranchReset: "Reset branch fields to last saved state",
-    efBranchCancel: "Discard edits and return to Branch Register",
-    efBackToBranchRegister: "Go back to Branch Register list",
-    efBackToMaster: "Exit Branch Master and return to previous screen",
+    efBranchCancel: "Discard edits & return to Branch Register",
+    efBackToBranchRegister: "Back to Branch Register list",
+    efBackToMaster: "Exit Branch Master & go back",
     efBranchTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
     efChangeSelectedCompany: "Switch active company",
     efBranchAssignSave: "Save selected user access permissions for this branch",
+    efCrmTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
+    efOpsTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
+    efOpsGoCrmBtn: "Open CRM Pipeline & Enquiry Register (ENQ-01)",
     cstCreateBtn: "Register a new Customer across 6 KYC & Credit tabs (CST-01)",
     cstNewTopBtn: "Start a new Customer Master registration",
-    cstRegisterTabBtn: "View all registered customers in Customer Register",
-    cstRefreshBtn: "Reload Customer Register list",
+    cstRegisterTabBtn: "View Customer Register directory",
+    cstRefreshBtn: "Reload Customer Register",
     cstSaveBtn: "Save all 6 customer tabs to database",
     cstResetBtn: "Restore saved customer data or clear form",
-    cstCancelBtn: "Discard unsaved edits and return to Customer Register",
+    cstCancelBtn: "Discard edits & return to Customer Register",
     cstTopAgreementBtn: "Generate printable A4 Legal Credit Facility Agreement",
     cstTab5AgreementBtn: "Preview & print A4 Credit Facility Undertaking Deed",
     cstAddBranchAddrBtn: "Add an additional branch or plant address card",
-    cstCloseModule: "Exit Customer Master and return to Master home",
+    cstCloseModule: "Back to Master module",
     cstTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
+    agrPrintBtn: "Print or save A4 Credit Agreement as PDF",
+    agrCloseBtn: "Close agreement preview",
     enqCreateBtn: "Log a new CRM Logistics Enquiry (ENQ-01)",
     enqNewTopBtn: "Start a new Logistics Enquiry entry",
-    enqRegisterTabBtn: "View all enquiries in CRM Enquiry Register",
-    enqRefreshBtn: "Reload Enquiry Register from server",
+    enqRegisterTabBtn: "View CRM Enquiry Register directory",
+    enqRefreshBtn: "Reload Enquiry Register",
     enqSaveBtn: "Save enquiry details & linked customer snapshot",
     enqResetBtn: "Restore saved enquiry data or clear form",
-    enqCancelBtn: "Discard unsaved edits and return to Enquiry Register",
+    enqCancelBtn: "Discard edits & return to Enquiry Register",
     enqOpenCstBtn: "Jump to Customer Master (CST-01) to register a new customer",
     enqAddLoadingBtn: "Add another pickup / loading point with PIN auto-fetch",
     enqAddUnloadingBtn: "Add another delivery / unloading point with PIN auto-fetch",
-    enqCloseModule: "Exit Enquiry screen and return to CRM workspace",
+    enqCloseModule: "Back to CRM Pipeline workspace",
     enqTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
     efOpenCustomer: "Open 6-tab Customer Master Register & KYC workspace (CST-01)",
     efOpenEnquiry: "Open CRM Logistics Enquiry Register & 6-tab entry (ENQ-01)",
     crmAddFollowupBtn: "Log a customer call, follow-up reminder or feedback note",
-    erpScreenshotBtn: "Capture & download a PNG screenshot of the current screen"
+    erpScreenshotBtn: "Capture & download a PNG screenshot of this screen"
   };
 
   function inferButtonTip(el) {
@@ -1928,18 +1973,18 @@ document.addEventListener("DOMContentLoaded", function () {
     if (el.dataset.tip) return el.dataset.tip;
     if (el.id && TOOLTIP_BY_ID[el.id]) return TOOLTIP_BY_ID[el.id];
     if (el.dataset.tcode) return `Quick jump directly to ${el.dataset.tcode}`;
-    if (el.dataset.cstAction === "view") return "Open customer profile in read-only view mode";
+    if (el.dataset.cstAction === "view") return "View customer profile (Read-Only)";
     if (el.dataset.cstAction === "edit") return "Edit customer KYC, addresses & credit terms";
     if (el.dataset.cstAction === "agreement") return "Preview & print A4 Credit Facility Agreement";
-    if (el.dataset.enqAction === "view") return "View enquiry summary in read-only mode";
+    if (el.dataset.enqAction === "view") return "View enquiry summary (Read-Only)";
     if (el.dataset.enqAction === "edit") return "Edit enquiry cargo, fleet & route details";
     if (el.dataset.actionCode === "MST-BRANCH-SELECT-004") return "Set this branch as active working branch";
-    if (el.dataset.actionCode === "MST-BRANCH-VIEW-003") return "View branch details in read-only mode";
+    if (el.dataset.actionCode === "MST-BRANCH-VIEW-003") return "View branch details (Read-Only)";
     if (el.dataset.actionCode === "MST-BRANCH-EDIT-002") return "Edit branch profile, address & user access";
     if (el.dataset.securityAction === "ASSIGN") return "Manage user access rights for this branch";
-    if (el.classList.contains("ef-tab-prev-btn")) return "Move to previous tab in this form";
-    if (el.classList.contains("ef-tab-next-btn")) return "Move to next tab in this form";
-    if (el.classList.contains("ef-unlock-tab-btn")) return "Unlock this verified tab so fields can be edited";
+    if (el.classList.contains("ef-tab-prev-btn")) return "Go to previous tab";
+    if (el.classList.contains("ef-tab-next-btn")) return "Go to next tab";
+    if (el.classList.contains("ef-unlock-tab-btn")) return "Unlock verified tab to edit fields";
     if (el.classList.contains("tcode-chip")) return `Open ${el.textContent.trim()} screen immediately`;
     if (el.classList.contains("company-view-action")) return "View complete company registration profile";
     if (el.classList.contains("company-edit-action")) return "Edit company identity, tax & address details";
@@ -1949,7 +1994,7 @@ document.addEventListener("DOMContentLoaded", function () {
       return `Open ${m} module workspace`;
     }
     if (el.dataset.cstTab || el.dataset.enqTab || el.dataset.branchTab) {
-      return `Switch to ${el.textContent.replace("✓", "").trim()}`;
+      return `Switch to ${el.textContent.replace("🔒", "").trim()}`;
     }
     const titleAttr = el.getAttribute("title");
     if (titleAttr) {
@@ -2002,7 +2047,7 @@ document.addEventListener("DOMContentLoaded", function () {
     activeTarget = null;
   }
 
-  document.addEventListener("mouseover", e => {
+  const onHoverOrFocus = e => {
     const target = e.target.closest?.("button, [data-tip], .erp-module-card");
     if (!target || target === activeTarget) return;
     if (target.hasAttribute("title") && !target.dataset.tip) {
@@ -2013,13 +2058,17 @@ document.addEventListener("DOMContentLoaded", function () {
     if (!text) { hideTip(); return; }
     activeTarget = target;
     showTip(target, text);
-  });
+  };
+
+  document.addEventListener("mouseover", onHoverOrFocus);
+  document.addEventListener("focusin", onHoverOrFocus);
 
   document.addEventListener("mouseout", e => {
     if (!activeTarget) return;
     const rel = e.relatedTarget?.closest?.("button, [data-tip], .erp-module-card");
     if (rel !== activeTarget) hideTip();
   });
+  document.addEventListener("focusout", () => hideTip());
 
   document.addEventListener("mousedown", hideTip);
   document.addEventListener("scroll", hideTip, true);
@@ -2182,8 +2231,9 @@ document.addEventListener("DOMContentLoaded", function () {
     btn.type = "button";
     btn.id = "erpScreenshotBtn";
     btn.className = "erp-screenshot-fab no-print";
-    btn.dataset.tip = "Capture & download a PNG screenshot of the current screen";
-    btn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>SCREENSHOT</span>`;
+    btn.setAttribute("aria-label", "Take Screenshot of Current Screen");
+    btn.dataset.tip = "Capture & download a PNG screenshot of this screen";
+    btn.innerHTML = ICONS.camera;
     btn.addEventListener("click", captureCurrentScreen);
     document.body.appendChild(btn);
   });

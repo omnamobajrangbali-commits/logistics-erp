@@ -32,12 +32,15 @@ function saveCrmFollowups(items){
 }
 
 function renderCrmWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
  <section class="ef-window ef-crm-hub" id="efCrmHub" data-form-code="CRM-HUB">
   <header class="ef-title">
    <span>CRM · CUSTOMER PIPELINE &amp; ENQUIRY DESK</span>
    <span class="erp-form-id-badge">MODULE: CRM</span>
-   <button type="button" class="ef-tcode-jump-btn" id="efCrmTcodeJump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">T-CODE (Ctrl+K)</button>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
   </header>
   <div class="ef-toolbar ef-crm-toolbar">
    <button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001" data-tip="Open CRM Logistics Enquiry Register &amp; 6-tab entry form (ENQ-01)">01 · ENQUIRY &amp; LEAD MANAGEMENT (ENQ-01)</button>
@@ -84,9 +87,9 @@ function renderCrmWorkspace(host){
      <label class="ef-field"><span>NEXT FOLLOW-UP DATE</span><input id="crmFuDate" type="date"></label>
      <label class="ef-field ef-full"><span>CUSTOMER FEEDBACK / SUMMARY REMARK *</span><input id="crmFuRemark" maxlength="400" placeholder="Enter client rate feedback, PO timeline, or service review..."></label>
     </div>
-    <div class="ef-crm-form-actions">
-     <button type="button" id="crmFuCancelBtn" class="erp-btn erp-btn-secondary">CANCEL</button>
-     <button type="button" id="crmFuSaveBtn" class="erp-btn erp-btn-primary">SAVE FOLLOW-UP</button>
+    <div class="ef-crm-form-actions erp-act-dock">
+     <button type="button" id="crmFuCancelBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Cancel Follow-up" data-tip="Close follow-up form without saving">${ic("cancel")}</button>
+     <button type="button" id="crmFuSaveBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-tip="Save follow-up &amp; feedback remark">${ic("save")}<span>SAVE</span></button>
     </div>
    </section>
 
@@ -155,11 +158,13 @@ function renderCrmWorkspace(host){
    const mTd=el("td");
    mTd.append(el("div","ef-crm-sub",f.nextDate?`Due: ${f.nextDate}`:"No reminder"),el("small","ef-crm-sub",f.loggedBy||""));
    const aTd=el("td","ef-branch-actions");
-   const tog=el("button","",f.done?"REOPEN":"DONE");
-   tog.type="button";tog.dataset.tip=f.done?"Mark follow-up open again":"Mark follow-up completed";
+   const tog=el("button","erp-mini-icon-btn "+(f.done?"is-warn":"is-save"));
+   tog.type="button";tog.dataset.securityAction=f.done?"REOPEN":"DONE";
+   window.erpSetBtn?.(tog,f.done?"reset":"save","",f.done?"Reopen this follow-up":"Mark follow-up completed");
    tog.onclick=()=>{followups[idx].done=!followups[idx].done;saveCrmFollowups(followups);renderFollowups();};
-   const del=el("button","","DEL");
-   del.type="button";del.dataset.tip="Delete this follow-up entry";
+   const del=el("button","erp-mini-icon-btn is-danger");
+   del.type="button";del.dataset.securityAction="DELETE";
+   window.erpSetBtn?.(del,"trash","","Delete this follow-up entry");
    del.onclick=()=>{followups.splice(idx,1);saveCrmFollowups(followups);renderFollowups();};
    aTd.append(tog,del);
    tr.append(cTd,rTd,mTd,aTd);
@@ -242,12 +247,15 @@ function renderCrmWorkspace(host){
 }
 
 function renderOpsWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
  <section class="ef-window ef-ops-hub" id="efOpsHub" data-form-code="OPS-HUB">
   <header class="ef-title">
    <span>OPERATION · FLEET DISPATCH &amp; TRIP EXECUTION</span>
    <span class="erp-form-id-badge">MODULE: OPS</span>
-   <button type="button" class="ef-tcode-jump-btn" id="efOpsTcodeJump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">T-CODE (Ctrl+K)</button>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efOpsTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
@@ -255,7 +263,7 @@ function renderOpsWorkspace(host){
      <strong>OPERATIONS EXECUTION WORKSPACE</strong>
      <p>Enquiries, quotations, POs &amp; customer follow-ups are handled inside <b>02 · CRM</b>. Operation handles vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution for confirmed orders.</p>
     </div>
-    <button type="button" id="efOpsGoCrmBtn" class="erp-btn erp-btn-secondary" data-tip="Jump to CRM Pipeline &amp; Enquiry Register (ENQ-01)">OPEN CRM PIPELINE (ENQ-01)</button>
+    <button type="button" id="efOpsGoCrmBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-pill" data-tip="Jump to CRM Pipeline &amp; Enquiry Register (ENQ-01)">${ic("select")}<span>CRM (ENQ-01)</span></button>
    </div>
    <div class="ef-ops-grid">
     <div class="ef-ops-card is-blue">
@@ -312,18 +320,21 @@ document.addEventListener("click",event=>{
 
 function branchMaster(){
  if(!cid())return;
+ const ic=k=>window.erpIcons?.[k]||"";
  const host=$("companyModuleContainer");host.classList.add("ef-fullscreen-host");document.body.classList.add("erp-fullscreen-lock");
  host.innerHTML=`<section class="ef-window" id="efBranchMaster" data-resource-code="MST_BRANCH" data-form-code="BRN-01" data-screen-code="MST-BRANCH-001">
   <header class="ef-title">
    <span>BRANCH MASTER</span>
    <span class="erp-form-id-badge">FORM ID: BRN-01</span>
    <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span>
-   <button type="button" class="ef-tcode-jump-btn" id="efBranchTcodeJump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">T-CODE (Ctrl+K)</button>
-   <button type="button" id="efBackToMaster" class="ef-back-to-fy">← BACK</button>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efBranchTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" id="efBackToMaster" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back" data-tip="Exit Branch Master &amp; go back">${ic("back")}</button>
+   </div>
   </header>
   <div class="ef-company-context">
    <div><span>SELECTED COMPANY</span><strong id="efBranchCompanyName"></strong><small id="efBranchCompanyCode"></small></div>
-   <button type="button" id="efChangeSelectedCompany" class="ef-change-company">CHANGE COMPANY</button>
+   <button type="button" id="efChangeSelectedCompany" class="ef-change-company erp-icon-btn" aria-label="Change Company" data-tip="Switch active company">${ic("switchCo")}</button>
   </div>
   <nav class="ef-tabs ef-branch-main-tabs" role="tablist">
    <button type="button" class="active" data-branch-main-tab="register">BRANCH REGISTER</button>
@@ -331,8 +342,8 @@ function branchMaster(){
   </nav>
   <div id="efBranchRegisterView" class="ef-branch-register-view">
    <div class="ef-toolbar">
-    <button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-action-code="MST-BRANCH-CREATE-001">+ CREATE BRANCH</button>
-    <button id="efBranchRefresh">REFRESH</button>
+    <button id="efBranchNew" class="erp-icon-btn is-pill is-save" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-action-code="MST-BRANCH-CREATE-001" data-tip="Create a new Branch location (BRN-01)">${ic("plus")}<span>NEW BRANCH</span></button>
+    <button id="efBranchRefresh" class="erp-icon-btn" aria-label="Refresh Branch Register" data-tip="Reload Branch Register from server">${ic("refresh")}</button>
    </div>
    <div class="ef-register ef-register-full">
     <h3>BRANCH REGISTER</h3>
@@ -353,12 +364,12 @@ function branchMaster(){
      <strong id="efBranchFormModeTitle">CREATE BRANCH</strong>
      <small class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></small>
     </div>
-    <div class="ef-form-toolbar-actions">
+    <div class="ef-form-toolbar-actions erp-act-dock">
      <div data-status class="ef-status ef-toolbar-status"></div>
-     <button type="button" id="efBackToBranchRegister" class="erp-btn erp-btn-secondary">← REGISTER</button>
-     <button type="button" id="efBranchCancel" class="erp-btn erp-btn-secondary">CANCEL</button>
-     <button type="button" id="efBranchReset" class="erp-btn erp-btn-ghost">RESET</button>
-     <button type="submit" form="efBranchForm" id="efBranchSave" class="erp-btn erp-btn-primary" data-security-resource="MST_BRANCH" data-security-action="CREATE">SAVE NEW BRANCH</button>
+     <button type="button" id="efBackToBranchRegister" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Back to Register" data-tip="Back to Branch Register list">${ic("list")}</button>
+     <button type="button" id="efBranchCancel" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Cancel" data-tip="Cancel &amp; return to Branch Register">${ic("cancel")}</button>
+     <button type="button" id="efBranchReset" class="erp-btn erp-btn-ghost erp-icon-btn is-warn" aria-label="Reset" data-tip="Reset branch fields to last saved state">${ic("reset")}</button>
+     <button type="submit" form="efBranchForm" id="efBranchSave" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-tip="Save branch details &amp; user assignments">${ic("save")}<span>SAVE</span></button>
     </div>
    </div>
    <form id="efBranchForm" data-resource-code="MST_BRANCH" data-form-code="MST_BRANCH" novalidate>
@@ -401,11 +412,11 @@ function branchMaster(){
       <div class="ef-tab-verify-group">
        <label class="ef-tab-verify-toggle"><input type="checkbox" id="efBranchVerify_ident"><span>Tab Verified</span></label>
        <span class="ef-tab-lock-badge" id="efBranchLockBadge_ident" hidden></span>
-       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_ident" hidden>Unlock</button>
+       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_ident" hidden aria-label="Unlock tab" data-tip="Unlock verified tab to edit fields">${ic("unlock")}</button>
       </div>
       <div class="ef-tab-card-nav">
-       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="ident" hidden>← PREVIOUS TAB</button>
-       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="ident">NEXT TAB →</button>
+       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="ident" hidden>← PREV</button>
+       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="ident">NEXT →</button>
       </div>
      </div>
     </section>
@@ -429,11 +440,11 @@ function branchMaster(){
       <div class="ef-tab-verify-group">
        <label class="ef-tab-verify-toggle"><input type="checkbox" id="efBranchVerify_address"><span>Tab Verified</span></label>
        <span class="ef-tab-lock-badge" id="efBranchLockBadge_address" hidden></span>
-       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_address" hidden>Unlock</button>
+       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_address" hidden aria-label="Unlock tab" data-tip="Unlock verified tab to edit fields">${ic("unlock")}</button>
       </div>
       <div class="ef-tab-card-nav">
-       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="address">← PREVIOUS TAB</button>
-       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="address">NEXT TAB →</button>
+       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="address">← PREV</button>
+       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="address">NEXT →</button>
       </div>
      </div>
     </section>
@@ -451,11 +462,11 @@ function branchMaster(){
       <div class="ef-tab-verify-group">
        <label class="ef-tab-verify-toggle"><input type="checkbox" id="efBranchVerify_access"><span>Tab Verified</span></label>
        <span class="ef-tab-lock-badge" id="efBranchLockBadge_access" hidden></span>
-       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_access" hidden>Unlock</button>
+       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_access" hidden aria-label="Unlock tab" data-tip="Unlock verified tab to edit fields">${ic("unlock")}</button>
       </div>
       <div class="ef-tab-card-nav">
-       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="access">← PREVIOUS TAB</button>
-       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="access" hidden>NEXT TAB →</button>
+       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="access">← PREV</button>
+       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="access" hidden>NEXT →</button>
       </div>
      </div>
     </section>
@@ -679,7 +690,7 @@ function branchMaster(){
  function renderBranches(){
   const query=$("efBranchSearch").value.trim().toLowerCase();const rows=allBranches.filter(b=>[b.branch_code,b.branch_name,b.billing_name,b.city,b.state].some(v=>String(v||"").toLowerCase().includes(query)));const body=$("efBranchRows");body.replaceChildren();
   if(!rows.length){const tr=el("tr");const td=el("td","","NO BRANCH RECORDS FOUND");td.colSpan=5;tr.append(td);body.append(tr);return;}
-  rows.forEach(b=>{const tr=el("tr","ef-branch-row");tr.title="Click to open branch";tr.append(el("td","",b.branch_code||""),el("td","",b.branch_name||""),el("td","",[b.city,b.state].filter(Boolean).join(", ")||"Company address"),el("td","",b.is_default?"HEAD OFFICE":"BRANCH"));const td=el("td","ef-branch-actions");const view=el("button","","VIEW");view.type="button";view.dataset.securityResource="MST_BRANCH";view.dataset.securityAction="VIEW";view.dataset.actionCode="MST-BRANCH-VIEW-003";view.disabled=!window.erpSecurity?.can("MST_BRANCH","VIEW");view.onclick=()=>openBranch(b,"view");const edit=el("button","","EDIT");edit.type="button";edit.dataset.securityResource="MST_BRANCH";edit.dataset.securityAction="EDIT";edit.dataset.actionCode="MST-BRANCH-EDIT-002";edit.disabled=!canEdit();edit.onclick=()=>openBranch(b,"edit");const select=el("button","","SELECT");select.type="button";select.dataset.actionCode="MST-BRANCH-SELECT-004";select.onclick=()=>selectBranch(b,select);const access=el("button","","ACCESS");access.type="button";access.dataset.securityResource="MST_BRANCH";access.dataset.securityAction="ASSIGN";access.hidden=!canAssign();access.onclick=()=>openBranch(b,canEdit()?"edit":"view","access");td.append(view,edit,select,access);tr.append(td);tr.addEventListener("click",ev=>{if(ev.target.closest("button"))return;if(!window.erpSecurity?.can("MST_BRANCH","VIEW")&&!canEdit())return;openBranch(b,canEdit()?"edit":"view");});body.append(tr);});
+  rows.forEach(b=>{const tr=el("tr","ef-branch-row");tr.append(el("td","",b.branch_code||""),el("td","",b.branch_name||""),el("td","",[b.city,b.state].filter(Boolean).join(", ")||"Company address"),el("td","",b.is_default?"HEAD OFFICE":"BRANCH"));const td=el("td","ef-branch-actions");const view=el("button","erp-mini-icon-btn");view.type="button";view.dataset.securityResource="MST_BRANCH";view.dataset.securityAction="VIEW";view.dataset.actionCode="MST-BRANCH-VIEW-003";view.disabled=!window.erpSecurity?.can("MST_BRANCH","VIEW");window.erpSetBtn?.(view,"eye","","View branch details");view.onclick=()=>openBranch(b,"view");const edit=el("button","erp-mini-icon-btn");edit.type="button";edit.dataset.securityResource="MST_BRANCH";edit.dataset.securityAction="EDIT";edit.dataset.actionCode="MST-BRANCH-EDIT-002";edit.disabled=!canEdit();window.erpSetBtn?.(edit,"edit","","Edit branch details");edit.onclick=()=>openBranch(b,"edit");const select=el("button","erp-mini-icon-btn");select.type="button";select.dataset.actionCode="MST-BRANCH-SELECT-004";window.erpSetBtn?.(select,"select","","Set as active working branch");select.onclick=()=>selectBranch(b,select);const access=el("button","erp-mini-icon-btn");access.type="button";access.dataset.securityResource="MST_BRANCH";access.dataset.securityAction="ASSIGN";access.hidden=!canAssign();window.erpSetBtn?.(access,"key","","Manage branch user access");access.onclick=()=>openBranch(b,canEdit()?"edit":"view","access");td.append(view,edit,select,access);tr.append(td);tr.addEventListener("click",ev=>{if(ev.target.closest("button"))return;if(!window.erpSecurity?.can("MST_BRANCH","VIEW")&&!canEdit())return;openBranch(b,canEdit()?"edit":"view");});body.append(tr);});
  }
  function syncAddressMode(){const use=$("efBranchUseCompanyAddress").checked;$("efBranchAddressFields").hidden=use;["efBranchAddress1","efBranchCity","efBranchState"].forEach(id=>$(id).required=!use);refreshBranchProgress();}
  $("efBranchUseCompanyAddress").addEventListener("change",syncAddressMode);
@@ -690,9 +701,9 @@ function branchMaster(){
   const readOnly=mode==="view";
   $("efBranchSave").hidden=readOnly||!(mode==="new"?canCreate():canEdit());
   $("efBranchSave").dataset.securityAction=mode==="new"?"CREATE":"EDIT";$("efBranchSave").dataset.actionCode=mode==="new"?"MST-BRANCH-CREATE-001":"MST-BRANCH-EDIT-002";
-  $("efBranchSave").textContent=mode==="new"?"SAVE NEW BRANCH":"SAVE CHANGES";
+  window.erpSetBtn?.($("efBranchSave"),"save",mode==="new"?"SAVE":"UPDATE",mode==="new"?"Save new branch":"Save branch changes");
   $("efBranchReset").hidden=readOnly;
-  $("efBranchCancel").textContent=readOnly?"BACK":"CANCEL";
+  window.erpSetBtn?.($("efBranchCancel"),readOnly?"back":"cancel","",readOnly?"Back to Branch Register":"Cancel & return to Branch Register");
   $("efBranchAssignSave").hidden=readOnly||!canAssign()||!userBox.querySelector("input");
   $("efBranchAccessTabBtn").hidden=!canAssign();
   if(!canAssign()&&activeSectionTab==="access")setSectionTab("ident");

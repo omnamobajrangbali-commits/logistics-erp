@@ -152,14 +152,17 @@
         host.classList.add("ef-fullscreen-host");
         document.body.classList.add("erp-fullscreen-lock");
 
+        const ic = k => window.erpIcons?.[k] || "";
         host.innerHTML = `
         <section class="ef-window ef-saas-module" id="efCustomerMaster" data-resource-code="MST_CUSTOMER" data-form-code="CST-01" data-screen-code="CST-01">
             <header class="ef-title">
                 <span>CUSTOMER MASTER</span>
                 <span class="erp-form-id-badge">FORM ID: CST-01</span>
                 <span class="ef-branch-stamp" id="cstBranchStamp">ACTIVE BRANCH</span>
-                <button type="button" class="ef-tcode-jump-btn" id="cstTcodeJump" title="Press Ctrl+K">T-CODE (Ctrl+K)</button>
-                <button type="button" id="cstCloseModule" class="ef-back-to-fy">← BACK TO MASTER</button>
+                <div class="ef-header-actions">
+                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="cstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+                    <button type="button" id="cstCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back to Master" data-tip="Back to Master module">${ic("back")}</button>
+                </div>
             </header>
 
             <div class="ef-company-context" id="cstCompanyContext">
@@ -168,9 +171,9 @@
                     <strong id="cstCompanyName"></strong>
                     <small id="cstCompanyCode"></small>
                 </div>
-                <div>
-                    <button type="button" id="cstRegisterTabBtn" class="erp-btn erp-btn-secondary">CUSTOMER REGISTER</button>
-                    <button type="button" id="cstNewTopBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">+ CREATE CUSTOMER</button>
+                <div class="erp-act-dock">
+                    <button type="button" id="cstRegisterTabBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Customer Register" data-tip="View Customer Register directory">${ic("list")}</button>
+                    <button type="button" id="cstNewTopBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Start a new Customer Master registration">${ic("plus")}<span>NEW</span></button>
                 </div>
             </div>
 
@@ -186,9 +189,9 @@
                             <option value="Blocked">Blocked</option>
                         </select>
                     </div>
-                    <div class="ef-toolbar-actions">
-                        <button type="button" id="cstRefreshBtn" class="erp-btn erp-btn-secondary">REFRESH</button>
-                        <button type="button" id="cstCreateBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">+ CREATE CUSTOMER</button>
+                    <div class="ef-toolbar-actions erp-act-dock">
+                        <button type="button" id="cstRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Refresh Customer Register" data-tip="Reload Customer Register">${ic("refresh")}</button>
+                        <button type="button" id="cstCreateBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Register a new Customer across 6 KYC &amp; Credit tabs">${ic("plus")}<span>NEW CUSTOMER</span></button>
                     </div>
                 </div>
                 <div class="ef-register-card">
@@ -230,12 +233,12 @@
                         <strong id="cstFormModeTitle">CREATE CUSTOMER</strong>
                         <small class="ef-code">CUSTOMER ID: <b id="cstCustomerCodeBadge">AUTO ON SAVE</b></small>
                     </div>
-                    <div class="ef-form-toolbar-actions">
+                    <div class="ef-form-toolbar-actions erp-act-dock">
                         <div data-status class="ef-status ef-toolbar-status"></div>
-                        <button type="button" id="cstTopAgreementBtn" class="erp-btn erp-btn-secondary">CREDIT AGREEMENT</button>
-                        <button type="button" id="cstCancelBtn" class="erp-btn erp-btn-secondary">CANCEL / BACK</button>
-                        <button type="button" id="cstResetBtn" class="erp-btn erp-btn-ghost">RESET</button>
-                        <button type="submit" form="cstForm" id="cstSaveBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">SAVE CUSTOMER</button>
+                        <button type="button" id="cstTopAgreementBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Credit Agreement" data-tip="Generate printable A4 Legal Credit Facility Agreement">${ic("doc")}</button>
+                        <button type="button" id="cstCancelBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Cancel &amp; Back" data-tip="Discard edits &amp; return to Customer Register">${ic("cancel")}</button>
+                        <button type="button" id="cstResetBtn" class="erp-btn erp-btn-ghost erp-icon-btn is-warn" aria-label="Reset Form" data-tip="Restore saved customer data or clear form">${ic("reset")}</button>
+                        <button type="submit" form="cstForm" id="cstSaveBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Save all 6 customer tabs to database">${ic("save")}<span>SAVE</span></button>
                     </div>
                 </div>
 
@@ -345,11 +348,11 @@
                             <span>Tab Verified</span>
                         </label>
                         <span class="ef-tab-lock-badge" id="cstLockBadge_${t.id}" hidden></span>
-                        <button type="button" class="ef-unlock-tab-btn" id="cstUnlock_${t.id}" hidden data-tip="Unlock this verified tab so fields can be edited">Unlock</button>
+                        <button type="button" class="ef-unlock-tab-btn" id="cstUnlock_${t.id}" hidden aria-label="Unlock verified tab" data-tip="Unlock verified tab to edit fields">${ic("unlock")}</button>
                     </div>
                     <div class="ef-tab-card-nav">
-                        <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-cst-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREVIOUS TAB</button>
-                        <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-cst-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT TAB →</button>
+                        <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-cst-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREV</button>
+                        <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-cst-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT →</button>
                     </div>
                 </div>
             `;
@@ -1050,9 +1053,9 @@
             const ro = mode === "view";
             document.getElementById("cstFormModeTitle").textContent = mode === "new" ? "CREATE CUSTOMER" : mode === "edit" ? "EDIT CUSTOMER" : "VIEW CUSTOMER";
             document.getElementById("cstSaveBtn").hidden = ro;
-            document.getElementById("cstSaveBtn").textContent = mode === "new" ? "SAVE CUSTOMER" : "SAVE CHANGES";
+            window.erpSetBtn?.(document.getElementById("cstSaveBtn"), "save", mode === "new" ? "SAVE" : "UPDATE", mode === "new" ? "Save new Customer" : "Save Customer changes");
             document.getElementById("cstResetBtn").hidden = ro;
-            document.getElementById("cstCancelBtn").textContent = ro ? "BACK TO REGISTER" : "CANCEL";
+            window.erpSetBtn?.(document.getElementById("cstCancelBtn"), ro ? "back" : "cancel", "", ro ? "Back to Customer Register" : "Cancel & return to Customer Register");
             TABS.forEach(t => applyTabLock(t.id));
         }
 
@@ -1238,9 +1241,9 @@
                         <label>Overdue Interest (% p.a.) <input id="agrInterestInput" type="number" min="0" max="60" step="0.5" value="18"></label>
                         <label>Jurisdiction City <input id="agrJurisdictionInput" type="text" maxlength="80" value=""></label>
                     </div>
-                    <div class="cst-agr-controls-right">
-                        <button type="button" id="agrPrintBtn" class="erp-btn erp-btn-primary">PRINT / SAVE PDF</button>
-                        <button type="button" id="agrCloseBtn" class="erp-btn erp-btn-secondary">CLOSE</button>
+                    <div class="cst-agr-controls-right erp-act-dock">
+                        <button type="button" id="agrPrintBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-tip="Print or save A4 Credit Agreement as PDF">${ic("print")}<span>PRINT / PDF</span></button>
+                        <button type="button" id="agrCloseBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Close Agreement" data-tip="Close agreement preview">${ic("cancel")}</button>
                     </div>
                 </div>
                 <div class="cst-a4-sheet" id="cstA4Sheet">
@@ -1397,17 +1400,20 @@
                 );
 
                 const actTd = el("td", "ef-branch-actions");
-                const viewBtn = el("button", "", "VIEW");
+                const viewBtn = el("button", "erp-mini-icon-btn");
                 viewBtn.type = "button";
                 viewBtn.dataset.cstAction = "view";
+                window.erpSetBtn?.(viewBtn, "eye", "", "View customer profile (Read-Only)");
                 viewBtn.onclick = () => openCustomer(c.customer_id, "view");
-                const editBtn = el("button", "", "EDIT");
+                const editBtn = el("button", "erp-mini-icon-btn");
                 editBtn.type = "button";
                 editBtn.dataset.cstAction = "edit";
+                window.erpSetBtn?.(editBtn, "edit", "", "Edit customer KYC, addresses & credit terms");
                 editBtn.onclick = () => openCustomer(c.customer_id, "edit");
-                const agrBtn = el("button", "", "AGREEMENT");
+                const agrBtn = el("button", "erp-mini-icon-btn");
                 agrBtn.type = "button";
                 agrBtn.dataset.cstAction = "agreement";
+                window.erpSetBtn?.(agrBtn, "doc", "", "Preview & print A4 Credit Facility Agreement");
                 agrBtn.onclick = () => openCreditAgreementModal(c);
                 actTd.append(viewBtn, editBtn, agrBtn);
                 tr.append(actTd);

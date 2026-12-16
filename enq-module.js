@@ -135,14 +135,17 @@
         host.classList.add("ef-fullscreen-host");
         document.body.classList.add("erp-fullscreen-lock");
 
+        const ic = k => window.erpIcons?.[k] || "";
         host.innerHTML = `
         <section class="ef-window ef-saas-module" id="efEnquiryMaster" data-resource-code="OPS_ENQUIRY" data-form-code="ENQ-01" data-screen-code="ENQ-01">
             <header class="ef-title">
                 <span>CRM LOGISTICS ENQUIRY</span>
                 <span class="erp-form-id-badge">FORM ID: ENQ-01</span>
                 <span class="ef-branch-stamp" id="enqBranchStamp">ACTIVE BRANCH</span>
-                <button type="button" class="ef-tcode-jump-btn" id="enqTcodeJump" title="Press Ctrl+K">T-CODE (Ctrl+K)</button>
-                <button type="button" id="enqCloseModule" class="ef-back-to-fy">← BACK TO CRM</button>
+                <div class="ef-header-actions">
+                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="enqTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+                    <button type="button" id="enqCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back to CRM" data-tip="Back to CRM Pipeline workspace">${ic("back")}</button>
+                </div>
             </header>
 
             <div class="ef-company-context" id="enqCompanyContext">
@@ -151,9 +154,9 @@
                     <strong id="enqCompanyName"></strong>
                     <small id="enqCompanyCode"></small>
                 </div>
-                <div>
-                    <button type="button" id="enqRegisterTabBtn" class="erp-btn erp-btn-secondary">ENQUIRY REGISTER</button>
-                    <button type="button" id="enqNewTopBtn" class="erp-btn erp-btn-primary" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE">+ NEW ENQUIRY</button>
+                <div class="erp-act-dock">
+                    <button type="button" id="enqRegisterTabBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Enquiry Register" data-tip="View CRM Enquiry Register directory">${ic("list")}</button>
+                    <button type="button" id="enqNewTopBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE" data-tip="Start a new Logistics Enquiry entry">${ic("plus")}<span>NEW</span></button>
                 </div>
             </div>
 
@@ -171,9 +174,9 @@
                             <option value="Lost">Lost</option>
                         </select>
                     </div>
-                    <div class="ef-toolbar-actions">
-                        <button type="button" id="enqRefreshBtn" class="erp-btn erp-btn-secondary">REFRESH</button>
-                        <button type="button" id="enqCreateBtn" class="erp-btn erp-btn-primary" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE">+ NEW ENQUIRY</button>
+                    <div class="ef-toolbar-actions erp-act-dock">
+                        <button type="button" id="enqRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Refresh Enquiry Register" data-tip="Reload Enquiry Register">${ic("refresh")}</button>
+                        <button type="button" id="enqCreateBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE" data-tip="Log a new CRM Logistics Enquiry (ENQ-01)">${ic("plus")}<span>NEW ENQUIRY</span></button>
                     </div>
                 </div>
                 <div class="ef-register-card">
@@ -213,11 +216,11 @@
                         <strong id="enqFormModeTitle">NEW ENQUIRY</strong>
                         <small class="ef-code">ENQUIRY NO.: <b id="enqNumberBadge">AUTO ON SAVE</b></small>
                     </div>
-                    <div class="ef-form-toolbar-actions">
+                    <div class="ef-form-toolbar-actions erp-act-dock">
                         <div data-status class="ef-status ef-toolbar-status"></div>
-                        <button type="button" id="enqCancelBtn" class="erp-btn erp-btn-secondary">CANCEL / BACK</button>
-                        <button type="button" id="enqResetBtn" class="erp-btn erp-btn-ghost">RESET</button>
-                        <button type="submit" form="enqForm" id="enqSaveBtn" class="erp-btn erp-btn-primary" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE">SAVE ENQUIRY</button>
+                        <button type="button" id="enqCancelBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Cancel &amp; Back" data-tip="Discard edits &amp; return to Enquiry Register">${ic("cancel")}</button>
+                        <button type="button" id="enqResetBtn" class="erp-btn erp-btn-ghost erp-icon-btn is-warn" aria-label="Reset Form" data-tip="Restore saved enquiry data or clear form">${ic("reset")}</button>
+                        <button type="submit" form="enqForm" id="enqSaveBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE" data-tip="Save enquiry details &amp; linked customer snapshot">${ic("save")}<span>SAVE</span></button>
                     </div>
                 </div>
 
@@ -324,11 +327,11 @@
                             <span>Tab Verified</span>
                         </label>
                         <span class="ef-tab-lock-badge" id="enqLockBadge_${t.id}" hidden></span>
-                        <button type="button" class="ef-unlock-tab-btn" id="enqUnlock_${t.id}" hidden data-tip="Unlock this verified tab so fields can be edited">Unlock</button>
+                        <button type="button" class="ef-unlock-tab-btn" id="enqUnlock_${t.id}" hidden aria-label="Unlock verified tab" data-tip="Unlock verified tab to edit fields">${ic("unlock")}</button>
                     </div>
                     <div class="ef-tab-card-nav">
-                        <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-enq-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREVIOUS TAB</button>
-                        <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-enq-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT TAB →</button>
+                        <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-enq-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREV</button>
+                        <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-enq-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT →</button>
                     </div>
                 </div>
             `;
@@ -942,9 +945,9 @@
             const ro = mode === "view";
             document.getElementById("enqFormModeTitle").textContent = mode === "new" ? "NEW ENQUIRY" : mode === "edit" ? "EDIT ENQUIRY" : "VIEW ENQUIRY";
             document.getElementById("enqSaveBtn").hidden = ro;
-            document.getElementById("enqSaveBtn").textContent = mode === "new" ? "SAVE ENQUIRY" : "SAVE CHANGES";
+            window.erpSetBtn?.(document.getElementById("enqSaveBtn"), "save", mode === "new" ? "SAVE" : "UPDATE", mode === "new" ? "Save new Enquiry" : "Save Enquiry changes");
             document.getElementById("enqResetBtn").hidden = ro;
-            document.getElementById("enqCancelBtn").textContent = ro ? "BACK TO REGISTER" : "CANCEL";
+            window.erpSetBtn?.(document.getElementById("enqCancelBtn"), ro ? "back" : "cancel", "", ro ? "Back to Enquiry Register" : "Cancel & return to Enquiry Register");
             TABS.forEach(t => applyTabLock(t.id));
         }
 
@@ -1161,13 +1164,15 @@
                 );
 
                 const actTd = el("td", "ef-branch-actions");
-                const viewBtn = el("button", "", "VIEW");
+                const viewBtn = el("button", "erp-mini-icon-btn");
                 viewBtn.type = "button";
                 viewBtn.dataset.enqAction = "view";
+                window.erpSetBtn?.(viewBtn, "eye", "", "View enquiry summary (Read-Only)");
                 viewBtn.onclick = () => openEnquiry(e.enquiry_id, "view");
-                const editBtn = el("button", "", "EDIT");
+                const editBtn = el("button", "erp-mini-icon-btn");
                 editBtn.type = "button";
                 editBtn.dataset.enqAction = "edit";
+                window.erpSetBtn?.(editBtn, "edit", "", "Edit enquiry cargo, fleet & route details");
                 editBtn.onclick = () => openEnquiry(e.enquiry_id, "edit");
                 actTd.append(viewBtn, editBtn);
                 tr.append(actTd);
