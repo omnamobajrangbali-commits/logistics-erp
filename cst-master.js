@@ -102,6 +102,7 @@
         const host = document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
         host.classList.add("ef-fullscreen-host");
+        document.body.classList.add("erp-fullscreen-lock");
 
         host.innerHTML = `
         <section class="ef-window ef-saas-module" id="efCustomerMaster" data-resource-code="MST_CUSTOMER" data-form-code="CST-01" data-screen-code="CST-01">
@@ -113,7 +114,7 @@
                 <button type="button" id="cstCloseModule" class="ef-back-to-fy">← BACK TO MASTER</button>
             </header>
 
-            <div class="ef-company-context">
+            <div class="ef-company-context" id="cstCompanyContext">
                 <div>
                     <span>SELECTED COMPANY</span>
                     <strong id="cstCompanyName"></strong>
@@ -173,7 +174,7 @@
                 <div data-status class="ef-status"></div>
             </div>
 
-            <!-- VIEW 2: 6-TAB CUSTOMER FORM -->
+            <!-- VIEW 2: ISOLATED 6-TAB CUSTOMER FORM -->
             <div id="cstFormView" class="ef-saas-form-view" hidden>
                 <div class="ef-branch-form-toolbar">
                     <div>
@@ -182,8 +183,11 @@
                         <small class="ef-code">CUSTOMER ID: <b id="cstCustomerCodeBadge">AUTO ON SAVE</b></small>
                     </div>
                     <div class="ef-form-toolbar-actions">
-                        <button type="button" id="cstTopAgreementBtn" class="erp-btn erp-btn-secondary">GENERATE CREDIT AGREEMENT</button>
-                        <button type="button" id="cstBackToRegisterBtn" class="erp-btn erp-btn-secondary">← BACK TO CUSTOMER REGISTER</button>
+                        <div data-status class="ef-status ef-toolbar-status"></div>
+                        <button type="button" id="cstTopAgreementBtn" class="erp-btn erp-btn-secondary">CREDIT AGREEMENT</button>
+                        <button type="button" id="cstCancelBtn" class="erp-btn erp-btn-secondary">CANCEL / BACK</button>
+                        <button type="button" id="cstResetBtn" class="erp-btn erp-btn-ghost">RESET</button>
+                        <button type="submit" form="cstForm" id="cstSaveBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">SAVE CUSTOMER</button>
                     </div>
                 </div>
 
@@ -212,27 +216,12 @@
 
                     <!-- TAB PAGES CONTAINER -->
                     <div id="cstPagesHost"></div>
-
-                    <!-- STICKY FOOTER -->
-                    <div class="ef-branch-sticky-footer erp-sticky-footer">
-                        <div class="ef-footer-left">
-                            <div class="ef-step-nav">
-                                <button type="button" id="cstPrevTabBtn" class="erp-btn erp-btn-ghost" hidden>← PREVIOUS</button>
-                                <button type="button" id="cstNextTabBtn" class="erp-btn erp-btn-ghost">NEXT →</button>
-                            </div>
-                            <div data-status class="ef-status"></div>
-                        </div>
-                        <div class="erp-footer-actions ef-branch-form-actions">
-                            <button type="button" id="cstCancelBtn" class="erp-btn erp-btn-secondary">CANCEL</button>
-                            <button type="button" id="cstResetBtn" class="erp-btn erp-btn-ghost">RESET</button>
-                            <button type="submit" id="cstSaveBtn" class="erp-btn erp-btn-primary" data-security-resource="MST_CUSTOMER" data-security-action="CREATE">SAVE CUSTOMER</button>
-                        </div>
-                    </div>
                 </form>
             </div>
         </section>`;
 
         const root = document.getElementById("efCustomerMaster");
+        const companyCtx = document.getElementById("cstCompanyContext");
         const regView = document.getElementById("cstRegisterView");
         const formView = document.getElementById("cstFormView");
         const tabBar = document.getElementById("cstTabBar");
@@ -261,14 +250,17 @@
         document.getElementById("cstTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
         document.getElementById("cstCloseModule").onclick = () => {
             host.classList.remove("ef-fullscreen-host");
+            document.body.classList.remove("erp-fullscreen-lock");
             home("MST");
         };
 
-        // Build 6 Tab Buttons + 6 Section Cards
+        // Build 6 Tab Buttons + 6 Section Cards with in-card Tab Verified & Previous/Next Tab Row
         TABS.forEach((t, idx) => {
             const tabBtn = el("button", idx === 0 ? "active" : "");
             tabBtn.type = "button";
             tabBtn.dataset.cstTab = t.id;
+            tabBtn.setAttribute("role", "tab");
+            tabBtn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
             const spanLbl = el("span", "", `${t.badge} · ${t.title.toUpperCase()}`);
             const tick = el("span", "ef-tab-verified-dot", "✓");
             tick.hidden = true;
@@ -279,6 +271,7 @@
 
             const sec = el("section", "ef-page ef-section-card");
             sec.dataset.cstPage = t.id;
+            sec.setAttribute("role", "tabpanel");
             if (idx !== 0) sec.hidden = true;
             sec.innerHTML = `
                 <div class="ef-section-card-head">
@@ -290,19 +283,31 @@
                         </div>
                     </div>
                     <div class="ef-section-head-right">
-                        <label class="ef-tab-verify-toggle">
-                            <input type="checkbox" id="cstVerify_${t.id}">
-                            <span>Tab Verified</span>
-                        </label>
                         <span class="ef-section-pill" data-cst-section-count="${t.id}">0 / 0 Filled</span>
                     </div>
                 </div>
                 <div class="ef-section-card-body" id="cstBody_${t.id}"></div>
+                <div class="ef-tab-card-footer">
+                    <label class="ef-tab-verify-toggle">
+                        <input type="checkbox" id="cstVerify_${t.id}">
+                        <span>Tab Verified</span>
+                    </label>
+                    <div class="ef-tab-card-nav">
+                        <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-cst-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREVIOUS TAB</button>
+                        <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-cst-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT TAB →</button>
+                    </div>
+                </div>
             `;
             pagesHost.appendChild(sec);
             sec.querySelector(`#cstVerify_${t.id}`).addEventListener("change", ev => {
                 tabVerifications[t.id] = ev.target.checked;
                 refreshProgress();
+            });
+            sec.querySelector(`[data-cst-prev="${t.id}"]`)?.addEventListener("click", () => {
+                if (idx > 0) switchTab(TABS[idx - 1].id);
+            });
+            sec.querySelector(`[data-cst-next="${t.id}"]`)?.addEventListener("click", () => {
+                if (idx < TABS.length - 1) switchTab(TABS[idx + 1].id);
             });
         });
 
@@ -825,19 +830,13 @@
         function switchTab(id) {
             activeTab = id;
             root.querySelectorAll("[data-cst-page]").forEach(p => { p.hidden = p.dataset.cstPage !== id; });
-            root.querySelectorAll("[data-cst-tab]").forEach(b => b.classList.toggle("active", b.dataset.cstTab === id));
-            const idx = TABS.findIndex(t => t.id === id);
-            document.getElementById("cstPrevTabBtn").hidden = idx <= 0;
-            document.getElementById("cstNextTabBtn").hidden = idx < 0 || idx >= TABS.length - 1;
+            root.querySelectorAll("[data-cst-tab]").forEach(b => {
+                const isActive = b.dataset.cstTab === id;
+                b.classList.toggle("active", isActive);
+                b.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+            host.scrollTo?.(0, 0);
         }
-        document.getElementById("cstPrevTabBtn").onclick = () => {
-            const idx = TABS.findIndex(t => t.id === activeTab);
-            if (idx > 0) switchTab(TABS[idx - 1].id);
-        };
-        document.getElementById("cstNextTabBtn").onclick = () => {
-            const idx = TABS.findIndex(t => t.id === activeTab);
-            if (idx >= 0 && idx < TABS.length - 1) switchTab(TABS[idx + 1].id);
-        };
 
         function refreshProgress() {
             let totalAll = 0, filledAll = 0;
@@ -884,6 +883,7 @@
         function showRegisterView() {
             regView.hidden = false;
             formView.hidden = true;
+            if (companyCtx) companyCtx.hidden = false;
             editingCustomerId = null;
             editingSnapshot = null;
         }
@@ -1032,6 +1032,7 @@
         function openNewCustomer() {
             regView.hidden = true;
             formView.hidden = false;
+            if (companyCtx) companyCtx.hidden = true;
             editingCustomerId = null;
             editingSnapshot = null;
             applyCustomerData({ customer_status: "Active", country: "India", payment_terms: "Credit", credit_days: 30, credit_limit: 0, default_currency: "INR", gst_treatment: "Registered", default_billing_cycle: "Monthly", overall_verification_status: "Pending" });
@@ -1048,6 +1049,7 @@
                 editingSnapshot = JSON.parse(JSON.stringify(res.customer));
                 regView.hidden = true;
                 formView.hidden = false;
+                if (companyCtx) companyCtx.hidden = true;
                 applyCustomerData(res.customer);
                 setFormMode(mode);
                 switchTab("tab1");
@@ -1248,12 +1250,15 @@
                 const actTd = el("td", "ef-branch-actions");
                 const viewBtn = el("button", "", "VIEW");
                 viewBtn.type = "button";
+                viewBtn.dataset.cstAction = "view";
                 viewBtn.onclick = () => openCustomer(c.customer_id, "view");
                 const editBtn = el("button", "", "EDIT");
                 editBtn.type = "button";
+                editBtn.dataset.cstAction = "edit";
                 editBtn.onclick = () => openCustomer(c.customer_id, "edit");
                 const agrBtn = el("button", "", "AGREEMENT");
                 agrBtn.type = "button";
+                agrBtn.dataset.cstAction = "agreement";
                 agrBtn.onclick = () => openCreditAgreementModal(c);
                 actTd.append(viewBtn, editBtn, agrBtn);
                 tr.append(actTd);
@@ -1312,7 +1317,6 @@
         document.getElementById("cstCreateBtn").onclick = openNewCustomer;
         document.getElementById("cstNewTopBtn").onclick = openNewCustomer;
         document.getElementById("cstRegisterTabBtn").onclick = showRegisterView;
-        document.getElementById("cstBackToRegisterBtn").onclick = showRegisterView;
         document.getElementById("cstCancelBtn").onclick = showRegisterView;
         document.getElementById("cstResetBtn").onclick = () => {
             if (editingSnapshot) applyCustomerData(editingSnapshot);

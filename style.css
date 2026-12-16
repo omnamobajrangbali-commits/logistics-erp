@@ -3134,7 +3134,7 @@ button:focus-visible {
  color: #334155;
 }
 
-@media (max-width: 900px) {
+ @media (max-width: 900px) {
  .global-tcode-bar {
   margin-left: 0;
   width: 100%;
@@ -3144,4 +3144,6 @@ button:focus-visible {
  }
 }
 
-
+body.erp-fullscreen-lock {
+ overflow: hidden !important;
+}

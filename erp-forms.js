@@ -14,15 +14,14 @@ function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.cla
 function status(root,text,type){root.querySelectorAll("[data-status]").forEach(node=>{node.textContent=text||"";node.className="ef-status "+(type||"");});}
 function home(code){
  const host=$("companyModuleContainer");if(!host)return;
-  host.classList.remove("ef-fullscreen-host");host.replaceChildren();
+ host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");host.replaceChildren();
  if(code==="OPS"){
   host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION <span class="erp-form-id-badge">MODULE: OPS</span></header><div class="ef-toolbar"><button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001">01 · ENQUIRY FORM (ENQ-01)</button></div></section>';
   $("efOpenEnquiry").onclick=enquiry;
  }
  if(code==="MST"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER <span class="erp-form-id-badge">MODULE: MST</span></header><div class="ef-toolbar"><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="OPEN" data-form-code="BRN-01" data-action-code="MST-BRANCH-OPEN-001">01 · BRANCH MASTER (BRN-01)</button><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">02 · CUSTOMER MASTER (CST-01)</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER <span class="erp-form-id-badge">MODULE: MST</span></header><div class="ef-toolbar"><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">01 · CUSTOMER MASTER (CST-01)</button></div></section>';
   $("efOpenCustomer").onclick=customer;
-  $("efOpenBranch").onclick=branchMaster;
  }
 }
 document.addEventListener("click",event=>{
@@ -32,7 +31,7 @@ document.addEventListener("click",event=>{
 
 function branchMaster(){
  if(!cid())return;
- const host=$("companyModuleContainer");host.classList.add("ef-fullscreen-host");
+ const host=$("companyModuleContainer");host.classList.add("ef-fullscreen-host");document.body.classList.add("erp-fullscreen-lock");
  host.innerHTML=`<section class="ef-window" id="efBranchMaster" data-resource-code="MST_BRANCH" data-form-code="BRN-01" data-screen-code="MST-BRANCH-001"><header class="ef-title">BRANCH MASTER <span class="erp-form-id-badge">FORM ID: BRN-01</span> <button type="button" id="efBackToMaster" class="ef-back-to-fy">← BACK</button><button type="button" class="ef-tcode-jump-btn" id="efBranchTcodeJump" title="Press Ctrl+K">T-CODE (Ctrl+K)</button><span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-company-context"><div><span>SELECTED COMPANY</span><strong id="efBranchCompanyName"></strong><small id="efBranchCompanyCode"></small></div><button type="button" id="efChangeSelectedCompany" class="ef-change-company">CHANGE COMPANY</button></div><nav class="ef-tabs ef-branch-main-tabs" role="tablist"><button type="button" class="active" data-branch-main-tab="register">BRANCH REGISTER</button><button type="button" id="efBranchFormMainTab" data-branch-main-tab="form">CREATE / EDIT BRANCH</button></nav><div id="efBranchRegisterView" class="ef-branch-register-view"><div class="ef-toolbar"><button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-action-code="MST-BRANCH-CREATE-001">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-register ef-register-full"><h3>BRANCH REGISTER</h3><input id="efBranchSearch" type="search" placeholder="Search branch code, name or city"><div class="ef-table-wrap ef-branch-register-wrap"><table class="ef-table ef-branch-register"><thead><tr><th>BRANCH CODE</th><th>BRANCH NAME</th><th>LOCATION</th><th>TYPE</th><th>ACTIONS</th></tr></thead><tbody id="efBranchRows"></tbody></table></div></div><div data-status class="ef-status"></div></div><div id="efBranchFormView" class="ef-branch-form-view" hidden><div class="ef-branch-form-toolbar"><div><span>BRANCH MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: BRN-01</b></span><strong id="efBranchFormModeTitle">CREATE BRANCH</strong><small class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></small></div><button type="button" id="efBackToBranchRegister" class="ef-back-to-fy">← BACK TO BRANCH REGISTER</button></div><form id="efBranchForm" data-resource-code="MST_BRANCH" data-form-code="MST_BRANCH" novalidate><section class="company-form-progress ef-branch-progress" id="efBranchFormProgress" aria-label="Branch form completion"><div class="company-progress-header"><div class="company-progress-title-group"><span class="company-progress-eyebrow">BRANCH REGISTRATION</span><strong class="company-progress-title">OVERALL FORM COMPLETION</strong></div><div class="company-progress-meter-group"><div class="company-progress-meta"><span class="company-progress-counts" id="efBranchOverallCounts">0 / 0 Filled</span><span class="company-progress-percent" id="efBranchOverallPercent">0%</span></div><div class="company-progress-track" id="efBranchProgressTrack" role="progressbar" aria-label="Overall branch form completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="efBranchOverallFill"></span></div></div></div></section><nav class="ef-tabs ef-branch-section-tabs" role="tablist"><button type="button" class="active" data-branch-tab="ident">01 · BRANCH IDENTIFICATION</button><button type="button" data-branch-tab="address">02 · BRANCH ADDRESS</button><button type="button" id="efBranchAccessTabBtn" data-branch-tab="access">03 · USER BRANCH ACCESS</button></nav><section class="ef-page ef-section-card" data-branch-page="ident"><div class="ef-section-card-head"><div class="ef-section-head-left"><span class="ef-section-badge">01</span><div class="ef-section-head-copy"><h3>BRANCH IDENTIFICATION</h3><p>Official branch name, billing identity, and contact information</p></div></div><span class="ef-section-pill" data-branch-section-count="ident">0 / 4 Filled</span></div><div class="ef-section-card-body"><div class="ef-grid">
  <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" data-field-code="MST_BRANCH_BRANCH_NAME" maxlength="120" placeholder="Enter branch name" required></label>
  <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" data-field-code="MST_BRANCH_BILLING_NAME" maxlength="160" placeholder="Blank = company display name"></label>
@@ -96,6 +95,10 @@ function branchMaster(){
  function setMainTab(tab){
   const isReg=tab==="register";
   registerView.hidden=!isReg;formView.hidden=isReg;
+  const ctx=root.querySelector(".ef-company-context");
+  const mainTabs=root.querySelector(".ef-branch-main-tabs");
+  if(ctx)ctx.hidden=!isReg;
+  if(mainTabs)mainTabs.hidden=!isReg;
   root.querySelectorAll("[data-branch-main-tab]").forEach(btn=>btn.classList.toggle("active",btn.dataset.branchMainTab===tab));
   host.scrollTo?.(0,0);
  }
@@ -193,8 +196,8 @@ function branchMaster(){
  }
  async function selectBranch(branch,button){
   try{button.disabled=true;await api("/api/branch/select",{branchId:Number(branch.branch_id)});if(window.erpBranch)await window.erpBranch.refresh();
-   if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const ws=$("erpModuleWorkspace"),detail=$("erpModuleScreen"),period=$("financialPeriodScreen");if(ws)ws.hidden=true;if(detail)detail.hidden=true;if(period)period.hidden=false;host.classList.remove("ef-fullscreen-host");host.replaceChildren();document.documentElement.dataset.erpCurrentScreen="financial-period";}
-   else{host.classList.remove("ef-fullscreen-host");home("MST");}
+   if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const ws=$("erpModuleWorkspace"),detail=$("erpModuleScreen"),period=$("financialPeriodScreen");if(ws)ws.hidden=true;if(detail)detail.hidden=true;if(period)period.hidden=false;host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");host.replaceChildren();document.documentElement.dataset.erpCurrentScreen="financial-period";}
+   else{host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");home("MST");}
   }catch(error){status(root,error.message,"error");button.disabled=false;}
  }
  function selectBranchForAccess(branch){
@@ -257,7 +260,7 @@ function branchMaster(){
  };
  $("efBranchRefresh").onclick=()=>load();
  $("efBranchTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efBackToMaster").onclick=()=>{host.classList.remove("ef-fullscreen-host");if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const erp=$("erpWorkspace");if(erp)erp.hidden=true;const gateway=$("erpGateway");if(gateway)gateway.hidden=true;const companyPanel=$("companyAccessPanel");if(companyPanel)companyPanel.hidden=false;}else{home("MST");}};
+ $("efBackToMaster").onclick=()=>{host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const erp=$("erpWorkspace");if(erp)erp.hidden=true;const gateway=$("erpGateway");if(gateway)gateway.hidden=true;const companyPanel=$("companyAccessPanel");if(companyPanel)companyPanel.hidden=false;}else{home("MST");}};
  load();
 }
 

@@ -455,9 +455,42 @@
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .ef-code{padding:0;border:0;background:transparent;color:#d6e6fa;font-size:11.5px;text-transform:none}
 #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar .ef-code b,
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .ef-code b{color:#ffffff;font-weight:800}
-#companyModuleContainer .ef-form-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#companyModuleContainer .ef-form-toolbar-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .ef-toolbar-status{
+ margin:0;
+ padding:6px 12px;
+ min-height:0;
+ border-radius:999px;
+ background:rgba(255,255,255,.12);
+ border:1px solid rgba(255,255,255,.22);
+ color:#dbeafe;
+ font-size:11.5px;
+ font-weight:700;
+ text-transform:none;
+ max-width:340px;
+}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .ef-toolbar-status:empty{display:none}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .ef-toolbar-status.error{
+ background:rgba(239,68,68,.24);
+ border-color:rgba(252,165,165,.55);
+ color:#fee2e2;
+}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .ef-toolbar-status.success{
+ background:rgba(16,185,129,.22);
+ border-color:rgba(110,231,183,.55);
+ color:#d1fae5;
+}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar button{
+ min-height:38px;
+ padding:8px 15px;
+ border-radius:8px;
+ font-size:12px;
+ font-weight:800;
+ letter-spacing:.03em;
+ cursor:pointer;
+}
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .erp-btn-secondary{
- background:rgba(255,255,255,.15);
+ background:rgba(255,255,255,.16);
  color:#ffffff;
  border:1px solid rgba(255,255,255,.42);
  box-shadow:none;
@@ -466,14 +499,29 @@
  background:rgba(255,255,255,.28);
  border-color:rgba(255,255,255,.72);
 }
-#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .erp-btn-ghost{
- background:rgba(56,189,248,.18);
- color:#e0f2fe;
- border:1px solid rgba(125,211,252,.45);
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .erp-btn-ghost,
+#companyModuleContainer .ef-saas-module #cstResetBtn,
+#companyModuleContainer .ef-saas-module #enqResetBtn{
+ background:#fff1d4;
+ color:#754b08;
+ border:1px solid #e8bd62;
+ box-shadow:none;
 }
-#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .erp-btn-ghost:hover{
- background:rgba(56,189,248,.32);
+#companyModuleContainer .ef-saas-module #cstResetBtn:hover,
+#companyModuleContainer .ef-saas-module #enqResetBtn:hover{
+ background:#fde68a;
+ color:#5b3704;
+}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar #cstSaveBtn,
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar #enqSaveBtn{
+ background:linear-gradient(180deg,#19a575,#087451);
  color:#ffffff;
+ border:1px solid #39c493;
+ box-shadow:0 3px 0 #06553d;
+}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar #cstSaveBtn:hover,
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar #enqSaveBtn:hover{
+ background:linear-gradient(180deg,#1eb883,#0a875e);
 }
 #companyModuleContainer .ef-saas-module #cstTopAgreementBtn{
  background:linear-gradient(180deg,#8965c8,#62439c);
@@ -520,39 +568,51 @@
 #companyModuleContainer .ef-saas-module .ef-saas-progress.is-complete #enqOverallFill{background:linear-gradient(90deg,#10b981,#059669)}
 #companyModuleContainer .ef-saas-module .company-progress-percent{background:#dcecff;color:#19467e;border-color:#a8caf2;font-size:13.5px}
 
-/* CST-01 Per-Tab Vibrant Multi-Color Accents */
+/* CST-01 & ENQ-01 Per-Tab Vibrant Multi-Color Accents */
 #companyModuleContainer .ef-saas-module [data-cst-tab],
-#companyModuleContainer .ef-saas-module [data-cst-page]{
+#companyModuleContainer .ef-saas-module [data-cst-page],
+#companyModuleContainer .ef-saas-module [data-enq-tab],
+#companyModuleContainer .ef-saas-module [data-enq-page]{
  --tab-accent:#2563a8;
  --tab-tint:#eaf3ff;
  --tab-dark:#19467e;
 }
 #companyModuleContainer .ef-saas-module [data-cst-tab="tab2"],
-#companyModuleContainer .ef-saas-module [data-cst-page="tab2"]{
- --tab-accent:#0891b2;
- --tab-tint:#e6f8fc;
- --tab-dark:#0e6077;
-}
-#companyModuleContainer .ef-saas-module [data-cst-tab="tab3"],
-#companyModuleContainer .ef-saas-module [data-cst-page="tab3"]{
+#companyModuleContainer .ef-saas-module [data-cst-page="tab2"],
+#companyModuleContainer .ef-saas-module [data-enq-tab="tab2"],
+#companyModuleContainer .ef-saas-module [data-enq-page="tab2"]{
  --tab-accent:#09856e;
  --tab-tint:#e6f8f3;
  --tab-dark:#076052;
 }
+#companyModuleContainer .ef-saas-module [data-cst-tab="tab3"],
+#companyModuleContainer .ef-saas-module [data-cst-page="tab3"],
+#companyModuleContainer .ef-saas-module [data-enq-tab="tab3"],
+#companyModuleContainer .ef-saas-module [data-enq-page="tab3"]{
+ --tab-accent:#0891b2;
+ --tab-tint:#e6f8fc;
+ --tab-dark:#0e6077;
+}
 #companyModuleContainer .ef-saas-module [data-cst-tab="tab4"],
-#companyModuleContainer .ef-saas-module [data-cst-page="tab4"]{
+#companyModuleContainer .ef-saas-module [data-cst-page="tab4"],
+#companyModuleContainer .ef-saas-module [data-enq-tab="tab4"],
+#companyModuleContainer .ef-saas-module [data-enq-page="tab4"]{
  --tab-accent:#c27803;
  --tab-tint:#fef3c7;
  --tab-dark:#78350f;
 }
 #companyModuleContainer .ef-saas-module [data-cst-tab="tab5"],
-#companyModuleContainer .ef-saas-module [data-cst-page="tab5"]{
+#companyModuleContainer .ef-saas-module [data-cst-page="tab5"],
+#companyModuleContainer .ef-saas-module [data-enq-tab="tab5"],
+#companyModuleContainer .ef-saas-module [data-enq-page="tab5"]{
  --tab-accent:#7953bc;
  --tab-tint:#f2ecfc;
  --tab-dark:#563692;
 }
 #companyModuleContainer .ef-saas-module [data-cst-tab="tab6"],
-#companyModuleContainer .ef-saas-module [data-cst-page="tab6"]{
+#companyModuleContainer .ef-saas-module [data-cst-page="tab6"],
+#companyModuleContainer .ef-saas-module [data-enq-tab="tab6"],
+#companyModuleContainer .ef-saas-module [data-enq-page="tab6"]{
  --tab-accent:#be185d;
  --tab-tint:#fdf2f8;
  --tab-dark:#831843;
@@ -719,6 +779,49 @@
 }
 #companyModuleContainer #efBranchMaster .ef-section-card-body,
 #companyModuleContainer .ef-saas-module .ef-section-card-body{padding:24px 26px 26px;background:#ffffff}
+#companyModuleContainer .ef-tab-card-footer{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:14px;
+ flex-wrap:wrap;
+ padding:15px 24px;
+ background:linear-gradient(105deg,#f8fbff,var(--tab-tint,#eaf3ff));
+ border-top:1px solid #dbe6f2;
+}
+#companyModuleContainer .ef-tab-card-nav{
+ display:flex;
+ align-items:center;
+ gap:10px;
+ margin-left:auto;
+}
+#companyModuleContainer .ef-tab-card-nav button{
+ min-height:38px;
+ padding:8px 16px;
+ border-radius:8px;
+ font-size:12px;
+ font-weight:800;
+ letter-spacing:.03em;
+ cursor:pointer;
+}
+#companyModuleContainer .ef-tab-card-nav .ef-tab-prev-btn{
+ background:#ffffff;
+ color:var(--tab-dark,#19467e);
+ border:1px solid #b8cce2;
+}
+#companyModuleContainer .ef-tab-card-nav .ef-tab-prev-btn:hover{
+ background:#eaf3ff;
+ border-color:var(--tab-accent,#2563a8);
+}
+#companyModuleContainer .ef-tab-card-nav .ef-tab-next-btn{
+ background:var(--tab-accent,#2563a8);
+ color:#ffffff;
+ border:1px solid var(--tab-accent,#2563a8);
+ box-shadow:0 2px 8px rgba(21,44,73,.16);
+}
+#companyModuleContainer .ef-tab-card-nav .ef-tab-next-btn:hover{
+ filter:brightness(1.06);
+}
 #companyModuleContainer #efBranchMaster .ef-grid,
 #companyModuleContainer .ef-saas-module .ef-grid{
  display:grid;
@@ -1248,9 +1351,9 @@
 #companyModuleContainer .ef-conditional-box{
  margin-top:18px;
  padding:16px 18px;
- background:var(--enq-tint,#f8fafc);
+ background:var(--tab-tint,#f8fafc);
  border:1px solid #cbd8e8;
- border-left:4px solid var(--enq-accent,#2563a8);
+ border-left:4px solid var(--tab-accent,#2563a8);
  border-radius:9px;
 }
 #companyModuleContainer .ef-conditional-box h4{
@@ -1258,7 +1361,7 @@
  font-size:12px;
  font-weight:800;
  letter-spacing:.05em;
- color:var(--enq-dark,#19467e);
+ color:var(--tab-dark,#19467e);
 }
 
 @media(max-width:1024px){

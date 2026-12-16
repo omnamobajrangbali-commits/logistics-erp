@@ -49,6 +49,10 @@ document.addEventListener("DOMContentLoaded", function () {
         delete document.documentElement.dataset.financialYear;
         delete document.documentElement.dataset.periodFrom;
         delete document.documentElement.dataset.periodTo;
+        document.body.classList.remove("erp-fullscreen-lock");
+        const moduleHost = document.getElementById("companyModuleContainer");
+        if (moduleHost) { moduleHost.classList.remove("ef-fullscreen-host"); moduleHost.replaceChildren(); }
+        if (companyCreationPanel) { companyCreationPanel.classList.remove("company-form-fullscreen"); companyCreationPanel.hidden = true; }
         show(gateway,true); show(loginPanel,false); show(companyAccessPanel,false); show(erpWorkspace,false);
         loginForm.reset(); loginMessage.textContent="";
         document.getElementById("companyListContainer").replaceChildren();
@@ -215,6 +219,10 @@ document.addEventListener("DOMContentLoaded", function () {
         startButton.addEventListener("click", function () {
             const willOpen = companyCreationPanel.hidden;
             companyCreationPanel.hidden = !willOpen;
+            companyCreationPanel.classList.toggle("company-form-fullscreen", willOpen);
+            document.body.classList.toggle("erp-fullscreen-lock", willOpen);
+            show(welcome, !willOpen && isSystemAdmin);
+            show(listSection, !willOpen);
             startButton.setAttribute("aria-expanded", String(willOpen));
             startButton.textContent = willOpen ? "HIDE COMPANY FORM" : "CREATE COMPANY";
             if (systemMessage) systemMessage.textContent = willOpen ? "COMPANY CREATION MODULE OPENED." : "COMPANY CREATION MODULE COLLAPSED.";
@@ -222,7 +230,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 const firstSec = companyCreationPanel.querySelector(".company-section[data-progress-section='1']");
                 if (firstSec) setCompanySectionOpen(firstSec, true);
                 refreshCompanyProgress();
-                companyCreationPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+                companyCreationPanel.scrollTo?.(0, 0);
             }
         });
     }
@@ -446,10 +454,20 @@ document.addEventListener("DOMContentLoaded", function () {
                     editingCompanySnapshot = null;
                     saveCompanyBtn.textContent = "SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");
                     if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}
+                    document.body.classList.remove("erp-fullscreen-lock");
+                    show(welcome, isSystemAdmin);
+                    show(listSection, true);
                     if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}
                     const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-001";
                     document.getElementById("viewCompaniesBtn")?.click();
                     if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}
+                } else {
+                    if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}
+                    document.body.classList.remove("erp-fullscreen-lock");
+                    show(welcome, isSystemAdmin);
+                    show(listSection, true);
+                    if(startButton){startButton.textContent="CREATE COMPANY";startButton.setAttribute("aria-expanded","false");}
+                    document.getElementById("viewCompaniesBtn")?.click();
                 }
                 // Company creation remains separate from company selection.
             } catch (error) {
@@ -477,6 +495,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const closeCompanyForm = () => {
         if(companyCreationPanel){companyCreationPanel.classList.remove("company-form-fullscreen");companyCreationPanel.hidden=true;}
+        document.body.classList.remove("erp-fullscreen-lock");
+        show(welcome, isSystemAdmin);
+        show(listSection, true);
         editingCompanyId=null;
         editingCompanySnapshot=null;
         if(saveCompanyBtn){saveCompanyBtn.textContent="SAVE COMPANY";saveCompanyBtn.dataset.actionCode="MST-COMPANY-CREATE-001";saveCompanyBtn.dataset.securityAction="CREATE";saveCompanyBtn.hidden=!window.erpSecurity?.can("MST_COMPANY","CREATE");}
@@ -484,6 +505,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="CREATE COMPANY";
         if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-001";
         if(systemMessage && startButton) systemMessage.textContent = "COMPANY CREATION MODULE COLLAPSED.";
+        if(!companyListContainer?.children?.length) document.getElementById("viewCompaniesBtn")?.click();
         if(window.__erpCompanyReturnToBranch){window.__erpCompanyReturnToBranch=false;const gateway=document.getElementById("erpGateway"),panel=document.getElementById("companyAccessPanel"),erp=document.getElementById("erpWorkspace");if(panel)panel.hidden=true;if(gateway)gateway.hidden=true;if(erp)erp.hidden=false;window.erpForms?.openBranchMaster();}
     };
     const backFromCompanyEditBtn=document.getElementById("backFromCompanyEditBtn");
@@ -639,7 +661,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                     Object.entries(map).forEach(([id,key])=>{const field=document.getElementById(id);if(field){const raw=d[key]??"";field.value=field.type==="date"&&raw?String(raw).slice(0,10):raw;editingCompanySnapshot[id]=field.value;}});
                                     editingCompanyId=d.company_id;
                                     const save=document.getElementById("saveCompanyBtn");if(save)save.textContent="SAVE CHANGES";
-                                    if(companyCreationPanel){companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");const firstSec=companyCreationPanel.querySelector(".company-section[data-progress-section='1']");if(firstSec)setCompanySectionOpen(firstSec,true);refreshCompanyProgress();companyCreationPanel.scrollIntoView({behavior:"smooth",block:"start"});}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-EDIT-002";const saveAction=document.getElementById("saveCompanyBtn");if(saveAction){saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";saveAction.dataset.securityAction="EDIT";saveAction.hidden=!window.erpSecurity?.can("MST_COMPANY","EDIT");}
+                                    if(companyCreationPanel){show(welcome,false);show(listSection,false);document.body.classList.add("erp-fullscreen-lock");companyCreationPanel.hidden=false;companyCreationPanel.classList.add("company-form-fullscreen");const firstSec=companyCreationPanel.querySelector(".company-section[data-progress-section='1']");if(firstSec)setCompanySectionOpen(firstSec,true);refreshCompanyProgress();companyCreationPanel.scrollTo?.(0,0);}const mode=document.getElementById("companyFormModeTitle");if(mode)mode.textContent="EDIT COMPANY";if(companyCreationPanel)companyCreationPanel.dataset.screenCode="MST-COMPANY-EDIT-002";const saveAction=document.getElementById("saveCompanyBtn");if(saveAction){saveAction.dataset.actionCode="MST-COMPANY-EDIT-002";saveAction.dataset.securityAction="EDIT";saveAction.hidden=!window.erpSecurity?.can("MST_COMPANY","EDIT");}
                                     if(startButton){startButton.textContent="HIDE COMPANY FORM";startButton.setAttribute("aria-expanded","true");}
                                     if(companySaveStatus){companySaveStatus.textContent="EDITING COMPANY "+companyCode(d);companySaveStatus.className="is-loading";}
                                 }catch(error){if(companyListStatus)companyListStatus.textContent=error.message;}
@@ -876,7 +898,7 @@ function initializeERPMainNavigation() {
         if(detail)detail.hidden=true;
         const masterCard=document.querySelector('.erp-module-card[data-module-code="MST"]');
         if(masterCard)masterCard.click();
-        setTimeout(()=>document.getElementById("efOpenBranch")?.click(),0);
+        setTimeout(()=>window.erpForms?.openBranchMaster?.(),0);
     });
     const backToFinancialPeriod = document.getElementById("backToFinancialPeriod");
     if (backToFinancialPeriod) backToFinancialPeriod.addEventListener("click", () => {
@@ -1612,6 +1634,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
         return;
       }
+      document.body.classList.remove("erp-fullscreen-lock");
       const host = document.getElementById("companyModuleContainer");
       if (host) {
         host.classList.remove("ef-fullscreen-host");
@@ -1624,7 +1647,13 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       if (erpWorkspace) erpWorkspace.hidden = true;
       if (gateway) gateway.hidden = true;
-      if (companyPanel) companyPanel.hidden = false;
+      if (companyPanel) {
+        companyPanel.hidden = false;
+        const w = companyPanel.querySelector(".welcome-section");
+        const l = companyPanel.querySelector(".company-list-section");
+        if (w) w.hidden = !document.getElementById("startButton") || document.getElementById("startButton").hidden;
+        if (l) l.hidden = false;
+      }
       document.getElementById("viewCompaniesBtn")?.click();
       setTcodeStatus("OPENED CMP-01 · COMPANY MASTER", "success");
       if (input) input.value = "CMP-01";

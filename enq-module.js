@@ -1,5 +1,14 @@
 "use strict";
 (() => {
+    const TABS = [
+        { id: "tab1", badge: "01", title: "Header & Basic Control", subtitle: "Auto-generated enquiry reference number, timestamp & lifecycle status" },
+        { id: "tab2", badge: "02", title: "Customer Details (CST-01)", subtitle: "Strict registered customer picker — auto-fetches profile, contact & live credit status" },
+        { id: "tab3", badge: "03", title: "Source & Assignment", subtitle: "Lead channel, referral tracking & internal employee/department ownership" },
+        { id: "tab4", badge: "04", title: "Cargo & Risk Liability", subtitle: "Load specs, Liquid vs Non-Liquid dimensions, insurance, toll & liability clauses" },
+        { id: "tab5", badge: "05", title: "Fleet, Dispatch & Billing", subtitle: "Fleet sizing, dispatch pattern, return load turnaround & POD billing milestone" },
+        { id: "tab6", badge: "06", title: "Loading & Unloading Points", subtitle: "Multi-point pickup & delivery cards with PIN auto-fetch & E-Way Bill terms" }
+    ];
+
     function el(tag, cls, text) {
         const node = document.createElement(tag);
         if (cls) node.className = cls;
@@ -41,10 +50,53 @@
         };
     }
 
+    function normalizeLoadType(v) {
+        const s = String(v || "").trim();
+        if (s === "Full Truck Load (FTL)" || s === "FTL") return "Full";
+        if (s === "Part Load (PTL)" || s === "PTL") return "Part";
+        return ["Full", "Part", "Semi", "ODC"].includes(s) ? s : "Full";
+    }
+
+    function normalizeDispatchPattern(v) {
+        const s = String(v || "").trim();
+        if (s === "Regular Daily-Weekly Schedule") return "Regular Periodic Schedule";
+        return ["Single Bulk Dispatch", "Regular Periodic Schedule", "Staggered with Gap"].includes(s) ? s : "Single Bulk Dispatch";
+    }
+
+    function normalizePodReq(v) {
+        const s = String(v || "").trim();
+        if (s === "Digital / Online POD") return "Online / Digital POD";
+        if (s === "Physical Hard-Copy POD") return "Offline Physical POD";
+        return ["Online / Digital POD", "Offline Physical POD"].includes(s) ? s : "Online / Digital POD";
+    }
+
+    function normalizeResponsibility(v) {
+        const s = String(v || "").trim();
+        if (s === "Labor Extra") return "Extra Labor";
+        return ["Customer", "Company", "Extra Labor"].includes(s) ? s : "Customer";
+    }
+
+    function loadSavedTabVerify(companyId, enqId) {
+        if (!companyId || !enqId) return { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+        try {
+            const raw = localStorage.getItem(`raja_enq_tab_verify_${companyId}_${enqId}`);
+            if (raw) return { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false, ...JSON.parse(raw) };
+        } catch {}
+        return { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+    }
+
+    function saveTabVerify(companyId, enqId, map) {
+        if (!companyId || !enqId) return;
+        try {
+            localStorage.setItem(`raja_enq_tab_verify_${companyId}_${enqId}`, JSON.stringify(map));
+        } catch {}
+    }
+
     window.erpEnquiryModule = function openEnquiryModule({ api, cid, home, status }) {
         const host = document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
         host.classList.add("ef-fullscreen-host");
+        document.body.classList.add("erp-fullscreen-lock");
 
         host.innerHTML = `
         <section class="ef-window ef-saas-module" id="efEnquiryMaster" data-resource-code="OPS_ENQUIRY" data-form-code="ENQ-01" data-screen-code="ENQ-01">
@@ -56,7 +108,7 @@
                 <button type="button" id="enqCloseModule" class="ef-back-to-fy">← BACK TO OPERATION</button>
             </header>
 
-            <div class="ef-company-context">
+            <div class="ef-company-context" id="enqCompanyContext">
                 <div>
                     <span>SELECTED COMPANY</span>
                     <strong id="enqCompanyName"></strong>
@@ -116,7 +168,7 @@
                 <div data-status class="ef-status"></div>
             </div>
 
-            <!-- VIEW 2: 6-GROUP ENQUIRY ENTRY FORM -->
+            <!-- VIEW 2: ISOLATED FULL-SCREEN 6-TAB ENQUIRY FORM -->
             <div id="enqFormView" class="ef-saas-form-view" hidden>
                 <div class="ef-branch-form-toolbar">
                     <div>
@@ -125,9 +177,10 @@
                         <small class="ef-code">ENQUIRY NO.: <b id="enqNumberBadge">AUTO ON SAVE</b></small>
                     </div>
                     <div class="ef-form-toolbar-actions">
-                        <button type="button" id="enqExpandAllBtn" class="erp-btn erp-btn-ghost">EXPAND ALL</button>
-                        <button type="button" id="enqCollapseAllBtn" class="erp-btn erp-btn-ghost">COLLAPSE ALL</button>
-                        <button type="button" id="enqBackToRegisterBtn" class="erp-btn erp-btn-secondary">← BACK TO ENQUIRY REGISTER</button>
+                        <div data-status class="ef-status ef-toolbar-status"></div>
+                        <button type="button" id="enqCancelBtn" class="erp-btn erp-btn-secondary">CANCEL / BACK</button>
+                        <button type="button" id="enqResetBtn" class="erp-btn erp-btn-ghost">RESET</button>
+                        <button type="submit" form="enqForm" id="enqSaveBtn" class="erp-btn erp-btn-primary" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE">SAVE ENQUIRY</button>
                     </div>
                 </div>
 
@@ -136,7 +189,7 @@
                         <div class="company-progress-header">
                             <div class="company-progress-title-group">
                                 <span class="company-progress-eyebrow">LOGISTICS ENQUIRY ENTRY (ENQ-01)</span>
-                                <strong class="company-progress-title">OVERALL FORM COMPLETION</strong>
+                                <strong class="company-progress-title">OVERALL FORM &amp; TAB VERIFICATION</strong>
                             </div>
                             <div class="company-progress-meter-group">
                                 <div class="company-progress-meta">
@@ -150,342 +203,31 @@
                         </div>
                     </section>
 
-                    <div class="ef-enq-jump-pills">
-                        <button type="button" data-jump="1">01 · Header</button>
-                        <button type="button" data-jump="2">02 · Customer (CST-01)</button>
-                        <button type="button" data-jump="3">03 · Source &amp; Team</button>
-                        <button type="button" data-jump="4">04 · Cargo &amp; Risk</button>
-                        <button type="button" data-jump="5">05 · Dispatch &amp; Billing</button>
-                        <button type="button" data-jump="6">06 · Loading &amp; Unloading</button>
-                    </div>
+                    <!-- 6 TRUE SWITCHABLE TABS -->
+                    <nav class="ef-tabs ef-branch-section-tabs ef-enq-tabs" id="enqTabBar" role="tablist"></nav>
 
-                    <!-- GROUP 1: ENQUIRY HEADER -->
-                    <section class="ef-enq-group is-open" data-enq-group="1">
-                        <button type="button" class="ef-enq-group-toggle" aria-expanded="true">
-                            <span class="ef-section-head-left">
-                                <span class="ef-section-badge">01</span>
-                                <span class="ef-section-head-copy">
-                                    <strong>ENQUIRY HEADER (AUTO-CONTROLLED)</strong>
-                                    <small>Auto-generated enquiry reference number, timestamp &amp; lifecycle status</small>
-                                </span>
-                            </span>
-                            <span class="ef-enq-toggle-right">
-                                <span class="ef-section-pill" data-enq-pill="1">0 / 4</span>
-                                <span class="ef-chevron">▾</span>
-                            </span>
-                        </button>
-                        <div class="ef-enq-group-body">
-                            <div class="ef-grid ef-grid-4">
-                                <label class="ef-field"><span>ENQUIRY NUMBER (AUTO)</span><input id="enq_enquiry_number" readonly placeholder="ENQ-2026-XXXX"></label>
-                                <label class="ef-field"><span>ENQUIRY DATE (AUTO)</span><input id="enq_enquiry_date" readonly></label>
-                                <label class="ef-field"><span>ENQUIRY TIME (AUTO)</span><input id="enq_enquiry_time" readonly></label>
-                                <label class="ef-field"><span>ENQUIRY STATUS</span>
-                                    <select id="enq_enquiry_status">
-                                        <option value="Draft">Draft</option>
-                                        <option value="Open" selected>Open</option>
-                                        <option value="Quoted">Quoted</option>
-                                        <option value="Won">Won</option>
-                                        <option value="Lost">Lost</option>
-                                    </select>
-                                </label>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- GROUP 2: CUSTOMER DETAILS (STRICTLY LINKED TO CST-01) -->
-                    <section class="ef-enq-group is-open" data-enq-group="2">
-                        <button type="button" class="ef-enq-group-toggle" aria-expanded="true">
-                            <span class="ef-section-head-left">
-                                <span class="ef-section-badge">02</span>
-                                <span class="ef-section-head-copy">
-                                    <strong>CUSTOMER DETAILS (LINKED TO CUSTOMER MASTER CST-01)</strong>
-                                    <small>Strict registered customer picker — auto-fetches profile, contact &amp; live credit status</small>
-                                </span>
-                            </span>
-                            <span class="ef-enq-toggle-right">
-                                <span class="ef-section-pill" data-enq-pill="2">Select Customer</span>
-                                <span class="ef-chevron">▾</span>
-                            </span>
-                        </button>
-                        <div class="ef-enq-group-body">
-                            <div class="ef-grid ef-grid-3">
-                                <div class="ef-field ef-customer ef-full">
-                                    <span>CUSTOMER NUMBER / SEARCH REGISTERED CUSTOMER (CST-01) *</span>
-                                    <div class="ef-picker-row">
-                                        <input id="enq_customer_picker" autocomplete="off" placeholder="Search by Customer ID (CUST-0001), Name, City or GSTIN...">
-                                        <button type="button" id="enqOpenCstBtn" class="erp-btn erp-btn-secondary">+ Register New in CST-01</button>
-                                    </div>
-                                    <div id="enqCustomerSuggest" class="ef-suggest" hidden></div>
-                                    <input id="enq_customer_id" type="hidden">
-                                </div>
-                                <label class="ef-field"><span>CUSTOMER NUMBER</span><input id="enq_customer_code" readonly placeholder="Select from CST-01"></label>
-                                <label class="ef-field"><span>CUSTOMER NAME</span><input id="enq_customer_name" readonly placeholder="Auto-fetched from CST-01"></label>
-                                <label class="ef-field"><span>CUSTOMER TYPE</span><input id="enq_customer_type" readonly placeholder="Auto-fetched"></label>
-                                <label class="ef-field"><span>PRIMARY CONTACT PERSON</span><input id="enq_contact_person" maxlength="160" placeholder="Auto-fetched (editable)"></label>
-                                <label class="ef-field"><span>CONTACT MOBILE</span><input id="enq_mobile" type="tel" maxlength="30" placeholder="Auto-fetched"></label>
-                                <label class="ef-field"><span>CONTACT EMAIL</span><input id="enq_email" type="email" maxlength="180" placeholder="Auto-fetched"></label>
-                            </div>
-                            <div id="enqCreditBanner" class="ef-credit-banner is-unselected">
-                                Select a registered customer from Customer Master (CST-01) to view live Credit Status &amp; Approval Indicator. Free-text customer entry is disabled.
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- GROUP 3: ENQUIRY SOURCE & INTERNAL ASSIGNMENT -->
-                    <section class="ef-enq-group is-open" data-enq-group="3">
-                        <button type="button" class="ef-enq-group-toggle" aria-expanded="true">
-                            <span class="ef-section-head-left">
-                                <span class="ef-section-badge">03</span>
-                                <span class="ef-section-head-copy">
-                                    <strong>ENQUIRY SOURCE &amp; INTERNAL ASSIGNMENT</strong>
-                                    <small>Lead channel, referral tracking &amp; internal branch/employee ownership</small>
-                                </span>
-                            </span>
-                            <span class="ef-enq-toggle-right">
-                                <span class="ef-section-pill" data-enq-pill="3">0 / 7</span>
-                                <span class="ef-chevron">▾</span>
-                            </span>
-                        </button>
-                        <div class="ef-enq-group-body">
-                            <div class="ef-grid ef-grid-3">
-                                <label class="ef-field"><span>ENQUIRY SOURCE</span>
-                                    <select id="enq_enquiry_source">
-                                        <option value="">Select Source</option>
-                                        <option>Phone</option><option>Email</option><option>Website</option>
-                                        <option>Reference</option><option>Tender</option><option>Existing Customer</option><option>Other</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>REFERENCE PERSON</span><input id="enq_reference_person" maxlength="160" placeholder="Referrer name"></label>
-                                <label class="ef-field"><span>ENQUIRY RECEIVED BY (EMP ID)</span><input id="enq_received_by_emp_id" maxlength="80" placeholder="e.g. EMP-102"></label>
-                                <label class="ef-field"><span>ENQUIRY HANDLED BY (EMP ID)</span><input id="enq_handled_by_emp_id" maxlength="80" placeholder="e.g. EMP-108"></label>
-                                <label class="ef-field"><span>ASSIGNED BRANCH</span><input id="enq_assigned_branch" maxlength="120" placeholder="Branch name"></label>
-                                <label class="ef-field"><span>ASSIGNED DEPARTMENT</span><input id="enq_assigned_department" maxlength="120" placeholder="e.g. FTL Operations"></label>
-                                <label class="ef-field ef-full"><span>SOURCE REMARKS</span><input id="enq_source_remarks" maxlength="500" placeholder="Additional source notes or tender reference"></label>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- GROUP 4: CARGO SPECIFICATIONS & RISK MATRIX -->
-                    <section class="ef-enq-group is-open" data-enq-group="4">
-                        <button type="button" class="ef-enq-group-toggle" aria-expanded="true">
-                            <span class="ef-section-head-left">
-                                <span class="ef-section-badge">04</span>
-                                <span class="ef-section-head-copy">
-                                    <strong>CARGO / MATERIAL SPECIFICATIONS &amp; RISK MATRIX</strong>
-                                    <small>Load specs, Liquid vs Non-Liquid dimensions, insurance, toll &amp; liability clauses</small>
-                                </span>
-                            </span>
-                            <span class="ef-enq-toggle-right">
-                                <span class="ef-section-pill" data-enq-pill="4">0 / 12</span>
-                                <span class="ef-chevron">▾</span>
-                            </span>
-                        </button>
-                        <div class="ef-enq-group-body">
-                            <div class="ef-grid ef-grid-3">
-                                <label class="ef-field"><span>LOAD TYPE</span>
-                                    <select id="enq_load_type">
-                                        <option value="Full Truck Load (FTL)">Full Truck Load (FTL)</option>
-                                        <option value="Part Load (PTL)">Part Load (PTL)</option>
-                                        <option value="Semi">Semi</option>
-                                        <option value="ODC">ODC</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>COMMODITY / MATERIAL NAME *</span><input id="enq_commodity_name" required maxlength="200" placeholder="e.g. HR Steel Coils / Industrial Resin"></label>
-                                <label class="ef-field"><span>TOTAL QUANTITY (IN TONS)</span><input id="enq_total_quantity_tons" type="number" min="0" step="0.001" placeholder="e.g. 28"></label>
-                                <label class="ef-field"><span>MATERIAL NATURE</span>
-                                    <select id="enq_material_nature">
-                                        <option value="General">General</option><option value="Fragile">Fragile</option>
-                                        <option value="Hazardous">Hazardous</option><option value="Perishable">Perishable</option>
-                                        <option value="Bulk">Bulk</option><option value="Liquid">Liquid</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>MATERIAL PACKAGING TYPE</span>
-                                    <select id="enq_packaging_type">
-                                        <option value="Loose">Loose</option><option value="Bags">Bags</option>
-                                        <option value="Drums">Drums</option><option value="Pallets">Pallets</option>
-                                        <option value="Tanker">Tanker</option><option value="Boxes / Cartons">Boxes / Cartons</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>CARGO STATE (LIQUID VS. NON-LIQUID)</span>
-                                    <select id="enq_is_liquid">
-                                        <option value="false">NO — Non-Liquid Cargo</option>
-                                        <option value="true">YES — Liquid Cargo</option>
-                                    </select>
-                                </label>
-                            </div>
-
-                            <!-- LIQUID CONDITIONAL PANEL -->
-                            <div id="enqLiquidBox" class="ef-conditional-box" hidden>
-                                <h4>LIQUID CARGO SPECIFICATIONS (TANKER / DRUM)</h4>
-                                <div class="ef-grid">
-                                    <label class="ef-field"><span>TANKER / DRUM SPECIFICATIONS</span><input id="enq_tanker_spec" maxlength="160" placeholder="e.g. SS 316 Insulated Tanker / 200L HDPE Drums"></label>
-                                    <label class="ef-field"><span>KL CAPACITY (KILOLITRES)</span><input id="enq_kl_capacity" type="number" min="0" step="0.01" placeholder="e.g. 24"></label>
-                                </div>
-                            </div>
-
-                            <!-- NON-LIQUID CONDITIONAL PANEL -->
-                            <div id="enqNonLiquidBox" class="ef-conditional-box">
-                                <h4>NON-LIQUID CARGO DIMENSIONS &amp; UNIT WEIGHT</h4>
-                                <div class="ef-grid ef-grid-5">
-                                    <label class="ef-field"><span>LENGTH</span><input id="enq_cargo_length" type="number" min="0" step="0.01" placeholder="L"></label>
-                                    <label class="ef-field"><span>WIDTH</span><input id="enq_cargo_width" type="number" min="0" step="0.01" placeholder="W"></label>
-                                    <label class="ef-field"><span>HEIGHT</span><input id="enq_cargo_height" type="number" min="0" step="0.01" placeholder="H"></label>
-                                    <label class="ef-field"><span>UNIT</span>
-                                        <select id="enq_dimension_unit"><option value="ft">ft</option><option value="m">m</option><option value="cm">cm</option></select>
-                                    </label>
-                                    <label class="ef-field"><span>WEIGHT PER UNIT (TON/KG)</span><input id="enq_weight_per_unit" type="number" min="0" step="0.001" placeholder="Weight/unit"></label>
-                                </div>
-                            </div>
-
-                            <h4 class="ef-sub-heading">COMMERCIAL, TRANSIT RISK &amp; LIABILITY CLAUSES</h4>
-                            <div class="ef-grid ef-grid-3">
-                                <label class="ef-field"><span>TRANSIT INSURANCE RESPONSIBILITY</span>
-                                    <select id="enq_transit_insurance_by">
-                                        <option value="Customer">Customer</option><option value="Our Company">Our Company</option><option value="Shared">Shared</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>ROUTE TOLL &amp; BORDER TAX</span>
-                                    <select id="enq_toll_border_tax_terms">
-                                        <option value="Included in Freight">Included in Freight</option><option value="Extra at Actuals">Extra at Actuals</option><option value="Customer">Customer</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>SPECIAL VEHICLE DEMAND</span>
-                                    <select id="enq_special_vehicle_demand">
-                                        <option value="">Standard Open Truck</option><option>32ft MXL</option><option>32ft SXL</option>
-                                        <option>Container</option><option>Flatbed</option><option>Hydraulic</option><option>40ft High Bed Trailer</option><option>Tanker</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>SPECIAL VEHICLE LICENSE / PERMIT?</span>
-                                    <select id="enq_special_vehicle_permit_required">
-                                        <option value="false">No</option><option value="true">Yes</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field" id="enqPermitDetailsWrap" hidden><span>PERMIT / ODC ESCORT DETAILS</span><input id="enq_special_vehicle_permit_details" maxlength="200" placeholder="Specify state/ODC permit"></label>
-                                <label class="ef-field"><span>SPECIAL DRIVER TRAINING / LICENSE?</span>
-                                    <select id="enq_special_driver_training_required">
-                                        <option value="false">No</option><option value="true">Yes (e.g. Hazmat)</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field" id="enqDriverDetailsWrap" hidden><span>DRIVER CERTIFICATION DETAILS</span><input id="enq_special_driver_training_details" maxlength="200" placeholder="e.g. Hazardous Goods Endorsement"></label>
-                                <label class="ef-field"><span>FREE COMPANY TOLERANCE LIMIT</span><input id="enq_damage_tolerance_limit" maxlength="120" placeholder="e.g. 0.5% Shortage / Moisture"></label>
-                                <label class="ef-field"><span>PENALTY / DEDUCTION RATE</span><input id="enq_damage_penalty_rate" maxlength="120" placeholder="Rate beyond tolerance"></label>
-                                <label class="ef-field"><span>MAX LIABILITY CAP</span><input id="enq_max_liability_cap" maxlength="120" placeholder="e.g. Invoice Value / ₹5,00,000"></label>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- GROUP 5: DISPATCH SCHEDULE, FLEET & BILLING TERMS -->
-                    <section class="ef-enq-group is-open" data-enq-group="5">
-                        <button type="button" class="ef-enq-group-toggle" aria-expanded="true">
-                            <span class="ef-section-head-left">
-                                <span class="ef-section-badge">05</span>
-                                <span class="ef-section-head-copy">
-                                    <strong>DISPATCH SCHEDULE, FLEET &amp; BILLING TERMS</strong>
-                                    <small>Fleet sizing, dispatch cadence, return load turnaround &amp; POD billing milestone</small>
-                                </span>
-                            </span>
-                            <span class="ef-enq-toggle-right">
-                                <span class="ef-section-pill" data-enq-pill="5">0 / 7</span>
-                                <span class="ef-chevron">▾</span>
-                            </span>
-                        </button>
-                        <div class="ef-enq-group-body">
-                            <div class="ef-grid ef-grid-3">
-                                <label class="ef-field"><span>TOTAL EXPECTED GOODS VOLUME</span><input id="enq_total_expected_volume" maxlength="120" placeholder="e.g. 150 MT / Month"></label>
-                                <label class="ef-field"><span>EXPECTED NUMBER OF VEHICLES</span><input id="enq_expected_vehicle_count" type="number" min="1" step="1" placeholder="e.g. 2"></label>
-                                <label class="ef-field"><span>DISPATCH PATTERN</span>
-                                    <select id="enq_dispatch_pattern">
-                                        <option value="Single Bulk Dispatch">Single Bulk Dispatch</option>
-                                        <option value="Regular Daily-Weekly Schedule">Regular Daily-Weekly Schedule</option>
-                                        <option value="Staggered with Gap">Staggered with Gap</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>GAP / FREQUENCY NOTES</span><input id="enq_dispatch_frequency_notes" maxlength="250" placeholder="e.g. 2 trucks every Monday &amp; Thursday"></label>
-                                <label class="ef-field"><span>RETURN LOAD ALLOWED</span>
-                                    <select id="enq_return_load_allowed">
-                                        <option value="false">No</option>
-                                        <option value="true">Yes</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field" id="enqReturnTatWrap" hidden><span>EXPECTED RETURN TURNAROUND TIME</span><input id="enq_return_turnaround_time" maxlength="120" placeholder="e.g. 7 Days Round Trip"></label>
-                                <label class="ef-field"><span>BILLING MILESTONE</span>
-                                    <select id="enq_billing_milestone">
-                                        <option value="On Loading">On Loading</option>
-                                        <option value="On POD Submission" selected>On POD Submission</option>
-                                        <option value="Monthly Cycle">Monthly Cycle</option>
-                                    </select>
-                                </label>
-                                <label class="ef-field"><span>POD REQUIREMENT</span>
-                                    <select id="enq_pod_requirement">
-                                        <option value="Digital / Online POD">Digital / Online POD</option>
-                                        <option value="Physical Hard-Copy POD">Physical Hard-Copy POD</option>
-                                    </select>
-                                </label>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- GROUP 6: MULTI-POINT LOADING & UNLOADING -->
-                    <section class="ef-enq-group is-open" data-enq-group="6">
-                        <button type="button" class="ef-enq-group-toggle" aria-expanded="true">
-                            <span class="ef-section-head-left">
-                                <span class="ef-section-badge">06</span>
-                                <span class="ef-section-head-copy">
-                                    <strong>MULTI-POINT LOADING (ORIGIN) &amp; UNLOADING (DESTINATION)</strong>
-                                    <small>Repeatable pickup &amp; delivery points with PIN auto-fetch, placement time &amp; E-Way Bill terms</small>
-                                </span>
-                            </span>
-                            <span class="ef-enq-toggle-right">
-                                <span class="ef-section-pill" data-enq-pill="6">1 Load · 1 Unload</span>
-                                <span class="ef-chevron">▾</span>
-                            </span>
-                        </button>
-                        <div class="ef-enq-group-body">
-                            <div class="ef-repeater-header">
-                                <div>
-                                    <h4>LOADING POINTS (ORIGIN)</h4>
-                                    <p>Add one or more loading points with placement schedule and site accessibility</p>
-                                </div>
-                                <button type="button" id="enqAddLoadingBtn" class="erp-btn erp-btn-secondary">+ Add Loading Location</button>
-                            </div>
-                            <div id="enqLoadingList" class="ef-repeater-list"></div>
-
-                            <div class="ef-repeater-header">
-                                <div>
-                                    <h4>UNLOADING POINTS (DESTINATION)</h4>
-                                    <p>Add one or more unloading points with delivery deadline and E-Way Bill responsibility</p>
-                                </div>
-                                <button type="button" id="enqAddUnloadingBtn" class="erp-btn erp-btn-secondary">+ Add Unloading Location</button>
-                            </div>
-                            <div id="enqUnloadingList" class="ef-repeater-list"></div>
-                        </div>
-                    </section>
-
-                    <div class="ef-branch-sticky-footer erp-sticky-footer">
-                        <div class="ef-footer-left">
-                            <div data-status class="ef-status"></div>
-                        </div>
-                        <div class="erp-footer-actions ef-branch-form-actions">
-                            <button type="button" id="enqCancelBtn" class="erp-btn erp-btn-secondary">CANCEL</button>
-                            <button type="button" id="enqResetBtn" class="erp-btn erp-btn-ghost">RESET</button>
-                            <button type="submit" id="enqSaveBtn" class="erp-btn erp-btn-primary" data-security-resource="OPS_ENQUIRY" data-security-action="CREATE">SAVE ENQUIRY</button>
-                        </div>
-                    </div>
+                    <!-- ACTIVE TAB CARD HOST (1 TAB VISIBLE AT A TIME) -->
+                    <div id="enqPagesHost"></div>
                 </form>
             </div>
         </section>`;
 
         const root = document.getElementById("efEnquiryMaster");
+        const companyCtx = document.getElementById("enqCompanyContext");
         const regView = document.getElementById("enqRegisterView");
         const formView = document.getElementById("enqFormView");
+        const tabBar = document.getElementById("enqTabBar");
+        const pagesHost = document.getElementById("enqPagesHost");
 
         let enquiriesList = [];
         let customersCatalog = [];
+        let activeTab = "tab1";
         let editingEnquiryId = null;
         let editingSnapshot = null;
         let formMode = "new";
         let loadingPoints = [defaultLoadingPoint()];
         let unloadingPoints = [defaultUnloadingPoint()];
+        let tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
 
         const showBranch = () => {
             const stamp = document.getElementById("enqBranchStamp");
@@ -499,35 +241,318 @@
         document.getElementById("enqTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
         document.getElementById("enqCloseModule").onclick = () => {
             host.classList.remove("ef-fullscreen-host");
+            document.body.classList.remove("erp-fullscreen-lock");
             home("OPS");
         };
 
-        // Group Accordion Toggles & Quick Jump Pills
-        function setGroupOpen(groupNode, open) {
-            groupNode.classList.toggle("is-open", open);
-            const body = groupNode.querySelector(".ef-enq-group-body");
-            const btn = groupNode.querySelector(".ef-enq-group-toggle");
-            if (body) body.hidden = !open;
-            if (btn) btn.setAttribute("aria-expanded", String(open));
+        // Build 6 Real Switchable Tab Buttons + 6 Tab Cards with bottom Tab Verified + Previous/Next Tab Row
+        TABS.forEach((t, idx) => {
+            const tabBtn = el("button", idx === 0 ? "active" : "");
+            tabBtn.type = "button";
+            tabBtn.dataset.enqTab = t.id;
+            tabBtn.setAttribute("role", "tab");
+            tabBtn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+            const spanLbl = el("span", "", `${t.badge} · ${t.title.toUpperCase()}`);
+            const tick = el("span", "ef-tab-verified-dot", "✓");
+            tick.hidden = true;
+            tick.dataset.enqVerifiedDot = t.id;
+            tabBtn.append(spanLbl, tick);
+            tabBtn.onclick = () => switchTab(t.id);
+            tabBar.appendChild(tabBtn);
+
+            const sec = el("section", "ef-page ef-section-card");
+            sec.dataset.enqPage = t.id;
+            sec.setAttribute("role", "tabpanel");
+            if (idx !== 0) sec.hidden = true;
+            sec.innerHTML = `
+                <div class="ef-section-card-head">
+                    <div class="ef-section-head-left">
+                        <span class="ef-section-badge">${t.badge}</span>
+                        <div class="ef-section-head-copy">
+                            <h3>${t.title.toUpperCase()}</h3>
+                            <p>${t.subtitle}</p>
+                        </div>
+                    </div>
+                    <div class="ef-section-head-right">
+                        <span class="ef-section-pill" data-enq-pill="${t.id}">0 / 0 Filled</span>
+                    </div>
+                </div>
+                <div class="ef-section-card-body" id="enqBody_${t.id}"></div>
+                <div class="ef-tab-card-footer">
+                    <label class="ef-tab-verify-toggle">
+                        <input type="checkbox" id="enqVerify_${t.id}">
+                        <span>Tab Verified</span>
+                    </label>
+                    <div class="ef-tab-card-nav">
+                        <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-enq-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREVIOUS TAB</button>
+                        <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-enq-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT TAB →</button>
+                    </div>
+                </div>
+            `;
+            pagesHost.appendChild(sec);
+
+            sec.querySelector(`#enqVerify_${t.id}`).addEventListener("change", ev => {
+                tabVerifications[t.id] = ev.target.checked;
+                if (editingEnquiryId) saveTabVerify(cid(), editingEnquiryId, tabVerifications);
+                refreshProgress();
+            });
+            sec.querySelector(`[data-enq-prev="${t.id}"]`)?.addEventListener("click", () => {
+                if (idx > 0) switchTab(TABS[idx - 1].id);
+            });
+            sec.querySelector(`[data-enq-next="${t.id}"]`)?.addEventListener("click", () => {
+                if (idx < TABS.length - 1) switchTab(TABS[idx + 1].id);
+            });
+        });
+
+        // TAB 1: HEADER & BASIC CONTROL
+        document.getElementById("enqBody_tab1").innerHTML = `
+            <div class="ef-grid ef-grid-4">
+                <label class="ef-field"><span>ENQUIRY NUMBER (AUTO)</span><input id="enq_enquiry_number" readonly placeholder="ENQ-2026-XXXX"></label>
+                <label class="ef-field"><span>ENQUIRY DATE (AUTO)</span><input id="enq_enquiry_date" readonly></label>
+                <label class="ef-field"><span>ENQUIRY TIME (AUTO)</span><input id="enq_enquiry_time" readonly></label>
+                <label class="ef-field"><span>ENQUIRY STATUS</span>
+                    <select id="enq_enquiry_status">
+                        <option value="Draft">Draft</option>
+                        <option value="Open" selected>Open</option>
+                        <option value="Quoted">Quoted</option>
+                        <option value="Won">Won</option>
+                        <option value="Lost">Lost</option>
+                    </select>
+                </label>
+            </div>
+        `;
+
+        // TAB 2: CUSTOMER DETAILS (STRICT FETCH FROM CST-01)
+        document.getElementById("enqBody_tab2").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <div class="ef-field ef-customer ef-full">
+                    <span>CUSTOMER NUMBER / SEARCH REGISTERED CUSTOMER (CST-01) *</span>
+                    <div class="ef-picker-row">
+                        <input id="enq_customer_picker" autocomplete="off" placeholder="Search registered customer by ID (CUST-0001), Name, City or GSTIN...">
+                        <button type="button" id="enqOpenCstBtn" class="erp-btn erp-btn-secondary">+ Register New in CST-01</button>
+                    </div>
+                    <div id="enqCustomerSuggest" class="ef-suggest" hidden></div>
+                    <input id="enq_customer_id" type="hidden">
+                </div>
+                <label class="ef-field"><span>CUSTOMER NUMBER (AUTO)</span><input id="enq_customer_code" readonly placeholder="Select from CST-01"></label>
+                <label class="ef-field"><span>CUSTOMER NAME (AUTO)</span><input id="enq_customer_name" readonly placeholder="Auto-fetched from CST-01"></label>
+                <label class="ef-field"><span>CUSTOMER TYPE (AUTO)</span><input id="enq_customer_type" readonly placeholder="Auto-fetched"></label>
+                <label class="ef-field"><span>PRIMARY CONTACT PERSON</span><input id="enq_contact_person" maxlength="160" placeholder="Auto-fetched (editable if needed)"></label>
+                <label class="ef-field"><span>CONTACT MOBILE NUMBER</span><input id="enq_mobile" type="tel" maxlength="30" placeholder="Auto-fetched"></label>
+                <label class="ef-field"><span>CONTACT EMAIL</span><input id="enq_email" type="email" maxlength="180" placeholder="Auto-fetched"></label>
+            </div>
+            <div id="enqCreditBanner" class="ef-credit-banner is-unselected">
+                Select a registered customer from Customer Master (CST-01) to view live Credit Status &amp; Approval Indicator. Free-text customer entry is disabled.
+            </div>
+        `;
+
+        // TAB 3: ENQUIRY SOURCE & INTERNAL ASSIGNMENT
+        document.getElementById("enqBody_tab3").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>ENQUIRY SOURCE</span>
+                    <select id="enq_enquiry_source">
+                        <option value="">Select Source</option>
+                        <option value="Phone">Phone</option>
+                        <option value="Email">Email</option>
+                        <option value="Website">Website</option>
+                        <option value="Reference">Reference</option>
+                        <option value="Tender">Tender</option>
+                        <option value="Existing Customer">Existing Customer</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>REFERENCE PERSON (IF APPLICABLE)</span><input id="enq_reference_person" maxlength="160" placeholder="Referrer name"></label>
+                <label class="ef-field"><span>ENQUIRY RECEIVED BY (EMPLOYEE ID)</span><input id="enq_received_by_emp_id" maxlength="80" placeholder="e.g. EMP-102"></label>
+                <label class="ef-field"><span>ENQUIRY HANDLED BY (EMPLOYEE ID)</span><input id="enq_handled_by_emp_id" maxlength="80" placeholder="e.g. EMP-108"></label>
+                <label class="ef-field"><span>DEPARTMENT</span><input id="enq_assigned_department" maxlength="120" placeholder="e.g. FTL Operations"></label>
+                <label class="ef-field"><span>ASSIGNED BRANCH</span><input id="enq_assigned_branch" maxlength="120" placeholder="Branch name"></label>
+                <label class="ef-field ef-full"><span>SOURCE REMARKS</span><input id="enq_source_remarks" maxlength="500" placeholder="Additional source notes or tender reference"></label>
+            </div>
+        `;
+
+        // TAB 4: CARGO / MATERIAL & RISK LIABILITY
+        document.getElementById("enqBody_tab4").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>TYPE OF LOAD</span>
+                    <select id="enq_load_type">
+                        <option value="Full">Full</option>
+                        <option value="Part">Part</option>
+                        <option value="Semi">Semi</option>
+                        <option value="ODC">ODC</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>COMMODITY / MAAL NAME *</span><input id="enq_commodity_name" required maxlength="200" placeholder="e.g. HR Steel Coils / Industrial Resin"></label>
+                <label class="ef-field"><span>QUANTITY (IN TONS)</span><input id="enq_total_quantity_tons" type="number" min="0" step="0.001" placeholder="e.g. 28"></label>
+                <label class="ef-field"><span>MATERIAL NATURE</span>
+                    <select id="enq_material_nature">
+                        <option value="General">General</option>
+                        <option value="Fragile">Fragile</option>
+                        <option value="Hazardous">Hazardous</option>
+                        <option value="Perishable">Perishable</option>
+                        <option value="Bulk">Bulk</option>
+                        <option value="Liquid">Liquid</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>MATERIAL PROPERTIES / PACKAGING</span>
+                    <select id="enq_packaging_type">
+                        <option value="Loose">Loose</option>
+                        <option value="Bags">Bags</option>
+                        <option value="Drums">Drums</option>
+                        <option value="Pallets">Pallets</option>
+                        <option value="Tanker">Tanker</option>
+                        <option value="Boxes / Cartons">Boxes / Cartons</option>
+                        <option value="Custom">Custom / Bundled</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>LIQUID CARGO? (YES / NO)</span>
+                    <select id="enq_is_liquid">
+                        <option value="false">NO — Non-Liquid Cargo</option>
+                        <option value="true">YES — Liquid Cargo</option>
+                    </select>
+                </label>
+            </div>
+
+            <!-- LIQUID CONDITIONAL PANEL -->
+            <div id="enqLiquidBox" class="ef-conditional-box" hidden>
+                <h4>LIQUID CARGO SPECIFICATIONS (TANKER / KL CAPACITY)</h4>
+                <div class="ef-grid">
+                    <label class="ef-field"><span>TANKER / DRUM SPECIFICATIONS</span><input id="enq_tanker_spec" maxlength="160" placeholder="e.g. SS 316 Insulated Tanker / 200L HDPE Drums"></label>
+                    <label class="ef-field"><span>KL CAPACITY (KILOLITRES)</span><input id="enq_kl_capacity" type="number" min="0" step="0.01" placeholder="e.g. 24"></label>
+                </div>
+            </div>
+
+            <!-- NON-LIQUID CONDITIONAL PANEL -->
+            <div id="enqNonLiquidBox" class="ef-conditional-box">
+                <h4>NON-LIQUID CARGO DIMENSIONS (HEIGHT × WIDTH × LENGTH) &amp; UNIT WEIGHT</h4>
+                <div class="ef-grid ef-grid-5">
+                    <label class="ef-field"><span>HEIGHT</span><input id="enq_cargo_height" type="number" min="0" step="0.01" placeholder="H"></label>
+                    <label class="ef-field"><span>WIDTH</span><input id="enq_cargo_width" type="number" min="0" step="0.01" placeholder="W"></label>
+                    <label class="ef-field"><span>LENGTH</span><input id="enq_cargo_length" type="number" min="0" step="0.01" placeholder="L"></label>
+                    <label class="ef-field"><span>UNIT</span>
+                        <select id="enq_dimension_unit"><option value="ft">ft</option><option value="m">m</option><option value="cm">cm</option></select>
+                    </label>
+                    <label class="ef-field"><span>WEIGHT PER UNIT (TON/KG)</span><input id="enq_weight_per_unit" type="number" min="0" step="0.001" placeholder="Weight/unit"></label>
+                </div>
+            </div>
+
+            <h4 class="ef-sub-heading">INSURANCE, TOLL, PERMITS &amp; VEHICLE REQUIREMENTS</h4>
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>INSURANCE RESPONSIBILITY</span>
+                    <select id="enq_transit_insurance_by">
+                        <option value="Customer">Customer</option>
+                        <option value="Our Company">Company</option>
+                        <option value="Shared">Shared</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>ROUTE TOLL &amp; TAXES</span>
+                    <select id="enq_toll_border_tax_terms">
+                        <option value="Included in Freight">Included</option>
+                        <option value="Extra at Actuals">Extra at Actuals</option>
+                        <option value="Customer">Customer</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>SPECIAL VEHICLE DEMAND</span>
+                    <select id="enq_special_vehicle_demand">
+                        <option value="">Standard Open Truck</option>
+                        <option>32ft MXL</option><option>32ft SXL</option><option>Container</option>
+                        <option>Flatbed</option><option>Hydraulic</option><option>40ft High Bed Trailer</option><option>Tanker</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>SPECIAL DOCUMENT / LICENSE FOR VEHICLE?</span>
+                    <select id="enq_special_vehicle_permit_required">
+                        <option value="false">No</option>
+                        <option value="true">Yes</option>
+                    </select>
+                </label>
+                <label class="ef-field" id="enqPermitDetailsWrap" hidden><span>VEHICLE PERMIT / LICENSE DETAILS</span><input id="enq_special_vehicle_permit_details" maxlength="200" placeholder="Specify state/ODC/hazardous permit"></label>
+                <label class="ef-field"><span>SPECIAL DRIVER TRAINING / LICENSE REQUIRED?</span>
+                    <select id="enq_special_driver_training_required">
+                        <option value="false">No</option>
+                        <option value="true">Yes (e.g. Hazmat)</option>
+                    </select>
+                </label>
+                <label class="ef-field" id="enqDriverDetailsWrap" hidden><span>DRIVER TRAINING / LICENSE DETAILS</span><input id="enq_special_driver_training_details" maxlength="200" placeholder="e.g. Hazardous Goods Endorsement"></label>
+            </div>
+
+            <h4 class="ef-sub-heading">RISK &amp; DAMAGE TOLERANCE CLAUSE</h4>
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>FREE DAMAGE / SHORTAGE TOLERANCE LIMIT</span><input id="enq_damage_tolerance_limit" maxlength="120" placeholder="e.g. 0.5% Shortage / Moisture"></label>
+                <label class="ef-field"><span>DAMAGE / PENALTY RATE BEYOND TOLERANCE</span><input id="enq_damage_penalty_rate" maxlength="120" placeholder="Rate beyond tolerance"></label>
+                <label class="ef-field"><span>MAX LIABILITY CAP / REJECTION THRESHOLD</span><input id="enq_max_liability_cap" maxlength="120" placeholder="e.g. Invoice Value / ₹5,00,000"></label>
+            </div>
+        `;
+
+        // TAB 5: FLEET, DISPATCH SCHEDULE & BILLING TERMS
+        document.getElementById("enqBody_tab5").innerHTML = `
+            <div class="ef-grid ef-grid-3">
+                <label class="ef-field"><span>TOTAL EXPECTED GOODS VOLUME</span><input id="enq_total_expected_volume" maxlength="120" placeholder="e.g. 150 MT / Month"></label>
+                <label class="ef-field"><span>EXPECTED NUMBER OF VEHICLES</span><input id="enq_expected_vehicle_count" type="number" min="1" step="1" placeholder="e.g. 2"></label>
+                <label class="ef-field"><span>DISPATCH PATTERN</span>
+                    <select id="enq_dispatch_pattern">
+                        <option value="Single Bulk Dispatch">Single Bulk Dispatch</option>
+                        <option value="Regular Periodic Schedule">Regular Periodic Schedule</option>
+                        <option value="Staggered with Gap">Staggered with Gap</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>GAP / FREQUENCY INPUT</span><input id="enq_dispatch_frequency_notes" maxlength="250" placeholder="e.g. 2 trucks every Monday &amp; Thursday"></label>
+                <label class="ef-field"><span>RETURN LOAD ACCEPTED? (YES / NO)</span>
+                    <select id="enq_return_load_allowed">
+                        <option value="false">NO</option>
+                        <option value="true">YES</option>
+                    </select>
+                </label>
+                <label class="ef-field" id="enqReturnTatWrap" hidden><span>APPROX RETURN TURNAROUND TIME</span><input id="enq_return_turnaround_time" maxlength="120" placeholder="e.g. 7 Days Round Trip"></label>
+                <label class="ef-field"><span>BILLING MILESTONE</span>
+                    <select id="enq_billing_milestone">
+                        <option value="On Loading">On Loading</option>
+                        <option value="On POD Submission" selected>On POD</option>
+                        <option value="Monthly Cycle">Monthly</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>POD REQUIREMENT</span>
+                    <select id="enq_pod_requirement">
+                        <option value="Online / Digital POD">Online / Digital POD</option>
+                        <option value="Offline Physical POD">Offline Physical POD</option>
+                    </select>
+                </label>
+            </div>
+        `;
+
+        // TAB 6: MULTI-POINT LOADING & UNLOADING LOCATIONS
+        document.getElementById("enqBody_tab6").innerHTML = `
+            <div class="ef-repeater-header" style="margin-top:0;padding-top:0;border-top:0;">
+                <div>
+                    <h4>LOADING LOCATIONS (ORIGIN)</h4>
+                    <p>Add one or more loading points with PIN auto-fetch, accessibility &amp; vehicle placement schedule</p>
+                </div>
+                <button type="button" id="enqAddLoadingBtn" class="erp-btn erp-btn-secondary">+ Add Loading Location</button>
+            </div>
+            <div id="enqLoadingList" class="ef-repeater-list"></div>
+
+            <div class="ef-repeater-header">
+                <div>
+                    <h4>UNLOADING LOCATIONS (DESTINATION)</h4>
+                    <p>Add one or more unloading points with PIN auto-fetch, E-Way Bill responsibility &amp; delivery deadline</p>
+                </div>
+                <button type="button" id="enqAddUnloadingBtn" class="erp-btn erp-btn-secondary">+ Add Unloading Location</button>
+            </div>
+            <div id="enqUnloadingList" class="ef-repeater-list"></div>
+        `;
+
+        // True JS Tab Switcher (strictly 1 active tab visible at a time; no scrolling anchor jumps)
+        function switchTab(id) {
+            activeTab = id;
+            root.querySelectorAll("[data-enq-page]").forEach(p => {
+                p.hidden = p.dataset.enqPage !== id;
+            });
+            root.querySelectorAll("[data-enq-tab]").forEach(b => {
+                const isActive = b.dataset.enqTab === id;
+                b.classList.toggle("active", isActive);
+                b.setAttribute("aria-selected", isActive ? "true" : "false");
+            });
+            host.scrollTo?.(0, 0);
         }
-
-        root.querySelectorAll(".ef-enq-group").forEach(grp => {
-            grp.querySelector(".ef-enq-group-toggle").addEventListener("click", () => {
-                setGroupOpen(grp, !grp.classList.contains("is-open"));
-            });
-        });
-
-        root.querySelectorAll("[data-jump]").forEach(btn => {
-            btn.addEventListener("click", () => {
-                const grp = root.querySelector(`.ef-enq-group[data-enq-group="${btn.dataset.jump}"]`);
-                if (!grp) return;
-                setGroupOpen(grp, true);
-                grp.scrollIntoView({ behavior: "smooth", block: "start" });
-            });
-        });
-
-        document.getElementById("enqExpandAllBtn").onclick = () => root.querySelectorAll(".ef-enq-group").forEach(g => setGroupOpen(g, true));
-        document.getElementById("enqCollapseAllBtn").onclick = () => root.querySelectorAll(".ef-enq-group").forEach(g => setGroupOpen(g, false));
 
         // Strict Customer Master (CST-01) Searchable Picker
         const pickerInput = document.getElementById("enq_customer_picker");
@@ -654,7 +679,7 @@
             listData.forEach((pt, idx) => {
                 const card = el("div", "ef-repeater-card");
                 const head = el("div", "ef-repeater-card-head");
-                head.append(el("strong", "", `${kind === "loading" ? "Loading" : "Unloading"} Point #${idx + 1}`));
+                head.append(el("strong", "", `${kind === "loading" ? "Loading" : "Unloading"} Location #${idx + 1}`));
                 if (formMode !== "view" && listData.length > 1) {
                     const rm = el("button", "erp-btn erp-btn-ghost ef-btn-sm", "Remove");
                     rm.type = "button";
@@ -694,7 +719,9 @@
                     w.append(el("span", "", label));
                     const sel = el("select");
                     options.forEach(o => { const opt = document.createElement("option"); opt.value = o; opt.textContent = o; sel.append(opt); });
-                    sel.value = pt[key] || options[0];
+                    const normalized = normalizeResponsibility(pt[key]);
+                    pt[key] = options.includes(normalized) ? normalized : options[0];
+                    sel.value = pt[key];
                     sel.disabled = formMode === "view";
                     sel.onchange = () => { pt[key] = sel.value; };
                     w.append(sel);
@@ -702,21 +729,21 @@
                 };
 
                 makeInp("PIN CODE *", "pinCode", "6-digit PIN");
-                makeInp("CITY", "city", "City");
-                makeInp("STATE", "state", "State");
+                makeInp("CITY", "city", "City (auto-fetched)");
+                makeInp("STATE", "state", "State (auto-fetched)");
                 if (kind === "loading") {
-                    makeSel("LOADING RESPONSIBILITY", "loadingResponsibility", ["Customer", "Company", "Labor Extra"]);
-                    makeInp("SITE ACCESSIBILITY", "accessibility", "e.g. 24x7 Crane / 10-Whl Entry");
+                    makeSel("LOADING RESPONSIBILITY", "loadingResponsibility", ["Customer", "Company", "Extra Labor"]);
+                    makeInp("LOADING ACCESSIBILITY", "accessibility", "e.g. 24x7 Crane / 10-Whl Entry");
                     makeInp("APPROX LOADING TIME (HRS)", "approxHours", "e.g. 3", "number");
-                    makeInp("REQUIRED PLACEMENT DATE & TIME", "placementDateTime", "", "datetime-local");
+                    makeInp("REQUIRED VEHICLE PLACEMENT DATE & TIME", "placementDateTime", "", "datetime-local");
                 } else {
-                    makeSel("UNLOADING RESPONSIBILITY", "unloadingResponsibility", ["Customer", "Company"]);
-                    makeInp("SITE ACCESSIBILITY", "accessibility", "e.g. Night Entry / Forklift");
+                    makeSel("UNLOADING RESPONSIBILITY", "unloadingResponsibility", ["Customer", "Company", "Extra Labor"]);
+                    makeInp("UNLOADING ACCESSIBILITY", "accessibility", "e.g. Night Entry / Forklift");
                     makeInp("APPROX UNLOADING TIME (HRS)", "approxHours", "e.g. 4", "number");
-                    makeInp("EXPECTED DELIVERY DEADLINE", "deliveryDeadline", "", "datetime-local");
+                    makeInp("EXPECTED UNLOADING / DELIVERY DEADLINE", "deliveryDeadline", "", "datetime-local");
                     makeSel("E-WAY BILL RESPONSIBILITY", "ewayBillResponsibility", ["Customer", "Company", "Both"]);
                 }
-                makeInp("FULL ADDRESS & LANDMARK", "addressLandmark", "Factory gate, industrial estate & landmark", "text", true);
+                makeInp("LANDMARK / ADDRESS NAME", "addressLandmark", "Factory gate, industrial estate & landmark", "text", true);
 
                 card.append(head, grid);
                 box.append(card);
@@ -738,10 +765,10 @@
 
         function refreshProgress() {
             let totalAll = 0, filledAll = 0;
-            root.querySelectorAll(".ef-enq-group").forEach(grp => {
-                const idx = grp.dataset.enqGroup;
-                const pill = grp.querySelector(`[data-enq-pill="${idx}"]`);
-                if (idx === "6") {
+            TABS.forEach(t => {
+                const body = document.getElementById("enqBody_" + t.id);
+                const pill = root.querySelector(`[data-enq-pill="${t.id}"]`);
+                if (t.id === "tab6") {
                     if (pill) {
                         pill.textContent = `${loadingPoints.length} Load · ${unloadingPoints.length} Unload`;
                         const ok = loadingPoints.every(p => /^\d{6}$/.test(p.pinCode)) && unloadingPoints.every(p => /^\d{6}$/.test(p.pinCode));
@@ -749,27 +776,30 @@
                     }
                     totalAll += loadingPoints.length + unloadingPoints.length;
                     filledAll += loadingPoints.filter(p => /^\d{6}$/.test(p.pinCode)).length + unloadingPoints.filter(p => /^\d{6}$/.test(p.pinCode)).length;
-                    return;
-                }
-                const fields = Array.from(grp.querySelectorAll("input, select, textarea"))
-                    .filter(f => !f.disabled && !f.closest("[hidden]") && f.type !== "hidden" && f.type !== "button");
-                const filled = fields.filter(f => String(f.value || "").trim() !== "").length;
-                totalAll += fields.length;
-                filledAll += filled;
-                if (pill) {
-                    if (idx === "2") {
-                        pill.textContent = custIdHidden.value ? "Customer Linked ✓" : "Select Customer";
-                        pill.classList.toggle("is-complete", Boolean(custIdHidden.value));
-                    } else {
-                        pill.textContent = `${filled} / ${fields.length}`;
-                        pill.classList.toggle("is-complete", fields.length > 0 && filled === fields.length);
+                } else {
+                    const fields = Array.from(body.querySelectorAll("input, select, textarea"))
+                        .filter(f => !f.disabled && !f.closest("[hidden]") && f.type !== "hidden" && f.type !== "button" && f.type !== "checkbox");
+                    const filled = fields.filter(f => String(f.value || "").trim() !== "").length;
+                    totalAll += fields.length;
+                    filledAll += filled;
+                    if (pill) {
+                        if (t.id === "tab2") {
+                            pill.textContent = custIdHidden.value ? "Customer Linked ✓" : "Select Customer";
+                            pill.classList.toggle("is-complete", Boolean(custIdHidden.value));
+                        } else {
+                            pill.textContent = `${filled} / ${fields.length} Filled`;
+                            pill.classList.toggle("is-complete", fields.length > 0 && filled === fields.length);
+                        }
                     }
                 }
+                const dot = root.querySelector(`[data-enq-verified-dot="${t.id}"]`);
+                if (dot) dot.hidden = !tabVerifications[t.id];
             });
             const pct = totalAll ? Math.round((filledAll / totalAll) * 100) : 0;
+            const verifiedCount = Object.values(tabVerifications).filter(Boolean).length;
             document.getElementById("enqOverallFill").style.width = pct + "%";
             document.getElementById("enqOverallPercent").textContent = pct + "%";
-            document.getElementById("enqOverallCounts").textContent = `${filledAll} / ${totalAll} Filled`;
+            document.getElementById("enqOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${verifiedCount}/6 Tabs Verified`;
             document.getElementById("enqProgressTrack").setAttribute("aria-valuenow", String(pct));
             document.getElementById("enqFormProgress").classList.toggle("is-complete", totalAll > 0 && filledAll === totalAll);
         }
@@ -780,6 +810,7 @@
         function showRegisterView() {
             regView.hidden = false;
             formView.hidden = true;
+            if (companyCtx) companyCtx.hidden = false;
             editingEnquiryId = null;
             editingSnapshot = null;
         }
@@ -842,7 +873,7 @@
             setVal("enq_assigned_branch", e.assigned_branch || window.erpBranch?.activeName() || "");
             setVal("enq_assigned_department", e.assigned_department || "");
 
-            setVal("enq_load_type", e.load_type || "Full Truck Load (FTL)");
+            setVal("enq_load_type", normalizeLoadType(e.load_type));
             setVal("enq_commodity_name", e.commodity_name || "");
             setVal("enq_total_quantity_tons", e.total_quantity_tons ?? "");
             setVal("enq_material_nature", e.material_nature || "General");
@@ -869,15 +900,23 @@
 
             setVal("enq_total_expected_volume", e.total_expected_volume || "");
             setVal("enq_expected_vehicle_count", e.expected_vehicle_count ?? "");
-            setVal("enq_dispatch_pattern", e.dispatch_pattern || "Single Bulk Dispatch");
+            setVal("enq_dispatch_pattern", normalizeDispatchPattern(e.dispatch_pattern));
             setVal("enq_dispatch_frequency_notes", e.dispatch_frequency_notes || "");
             setVal("enq_return_load_allowed", e.return_load_allowed ? "true" : "false");
             setVal("enq_return_turnaround_time", e.return_turnaround_time || "");
             setVal("enq_billing_milestone", e.billing_milestone || "On POD Submission");
-            setVal("enq_pod_requirement", e.pod_requirement || "Digital / Online POD");
+            setVal("enq_pod_requirement", normalizePodReq(e.pod_requirement));
 
             loadingPoints = Array.isArray(e.loading_points) && e.loading_points.length ? JSON.parse(JSON.stringify(e.loading_points)) : [defaultLoadingPoint()];
             unloadingPoints = Array.isArray(e.unloading_points) && e.unloading_points.length ? JSON.parse(JSON.stringify(e.unloading_points)) : [defaultUnloadingPoint()];
+
+            tabVerifications = e.enquiry_id
+                ? { ...loadSavedTabVerify(cid(), e.enquiry_id), ...(e.tab_verifications || {}) }
+                : { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+            TABS.forEach(t => {
+                const cb = document.getElementById("enqVerify_" + t.id);
+                if (cb) cb.checked = Boolean(tabVerifications[t.id]);
+            });
 
             syncCargoState();
             syncConditionals();
@@ -942,11 +981,12 @@
         function openNewEnquiry() {
             regView.hidden = true;
             formView.hidden = false;
+            if (companyCtx) companyCtx.hidden = true;
             editingEnquiryId = null;
             editingSnapshot = null;
             applyEnquiryData({});
             setFormMode("new");
-            root.querySelectorAll(".ef-enq-group").forEach(g => setGroupOpen(g, true));
+            switchTab("tab1");
             status(root, "NEW ENQUIRY ENTRY (ENQ-01)");
         }
 
@@ -957,9 +997,10 @@
                 editingSnapshot = JSON.parse(JSON.stringify(res.enquiry));
                 regView.hidden = true;
                 formView.hidden = false;
+                if (companyCtx) companyCtx.hidden = true;
                 applyEnquiryData(res.enquiry);
                 setFormMode(mode);
-                root.querySelectorAll(".ef-enq-group").forEach(g => setGroupOpen(g, true));
+                switchTab("tab1");
                 status(root, `${res.enquiry.enquiry_number} LOADED`, "success");
             } catch (err) {
                 status(root, err.message, "error");
@@ -1005,16 +1046,18 @@
                     el("td", "ef-strong-cell", `${e.customer_code ? e.customer_code + " · " : ""}${e.customer_name || ""}`),
                     el("td", "", routeText),
                     el("td", "", `${e.commodity_name || "—"}${e.total_quantity_tons ? " (" + e.total_quantity_tons + " T)" : ""}`),
-                    el("td", "", `${e.load_type || "FTL"}${e.special_vehicle_demand ? " · " + e.special_vehicle_demand : ""}`),
+                    el("td", "", `${normalizeLoadType(e.load_type)}${e.special_vehicle_demand ? " · " + e.special_vehicle_demand : ""}`),
                     stTd
                 );
 
                 const actTd = el("td", "ef-branch-actions");
                 const viewBtn = el("button", "", "VIEW");
                 viewBtn.type = "button";
+                viewBtn.dataset.enqAction = "view";
                 viewBtn.onclick = () => openEnquiry(e.enquiry_id, "view");
                 const editBtn = el("button", "", "EDIT");
                 editBtn.type = "button";
+                editBtn.dataset.enqAction = "edit";
                 editBtn.onclick = () => openEnquiry(e.enquiry_id, "edit");
                 actTd.append(viewBtn, editBtn);
                 tr.append(actTd);
@@ -1047,28 +1090,28 @@
             if (formMode === "view") return;
             const payload = collectPayload();
             if (!payload.customer_id) {
-                setGroupOpen(root.querySelector('[data-enq-group="2"]'), true);
+                switchTab("tab2");
                 pickerInput.focus();
                 status(root, "SELECT A REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01)", "error");
                 return;
             }
             if (!payload.commodity_name) {
-                setGroupOpen(root.querySelector('[data-enq-group="4"]'), true);
+                switchTab("tab4");
                 document.getElementById("enq_commodity_name").focus();
-                status(root, "COMMODITY / MATERIAL NAME IS REQUIRED", "error");
+                status(root, "COMMODITY / MAAL NAME IS REQUIRED", "error");
                 return;
             }
             for (let i = 0; i < loadingPoints.length; i++) {
                 if (!/^\d{6}$/.test(loadingPoints[i].pinCode)) {
-                    setGroupOpen(root.querySelector('[data-enq-group="6"]'), true);
-                    status(root, `VALID 6-DIGIT PIN CODE REQUIRED FOR LOADING POINT #${i + 1}`, "error");
+                    switchTab("tab6");
+                    status(root, `VALID 6-DIGIT PIN CODE REQUIRED FOR LOADING LOCATION #${i + 1}`, "error");
                     return;
                 }
             }
             for (let i = 0; i < unloadingPoints.length; i++) {
                 if (!/^\d{6}$/.test(unloadingPoints[i].pinCode)) {
-                    setGroupOpen(root.querySelector('[data-enq-group="6"]'), true);
-                    status(root, `VALID 6-DIGIT PIN CODE REQUIRED FOR UNLOADING POINT #${i + 1}`, "error");
+                    switchTab("tab6");
+                    status(root, `VALID 6-DIGIT PIN CODE REQUIRED FOR UNLOADING LOCATION #${i + 1}`, "error");
                     return;
                 }
             }
@@ -1078,6 +1121,7 @@
             try {
                 const res = await api("/api/enq/enquiries/save", payload);
                 editingEnquiryId = res.enquiry.enquiry_id;
+                saveTabVerify(cid(), editingEnquiryId, tabVerifications);
                 editingSnapshot = JSON.parse(JSON.stringify(res.enquiry));
                 applyEnquiryData(res.enquiry);
                 setFormMode("edit");
@@ -1093,7 +1137,6 @@
         document.getElementById("enqCreateBtn").onclick = openNewEnquiry;
         document.getElementById("enqNewTopBtn").onclick = openNewEnquiry;
         document.getElementById("enqRegisterTabBtn").onclick = showRegisterView;
-        document.getElementById("enqBackToRegisterBtn").onclick = showRegisterView;
         document.getElementById("enqCancelBtn").onclick = showRegisterView;
         document.getElementById("enqResetBtn").onclick = () => {
             if (editingSnapshot) applyEnquiryData(editingSnapshot);
