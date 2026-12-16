@@ -667,8 +667,8 @@ if (urlPath.startsWith("/api/cst/") || urlPath.startsWith("/api/enq/")) {
             for (const [key,label] of [["customerName","CUSTOMER NAME"],["contactPerson","CONTACT PERSON"],["mobile","MOBILE NUMBER"],["fromPin","LOADING PIN CODE"],["toPin","UNLOADING PIN CODE"],["materialNature","MATERIAL / COMMODITY"]]) {
                 if (typeof d[key] !== "string" || !d[key].trim()) return deny(res,400,label+" REQUIRED");
             }
-            if (!/^\\d{6}$/.test(d.fromPin.trim()) || !/^\\d{6}$/.test(d.toPin.trim())) return deny(res,400,"VALID 6-DIGIT PIN CODES REQUIRED");
-            if (!/^\\+?[0-9() -]{7,20}$/.test(d.mobile.trim())) return deny(res,400,"INVALID MOBILE NUMBER");
+            if (!/^\d{6}$/.test(d.fromPin.trim()) || !/^\d{6}$/.test(d.toPin.trim())) return deny(res,400,"VALID 6-DIGIT PIN CODES REQUIRED");
+            if (!/^\+?[0-9() -]{7,20}$/.test(d.mobile.trim())) return deny(res,400,"INVALID MOBILE NUMBER");
             req.erpBody=d;
         }
     }
@@ -876,8 +876,8 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     if (req.method === "GET" && urlPath.startsWith("/api/pincode/")) {
         try {
             const pin = urlPath.split("/")[3];
-            if (!/^\\d{6}$/.test(pin || "")) return sendJson(res,400,{success:false,message:"INVALID PIN CODE"});
-            const apiRes = await fetch("https://api." + "postalpincode.in/pincode/" + pin);
+            if (!/^\d{6}$/.test(pin || "")) return sendJson(res,400,{success:false,message:"INVALID PIN CODE"});
+            const apiRes = await fetch("https://api." + "postalpincode.in/pincode/" + pin, { signal: AbortSignal.timeout(6000) });
             const text = await apiRes.text();
             res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
             return res.end(text);

@@ -12,13 +12,294 @@ async function api(url,body){
 }
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function status(root,text,type){root.querySelectorAll("[data-status]").forEach(node=>{node.textContent=text||"";node.className="ef-status "+(type||"");});}
+function getUserStamp(){
+ return window.erpGetCurrentUser?window.erpGetCurrentUser():{userId:"1",username:"user",fullName:"ERP USER",label:"ERP-USER"};
+}
+function fmtShortTime(iso){
+ if(!iso)return "";
+ try{return new Date(iso).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});}catch{return "";}
+}
+
+function loadCrmFollowups(){
+ try{
+  const raw=localStorage.getItem("raja_crm_followups_"+(cid()||"default"));
+  const parsed=raw?JSON.parse(raw):[];
+  return Array.isArray(parsed)?parsed:[];
+ }catch{return [];}
+}
+function saveCrmFollowups(items){
+ try{localStorage.setItem("raja_crm_followups_"+(cid()||"default"),JSON.stringify(items||[]));}catch{}
+}
+
+function renderCrmWorkspace(host){
+ host.innerHTML=`
+ <section class="ef-window ef-crm-hub" id="efCrmHub" data-form-code="CRM-HUB">
+  <header class="ef-title">
+   <span>CRM · CUSTOMER PIPELINE &amp; ENQUIRY DESK</span>
+   <span class="erp-form-id-badge">MODULE: CRM</span>
+   <button type="button" class="ef-tcode-jump-btn" id="efCrmTcodeJump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">T-CODE (Ctrl+K)</button>
+  </header>
+  <div class="ef-toolbar ef-crm-toolbar">
+   <button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001" data-tip="Open CRM Logistics Enquiry Register &amp; 6-tab entry form (ENQ-01)">01 · ENQUIRY &amp; LEAD MANAGEMENT (ENQ-01)</button>
+   <button id="efCrmOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-tip="Open Customer Master directory (CST-01)">02 · CUSTOMER DIRECTORY (CST-01)</button>
+   <button id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, quotation follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
+  </div>
+  <div class="ef-crm-body">
+   <div class="ef-crm-kpi-grid" id="crmKpiGrid">
+    <div class="ef-crm-kpi is-blue"><span>REGISTERED CUSTOMERS</span><strong id="crmStatCustomers">0</strong><small>CST-01 Directory</small></div>
+    <div class="ef-crm-kpi is-amber"><span>ACTIVE ENQUIRIES</span><strong id="crmStatOpenEnq">0</strong><small>Draft &amp; Open Leads</small></div>
+    <div class="ef-crm-kpi is-purple"><span>QUOTATIONS SENT</span><strong id="crmStatQuoted">0</strong><small>Quoted Pipeline</small></div>
+    <div class="ef-crm-kpi is-green"><span>WON / PO / SALES ORDER</span><strong id="crmStatWon">0</strong><small>Converted for Operations</small></div>
+    <div class="ef-crm-kpi is-rose"><span>LOST / CLOSED</span><strong id="crmStatLost">0</strong><small>Closed Opportunities</small></div>
+    <div class="ef-crm-kpi is-teal"><span>FEEDBACK &amp; FOLLOW-UPS</span><strong id="crmStatFollowups">0</strong><small>Logged CRM Interactions</small></div>
+   </div>
+
+   <div class="ef-crm-pipeline-strip">
+    <div class="ef-pipe-step is-enq"><span>STAGE 01</span><strong>Enquiry Entry (ENQ-01)</strong><b id="pipeStageEnq">0 Leads</b></div>
+    <div class="ef-pipe-arrow">→</div>
+    <div class="ef-pipe-step is-quo"><span>STAGE 02</span><strong>Quotation &amp; Follow-up</strong><b id="pipeStageQuoted">0 Quoted</b></div>
+    <div class="ef-pipe-arrow">→</div>
+    <div class="ef-pipe-step is-po"><span>STAGE 03</span><strong>PO / Sales Order</strong><b id="pipeStageWon">0 Confirmed</b></div>
+    <div class="ef-pipe-arrow">→</div>
+    <div class="ef-pipe-step is-ops"><span>STAGE 04</span><strong>Operation Execution</strong><b>Handover to OPS</b></div>
+   </div>
+
+   <section class="ef-crm-card" id="crmFollowupFormCard" hidden>
+    <div class="ef-crm-card-head">
+     <div><strong>LOG CUSTOMER FOLLOW-UP / FEEDBACK</strong><small>Track sales calls, quotation feedback &amp; PO/Sales Order commitment</small></div>
+    </div>
+    <div class="ef-crm-form-grid">
+     <label class="ef-field"><span>CUSTOMER NAME *</span><input id="crmFuCustomer" list="crmCustomerDatalist" placeholder="Type or choose registered customer"></label>
+     <datalist id="crmCustomerDatalist"></datalist>
+     <label class="ef-field"><span>LINKED ENQUIRY NO.</span><select id="crmFuEnquiry"><option value="">General Account / No Specific Enquiry</option></select></label>
+     <label class="ef-field"><span>PIPELINE STAGE</span>
+      <select id="crmFuStage">
+       <option value="Enquiry Follow-up">Enquiry Follow-up</option>
+       <option value="Quotation Sent">Quotation Sent</option>
+       <option value="Customer Feedback">Customer Feedback</option>
+       <option value="PO / Sales Order">PO / Sales Order</option>
+       <option value="Lost / Dropped">Lost / Dropped</option>
+      </select>
+     </label>
+     <label class="ef-field"><span>NEXT FOLLOW-UP DATE</span><input id="crmFuDate" type="date"></label>
+     <label class="ef-field ef-full"><span>CUSTOMER FEEDBACK / SUMMARY REMARK *</span><input id="crmFuRemark" maxlength="400" placeholder="Enter client rate feedback, PO timeline, or service review..."></label>
+    </div>
+    <div class="ef-crm-form-actions">
+     <button type="button" id="crmFuCancelBtn" class="erp-btn erp-btn-secondary">CANCEL</button>
+     <button type="button" id="crmFuSaveBtn" class="erp-btn erp-btn-primary">SAVE FOLLOW-UP</button>
+    </div>
+   </section>
+
+   <div class="ef-crm-split-grid">
+    <section class="ef-crm-card">
+     <div class="ef-crm-card-head">
+      <div><strong>CUSTOMER SUMMARY STATUS</strong><small>Live account &amp; enquiry pipeline overview</small></div>
+      <span class="ef-section-pill" id="crmSummaryPill">0 Accounts</span>
+     </div>
+     <div class="ef-table-wrap">
+      <table class="ef-table ef-crm-table">
+       <thead><tr><th>CUSTOMER</th><th>CREDIT / STATUS</th><th>ENQUIRIES</th><th>LATEST STAGE</th></tr></thead>
+       <tbody id="crmSummaryRows"></tbody>
+      </table>
+     </div>
+    </section>
+
+    <section class="ef-crm-card">
+     <div class="ef-crm-card-head">
+      <div><strong>FOLLOW-UPS &amp; CUSTOMER FEEDBACK LOG</strong><small>Call logs, client reviews &amp; action reminders</small></div>
+      <span class="ef-section-pill" id="crmFollowupPill">0 Entries</span>
+     </div>
+     <div class="ef-table-wrap">
+      <table class="ef-table ef-crm-table">
+       <thead><tr><th>CUSTOMER / ENQUIRY</th><th>STAGE &amp; FEEDBACK</th><th>DUE / BY</th><th>ACTION</th></tr></thead>
+       <tbody id="crmFollowupRows"></tbody>
+      </table>
+     </div>
+    </section>
+   </div>
+  </div>
+ </section>`;
+
+ $("efOpenEnquiry").onclick=enquiry;
+ $("efCrmOpenCustomer").onclick=customer;
+ $("efCrmTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+
+ const fuCard=$("crmFollowupFormCard");
+ $("crmAddFollowupBtn").onclick=()=>{
+  fuCard.hidden=!fuCard.hidden;
+  if(!fuCard.hidden)$("crmFuCustomer").focus();
+ };
+ $("crmFuCancelBtn").onclick=()=>{fuCard.hidden=true;};
+
+ let followups=loadCrmFollowups();
+ let customers=[],enquiries=[];
+
+ function renderFollowups(){
+  const tbody=$("crmFollowupRows");
+  const pill=$("crmFollowupPill");
+  const stat=$("crmStatFollowups");
+  if(pill)pill.textContent=`${followups.length} ${followups.length===1?"Entry":"Entries"}`;
+  if(stat)stat.textContent=String(followups.length);
+  tbody.replaceChildren();
+  if(!followups.length){
+   const tr=el("tr"),td=el("td","","NO FOLLOW-UPS LOGGED YET. CLICK '+ LOG FOLLOW-UP / FEEDBACK' TO ADD ONE.");
+   td.colSpan=4;tr.append(td);tbody.append(tr);return;
+  }
+  followups.forEach((f,idx)=>{
+   const tr=el("tr");
+   const cTd=el("td");
+   cTd.append(el("strong","",f.customer||"—"),el("small","ef-crm-sub",f.enquiryNo||"Account Level"));
+   const rTd=el("td");
+   const badge=el("span","ef-status-badge "+(f.done?"is-won":"is-open"),f.done?`${f.stage} · Done`:f.stage);
+   rTd.append(badge,el("div","ef-crm-remark",f.remark||""));
+   const mTd=el("td");
+   mTd.append(el("div","ef-crm-sub",f.nextDate?`Due: ${f.nextDate}`:"No reminder"),el("small","ef-crm-sub",f.loggedBy||""));
+   const aTd=el("td","ef-branch-actions");
+   const tog=el("button","",f.done?"REOPEN":"DONE");
+   tog.type="button";tog.dataset.tip=f.done?"Mark follow-up open again":"Mark follow-up completed";
+   tog.onclick=()=>{followups[idx].done=!followups[idx].done;saveCrmFollowups(followups);renderFollowups();};
+   const del=el("button","","DEL");
+   del.type="button";del.dataset.tip="Delete this follow-up entry";
+   del.onclick=()=>{followups.splice(idx,1);saveCrmFollowups(followups);renderFollowups();};
+   aTd.append(tog,del);
+   tr.append(cTd,rTd,mTd,aTd);
+   tbody.append(tr);
+  });
+ }
+
+ $("crmFuSaveBtn").onclick=()=>{
+  const customerVal=$("crmFuCustomer").value.trim();
+  const remarkVal=$("crmFuRemark").value.trim();
+  if(!customerVal||!remarkVal)return;
+  followups.unshift({
+   id:Date.now(),
+   customer:customerVal,
+   enquiryNo:$("crmFuEnquiry").value,
+   stage:$("crmFuStage").value,
+   nextDate:$("crmFuDate").value,
+   remark:remarkVal,
+   loggedBy:getUserStamp().label,
+   createdAt:new Date().toISOString(),
+   done:false
+  });
+  saveCrmFollowups(followups);
+  $("crmFuCustomer").value="";$("crmFuRemark").value="";$("crmFuDate").value="";$("crmFuEnquiry").value="";
+  fuCard.hidden=true;
+  renderFollowups();
+ };
+
+ function renderCrmStatsAndSummary(){
+  const draftOpen=enquiries.filter(e=>["draft","open"].includes(String(e.enquiry_status||"Open").toLowerCase())).length;
+  const quoted=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="quoted").length;
+  const won=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
+  const lost=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="lost").length;
+
+  $("crmStatCustomers").textContent=String(customers.length);
+  $("crmStatOpenEnq").textContent=String(draftOpen);
+  $("crmStatQuoted").textContent=String(quoted);
+  $("crmStatWon").textContent=String(won);
+  $("crmStatLost").textContent=String(lost);
+  $("pipeStageEnq").textContent=`${draftOpen} Active`;
+  $("pipeStageQuoted").textContent=`${quoted} Quoted`;
+  $("pipeStageWon").textContent=`${won} Confirmed`;
+  $("crmSummaryPill").textContent=`${customers.length} Accounts`;
+
+  const dl=$("crmCustomerDatalist");
+  if(dl){dl.replaceChildren();customers.forEach(c=>{const o=document.createElement("option");o.value=`${c.customer_code} · ${c.customer_name}`;dl.append(o);});}
+  const eqSel=$("crmFuEnquiry");
+  if(eqSel){
+   const cur=eqSel.value;
+   eqSel.innerHTML='<option value="">General Account / No Specific Enquiry</option>';
+   enquiries.forEach(e=>{const o=document.createElement("option");o.value=e.enquiry_number||`ENQ-${e.enquiry_id}`;o.textContent=`${o.value} — ${e.customer_name||""}`;eqSel.append(o);});
+   eqSel.value=cur;
+  }
+
+  const sBody=$("crmSummaryRows");
+  sBody.replaceChildren();
+  if(!customers.length){
+   const tr=el("tr"),td=el("td","","NO CUSTOMERS REGISTERED IN CST-01 YET.");
+   td.colSpan=4;tr.append(td);sBody.append(tr);return;
+  }
+  customers.slice(0,12).forEach(c=>{
+   const custEnqs=enquiries.filter(e=>Number(e.customer_id)===Number(c.customer_id));
+   const latest=custEnqs[0]?.enquiry_status||(custEnqs.length?"Open":"No Enquiry");
+   const tr=el("tr");
+   const nTd=el("td");nTd.append(el("strong","",c.customer_name||""),el("small","ef-crm-sub",`${c.customer_code||""} · ${c.city||"—"}`));
+   const cTd=el("td");cTd.append(el("span","ef-status-badge is-"+String(c.customer_status||"Active").toLowerCase(),c.customer_status||"Active"),el("small","ef-crm-sub",`${c.payment_terms||"Credit"} (${c.credit_days??0}d)`));
+   const eTd=el("td","ef-mono",String(custEnqs.length));
+   const lTd=el("td");lTd.append(el("span","ef-status-badge is-"+String(latest).toLowerCase().replace(/\s+/g,"-"),latest));
+   tr.append(nTd,cTd,eTd,lTd);
+   sBody.append(tr);
+  });
+ }
+
+ renderFollowups();
+ Promise.allSettled([api("/api/cst/customers"),api("/api/enq/enquiries")]).then(([cRes,eRes])=>{
+  if(cRes.status==="fulfilled")customers=cRes.value.customers||[];
+  if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];
+  renderCrmStatsAndSummary();
+ });
+}
+
+function renderOpsWorkspace(host){
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efOpsHub" data-form-code="OPS-HUB">
+  <header class="ef-title">
+   <span>OPERATION · FLEET DISPATCH &amp; TRIP EXECUTION</span>
+   <span class="erp-form-id-badge">MODULE: OPS</span>
+   <button type="button" class="ef-tcode-jump-btn" id="efOpsTcodeJump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">T-CODE (Ctrl+K)</button>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div>
+     <strong>OPERATIONS EXECUTION WORKSPACE</strong>
+     <p>Enquiries, quotations, POs &amp; customer follow-ups are handled inside <b>02 · CRM</b>. Operation handles vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution for confirmed orders.</p>
+    </div>
+    <button type="button" id="efOpsGoCrmBtn" class="erp-btn erp-btn-secondary" data-tip="Jump to CRM Pipeline &amp; Enquiry Register (ENQ-01)">OPEN CRM PIPELINE (ENQ-01)</button>
+   </div>
+   <div class="ef-ops-grid">
+    <div class="ef-ops-card is-blue">
+     <span>01 · DISPATCH</span>
+     <h3>Vehicle Placement &amp; Indent</h3>
+     <p>Assign market / own fleet, verify driver license &amp; match loading point gate slots for confirmed CRM orders.</p>
+     <strong id="opsConfirmedOrders">0 Confirmed Orders Ready</strong>
+    </div>
+    <div class="ef-ops-card is-teal">
+     <span>02 · CONSIGNMENT</span>
+     <h3>Lorry Receipt (LR / Bilty)</h3>
+     <p>Generate consignment notes, attach E-Way Bill numbers, cargo weight &amp; consignor/consignee tax particulars.</p>
+     <strong>Branch-Locked LR Series</strong>
+    </div>
+    <div class="ef-ops-card is-amber">
+     <span>03 · TRANSIT</span>
+     <h3>Fleet Tracking &amp; Detention</h3>
+     <p>Monitor loaded trips, border check-posts, unloading slot delays &amp; multi-point delivery progress.</p>
+     <strong>Live Route Supervision</strong>
+    </div>
+    <div class="ef-ops-card is-purple">
+     <span>04 · CLOSURE</span>
+     <h3>POD &amp; Billing Handover</h3>
+     <p>Upload clean signed POD copies, record shortage/damage remarks &amp; push verified trips to Finance billing.</p>
+     <strong>Audit-Ready POD Desk</strong>
+    </div>
+   </div>
+  </div>
+ </section>`;
+
+ $("efOpsTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efOpsGoCrmBtn").onclick=()=>window.erpTcodeRouter?.open("ENQ-01");
+ api("/api/enq/enquiries").then(data=>{
+  const won=(data.enquiries||[]).filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
+  const elCount=$("opsConfirmedOrders");
+  if(elCount)elCount.textContent=`${won} Confirmed Order${won===1?"":"s"} Ready`;
+ }).catch(()=>{});
+}
+
 function home(code){
  const host=$("companyModuleContainer");if(!host)return;
  host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");host.replaceChildren();
- if(code==="OPS"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">OPERATION <span class="erp-form-id-badge">MODULE: OPS</span></header><div class="ef-toolbar"><button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001">01 · ENQUIRY FORM (ENQ-01)</button></div></section>';
-  $("efOpenEnquiry").onclick=enquiry;
- }
+ if(code==="CRM"){renderCrmWorkspace(host);return;}
+ if(code==="OPS"){renderOpsWorkspace(host);return;}
  if(code==="MST"){
   host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER <span class="erp-form-id-badge">MODULE: MST</span></header><div class="ef-toolbar"><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">01 · CUSTOMER MASTER (CST-01)</button></div></section>';
   $("efOpenCustomer").onclick=customer;
@@ -32,28 +313,252 @@ document.addEventListener("click",event=>{
 function branchMaster(){
  if(!cid())return;
  const host=$("companyModuleContainer");host.classList.add("ef-fullscreen-host");document.body.classList.add("erp-fullscreen-lock");
- host.innerHTML=`<section class="ef-window" id="efBranchMaster" data-resource-code="MST_BRANCH" data-form-code="BRN-01" data-screen-code="MST-BRANCH-001"><header class="ef-title">BRANCH MASTER <span class="erp-form-id-badge">FORM ID: BRN-01</span> <button type="button" id="efBackToMaster" class="ef-back-to-fy">← BACK</button><button type="button" class="ef-tcode-jump-btn" id="efBranchTcodeJump" title="Press Ctrl+K">T-CODE (Ctrl+K)</button><span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span></header><div class="ef-company-context"><div><span>SELECTED COMPANY</span><strong id="efBranchCompanyName"></strong><small id="efBranchCompanyCode"></small></div><button type="button" id="efChangeSelectedCompany" class="ef-change-company">CHANGE COMPANY</button></div><nav class="ef-tabs ef-branch-main-tabs" role="tablist"><button type="button" class="active" data-branch-main-tab="register">BRANCH REGISTER</button><button type="button" id="efBranchFormMainTab" data-branch-main-tab="form">CREATE / EDIT BRANCH</button></nav><div id="efBranchRegisterView" class="ef-branch-register-view"><div class="ef-toolbar"><button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-action-code="MST-BRANCH-CREATE-001">+ CREATE BRANCH</button><button id="efBranchRefresh">REFRESH</button></div><div class="ef-register ef-register-full"><h3>BRANCH REGISTER</h3><input id="efBranchSearch" type="search" placeholder="Search branch code, name or city"><div class="ef-table-wrap ef-branch-register-wrap"><table class="ef-table ef-branch-register"><thead><tr><th>BRANCH CODE</th><th>BRANCH NAME</th><th>LOCATION</th><th>TYPE</th><th>ACTIONS</th></tr></thead><tbody id="efBranchRows"></tbody></table></div></div><div data-status class="ef-status"></div></div><div id="efBranchFormView" class="ef-branch-form-view" hidden><div class="ef-branch-form-toolbar"><div><span>BRANCH MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: BRN-01</b></span><strong id="efBranchFormModeTitle">CREATE BRANCH</strong><small class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></small></div><button type="button" id="efBackToBranchRegister" class="ef-back-to-fy">← BACK TO BRANCH REGISTER</button></div><form id="efBranchForm" data-resource-code="MST_BRANCH" data-form-code="MST_BRANCH" novalidate><section class="company-form-progress ef-branch-progress" id="efBranchFormProgress" aria-label="Branch form completion"><div class="company-progress-header"><div class="company-progress-title-group"><span class="company-progress-eyebrow">BRANCH REGISTRATION</span><strong class="company-progress-title">OVERALL FORM COMPLETION</strong></div><div class="company-progress-meter-group"><div class="company-progress-meta"><span class="company-progress-counts" id="efBranchOverallCounts">0 / 0 Filled</span><span class="company-progress-percent" id="efBranchOverallPercent">0%</span></div><div class="company-progress-track" id="efBranchProgressTrack" role="progressbar" aria-label="Overall branch form completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="efBranchOverallFill"></span></div></div></div></section><nav class="ef-tabs ef-branch-section-tabs" role="tablist"><button type="button" class="active" data-branch-tab="ident">01 · BRANCH IDENTIFICATION</button><button type="button" data-branch-tab="address">02 · BRANCH ADDRESS</button><button type="button" id="efBranchAccessTabBtn" data-branch-tab="access">03 · USER BRANCH ACCESS</button></nav><section class="ef-page ef-section-card" data-branch-page="ident"><div class="ef-section-card-head"><div class="ef-section-head-left"><span class="ef-section-badge">01</span><div class="ef-section-head-copy"><h3>BRANCH IDENTIFICATION</h3><p>Official branch name, billing identity, and contact information</p></div></div><span class="ef-section-pill" data-branch-section-count="ident">0 / 4 Filled</span></div><div class="ef-section-card-body"><div class="ef-grid">
- <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" data-field-code="MST_BRANCH_BRANCH_NAME" maxlength="120" placeholder="Enter branch name" required></label>
- <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" data-field-code="MST_BRANCH_BILLING_NAME" maxlength="160" placeholder="Blank = company display name"></label>
- <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" data-field-code="MST_BRANCH_CONTACT_NUMBER" maxlength="30" placeholder="Enter contact number"></label>
- <label class="ef-field"><span>EMAIL</span><input id="efBranchEmail" data-field-code="MST_BRANCH_EMAIL" type="email" maxlength="160" placeholder="branch@company.com"></label>
- </div></div></section><section class="ef-page ef-section-card" data-branch-page="address" hidden><div class="ef-section-card-head"><div class="ef-section-head-left"><span class="ef-section-badge">02</span><div class="ef-section-head-copy"><h3>BRANCH ADDRESS</h3><p>Inherit registered company address or specify a separate branch location</p></div></div><span class="ef-section-pill" data-branch-section-count="address">1 / 1 Filled</span></div><div class="ef-section-card-body"><label class="ef-field ef-full ef-checkbox-card"><span><input type="checkbox" id="efBranchUseCompanyAddress" data-field-code="MST_BRANCH_USES_COMPANY_ADDRESS" checked> USE COMPANY REGISTERED ADDRESS</span><small class="ef-hint">Checked rahega toh Company Master ka registered address use hoga. Uncheck karke branch ka alag address bhar sakte ho.</small></label><div class="ef-grid ef-grid-branch-addr" id="efBranchAddressFields" hidden>
- <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" data-field-code="MST_BRANCH_ADDRESS_LINE1" maxlength="250" placeholder="Building / House / Office"></label>
- <label class="ef-field ef-full"><span>ADDRESS LINE 2</span><input id="efBranchAddress2" data-field-code="MST_BRANCH_ADDRESS_LINE2" maxlength="250" placeholder="Street / Area / Locality"></label>
- <label class="ef-field"><span>PIN CODE</span><input id="efBranchPin" data-field-code="MST_BRANCH_PINCODE" maxlength="10" placeholder="6-digit PIN code"></label>
- <label class="ef-field"><span>CITY *</span><input id="efBranchCity" data-field-code="MST_BRANCH_CITY" maxlength="100" placeholder="Enter city"></label>
- <label class="ef-field"><span>STATE *</span><input id="efBranchState" data-field-code="MST_BRANCH_STATE" maxlength="100" placeholder="Enter state"></label>
- <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" data-field-code="MST_BRANCH_COUNTRY" value="India" maxlength="100" placeholder="Enter country"></label>
- </div></div></section><section class="ef-page ef-section-card" id="efBranchAssignmentSection" data-branch-page="access" hidden><div class="ef-section-card-head"><div class="ef-section-head-left"><span class="ef-section-badge">03</span><div class="ef-section-head-copy"><h3>USER BRANCH ACCESS</h3><p>Assign authorized ERP users permitted to operate from this branch</p></div></div><span class="ef-section-pill" data-branch-section-count="access">0 Assigned</span></div><div class="ef-section-card-body"><p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p><div id="efBranchUsers" class="ef-branch-users"></div><div class="ef-toolbar ef-access-save-bar"><button type="button" id="efBranchAssignSave" class="erp-btn erp-btn-secondary" data-security-resource="MST_BRANCH" data-security-action="ASSIGN">SAVE ACCESS FOR SELECTED BRANCH</button></div></div></section><div class="ef-branch-sticky-footer erp-sticky-footer"><div class="ef-footer-left"><div class="ef-step-nav"><button type="button" id="efBranchPrevTab" class="erp-btn erp-btn-ghost" hidden>← PREVIOUS</button><button type="button" id="efBranchNextTab" class="erp-btn erp-btn-ghost">NEXT →</button></div><div data-status class="ef-status"></div></div><div class="erp-footer-actions ef-branch-form-actions"><button type="button" id="efBranchCancel" class="erp-btn erp-btn-secondary">CANCEL</button><button type="button" id="efBranchReset" class="erp-btn erp-btn-ghost">RESET</button><button type="submit" id="efBranchSave" class="erp-btn erp-btn-primary" data-security-resource="MST_BRANCH" data-security-action="CREATE">SAVE NEW BRANCH</button></div></div></form></div></section>`;
+ host.innerHTML=`<section class="ef-window" id="efBranchMaster" data-resource-code="MST_BRANCH" data-form-code="BRN-01" data-screen-code="MST-BRANCH-001">
+  <header class="ef-title">
+   <span>BRANCH MASTER</span>
+   <span class="erp-form-id-badge">FORM ID: BRN-01</span>
+   <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span>
+   <button type="button" class="ef-tcode-jump-btn" id="efBranchTcodeJump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">T-CODE (Ctrl+K)</button>
+   <button type="button" id="efBackToMaster" class="ef-back-to-fy">← BACK</button>
+  </header>
+  <div class="ef-company-context">
+   <div><span>SELECTED COMPANY</span><strong id="efBranchCompanyName"></strong><small id="efBranchCompanyCode"></small></div>
+   <button type="button" id="efChangeSelectedCompany" class="ef-change-company">CHANGE COMPANY</button>
+  </div>
+  <nav class="ef-tabs ef-branch-main-tabs" role="tablist">
+   <button type="button" class="active" data-branch-main-tab="register">BRANCH REGISTER</button>
+   <button type="button" id="efBranchFormMainTab" data-branch-main-tab="form">CREATE / EDIT BRANCH</button>
+  </nav>
+  <div id="efBranchRegisterView" class="ef-branch-register-view">
+   <div class="ef-toolbar">
+    <button id="efBranchNew" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-action-code="MST-BRANCH-CREATE-001">+ CREATE BRANCH</button>
+    <button id="efBranchRefresh">REFRESH</button>
+   </div>
+   <div class="ef-register ef-register-full">
+    <h3>BRANCH REGISTER</h3>
+    <input id="efBranchSearch" type="search" placeholder="Search branch code, name or city">
+    <div class="ef-table-wrap ef-branch-register-wrap">
+     <table class="ef-table ef-branch-register">
+      <thead><tr><th>BRANCH CODE</th><th>BRANCH NAME</th><th>LOCATION</th><th>TYPE</th><th>ACTIONS</th></tr></thead>
+      <tbody id="efBranchRows"></tbody>
+     </table>
+    </div>
+   </div>
+   <div data-status class="ef-status"></div>
+  </div>
+  <div id="efBranchFormView" class="ef-branch-form-view" hidden>
+   <div class="ef-branch-form-toolbar">
+    <div>
+     <span>BRANCH MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: BRN-01</b></span>
+     <strong id="efBranchFormModeTitle">CREATE BRANCH</strong>
+     <small class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></small>
+    </div>
+    <div class="ef-form-toolbar-actions">
+     <div data-status class="ef-status ef-toolbar-status"></div>
+     <button type="button" id="efBackToBranchRegister" class="erp-btn erp-btn-secondary">← REGISTER</button>
+     <button type="button" id="efBranchCancel" class="erp-btn erp-btn-secondary">CANCEL</button>
+     <button type="button" id="efBranchReset" class="erp-btn erp-btn-ghost">RESET</button>
+     <button type="submit" form="efBranchForm" id="efBranchSave" class="erp-btn erp-btn-primary" data-security-resource="MST_BRANCH" data-security-action="CREATE">SAVE NEW BRANCH</button>
+    </div>
+   </div>
+   <form id="efBranchForm" data-resource-code="MST_BRANCH" data-form-code="MST_BRANCH" novalidate>
+    <section class="company-form-progress ef-branch-progress" id="efBranchFormProgress" aria-label="Branch form completion">
+     <div class="company-progress-header">
+      <div class="company-progress-title-group">
+       <span class="company-progress-eyebrow">BRANCH REGISTRATION</span>
+       <strong class="company-progress-title">OVERALL FORM COMPLETION</strong>
+      </div>
+      <div class="company-progress-meter-group">
+       <div class="company-progress-meta">
+        <span class="company-progress-counts" id="efBranchOverallCounts">0 / 0 Filled</span>
+        <span class="company-progress-percent" id="efBranchOverallPercent">0%</span>
+       </div>
+       <div class="company-progress-track" id="efBranchProgressTrack" role="progressbar" aria-label="Overall branch form completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="efBranchOverallFill"></span>
+       </div>
+      </div>
+     </div>
+    </section>
+    <nav class="ef-tabs ef-branch-section-tabs" role="tablist">
+     <button type="button" class="active" data-branch-tab="ident"><span>01 · BRANCH IDENTIFICATION</span><span class="ef-tab-verified-dot" data-brn-dot="ident" hidden>🔒</span></button>
+     <button type="button" data-branch-tab="address"><span>02 · BRANCH ADDRESS</span><span class="ef-tab-verified-dot" data-brn-dot="address" hidden>🔒</span></button>
+     <button type="button" id="efBranchAccessTabBtn" data-branch-tab="access"><span>03 · USER BRANCH ACCESS</span><span class="ef-tab-verified-dot" data-brn-dot="access" hidden>🔒</span></button>
+    </nav>
+    <section class="ef-page ef-section-card" data-branch-page="ident">
+     <div class="ef-section-card-head">
+      <div class="ef-section-head-left"><span class="ef-section-badge">01</span><div class="ef-section-head-copy"><h3>BRANCH IDENTIFICATION</h3><p>Official branch name, billing identity, and contact information</p></div></div>
+      <span class="ef-section-pill" data-branch-section-count="ident">0 / 4 Filled</span>
+     </div>
+     <div class="ef-section-card-body">
+      <div class="ef-grid">
+       <label class="ef-field"><span>BRANCH NAME *</span><input id="efBranchName" data-field-code="MST_BRANCH_BRANCH_NAME" maxlength="120" placeholder="Enter branch name" required></label>
+       <label class="ef-field"><span>BILLING DISPLAY NAME (OPTIONAL)</span><input id="efBranchBilling" data-field-code="MST_BRANCH_BILLING_NAME" maxlength="160" placeholder="Blank = company display name"></label>
+       <label class="ef-field"><span>CONTACT NUMBER</span><input id="efBranchPhone" data-field-code="MST_BRANCH_CONTACT_NUMBER" maxlength="30" placeholder="Enter contact number"></label>
+       <label class="ef-field"><span>EMAIL</span><input id="efBranchEmail" data-field-code="MST_BRANCH_EMAIL" type="email" maxlength="160" placeholder="branch@company.com"></label>
+      </div>
+     </div>
+     <div class="ef-tab-card-footer">
+      <div class="ef-tab-verify-group">
+       <label class="ef-tab-verify-toggle"><input type="checkbox" id="efBranchVerify_ident"><span>Tab Verified</span></label>
+       <span class="ef-tab-lock-badge" id="efBranchLockBadge_ident" hidden></span>
+       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_ident" hidden>Unlock</button>
+      </div>
+      <div class="ef-tab-card-nav">
+       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="ident" hidden>← PREVIOUS TAB</button>
+       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="ident">NEXT TAB →</button>
+      </div>
+     </div>
+    </section>
+    <section class="ef-page ef-section-card" data-branch-page="address" hidden>
+     <div class="ef-section-card-head">
+      <div class="ef-section-head-left"><span class="ef-section-badge">02</span><div class="ef-section-head-copy"><h3>BRANCH ADDRESS</h3><p>Inherit registered company address or specify a separate branch location</p></div></div>
+      <span class="ef-section-pill" data-branch-section-count="address">1 / 1 Filled</span>
+     </div>
+     <div class="ef-section-card-body">
+      <label class="ef-field ef-full ef-checkbox-card"><span><input type="checkbox" id="efBranchUseCompanyAddress" data-field-code="MST_BRANCH_USES_COMPANY_ADDRESS" checked> USE COMPANY REGISTERED ADDRESS</span><small class="ef-hint">Checked rahega toh Company Master ka registered address use hoga. Uncheck karke branch ka alag address bhar sakte ho.</small></label>
+      <div class="ef-grid ef-grid-branch-addr" id="efBranchAddressFields" hidden>
+       <label class="ef-field ef-full"><span>ADDRESS LINE 1 *</span><input id="efBranchAddress1" data-field-code="MST_BRANCH_ADDRESS_LINE1" maxlength="250" placeholder="Building / House / Office"></label>
+       <label class="ef-field ef-full"><span>ADDRESS LINE 2</span><input id="efBranchAddress2" data-field-code="MST_BRANCH_ADDRESS_LINE2" maxlength="250" placeholder="Street / Area / Locality"></label>
+       <label class="ef-field"><span>PIN CODE (AUTO-FETCH)</span><input id="efBranchPin" data-field-code="MST_BRANCH_PINCODE" maxlength="6" placeholder="6-digit PIN code"><small id="efBranchPinStatus" class="ef-pin-hint"></small></label>
+       <label class="ef-field"><span>CITY *</span><input id="efBranchCity" data-field-code="MST_BRANCH_CITY" maxlength="100" placeholder="Enter city"></label>
+       <label class="ef-field"><span>STATE *</span><input id="efBranchState" data-field-code="MST_BRANCH_STATE" maxlength="100" placeholder="Enter state"></label>
+       <label class="ef-field"><span>COUNTRY</span><input id="efBranchCountry" data-field-code="MST_BRANCH_COUNTRY" value="India" maxlength="100" placeholder="Enter country"></label>
+      </div>
+     </div>
+     <div class="ef-tab-card-footer">
+      <div class="ef-tab-verify-group">
+       <label class="ef-tab-verify-toggle"><input type="checkbox" id="efBranchVerify_address"><span>Tab Verified</span></label>
+       <span class="ef-tab-lock-badge" id="efBranchLockBadge_address" hidden></span>
+       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_address" hidden>Unlock</button>
+      </div>
+      <div class="ef-tab-card-nav">
+       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="address">← PREVIOUS TAB</button>
+       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="address">NEXT TAB →</button>
+      </div>
+     </div>
+    </section>
+    <section class="ef-page ef-section-card" id="efBranchAssignmentSection" data-branch-page="access" hidden>
+     <div class="ef-section-card-head">
+      <div class="ef-section-head-left"><span class="ef-section-badge">03</span><div class="ef-section-head-copy"><h3>USER BRANCH ACCESS</h3><p>Assign authorized ERP users permitted to operate from this branch</p></div></div>
+      <span class="ef-section-pill" data-branch-section-count="access">0 Assigned</span>
+     </div>
+     <div class="ef-section-card-body">
+      <p class="ef-hint">Selected users will be allowed to work from this branch. Branch access can be changed later through security administration.</p>
+      <div id="efBranchUsers" class="ef-branch-users"></div>
+      <div class="ef-toolbar ef-access-save-bar"><button type="button" id="efBranchAssignSave" class="erp-btn erp-btn-secondary" data-security-resource="MST_BRANCH" data-security-action="ASSIGN">SAVE ACCESS FOR SELECTED BRANCH</button></div>
+     </div>
+     <div class="ef-tab-card-footer">
+      <div class="ef-tab-verify-group">
+       <label class="ef-tab-verify-toggle"><input type="checkbox" id="efBranchVerify_access"><span>Tab Verified</span></label>
+       <span class="ef-tab-lock-badge" id="efBranchLockBadge_access" hidden></span>
+       <button type="button" class="ef-unlock-tab-btn" id="efBranchUnlock_access" hidden>Unlock</button>
+      </div>
+      <div class="ef-tab-card-nav">
+       <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-brn-prev="access">← PREVIOUS TAB</button>
+       <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-brn-next="access" hidden>NEXT TAB →</button>
+      </div>
+     </div>
+    </section>
+   </form>
+  </div>
+ </section>`;
+
  const root=$("efBranchMaster"),userBox=$("efBranchUsers"),branchStamp=$("efBranchActiveStamp");
  const registerView=$("efBranchRegisterView"),formView=$("efBranchFormView");
  const modeTitle=$("efBranchFormModeTitle"),formMainTab=$("efBranchFormMainTab");
  const tabOrder=["ident","address","access"];
  let activeSectionTab="ident",formOpenMode="new",editingBranchSnapshot=null;
+ let selectedBranchId=null,editingBranchId=null,selectedIsDefault=false,userAccess=[],allBranches=[];
+ let branchTabLocks={ident:{verified:false,verifiedBy:"",verifiedAt:""},address:{verified:false,verifiedBy:"",verifiedAt:""},access:{verified:false,verifiedBy:"",verifiedAt:""}};
  const canCreate=()=>!!window.erpSecurity?.can("MST_BRANCH","CREATE");
  const canEdit=()=>!!window.erpSecurity?.can("MST_BRANCH","EDIT");
  const canAssign=()=>!!window.erpSecurity?.can("MST_BRANCH","ASSIGN");
  function visibleTabs(){return canAssign()?tabOrder:["ident","address"];}
+
+ function branchLockStorageKey(bId){return `raja_brn_tab_locks_${cid()}_${bId||"new"}`;}
+ function loadBranchLocks(bId){
+  const fresh={ident:{verified:false,verifiedBy:"",verifiedAt:""},address:{verified:false,verifiedBy:"",verifiedAt:""},access:{verified:false,verifiedBy:"",verifiedAt:""}};
+  if(!bId)return fresh;
+  try{
+   const raw=localStorage.getItem(branchLockStorageKey(bId));
+   if(raw){
+    const parsed=JSON.parse(raw);
+    tabOrder.forEach(t=>{if(parsed[t])fresh[t]={...fresh[t],...parsed[t]};});
+   }
+  }catch{}
+  return fresh;
+ }
+ function saveBranchLocks(){
+  if(!editingBranchId)return;
+  try{localStorage.setItem(branchLockStorageKey(editingBranchId),JSON.stringify(branchTabLocks));}catch{}
+ }
+
+ function applyBranchTabLock(tabKey){
+  const page=root.querySelector(`[data-branch-page="${tabKey}"]`);
+  if(!page)return;
+  const info=branchTabLocks[tabKey]||{verified:false};
+  const locked=Boolean(info.verified);
+  const readOnly=formOpenMode==="view";
+  const body=page.querySelector(".ef-section-card-body");
+  if(body){
+   body.querySelectorAll("input, select, textarea, button").forEach(ctrl=>{
+    const isDefaultLockedName=selectedIsDefault&&ctrl.id==="efBranchName";
+    ctrl.disabled=readOnly||locked||isDefaultLockedName;
+   });
+  }
+  page.classList.toggle("is-tab-locked",locked);
+  const cb=$("efBranchVerify_"+tabKey);
+  if(cb){
+   cb.checked=locked;
+   cb.disabled=readOnly||locked;
+  }
+  const badge=$("efBranchLockBadge_"+tabKey);
+  if(badge){
+   badge.hidden=!locked;
+   if(locked){
+    const when=fmtShortTime(info.verifiedAt);
+    badge.textContent=`🔒 LOCKED · Verified by ${info.verifiedBy||"ERP-USER"}${when?" · "+when:""}`;
+   }else badge.textContent="";
+  }
+  const unlockBtn=$("efBranchUnlock_"+tabKey);
+  if(unlockBtn)unlockBtn.hidden=readOnly||!locked;
+  const dot=root.querySelector(`[data-brn-dot="${tabKey}"]`);
+  if(dot)dot.hidden=!locked;
+ }
+
+ tabOrder.forEach((tabKey,idx)=>{
+  const cb=$("efBranchVerify_"+tabKey);
+  if(cb){
+   cb.addEventListener("change",()=>{
+    if(cb.checked){
+     branchTabLocks[tabKey]={verified:true,verifiedBy:getUserStamp().label,verifiedAt:new Date().toISOString()};
+     saveBranchLocks();
+     applyBranchTabLock(tabKey);
+     refreshBranchProgress();
+     status(root,`TAB ${idx+1} VERIFIED & LOCKED BY ${branchTabLocks[tabKey].verifiedBy}`,"success");
+    }
+   });
+  }
+  const unlockBtn=$("efBranchUnlock_"+tabKey);
+  if(unlockBtn){
+   unlockBtn.addEventListener("click",()=>{
+    if(formOpenMode==="view")return;
+    branchTabLocks[tabKey]={verified:false,verifiedBy:"",verifiedAt:""};
+    saveBranchLocks();
+    applyBranchTabLock(tabKey);
+    syncAddressMode();
+    refreshBranchProgress();
+    status(root,`TAB ${idx+1} UNLOCKED FOR EDITING`);
+   });
+  }
+  root.querySelector(`[data-brn-prev="${tabKey}"]`)?.addEventListener("click",()=>{
+   const allowed=visibleTabs();const i=allowed.indexOf(tabKey);if(i>0)setSectionTab(allowed[i-1]);
+  });
+  root.querySelector(`[data-brn-next="${tabKey}"]`)?.addEventListener("click",()=>{
+   const allowed=visibleTabs();const i=allowed.indexOf(tabKey);if(i>=0&&i<allowed.length-1)setSectionTab(allowed[i+1]);
+  });
+ });
+
  function refreshBranchProgress(){
   const identFields=["efBranchName","efBranchBilling","efBranchPhone","efBranchEmail"].map(id=>$(id)).filter(Boolean);
   const identFilled=identFields.filter(f=>String(f.value||"").trim()!=="").length;
@@ -92,6 +597,7 @@ function branchMaster(){
   if(track)track.setAttribute("aria-valuenow",String(pct));
   if(card)card.classList.toggle("is-complete",total>0&&filled===total);
  }
+
  function setMainTab(tab){
   const isReg=tab==="register";
   registerView.hidden=!isReg;formView.hidden=isReg;
@@ -109,8 +615,10 @@ function branchMaster(){
   root.querySelectorAll("[data-branch-page]").forEach(sec=>{sec.hidden=sec.dataset.branchPage!==target;});
   root.querySelectorAll("[data-branch-tab]").forEach(btn=>{btn.classList.toggle("active",btn.dataset.branchTab===target);});
   const idx=allowed.indexOf(target);
-  $("efBranchPrevTab").hidden=idx<=0;
-  $("efBranchNextTab").hidden=idx<0||idx>=allowed.length-1;
+  const prev=root.querySelector(`[data-brn-prev="${target}"]`);
+  const next=root.querySelector(`[data-brn-next="${target}"]`);
+  if(prev)prev.hidden=idx<=0;
+  if(next)next.hidden=idx<0||idx>=allowed.length-1;
  }
  const showRegister=()=>{
   setMainTab("register");
@@ -129,18 +637,45 @@ function branchMaster(){
   else if(formView.hidden){reset();}
   else{setMainTab("form");}
  }));
- $("efBranchPrevTab").onclick=()=>{const allowed=visibleTabs();const i=allowed.indexOf(activeSectionTab);if(i>0)setSectionTab(allowed[i-1]);};
- $("efBranchNextTab").onclick=()=>{const allowed=visibleTabs();const i=allowed.indexOf(activeSectionTab);if(i>=0&&i<allowed.length-1)setSectionTab(allowed[i+1]);};
  $("efBackToBranchRegister").onclick=()=>{editingBranchId=null;editingBranchSnapshot=null;selectedIsDefault=false;showRegister();};
  $("efBranchCancel").onclick=()=>{editingBranchId=null;editingBranchSnapshot=null;selectedIsDefault=false;showRegister();};
  root.dataset.screenCode=window.__erpBranchBeforeFY?"MST-BRANCH-SELECT-001":"MST-BRANCH-001";
- let selectedBranchId=null,editingBranchId=null,selectedIsDefault=false,userAccess=[],allBranches=[];
- const showBranch=()=>{if(branchStamp)branchStamp.textContent="CURRENT ENTRY CONTEXT: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
+ const showBranch=()=>{if(branchStamp)branchStamp.textContent="ACTIVE BRANCH: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
  showBranch();document.addEventListener("erp:branchchange",showBranch);
  const companyName=$("efBranchCompanyName"),companyCode=$("efBranchCompanyCode");
  if(companyName)companyName.textContent=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
  if(companyCode)companyCode.textContent="COMPANY CODE: RJ-CMP-"+String(cid()).padStart(4,"0");
  $("efChangeSelectedCompany").onclick=()=>{const change=$("changeCompanyBtn");if(change)change.click();};
+
+ // Live PIN Auto-Fetch for Branch Address
+ const pinInput=$("efBranchPin"),pinStatus=$("efBranchPinStatus");
+ let branchPinReq=0;
+ if(pinInput){
+  pinInput.addEventListener("input",async()=>{
+   const pin=pinInput.value.replace(/\D/g,"").slice(0,6);
+   pinInput.value=pin;
+   branchPinReq++;
+   const req=branchPinReq;
+   if(pin.length!==6){if(pinStatus)pinStatus.textContent="";return;}
+   if(pinStatus)pinStatus.textContent="Checking PIN Code...";
+   try{
+    const res=window.erpLookupPincode?await window.erpLookupPincode(pin):{ok:false};
+    if(req!==branchPinReq)return;
+    if(res.ok){
+     if(res.city)$("efBranchCity").value=res.city;
+     if(res.state)$("efBranchState").value=res.state;
+     if(res.country)$("efBranchCountry").value=res.country;
+     if(pinStatus)pinStatus.textContent=res.city?`Found: ${res.city}, ${res.state}`:`State detected: ${res.state} (Enter City)`;
+     refreshBranchProgress();
+    }else if(pinStatus){
+     pinStatus.textContent="PIN not found — enter City & State manually";
+    }
+   }catch{
+    if(req===branchPinReq&&pinStatus)pinStatus.textContent="Lookup failed — enter manually";
+   }
+  });
+ }
+
  function renderBranches(){
   const query=$("efBranchSearch").value.trim().toLowerCase();const rows=allBranches.filter(b=>[b.branch_code,b.branch_name,b.billing_name,b.city,b.state].some(v=>String(v||"").toLowerCase().includes(query)));const body=$("efBranchRows");body.replaceChildren();
   if(!rows.length){const tr=el("tr");const td=el("td","","NO BRANCH RECORDS FOUND");td.colSpan=5;tr.append(td);body.append(tr);return;}
@@ -153,17 +688,17 @@ function branchMaster(){
  function setFormMode(mode,branch){
   formOpenMode=mode;
   const readOnly=mode==="view";
-  root.querySelectorAll("#efBranchForm input").forEach(input=>{input.disabled=readOnly||(selectedIsDefault&&input.id==="efBranchName");});
   $("efBranchSave").hidden=readOnly||!(mode==="new"?canCreate():canEdit());
   $("efBranchSave").dataset.securityAction=mode==="new"?"CREATE":"EDIT";$("efBranchSave").dataset.actionCode=mode==="new"?"MST-BRANCH-CREATE-001":"MST-BRANCH-EDIT-002";
   $("efBranchSave").textContent=mode==="new"?"SAVE NEW BRANCH":"SAVE CHANGES";
   $("efBranchReset").hidden=readOnly;
-  $("efBranchCancel").textContent=readOnly?"BACK TO REGISTER":"CANCEL";
+  $("efBranchCancel").textContent=readOnly?"BACK":"CANCEL";
   $("efBranchAssignSave").hidden=readOnly||!canAssign()||!userBox.querySelector("input");
   $("efBranchAccessTabBtn").hidden=!canAssign();
   if(!canAssign()&&activeSectionTab==="access")setSectionTab("ident");
   if(branch&&branch.is_default)$("efBranchName").title="Head Office name is fixed. Update its legal identity in Company Master.";
   else $("efBranchName").title="";
+  tabOrder.forEach(applyBranchTabLock);
  }
  function applyBranchValues(b){
   $("efBranchName").value=b.branch_name||"";$("efBranchBilling").value=b.uses_company_billing_name?"":(b.billing_name||"");
@@ -172,11 +707,15 @@ function branchMaster(){
   $("efBranchAddress1").value=b.uses_company_address?"":(b.address_line1||"");$("efBranchAddress2").value=b.uses_company_address?"":(b.address_line2||"");
   $("efBranchPin").value=b.uses_company_address?"":(b.pincode||"");$("efBranchCity").value=b.uses_company_address?"":(b.city||"");
   $("efBranchState").value=b.uses_company_address?"":(b.state||"");$("efBranchCountry").value=b.uses_company_address?"India":(b.country||"India");
+  if(pinStatus)pinStatus.textContent="";
  }
  function reset(){
   showForm("CREATE BRANCH","ident");editingBranchId=null;editingBranchSnapshot=null;selectedIsDefault=false;selectedBranchId=null;
+  branchTabLocks=loadBranchLocks(null);
   root.querySelectorAll("#efBranchForm input").forEach(x=>{x.disabled=false;if(x.type==="checkbox")x.checked=x.id==="efBranchUseCompanyAddress";else if(x.id!=="efBranchCountry")x.value="";});
-  $("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";syncAddressMode();setFormMode("new");
+  $("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";
+  if(pinStatus)pinStatus.textContent="";
+  syncAddressMode();setFormMode("new");
   $("efBranchSave").hidden=!canCreate();refreshBranchProgress();status(root,"NEW BRANCH ENTRY");
  }
  async function load(preserveStatus=false){
@@ -212,6 +751,7 @@ function branchMaster(){
   try{
    const data=await api("/api/branches/"+branch.branch_id),b=data.branch;
    editingBranchId=String(b.branch_id);selectedBranchId=editingBranchId;selectedIsDefault=!!b.is_default;editingBranchSnapshot=b;
+   branchTabLocks=loadBranchLocks(editingBranchId);
    $("efBranchCode").textContent=(b.branch_code||"")+" · "+b.branch_name;
    applyBranchValues(b);
    syncAddressMode();selectBranchForAccess(b);setFormMode(mode,b);setSectionTab(section);refreshBranchProgress();
@@ -245,7 +785,8 @@ function branchMaster(){
    const wasEditing=!!editingBranchId;
    const saved=await api(wasEditing?"/api/branches/update":"/api/branches/create",payload);
    selectedBranchId=String(saved.branch.branch_id);$("efBranchCode").textContent=saved.branch.branch_code+" · "+saved.branch.branch_name;
-   if(!wasEditing){await api("/api/branch/select",{branchId:saved.branch.branch_id});if(window.erpBranch)await window.erpBranch.refresh();}
+   if(!wasEditing){editingBranchId=selectedBranchId;saveBranchLocks();await api("/api/branch/select",{branchId:saved.branch.branch_id});if(window.erpBranch)await window.erpBranch.refresh();}
+   else{saveBranchLocks();}
    editingBranchId=null;editingBranchSnapshot=null;
    status(root,wasEditing?"BRANCH UPDATED SUCCESSFULLY":"BRANCH CREATED SUCCESSFULLY","success");
    await load(true);showRegister();
@@ -255,7 +796,8 @@ function branchMaster(){
  $("efBranchNew").onclick=reset;
  $("efBranchReset").onclick=()=>{
   if(formOpenMode==="edit"&&editingBranchSnapshot){
-   applyBranchValues(editingBranchSnapshot);syncAddressMode();selectBranchForAccess(editingBranchSnapshot);refreshBranchProgress();status(root,"RESTORED SAVED BRANCH DETAILS");
+   branchTabLocks=loadBranchLocks(editingBranchSnapshot.branch_id);
+   applyBranchValues(editingBranchSnapshot);syncAddressMode();selectBranchForAccess(editingBranchSnapshot);tabOrder.forEach(applyBranchTabLock);refreshBranchProgress();status(root,"RESTORED SAVED BRANCH DETAILS");
   }else{reset();}
  };
  $("efBranchRefresh").onclick=()=>load();

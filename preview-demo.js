@@ -493,7 +493,7 @@ const resourcesCatalog = [
     { resource_code: "MST_COMPANY", module_code: "MST", module_name: "MASTER", resource_name: "Company Master", resource_type: "FORM", display_order: 1 },
     { resource_code: "MST_BRANCH", module_code: "MST", module_name: "MASTER", resource_name: "Branch Master", resource_type: "FORM", display_order: 2 },
     { resource_code: "MST_CUSTOMER", module_code: "MST", module_name: "MASTER", resource_name: "Customer Master", resource_type: "FORM", display_order: 3 },
-    { resource_code: "OPS_ENQUIRY", module_code: "OPS", module_name: "OPERATION", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 }
+    { resource_code: "OPS_ENQUIRY", module_code: "CRM", module_name: "CRM", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 }
 ];
 
 const resourceActions = [

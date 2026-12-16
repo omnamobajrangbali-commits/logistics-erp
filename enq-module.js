@@ -76,13 +76,50 @@
         return ["Customer", "Company", "Extra Labor"].includes(s) ? s : "Customer";
     }
 
+    function getUserStamp() {
+        return window.erpGetCurrentUser
+            ? window.erpGetCurrentUser()
+            : { userId: "1", username: "user", fullName: "ERP USER", label: "ERP-USER" };
+    }
+
+    function fmtShortStamp(iso) {
+        if (!iso) return "";
+        try {
+            return new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+        } catch {
+            return "";
+        }
+    }
+
+    function emptyTabLockMap() {
+        return {
+            tab1: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab2: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab3: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab4: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab5: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab6: { verified: false, verifiedBy: "", verifiedAt: "" }
+        };
+    }
+
     function loadSavedTabVerify(companyId, enqId) {
-        if (!companyId || !enqId) return { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+        const base = emptyTabLockMap();
+        if (!companyId || !enqId) return base;
         try {
             const raw = localStorage.getItem(`raja_enq_tab_verify_${companyId}_${enqId}`);
-            if (raw) return { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false, ...JSON.parse(raw) };
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                TABS.forEach(t => {
+                    const v = parsed[t.id];
+                    if (typeof v === "boolean") {
+                        base[t.id] = { verified: v, verifiedBy: v ? getUserStamp().label : "", verifiedAt: "" };
+                    } else if (v && typeof v === "object") {
+                        base[t.id] = { ...base[t.id], ...v };
+                    }
+                });
+            }
         } catch {}
-        return { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+        return base;
     }
 
     function saveTabVerify(companyId, enqId, map) {
@@ -101,11 +138,11 @@
         host.innerHTML = `
         <section class="ef-window ef-saas-module" id="efEnquiryMaster" data-resource-code="OPS_ENQUIRY" data-form-code="ENQ-01" data-screen-code="ENQ-01">
             <header class="ef-title">
-                <span>LOGISTICS ENQUIRY</span>
+                <span>CRM LOGISTICS ENQUIRY</span>
                 <span class="erp-form-id-badge">FORM ID: ENQ-01</span>
                 <span class="ef-branch-stamp" id="enqBranchStamp">ACTIVE BRANCH</span>
                 <button type="button" class="ef-tcode-jump-btn" id="enqTcodeJump" title="Press Ctrl+K">T-CODE (Ctrl+K)</button>
-                <button type="button" id="enqCloseModule" class="ef-back-to-fy">← BACK TO OPERATION</button>
+                <button type="button" id="enqCloseModule" class="ef-back-to-fy">← BACK TO CRM</button>
             </header>
 
             <div class="ef-company-context" id="enqCompanyContext">
@@ -227,7 +264,9 @@
         let formMode = "new";
         let loadingPoints = [defaultLoadingPoint()];
         let unloadingPoints = [defaultUnloadingPoint()];
-        let tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+        let tabVerifications = emptyTabLockMap();
+
+        const isTabLocked = id => Boolean(tabVerifications[id]?.verified);
 
         const showBranch = () => {
             const stamp = document.getElementById("enqBranchStamp");
@@ -242,10 +281,10 @@
         document.getElementById("enqCloseModule").onclick = () => {
             host.classList.remove("ef-fullscreen-host");
             document.body.classList.remove("erp-fullscreen-lock");
-            home("OPS");
+            home("CRM");
         };
 
-        // Build 6 Real Switchable Tab Buttons + 6 Tab Cards with bottom Tab Verified + Previous/Next Tab Row
+        // Build 6 Real Switchable Tab Buttons + 6 Tab Cards with bottom Tab Verified Lock + Previous/Next Tab Row
         TABS.forEach((t, idx) => {
             const tabBtn = el("button", idx === 0 ? "active" : "");
             tabBtn.type = "button";
@@ -253,7 +292,7 @@
             tabBtn.setAttribute("role", "tab");
             tabBtn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
             const spanLbl = el("span", "", `${t.badge} · ${t.title.toUpperCase()}`);
-            const tick = el("span", "ef-tab-verified-dot", "✓");
+            const tick = el("span", "ef-tab-verified-dot", "🔒");
             tick.hidden = true;
             tick.dataset.enqVerifiedDot = t.id;
             tabBtn.append(spanLbl, tick);
@@ -279,10 +318,14 @@
                 </div>
                 <div class="ef-section-card-body" id="enqBody_${t.id}"></div>
                 <div class="ef-tab-card-footer">
-                    <label class="ef-tab-verify-toggle">
-                        <input type="checkbox" id="enqVerify_${t.id}">
-                        <span>Tab Verified</span>
-                    </label>
+                    <div class="ef-tab-verify-group">
+                        <label class="ef-tab-verify-toggle">
+                            <input type="checkbox" id="enqVerify_${t.id}">
+                            <span>Tab Verified</span>
+                        </label>
+                        <span class="ef-tab-lock-badge" id="enqLockBadge_${t.id}" hidden></span>
+                        <button type="button" class="ef-unlock-tab-btn" id="enqUnlock_${t.id}" hidden data-tip="Unlock this verified tab so fields can be edited">Unlock</button>
+                    </div>
                     <div class="ef-tab-card-nav">
                         <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-enq-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREVIOUS TAB</button>
                         <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-enq-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT TAB →</button>
@@ -292,9 +335,22 @@
             pagesHost.appendChild(sec);
 
             sec.querySelector(`#enqVerify_${t.id}`).addEventListener("change", ev => {
-                tabVerifications[t.id] = ev.target.checked;
+                if (ev.target.checked) {
+                    const user = getUserStamp();
+                    tabVerifications[t.id] = { verified: true, verifiedBy: user.label, verifiedAt: new Date().toISOString() };
+                    if (editingEnquiryId) saveTabVerify(cid(), editingEnquiryId, tabVerifications);
+                    applyTabLock(t.id);
+                    refreshProgress();
+                    status(root, `TAB ${t.badge} VERIFIED & LOCKED BY ${user.label}`, "success");
+                }
+            });
+            sec.querySelector(`#enqUnlock_${t.id}`)?.addEventListener("click", () => {
+                if (formMode === "view") return;
+                tabVerifications[t.id] = { verified: false, verifiedBy: "", verifiedAt: "" };
                 if (editingEnquiryId) saveTabVerify(cid(), editingEnquiryId, tabVerifications);
+                applyTabLock(t.id);
                 refreshProgress();
+                status(root, `TAB ${t.badge} UNLOCKED FOR EDITING`);
             });
             sec.querySelector(`[data-enq-prev="${t.id}"]`)?.addEventListener("click", () => {
                 if (idx > 0) switchTab(TABS[idx - 1].id);
@@ -657,32 +713,19 @@
         }
         [permitSel, driverSel, returnSel].forEach(s => s.addEventListener("change", () => { syncConditionals(); refreshProgress(); }));
 
-        // Repeatable Loading & Unloading Points
-        async function lookupPin(pin, pt, rerender) {
-            if (!/^\d{6}$/.test(pin)) return;
-            try {
-                const r = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
-                const d = await r.json();
-                const resObj = Array.isArray(d) ? d[0] : d;
-                if (resObj?.Status === "Success" && resObj.PostOffice?.length) {
-                    const po = resObj.PostOffice[0];
-                    pt.city = po.District || po.Block || po.Name || pt.city;
-                    pt.state = po.State || pt.state;
-                    rerender();
-                }
-            } catch {}
-        }
-
+        // Repeatable Loading & Unloading Points with Live In-Place PIN Auto-Fetch
         function renderPoints(listData, containerId, kind) {
             const box = document.getElementById(containerId);
             box.replaceChildren();
+            const tab6Frozen = formMode === "view" || isTabLocked("tab6");
             listData.forEach((pt, idx) => {
                 const card = el("div", "ef-repeater-card");
                 const head = el("div", "ef-repeater-card-head");
                 head.append(el("strong", "", `${kind === "loading" ? "Loading" : "Unloading"} Location #${idx + 1}`));
-                if (formMode !== "view" && listData.length > 1) {
+                if (!tab6Frozen && listData.length > 1) {
                     const rm = el("button", "erp-btn erp-btn-ghost ef-btn-sm", "Remove");
                     rm.type = "button";
+                    rm.dataset.tip = `Remove this ${kind} point`;
                     rm.onclick = () => {
                         listData.splice(idx, 1);
                         renderPoints(listData, containerId, kind);
@@ -692,6 +735,39 @@
                 }
 
                 const grid = el("div", "ef-grid ef-grid-4");
+                const inputsMap = {};
+                let pinHintEl = null;
+                let pinSeq = 0;
+
+                const triggerPinFetch = async (pinRaw) => {
+                    const pin = String(pinRaw || "").replace(/\D/g, "").slice(0, 6);
+                    pt.pinCode = pin;
+                    if (inputsMap.pinCode) inputsMap.pinCode.value = pin;
+                    pinSeq++;
+                    const seq = pinSeq;
+                    if (pin.length !== 6) {
+                        if (pinHintEl) pinHintEl.textContent = "";
+                        return;
+                    }
+                    if (pinHintEl) pinHintEl.textContent = "Checking PIN...";
+                    try {
+                        const res = window.erpLookupPincode ? await window.erpLookupPincode(pin) : { ok: false };
+                        if (seq !== pinSeq) return;
+                        if (res.ok) {
+                            if (res.city) pt.city = res.city;
+                            if (res.state) pt.state = res.state;
+                            if (inputsMap.city) inputsMap.city.value = pt.city || "";
+                            if (inputsMap.state) inputsMap.state.value = pt.state || "";
+                            if (pinHintEl) pinHintEl.textContent = res.city ? `Found: ${res.city}, ${res.state}` : `State: ${res.state}`;
+                            refreshProgress();
+                        } else if (pinHintEl) {
+                            pinHintEl.textContent = "PIN not found — enter manually";
+                        }
+                    } catch {
+                        if (seq === pinSeq && pinHintEl) pinHintEl.textContent = "Lookup failed — enter manually";
+                    }
+                };
+
                 const makeInp = (label, key, placeholder, type = "text", full = false) => {
                     const w = el("label", "ef-field" + (full ? " ef-full" : ""));
                     w.append(el("span", "", label));
@@ -699,18 +775,23 @@
                     inp.type = type;
                     inp.value = pt[key] || "";
                     inp.placeholder = placeholder || "";
-                    inp.disabled = formMode === "view";
+                    inp.disabled = tab6Frozen;
+                    inputsMap[key] = inp;
                     inp.oninput = () => { pt[key] = inp.value; refreshProgress(); };
                     if (key === "pinCode") {
                         inp.maxLength = 6;
                         inp.oninput = () => {
                             pt.pinCode = inp.value.replace(/\D/g, "").slice(0, 6);
                             inp.value = pt.pinCode;
-                            if (pt.pinCode.length === 6) lookupPin(pt.pinCode, pt, () => renderPoints(listData, containerId, kind));
+                            if (pt.pinCode.length === 6) triggerPinFetch(pt.pinCode);
+                            else if (pinHintEl) pinHintEl.textContent = "";
                             refreshProgress();
                         };
+                        pinHintEl = el("small", "ef-pin-hint");
+                        w.append(inp, pinHintEl);
+                    } else {
+                        w.append(inp);
                     }
-                    w.append(inp);
                     grid.append(w);
                 };
 
@@ -722,7 +803,7 @@
                     const normalized = normalizeResponsibility(pt[key]);
                     pt[key] = options.includes(normalized) ? normalized : options[0];
                     sel.value = pt[key];
-                    sel.disabled = formMode === "view";
+                    sel.disabled = tab6Frozen;
                     sel.onchange = () => { pt[key] = sel.value; };
                     w.append(sel);
                     grid.append(w);
@@ -751,17 +832,58 @@
         }
 
         document.getElementById("enqAddLoadingBtn").onclick = () => {
-            if (formMode === "view") return;
+            if (formMode === "view" || isTabLocked("tab6")) return;
             loadingPoints.push(defaultLoadingPoint());
             renderPoints(loadingPoints, "enqLoadingList", "loading");
             refreshProgress();
         };
         document.getElementById("enqAddUnloadingBtn").onclick = () => {
-            if (formMode === "view") return;
+            if (formMode === "view" || isTabLocked("tab6")) return;
             unloadingPoints.push(defaultUnloadingPoint());
             renderPoints(unloadingPoints, "enqUnloadingList", "unloading");
             refreshProgress();
         };
+
+        function applyTabLock(tabId) {
+            const page = root.querySelector(`[data-enq-page="${tabId}"]`);
+            if (!page) return;
+            const locked = isTabLocked(tabId);
+            const ro = formMode === "view";
+            const info = tabVerifications[tabId] || { verified: false, verifiedBy: "", verifiedAt: "" };
+            const body = document.getElementById("enqBody_" + tabId);
+            if (body) {
+                body.querySelectorAll("input, select, textarea, button").forEach(ctrl => {
+                    ctrl.disabled = ro || locked;
+                });
+            }
+            page.classList.toggle("is-tab-locked", locked);
+            const cb = document.getElementById("enqVerify_" + tabId);
+            if (cb) {
+                cb.checked = locked;
+                cb.disabled = ro || locked;
+            }
+            const badge = document.getElementById("enqLockBadge_" + tabId);
+            if (badge) {
+                badge.hidden = !locked;
+                if (locked) {
+                    const who = info.verifiedBy || getUserStamp().label;
+                    const when = fmtShortStamp(info.verifiedAt);
+                    badge.textContent = `🔒 LOCKED · Verified by ${who}${when ? " · " + when : ""}`;
+                } else {
+                    badge.textContent = "";
+                }
+            }
+            const unlockBtn = document.getElementById("enqUnlock_" + tabId);
+            if (unlockBtn) unlockBtn.hidden = ro || !locked;
+            if (tabId === "tab6") {
+                const addL = document.getElementById("enqAddLoadingBtn");
+                const addU = document.getElementById("enqAddUnloadingBtn");
+                if (addL) addL.hidden = ro || locked;
+                if (addU) addU.hidden = ro || locked;
+                renderPoints(loadingPoints, "enqLoadingList", "loading");
+                renderPoints(unloadingPoints, "enqUnloadingList", "unloading");
+            }
+        }
 
         function refreshProgress() {
             let totalAll = 0, filledAll = 0;
@@ -778,7 +900,7 @@
                     filledAll += loadingPoints.filter(p => /^\d{6}$/.test(p.pinCode)).length + unloadingPoints.filter(p => /^\d{6}$/.test(p.pinCode)).length;
                 } else {
                     const fields = Array.from(body.querySelectorAll("input, select, textarea"))
-                        .filter(f => !f.disabled && !f.closest("[hidden]") && f.type !== "hidden" && f.type !== "button" && f.type !== "checkbox");
+                        .filter(f => !f.closest("[hidden]") && f.type !== "hidden" && f.type !== "button" && f.type !== "checkbox");
                     const filled = fields.filter(f => String(f.value || "").trim() !== "").length;
                     totalAll += fields.length;
                     filledAll += filled;
@@ -793,13 +915,13 @@
                     }
                 }
                 const dot = root.querySelector(`[data-enq-verified-dot="${t.id}"]`);
-                if (dot) dot.hidden = !tabVerifications[t.id];
+                if (dot) dot.hidden = !isTabLocked(t.id);
             });
             const pct = totalAll ? Math.round((filledAll / totalAll) * 100) : 0;
-            const verifiedCount = Object.values(tabVerifications).filter(Boolean).length;
+            const verifiedCount = TABS.filter(t => isTabLocked(t.id)).length;
             document.getElementById("enqOverallFill").style.width = pct + "%";
             document.getElementById("enqOverallPercent").textContent = pct + "%";
-            document.getElementById("enqOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${verifiedCount}/6 Tabs Verified`;
+            document.getElementById("enqOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${verifiedCount}/6 Tabs Verified & Locked`;
             document.getElementById("enqProgressTrack").setAttribute("aria-valuenow", String(pct));
             document.getElementById("enqFormProgress").classList.toggle("is-complete", totalAll > 0 && filledAll === totalAll);
         }
@@ -823,14 +945,7 @@
             document.getElementById("enqSaveBtn").textContent = mode === "new" ? "SAVE ENQUIRY" : "SAVE CHANGES";
             document.getElementById("enqResetBtn").hidden = ro;
             document.getElementById("enqCancelBtn").textContent = ro ? "BACK TO REGISTER" : "CANCEL";
-            document.getElementById("enqAddLoadingBtn").hidden = ro;
-            document.getElementById("enqAddUnloadingBtn").hidden = ro;
-            root.querySelectorAll("#enqForm input, #enqForm select, #enqForm textarea").forEach(n => {
-                if (["enq_enquiry_number", "enq_enquiry_date", "enq_enquiry_time", "enq_customer_code", "enq_customer_name", "enq_customer_type"].includes(n.id)) return;
-                n.disabled = ro;
-            });
-            renderPoints(loadingPoints, "enqLoadingList", "loading");
-            renderPoints(unloadingPoints, "enqUnloadingList", "unloading");
+            TABS.forEach(t => applyTabLock(t.id));
         }
 
         function applyEnquiryData(e) {
@@ -911,17 +1026,12 @@
             unloadingPoints = Array.isArray(e.unloading_points) && e.unloading_points.length ? JSON.parse(JSON.stringify(e.unloading_points)) : [defaultUnloadingPoint()];
 
             tabVerifications = e.enquiry_id
-                ? { ...loadSavedTabVerify(cid(), e.enquiry_id), ...(e.tab_verifications || {}) }
-                : { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
-            TABS.forEach(t => {
-                const cb = document.getElementById("enqVerify_" + t.id);
-                if (cb) cb.checked = Boolean(tabVerifications[t.id]);
-            });
+                ? loadSavedTabVerify(cid(), e.enquiry_id)
+                : emptyTabLockMap();
 
             syncCargoState();
             syncConditionals();
-            renderPoints(loadingPoints, "enqLoadingList", "loading");
-            renderPoints(unloadingPoints, "enqUnloadingList", "unloading");
+            TABS.forEach(t => applyTabLock(t.id));
             refreshProgress();
         }
 

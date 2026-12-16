@@ -98,6 +98,54 @@
         };
     }
 
+    function getUserStamp() {
+        return window.erpGetCurrentUser
+            ? window.erpGetCurrentUser()
+            : { userId: "1", username: "user", fullName: "ERP USER", label: "ERP-USER" };
+    }
+
+    function fmtShortStamp(iso) {
+        if (!iso) return "";
+        try {
+            return new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+        } catch {
+            return "";
+        }
+    }
+
+    function emptyLockMeta() {
+        return {
+            tab1: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab2: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab3: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab4: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab5: { verified: false, verifiedBy: "", verifiedAt: "" },
+            tab6: { verified: false, verifiedBy: "", verifiedAt: "" }
+        };
+    }
+
+    function loadCstLockMeta(companyId, customerId) {
+        const base = emptyLockMeta();
+        if (!companyId || !customerId) return base;
+        try {
+            const raw = localStorage.getItem(`raja_cst_tab_locks_${companyId}_${customerId}`);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                TABS.forEach(t => {
+                    if (parsed[t.id]) base[t.id] = { ...base[t.id], ...parsed[t.id] };
+                });
+            }
+        } catch {}
+        return base;
+    }
+
+    function saveCstLockMeta(companyId, customerId, meta) {
+        if (!companyId || !customerId) return;
+        try {
+            localStorage.setItem(`raja_cst_tab_locks_${companyId}_${customerId}`, JSON.stringify(meta));
+        } catch {}
+    }
+
     window.erpCustomerModule = function openCustomerMaster({ api, cid, home, status }) {
         const host = document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
@@ -237,6 +285,9 @@
         let bankState = defaultBankState();
         let branchAddresses = [];
         let tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
+        let tabLockMeta = emptyLockMeta();
+
+        const isTabLocked = id => Boolean(tabVerifications[id]);
 
         const showBranch = () => {
             const stamp = document.getElementById("cstBranchStamp");
@@ -254,7 +305,7 @@
             home("MST");
         };
 
-        // Build 6 Tab Buttons + 6 Section Cards with in-card Tab Verified & Previous/Next Tab Row
+        // Build 6 Tab Buttons + 6 Section Cards with in-card Tab Verified Lock & Previous/Next Tab Row
         TABS.forEach((t, idx) => {
             const tabBtn = el("button", idx === 0 ? "active" : "");
             tabBtn.type = "button";
@@ -262,7 +313,7 @@
             tabBtn.setAttribute("role", "tab");
             tabBtn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
             const spanLbl = el("span", "", `${t.badge} · ${t.title.toUpperCase()}`);
-            const tick = el("span", "ef-tab-verified-dot", "✓");
+            const tick = el("span", "ef-tab-verified-dot", "🔒");
             tick.hidden = true;
             tick.dataset.tabVerifiedDot = t.id;
             tabBtn.append(spanLbl, tick);
@@ -288,10 +339,14 @@
                 </div>
                 <div class="ef-section-card-body" id="cstBody_${t.id}"></div>
                 <div class="ef-tab-card-footer">
-                    <label class="ef-tab-verify-toggle">
-                        <input type="checkbox" id="cstVerify_${t.id}">
-                        <span>Tab Verified</span>
-                    </label>
+                    <div class="ef-tab-verify-group">
+                        <label class="ef-tab-verify-toggle">
+                            <input type="checkbox" id="cstVerify_${t.id}">
+                            <span>Tab Verified</span>
+                        </label>
+                        <span class="ef-tab-lock-badge" id="cstLockBadge_${t.id}" hidden></span>
+                        <button type="button" class="ef-unlock-tab-btn" id="cstUnlock_${t.id}" hidden data-tip="Unlock this verified tab so fields can be edited">Unlock</button>
+                    </div>
                     <div class="ef-tab-card-nav">
                         <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-cst-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREVIOUS TAB</button>
                         <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-cst-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT TAB →</button>
@@ -300,8 +355,24 @@
             `;
             pagesHost.appendChild(sec);
             sec.querySelector(`#cstVerify_${t.id}`).addEventListener("change", ev => {
-                tabVerifications[t.id] = ev.target.checked;
+                if (ev.target.checked) {
+                    const user = getUserStamp();
+                    tabVerifications[t.id] = true;
+                    tabLockMeta[t.id] = { verified: true, verifiedBy: user.label, verifiedAt: new Date().toISOString() };
+                    if (editingCustomerId) saveCstLockMeta(cid(), editingCustomerId, tabLockMeta);
+                    applyTabLock(t.id);
+                    refreshProgress();
+                    status(root, `TAB ${t.badge} VERIFIED & LOCKED BY ${user.label}`, "success");
+                }
+            });
+            sec.querySelector(`#cstUnlock_${t.id}`)?.addEventListener("click", () => {
+                if (formMode === "view") return;
+                tabVerifications[t.id] = false;
+                tabLockMeta[t.id] = { verified: false, verifiedBy: "", verifiedAt: "" };
+                if (editingCustomerId) saveCstLockMeta(cid(), editingCustomerId, tabLockMeta);
+                applyTabLock(t.id);
                 refreshProgress();
+                status(root, `TAB ${t.badge} UNLOCKED FOR EDITING`);
             });
             sec.querySelector(`[data-cst-prev="${t.id}"]`)?.addEventListener("click", () => {
                 if (idx > 0) switchTab(TABS[idx - 1].id);
@@ -499,17 +570,18 @@
         function renderKycAndBank() {
             const kycBox = document.getElementById("cstKycRows");
             kycBox.replaceChildren();
+            const tab4Frozen = formMode === "view" || isTabLocked("tab4");
             KYC_DEFS.forEach(def => {
                 const state = kycState[def.key] || (kycState[def.key] = { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" });
                 const row = el("div", "ef-kyc-row" + (state.applicable ? "" : " is-frozen"));
-                const disabled = formMode === "view" || !state.applicable;
+                const disabled = tab4Frozen || !state.applicable;
 
                 const head = el("div", "ef-kyc-row-head");
                 head.append(el("strong", "", def.label));
                 const yesNoSel = el("select", "ef-kyc-yn");
                 yesNoSel.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
                 yesNoSel.value = state.applicable ? "true" : "false";
-                yesNoSel.disabled = formMode === "view";
+                yesNoSel.disabled = tab4Frozen;
                 yesNoSel.onchange = () => {
                     state.applicable = yesNoSel.value === "true";
                     if (!state.applicable) {
@@ -598,14 +670,14 @@
             const bankCard = document.getElementById("cstBankCard");
             bankCard.replaceChildren();
             bankCard.className = "ef-bank-card" + (bankState.applicable ? "" : " is-frozen");
-            const bDisabled = formMode === "view" || !bankState.applicable;
+            const bDisabled = tab4Frozen || !bankState.applicable;
 
             const bHead = el("div", "ef-kyc-row-head");
             bHead.append(el("strong", "", "BANK DETAILS & CANCELLED CHEQUE COMPLIANCE"));
             const bYn = el("select", "ef-kyc-yn");
             bYn.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
             bYn.value = bankState.applicable ? "true" : "false";
-            bYn.disabled = formMode === "view";
+            bYn.disabled = tab4Frozen;
             bYn.onchange = () => {
                 bankState.applicable = bYn.value === "true";
                 if (!bankState.applicable) bankState = defaultBankState();
@@ -686,6 +758,7 @@
         function renderBranchAddresses() {
             const list = document.getElementById("cstBranchAddrList");
             list.replaceChildren();
+            const tab3Frozen = formMode === "view" || isTabLocked("tab3");
             if (!branchAddresses.length) {
                 list.append(el("p", "ef-hint", "No additional branch or plant locations added yet."));
                 return;
@@ -694,48 +767,80 @@
                 const card = el("div", "ef-repeater-card");
                 const head = el("div", "ef-repeater-card-head");
                 head.append(el("strong", "", `Branch / Plant Location #${idx + 1}`));
-                if (formMode !== "view") {
+                if (!tab3Frozen) {
                     const rm = el("button", "erp-btn erp-btn-ghost ef-btn-sm", "Remove");
                     rm.type = "button";
+                    rm.dataset.tip = "Remove this branch or plant address card";
                     rm.onclick = () => { branchAddresses.splice(idx, 1); renderBranchAddresses(); refreshProgress(); };
                     head.append(rm);
                 }
                 const grid = el("div", "ef-grid ef-grid-4");
+                const inputsMap = {};
+                let pinHintEl = null;
+                let pinSeq = 0;
+
+                const triggerPinFetch = async (pinRaw) => {
+                    const pin = String(pinRaw || "").replace(/\D/g, "").slice(0, 6);
+                    addr.pinCode = pin;
+                    if (inputsMap.pinCode) inputsMap.pinCode.value = pin;
+                    pinSeq++;
+                    const seq = pinSeq;
+                    if (pin.length !== 6) {
+                        if (pinHintEl) pinHintEl.textContent = "";
+                        return;
+                    }
+                    if (pinHintEl) pinHintEl.textContent = "Checking PIN...";
+                    try {
+                        const res = window.erpLookupPincode ? await window.erpLookupPincode(pin) : { ok: false };
+                        if (seq !== pinSeq) return;
+                        if (res.ok) {
+                            if (res.district) addr.district = res.district;
+                            if (res.city) addr.city = res.city;
+                            if (res.state) addr.state = res.state;
+                            if (res.country) addr.country = res.country;
+                            if (inputsMap.district) inputsMap.district.value = addr.district || "";
+                            if (inputsMap.city) inputsMap.city.value = addr.city || "";
+                            if (inputsMap.state) inputsMap.state.value = addr.state || "";
+                            if (inputsMap.country) inputsMap.country.value = addr.country || "India";
+                            if (pinHintEl) pinHintEl.textContent = res.city ? `Found: ${res.city}, ${res.state}` : `State: ${res.state}`;
+                            refreshProgress();
+                        } else if (pinHintEl) {
+                            pinHintEl.textContent = "PIN not found — enter manually";
+                        }
+                    } catch {
+                        if (seq === pinSeq && pinHintEl) pinHintEl.textContent = "Lookup failed — enter manually";
+                    }
+                };
+
                 const addF = (label, key, placeholder, full = false) => {
                     const w = el("label", "ef-field" + (full ? " ef-full" : ""));
                     w.append(el("span", "", label));
                     const inp = el("input");
                     inp.value = addr[key] || "";
                     inp.placeholder = placeholder || "";
-                    inp.disabled = formMode === "view";
-                    inp.oninput = () => { addr[key] = inp.value; };
+                    inp.disabled = tab3Frozen;
+                    inputsMap[key] = inp;
+                    inp.oninput = () => {
+                        addr[key] = inp.value;
+                        if (key === "pinCode") {
+                            const digits = inp.value.replace(/\D/g, "").slice(0, 6);
+                            inp.value = digits;
+                            addr.pinCode = digits;
+                            if (digits.length === 6) triggerPinFetch(digits);
+                            else if (pinHintEl) pinHintEl.textContent = "";
+                        }
+                    };
                     if (key === "pinCode") {
                         inp.maxLength = 6;
-                        inp.onblur = async () => {
-                            const pin = inp.value.replace(/\D/g, "").slice(0, 6);
-                            inp.value = pin;
-                            addr.pinCode = pin;
-                            if (/^\d{6}$/.test(pin)) {
-                                try {
-                                    const r = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
-                                    const d = await r.json();
-                                    const resObj = Array.isArray(d) ? d[0] : d;
-                                    if (resObj?.Status === "Success" && resObj.PostOffice?.length) {
-                                        const po = resObj.PostOffice[0];
-                                        addr.district = po.District || addr.district;
-                                        addr.city = po.Block || po.District || po.Name || addr.city;
-                                        addr.state = po.State || addr.state;
-                                        renderBranchAddresses();
-                                    }
-                                } catch {}
-                            }
-                        };
+                        pinHintEl = el("small", "ef-pin-hint");
+                        w.append(inp, pinHintEl);
+                    } else {
+                        w.append(inp);
                     }
-                    w.append(inp);
                     grid.append(w);
                 };
                 addF("LOCATION / PLANT NAME", "locationName", "e.g. Durgapur Plant");
-                addF("PIN CODE", "pinCode", "6-digit PIN");
+                addF("PIN CODE (6 DIGITS)", "pinCode", "6-digit PIN");
                 addF("CITY", "city", "City");
                 addF("DISTRICT", "district", "District");
                 addF("STATE", "state", "State");
@@ -747,7 +852,7 @@
         }
 
         document.getElementById("cstAddBranchAddrBtn").onclick = () => {
-            if (formMode === "view") return;
+            if (formMode === "view" || isTabLocked("tab3")) return;
             branchAddresses.push({ locationName: "", pinCode: "", address: "", city: "", district: "", state: "", country: "India" });
             renderBranchAddresses();
         };
@@ -795,7 +900,8 @@
         const tdsSecEl = document.getElementById("cst_tds_section");
         function syncTds() {
             const yes = tdsAppEl.value === "true";
-            tdsSecEl.disabled = formMode === "view" || !yes;
+            tdsSecEl.dataset.ruleDisabled = yes ? "" : "1";
+            tdsSecEl.disabled = formMode === "view" || isTabLocked("tab5") || !yes;
             if (!yes) tdsSecEl.value = "";
         }
         tdsAppEl.addEventListener("change", () => { syncTds(); refreshProgress(); });
@@ -803,29 +909,80 @@
         // PIN Auto-Fetch for Main Customer Address
         const pinEl = document.getElementById("cst_pin_code");
         const pinHint = document.getElementById("cstPinStatus");
+        let mainPinSeq = 0;
         pinEl.addEventListener("input", async () => {
             const pin = pinEl.value.replace(/\D/g, "").slice(0, 6);
             pinEl.value = pin;
+            mainPinSeq++;
+            const seq = mainPinSeq;
             if (pin.length !== 6) { pinHint.textContent = ""; return; }
-            pinHint.textContent = "Fetching PIN details...";
+            pinHint.textContent = "Checking PIN Code...";
             try {
-                const r = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
-                const d = await r.json();
-                const resObj = Array.isArray(d) ? d[0] : d;
-                if (resObj?.Status === "Success" && resObj.PostOffice?.length) {
-                    const po = resObj.PostOffice[0];
-                    document.getElementById("cst_district").value = po.District || "";
-                    document.getElementById("cst_city").value = po.Block || po.District || po.Name || "";
-                    document.getElementById("cst_state").value = po.State || "";
-                    pinHint.textContent = `Found: ${document.getElementById("cst_city").value}, ${document.getElementById("cst_state").value}`;
+                const res = window.erpLookupPincode ? await window.erpLookupPincode(pin) : { ok: false };
+                if (seq !== mainPinSeq) return;
+                if (res.ok) {
+                    if (res.district) document.getElementById("cst_district").value = res.district;
+                    if (res.city) document.getElementById("cst_city").value = res.city;
+                    if (res.state) document.getElementById("cst_state").value = res.state;
+                    if (res.country) document.getElementById("cst_country").value = res.country;
+                    pinHint.textContent = res.city
+                        ? `Found: ${res.city}, ${res.state}`
+                        : `State detected: ${res.state} (Enter City)`;
                     refreshProgress();
                 } else {
                     pinHint.textContent = "PIN not found — enter manually";
                 }
             } catch {
-                pinHint.textContent = "Lookup failed — enter manually";
+                if (seq === mainPinSeq) pinHint.textContent = "Lookup failed — enter manually";
             }
         });
+
+        function applyTabLock(tabId) {
+            const page = root.querySelector(`[data-cst-page="${tabId}"]`);
+            if (!page) return;
+            const locked = isTabLocked(tabId);
+            const ro = formMode === "view";
+            const meta = tabLockMeta[tabId] || { verified: locked, verifiedBy: "", verifiedAt: "" };
+            const body = document.getElementById("cstBody_" + tabId);
+            if (body) {
+                body.querySelectorAll("input, select, textarea, button").forEach(ctrl => {
+                    if (ctrl.id === "cstTab5AgreementBtn") {
+                        ctrl.disabled = false;
+                        return;
+                    }
+                    ctrl.disabled = ro || locked;
+                });
+            }
+            page.classList.toggle("is-tab-locked", locked);
+            const cb = document.getElementById("cstVerify_" + tabId);
+            if (cb) {
+                cb.checked = locked;
+                cb.disabled = ro || locked;
+            }
+            const badge = document.getElementById("cstLockBadge_" + tabId);
+            if (badge) {
+                badge.hidden = !locked;
+                if (locked) {
+                    const who = meta.verifiedBy || getUserStamp().label;
+                    const when = fmtShortStamp(meta.verifiedAt);
+                    badge.textContent = `🔒 LOCKED · Verified by ${who}${when ? " · " + when : ""}`;
+                } else {
+                    badge.textContent = "";
+                }
+            }
+            const unlockBtn = document.getElementById("cstUnlock_" + tabId);
+            if (unlockBtn) unlockBtn.hidden = ro || !locked;
+            if (tabId === "tab3") {
+                const addBtn = document.getElementById("cstAddBranchAddrBtn");
+                if (addBtn) addBtn.hidden = ro || locked;
+                syncBillingAddr();
+                renderBranchAddresses();
+            } else if (tabId === "tab4") {
+                renderKycAndBank();
+            } else if (tabId === "tab5") {
+                syncTds();
+            }
+        }
 
         function switchTab(id) {
             activeTab = id;
@@ -842,15 +999,15 @@
             let totalAll = 0, filledAll = 0;
             TABS.forEach(t => {
                 const body = document.getElementById("cstBody_" + t.id);
-                let fields = Array.from(body.querySelectorAll("input, select, textarea"))
-                    .filter(f => !f.disabled && !f.readOnly && f.type !== "file" && f.type !== "button" && f.type !== "checkbox");
+                const fields = Array.from(body.querySelectorAll("input, select, textarea"))
+                    .filter(f => !f.dataset.ruleDisabled && !f.readOnly && f.type !== "file" && f.type !== "button" && f.type !== "checkbox");
                 if (t.id === "tab4") {
                     const applicableDocs = KYC_DEFS.filter(d => kycState[d.key]?.applicable);
                     const total4 = applicableDocs.length + (bankState.applicable ? 3 : 0);
                     const filled4 = applicableDocs.filter(d => String(kycState[d.key]?.docNumber || "").trim() !== "").length
                         + (bankState.applicable ? [bankState.bankName, bankState.accountNumber, bankState.ifscCode].filter(v => String(v || "").trim() !== "").length : 0);
                     totalAll += Math.max(1, total4);
-                    filledAll += total4 ? filled4 : (Object.values(kycState).some(v => v) ? 0 : 0);
+                    filledAll += total4 ? filled4 : 0;
                     const pill = root.querySelector(`[data-cst-section-count="${t.id}"]`);
                     if (pill) {
                         pill.textContent = total4 ? `${filled4} / ${total4} Filled` : "Configure YES/NO";
@@ -872,7 +1029,7 @@
             const pct = totalAll ? Math.round((filledAll / totalAll) * 100) : 0;
             document.getElementById("cstOverallFill").style.width = pct + "%";
             document.getElementById("cstOverallPercent").textContent = pct + "%";
-            document.getElementById("cstOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${Object.values(tabVerifications).filter(Boolean).length}/6 Tabs Verified`;
+            document.getElementById("cstOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${Object.values(tabVerifications).filter(Boolean).length}/6 Tabs Verified & Locked`;
             document.getElementById("cstProgressTrack").setAttribute("aria-valuenow", String(pct));
             document.getElementById("cstFormProgress").classList.toggle("is-complete", totalAll > 0 && filledAll === totalAll);
         }
@@ -896,15 +1053,7 @@
             document.getElementById("cstSaveBtn").textContent = mode === "new" ? "SAVE CUSTOMER" : "SAVE CHANGES";
             document.getElementById("cstResetBtn").hidden = ro;
             document.getElementById("cstCancelBtn").textContent = ro ? "BACK TO REGISTER" : "CANCEL";
-            document.getElementById("cstAddBranchAddrBtn").hidden = ro;
-            root.querySelectorAll("#cstForm input, #cstForm select, #cstForm textarea").forEach(elNode => {
-                if (["cst_customer_code", "cst_created_by", "cst_created_at", "cst_modified_by", "cst_modified_at", "cst_verification_date"].includes(elNode.id)) return;
-                elNode.disabled = ro;
-            });
-            syncBillingAddr();
-            syncTds();
-            renderKycAndBank();
-            renderBranchAddresses();
+            TABS.forEach(t => applyTabLock(t.id));
         }
 
         function applyCustomerData(c) {
@@ -968,14 +1117,14 @@
             setVal("cst_verification_date", c.verification_date ? fmtDateTime(c.verification_date) : "AUTO ON VERIFICATION");
 
             tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false, ...(c.tab_verifications || {}) };
+            tabLockMeta = loadCstLockMeta(cid(), c.customer_id);
             TABS.forEach(t => {
-                const cb = document.getElementById("cstVerify_" + t.id);
-                if (cb) cb.checked = Boolean(tabVerifications[t.id]);
+                if (tabVerifications[t.id] && !tabLockMeta[t.id]?.verified) {
+                    tabLockMeta[t.id] = { verified: true, verifiedBy: c.verified_by || c.modified_by || getUserStamp().label, verifiedAt: c.verification_date || c.modified_at || "" };
+                }
             });
-            syncBillingAddr();
-            syncTds();
-            renderKycAndBank();
-            renderBranchAddresses();
+            pinHint.textContent = "";
+            TABS.forEach(t => applyTabLock(t.id));
             refreshProgress();
         }
 
@@ -1302,6 +1451,7 @@
                 const res = await api("/api/cst/customers/save", payload);
                 companyContext = res.companyContext || companyContext;
                 editingCustomerId = res.customer.customer_id;
+                saveCstLockMeta(cid(), editingCustomerId, tabLockMeta);
                 editingSnapshot = JSON.parse(JSON.stringify(res.customer));
                 applyCustomerData(res.customer);
                 setFormMode("edit");

@@ -34,7 +34,7 @@
         { resource_code: "MST_COMPANY", module_code: "MST", module_name: "MASTER", resource_name: "Company Master", resource_type: "FORM", display_order: 1 },
         { resource_code: "MST_BRANCH", module_code: "MST", module_name: "MASTER", resource_name: "Branch Master", resource_type: "FORM", display_order: 2 },
         { resource_code: "MST_CUSTOMER", module_code: "MST", module_name: "MASTER", resource_name: "Customer Master", resource_type: "FORM", display_order: 3 },
-        { resource_code: "OPS_ENQUIRY", module_code: "OPS", module_name: "OPERATION", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 }
+        { resource_code: "OPS_ENQUIRY", module_code: "CRM", module_name: "CRM", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 }
     ];
 
     const resourceActions = [
@@ -626,7 +626,7 @@
         };
     }
 
-    function handleDemoApi(urlStr, init) {
+    async function handleDemoApi(urlStr, init) {
         const parsed = new URL(urlStr, window.location.origin);
         const urlPath = parsed.pathname;
         const method = String(init?.method || "GET").toUpperCase();
@@ -1200,10 +1200,52 @@
         }
 
         if (method === "GET" && urlPath.startsWith("/api/pincode/")) {
-            const pin = urlPath.split("/")[3] || "";
-            const map = { "700016": { District: "Kolkata", State: "West Bengal" }, "400072": { District: "Mumbai", State: "Maharashtra" }, "400703": { District: "Thane", State: "Maharashtra" }, "110020": { District: "New Delhi", State: "Delhi" } };
-            const office = map[pin] || { District: "Mumbai", State: "Maharashtra" };
-            return jsonResponse(200, [{ Status: "Success", PostOffice: [office] }]);
+            const pin = (urlPath.split("/")[3] || "").replace(/\D/g, "").slice(0, 6);
+            if (!/^\d{6}$/.test(pin)) return jsonResponse(400, { success: false, message: "INVALID PIN CODE" });
+            try {
+                const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+                const t = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+                const liveRes = await nativeFetch("https://api.postalpincode.in/pincode/" + pin, ctrl ? { signal: ctrl.signal } : undefined);
+                if (t) clearTimeout(t);
+                if (liveRes.ok) {
+                    const liveJson = await liveRes.json();
+                    if (Array.isArray(liveJson) && liveJson[0]?.Status === "Success" && liveJson[0]?.PostOffice?.length) {
+                        return jsonResponse(200, liveJson);
+                    }
+                }
+            } catch {}
+            const exactMap = {
+                "700001": { District: "Kolkata", Block: "Kolkata", State: "West Bengal" },
+                "700016": { District: "Kolkata", Block: "Park Street", State: "West Bengal" },
+                "711101": { District: "Howrah", Block: "Howrah", State: "West Bengal" },
+                "713201": { District: "Paschim Bardhaman", Block: "Durgapur", State: "West Bengal" },
+                "400001": { District: "Mumbai", Block: "Fort", State: "Maharashtra" },
+                "400072": { District: "Mumbai", Block: "Andheri East", State: "Maharashtra" },
+                "400703": { District: "Thane", Block: "Vashi", State: "Maharashtra" },
+                "411001": { District: "Pune", Block: "Pune", State: "Maharashtra" },
+                "110001": { District: "New Delhi", Block: "Connaught Place", State: "Delhi" },
+                "110020": { District: "South Delhi", Block: "Okhla", State: "Delhi" },
+                "122001": { District: "Gurugram", Block: "Gurugram", State: "Haryana" },
+                "201301": { District: "Gautam Buddha Nagar", Block: "Noida", State: "Uttar Pradesh" },
+                "226001": { District: "Lucknow", Block: "Lucknow", State: "Uttar Pradesh" },
+                "302001": { District: "Jaipur", Block: "Jaipur", State: "Rajasthan" },
+                "380001": { District: "Ahmedabad", Block: "Ahmedabad", State: "Gujarat" },
+                "395001": { District: "Surat", Block: "Surat", State: "Gujarat" },
+                "452001": { District: "Indore", Block: "Indore", State: "Madhya Pradesh" },
+                "492001": { District: "Raipur", Block: "Raipur", State: "Chhattisgarh" },
+                "500001": { District: "Hyderabad", Block: "Hyderabad", State: "Telangana" },
+                "530001": { District: "Visakhapatnam", Block: "Visakhapatnam", State: "Andhra Pradesh" },
+                "560001": { District: "Bengaluru", Block: "Bengaluru", State: "Karnataka" },
+                "600001": { District: "Chennai", Block: "Chennai", State: "Tamil Nadu" },
+                "682001": { District: "Ernakulam", Block: "Kochi", State: "Kerala" },
+                "751001": { District: "Khordha", Block: "Bhubaneswar", State: "Odisha" },
+                "781001": { District: "Kamrup Metro", Block: "Guwahati", State: "Assam" },
+                "800001": { District: "Patna", Block: "Patna", State: "Bihar" },
+                "831001": { District: "East Singhbhum", Block: "Jamshedpur", State: "Jharkhand" },
+                "834001": { District: "Ranchi", Block: "Ranchi", State: "Jharkhand" }
+            };
+            if (exactMap[pin]) return jsonResponse(200, [{ Status: "Success", PostOffice: [exactMap[pin]] }]);
+            return jsonResponse(404, [{ Status: "Error", Message: "PIN lookup offline" }]);
         }
 
         if (method === "GET" && urlPath === "/api/admin/users") {

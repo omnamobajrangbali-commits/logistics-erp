@@ -61,7 +61,10 @@ document.addEventListener("DOMContentLoaded", function () {
         const branchControl=document.getElementById("activeBranchControl");
         if(branchControl) branchControl.hidden=true;
         delete document.documentElement.dataset.activeCompanyName;
-        try { localStorage.removeItem("activeCompany"); } catch {}
+        window.erpCurrentUser = null;
+        delete document.documentElement.dataset.activeUserId;
+        delete document.documentElement.dataset.activeUsername;
+        try { localStorage.removeItem("activeCompany"); localStorage.removeItem("raja_erp_current_user"); } catch {}
     }
     async function logoutHome() {
         home();
@@ -87,6 +90,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
     async function completeLogin(loginResult, stamp) {
         if(stamp!==generation) return;
+        if (loginResult?.user) {
+            window.erpCurrentUser = loginResult.user;
+            document.documentElement.dataset.activeUserId = String(loginResult.user.user_id || "");
+            document.documentElement.dataset.activeUsername = String(loginResult.user.username || loginResult.user.full_name || "");
+            try { localStorage.setItem("raja_erp_current_user", JSON.stringify(loginResult.user)); } catch {}
+        }
         if (gatewayIntent === "administration") {
             if(!loginResult.user?.is_super_admin) throw new Error("ADMINISTRATION ACCESS DENIED");
             window.location.assign("/admin.html");
@@ -764,6 +773,116 @@ renderCompanyRows(result.companies);
     }
 });
 
+window.erpGetCurrentUser = function () {
+    let u = window.erpCurrentUser || null;
+    if (!u) {
+        try {
+            const raw = localStorage.getItem("raja_erp_current_user");
+            if (raw) u = JSON.parse(raw);
+        } catch {}
+    }
+    const uid = String(u?.user_id || document.documentElement.dataset.activeUserId || "").trim();
+    const uname = String(u?.username || document.documentElement.dataset.activeUsername || "").trim();
+    const fname = String(u?.full_name || "").trim();
+    const handle = (uname || fname || "ERP-USER").toUpperCase();
+    const label = uid ? `${handle} (ID: ${uid})` : handle;
+    return { userId: uid || "1", username: uname || "user", fullName: fname || handle, label };
+};
+
+window.erpLookupPincode = async function (rawPin) {
+    const pin = String(rawPin || "").replace(/\D/g, "").slice(0, 6);
+    if (!/^\d{6}$/.test(pin)) return { ok: false, reason: "INVALID" };
+
+    const parsePostalPayload = (payload) => {
+        const entry = Array.isArray(payload) ? payload[0] : payload;
+        if (entry?.Status === "Success" && Array.isArray(entry.PostOffice) && entry.PostOffice.length > 0) {
+            const po = entry.PostOffice[0];
+            const block = po.Block && po.Block !== "NA" ? po.Block : "";
+            const district = po.District || block || po.Name || "";
+            const city = district || block || po.Name || "";
+            const state = po.State || "";
+            if (city || state) return { ok: true, city, district, state, country: "India", source: "POSTAL_API" };
+        }
+        return null;
+    };
+
+    try {
+        const res = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
+        if (res.ok) {
+            const parsed = parsePostalPayload(await res.json());
+            if (parsed) return parsed;
+        }
+    } catch {}
+
+    try {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
+        const direct = await window.fetch("https://api.postalpincode.in/pincode/" + pin, ctrl ? { signal: ctrl.signal } : undefined);
+        if (timer) clearTimeout(timer);
+        if (direct.ok) {
+            const parsed = parsePostalPayload(await direct.json());
+            if (parsed) return parsed;
+        }
+    } catch {}
+
+    const prefix3 = pin.slice(0, 3);
+    const prefix2 = pin.slice(0, 2);
+    const cityByPrefix3 = {
+        "110": ["New Delhi", "New Delhi", "Delhi"],
+        "121": ["Faridabad", "Faridabad", "Haryana"],
+        "122": ["Gurugram", "Gurugram", "Haryana"],
+        "141": ["Ludhiana", "Ludhiana", "Punjab"],
+        "160": ["Chandigarh", "Chandigarh", "Chandigarh"],
+        "201": ["Noida / Ghaziabad", "Gautam Buddha Nagar", "Uttar Pradesh"],
+        "208": ["Kanpur", "Kanpur Nagar", "Uttar Pradesh"],
+        "226": ["Lucknow", "Lucknow", "Uttar Pradesh"],
+        "302": ["Jaipur", "Jaipur", "Rajasthan"],
+        "380": ["Ahmedabad", "Ahmedabad", "Gujarat"],
+        "395": ["Surat", "Surat", "Gujarat"],
+        "400": ["Mumbai / Navi Mumbai", "Mumbai", "Maharashtra"],
+        "411": ["Pune", "Pune", "Maharashtra"],
+        "440": ["Nagpur", "Nagpur", "Maharashtra"],
+        "452": ["Indore", "Indore", "Madhya Pradesh"],
+        "462": ["Bhopal", "Bhopal", "Madhya Pradesh"],
+        "492": ["Raipur", "Raipur", "Chhattisgarh"],
+        "500": ["Hyderabad", "Hyderabad", "Telangana"],
+        "530": ["Visakhapatnam", "Visakhapatnam", "Andhra Pradesh"],
+        "560": ["Bengaluru", "Bengaluru Urban", "Karnataka"],
+        "600": ["Chennai", "Chennai", "Tamil Nadu"],
+        "641": ["Coimbatore", "Coimbatore", "Tamil Nadu"],
+        "682": ["Kochi", "Ernakulam", "Kerala"],
+        "700": ["Kolkata", "Kolkata", "West Bengal"],
+        "711": ["Howrah", "Howrah", "West Bengal"],
+        "713": ["Durgapur / Asansol", "Paschim Bardhaman", "West Bengal"],
+        "734": ["Siliguri", "Darjeeling", "West Bengal"],
+        "751": ["Bhubaneswar", "Khordha", "Odisha"],
+        "781": ["Guwahati", "Kamrup Metro", "Assam"],
+        "800": ["Patna", "Patna", "Bihar"],
+        "831": ["Jamshedpur", "East Singhbhum", "Jharkhand"],
+        "834": ["Ranchi", "Ranchi", "Jharkhand"]
+    };
+    if (cityByPrefix3[prefix3]) {
+        const [city, district, state] = cityByPrefix3[prefix3];
+        return { ok: true, city, district, state, country: "India", source: "REGION_PREFIX" };
+    }
+
+    const stateByPrefix2 = [
+        [11, 11, "Delhi"], [12, 13, "Haryana"], [14, 15, "Punjab"], [16, 16, "Chandigarh"],
+        [17, 17, "Himachal Pradesh"], [18, 19, "Jammu & Kashmir"], [20, 28, "Uttar Pradesh"],
+        [30, 34, "Rajasthan"], [36, 39, "Gujarat"], [40, 44, "Maharashtra"],
+        [45, 48, "Madhya Pradesh"], [49, 49, "Chhattisgarh"], [50, 50, "Telangana"],
+        [51, 53, "Andhra Pradesh"], [56, 59, "Karnataka"], [60, 64, "Tamil Nadu"],
+        [67, 69, "Kerala"], [70, 74, "West Bengal"], [75, 77, "Odisha"],
+        [78, 78, "Assam"], [79, 79, "North East"], [80, 82, "Bihar"], [83, 85, "Jharkhand"]
+    ];
+    const p2Num = Number(prefix2);
+    const stHit = stateByPrefix2.find(([a, b]) => p2Num >= a && p2Num <= b);
+    if (stHit) {
+        return { ok: true, city: "", district: "", state: stHit[2], country: "India", source: "STATE_PREFIX" };
+    }
+    return { ok: false, reason: "NOT_FOUND" };
+};
+
 function setupPinLookup(pinId, cityId, stateId, statusId) {
     const pinInput = document.getElementById(pinId);
     const cityInput = document.getElementById(cityId);
@@ -790,25 +909,25 @@ function setupPinLookup(pinId, cityId, stateId, statusId) {
         statusMessage.className = "pin-status is-loading";
 
         try {
-            const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin);
-            if (!response.ok) throw new Error("PIN API failed.");
-            const result = await response.json();
+            const res = await window.erpLookupPincode(pin);
             if (currentRequest !== requestNumber) return;
 
-            if (!result || result[0].Status !== "Success" || !result[0].PostOffice || result[0].PostOffice.length === 0) {
-                statusMessage.textContent = "INVALID PIN CODE.";
+            if (!res.ok) {
+                statusMessage.textContent = "PIN NOT FOUND. ENTER MANUALLY.";
                 statusMessage.className = "pin-status is-error";
                 return;
             }
 
-            const office = result[0].PostOffice[0];
-            cityInput.value = office.District || office.Block || office.Name || "";
-            stateInput.value = office.State || "";
+            if (res.city) cityInput.value = res.city;
+            if (res.state) stateInput.value = res.state;
             cityInput.dispatchEvent(new Event("input", { bubbles: true }));
+            stateInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-            statusMessage.textContent = "LOCATION FOUND: " + cityInput.value + ", " + stateInput.value;
+            statusMessage.textContent = res.city
+                ? `LOCATION FOUND: ${res.city}, ${res.state}`
+                : `STATE DETECTED: ${res.state} (Enter City)`;
             statusMessage.className = "pin-status is-success";
-        } catch (error) {
+        } catch {
             if (currentRequest !== requestNumber) return;
             statusMessage.textContent = "LOOKUP FAILED. ENTER MANUALLY.";
             statusMessage.className = "pin-status is-error";
@@ -856,9 +975,9 @@ function initializeERPMainNavigation() {
     const screenCode = document.getElementById("erpActiveScreenCode");
     const info = {
         DB:  { title: "DASHBOARD", description: "COMPANY DASHBOARD WORKSPACE" },
-        CRM: { title: "CRM", description: "CUSTOMER RELATIONSHIP MANAGEMENT WORKSPACE" },
+        CRM: { title: "CRM", description: "CUSTOMER RELATIONSHIP, ENQUIRY, FOLLOW-UP & SALES PIPELINE" },
         MST: { title: "MASTER", description: "CUSTOMER MASTER WORKSPACE" },
-        OPS: { title: "OPERATION", description: "ENQUIRY FORM WORKSPACE" },
+        OPS: { title: "OPERATION", description: "FLEET DISPATCH, TRIP EXECUTION, LR & POD OPERATIONS" },
         FIN: { title: "FINANCE", description: "FINANCE AND ACCOUNTS WORKSPACE" },
         RPT: { title: "REPORT", description: "REPORTING AND ANALYSIS WORKSPACE" },
         HRA: { title: "HRA", description: "HUMAN RESOURCES AND ADMINISTRATION WORKSPACE" }
@@ -1489,7 +1608,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CMP-01", title: "Company Master", module: "MST", desc: "Create, edit & select company" },
     { code: "BRN-01", title: "Branch Master", module: "MST", desc: "Manage branches & user access" },
     { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement" },
-    { code: "ENQ-01", title: "Enquiry Entry Form", module: "OPS", desc: "Logistics enquiry register & 6-group entry" }
+    { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry" }
   ];
 
   function normalizeTcode(raw) {
@@ -1696,9 +1815,9 @@ document.addEventListener("DOMContentLoaded", function () {
         setTcodeStatus("ENQUIRY FORM IS LOADING...", "error");
         return;
       }
-      prepareWorkspaceModuleScreen("OPERATION", "ENQ-01");
+      prepareWorkspaceModuleScreen("CRM", "ENQ-01");
       window.erpForms.openEnquiryForm();
-      setTcodeStatus("OPENED ENQ-01 · ENQUIRY ENTRY", "success");
+      setTcodeStatus("OPENED ENQ-01 · CRM ENQUIRY ENTRY", "success");
       if (input) input.value = "ENQ-01";
     }
   }
@@ -1736,6 +1855,337 @@ document.addEventListener("DOMContentLoaded", function () {
       const palette = document.getElementById("erpTcodePalette");
       if (palette && !palette.hidden) palette.hidden = true;
     }
+  });
+})();
+
+// ======================================
+// GLOBAL HOVER COMMENT TOOLTIPS & SCREENSHOT UTILITY
+// ======================================
+(function initHoverTooltipsAndScreenshot() {
+  const TOOLTIP_BY_ID = {
+    gatewayAdminBtn: "Open System Administration console for users, roles & security",
+    gatewayCreateBtn: "Register a new company profile in RAJA ERP",
+    gatewaySelectBtn: "Login and open an existing company workspace",
+    previewDemoBtn: "Enter instant Preview Demo Mode with sample company & ERP data",
+    erpLoginBtn: "Verify credentials and sign in to the ERP",
+    loginBackBtn: "Return to the Company Gateway screen",
+    backToGatewayBtn: "Sign out and return to Company Gateway",
+    startButton: "Open the Company Registration form (CMP-01)",
+    viewCompaniesBtn: "Refresh the registered companies table",
+    saveCompanyBtn: "Save company registration / updates to database",
+    cancelCompanyFormBtn: "Close form and return to Company Register",
+    resetCompanyFormBtn: "Reset unsaved changes in Company form",
+    backFromCompanyEditBtn: "Close Company Master form and go back",
+    changeCompanyBtn: "Switch to a different company or return to Gateway",
+    applyPeriodBtn: "Lock selected Financial Year & Period and open Module Explorer",
+    resetPeriodBtn: "Reset Financial Period filters",
+    backToCompanySelection: "Go back to Company Register",
+    backToFinancialPeriod: "Return to Financial Period Control",
+    erpBackToModules: "Go back to Module Explorer (01–07)",
+    globalTcodeGo: "Run T-Code command (e.g. CST-01, ENQ-01, BRN-01, CMP-01)",
+    efBranchNew: "Create a new Branch location (BRN-01)",
+    efBranchRefresh: "Reload Branch Register from server",
+    efBranchSave: "Save branch details & user assignments",
+    efBranchReset: "Reset branch fields to last saved state",
+    efBranchCancel: "Discard edits and return to Branch Register",
+    efBackToBranchRegister: "Go back to Branch Register list",
+    efBackToMaster: "Exit Branch Master and return to previous screen",
+    efBranchTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
+    efChangeSelectedCompany: "Switch active company",
+    efBranchAssignSave: "Save selected user access permissions for this branch",
+    cstCreateBtn: "Register a new Customer across 6 KYC & Credit tabs (CST-01)",
+    cstNewTopBtn: "Start a new Customer Master registration",
+    cstRegisterTabBtn: "View all registered customers in Customer Register",
+    cstRefreshBtn: "Reload Customer Register list",
+    cstSaveBtn: "Save all 6 customer tabs to database",
+    cstResetBtn: "Restore saved customer data or clear form",
+    cstCancelBtn: "Discard unsaved edits and return to Customer Register",
+    cstTopAgreementBtn: "Generate printable A4 Legal Credit Facility Agreement",
+    cstTab5AgreementBtn: "Preview & print A4 Credit Facility Undertaking Deed",
+    cstAddBranchAddrBtn: "Add an additional branch or plant address card",
+    cstCloseModule: "Exit Customer Master and return to Master home",
+    cstTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
+    enqCreateBtn: "Log a new CRM Logistics Enquiry (ENQ-01)",
+    enqNewTopBtn: "Start a new Logistics Enquiry entry",
+    enqRegisterTabBtn: "View all enquiries in CRM Enquiry Register",
+    enqRefreshBtn: "Reload Enquiry Register from server",
+    enqSaveBtn: "Save enquiry details & linked customer snapshot",
+    enqResetBtn: "Restore saved enquiry data or clear form",
+    enqCancelBtn: "Discard unsaved edits and return to Enquiry Register",
+    enqOpenCstBtn: "Jump to Customer Master (CST-01) to register a new customer",
+    enqAddLoadingBtn: "Add another pickup / loading point with PIN auto-fetch",
+    enqAddUnloadingBtn: "Add another delivery / unloading point with PIN auto-fetch",
+    enqCloseModule: "Exit Enquiry screen and return to CRM workspace",
+    enqTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
+    efOpenCustomer: "Open 6-tab Customer Master Register & KYC workspace (CST-01)",
+    efOpenEnquiry: "Open CRM Logistics Enquiry Register & 6-tab entry (ENQ-01)",
+    crmAddFollowupBtn: "Log a customer call, follow-up reminder or feedback note",
+    erpScreenshotBtn: "Capture & download a PNG screenshot of the current screen"
+  };
+
+  function inferButtonTip(el) {
+    if (!el) return "";
+    if (el.dataset.tip) return el.dataset.tip;
+    if (el.id && TOOLTIP_BY_ID[el.id]) return TOOLTIP_BY_ID[el.id];
+    if (el.dataset.tcode) return `Quick jump directly to ${el.dataset.tcode}`;
+    if (el.dataset.cstAction === "view") return "Open customer profile in read-only view mode";
+    if (el.dataset.cstAction === "edit") return "Edit customer KYC, addresses & credit terms";
+    if (el.dataset.cstAction === "agreement") return "Preview & print A4 Credit Facility Agreement";
+    if (el.dataset.enqAction === "view") return "View enquiry summary in read-only mode";
+    if (el.dataset.enqAction === "edit") return "Edit enquiry cargo, fleet & route details";
+    if (el.dataset.actionCode === "MST-BRANCH-SELECT-004") return "Set this branch as active working branch";
+    if (el.dataset.actionCode === "MST-BRANCH-VIEW-003") return "View branch details in read-only mode";
+    if (el.dataset.actionCode === "MST-BRANCH-EDIT-002") return "Edit branch profile, address & user access";
+    if (el.dataset.securityAction === "ASSIGN") return "Manage user access rights for this branch";
+    if (el.classList.contains("ef-tab-prev-btn")) return "Move to previous tab in this form";
+    if (el.classList.contains("ef-tab-next-btn")) return "Move to next tab in this form";
+    if (el.classList.contains("ef-unlock-tab-btn")) return "Unlock this verified tab so fields can be edited";
+    if (el.classList.contains("tcode-chip")) return `Open ${el.textContent.trim()} screen immediately`;
+    if (el.classList.contains("company-view-action")) return "View complete company registration profile";
+    if (el.classList.contains("company-edit-action")) return "Edit company identity, tax & address details";
+    if (el.classList.contains("company-select-action")) return "Open this company workspace";
+    if (el.dataset.moduleCode) {
+      const m = el.querySelector("strong")?.textContent || el.dataset.moduleCode;
+      return `Open ${m} module workspace`;
+    }
+    if (el.dataset.cstTab || el.dataset.enqTab || el.dataset.branchTab) {
+      return `Switch to ${el.textContent.replace("✓", "").trim()}`;
+    }
+    const titleAttr = el.getAttribute("title");
+    if (titleAttr) {
+      el.dataset.tip = titleAttr;
+      el.removeAttribute("title");
+      return titleAttr;
+    }
+    return "";
+  }
+
+  let tipEl = null;
+  let activeTarget = null;
+
+  function ensureTipEl() {
+    if (tipEl) return tipEl;
+    tipEl = document.createElement("div");
+    tipEl.id = "erpHoverTip";
+    tipEl.className = "erp-hover-tip";
+    tipEl.setAttribute("role", "tooltip");
+    tipEl.hidden = true;
+    document.body.appendChild(tipEl);
+    return tipEl;
+  }
+
+  function showTip(target, text) {
+    if (!text) return;
+    const tip = ensureTipEl();
+    tip.textContent = text;
+    tip.hidden = false;
+    tip.classList.remove("is-below");
+
+    const rect = target.getBoundingClientRect();
+    const tipRect = tip.getBoundingClientRect();
+    const margin = 10;
+    let top = rect.top - tipRect.height - margin;
+    let below = false;
+    if (top < 8) {
+      top = rect.bottom + margin;
+      below = true;
+    }
+    let left = rect.left + rect.width / 2 - tipRect.width / 2;
+    left = Math.max(10, Math.min(left, window.innerWidth - tipRect.width - 10));
+    tip.classList.toggle("is-below", below);
+    tip.style.top = `${Math.round(top)}px`;
+    tip.style.left = `${Math.round(left)}px`;
+  }
+
+  function hideTip() {
+    if (tipEl) tipEl.hidden = true;
+    activeTarget = null;
+  }
+
+  document.addEventListener("mouseover", e => {
+    const target = e.target.closest?.("button, [data-tip], .erp-module-card");
+    if (!target || target === activeTarget) return;
+    if (target.hasAttribute("title") && !target.dataset.tip) {
+      target.dataset.tip = target.getAttribute("title") || "";
+      target.removeAttribute("title");
+    }
+    const text = inferButtonTip(target);
+    if (!text) { hideTip(); return; }
+    activeTarget = target;
+    showTip(target, text);
+  });
+
+  document.addEventListener("mouseout", e => {
+    if (!activeTarget) return;
+    const rel = e.relatedTarget?.closest?.("button, [data-tip], .erp-module-card");
+    if (rel !== activeTarget) hideTip();
+  });
+
+  document.addEventListener("mousedown", hideTip);
+  document.addEventListener("scroll", hideTip, true);
+
+  function findActiveCaptureRoot() {
+    const dlg = document.querySelector("dialog[open]");
+    if (dlg) return dlg;
+    const compFs = document.getElementById("companyCreationPanel");
+    if (compFs && !compFs.hidden && compFs.classList.contains("company-form-fullscreen")) return compFs;
+    const modHost = document.getElementById("companyModuleContainer");
+    if (modHost && modHost.classList.contains("ef-fullscreen-host") && modHost.children.length) return modHost;
+    const modScreen = document.getElementById("erpModuleScreen");
+    if (modScreen && !modScreen.hidden) return modScreen;
+    const modWs = document.getElementById("erpModuleWorkspace");
+    if (modWs && !modWs.hidden) return modWs;
+    const period = document.getElementById("financialPeriodScreen");
+    if (period && !period.hidden) return period;
+    const compPanel = document.getElementById("companyAccessPanel");
+    if (compPanel && !compPanel.hidden) return compPanel;
+    const login = document.getElementById("erpLoginPanel");
+    if (login && !login.hidden) return login;
+    const gw = document.getElementById("erpGateway");
+    if (gw && !gw.hidden) return gw;
+    return document.body;
+  }
+
+  function collectSameOriginCss() {
+    let css = "";
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        const rules = sheet.cssRules;
+        if (!rules) continue;
+        for (const r of Array.from(rules)) {
+          const text = r.cssText || "";
+          if (!/https?:\/\//i.test(text) || text.includes(window.location.origin)) {
+            css += text + "\n";
+          }
+        }
+      } catch {}
+    }
+    return css;
+  }
+
+  function syncCloneFormValues(origRoot, cloneRoot) {
+    const origInputs = origRoot.querySelectorAll("input, select, textarea");
+    const cloneInputs = cloneRoot.querySelectorAll("input, select, textarea");
+    origInputs.forEach((src, i) => {
+      const dst = cloneInputs[i];
+      if (!dst) return;
+      if (src.tagName === "SELECT") {
+        Array.from(dst.options || []).forEach((opt, idx) => {
+          opt.selected = src.selectedIndex === idx;
+          if (opt.selected) opt.setAttribute("selected", "selected");
+          else opt.removeAttribute("selected");
+        });
+      } else if (src.type === "checkbox" || src.type === "radio") {
+        if (src.checked) dst.setAttribute("checked", "checked");
+        else dst.removeAttribute("checked");
+      } else if (src.tagName === "TEXTAREA") {
+        dst.textContent = src.value || "";
+      } else {
+        dst.setAttribute("value", src.value || "");
+      }
+    });
+  }
+
+  function showShotToast(msg, isErr = false) {
+    let toast = document.getElementById("erpShotToast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "erpShotToast";
+      toast.className = "erp-shot-toast";
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.classList.toggle("is-error", isErr);
+    toast.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { toast.hidden = true; }, 3200);
+  }
+
+  async function captureCurrentScreen() {
+    const btn = document.getElementById("erpScreenshotBtn");
+    const tip = document.getElementById("erpHoverTip");
+    if (tip) tip.hidden = true;
+    if (btn) btn.style.visibility = "hidden";
+
+    try {
+      const target = findActiveCaptureRoot();
+      const rect = target.getBoundingClientRect();
+      const w = Math.max(900, Math.min(1800, Math.round(rect.width || window.innerWidth)));
+      const h = Math.max(600, Math.min(2600, Math.round(Math.max(target.scrollHeight || 0, rect.height || window.innerHeight))));
+
+      const clone = target.cloneNode(true);
+      syncCloneFormValues(target, clone);
+      clone.querySelectorAll("#erpScreenshotBtn, #erpHoverTip, #erpShotToast").forEach(n => n.remove());
+
+      const wrap = document.createElement("div");
+      wrap.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+      wrap.style.cssText = `width:${w}px;min-height:${h}px;background:#edf3fa;overflow:hidden;box-sizing:border-box;`;
+      if (target === document.body) {
+        Array.from(clone.childNodes).forEach(ch => wrap.appendChild(ch));
+      } else {
+        clone.style.position = "static";
+        clone.style.width = "100%";
+        clone.style.height = "auto";
+        clone.style.maxHeight = "none";
+        clone.style.inset = "auto";
+        wrap.appendChild(clone);
+      }
+
+      const cssText = collectSameOriginCss();
+      const xhtml = new XMLSerializer().serializeToString(wrap);
+      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><style>${cssText.replace(/<\/style>/gi, "")}</style><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+
+      const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+      const svgUrl = URL.createObjectURL(svgBlob);
+
+      const img = new Image();
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = svgUrl;
+      });
+
+      const scale = Math.min(2, window.devicePixelRatio || 1);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(w * scale);
+      canvas.height = Math.round(h * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+      ctx.fillStyle = "#edf3fa";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(svgUrl);
+
+      const code = (document.documentElement.dataset.activeScreenCode || target.dataset?.formCode || target.dataset?.screenCode || "SCREEN").replace(/[^A-Za-z0-9_-]/g, "");
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      const filename = `RAJA-ERP-${code}-${stamp}.png`;
+
+      const pngUrl = canvas.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = pngUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showShotToast(`Screenshot saved: ${filename}`);
+    } catch {
+      showShotToast("Direct PNG export blocked by browser — opening Print/Save PDF dialog", true);
+      setTimeout(() => window.print(), 350);
+    } finally {
+      if (btn) btn.style.visibility = "";
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    if (document.getElementById("erpScreenshotBtn")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "erpScreenshotBtn";
+    btn.className = "erp-screenshot-fab no-print";
+    btn.dataset.tip = "Capture & download a PNG screenshot of the current screen";
+    btn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>SCREENSHOT</span>`;
+    btn.addEventListener("click", captureCurrentScreen);
+    document.body.appendChild(btn);
   });
 })();
 
