@@ -34,14 +34,18 @@
         { resource_code: "MST_COMPANY", module_code: "MST", module_name: "MASTER", resource_name: "Company Master", resource_type: "FORM", display_order: 1 },
         { resource_code: "MST_BRANCH", module_code: "MST", module_name: "MASTER", resource_name: "Branch Master", resource_type: "FORM", display_order: 2 },
         { resource_code: "MST_CUSTOMER", module_code: "MST", module_name: "MASTER", resource_name: "Customer Master", resource_type: "FORM", display_order: 3 },
-        { resource_code: "OPS_ENQUIRY", module_code: "CRM", module_name: "CRM", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 }
+        { resource_code: "OPS_ENQUIRY", module_code: "CRM", module_name: "CRM", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 },
+        { resource_code: "CRM_LEAD_CHANNEL", module_code: "CRM", module_name: "CRM", resource_name: "Lead Channel Master (LCH-01)", resource_type: "FORM", display_order: 5 },
+        { resource_code: "HRA_EMPLOYEE", module_code: "HRA", module_name: "HRA", resource_name: "Employee Master (EMP-01)", resource_type: "FORM", display_order: 6 }
     ];
 
     const resourceActions = [
         ["MST_COMPANY", "ENTRY"], ["MST_COMPANY", "VIEW"], ["MST_COMPANY", "EDIT"],
         ["MST_BRANCH", "ENTRY"], ["MST_BRANCH", "VIEW"], ["MST_BRANCH", "EDIT"], ["MST_BRANCH", "ASSIGN"],
         ["MST_CUSTOMER", "ENTRY"], ["MST_CUSTOMER", "VIEW"], ["MST_CUSTOMER", "EDIT"],
-        ["OPS_ENQUIRY", "ENTRY"], ["OPS_ENQUIRY", "VIEW"], ["OPS_ENQUIRY", "EDIT"]
+        ["OPS_ENQUIRY", "ENTRY"], ["OPS_ENQUIRY", "VIEW"], ["OPS_ENQUIRY", "EDIT"],
+        ["CRM_LEAD_CHANNEL", "ENTRY"], ["CRM_LEAD_CHANNEL", "VIEW"], ["CRM_LEAD_CHANNEL", "EDIT"],
+        ["HRA_EMPLOYEE", "ENTRY"], ["HRA_EMPLOYEE", "VIEW"], ["HRA_EMPLOYEE", "EDIT"]
     ];
 
     const branchFields = [
@@ -68,6 +72,9 @@
             nextEnquiryId: 1,
             nextCstCustomerId: 3,
             nextCstEnquiryId: 2,
+            nextEmployeeId: 6,
+            nextLeadChannelId: 6,
+            nextPlanningId: 4,
             nextLookupId: 8,
             nextUserId: 4,
             nextRoleId: 3,
@@ -466,12 +473,16 @@
                         default_currency: "INR",
                         overall_verification_status: "Verified"
                     },
-                    enquiry_source: "Email",
+                    enquiry_source: "Direct Corporate Tender & Email Desk (Direct · LCH-0004)",
+                    lead_channel_id: 4,
                     reference_person: "Rajesh Verma",
                     source_remarks: "Monthly coil dispatch requirement",
-                    received_by_emp_id: "EMP-102",
-                    handled_by_emp_id: "EMP-108",
-                    assigned_branch: "Head Office",
+                    received_by_employee_id: 1,
+                    received_by_emp_id: "EMP-0001 | ROHIT MUKHERJEE",
+                    handled_by_employee_id: 2,
+                    handled_by_emp_id: "EMP-0002 | SOURAV CHATTERJEE",
+                    assigned_branch_id: 1,
+                    assigned_branch: "RJ-BR-0001 | Head Office | Kolkata, West Bengal | HEAD OFFICE",
                     assigned_department: "FTL Operations",
                     load_type: "Full Truck Load (FTL)",
                     commodity_name: "HR Steel Coils",
@@ -515,6 +526,150 @@
                     modified_at: "2026-03-10T10:30:00Z"
                 }
             ],
+            employees: [
+                {
+                    employee_id: 1, company_id: 1, employee_code: "EMP-0001", employee_name: "ROHIT MUKHERJEE",
+                    mobile_number: "9831100201", email: "rohit.m@rajalogistics.example.com", department: "CRM & Sales",
+                    designation: "Inside Sales Coordinator", assigned_branch_id: 1, status: "Active",
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-10T09:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-01-10T09:00:00Z"
+                },
+                {
+                    employee_id: 2, company_id: 1, employee_code: "EMP-0002", employee_name: "SOURAV CHATTERJEE",
+                    mobile_number: "9831100202", email: "sourav.c@rajalogistics.example.com", department: "FTL Operations",
+                    designation: "Key Account & Enquiry Handler", assigned_branch_id: 1, status: "Active",
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-12T09:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-01-12T09:00:00Z"
+                },
+                {
+                    employee_id: 3, company_id: 1, employee_code: "EMP-0003", employee_name: "ANITA DESHMUKH",
+                    mobile_number: "9820100303", email: "anita.d@rajalogistics.example.com", department: "West Zone Commercial",
+                    designation: "Regional Business Lead", assigned_branch_id: 2, status: "Active",
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-14T09:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-01-14T09:00:00Z"
+                },
+                {
+                    employee_id: 4, company_id: 1, employee_code: "EMP-0004", employee_name: "VIKRAM SINGH (FORMER)",
+                    mobile_number: "9811100404", email: "vikram.s@rajalogistics.example.com", department: "ODC & Project Cargo",
+                    designation: "Senior Logistics Executive", assigned_branch_id: 3, status: "Inactive",
+                    created_by: "PREVIEW_ADMIN", created_at: "2025-11-10T09:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-02-05T15:00:00Z"
+                },
+                {
+                    employee_id: 5, company_id: 2, employee_code: "EMP-0001", employee_name: "KARAN MEHTA",
+                    mobile_number: "9820100501", email: "karan@bharatfreight.example.com", department: "Freight Desk",
+                    designation: "Branch Coordinator", assigned_branch_id: 4, status: "Active",
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-15T09:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-01-15T09:00:00Z"
+                }
+            ],
+            leadChannels: [
+                {
+                    channel_id: 1, company_id: 1, channel_code: "LCH-0001", channel_name: "Google Search — FTL & Steel Logistics",
+                    lead_source_type: "Paid", channel_category: "Search Ads",
+                    description: "High-intent commercial transport search campaigns across East & West industrial belts",
+                    status: "Active", platform_provider: "Google Ads India", agency_vendor_name: "GrowthRoute Digital LLP",
+                    campaign_name: "Pan-India FTL Steel Q1", platform_account_ref: "GADS-8842-IN",
+                    contact_person: "Kunal Shah", contact_number: "9820411220", email: "kunal@growthroute.example.com",
+                    target_location: "Kolkata, Durgapur, Jamshedpur, Mumbai", target_customer_type: "Shipper / Corporate",
+                    promoted_service: "FTL & Flatbed Coil Transport", target_market_description: "Steel mills and EPC contractors",
+                    amount_to_be_paid: 45000, payment_frequency: "Monthly", payment_terms: "Net 15 Days via NEFT",
+                    effective_from: "2026-01-01", effective_to: "2026-12-31", payment_status: "Paid", payment_remarks: "March 2026 retainer cleared",
+                    expected_enquiries: 45, expected_final_conversations: 14, planning_period: "Monthly",
+                    target_start_date: "2026-03-01", target_end_date: "2026-03-31",
+                    responsible_employee_id: 1, responsible_department: "CRM & Sales", assigned_branch_id: 1,
+                    approved_by: "RAJA MANAGEMENT", internal_remarks: "Primary inbound paid channel for East-West FTL lanes",
+                    agreement_doc: null, invoice_doc: null,
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-05T10:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-03-01T10:00:00Z"
+                },
+                {
+                    channel_id: 2, company_id: 1, channel_code: "LCH-0002", channel_name: "IndiaMART B2B Freight Directory",
+                    lead_source_type: "Paid", channel_category: "B2B Marketplace",
+                    description: "Verified TrustSeal listing for chemical, polymer, and industrial FTL buyers",
+                    status: "Active", platform_provider: "IndiaMART InterMESH", agency_vendor_name: "Direct Platform Account",
+                    campaign_name: "Industrial FTL Verified", platform_account_ref: "IM-449012",
+                    contact_person: "Neha Tiwari", contact_number: "9810922334", email: "neha.t@indiamart.example.com",
+                    target_location: "Maharashtra, Gujarat, West Bengal", target_customer_type: "Shipper / Manufacturer",
+                    promoted_service: "Closed Container & Tanker Movement", target_market_description: "Mid-market chemical and polymer plants",
+                    amount_to_be_paid: 25000, payment_frequency: "Monthly", payment_terms: "Advance Monthly",
+                    effective_from: "2026-01-01", effective_to: "2026-06-30", payment_status: "Paid", payment_remarks: "Active subscription",
+                    expected_enquiries: 30, expected_final_conversations: 9, planning_period: "Monthly",
+                    target_start_date: "2026-03-01", target_end_date: "2026-03-31",
+                    responsible_employee_id: 2, responsible_department: "FTL Operations", assigned_branch_id: 1,
+                    approved_by: "RAJA MANAGEMENT", internal_remarks: "Handled directly by operations sales desk",
+                    agreement_doc: null, invoice_doc: null,
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-10T11:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-03-02T09:30:00Z"
+                },
+                {
+                    channel_id: 3, company_id: 1, channel_code: "LCH-0003", channel_name: "Existing Client Referral Program",
+                    lead_source_type: "Referral", channel_category: "Partner / Customer Referral",
+                    description: "Consignee and shipper introductions from active corporate accounts",
+                    status: "Active", platform_provider: "Internal Partner Network", agency_vendor_name: "",
+                    campaign_name: "Client Advocacy 2026", platform_account_ref: "INT-REF-01",
+                    contact_person: "Anita Deshmukh", contact_number: "9820100303", email: "anita.d@rajalogistics.example.com",
+                    target_location: "West & Central India", target_customer_type: "Corporate / Freight Forwarder",
+                    promoted_service: "Contract Logistics & Multi-Trip FTL", target_market_description: "Vendor ecosystems of existing accounts",
+                    amount_to_be_paid: 0, payment_frequency: "One-time", payment_terms: "No media cost",
+                    effective_from: "2026-01-01", effective_to: null, payment_status: "Paid", payment_remarks: "Internal organic referral channel",
+                    expected_enquiries: 15, expected_final_conversations: 8, planning_period: "Monthly",
+                    target_start_date: "2026-03-01", target_end_date: "2026-03-31",
+                    responsible_employee_id: 3, responsible_department: "West Zone Commercial", assigned_branch_id: 2,
+                    approved_by: "RAJA MANAGEMENT", internal_remarks: "Zero acquisition fee",
+                    agreement_doc: null, invoice_doc: null,
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-12T10:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-01-12T10:00:00Z"
+                },
+                {
+                    channel_id: 4, company_id: 1, channel_code: "LCH-0004", channel_name: "Direct Corporate Tender & Email Desk",
+                    lead_source_type: "Direct", channel_category: "Inbound Direct",
+                    description: "Direct RFQ emails, annual rate contracts, and repeat shipper tender desks",
+                    status: "Active", platform_provider: "Direct Corporate Desk", agency_vendor_name: "",
+                    campaign_name: "Corporate RFQ Desk", platform_account_ref: "RFQ-DIRECT",
+                    contact_person: "Sourav Chatterjee", contact_number: "9831100202", email: "ops@rajalogistics.example.com",
+                    target_location: "All India", target_customer_type: "Corporate",
+                    promoted_service: "Annual FTL & ODC Contracts", target_market_description: "Enterprise RFQ procurement desks",
+                    amount_to_be_paid: 0, payment_frequency: "Yearly", payment_terms: "Internal Desk",
+                    effective_from: "2026-01-01", effective_to: null, payment_status: "Paid", payment_remarks: "Core inbound direct channel",
+                    expected_enquiries: 25, expected_final_conversations: 15, planning_period: "Monthly",
+                    target_start_date: "2026-03-01", target_end_date: "2026-03-31",
+                    responsible_employee_id: 2, responsible_department: "FTL Operations", assigned_branch_id: 1,
+                    approved_by: "RAJA MANAGEMENT", internal_remarks: "Standard corporate tender channel",
+                    agreement_doc: null, invoice_doc: null,
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-15T10:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-01-15T10:00:00Z"
+                },
+                {
+                    channel_id: 5, company_id: 1, channel_code: "LCH-0005", channel_name: "Legacy Expo Print Campaign 2025",
+                    lead_source_type: "Paid", channel_category: "Trade Fair",
+                    description: "Concluded annual industrial logistics expo print sponsorship",
+                    status: "Inactive", platform_provider: "India Logistics Expo", agency_vendor_name: "ExpoMedia Services",
+                    campaign_name: "Steel & Port Expo 2025", platform_account_ref: "EXPO-2025-19",
+                    contact_person: "Vikram Singh", contact_number: "9811100404", email: "expo@expomedia.example.com",
+                    target_location: "Delhi NCR", target_customer_type: "Corporate",
+                    promoted_service: "ODC Movement", target_market_description: "Heavy engineering exhibitors",
+                    amount_to_be_paid: 60000, payment_frequency: "One-time", payment_terms: "Completed",
+                    effective_from: "2025-10-01", effective_to: "2025-12-31", payment_status: "Paid", payment_remarks: "Closed after 2025 event",
+                    expected_enquiries: 20, expected_final_conversations: 6, planning_period: "Quarterly",
+                    target_start_date: "2025-10-01", target_end_date: "2025-12-31",
+                    responsible_employee_id: 4, responsible_department: "ODC & Project Cargo", assigned_branch_id: 3,
+                    approved_by: "RAJA MANAGEMENT", internal_remarks: "Preserved for historical enquiry reference",
+                    agreement_doc: null, invoice_doc: null,
+                    created_by: "PREVIEW_ADMIN", created_at: "2025-10-01T10:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-01-02T10:00:00Z"
+                }
+            ],
+            leadChannelPlanningHistory: [
+                {
+                    planning_id: 1, company_id: 1, channel_id: 1, planning_code: "PLN-0001", planning_month: "2026-02",
+                    planned_amount: 40000, expected_enquiries: 38, expected_final_conversations: 12,
+                    planning_status: "Closed", remarks: "February baseline industrial steel campaign",
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-01-28T11:00:00Z"
+                },
+                {
+                    planning_id: 2, company_id: 1, channel_id: 1, planning_code: "PLN-0002", planning_month: "2026-03",
+                    planned_amount: 45000, expected_enquiries: 45, expected_final_conversations: 14,
+                    planning_status: "Active", remarks: "Expanded Jamshedpur and Mumbai corridors",
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-02-26T10:15:00Z"
+                },
+                {
+                    planning_id: 3, company_id: 1, channel_id: 2, planning_code: "PLN-0003", planning_month: "2026-03",
+                    planned_amount: 25000, expected_enquiries: 30, expected_final_conversations: 9,
+                    planning_status: "Approved", remarks: "IndiaMART TrustSeal monthly plan",
+                    created_by: "PREVIEW_ADMIN", created_at: "2026-02-27T14:20:00Z"
+                }
+            ],
             lookupValues: [
                 { lookup_id: 1, lookup_type: "LEAD_SOURCE", lookup_value: "Direct Referral" },
                 { lookup_id: 2, lookup_type: "MATERIAL", lookup_value: "Steel Coils" },
@@ -540,8 +695,14 @@
                 const seed = createInitialStore();
                 if (!Array.isArray(memoryStore.cstCustomers)) memoryStore.cstCustomers = seed.cstCustomers;
                 if (!Array.isArray(memoryStore.cstEnquiries)) memoryStore.cstEnquiries = seed.cstEnquiries;
+                if (!Array.isArray(memoryStore.employees)) memoryStore.employees = seed.employees;
+                if (!Array.isArray(memoryStore.leadChannels)) memoryStore.leadChannels = seed.leadChannels;
+                if (!Array.isArray(memoryStore.leadChannelPlanningHistory)) memoryStore.leadChannelPlanningHistory = seed.leadChannelPlanningHistory;
                 if (!memoryStore.nextCstCustomerId) memoryStore.nextCstCustomerId = seed.nextCstCustomerId;
                 if (!memoryStore.nextCstEnquiryId) memoryStore.nextCstEnquiryId = seed.nextCstEnquiryId;
+                if (!memoryStore.nextEmployeeId) memoryStore.nextEmployeeId = seed.nextEmployeeId;
+                if (!memoryStore.nextLeadChannelId) memoryStore.nextLeadChannelId = seed.nextLeadChannelId;
+                if (!memoryStore.nextPlanningId) memoryStore.nextPlanningId = seed.nextPlanningId;
                 return memoryStore;
             }
         } catch {}
@@ -1090,14 +1251,298 @@
             return jsonResponse(d.customer_id ? 200 : 201, { success: true, customer: saved, companyContext });
         }
 
+        function formatBranchAssignmentLabel(b) {
+            if (!b) return "";
+            const fmt = formatBranchForList(store, b);
+            const code = fmt.branch_code || ("BR-" + String(fmt.branch_id).padStart(4, "0"));
+            const cityState = [fmt.city, fmt.state].filter(Boolean).join(", ");
+            const kind = fmt.is_default ? "HEAD OFFICE" : "BRANCH";
+            return [code, fmt.branch_name, cityState, kind].filter(Boolean).join(" | ") + (fmt.is_active === false ? " (INACTIVE)" : "");
+        }
+
+        function enrichEnquiry(e) {
+            const ch = e.lead_channel_id ? store.leadChannels.find(x => x.channel_id === Number(e.lead_channel_id)) : null;
+            const recEmp = e.received_by_employee_id ? store.employees.find(x => x.employee_id === Number(e.received_by_employee_id)) : null;
+            const hanEmp = e.handled_by_employee_id ? store.employees.find(x => x.employee_id === Number(e.handled_by_employee_id)) : null;
+            const br = e.assigned_branch_id ? store.branches.find(x => x.branch_id === Number(e.assigned_branch_id)) : null;
+            return {
+                ...e,
+                linked_channel_code: ch?.channel_code || null,
+                linked_channel_name: ch?.channel_name || null,
+                linked_channel_source_type: ch?.lead_source_type || null,
+                linked_channel_status: ch?.status || null,
+                received_by_code: recEmp?.employee_code || null,
+                received_by_name: recEmp?.employee_name || null,
+                received_by_department: recEmp?.department || null,
+                received_by_status: recEmp?.status || null,
+                handled_by_code: hanEmp?.employee_code || null,
+                handled_by_name: hanEmp?.employee_name || null,
+                handled_by_department: hanEmp?.department || null,
+                handled_by_status: hanEmp?.status || null,
+                assigned_branch_code: br?.branch_code || null,
+                assigned_branch_name: br?.branch_name || null,
+                assigned_branch_status: br?.is_active,
+                assigned_branch_label: br ? formatBranchAssignmentLabel(br) : (e.assigned_branch || "")
+            };
+        }
+
+        // --- Assignment Branches, Employee Master (EMP-01) & Lead Channel Master (LCH-01) ---
+        if (method === "GET" && urlPath === "/api/crm/assignment-branches") {
+            const includeId = Number(parsed.searchParams.get("includeId")) || 0;
+            const statusFilter = (parsed.searchParams.get("status") || "active").toLowerCase();
+            const list = store.branches
+                .filter(b => b.company_id === currentCid && (
+                    statusFilter === "all" ||
+                    (statusFilter === "inactive" ? !b.is_active : (b.is_active || b.branch_id === includeId))
+                ))
+                .sort((a, b) => Number(b.is_default) - Number(a.is_default) || String(a.branch_name).localeCompare(String(b.branch_name)))
+                .map(b => {
+                    const fmt = formatBranchForList(store, b);
+                    return { ...fmt, display_label: formatBranchAssignmentLabel(b) };
+                });
+            return jsonResponse(200, { success: true, branches: list });
+        }
+
+        if (method === "GET" && urlPath === "/api/employees") {
+            const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
+            const statusFilter = (parsed.searchParams.get("status") || "").trim().toLowerCase();
+            const includeId = Number(parsed.searchParams.get("includeId")) || 0;
+            const list = store.employees
+                .filter(e => e.company_id === currentCid)
+                .map(e => {
+                    const br = store.branches.find(b => b.branch_id === Number(e.assigned_branch_id));
+                    return { ...e, branch_name: br?.branch_name || "", assigned_branch_label: formatBranchAssignmentLabel(br) };
+                })
+                .filter(e =>
+                    (!statusFilter || statusFilter === "all" || String(e.status || "Active").toLowerCase() === statusFilter || (includeId > 0 && e.employee_id === includeId)) &&
+                    (!q || [e.employee_code, e.employee_name, e.department, e.designation, e.mobile_number, e.email, e.branch_name].some(v => String(v || "").toLowerCase().includes(q)))
+                );
+            return jsonResponse(200, { success: true, employees: list });
+        }
+
+        const empOneMatch = urlPath.match(/^\/api\/employees\/(\d+)$/);
+        if (method === "GET" && empOneMatch) {
+            const id = Number(empOneMatch[1]);
+            const emp = store.employees.find(x => x.company_id === currentCid && x.employee_id === id);
+            if (!emp) return jsonResponse(404, { success: false, message: "EMPLOYEE NOT FOUND" });
+            const br = store.branches.find(b => b.branch_id === Number(emp.assigned_branch_id));
+            return jsonResponse(200, { success: true, employee: { ...emp, branch_name: br?.branch_name || "", assigned_branch_label: formatBranchAssignmentLabel(br) } });
+        }
+
+        if (method === "POST" && urlPath === "/api/employees/save") {
+            const d = parseBody(init);
+            if (!String(d.employee_name || "").trim()) return jsonResponse(400, { success: false, message: "EMPLOYEE NAME IS REQUIRED" });
+            if (!String(d.department || "").trim()) return jsonResponse(400, { success: false, message: "DEPARTMENT IS REQUIRED" });
+            const br = store.branches.find(b => b.company_id === currentCid && b.branch_id === Number(d.assigned_branch_id));
+            if (!br) return jsonResponse(400, { success: false, message: "ASSIGNED BRANCH IS REQUIRED" });
+            const now = new Date().toISOString();
+            const actor = DEMO_USER.username.toUpperCase();
+            let saved;
+            if (d.employee_id) {
+                saved = store.employees.find(x => x.company_id === currentCid && x.employee_id === Number(d.employee_id));
+                if (!saved) return jsonResponse(404, { success: false, message: "EMPLOYEE NOT FOUND" });
+                if (!br.is_active && Number(saved.assigned_branch_id) !== br.branch_id) {
+                    return jsonResponse(400, { success: false, message: "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED" });
+                }
+                Object.assign(saved, {
+                    employee_name: String(d.employee_name).trim(),
+                    mobile_number: d.mobile_number || null,
+                    email: d.email || null,
+                    department: String(d.department).trim(),
+                    designation: d.designation || null,
+                    assigned_branch_id: br.branch_id,
+                    status: d.status || "Active",
+                    updated_by: actor,
+                    updated_at: now
+                });
+            } else {
+                if (!br.is_active) return jsonResponse(400, { success: false, message: "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED" });
+                const id = store.nextEmployeeId++;
+                const companyCount = store.employees.filter(x => x.company_id === currentCid).length + 1;
+                saved = {
+                    employee_id: id,
+                    company_id: currentCid,
+                    employee_code: "EMP-" + String(companyCount).padStart(4, "0"),
+                    employee_name: String(d.employee_name).trim(),
+                    mobile_number: d.mobile_number || null,
+                    email: d.email || null,
+                    department: String(d.department).trim(),
+                    designation: d.designation || null,
+                    assigned_branch_id: br.branch_id,
+                    status: d.status || "Active",
+                    created_by: actor,
+                    created_at: now,
+                    updated_by: actor,
+                    updated_at: now
+                };
+                store.employees.push(saved);
+            }
+            saveStore(store);
+            return jsonResponse(d.employee_id ? 200 : 201, {
+                success: true,
+                employee: { ...saved, branch_name: br.branch_name, assigned_branch_label: formatBranchAssignmentLabel(br) }
+            });
+        }
+
+        if (method === "POST" && urlPath === "/api/employees/toggle-status") {
+            const d = parseBody(init);
+            const emp = store.employees.find(x => x.company_id === currentCid && x.employee_id === Number(d.employee_id));
+            if (!emp) return jsonResponse(404, { success: false, message: "EMPLOYEE NOT FOUND" });
+            emp.status = d.status || (String(emp.status).toLowerCase() === "active" ? "Inactive" : "Active");
+            emp.updated_by = DEMO_USER.username.toUpperCase();
+            emp.updated_at = new Date().toISOString();
+            saveStore(store);
+            return jsonResponse(200, { success: true, employee: emp });
+        }
+
+        if (method === "GET" && urlPath === "/api/lead-channels") {
+            const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
+            const statusFilter = (parsed.searchParams.get("status") || "").trim().toLowerCase();
+            const includeId = Number(parsed.searchParams.get("includeId")) || 0;
+            const list = store.leadChannels
+                .filter(lc => lc.company_id === currentCid)
+                .map(lc => {
+                    const emp = store.employees.find(e => e.employee_id === Number(lc.responsible_employee_id));
+                    const br = store.branches.find(b => b.branch_id === Number(lc.assigned_branch_id));
+                    const planningCount = store.leadChannelPlanningHistory.filter(p => p.company_id === currentCid && p.channel_id === lc.channel_id).length;
+                    return {
+                        ...lc,
+                        responsible_employee_code: emp?.employee_code || null,
+                        responsible_employee_name: emp?.employee_name || null,
+                        responsible_employee_department: emp?.department || lc.responsible_department || null,
+                        responsible_employee_status: emp?.status || null,
+                        assigned_branch_label: formatBranchAssignmentLabel(br),
+                        planning_count: planningCount
+                    };
+                })
+                .filter(lc =>
+                    (!statusFilter || statusFilter === "all" || String(lc.status || "Active").toLowerCase() === statusFilter || (includeId > 0 && lc.channel_id === includeId)) &&
+                    (!q || [lc.channel_code, lc.channel_name, lc.lead_source_type, lc.channel_category, lc.platform_provider, lc.campaign_name, lc.responsible_employee_name].some(v => String(v || "").toLowerCase().includes(q)))
+                );
+            return jsonResponse(200, { success: true, channels: list });
+        }
+
+        const lchOneMatch = urlPath.match(/^\/api\/lead-channels\/(\d+)$/);
+        if (method === "GET" && lchOneMatch) {
+            const id = Number(lchOneMatch[1]);
+            const lc = store.leadChannels.find(x => x.company_id === currentCid && x.channel_id === id);
+            if (!lc) return jsonResponse(404, { success: false, message: "LEAD CHANNEL NOT FOUND" });
+            const emp = store.employees.find(e => e.employee_id === Number(lc.responsible_employee_id));
+            const br = store.branches.find(b => b.branch_id === Number(lc.assigned_branch_id));
+            const planningHistory = store.leadChannelPlanningHistory
+                .filter(p => p.company_id === currentCid && p.channel_id === id)
+                .sort((a, b) => String(b.planning_month).localeCompare(String(a.planning_month)) || b.planning_id - a.planning_id);
+            return jsonResponse(200, {
+                success: true,
+                channel: {
+                    ...lc,
+                    responsible_employee_code: emp?.employee_code || null,
+                    responsible_employee_name: emp?.employee_name || null,
+                    responsible_employee_department: emp?.department || lc.responsible_department || null,
+                    responsible_employee_status: emp?.status || null,
+                    assigned_branch_label: formatBranchAssignmentLabel(br)
+                },
+                planningHistory
+            });
+        }
+
+        if (method === "POST" && urlPath === "/api/lead-channels/save") {
+            const d = parseBody(init);
+            if (!String(d.channel_name || "").trim()) return jsonResponse(400, { success: false, message: "CHANNEL NAME IS REQUIRED" });
+            const existing = d.channel_id ? store.leadChannels.find(x => x.company_id === currentCid && x.channel_id === Number(d.channel_id)) : null;
+            if (d.channel_id && !existing) return jsonResponse(404, { success: false, message: "LEAD CHANNEL NOT FOUND" });
+
+            const respEmpId = d.responsible_employee_id ? Number(d.responsible_employee_id) : null;
+            const emp = respEmpId ? store.employees.find(e => e.company_id === currentCid && e.employee_id === respEmpId) : null;
+            if (respEmpId && !emp) return jsonResponse(404, { success: false, message: "RESPONSIBLE EMPLOYEE NOT FOUND" });
+            if (emp && String(emp.status).toLowerCase() !== "active" && (!existing || Number(existing.responsible_employee_id) !== respEmpId)) {
+                return jsonResponse(400, { success: false, message: "INACTIVE EMPLOYEE CANNOT BE NEWLY ASSIGNED" });
+            }
+
+            const brId = d.assigned_branch_id ? Number(d.assigned_branch_id) : null;
+            const br = brId ? store.branches.find(b => b.company_id === currentCid && b.branch_id === brId) : null;
+            if (brId && !br) return jsonResponse(404, { success: false, message: "ASSIGNED BRANCH NOT FOUND" });
+            if (br && !br.is_active && (!existing || Number(existing.assigned_branch_id) !== brId)) {
+                return jsonResponse(400, { success: false, message: "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED" });
+            }
+
+            const now = new Date().toISOString();
+            const actor = DEMO_USER.username.toUpperCase();
+            const fields = {
+                ...d,
+                channel_name: String(d.channel_name).trim(),
+                responsible_employee_id: respEmpId,
+                responsible_department: emp ? emp.department : null,
+                assigned_branch_id: brId,
+                updated_by: actor,
+                updated_at: now
+            };
+            let saved;
+            if (existing) {
+                Object.assign(existing, fields);
+                saved = existing;
+            } else {
+                const id = store.nextLeadChannelId++;
+                const companyCount = store.leadChannels.filter(x => x.company_id === currentCid).length + 1;
+                saved = {
+                    ...fields,
+                    channel_id: id,
+                    company_id: currentCid,
+                    channel_code: "LCH-" + String(companyCount).padStart(4, "0"),
+                    status: d.status || "Active",
+                    created_by: actor,
+                    created_at: now
+                };
+                store.leadChannels.unshift(saved);
+            }
+            saveStore(store);
+            return jsonResponse(d.channel_id ? 200 : 201, { success: true, channel: saved });
+        }
+
+        const lchPlanMatch = urlPath.match(/^\/api\/lead-channels\/(\d+)\/planning$/);
+        if (method === "POST" && lchPlanMatch) {
+            const channelId = Number(lchPlanMatch[1]);
+            const d = parseBody(init);
+            const lc = store.leadChannels.find(x => x.company_id === currentCid && x.channel_id === channelId);
+            if (!lc) return jsonResponse(404, { success: false, message: "LEAD CHANNEL NOT FOUND" });
+            if (d.planning_id && d.status_only) {
+                const rec = store.leadChannelPlanningHistory.find(p => p.company_id === currentCid && p.channel_id === channelId && p.planning_id === Number(d.planning_id));
+                if (!rec) return jsonResponse(404, { success: false, message: "PLANNING RECORD NOT FOUND" });
+                rec.planning_status = d.planning_status || rec.planning_status;
+                saveStore(store);
+                return jsonResponse(200, { success: true, planningRecord: rec });
+            }
+            if (!String(d.planning_month || "").trim()) return jsonResponse(400, { success: false, message: "PLANNING MONTH IS REQUIRED" });
+            const id = store.nextPlanningId++;
+            const rec = {
+                planning_id: id,
+                company_id: currentCid,
+                channel_id: channelId,
+                planning_code: "PLN-" + String(id).padStart(4, "0"),
+                planning_month: String(d.planning_month).trim(),
+                planned_amount: d.planned_amount === "" || d.planned_amount == null ? null : Number(d.planned_amount),
+                expected_enquiries: d.expected_enquiries === "" || d.expected_enquiries == null ? null : Number(d.expected_enquiries),
+                expected_final_conversations: d.expected_final_conversations === "" || d.expected_final_conversations == null ? null : Number(d.expected_final_conversations),
+                planning_status: d.planning_status || "Draft",
+                remarks: d.remarks || null,
+                created_by: DEMO_USER.username.toUpperCase(),
+                created_at: new Date().toISOString()
+            };
+            store.leadChannelPlanningHistory.unshift(rec);
+            saveStore(store);
+            return jsonResponse(201, { success: true, planningRecord: rec });
+        }
+
         if (method === "GET" && urlPath === "/api/enq/enquiries") {
             const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
             const statusFilter = (parsed.searchParams.get("status") || "").trim().toLowerCase();
-            const list = store.cstEnquiries.filter(e =>
-                e.company_id === currentCid &&
-                (!statusFilter || String(e.enquiry_status || "").toLowerCase() === statusFilter) &&
-                (!q || [e.enquiry_number, e.customer_name, e.customer_code, e.commodity_name, e.load_type, e.enquiry_source].some(v => String(v || "").toLowerCase().includes(q)))
-            );
+            const list = store.cstEnquiries
+                .filter(e =>
+                    e.company_id === currentCid &&
+                    (!statusFilter || String(e.enquiry_status || "").toLowerCase() === statusFilter)
+                )
+                .map(enrichEnquiry)
+                .filter(e => !q || [e.enquiry_number, e.customer_name, e.customer_code, e.commodity_name, e.load_type, e.enquiry_source, e.linked_channel_name, e.handled_by_name, e.assigned_branch_name].some(v => String(v || "").toLowerCase().includes(q)));
             return jsonResponse(200, { success: true, enquiries: list });
         }
 
@@ -1106,7 +1551,7 @@
             const id = Number(enqOneMatch[1]);
             const e = store.cstEnquiries.find(x => x.company_id === currentCid && x.enquiry_id === id);
             if (!e) return jsonResponse(404, { success: false, message: "ENQUIRY NOT FOUND" });
-            return jsonResponse(200, { success: true, enquiry: e });
+            return jsonResponse(200, { success: true, enquiry: enrichEnquiry(e) });
         }
 
         if (method === "POST" && urlPath === "/api/enq/enquiries/save") {
@@ -1114,6 +1559,38 @@
             const cust = store.cstCustomers.find(c => c.company_id === currentCid && c.customer_id === Number(d.customer_id));
             if (!cust) return jsonResponse(400, { success: false, message: "REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01) MUST BE SELECTED" });
             if (!String(d.commodity_name || "").trim()) return jsonResponse(400, { success: false, message: "COMMODITY / MATERIAL NAME IS REQUIRED" });
+
+            const existing = d.enquiry_id ? store.cstEnquiries.find(x => x.company_id === currentCid && x.enquiry_id === Number(d.enquiry_id)) : null;
+            if (d.enquiry_id && !existing) return jsonResponse(404, { success: false, message: "ENQUIRY NOT FOUND" });
+
+            const leadChannelId = d.lead_channel_id ? Number(d.lead_channel_id) : null;
+            const ch = leadChannelId ? store.leadChannels.find(x => x.company_id === currentCid && x.channel_id === leadChannelId) : null;
+            if (leadChannelId && !ch) return jsonResponse(404, { success: false, message: "SELECTED LEAD CHANNEL NOT FOUND" });
+            if (ch && String(ch.status).toLowerCase() !== "active" && (!existing || Number(existing.lead_channel_id) !== leadChannelId)) {
+                return jsonResponse(400, { success: false, message: "INACTIVE LEAD CHANNEL CANNOT BE NEWLY SELECTED" });
+            }
+
+            const recEmpId = d.received_by_employee_id ? Number(d.received_by_employee_id) : null;
+            const recEmp = recEmpId ? store.employees.find(x => x.company_id === currentCid && x.employee_id === recEmpId) : null;
+            if (recEmpId && !recEmp) return jsonResponse(404, { success: false, message: "RECEIVED BY EMPLOYEE NOT FOUND" });
+            if (recEmp && String(recEmp.status).toLowerCase() !== "active" && (!existing || Number(existing.received_by_employee_id) !== recEmpId)) {
+                return jsonResponse(400, { success: false, message: "INACTIVE EMPLOYEE CANNOT BE NEWLY ASSIGNED" });
+            }
+
+            const hanEmpId = d.handled_by_employee_id ? Number(d.handled_by_employee_id) : null;
+            const hanEmp = hanEmpId ? store.employees.find(x => x.company_id === currentCid && x.employee_id === hanEmpId) : null;
+            if (hanEmpId && !hanEmp) return jsonResponse(404, { success: false, message: "HANDLED BY EMPLOYEE NOT FOUND" });
+            if (hanEmp && String(hanEmp.status).toLowerCase() !== "active" && (!existing || Number(existing.handled_by_employee_id) !== hanEmpId)) {
+                return jsonResponse(400, { success: false, message: "INACTIVE EMPLOYEE CANNOT BE NEWLY ASSIGNED" });
+            }
+
+            const brId = d.assigned_branch_id ? Number(d.assigned_branch_id) : null;
+            const br = brId ? store.branches.find(x => x.company_id === currentCid && x.branch_id === brId) : null;
+            if (brId && !br) return jsonResponse(404, { success: false, message: "ASSIGNED BRANCH NOT FOUND" });
+            if (br && !br.is_active && (!existing || Number(existing.assigned_branch_id) !== brId)) {
+                return jsonResponse(400, { success: false, message: "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED" });
+            }
+
             const now = new Date();
             const actor = DEMO_USER.username.toUpperCase();
             const creditSnapshot = {
@@ -1124,11 +1601,20 @@
                 default_currency: cust.default_currency,
                 overall_verification_status: cust.overall_verification_status
             };
+            const resolvedFields = {
+                lead_channel_id: leadChannelId,
+                enquiry_source: ch ? `${ch.channel_name} (${ch.lead_source_type} · ${ch.channel_code})` : (d.enquiry_source || null),
+                received_by_employee_id: recEmpId,
+                received_by_emp_id: recEmp ? `${recEmp.employee_code} | ${recEmp.employee_name}` : (recEmpId === null ? null : d.received_by_emp_id),
+                handled_by_employee_id: hanEmpId,
+                handled_by_emp_id: hanEmp ? `${hanEmp.employee_code} | ${hanEmp.employee_name}` : (hanEmpId === null ? null : d.handled_by_emp_id),
+                assigned_department: hanEmp?.department || recEmp?.department || (recEmpId === null && hanEmpId === null ? null : d.assigned_department),
+                assigned_branch_id: brId,
+                assigned_branch: br ? formatBranchAssignmentLabel(br) : (d.assigned_branch || null)
+            };
             let saved;
-            if (d.enquiry_id) {
-                saved = store.cstEnquiries.find(x => x.company_id === currentCid && x.enquiry_id === Number(d.enquiry_id));
-                if (!saved) return jsonResponse(404, { success: false, message: "ENQUIRY NOT FOUND" });
-                Object.assign(saved, d, {
+            if (existing) {
+                Object.assign(existing, d, resolvedFields, {
                     customer_id: cust.customer_id,
                     customer_code: cust.customer_code,
                     customer_name: cust.customer_name,
@@ -1137,10 +1623,12 @@
                     modified_by: actor,
                     modified_at: now.toISOString()
                 });
+                saved = existing;
             } else {
                 const id = store.nextCstEnquiryId++;
                 saved = {
                     ...d,
+                    ...resolvedFields,
                     enquiry_id: id,
                     company_id: currentCid,
                     branch_id: store.activeBranchId || 1,
@@ -1161,7 +1649,7 @@
                 store.cstEnquiries.unshift(saved);
             }
             saveStore(store);
-            return jsonResponse(d.enquiry_id ? 200 : 201, { success: true, enquiry: saved });
+            return jsonResponse(existing ? 200 : 201, { success: true, enquiry: enrichEnquiry(saved) });
         }
 
         if (urlPath === "/api/lookup-master" && method === "GET") {

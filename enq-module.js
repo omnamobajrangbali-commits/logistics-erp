@@ -129,7 +129,7 @@
         } catch {}
     }
 
-    window.erpEnquiryModule = function openEnquiryModule({ api, cid, home, status }) {
+    window.erpEnquiryModule = function openEnquiryModule({ api, cid, home, status, restoreState }) {
         const host = document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
         host.classList.add("ef-fullscreen-host");
@@ -261,6 +261,9 @@
 
         let enquiriesList = [];
         let customersCatalog = [];
+        let channelsCatalog = [];
+        let employeesCatalog = [];
+        let branchesCatalog = [];
         let activeTab = "tab1";
         let editingEnquiryId = null;
         let editingSnapshot = null;
@@ -272,6 +275,7 @@
         const isTabLocked = id => Boolean(tabVerifications[id]?.verified);
 
         const showBranch = () => {
+            if (!root.isConnected) return;
             const stamp = document.getElementById("enqBranchStamp");
             if (stamp) stamp.textContent = "ACTIVE BRANCH: " + (window.erpBranch?.activeName() || "NOT SELECTED") + " · " + (document.documentElement.dataset.activeBranchCode || "");
         };
@@ -405,26 +409,35 @@
             </div>
         `;
 
-        // TAB 3: ENQUIRY SOURCE & INTERNAL ASSIGNMENT
+        // TAB 3: ENQUIRY SOURCE & INTERNAL ASSIGNMENT (Connected to LCH-01, EMP-01 & Branch Master)
         document.getElementById("enqBody_tab3").innerHTML = `
             <div class="ef-grid ef-grid-3">
-                <label class="ef-field"><span>ENQUIRY SOURCE</span>
-                    <select id="enq_enquiry_source">
-                        <option value="">Select Source</option>
-                        <option value="Phone">Phone</option>
-                        <option value="Email">Email</option>
-                        <option value="Website">Website</option>
-                        <option value="Reference">Reference</option>
-                        <option value="Tender">Tender</option>
-                        <option value="Existing Customer">Existing Customer</option>
-                        <option value="Other">Other</option>
+                <div class="ef-field">
+                    <label for="enq_lead_channel_id">ENQUIRY SOURCE * (LEAD CHANNEL)</label>
+                    <div class="ef-source-select-row">
+                        <select id="enq_lead_channel_id">
+                            <option value="">Select Lead Channel Source</option>
+                        </select>
+                        <button type="button" id="enqOpenLchShortcutBtn" class="erp-btn erp-btn-secondary ef-inline-shortcut-btn" aria-label="Open Lead Channel Master (LCH-01)" data-tip="Open CRM Lead Channel Master (LCH-01) — manage source &amp; return with draft intact">${ic("plus")}<span>LCH-01</span></button>
+                    </div>
+                </div>
+                <label class="ef-field"><span>REFERENCE PERSON (IF APPLICABLE)</span><input id="enq_reference_person" maxlength="160" placeholder="Optional referrer name"></label>
+                <label class="ef-field"><span>ENQUIRY RECEIVED BY (EMPLOYEE ID)</span>
+                    <select id="enq_received_by_employee_id">
+                        <option value="">Select Employee</option>
                     </select>
                 </label>
-                <label class="ef-field"><span>REFERENCE PERSON (IF APPLICABLE)</span><input id="enq_reference_person" maxlength="160" placeholder="Referrer name"></label>
-                <label class="ef-field"><span>ENQUIRY RECEIVED BY (EMPLOYEE ID)</span><input id="enq_received_by_emp_id" maxlength="80" placeholder="e.g. EMP-102"></label>
-                <label class="ef-field"><span>ENQUIRY HANDLED BY (EMPLOYEE ID)</span><input id="enq_handled_by_emp_id" maxlength="80" placeholder="e.g. EMP-108"></label>
-                <label class="ef-field"><span>DEPARTMENT</span><input id="enq_assigned_department" maxlength="120" placeholder="e.g. FTL Operations"></label>
-                <label class="ef-field"><span>ASSIGNED BRANCH</span><input id="enq_assigned_branch" maxlength="120" placeholder="Branch name"></label>
+                <label class="ef-field"><span>ENQUIRY HANDLED BY (EMPLOYEE ID)</span>
+                    <select id="enq_handled_by_employee_id">
+                        <option value="">Select Employee</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>DEPARTMENT (AUTO FROM EMPLOYEE)</span><input id="enq_assigned_department" maxlength="120" readonly placeholder="Auto-fetched from Employee Master"></label>
+                <label class="ef-field"><span>ASSIGNED BRANCH (BRANCH MASTER)</span>
+                    <select id="enq_assigned_branch_id">
+                        <option value="">Select Branch</option>
+                    </select>
+                </label>
                 <label class="ef-field ef-full"><span>SOURCE REMARKS</span><input id="enq_source_remarks" maxlength="500" placeholder="Additional source notes or tender reference"></label>
             </div>
         `;
@@ -691,6 +704,136 @@
 
         document.getElementById("enqOpenCstBtn").onclick = () => window.erpTcodeRouter?.open("CST-01");
 
+        function syncAssignedDepartment(fallbackDept = "") {
+            const deptInput = document.getElementById("enq_assigned_department");
+            if (!deptInput) return;
+            const handledId = Number(document.getElementById("enq_handled_by_employee_id")?.value || 0);
+            const receivedId = Number(document.getElementById("enq_received_by_employee_id")?.value || 0);
+            const primaryEmp = employeesCatalog.find(emp => Number(emp.employee_id) === handledId)
+                || employeesCatalog.find(emp => Number(emp.employee_id) === receivedId);
+            if (primaryEmp) {
+                deptInput.value = primaryEmp.department || "";
+            } else if (!handledId && !receivedId) {
+                deptInput.value = fallbackDept || "";
+            }
+        }
+
+        function populateAssignmentDropdowns(opts = {}) {
+            const chSel = document.getElementById("enq_lead_channel_id");
+            const recSel = document.getElementById("enq_received_by_employee_id");
+            const hanSel = document.getElementById("enq_handled_by_employee_id");
+            const brSel = document.getElementById("enq_assigned_branch_id");
+            if (!chSel || !recSel || !hanSel || !brSel) return;
+
+            const wantedChannelId = opts.selectedChannelId !== undefined ? String(opts.selectedChannelId || "") : chSel.value;
+            const wantedRecId = opts.selectedReceivedById !== undefined ? String(opts.selectedReceivedById || "") : recSel.value;
+            const wantedHanId = opts.selectedHandledById !== undefined ? String(opts.selectedHandledById || "") : hanSel.value;
+            const activeBrId = window.erpBranch?.activeId?.() ? String(window.erpBranch.activeId()) : "";
+            const wantedBranchId = opts.selectedBranchId !== undefined
+                ? String(opts.selectedBranchId || (editingEnquiryId ? "" : activeBrId))
+                : (brSel.value || (editingEnquiryId ? "" : activeBrId));
+
+            chSel.replaceChildren();
+            chSel.append(new Option("Select Lead Channel Source", ""));
+            channelsCatalog.forEach(ch => {
+                const inactiveTag = String(ch.status || "Active").toLowerCase() !== "active" ? " [INACTIVE — HISTORICAL]" : "";
+                const label = `${ch.channel_name} (${ch.lead_source_type || "Channel"} · ${ch.channel_code})${inactiveTag}`;
+                chSel.append(new Option(label, String(ch.channel_id)));
+            });
+            if (wantedChannelId && Array.from(chSel.options).some(o => o.value === wantedChannelId)) {
+                chSel.value = wantedChannelId;
+            } else if (!wantedChannelId && opts.legacySourceLabel) {
+                const matchedByName = channelsCatalog.find(c => String(c.channel_name || "").toLowerCase() === String(opts.legacySourceLabel).toLowerCase());
+                if (matchedByName) chSel.value = String(matchedByName.channel_id);
+            }
+
+            [recSel, hanSel].forEach((sel, idx) => {
+                sel.replaceChildren();
+                sel.append(new Option(idx === 0 ? "Select Received By Employee" : "Select Handled By Employee", ""));
+                employeesCatalog.forEach(emp => {
+                    const inactiveTag = String(emp.status || "Active").toLowerCase() !== "active" ? " [INACTIVE — HISTORICAL]" : "";
+                    const label = `${emp.employee_code} | ${emp.employee_name} | ${emp.department}${inactiveTag}`;
+                    sel.append(new Option(label, String(emp.employee_id)));
+                });
+            });
+            if (wantedRecId && Array.from(recSel.options).some(o => o.value === wantedRecId)) recSel.value = wantedRecId;
+            if (wantedHanId && Array.from(hanSel.options).some(o => o.value === wantedHanId)) hanSel.value = wantedHanId;
+
+            brSel.replaceChildren();
+            brSel.append(new Option("Select Assigned Branch", ""));
+            branchesCatalog.forEach(br => {
+                const label = br.display_label || `${br.branch_code || br.branch_id} | ${br.branch_name}`;
+                brSel.append(new Option(label, String(br.branch_id)));
+            });
+            if (wantedBranchId && Array.from(brSel.options).some(o => o.value === wantedBranchId)) {
+                brSel.value = wantedBranchId;
+            }
+
+            syncAssignedDepartment(opts.fallbackDept || "");
+        }
+
+        async function loadAssignmentLookups({ includeChannelId = 0, includeEmpIds = [], includeBranchId = 0, preserveSelection = true, overrides = null } = {}) {
+            const empInclude = includeEmpIds.filter(Boolean).join(",");
+            const [chRes, empRes, brRes] = await Promise.all([
+                api(`/api/lead-channels?status=Active&includeId=${Number(includeChannelId) || 0}`).catch(() => ({ channels: [] })),
+                api(`/api/employees?status=Active&includeId=${encodeURIComponent(empInclude)}`).catch(() => ({ employees: [] })),
+                api(`/api/crm/assignment-branches?includeId=${Number(includeBranchId) || 0}`).catch(() => ({ branches: [] }))
+            ]);
+            channelsCatalog = chRes.channels || [];
+            employeesCatalog = empRes.employees || [];
+            branchesCatalog = brRes.branches || [];
+            if (overrides) {
+                populateAssignmentDropdowns(overrides);
+            } else if (preserveSelection) {
+                populateAssignmentDropdowns();
+            } else {
+                populateAssignmentDropdowns({});
+            }
+            refreshProgress();
+        }
+
+        document.getElementById("enq_handled_by_employee_id").addEventListener("change", () => {
+            syncAssignedDepartment();
+            refreshProgress();
+        });
+        document.getElementById("enq_received_by_employee_id").addEventListener("change", () => {
+            syncAssignedDepartment();
+            refreshProgress();
+        });
+
+        document.getElementById("enqOpenLchShortcutBtn").addEventListener("click", () => {
+            if (formMode === "view" || isTabLocked("tab3")) return;
+            const snapshot = {
+                draft: collectPayload(),
+                editingEnquiryId,
+                editingSnapshot: editingSnapshot ? JSON.parse(JSON.stringify(editingSnapshot)) : null,
+                formMode,
+                activeTab: "tab3",
+                tabVerifications: JSON.parse(JSON.stringify(tabVerifications))
+            };
+            const openLch = window.erpForms?.openLeadChannelMaster || ((opts) => window.erpLeadChannelModule?.({ api, cid, home, status: (m, isErr) => status(host, m, isErr ? "error" : "success"), ...opts }));
+            openLch({
+                returnLabel: "RETURN TO ENQUIRY",
+                onClose: (savedChannelId) => {
+                    window.erpEnquiryModule({
+                        api,
+                        cid,
+                        home,
+                        status,
+                        restoreState: { ...snapshot, savedChannelId }
+                    });
+                }
+            });
+        });
+
+        const refreshTab3Catalogs = () => {
+            if (!root.isConnected) return;
+            loadAssignmentLookups({ preserveSelection: true });
+        };
+        document.addEventListener("erp:leadchannelschange", refreshTab3Catalogs);
+        document.addEventListener("erp:employeeschange", refreshTab3Catalogs);
+        document.addEventListener("erp:branchchange", refreshTab3Catalogs);
+
         // Conditional toggles: Liquid vs Non-Liquid, Permit, Driver Training, Return Load
         const liquidSel = document.getElementById("enq_is_liquid");
         const liquidBox = document.getElementById("enqLiquidBox");
@@ -903,7 +1046,7 @@
                     filledAll += loadingPoints.filter(p => /^\d{6}$/.test(p.pinCode)).length + unloadingPoints.filter(p => /^\d{6}$/.test(p.pinCode)).length;
                 } else {
                     const fields = Array.from(body.querySelectorAll("input, select, textarea"))
-                        .filter(f => !f.closest("[hidden]") && f.type !== "hidden" && f.type !== "button" && f.type !== "checkbox");
+                        .filter(f => !f.closest("[hidden]:not([data-enq-page])") && f.type !== "hidden" && f.type !== "button" && f.type !== "checkbox");
                     const filled = fields.filter(f => String(f.value || "").trim() !== "").length;
                     totalAll += fields.length;
                     filledAll += filled;
@@ -983,13 +1126,17 @@
                 updateCreditBanner(null);
             }
 
-            setVal("enq_enquiry_source", e.enquiry_source || "");
+            const tab3Selection = {
+                selectedChannelId: e.lead_channel_id ? String(e.lead_channel_id) : "",
+                selectedReceivedById: e.received_by_employee_id ? String(e.received_by_employee_id) : "",
+                selectedHandledById: e.handled_by_employee_id ? String(e.handled_by_employee_id) : "",
+                selectedBranchId: e.assigned_branch_id ? String(e.assigned_branch_id) : "",
+                legacySourceLabel: e.enquiry_source || e.lead_channel_name || "",
+                fallbackDept: e.assigned_department || ""
+            };
+            populateAssignmentDropdowns(tab3Selection);
             setVal("enq_reference_person", e.reference_person || "");
             setVal("enq_source_remarks", e.source_remarks || "");
-            setVal("enq_received_by_emp_id", e.received_by_emp_id || "");
-            setVal("enq_handled_by_emp_id", e.handled_by_emp_id || "");
-            setVal("enq_assigned_branch", e.assigned_branch || window.erpBranch?.activeName() || "");
-            setVal("enq_assigned_department", e.assigned_department || "");
 
             setVal("enq_load_type", normalizeLoadType(e.load_type));
             setVal("enq_commodity_name", e.commodity_name || "");
@@ -1048,12 +1195,18 @@
                 contact_person: g("enq_contact_person"),
                 mobile: g("enq_mobile"),
                 email: g("enq_email"),
-                enquiry_source: g("enq_enquiry_source"),
+                lead_channel_id: g("enq_lead_channel_id") ? Number(g("enq_lead_channel_id")) : null,
+                enquiry_source: (() => {
+                    const sel = document.getElementById("enq_lead_channel_id");
+                    const opt = sel?.selectedOptions?.[0];
+                    const ch = channelsCatalog.find(c => String(c.channel_id) === String(sel?.value || ""));
+                    return ch?.channel_name || (sel?.value ? opt?.textContent || "" : "");
+                })(),
                 reference_person: g("enq_reference_person"),
                 source_remarks: g("enq_source_remarks"),
-                received_by_emp_id: g("enq_received_by_emp_id"),
-                handled_by_emp_id: g("enq_handled_by_emp_id"),
-                assigned_branch: g("enq_assigned_branch"),
+                received_by_employee_id: g("enq_received_by_employee_id") ? Number(g("enq_received_by_employee_id")) : null,
+                handled_by_employee_id: g("enq_handled_by_employee_id") ? Number(g("enq_handled_by_employee_id")) : null,
+                assigned_branch_id: g("enq_assigned_branch_id") ? Number(g("enq_assigned_branch_id")) : null,
                 assigned_department: g("enq_assigned_department"),
                 load_type: g("enq_load_type"),
                 commodity_name: g("enq_commodity_name"),
@@ -1091,12 +1244,13 @@
             };
         }
 
-        function openNewEnquiry() {
+        async function openNewEnquiry() {
             regView.hidden = true;
             formView.hidden = false;
             if (companyCtx) companyCtx.hidden = true;
             editingEnquiryId = null;
             editingSnapshot = null;
+            await loadAssignmentLookups({ preserveSelection: false });
             applyEnquiryData({});
             setFormMode("new");
             switchTab("tab1");
@@ -1106,15 +1260,22 @@
         async function openEnquiry(id, mode = "edit") {
             try {
                 const res = await api("/api/enq/enquiries/" + id);
-                editingEnquiryId = res.enquiry.enquiry_id;
-                editingSnapshot = JSON.parse(JSON.stringify(res.enquiry));
+                const e = res.enquiry;
+                editingEnquiryId = e.enquiry_id;
+                editingSnapshot = JSON.parse(JSON.stringify(e));
+                await loadAssignmentLookups({
+                    includeChannelId: e.lead_channel_id || 0,
+                    includeEmpIds: [e.received_by_employee_id, e.handled_by_employee_id],
+                    includeBranchId: e.assigned_branch_id || 0,
+                    preserveSelection: false
+                });
                 regView.hidden = true;
                 formView.hidden = false;
                 if (companyCtx) companyCtx.hidden = true;
-                applyEnquiryData(res.enquiry);
+                applyEnquiryData(e);
                 setFormMode(mode);
                 switchTab("tab1");
-                status(root, `${res.enquiry.enquiry_number} LOADED`, "success");
+                status(root, `${e.enquiry_number} LOADED`, "success");
             } catch (err) {
                 status(root, err.message, "error");
             }
@@ -1126,8 +1287,17 @@
             const filtered = enquiriesList.filter(e => {
                 if (st && String(e.enquiry_status || "").toLowerCase() !== st) return false;
                 if (!q) return true;
-                return [e.enquiry_number, e.customer_name, e.customer_code, e.commodity_name, e.load_type, e.enquiry_source]
-                    .some(v => String(v || "").toLowerCase().includes(q));
+                return [
+                    e.enquiry_number,
+                    e.customer_name,
+                    e.customer_code,
+                    e.commodity_name,
+                    e.load_type,
+                    e.lead_channel_name,
+                    e.enquiry_source,
+                    e.handled_by_employee_name,
+                    e.assigned_branch_name
+                ].some(v => String(v || "").toLowerCase().includes(q));
             });
 
             document.getElementById("enqTotalCountPill").textContent = `${filtered.length} Enquiries`;
@@ -1210,6 +1380,12 @@
                 status(root, "SELECT A REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01)", "error");
                 return;
             }
+            if (!payload.lead_channel_id && !payload.enquiry_source) {
+                switchTab("tab3");
+                document.getElementById("enq_lead_channel_id")?.focus();
+                status(root, "SELECT AN ENQUIRY SOURCE FROM CRM LEAD CHANNEL MASTER (LCH-01)", "error");
+                return;
+            }
             if (!payload.commodity_name) {
                 switchTab("tab4");
                 document.getElementById("enq_commodity_name").focus();
@@ -1238,6 +1414,12 @@
                 editingEnquiryId = res.enquiry.enquiry_id;
                 saveTabVerify(cid(), editingEnquiryId, tabVerifications);
                 editingSnapshot = JSON.parse(JSON.stringify(res.enquiry));
+                await loadAssignmentLookups({
+                    includeChannelId: res.enquiry.lead_channel_id || 0,
+                    includeEmpIds: [res.enquiry.received_by_employee_id, res.enquiry.handled_by_employee_id],
+                    includeBranchId: res.enquiry.assigned_branch_id || 0,
+                    preserveSelection: false
+                });
                 applyEnquiryData(res.enquiry);
                 setFormMode("edit");
                 status(root, `ENQUIRY SAVED: ${res.enquiry.enquiry_number}`, "success");
@@ -1262,7 +1444,41 @@
         document.getElementById("enqSearchInput").addEventListener("input", renderRegister);
         document.getElementById("enqStatusFilter").addEventListener("change", renderRegister);
 
-        showRegisterView();
-        loadAll();
+        if (restoreState && restoreState.draft) {
+            (async () => {
+                await loadAll(true);
+                const draft = { ...restoreState.draft };
+                if (restoreState.savedChannelId) draft.lead_channel_id = restoreState.savedChannelId;
+                const matchedCust = customersCatalog.find(c => Number(c.customer_id) === Number(draft.customer_id));
+                if (matchedCust) {
+                    draft.customer_code = matchedCust.customer_code;
+                    draft.customer_name = matchedCust.customer_name;
+                    draft.customer_type = matchedCust.customer_type;
+                }
+                editingEnquiryId = restoreState.editingEnquiryId || null;
+                editingSnapshot = restoreState.editingSnapshot || null;
+                await loadAssignmentLookups({
+                    includeChannelId: draft.lead_channel_id || 0,
+                    includeEmpIds: [draft.received_by_employee_id, draft.handled_by_employee_id],
+                    includeBranchId: draft.assigned_branch_id || 0,
+                    preserveSelection: false
+                });
+                regView.hidden = true;
+                formView.hidden = false;
+                if (companyCtx) companyCtx.hidden = true;
+                applyEnquiryData(draft);
+                if (restoreState.tabVerifications) {
+                    tabVerifications = restoreState.tabVerifications;
+                    TABS.forEach(t => applyTabLock(t.id));
+                }
+                setFormMode(restoreState.formMode || (editingEnquiryId ? "edit" : "new"));
+                switchTab(restoreState.activeTab || "tab3");
+                refreshProgress();
+                status(root, restoreState.savedChannelId ? "RETURNED FROM LEAD CHANNEL MASTER — SOURCE SELECTED" : "RETURNED TO ENQUIRY DRAFT", "success");
+            })();
+        } else {
+            showRegisterView();
+            loadAll();
+        }
     };
 })();

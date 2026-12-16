@@ -44,7 +44,8 @@ function renderCrmWorkspace(host){
   </header>
   <div class="ef-toolbar ef-crm-toolbar">
    <button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001" data-tip="Open CRM Logistics Enquiry Register &amp; 6-tab entry form (ENQ-01)">01 · ENQUIRY &amp; LEAD MANAGEMENT (ENQ-01)</button>
-   <button id="efCrmOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-tip="Open Customer Master directory (CST-01)">02 · CUSTOMER DIRECTORY (CST-01)</button>
+   <button id="efOpenLeadChannel" data-security-resource="CRM_LEAD_CHANNEL" data-security-action="OPEN" data-form-code="LCH-01" data-action-code="CRM-CHANNEL-OPEN-001" data-tip="Configure Lead Sources, Providers, Budgets &amp; Monthly Planning History (LCH-01)">02 · LEAD CHANNEL MASTER (LCH-01)</button>
+   <button id="efCrmOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-tip="Open Customer Master directory (CST-01)">03 · CUSTOMER DIRECTORY (CST-01)</button>
    <button id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, quotation follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
   </div>
   <div class="ef-crm-body">
@@ -124,6 +125,7 @@ function renderCrmWorkspace(host){
  </section>`;
 
  $("efOpenEnquiry").onclick=enquiry;
+ $("efOpenLeadChannel").onclick=()=>leadChannel();
  $("efCrmOpenCustomer").onclick=customer;
  $("efCrmTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
 
@@ -309,8 +311,13 @@ function home(code){
  if(code==="CRM"){renderCrmWorkspace(host);return;}
  if(code==="OPS"){renderOpsWorkspace(host);return;}
  if(code==="MST"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER <span class="erp-form-id-badge">MODULE: MST</span></header><div class="ef-toolbar"><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">01 · CUSTOMER MASTER (CST-01)</button></div></section>';
+  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER <span class="erp-form-id-badge">MODULE: MST</span></header><div class="ef-toolbar"><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">01 · CUSTOMER MASTER (CST-01)</button><button id="efOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">02 · EMPLOYEE MASTER (EMP-01)</button></div></section>';
   $("efOpenCustomer").onclick=customer;
+  $("efOpenEmployee").onclick=()=>employee();
+ }
+ if(code==="HRA"){
+  host.innerHTML='<section class="ef-window"><header class="ef-title">HRA · HUMAN RESOURCES &amp; ADMINISTRATION <span class="erp-form-id-badge">MODULE: HRA</span></header><div class="ef-toolbar"><button id="efHraOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">01 · EMPLOYEE MASTER (EMP-01)</button></div></section>';
+  $("efHraOpenEmployee").onclick=()=>employee();
  }
 }
 document.addEventListener("click",event=>{
@@ -817,14 +824,24 @@ function branchMaster(){
  load();
 }
 
-function enquiry(){
- if(typeof window.erpEnquiryModule==="function") return window.erpEnquiryModule({api,cid,home,status});
+function enquiry(opts={}){
+ if(typeof window.erpEnquiryModule==="function") return window.erpEnquiryModule({api,cid,home,status,...opts});
 }
 function customer(){
  if(typeof window.erpCustomerModule==="function") return window.erpCustomerModule({api,cid,home,status});
 }
+function leadChannel(opts={}){
+ const host=$("companyModuleContainer");
+ const adaptStatus=(msg,isErr)=>host&&status(host,msg,isErr?"error":"success");
+ if(typeof window.erpLeadChannelModule==="function") return window.erpLeadChannelModule({api,cid,home,status:adaptStatus,...opts});
+}
+function employee(opts={}){
+ const host=$("companyModuleContainer");
+ const adaptStatus=(msg,isErr)=>host&&status(host,msg,isErr?"error":"success");
+ if(typeof window.erpEmployeeModule==="function") return window.erpEmployeeModule({api,cid,home,status:adaptStatus,...opts});
+}
 
-window.erpForms={openBranchMaster:branchMaster,openCustomerMaster:customer,openEnquiryForm:enquiry};
+window.erpForms={openBranchMaster:branchMaster,openCustomerMaster:customer,openEnquiryForm:enquiry,openLeadChannelMaster:leadChannel,openEmployeeMaster:employee};
  function lookup(inputId,type,addButton){
  let timer;
  const input=$(inputId),box=$(inputId+"Box");

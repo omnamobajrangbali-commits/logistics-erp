@@ -209,9 +209,16 @@ document.addEventListener("DOMContentLoaded", function () {
         if(moduleExplorer)moduleExplorer.hidden=true;
         if (selectedCompanyPanel) selectedCompanyPanel.hidden = true;
         initializeFinancialPeriod(companyId);
-        window.__erpBranchBeforeFY=true;
-        if(window.erpForms?.openBranchMaster)window.erpForms.openBranchMaster();
-        else { if(companyListStatus)companyListStatus.textContent="BRANCH MASTER IS STILL LOADING. REFRESH ONCE."; }
+        const pendingTcode = window.__erpPendingTcode;
+        if (pendingTcode) {
+            window.__erpPendingTcode = "";
+            window.__erpBranchBeforeFY = false;
+            setTimeout(() => window.erpTcodeRouter?.open(pendingTcode), 0);
+        } else {
+            window.__erpBranchBeforeFY = true;
+            if(window.erpForms?.openBranchMaster)window.erpForms.openBranchMaster();
+            else { if(companyListStatus)companyListStatus.textContent="BRANCH MASTER IS STILL LOADING. REFRESH ONCE."; }
+        }
         if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
@@ -578,14 +585,14 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 const search = document.createElement("input");
                 search.type = "search";
+                search.className = "company-register-search";
                 search.placeholder = "Search by Company Name, Trade Name, Company Code, Company ID, PAN or GSTIN...";
-                search.style.cssText = "width:100%; padding:14px; margin-bottom:16px; border:1px solid #b8c7da; border-radius:6px; font-size:14px; box-sizing:border-box;";
 
                 const wrapper = document.createElement("div");
-                wrapper.style.cssText = "width:100%; overflow-x:auto; border:1px solid #d5deea; border-radius:8px;";
+                wrapper.className = "company-register-wrap";
 
                 const table = document.createElement("table");
-                table.style.cssText = "width:100%; border-collapse:collapse; white-space:nowrap; font-size:13px;";
+                table.className = "company-register-table";
 
                 const thead = document.createElement("thead");
                 const headerRow = document.createElement("tr");
@@ -593,13 +600,12 @@ document.addEventListener("DOMContentLoaded", function () {
                 columns.forEach(([label]) => {
                     const th = document.createElement("th");
                     th.textContent = label;
-                    th.style.cssText = "background:#17365d; color:#ffffff; padding:15px; text-align:left; border:1px solid #34516f;";
                     headerRow.appendChild(th);
                 });
 
                 const actionHeader = document.createElement("th");
                 actionHeader.textContent = "ACTION";
-                actionHeader.style.cssText = "background:#17365d; color:#ffffff; padding:15px; text-align:center; border:1px solid #34516f;";
+                actionHeader.className = "is-center";
                 headerRow.appendChild(actionHeader);
 
                 thead.appendChild(headerRow);
@@ -614,17 +620,17 @@ document.addEventListener("DOMContentLoaded", function () {
                     records.forEach((company, index) => {
                         const tr = document.createElement("tr");
                         tr.dataset.companyId=String(company.company_id);
-                        tr.style.background = index % 2 === 0 ? "#ffffff" : "#f1f5f9";
+                        tr.className = index % 2 === 0 ? "is-even" : "is-odd";
 
                         columns.forEach(([label, key]) => {
                             const td = document.createElement("td");
+                            if (key === "__company_code") td.className = "is-code";
                             td.textContent = key === "__company_code" ? companyCode(company) : (company[key] == null || company[key] === "" ? "-" : String(company[key]).toUpperCase());
-                            td.style.cssText = "padding:14px; border:1px solid #d5deea; color:#17365d;";
                             tr.appendChild(td);
                         });
 
                         const actionTd = document.createElement("td");
-                        actionTd.style.cssText = "padding:10px 14px; border:1px solid #d5deea; text-align:center;";
+                        actionTd.className = "company-register-actions";
 
                         let viewBtn=null;
                         if(company.can_view){
@@ -1610,7 +1616,9 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CMP-01", title: "Company Master", module: "MST", desc: "Create, edit & select company" },
     { code: "BRN-01", title: "Branch Master", module: "MST", desc: "Manage branches & user access" },
     { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement" },
-    { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry" }
+    { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry" },
+    { code: "LCH-01", title: "Lead Channel Master", module: "CRM", desc: "Lead sources, budgets, targets & monthly planning history" },
+    { code: "EMP-01", title: "Employee Master", module: "HRA", desc: "Internal employee directory, departments & branch assignments" }
   ];
 
   function normalizeTcode(raw) {
@@ -1621,6 +1629,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
     if (compact === "CST01" || compact === "CST") return "CST-01";
     if (compact === "ENQ01" || compact === "ENQ") return "ENQ-01";
+    if (compact === "LCH01" || compact === "LCH") return "LCH-01";
+    if (compact === "EMP01" || compact === "EMP") return "EMP-01";
     return s;
   }
 
@@ -1653,7 +1663,7 @@ document.addEventListener("DOMContentLoaded", function () {
           <span><kbd>ESC</kbd> CLOSE</span>
         </div>
         <form class="erp-tcode-palette-form" id="erpTcodePaletteForm" autocomplete="off">
-          <input id="erpTcodePaletteInput" type="text" placeholder="Type /n CST-01, ENQ-01, BRN-01, CMP-01..." maxlength="30">
+          <input id="erpTcodePaletteInput" type="text" placeholder="Type /n CST-01, ENQ-01, LCH-01, EMP-01, BRN-01, CMP-01..." maxlength="30">
           <button type="submit" class="erp-btn erp-btn-primary">OPEN</button>
         </form>
         <div class="erp-tcode-palette-list" id="erpTcodePaletteList"></div>
@@ -1739,7 +1749,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const valid = TCODE_DIRECTORY.find(t => t.code === code);
     if (!valid) {
-      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-01, BRN-01, CST-01, ENQ-01)", "error");
+      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-01, BRN-01, CST-01, ENQ-01, LCH-01, EMP-01)", "error");
       return;
     }
 
@@ -1751,6 +1761,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (code === "CMP-01") {
       if (!isLoggedIn) {
+        window.__erpPendingTcode = "CMP-01";
         setTcodeStatus("LOGIN FIRST TO OPEN CMP-01", "error");
         if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
         return;
@@ -1782,6 +1793,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (!activeCid) {
+      window.__erpPendingTcode = code;
       setTcodeStatus("SELECT A COMPANY FIRST TO OPEN " + code, "error");
       if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
       return;
@@ -1821,12 +1833,40 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms.openEnquiryForm();
       setTcodeStatus("OPENED ENQ-01 · CRM ENQUIRY ENTRY", "success");
       if (input) input.value = "ENQ-01";
+      return;
+    }
+
+    if (code === "LCH-01") {
+      if (!window.erpForms?.openLeadChannelMaster) {
+        setTcodeStatus("LEAD CHANNEL MASTER IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("CRM", "LCH-01");
+      window.erpForms.openLeadChannelMaster();
+      setTcodeStatus("OPENED LCH-01 · LEAD CHANNEL MASTER", "success");
+      if (input) input.value = "LCH-01";
+      return;
+    }
+
+    if (code === "EMP-01") {
+      if (!window.erpForms?.openEmployeeMaster) {
+        setTcodeStatus("EMPLOYEE MASTER IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("HRA", "EMP-01");
+      window.erpForms.openEmployeeMaster();
+      setTcodeStatus("OPENED EMP-01 · EMPLOYEE MASTER", "success");
+      if (input) input.value = "EMP-01";
     }
   }
 
   window.erpTcodeRouter = { open: openTcode, normalize: normalizeTcode, openPalette, directory: TCODE_DIRECTORY };
 
   document.addEventListener("DOMContentLoaded", () => {
+    const paramTcode = new URLSearchParams(window.location.search).get("tcode");
+    if (paramTcode) {
+      window.__erpPendingTcode = normalizeTcode(paramTcode);
+    }
     const form = document.getElementById("globalTcodeBar");
     const input = document.getElementById("globalTcodeInput");
     if (form && input) {
@@ -1837,6 +1877,9 @@ document.addEventListener("DOMContentLoaded", function () {
       form.querySelectorAll(".tcode-chip[data-tcode]").forEach(btn => {
         btn.addEventListener("click", () => openTcode(btn.dataset.tcode));
       });
+    }
+    if (window.__erpPendingTcode) {
+      setTimeout(() => openTcode(window.__erpPendingTcode), 120);
     }
   });
 
@@ -1964,6 +2007,16 @@ document.addEventListener("DOMContentLoaded", function () {
     enqTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
     efOpenCustomer: "Open 6-tab Customer Master Register & KYC workspace (CST-01)",
     efOpenEnquiry: "Open CRM Logistics Enquiry Register & 6-tab entry (ENQ-01)",
+    efOpenLeadChannel: "Open CRM Lead Channel Master, budgets & monthly planning (LCH-01)",
+    efOpenEmployee: "Open Employee Master directory & department assignments (EMP-01)",
+    efHraOpenEmployee: "Open Employee Master directory & department assignments (EMP-01)",
+    enqOpenLchShortcutBtn: "Open Lead Channel Master (LCH-01) — manage source & return with draft intact",
+    empAddBtn: "Register a new Employee record (EMP-01)",
+    empRefreshBtn: "Reload Employee directory",
+    empBackBtn: "Return to module workspace",
+    lchAddBtn: "Configure a new Lead Channel source (LCH-01)",
+    lchRefreshBtn: "Reload Lead Channel directory",
+    lchBackBtn: "Return to CRM or Enquiry draft",
     crmAddFollowupBtn: "Log a customer call, follow-up reminder or feedback note",
     erpScreenshotBtn: "Capture & download a PNG screenshot of this screen"
   };

@@ -1,5 +1,7 @@
 "use strict";
 
+const crmEmpApi = require("./crm-emp-api");
+
 const KYC_KEYS = [
     "pan",
     "gstin",
@@ -413,6 +415,7 @@ module.exports = async function handleCstEnqApi({
         if (session.branchId && !await hasBranchAccess(user, cid, session.branchId)) {
             return deny(res, 403, "BRANCH ACCESS DENIED");
         }
+        await crmEmpApi.ensureSchema(pool);
         const params = new URL(req.url, "http://localhost").searchParams;
         const q = cleanStr(params.get("q"), 120).toLowerCase();
         const statusFilter = cleanStr(params.get("status"), 30);
@@ -422,17 +425,53 @@ module.exports = async function handleCstEnqApi({
                     c.customer_status AS linked_customer_status,
                     c.payment_terms AS linked_payment_terms,
                     c.credit_days AS linked_credit_days,
-                    c.credit_limit AS linked_credit_limit
+                    c.credit_limit AS linked_credit_limit,
+                    lc.channel_code AS linked_channel_code,
+                    lc.channel_name AS linked_channel_name,
+                    lc.lead_source_type AS linked_channel_source_type,
+                    lc.status AS linked_channel_status,
+                    rec_emp.employee_code AS received_by_code,
+                    rec_emp.employee_name AS received_by_name,
+                    rec_emp.department AS received_by_department,
+                    rec_emp.status AS received_by_status,
+                    han_emp.employee_code AS handled_by_code,
+                    han_emp.employee_name AS handled_by_name,
+                    han_emp.department AS handled_by_department,
+                    han_emp.status AS handled_by_status,
+                    ab.branch_code AS assigned_branch_code,
+                    ab.branch_name AS assigned_branch_name,
+                    ab.city AS assigned_branch_city,
+                    ab.state AS assigned_branch_state,
+                    ab.is_default AS assigned_branch_is_default,
+                    ab.is_active AS assigned_branch_is_active
              FROM public.enquiries e
              LEFT JOIN public.customers c ON c.company_id = e.company_id AND c.customer_id = e.customer_id
+             LEFT JOIN public.lead_channels lc ON lc.company_id = e.company_id AND lc.channel_id = e.lead_channel_id
+             LEFT JOIN public.employees rec_emp ON rec_emp.company_id = e.company_id AND rec_emp.employee_id = e.received_by_employee_id
+             LEFT JOIN public.employees han_emp ON han_emp.company_id = e.company_id AND han_emp.employee_id = e.handled_by_employee_id
+             LEFT JOIN public.branch_master ab ON ab.company_id = e.company_id AND ab.branch_id = e.assigned_branch_id
              WHERE e.company_id = $1
-               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'')), $2) > 0)
+               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(e.enquiry_status,'')) = lower($3))
              ORDER BY e.enquiry_id DESC
              LIMIT 200`,
             [cid, q, statusFilter]
         );
-        return sendJson(res, 200, { success: true, enquiries: r.rows });
+        const enquiries = r.rows.map(row => ({
+            ...row,
+            assigned_branch_label: row.assigned_branch_id
+                ? crmEmpApi.formatBranchLabel({
+                    branch_id: row.assigned_branch_id,
+                    branch_code: row.assigned_branch_code,
+                    branch_name: row.assigned_branch_name,
+                    city: row.assigned_branch_city,
+                    state: row.assigned_branch_state,
+                    is_default: row.assigned_branch_is_default,
+                    is_active: row.assigned_branch_is_active
+                })
+                : (row.assigned_branch || "")
+        }));
+        return sendJson(res, 200, { success: true, enquiries });
     }
 
     // -----------------------------------------
@@ -441,6 +480,7 @@ module.exports = async function handleCstEnqApi({
     const enqGetMatch = urlPath.match(/^\/api\/enq\/enquiries\/(\d+)$/);
     if (req.method === "GET" && enqGetMatch) {
         if (!await canDo("OPS_ENQUIRY", "VIEW")) return deny(res, 403, "ENQUIRY VIEW ACCESS DENIED");
+        await crmEmpApi.ensureSchema(pool);
         const id = Number(enqGetMatch[1]);
         const r = await pool.query(
             `SELECT e.*,
@@ -449,20 +489,60 @@ module.exports = async function handleCstEnqApi({
                     c.payment_terms AS linked_payment_terms,
                     c.credit_days AS linked_credit_days,
                     c.credit_limit AS linked_credit_limit,
-                    c.overall_verification_status AS linked_verification_status
+                    c.overall_verification_status AS linked_verification_status,
+                    lc.channel_code AS linked_channel_code,
+                    lc.channel_name AS linked_channel_name,
+                    lc.lead_source_type AS linked_channel_source_type,
+                    lc.status AS linked_channel_status,
+                    rec_emp.employee_code AS received_by_code,
+                    rec_emp.employee_name AS received_by_name,
+                    rec_emp.department AS received_by_department,
+                    rec_emp.status AS received_by_status,
+                    han_emp.employee_code AS handled_by_code,
+                    han_emp.employee_name AS handled_by_name,
+                    han_emp.department AS handled_by_department,
+                    han_emp.status AS handled_by_status,
+                    ab.branch_code AS assigned_branch_code,
+                    ab.branch_name AS assigned_branch_name,
+                    ab.city AS assigned_branch_city,
+                    ab.state AS assigned_branch_state,
+                    ab.is_default AS assigned_branch_is_default,
+                    ab.is_active AS assigned_branch_is_active
              FROM public.enquiries e
              LEFT JOIN public.customers c ON c.company_id = e.company_id AND c.customer_id = e.customer_id
+             LEFT JOIN public.lead_channels lc ON lc.company_id = e.company_id AND lc.channel_id = e.lead_channel_id
+             LEFT JOIN public.employees rec_emp ON rec_emp.company_id = e.company_id AND rec_emp.employee_id = e.received_by_employee_id
+             LEFT JOIN public.employees han_emp ON han_emp.company_id = e.company_id AND han_emp.employee_id = e.handled_by_employee_id
+             LEFT JOIN public.branch_master ab ON ab.company_id = e.company_id AND ab.branch_id = e.assigned_branch_id
              WHERE e.company_id = $1 AND e.enquiry_id = $2`,
             [cid, id]
         );
         if (!r.rowCount) return deny(res, 404, "ENQUIRY NOT FOUND");
-        return sendJson(res, 200, { success: true, enquiry: r.rows[0] });
+        const row = r.rows[0];
+        return sendJson(res, 200, {
+            success: true,
+            enquiry: {
+                ...row,
+                assigned_branch_label: row.assigned_branch_id
+                    ? crmEmpApi.formatBranchLabel({
+                        branch_id: row.assigned_branch_id,
+                        branch_code: row.assigned_branch_code,
+                        branch_name: row.assigned_branch_name,
+                        city: row.assigned_branch_city,
+                        state: row.assigned_branch_state,
+                        is_default: row.assigned_branch_is_default,
+                        is_active: row.assigned_branch_is_active
+                    })
+                    : (row.assigned_branch || "")
+            }
+        });
     }
 
     // -----------------------------------------
-    // ENQ-01: SAVE ENQUIRY (STRICT CUSTOMER LINK)
+    // ENQ-01: SAVE ENQUIRY (STRICT CUSTOMER, CHANNEL, EMPLOYEE & BRANCH LINKS)
     // -----------------------------------------
     if (req.method === "POST" && urlPath === "/api/enq/enquiries/save") {
+        await crmEmpApi.ensureSchema(pool);
         const d = await readBody(req, 512 * 1024);
         if (!d || typeof d !== "object" || Array.isArray(d)) return deny(res, 400, "INVALID REQUEST BODY");
 
@@ -507,10 +587,41 @@ module.exports = async function handleCstEnqApi({
             if (num !== null && num < 0) return deny(res, 400, "NUMERIC MEASUREMENTS CANNOT BE NEGATIVE");
         }
 
+        const leadChannelId = d.lead_channel_id === "" || d.lead_channel_id == null ? null : Number(d.lead_channel_id);
+        const recEmpId = d.received_by_employee_id === "" || d.received_by_employee_id == null ? null : Number(d.received_by_employee_id);
+        const hanEmpId = d.handled_by_employee_id === "" || d.handled_by_employee_id == null ? null : Number(d.handled_by_employee_id);
+        const assignedBranchId = d.assigned_branch_id === "" || d.assigned_branch_id == null ? null : Number(d.assigned_branch_id);
+
+        for (const [val, label] of [
+            [leadChannelId, "LEAD CHANNEL"],
+            [recEmpId, "RECEIVED BY EMPLOYEE"],
+            [hanEmpId, "HANDLED BY EMPLOYEE"],
+            [assignedBranchId, "ASSIGNED BRANCH"]
+        ]) {
+            if (val !== null && (!Number.isSafeInteger(val) || val < 1)) {
+                return deny(res, 400, `INVALID ${label} SELECTION`);
+            }
+        }
+
         const db = await pool.connect();
         try {
             await db.query("BEGIN");
             await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71402, cid]);
+
+            let existingEnq = null;
+            if (isEdit) {
+                const enqId = Number(d.enquiry_id);
+                if (!Number.isSafeInteger(enqId) || enqId < 1) throw Object.assign(new Error("INVALID ENQUIRY ID"), { statusCode: 400 });
+                const exRes = await db.query(
+                    "SELECT enquiry_id, lead_channel_id, received_by_employee_id, handled_by_employee_id, assigned_branch_id FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2",
+                    [cid, enqId]
+                );
+                if (!exRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "ENQUIRY NOT FOUND");
+                }
+                existingEnq = exRes.rows[0];
+            }
 
             const custRes = await db.query(
                 `SELECT customer_id, customer_code, customer_name, customer_type,
@@ -531,6 +642,87 @@ module.exports = async function handleCstEnqApi({
                 return deny(res, 403, "CUSTOMER IS BLOCKED IN CUSTOMER MASTER");
             }
 
+            // Resolve Lead Channel Master (if selected)
+            let enquirySourceText = nullableStr(d.enquiry_source, 120);
+            if (leadChannelId !== null) {
+                const chRes = await db.query(
+                    "SELECT channel_id, channel_code, channel_name, lead_source_type, status FROM public.lead_channels WHERE company_id = $1 AND channel_id = $2",
+                    [cid, leadChannelId]
+                );
+                if (!chRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "SELECTED ENQUIRY SOURCE NOT FOUND IN LEAD CHANNEL MASTER");
+                }
+                const ch = chRes.rows[0];
+                if (String(ch.status).toLowerCase() !== "active" && (!existingEnq || Number(existingEnq.lead_channel_id) !== leadChannelId)) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 400, "INACTIVE LEAD CHANNEL CANNOT BE NEWLY SELECTED");
+                }
+                enquirySourceText = `${ch.channel_name} (${ch.lead_source_type} · ${ch.channel_code})`.slice(0, 120);
+            }
+
+            // Resolve Received By & Handled By Employees + Auto Department
+            let recEmp = null;
+            if (recEmpId !== null) {
+                const rEmpRes = await db.query(
+                    "SELECT employee_id, employee_code, employee_name, department, status FROM public.employees WHERE company_id = $1 AND employee_id = $2",
+                    [cid, recEmpId]
+                );
+                if (!rEmpRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "RECEIVED BY EMPLOYEE NOT FOUND IN EMPLOYEE MASTER");
+                }
+                recEmp = rEmpRes.rows[0];
+                if (String(recEmp.status).toLowerCase() !== "active" && (!existingEnq || Number(existingEnq.received_by_employee_id) !== recEmpId)) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 400, "INACTIVE EMPLOYEE CANNOT BE NEWLY ASSIGNED (RECEIVED BY)");
+                }
+            }
+
+            let hanEmp = null;
+            if (hanEmpId !== null) {
+                const hEmpRes = await db.query(
+                    "SELECT employee_id, employee_code, employee_name, department, status FROM public.employees WHERE company_id = $1 AND employee_id = $2",
+                    [cid, hanEmpId]
+                );
+                if (!hEmpRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "HANDLED BY EMPLOYEE NOT FOUND IN EMPLOYEE MASTER");
+                }
+                hanEmp = hEmpRes.rows[0];
+                if (String(hanEmp.status).toLowerCase() !== "active" && (!existingEnq || Number(existingEnq.handled_by_employee_id) !== hanEmpId)) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 400, "INACTIVE EMPLOYEE CANNOT BE NEWLY ASSIGNED (HANDLED BY)");
+                }
+            }
+
+            const recEmpText = recEmp
+                ? `${recEmp.employee_code} | ${recEmp.employee_name}`.slice(0, 80)
+                : (recEmpId === null ? null : nullableStr(d.received_by_emp_id, 80));
+            const hanEmpText = hanEmp
+                ? `${hanEmp.employee_code} | ${hanEmp.employee_name}`.slice(0, 80)
+                : (hanEmpId === null ? null : nullableStr(d.handled_by_emp_id, 80));
+            const autoDepartment = hanEmp?.department || recEmp?.department || (recEmpId === null && hanEmpId === null ? null : nullableStr(d.assigned_department, 120));
+
+            // Resolve Assigned Branch from existing Branch Master
+            let assignedBranchText = nullableStr(d.assigned_branch, 180);
+            if (assignedBranchId !== null) {
+                const brRes = await db.query(
+                    "SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active FROM public.branch_master WHERE company_id = $1 AND branch_id = $2",
+                    [cid, assignedBranchId]
+                );
+                if (!brRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "ASSIGNED BRANCH NOT FOUND IN BRANCH MASTER");
+                }
+                const br = brRes.rows[0];
+                if (!br.is_active && (!existingEnq || Number(existingEnq.assigned_branch_id) !== assignedBranchId)) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 400, "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED");
+                }
+                assignedBranchText = crmEmpApi.formatBranchLabel(br).slice(0, 120);
+            }
+
             const creditSnapshot = {
                 customer_status: c.customer_status,
                 payment_terms: c.payment_terms,
@@ -549,7 +741,6 @@ module.exports = async function handleCstEnqApi({
             let saved;
             if (isEdit) {
                 const enqId = Number(d.enquiry_id);
-                if (!Number.isSafeInteger(enqId) || enqId < 1) throw Object.assign(new Error("INVALID ENQUIRY ID"), { statusCode: 400 });
                 const r = await db.query(
                     `UPDATE public.enquiries SET
                         enquiry_status = $3,
@@ -569,6 +760,7 @@ module.exports = async function handleCstEnqApi({
                         loading_points = $50::jsonb, unloading_points = $51::jsonb,
                         from_pincode = $52, from_city = $53, from_state = $54, to_pincode = $55, to_city = $56, to_state = $57,
                         weight_ton = $21, truck_type = $34, no_of_trucks = $43, lead_source = $12,
+                        lead_channel_id = $59, received_by_employee_id = $60, handled_by_employee_id = $61, assigned_branch_id = $62,
                         modified_by = $58, modified_at = NOW()
                      WHERE company_id = $1 AND enquiry_id = $2
                      RETURNING *`,
@@ -577,8 +769,8 @@ module.exports = async function handleCstEnqApi({
                         cleanStr(d.enquiry_status, 30) || "Open",
                         c.customer_id, c.customer_code, c.customer_name, nullableStr(c.customer_type, 60),
                         contactPerson, mobile, email, JSON.stringify(creditSnapshot),
-                        nullableStr(d.enquiry_source, 60), nullableStr(d.reference_person, 160), nullableStr(d.source_remarks, 500),
-                        nullableStr(d.received_by_emp_id, 80), nullableStr(d.handled_by_emp_id, 80), nullableStr(d.assigned_branch, 120), nullableStr(d.assigned_department, 120),
+                        enquirySourceText, nullableStr(d.reference_person, 160), nullableStr(d.source_remarks, 500),
+                        recEmpText, hanEmpText, assignedBranchText, autoDepartment,
                         nullableStr(d.load_type, 60), commodityName, totalQty, nullableStr(d.material_nature, 60), nullableStr(d.packaging_type, 60),
                         isLiquid, isLiquid ? nullableStr(d.tanker_spec, 160) : null, klCap,
                         cLen, cWid, cHgt, cleanStr(d.dimension_unit, 10) || "ft", unitWt,
@@ -590,7 +782,8 @@ module.exports = async function handleCstEnqApi({
                         returnLoadAllowed, returnLoadAllowed ? nullableStr(d.return_turnaround_time, 120) : null, nullableStr(d.billing_milestone, 60), nullableStr(d.pod_requirement, 60),
                         JSON.stringify(loadingPoints), JSON.stringify(unloadingPoints),
                         firstLoad.pinCode || null, firstLoad.city || null, firstLoad.state || null, firstUnload.pinCode || null, firstUnload.city || null, firstUnload.state || null,
-                        actorName
+                        actorName,
+                        leadChannelId, recEmpId, hanEmpId, assignedBranchId
                     ]
                 );
                 if (!r.rowCount) throw Object.assign(new Error("ENQUIRY NOT FOUND"), { statusCode: 404 });
@@ -622,6 +815,7 @@ module.exports = async function handleCstEnqApi({
                         loading_points, unloading_points,
                         from_pincode, from_city, from_state, to_pincode, to_city, to_state,
                         weight_ton, truck_type, no_of_trucks, lead_source,
+                        lead_channel_id, received_by_employee_id, handled_by_employee_id, assigned_branch_id,
                         created_by, modified_by, modified_at
                      ) VALUES (
                         $1, $2, $2, $3, CURRENT_DATE, $4, NOW(), $5,
@@ -640,13 +834,14 @@ module.exports = async function handleCstEnqApi({
                         $52::jsonb, $53::jsonb,
                         $54, $55, $56, $57, $58, $59,
                         $23, $36, $45, $14,
+                        $61, $62, $63, $64,
                         $60, $60, NOW()
                      ) RETURNING *`,
                     [
                         cid, session.branchId || null, enquiryNumber, cleanStr(d.enquiry_time, 20) || nowTime, cleanStr(d.enquiry_status, 30) || "Open",
                         c.customer_id, c.customer_code, c.customer_name, nullableStr(c.customer_type, 60), contactPerson, mobile, email, JSON.stringify(creditSnapshot),
-                        nullableStr(d.enquiry_source, 60), nullableStr(d.reference_person, 160), nullableStr(d.source_remarks, 500),
-                        nullableStr(d.received_by_emp_id, 80), nullableStr(d.handled_by_emp_id, 80), nullableStr(d.assigned_branch, 120), nullableStr(d.assigned_department, 120),
+                        enquirySourceText, nullableStr(d.reference_person, 160), nullableStr(d.source_remarks, 500),
+                        recEmpText, hanEmpText, assignedBranchText, autoDepartment,
                         nullableStr(d.load_type, 60), commodityName, totalQty, nullableStr(d.material_nature, 60), nullableStr(d.packaging_type, 60),
                         isLiquid, isLiquid ? nullableStr(d.tanker_spec, 160) : null, klCap,
                         cLen, cWid, cHgt, cleanStr(d.dimension_unit, 10) || "ft", unitWt,
@@ -658,7 +853,8 @@ module.exports = async function handleCstEnqApi({
                         returnLoadAllowed, returnLoadAllowed ? nullableStr(d.return_turnaround_time, 120) : null, nullableStr(d.billing_milestone, 60), nullableStr(d.pod_requirement, 60),
                         JSON.stringify(loadingPoints), JSON.stringify(unloadingPoints),
                         firstLoad.pinCode || null, firstLoad.city || null, firstLoad.state || null, firstUnload.pinCode || null, firstUnload.city || null, firstUnload.state || null,
-                        actorName
+                        actorName,
+                        leadChannelId, recEmpId, hanEmpId, assignedBranchId
                     ]
                 );
                 saved = r.rows[0];

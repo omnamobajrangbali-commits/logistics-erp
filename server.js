@@ -6,6 +6,7 @@ const { Pool } = require("pg");
 const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
 const cstEnqApi = require("./cst-enq-api");
+const crmEmpApi = require("./crm-emp-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
@@ -553,6 +554,29 @@ if (urlPath.startsWith("/api/cst/") || urlPath.startsWith("/api/enq/")) {
     });
     if (handled !== false) return handled;
 }
+
+if (
+    urlPath === "/api/employees" ||
+    urlPath.startsWith("/api/employees/") ||
+    urlPath === "/api/lead-channels" ||
+    urlPath.startsWith("/api/lead-channels/") ||
+    urlPath === "/api/crm/assignment-branches"
+) {
+    const handled = await crmEmpApi.handleRequest({
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny,
+        hasCompanyAccess,
+        securityEngine
+    });
+    if (handled !== false) return handled;
+}
         // Dynamic, company-scoped lookup master used by Enquiry fields.
         if (urlPath === "/api/lookup-master" && req.method === "GET") {
             const params = new URL(req.url,"http://localhost").searchParams;
@@ -919,6 +943,8 @@ const allowedFiles = [
     "erp-forms.css",
     "cst-master.js",
     "enq-module.js",
+    "emp-master.js",
+    "lead-channel-master.js",
     "branch-context.js",
     "branch.css"
 
@@ -941,4 +967,7 @@ if (!allowedFiles.includes(file)) {
 
 server.listen(PORT, "0.0.0.0", () => {
     console.log("LOGISTICS ERP RUNNING ON http://127.0.0.1:" + PORT);
+    if (hasDatabaseConfig) {
+        crmEmpApi.ensureSchema(pool).catch(() => {});
+    }
 });

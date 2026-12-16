@@ -32,6 +32,8 @@
                 <option value="BRN-01">Branch Master</option>
                 <option value="CST-01">Customer Master</option>
                 <option value="ENQ-01">Enquiry Entry Form</option>
+                <option value="LCH-01">Lead Channel Master</option>
+                <option value="EMP-01">Employee Master</option>
             </datalist>
             <button type="submit" id="globalTcodeGo" class="tcode-go-btn" data-tip="Execute T-Code command">GO</button>
         </div>
@@ -40,6 +42,8 @@
             <button type="button" class="tcode-chip" data-tcode="BRN-01" data-tip="Open Branch Master (BRN-01)">BRN-01</button>
             <button type="button" class="tcode-chip" data-tcode="CST-01" data-tip="Open Customer Master (CST-01)">CST-01</button>
             <button type="button" class="tcode-chip" data-tcode="ENQ-01" data-tip="Open Logistics Enquiry (ENQ-01)">ENQ-01</button>
+            <button type="button" class="tcode-chip" data-tcode="LCH-01" data-tip="Open Lead Channel Master (LCH-01)">LCH-01</button>
+            <button type="button" class="tcode-chip" data-tcode="EMP-01" data-tip="Open Employee Master (EMP-01)">EMP-01</button>
         </div>
         <span id="globalTcodeStatus" class="tcode-status" aria-live="polite"></span>
     </form>
@@ -734,22 +738,29 @@
         
 <div id="companyAccessPanel" data-screen-code="MST-COMPANY-SELECT-001">
 
-    <div id="companyGatewayToolbar" hidden>
-
-        <button type="button" id="backToGatewayBtn" class="erp-icon-btn" aria-label="Back to Gateway" data-tip="Back to Company Gateway">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-        </button>
-
+    <div id="companyGatewayToolbar" class="company-setup-topbar" hidden>
+        <div class="company-setup-topbar-left">
+            <button type="button" id="backToGatewayBtn" class="erp-icon-btn" aria-label="Back to Gateway" data-tip="Back to Company Gateway">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+            </button>
+            <div>
+                <span class="company-setup-eyebrow">COMPANY SETUP &amp; SELECTION</span>
+                <strong class="company-setup-title">COMPANY MASTER REGISTER</strong>
+            </div>
+        </div>
+        <span class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CMP-01</span>
     </div>
 
             <section class="welcome-section">
-                <div class="section-heading">
-                    <h2>COMPANY CREATION</h2>
-                    <p>Register your company details to establish your organisation in the ERP system.</p>
+                <div class="company-card-head-row">
+                    <div class="section-heading">
+                        <h2>COMPANY CREATION</h2>
+                        <p>Register your company details to establish your organisation in the ERP system.</p>
+                    </div>
+                    <button type="button" id="startButton" class="erp-btn erp-btn-primary" data-action-code="MST-COMPANY-CREATE-001" aria-expanded="false" aria-controls="companyCreationPanel">
+                        CREATE COMPANY
+                    </button>
                 </div>
-                <button type="button" id="startButton" data-action-code="MST-COMPANY-CREATE-001" aria-expanded="false" aria-controls="companyCreationPanel">
-                    CREATE COMPANY
-                </button>
                 <p id="systemMessage" aria-live="polite"></p>
             </section>
 
@@ -970,15 +981,16 @@
 
             <!-- SAVED COMPANY RECORDS -->
             <section class="company-list-section" data-form-code="CMP-01">
-                <div class="section-heading">
-                    <div class="company-register-title-row">
-                        <h2>COMPANY MASTER RECORDS</h2>
-                        <span class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CMP-01</span>
+                <div class="company-card-head-row">
+                    <div class="section-heading">
+                        <div class="company-register-title-row">
+                            <h2>COMPANY MASTER RECORDS</h2>
+                            <span class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CMP-01</span>
+                        </div>
+                        <p>View, inspect, edit or open any company registered in the ERP system</p>
                     </div>
-                    <p>View all companies registered in the ERP system</p>
+                    <button type="button" id="viewCompaniesBtn" class="erp-btn erp-btn-primary">VIEW SAVED COMPANIES</button>
                 </div>
-
-                <button type="button" id="viewCompaniesBtn">VIEW SAVED COMPANIES</button>
                 <div id="companyListStatus" aria-live="polite"></div>
                 <div id="companyListContainer"></div>
                 <dialog id="companyDetailsDialog" class="company-details-dialog" data-screen-code="MST-COMPANY-VIEW-003">
@@ -1164,6 +1176,8 @@
     <script src="/workspace-security.js"></script>
     <script src="/branch-context.js"></script>
     <script src="/cst-master.js"></script>
+    <script src="/emp-master.js"></script>
+    <script src="/lead-channel-master.js"></script>
     <script src="/enq-module.js"></script>
     <script src="/erp-forms.js"></script>
 </body>
