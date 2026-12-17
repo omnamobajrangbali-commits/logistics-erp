@@ -16,9 +16,9 @@
         { id: "tab1", badge: "01", title: "Basic Identity", subtitle: "Legal profile, classification & business sector" },
         { id: "tab2", badge: "02", title: "Contact Details", subtitle: "Primary contact person, phone & email channels" },
         { id: "tab3", badge: "03", title: "Address & Locations", subtitle: "Registered/billing address & plant locations" },
-        { id: "tab4", badge: "04", title: "Statutory KYC, Bank & Compliance", subtitle: "9 statutory documents, bank verification & risk remarks" },
+        { id: "tab4", badge: "04", title: "Statutory KYC & Bank Details", subtitle: "Available customer documents and bank information" },
         { id: "tab5", badge: "05", title: "Credit & Financial Terms", subtitle: "Payment terms, credit limit, TDS & credit agreement" },
-        { id: "tab6", badge: "06", title: "Audit & Final Approval", subtitle: "Audit trail timestamps & overall compliance sign-off" }
+        { id: "tab6", badge: "06", title: "Entry Audit Details", subtitle: "Customer record creation and modification history" }
     ];
 
     const INDUSTRIES = [
@@ -173,6 +173,7 @@
                 </div>
                 <div class="erp-act-dock">
                     <button type="button" id="cstRegisterTabBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Customer Register" data-tip="View Customer Register directory">${ic("list")}</button>
+                    <button type="button" id="cstVerificationTabBtn" class="erp-btn erp-btn-secondary">VERIFICATION DESK</button>
                     <button type="button" id="cstNewTopBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Start a new Customer Master registration">${ic("plus")}<span>NEW</span></button>
                 </div>
             </div>
@@ -226,7 +227,52 @@
                 <div data-status class="ef-status"></div>
             </div>
 
-            <!-- VIEW 2: ISOLATED 6-TAB CUSTOMER FORM -->
+            <!-- VIEW 2: INDEPENDENT CUSTOMER VERIFICATION DESK -->
+            <div id="cstVerificationView" class="ef-saas-register-view" hidden>
+                <div class="ef-toolbar ef-saas-toolbar">
+                    <div>
+                        <h3>CUSTOMER VERIFICATION DESK</h3>
+                        <p>Independent document and customer-data checks. Entry creator cannot verify own entry.</p>
+                    </div>
+                    <button type="button" id="cstVerifyBackBtn" class="erp-btn erp-btn-secondary">← CUSTOMER REGISTER</button>
+                </div>
+                <div class="ef-register-card">
+                    <div class="ef-toolbar">
+                        <label class="ef-field"><span>SELECT CUSTOMER</span><select id="cstVerifyCustomerSelect"></select></label>
+                        <div><strong id="cstVerifyCustomerTitle">Select a customer</strong><div id="cstVerifyCustomerCode" class="ef-hint"></div></div>
+                    </div>
+                    <div class="company-form-progress">
+                        <div class="company-progress-header">
+                            <strong>VERIFICATION PROGRESS</strong>
+                            <span id="cstVerifyProgressText">0 / 0 Checked · 0%</span>
+                        </div>
+                        <div class="company-progress-track"><span id="cstVerifyProgressFill"></span></div>
+                    </div>
+                    <div id="cstVerifyChecks" class="ef-grid"></div>
+                </div>
+                <div class="ef-register-card">
+                    <div class="ef-register-card-head"><div><h3>ADDITIONAL DOCUMENT REQUEST</h3><p>Request only documents justified by the customer's business or risk profile.</p></div></div>
+                    <div class="ef-grid ef-grid-3">
+                        <label class="ef-field"><span>DOCUMENT CATEGORY</span><input id="cstReqCategory" placeholder="e.g. Other / Business Risk"></label>
+                        <label class="ef-field"><span>DOCUMENT NAME</span><input id="cstReqName" placeholder="e.g. Transport Agreement"></label>
+                        <label class="ef-field"><span>REASON FOR REQUEST</span><input id="cstReqReason" placeholder="Why is this document required?"></label>
+                    </div>
+                    <button type="button" id="cstAddDocumentRequestBtn" class="erp-btn erp-btn-primary">ADD DOCUMENT REQUEST</button>
+                    <div id="cstDocumentRequests" class="ef-grid"></div>
+                </div>
+                <div class="ef-register-card">
+                    <div class="ef-register-card-head"><div><h3>FINAL VERIFICATION DECISION</h3><p>Approved requires every required check to be verified. Exception approval requires Super Admin authorization.</p></div></div>
+                    <div class="ef-grid ef-grid-3">
+                        <label class="ef-field"><span>DECISION</span><select id="cstFinalDecision"><option value="">Select decision</option><option>Approved</option><option>Approved with Exception</option><option>Rejected</option></select></label>
+                        <label class="ef-field"><span>DECISION REASON / AUDIT NOTE</span><textarea id="cstFinalDecisionReason" rows="2" placeholder="Record why this decision is being made"></textarea></label>
+                        <div class="ef-field"><span>&nbsp;</span><button type="button" id="cstSaveFinalDecisionBtn" class="erp-btn erp-btn-primary">SAVE FINAL DECISION</button></div>
+                    </div>
+                    <div id="cstVerificationAudit" class="ef-grid"></div>
+                </div>
+                <div data-status class="ef-status"></div>
+            </div>
+
+            <!-- VIEW 3: ISOLATED 6-TAB CUSTOMER FORM -->
             <div id="cstFormView" class="ef-saas-form-view" hidden>
                 <div class="ef-branch-form-toolbar">
                     <div>
@@ -249,7 +295,7 @@
                         <div class="company-progress-header">
                             <div class="company-progress-title-group">
                                 <span class="company-progress-eyebrow">CUSTOMER ONBOARDING (CST-01)</span>
-                                <strong class="company-progress-title">OVERALL FORM &amp; TAB VERIFICATION</strong>
+                                <strong class="company-progress-title">CUSTOMER DATA COMPLETION</strong>
                             </div>
                             <div class="company-progress-meter-group">
                                 <div class="company-progress-meta">
@@ -276,6 +322,7 @@
         const companyCtx = document.getElementById("cstCompanyContext");
         const regView = document.getElementById("cstRegisterView");
         const formView = document.getElementById("cstFormView");
+        const verificationView = document.getElementById("cstVerificationView");
         const tabBar = document.getElementById("cstTabBar");
         const pagesHost = document.getElementById("cstPagesHost");
 
@@ -318,7 +365,7 @@
             });
         }
 
-        const isTabLocked = id => Boolean(tabVerifications[id]);
+        const isTabLocked = id => false; // Data-entry tabs are never verifier locks.
 
         const showBranch = () => {
             const stamp = document.getElementById("cstBranchStamp");
@@ -374,14 +421,6 @@
                 </div>
                 <div class="ef-section-card-body" id="cstBody_${t.id}"></div>
                 <div class="ef-tab-card-footer">
-                    <div class="ef-tab-verify-group">
-                        <label class="ef-tab-verify-toggle">
-                            <input type="checkbox" id="cstVerify_${t.id}">
-                            <span>Tab Verified</span>
-                        </label>
-                        <span class="ef-tab-lock-badge" id="cstLockBadge_${t.id}" hidden></span>
-                        <button type="button" class="ef-unlock-tab-btn" id="cstUnlock_${t.id}" hidden aria-label="Unlock verified tab" data-tip="Unlock verified tab to edit fields">${ic("unlock")}</button>
-                    </div>
                     <div class="ef-tab-card-nav">
                         <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-cst-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREV</button>
                         <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-cst-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT →</button>
@@ -389,26 +428,6 @@
                 </div>
             `;
             pagesHost.appendChild(sec);
-            sec.querySelector(`#cstVerify_${t.id}`).addEventListener("change", ev => {
-                if (ev.target.checked) {
-                    const user = getUserStamp();
-                    tabVerifications[t.id] = true;
-                    tabLockMeta[t.id] = { verified: true, verifiedBy: user.label, verifiedAt: new Date().toISOString() };
-                    if (editingCustomerId) saveCstLockMeta(cid(), editingCustomerId, tabLockMeta);
-                    applyTabLock(t.id);
-                    refreshProgress();
-                    status(root, `TAB ${t.badge} VERIFIED & LOCKED BY ${user.label}`, "success");
-                }
-            });
-            sec.querySelector(`#cstUnlock_${t.id}`)?.addEventListener("click", () => {
-                if (formMode === "view") return;
-                tabVerifications[t.id] = false;
-                tabLockMeta[t.id] = { verified: false, verifiedBy: "", verifiedAt: "" };
-                if (editingCustomerId) saveCstLockMeta(cid(), editingCustomerId, tabLockMeta);
-                applyTabLock(t.id);
-                refreshProgress();
-                status(root, `TAB ${t.badge} UNLOCKED FOR EDITING`);
-            });
             sec.querySelector(`[data-cst-prev="${t.id}"]`)?.addEventListener("click", () => {
                 if (idx > 0) switchTab(TABS[idx - 1].id);
             });
@@ -583,22 +602,13 @@
             </div>
         `;
 
-        // TAB 6: AUDIT & FINAL APPROVAL
+        // TAB 6: ENTRY AUDIT DETAILS
         document.getElementById("cstBody_tab6").innerHTML = `
             <div class="ef-grid ef-grid-3">
                 <label class="ef-field"><span>CREATED BY (AUTO)</span><input id="cst_created_by" readonly placeholder="Auto on save"></label>
                 <label class="ef-field"><span>CREATED DATE (AUTO)</span><input id="cst_created_at" readonly placeholder="Auto on save"></label>
                 <label class="ef-field"><span>MODIFIED BY (AUTO)</span><input id="cst_modified_by" readonly placeholder="Auto on save"></label>
                 <label class="ef-field"><span>MODIFIED DATE (AUTO)</span><input id="cst_modified_at" readonly placeholder="Auto on save"></label>
-                <label class="ef-field"><span>OVERALL VERIFICATION STATUS</span>
-                    <select id="cst_overall_verification_status">
-                        <option value="Pending">Pending</option>
-                        <option value="Verified">Verified</option>
-                        <option value="Rejected">Rejected</option>
-                    </select>
-                </label>
-                <label class="ef-field"><span>VERIFIED BY (USER ID)</span><input id="cst_verified_by" maxlength="80" placeholder="Verifier User ID"></label>
-                <label class="ef-field"><span>VERIFICATION DATE (AUTO)</span><input id="cst_verification_date" readonly placeholder="Auto-stamped on verification"></label>
             </div>
         `;
 
@@ -670,34 +680,7 @@
                     fileWrap.append(clearBtn);
                 }
 
-                const vWrap = el("label", "ef-field");
-                vWrap.append(el("span", "", "VERIFICATION STATUS"));
-                const vSel = el("select");
-                vSel.innerHTML = `<option>Pending</option><option>Verified</option><option>Rejected</option>`;
-                vSel.value = state.verificationStatus || "Pending";
-                vSel.disabled = disabled;
-                vSel.onchange = () => { state.verificationStatus = vSel.value; refreshProgress(); };
-                vWrap.append(vSel);
-
-                const rWrap = el("label", "ef-field");
-                rWrap.append(el("span", "", "RISK / AUDIT REMARK"));
-                const rSel = el("select");
-                rSel.innerHTML = `<option>Clear</option><option>Minor Issue</option><option>High Risk</option>`;
-                rSel.value = state.riskRemark || "Clear";
-                rSel.disabled = disabled;
-                rSel.onchange = () => { state.riskRemark = rSel.value; };
-                rWrap.append(rSel);
-
-                const byWrap = el("label", "ef-field");
-                byWrap.append(el("span", "", "VERIFIED BY (USER ID)"));
-                const byInp = el("input");
-                byInp.value = state.verifiedBy || "";
-                byInp.placeholder = "User ID";
-                byInp.disabled = disabled;
-                byInp.oninput = () => { state.verifiedBy = byInp.value; };
-                byWrap.append(byInp);
-
-                grid.append(numWrap, fileWrap, vWrap, rWrap, byWrap);
+                grid.append(numWrap, fileWrap);
                 row.append(head, grid);
                 kycBox.append(row);
             });
@@ -762,9 +745,7 @@
             addBankField("ACCOUNT TYPE", "accountType", "", "accountType");
             addBankField("IFSC CODE", "ifscCode", "e.g. HDFC0000014");
             addBankField("RTGS / NEFT CODE", "rtgsNeftCode", "IFSC / RTGS routing code");
-            addBankField("VERIFICATION STATUS", "verificationStatus", "", "verificationStatus");
-            addBankField("RISK / AUDIT REMARK", "riskRemark", "", "riskRemark");
-            addBankField("VERIFIED BY (USER ID)", "verifiedBy", "User ID");
+
 
             const chqWrap = el("div", "ef-field");
             chqWrap.append(el("span", "", "CANCELLED CHEQUE ATTACHMENT"));
@@ -1065,7 +1046,7 @@
             const pct = totalAll ? Math.round((filledAll / totalAll) * 100) : 0;
             document.getElementById("cstOverallFill").style.width = pct + "%";
             document.getElementById("cstOverallPercent").textContent = pct + "%";
-            document.getElementById("cstOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${Object.values(tabVerifications).filter(Boolean).length}/6 Tabs Verified & Locked`;
+            document.getElementById("cstOverallCounts").textContent = `${filledAll} / ${totalAll} Fields Filled`;
             document.getElementById("cstProgressTrack").setAttribute("aria-valuenow", String(pct));
             document.getElementById("cstFormProgress").classList.toggle("is-complete", totalAll > 0 && filledAll === totalAll);
         }
@@ -1076,6 +1057,7 @@
         function showRegisterView() {
             regView.hidden = false;
             formView.hidden = true;
+            if (verificationView) verificationView.hidden = true;
             if (companyCtx) companyCtx.hidden = false;
             editingCustomerId = null;
             editingSnapshot = null;
