@@ -28,12 +28,102 @@ function fmtINR(val){
    MULTI-WINDOW & SPLIT-SCREEN WORKSPACE MANAGER
    ======================================================== */
 const erpWindowManager=(()=>{
+ const LAUNCH_MODE_KEY="raja_erp_launch_mode";
  const panes=new Map();
  let order=[];
  let activeKey=null;
  let secondaryKey=null;
  let splitMode=false;
  let wired=false;
+ let splitPickerPane=null;
+
+ function getLaunchMode(){
+  try{
+   const v=localStorage.getItem(LAUNCH_MODE_KEY);
+   if(v==="newtab"||v==="split"||v==="tab")return v;
+  }catch{}
+  return "newtab";
+ }
+
+ function setLaunchMode(mode){
+  wireControls();
+  const m=(mode==="newtab"||mode==="split"||mode==="tab")?mode:"newtab";
+  try{localStorage.setItem(LAUNCH_MODE_KEY,m);}catch{}
+  if(m==="split"){
+   splitMode=true;
+   if(!secondaryKey)secondaryKey=order.find(k=>k!==activeKey)||null;
+  }
+  syncLaunchModeUi();
+  if(panes.size>0)renderLayout();
+ }
+
+ function syncLaunchModeUi(){
+  const m=getLaunchMode();
+  document.querySelectorAll(".erp-launch-mode-btn[data-launch-mode]").forEach(btn=>{
+   const on=btn.dataset.launchMode===m;
+   btn.classList.toggle("is-active",on);
+   btn.setAttribute("aria-pressed",String(on));
+  });
+ }
+
+ const SPLIT_CATALOG=[
+  {code:"ENQ-01",label:"Enquiry Entry",mod:"CRM",tone:"amber"},
+  {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
+  {code:"LCH-01",label:"Lead Channels",mod:"CRM",tone:"cyan"},
+  {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"indigo"},
+  {code:"BRN-01",label:"Branch Master",mod:"MST",tone:"blue"},
+  {code:"RPT-01",label:"Summary Reports",mod:"RPT",tone:"rose"},
+  {code:"CRM",label:"CRM Desk",mod:"CRM",tone:"orange"},
+  {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
+  {code:"OPS",label:"Operations",mod:"OPS",tone:"sky"},
+  {code:"FIN",label:"Finance",mod:"FIN",tone:"violet"},
+  {code:"HRA",label:"HRA Desk",mod:"HRA",tone:"purple"},
+  {code:"DB",label:"Dashboard",mod:"DB",tone:"slate"}
+ ];
+
+ function ensureSplitPickerPane(){
+  if(splitPickerPane)return splitPickerPane;
+  const p=el("div","erp-win-pane erp-split-picker-pane");
+  p.id="erpSplitPickerPane";
+  p.innerHTML=`
+   <div class="erp-split-picker-head">
+    <div>
+     <span class="erp-split-picker-kicker">SIDE-BY-SIDE SPLIT SCREEN</span>
+     <strong>SELECT 2ND WINDOW FOR RIGHT PANE</strong>
+    </div>
+    <button type="button" class="erp-split-picker-close" id="erpSplitPickerCloseBtn" data-tip="Exit Split View and return to Single Window">CLOSE SPLIT ×</button>
+   </div>
+   <div class="erp-split-picker-body">
+    <form class="erp-split-picker-form" id="erpSplitPickerForm" autocomplete="off">
+     <input type="text" id="erpSplitPickerInput" placeholder="Enter T-Code (e.g. ENQ-01, CST-01, RPT-01)..." maxlength="20">
+     <button type="submit" class="erp-btn erp-btn-primary">OPEN RIGHT →</button>
+    </form>
+    <div class="erp-split-picker-grid" id="erpSplitPickerGrid"></div>
+   </div>`;
+  const grid=p.querySelector("#erpSplitPickerGrid");
+  SPLIT_CATALOG.forEach(item=>{
+   const b=el("button",`erp-split-pick-btn is-${item.tone}`);
+   b.type="button";
+   b.dataset.splitCode=item.code;
+   b.dataset.tip=`Open ${item.code} (${item.label}) in Right Split Pane`;
+   b.innerHTML=`<span>${item.code}</span><strong>${item.label}</strong><small>${item.mod} · OPEN SIDE-BY-SIDE</small>`;
+   b.addEventListener("click",()=>{
+    window.erpTcodeRouter?.open(item.code,{inSplit:true,forceSameTab:true});
+   });
+   grid.appendChild(b);
+  });
+  p.querySelector("#erpSplitPickerCloseBtn").addEventListener("click",()=>{
+   splitMode=false;
+   renderLayout();
+  });
+  p.querySelector("#erpSplitPickerForm").addEventListener("submit",ev=>{
+   ev.preventDefault();
+   const val=p.querySelector("#erpSplitPickerInput").value.trim();
+   if(val)window.erpTcodeRouter?.open(val,{inSplit:true,forceSameTab:true});
+  });
+  splitPickerPane=p;
+  return p;
+ }
 
  function getViewport(){
   const container=$("companyModuleContainer");
@@ -75,6 +165,7 @@ const erpWindowManager=(()=>{
   document.documentElement.dataset.erpCurrentScreen="module-home";
   delete document.documentElement.dataset.activeScreenCode;
   syncExplorerBadge();
+  syncLaunchModeUi();
  }
 
  function syncExplorerBadge(){
@@ -84,9 +175,24 @@ const erpWindowManager=(()=>{
   if(btn)btn.hidden=panes.size===0;
  }
 
+ function swapPanes(){
+  if(!activeKey||!secondaryKey)return;
+  const tmp=activeKey;
+  activeKey=secondaryKey;
+  secondaryKey=tmp;
+  renderLayout();
+ }
+
  function wireControls(){
   if(wired)return;
   wired=true;
+  syncLaunchModeUi();
+  document.addEventListener("click",ev=>{
+   const modeBtn=ev.target.closest?.(".erp-launch-mode-btn[data-launch-mode]");
+   if(modeBtn){
+    setLaunchMode(modeBtn.dataset.launchMode);
+   }
+  });
   const splitBtn=$("erpSplitToggleBtn");
   if(splitBtn){
    splitBtn.addEventListener("click",()=>{
@@ -111,8 +217,20 @@ const erpWindowManager=(()=>{
   }
  }
 
+ function shouldAutoNewTab(targetKey,opts={}){
+  if(opts.forceSameTab||opts.inSplit||opts.onClose||opts.restoreState)return false;
+  if(window.__erpBranchBeforeFY)return false;
+  if(getLaunchMode()!=="newtab")return false;
+  if(panes.has(targetKey))return false;
+  const explorer=$("erpModuleExplorer");
+  const explorerVisible=explorer&&!explorer.hidden;
+  if(explorerVisible||panes.size>=1)return true;
+  return false;
+ }
+
  function renderLayout(){
   wireControls();
+  syncLaunchModeUi();
   const vp=getViewport();
   const tabsEl=$("erpWinTabs");
   const splitBtn=$("erpSplitToggleBtn");
@@ -126,15 +244,33 @@ const erpWindowManager=(()=>{
    secondaryKey=order.find(k=>k!==activeKey)||null;
   }
 
-  const canSplit=splitMode&&panes.size>=2&&Boolean(secondaryKey);
-  vp.classList.toggle("is-split",canSplit);
+  const hasTwo=panes.size>=2&&Boolean(secondaryKey);
+  const showSplit=splitMode&&panes.size>=1;
+  vp.classList.toggle("is-split",showSplit);
 
   panes.forEach((meta,key)=>{
-   const show=canSplit?(key===activeKey||key===secondaryKey):(key===activeKey);
+   const show=showSplit?(key===activeKey||key===secondaryKey):(key===activeKey);
    meta.pane.hidden=!show;
    meta.pane.classList.toggle("is-focused",key===activeKey);
-   meta.pane.classList.toggle("is-secondary",canSplit&&key===secondaryKey);
+   meta.pane.classList.toggle("is-secondary",showSplit&&hasTwo&&key===secondaryKey);
+   if(meta.slotLabel){
+    meta.slotLabel.textContent=(key===activeKey?"LEFT":"RIGHT")+" · "+(meta.tcode||key);
+   }
+   if(meta.paneBar)meta.paneBar.hidden=!showSplit;
+   if(meta.swapBtn)meta.swapBtn.hidden=!hasTwo;
+   if(meta.popBtn)meta.popBtn.href=window.erpBuildTcodeUrl?window.erpBuildTcodeUrl(meta.tcode||key):("/?tcode="+encodeURIComponent(meta.tcode||key));
   });
+
+  if(showSplit&&!hasTwo){
+   const picker=ensureSplitPickerPane();
+   picker.querySelectorAll(".erp-split-pick-btn").forEach(b=>{
+    b.disabled=b.dataset.splitCode===activeKey;
+   });
+   if(picker.parentElement!==vp)vp.appendChild(picker);
+   picker.hidden=false;
+  }else if(splitPickerPane){
+   splitPickerPane.hidden=true;
+  }
 
   if(tabsEl){
    tabsEl.replaceChildren();
@@ -142,7 +278,7 @@ const erpWindowManager=(()=>{
     const meta=panes.get(key);
     if(!meta)return;
     const isAct=key===activeKey;
-    const isSec=canSplit&&key===secondaryKey;
+    const isSec=showSplit&&hasTwo&&key===secondaryKey;
     const tab=el("div","erp-win-tab"+(isAct?" is-active":"")+(isSec?" is-secondary":""));
     tab.setAttribute("role","tab");
     tab.setAttribute("aria-selected",String(isAct));
@@ -167,9 +303,9 @@ const erpWindowManager=(()=>{
   }
 
   if(splitBtn){
-   splitBtn.classList.toggle("is-active",splitMode);
-   splitBtn.setAttribute("aria-pressed",String(splitMode));
-   splitBtn.dataset.tip=canSplit?"Split-Screen Active (click to return to Single View)":(panes.size<2?"Open a 2nd tab to view 2 screens side-by-side":"Toggle Split-Screen (view 2 windows side by side)");
+   splitBtn.classList.toggle("is-active",showSplit);
+   splitBtn.setAttribute("aria-pressed",String(showSplit));
+   splitBtn.dataset.tip=showSplit?"Split-Screen Active (click to return to Single View)":"Open Side-by-Side Split Screen";
   }
 
   const activeMeta=activeKey?panes.get(activeKey):null;
@@ -180,8 +316,9 @@ const erpWindowManager=(()=>{
    if(titleEl)titleEl.textContent=activeMeta.title||activeKey;
    if(codeEl)codeEl.textContent=activeMeta.tcode||activeKey;
    if(popout){
-    popout.href="/?tcode="+encodeURIComponent(activeMeta.tcode||activeKey);
-    popout.dataset.tip=`Open ${activeMeta.tcode||activeKey} in a separate browser tab`;
+    const t=activeMeta.tcode||activeKey;
+    popout.href=window.erpBuildTcodeUrl?window.erpBuildTcodeUrl(t):("/?tcode="+encodeURIComponent(t));
+    popout.dataset.tip=`Open ${t} in a separate browser tab`;
    }
   }
   syncExplorerBadge();
@@ -192,6 +329,12 @@ const erpWindowManager=(()=>{
   showScreenShell();
   const vp=getViewport();
   if(!vp)return null;
+
+  if(opts.inSplit){
+   splitMode=true;
+  }else if(getLaunchMode()==="split"&&panes.size>=1&&!panes.has(winKey)&&!window.__erpBranchBeforeFY){
+   splitMode=true;
+  }
 
   const existing=panes.get(winKey);
   if(existing){
@@ -208,15 +351,54 @@ const erpWindowManager=(()=>{
 
   const pane=el("div","erp-win-pane");
   pane.dataset.winKey=winKey;
+
+  const paneBar=el("div","erp-win-pane-bar");
+  paneBar.hidden=true;
+  const slotLabel=el("span","erp-win-pane-slot",(opts.tcode||winKey));
+  const titleLabel=el("span","erp-win-pane-title",opts.title||winKey);
+  const paneActions=el("div","erp-win-pane-actions");
+
+  const swapBtn=el("button","erp-win-pane-btn","⇄ SWAP");
+  swapBtn.type="button";
+  swapBtn.dataset.tip="Swap Left & Right split panes";
+  swapBtn.onclick=ev=>{ev.stopPropagation();swapPanes();};
+
+  const popBtn=el("a","erp-win-pane-btn","↗ TAB");
+  popBtn.target="_blank";
+  popBtn.rel="noopener noreferrer";
+  popBtn.href=window.erpBuildTcodeUrl?window.erpBuildTcodeUrl(opts.tcode||winKey):("/?tcode="+encodeURIComponent(opts.tcode||winKey));
+  popBtn.dataset.tip=`Pop ${opts.tcode||winKey} out into a new browser tab`;
+  popBtn.onclick=ev=>{
+   ev.stopPropagation();
+   popBtn.href=window.erpBuildTcodeUrl?window.erpBuildTcodeUrl(opts.tcode||winKey):("/?tcode="+encodeURIComponent(opts.tcode||winKey));
+  };
+
+  const fullBtn=el("button","erp-win-pane-btn","⤢ FULL");
+  fullBtn.type="button";
+  fullBtn.dataset.tip="Expand this pane to single full view";
+  fullBtn.onclick=ev=>{
+   ev.stopPropagation();
+   splitMode=false;
+   activeKey=winKey;
+   renderLayout();
+  };
+
+  const closePaneBtn=el("button","erp-win-pane-btn is-close","×");
+  closePaneBtn.type="button";
+  closePaneBtn.dataset.tip=`Close ${opts.tcode||winKey}`;
+  closePaneBtn.onclick=ev=>{ev.stopPropagation();close(winKey);};
+
+  paneActions.append(swapBtn,popBtn,fullBtn,closePaneBtn);
+  paneBar.append(slotLabel,titleLabel,paneActions);
+
   pane.addEventListener("mousedown",()=>{
    if(activeKey!==winKey){
-    if(splitMode&&activeKey&&activeKey!==winKey)secondaryKey=activeKey;
-    activeKey=winKey;
+    if(splitMode&&activeKey&&activeKey!==winKey&&!secondaryKey)secondaryKey=activeKey;
     renderLayout();
    }
   });
   const body=el("div","erp-win-pane-body");
-  pane.appendChild(body);
+  pane.append(paneBar,body);
   vp.appendChild(pane);
 
   panes.set(winKey,{
@@ -225,6 +407,10 @@ const erpWindowManager=(()=>{
    tcode:opts.tcode||winKey,
    module:opts.module||"ERP",
    pane,
+   paneBar,
+   slotLabel,
+   swapBtn,
+   popBtn,
    body,
    onClose:opts.onClose||null
   });
@@ -284,6 +470,7 @@ const erpWindowManager=(()=>{
   activeKey=null;
   secondaryKey=null;
   splitMode=false;
+  if(splitPickerPane){splitPickerPane.remove();splitPickerPane=null;}
   if(container){
    container.classList.remove("ef-fullscreen-host");
    container.replaceChildren();
@@ -301,6 +488,10 @@ const erpWindowManager=(()=>{
   clearAll,
   showExplorerShell,
   showScreenShell,
+  getLaunchMode,
+  setLaunchMode,
+  shouldAutoNewTab,
+  setSplitMode:val=>{splitMode=Boolean(val);if(splitMode&&!secondaryKey)secondaryKey=order.find(k=>k!==activeKey)||null;if(panes.size)renderLayout();},
   has:key=>panes.has(key),
   getBody:key=>panes.get(key)?.body||null,
   openCount:()=>panes.size,
@@ -311,6 +502,12 @@ const erpWindowManager=(()=>{
 
 window.erpWindowManager=erpWindowManager;
 window.erpWinMount=(winKey,opts={})=>erpWindowManager.mount(winKey,opts);
+if(document.readyState==="loading"){
+ document.addEventListener("DOMContentLoaded",()=>{erpWindowManager.setLaunchMode(erpWindowManager.getLaunchMode());});
+}else{
+ erpWindowManager.setLaunchMode(erpWindowManager.getLaunchMode());
+}
+
 
 /* ========================================================
    CRM FOLLOW-UPS STORAGE
@@ -1039,7 +1236,7 @@ function renderFinanceWorkspace(host){
  $("efFinOpenCstBtn").onclick=()=>customer();
 }
 
-function home(code){
+function home(code,opts={}){
  const map={
   DB:{title:"DASHBOARD",tcode:"DB",module:"DB",render:renderDashboardWorkspace},
   CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
@@ -1058,31 +1255,43 @@ function home(code){
  };
  const cfg=map[code];
  if(!cfg)return;
+ if(erpWindowManager.shouldAutoNewTab(code,opts)){
+  window.erpLaunchInNewTab?.(cfg.tcode);
+  return;
+ }
  if(erpWindowManager.has(code)){
   erpWindowManager.focus(code);
   return;
  }
- const host=erpWindowManager.mount(code,{title:cfg.title,tcode:cfg.tcode,module:cfg.module,fresh:true});
+ const host=erpWindowManager.mount(code,{title:cfg.title,tcode:cfg.tcode,module:cfg.module,fresh:true,inSplit:Boolean(opts.inSplit)});
  if(host)cfg.render(host);
 }
 
 document.addEventListener("click",event=>{
  const card=event.target.closest?.(".erp-module-card[data-module-code]");
- if(card)setTimeout(()=>home(card.dataset.moduleCode),0);
+ if(card)home(card.dataset.moduleCode);
 });
 
 function reportWorkspace(opts={}){
  if(!cid())return;
+ if(erpWindowManager.shouldAutoNewTab("RPT",opts)){
+  window.erpLaunchInNewTab?.("RPT-01");
+  return;
+ }
  if(erpWindowManager.has("RPT")&&!opts.forceReload){
   erpWindowManager.focus("RPT");
   return;
  }
- const host=erpWindowManager.mount("RPT",{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",fresh:true});
+ const host=erpWindowManager.mount("RPT",{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",fresh:true,inSplit:Boolean(opts.inSplit)});
  if(host)renderReportWorkspace(host);
 }
 
 function branchMaster(opts={}){
  if(!cid())return;
+ if(erpWindowManager.shouldAutoNewTab("BRN-01",opts)){
+  window.erpLaunchInNewTab?.("BRN-01");
+  return;
+ }
  if(erpWindowManager.has("BRN-01")&&!opts.forceReload&&!window.__erpBranchBeforeFY){
   erpWindowManager.focus("BRN-01");
   return;
@@ -1599,6 +1808,10 @@ function branchMaster(opts={}){
 }
 
 function enquiry(opts={}){
+ if(erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
+  window.erpLaunchInNewTab?.("ENQ-01");
+  return;
+ }
  if(!opts.forceReload&&!opts.restoreState&&erpWindowManager.has("ENQ-01")){
   erpWindowManager.focus("ENQ-01");
   return;
@@ -1606,6 +1819,10 @@ function enquiry(opts={}){
  if(typeof window.erpEnquiryModule==="function") return window.erpEnquiryModule({api,cid,home,status,...opts});
 }
 function customer(opts={}){
+ if(erpWindowManager.shouldAutoNewTab("CST-01",opts)){
+  window.erpLaunchInNewTab?.("CST-01");
+  return;
+ }
  if(!opts.forceReload&&erpWindowManager.has("CST-01")){
   erpWindowManager.focus("CST-01");
   return;
@@ -1613,6 +1830,10 @@ function customer(opts={}){
  if(typeof window.erpCustomerModule==="function") return window.erpCustomerModule({api,cid,home,status,...opts});
 }
 function leadChannel(opts={}){
+ if(erpWindowManager.shouldAutoNewTab("LCH-01",opts)){
+  window.erpLaunchInNewTab?.("LCH-01");
+  return;
+ }
  if(!opts.forceReload&&!opts.initialMode&&!opts.onClose&&erpWindowManager.has("LCH-01")){
   erpWindowManager.focus("LCH-01");
   return;
@@ -1624,6 +1845,10 @@ function leadChannel(opts={}){
  if(typeof window.erpLeadChannelModule==="function") return window.erpLeadChannelModule({api,cid,home,status:adaptStatus,...opts});
 }
 function employee(opts={}){
+ if(erpWindowManager.shouldAutoNewTab("EMP-01",opts)){
+  window.erpLaunchInNewTab?.("EMP-01");
+  return;
+ }
  if(!opts.forceReload&&erpWindowManager.has("EMP-01")){
   erpWindowManager.focus("EMP-01");
   return;

@@ -65,7 +65,11 @@ document.addEventListener("DOMContentLoaded", function () {
         window.erpCurrentUser = null;
         delete document.documentElement.dataset.activeUserId;
         delete document.documentElement.dataset.activeUsername;
-        try { localStorage.removeItem("activeCompany"); localStorage.removeItem("raja_erp_current_user"); } catch {}
+        try {
+            localStorage.removeItem("activeCompany");
+            localStorage.removeItem("raja_erp_current_user");
+            localStorage.removeItem("raja_erp_fy_context");
+        } catch {}
     }
     async function logoutHome() {
         home();
@@ -87,7 +91,7 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         if (previewDemoBtn) previewDemoBtn.hidden = !previewDemoAvailable;
     }
-    checkPreviewDemoStatus();
+    const previewStatusReady = checkPreviewDemoStatus();
 
     async function completeLogin(loginResult, stamp) {
         if(stamp!==generation) return;
@@ -166,7 +170,7 @@ document.addEventListener("DOMContentLoaded", function () {
         home();
     } else { console.error("GATEWAY HTML NOT FOUND"); show(companyAccessPanel,false); }
 
-   function openCompanyWorkspace(company){
+   function openCompanyWorkspace(company, opts = {}){
       const legalName = company.company_legal_name || company.trade_display_name || "SELECTED COMPANY";
         const companyType = company.business_type || "NOT SPECIFIED";
         const companyId = company.company_id ?? "";
@@ -190,7 +194,15 @@ document.addEventListener("DOMContentLoaded", function () {
         const branchControl=document.getElementById("activeBranchControl");
         if(branchControl) branchControl.hidden=false;
         document.documentElement.dataset.activeCompanyName = legalName;
-      applyIndustryTheme(company.business_type);
+        try {
+            localStorage.setItem("activeCompany", JSON.stringify({
+                company_id: companyId,
+                company_legal_name: company.company_legal_name || legalName,
+                trade_display_name: company.trade_display_name || "",
+                business_type: company.business_type || ""
+            }));
+        } catch {}
+        applyIndustryTheme(company.business_type);
 
         const dashboardTab = document.querySelector('.erp-nav-tab[data-module-code="DB"]');
         if (dashboardTab) dashboardTab.click();
@@ -211,18 +223,25 @@ document.addEventListener("DOMContentLoaded", function () {
         if(moduleExplorer)moduleExplorer.hidden=true;
         if(explorerFrame)explorerFrame.hidden=true;
         if (selectedCompanyPanel) selectedCompanyPanel.hidden = true;
-        initializeFinancialPeriod(companyId);
+
+        if (opts.fyContext && opts.fyContext.financialYear) {
+            document.documentElement.dataset.financialYear = String(opts.fyContext.financialYear);
+            if (opts.fyContext.from) document.documentElement.dataset.periodFrom = String(opts.fyContext.from);
+            if (opts.fyContext.to) document.documentElement.dataset.periodTo = String(opts.fyContext.to);
+        }
+        initializeFinancialPeriod(companyId, { preserveDataset: Boolean(opts.quietFy) });
+
         const pendingTcode = window.__erpPendingTcode;
         if (pendingTcode) {
             window.__erpPendingTcode = "";
             window.__erpBranchBeforeFY = false;
-            setTimeout(() => window.erpTcodeRouter?.open(pendingTcode), 0);
+            setTimeout(() => window.erpTcodeRouter?.open(pendingTcode, { forceSameTab: true }), 0);
         } else {
             window.__erpBranchBeforeFY = true;
-            if(window.erpForms?.openBranchMaster)window.erpForms.openBranchMaster();
+            if(window.erpForms?.openBranchMaster)window.erpForms.openBranchMaster({ forceSameTab: true });
             else { if(companyListStatus)companyListStatus.textContent="BRANCH MASTER IS STILL LOADING. REFRESH ONCE."; }
         }
-        if (erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (!opts.quietFy && erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 
  if (changeCompanyBtn) {
@@ -782,6 +801,96 @@ renderCompanyRows(result.companies);
             if (val.length === 15) handleTaxOrCinLookup(val);
         });
     }
+
+    // Auto-restore company & open requested ?tcode=... when launched in a new window/tab
+    (async function autoBootTcodeFromUrl() {
+        const params = new URLSearchParams(window.location.search);
+        const rawParamTcode = params.get("tcode");
+        if (!rawParamTcode || !window.erpTcodeRouter) return;
+        const targetTcode = window.erpTcodeRouter.normalize(rawParamTcode);
+        window.__erpPendingTcode = targetTcode;
+
+        try { await previewStatusReady; } catch {}
+
+        if (targetTcode === "CMP-01") {
+            try {
+                const res = await api("/api/companies");
+                if (res && res.success) {
+                    if (!window.erpCurrentUser) {
+                        try {
+                            const savedU = JSON.parse(localStorage.getItem("raja_erp_current_user") || "null");
+                            if (savedU) {
+                                window.erpCurrentUser = savedU;
+                                document.documentElement.dataset.activeUserId = String(savedU.user_id || "");
+                                document.documentElement.dataset.activeUsername = String(savedU.username || savedU.full_name || "");
+                            }
+                        } catch {}
+                    }
+                    isSystemAdmin = Boolean(window.erpCurrentUser?.is_super_admin ?? true);
+                    await loadBusinessTypes();
+                    window.__erpPendingTcode = "";
+                    window.erpTcodeRouter.open("CMP-01", { forceSameTab: true });
+                    return;
+                }
+            } catch {}
+        }
+
+        let targetCid = params.get("cid") || "";
+        if (!targetCid) {
+            try {
+                const savedCo = JSON.parse(localStorage.getItem("activeCompany") || "null");
+                if (savedCo?.company_id) targetCid = String(savedCo.company_id);
+            } catch {}
+        }
+        if (!targetCid && window.erpPreviewDemo?.isActive?.()) {
+            try {
+                const listRes = await api("/api/companies");
+                if (listRes?.companies?.[0]?.company_id) targetCid = String(listRes.companies[0].company_id);
+            } catch {}
+        }
+
+        if (targetCid) {
+            try {
+                if (!window.erpCurrentUser) {
+                    try {
+                        const savedU = JSON.parse(localStorage.getItem("raja_erp_current_user") || "null");
+                        if (savedU) {
+                            window.erpCurrentUser = savedU;
+                            document.documentElement.dataset.activeUserId = String(savedU.user_id || "");
+                            document.documentElement.dataset.activeUsername = String(savedU.username || savedU.full_name || "");
+                        }
+                    } catch {}
+                }
+                const selData = await api("/api/auth/select-company", { companyId: Number(targetCid) });
+                if (selData?.company) {
+                    const paramBid = params.get("bid");
+                    if (paramBid) {
+                        try { await api("/api/branch/select", { branchId: Number(paramBid) }); } catch {}
+                    }
+                    let fyCtx = null;
+                    if (params.get("fy")) {
+                        fyCtx = { financialYear: params.get("fy"), from: params.get("from") || "", to: params.get("to") || "" };
+                    } else {
+                        try {
+                            const savedFy = JSON.parse(localStorage.getItem("raja_erp_fy_context") || "null");
+                            if (savedFy && String(savedFy.companyId) === String(targetCid)) fyCtx = savedFy;
+                        } catch {}
+                    }
+                    openCompanyWorkspace(selData.company, { quietFy: true, fyContext: fyCtx });
+                    return;
+                }
+            } catch {}
+        }
+
+        // Not logged in yet — route cleanly to login so after sign-in/demo it opens targetTcode immediately
+        if (gateway && !gateway.hidden) {
+            openLogin("admin", "select");
+            if (loginMessage) {
+                loginMessage.className = "is-loading";
+                loginMessage.textContent = "SIGN IN OR ENTER PREVIEW DEMO TO OPEN " + targetTcode;
+            }
+        }
+    })();
 });
 
 window.erpGetCurrentUser = function () {
@@ -1017,6 +1126,10 @@ function initializeERPMainNavigation() {
         const screen = card.dataset.screenCode;
         const item = info[code];
         if (!item || !detail || !explorer) return;
+        const launchMode = window.erpWindowManager?.getLaunchMode?.() || "newtab";
+        if (launchMode === "newtab") {
+            return;
+        }
         if (explorerFrame) explorerFrame.hidden = true;
         explorer.hidden = true;
         detail.hidden = false;
@@ -1084,7 +1197,7 @@ if (document.readyState === "loading") {
 
 // FINANCIAL PERIOD CONTROL
 let periodController;
-async function initializeFinancialPeriod(companyId) {
+async function initializeFinancialPeriod(companyId, fyOpts = {}) {
     if(periodController) periodController.abort();
     periodController=new AbortController();
     const signal=periodController.signal;
@@ -1103,7 +1216,9 @@ async function initializeFinancialPeriod(companyId) {
     const controls=[fy,type,part,from,to,apply,reset];
     controls.forEach(x=>x.disabled=true);
     fy.replaceChildren(); type.replaceChildren(); part.replaceChildren(); from.value=""; to.value=""; display.textContent="NOT SELECTED"; status.textContent="";
-    delete document.documentElement.dataset.periodFrom; delete document.documentElement.dataset.periodTo; delete document.documentElement.dataset.financialYear;
+    if (!fyOpts.preserveDataset) {
+        delete document.documentElement.dataset.periodFrom; delete document.documentElement.dataset.periodTo; delete document.documentElement.dataset.financialYear;
+    }
     msg.textContent="LOADING FINANCIAL YEARS..."; msg.className="is-loading";
     const iso=d=>d.toISOString().slice(0,10);
     const fmt=s=>s.split("-").reverse().join("/");
@@ -1172,6 +1287,14 @@ async function initializeFinancialPeriod(companyId) {
             root.dataset.financialYear=chosen().financial_year;
             root.dataset.periodFrom=from.value;
             root.dataset.periodTo=to.value;
+            try {
+                localStorage.setItem("raja_erp_fy_context", JSON.stringify({
+                    companyId: String(companyId),
+                    financialYear: root.dataset.financialYear,
+                    from: from.value,
+                    to: to.value
+                }));
+            } catch {}
             display.textContent=fmt(from.value)+" — "+fmt(to.value);
             msg.className="is-success";msg.textContent="PERIOD APPLIED";
             const periodScreen=$("financialPeriodScreen");
@@ -1191,6 +1314,11 @@ async function initializeFinancialPeriod(companyId) {
         for(const el of [from,to]) el.addEventListener("input",()=>{apply.disabled=!valid();msg.className=valid()?"":"is-error";msg.textContent=valid()?"":"SELECT DATES WITHIN FINANCIAL YEAR";},{signal});
         apply.addEventListener("click",commit,{signal});reset.addEventListener("click",()=>{fy.value=String(current.id);type.value="year";rebuild();commit();},{signal});
         rebuild();
+        if (fyOpts.preserveDataset && !document.documentElement.dataset.financialYear && current) {
+            document.documentElement.dataset.financialYear = current.financial_year;
+            document.documentElement.dataset.periodFrom = current.start_date;
+            document.documentElement.dataset.periodTo = current.end_date;
+        }
     } catch(e) {if(!signal.aborted){msg.className="is-error";msg.textContent=e.message;}}
 }
 // =========================================
@@ -1722,6 +1850,40 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  function buildTcodeUrl(tcode) {
+    const u = new URL(window.location.origin + "/");
+    u.searchParams.set("tcode", tcode);
+    const activeCid = document.documentElement.dataset.activeCompanyId || "";
+    const activeBid = window.erpBranch?.activeId?.() || document.documentElement.dataset.activeBranchId || "";
+    const fy = document.documentElement.dataset.financialYear || "";
+    const from = document.documentElement.dataset.periodFrom || "";
+    const to = document.documentElement.dataset.periodTo || "";
+    if (activeCid) u.searchParams.set("cid", activeCid);
+    if (activeBid) u.searchParams.set("bid", activeBid);
+    if (fy) u.searchParams.set("fy", fy);
+    if (from) u.searchParams.set("from", from);
+    if (to) u.searchParams.set("to", to);
+    return u.pathname + u.search;
+  }
+
+  function launchInNewTab(tcode) {
+    const code = normalizeTcode(tcode);
+    if (!code) return;
+    const url = buildTcodeUrl(code);
+    const a = document.createElement("a");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTcodeStatus(`OPENED ${code} IN NEW WINDOW / TAB`, "success");
+  }
+
+  window.erpBuildTcodeUrl = buildTcodeUrl;
+  window.erpLaunchInNewTab = launchInNewTab;
+
   function ensurePalette() {
     let palette = document.getElementById("erpTcodePalette");
     if (palette) return palette;
@@ -1732,7 +1894,7 @@ document.addEventListener("DOMContentLoaded", function () {
     palette.innerHTML = `
       <div class="erp-tcode-palette-card" role="dialog" aria-modal="true" aria-label="T-Code Command Bar">
         <div class="erp-tcode-palette-head">
-          <span>SAP-STYLE T-CODE QUICK NAVIGATION (OPENS IN NEW TAB WINDOW)</span>
+          <span>SAP-STYLE T-CODE QUICK NAVIGATION (CURRENT, SPLIT, OR NEW TAB)</span>
           <span><kbd>ESC</kbd> CLOSE</span>
         </div>
         <form class="erp-tcode-palette-form" id="erpTcodePaletteForm" autocomplete="off">
@@ -1745,6 +1907,8 @@ document.addEventListener("DOMContentLoaded", function () {
     document.body.appendChild(palette);
     const list = palette.querySelector("#erpTcodePaletteList");
     TCODE_DIRECTORY.forEach(item => {
+      const row = document.createElement("div");
+      row.className = "erp-tcode-palette-row";
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "erp-tcode-palette-item";
@@ -1760,7 +1924,31 @@ document.addEventListener("DOMContentLoaded", function () {
         palette.hidden = true;
         openTcode(item.code);
       });
-      list.appendChild(btn);
+
+      const splitAct = document.createElement("button");
+      splitAct.type = "button";
+      splitAct.className = "erp-tcode-palette-mini";
+      splitAct.textContent = "◫ SPLIT";
+      splitAct.dataset.tip = `Open ${item.code} side-by-side in Split View`;
+      splitAct.addEventListener("click", () => {
+        palette.hidden = true;
+        openTcode(item.code, { inSplit: true, forceSameTab: true });
+      });
+
+      const newTabAct = document.createElement("a");
+      newTabAct.className = "erp-tcode-palette-mini is-link";
+      newTabAct.href = buildTcodeUrl(item.code);
+      newTabAct.target = "_blank";
+      newTabAct.rel = "noopener noreferrer";
+      newTabAct.textContent = "↗ TAB";
+      newTabAct.dataset.tip = `Open ${item.code} in a separate browser tab`;
+      newTabAct.addEventListener("click", () => {
+        newTabAct.href = buildTcodeUrl(item.code);
+        palette.hidden = true;
+      });
+
+      row.append(btn, splitAct, newTabAct);
+      list.appendChild(row);
     });
     palette.addEventListener("click", e => {
       if (e.target === palette) palette.hidden = true;
@@ -1776,6 +1964,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function openPalette() {
     const palette = ensurePalette();
+    palette.querySelectorAll("a.erp-tcode-palette-mini").forEach(a => {
+      const code = a.closest(".erp-tcode-palette-row")?.querySelector("strong")?.textContent;
+      if (code) a.href = buildTcodeUrl(code);
+    });
     palette.hidden = false;
     const inp = palette.querySelector("#erpTcodePaletteInput");
     if (inp) {
@@ -1817,7 +2009,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (codeEl) codeEl.textContent = "FORM ID: " + formId;
   }
 
-  function openTcode(rawCode) {
+  function openTcode(rawCode, opts = {}) {
     const code = normalizeTcode(rawCode);
     const input = document.getElementById("globalTcodeInput");
     if (!code) return;
@@ -1833,6 +2025,24 @@ document.addEventListener("DOMContentLoaded", function () {
     const erpWorkspace = document.getElementById("erpWorkspace");
     const gateway = document.getElementById("erpGateway");
     const isLoggedIn = (companyPanel && !companyPanel.hidden) || (erpWorkspace && !erpWorkspace.hidden) || Boolean(activeCid);
+
+    if (code !== "CMP-01" && !activeCid) {
+      window.__erpPendingTcode = code;
+      setTcodeStatus("SELECT A COMPANY FIRST TO OPEN " + code, "error");
+      if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
+      return;
+    }
+
+    const launchMode = window.erpWindowManager?.getLaunchMode?.() || "tab";
+    if (!opts.forceSameTab && !opts.inSplit && (opts.newTab || (launchMode === "newtab" && (activeCid || isLoggedIn)))) {
+      launchInNewTab(code);
+      if (input) input.value = code;
+      return;
+    }
+
+    if (opts.inSplit && window.erpWindowManager?.setSplitMode) {
+      window.erpWindowManager.setSplitMode(true);
+    }
 
     if (code === "CMP-01") {
       if (!isLoggedIn) {
@@ -1868,16 +2078,9 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    if (!activeCid) {
-      window.__erpPendingTcode = code;
-      setTcodeStatus("SELECT A COMPANY FIRST TO OPEN " + code, "error");
-      if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
-      return;
-    }
-
     if (MODULE_CODES.has(code)) {
       prepareWorkspaceModuleScreen(code, code);
-      window.erpForms?.openModuleHome?.(code);
+      window.erpForms?.openModuleHome?.(code, { forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED " + code + " WORKSPACE", "success");
       if (input) input.value = code;
       return;
@@ -1890,7 +2093,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       window.__erpBranchBeforeFY = false;
       prepareWorkspaceModuleScreen("MASTER", "BRN-01");
-      window.erpForms.openBranchMaster();
+      window.erpForms.openBranchMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED BRN-01 · BRANCH MASTER", "success");
       if (input) input.value = "BRN-01";
       return;
@@ -1902,7 +2105,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       prepareWorkspaceModuleScreen("MASTER", "CST-01");
-      window.erpForms.openCustomerMaster();
+      window.erpForms.openCustomerMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED CST-01 · CUSTOMER MASTER", "success");
       if (input) input.value = "CST-01";
       return;
@@ -1914,7 +2117,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       prepareWorkspaceModuleScreen("CRM", "ENQ-01");
-      window.erpForms.openEnquiryForm();
+      window.erpForms.openEnquiryForm({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED ENQ-01 · CRM ENQUIRY ENTRY", "success");
       if (input) input.value = "ENQ-01";
       return;
@@ -1926,7 +2129,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       prepareWorkspaceModuleScreen("CRM", "LCH-01");
-      window.erpForms.openLeadChannelMaster();
+      window.erpForms.openLeadChannelMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED LCH-01 · LEAD CHANNEL MASTER", "success");
       if (input) input.value = "LCH-01";
       return;
@@ -1938,7 +2141,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       prepareWorkspaceModuleScreen("MASTER", "EMP-01");
-      window.erpForms.openEmployeeMaster();
+      window.erpForms.openEmployeeMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED EMP-01 · EMPLOYEE MASTER", "success");
       if (input) input.value = "EMP-01";
       return;
@@ -1950,7 +2153,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       prepareWorkspaceModuleScreen("REPORT", "RPT-01");
-      window.erpForms.openReportWorkspace();
+      window.erpForms.openReportWorkspace({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED RPT-01 · SUMMARY REPORTS & KPIS", "success");
       if (input) input.value = "RPT-01";
     }
@@ -1959,10 +2162,6 @@ document.addEventListener("DOMContentLoaded", function () {
   window.erpTcodeRouter = { open: openTcode, normalize: normalizeTcode, openPalette, directory: TCODE_DIRECTORY };
 
   document.addEventListener("DOMContentLoaded", () => {
-    const paramTcode = new URLSearchParams(window.location.search).get("tcode");
-    if (paramTcode) {
-      window.__erpPendingTcode = normalizeTcode(paramTcode);
-    }
     const form = document.getElementById("globalTcodeBar");
     const input = document.getElementById("globalTcodeInput");
     if (form && input) {
@@ -1973,9 +2172,6 @@ document.addEventListener("DOMContentLoaded", function () {
       form.querySelectorAll(".tcode-chip[data-tcode]").forEach(btn => {
         btn.addEventListener("click", () => openTcode(btn.dataset.tcode));
       });
-    }
-    if (window.__erpPendingTcode) {
-      setTimeout(() => openTcode(window.__erpPendingTcode), 120);
     }
   });
 

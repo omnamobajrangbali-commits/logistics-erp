@@ -2236,6 +2236,191 @@
  color:#475569;
 }
 
-@media(max-width:1080px){
+/* Per-Pane Split Header Bar */
+#companyModuleContainer .erp-win-pane-bar{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ padding:6px 10px;
+ background:linear-gradient(90deg,#0f2947,#1b4d82);
+ border-bottom:1.5px solid #38bdf8;
+ color:#ffffff;
+}
+#companyModuleContainer .erp-win-pane-bar[hidden]{display:none!important}
+#companyModuleContainer .erp-win-pane-slot{
+ padding:2px 7px;
+ border-radius:5px;
+ background:rgba(56,189,248,.22);
+ border:1px solid rgba(125,211,252,.5);
+ font-family:"Roboto Mono",ui-monospace,monospace;
+ font-size:9.5px;
+ font-weight:800;
+ letter-spacing:.04em;
+ color:#e0f2fe;
+ white-space:nowrap;
+}
+#companyModuleContainer .erp-win-pane-title{
+ font-size:11px;
+ font-weight:700;
+ color:#f1f5f9;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+#companyModuleContainer .erp-win-pane-actions{
+ margin-left:auto;
+ display:inline-flex;
+ align-items:center;
+ gap:4px;
+ flex-shrink:0;
+}
+#companyModuleContainer .erp-win-pane-btn{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ height:22px;
+ padding:0 7px;
+ border-radius:5px;
+ border:1px solid rgba(191,219,254,.36);
+ background:rgba(255,255,255,.12);
+ color:#ffffff;
+ font-size:9.5px;
+ font-weight:800;
+ text-decoration:none;
+ cursor:pointer;
+ white-space:nowrap;
+}
+#companyModuleContainer .erp-win-pane-btn:hover{
+ background:rgba(255,255,255,.26);
+}
+#companyModuleContainer .erp-win-pane-btn.is-close:hover{
+ background:#dc2626;
+ border-color:#f87171;
+}
+
+/* Right-Hand Split Screen 2nd Window Chooser */
+#companyModuleContainer .erp-split-picker-pane{
+ border:2px dashed #3b82f6;
+ background:linear-gradient(155deg,#f8fbff,#eef5ff);
+ min-height:420px;
+ display:flex;
+ flex-direction:column;
+}
+#companyModuleContainer .erp-split-picker-head{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding:11px 14px;
+ background:linear-gradient(110deg,#163c68,#1d4ed8);
+ color:#ffffff;
+ border-bottom:2px solid #60a5fa;
+}
+#companyModuleContainer .erp-split-picker-kicker{
+ display:block;
+ font-size:9.5px;
+ font-weight:800;
+ letter-spacing:.08em;
+ color:#bfdbfe;
+}
+#companyModuleContainer .erp-split-picker-head strong{
+ display:block;
+ font-size:13px;
+ font-weight:800;
+}
+#companyModuleContainer .erp-split-picker-close{
+ height:28px;
+ padding:0 10px;
+ border-radius:6px;
+ border:1px solid rgba(255,255,255,.4);
+ background:rgba(255,255,255,.15);
+ color:#ffffff;
+ font-size:10px;
+ font-weight:800;
+ cursor:pointer;
+}
+#companyModuleContainer .erp-split-picker-close:hover{
+ background:#dc2626;
+ border-color:#fca5a5;
+}
+#companyModuleContainer .erp-split-picker-body{
+ padding:14px;
+ display:flex;
+ flex-direction:column;
+ gap:12px;
+}
+#companyModuleContainer .erp-split-picker-form{
+ display:flex;
+ gap:8px;
+}
+#companyModuleContainer .erp-split-picker-form input{
+ flex:1 1 auto;
+ min-width:0;
+ height:34px;
+ padding:0 10px;
+ border:1.5px solid #93c5fd;
+ border-radius:7px;
+ background:#ffffff;
+ font-family:"Roboto Mono",ui-monospace,monospace;
+ font-size:12px;
+ font-weight:700;
+ text-transform:uppercase;
+}
+#companyModuleContainer .erp-split-picker-grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fill,minmax(145px,1fr));
+ gap:8px;
+}
+#companyModuleContainer .erp-split-pick-btn{
+ text-align:left;
+ padding:9px 10px;
+ border-radius:8px;
+ border:1px solid #cbd8e8;
+ border-left:4px solid #2563eb;
+ background:#ffffff;
+ cursor:pointer;
+ display:flex;
+ flex-direction:column;
+ gap:2px;
+ transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease;
+}
+#companyModuleContainer .erp-split-pick-btn:hover:not(:disabled){
+ transform:translateY(-1px);
+ box-shadow:0 4px 12px rgba(29,78,216,.14);
+ border-color:#2563eb;
+}
+#companyModuleContainer .erp-split-pick-btn:disabled{
+ opacity:.42;
+ cursor:not-allowed;
+}
+#companyModuleContainer .erp-split-pick-btn span{
+ font-family:"Roboto Mono",ui-monospace,monospace;
+ font-size:10px;
+ font-weight:800;
+ color:#1d4ed8;
+}
+#companyModuleContainer .erp-split-pick-btn strong{
+ font-size:12px;
+ font-weight:800;
+ color:#0f2947;
+}
+#companyModuleContainer .erp-split-pick-btn small{
+ font-size:9.5px;
+ font-weight:700;
+ color:#64748b;
+}
+#companyModuleContainer .erp-split-pick-btn.is-amber{border-left-color:#d97706}
+#companyModuleContainer .erp-split-pick-btn.is-teal{border-left-color:#0d9488}
+#companyModuleContainer .erp-split-pick-btn.is-cyan{border-left-color:#0284c7}
+#companyModuleContainer .erp-split-pick-btn.is-indigo{border-left-color:#4f46e5}
+#companyModuleContainer .erp-split-pick-btn.is-rose{border-left-color:#e11d48}
+#companyModuleContainer .erp-split-pick-btn.is-orange{border-left-color:#ea580c}
+#companyModuleContainer .erp-split-pick-btn.is-emerald{border-left-color:#059669}
+#companyModuleContainer .erp-split-pick-btn.is-sky{border-left-color:#0ea5e9}
+#companyModuleContainer .erp-split-pick-btn.is-violet{border-left-color:#7c3aed}
+#companyModuleContainer .erp-split-pick-btn.is-purple{border-left-color:#9333ea}
+#companyModuleContainer .erp-split-pick-btn.is-slate{border-left-color:#475569}
+
+@media(max-width:680px){
  #companyModuleContainer .erp-win-viewport.is-split{grid-template-columns:1fr}
 }

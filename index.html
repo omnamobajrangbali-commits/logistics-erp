@@ -1140,6 +1140,12 @@
                             </div>
                         </div>
                         <div class="erp-explorer-actions">
+                            <div class="erp-launch-mode-group" id="erpExplorerLaunchMode" role="group" aria-label="Window Open Mode">
+                                <span class="erp-launch-mode-label">OPEN IN:</span>
+                                <button type="button" class="erp-launch-mode-btn" data-launch-mode="newtab" data-tip="Automatically open every clicked module in a new browser tab/window">↗ NEW WIN</button>
+                                <button type="button" class="erp-launch-mode-btn" data-launch-mode="split" data-tip="Open modules inside workspace with automatic side-by-side Split View">◫ SPLIT</button>
+                                <button type="button" class="erp-launch-mode-btn" data-launch-mode="tab" data-tip="Open modules as tabs inside this same window">📑 TAB</button>
+                            </div>
                             <button type="button" id="erpReturnToOpenWinsBtn" class="erp-btn erp-btn-primary erp-open-wins-btn" hidden data-tip="Return to open workspace tabs">OPEN WINDOWS (<span id="erpOpenWinsCount">0</span>)</button>
                             <button type="button" id="explorerTcodeJump" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="T-Code Quick Jump" data-tip="Jump to any form via SAP T-Code (Ctrl+K)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg></button>
                             <button type="button" id="backToFinancialPeriod" class="erp-back-button erp-icon-btn" aria-label="Back to Financial Period" data-tip="Back to Financial Period Control"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
@@ -1191,15 +1197,20 @@
                         </button>
                         <div id="erpWinTabs" class="erp-win-tabs" role="tablist" aria-label="Open ERP Windows"></div>
                         <div class="erp-win-bar-actions">
-                            <button type="button" id="erpSplitToggleBtn" class="erp-win-util-btn" data-tip="Toggle Split-Screen (view 2 windows side by side)" aria-pressed="false">
+                            <div class="erp-launch-mode-group is-dark-bar" id="erpWinLaunchMode" role="group" aria-label="Next Window Behavior">
+                                <button type="button" class="erp-launch-mode-btn" data-launch-mode="newtab" data-tip="Automatically open next module/form in a new browser window/tab">↗ AUTO NEW</button>
+                                <button type="button" class="erp-launch-mode-btn" data-launch-mode="split" data-tip="Automatically open next module/form side-by-side in Split Screen">◫ AUTO SPLIT</button>
+                                <button type="button" class="erp-launch-mode-btn" data-launch-mode="tab" data-tip="Open next module/form as an internal window tab">📑 TAB</button>
+                            </div>
+                            <button type="button" id="erpSplitToggleBtn" class="erp-win-util-btn" data-tip="Split Screen: view 2 windows side-by-side (even with 1 window open, opens 2nd screen picker)" aria-pressed="false">
                                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
                                 <span>SPLIT</span>
                             </button>
-                            <a id="erpPopoutTabBtn" class="erp-win-util-btn" href="/?tcode=CRM" target="_blank" rel="noopener noreferrer" data-tip="Open this module in a separate browser window/tab">
+                            <a id="erpPopoutTabBtn" class="erp-win-util-btn" href="/?tcode=CRM" target="_blank" rel="noopener noreferrer" data-tip="Open active screen in a separate browser window/tab">
                                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14L21 3"/></svg>
                                 <span>NEW TAB</span>
                             </a>
-                            <button type="button" id="erpWinTcodeBtn" class="erp-win-util-btn" aria-label="Open T-Code" data-tip="Open another screen in a new window tab (Ctrl+K)">T-CODE</button>
+                            <button type="button" id="erpWinTcodeBtn" class="erp-win-util-btn" aria-label="Open T-Code" data-tip="Open another screen via T-Code (Ctrl+K)">T-CODE</button>
                         </div>
                     </div>
                     <span id="erpActiveScreenCode" hidden></span>
