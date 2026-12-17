@@ -1236,6 +1236,7 @@ function renderFinanceWorkspace(host){
 }
 
 function home(code,opts={}){
+ if (!window.erpRequireFinancialPeriod?.()) return;
  const map={
   DB:{title:"DASHBOARD",tcode:"DB",module:"DB",render:renderDashboardWorkspace},
   CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
@@ -1348,7 +1349,7 @@ function branchMaster(opts={}){
   module:"CMP",
   fresh:true,
   onClose:()=>{
-   if(window.__erpBranchFromFY){
+   if(window.__erpBranchFromFY || !window.erpHasActiveFinancialPeriod?.()){
     returnToFYScreen();
    }else if(window.__erpBranchBeforeFY){
     window.__erpBranchBeforeFY=false;
@@ -1783,7 +1784,7 @@ function branchMaster(opts={}){
  }
  async function selectBranch(branch,button){
   try{button.disabled=true;await api("/api/branch/select",{branchId:Number(branch.branch_id)});if(window.erpBranch)await window.erpBranch.refresh();
-   if(window.__erpBranchBeforeFY||window.__erpBranchFromFY){returnToFYScreen();}
+   if(window.__erpBranchBeforeFY||window.__erpBranchFromFY||!window.erpHasActiveFinancialPeriod?.()){returnToFYScreen();}
    else{erpWindowManager.close("BRN-01");if(!erpWindowManager.openCount())home("DB");}
   }catch(error){status(root,error.message,"error");button.disabled=false;}
  }
