@@ -1732,7 +1732,7 @@
             }
             if(decision==="Approved"){
                 const required=(activeVerificationData?.checks||[]).filter(x=>x.required);
-                const pendingRequests=(activeVerificationData?.documentRequests||[]).some(x=>["Requested","Not Provided"].includes(x.request_status));
+                const pendingRequests=(activeVerificationData?.documentRequests||[]).some(x=>x.is_mandatory&&["Requested","Not Provided"].includes(x.request_status));
                 if(!required.length||required.some(x=>x.check_status!=="Verified")||pendingRequests){status(verificationView,"APPROVAL BLOCKED · APPROVE ALL REQUIRED CHECKS AND RESOLVE DOCUMENT REQUESTS FIRST","error");return;}
             }
             btn.disabled=true;
