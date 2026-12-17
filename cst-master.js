@@ -1535,55 +1535,82 @@
 
             const checksHost=document.getElementById("cstVerifyChecks");
             checksHost.replaceChildren();
-            checks.forEach(check=>{
+            const addressValue=[c.registered_address,c.city,c.district,c.state,c.pin_code,c.country].filter(Boolean).join(", ");
+            const entered={
+                CUSTOMER_NAME:c.customer_name||"",
+                REGISTERED_ADDRESS:addressValue,
+                PAN_DOCUMENT:kyc.pan?.docNumber||c.pan_number||"",
+                GSTIN_DOCUMENT:kyc.gstin?.docNumber||c.gstin_number||"",
+                CIN_LLPIN_DOCUMENT:kyc.cin_llpin?.docNumber||c.cin_llpin_number||"",
+                UDYAM_DOCUMENT:kyc.udyam?.docNumber||c.udyam_number||"",
+                BANK_CANCELLED_CHEQUE:[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")
+            };
+            const attachments={
+                PAN_DOCUMENT:kyc.pan?.attachment,
+                GSTIN_DOCUMENT:kyc.gstin?.attachment,
+                CIN_LLPIN_DOCUMENT:kyc.cin_llpin?.attachment,
+                UDYAM_DOCUMENT:kyc.udyam?.attachment,
+                BANK_CANCELLED_CHEQUE:bank.cancelledCheque
+            };
+            const visibleChecks=checks.filter(x=>!String(x.check_key||"").startsWith("AUTO_") && x.required);
+            visibleChecks.forEach(check=>{
                 const row=document.createElement("tr");
                 const itemCell=document.createElement("td");
                 itemCell.append(el("strong","cst-verify-check-label",check.check_label));
-                if(!check.required)itemCell.append(el("span","cst-verify-optional","OPTIONAL"));
-                const statusCell=document.createElement("td");
-                const badge=el("span","cst-verify-check-status status-"+String(check.check_status||"Not Checked").toLowerCase().replace(/[^a-z]+/g,"-"),check.check_status||"Not Checked");
-                statusCell.append(badge);
-                const evidenceCell=document.createElement("td");
-                const evidenceInput=document.createElement("input");evidenceInput.className="cst-verify-row-input";evidenceInput.value=check.evidence_summary||"";evidenceInput.placeholder="Evidence / document reference";
-                evidenceCell.append(evidenceInput);
+                const valueCell=document.createElement("td");
+                valueCell.append(el("strong","cst-verify-entered-value",entered[check.check_key]||"Not provided"));
+                const docCell=document.createElement("td");
+                const attachment=attachments[check.check_key];
+                if(attachment?.dataUrl){
+                    const link=el("a","cst-verify-doc-link","VIEW DOCUMENT · "+(attachment.name||"Attachment"));
+                    link.href=attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";
+                    docCell.append(link);
+                    if(String(attachment.type||"").startsWith("image/")){
+                        const preview=document.createElement("img");preview.className="cst-verify-doc-thumb";preview.src=attachment.dataUrl;preview.alt=check.check_label+" preview";docCell.append(preview);
+                    }
+                } else if(check.check_key.startsWith("CUSTOM_REQUEST_")){
+                    const requestId=Number(check.check_key.replace("CUSTOM_REQUEST_",""));
+                    const req=requests.find(x=>Number(x.request_id)===requestId);
+                    if(req?.attachment?.dataUrl){
+                        const link=el("a","cst-verify-doc-link","VIEW DOCUMENT · "+(req.attachment.name||"Requested document"));
+                        link.href=req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
+                    } else docCell.append(el("span","cst-verify-doc-missing","DOCUMENT NOT UPLOADED"));
+                } else {
+                    docCell.append(el("span","cst-verify-doc-missing",["CUSTOMER_NAME","REGISTERED_ADDRESS"].includes(check.check_key)?"Compare against official registration evidence":"DOCUMENT NOT UPLOADED"));
+                }
+                const resultCell=document.createElement("td");
+                resultCell.append(el("span","cst-verify-check-status status-"+String(check.check_status||"Not Checked").toLowerCase().replace(/[^a-z]+/g,"-"),check.check_status||"Not Checked"));
                 const remarkCell=document.createElement("td");
-                const remarkInput=document.createElement("input");remarkInput.className="cst-verify-row-input";remarkInput.value=check.verifier_remark||"";remarkInput.placeholder="Reason required if rejected";
+                const remarkInput=document.createElement("input");remarkInput.className="cst-verify-row-input";remarkInput.value=check.verifier_remark||"";remarkInput.placeholder="Required for mismatch";
                 remarkCell.append(remarkInput);
                 const actionCell=document.createElement("td");actionCell.className="cst-verify-actions";
-                const approveBtn=el("button","erp-btn erp-btn-primary","APPROVE");approveBtn.type="button";
-                const rejectBtn=el("button","erp-btn erp-btn-secondary","REJECT");rejectBtn.type="button";
-                approveBtn.disabled=isCreator || check.check_status==="Verified";
-                rejectBtn.disabled=isCreator || check.check_status==="Rejected";
+                const matchBtn=el("button","erp-btn erp-btn-primary","MATCH");matchBtn.type="button";
+                const mismatchBtn=el("button","erp-btn erp-btn-secondary","MISMATCH");mismatchBtn.type="button";
+                matchBtn.disabled=isCreator||check.check_status==="Verified";
+                mismatchBtn.disabled=isCreator||check.check_status==="Rejected";
                 const persist=async(nextStatus)=>{
                     const remark=remarkInput.value.trim();
-                    if(nextStatus==="Rejected"&&!remark){remarkInput.focus();status(verificationView,"REMARK IS REQUIRED WHEN REJECTING: "+check.check_label,"error");return;}
-                    approveBtn.disabled=true;rejectBtn.disabled=true;
-                    const oldStatus=check.check_status;
-                    check.check_status=nextStatus;check.evidence_summary=evidenceInput.value.trim();check.verifier_remark=remark;
-                    const nowRequired=(activeVerificationData?.checks||[]).filter(x=>x.required);
-                    const count=nowRequired.filter(x=>x.check_status==="Verified").length;
-                    const pct=nowRequired.length?Math.round(count*100/nowRequired.length):0;
-                    document.getElementById("cstVerifyProgressText").textContent=`${count} / ${nowRequired.length} Approved · ${pct}% · ${nowRequired.length-count} Remaining`;
-                    document.getElementById("cstVerifyProgressFill").style.width=pct+"%";
+                    if(nextStatus==="Rejected"&&!remark){remarkInput.focus();status(verificationView,"MISMATCH REMARK IS REQUIRED FOR "+check.check_label,"error");return;}
+                    matchBtn.disabled=true;mismatchBtn.disabled=true;
                     try{
                         await api("/api/cst/customers/verification/check",{
                             customer_id:activeVerificationCustomerId,check_key:check.check_key,check_label:check.check_label,
-                            check_status:nextStatus,evidence_summary:evidenceInput.value.trim(),verifier_remark:remark
+                            check_status:nextStatus,evidence_summary:entered[check.check_key]||"",verifier_remark:remark
                         });
                         await loadVerificationDesk(activeVerificationCustomerId);
-                        status(verificationView,check.check_label+" · "+nextStatus.toUpperCase()+" SAVED","success");
-                    }catch(err){
-                        check.check_status=oldStatus;
-                        await loadVerificationDesk(activeVerificationCustomerId).catch(()=>{});
-                        status(verificationView,err.message,"error");
-                    }
+                        await loadCustomers(true);
+                        status(verificationView,check.check_label+" · "+(nextStatus==="Verified"?"MATCHED":"MISMATCH RECORDED"),"success");
+                    }catch(err){status(verificationView,err.message,"error");matchBtn.disabled=false;mismatchBtn.disabled=false;}
                 };
-                approveBtn.onclick=()=>persist("Verified");
-                rejectBtn.onclick=()=>persist("Rejected");
-                actionCell.append(approveBtn,rejectBtn);
-                row.append(itemCell,statusCell,evidenceCell,remarkCell,actionCell);
+                matchBtn.onclick=()=>persist("Verified");
+                mismatchBtn.onclick=()=>persist("Rejected");
+                actionCell.append(matchBtn,mismatchBtn);
+                row.append(itemCell,valueCell,docCell,resultCell,remarkCell,actionCell);
                 checksHost.append(row);
             });
+            if(!visibleChecks.length){
+                const row=document.createElement("tr");const cell=el("td","","No applicable document-backed checks are configured.");cell.colSpan=6;row.append(cell);checksHost.append(row);
+            }
 
             const requestsHost=document.getElementById("cstDocumentRequests");
             requestsHost.replaceChildren();
