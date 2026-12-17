@@ -183,7 +183,7 @@
             <div id="cstRegisterView" class="ef-saas-register-view">
                 <div class="ef-toolbar ef-saas-toolbar">
                     <div class="ef-search-row">
-                        <input id="cstSearchInput" type="search" placeholder="Search ID (CST-2026-0001), Name, Branch, Contact, PAN, GSTIN or City...">
+                        <input id="cstSearchInput" type="search" placeholder="Search ID, Name, Branch, Contact or City...">
                         <select id="cstStatusFilter" aria-label="Filter by status">
                             <option value="">All Statuses</option>
                             <option value="Pending Verification">Pending Verification</option>
@@ -197,6 +197,12 @@
                         <button type="button" id="cstCreateBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Register a new Customer across 6 KYC &amp; Credit tabs">${ic("plus")}<span>NEW CUSTOMER</span></button>
                     </div>
                 </div>
+                <nav class="cst-directory-tabs" aria-label="Customer workflow stages">
+                    <button type="button" class="active" data-cst-stage="pending">FILLED ENTRIES <span id="cstStagePendingCount">0</span></button>
+                    <button type="button" data-cst-stage="documents">DOC REQUESTED / ON HOLD <span id="cstStageDocumentsCount">0</span></button>
+                    <button type="button" data-cst-stage="rejected">REJECTED <span id="cstStageRejectedCount">0</span></button>
+                    <button type="button" data-cst-stage="active">VERIFIED &amp; ACTIVE <span id="cstStageActiveCount">0</span></button>
+                </nav>
                 <div class="ef-register-card">
                     <div class="ef-register-card-head">
                         <div>
@@ -269,7 +275,7 @@
                         <div class="ef-register-card-head"><div><h3>VERIFICATION CHECKLIST</h3><p>Choose Approve or Reject for each required item. Changes save automatically.</p></div></div>
                         <div class="cst-verify-table-wrap">
                             <table class="cst-verify-table">
-                                <thead><tr><th>CHECK</th><th>STATUS</th><th>EVIDENCE / COMPARISON NOTE</th><th>VERIFIER REMARK</th><th>ACTION</th></tr></thead>
+                                <thead><tr><th>DOCUMENT-BACKED FIELD</th><th>EXACT ENTERED VALUE</th><th>SUPPORTING DOCUMENT</th><th>RESULT</th><th>VERIFIER REMARK</th><th>ACTION</th></tr></thead>
                                 <tbody id="cstVerifyChecks"></tbody>
                             </table>
                         </div>
@@ -281,6 +287,7 @@
                     <div class="cst-verify-request-form">
                         <label class="ef-field"><span>DOCUMENT CATEGORY</span><input id="cstReqCategory" placeholder="e.g. Business Risk"></label>
                         <label class="ef-field"><span>DOCUMENT NAME</span><input id="cstReqName" placeholder="e.g. Transport Agreement"></label>
+                        <label class="ef-field"><span>REQUIREMENT</span><select id="cstReqMandatory"><option value="true">Mandatory</option><option value="false">Optional</option></select></label>
                         <label class="ef-field"><span>REASON FOR REQUEST</span><input id="cstReqReason" placeholder="Why is this document required?"></label>
                         <button type="button" id="cstAddDocumentRequestBtn" class="erp-btn erp-btn-primary">ADD DOCUMENT REQUEST</button>
                     </div>
@@ -292,6 +299,8 @@
                     <div class="cst-verify-final-form">
                         <label class="ef-field"><span>DECISION</span><select id="cstFinalDecision"><option value="">Select decision</option><option value="Approved">Approve Customer</option><option value="Hold">Hold</option><option value="Rejected">Reject Customer</option></select></label>
                         <label class="ef-field"><span>DECISION REASON / AUDIT NOTE</span><textarea id="cstFinalDecisionReason" rows="2" placeholder="Required for Hold or Reject"></textarea></label>
+                        <label class="ef-field cst-override-only"><span>MANAGEMENT OVERRIDE REMARK</span><textarea id="cstOverrideRemark" rows="2" placeholder="Why is management overriding missing / mismatched evidence?"></textarea></label>
+                        <label class="ef-field cst-override-only"><span>APPROVAL DECLARATION / MANAGEMENT SIGN-OFF</span><input id="cstOverrideAttachment" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"><small id="cstOverrideAttachmentMeta">Mandatory for Management Override</small></label>
                         <button type="button" id="cstSaveFinalDecisionBtn" class="erp-btn erp-btn-primary">SUBMIT FINAL DECISION</button>
                     </div>
                     <div id="cstVerificationAudit" class="cst-verify-audit"></div>
