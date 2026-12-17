@@ -1635,27 +1635,47 @@
         });
         document.getElementById("cstVerifyBackBtn").onclick=showRegisterView;
         document.getElementById("cstAddDocumentRequestBtn").onclick=async()=>{
+            const btn=document.getElementById("cstAddDocumentRequestBtn");
             const category=document.getElementById("cstReqCategory").value.trim();
             const name=document.getElementById("cstReqName").value.trim();
             const reason=document.getElementById("cstReqReason").value.trim();
+            if(!activeVerificationCustomerId){status(verificationView,"SELECT A CUSTOMER FIRST","error");return;}
+            if(!category||!name||!reason){status(verificationView,"CATEGORY, DOCUMENT NAME AND REASON ARE REQUIRED","error");return;}
+            btn.disabled=true;
             try{
                 await api("/api/cst/customers/verification/document-request",{customer_id:activeVerificationCustomerId,document_category:category,document_name:name,request_reason:reason});
                 document.getElementById("cstReqCategory").value="";
                 document.getElementById("cstReqName").value="";
                 document.getElementById("cstReqReason").value="";
-                await loadVerificationDesk(activeVerificationCustomerId);
-                status(verificationView,"ADDITIONAL DOCUMENT REQUEST ADDED","success");
-            }catch(err){status(verificationView,err.message,"error");}
-        };
-        document.getElementById("cstSaveFinalDecisionBtn").onclick=async()=>{
-            const decision=document.getElementById("cstFinalDecision").value;
-            const reason=document.getElementById("cstFinalDecisionReason").value.trim();
-            try{
-                await api("/api/cst/customers/verification/decision",{customer_id:activeVerificationCustomerId,decision_status:decision,decision_reason:reason});
                 await loadCustomers(true);
                 await loadVerificationDesk(activeVerificationCustomerId);
-                status(verificationView,"FINAL VERIFICATION DECISION SAVED","success");
+                status(verificationView,"DOCUMENT REQUEST ADDED · CUSTOMER VERIFICATION STATUS UPDATED TO PENDING DOCUMENTS","success");
             }catch(err){status(verificationView,err.message,"error");}
+            finally{btn.disabled=false;}
+        };
+        document.getElementById("cstSaveFinalDecisionBtn").onclick=async()=>{
+            const btn=document.getElementById("cstSaveFinalDecisionBtn");
+            const decision=document.getElementById("cstFinalDecision").value;
+            const reason=document.getElementById("cstFinalDecisionReason").value.trim();
+            if(!decision){status(verificationView,"SELECT A FINAL DECISION","error");return;}
+            if(["Hold","Rejected"].includes(decision)&&!reason){status(verificationView,"DECISION REASON IS REQUIRED FOR HOLD OR REJECT","error");document.getElementById("cstFinalDecisionReason").focus();return;}
+            if(decision==="Approved"){
+                const required=(activeVerificationData?.checks||[]).filter(x=>x.required);
+                const pendingRequests=(activeVerificationData?.documentRequests||[]).some(x=>["Requested","Not Provided"].includes(x.request_status));
+                if(!required.length||required.some(x=>x.check_status!=="Verified")||pendingRequests){status(verificationView,"APPROVAL BLOCKED · APPROVE ALL REQUIRED CHECKS AND RESOLVE DOCUMENT REQUESTS FIRST","error");return;}
+            }
+            btn.disabled=true;
+            try{
+                await api("/api/cst/customers/verification/decision",{
+                    customer_id:activeVerificationCustomerId,
+                    decision_status:decision,
+                    decision_reason:reason || (decision==="Approved"?"All required verification checks approved.":"")
+                });
+                await loadCustomers(true);
+                await loadVerificationDesk(activeVerificationCustomerId);
+                status(verificationView,"FINAL DECISION SAVED · CUSTOMER MASTER STATUS UPDATED","success");
+            }catch(err){status(verificationView,err.message,"error");}
+            finally{btn.disabled=false;}
         };
 
         // Render Register Table
