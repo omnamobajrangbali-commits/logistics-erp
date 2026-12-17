@@ -1856,6 +1856,8 @@ document.addEventListener("DOMContentLoaded", function () {
 // GLOBAL T-CODE ROUTER & CTRL+K PALETTE
 // ======================================
 (function initGlobalTcodeSystem() {
+  // TEMPORARY KILL SWITCH: T-Code navigation stays off until rebuilt and verified.
+  const TCODE_ENABLED = false;
   const TCODE_DIRECTORY = [
     { code: "CMP-01", title: "Company Master", module: "CMP", desc: "Create, edit & select company" },
     { code: "BRN-01", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access" },
@@ -1914,6 +1916,10 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function launchInNewTab(tcode) {
+    if (!TCODE_ENABLED) {
+      setTcodeStatus("T-CODE NAVIGATION IS TEMPORARILY DISABLED", "error");
+      return;
+    }
     const code = normalizeTcode(tcode);
     if (!code) return;
     const url = buildTcodeUrl(code);
@@ -2010,6 +2016,10 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function openPalette() {
+    if (!TCODE_ENABLED) {
+      setTcodeStatus("T-CODE NAVIGATION IS TEMPORARILY DISABLED", "error");
+      return;
+    }
     const palette = ensurePalette();
     palette.querySelectorAll("a.erp-tcode-palette-mini").forEach(a => {
       const code = a.closest(".erp-tcode-palette-row")?.querySelector("strong")?.textContent;
@@ -2057,6 +2067,10 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function openTcode(rawCode, opts = {}) {
+    if (!TCODE_ENABLED) {
+      setTcodeStatus("T-CODE NAVIGATION IS TEMPORARILY DISABLED", "error");
+      return;
+    }
     const code = normalizeTcode(rawCode);
     const input = document.getElementById("globalTcodeInput");
     if (!code) return;
