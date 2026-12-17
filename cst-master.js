@@ -1617,21 +1617,26 @@
             requests.forEach(req=>{
                 const card=el("article","cst-verify-request-item");
                 const copy=el("div","", "");
-                copy.append(el("strong","",req.document_category+" · "+req.document_name),el("p","", "Reason: "+req.request_reason),el("span","cst-verify-request-status",req.request_status));
+                copy.append(el("strong","",req.document_category+" · "+req.document_name+(req.is_mandatory?" · MANDATORY":" · OPTIONAL")),el("p","", "Reason: "+req.request_reason),el("span","cst-verify-request-status",req.request_status));
                 card.append(copy);
-                if(["Requested","Not Provided"].includes(req.request_status)){
-                    const statusSel=document.createElement("select");
-                    ["Requested","Received","Not Provided","Accepted Exception","Rejected"].forEach(v=>statusSel.append(new Option(v,v)));
-                    statusSel.value=req.request_status;
-                    const note=document.createElement("input");note.placeholder="Response / exception reason";note.value=req.response_note||"";
-                    const update=el("button","erp-btn erp-btn-secondary","UPDATE REQUEST");update.type="button";
-                    update.onclick=async()=>{
-                        if(["Not Provided","Accepted Exception","Rejected"].includes(statusSel.value)&&!note.value.trim()){status(verificationView,"RESPONSE NOTE REQUIRED","error");note.focus();return;}
-                        update.disabled=true;
-                        try{await api("/api/cst/customers/verification/document-request/update",{customer_id:activeVerificationCustomerId,request_id:req.request_id,request_status:statusSel.value,response_note:note.value.trim()});await loadVerificationDesk(activeVerificationCustomerId);status(verificationView,"DOCUMENT REQUEST UPDATED","success");}
-                        catch(err){status(verificationView,err.message,"error");update.disabled=false;}
+                if(req.attachment?.dataUrl){
+                    const link=el("a","cst-verify-doc-link","VIEW UPLOADED DOCUMENT · "+(req.attachment.name||"File"));
+                    link.href=req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";card.append(link);
+                } else if(["Requested","Not Provided"].includes(req.request_status)){
+                    const upload=document.createElement("input");upload.type="file";upload.accept=".pdf,.jpg,.jpeg,.png,.webp";upload.className="cst-request-upload";
+                    const uploadBtn=el("button","erp-btn erp-btn-secondary","UPLOAD REQUESTED DOCUMENT");uploadBtn.type="button";
+                    uploadBtn.onclick=async()=>{
+                        const file=upload.files?.[0];
+                        if(!file){status(verificationView,"SELECT THE REQUESTED DOCUMENT FIRST","error");return;}
+                        uploadBtn.disabled=true;
+                        try{
+                            const attachment=await readAttachmentFile(file);
+                            await api("/api/cst/customers/verification/document-request/update",{customer_id:activeVerificationCustomerId,request_id:req.request_id,request_status:"Received",response_note:"Customer document uploaded for verification.",attachment});
+                            await loadVerificationDesk(activeVerificationCustomerId);
+                            status(verificationView,"REQUESTED DOCUMENT UPLOADED · VERIFY IT IN THE CHECKLIST","success");
+                        }catch(err){status(verificationView,err.message,"error");uploadBtn.disabled=false;}
                     };
-                    const controls=el("div","cst-verify-request-controls");controls.append(statusSel,note,update);card.append(controls);
+                    const uploadControls=el("div","cst-verify-request-controls");uploadControls.append(upload,uploadBtn);card.append(uploadControls);
                 }
                 requestsHost.append(card);
             });
