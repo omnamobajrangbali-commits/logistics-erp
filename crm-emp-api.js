@@ -80,7 +80,7 @@ function sanitizeAttachment(raw) {
 function formatBranchCode(branch) {
     if (!branch) return "";
     if (branch.branch_code) return String(branch.branch_code);
-    if (branch.branch_id) return "BR-" + String(branch.branch_id).padStart(4, "0");
+    if (branch.branch_id) return "RJ-BR-" + String(branch.branch_id).padStart(4, "0");
     return "";
 }
 
@@ -502,8 +502,8 @@ async function handleRequest(ctx) {
                 const yr = new Date().getFullYear();
                 const seqRes = await db.query(
                     `SELECT COALESCE(MAX(NULLIF((regexp_match(employee_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
-                     FROM public.employees WHERE company_id = $1`,
-                    [cid]
+                     FROM public.employees WHERE company_id = $1 AND employee_code LIKE $2`,
+                    [cid, `EMP-${yr}-%`]
                 );
                 const nextSeq = Number(seqRes.rows[0]?.next_seq || 1);
                 const empCode = `EMP-${yr}-${String(nextSeq).padStart(4, "0")}`;
@@ -850,8 +850,8 @@ async function handleRequest(ctx) {
                 const yr = new Date().getFullYear();
                 const seqRes = await db.query(
                     `SELECT COALESCE(MAX(NULLIF((regexp_match(channel_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
-                     FROM public.lead_channels WHERE company_id = $1`,
-                    [cid]
+                     FROM public.lead_channels WHERE company_id = $1 AND channel_code LIKE $2`,
+                    [cid, `LCH-${yr}-%`]
                 );
                 const nextSeq = Number(seqRes.rows[0]?.next_seq || 1);
                 const channelCode = `LCH-${yr}-${String(nextSeq).padStart(4, "0")}`;
@@ -965,8 +965,8 @@ async function handleRequest(ctx) {
             const yr = new Date().getFullYear();
             const seqRes = await db.query(
                 `SELECT COALESCE(MAX(NULLIF((regexp_match(planning_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
-                 FROM public.lead_channel_planning_history WHERE company_id = $1`,
-                [cid]
+                 FROM public.lead_channel_planning_history WHERE company_id = $1 AND planning_code LIKE $2`,
+                [cid, `PLN-${yr}-%`]
             );
             const nextSeq = Number(seqRes.rows[0]?.next_seq || 1);
             const planningCode = `PLN-${yr}-${String(nextSeq).padStart(4, "0")}`;
