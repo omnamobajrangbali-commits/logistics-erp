@@ -1128,7 +1128,7 @@
             setVal("cst_legal_entity_type", c.legal_entity_type || "");
             setVal("cst_trade_name", c.trade_name || "");
             setVal("cst_group_parent_company", c.group_parent_company || "");
-            setVal("cst_customer_status", c.customer_status || "Active");
+            setVal("cst_customer_status", c.customer_status || "Pending Verification");
             setVal("cst_customer_since", c.customer_since ? String(c.customer_since).slice(0, 10) : "");
             setVal("cst_industry_sector", c.industry_sector || "");
             setVal("cst_website", c.website || "");
@@ -1791,7 +1791,7 @@
 
             filtered.forEach(c => {
                 const tr = el("tr", "ef-branch-row");
-                const stBadge = el("span", "ef-status-badge is-" + String(c.customer_status || "Active").toLowerCase(), c.customer_status || "Active");
+                const stBadge = el("span", "ef-status-badge is-" + String(c.customer_status || "Pending Verification").toLowerCase(), c.customer_status || "Pending Verification");
                 const vBadge = el("span", "ef-status-badge is-" + String(c.overall_verification_status || "Pending").toLowerCase(), c.overall_verification_status || "Pending");
                 const brTd = el("td");
                 const brLabel = c.branch_name ? (c.branch_code ? `${c.branch_code} · ${c.branch_name}` : c.branch_name) : (c.branch_label || "Head Office");
