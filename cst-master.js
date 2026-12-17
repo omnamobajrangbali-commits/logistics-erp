@@ -1498,7 +1498,7 @@
             docsHost.replaceChildren();
             const kyc=c.kyc_documents && typeof c.kyc_documents==="object" ? c.kyc_documents : {};
             const bank=c.bank_details && typeof c.bank_details==="object" ? c.bank_details : {};
-            const docLabels={pan:"PAN",gstin:"GSTIN",tan:"TAN",cin_llpin:"CIN / LLPIN",address_proof:"Address Proof",udyam:"Udyam Registration",iec:"IEC",epfo:"EPFO",esic:"ESIC",master_agreement:"Master Agreement"};
+            const docLabels={pan:"PAN",gstin:"GSTIN",cin_llpin:"CIN / LLPIN",address_proof:"Registered Address Proof",udyam:"Udyam Registration"};
             function appendAttachment(parent,attachment,label) {
                 if(!attachment){parent.append(el("span","cst-verify-doc-missing","No file attached"));return;}
                 const fileName=attachment.name||label+" attachment";
