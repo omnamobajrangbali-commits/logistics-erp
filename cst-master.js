@@ -5,6 +5,7 @@
         { key: "gstin", label: "GSTIN", placeholder: "19AAHCR1234F1Z5" },
         { key: "tan", label: "TAN", placeholder: "CALR12345A" },
         { key: "cin_llpin", label: "CIN / LLPIN", placeholder: "U63090WB2018PTC225410" },
+        { key: "address_proof", label: "Address Proof", placeholder: "Document reference / number" },
         { key: "udyam", label: "Udyam Registration", placeholder: "UDYAM-XX-00-0000000" },
         { key: "iec", label: "IEC Number", placeholder: "10-digit IEC" },
         { key: "epfo", label: "EPFO", placeholder: "EPFO Establishment Code" },
@@ -1412,6 +1413,22 @@
                 head.append(el("strong","",check.check_label));
                 const statusBadge = el("span","ef-status-badge",check.check_status);
                 head.append(statusBadge);
+                const docs = c.kyc_documents && typeof c.kyc_documents === "object" ? c.kyc_documents : {};
+                let attachment = null;
+                if (check.check_key.endsWith("_DOCUMENT")) {
+                    const docKey = check.check_key.slice(0,-9).toLowerCase();
+                    attachment = docs[docKey]?.attachment || null;
+                } else if (check.check_key === "BANK_DETAILS") {
+                    attachment = c.bank_details?.cancelledCheque || null;
+                }
+                if (attachment?.dataUrl) {
+                    const fileLine = el("div","ef-hint");
+                    const fileLink = el("a","","OPEN ATTACHMENT · "+(attachment.name || "Document"));
+                    fileLink.href = attachment.dataUrl; fileLink.target = "_blank"; fileLink.rel = "noopener noreferrer";
+                    fileLine.append(fileLink); card.append(fileLine);
+                } else if (attachment?.name) {
+                    card.append(el("div","ef-hint","ATTACHMENT STORED: "+attachment.name+" (preview unavailable)"));
+                }
                 const grid = el("div","ef-grid ef-grid-3");
                 const statusWrap = el("label","ef-field");
                 statusWrap.append(el("span","","VERIFICATION RESULT"));
