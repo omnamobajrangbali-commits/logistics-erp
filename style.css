@@ -4253,3 +4253,52 @@ body.erp-fullscreen-lock {
  .cst-verify-request-controls { flex-wrap:wrap; }
  .cst-verify-request-controls select,.cst-verify-request-controls input { max-width:100%; flex:1 1 150px; }
 }
+
+
+/* CST-01 customer workflow directory and KYC grid */
+.cst-directory-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 14px;padding:5px;border:1px solid #dbe5ef;border-radius:10px;background:#f5f8fc}
+.cst-directory-tabs button{display:inline-flex;align-items:center;gap:9px;min-height:42px;padding:8px 13px;border:1px solid transparent;border-radius:7px;background:transparent;color:#36536f;font-size:12px;font-weight:800;cursor:pointer}
+.cst-directory-tabs button span{display:inline-flex;min-width:22px;height:22px;align-items:center;justify-content:center;padding:0 5px;border-radius:20px;background:#e4ebf3;color:#284765;font-size:11px}
+.cst-directory-tabs button.active{background:#fff;border-color:#b9cde0;color:#104f83;box-shadow:0 1px 3px #173c5b14}
+.cst-directory-tabs button.active span{background:#dceeff;color:#075b9e}
+#efCustomerMaster .cst-register-actions{display:flex!important;align-items:center;justify-content:flex-start;gap:7px;white-space:nowrap;min-width:250px}
+#efCustomerMaster .cst-register-actions .cst-row-action{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;min-width:48px;height:30px;padding:0 8px;border:1px solid #c8d7e5;border-radius:6px;background:#f7faff;color:#204b72;font-size:10px;font-weight:900;white-space:nowrap}
+#efCustomerMaster .cst-register-actions .cst-row-action:first-child{background:#e8f3ff;border-color:#b9d3ec;color:#075a9f}
+#efCustomerMaster .ef-saas-table th:last-child{min-width:260px}
+#cstKycRows.ef-kyc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;align-items:stretch}
+#cstKycRows .ef-kyc-row{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px;border:1px solid #d7e2ed;border-radius:10px;background:#fff;box-shadow:0 1px 2px #183b5b0b}
+#cstKycRows .ef-kyc-row.is-frozen{background:#f7f9fc}
+#cstKycRows .ef-kyc-row-head,#cstBankCard .ef-kyc-row-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#cstKycRows .ef-kyc-row-head strong,#cstBankCard .ef-kyc-row-head strong{color:#173d61;font-size:13px;font-weight:900}
+#cstKycRows .ef-kyc-row-head select,#cstBankCard .ef-kyc-row-head select{min-width:92px;min-height:34px;padding:5px 9px;border:1px solid #b8cadd;border-radius:6px;background:#f7fbff;color:#17466d;font-size:12px;font-weight:800}
+#cstKycRows .ef-kyc-row-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:11px;align-items:end}
+#cstKycRows .ef-field,#cstBankCard .ef-field{min-width:0;margin:0}
+#cstKycRows .ef-field>span,#cstBankCard .ef-field>span{display:block;margin-bottom:5px;color:#526a82;font-size:11px;font-weight:800}
+#cstKycRows .ef-field input,#cstBankCard .ef-field input{width:100%;min-width:0;min-height:37px;padding:7px 9px;border:1px solid #c3d1df;border-radius:6px;background:#fff;color:#17324d;font-size:12px}
+#cstKycRows input[type=file],#cstBankCard input[type=file]{padding:5px;background:#f8fbff}
+#cstBankCard.ef-bank-card{margin-top:14px;padding:15px;border:1px solid #c9d9e8;border-radius:10px;background:#f8fbff}
+#cstBankCard .ef-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:13px}
+#cstBankCard .ef-file-meta,#cstKycRows .ef-file-meta{display:block;margin-top:5px;color:#64788d;font-size:11px}
+.cst-verify-table{min-width:1000px}
+.cst-verify-table th:nth-child(2){min-width:190px}
+.cst-verify-table th:nth-child(3){min-width:180px}
+.cst-verify-table th:nth-child(5){min-width:180px}
+.cst-verify-entered-value{display:block;max-width:230px;color:#142f49;font-size:12px;overflow-wrap:anywhere}
+.cst-verify-actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.cst-verify-actions .erp-btn{min-width:72px}
+.cst-verify-request-controls input[type=file]{max-width:250px;min-height:34px;font-size:11px}
+.cst-override-only[hidden]{display:none!important}
+.cst-verify-final-form{grid-template-columns:minmax(180px,.65fr) minmax(220px,1fr) minmax(220px,1fr) minmax(240px,1fr) auto}
+.cst-verify-final-form .ef-field{min-width:0}
+@media(max-width:1150px){
+ #cstKycRows.ef-kyc-grid{grid-template-columns:1fr}
+ #cstBankCard .ef-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cst-verify-final-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cst-verify-final-form button{grid-column:1/-1}
+}
+@media(max-width:650px){
+ #cstKycRows .ef-kyc-row-fields,#cstBankCard .ef-grid{grid-template-columns:1fr}
+ .cst-directory-tabs{display:grid;grid-template-columns:1fr 1fr}
+ .cst-directory-tabs button{justify-content:space-between}
+ .cst-verify-final-form{grid-template-columns:1fr}
+}
