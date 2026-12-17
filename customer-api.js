@@ -96,7 +96,7 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         if(!present(next.customer_name)){await db.query("ROLLBACK");return deny(res,400,"CUSTOMER NAME REQUIRED");}
         const dup=await db.query("SELECT customer_id FROM public.customer_master WHERE company_id=$1 AND ($2::int IS NULL OR customer_id<>$2) AND (lower(trim(customer_name))=lower(trim($3)) OR ($4::text IS NOT NULL AND upper(trim(pan))=$4) OR ($5::text IS NOT NULL AND upper(trim(cin_llpin))=$5) OR ($6::text IS NOT NULL AND upper(trim(gstin))=$6)) LIMIT 1",[cid,id,next.customer_name,next.pan||null,next.cin_llpin||null,next.gstin||null]);
         if(dup.rowCount){await db.query("ROLLBACK");return deny(res,409,"POSSIBLE DUPLICATE CUSTOMER");}
-        const vals=fields.map(k=>next[k]??null);
+        const vals=fields.map(k=>next[k]??(k==="statutory_applicability"?{}:null));
         const updateAssignments=fields.map((k,i)=>k+"=$"+(i+3)).join(",");
         const updateUserParam="$"+(fields.length+3);
         const branchParam="$"+(fields.length+4);
