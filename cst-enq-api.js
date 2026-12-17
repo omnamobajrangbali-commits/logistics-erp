@@ -246,13 +246,11 @@ module.exports = async function handleCstEnqApi({
         const q = cleanStr(params.get("q"), 120).toLowerCase();
         const statusFilter = cleanStr(params.get("status"), 30);
         const r = await pool.query(
-            `SELECT c.*,
-                    b.branch_code,
-                    b.branch_name,
-                    b.city AS branch_city,
-                    b.state AS branch_state,
-                    b.is_default AS branch_is_default,
-                    b.is_active AS branch_is_active
+            `SELECT c.customer_id,c.company_id,c.branch_id,c.customer_code,c.customer_name,c.trade_name,
+                    c.customer_type,c.primary_contact_person,c.mobile_number,c.city,c.state,c.customer_status,
+                    c.overall_verification_status,c.payment_terms,c.credit_days,c.credit_limit,c.customer_source,
+                    b.branch_code,b.branch_name,b.city AS branch_city,b.state AS branch_state,
+                    b.is_default AS branch_is_default,b.is_active AS branch_is_active
              FROM public.customers c
              LEFT JOIN public.branch_master b
                ON b.company_id = c.company_id
@@ -261,7 +259,7 @@ module.exports = async function handleCstEnqApi({
                   (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = c.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
               )
              WHERE c.company_id = $1
-               AND ($2 = '' OR strpos(lower(coalesce(c.customer_code,'') || ' ' || coalesce(c.customer_name,'') || ' ' || coalesce(c.trade_name,'') || ' ' || coalesce(c.customer_type,'') || ' ' || coalesce(c.primary_contact_person,'') || ' ' || coalesce(c.mobile_number,'') || ' ' || coalesce(c.city,'') || ' ' || coalesce(c.state,'') || ' ' || coalesce(c.pan_number,'') || ' ' || coalesce(c.gstin_number,'') || ' ' || coalesce(b.branch_name,'') || ' ' || coalesce(b.branch_code,'')), $2) > 0)
+               AND ($2 = '' OR strpos(lower(coalesce(c.customer_code,'') || ' ' || coalesce(c.customer_name,'') || ' ' || coalesce(c.trade_name,'') || ' ' || coalesce(c.customer_type,'') || ' ' || coalesce(c.primary_contact_person,'') || ' ' || coalesce(c.mobile_number,'') || ' ' || coalesce(c.city,'') || ' ' || coalesce(c.state,'') || ' ' || coalesce(b.branch_name,'') || ' ' || coalesce(b.branch_code,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(c.customer_status,'')) = lower($3))
              ORDER BY c.customer_id DESC
              LIMIT 200`,
@@ -570,23 +568,34 @@ module.exports = async function handleCstEnqApi({
         const customer = customerResult.rows[0];
         const kyc = customer.kyc_documents && typeof customer.kyc_documents === "object" ? customer.kyc_documents : {};
         const bank = customer.bank_details && typeof customer.bank_details === "object" ? customer.bank_details : {};
-        const defaults = [
-            ["CUSTOMER_NAME", "Customer legal name", true],
-            ["REGISTERED_ADDRESS", "Registered address", true],
-            ["CONTACT_PERSON", "Primary contact details", true]
+        const docDefs = [
+            ["CUSTOMER_NAME","Customer legal name",true,c.customer_name || ""],
+            ["REGISTERED_ADDRESS","Registered address",true,[customer.registered_address,customer.city,customer.district,customer.state,customer.pin_code,customer.country].filter(Boolean).join(", ")],
+            ["PAN_DOCUMENT","PAN",!!kyc.pan?.applicable,kyc.pan?.docNumber || customer.pan_number || ""],
+            ["GSTIN_DOCUMENT","GSTIN",!!kyc.gstin?.applicable,kyc.gstin?.docNumber || customer.gstin_number || ""],
+            ["CIN_LLPIN_DOCUMENT","CIN / LLPIN",!!kyc.cin_llpin?.applicable,kyc.cin_llpin?.docNumber || customer.cin_llpin_number || ""],
+            ["UDYAM_DOCUMENT","Udyam Registration",!!kyc.udyam?.applicable,kyc.udyam?.docNumber || customer.udyam_number || ""],
+            ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",!!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
         ];
-        const kycLabels = {pan:"PAN",gstin:"GSTIN",tan:"TAN",cin_llpin:"CIN / LLPIN",address_proof:"Address Proof",udyam:"Udyam Registration",iec:"IEC Number",epfo:"EPFO",esic:"ESIC",master_agreement:"Master Agreement"};
-        for (const [key,label] of Object.entries(kycLabels)) {
-            if (kyc[key]?.applicable) defaults.push([key.toUpperCase()+"_DOCUMENT", label+" document and number", true]);
-        }
-        if (bank.applicable) defaults.push(["BANK_DETAILS", "Bank details and cancelled cheque", true]);
-        for (const [key, label, required] of defaults) {
+        await pool.query(
+            "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CONTACT_PERSON','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS')",
+            [cid,customerId]
+        );
+        for (const [key,label,required,enteredValue] of docDefs) {
+            if(!required) continue;
             await pool.query(
-                `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required)
-                 VALUES($1,$2,$3,$4,$5) ON CONFLICT(company_id,customer_id,check_key) DO NOTHING`,
-                [cid, customerId, key, label, required]
+                `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required,evidence_summary)
+                 VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(company_id,customer_id,check_key) DO UPDATE SET
+                 check_label=EXCLUDED.check_label,required=EXCLUDED.required,evidence_summary=COALESCE(public.cst_customer_verification_checks.evidence_summary,EXCLUDED.evidence_summary)`,
+                [cid,customerId,key,label,required,enteredValue]
             );
         }
+        const autoDefs=[["AUTO_CONTACT_PERSON","Contact Person · Auto-Verified on Entry"],["AUTO_MOBILE","Mobile · Auto-Verified on Entry"],["AUTO_EMAIL","Email · Auto-Verified on Entry"],["AUTO_CUSTOMER_SOURCE","Customer Source · Auto-Verified on Entry"],["AUTO_CREDIT_TERMS","Credit Terms · Auto-Verified on Entry"]];
+        for(const [key,label] of autoDefs) await pool.query(
+            `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required,check_status)
+             VALUES($1,$2,$3,$4,FALSE,'Verified') ON CONFLICT(company_id,customer_id,check_key) DO UPDATE SET required=FALSE,check_label=EXCLUDED.check_label,check_status='Verified'`,
+            [cid,customerId,key,label]
+        );
         const [checks, requests, decisions, audit] = await Promise.all([
             pool.query("SELECT * FROM public.cst_customer_verification_checks WHERE company_id=$1 AND customer_id=$2 ORDER BY check_id", [cid, customerId]),
             pool.query("SELECT * FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 ORDER BY request_id DESC", [cid, customerId]),
@@ -658,8 +667,9 @@ module.exports = async function handleCstEnqApi({
 
     if (req.method === "POST" && urlPath === "/api/cst/customers/verification/document-request") {
         if (!await canDo("MST_CUSTOMER", "EDIT")) return deny(res,403,"CUSTOMER VERIFICATION ACCESS DENIED");
-        const d=await readBody(req,32*1024), customerId=Number(d?.customer_id);
+        const d=await readBody(req,1024*1024), customerId=Number(d?.customer_id);
         const category=cleanStr(d?.document_category,100), documentName=cleanStr(d?.document_name,180), reason=cleanStr(d?.request_reason,2000);
+        const isMandatory=d?.is_mandatory !== false;
         if(!Number.isSafeInteger(customerId)||customerId<1||!category||!documentName||!reason) return deny(res,400,"CUSTOMER, DOCUMENT CATEGORY, DOCUMENT NAME AND REASON REQUIRED");
         const c=await pool.query("SELECT customer_id FROM public.customers WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
         if(!c.rowCount) return deny(res,404,"CUSTOMER NOT FOUND");
@@ -667,10 +677,12 @@ module.exports = async function handleCstEnqApi({
         try {
             await client.query("BEGIN");
             const saved=await client.query(
-                "INSERT INTO public.cst_customer_document_requests(company_id,customer_id,document_category,document_name,request_reason,requested_by,requested_by_name) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",
-                [cid,customerId,category,documentName,reason,user.user_id,actorName]
+                "INSERT INTO public.cst_customer_document_requests(company_id,customer_id,document_category,document_name,request_reason,is_mandatory,requested_by,requested_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *",
+                [cid,customerId,category,documentName,reason,isMandatory,user.user_id,actorName]
             );
-            await client.query("UPDATE public.customers SET overall_verification_status='Pending Documents',verified_by=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
+            await client.query("INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required) VALUES($1,$2,$3,$4,$5) ON CONFLICT(company_id,customer_id,check_key) DO NOTHING",
+                [cid,customerId,"CUSTOM_REQUEST_"+saved.rows[0].request_id,documentName,isMandatory]);
+            await client.query("UPDATE public.customers SET overall_verification_status='Pending Documents',customer_status='Inactive',verified_by=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
             await client.query("INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'DOCUMENT_REQUESTED',$3::jsonb,$4,$5)",[cid,customerId,JSON.stringify({request_id:saved.rows[0].request_id,document_category:category,document_name:documentName,request_reason:reason,notification_status:"CUSTOMER_DOCUMENTS_REQUIRED"}),user.user_id,actorName]);
             await client.query("COMMIT");
             return sendJson(res,201,{success:true,documentRequest:saved.rows[0]});
@@ -680,16 +692,17 @@ module.exports = async function handleCstEnqApi({
 
     if (req.method === "POST" && urlPath === "/api/cst/customers/verification/document-request/update") {
         if (!await canDo("MST_CUSTOMER", "EDIT")) return deny(res,403,"CUSTOMER VERIFICATION ACCESS DENIED");
-        const d=await readBody(req,32*1024), requestId=Number(d?.request_id);
+        const d=await readBody(req,1024*1024), requestId=Number(d?.request_id);
         const nextStatus=cleanStr(d?.request_status,40), responseNote=cleanStr(d?.response_note,2000);
+        const attachment=sanitizeAttachment(d?.attachment);
         if(!Number.isSafeInteger(requestId)||requestId<1||!["Received","Not Provided","Accepted Exception","Rejected"].includes(nextStatus)) return deny(res,400,"INVALID DOCUMENT REQUEST UPDATE");
         if(["Not Provided","Accepted Exception","Rejected"].includes(nextStatus)&&!responseNote) return deny(res,400,"RESPONSE NOTE REQUIRED");
         if(nextStatus==="Accepted Exception" && !user.is_super_admin) return deny(res,403,"ACCEPTING A MISSING DOCUMENT AS AN EXCEPTION REQUIRES SENIOR ADMIN AUTHORIZATION");
         const customerId=Number(d.customer_id);
         if(!Number.isSafeInteger(customerId)||customerId<1) return deny(res,400,"INVALID CUSTOMER ID");
         const r=await pool.query(
-            "UPDATE public.cst_customer_document_requests SET request_status=$4,response_note=$5,resolved_by=$6,resolved_by_name=$7,resolved_at=NOW(),updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 AND request_id=$3 RETURNING *",
-            [cid,customerId,requestId,nextStatus,responseNote||null,user.user_id,actorName]
+            "UPDATE public.cst_customer_document_requests SET request_status=$4,response_note=$5,attachment=COALESCE($8::jsonb,attachment),resolved_by=$6,resolved_by_name=$7,resolved_at=NOW(),updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 AND request_id=$3 RETURNING *",
+            [cid,customerId,requestId,nextStatus,responseNote||null,user.user_id,actorName,attachment?JSON.stringify(attachment):null]
         );
         if(!r.rowCount) return deny(res,404,"DOCUMENT REQUEST NOT FOUND");
         await pool.query("INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'DOCUMENT_REQUEST_UPDATED',$3::jsonb,$4,$5)",[cid,customerId,JSON.stringify({request_id:requestId,request_status:nextStatus,response_note:responseNote}),user.user_id,actorName]);
@@ -702,12 +715,13 @@ module.exports = async function handleCstEnqApi({
         const customerId = Number(d?.customer_id);
         const decision = cleanStr(d?.decision_status, 40);
         const reason = cleanStr(d?.decision_reason, 2000);
+        const overrideRemark = cleanStr(d?.override_remark, 2000);
+        const overrideAttachment = sanitizeAttachment(d?.override_attachment);
         if (!Number.isSafeInteger(customerId) || customerId < 1 || !["Approved", "Hold", "Rejected", "Approved with Exception"].includes(decision)) {
             return deny(res, 400, "VALID CUSTOMER AND FINAL DECISION REQUIRED");
         }
-        if (["Hold", "Rejected", "Approved with Exception"].includes(decision) && !reason) {
-            return deny(res, 400, "DECISION REASON IS REQUIRED FOR HOLD, REJECT OR EXCEPTION APPROVAL");
-        }
+        if (["Hold", "Rejected"].includes(decision) && !reason) return deny(res,400,"DECISION REASON IS REQUIRED FOR HOLD OR REJECT");
+        if (decision === "Approved with Exception" && (!overrideRemark || !overrideAttachment?.dataUrl)) return deny(res,400,"MANAGEMENT OVERRIDE REQUIRES DECLARATION ATTACHMENT AND OVERRIDE REMARK");
         if (decision === "Approved with Exception" && !user.is_super_admin) {
             return deny(res, 403, "EXCEPTION APPROVAL REQUIRES SENIOR ADMIN AUTHORIZATION");
         }
@@ -727,24 +741,24 @@ module.exports = async function handleCstEnqApi({
         const allApproved = checks.rowCount > 0 && checks.rows.every(x => x.check_status === "Verified");
         const rejectedChecks = checks.rows.some(x => x.check_status === "Rejected");
         const requests = await pool.query(
-            "SELECT request_id, document_name, request_status FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 AND request_status IN ('Requested','Not Provided')",
-            [cid, customerId]
+            "SELECT request_id,document_name,is_mandatory,request_status FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 AND request_status IN ('Requested','Not Provided')",
+            [cid,customerId]
         );
-        if (decision === "Approved" && (!allApproved || rejectedChecks || requests.rowCount)) {
-            return deny(res, 409, "APPROVAL BLOCKED: EVERY REQUIRED CHECK MUST BE APPROVED AND ALL DOCUMENT REQUESTS MUST BE RESOLVED. CHOOSE HOLD OR REJECT.");
-        }
+        const mandatoryOpen=requests.rows.some(x=>x.is_mandatory);
+        if (decision === "Approved" && (!allApproved || rejectedChecks || mandatoryOpen)) return deny(res,409,"APPROVAL BLOCKED: ALL REQUIRED DOCUMENT CHECKS MUST MATCH AND MANDATORY REQUESTS MUST BE RESOLVED.");
+        if (decision === "Approved with Exception" && !user.is_super_admin) return deny(res,403,"MANAGEMENT OVERRIDE REQUIRES SUPER ADMIN AUTHORIZATION");
 
         const client = await pool.connect();
         try {
             await client.query("BEGIN");
             const saved = await client.query(
-                "INSERT INTO public.cst_customer_verification_decisions(company_id,customer_id,decision_status,decision_reason,missing_documents,approved_by,approved_by_name) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7) RETURNING *",
-                [cid, customerId, decision, reason || "All required verification checks approved.", JSON.stringify(requests.rows), user.user_id, actorName]
+                "INSERT INTO public.cst_customer_verification_decisions(company_id,customer_id,decision_status,decision_reason,missing_documents,approved_by,approved_by_name,override_remark,override_attachment) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb) RETURNING *",
+                [cid,customerId,decision,reason || (decision==="Approved"?"All mandatory documents matched.":overrideRemark),JSON.stringify(requests.rows),user.user_id,actorName,overrideRemark||null,overrideAttachment?JSON.stringify(overrideAttachment):null]
             );
-            const customerStatus = decision === "Approved" ? "Active" : decision === "Rejected" ? "Blocked" : "Inactive";
+            const customerStatus = ["Approved","Approved with Exception"].includes(decision) ? "Active" : decision === "Rejected" ? "Blocked" : "Inactive";
             await client.query(
                 "UPDATE public.customers SET customer_status=$3,overall_verification_status=$4,verified_by=$5,verification_date=NOW() WHERE company_id=$1 AND customer_id=$2",
-                [cid, customerId, customerStatus, decision, actorName]
+                [cid,customerId,customerStatus,decision,actorName]
             );
             await client.query(
                 "INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'FINAL_DECISION',$3::jsonb,$4,$5)",
