@@ -591,7 +591,7 @@ module.exports = async function handleCstEnqApi({
             ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",!!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
         ];
         await pool.query(
-            "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CUSTOMER_NAME','REGISTERED_ADDRESS','CONTACT_PERSON','PAN_DOCUMENT','GSTIN_DOCUMENT','CIN_LLPIN_DOCUMENT','UDYAM_DOCUMENT','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS','BANK_CANCELLED_CHEQUE')",
+            "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CUSTOMER_NAME','REGISTERED_ADDRESS','CONTACT_PERSON','PRIMARY_CONTACT_DETAILS','PRIMARY_CONTACT','CONTACT_DETAILS','PAN_DOCUMENT','GSTIN_DOCUMENT','CIN_LLPIN_DOCUMENT','UDYAM_DOCUMENT','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS','BANK_CANCELLED_CHEQUE')",
             [cid,customerId]
         );
         for (const [key,label,required,enteredValue] of docDefs) {
@@ -615,12 +615,13 @@ module.exports = async function handleCstEnqApi({
             pool.query("SELECT * FROM public.cst_customer_verification_decisions WHERE company_id=$1 AND customer_id=$2 ORDER BY decision_id DESC LIMIT 20", [cid, customerId]),
             pool.query("SELECT * FROM public.cst_customer_verification_audit WHERE company_id=$1 AND customer_id=$2 ORDER BY audit_id DESC LIMIT 100", [cid, customerId])
         ]);
-        const requiredChecks = checks.rows.filter(x => x.required);
+        const documentCheckKeys = new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+        const requiredChecks = checks.rows.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
         const checkedCount = requiredChecks.filter(x => x.check_status !== "Not Checked").length;
         const verifiedCount = requiredChecks.filter(x => x.check_status === "Verified").length;
         const percent = requiredChecks.length ? Math.round((verifiedCount / requiredChecks.length) * 100) : 0;
         return sendJson(res, 200, {
-            success: true, customer,
+            success: true, customer, is_super_admin: Boolean(user.is_super_admin),
             progress: { total: requiredChecks.length, checked: verifiedCount, verified: verifiedCount, attempted: checkedCount, percent, remaining: requiredChecks.length - verifiedCount },
             checks: checks.rows, documentRequests: requests.rows, decisions: decisions.rows, audit: audit.rows
         });
@@ -645,7 +646,7 @@ module.exports = async function handleCstEnqApi({
         const customerRow=customerResult.rows[0];
         const creator = cleanStr(customerRow.created_by, 120).toLowerCase();
         const actorKeys = [cleanStr(user.username,120), cleanStr(user.full_name,120)].filter(Boolean).map(x => x.toLowerCase());
-        if (creator && actorKeys.includes(creator)) return deny(res, 403, "ENTRY CREATOR CANNOT VERIFY THEIR OWN CUSTOMER ENTRY");
+        if (creator && actorKeys.includes(creator) && !user.is_super_admin) return deny(res, 403, "ENTRY CREATOR CANNOT VERIFY THEIR OWN CUSTOMER ENTRY");
         if(checkStatus==="Verified"){
             const k=customerRow.kyc_documents&&typeof customerRow.kyc_documents==="object"?customerRow.kyc_documents:{};
             const bank=customerRow.bank_details&&typeof customerRow.bank_details==="object"?customerRow.bank_details:{};
@@ -778,7 +779,7 @@ module.exports = async function handleCstEnqApi({
         if (!c.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
         const creator = cleanStr(c.rows[0].created_by, 120).toLowerCase();
         const actorKeys = [cleanStr(user.username,120), cleanStr(user.full_name,120)].filter(Boolean).map(x => x.toLowerCase());
-        if (creator && actorKeys.includes(creator)) return deny(res, 403, "ENTRY CREATOR CANNOT APPROVE THEIR OWN CUSTOMER ENTRY");
+        if (creator && actorKeys.includes(creator) && !user.is_super_admin) return deny(res, 403, "ENTRY CREATOR CANNOT APPROVE THEIR OWN CUSTOMER ENTRY");
 
         const checks = await pool.query(
             "SELECT check_status FROM public.cst_customer_verification_checks WHERE company_id=$1 AND customer_id=$2 AND required=TRUE",
