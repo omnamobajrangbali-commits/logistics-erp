@@ -1546,7 +1546,7 @@
                 BANK_CANCELLED_CHEQUE:[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")
             };
             const attachments={
-                CUSTOMER_NAME:kyc.cin_llpin?.attachment||kyc.gstin?.attachment||kyc.pan?.attachment,
+                CUSTOMER_NAME:[kyc.cin_llpin?.attachment,kyc.gstin?.attachment,kyc.pan?.attachment].find(x=>x?.dataUrl)||null,
                 REGISTERED_ADDRESS:kyc.address_proof?.attachment,
                 PAN_DOCUMENT:kyc.pan?.attachment,
                 GSTIN_DOCUMENT:kyc.gstin?.attachment,
