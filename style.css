@@ -4305,3 +4305,63 @@ body.erp-fullscreen-lock {
 }
 
 .cst-rejection-reason{display:block;max-width:180px;margin-top:5px;color:#9b3030;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
+
+
+/* CST-01 ACTION BUTTON FIX
+   Compact single-line actions; each button keeps its original text and tooltip.
+   VERIFY = verification desk | VIEW = read-only | EDIT = edit record | DEL = delete record.
+*/
+#efCustomerMaster .ef-saas-table th:last-child,
+#efCustomerMaster .ef-saas-table td.cst-register-actions {
+    width: 190px !important;
+    min-width: 190px !important;
+    max-width: 190px !important;
+}
+#efCustomerMaster .cst-register-actions {
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 4px !important;
+    padding: 8px 6px !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+}
+#efCustomerMaster .cst-register-actions .cst-row-action {
+    display: inline-flex !important;
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    max-width: 40px !important;
+    height: 27px !important;
+    min-height: 27px !important;
+    padding: 0 3px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 5px !important;
+    font-size: 9px !important;
+    line-height: 1 !important;
+    font-weight: 800 !important;
+    letter-spacing: -.02em !important;
+    white-space: nowrap !important;
+}
+#efCustomerMaster .cst-register-actions .cst-row-action:hover {
+    filter: brightness(.96);
+    transform: translateY(-1px);
+}
+@media (max-width: 900px) {
+    #efCustomerMaster .ef-saas-table th:last-child,
+    #efCustomerMaster .ef-saas-table td.cst-register-actions {
+        width: 184px !important;
+        min-width: 184px !important;
+        max-width: 184px !important;
+    }
+    #efCustomerMaster .cst-register-actions .cst-row-action {
+        flex-basis: 38px !important;
+        width: 38px !important;
+        min-width: 38px !important;
+        max-width: 38px !important;
+    }
+}
