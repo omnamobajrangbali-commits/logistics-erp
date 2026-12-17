@@ -29,7 +29,8 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
    await db.query("UPDATE public.user_company_access SET is_active=FALSE WHERE user_id=$1 AND NOT(company_id=ANY($2::int[]))",[uid,cids]);
    await db.query("INSERT INTO public.user_company_access(user_id,company_id,is_active) SELECT $1,x,TRUE FROM unnest($2::int[]) x ON CONFLICT(user_id,company_id) DO UPDATE SET is_active=TRUE",[uid,cids]);await db.query("COMMIT");
   }catch(e){await db.query("ROLLBACK");return deny(res,e.statusCode||(e.code==="23505"?409:500),e.statusCode?e.message:e.code==="23505"?"USER ID ALREADY EXISTS":"USER SAVE FAILED")}finally{db.release()}
-  for(const [t,s] of sessions)if(String(s.userId)===uid)sessions.delete(t);return sendJson(res,200,{success:true,userId:uid});
+  if(!d.isActive) await pool.query("DELETE FROM public.erp_sessions WHERE user_id=$1",[uid]);
+  for(const [t,s] of sessions)if(String(s.userId)===uid && !d.isActive)sessions.delete(t);return sendJson(res,200,{success:true,userId:uid});
  }
  if(req.method==="POST"&&urlPath==="/api/admin/roles/save"){
   let d;try{d=await readBody(req)}catch{return deny(res,400,"INVALID REQUEST")}
