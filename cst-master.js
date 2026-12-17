@@ -1564,7 +1564,7 @@
                 const requestRecord=requestMatch?requests.find(x=>Number(x.request_id)===Number(requestMatch[1])):null;
                 valueCell.append(el("strong","cst-verify-entered-value",entered[check.check_key]||(requestRecord?.document_name||"Not provided")));
                 const docCell=document.createElement("td");
-                const attachment=attachments[check.check_key];
+                const attachment=attachments[check.check_key]||requestRecord?.attachment;
                 if(attachment?.dataUrl){
                     const link=el("a","cst-verify-doc-link","VIEW DOCUMENT · "+(attachment.name||"Attachment"));
                     link.href=attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";
