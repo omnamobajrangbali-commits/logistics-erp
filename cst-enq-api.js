@@ -444,7 +444,7 @@ module.exports = async function handleCstEnqApi({
                     [
                         cid, custId,
                         customerName, nullableStr(d.customer_type, 60), nullableStr(d.legal_entity_type, 60), nullableStr(d.trade_name, 250),
-                        nullableStr(d.group_parent_company, 250), cleanStr(d.customer_status, 30) || "Active", nullableStr(d.customer_since, 20), nullableStr(d.industry_sector, 120),
+                        nullableStr(d.group_parent_company, 250), "Pending Verification", nullableStr(d.customer_since, 20), nullableStr(d.industry_sector, 120),
                         nullableStr(d.website, 250), nullableStr(d.customer_category, 5), nullableStr(d.customer_source, 120),
                         primaryContact, nullableStr(d.designation, 120), mobileNumber, nullableStr(d.alternate_mobile, 30),
                         emailAddress, nullableStr(d.alternate_email, 180), nullableStr(d.landline, 30), nullableStr(d.whatsapp_number, 30),
@@ -518,7 +518,7 @@ module.exports = async function handleCstEnqApi({
                     [
                         cid, resolvedBranchId, customerCode,
                         customerName, nullableStr(d.customer_type, 60), nullableStr(d.legal_entity_type, 60), nullableStr(d.trade_name, 250),
-                        nullableStr(d.group_parent_company, 250), cleanStr(d.customer_status, 30) || "Active", nullableStr(d.customer_since, 20), nullableStr(d.industry_sector, 120),
+                        nullableStr(d.group_parent_company, 250), "Pending Verification", nullableStr(d.customer_since, 20), nullableStr(d.industry_sector, 120),
                         nullableStr(d.website, 250), nullableStr(d.customer_category, 5), nullableStr(d.customer_source, 120),
                         primaryContact, nullableStr(d.designation, 120), mobileNumber, nullableStr(d.alternate_mobile, 30),
                         emailAddress, nullableStr(d.alternate_email, 180), nullableStr(d.landline, 30), nullableStr(d.whatsapp_number, 30),
