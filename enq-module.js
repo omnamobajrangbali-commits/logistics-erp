@@ -428,14 +428,18 @@
                 </div>
                 <label class="ef-field"><span>REFERENCE PERSON (IF APPLICABLE)</span><input id="enq_reference_person" maxlength="160" placeholder="Optional referrer name"></label>
                 <label class="ef-field"><span>ENQUIRY RECEIVED BY (EMPLOYEE ID)</span>
-                    <select id="enq_received_by_employee_id">
-                        <option value="">Select Employee</option>
-                    </select>
+                    <div class="ef-employee-picker" id="enqReceivedEmployeePicker">
+                        <input type="search" id="enq_received_by_employee_search" autocomplete="off" placeholder="Search Employee ID / Code / Name..." aria-label="Search Received By Employee">
+                        <div class="ef-employee-suggestions" id="enqReceivedEmployeeSuggestions" hidden></div>
+                        <select id="enq_received_by_employee_id" class="ef-employee-native-select" aria-label="Received By Employee ID"><option value="">Select Employee</option></select>
+                    </div>
                 </label>
                 <label class="ef-field"><span>ENQUIRY HANDLED BY (EMPLOYEE ID)</span>
-                    <select id="enq_handled_by_employee_id">
-                        <option value="">Select Employee</option>
-                    </select>
+                    <div class="ef-employee-picker" id="enqHandledEmployeePicker">
+                        <input type="search" id="enq_handled_by_employee_search" autocomplete="off" placeholder="Search Employee ID / Code / Name..." aria-label="Search Handled By Employee">
+                        <div class="ef-employee-suggestions" id="enqHandledEmployeeSuggestions" hidden></div>
+                        <select id="enq_handled_by_employee_id" class="ef-employee-native-select" aria-label="Handled By Employee ID"><option value="">Select Employee</option></select>
+                    </div>
                 </label>
                 <label class="ef-field"><span>DEPARTMENT (AUTO FROM EMPLOYEE)</span><input id="enq_assigned_department" maxlength="120" readonly placeholder="Auto-fetched from Employee Master"></label>
                 <label class="ef-field"><span>ASSIGNED BRANCH (BRANCH MASTER)</span>
@@ -776,6 +780,56 @@
             });
             if (wantedRecId && Array.from(recSel.options).some(o => o.value === wantedRecId)) recSel.value = wantedRecId;
             if (wantedHanId && Array.from(hanSel.options).some(o => o.value === wantedHanId)) hanSel.value = wantedHanId;
+
+            const bindEmployeePicker = (select, inputId, boxId, placeholder) => {
+                const input = document.getElementById(inputId), box = document.getElementById(boxId);
+                if (!input || !box) return;
+                const syncLabel = () => {
+                    const selected = select.selectedOptions?.[0];
+                    input.value = select.value && selected ? selected.textContent.replace(/\s+\[INACTIVE — HISTORICAL\]$/, "") : "";
+                };
+                const renderMatches = () => {
+                    const term = input.value.trim().toLowerCase();
+                    box.replaceChildren();
+                    if (!term) { box.hidden = true; return; }
+                    const matches = employeesCatalog.filter(emp =>
+                        [emp.employee_id, emp.employee_code, emp.employee_name, emp.department]
+                            .some(value => String(value || "").toLowerCase().includes(term))
+                    ).slice(0, 30);
+                    matches.forEach(emp => {
+                        const option = Array.from(select.options).find(o => o.value === String(emp.employee_id));
+                        if (!option) return;
+                        const button = document.createElement("button");
+                        button.type = "button"; button.className = "ef-employee-suggestion";
+                        button.textContent = option.textContent; button.disabled = option.disabled;
+                        button.addEventListener("click", () => {
+                            select.value = option.value;
+                            input.value = option.textContent.replace(/\s+\[INACTIVE — HISTORICAL\]$/, "");
+                            box.hidden = true;
+                            select.dispatchEvent(new Event("change", { bubbles: true }));
+                        });
+                        box.append(button);
+                    });
+                    if (!matches.length) {
+                        const empty = document.createElement("div");
+                        empty.className = "ef-employee-no-match";
+                        empty.textContent = "No matching employee in Employee Master";
+                        box.append(empty);
+                    }
+                    box.hidden = false;
+                };
+                if (!input.dataset.employeeSearchBound) {
+                    input.dataset.employeeSearchBound = "1";
+                    input.addEventListener("input", renderMatches);
+                    input.addEventListener("focus", renderMatches);
+                    input.addEventListener("keydown", event => { if (event.key === "Escape") box.hidden = true; });
+                    document.addEventListener("click", event => { if (!event.target.closest?.("#" + box.parentElement.id)) box.hidden = true; });
+                    select.addEventListener("change", syncLabel);
+                }
+                input.placeholder = placeholder; syncLabel();
+            };
+            bindEmployeePicker(recSel, "enq_received_by_employee_search", "enqReceivedEmployeeSuggestions", "Search Employee ID / Code / Name...");
+            bindEmployeePicker(hanSel, "enq_handled_by_employee_search", "enqHandledEmployeeSuggestions", "Search Employee ID / Code / Name...");
 
             brSel.replaceChildren();
             brSel.append(new Option("Select Assigned Branch", ""));
