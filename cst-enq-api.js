@@ -418,8 +418,8 @@ module.exports = async function handleCstEnqApi({
                 const yr = new Date().getFullYear();
                 const nextSeqRes = await db.query(
                     `SELECT COALESCE(MAX(NULLIF((regexp_match(customer_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
-                     FROM public.customers WHERE company_id = $1`,
-                    [cid]
+                     FROM public.customers WHERE company_id = $1 AND customer_code LIKE $2`,
+                    [cid, `CST-${yr}-%`]
                 );
                 const seqNum = Number(nextSeqRes.rows[0]?.next_seq || 1);
                 const customerCode = `CST-${yr}-${String(seqNum).padStart(4, "0")}`;
@@ -889,8 +889,8 @@ module.exports = async function handleCstEnqApi({
                 const yr = new Date().getFullYear();
                 const nextSeqRes = await db.query(
                     `SELECT COALESCE(MAX(NULLIF((regexp_match(enquiry_number, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
-                     FROM public.enquiries WHERE company_id = $1`,
-                    [cid]
+                     FROM public.enquiries WHERE company_id = $1 AND enquiry_number LIKE $2`,
+                    [cid, `ENQ-${yr}-%`]
                 );
                 const seqNum = Number(nextSeqRes.rows[0]?.next_seq || 1);
                 const enquiryNumber = `ENQ-${yr}-${String(seqNum).padStart(4, "0")}`;
