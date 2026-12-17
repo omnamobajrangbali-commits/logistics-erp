@@ -534,6 +534,13 @@ module.exports = async function handleCstEnqApi({
                 );
                 saved = r.rows[0];
             }
+            const autoVerifyDefs=[["AUTO_CONTACT_PERSON","Contact Person · Auto-Verified on Entry"],["AUTO_MOBILE","Mobile · Auto-Verified on Entry"],["AUTO_EMAIL","Email · Auto-Verified on Entry"],["AUTO_CUSTOMER_SOURCE","Customer Source · Auto-Verified on Entry"],["AUTO_CREDIT_TERMS","Credit Terms · Auto-Verified on Entry"]];
+            for(const [key,label] of autoVerifyDefs) await db.query(
+                `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required,check_status)
+                 VALUES($1,$2,$3,$4,FALSE,'Verified') ON CONFLICT(company_id,customer_id,check_key) DO UPDATE SET
+                 required=FALSE,check_label=EXCLUDED.check_label,check_status='Verified',verified_by=NULL,verified_by_name='SYSTEM',verified_at=NOW(),updated_at=NOW()`,
+                [cid,saved.customer_id,key,label]
+            );
             const joined = await db.query(
                 `SELECT c.*, b.branch_code, b.branch_name, b.city AS branch_city, b.state AS branch_state, b.is_default AS branch_is_default, b.is_active AS branch_is_active
                  FROM public.customers c
@@ -578,7 +585,7 @@ module.exports = async function handleCstEnqApi({
             ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",!!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
         ];
         await pool.query(
-            "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CONTACT_PERSON','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS')",
+            "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CUSTOMER_NAME','REGISTERED_ADDRESS','CONTACT_PERSON','PAN_DOCUMENT','GSTIN_DOCUMENT','CIN_LLPIN_DOCUMENT','UDYAM_DOCUMENT','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS','BANK_CANCELLED_CHEQUE')",
             [cid,customerId]
         );
         for (const [key,label,required,enteredValue] of docDefs) {
