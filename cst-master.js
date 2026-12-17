@@ -1552,7 +1552,7 @@
                 UDYAM_DOCUMENT:kyc.udyam?.attachment,
                 BANK_CANCELLED_CHEQUE:bank.cancelledCheque
             };
-            const visibleChecks=checks.filter(x=>!String(x.check_key||"").startsWith("AUTO_") && x.required);
+            const visibleChecks=checks.filter(x=>!String(x.check_key||"").startsWith("AUTO_") && (x.required || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
             visibleChecks.forEach(check=>{
                 const row=document.createElement("tr");
                 const itemCell=document.createElement("td");
@@ -1647,10 +1647,13 @@
             const previous=decision.value;
             decision.replaceChildren(new Option("Select decision",""));
             if(canApprove)decision.append(new Option("Approve Customer","Approved"));
-            decision.append(new Option("Hold","Hold"),new Option("Reject Customer","Rejected"));
+            decision.append(new Option("Approve with Exception / Management Override","Approved with Exception"),new Option("Hold","Hold"),new Option("Reject Customer","Rejected"));
             decision.value=[...decision.options].some(x=>x.value===previous)?previous:"";
             decision.disabled=isCreator;
             document.getElementById("cstFinalDecisionReason").disabled=isCreator;
+            document.getElementById("cstOverrideRemark").disabled=isCreator;
+            document.getElementById("cstOverrideAttachment").disabled=isCreator;
+            document.querySelectorAll(".cst-override-only").forEach(x=>x.hidden=decision.value!=="Approved with Exception");
             document.getElementById("cstSaveFinalDecisionBtn").disabled=isCreator;
             document.getElementById("cstSaveFinalDecisionBtn").textContent=canApprove?"SUBMIT FINAL DECISION":"SUBMIT HOLD / REJECT DECISION";
 
@@ -1676,20 +1679,26 @@
         document.getElementById("cstVerifyCustomerSelect").addEventListener("change",ev=>{
             loadVerificationDesk(ev.target.value).catch(err=>status(verificationView,err.message,"error"));
         });
+        document.getElementById("cstFinalDecision").addEventListener("change",()=>{
+            const show=document.getElementById("cstFinalDecision").value==="Approved with Exception";
+            document.querySelectorAll(".cst-override-only").forEach(x=>x.hidden=!show);
+        });
         document.getElementById("cstVerifyBackBtn").onclick=showRegisterView;
         document.getElementById("cstAddDocumentRequestBtn").onclick=async()=>{
             const btn=document.getElementById("cstAddDocumentRequestBtn");
             const category=document.getElementById("cstReqCategory").value.trim();
             const name=document.getElementById("cstReqName").value.trim();
             const reason=document.getElementById("cstReqReason").value.trim();
+            const isMandatory=document.getElementById("cstReqMandatory").value==="true";
             if(!activeVerificationCustomerId){status(verificationView,"SELECT A CUSTOMER FIRST","error");return;}
             if(!category||!name||!reason){status(verificationView,"CATEGORY, DOCUMENT NAME AND REASON ARE REQUIRED","error");return;}
             btn.disabled=true;
             try{
-                await api("/api/cst/customers/verification/document-request",{customer_id:activeVerificationCustomerId,document_category:category,document_name:name,request_reason:reason});
+                await api("/api/cst/customers/verification/document-request",{customer_id:activeVerificationCustomerId,document_category:category,document_name:name,request_reason:reason,is_mandatory:isMandatory});
                 document.getElementById("cstReqCategory").value="";
                 document.getElementById("cstReqName").value="";
                 document.getElementById("cstReqReason").value="";
+                document.getElementById("cstReqMandatory").value="true";
                 await loadCustomers(true);
                 await loadVerificationDesk(activeVerificationCustomerId);
                 status(verificationView,"DOCUMENT REQUEST ADDED · CUSTOMER VERIFICATION STATUS UPDATED TO PENDING DOCUMENTS","success");
@@ -1700,8 +1709,15 @@
             const btn=document.getElementById("cstSaveFinalDecisionBtn");
             const decision=document.getElementById("cstFinalDecision").value;
             const reason=document.getElementById("cstFinalDecisionReason").value.trim();
+            const overrideRemark=document.getElementById("cstOverrideRemark").value.trim();
+            const overrideFile=document.getElementById("cstOverrideAttachment").files?.[0];
             if(!decision){status(verificationView,"SELECT A FINAL DECISION","error");return;}
             if(["Hold","Rejected"].includes(decision)&&!reason){status(verificationView,"DECISION REASON IS REQUIRED FOR HOLD OR REJECT","error");document.getElementById("cstFinalDecisionReason").focus();return;}
+            let overrideAttachment=null;
+            if(decision==="Approved with Exception"){
+                if(!overrideRemark||!overrideFile){status(verificationView,"MANAGEMENT OVERRIDE REQUIRES BOTH A SIGN-OFF FILE AND OVERRIDE REMARK","error");return;}
+                try{overrideAttachment=await readAttachmentFile(overrideFile);}catch(err){status(verificationView,err.message,"error");return;}
+            }
             if(decision==="Approved"){
                 const required=(activeVerificationData?.checks||[]).filter(x=>x.required);
                 const pendingRequests=(activeVerificationData?.documentRequests||[]).some(x=>["Requested","Not Provided"].includes(x.request_status));
@@ -1712,7 +1728,9 @@
                 await api("/api/cst/customers/verification/decision",{
                     customer_id:activeVerificationCustomerId,
                     decision_status:decision,
-                    decision_reason:reason || (decision==="Approved"?"All required verification checks approved.":"")
+                    decision_reason:reason || (decision==="Approved"?"All mandatory documents verified.":overrideRemark),
+                    override_remark:overrideRemark,
+                    override_attachment:overrideAttachment
                 });
                 await loadCustomers(true);
                 await loadVerificationDesk(activeVerificationCustomerId);
