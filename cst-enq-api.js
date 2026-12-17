@@ -461,6 +461,14 @@ module.exports = async function handleCstEnqApi({
                     ]
                 );
                 saved = r.rows[0];
+                await db.query(
+                    "UPDATE public.cst_customer_verification_checks SET check_status='Not Checked', evidence_summary=NULL, verifier_remark='Customer master data changed; re-verification required.', verified_by=NULL, verified_by_name=NULL, verified_at=NULL, updated_at=NOW() WHERE company_id=$1 AND customer_id=$2",
+                    [cid, custId]
+                );
+                await db.query(
+                    "INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'CUSTOMER_DATA_UPDATED',$3::jsonb,$4,$5)",
+                    [cid,custId,JSON.stringify({message:"Customer data edited; previous verification checks reset."}),user.user_id,actorName]
+                );
             } else {
                 const yr = new Date().getFullYear();
                 const nextSeqRes = await db.query(
@@ -672,12 +680,15 @@ module.exports = async function handleCstEnqApi({
         const nextStatus=cleanStr(d?.request_status,40), responseNote=cleanStr(d?.response_note,2000);
         if(!Number.isSafeInteger(requestId)||requestId<1||!["Received","Not Provided","Accepted Exception","Rejected"].includes(nextStatus)) return deny(res,400,"INVALID DOCUMENT REQUEST UPDATE");
         if(["Not Provided","Accepted Exception","Rejected"].includes(nextStatus)&&!responseNote) return deny(res,400,"RESPONSE NOTE REQUIRED");
+        if(nextStatus==="Accepted Exception" && !user.is_super_admin) return deny(res,403,"ACCEPTING A MISSING DOCUMENT AS AN EXCEPTION REQUIRES SENIOR ADMIN AUTHORIZATION");
+        const customerId=Number(d.customer_id);
+        if(!Number.isSafeInteger(customerId)||customerId<1) return deny(res,400,"INVALID CUSTOMER ID");
         const r=await pool.query(
             "UPDATE public.cst_customer_document_requests SET request_status=$4,response_note=$5,resolved_by=$6,resolved_by_name=$7,resolved_at=NOW(),updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 AND request_id=$3 RETURNING *",
-            [cid,Number(d.customer_id),requestId,nextStatus,responseNote||null,user.user_id,actorName]
+            [cid,customerId,requestId,nextStatus,responseNote||null,user.user_id,actorName]
         );
         if(!r.rowCount) return deny(res,404,"DOCUMENT REQUEST NOT FOUND");
-        await pool.query("INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'DOCUMENT_REQUEST_UPDATED',$3::jsonb,$4,$5)",[cid,Number(d.customer_id),JSON.stringify({request_id:requestId,request_status:nextStatus,response_note:responseNote}),user.user_id,actorName]);
+        await pool.query("INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'DOCUMENT_REQUEST_UPDATED',$3::jsonb,$4,$5)",[cid,customerId,JSON.stringify({request_id:requestId,request_status:nextStatus,response_note:responseNote}),user.user_id,actorName]);
         return sendJson(res,200,{success:true,documentRequest:r.rows[0]});
     }
 
@@ -687,8 +698,11 @@ module.exports = async function handleCstEnqApi({
         const decision=cleanStr(d?.decision_status,40), reason=cleanStr(d?.decision_reason,2000);
         if(!Number.isSafeInteger(customerId)||customerId<1||!["Approved","Approved with Exception","Rejected"].includes(decision)||!reason) return deny(res,400,"VALID DECISION AND REASON REQUIRED");
         if(decision==="Approved with Exception" && !user.is_super_admin) return deny(res,403,"EXCEPTION APPROVAL REQUIRES SENIOR ADMIN AUTHORIZATION");
-        const c=await pool.query("SELECT customer_id FROM public.customers WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
+        const c=await pool.query("SELECT customer_id,created_by FROM public.customers WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
         if(!c.rowCount) return deny(res,404,"CUSTOMER NOT FOUND");
+        const creator=cleanStr(c.rows[0].created_by,120).toLowerCase();
+        const actorKeys=[cleanStr(user.username,120),cleanStr(user.full_name,120)].filter(Boolean).map(x=>x.toLowerCase());
+        if(creator && actorKeys.includes(creator)) return deny(res,403,"ENTRY CREATOR CANNOT APPROVE THEIR OWN CUSTOMER ENTRY");
         const checks=await pool.query("SELECT check_status FROM public.cst_customer_verification_checks WHERE company_id=$1 AND customer_id=$2 AND required=TRUE",[cid,customerId]);
         const incomplete=checks.rows.some(x=>!["Verified","Not Applicable"].includes(x.check_status));
         if(decision==="Approved" && (!checks.rowCount || incomplete)) return deny(res,409,"ALL REQUIRED CHECKS MUST BE VERIFIED BEFORE APPROVAL. USE APPROVED WITH EXCEPTION ONLY WITH SENIOR AUTHORIZATION.");
