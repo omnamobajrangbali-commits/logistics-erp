@@ -7,6 +7,7 @@ const KYC_KEYS = [
     "gstin",
     "tan",
     "cin_llpin",
+    "address_proof",
     "udyam",
     "iec",
     "epfo",
@@ -574,8 +575,10 @@ module.exports = async function handleCstEnqApi({
             ["REGISTERED_ADDRESS", "Registered address", true],
             ["CONTACT_PERSON", "Primary contact details", true]
         ];
-        if (kyc.pan?.applicable) defaults.push(["PAN_DOCUMENT", "PAN document and number", true]);
-        if (kyc.gstin?.applicable) defaults.push(["GSTIN_DOCUMENT", "GSTIN certificate and number", true]);
+        const kycLabels = {pan:"PAN",gstin:"GSTIN",tan:"TAN",cin_llpin:"CIN / LLPIN",address_proof:"Address Proof",udyam:"Udyam Registration",iec:"IEC Number",epfo:"EPFO",esic:"ESIC",master_agreement:"Master Agreement"};
+        for (const [key,label] of Object.entries(kycLabels)) {
+            if (kyc[key]?.applicable) defaults.push([key.toUpperCase()+"_DOCUMENT", label+" document and number", true]);
+        }
         if (bank.applicable) defaults.push(["BANK_DETAILS", "Bank details and cancelled cheque", true]);
         for (const [key, label, required] of defaults) {
             await pool.query(
