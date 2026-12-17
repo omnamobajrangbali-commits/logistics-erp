@@ -2258,6 +2258,179 @@ document.addEventListener("DOMContentLoaded", function () {
     return document.body;
   }
 
+  function collectCleanCss() {
+    let css = "";
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        const rules = sheet.cssRules;
+        if (!rules) continue;
+        for (const r of Array.from(rules)) {
+          if (r.type === CSSRule.IMPORT_RULE || r.type === CSSRule.FONT_FACE_RULE) continue;
+          let text = r.cssText || "";
+          if (!text) continue;
+          text = text.replace(/url\(\s*(['"]?)(?!data:)[^)]+\1\s*\)/gi, "none");
+          css += text + "\n";
+        }
+      } catch {}
+    }
+    return css.replace(/\]\]>/g, "] ]>");
+  }
+
+  function syncCloneForSvg(origRoot, cloneRoot) {
+    const origInputs = origRoot.querySelectorAll("input, select, textarea");
+    const cloneInputs = cloneRoot.querySelectorAll("input, select, textarea");
+    origInputs.forEach((src, i) => {
+      const dst = cloneInputs[i];
+      if (!dst) return;
+      if (src.tagName === "SELECT") {
+        Array.from(dst.options || []).forEach((opt, idx) => {
+          opt.selected = src.selectedIndex === idx;
+          if (opt.selected) opt.setAttribute("selected", "selected");
+          else opt.removeAttribute("selected");
+        });
+      } else if (src.type === "checkbox" || src.type === "radio") {
+        if (src.checked) dst.setAttribute("checked", "checked");
+        else dst.removeAttribute("checked");
+      } else if (src.tagName === "TEXTAREA") {
+        dst.textContent = src.value || "";
+      } else {
+        dst.setAttribute("value", src.value || "");
+      }
+    });
+    cloneRoot.querySelectorAll("img").forEach(img => {
+      const s = img.getAttribute("src") || "";
+      if (s && !s.startsWith("data:")) img.removeAttribute("src");
+    });
+  }
+
+  async function renderViaNativeSvgCanvas(target) {
+    const rect = target.getBoundingClientRect();
+    const w = Math.max(800, Math.min(1920, Math.round(Math.max(rect.width || 0, target.scrollWidth || 0) || window.innerWidth)));
+    const h = Math.max(520, Math.min(2800, Math.round(Math.max(target.scrollHeight || 0, rect.height || 0) || window.innerHeight)));
+
+    const clone = target.cloneNode(true);
+    syncCloneForSvg(target, clone);
+    clone.querySelectorAll("#erpScreenshotBtn, #erpHoverTip, #erpShotToast, [hidden]").forEach(n => n.remove());
+
+    const wrap = document.createElement("div");
+    wrap.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
+    wrap.style.cssText = `width:${w}px;min-height:${h}px;background:#edf3fa;overflow:hidden;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;`;
+    if (target === document.body) {
+      Array.from(clone.childNodes).forEach(ch => wrap.appendChild(ch));
+    } else {
+      clone.style.position = "static";
+      clone.style.width = "100%";
+      clone.style.height = "auto";
+      clone.style.maxHeight = "none";
+      clone.style.inset = "auto";
+      clone.style.margin = "0";
+      wrap.appendChild(clone);
+    }
+
+    const cssText = collectCleanCss();
+    const xhtml = new XMLSerializer().serializeToString(wrap);
+    const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><style><![CDATA[\n${cssText}\n]]></style><foreignObject x="0" y="0" width="${w}" height="${h}">${xhtml}</foreignObject></svg>`;
+    const svgUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgMarkup);
+
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error("SVG render unavailable"));
+      img.src = svgUrl;
+    });
+
+    const scale = Math.min(2, window.devicePixelRatio || 1);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#edf3fa";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    // Test canvas readability in case browser tainted it
+    canvas.toDataURL("image/png");
+    return canvas;
+  }
+
+  function renderViaPureDomCanvas(target) {
+    const base = target.getBoundingClientRect();
+    const w = Math.max(600, Math.round(base.width || window.innerWidth));
+    const h = Math.max(400, Math.round(base.height || window.innerHeight));
+    const scale = Math.min(2, window.devicePixelRatio || 1);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
+    ctx.fillStyle = "#edf3fa";
+    ctx.fillRect(0, 0, w, h);
+
+    const drawRounded = (x, y, rw, rh, r) => {
+      const rad = Math.min(r, rw / 2, rh / 2);
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, rw, rh, rad);
+      else ctx.rect(x, y, rw, rh);
+    };
+
+    const nodes = [target, ...target.querySelectorAll("*")];
+    for (const node of nodes) {
+      if (node.id === "erpScreenshotBtn" || node.id === "erpHoverTip" || node.id === "erpShotToast") continue;
+      if (node.hidden) continue;
+      const cs = getComputedStyle(node);
+      if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+      const r = node.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      const x = r.left - base.left;
+      const y = r.top - base.top;
+      if (x > w || y > h || x + r.width < 0 || y + r.height < 0) continue;
+
+      const rad = parseFloat(cs.borderTopLeftRadius) || 0;
+      const bg = cs.backgroundColor;
+      if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent") {
+        ctx.fillStyle = bg;
+        drawRounded(x, y, r.width, r.height, rad);
+        ctx.fill();
+      }
+      const bw = parseFloat(cs.borderTopWidth) || 0;
+      if (bw > 0 && cs.borderTopStyle !== "none") {
+        ctx.strokeStyle = cs.borderTopColor || "#cbd5e1";
+        ctx.lineWidth = Math.min(3, bw);
+        drawRounded(x, y, r.width, r.height, rad);
+        ctx.stroke();
+      }
+
+      if (node.tagName === "INPUT" || node.tagName === "SELECT" || node.tagName === "TEXTAREA") {
+        let val = "";
+        if (node.tagName === "SELECT") val = node.selectedOptions?.[0]?.textContent || "";
+        else if (node.type === "checkbox") val = node.checked ? "☑" : "☐";
+        else val = node.value || node.placeholder || "";
+        if (val) {
+          ctx.fillStyle = node.value ? (cs.color || "#152c49") : "#94a3b8";
+          ctx.font = `${cs.fontWeight || 500} ${cs.fontSize || "12px"} ${cs.fontFamily || "Arial,sans-serif"}`;
+          ctx.textBaseline = "middle";
+          ctx.fillText(val.trim().slice(0, 80), x + 8, y + r.height / 2, Math.max(20, r.width - 14));
+        }
+        continue;
+      }
+
+      for (const ch of node.childNodes) {
+        if (ch.nodeType !== 3) continue;
+        const txt = ch.textContent.replace(/\s+/g, " ").trim();
+        if (!txt) continue;
+        const range = document.createRange();
+        range.selectNodeContents(ch);
+        const tr = range.getBoundingClientRect();
+        if (!tr.width || !tr.height) continue;
+        ctx.fillStyle = cs.color || "#152c49";
+        ctx.font = `${cs.fontWeight || 500} ${cs.fontSize || "12px"} ${cs.fontFamily || "Arial,sans-serif"}`;
+        ctx.textBaseline = "top";
+        ctx.fillText(txt, tr.left - base.left, tr.top - base.top, Math.max(20, r.width));
+      }
+    }
+    return canvas;
+  }
+
   function showShotToast(msg, isErr = false) {
     let toast = document.getElementById("erpShotToast");
     if (!toast) {
@@ -2280,21 +2453,17 @@ document.addEventListener("DOMContentLoaded", function () {
     if (btn) btn.style.visibility = "hidden";
 
     try {
-      if (typeof window.html2canvas !== "function") {
-        throw new Error("Screenshot renderer is still loading");
-      }
       if (document.fonts?.ready) {
         try { await document.fonts.ready; } catch {}
       }
 
       const target = findActiveCaptureRoot();
-      const canvas = await window.html2canvas(target, {
-        backgroundColor: "#edf3fa",
-        scale: Math.min(2, window.devicePixelRatio || 1),
-        useCORS: true,
-        logging: false,
-        ignoreElements: el => el.id === "erpScreenshotBtn" || el.id === "erpHoverTip" || el.id === "erpShotToast"
-      });
+      let canvas;
+      try {
+        canvas = await renderViaNativeSvgCanvas(target);
+      } catch {
+        canvas = renderViaPureDomCanvas(target);
+      }
 
       const code = (document.documentElement.dataset.activeScreenCode || target.dataset?.formCode || target.dataset?.screenCode || "SCREEN").replace(/[^A-Za-z0-9_-]/g, "");
       const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);

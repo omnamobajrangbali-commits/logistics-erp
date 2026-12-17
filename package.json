@@ -15,7 +15,6 @@
   "description": "",
   "dependencies": {
     "dotenv": "^18.0.10",
-    "html2canvas": "^1.4.1",
     "pg": "^8.23.1"
   }
 }
