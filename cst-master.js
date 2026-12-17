@@ -1794,6 +1794,10 @@
                 brTd.append(brPill);
                 const stTd = el("td"); stTd.append(stBadge);
                 const vTd = el("td"); vTd.append(vBadge);
+                if(String(c.overall_verification_status||"").toLowerCase()==="rejected" && c.rejection_reason){
+                    const reason=el("small","cst-rejection-reason","Reason: "+c.rejection_reason);
+                    reason.title=c.rejection_reason;vTd.append(reason);
+                }
 
                 const creditSummary = `${c.payment_terms || "Credit"} · ${c.credit_days ?? 0}d · ₹${Number(c.credit_limit || 0).toLocaleString("en-IN")}`;
                 tr.append(
