@@ -655,7 +655,9 @@ module.exports = async function handleCstEnqApi({
                 [cid,customerId]
             );
             const p=summary.rows[0];
-            const overall = Number(p.rejected)>0 ? "Correction Required" : "Pending";
+            const requestState=await client.query("SELECT COUNT(*) FILTER (WHERE is_mandatory AND request_status IN ('Requested','Not Provided'))::int AS open_mandatory FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
+            const hasPendingMandatoryRequest=Number(requestState.rows[0]?.open_mandatory||0)>0;
+            const overall = hasPendingMandatoryRequest ? "Pending Documents" : (Number(p.rejected)>0 ? "Correction Required" : "Pending");
             await client.query("UPDATE public.customers SET overall_verification_status=$3,verified_by=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId,overall]);
             await client.query("COMMIT");
             return sendJson(res,200,{success:true,check:saved.rows[0],overall_verification_status:overall,progress:{total:Number(p.total),checked:Number(p.verified),verified:Number(p.verified),attempted:Number(p.checked),percent:Number(p.total)?Math.round(Number(p.verified)*100/Number(p.total)):0,remaining:Number(p.total)-Number(p.verified)}});
@@ -711,7 +713,7 @@ module.exports = async function handleCstEnqApi({
 
     if (req.method === "POST" && urlPath === "/api/cst/customers/verification/decision") {
         if (!await canDo("MST_CUSTOMER", "EDIT")) return deny(res, 403, "CUSTOMER VERIFICATION ACCESS DENIED");
-        const d = await readBody(req, 32 * 1024);
+        const d = await readBody(req, 1024 * 1024);
         const customerId = Number(d?.customer_id);
         const decision = cleanStr(d?.decision_status, 40);
         const reason = cleanStr(d?.decision_reason, 2000);
