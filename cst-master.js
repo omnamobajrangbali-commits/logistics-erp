@@ -1820,20 +1820,30 @@
                     vTd
                 );
 
+                // CUSTOMER REGISTER ROW ACTIONS:
+                // VERIFY = open the Verification Desk; VIEW = read-only profile;
+                // EDIT = update customer details; DEL = permanently delete this record.
                 const actTd = el("td", "ef-branch-actions cst-register-actions");
+
                 const verifyBtn = el("button","erp-mini-icon-btn cst-row-action","VERIFY");
-                verifyBtn.type="button"; verifyBtn.title="Open independent verification desk";
+                verifyBtn.type="button";
+                verifyBtn.title="VERIFY — Open Customer Verification Desk";
+                verifyBtn.setAttribute("aria-label","Verify customer");
                 verifyBtn.onclick=()=>showVerificationView(c.customer_id);
                 actTd.append(verifyBtn);
-                const viewBtn = el("button", "erp-mini-icon-btn");
+
+                const viewBtn = el("button", "erp-mini-icon-btn cst-row-action","VIEW");
                 viewBtn.type = "button";
                 viewBtn.dataset.cstAction = "view";
-                viewBtn.textContent="VIEW"; viewBtn.title="View customer profile (Read-Only)";
+                viewBtn.title="VIEW — Open customer profile in read-only mode";
+                viewBtn.setAttribute("aria-label","View customer profile");
                 viewBtn.onclick = () => openCustomer(c.customer_id, "view");
-                const editBtn = el("button", "erp-mini-icon-btn");
+
+                const editBtn = el("button", "erp-mini-icon-btn cst-row-action","EDIT");
                 editBtn.type = "button";
                 editBtn.dataset.cstAction = "edit";
-                editBtn.textContent="EDIT"; editBtn.title="Edit customer KYC, addresses & credit terms";
+                editBtn.title="EDIT — Change customer KYC, address and credit details";
+                editBtn.setAttribute("aria-label","Edit customer details");
                 editBtn.onclick = () => openCustomer(c.customer_id, "edit");
                 const agrBtn = el("button", "erp-mini-icon-btn");
                 agrBtn.type = "button";
