@@ -828,6 +828,44 @@ renderCompanyRows(result.companies);
 
         try { await previewStatusReady; } catch {}
 
+        if (targetTcode === "ADM-01") {
+            try {
+                await api("/api/admin/users");
+                window.__erpPendingTcode = "";
+                window.location.assign("/admin.html");
+                return;
+            } catch {
+                openLogin("admin", "administration");
+                if (loginMessage) {
+                    loginMessage.className = "is-loading";
+                    loginMessage.textContent = "SYSTEM ADMINISTRATOR SIGN-IN REQUIRED TO OPEN ADM-01";
+                }
+                return;
+            }
+        }
+
+        if (targetTcode === "CMP-00") {
+            try {
+                await api("/api/admin/users");
+                try {
+                    const savedU = JSON.parse(localStorage.getItem("raja_erp_current_user") || "null");
+                    if (savedU) window.erpCurrentUser = savedU;
+                } catch {}
+                isSystemAdmin = true;
+                await loadBusinessTypes();
+                window.__erpPendingTcode = "";
+                window.erpTcodeRouter.open("CMP-00", { forceSameTab: true });
+                return;
+            } catch {
+                openLogin("admin", "create");
+                if (loginMessage) {
+                    loginMessage.className = "is-loading";
+                    loginMessage.textContent = "SYSTEM ADMINISTRATOR SIGN-IN REQUIRED TO CREATE A COMPANY";
+                }
+                return;
+            }
+        }
+
         if (targetTcode === "CMP-01") {
             try {
                 const res = await api("/api/companies");
@@ -1859,7 +1897,9 @@ document.addEventListener("DOMContentLoaded", function () {
   // T-Code navigation is enabled; access is still protected by server-side login/session checks.
   const TCODE_ENABLED = true;
   const TCODE_DIRECTORY = [
-    { code: "CMP-01", title: "Company Master", module: "CMP", desc: "Create, edit & select company", aliases: "company business organization firm legal entity registration" },
+    { code: "CMP-00", title: "Create Company", module: "CMP", desc: "Register a new company in RAJA ERP", aliases: "create new add register company business organization firm setup incorporation" },
+    { code: "CMP-01", title: "Company Master", module: "CMP", desc: "View, edit & select registered companies", aliases: "company master business organization firm legal entity registration company list records" },
+    { code: "ADM-01", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
     { code: "BRN-01", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
     { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement", aliases: "customer client party buyer debtor customer entry kyc gstin pan credit limit" },
     { code: "EMP-01", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments", aliases: "employee staff worker personnel hr human resource payroll" },
@@ -1873,6 +1913,8 @@ document.addEventListener("DOMContentLoaded", function () {
     let s = String(raw || "").trim().toUpperCase();
     s = s.replace(/^\/[NO]\s*/i, "").trim();
     const compact = s.replace(/[^A-Z0-9]/g, "");
+    if (compact === "CMP00" || compact === "CREATECOMPANY" || compact === "NEWCOMPANY") return "CMP-00";
+    if (compact === "ADM01" || compact === "ADMIN" || compact === "ADMINISTRATION") return "ADM-01";
     if (compact === "CMP01" || compact === "CMP") return "CMP-01";
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
     if (compact === "CST01" || compact === "CST") return "CST-01";
@@ -2112,7 +2154,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const valid = TCODE_DIRECTORY.find(t => t.code === code) || MODULE_CODES.has(code);
     if (!valid) {
-      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-01, BRN-01, CST-01, EMP-01, ENQ-01, LCH-01, RPT-01)", "error");
+      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-00, CMP-01, ADM-01, BRN-01, CST-01, EMP-01, ENQ-01, LCH-01, RPT-01)", "error");
       return;
     }
 
@@ -2122,14 +2164,14 @@ document.addEventListener("DOMContentLoaded", function () {
     const gateway = document.getElementById("erpGateway");
     const isLoggedIn = (companyPanel && !companyPanel.hidden) || (erpWorkspace && !erpWorkspace.hidden) || Boolean(activeCid);
 
-    if (code !== "CMP-01" && !activeCid) {
+    if (!["CMP-01", "CMP-00", "BRN-01", "ADM-01"].includes(code) && !activeCid) {
       window.__erpPendingTcode = code;
       setTcodeStatus("SELECT A COMPANY FIRST TO OPEN " + code, "error");
       if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
       return;
     }
 
-    if (code !== "CMP-01" && code !== "BRN-01" && !window.erpRequireFinancialPeriod?.()) {
+    if (!["CMP-01", "CMP-00", "BRN-01", "ADM-01"].includes(code) && !window.erpRequireFinancialPeriod?.()) {
       setTcodeStatus("APPLY A FINANCIAL PERIOD BEFORE OPENING " + code, "error");
       return;
     }
@@ -2142,6 +2184,55 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (opts.inSplit && window.erpWindowManager?.setSplitMode) {
       window.erpWindowManager.setSplitMode(true);
+    }
+
+    if (code === "CMP-00") {
+      if (!window.erpCurrentUser) {
+        setTcodeStatus("SYSTEM ADMINISTRATOR LOGIN REQUIRED TO CREATE A COMPANY", "error");
+        document.getElementById("gatewayCreateBtn")?.click();
+        return;
+      }
+      if (!window.erpCurrentUser.is_super_admin) {
+        setTcodeStatus("ONLY SYSTEM ADMINISTRATOR CAN CREATE A COMPANY", "error");
+        return;
+      }
+      isSystemAdmin = true;
+      document.body.classList.remove("erp-fullscreen-lock");
+      window.erpWindowManager?.clearAll?.();
+      if (gateway) gateway.hidden = true;
+      const loginPanel = document.getElementById("erpLoginPanel");
+      if (loginPanel) loginPanel.hidden = true;
+      if (erpWorkspace) erpWorkspace.hidden = true;
+      if (companyPanel) companyPanel.hidden = false;
+      if (welcome) welcome.hidden = false;
+      if (listSection) listSection.hidden = false;
+      if (startButton) {
+        startButton.hidden = false;
+        startButton.textContent = "CREATE COMPANY";
+        startButton.setAttribute("aria-expanded", "false");
+      }
+      if (companyCreationPanel) {
+        companyCreationPanel.hidden = true;
+        companyCreationPanel.classList.remove("company-form-fullscreen");
+      }
+      startButton?.click();
+      setTcodeStatus("OPENED CMP-00 · CREATE COMPANY", "success");
+      if (input) input.value = "CMP-00";
+      return;
+    }
+
+    if (code === "ADM-01") {
+      if (!window.erpCurrentUser) {
+        setTcodeStatus("SYSTEM ADMINISTRATOR LOGIN REQUIRED TO OPEN ADMINISTRATION", "error");
+        document.getElementById("gatewayAdminBtn")?.click();
+        return;
+      }
+      if (!window.erpCurrentUser.is_super_admin) {
+        setTcodeStatus("ADMINISTRATION ACCESS DENIED · SYSTEM ADMINISTRATOR ONLY", "error");
+        return;
+      }
+      window.location.assign("/admin.html");
+      return;
     }
 
     if (code === "CMP-01") {
