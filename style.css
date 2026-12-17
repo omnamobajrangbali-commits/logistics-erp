@@ -4142,3 +4142,15 @@ body.erp-fullscreen-lock {
 
 
 
+
+
+/* CRM ENQUIRY — SEARCHABLE EMPLOYEE MASTER PICKERS */
+.ef-employee-picker { position: relative; width: 100%; }
+.ef-employee-picker > input[type="search"] { width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid #b7c4d1; border-radius: 5px; background: #fff; color: #17365d; font: inherit; }
+.ef-employee-picker > input[type="search"]:focus { outline: 0; border-color: #174a78; box-shadow: 0 0 0 3px rgba(23,74,120,.12); }
+.ef-employee-native-select { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0,0,0,0) !important; white-space: nowrap !important; border: 0 !important; opacity: 0 !important; pointer-events: none !important; }
+.ef-employee-suggestions { position: absolute; z-index: 1200; top: calc(100% + 4px); left: 0; right: 0; max-height: 250px; overflow-y: auto; background: #fff; border: 1px solid #9eafbf; border-radius: 6px; box-shadow: 0 8px 22px rgba(15,35,55,.18); }
+.ef-employee-suggestion { display: block; width: 100%; padding: 10px 12px; text-align: left; border: 0; border-bottom: 1px solid #e5ebf0; background: #fff; color: #17365d; font: inherit; cursor: pointer; }
+.ef-employee-suggestion:hover:not(:disabled) { background: #edf5fc; }
+.ef-employee-suggestion:disabled { color: #8996a3; background: #f5f7f9; cursor: not-allowed; }
+.ef-employee-no-match { padding: 12px; color: #687787; font-size: 12px; }
