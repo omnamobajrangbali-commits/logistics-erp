@@ -104,7 +104,19 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
         if(id===null){
             const yr=new Date().getFullYear();
             const seqRes=await db.query(
-                `SELECT COALESCE(MAX(NULLIF((regexp_match(customer_code,'([0-9]+)
+                "SELECT COALESCE(MAX(NULLIF((regexp_match(customer_code, '([0-9]+)$'))[1], '')::bigint),0)+1 AS next_seq FROM public.customer_master WHERE company_id=$1 AND customer_code LIKE $2",
+                [cid,`CUS-${yr}-%`]
+            );
+            const customerCode=`CUS-${yr}-${String(Number(seqRes.rows[0]?.next_seq||1)).padStart(4,"0")}`;
+            const insertColumns=fields.join(",");
+            const insertPlaceholders=fields.map((_,i)=>"$"+(i+4)).join(",");
+            const insertUserParam="$"+(fields.length+4);
+            saved=(await db.query(
+                `INSERT INTO public.customer_master(company_id,branch_id,created_branch_id,customer_code,${insertColumns},creation_source,created_by,updated_by,updated_at)
+                 VALUES ($1,$2,$2,$3,${insertPlaceholders},'CUSTOMER_MASTER',${insertUserParam},${insertUserParam},NOW()) RETURNING *`,
+                [cid,session.branchId,customerCode,...vals,user.user_id]
+            )).rows[0];
+        }else{
             saved=(await db.query(
                 `UPDATE public.customer_master SET ${updateAssignments},updated_by=${updateUserParam},updated_at=NOW()
                  WHERE company_id=$1 AND customer_id=$2 AND branch_id=ANY(${branchParam}::bigint[]) RETURNING *`,
