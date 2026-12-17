@@ -488,7 +488,7 @@
                 </div>
                 <label class="ef-field"><span>CUSTOMER STATUS</span>
                     <select id="cst_customer_status">
-                        <option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Blocked">Blocked</option>
+                        <option value="Pending Verification">Pending Verification</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Blocked">Blocked</option>
                     </select>
                 </label>
                 <label class="ef-field"><span>CUSTOMER SINCE</span><input id="cst_customer_since" type="date"></label>
@@ -1240,7 +1240,7 @@
             editingCustomerId = null;
             editingSnapshot = null;
             await loadBranchesCatalog(0);
-            applyCustomerData({ customer_status: "Active", country: "India", payment_terms: "Credit", credit_days: 30, credit_limit: 0, default_currency: "INR", gst_treatment: "Registered", default_billing_cycle: "Monthly", overall_verification_status: "Pending" });
+            applyCustomerData({ customer_status: "Pending Verification", country: "India", payment_terms: "Credit", credit_days: 30, credit_limit: 0, default_currency: "INR", gst_treatment: "Registered", default_billing_cycle: "Monthly", overall_verification_status: "Pending" });
             setFormMode("new");
             switchTab("tab1");
             status(root, "NEW CUSTOMER REGISTRATION (CST-01)");
