@@ -363,6 +363,7 @@
         const pagesHost = document.getElementById("cstPagesHost");
 
         let customersList = [];
+        let activeDirectoryStage = "pending";
         let companyContext = null;
         let activeTab = "tab1";
         let formMode = "new";
@@ -1689,13 +1690,30 @@
         };
 
         // Render Register Table
+        function customerStage(c) {
+            const v=String(c.overall_verification_status||"Pending").toLowerCase();
+            const status=String(c.customer_status||"").toLowerCase();
+            if (v==="rejected" || status==="blocked") return "rejected";
+            if (v==="pending documents" || v==="hold" || v==="on hold") return "documents";
+            if (status==="active" && (v==="approved" || v==="approved with exception" || v==="verified")) return "active";
+            return "pending";
+        }
+
         function renderRegister() {
             const q = document.getElementById("cstSearchInput").value.trim().toLowerCase();
             const st = document.getElementById("cstStatusFilter").value.trim().toLowerCase();
+            const counts={pending:0,documents:0,rejected:0,active:0};
+            customersList.forEach(c=>counts[customerStage(c)]++);
+            document.getElementById("cstStagePendingCount").textContent=counts.pending;
+            document.getElementById("cstStageDocumentsCount").textContent=counts.documents;
+            document.getElementById("cstStageRejectedCount").textContent=counts.rejected;
+            document.getElementById("cstStageActiveCount").textContent=counts.active;
+            root.querySelectorAll("[data-cst-stage]").forEach(b=>b.classList.toggle("active",b.dataset.cstStage===activeDirectoryStage));
             const filtered = customersList.filter(c => {
+                if (customerStage(c)!==activeDirectoryStage) return false;
                 if (st && String(c.customer_status || "").toLowerCase() !== st) return false;
                 if (!q) return true;
-                return [c.customer_code, c.customer_name, c.trade_name, c.branch_name, c.branch_code, c.branch_label, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number]
+                return [c.customer_code,c.customer_name,c.trade_name,c.branch_name,c.branch_code,c.branch_label,c.customer_type,c.primary_contact_person,c.mobile_number,c.city,c.state]
                     .some(v => String(v || "").toLowerCase().includes(q));
             });
 
@@ -1737,20 +1755,20 @@
                     vTd
                 );
 
-                const actTd = el("td", "ef-branch-actions");
-                const verifyBtn = el("button","erp-mini-icon-btn","VERIFY");
+                const actTd = el("td", "ef-branch-actions cst-register-actions");
+                const verifyBtn = el("button","erp-mini-icon-btn cst-row-action","VERIFY");
                 verifyBtn.type="button"; verifyBtn.title="Open independent verification desk";
                 verifyBtn.onclick=()=>showVerificationView(c.customer_id);
                 actTd.append(verifyBtn);
                 const viewBtn = el("button", "erp-mini-icon-btn");
                 viewBtn.type = "button";
                 viewBtn.dataset.cstAction = "view";
-                window.erpSetBtn?.(viewBtn, "eye", "", "View customer profile (Read-Only)");
+                viewBtn.textContent="VIEW"; viewBtn.title="View customer profile (Read-Only)";
                 viewBtn.onclick = () => openCustomer(c.customer_id, "view");
                 const editBtn = el("button", "erp-mini-icon-btn");
                 editBtn.type = "button";
                 editBtn.dataset.cstAction = "edit";
-                window.erpSetBtn?.(editBtn, "edit", "", "Edit customer KYC, addresses & credit terms");
+                editBtn.textContent="EDIT"; editBtn.title="Edit customer KYC, addresses & credit terms";
                 editBtn.onclick = () => openCustomer(c.customer_id, "edit");
                 const agrBtn = el("button", "erp-mini-icon-btn");
                 agrBtn.type = "button";
@@ -1777,7 +1795,8 @@
                         deleteBtn.disabled = false;
                     }
                 };
-                actTd.append(viewBtn, editBtn, agrBtn, deleteBtn);
+                deleteBtn.classList.add("cst-row-action");
+                actTd.append(viewBtn, editBtn, deleteBtn);
                 tr.append(actTd);
 
                 tr.addEventListener("click", ev => {
@@ -1846,6 +1865,10 @@
             status(root, editingSnapshot ? "RESTORED SAVED CUSTOMER DATA" : "FORM RESET");
         };
         document.getElementById("cstRefreshBtn").onclick = () => loadCustomers();
+        root.querySelectorAll("[data-cst-stage]").forEach(btn=>btn.addEventListener("click",()=>{
+            activeDirectoryStage=btn.dataset.cstStage||"pending";
+            renderRegister();
+        }));
         document.getElementById("cstSearchInput").addEventListener("input", renderRegister);
         document.getElementById("cstStatusFilter").addEventListener("change", renderRegister);
 
