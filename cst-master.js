@@ -1383,6 +1383,146 @@
         document.getElementById("cstTopAgreementBtn").onclick = () => openCreditAgreementModal(collectPayload());
         document.getElementById("cstTab5AgreementBtn").onclick = () => openCreditAgreementModal(collectPayload());
 
+        // Independent Verification Desk (server-backed)
+        let activeVerificationCustomerId = null;
+        let activeVerificationData = null;
+
+        async function loadVerificationDesk(customerId) {
+            activeVerificationCustomerId = Number(customerId);
+            if (!activeVerificationCustomerId) return;
+            const data = await api(`/api/cst/customers/${activeVerificationCustomerId}/verification`);
+            activeVerificationData = data;
+            renderVerificationDesk(data);
+        }
+
+        function renderVerificationDesk(data) {
+            const c = data.customer || {};
+            document.getElementById("cstVerifyCustomerTitle").textContent = c.customer_name || "Customer";
+            document.getElementById("cstVerifyCustomerCode").textContent = c.customer_code || "";
+            const p = data.progress || {total:0,checked:0,percent:0,remaining:0};
+            document.getElementById("cstVerifyProgressText").textContent = `${p.checked} / ${p.total} Checks Completed · ${p.percent}% · ${p.remaining} Remaining`;
+            document.getElementById("cstVerifyProgressFill").style.width = p.percent + "%";
+
+            const checksHost = document.getElementById("cstVerifyChecks");
+            checksHost.replaceChildren();
+            (data.checks || []).forEach(check => {
+                const card = el("div","ef-repeater-card");
+                const head = el("div","ef-repeater-card-head");
+                head.append(el("strong","",check.check_label));
+                const statusBadge = el("span","ef-status-badge",check.check_status);
+                head.append(statusBadge);
+                const grid = el("div","ef-grid ef-grid-3");
+                const statusWrap = el("label","ef-field");
+                statusWrap.append(el("span","","VERIFICATION RESULT"));
+                const statusSelect = el("select");
+                ["Not Checked","Verified","Rejected","Correction Required","Unable to Verify","Not Applicable"].forEach(v=>statusSelect.append(new Option(v,v)));
+                statusSelect.value = check.check_status || "Not Checked";
+                statusWrap.append(statusSelect);
+                const evidenceWrap = el("label","ef-field");
+                evidenceWrap.append(el("span","","EVIDENCE / DOCUMENT REFERENCE"));
+                const evidenceInput = el("input");
+                evidenceInput.value = check.evidence_summary || "";
+                evidenceInput.placeholder = "What did you compare or inspect?";
+                evidenceWrap.append(evidenceInput);
+                const remarkWrap = el("label","ef-field");
+                remarkWrap.append(el("span","","VERIFIER REMARK (REQUIRED FOR EXCEPTION / ISSUE)"));
+                const remarkInput = el("input");
+                remarkInput.value = check.verifier_remark || "";
+                remarkInput.placeholder = "Mismatch, missing evidence, reason...";
+                remarkWrap.append(remarkInput);
+                const footer = el("div","ef-repeater-card-head");
+                const meta = el("small","ef-hint",check.verified_by_name ? `Last checked by ${check.verified_by_name} · ${check.verified_at ? new Date(check.verified_at).toLocaleString("en-IN") : ""}` : "Not yet checked");
+                const save = el("button","erp-btn erp-btn-primary","SAVE CHECK");
+                save.type="button";
+                save.onclick=async()=>{
+                    save.disabled=true;
+                    try {
+                        await api("/api/cst/customers/verification/check",{
+                            customer_id:activeVerificationCustomerId,check_key:check.check_key,check_label:check.check_label,
+                            check_status:statusSelect.value,evidence_summary:evidenceInput.value,verifier_remark:remarkInput.value
+                        });
+                        await loadVerificationDesk(activeVerificationCustomerId);
+                        status(verificationView,"VERIFICATION CHECK SAVED","success");
+                    } catch(err){status(verificationView,err.message,"error");save.disabled=false;}
+                };
+                footer.append(meta,save);
+                grid.append(statusWrap,evidenceWrap,remarkWrap);
+                card.append(head,grid,footer);
+                checksHost.append(card);
+            });
+
+            const requestsHost=document.getElementById("cstDocumentRequests");
+            requestsHost.replaceChildren();
+            (data.documentRequests||[]).forEach(req=>{
+                const card=el("div","ef-repeater-card");
+                card.append(el("strong","",`${req.document_category} · ${req.document_name}`));
+                card.append(el("p","ef-hint",`Reason: ${req.request_reason} · Status: ${req.request_status}`));
+                const grid=el("div","ef-grid ef-grid-3");
+                const statusSel=el("select");
+                ["Requested","Received","Not Provided","Accepted Exception","Rejected"].forEach(v=>statusSel.append(new Option(v,v)));
+                statusSel.value=req.request_status;
+                const note=el("input"); note.placeholder="Response / exception reason"; note.value=req.response_note||"";
+                const update=el("button","erp-btn erp-btn-secondary","UPDATE REQUEST");
+                update.type="button";
+                update.onclick=async()=>{
+                    update.disabled=true;
+                    try{
+                        await api("/api/cst/customers/verification/document-request/update",{customer_id:activeVerificationCustomerId,request_id:req.request_id,request_status:statusSel.value,response_note:note.value});
+                        await loadVerificationDesk(activeVerificationCustomerId);
+                        status(verificationView,"DOCUMENT REQUEST UPDATED","success");
+                    }catch(err){status(verificationView,err.message,"error");update.disabled=false;}
+                };
+                grid.append(statusSel,note,update);card.append(grid);requestsHost.append(card);
+            });
+
+            const auditHost=document.getElementById("cstVerificationAudit");
+            auditHost.replaceChildren();
+            (data.audit||[]).forEach(item=>{
+                const line=el("div","ef-hint",`${new Date(item.created_at).toLocaleString("en-IN")} · ${item.actor_name} · ${item.event_type}`);
+                auditHost.append(line);
+            });
+        }
+
+        async function showVerificationView(customerId) {
+            regView.hidden=true; formView.hidden=true; verificationView.hidden=false;
+            if(companyCtx) companyCtx.hidden=false;
+            const select=document.getElementById("cstVerifyCustomerSelect");
+            select.replaceChildren();
+            customersList.forEach(c=>select.append(new Option(`${c.customer_code} · ${c.customer_name}`,String(c.customer_id))));
+            const chosen=Number(customerId)||Number(customersList[0]?.customer_id)||0;
+            if(!chosen){status(verificationView,"NO CUSTOMER RECORDS AVAILABLE","error");return;}
+            select.value=String(chosen);
+            try{await loadVerificationDesk(chosen);}catch(err){status(verificationView,err.message,"error");}
+        }
+
+        document.getElementById("cstVerifyCustomerSelect").addEventListener("change",ev=>{
+            loadVerificationDesk(ev.target.value).catch(err=>status(verificationView,err.message,"error"));
+        });
+        document.getElementById("cstVerifyBackBtn").onclick=showRegisterView;
+        document.getElementById("cstAddDocumentRequestBtn").onclick=async()=>{
+            const category=document.getElementById("cstReqCategory").value.trim();
+            const name=document.getElementById("cstReqName").value.trim();
+            const reason=document.getElementById("cstReqReason").value.trim();
+            try{
+                await api("/api/cst/customers/verification/document-request",{customer_id:activeVerificationCustomerId,document_category:category,document_name:name,request_reason:reason});
+                document.getElementById("cstReqCategory").value="";
+                document.getElementById("cstReqName").value="";
+                document.getElementById("cstReqReason").value="";
+                await loadVerificationDesk(activeVerificationCustomerId);
+                status(verificationView,"ADDITIONAL DOCUMENT REQUEST ADDED","success");
+            }catch(err){status(verificationView,err.message,"error");}
+        };
+        document.getElementById("cstSaveFinalDecisionBtn").onclick=async()=>{
+            const decision=document.getElementById("cstFinalDecision").value;
+            const reason=document.getElementById("cstFinalDecisionReason").value.trim();
+            try{
+                await api("/api/cst/customers/verification/decision",{customer_id:activeVerificationCustomerId,decision_status:decision,decision_reason:reason});
+                await loadCustomers(true);
+                await loadVerificationDesk(activeVerificationCustomerId);
+                status(verificationView,"FINAL VERIFICATION DECISION SAVED","success");
+            }catch(err){status(verificationView,err.message,"error");}
+        };
+
         // Render Register Table
         function renderRegister() {
             const q = document.getElementById("cstSearchInput").value.trim().toLowerCase();
@@ -1433,6 +1573,10 @@
                 );
 
                 const actTd = el("td", "ef-branch-actions");
+                const verifyBtn = el("button","erp-mini-icon-btn","VERIFY");
+                verifyBtn.type="button"; verifyBtn.title="Open independent verification desk";
+                verifyBtn.onclick=()=>showVerificationView(c.customer_id);
+                actTd.append(verifyBtn);
                 const viewBtn = el("button", "erp-mini-icon-btn");
                 viewBtn.type = "button";
                 viewBtn.dataset.cstAction = "view";
@@ -1529,6 +1673,7 @@
         document.getElementById("cstCreateBtn").onclick = openNewCustomer;
         document.getElementById("cstNewTopBtn").onclick = openNewCustomer;
         document.getElementById("cstRegisterTabBtn").onclick = showRegisterView;
+        document.getElementById("cstVerificationTabBtn").onclick = () => showVerificationView(activeVerificationCustomerId);
         document.getElementById("cstCancelBtn").onclick = showRegisterView;
         document.getElementById("cstResetBtn").onclick = () => {
             if (editingSnapshot) applyCustomerData(editingSnapshot);
