@@ -1137,7 +1137,10 @@ function initializeERPMainNavigation() {
     document.addEventListener("erp:branchchange", syncExplorerPills);
     document.addEventListener("erp:period-change", syncExplorerPills);
 
-    cards.forEach(card => card.addEventListener("click", () => {
+    cards.forEach(card => card.addEventListener("click", (event) => {
+        if (!window.erpRequireFinancialPeriod?.()) {
+            event.preventDefault(); event.stopImmediatePropagation(); return;
+        }
         const code = card.dataset.moduleCode;
         const screen = card.dataset.screenCode;
         const item = info[code];
@@ -1335,16 +1338,37 @@ async function initializeFinancialPeriod(companyId, fyOpts = {}) {
         }
         fy.addEventListener("change",rebuild,{signal});type.addEventListener("change",rebuild,{signal});part.addEventListener("change",dates,{signal});
         for(const el of [from,to]) el.addEventListener("input",()=>{apply.disabled=!valid();msg.className=valid()?"":"is-error";msg.textContent=valid()?"":"SELECT DATES WITHIN FINANCIAL YEAR";},{signal});
-        apply.addEventListener("click",commit,{signal});reset.addEventListener("click",()=>{fy.value=String(current.id);type.value="year";rebuild();commit();},{signal});
+        apply.addEventListener("click",commit,{signal});reset.addEventListener("click",()=>{fy.value=String(current.id);type.value="year";rebuild();msg.className="";msg.textContent="PERIOD RESET. CLICK APPLY & ENTER ERP TO CONTINUE.";},{signal});
         rebuild();
-        if (fyOpts.preserveDataset && !document.documentElement.dataset.financialYear && current) {
-            document.documentElement.dataset.financialYear = current.financial_year;
-            document.documentElement.dataset.periodFrom = current.start_date;
-            document.documentElement.dataset.periodTo = current.end_date;
-        }
+        // Default FY values are not an applied posting period; only APPLY commits the period.
     } catch(e) {if(!signal.aborted){msg.className="is-error";msg.textContent=e.message;}}
 }
 // =========================================
+window.erpHasActiveFinancialPeriod = function () {
+    const root = document.documentElement;
+    return Boolean(root.dataset.activeCompanyId && root.dataset.financialYear && root.dataset.periodFrom && root.dataset.periodTo);
+};
+window.erpRequireFinancialPeriod = function () {
+    if (window.erpHasActiveFinancialPeriod()) return true;
+    const period = document.getElementById("financialPeriodScreen");
+    const workspace = document.getElementById("erpModuleWorkspace");
+    const moduleScreen = document.getElementById("erpModuleScreen");
+    const explorer = document.getElementById("erpModuleExplorer");
+    const explorerFrame = document.getElementById("erpExplorerFrame");
+    if (workspace) workspace.hidden = true;
+    if (moduleScreen) moduleScreen.hidden = true;
+    if (explorer) explorer.hidden = true;
+    if (explorerFrame) explorerFrame.hidden = true;
+    if (period) period.hidden = false;
+    document.documentElement.dataset.erpCurrentScreen = "financial-period";
+    const message = document.getElementById("periodMessage");
+    if (message) {
+        message.className = "is-error";
+        message.textContent = "FINANCIAL PERIOD NOT APPLIED. SELECT FY, PERIOD & DATES, THEN CLICK APPLY & ENTER ERP.";
+    }
+    return false;
+};
+
 // DYNAMIC INDUSTRY THEME ENGINE
 // =========================================
 
@@ -2056,6 +2080,10 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
+    if (code !== "CMP-01" && code !== "BRN-01" && !window.erpRequireFinancialPeriod?.()) {
+      setTcodeStatus("APPLY A FINANCIAL PERIOD BEFORE OPENING " + code, "error");
+      return;
+    }
     const launchMode = window.erpWindowManager?.getLaunchMode?.() || "tab";
     if (!opts.forceSameTab && !opts.inSplit && (opts.newTab || (launchMode === "newtab" && (activeCid || isLoggedIn)))) {
       launchInNewTab(code);
