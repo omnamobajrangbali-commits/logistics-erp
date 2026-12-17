@@ -1439,7 +1439,8 @@
             document.getElementById("cstVerifyCustomerCode").textContent = c.customer_code || "";
             document.getElementById("cstVerifyCustomerStatus").textContent = String(c.overall_verification_status || "Pending").replace(/_/g," ").toUpperCase();
 
-            const required = checks.filter(x => x.required);
+            const documentCheckKeys=new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+            const required = checks.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
             const approved = required.filter(x => x.check_status === "Verified").length;
             const percent = required.length ? Math.round(approved * 100 / required.length) : 0;
             const remaining = required.length - approved;
@@ -1560,7 +1561,6 @@
                 UDYAM_DOCUMENT:kyc.udyam?.attachment,
                 BANK_CANCELLED_CHEQUE:bank.cancelledCheque
             };
-            const documentCheckKeys=new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
             const visibleChecks=checks.filter(x=>((documentCheckKeys.has(String(x.check_key||"").toUpperCase()) && x.required) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
             visibleChecks.forEach(check=>{
                 const row=document.createElement("tr");
