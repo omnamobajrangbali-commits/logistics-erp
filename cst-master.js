@@ -497,10 +497,8 @@
                     <input id="cst_group_parent_company" autocomplete="off" maxlength="250" placeholder="Search or enter parent group">
                     <div id="cstGroupSuggest" class="ef-suggest" hidden></div>
                 </div>
-                <label class="ef-field"><span>CUSTOMER STATUS</span>
-                    <select id="cst_customer_status">
-                        <option value="Pending Verification">Pending Verification</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Blocked">Blocked</option>
-                    </select>
+                <label class="ef-field"><span>CUSTOMER STATUS · CONTROLLED BY VERIFICATION</span>
+                    <input id="cst_customer_status" type="text" value="Pending Verification" readonly>
                 </label>
                 <label class="ef-field"><span>CUSTOMER SINCE</span><input id="cst_customer_since" type="date"></label>
                 <label class="ef-field"><span>INDUSTRY / BUSINESS SECTOR</span>
