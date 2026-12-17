@@ -229,47 +229,72 @@
             </div>
 
             <!-- VIEW 2: INDEPENDENT CUSTOMER VERIFICATION DESK -->
-            <div id="cstVerificationView" class="ef-saas-register-view" hidden>
-                <div class="ef-toolbar ef-saas-toolbar">
+            <div id="cstVerificationView" class="ef-saas-register-view cst-verification-desk" hidden>
+                <div class="ef-toolbar ef-saas-toolbar cst-verify-toolbar">
                     <div>
                         <h3>CUSTOMER VERIFICATION DESK</h3>
-                        <p>Independent document and customer-data checks. Entry creator cannot verify own entry.</p>
+                        <p>Independent review of submitted customer details and evidence. Entry creator cannot verify their own entry.</p>
                     </div>
                     <button type="button" id="cstVerifyBackBtn" class="erp-btn erp-btn-secondary">← CUSTOMER REGISTER</button>
                 </div>
-                <div class="ef-register-card">
-                    <div class="ef-toolbar">
-                        <label class="ef-field"><span>SELECT CUSTOMER</span><select id="cstVerifyCustomerSelect"></select></label>
-                        <div><strong id="cstVerifyCustomerTitle">Select a customer</strong><div id="cstVerifyCustomerCode" class="ef-hint"></div></div>
+
+                <section class="cst-verify-context ef-register-card">
+                    <label class="ef-field"><span>SELECT CUSTOMER</span><select id="cstVerifyCustomerSelect"></select></label>
+                    <div class="cst-verify-customer-heading">
+                        <strong id="cstVerifyCustomerTitle">Select a customer</strong>
+                        <span id="cstVerifyCustomerCode" class="ef-hint"></span>
+                        <span id="cstVerifyCustomerStatus" class="cst-verify-status-chip">PENDING VERIFICATION</span>
                     </div>
-                    <div class="company-form-progress">
+                    <div class="cst-verify-progress">
                         <div class="company-progress-header">
                             <strong>VERIFICATION PROGRESS</strong>
-                            <span id="cstVerifyProgressText">0 / 0 Checked · 0%</span>
+                            <span id="cstVerifyProgressText">0 / 0 Approved · 0% · 0 Remaining</span>
                         </div>
                         <div class="company-progress-track"><span id="cstVerifyProgressFill"></span></div>
                     </div>
-                    <div id="cstVerifyChecks" class="ef-grid"></div>
+                </section>
+
+                <div id="cstVerifyCreatorNotice" class="cst-verify-creator-notice" hidden></div>
+
+                <div class="cst-verify-workspace">
+                    <section class="ef-register-card cst-verify-submission">
+                        <div class="ef-register-card-head"><div><h3>SUBMITTED CUSTOMER PROFILE</h3><p>Compare the entered information with the supporting evidence.</p></div></div>
+                        <div id="cstVerifyCustomerDetails" class="cst-verify-details"></div>
+                        <div class="ef-register-card-head cst-verify-subhead"><div><h3>DOCUMENTS & BANK EVIDENCE</h3><p>Open the uploaded original before approving the related check.</p></div></div>
+                        <div id="cstVerifyDocuments" class="cst-verify-documents"></div>
+                    </section>
+
+                    <section class="ef-register-card cst-verify-checklist-panel">
+                        <div class="ef-register-card-head"><div><h3>VERIFICATION CHECKLIST</h3><p>Choose Approve or Reject for each required item. Changes save automatically.</p></div></div>
+                        <div class="cst-verify-table-wrap">
+                            <table class="cst-verify-table">
+                                <thead><tr><th>CHECK</th><th>STATUS</th><th>EVIDENCE / COMPARISON NOTE</th><th>VERIFIER REMARK</th><th>ACTION</th></tr></thead>
+                                <tbody id="cstVerifyChecks"></tbody>
+                            </table>
+                        </div>
+                    </section>
                 </div>
-                <div class="ef-register-card">
-                    <div class="ef-register-card-head"><div><h3>ADDITIONAL DOCUMENT REQUEST</h3><p>Request only documents justified by the customer's business or risk profile.</p></div></div>
-                    <div class="ef-grid ef-grid-3">
-                        <label class="ef-field"><span>DOCUMENT CATEGORY</span><input id="cstReqCategory" placeholder="e.g. Other / Business Risk"></label>
+
+                <section class="ef-register-card cst-verify-requests">
+                    <div class="ef-register-card-head"><div><h3>ADDITIONAL DOCUMENT REQUEST</h3><p>Request only documents justified by this customer's business or risk profile. A request places approval on hold until resolved.</p></div></div>
+                    <div class="cst-verify-request-form">
+                        <label class="ef-field"><span>DOCUMENT CATEGORY</span><input id="cstReqCategory" placeholder="e.g. Business Risk"></label>
                         <label class="ef-field"><span>DOCUMENT NAME</span><input id="cstReqName" placeholder="e.g. Transport Agreement"></label>
                         <label class="ef-field"><span>REASON FOR REQUEST</span><input id="cstReqReason" placeholder="Why is this document required?"></label>
+                        <button type="button" id="cstAddDocumentRequestBtn" class="erp-btn erp-btn-primary">ADD DOCUMENT REQUEST</button>
                     </div>
-                    <button type="button" id="cstAddDocumentRequestBtn" class="erp-btn erp-btn-primary">ADD DOCUMENT REQUEST</button>
-                    <div id="cstDocumentRequests" class="ef-grid"></div>
-                </div>
-                <div class="ef-register-card">
-                    <div class="ef-register-card-head"><div><h3>FINAL VERIFICATION DECISION</h3><p>Approved requires every required check to be verified. Exception approval requires Super Admin authorization.</p></div></div>
-                    <div class="ef-grid ef-grid-3">
-                        <label class="ef-field"><span>DECISION</span><select id="cstFinalDecision"><option value="">Select decision</option><option>Approved</option><option>Approved with Exception</option><option>Rejected</option></select></label>
-                        <label class="ef-field"><span>DECISION REASON / AUDIT NOTE</span><textarea id="cstFinalDecisionReason" rows="2" placeholder="Record why this decision is being made"></textarea></label>
-                        <div class="ef-field"><span>&nbsp;</span><button type="button" id="cstSaveFinalDecisionBtn" class="erp-btn erp-btn-primary">SAVE FINAL DECISION</button></div>
+                    <div id="cstDocumentRequests" class="cst-verify-request-list"></div>
+                </section>
+
+                <section class="ef-register-card cst-verify-final">
+                    <div class="ef-register-card-head"><div><h3>FINAL VERIFICATION DECISION</h3><p>Approve is enabled only when every required check is approved and no document request is outstanding. Hold or Reject requires a reason.</p></div></div>
+                    <div class="cst-verify-final-form">
+                        <label class="ef-field"><span>DECISION</span><select id="cstFinalDecision"><option value="">Select decision</option><option value="Approved">Approve Customer</option><option value="Hold">Hold</option><option value="Rejected">Reject Customer</option></select></label>
+                        <label class="ef-field"><span>DECISION REASON / AUDIT NOTE</span><textarea id="cstFinalDecisionReason" rows="2" placeholder="Required for Hold or Reject"></textarea></label>
+                        <button type="button" id="cstSaveFinalDecisionBtn" class="erp-btn erp-btn-primary">SUBMIT FINAL DECISION</button>
                     </div>
-                    <div id="cstVerificationAudit" class="ef-grid"></div>
-                </div>
+                    <div id="cstVerificationAudit" class="cst-verify-audit"></div>
+                </section>
                 <div data-status class="ef-status"></div>
             </div>
 
@@ -1399,105 +1424,197 @@
 
         function renderVerificationDesk(data) {
             const c = data.customer || {};
+            const checks = data.checks || [];
+            const requests = data.documentRequests || [];
             document.getElementById("cstVerifyCustomerTitle").textContent = c.customer_name || "Customer";
             document.getElementById("cstVerifyCustomerCode").textContent = c.customer_code || "";
-            const p = data.progress || {total:0,checked:0,percent:0,remaining:0};
-            document.getElementById("cstVerifyProgressText").textContent = `${p.checked} / ${p.total} Checks Completed · ${p.percent}% · ${p.remaining} Remaining`;
-            document.getElementById("cstVerifyProgressFill").style.width = p.percent + "%";
+            document.getElementById("cstVerifyCustomerStatus").textContent = String(c.overall_verification_status || "Pending").replace(/_/g," ").toUpperCase();
 
-            const checksHost = document.getElementById("cstVerifyChecks");
+            const required = checks.filter(x => x.required);
+            const approved = required.filter(x => x.check_status === "Verified").length;
+            const percent = required.length ? Math.round(approved * 100 / required.length) : 0;
+            const remaining = required.length - approved;
+            document.getElementById("cstVerifyProgressText").textContent = `${approved} / ${required.length} Approved · ${percent}% · ${remaining} Remaining`;
+            document.getElementById("cstVerifyProgressFill").style.width = percent + "%";
+
+            const actor = getUserStamp();
+            const creator = String(c.created_by || "").trim().toLowerCase();
+            const actorNames = [actor.username, actor.fullName, actor.label].filter(Boolean).map(x => String(x).trim().toLowerCase());
+            const isCreator = Boolean(creator && actorNames.includes(creator));
+            const creatorNotice = document.getElementById("cstVerifyCreatorNotice");
+            creatorNotice.hidden = !isCreator;
+            creatorNotice.textContent = isCreator ? "ACCESS RESTRICTED: You created this customer entry. A different authorized verifier must complete the checks and final decision." : "";
+
+            const detailsHost = document.getElementById("cstVerifyCustomerDetails");
+            detailsHost.replaceChildren();
+            const detailGroups = [
+                ["LEGAL & BUSINESS", [
+                    ["Legal name",c.customer_name],["Trade name",c.trade_name],["Customer type",c.customer_type],
+                    ["Legal entity",c.legal_entity_type],["Industry",c.industry_sector],["Website",c.website],
+                    ["Customer category",c.customer_category],["Branch ID",c.branch_id]
+                ]],
+                ["CONTACT", [
+                    ["Contact person",c.primary_contact_person],["Designation",c.designation],["Mobile",c.mobile_number],
+                    ["Alternate mobile",c.alternate_mobile],["Email",c.email_address],["Alternate email",c.alternate_email],
+                    ["Landline",c.landline],["WhatsApp",c.whatsapp_number]
+                ]],
+                ["REGISTERED ADDRESS", [
+                    ["Address",c.registered_address],["City",c.city],["District",c.district],["State",c.state],
+                    ["PIN code",c.pin_code],["Country",c.country],["Billing address",c.billing_address]
+                ]],
+                ["COMMERCIAL PROFILE", [
+                    ["Payment terms",c.payment_terms],["Credit days",c.credit_days],["Credit limit",c.credit_limit],
+                    ["Currency",c.default_currency],["GST treatment",c.gst_treatment]
+                ]]
+            ];
+            detailGroups.forEach(([heading,items]) => {
+                const group=el("section","cst-verify-detail-group");
+                group.append(el("h4","",heading));
+                const grid=el("div","cst-verify-detail-grid");
+                items.forEach(([label,value])=>{
+                    const cell=el("div","cst-verify-detail");
+                    cell.append(el("span","",label),el("strong","",value===null||value===undefined||value===""?"—":String(value)));
+                    grid.append(cell);
+                });
+                group.append(grid);detailsHost.append(group);
+            });
+            if (Array.isArray(c.branch_addresses) && c.branch_addresses.length) {
+                const extra=el("div","cst-verify-extra-addresses");
+                extra.append(el("strong","","Additional branch / plant addresses"));
+                c.branch_addresses.forEach((a,i)=>extra.append(el("p","",[`#${i+1}`,a.address,a.city,a.state,a.pinCode||a.pin_code].filter(Boolean).join(" · "))));
+                detailsHost.append(extra);
+            }
+
+            const docsHost=document.getElementById("cstVerifyDocuments");
+            docsHost.replaceChildren();
+            const kyc=c.kyc_documents && typeof c.kyc_documents==="object" ? c.kyc_documents : {};
+            const bank=c.bank_details && typeof c.bank_details==="object" ? c.bank_details : {};
+            const docLabels={pan:"PAN",gstin:"GSTIN",tan:"TAN",cin_llpin:"CIN / LLPIN",address_proof:"Address Proof",udyam:"Udyam Registration",iec:"IEC",epfo:"EPFO",esic:"ESIC",master_agreement:"Master Agreement"};
+            function appendAttachment(parent,attachment,label) {
+                if(!attachment){parent.append(el("span","cst-verify-doc-missing","No file attached"));return;}
+                const fileName=attachment.name||label+" attachment";
+                if(attachment.dataUrl && String(attachment.type||"").startsWith("image/")){
+                    const img=document.createElement("img");img.className="cst-verify-doc-thumb";img.src=attachment.dataUrl;img.alt=label+" preview";parent.append(img);
+                }
+                if(attachment.dataUrl){
+                    const link=el("a","cst-verify-doc-link","OPEN / PREVIEW · "+fileName);
+                    link.href=attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";parent.append(link);
+                } else {
+                    parent.append(el("span","cst-verify-doc-missing",fileName+" · preview unavailable"));
+                }
+            }
+            Object.entries(docLabels).forEach(([key,label])=>{
+                const item=kyc[key];
+                if(!item || (!item.applicable && !item.docNumber && !item.attachment)) return;
+                const card=el("article","cst-verify-doc-item");
+                const info=el("div","cst-verify-doc-info");
+                info.append(el("strong","",label),el("span","",item.docNumber||"Number not provided"));
+                card.append(info);
+                appendAttachment(card,item.attachment,label);
+                docsHost.append(card);
+            });
+            if(bank.applicable || bank.bankName || bank.cancelledCheque){
+                const card=el("article","cst-verify-doc-item cst-verify-bank-item");
+                const info=el("div","cst-verify-doc-info");
+                info.append(el("strong","","BANK / CANCELLED CHEQUE"));
+                [["Bank",bank.bankName],["Account",bank.accountNumber],["Type",bank.accountType],["IFSC",bank.ifscCode],["RTGS / NEFT",bank.rtgsNeftCode]].forEach(([k,v])=>{if(v)info.append(el("span","",k+": "+v));});
+                card.append(info);appendAttachment(card,bank.cancelledCheque,"Cancelled cheque");docsHost.append(card);
+            }
+            if(!docsHost.children.length) docsHost.append(el("p","cst-verify-doc-missing","No KYC or bank attachments have been submitted."));
+
+            const checksHost=document.getElementById("cstVerifyChecks");
             checksHost.replaceChildren();
-            (data.checks || []).forEach(check => {
-                const card = el("div","ef-repeater-card");
-                const head = el("div","ef-repeater-card-head");
-                head.append(el("strong","",check.check_label));
-                const statusBadge = el("span","ef-status-badge",check.check_status);
-                head.append(statusBadge);
-                const docs = c.kyc_documents && typeof c.kyc_documents === "object" ? c.kyc_documents : {};
-                let attachment = null;
-                if (check.check_key.endsWith("_DOCUMENT")) {
-                    const docKey = check.check_key.slice(0,-9).toLowerCase();
-                    attachment = docs[docKey]?.attachment || null;
-                } else if (check.check_key === "BANK_DETAILS") {
-                    attachment = c.bank_details?.cancelledCheque || null;
-                }
-                if (attachment?.dataUrl) {
-                    const fileLine = el("div","ef-hint");
-                    const fileLink = el("a","","OPEN ATTACHMENT · "+(attachment.name || "Document"));
-                    fileLink.href = attachment.dataUrl; fileLink.target = "_blank"; fileLink.rel = "noopener noreferrer";
-                    fileLine.append(fileLink); card.append(fileLine);
-                } else if (attachment?.name) {
-                    card.append(el("div","ef-hint","ATTACHMENT STORED: "+attachment.name+" (preview unavailable)"));
-                }
-                const grid = el("div","ef-grid ef-grid-3");
-                const statusWrap = el("label","ef-field");
-                statusWrap.append(el("span","","VERIFICATION RESULT"));
-                const statusSelect = el("select");
-                ["Not Checked","Verified","Rejected","Correction Required","Unable to Verify","Not Applicable"].forEach(v=>statusSelect.append(new Option(v,v)));
-                statusSelect.value = check.check_status || "Not Checked";
-                statusWrap.append(statusSelect);
-                const evidenceWrap = el("label","ef-field");
-                evidenceWrap.append(el("span","","EVIDENCE / DOCUMENT REFERENCE"));
-                const evidenceInput = el("input");
-                evidenceInput.value = check.evidence_summary || "";
-                evidenceInput.placeholder = "What did you compare or inspect?";
-                evidenceWrap.append(evidenceInput);
-                const remarkWrap = el("label","ef-field");
-                remarkWrap.append(el("span","","VERIFIER REMARK (REQUIRED FOR EXCEPTION / ISSUE)"));
-                const remarkInput = el("input");
-                remarkInput.value = check.verifier_remark || "";
-                remarkInput.placeholder = "Mismatch, missing evidence, reason...";
-                remarkWrap.append(remarkInput);
-                const footer = el("div","ef-repeater-card-head");
-                const meta = el("small","ef-hint",check.verified_by_name ? `Last checked by ${check.verified_by_name} · ${check.verified_at ? new Date(check.verified_at).toLocaleString("en-IN") : ""}` : "Not yet checked");
-                const save = el("button","erp-btn erp-btn-primary","SAVE CHECK");
-                save.type="button";
-                save.onclick=async()=>{
-                    save.disabled=true;
-                    try {
+            checks.forEach(check=>{
+                const row=document.createElement("tr");
+                const itemCell=document.createElement("td");
+                itemCell.append(el("strong","cst-verify-check-label",check.check_label));
+                if(!check.required)itemCell.append(el("span","cst-verify-optional","OPTIONAL"));
+                const statusCell=document.createElement("td");
+                const badge=el("span","cst-verify-check-status status-"+String(check.check_status||"Not Checked").toLowerCase().replace(/[^a-z]+/g,"-"),check.check_status||"Not Checked");
+                statusCell.append(badge);
+                const evidenceCell=document.createElement("td");
+                const evidenceInput=document.createElement("input");evidenceInput.className="cst-verify-row-input";evidenceInput.value=check.evidence_summary||"";evidenceInput.placeholder="Evidence / document reference";
+                evidenceCell.append(evidenceInput);
+                const remarkCell=document.createElement("td");
+                const remarkInput=document.createElement("input");remarkInput.className="cst-verify-row-input";remarkInput.value=check.verifier_remark||"";remarkInput.placeholder="Reason required if rejected";
+                remarkCell.append(remarkInput);
+                const actionCell=document.createElement("td");actionCell.className="cst-verify-actions";
+                const approveBtn=el("button","erp-btn erp-btn-primary","APPROVE");approveBtn.type="button";
+                const rejectBtn=el("button","erp-btn erp-btn-secondary","REJECT");rejectBtn.type="button";
+                approveBtn.disabled=isCreator || check.check_status==="Verified";
+                rejectBtn.disabled=isCreator || check.check_status==="Rejected";
+                const persist=async(nextStatus)=>{
+                    const remark=remarkInput.value.trim();
+                    if(nextStatus==="Rejected"&&!remark){remarkInput.focus();status(verificationView,"REMARK IS REQUIRED WHEN REJECTING: "+check.check_label,"error");return;}
+                    approveBtn.disabled=true;rejectBtn.disabled=true;
+                    const oldStatus=check.check_status;
+                    check.check_status=nextStatus;check.evidence_summary=evidenceInput.value.trim();check.verifier_remark=remark;
+                    const nowRequired=(activeVerificationData?.checks||[]).filter(x=>x.required);
+                    const count=nowRequired.filter(x=>x.check_status==="Verified").length;
+                    const pct=nowRequired.length?Math.round(count*100/nowRequired.length):0;
+                    document.getElementById("cstVerifyProgressText").textContent=`${count} / ${nowRequired.length} Approved · ${pct}% · ${nowRequired.length-count} Remaining`;
+                    document.getElementById("cstVerifyProgressFill").style.width=pct+"%";
+                    try{
                         await api("/api/cst/customers/verification/check",{
                             customer_id:activeVerificationCustomerId,check_key:check.check_key,check_label:check.check_label,
-                            check_status:statusSelect.value,evidence_summary:evidenceInput.value,verifier_remark:remarkInput.value
+                            check_status:nextStatus,evidence_summary:evidenceInput.value.trim(),verifier_remark:remark
                         });
                         await loadVerificationDesk(activeVerificationCustomerId);
-                        status(verificationView,"VERIFICATION CHECK SAVED","success");
-                    } catch(err){status(verificationView,err.message,"error");save.disabled=false;}
+                        status(verificationView,check.check_label+" · "+nextStatus.toUpperCase()+" SAVED","success");
+                    }catch(err){
+                        check.check_status=oldStatus;
+                        await loadVerificationDesk(activeVerificationCustomerId).catch(()=>{});
+                        status(verificationView,err.message,"error");
+                    }
                 };
-                footer.append(meta,save);
-                grid.append(statusWrap,evidenceWrap,remarkWrap);
-                card.append(head,grid,footer);
-                checksHost.append(card);
+                approveBtn.onclick=()=>persist("Verified");
+                rejectBtn.onclick=()=>persist("Rejected");
+                actionCell.append(approveBtn,rejectBtn);
+                row.append(itemCell,statusCell,evidenceCell,remarkCell,actionCell);
+                checksHost.append(row);
             });
 
             const requestsHost=document.getElementById("cstDocumentRequests");
             requestsHost.replaceChildren();
-            (data.documentRequests||[]).forEach(req=>{
-                const card=el("div","ef-repeater-card");
-                card.append(el("strong","",`${req.document_category} · ${req.document_name}`));
-                card.append(el("p","ef-hint",`Reason: ${req.request_reason} · Status: ${req.request_status}`));
-                const grid=el("div","ef-grid ef-grid-3");
-                const statusSel=el("select");
-                ["Requested","Received","Not Provided","Accepted Exception","Rejected"].forEach(v=>statusSel.append(new Option(v,v)));
-                statusSel.value=req.request_status;
-                const note=el("input"); note.placeholder="Response / exception reason"; note.value=req.response_note||"";
-                const update=el("button","erp-btn erp-btn-secondary","UPDATE REQUEST");
-                update.type="button";
-                update.onclick=async()=>{
-                    update.disabled=true;
-                    try{
-                        await api("/api/cst/customers/verification/document-request/update",{customer_id:activeVerificationCustomerId,request_id:req.request_id,request_status:statusSel.value,response_note:note.value});
-                        await loadVerificationDesk(activeVerificationCustomerId);
-                        status(verificationView,"DOCUMENT REQUEST UPDATED","success");
-                    }catch(err){status(verificationView,err.message,"error");update.disabled=false;}
-                };
-                grid.append(statusSel,note,update);card.append(grid);requestsHost.append(card);
+            requests.forEach(req=>{
+                const card=el("article","cst-verify-request-item");
+                const copy=el("div","", "");
+                copy.append(el("strong","",req.document_category+" · "+req.document_name),el("p","", "Reason: "+req.request_reason),el("span","cst-verify-request-status",req.request_status));
+                card.append(copy);
+                if(["Requested","Not Provided"].includes(req.request_status)){
+                    const statusSel=document.createElement("select");
+                    ["Requested","Received","Not Provided","Accepted Exception","Rejected"].forEach(v=>statusSel.append(new Option(v,v)));
+                    statusSel.value=req.request_status;
+                    const note=document.createElement("input");note.placeholder="Response / exception reason";note.value=req.response_note||"";
+                    const update=el("button","erp-btn erp-btn-secondary","UPDATE REQUEST");update.type="button";
+                    update.onclick=async()=>{
+                        if(["Not Provided","Accepted Exception","Rejected"].includes(statusSel.value)&&!note.value.trim()){status(verificationView,"RESPONSE NOTE REQUIRED","error");note.focus();return;}
+                        update.disabled=true;
+                        try{await api("/api/cst/customers/verification/document-request/update",{customer_id:activeVerificationCustomerId,request_id:req.request_id,request_status:statusSel.value,response_note:note.value.trim()});await loadVerificationDesk(activeVerificationCustomerId);status(verificationView,"DOCUMENT REQUEST UPDATED","success");}
+                        catch(err){status(verificationView,err.message,"error");update.disabled=false;}
+                    };
+                    const controls=el("div","cst-verify-request-controls");controls.append(statusSel,note,update);card.append(controls);
+                }
+                requestsHost.append(card);
             });
+
+            const openRequests=requests.some(x=>["Requested","Not Provided"].includes(x.request_status));
+            const canApprove=required.length>0&&required.every(x=>x.check_status==="Verified")&&!openRequests;
+            const decision=document.getElementById("cstFinalDecision");
+            const previous=decision.value;
+            decision.replaceChildren(new Option("Select decision",""));
+            if(canApprove)decision.append(new Option("Approve Customer","Approved"));
+            decision.append(new Option("Hold","Hold"),new Option("Reject Customer","Rejected"));
+            decision.value=[...decision.options].some(x=>x.value===previous)?previous:"";
+            decision.disabled=isCreator;
+            document.getElementById("cstFinalDecisionReason").disabled=isCreator;
+            document.getElementById("cstSaveFinalDecisionBtn").disabled=isCreator;
+            document.getElementById("cstSaveFinalDecisionBtn").textContent=canApprove?"SUBMIT FINAL DECISION":"SUBMIT HOLD / REJECT DECISION";
 
             const auditHost=document.getElementById("cstVerificationAudit");
             auditHost.replaceChildren();
             (data.audit||[]).forEach(item=>{
-                const line=el("div","ef-hint",`${new Date(item.created_at).toLocaleString("en-IN")} · ${item.actor_name} · ${item.event_type}`);
-                auditHost.append(line);
+                auditHost.append(el("div","cst-verify-audit-line",`${item.created_at?new Date(item.created_at).toLocaleString("en-IN"):""} · ${item.actor_name||"User"} · ${item.event_type}`));
             });
         }
 
