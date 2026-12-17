@@ -4302,3 +4302,5 @@ body.erp-fullscreen-lock {
  .cst-directory-tabs button{justify-content:space-between}
  .cst-verify-final-form{grid-template-columns:1fr}
 }
+
+.cst-rejection-reason{display:block;max-width:180px;margin-top:5px;color:#9b3030;font-size:11px;line-height:1.35;overflow-wrap:anywhere}
