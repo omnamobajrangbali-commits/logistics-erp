@@ -2265,9 +2265,27 @@ document.addEventListener("DOMContentLoaded", function () {
     const form = document.getElementById("globalTcodeBar");
     const input = document.getElementById("globalTcodeInput");
     if (form && input) {
+      const suggestionList = document.getElementById("globalTcodeList");
+      input.addEventListener("input", () => {
+        if (!suggestionList) return;
+        const matches = searchTcodeItems(input.value).slice(0, 8);
+        suggestionList.replaceChildren();
+        matches.forEach(({item}) => {
+          const option = document.createElement("option");
+          option.value = item.code;
+          option.label = item.title + " — " + item.desc;
+          suggestionList.appendChild(option);
+        });
+      });
       form.addEventListener("submit", e => {
         e.preventDefault();
-        openTcode(input.value);
+        const query = input.value.trim();
+        const direct = normalizeTcode(query);
+        const directValid = TCODE_DIRECTORY.some(x => x.code === direct) || MODULE_CODES.has(direct);
+        const best = searchTcodeItems(query)[0]?.item;
+        if (directValid) openTcode(direct);
+        else if (best) openTcode(best.code);
+        else setTcodeStatus("NO MATCHING T-CODE FOUND", "error");
       });
       form.querySelectorAll(".tcode-chip[data-tcode]").forEach(btn => {
         btn.addEventListener("click", () => openTcode(btn.dataset.tcode));
