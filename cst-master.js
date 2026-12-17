@@ -198,7 +198,7 @@
                     </div>
                 </div>
                 <nav class="cst-directory-tabs" aria-label="Customer workflow stages">
-                    <button type="button" class="active" data-cst-stage="pending">FILLED ENTRIES <span id="cstStagePendingCount">0</span></button>
+                    <button type="button" class="active" data-cst-stage="pending">PENDING VERIFICATION <span id="cstStagePendingCount">0</span></button>
                     <button type="button" data-cst-stage="documents">DOC REQUESTED / ON HOLD <span id="cstStageDocumentsCount">0</span></button>
                     <button type="button" data-cst-stage="rejected">REJECTED <span id="cstStageRejectedCount">0</span></button>
                     <button type="button" data-cst-stage="active">VERIFIED &amp; ACTIVE <span id="cstStageActiveCount">0</span></button>
@@ -240,7 +240,7 @@
                 <div class="ef-toolbar ef-saas-toolbar cst-verify-toolbar">
                     <div>
                         <h3>CUSTOMER VERIFICATION DESK</h3>
-                        <p>Independent review of submitted customer details and evidence. Entry creator cannot verify their own entry.</p>
+                        <p>Review submitted customer details, compare document evidence, and record the final decision.</p>
                     </div>
                     <button type="button" id="cstVerifyBackBtn" class="erp-btn erp-btn-secondary">← CUSTOMER REGISTER</button>
                 </div>
@@ -1449,7 +1449,7 @@
             const actor = getUserStamp();
             const creator = String(c.created_by || "").trim().toLowerCase();
             const actorNames = [actor.username, actor.fullName, actor.label].filter(Boolean).map(x => String(x).trim().toLowerCase());
-            const isCreator = Boolean(creator && actorNames.includes(creator));
+            const isCreator = !data.is_super_admin && Boolean(creator && actorNames.includes(creator));
             const creatorNotice = document.getElementById("cstVerifyCreatorNotice");
             creatorNotice.hidden = !isCreator;
             creatorNotice.textContent = isCreator ? "ACCESS RESTRICTED: You created this customer entry. A different authorized verifier must complete the checks and final decision." : "";
@@ -1560,7 +1560,8 @@
                 UDYAM_DOCUMENT:kyc.udyam?.attachment,
                 BANK_CANCELLED_CHEQUE:bank.cancelledCheque
             };
-            const visibleChecks=checks.filter(x=>!String(x.check_key||"").startsWith("AUTO_") && (x.required || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
+            const documentCheckKeys=new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+            const visibleChecks=checks.filter(x=>((documentCheckKeys.has(String(x.check_key||"").toUpperCase()) && x.required) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
             visibleChecks.forEach(check=>{
                 const row=document.createElement("tr");
                 const itemCell=document.createElement("td");
@@ -1572,7 +1573,7 @@
                 const docCell=document.createElement("td");
                 const attachment=attachments[check.check_key]||requestRecord?.attachment;
                 if(attachment?.dataUrl){
-                    const link=el("a","cst-verify-doc-link","VIEW DOCUMENT · "+(attachment.name||"Attachment"));
+                    const link=el("a","cst-verify-doc-link","VIEW DOC");link.title=attachment.name||"Open supporting document";
                     link.href=attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";
                     docCell.append(link);
                     if(String(attachment.type||"").startsWith("image/")){
@@ -1582,7 +1583,7 @@
                     const requestId=Number(check.check_key.replace("CUSTOM_REQUEST_",""));
                     const req=requests.find(x=>Number(x.request_id)===requestId);
                     if(req?.attachment?.dataUrl){
-                        const link=el("a","cst-verify-doc-link","VIEW DOCUMENT · "+(req.attachment.name||"Requested document"));
+                        const link=el("a","cst-verify-doc-link","VIEW DOC");link.title=req.attachment.name||"Open requested document";
                         link.href=req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
                     } else docCell.append(el("span","cst-verify-doc-missing","DOCUMENT NOT UPLOADED"));
                 } else {
