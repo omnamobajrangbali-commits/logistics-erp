@@ -755,12 +755,23 @@
             }
 
             [recSel, hanSel].forEach((sel, idx) => {
+                const wantedId = idx === 0 ? wantedRecId : wantedHanId;
                 sel.replaceChildren();
-                sel.append(new Option(idx === 0 ? "Select Received By Employee" : "Select Handled By Employee", ""));
+                sel.append(new Option(
+                    employeesCatalog.length
+                        ? (idx === 0 ? "Select Received By Employee" : "Select Handled By Employee")
+                        : "No employees found — add employees in EMP-01",
+                    ""
+                ));
                 employeesCatalog.forEach(emp => {
-                    const inactiveTag = String(emp.status || "Active").toLowerCase() !== "active" ? " [INACTIVE — HISTORICAL]" : "";
+                    const isActive = String(emp.status || "Active").toLowerCase() === "active";
+                    const isSavedSelection = String(emp.employee_id) === wantedId;
+                    const inactiveTag = isActive ? "" : " [INACTIVE — HISTORICAL]";
                     const label = `${emp.employee_code} | ${emp.employee_name} | ${emp.department}${inactiveTag}`;
-                    sel.append(new Option(label, String(emp.employee_id)));
+                    const option = new Option(label, String(emp.employee_id));
+                    // Inactive employees remain visible for old enquiries, but cannot be newly assigned.
+                    option.disabled = !isActive && !isSavedSelection;
+                    sel.append(option);
                 });
             });
             if (wantedRecId && Array.from(recSel.options).some(o => o.value === wantedRecId)) recSel.value = wantedRecId;
@@ -783,15 +794,23 @@
         }
 
         async function loadAssignmentLookups({ includeChannelId = 0, includeEmpIds = [], includeBranchId = 0, preserveSelection = true, overrides = null } = {}) {
-            const empInclude = includeEmpIds.filter(Boolean).join(",");
+            // EMP-01 is the single source of truth. Load the full company directory so
+            // saved historical enquiries can still display inactive employees.
             const [chRes, empRes, brRes] = await Promise.all([
-                api(`/api/lead-channels?status=Active&includeId=${Number(includeChannelId) || 0}`).catch(() => ({ channels: [] })),
-                api(`/api/employees?status=Active&includeId=${encodeURIComponent(empInclude)}`).catch(() => ({ employees: [] })),
-                api(`/api/crm/assignment-branches?includeId=${Number(includeBranchId) || 0}`).catch(() => ({ branches: [] }))
+                api(`/api/lead-channels?status=Active&includeId=${Number(includeChannelId) || 0}`).catch(err => ({ channels: [], _error: err })),
+                api("/api/employees?status=all").catch(err => ({ employees: [], _error: err })),
+                api(`/api/crm/assignment-branches?includeId=${Number(includeBranchId) || 0}`).catch(err => ({ branches: [], _error: err }))
             ]);
             channelsCatalog = chRes.channels || [];
-            employeesCatalog = empRes.employees || [];
+            employeesCatalog = Array.isArray(empRes.employees) ? empRes.employees : [];
             branchesCatalog = brRes.branches || [];
+
+            if (empRes._error) {
+                status(root, `EMPLOYEE MASTER LINK FAILED: ${empRes._error.message || "Unable to load employee directory"}`, "error");
+            } else if (!employeesCatalog.length) {
+                status(root, "NO EMPLOYEES FOUND IN EMPLOYEE MASTER (EMP-01). ADD EMPLOYEES THERE FIRST.", "error");
+            }
+
             if (overrides) {
                 populateAssignmentDropdowns(overrides);
             } else if (preserveSelection) {
