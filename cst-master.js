@@ -1466,7 +1466,27 @@
                 agrBtn.dataset.cstAction = "agreement";
                 window.erpSetBtn?.(agrBtn, "doc", "", "Preview & print A4 Credit Facility Agreement");
                 agrBtn.onclick = () => openCreditAgreementModal(c);
-                actTd.append(viewBtn, editBtn, agrBtn);
+                const deleteBtn = el("button", "erp-mini-icon-btn");
+                deleteBtn.type = "button";
+                deleteBtn.dataset.cstAction = "delete";
+                deleteBtn.textContent = "DEL";
+                deleteBtn.title = "Delete customer record";
+                deleteBtn.setAttribute("aria-label", "Delete customer record");
+                deleteBtn.onclick = async () => {
+                    const label = String(c.customer_code || "") + " · " + String(c.customer_name || "");
+                    if (!window.confirm("Delete this customer permanently?\n\n" + label + "\n\nThis cannot be undone.")) return;
+                    deleteBtn.disabled = true;
+                    try {
+                        await api("/api/cst/customers/delete", { customer_id: c.customer_id });
+                        customersList = customersList.filter(item => Number(item.customer_id) !== Number(c.customer_id));
+                        renderRegister();
+                        status(root, "CUSTOMER DELETED: " + label, "success");
+                    } catch (err) {
+                        status(root, err.message, "error");
+                        deleteBtn.disabled = false;
+                    }
+                };
+                actTd.append(viewBtn, editBtn, agrBtn, deleteBtn);
                 tr.append(actTd);
 
                 tr.addEventListener("click", ev => {
@@ -1512,8 +1532,11 @@
                 editingSnapshot = JSON.parse(JSON.stringify(res.customer));
                 applyCustomerData(res.customer);
                 setFormMode("edit");
-                status(root, `CUSTOMER SAVED: ${res.customer.customer_code} · ${res.customer.customer_name}`, "success");
-                await loadCustomers(true);
+                const savedIndex = customersList.findIndex(item => Number(item.customer_id) === Number(res.customer.customer_id));
+                if (savedIndex >= 0) customersList[savedIndex] = res.customer;
+                else customersList.unshift(res.customer);
+                renderRegister();
+                status(root, "CUSTOMER SAVED: " + res.customer.customer_code + " · " + res.customer.customer_name, "success");
             } catch (err) {
                 status(root, err.message, "error");
             } finally {
