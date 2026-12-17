@@ -1066,6 +1066,7 @@
         function setFormMode(mode) {
             formMode = mode;
             const ro = mode === "view";
+            if (verificationView) verificationView.hidden = true;
             document.getElementById("cstFormModeTitle").textContent = mode === "new" ? "CREATE CUSTOMER" : mode === "edit" ? "EDIT CUSTOMER" : "VIEW CUSTOMER";
             document.getElementById("cstSaveBtn").hidden = ro;
             window.erpSetBtn?.(document.getElementById("cstSaveBtn"), "save", mode === "new" ? "SAVE" : "UPDATE", mode === "new" ? "Save new Customer" : "Save Customer changes");
