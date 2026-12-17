@@ -216,7 +216,12 @@ const server = http.createServer(async (req, res) => {
             const requestedUrl = new URL(req.url, "http://localhost");
             if (requestedUrl.searchParams.has("tcode")) {
                 const routeSession = await getSession(req);
-                if (!routeSession || !routeSession.session.companyId || !routeSession.session.branchId) {
+                const requestedTcode = String(requestedUrl.searchParams.get("tcode") || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+                const isSystemAdminRoute = requestedTcode === "CMP-00" || requestedTcode === "ADM-01";
+                const authorized = isSystemAdminRoute
+                    ? Boolean(routeSession?.user?.is_super_admin)
+                    : Boolean(routeSession?.session?.companyId && routeSession?.session?.branchId);
+                if (!authorized) {
                     res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
                     return res.end();
                 }
