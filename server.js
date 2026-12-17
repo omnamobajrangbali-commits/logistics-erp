@@ -131,10 +131,15 @@ async function verifyPassword(password, saved) {
     return crypto.timingSafeEqual(await scrypt(password, salt, 64), Buffer.from(hash, "hex"));
 }
 async function initializeSuperAdmin() {
+    const activeAdmin = await pool.query("SELECT user_id FROM public.user_master WHERE is_super_admin=TRUE AND is_active=TRUE LIMIT 1");
+    if (activeAdmin.rowCount) { console.log("SUPER ADMIN ACCOUNT ALREADY CONFIGURED IN DATABASE"); return; }
     const username = (process.env.SUPER_ADMIN_USERNAME || "").trim().toLowerCase();
     const password = process.env.SUPER_ADMIN_PASSWORD || "";
     if (!username || !password) return;
-    if (!/^[a-z0-9_.-]{1,80}$/.test(username) || password.length < 12 || password.length > 256) throw new Error("INVALID SUPER ADMIN SETUP");
+    if (!/^[a-z0-9_.-]{1,80}$/.test(username) || password.length < 12 || password.length > 256) {
+        console.error("SUPER ADMIN BOOTSTRAP SKIPPED: CONFIGURED USERNAME OR PASSWORD FORMAT IS INVALID");
+        return;
+    }
     const existing = await pool.query("SELECT user_id, is_super_admin, is_active FROM public.user_master WHERE LOWER(TRIM(username))=$1", [username]);
     if (existing.rowCount) {
         if (!existing.rows[0].is_super_admin || !existing.rows[0].is_active) throw new Error("SUPER ADMIN USERNAME CONFLICT");
@@ -143,13 +148,42 @@ async function initializeSuperAdmin() {
     await pool.query(`INSERT INTO public.user_master (full_name, username, password_hash, is_super_admin, can_create_company, is_active) VALUES ($1,$2,$3,TRUE,TRUE,TRUE) ON CONFLICT DO NOTHING`, [username.replace(/[_.-]/g," ").toUpperCase(),username,await hashPassword(password)]);
     console.log("SUPER ADMIN INITIALIZATION COMPLETE");
 }
-function sessionToken(req) { return (req.headers.cookie || "").match(/(?:^|;\s*)erp_session=([a-f0-9]{64})(?:;|$)/)?.[1]; }
+function sessionToken(req) { return (req.headers.cookie || "").match(/(?:^|;\\s*)erp_session=([a-f0-9]{64})(?:;|$)/)?.[1]; }
+function sessionHash(token) { return crypto.createHash("sha256").update(String(token)).digest("hex"); }
+async function persistSession(token, session) {
+    if (!token || !session || session.isDemo) return;
+    sessions.set(token, session);
+    await pool.query(
+        `INSERT INTO public.erp_sessions(token_hash,user_id,expires_at,company_id,branch_id,mode,is_demo,updated_at)
+         VALUES($1,$2,to_timestamp($3 / 1000.0),$4,$5,$6,$7,NOW())
+         ON CONFLICT(token_hash) DO UPDATE SET user_id=EXCLUDED.user_id,expires_at=EXCLUDED.expires_at,
+         company_id=EXCLUDED.company_id,branch_id=EXCLUDED.branch_id,mode=EXCLUDED.mode,is_demo=EXCLUDED.is_demo,updated_at=NOW()`,
+        [sessionHash(token),session.userId,session.expires,session.companyId||null,session.branchId||null,session.mode||"admin",!!session.isDemo]
+    );
+}
+async function revokeSession(token) {
+    if (!token) return;
+    sessions.delete(token);
+    await pool.query("DELETE FROM public.erp_sessions WHERE token_hash=$1",[sessionHash(token)]);
+}
 async function getSession(req) {
-    const token = sessionToken(req), session = sessions.get(token);
-    if (!session || session.expires <= Date.now()) { sessions.delete(token); return null; }
+    const token = sessionToken(req);
+    if (!token) return null;
+    let session = sessions.get(token);
+    if (!session) {
+        const stored = await pool.query(
+            "SELECT user_id,expires_at,company_id,branch_id,mode,is_demo FROM public.erp_sessions WHERE token_hash=$1 AND expires_at>NOW()",
+            [sessionHash(token)]
+        );
+        if (!stored.rowCount) return null;
+        const row=stored.rows[0];
+        session={userId:Number(row.user_id),expires:new Date(row.expires_at).getTime(),companyId:row.company_id==null?null:Number(row.company_id),branchId:row.branch_id==null?null:Number(row.branch_id),mode:row.mode,isDemo:row.is_demo===true};
+        sessions.set(token,session);
+    }
+    if (session.expires <= Date.now()) { await revokeSession(token); return null; }
     if (session.isDemo && !hasDatabaseConfig) return { token, session, user: DEMO_USER };
     const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
-    if (!r.rowCount) { sessions.delete(token); return null; }
+    if (!r.rowCount) { await revokeSession(token); return null; }
     return { token, session, user:r.rows[0] };
 }
 async function hasCompanyAccess(user, cid) {
@@ -227,9 +261,9 @@ if (req.method === "GET" && urlPath === "/health") {
                 const access=await pool.query("SELECT 1 FROM public.user_company_access WHERE user_id=$1 AND is_active=TRUE LIMIT 1",[u.user_id]);
                 if(!access.rowCount) return deny(res,403,"NO COMPANY ACCESS ASSIGNED. CONTACT YOUR ADMINISTRATOR.");
             }
-            attempts.delete(key); sessions.delete(sessionToken(req));
+            attempts.delete(key); await revokeSession(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
-            sessions.set(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,mode:d.mode});
+            await persistSession(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,branchId:null,mode:d.mode});
             res.setHeader("Set-Cookie",cookie(token,req));
             delete u.password_hash;
             return sendJson(res,200,{success:true,user:u});
@@ -239,18 +273,18 @@ if (req.method === "GET" && urlPath === "/health") {
         }
         if(req.method==="POST" && urlPath==="/api/auth/preview-demo") {
             if(hasDatabaseConfig) return deny(res,403,"PREVIEW DEMO MODE IS DISABLED");
-            sessions.delete(sessionToken(req));
+            await revokeSession(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
-            sessions.set(token,{userId:DEMO_USER.user_id,expires:Date.now()+sessionAge,companyId:null,mode:"admin",isDemo:true});
+            sessions.set(token,{userId:DEMO_USER.user_id,expires:Date.now()+sessionAge,companyId:null,branchId:null,mode:"admin",isDemo:true});
             res.setHeader("Set-Cookie",cookie(token,req));
             return sendJson(res,200,{success:true,user:DEMO_USER});
         }
         if(req.method==="POST" && urlPath==="/api/auth/logout") {
-            sessions.delete(sessionToken(req)); res.setHeader("Set-Cookie",cookie("",req)); return sendJson(res,200,{success:true});
+            await revokeSession(sessionToken(req)); res.setHeader("Set-Cookie",cookie("",req)); return sendJson(res,200,{success:true});
         }
         const authSession=await getSession(req);
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
-        const {user,session}=authSession;
+        const {token:authToken,user,session}=authSession;
         req.erpUser=user;
         if(!hasDatabaseConfig && session.isDemo) {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
@@ -412,7 +446,7 @@ if (
                 ORDER BY u.full_name
             `,[cid])).rows : [];
             const active=branches.rows.find(b=>String(b.branch_id)===String(session.branchId)) || branches.rows.find(b=>b.is_default) || null;
-            if(active) session.branchId=active.branch_id;
+            if(active) { session.branchId=active.branch_id; await persistSession(authToken,session); }
             return sendJson(res,200,{success:true,companyId:cid,activeBranch:active,branches:branches.rows,assignableUsers:users});
         }
         if (urlPath === "/api/branch/print-context" && req.method === "GET") {
@@ -448,6 +482,7 @@ if (
             const d=await readBody(req),bid=Number(d.branchId),cid=session.companyId;
             if(!Number.isSafeInteger(bid)||!await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
             session.branchId=bid;
+            await persistSession(authToken,session);
             const r=await pool.query("SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.address_line1,b.address_line2,b.pincode,b.city,b.state,b.country,b.contact_number,b.email,b.uses_company_address,b.uses_company_billing_name,b.uses_company_contact,c.company_legal_name,c.trade_display_name,c.registered_address_line1 AS company_address_line1,c.registered_address_line2 AS company_address_line2,c.registered_pin AS company_pin,c.registered_city AS company_city,c.registered_state AS company_state,c.registered_country AS company_country,c.official_contact_number AS company_contact_number,c.official_email AS company_email FROM public.branch_master b JOIN public.company_master c ON c.company_id=b.company_id WHERE b.company_id=$1 AND b.branch_id=$2",[cid,bid]);
             return sendJson(res,200,{success:true,branch:r.rows[0]});
         }
@@ -624,6 +659,7 @@ if (
             const branchAccess=await pool.query("SELECT b.branch_id FROM public.branch_master b LEFT JOIN public.user_branch_access a ON a.company_id=b.company_id AND a.branch_id=b.branch_id AND a.user_id=$2 AND a.is_active=TRUE WHERE b.company_id=$1 AND b.is_active=TRUE AND ($3::boolean OR a.user_id IS NOT NULL) ORDER BY (b.is_default AND ($3::boolean OR a.user_id IS NOT NULL)) DESC,b.branch_id LIMIT 1",[cid,user.user_id,!!user.is_super_admin]);
             if(!branchAccess.rowCount) return deny(res,403,"NO ACTIVE BRANCH ACCESS. CONTACT COMPANY ADMINISTRATOR.");
             session.branchId=branchAccess.rows[0].branch_id;
+            await persistSession(authToken,session);
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
