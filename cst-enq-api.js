@@ -301,6 +301,29 @@ module.exports = async function handleCstEnqApi({
     }
 
     // -----------------------------------------
+    // CST-01: DELETE CUSTOMER
+    // -----------------------------------------
+    if (req.method === "POST" && urlPath === "/api/cst/customers/delete") {
+        if (!await canDo("MST_CUSTOMER", "DELETE")) return deny(res, 403, "CUSTOMER DELETE ACCESS DENIED");
+        const d = await readBody(req, 32 * 1024);
+        const customerId = Number(d?.customer_id);
+        if (!Number.isSafeInteger(customerId) || customerId < 1) return deny(res, 400, "INVALID CUSTOMER ID");
+        const linked = await pool.query(
+            "SELECT COUNT(*)::int AS total FROM public.enquiries WHERE company_id = $1 AND customer_id = $2",
+            [cid, customerId]
+        );
+        if (Number(linked.rows[0]?.total || 0) > 0) {
+            return deny(res, 409, "CUSTOMER IS LINKED TO ENQUIRIES. REMOVE OR REASSIGN THOSE ENQUIRIES BEFORE DELETING.");
+        }
+        const deleted = await pool.query(
+            "DELETE FROM public.customers WHERE company_id = $1 AND customer_id = $2 RETURNING customer_id, customer_code, customer_name",
+            [cid, customerId]
+        );
+        if (!deleted.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
+        return sendJson(res, 200, { success: true, deleted: deleted.rows[0] });
+    }
+
+    // -----------------------------------------
     // CST-01: SAVE CUSTOMER (SINGLE-ROW ARCHITECTURE)
     // -----------------------------------------
     if (req.method === "POST" && urlPath === "/api/cst/customers/save") {
@@ -357,6 +380,40 @@ module.exports = async function handleCstEnqApi({
         try {
             await db.query("BEGIN");
             await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71401, cid]);
+
+            const duplicateExcludeId = isEdit && Number.isSafeInteger(Number(d.customer_id)) ? Number(d.customer_id) : null;
+            const duplicateCheck = await db.query(
+                `SELECT customer_id, customer_code, customer_name,
+                        CASE
+                            WHEN lower(btrim(customer_name)) = lower(btrim($3)) THEN 'CUSTOMER NAME'
+                            WHEN $4 <> '' AND upper(btrim(coalesce(pan_number, ''))) = $4 THEN 'PAN NUMBER'
+                            ELSE 'GSTIN'
+                        END AS duplicate_field
+                 FROM public.customers
+                 WHERE company_id = $1
+                   AND ($2::int IS NULL OR customer_id <> $2)
+                   AND (
+                       lower(btrim(customer_name)) = lower(btrim($3))
+                       OR ($4 <> '' AND upper(btrim(coalesce(pan_number, ''))) = $4)
+                       OR ($5 <> '' AND upper(btrim(coalesce(gstin_number, ''))) = $5)
+                   )
+                 ORDER BY customer_id
+                 LIMIT 1`,
+                [
+                    cid,
+                    duplicateExcludeId,
+                    customerName,
+                    kycDocs.pan.applicable ? cleanStr(kycDocs.pan.docNumber, 20).toUpperCase() : "",
+                    kycDocs.gstin.applicable ? cleanStr(kycDocs.gstin.docNumber, 20).toUpperCase() : ""
+                ]
+            );
+            if (duplicateCheck.rowCount) {
+                const dup = duplicateCheck.rows[0];
+                throw Object.assign(
+                    new Error(dup.duplicate_field + " ALREADY EXISTS: " + dup.customer_code + " · " + dup.customer_name),
+                    { statusCode: 409 }
+                );
+            }
 
             const resolvedBranch = await resolveCompanyBranchId(db, d.branch_id);
             const resolvedBranchId = resolvedBranch ? resolvedBranch.branch_id : (session.branchId || null);
