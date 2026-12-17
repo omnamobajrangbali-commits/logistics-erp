@@ -569,7 +569,7 @@ module.exports = async function handleCstEnqApi({
         const kyc = customer.kyc_documents && typeof customer.kyc_documents === "object" ? customer.kyc_documents : {};
         const bank = customer.bank_details && typeof customer.bank_details === "object" ? customer.bank_details : {};
         const docDefs = [
-            ["CUSTOMER_NAME","Customer legal name",true,c.customer_name || ""],
+            ["CUSTOMER_NAME","Customer legal name",true,customer.customer_name || ""],
             ["REGISTERED_ADDRESS","Registered address",true,[customer.registered_address,customer.city,customer.district,customer.state,customer.pin_code,customer.country].filter(Boolean).join(", ")],
             ["PAN_DOCUMENT","PAN",!!kyc.pan?.applicable,kyc.pan?.docNumber || customer.pan_number || ""],
             ["GSTIN_DOCUMENT","GSTIN",!!kyc.gstin?.applicable,kyc.gstin?.docNumber || customer.gstin_number || ""],
