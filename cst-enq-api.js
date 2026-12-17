@@ -249,6 +249,7 @@ module.exports = async function handleCstEnqApi({
             `SELECT c.customer_id,c.company_id,c.branch_id,c.customer_code,c.customer_name,c.trade_name,
                     c.customer_type,c.primary_contact_person,c.mobile_number,c.city,c.state,c.customer_status,
                     c.overall_verification_status,c.payment_terms,c.credit_days,c.credit_limit,c.customer_source,
+                    latest_verification.decision_reason AS rejection_reason,
                     b.branch_code,b.branch_name,b.city AS branch_city,b.state AS branch_state,
                     b.is_default AS branch_is_default,b.is_active AS branch_is_active
              FROM public.customers c
@@ -258,6 +259,11 @@ module.exports = async function handleCstEnqApi({
                   c.branch_id,
                   (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = c.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
               )
+             LEFT JOIN LATERAL (
+                 SELECT decision_reason FROM public.cst_customer_verification_decisions d
+                 WHERE d.company_id=c.company_id AND d.customer_id=c.customer_id
+                 ORDER BY d.decision_id DESC LIMIT 1
+             ) latest_verification ON TRUE
              WHERE c.company_id = $1
                AND ($2 = '' OR strpos(lower(coalesce(c.customer_code,'') || ' ' || coalesce(c.customer_name,'') || ' ' || coalesce(c.trade_name,'') || ' ' || coalesce(c.customer_type,'') || ' ' || coalesce(c.primary_contact_person,'') || ' ' || coalesce(c.mobile_number,'') || ' ' || coalesce(c.city,'') || ' ' || coalesce(c.state,'') || ' ' || coalesce(b.branch_name,'') || ' ' || coalesce(b.branch_code,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(c.customer_status,'')) = lower($3))
