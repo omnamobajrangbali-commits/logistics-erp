@@ -1531,6 +1531,14 @@
                 [["Bank",bank.bankName],["Account",bank.accountNumber],["Type",bank.accountType],["IFSC",bank.ifscCode],["RTGS / NEFT",bank.rtgsNeftCode]].forEach(([k,v])=>{if(v)info.append(el("span","",k+": "+v));});
                 card.append(info);appendAttachment(card,bank.cancelledCheque,"Cancelled cheque");docsHost.append(card);
             }
+            const latestDecision=(data.decisions||[])[0];
+            if(latestDecision?.override_attachment?.dataUrl){
+                const card=el("article","cst-verify-doc-item");
+                card.append(el("strong","","MANAGEMENT APPROVAL DECLARATION"));
+                appendAttachment(card,latestDecision.override_attachment,"Management sign-off");
+                if(latestDecision.override_remark)card.append(el("p","",latestDecision.override_remark));
+                docsHost.append(card);
+            }
             if(!docsHost.children.length) docsHost.append(el("p","cst-verify-doc-missing","No KYC or bank attachments have been submitted."));
 
             const checksHost=document.getElementById("cstVerifyChecks");
@@ -1659,7 +1667,7 @@
             document.getElementById("cstOverrideAttachment").disabled=isCreator;
             document.querySelectorAll(".cst-override-only").forEach(x=>x.hidden=decision.value!=="Approved with Exception");
             document.getElementById("cstSaveFinalDecisionBtn").disabled=isCreator;
-            document.getElementById("cstSaveFinalDecisionBtn").textContent=canApprove?"SUBMIT FINAL DECISION":"SUBMIT HOLD / REJECT DECISION";
+            document.getElementById("cstSaveFinalDecisionBtn").textContent=canApprove?"SUBMIT FINAL DECISION":"SUBMIT FINAL / EXCEPTION DECISION";
 
             const auditHost=document.getElementById("cstVerificationAudit");
             auditHost.replaceChildren();
