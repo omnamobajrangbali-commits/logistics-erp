@@ -1856,16 +1856,16 @@ document.addEventListener("DOMContentLoaded", function () {
 // GLOBAL T-CODE ROUTER & CTRL+K PALETTE
 // ======================================
 (function initGlobalTcodeSystem() {
-  // TEMPORARY KILL SWITCH: T-Code navigation stays off until rebuilt and verified.
-  const TCODE_ENABLED = false;
+  // T-Code navigation is enabled; access is still protected by server-side login/session checks.
+  const TCODE_ENABLED = true;
   const TCODE_DIRECTORY = [
-    { code: "CMP-01", title: "Company Master", module: "CMP", desc: "Create, edit & select company" },
-    { code: "BRN-01", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access" },
-    { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement" },
-    { code: "EMP-01", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments" },
-    { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry" },
-    { code: "LCH-01", title: "Lead Channel Master", module: "CRM", desc: "Lead sources, budgets, targets & monthly planning history" },
-    { code: "RPT-01", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports" }
+    { code: "CMP-01", title: "Company Master", module: "CMP", desc: "Create, edit & select company", aliases: "company business organization firm legal entity registration" },
+    { code: "BRN-01", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
+    { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement", aliases: "customer client party buyer debtor customer entry kyc gstin pan credit limit" },
+    { code: "EMP-01", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments", aliases: "employee staff worker personnel hr human resource payroll" },
+    { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry", aliases: "enquiry inquiry lead booking load transport quotation rate request shipment" },
+    { code: "LCH-01", title: "Lead Channel Master", module: "CRM", desc: "Lead sources, budgets, targets & monthly planning history", aliases: "lead source marketing channel referral agent broker campaign" },
+    { code: "RPT-01", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" }
   ];
   const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "RPT", "HRA"]);
 
@@ -1916,10 +1916,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function launchInNewTab(tcode) {
-    if (!TCODE_ENABLED) {
-      setTcodeStatus("T-CODE NAVIGATION IS TEMPORARILY DISABLED", "error");
-      return;
-    }
+    if (!TCODE_ENABLED) return;
     const code = normalizeTcode(tcode);
     if (!code) return;
     const url = buildTcodeUrl(code);
@@ -1937,6 +1934,38 @@ document.addEventListener("DOMContentLoaded", function () {
   window.erpBuildTcodeUrl = buildTcodeUrl;
   window.erpLaunchInNewTab = launchInNewTab;
 
+  function searchTcodeItems(query) {
+    const q = String(query || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, " ");
+    if (!q) return TCODE_DIRECTORY.map(item => ({ item, score: 0 }));
+    const terms = q.split(/\\s+/).filter(Boolean);
+    const distance = (a, b) => {
+      if (Math.abs(a.length - b.length) > 1) return 2;
+      let i=0,j=0,edits=0;
+      while(i<a.length && j<b.length) {
+        if(a[i]===b[j]) { i++; j++; }
+        else { edits++; if(edits>1) return edits; if(a.length>b.length)i++; else if(b.length>a.length)j++; else {i++;j++;} }
+      }
+      return edits + (i<a.length || j<b.length ? 1 : 0);
+    };
+    return TCODE_DIRECTORY.map(item => {
+      const hay = [item.code,item.title,item.module,item.desc,item.aliases || ""].join(" ").toLowerCase().replace(/[^a-z0-9]+/g," ");
+      const words = hay.split(/\\s+/);
+      let score = 0;
+      for (const term of terms) {
+        if (hay.includes(term)) { score += hay.startsWith(term) ? 12 : 8; continue; }
+        const close = words.some(word => word.length >= 4 && distance(term,word) <= 1);
+        if (close) { score += 3; continue; }
+        const subsequence = words.some(word => {
+          let at=0; for(const ch of word) if(ch===term[at]) at++;
+          return at===term.length && term.length>=3;
+        });
+        if (subsequence) { score += 1; continue; }
+        return { item, score: -1 };
+      }
+      return { item, score };
+    }).filter(x => x.score >= 0).sort((a,b) => b.score-a.score);
+  }
+
   function ensurePalette() {
     let palette = document.getElementById("erpTcodePalette");
     if (palette) return palette;
@@ -1947,79 +1976,88 @@ document.addEventListener("DOMContentLoaded", function () {
     palette.innerHTML = `
       <div class="erp-tcode-palette-card" role="dialog" aria-modal="true" aria-label="T-Code Command Bar">
         <div class="erp-tcode-palette-head">
-          <span>T-CODE QUICK NAVIGATION (CURRENT, SPLIT, OR NEW TAB)</span>
+          <span>T-CODE QUICK SEARCH</span>
           <span><kbd>ESC</kbd> CLOSE</span>
         </div>
         <form class="erp-tcode-palette-form" id="erpTcodePaletteForm" autocomplete="off">
-          <input id="erpTcodePaletteInput" type="text" placeholder="Type CST-01, ENQ-01, LCH-01, EMP-01, RPT-01, BRN-01..." maxlength="30">
+          <input id="erpTcodePaletteInput" type="search" placeholder="Search anything: customer, staff, branch, enquiry, report..." maxlength="80" aria-label="Search ERP screens">
           <button type="submit" class="erp-btn erp-btn-primary">OPEN</button>
         </form>
-        <div class="erp-tcode-palette-list" id="erpTcodePaletteList"></div>
+        <div class="erp-tcode-palette-hint">Search by screen name, T-Code, module, or related words.</div>
+        <div class="erp-tcode-palette-list" id="erpTcodePaletteList" role="listbox"></div>
       </div>
     `;
     document.body.appendChild(palette);
     const list = palette.querySelector("#erpTcodePaletteList");
-    TCODE_DIRECTORY.forEach(item => {
-      const row = document.createElement("div");
-      row.className = "erp-tcode-palette-row";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "erp-tcode-palette-item";
-      const left = document.createElement("strong");
-      left.textContent = item.code;
-      const mid = document.createElement("span");
-      mid.textContent = item.title;
-      const right = document.createElement("small");
-      right.textContent = item.desc;
-      right.style.color = "#64748b";
-      btn.append(left, mid, right);
-      btn.addEventListener("click", () => {
-        palette.hidden = true;
-        openTcode(item.code);
-      });
-
-      const splitAct = document.createElement("button");
-      splitAct.type = "button";
-      splitAct.className = "erp-tcode-palette-mini";
-      splitAct.textContent = "◫ SPLIT";
-      splitAct.dataset.tip = `Open ${item.code} side-by-side in Split View`;
-      splitAct.addEventListener("click", () => {
-        palette.hidden = true;
-        openTcode(item.code, { inSplit: true, forceSameTab: true });
-      });
-
-      const newTabAct = document.createElement("a");
-      newTabAct.className = "erp-tcode-palette-mini is-link";
-      newTabAct.href = buildTcodeUrl(item.code);
-      newTabAct.target = "_blank";
-      newTabAct.rel = "noopener noreferrer";
-      newTabAct.textContent = "↗ TAB";
-      newTabAct.dataset.tip = `Open ${item.code} in a separate browser tab`;
-      newTabAct.addEventListener("click", () => {
+    const input = palette.querySelector("#erpTcodePaletteInput");
+    function render(query) {
+      const matches = searchTcodeItems(query);
+      list.replaceChildren();
+      if (!matches.length) {
+        const empty = document.createElement("div");
+        empty.className = "erp-tcode-palette-empty";
+        empty.textContent = "No matching screen found. Try a screen name, code, or related word.";
+        list.appendChild(empty);
+        return;
+      }
+      matches.forEach(({item}) => {
+        const row = document.createElement("div");
+        row.className = "erp-tcode-palette-row";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "erp-tcode-palette-item";
+        btn.setAttribute("role","option");
+        const left = document.createElement("strong");
+        left.textContent = item.code;
+        const mid = document.createElement("span");
+        mid.textContent = item.title;
+        const right = document.createElement("small");
+        right.textContent = item.desc;
+        btn.append(left, mid, right);
+        btn.addEventListener("click", () => {
+          palette.hidden = true;
+          openTcode(item.code);
+        });
+        const splitAct = document.createElement("button");
+        splitAct.type = "button";
+        splitAct.className = "erp-tcode-palette-mini";
+        splitAct.textContent = "◫ SPLIT";
+        splitAct.dataset.tip = `Open ${item.code} side-by-side in Split View`;
+        splitAct.addEventListener("click", () => {
+          palette.hidden = true;
+          openTcode(item.code, { inSplit: true, forceSameTab: true });
+        });
+        const newTabAct = document.createElement("a");
+        newTabAct.className = "erp-tcode-palette-mini is-link";
         newTabAct.href = buildTcodeUrl(item.code);
-        palette.hidden = true;
+        newTabAct.target = "_blank";
+        newTabAct.rel = "noopener noreferrer";
+        newTabAct.textContent = "↗ TAB";
+        newTabAct.dataset.tip = `Open ${item.code} in a separate browser tab`;
+        newTabAct.addEventListener("click", () => { newTabAct.href = buildTcodeUrl(item.code); palette.hidden = true; });
+        row.append(btn, splitAct, newTabAct);
+        list.appendChild(row);
       });
-
-      row.append(btn, splitAct, newTabAct);
-      list.appendChild(row);
-    });
-    palette.addEventListener("click", e => {
-      if (e.target === palette) palette.hidden = true;
-    });
+    }
+    input.addEventListener("input", () => render(input.value));
+    palette.addEventListener("click", e => { if (e.target === palette) palette.hidden = true; });
     palette.querySelector("#erpTcodePaletteForm").addEventListener("submit", e => {
       e.preventDefault();
-      const val = palette.querySelector("#erpTcodePaletteInput").value;
+      const query = input.value.trim();
+      const direct = normalizeTcode(query);
+      const directValid = TCODE_DIRECTORY.some(x => x.code === direct) || MODULE_CODES.has(direct);
+      const best = searchTcodeItems(query)[0]?.item;
       palette.hidden = true;
-      openTcode(val);
+      if (directValid) openTcode(direct);
+      else if (best) openTcode(best.code);
+      else setTcodeStatus("NO MATCHING T-CODE FOUND", "error");
     });
+    render("");
     return palette;
   }
 
   function openPalette() {
-    if (!TCODE_ENABLED) {
-      setTcodeStatus("T-CODE NAVIGATION IS TEMPORARILY DISABLED", "error");
-      return;
-    }
+    if (!TCODE_ENABLED) return;
     const palette = ensurePalette();
     palette.querySelectorAll("a.erp-tcode-palette-mini").forEach(a => {
       const code = a.closest(".erp-tcode-palette-row")?.querySelector("strong")?.textContent;
@@ -2067,10 +2105,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function openTcode(rawCode, opts = {}) {
-    if (!TCODE_ENABLED) {
-      setTcodeStatus("T-CODE NAVIGATION IS TEMPORARILY DISABLED", "error");
-      return;
-    }
+    if (!TCODE_ENABLED) return;
     const code = normalizeTcode(rawCode);
     const input = document.getElementById("globalTcodeInput");
     if (!code) return;
