@@ -636,8 +636,10 @@ module.exports = async function handleCstEnqApi({
         const checkStatus = allowed.has(d?.check_status) ? d.check_status : "";
         const remark = cleanStr(d?.verifier_remark, 2000);
         const evidence = cleanStr(d?.evidence_summary, 1000);
-        if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus) return deny(res, 400, "CUSTOMER, CHECK NAME AND VALID STATUS REQUIRED");
-        if (checkStatus === "Rejected" && !remark) return deny(res, 400, "VERIFIER REMARK IS REQUIRED WHEN A CHECK IS REJECTED");
+        const validCheckKeys=new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+        if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus || (!validCheckKeys.has(key)&&!/^CUSTOM_REQUEST_\d+$/.test(key))) return deny(res,400,"CUSTOMER, VALID DOCUMENT CHECK AND STATUS REQUIRED");
+        if (checkStatus === "Rejected" && !remark) return deny(res,400,"VERIFIER REMARK IS REQUIRED WHEN A DOCUMENT DOES NOT MATCH");
+        if (checkStatus === "Verified" && !evidence) return deny(res,400,"ENTERED VALUE / EVIDENCE REFERENCE IS REQUIRED BEFORE MATCHING");
         const customerResult = await pool.query("SELECT customer_id,created_by,kyc_documents,bank_details FROM public.customers WHERE company_id=$1 AND customer_id=$2", [cid, customerId]);
         if (!customerResult.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
         const customerRow=customerResult.rows[0];
