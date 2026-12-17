@@ -210,17 +210,13 @@ initializeSuperAdmin().catch(e=>console.error("SUPER ADMIN SETUP FAILED:",e.mess
 const server = http.createServer(async (req, res) => {
     const urlPath = req.url.split("?")[0];
     try {
-        // A direct T-Code URL must never open a workspace without a valid
-        // server-side login and an established company + branch context.
-        // The plain "/" route remains public so the login/gateway can render.
+        // T-CODE NAVIGATION IS TEMPORARILY DISABLED.
+        // Keep the public gateway available, but strip any legacy/direct ?tcode= URL.
         if (req.method === "GET" && urlPath === "/") {
             const requestedUrl = new URL(req.url, "http://localhost");
             if (requestedUrl.searchParams.has("tcode")) {
-                const routeSession = await getSession(req);
-                if (!routeSession || !routeSession.session.companyId || !routeSession.session.branchId) {
-                    res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
-                    return res.end();
-                }
+                res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
+                return res.end();
             }
         }
     res.setHeader("Cache-Control", "no-store");
