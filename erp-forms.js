@@ -11,7 +11,7 @@ async function api(url,body){
  return data;
 }
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
-function status(root,text,type){root.querySelectorAll("[data-status]").forEach(node=>{node.textContent=text||"";node.className="ef-status "+(type||"");});}
+function status(root,text,type){if(!root)return;root.querySelectorAll("[data-status]").forEach(node=>{node.textContent=text||"";node.className="ef-status "+(type||"");});}
 function getUserStamp(){
  return window.erpGetCurrentUser?window.erpGetCurrentUser():{userId:"1",username:"user",fullName:"ERP USER",label:"ERP-USER"};
 }
@@ -19,7 +19,302 @@ function fmtShortTime(iso){
  if(!iso)return "";
  try{return new Date(iso).toLocaleString("en-IN",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});}catch{return "";}
 }
+function fmtINR(val){
+ const n=Number(val)||0;
+ return "₹"+n.toLocaleString("en-IN",{minimumFractionDigits:0,maximumFractionDigits:2});
+}
 
+/* ========================================================
+   MULTI-WINDOW & SPLIT-SCREEN WORKSPACE MANAGER
+   ======================================================== */
+const erpWindowManager=(()=>{
+ const panes=new Map();
+ let order=[];
+ let activeKey=null;
+ let secondaryKey=null;
+ let splitMode=false;
+ let wired=false;
+
+ function getViewport(){
+  const container=$("companyModuleContainer");
+  if(!container)return null;
+  let vp=container.querySelector("#erpWinViewport");
+  if(!vp){
+   container.replaceChildren();
+   vp=document.createElement("div");
+   vp.id="erpWinViewport";
+   vp.className="erp-win-viewport";
+   container.appendChild(vp);
+  }
+  return vp;
+ }
+
+ function showScreenShell(){
+  const period=$("financialPeriodScreen");
+  const ws=$("erpModuleWorkspace");
+  const explorer=$("erpModuleExplorer");
+  const explorerFrame=$("erpExplorerFrame");
+  const detail=$("erpModuleScreen");
+  if(period)period.hidden=true;
+  if(ws)ws.hidden=false;
+  if(explorer)explorer.hidden=true;
+  if(explorerFrame)explorerFrame.hidden=true;
+  if(detail)detail.hidden=false;
+  document.documentElement.dataset.erpCurrentScreen="module-detail";
+ }
+
+ function showExplorerShell(){
+  const ws=$("erpModuleWorkspace");
+  const explorer=$("erpModuleExplorer");
+  const explorerFrame=$("erpExplorerFrame");
+  const detail=$("erpModuleScreen");
+  if(ws)ws.hidden=false;
+  if(detail)detail.hidden=true;
+  if(explorerFrame)explorerFrame.hidden=false;
+  if(explorer)explorer.hidden=false;
+  document.documentElement.dataset.erpCurrentScreen="module-home";
+  delete document.documentElement.dataset.activeScreenCode;
+  syncExplorerBadge();
+ }
+
+ function syncExplorerBadge(){
+  const btn=$("erpReturnToOpenWinsBtn");
+  const countEl=$("erpOpenWinsCount");
+  if(countEl)countEl.textContent=String(panes.size);
+  if(btn)btn.hidden=panes.size===0;
+ }
+
+ function wireControls(){
+  if(wired)return;
+  wired=true;
+  const splitBtn=$("erpSplitToggleBtn");
+  if(splitBtn){
+   splitBtn.addEventListener("click",()=>{
+    splitMode=!splitMode;
+    if(splitMode&&!secondaryKey){
+     secondaryKey=order.find(k=>k!==activeKey)||null;
+    }
+    renderLayout();
+   });
+  }
+  const tcodeBtn=$("erpWinTcodeBtn");
+  if(tcodeBtn){
+   tcodeBtn.addEventListener("click",()=>window.erpTcodeRouter?.openPalette());
+  }
+  const retBtn=$("erpReturnToOpenWinsBtn");
+  if(retBtn){
+   retBtn.addEventListener("click",()=>{
+    if(!panes.size)return;
+    showScreenShell();
+    renderLayout();
+   });
+  }
+ }
+
+ function renderLayout(){
+  wireControls();
+  const vp=getViewport();
+  const tabsEl=$("erpWinTabs");
+  const splitBtn=$("erpSplitToggleBtn");
+  const popout=$("erpPopoutTabBtn");
+  if(!vp)return;
+
+  if(!activeKey||!panes.has(activeKey)){
+   activeKey=order[order.length-1]||null;
+  }
+  if(secondaryKey===activeKey||!panes.has(secondaryKey)){
+   secondaryKey=order.find(k=>k!==activeKey)||null;
+  }
+
+  const canSplit=splitMode&&panes.size>=2&&Boolean(secondaryKey);
+  vp.classList.toggle("is-split",canSplit);
+
+  panes.forEach((meta,key)=>{
+   const show=canSplit?(key===activeKey||key===secondaryKey):(key===activeKey);
+   meta.pane.hidden=!show;
+   meta.pane.classList.toggle("is-focused",key===activeKey);
+   meta.pane.classList.toggle("is-secondary",canSplit&&key===secondaryKey);
+  });
+
+  if(tabsEl){
+   tabsEl.replaceChildren();
+   order.forEach(key=>{
+    const meta=panes.get(key);
+    if(!meta)return;
+    const isAct=key===activeKey;
+    const isSec=canSplit&&key===secondaryKey;
+    const tab=el("div","erp-win-tab"+(isAct?" is-active":"")+(isSec?" is-secondary":""));
+    tab.setAttribute("role","tab");
+    tab.setAttribute("aria-selected",String(isAct));
+
+    const mainBtn=el("button","erp-win-tab-btn");
+    mainBtn.type="button";
+    mainBtn.dataset.tip=`Switch to ${meta.tcode} · ${meta.title}`;
+    const codeSpan=el("span","erp-win-tab-code",meta.tcode||key);
+    const titleSpan=el("span","erp-win-tab-title",meta.title||key);
+    mainBtn.append(codeSpan,titleSpan);
+    mainBtn.onclick=()=>focus(key);
+
+    const closeBtn=el("button","erp-win-tab-close","×");
+    closeBtn.type="button";
+    closeBtn.setAttribute("aria-label",`Close ${meta.title||key}`);
+    closeBtn.dataset.tip=`Close ${meta.tcode||key} tab`;
+    closeBtn.onclick=ev=>{ev.stopPropagation();close(key);};
+
+    tab.append(mainBtn,closeBtn);
+    tabsEl.appendChild(tab);
+   });
+  }
+
+  if(splitBtn){
+   splitBtn.classList.toggle("is-active",splitMode);
+   splitBtn.setAttribute("aria-pressed",String(splitMode));
+   splitBtn.dataset.tip=canSplit?"Split-Screen Active (click to return to Single View)":(panes.size<2?"Open a 2nd tab to view 2 screens side-by-side":"Toggle Split-Screen (view 2 windows side by side)");
+  }
+
+  const activeMeta=activeKey?panes.get(activeKey):null;
+  if(activeMeta){
+   document.documentElement.dataset.activeScreenCode=activeMeta.tcode||activeKey;
+   document.documentElement.dataset.activeModule=activeMeta.module||"ERP";
+   const titleEl=$("erpModuleTitle"),codeEl=$("erpActiveScreenCode");
+   if(titleEl)titleEl.textContent=activeMeta.title||activeKey;
+   if(codeEl)codeEl.textContent=activeMeta.tcode||activeKey;
+   if(popout){
+    popout.href="/?tcode="+encodeURIComponent(activeMeta.tcode||activeKey);
+    popout.dataset.tip=`Open ${activeMeta.tcode||activeKey} in a separate browser tab`;
+   }
+  }
+  syncExplorerBadge();
+ }
+
+ function mount(winKey,opts={}){
+  wireControls();
+  showScreenShell();
+  const vp=getViewport();
+  if(!vp)return null;
+
+  const existing=panes.get(winKey);
+  if(existing){
+   if(opts.title)existing.title=opts.title;
+   if(opts.tcode)existing.tcode=opts.tcode;
+   if(opts.module)existing.module=opts.module;
+   if(typeof opts.onClose==="function")existing.onClose=opts.onClose;
+   if(opts.fresh){
+    existing.body.replaceChildren();
+   }
+   focus(winKey);
+   return existing.body;
+  }
+
+  const pane=el("div","erp-win-pane");
+  pane.dataset.winKey=winKey;
+  pane.addEventListener("mousedown",()=>{
+   if(activeKey!==winKey){
+    if(splitMode&&activeKey&&activeKey!==winKey)secondaryKey=activeKey;
+    activeKey=winKey;
+    renderLayout();
+   }
+  });
+  const body=el("div","erp-win-pane-body");
+  pane.appendChild(body);
+  vp.appendChild(pane);
+
+  panes.set(winKey,{
+   key:winKey,
+   title:opts.title||winKey,
+   tcode:opts.tcode||winKey,
+   module:opts.module||"ERP",
+   pane,
+   body,
+   onClose:opts.onClose||null
+  });
+  if(splitMode&&activeKey&&activeKey!==winKey){
+   secondaryKey=activeKey;
+  }
+  order.push(winKey);
+  activeKey=winKey;
+  renderLayout();
+  return body;
+ }
+
+ function focus(winKey){
+  if(!panes.has(winKey))return false;
+  showScreenShell();
+  if(splitMode&&activeKey&&activeKey!==winKey){
+   if(winKey===secondaryKey){
+    const prev=activeKey;
+    activeKey=winKey;
+    secondaryKey=prev;
+   }else{
+    secondaryKey=activeKey;
+    activeKey=winKey;
+   }
+  }else{
+   activeKey=winKey;
+  }
+  renderLayout();
+  return true;
+ }
+
+ function close(winKey){
+  const meta=panes.get(winKey);
+  if(!meta)return;
+  const customOnClose=meta.onClose;
+  meta.pane.remove();
+  panes.delete(winKey);
+  order=order.filter(k=>k!==winKey);
+  if(secondaryKey===winKey)secondaryKey=null;
+  if(activeKey===winKey){
+   activeKey=secondaryKey&&panes.has(secondaryKey)?secondaryKey:(order[order.length-1]||null);
+   if(activeKey===secondaryKey)secondaryKey=order.find(k=>k!==activeKey)||null;
+  }
+  renderLayout();
+  if(typeof customOnClose==="function"){
+   customOnClose();
+  }else if(panes.size===0){
+   showExplorerShell();
+  }
+ }
+
+ function clearAll(){
+  const container=$("companyModuleContainer");
+  panes.forEach(meta=>meta.pane.remove());
+  panes.clear();
+  order=[];
+  activeKey=null;
+  secondaryKey=null;
+  splitMode=false;
+  if(container){
+   container.classList.remove("ef-fullscreen-host");
+   container.replaceChildren();
+  }
+  document.body.classList.remove("erp-fullscreen-lock");
+  const tabsEl=$("erpWinTabs");
+  if(tabsEl)tabsEl.replaceChildren();
+  syncExplorerBadge();
+ }
+
+ return{
+  mount,
+  focus,
+  close,
+  clearAll,
+  showExplorerShell,
+  showScreenShell,
+  has:key=>panes.has(key),
+  getBody:key=>panes.get(key)?.body||null,
+  openCount:()=>panes.size,
+  getActiveKey:()=>activeKey,
+  toggleSplit:()=>{splitMode=!splitMode;if(splitMode&&!secondaryKey)secondaryKey=order.find(k=>k!==activeKey)||null;renderLayout();}
+ };
+})();
+
+window.erpWindowManager=erpWindowManager;
+window.erpWinMount=(winKey,opts={})=>erpWindowManager.mount(winKey,opts);
+
+/* ========================================================
+   CRM FOLLOW-UPS STORAGE
+   ======================================================== */
 function loadCrmFollowups(){
  try{
   const raw=localStorage.getItem("raja_crm_followups_"+(cid()||"default"));
@@ -31,6 +326,9 @@ function saveCrmFollowups(items){
  try{localStorage.setItem("raja_crm_followups_"+(cid()||"default"),JSON.stringify(items||[]));}catch{}
 }
 
+/* ========================================================
+   02 · CRM WORKSPACE (CLEAN OPERATIONAL DESK — NO REPORT KPI BLOAT)
+   ======================================================== */
 function renderCrmWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
@@ -44,30 +342,12 @@ function renderCrmWorkspace(host){
   </header>
   <div class="ef-toolbar ef-crm-toolbar">
    <button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001" data-tip="Open CRM Logistics Enquiry Register &amp; 6-tab entry form (ENQ-01)">01 · ENQUIRY &amp; LEAD MANAGEMENT (ENQ-01)</button>
-   <button id="efOpenLeadChannel" data-security-resource="CRM_LEAD_CHANNEL" data-security-action="OPEN" data-form-code="LCH-01" data-action-code="CRM-CHANNEL-OPEN-001" data-tip="Configure Lead Sources, Providers, Budgets &amp; Monthly Planning History (LCH-01)">02 · LEAD CHANNEL MASTER (LCH-01)</button>
+   <button id="efOpenLeadChannel" data-security-resource="CRM_LEAD_CHANNEL" data-security-action="OPEN" data-form-code="LCH-01" data-action-code="CRM-CHANNEL-OPEN-001" data-tip="Configure Lead Sources, Providers, Budgets &amp; Monthly Planning (LCH-01)">02 · LEAD CHANNEL MASTER (LCH-01)</button>
    <button id="efCrmOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-tip="Open Customer Master directory (CST-01)">03 · CUSTOMER DIRECTORY (CST-01)</button>
    <button id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, quotation follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
+   <button id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Pipeline Analytics in 06 · REPORT (RPT-01)">SUMMARY REPORTS (RPT-01) →</button>
   </div>
-  <div class="ef-crm-body">
-   <div class="ef-crm-kpi-grid" id="crmKpiGrid">
-    <div class="ef-crm-kpi is-blue"><span>REGISTERED CUSTOMERS</span><strong id="crmStatCustomers">0</strong><small>CST-01 Directory</small></div>
-    <div class="ef-crm-kpi is-amber"><span>ACTIVE ENQUIRIES</span><strong id="crmStatOpenEnq">0</strong><small>Draft &amp; Open Leads</small></div>
-    <div class="ef-crm-kpi is-purple"><span>QUOTATIONS SENT</span><strong id="crmStatQuoted">0</strong><small>Quoted Pipeline</small></div>
-    <div class="ef-crm-kpi is-green"><span>WON / PO / SALES ORDER</span><strong id="crmStatWon">0</strong><small>Converted for Operations</small></div>
-    <div class="ef-crm-kpi is-rose"><span>LOST / CLOSED</span><strong id="crmStatLost">0</strong><small>Closed Opportunities</small></div>
-    <div class="ef-crm-kpi is-teal"><span>FEEDBACK &amp; FOLLOW-UPS</span><strong id="crmStatFollowups">0</strong><small>Logged CRM Interactions</small></div>
-   </div>
-
-   <div class="ef-crm-pipeline-strip">
-    <div class="ef-pipe-step is-enq"><span>STAGE 01</span><strong>Enquiry Entry (ENQ-01)</strong><b id="pipeStageEnq">0 Leads</b></div>
-    <div class="ef-pipe-arrow">→</div>
-    <div class="ef-pipe-step is-quo"><span>STAGE 02</span><strong>Quotation &amp; Follow-up</strong><b id="pipeStageQuoted">0 Quoted</b></div>
-    <div class="ef-pipe-arrow">→</div>
-    <div class="ef-pipe-step is-po"><span>STAGE 03</span><strong>PO / Sales Order</strong><b id="pipeStageWon">0 Confirmed</b></div>
-    <div class="ef-pipe-arrow">→</div>
-    <div class="ef-pipe-step is-ops"><span>STAGE 04</span><strong>Operation Execution</strong><b>Handover to OPS</b></div>
-   </div>
-
+  <div class="ef-crm-body ef-crm-compact">
    <section class="ef-crm-card" id="crmFollowupFormCard" hidden>
     <div class="ef-crm-card-head">
      <div><strong>LOG CUSTOMER FOLLOW-UP / FEEDBACK</strong><small>Track sales calls, quotation feedback &amp; PO/Sales Order commitment</small></div>
@@ -97,12 +377,12 @@ function renderCrmWorkspace(host){
    <div class="ef-crm-split-grid">
     <section class="ef-crm-card">
      <div class="ef-crm-card-head">
-      <div><strong>CUSTOMER SUMMARY STATUS</strong><small>Live account &amp; enquiry pipeline overview</small></div>
+      <div><strong>ACTIVE ENQUIRY &amp; ACCOUNT DESK</strong><small>Recent enquiries &amp; customers (for analytics &amp; totals see 06 · REPORT)</small></div>
       <span class="ef-section-pill" id="crmSummaryPill">0 Accounts</span>
      </div>
      <div class="ef-table-wrap">
       <table class="ef-table ef-crm-table">
-       <thead><tr><th>CUSTOMER</th><th>CREDIT / STATUS</th><th>ENQUIRIES</th><th>LATEST STAGE</th></tr></thead>
+       <thead><tr><th>CUSTOMER</th><th>CREDIT / TERMS</th><th>ENQUIRIES</th><th>LATEST STAGE</th><th>FOLLOW-UP</th></tr></thead>
        <tbody id="crmSummaryRows"></tbody>
       </table>
      </div>
@@ -124,10 +404,11 @@ function renderCrmWorkspace(host){
   </div>
  </section>`;
 
- $("efOpenEnquiry").onclick=enquiry;
+ $("efOpenEnquiry").onclick=()=>enquiry();
  $("efOpenLeadChannel").onclick=()=>leadChannel();
- $("efCrmOpenCustomer").onclick=customer;
+ $("efCrmOpenCustomer").onclick=()=>customer();
  $("efCrmTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("crmGoReportBtn").onclick=()=>reportWorkspace();
 
  const fuCard=$("crmFollowupFormCard");
  $("crmAddFollowupBtn").onclick=()=>{
@@ -142,9 +423,8 @@ function renderCrmWorkspace(host){
  function renderFollowups(){
   const tbody=$("crmFollowupRows");
   const pill=$("crmFollowupPill");
-  const stat=$("crmStatFollowups");
   if(pill)pill.textContent=`${followups.length} ${followups.length===1?"Entry":"Entries"}`;
-  if(stat)stat.textContent=String(followups.length);
+  if(!tbody)return;
   tbody.replaceChildren();
   if(!followups.length){
    const tr=el("tr"),td=el("td","","NO FOLLOW-UPS LOGGED YET. CLICK '+ LOG FOLLOW-UP / FEEDBACK' TO ADD ONE.");
@@ -195,21 +475,9 @@ function renderCrmWorkspace(host){
   renderFollowups();
  };
 
- function renderCrmStatsAndSummary(){
-  const draftOpen=enquiries.filter(e=>["draft","open"].includes(String(e.enquiry_status||"Open").toLowerCase())).length;
-  const quoted=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="quoted").length;
-  const won=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
-  const lost=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="lost").length;
-
-  $("crmStatCustomers").textContent=String(customers.length);
-  $("crmStatOpenEnq").textContent=String(draftOpen);
-  $("crmStatQuoted").textContent=String(quoted);
-  $("crmStatWon").textContent=String(won);
-  $("crmStatLost").textContent=String(lost);
-  $("pipeStageEnq").textContent=`${draftOpen} Active`;
-  $("pipeStageQuoted").textContent=`${quoted} Quoted`;
-  $("pipeStageWon").textContent=`${won} Confirmed`;
-  $("crmSummaryPill").textContent=`${customers.length} Accounts`;
+ function renderCrmDeskRows(){
+  const pill=$("crmSummaryPill");
+  if(pill)pill.textContent=`${customers.length} Accounts`;
 
   const dl=$("crmCustomerDatalist");
   if(dl){dl.replaceChildren();customers.forEach(c=>{const o=document.createElement("option");o.value=`${c.customer_code} · ${c.customer_name}`;dl.append(o);});}
@@ -222,10 +490,11 @@ function renderCrmWorkspace(host){
   }
 
   const sBody=$("crmSummaryRows");
+  if(!sBody)return;
   sBody.replaceChildren();
   if(!customers.length){
    const tr=el("tr"),td=el("td","","NO CUSTOMERS REGISTERED IN CST-01 YET.");
-   td.colSpan=4;tr.append(td);sBody.append(tr);return;
+   td.colSpan=5;tr.append(td);sBody.append(tr);return;
   }
   customers.slice(0,12).forEach(c=>{
    const custEnqs=enquiries.filter(e=>Number(e.customer_id)===Number(c.customer_id));
@@ -235,7 +504,18 @@ function renderCrmWorkspace(host){
    const cTd=el("td");cTd.append(el("span","ef-status-badge is-"+String(c.customer_status||"Active").toLowerCase(),c.customer_status||"Active"),el("small","ef-crm-sub",`${c.payment_terms||"Credit"} (${c.credit_days??0}d)`));
    const eTd=el("td","ef-mono",String(custEnqs.length));
    const lTd=el("td");lTd.append(el("span","ef-status-badge is-"+String(latest).toLowerCase().replace(/\s+/g,"-"),latest));
-   tr.append(nTd,cTd,eTd,lTd);
+   const qTd=el("td");
+   const logBtn=el("button","erp-btn erp-btn-secondary ef-btn-xs","+ LOG");
+   logBtn.type="button";
+   logBtn.dataset.tip=`Log follow-up for ${c.customer_name}`;
+   logBtn.onclick=()=>{
+    fuCard.hidden=false;
+    $("crmFuCustomer").value=`${c.customer_code||""} · ${c.customer_name||""}`.trim();
+    if(custEnqs[0]?.enquiry_number)$("crmFuEnquiry").value=custEnqs[0].enquiry_number;
+    $("crmFuRemark").focus();
+   };
+   qTd.append(logBtn);
+   tr.append(nTd,cTd,eTd,lTd,qTd);
    sBody.append(tr);
   });
  }
@@ -244,10 +524,337 @@ function renderCrmWorkspace(host){
  Promise.allSettled([api("/api/cst/customers"),api("/api/enq/enquiries")]).then(([cRes,eRes])=>{
   if(cRes.status==="fulfilled")customers=cRes.value.customers||[];
   if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];
-  renderCrmStatsAndSummary();
+  renderCrmDeskRows();
  });
 }
 
+/* ========================================================
+   06 · REPORT WORKSPACE (RPT-01 — ALL SUMMARY CALCULATIONS & ANALYTICS)
+   ======================================================== */
+function renderReportWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-rpt-hub" id="efRptHub" data-form-code="RPT-01">
+  <header class="ef-title">
+   <span>REPORT · EXECUTIVE ANALYTICS &amp; SUMMARY CALCULATIONS</span>
+   <span class="erp-form-id-badge">FORM ID: RPT-01</span>
+   <div class="ef-header-actions">
+    <button type="button" id="rptRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Refresh Report Data" data-tip="Recalculate all KPIs &amp; summaries from live ERP data">${ic("refresh")}</button>
+    <button type="button" id="rptExportCsvBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-tip="Download current report tab summary as CSV">${ic("doc")}<span>EXPORT CSV</span></button>
+    <button type="button" id="efRptTcodeJump" class="ef-tcode-jump-btn erp-icon-btn is-dark" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+
+  <nav class="ef-tabs ef-branch-section-tabs ef-rpt-tabs" id="rptTabBar" role="tablist">
+   <button type="button" class="active" data-rpt-tab="kpi">01 · EXECUTIVE KPIs &amp; PIPELINE FUNNEL</button>
+   <button type="button" data-rpt-tab="customers">02 · CUSTOMER &amp; CREDIT SUMMARY</button>
+   <button type="button" data-rpt-tab="channels">03 · LEAD CHANNEL &amp; BUDGET PLAN</button>
+   <button type="button" data-rpt-tab="workload">04 · BRANCH &amp; EMPLOYEE WORKLOAD</button>
+  </nav>
+
+  <div class="ef-rpt-body">
+   <section class="ef-rpt-panel" data-rpt-panel="kpi">
+    <div class="ef-crm-kpi-grid" id="rptKpiGrid">
+     <div class="ef-crm-kpi is-blue"><span>REGISTERED CUSTOMERS</span><strong id="rptStatCustomers">0</strong><small>CST-01 Directory</small></div>
+     <div class="ef-crm-kpi is-amber"><span>ACTIVE ENQUIRIES</span><strong id="rptStatOpenEnq">0</strong><small>Draft &amp; Open Leads</small></div>
+     <div class="ef-crm-kpi is-purple"><span>QUOTATIONS SENT</span><strong id="rptStatQuoted">0</strong><small>Quoted Pipeline</small></div>
+     <div class="ef-crm-kpi is-green"><span>WON / PO / SALES ORDER</span><strong id="rptStatWon">0</strong><small>Converted for Operations</small></div>
+     <div class="ef-crm-kpi is-rose"><span>LOST / CLOSED</span><strong id="rptStatLost">0</strong><small>Closed Opportunities</small></div>
+     <div class="ef-crm-kpi is-teal"><span>FEEDBACK &amp; FOLLOW-UPS</span><strong id="rptStatFollowups">0</strong><small>Logged CRM Interactions</small></div>
+    </div>
+
+    <div class="ef-crm-pipeline-strip">
+     <div class="ef-pipe-step is-enq"><span>STAGE 01</span><strong>Enquiry Entry (ENQ-01)</strong><b id="rptPipeStageEnq">0 Active</b></div>
+     <div class="ef-pipe-arrow">→</div>
+     <div class="ef-pipe-step is-quo"><span>STAGE 02</span><strong>Quotation &amp; Follow-up</strong><b id="rptPipeStageQuoted">0 Quoted</b></div>
+     <div class="ef-pipe-arrow">→</div>
+     <div class="ef-pipe-step is-po"><span>STAGE 03</span><strong>PO / Sales Order</strong><b id="rptPipeStageWon">0 Confirmed</b></div>
+     <div class="ef-pipe-arrow">→</div>
+     <div class="ef-pipe-step is-ops"><span>STAGE 04</span><strong>Operation Execution</strong><b>Handover to OPS</b></div>
+    </div>
+
+    <div class="ef-rpt-calc-grid">
+     <div class="ef-rpt-calc-card"><span>ENQUIRY CONVERSION RATE</span><strong id="rptWinRate">0%</strong><small id="rptWinRateSub">Won / Total Enquiries</small></div>
+     <div class="ef-rpt-calc-card"><span>TOTAL APPROVED CREDIT LIMIT</span><strong id="rptTotalCredit">₹0</strong><small id="rptActiveCustomersSub">Active CST-01 Accounts</small></div>
+     <div class="ef-rpt-calc-card"><span>MONTHLY LEAD CHANNEL BUDGET</span><strong id="rptChannelBudget">₹0</strong><small id="rptChannelExpectedSub">Expected Monthly Enquiries</small></div>
+     <div class="ef-rpt-calc-card"><span>ACTIVE STAFF &amp; BRANCHES</span><strong id="rptOrgCount">0 Staff · 0 Branches</strong><small>EMP-01 &amp; BRN-01 Coverage</small></div>
+    </div>
+   </section>
+
+   <section class="ef-rpt-panel" data-rpt-panel="customers" hidden>
+    <div class="ef-crm-card">
+     <div class="ef-crm-card-head">
+      <div><strong>CUSTOMER SUMMARY &amp; CREDIT EXPOSURE (CST-01)</strong><small>Consolidated customer accounts, credit days, limits &amp; enquiry volume</small></div>
+      <span class="ef-section-pill" id="rptCustomerPill">0 Accounts</span>
+     </div>
+     <div class="ef-table-wrap">
+      <table class="ef-table ef-crm-table">
+       <thead><tr><th>CODE</th><th>CUSTOMER NAME</th><th>TYPE / CITY</th><th>PAYMENT TERMS</th><th>CREDIT LIMIT</th><th>ENQUIRIES</th><th>WON</th><th>LATEST STAGE</th></tr></thead>
+       <tbody id="rptCustomerRows"></tbody>
+      </table>
+     </div>
+    </div>
+   </section>
+
+   <section class="ef-rpt-panel" data-rpt-panel="channels" hidden>
+    <div class="ef-crm-card">
+     <div class="ef-crm-card-head">
+      <div><strong>LEAD CHANNEL BUDGET &amp; ROI SUMMARY (LCH-01)</strong><small>Budget allocation, expected enquiry targets &amp; actual ENQ-01 conversion</small></div>
+      <span class="ef-section-pill" id="rptChannelPill">0 Channels</span>
+     </div>
+     <div class="ef-table-wrap">
+      <table class="ef-table ef-crm-table">
+       <thead><tr><th>CODE</th><th>CHANNEL NAME</th><th>SOURCE TYPE</th><th>BUDGET</th><th>EXPECTED LEADS</th><th>ACTUAL ENQUIRIES</th><th>EST. COST / LEAD</th><th>STATUS</th></tr></thead>
+       <tbody id="rptChannelRows"></tbody>
+      </table>
+     </div>
+    </div>
+   </section>
+
+   <section class="ef-rpt-panel" data-rpt-panel="workload" hidden>
+    <div class="ef-crm-split-grid">
+     <div class="ef-crm-card">
+      <div class="ef-crm-card-head">
+       <div><strong>EMPLOYEE ENQUIRY OWNERSHIP (EMP-01)</strong><small>Leads handled &amp; conversion by team member</small></div>
+       <span class="ef-section-pill" id="rptEmpPill">0 Employees</span>
+      </div>
+      <div class="ef-table-wrap">
+       <table class="ef-table ef-crm-table">
+        <thead><tr><th>EMPLOYEE</th><th>DEPARTMENT</th><th>HANDLED</th><th>WON</th><th>CONVERSION</th></tr></thead>
+        <tbody id="rptEmpRows"></tbody>
+       </table>
+      </div>
+     </div>
+     <div class="ef-crm-card">
+      <div class="ef-crm-card-head">
+       <div><strong>BRANCH ENQUIRY SUMMARY (BRN-01)</strong><small>Branch-wise lead distribution &amp; confirmed orders</small></div>
+       <span class="ef-section-pill" id="rptBranchPill">0 Branches</span>
+      </div>
+      <div class="ef-table-wrap">
+       <table class="ef-table ef-crm-table">
+        <thead><tr><th>BRANCH</th><th>CITY / TYPE</th><th>TOTAL ENQUIRIES</th><th>QUOTED</th><th>WON</th></tr></thead>
+        <tbody id="rptBranchRows"></tbody>
+       </table>
+      </div>
+     </div>
+    </div>
+   </section>
+  </div>
+ </section>`;
+
+ let activeRptTab="kpi";
+ let dataset={customers:[],enquiries:[],channels:[],employees:[],branches:[]};
+
+ function switchRptTab(tab){
+  activeRptTab=tab;
+  host.querySelectorAll("[data-rpt-tab]").forEach(b=>b.classList.toggle("active",b.dataset.rptTab===tab));
+  host.querySelectorAll("[data-rpt-panel]").forEach(p=>{p.hidden=p.dataset.rptPanel!==tab;});
+ }
+ host.querySelectorAll("[data-rpt-tab]").forEach(btn=>btn.addEventListener("click",()=>switchRptTab(btn.dataset.rptTab)));
+
+ function renderAllCalculations(){
+  const {customers,enquiries,channels,employees,branches}=dataset;
+  const followups=loadCrmFollowups();
+
+  const draftOpen=enquiries.filter(e=>["draft","open"].includes(String(e.enquiry_status||"Open").toLowerCase())).length;
+  const quoted=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="quoted").length;
+  const won=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
+  const lost=enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="lost").length;
+  const winRate=enquiries.length?Math.round((won/enquiries.length)*100):0;
+
+  const totalCredit=customers.reduce((acc,c)=>acc+(Number(c.credit_limit)||0),0);
+  const activeCustCount=customers.filter(c=>String(c.customer_status||"Active").toLowerCase()==="active").length;
+  const totalBudget=channels.reduce((acc,ch)=>acc+(Number(ch.amount_to_be_paid)||0),0);
+  const totalExpected=channels.reduce((acc,ch)=>acc+(Number(ch.expected_enquiries)||0),0);
+
+  $("rptStatCustomers").textContent=String(customers.length);
+  $("rptStatOpenEnq").textContent=String(draftOpen);
+  $("rptStatQuoted").textContent=String(quoted);
+  $("rptStatWon").textContent=String(won);
+  $("rptStatLost").textContent=String(lost);
+  $("rptStatFollowups").textContent=String(followups.length);
+  $("rptPipeStageEnq").textContent=`${draftOpen} Active`;
+  $("rptPipeStageQuoted").textContent=`${quoted} Quoted`;
+  $("rptPipeStageWon").textContent=`${won} Confirmed`;
+  $("rptWinRate").textContent=`${winRate}%`;
+  $("rptWinRateSub").textContent=`${won} Won out of ${enquiries.length} Total Enquiries`;
+  $("rptTotalCredit").textContent=fmtINR(totalCredit);
+  $("rptActiveCustomersSub").textContent=`${activeCustCount} Active / ${customers.length} Total Accounts`;
+  $("rptChannelBudget").textContent=fmtINR(totalBudget);
+  $("rptChannelExpectedSub").textContent=`Target: ${totalExpected} Expected Enquiries`;
+  $("rptOrgCount").textContent=`${employees.length} Staff · ${branches.length} Branches`;
+
+  // Tab 2: Customers Summary
+  $("rptCustomerPill").textContent=`${customers.length} Accounts`;
+  const cBody=$("rptCustomerRows");
+  cBody.replaceChildren();
+  if(!customers.length){
+   const tr=el("tr"),td=el("td","","NO CUSTOMER DATA AVAILABLE IN CST-01.");
+   td.colSpan=8;tr.append(td);cBody.append(tr);
+  }else{
+   customers.forEach(c=>{
+    const cEnqs=enquiries.filter(e=>Number(e.customer_id)===Number(c.customer_id));
+    const cWon=cEnqs.filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
+    const latest=cEnqs[0]?.enquiry_status||(cEnqs.length?"Open":"No Enquiry");
+    const tr=el("tr");
+    const stBadge=el("span","ef-status-badge is-"+String(latest).toLowerCase().replace(/\s+/g,"-"),latest);
+    const lTd=el("td");lTd.append(stBadge);
+    tr.append(
+     el("td","ef-mono",c.customer_code||"—"),
+     el("td","ef-strong-cell",c.customer_name||"—"),
+     el("td","",`${c.customer_type||"—"} · ${c.city||"—"}`),
+     el("td","",`${c.payment_terms||"Credit"} (${c.credit_days??0}d)`),
+     el("td","ef-mono",fmtINR(c.credit_limit||0)),
+     el("td","ef-mono",String(cEnqs.length)),
+     el("td","ef-mono",String(cWon)),
+     lTd
+    );
+    cBody.append(tr);
+   });
+  }
+
+  // Tab 3: Lead Channel & Budget Plan
+  $("rptChannelPill").textContent=`${channels.length} Channels`;
+  const chBody=$("rptChannelRows");
+  chBody.replaceChildren();
+  if(!channels.length){
+   const tr=el("tr"),td=el("td","","NO LEAD CHANNELS CONFIGURED IN LCH-01 YET.");
+   td.colSpan=8;tr.append(td);chBody.append(tr);
+  }else{
+   channels.forEach(ch=>{
+    const actual=enquiries.filter(e=>Number(e.lead_channel_id)===Number(ch.channel_id)).length;
+    const budget=Number(ch.amount_to_be_paid)||0;
+    const cpl=actual>0?fmtINR(Math.round(budget/actual)):"—";
+    const st=ch.status||"Active";
+    const tr=el("tr");
+    const sTd=el("td");sTd.append(el("span","ef-status-badge is-"+st.toLowerCase(),st));
+    tr.append(
+     el("td","ef-mono",ch.channel_code||"—"),
+     el("td","ef-strong-cell",ch.channel_name||"—"),
+     el("td","",ch.lead_source_type||"—"),
+     el("td","ef-mono",fmtINR(budget)),
+     el("td","ef-mono",String(ch.expected_enquiries||0)),
+     el("td","ef-mono",String(actual)),
+     el("td","ef-mono",cpl),
+     sTd
+    );
+    chBody.append(tr);
+   });
+  }
+
+  // Tab 4: Workload by Employee & Branch
+  $("rptEmpPill").textContent=`${employees.length} Staff`;
+  const eBody=$("rptEmpRows");
+  eBody.replaceChildren();
+  if(!employees.length){
+   const tr=el("tr"),td=el("td","","NO EMPLOYEES IN EMP-01 YET.");
+   td.colSpan=5;tr.append(td);eBody.append(tr);
+  }else{
+   employees.forEach(emp=>{
+    const handled=enquiries.filter(e=>Number(e.handled_by_employee_id)===Number(emp.employee_id)||Number(e.received_by_employee_id)===Number(emp.employee_id));
+    const eWon=handled.filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
+    const conv=handled.length?Math.round((eWon/handled.length)*100)+"%":"0%";
+    const tr=el("tr");
+    tr.append(
+     el("td","ef-strong-cell",`${emp.employee_code||""} · ${emp.employee_name||""}`),
+     el("td","",emp.department||"—"),
+     el("td","ef-mono",String(handled.length)),
+     el("td","ef-mono",String(eWon)),
+     el("td","ef-mono",conv)
+    );
+    eBody.append(tr);
+   });
+  }
+
+  $("rptBranchPill").textContent=`${branches.length} Branches`;
+  const bBody=$("rptBranchRows");
+  bBody.replaceChildren();
+  if(!branches.length){
+   const tr=el("tr"),td=el("td","","NO BRANCHES FOUND.");
+   td.colSpan=5;tr.append(td);bBody.append(tr);
+  }else{
+   branches.forEach(b=>{
+    const bEnqs=enquiries.filter(e=>Number(e.assigned_branch_id)===Number(b.branch_id));
+    const bQuoted=bEnqs.filter(e=>String(e.enquiry_status||"").toLowerCase()==="quoted").length;
+    const bWon=bEnqs.filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
+    const tr=el("tr");
+    tr.append(
+     el("td","ef-strong-cell",`${b.branch_code||""} · ${b.branch_name||""}`),
+     el("td","",b.city||(b.is_default?"HEAD OFFICE":"BRANCH")),
+     el("td","ef-mono",String(bEnqs.length)),
+     el("td","ef-mono",String(bQuoted)),
+     el("td","ef-mono",String(bWon))
+    );
+    bBody.append(tr);
+   });
+  }
+ }
+
+ async function loadReportData(){
+  const [cRes,eRes,chRes,empRes,brRes]=await Promise.allSettled([
+   api("/api/cst/customers"),
+   api("/api/enq/enquiries"),
+   api("/api/lead-channels"),
+   api("/api/employees"),
+   api("/api/branches")
+  ]);
+  dataset={
+   customers:cRes.status==="fulfilled"?(cRes.value.customers||[]):[],
+   enquiries:eRes.status==="fulfilled"?(eRes.value.enquiries||[]):[],
+   channels:chRes.status==="fulfilled"?(chRes.value.channels||[]):[],
+   employees:empRes.status==="fulfilled"?(empRes.value.employees||[]):[],
+   branches:brRes.status==="fulfilled"?(brRes.value.branches||[]):[]
+  };
+  renderAllCalculations();
+ }
+
+ $("rptRefreshBtn").onclick=loadReportData;
+ $("efRptTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("rptExportCsvBtn").onclick=()=>{
+  let rows=[["Metric","Value"]];
+  if(activeRptTab==="customers"){
+   rows=[["Code","Customer Name","Type","City","Payment Terms","Credit Limit","Enquiries"]];
+   dataset.customers.forEach(c=>{
+    const cnt=dataset.enquiries.filter(e=>Number(e.customer_id)===Number(c.customer_id)).length;
+    rows.push([c.customer_code||"",c.customer_name||"",c.customer_type||"",c.city||"",c.payment_terms||"",String(c.credit_limit||0),String(cnt)]);
+   });
+  }else if(activeRptTab==="channels"){
+   rows=[["Code","Channel Name","Source Type","Budget","Expected Leads","Status"]];
+   dataset.channels.forEach(ch=>rows.push([ch.channel_code||"",ch.channel_name||"",ch.lead_source_type||"",String(ch.amount_to_be_paid||0),String(ch.expected_enquiries||0),ch.status||""]));
+  }else if(activeRptTab==="workload"){
+   rows=[["Employee Code","Employee Name","Department","Handled Enquiries"]];
+   dataset.employees.forEach(emp=>{
+    const cnt=dataset.enquiries.filter(e=>Number(e.handled_by_employee_id)===Number(emp.employee_id)).length;
+    rows.push([emp.employee_code||"",emp.employee_name||"",emp.department||"",String(cnt)]);
+   });
+  }else{
+   rows=[
+    ["Registered Customers",String(dataset.customers.length)],
+    ["Total Enquiries",String(dataset.enquiries.length)],
+    ["Won / Confirmed",String(dataset.enquiries.filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length)],
+    ["Lead Channels",String(dataset.channels.length)],
+    ["Employees",String(dataset.employees.length)],
+    ["Branches",String(dataset.branches.length)]
+   ];
+  }
+  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  a.href=url;
+  a.download=`RAJA-ERP-RPT01-${activeRptTab}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ };
+
+ loadReportData();
+}
+
+/* ========================================================
+   04 · OPERATION EXECUTION WORKSPACE
+   ======================================================== */
 function renderOpsWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
@@ -305,30 +912,197 @@ function renderOpsWorkspace(host){
  }).catch(()=>{});
 }
 
-function home(code){
- const host=$("companyModuleContainer");if(!host)return;
- host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");host.replaceChildren();
- if(code==="CRM"){renderCrmWorkspace(host);return;}
- if(code==="OPS"){renderOpsWorkspace(host);return;}
- if(code==="MST"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">MASTER <span class="erp-form-id-badge">MODULE: MST</span></header><div class="ef-toolbar"><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">01 · CUSTOMER MASTER (CST-01)</button><button id="efOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">02 · EMPLOYEE MASTER (EMP-01)</button></div></section>';
-  $("efOpenCustomer").onclick=customer;
-  $("efOpenEmployee").onclick=()=>employee();
- }
- if(code==="HRA"){
-  host.innerHTML='<section class="ef-window"><header class="ef-title">HRA · HUMAN RESOURCES &amp; ADMINISTRATION <span class="erp-form-id-badge">MODULE: HRA</span></header><div class="ef-toolbar"><button id="efHraOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">01 · EMPLOYEE MASTER (EMP-01)</button></div></section>';
-  $("efHraOpenEmployee").onclick=()=>employee();
- }
+/* ========================================================
+   07 · HRA WORKSPACE (NO EMPLOYEE MASTER — EMP-01 IS IN MASTER)
+   ======================================================== */
+function renderHraWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efHraHub" data-form-code="HRA-HUB">
+  <header class="ef-title">
+   <span>HRA · HUMAN RESOURCES &amp; ADMINISTRATION</span>
+   <span class="erp-form-id-badge">MODULE: HRA</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efHraTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice ef-hra-notice">
+    <div>
+     <strong>HR ADMINISTRATION DESK (ATTENDANCE, PAYROLL &amp; STATUTORY COMPLIANCE)</strong>
+     <p>Employee Master directory (<b>EMP-01</b>) is centrally managed inside <b>03 · MASTER</b> so all CRM, Operation &amp; Branch workflows share one unified employee record.</p>
+    </div>
+    <button type="button" id="efHraGoMasterBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-pill" data-tip="Open Employee Master (EMP-01) inside Master">${ic("select")}<span>MASTER · EMP-01</span></button>
+   </div>
+   <div class="ef-ops-grid">
+    <div class="ef-ops-card is-blue">
+     <span>01 · ATTENDANCE</span>
+     <h3>Daily Attendance &amp; Shift Roster</h3>
+     <p>Track branch check-ins, field executive attendance logs, overtime shifts &amp; holiday schedules per branch.</p>
+     <strong>Branch Shift Control</strong>
+    </div>
+    <div class="ef-ops-card is-teal">
+     <span>02 · LEAVE DESK</span>
+     <h3>Leave &amp; Travel Expense Claims</h3>
+     <p>Approve employee casual/earned leave applications, driver TA/DA allowances &amp; field visit reimbursements.</p>
+     <strong>Approval Workflow Ready</strong>
+    </div>
+    <div class="ef-ops-card is-amber">
+     <span>03 · PAYROLL</span>
+     <h3>Monthly Salary &amp; Payslip Run</h3>
+     <p>Calculate basic pay, HRA, conveyance, advances &amp; generate branch-wise monthly salary registers.</p>
+     <strong>FY Locked Payroll</strong>
+    </div>
+    <div class="ef-ops-card is-purple">
+     <span>04 · STATUTORY</span>
+     <h3>PF, ESIC &amp; Professional Tax</h3>
+     <p>Maintain monthly EPFO ECR challans, ESIC employer contributions &amp; statutory compliance filings.</p>
+     <strong>Audit Compliance Desk</strong>
+    </div>
+   </div>
+  </div>
+ </section>`;
+
+ $("efHraTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efHraGoMasterBtn").onclick=()=>employee();
 }
+
+/* ========================================================
+   01 · DASHBOARD & 05 · FINANCE WORKSPACES
+   ======================================================== */
+function renderDashboardWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ const compName=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
+ const branchName=window.erpBranch?.activeName()||"HEAD OFFICE";
+ const fy=document.documentElement.dataset.financialYear||"CURRENT FY";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efDbHub" data-form-code="DB-HUB">
+  <header class="ef-title">
+   <span>DASHBOARD · COMPANY OVERVIEW WORKSPACE</span>
+   <span class="erp-form-id-badge">MODULE: DB</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efDbTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div>
+     <strong>${compName}</strong>
+     <p>Active Branch: <b>${branchName}</b> · Financial Year: <b>${fy}</b>. Use the quick launchers below or <b>SPLIT VIEW</b> in the window bar to work across multiple screens simultaneously.</p>
+    </div>
+    <button type="button" id="efDbOpenReportBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill" data-tip="Open Summary Calculations &amp; KPIs (RPT-01)">${ic("doc")}<span>OPEN REPORTS (RPT-01)</span></button>
+   </div>
+   <div class="ef-ops-grid">
+    <div class="ef-ops-card is-teal"><span>QUICK LAUNCH · CRM</span><h3>Enquiry Entry (ENQ-01)</h3><p>Log new client logistics enquiries &amp; auto-fetch CST-01 credit terms.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickEnq">OPEN ENQ-01 →</button></div>
+    <div class="ef-ops-card is-blue"><span>QUICK LAUNCH · MASTER</span><h3>Customer Master (CST-01)</h3><p>Manage 6-tab customer KYC, addresses, credit limit &amp; agreements.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickCst">OPEN CST-01 →</button></div>
+    <div class="ef-ops-card is-amber"><span>QUICK LAUNCH · MASTER</span><h3>Employee &amp; Branch Master</h3><p>Maintain EMP-01 staff directory &amp; BRN-01 branch access control.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickEmp">OPEN EMP-01 →</button></div>
+    <div class="ef-ops-card is-purple"><span>QUICK LAUNCH · CRM</span><h3>Lead Channels (LCH-01)</h3><p>Track enquiry providers, monthly marketing budgets &amp; expected leads.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickLch">OPEN LCH-01 →</button></div>
+   </div>
+  </div>
+ </section>`;
+ $("efDbTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efDbOpenReportBtn").onclick=()=>reportWorkspace();
+ $("dbQuickEnq").onclick=()=>enquiry();
+ $("dbQuickCst").onclick=()=>customer();
+ $("dbQuickEmp").onclick=()=>employee();
+ $("dbQuickLch").onclick=()=>leadChannel();
+}
+
+function renderFinanceWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efFinHub" data-form-code="FIN-HUB">
+  <header class="ef-title">
+   <span>FINANCE · BILLING, LEDGERS &amp; CREDIT CONTROL</span>
+   <span class="erp-form-id-badge">MODULE: FIN</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efFinTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div>
+     <strong>FINANCIAL ACCOUNTING &amp; CREDIT CONTROL</strong>
+     <p>Manage freight invoicing, GST tax ledgers, TDS deductions &amp; customer credit exposure linked with <b>CST-01</b> &amp; Financial Period rules.</p>
+    </div>
+    <button type="button" id="efFinOpenCstBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-pill" data-tip="Review customer credit limits &amp; agreements (CST-01)">${ic("select")}<span>CREDIT MASTER (CST-01)</span></button>
+   </div>
+   <div class="ef-ops-grid">
+    <div class="ef-ops-card is-blue"><span>01 · RECEIVABLES</span><h3>Freight Tax Invoicing</h3><p>Generate GST-compliant freight bills from POD-verified trips.</p><strong>GST Ready Ledger</strong></div>
+    <div class="ef-ops-card is-teal"><span>02 · PAYABLES</span><h3>Vendor &amp; Market Fleet Settlement</h3><p>Track lorry advance, balance hire &amp; TDS deductions for market vehicles.</p><strong>TDS Compliance Active</strong></div>
+    <div class="ef-ops-card is-amber"><span>03 · CREDIT</span><h3>Customer Credit Limit Watch</h3><p>Monitor overdue bills against CST-01 approved credit days &amp; limits.</p><strong>Credit Exposure Sync</strong></div>
+    <div class="ef-ops-card is-purple"><span>04 · RECONCILIATION</span><h3>Bank &amp; Cash Voucher Desk</h3><p>Reconcile NEFT/RTGS receipts, trip advances &amp; branch petty cash.</p><strong>FY Period Locked</strong></div>
+   </div>
+  </div>
+ </section>`;
+ $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efFinOpenCstBtn").onclick=()=>customer();
+}
+
+function home(code){
+ const map={
+  DB:{title:"DASHBOARD",tcode:"DB",module:"DB",render:renderDashboardWorkspace},
+  CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
+  MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:host=>{
+   const ic=k=>window.erpIcons?.[k]||"";
+   host.innerHTML=`<section class="ef-window ef-mst-hub"><header class="ef-title"><span>MASTER DATA MANAGEMENT</span><span class="erp-form-id-badge">MODULE: MST</span><div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button></div></header><div class="ef-toolbar"><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">01 · CUSTOMER MASTER (CST-01)</button><button id="efOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">02 · EMPLOYEE MASTER (EMP-01)</button><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="OPEN" data-form-code="BRN-01" data-action-code="MST-BRANCH-OPEN-001">03 · BRANCH MASTER (BRN-01)</button></div></section>`;
+   $("efOpenCustomer").onclick=()=>customer();
+   $("efOpenEmployee").onclick=()=>employee();
+   $("efOpenBranch").onclick=()=>branchMaster();
+   $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+  }},
+  OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
+  FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
+  RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
+  HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace}
+ };
+ const cfg=map[code];
+ if(!cfg)return;
+ if(erpWindowManager.has(code)){
+  erpWindowManager.focus(code);
+  return;
+ }
+ const host=erpWindowManager.mount(code,{title:cfg.title,tcode:cfg.tcode,module:cfg.module,fresh:true});
+ if(host)cfg.render(host);
+}
+
 document.addEventListener("click",event=>{
  const card=event.target.closest?.(".erp-module-card[data-module-code]");
  if(card)setTimeout(()=>home(card.dataset.moduleCode),0);
 });
 
-function branchMaster(){
+function reportWorkspace(opts={}){
  if(!cid())return;
+ if(erpWindowManager.has("RPT")&&!opts.forceReload){
+  erpWindowManager.focus("RPT");
+  return;
+ }
+ const host=erpWindowManager.mount("RPT",{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",fresh:true});
+ if(host)renderReportWorkspace(host);
+}
+
+function branchMaster(opts={}){
+ if(!cid())return;
+ if(erpWindowManager.has("BRN-01")&&!opts.forceReload&&!window.__erpBranchBeforeFY){
+  erpWindowManager.focus("BRN-01");
+  return;
+ }
  const ic=k=>window.erpIcons?.[k]||"";
- const host=$("companyModuleContainer");host.classList.add("ef-fullscreen-host");document.body.classList.add("erp-fullscreen-lock");
+ const host=erpWindowManager.mount("BRN-01",{
+  title:"BRANCH MASTER",
+  tcode:"BRN-01",
+  module:"MST",
+  fresh:true,
+  onClose:()=>{
+   if(window.__erpBranchBeforeFY){
+    window.__erpBranchBeforeFY=false;
+    const erp=$("erpWorkspace");if(erp)erp.hidden=true;
+    const gateway=$("erpGateway");if(gateway)gateway.hidden=true;
+    const companyPanel=$("companyAccessPanel");if(companyPanel)companyPanel.hidden=false;
+   }
+  }
+ });
+ if(!host)return;
  host.innerHTML=`<section class="ef-window" id="efBranchMaster" data-resource-code="MST_BRANCH" data-form-code="BRN-01" data-screen-code="MST-BRANCH-001">
   <header class="ef-title">
    <span>BRANCH MASTER</span>
@@ -336,7 +1110,7 @@ function branchMaster(){
    <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span>
    <div class="ef-header-actions">
     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efBranchTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
-    <button type="button" id="efBackToMaster" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back" data-tip="Exit Branch Master &amp; go back">${ic("back")}</button>
+    <button type="button" id="efBackToMaster" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back" data-tip="Close Branch Master tab">${ic("back")}</button>
    </div>
   </header>
   <div class="ef-company-context">
@@ -658,7 +1432,7 @@ function branchMaster(){
  $("efBackToBranchRegister").onclick=()=>{editingBranchId=null;editingBranchSnapshot=null;selectedIsDefault=false;showRegister();};
  $("efBranchCancel").onclick=()=>{editingBranchId=null;editingBranchSnapshot=null;selectedIsDefault=false;showRegister();};
  root.dataset.screenCode=window.__erpBranchBeforeFY?"MST-BRANCH-SELECT-001":"MST-BRANCH-001";
- const showBranch=()=>{if(branchStamp)branchStamp.textContent="ACTIVE BRANCH: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
+ const showBranch=()=>{if(branchStamp&&root.isConnected)branchStamp.textContent="ACTIVE BRANCH: "+(window.erpBranch?.activeName()||"NOT SELECTED")+" · "+(document.documentElement.dataset.activeBranchCode||"");};
  showBranch();document.addEventListener("erp:branchchange",showBranch);
  const companyName=$("efBranchCompanyName"),companyCode=$("efBranchCompanyCode");
  if(companyName)companyName.textContent=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
@@ -753,8 +1527,8 @@ function branchMaster(){
  }
  async function selectBranch(branch,button){
   try{button.disabled=true;await api("/api/branch/select",{branchId:Number(branch.branch_id)});if(window.erpBranch)await window.erpBranch.refresh();
-   if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const ws=$("erpModuleWorkspace"),detail=$("erpModuleScreen"),period=$("financialPeriodScreen");if(ws)ws.hidden=true;if(detail)detail.hidden=true;if(period)period.hidden=false;host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");host.replaceChildren();document.documentElement.dataset.erpCurrentScreen="financial-period";}
-   else{host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");home("MST");}
+   if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;erpWindowManager.clearAll();const ws=$("erpModuleWorkspace"),detail=$("erpModuleScreen"),period=$("financialPeriodScreen");if(ws)ws.hidden=true;if(detail)detail.hidden=true;if(period)period.hidden=false;document.documentElement.dataset.erpCurrentScreen="financial-period";}
+   else{erpWindowManager.close("BRN-01");if(!erpWindowManager.openCount())home("MST");}
   }catch(error){status(root,error.message,"error");button.disabled=false;}
  }
  function selectBranchForAccess(branch){
@@ -820,28 +1594,56 @@ function branchMaster(){
  };
  $("efBranchRefresh").onclick=()=>load();
  $("efBranchTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efBackToMaster").onclick=()=>{host.classList.remove("ef-fullscreen-host");document.body.classList.remove("erp-fullscreen-lock");if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;const erp=$("erpWorkspace");if(erp)erp.hidden=true;const gateway=$("erpGateway");if(gateway)gateway.hidden=true;const companyPanel=$("companyAccessPanel");if(companyPanel)companyPanel.hidden=false;}else{home("MST");}};
+ $("efBackToMaster").onclick=()=>{erpWindowManager.close("BRN-01");};
  load();
 }
 
 function enquiry(opts={}){
+ if(!opts.forceReload&&!opts.restoreState&&erpWindowManager.has("ENQ-01")){
+  erpWindowManager.focus("ENQ-01");
+  return;
+ }
  if(typeof window.erpEnquiryModule==="function") return window.erpEnquiryModule({api,cid,home,status,...opts});
 }
-function customer(){
- if(typeof window.erpCustomerModule==="function") return window.erpCustomerModule({api,cid,home,status});
+function customer(opts={}){
+ if(!opts.forceReload&&erpWindowManager.has("CST-01")){
+  erpWindowManager.focus("CST-01");
+  return;
+ }
+ if(typeof window.erpCustomerModule==="function") return window.erpCustomerModule({api,cid,home,status,...opts});
 }
 function leadChannel(opts={}){
- const host=$("companyModuleContainer");
- const adaptStatus=(msg,isErr)=>host&&status(host,msg,isErr?"error":"success");
+ if(!opts.forceReload&&!opts.initialMode&&!opts.onClose&&erpWindowManager.has("LCH-01")){
+  erpWindowManager.focus("LCH-01");
+  return;
+ }
+ const adaptStatus=(msg,isErr)=>{
+  const paneBody=erpWindowManager.getBody("LCH-01");
+  if(paneBody)status(paneBody,msg,isErr?"error":"success");
+ };
  if(typeof window.erpLeadChannelModule==="function") return window.erpLeadChannelModule({api,cid,home,status:adaptStatus,...opts});
 }
 function employee(opts={}){
- const host=$("companyModuleContainer");
- const adaptStatus=(msg,isErr)=>host&&status(host,msg,isErr?"error":"success");
+ if(!opts.forceReload&&erpWindowManager.has("EMP-01")){
+  erpWindowManager.focus("EMP-01");
+  return;
+ }
+ const adaptStatus=(msg,isErr)=>{
+  const paneBody=erpWindowManager.getBody("EMP-01");
+  if(paneBody)status(paneBody,msg,isErr?"error":"success");
+ };
  if(typeof window.erpEmployeeModule==="function") return window.erpEmployeeModule({api,cid,home,status:adaptStatus,...opts});
 }
 
-window.erpForms={openBranchMaster:branchMaster,openCustomerMaster:customer,openEnquiryForm:enquiry,openLeadChannelMaster:leadChannel,openEmployeeMaster:employee};
+window.erpForms={
+ openBranchMaster:branchMaster,
+ openCustomerMaster:customer,
+ openEnquiryForm:enquiry,
+ openLeadChannelMaster:leadChannel,
+ openEmployeeMaster:employee,
+ openReportWorkspace:reportWorkspace,
+ openModuleHome:home
+};
  function lookup(inputId,type,addButton){
  let timer;
  const input=$(inputId),box=$(inputId+"Box");

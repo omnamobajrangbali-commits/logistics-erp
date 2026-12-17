@@ -50,6 +50,7 @@ document.addEventListener("DOMContentLoaded", function () {
         delete document.documentElement.dataset.periodFrom;
         delete document.documentElement.dataset.periodTo;
         document.body.classList.remove("erp-fullscreen-lock");
+        window.erpWindowManager?.clearAll?.();
         const moduleHost = document.getElementById("companyModuleContainer");
         if (moduleHost) { moduleHost.classList.remove("ef-fullscreen-host"); moduleHost.replaceChildren(); }
         if (companyCreationPanel) { companyCreationPanel.classList.remove("company-form-fullscreen"); companyCreationPanel.hidden = true; }
@@ -205,8 +206,10 @@ document.addEventListener("DOMContentLoaded", function () {
         if (moduleWorkspace) moduleWorkspace.hidden = false;
         const moduleScreen=document.getElementById("erpModuleScreen");
         const moduleExplorer=document.getElementById("erpModuleExplorer");
+        const explorerFrame=document.getElementById("erpExplorerFrame");
         if(moduleScreen)moduleScreen.hidden=false;
         if(moduleExplorer)moduleExplorer.hidden=true;
+        if(explorerFrame)explorerFrame.hidden=true;
         if (selectedCompanyPanel) selectedCompanyPanel.hidden = true;
         initializeFinancialPeriod(companyId);
         const pendingTcode = window.__erpPendingTcode;
@@ -976,6 +979,7 @@ async function loadBusinessTypes() {
 function initializeERPMainNavigation() {
     const cards = document.querySelectorAll(".erp-module-card");
     const explorer = document.getElementById("erpModuleExplorer");
+    const explorerFrame = document.getElementById("erpExplorerFrame");
     const detail = document.getElementById("erpModuleScreen");
     const back = document.getElementById("erpBackToModules");
     const title = document.getElementById("erpModuleTitle");
@@ -984,17 +988,36 @@ function initializeERPMainNavigation() {
     const info = {
         DB:  { title: "DASHBOARD", description: "COMPANY DASHBOARD WORKSPACE" },
         CRM: { title: "CRM", description: "CUSTOMER RELATIONSHIP, ENQUIRY, FOLLOW-UP & SALES PIPELINE" },
-        MST: { title: "MASTER", description: "CUSTOMER MASTER WORKSPACE" },
+        MST: { title: "MASTER", description: "CUSTOMER, EMPLOYEE & BRANCH MASTER WORKSPACE" },
         OPS: { title: "OPERATION", description: "FLEET DISPATCH, TRIP EXECUTION, LR & POD OPERATIONS" },
         FIN: { title: "FINANCE", description: "FINANCE AND ACCOUNTS WORKSPACE" },
-        RPT: { title: "REPORT", description: "REPORTING AND ANALYSIS WORKSPACE" },
+        RPT: { title: "REPORT", description: "SUMMARY CALCULATIONS, KPIS & ANALYTICS" },
         HRA: { title: "HRA", description: "HUMAN RESOURCES AND ADMINISTRATION WORKSPACE" }
     };
+
+    function syncExplorerPills() {
+        const cEl = document.getElementById("explorerCompanyPill");
+        const bEl = document.getElementById("explorerBranchPill");
+        const pEl = document.getElementById("explorerPeriodPill");
+        const compName = document.documentElement.dataset.activeCompanyName || document.getElementById("activeCompanyName")?.textContent || "—";
+        const brName = window.erpBranch?.activeName?.() || document.getElementById("activeBranchSelect")?.selectedOptions?.[0]?.textContent || "HEAD OFFICE";
+        const fyName = document.documentElement.dataset.financialYear || "ACTIVE FY";
+        const fromVal = document.documentElement.dataset.periodFrom || "";
+        const toVal = document.documentElement.dataset.periodTo || "";
+        const fmt = s => s ? s.split("-").reverse().join("/") : "";
+        if (cEl) cEl.textContent = "COMPANY: " + compName;
+        if (bEl) bEl.textContent = "BRANCH: " + brName;
+        if (pEl) pEl.textContent = fromVal && toVal ? `FY ${fyName} (${fmt(fromVal)} – ${fmt(toVal)})` : `FY: ${fyName}`;
+    }
+    document.addEventListener("erp:branchchange", syncExplorerPills);
+    document.addEventListener("erp:period-change", syncExplorerPills);
+
     cards.forEach(card => card.addEventListener("click", () => {
         const code = card.dataset.moduleCode;
         const screen = card.dataset.screenCode;
         const item = info[code];
         if (!item || !detail || !explorer) return;
+        if (explorerFrame) explorerFrame.hidden = true;
         explorer.hidden = true;
         detail.hidden = false;
         if (title) title.textContent = item.title;
@@ -1017,30 +1040,39 @@ function initializeERPMainNavigation() {
         window.__erpBranchFromFY=true;
         const period=document.getElementById("financialPeriodScreen");
         const workspace=document.getElementById("erpModuleWorkspace");
-        const explorer=document.getElementById("erpModuleExplorer");
-        const detail=document.getElementById("erpModuleScreen");
         if(period)period.hidden=true;
         if(workspace)workspace.hidden=false;
-        if(explorer)explorer.hidden=false;
-        if(detail)detail.hidden=true;
-        const masterCard=document.querySelector('.erp-module-card[data-module-code="MST"]');
-        if(masterCard)masterCard.click();
+        if(explorerFrame)explorerFrame.hidden=true;
+        if(explorer)explorer.hidden=true;
+        if(detail)detail.hidden=false;
         setTimeout(()=>window.erpForms?.openBranchMaster?.(),0);
     });
     const backToFinancialPeriod = document.getElementById("backToFinancialPeriod");
     if (backToFinancialPeriod) backToFinancialPeriod.addEventListener("click", () => {
-        if (explorer) explorer.closest("#erpModuleWorkspace").hidden = true;
-        const detailPanel = document.getElementById("erpModuleScreen");
-        if (detailPanel) detailPanel.hidden = true;
+        const ws = document.getElementById("erpModuleWorkspace");
+        if (ws) ws.hidden = true;
+        if (detail) detail.hidden = true;
         const period = document.getElementById("financialPeriodScreen");
         if (period) period.hidden = false;
+        const cChip = document.getElementById("fyActiveCompanyChip");
+        const bChip = document.getElementById("fyActiveBranchChip");
+        if (cChip) cChip.textContent = document.documentElement.dataset.activeCompanyName || "SELECTED COMPANY";
+        if (bChip) bChip.textContent = window.erpBranch?.activeName?.() || "HEAD OFFICE";
         document.documentElement.dataset.erpCurrentScreen = "financial-period";
     });
+    const expTcodeBtn = document.getElementById("explorerTcodeJump");
+    if (expTcodeBtn) expTcodeBtn.addEventListener("click", () => window.erpTcodeRouter?.openPalette());
     if (back) back.addEventListener("click", () => {
-        if (detail) detail.hidden = true;
-        if (explorer) explorer.hidden = false;
-        document.documentElement.dataset.erpCurrentScreen = "module-home";
-        delete document.documentElement.dataset.activeScreenCode;
+        if (window.erpWindowManager?.showExplorerShell) {
+            window.erpWindowManager.showExplorerShell();
+        } else {
+            if (detail) detail.hidden = true;
+            if (explorerFrame) explorerFrame.hidden = false;
+            if (explorer) explorer.hidden = false;
+            document.documentElement.dataset.erpCurrentScreen = "module-home";
+            delete document.documentElement.dataset.activeScreenCode;
+        }
+        syncExplorerPills();
     });
 }
 if (document.readyState === "loading") {
@@ -1059,6 +1091,15 @@ async function initializeFinancialPeriod(companyId) {
     const $=id=>document.getElementById(id);
     const fy=$("financialYear"), type=$("periodType"), part=$("periodValue"), from=$("periodFromDate"), to=$("periodToDate"), apply=$("applyPeriodBtn"), reset=$("resetPeriodBtn"), msg=$("periodMessage"), status=$("financialYearStatus"), display=$("activePeriodDisplay"), group=$("periodValueGroup");
     if(![fy,type,part,from,to,apply,reset,msg,status,display,group].every(Boolean)) return;
+
+    const compChip=$("fyActiveCompanyChip"), branchChip=$("fyActiveBranchChip"), presetBar=$("fyPresetBar");
+    const syncFyContext=()=>{
+        if(compChip) compChip.textContent=document.documentElement.dataset.activeCompanyName||$("activeCompanyName")?.textContent||"SELECTED COMPANY";
+        if(branchChip) branchChip.textContent=window.erpBranch?.activeName?.()||$("activeBranchSelect")?.selectedOptions?.[0]?.textContent||"HEAD OFFICE";
+    };
+    syncFyContext();
+    document.addEventListener("erp:branchchange",syncFyContext,{signal});
+
     const controls=[fy,type,part,from,to,apply,reset];
     controls.forEach(x=>x.disabled=true);
     fy.replaceChildren(); type.replaceChildren(); part.replaceChildren(); from.value=""; to.value=""; display.textContent="NOT SELECTED"; status.textContent="";
@@ -1068,6 +1109,10 @@ async function initializeFinancialPeriod(companyId) {
     const fmt=s=>s.split("-").reverse().join("/");
     const date=(y,m,d)=>new Date(Date.UTC(y,m,d));
     const opts=(el,arr)=>{el.replaceChildren(); for(const [v,l] of arr) el.add(new Option(l,v));};
+    const setPresetActive=key=>{
+        if(!presetBar) return;
+        presetBar.querySelectorAll(".fy-preset-btn").forEach(b=>b.classList.toggle("active",b.dataset.fyPreset===key));
+    };
     try {
         const r=await (window.erpPreviewDemo?.fetch || window.fetch)("/api/financial-years/"+companyId,{cache:"no-store",signal}); const data=await r.json();
         if(!r.ok || !data.success) throw new Error(data.message || "FINANCIAL YEAR LOAD FAILED");
@@ -1080,6 +1125,15 @@ async function initializeFinancialPeriod(companyId) {
         controls.forEach(x=>x.disabled=false);
         const chosen=()=>years.find(y=>String(y.id)===fy.value);
         function valid(){const f=chosen(); return !!(f&&from.value&&to.value&&from.value<=to.value&&from.value>=f.start_date&&to.value<=f.end_date);}
+        function syncActivePreset(){
+            if(type.value==="year") setPresetActive("year");
+            else if(type.value==="quarter") setPresetActive("q"+(Number(part.value||0)+1));
+            else if(type.value==="custom") setPresetActive("custom");
+            else if(type.value==="month"){
+                const nowM=(new Date().getUTCMonth()+9)%12;
+                setPresetActive(Number(part.value||0)===nowM?"curmonth":"");
+            } else setPresetActive("");
+        }
         function dates(){
             const f=chosen(), y=Number(f.start_date.slice(0,4)), i=Number(part.value||0);
             status.textContent="FY STATUS: "+f.status;
@@ -1090,6 +1144,7 @@ async function initializeFinancialPeriod(companyId) {
             if(type.value==="month"){from.value=iso(date(y,3+i,1));to.value=iso(date(y,4+i,0));}
             if(type.value==="week"){const a=new Date(Date.parse(f.start_date)+i*604800000);from.value=iso(a);to.value=iso(new Date(Math.min(a.getTime()+518400000,Date.parse(f.end_date))));}
             apply.disabled=!valid(); msg.className="";msg.textContent="";
+            syncActivePreset();
         }
         function rebuild(){
             const f=chosen(), y=Number(f.start_date.slice(0,4));
@@ -1098,6 +1153,18 @@ async function initializeFinancialPeriod(companyId) {
             if(type.value==="month"){ $("periodValueLabel").textContent="MONTH"; opts(part,Array.from({length:12},(_,i)=>[String(i),date(y,3+i,1).toLocaleString("en-IN",{month:"long",year:"numeric",timeZone:"UTC"}).toUpperCase()])); }
             if(type.value==="week"){ $("periodValueLabel").textContent="WEEK"; const count=Math.ceil((Date.parse(f.end_date)-Date.parse(f.start_date)+86400000)/604800000); opts(part,Array.from({length:count},(_,i)=>[String(i),"WEEK "+(i+1)])); }
             from.value=f.start_date;to.value=f.end_date;dates();
+        }
+        if(presetBar){
+            presetBar.querySelectorAll(".fy-preset-btn").forEach(btn=>{
+                btn.addEventListener("click",()=>{
+                    const key=btn.dataset.fyPreset;
+                    if(key==="year"){type.value="year";rebuild();}
+                    else if(key==="q1"||key==="q2"||key==="q3"||key==="q4"){type.value="quarter";rebuild();part.value=String(Number(key[1])-1);dates();}
+                    else if(key==="curmonth"){const nowM=(new Date().getMonth()+9)%12;type.value="month";rebuild();part.value=String(nowM);dates();}
+                    else if(key==="custom"){type.value="custom";rebuild();from.focus();}
+                    setPresetActive(key);
+                },{signal});
+            });
         }
         function commit(){
             if(!valid()){msg.className="is-error";msg.textContent="INVALID DATE RANGE";return;}
@@ -1111,8 +1178,10 @@ async function initializeFinancialPeriod(companyId) {
             const moduleWorkspace=$("erpModuleWorkspace");
             if(periodScreen) periodScreen.hidden=true;
             if(moduleWorkspace) moduleWorkspace.hidden=false;
+            const explorerFrame=$("erpExplorerFrame");
             const explorer=document.getElementById("erpModuleExplorer");
             const detail=document.getElementById("erpModuleScreen");
+            if(explorerFrame)explorerFrame.hidden=false;
             if(explorer)explorer.hidden=false;
             if(detail)detail.hidden=true;
             document.documentElement.dataset.erpCurrentScreen = "module-home";
@@ -1616,10 +1685,12 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CMP-01", title: "Company Master", module: "MST", desc: "Create, edit & select company" },
     { code: "BRN-01", title: "Branch Master", module: "MST", desc: "Manage branches & user access" },
     { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement" },
+    { code: "EMP-01", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments" },
     { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry" },
     { code: "LCH-01", title: "Lead Channel Master", module: "CRM", desc: "Lead sources, budgets, targets & monthly planning history" },
-    { code: "EMP-01", title: "Employee Master", module: "HRA", desc: "Internal employee directory, departments & branch assignments" }
+    { code: "RPT-01", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports" }
   ];
+  const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "RPT", "HRA"]);
 
   function normalizeTcode(raw) {
     let s = String(raw || "").trim().toUpperCase();
@@ -1631,6 +1702,8 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "ENQ01" || compact === "ENQ") return "ENQ-01";
     if (compact === "LCH01" || compact === "LCH") return "LCH-01";
     if (compact === "EMP01" || compact === "EMP") return "EMP-01";
+    if (compact === "RPT01" || compact === "RPT") return "RPT-01";
+    if (MODULE_CODES.has(compact)) return compact;
     return s;
   }
 
@@ -1659,11 +1732,11 @@ document.addEventListener("DOMContentLoaded", function () {
     palette.innerHTML = `
       <div class="erp-tcode-palette-card" role="dialog" aria-modal="true" aria-label="T-Code Command Bar">
         <div class="erp-tcode-palette-head">
-          <span>SAP-STYLE T-CODE QUICK NAVIGATION</span>
+          <span>SAP-STYLE T-CODE QUICK NAVIGATION (OPENS IN NEW TAB WINDOW)</span>
           <span><kbd>ESC</kbd> CLOSE</span>
         </div>
         <form class="erp-tcode-palette-form" id="erpTcodePaletteForm" autocomplete="off">
-          <input id="erpTcodePaletteInput" type="text" placeholder="Type /n CST-01, ENQ-01, LCH-01, EMP-01, BRN-01, CMP-01..." maxlength="30">
+          <input id="erpTcodePaletteInput" type="text" placeholder="Type CST-01, ENQ-01, LCH-01, EMP-01, RPT-01, BRN-01..." maxlength="30">
           <button type="submit" class="erp-btn erp-btn-primary">OPEN</button>
         </form>
         <div class="erp-tcode-palette-list" id="erpTcodePaletteList"></div>
@@ -1720,6 +1793,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const period = document.getElementById("financialPeriodScreen");
     const ws = document.getElementById("erpModuleWorkspace");
     const explorer = document.getElementById("erpModuleExplorer");
+    const explorerFrame = document.getElementById("erpExplorerFrame");
     const detail = document.getElementById("erpModuleScreen");
     const title = document.getElementById("erpModuleTitle");
     const codeEl = document.getElementById("erpActiveScreenCode");
@@ -1736,6 +1810,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (selPanel) selPanel.hidden = true;
     if (period) period.hidden = true;
     if (ws) ws.hidden = false;
+    if (explorerFrame) explorerFrame.hidden = true;
     if (explorer) explorer.hidden = true;
     if (detail) detail.hidden = false;
     if (title) title.textContent = moduleTitle;
@@ -1747,9 +1822,9 @@ document.addEventListener("DOMContentLoaded", function () {
     const input = document.getElementById("globalTcodeInput");
     if (!code) return;
 
-    const valid = TCODE_DIRECTORY.find(t => t.code === code);
+    const valid = TCODE_DIRECTORY.find(t => t.code === code) || MODULE_CODES.has(code);
     if (!valid) {
-      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-01, BRN-01, CST-01, ENQ-01, LCH-01, EMP-01)", "error");
+      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-01, BRN-01, CST-01, EMP-01, ENQ-01, LCH-01, RPT-01)", "error");
       return;
     }
 
@@ -1767,6 +1842,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       document.body.classList.remove("erp-fullscreen-lock");
+      window.erpWindowManager?.clearAll?.();
       const host = document.getElementById("companyModuleContainer");
       if (host) {
         host.classList.remove("ef-fullscreen-host");
@@ -1796,6 +1872,14 @@ document.addEventListener("DOMContentLoaded", function () {
       window.__erpPendingTcode = code;
       setTcodeStatus("SELECT A COMPANY FIRST TO OPEN " + code, "error");
       if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
+      return;
+    }
+
+    if (MODULE_CODES.has(code)) {
+      prepareWorkspaceModuleScreen(code, code);
+      window.erpForms?.openModuleHome?.(code);
+      setTcodeStatus("OPENED " + code + " WORKSPACE", "success");
+      if (input) input.value = code;
       return;
     }
 
@@ -1853,10 +1937,22 @@ document.addEventListener("DOMContentLoaded", function () {
         setTcodeStatus("EMPLOYEE MASTER IS LOADING...", "error");
         return;
       }
-      prepareWorkspaceModuleScreen("HRA", "EMP-01");
+      prepareWorkspaceModuleScreen("MASTER", "EMP-01");
       window.erpForms.openEmployeeMaster();
       setTcodeStatus("OPENED EMP-01 · EMPLOYEE MASTER", "success");
       if (input) input.value = "EMP-01";
+      return;
+    }
+
+    if (code === "RPT-01") {
+      if (!window.erpForms?.openReportWorkspace) {
+        setTcodeStatus("REPORTS WORKSPACE IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("REPORT", "RPT-01");
+      window.erpForms.openReportWorkspace();
+      setTcodeStatus("OPENED RPT-01 · SUMMARY REPORTS & KPIS", "success");
+      if (input) input.value = "RPT-01";
     }
   }
 
@@ -2018,6 +2114,15 @@ document.addEventListener("DOMContentLoaded", function () {
     lchRefreshBtn: "Reload Lead Channel directory",
     lchBackBtn: "Return to CRM or Enquiry draft",
     crmAddFollowupBtn: "Log a customer call, follow-up reminder or feedback note",
+    crmGoReportBtn: "Open 06 · REPORT (RPT-01) for summary calculations, funnel KPIs & analytics",
+    efHraGoMasterBtn: "Open 03 · MASTER to access Employee Master (EMP-01)",
+    rptRefreshBtn: "Recalculate all KPIs & analytics from live ERP records",
+    rptExportCsvBtn: "Download summary analytics report as CSV",
+    erpSplitToggleBtn: "Toggle Side-by-Side Split-Screen for 2 open windows",
+    erpPopoutTabBtn: "Open active screen in a separate browser window/tab",
+    erpWinTcodeBtn: "Open another module or T-Code tab without closing current work (Ctrl+K)",
+    erpReturnToOpenWinsBtn: "Resume your already-open ERP tabs without losing unsaved work",
+    explorerTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
     erpScreenshotBtn: "Capture & download a PNG screenshot of this screen"
   };
 
@@ -2131,12 +2236,17 @@ document.addEventListener("DOMContentLoaded", function () {
     if (dlg) return dlg;
     const compFs = document.getElementById("companyCreationPanel");
     if (compFs && !compFs.hidden && compFs.classList.contains("company-form-fullscreen")) return compFs;
-    const modHost = document.getElementById("companyModuleContainer");
-    if (modHost && modHost.classList.contains("ef-fullscreen-host") && modHost.children.length) return modHost;
     const modScreen = document.getElementById("erpModuleScreen");
-    if (modScreen && !modScreen.hidden) return modScreen;
+    if (modScreen && !modScreen.hidden) {
+      const focusedPane = modScreen.querySelector(".erp-win-pane.is-focused");
+      const vp = modScreen.querySelector("#erpWinViewport");
+      if (vp && vp.classList.contains("is-split")) return modScreen;
+      if (focusedPane && !focusedPane.hidden) return focusedPane;
+      return modScreen;
+    }
+    const expFrame = document.getElementById("erpExplorerFrame");
     const modWs = document.getElementById("erpModuleWorkspace");
-    if (modWs && !modWs.hidden) return modWs;
+    if (modWs && !modWs.hidden) return expFrame && !expFrame.hidden ? expFrame : modWs;
     const period = document.getElementById("financialPeriodScreen");
     if (period && !period.hidden) return period;
     const compPanel = document.getElementById("companyAccessPanel");
@@ -2146,46 +2256,6 @@ document.addEventListener("DOMContentLoaded", function () {
     const gw = document.getElementById("erpGateway");
     if (gw && !gw.hidden) return gw;
     return document.body;
-  }
-
-  function collectSameOriginCss() {
-    let css = "";
-    for (const sheet of Array.from(document.styleSheets)) {
-      try {
-        const rules = sheet.cssRules;
-        if (!rules) continue;
-        for (const r of Array.from(rules)) {
-          const text = r.cssText || "";
-          if (!/https?:\/\//i.test(text) || text.includes(window.location.origin)) {
-            css += text + "\n";
-          }
-        }
-      } catch {}
-    }
-    return css;
-  }
-
-  function syncCloneFormValues(origRoot, cloneRoot) {
-    const origInputs = origRoot.querySelectorAll("input, select, textarea");
-    const cloneInputs = cloneRoot.querySelectorAll("input, select, textarea");
-    origInputs.forEach((src, i) => {
-      const dst = cloneInputs[i];
-      if (!dst) return;
-      if (src.tagName === "SELECT") {
-        Array.from(dst.options || []).forEach((opt, idx) => {
-          opt.selected = src.selectedIndex === idx;
-          if (opt.selected) opt.setAttribute("selected", "selected");
-          else opt.removeAttribute("selected");
-        });
-      } else if (src.type === "checkbox" || src.type === "radio") {
-        if (src.checked) dst.setAttribute("checked", "checked");
-        else dst.removeAttribute("checked");
-      } else if (src.tagName === "TEXTAREA") {
-        dst.textContent = src.value || "";
-      } else {
-        dst.setAttribute("value", src.value || "");
-      }
-    });
   }
 
   function showShotToast(msg, isErr = false) {
@@ -2210,69 +2280,52 @@ document.addEventListener("DOMContentLoaded", function () {
     if (btn) btn.style.visibility = "hidden";
 
     try {
-      const target = findActiveCaptureRoot();
-      const rect = target.getBoundingClientRect();
-      const w = Math.max(900, Math.min(1800, Math.round(rect.width || window.innerWidth)));
-      const h = Math.max(600, Math.min(2600, Math.round(Math.max(target.scrollHeight || 0, rect.height || window.innerHeight))));
-
-      const clone = target.cloneNode(true);
-      syncCloneFormValues(target, clone);
-      clone.querySelectorAll("#erpScreenshotBtn, #erpHoverTip, #erpShotToast").forEach(n => n.remove());
-
-      const wrap = document.createElement("div");
-      wrap.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
-      wrap.style.cssText = `width:${w}px;min-height:${h}px;background:#edf3fa;overflow:hidden;box-sizing:border-box;`;
-      if (target === document.body) {
-        Array.from(clone.childNodes).forEach(ch => wrap.appendChild(ch));
-      } else {
-        clone.style.position = "static";
-        clone.style.width = "100%";
-        clone.style.height = "auto";
-        clone.style.maxHeight = "none";
-        clone.style.inset = "auto";
-        wrap.appendChild(clone);
+      if (typeof window.html2canvas !== "function") {
+        throw new Error("Screenshot renderer is still loading");
+      }
+      if (document.fonts?.ready) {
+        try { await document.fonts.ready; } catch {}
       }
 
-      const cssText = collectSameOriginCss();
-      const xhtml = new XMLSerializer().serializeToString(wrap);
-      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><style>${cssText.replace(/<\/style>/gi, "")}</style><foreignObject x="0" y="0" width="100%" height="100%">${xhtml}</foreignObject></svg>`;
-
-      const svgBlob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
-      const svgUrl = URL.createObjectURL(svgBlob);
-
-      const img = new Image();
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        img.src = svgUrl;
+      const target = findActiveCaptureRoot();
+      const canvas = await window.html2canvas(target, {
+        backgroundColor: "#edf3fa",
+        scale: Math.min(2, window.devicePixelRatio || 1),
+        useCORS: true,
+        logging: false,
+        ignoreElements: el => el.id === "erpScreenshotBtn" || el.id === "erpHoverTip" || el.id === "erpShotToast"
       });
-
-      const scale = Math.min(2, window.devicePixelRatio || 1);
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      const ctx = canvas.getContext("2d");
-      ctx.scale(scale, scale);
-      ctx.fillStyle = "#edf3fa";
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-      URL.revokeObjectURL(svgUrl);
 
       const code = (document.documentElement.dataset.activeScreenCode || target.dataset?.formCode || target.dataset?.screenCode || "SCREEN").replace(/[^A-Za-z0-9_-]/g, "");
       const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
       const filename = `RAJA-ERP-${code}-${stamp}.png`;
 
-      const pngUrl = canvas.toDataURL("image/png");
-      const a = document.createElement("a");
-      a.href = pngUrl;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      showShotToast(`Screenshot saved: ${filename}`);
-    } catch {
-      showShotToast("Direct PNG export blocked by browser — opening Print/Save PDF dialog", true);
-      setTimeout(() => window.print(), 350);
+      await new Promise(resolve => {
+        if (canvas.toBlob) {
+          canvas.toBlob(blob => {
+            const url = blob ? URL.createObjectURL(blob) : canvas.toDataURL("image/png");
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            if (blob) setTimeout(() => URL.revokeObjectURL(url), 1500);
+            resolve();
+          }, "image/png");
+        } else {
+          const a = document.createElement("a");
+          a.href = canvas.toDataURL("image/png");
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          resolve();
+        }
+      });
+      showShotToast(`PNG screenshot saved: ${filename}`);
+    } catch (err) {
+      showShotToast(err?.message || "Unable to export PNG screenshot on this screen", true);
     } finally {
       if (btn) btn.style.visibility = "";
     }

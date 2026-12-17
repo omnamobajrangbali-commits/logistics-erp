@@ -31,10 +31,10 @@
     }
 
     window.erpEmployeeModule = function openEmployeeModule({ api, cid, home, status, onClose }) {
-        const host = document.getElementById("companyModuleContainer");
+        const host = window.erpWinMount
+            ? window.erpWinMount("EMP-01", { title: "EMPLOYEE MASTER", tcode: "EMP-01", module: "MST", fresh: true, onClose })
+            : document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
-        host.classList.add("ef-fullscreen-host");
-        document.body.classList.add("erp-fullscreen-lock");
 
         const ic = k => window.erpIcons?.[k] || "";
         host.innerHTML = `
@@ -395,10 +395,14 @@
         });
         $("empSaveBtn").addEventListener("click", saveEmployee);
         $("empBackBtn").addEventListener("click", () => {
-            host.classList.remove("ef-fullscreen-host");
-            document.body.classList.remove("erp-fullscreen-lock");
-            if (typeof onClose === "function") onClose();
-            else home("MST");
+            if (window.erpWindowManager) {
+                window.erpWindowManager.close("EMP-01");
+            } else {
+                host.classList.remove("ef-fullscreen-host");
+                document.body.classList.remove("erp-fullscreen-lock");
+                if (typeof onClose === "function") onClose();
+                else home("MST");
+            }
         });
 
         loadRegister();

@@ -129,11 +129,11 @@
         } catch {}
     }
 
-    window.erpEnquiryModule = function openEnquiryModule({ api, cid, home, status, restoreState }) {
-        const host = document.getElementById("companyModuleContainer");
+    window.erpEnquiryModule = function openEnquiryModule({ api, cid, home, status, restoreState, onClose }) {
+        const host = window.erpWinMount
+            ? window.erpWinMount("ENQ-01", { title: "CRM LOGISTICS ENQUIRY", tcode: "ENQ-01", module: "CRM", fresh: true, onClose })
+            : document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
-        host.classList.add("ef-fullscreen-host");
-        document.body.classList.add("erp-fullscreen-lock");
 
         const ic = k => window.erpIcons?.[k] || "";
         host.innerHTML = `
@@ -286,9 +286,13 @@
         document.getElementById("enqCompanyCode").textContent = "COMPANY CODE: RJ-CMP-" + String(cid()).padStart(4, "0");
         document.getElementById("enqTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
         document.getElementById("enqCloseModule").onclick = () => {
-            host.classList.remove("ef-fullscreen-host");
-            document.body.classList.remove("erp-fullscreen-lock");
-            home("CRM");
+            if (window.erpWindowManager) {
+                window.erpWindowManager.close("ENQ-01");
+            } else {
+                host.classList.remove("ef-fullscreen-host");
+                document.body.classList.remove("erp-fullscreen-lock");
+                home("CRM");
+            }
         };
 
         // Build 6 Real Switchable Tab Buttons + 6 Tab Cards with bottom Tab Verified Lock + Previous/Next Tab Row
@@ -803,25 +807,22 @@
 
         document.getElementById("enqOpenLchShortcutBtn").addEventListener("click", () => {
             if (formMode === "view" || isTabLocked("tab3")) return;
-            const snapshot = {
-                draft: collectPayload(),
-                editingEnquiryId,
-                editingSnapshot: editingSnapshot ? JSON.parse(JSON.stringify(editingSnapshot)) : null,
-                formMode,
-                activeTab: "tab3",
-                tabVerifications: JSON.parse(JSON.stringify(tabVerifications))
-            };
-            const openLch = window.erpForms?.openLeadChannelMaster || ((opts) => window.erpLeadChannelModule?.({ api, cid, home, status: (m, isErr) => status(host, m, isErr ? "error" : "success"), ...opts }));
+            const openLch = window.erpForms?.openLeadChannelMaster || ((opts) => window.erpLeadChannelModule?.({ api, cid, home, status: (m, isErr) => status(root, m, isErr ? "error" : "success"), ...opts }));
             openLch({
                 returnLabel: "RETURN TO ENQUIRY",
-                onClose: (savedChannelId) => {
-                    window.erpEnquiryModule({
-                        api,
-                        cid,
-                        home,
-                        status,
-                        restoreState: { ...snapshot, savedChannelId }
+                forceReload: true,
+                onClose: async (savedChannelId) => {
+                    window.erpWindowManager?.focus("ENQ-01");
+                    await loadAssignmentLookups({
+                        includeChannelId: savedChannelId || 0,
+                        preserveSelection: true
                     });
+                    if (savedChannelId) {
+                        const chSel = document.getElementById("enq_lead_channel_id");
+                        if (chSel) chSel.value = String(savedChannelId);
+                        refreshProgress();
+                        status(root, "LEAD CHANNEL LINKED — ENQUIRY DRAFT PRESERVED", "success");
+                    }
                 }
             });
         });

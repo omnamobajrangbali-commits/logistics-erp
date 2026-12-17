@@ -911,6 +911,15 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     }
 
     if (urlPath.startsWith("/api/")) return deny(res,404,"API NOT FOUND");
+
+    if (req.method === "GET" && urlPath === "/html2canvas.min.js") {
+        const h2cPath = path.join(__dirname, "node_modules", "html2canvas", "dist", "html2canvas.min.js");
+        return fs.readFile(h2cPath, (err, content) => {
+            if (err) { res.writeHead(404); return res.end("Not found"); }
+            res.writeHead(200, { "Content-Type": "application/javascript" });
+            return res.end(content);
+        });
+    }
     
 // 8. STATIC FILES
 const file = urlPath === "/" ? "index.html" : path.basename(urlPath);

@@ -1025,14 +1025,38 @@
             <div id="erpTcodeHost" class="erp-tcode-host"></div>
 
             <section id="financialPeriodScreen" class="erp-screen-panel" data-screen-code="FY-CTRL-001">
-                
 
-<section class="financial-period-bar" id="financialPeriodPanel">
+<section class="financial-period-bar fy-horizon-card" id="financialPeriodPanel">
 
     <div class="financial-period-heading">
-        <div><h3>FINANCIAL PERIOD CONTROL</h3><small class="erp-screen-code">SCREEN CODE: FY-CTRL-001</small></div>
-        <button type="button" id="backToCompanySelection" class="erp-back-button erp-icon-btn" aria-label="Back to Company Selection" data-tip="Back to Company Selection"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
-        <span id="financialYearStatus"></span>
+        <div class="fy-heading-left">
+            <span class="fy-horizon-badge">SAP S/4HANA HORIZON · FISCAL COCKPIT</span>
+            <div class="fy-heading-title-row">
+                <h3>FINANCIAL PERIOD CONTROL</h3>
+                <small class="erp-screen-code">SCREEN CODE: FY-CTRL-001</small>
+            </div>
+        </div>
+        <div class="financial-period-header-actions">
+            <span id="financialYearStatus" class="fy-status-chip"></span>
+            <button type="button" id="backToCompanySelection" class="erp-back-button erp-icon-btn" aria-label="Back to Company Selection" data-tip="Back to Company Selection"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+        </div>
+    </div>
+
+    <div class="fy-context-strip">
+        <div class="fy-ctx-item"><span>COMPANY</span><strong id="fyActiveCompanyChip">SELECTED COMPANY</strong></div>
+        <div class="fy-ctx-item"><span>ACTIVE BRANCH</span><strong id="fyActiveBranchChip">HEAD OFFICE</strong></div>
+        <div class="fy-ctx-item"><span>POSTING LEDGER</span><strong>LIVE FISCAL LOCK</strong></div>
+    </div>
+
+    <div class="fy-presets-bar" id="fyPresetBar" role="group" aria-label="Quick Fiscal Period Presets">
+        <span class="fy-presets-label">QUICK PRESET</span>
+        <button type="button" class="fy-preset-btn active" data-fy-preset="year">FULL FY</button>
+        <button type="button" class="fy-preset-btn" data-fy-preset="q1">Q1 (APR–JUN)</button>
+        <button type="button" class="fy-preset-btn" data-fy-preset="q2">Q2 (JUL–SEP)</button>
+        <button type="button" class="fy-preset-btn" data-fy-preset="q3">Q3 (OCT–DEC)</button>
+        <button type="button" class="fy-preset-btn" data-fy-preset="q4">Q4 (JAN–MAR)</button>
+        <button type="button" class="fy-preset-btn" data-fy-preset="curmonth">CURRENT MONTH</button>
+        <button type="button" class="fy-preset-btn" data-fy-preset="custom">CUSTOM RANGE</button>
     </div>
 
     <div class="financial-period-grid">
@@ -1079,7 +1103,7 @@
         <div class="period-actions">
 
             <button type="button" id="applyPeriodBtn">
-                APPLY PERIOD
+                APPLY &amp; ENTER ERP
             </button>
 
             <button type="button" id="resetPeriodBtn">
@@ -1092,73 +1116,97 @@
 
     <!-- ACTIVE PERIOD DISPLAY -->
     <div class="active-period-info">
-
-        <span>ACTIVE PERIOD:</span>
-
-        <strong id="activePeriodDisplay">
-            NOT SELECTED
-        </strong>
-
+        <div class="fy-active-summary">
+            <span>ACTIVE POSTING WINDOW:</span>
+            <strong id="activePeriodDisplay">NOT SELECTED</strong>
+        </div>
+        <div id="periodMessage" aria-live="polite"></div>
     </div>
 
-    <div id="periodMessage" aria-live="polite"></div>
-
 </section>
-
 
             </section>
 
             <section id="erpModuleWorkspace" class="erp-screen-panel erp-module-workspace" data-screen-code="ERP-MODULE-SELECT-001" hidden>
-                <div class="erp-screen-heading">
-                    <div class="erp-module-heading-row"><div><span class="erp-screen-kicker">RAJA ERP / COMPANY WORKSPACE</span>
-                    <h2>MODULE EXPLORER</h2>
-                    <p>Choose one module to open its dedicated workspace.</p></div><button type="button" id="backToFinancialPeriod" class="erp-back-button erp-icon-btn" aria-label="Back to Financial Period" data-tip="Back to Financial Period Control"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button></div>
-                <div class="erp-module-grid" id="erpModuleExplorer" data-screen-code="ERP-MODULE-SELECT-001">
-                    <button type="button" class="erp-module-card" data-module-code="DB" data-screen-code="DB-HOME-001" data-action-code="MOD-DB-SELECT-001">
-                        <span class="module-card-number">01</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="7" width="38" height="27" rx="4"/><path d="M15 41h18M24 34v7M11 14h26M15 21h7M15 27h12"/></svg></span>
-                        <span class="module-card-copy"><strong>DASHBOARD</strong><small>Company overview and key activity</small></span>
-                        <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                    </button>
-                    <button type="button" class="erp-module-card" data-module-code="CRM" data-screen-code="CRM-HOME-001" data-action-code="MOD-CRM-SELECT-001">
-                        <span class="module-card-number">02</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="18" cy="16" r="7"/><path d="M4 40c0-8 5-13 14-13s14 5 14 13M34 12h10M39 7v10"/></svg></span>
-                        <span class="module-card-copy"><strong>CRM</strong><small>Enquiries, follow-ups, feedback &amp; sales pipeline</small></span>
-                        <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                    </button>
-                    <button type="button" class="erp-module-card" data-module-code="MST" data-screen-code="MST-HOME-001" data-action-code="MOD-MST-SELECT-001">
-                        <span class="module-card-number">03</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><ellipse cx="24" cy="10" rx="17" ry="6"/><path d="M7 10v27c0 8 34 8 34 0V10M7 19c0 8 34 8 34 0M7 28c0 8 34 8 34 0"/></svg></span>
-                        <span class="module-card-copy"><strong>MASTER</strong><small>Customer and business master data</small></span>
-                        <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                    </button>
-                    <button type="button" class="erp-module-card" data-module-code="OPS" data-screen-code="OPS-HOME-001" data-action-code="MOD-OPS-SELECT-001">
-                        <span class="module-card-number">04</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M4 12h25v22H4zM29 20h9l7 9v5H29z"/><circle cx="13" cy="36" r="5"/><circle cx="37" cy="36" r="5"/></svg></span>
-                        <span class="module-card-copy"><strong>OPERATION</strong><small>Trip dispatch, fleet movement, LR &amp; POD execution</small></span>
-                        <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                    </button>
-                    <button type="button" class="erp-module-card" data-module-code="FIN" data-screen-code="FIN-HOME-001" data-action-code="MOD-FIN-SELECT-001">
-                        <span class="module-card-number">05</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="11" width="38" height="28" rx="5"/><path d="M5 19h38M12 30h10M34 30h2M12 7h24"/></svg></span>
-                        <span class="module-card-copy"><strong>FINANCE</strong><small>Financial and accounting workspace</small></span>
-                        <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                    </button>
-                    <button type="button" class="erp-module-card" data-module-code="RPT" data-screen-code="RPT-HOME-001" data-action-code="MOD-RPT-SELECT-001">
-                        <span class="module-card-number">06</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M7 40V8M7 40h35"/><rect x="13" y="25" width="7" height="15" rx="1"/><rect x="25" y="17" width="7" height="23" rx="1"/><rect x="37" y="10" width="5" height="30" rx="1"/></svg></span>
-                        <span class="module-card-copy"><strong>REPORT</strong><small>Business reports and analysis</small></span>
-                        <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                    </button>
-                    <button type="button" class="erp-module-card" data-module-code="HRA" data-screen-code="HRA-HOME-001" data-action-code="MOD-HRA-SELECT-001">
-                        <span class="module-card-number">07</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="14" r="8"/><path d="M8 42c0-10 6-16 16-16s16 6 16 16M5 8h7M8.5 4.5v7"/></svg></span>
-                        <span class="module-card-copy"><strong>HRA</strong><small>Human resources and administration</small></span>
-                        <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                    </button>
+                <div class="erp-explorer-frame" id="erpExplorerFrame">
+                    <div class="erp-explorer-header">
+                        <div class="erp-explorer-title-block">
+                            <span class="erp-screen-kicker">RAJA ERP / COMPANY WORKSPACE</span>
+                            <h2>MODULE EXPLORER</h2>
+                            <div class="erp-explorer-context-pills">
+                                <span class="erp-ctx-pill" id="explorerCompanyPill">COMPANY: —</span>
+                                <span class="erp-ctx-pill" id="explorerBranchPill">BRANCH: —</span>
+                                <span class="erp-ctx-pill" id="explorerPeriodPill">FY: —</span>
+                            </div>
+                        </div>
+                        <div class="erp-explorer-actions">
+                            <button type="button" id="erpReturnToOpenWinsBtn" class="erp-btn erp-btn-primary erp-open-wins-btn" hidden data-tip="Return to open workspace tabs">OPEN WINDOWS (<span id="erpOpenWinsCount">0</span>)</button>
+                            <button type="button" id="explorerTcodeJump" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="T-Code Quick Jump" data-tip="Jump to any form via SAP T-Code (Ctrl+K)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg></button>
+                            <button type="button" id="backToFinancialPeriod" class="erp-back-button erp-icon-btn" aria-label="Back to Financial Period" data-tip="Back to Financial Period Control"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+                        </div>
+                    </div>
+                    <div class="erp-module-grid" id="erpModuleExplorer" data-screen-code="ERP-MODULE-SELECT-001">
+                        <button type="button" class="erp-module-card" data-module-code="DB" data-screen-code="DB-HOME-001" data-action-code="MOD-DB-SELECT-001">
+                            <span class="module-card-number">01</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="7" width="38" height="27" rx="4"/><path d="M15 41h18M24 34v7M11 14h26M15 21h7M15 27h12"/></svg></span>
+                            <span class="module-card-copy"><strong>DASHBOARD</strong><small>Company overview and key activity</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                        <button type="button" class="erp-module-card" data-module-code="CRM" data-screen-code="CRM-HOME-001" data-action-code="MOD-CRM-SELECT-001">
+                            <span class="module-card-number">02</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="18" cy="16" r="7"/><path d="M4 40c0-8 5-13 14-13s14 5 14 13M34 12h10M39 7v10"/></svg></span>
+                            <span class="module-card-copy"><strong>CRM</strong><small>Enquiries, follow-ups, feedback &amp; sales desk</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                        <button type="button" class="erp-module-card" data-module-code="MST" data-screen-code="MST-HOME-001" data-action-code="MOD-MST-SELECT-001">
+                            <span class="module-card-number">03</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><ellipse cx="24" cy="10" rx="17" ry="6"/><path d="M7 10v27c0 8 34 8 34 0V10M7 19c0 8 34 8 34 0M7 28c0 8 34 8 34 0"/></svg></span>
+                            <span class="module-card-copy"><strong>MASTER</strong><small>Customers (CST-01), Employees (EMP-01) &amp; Branches</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                        <button type="button" class="erp-module-card" data-module-code="OPS" data-screen-code="OPS-HOME-001" data-action-code="MOD-OPS-SELECT-001">
+                            <span class="module-card-number">04</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M4 12h25v22H4zM29 20h9l7 9v5H29z"/><circle cx="13" cy="36" r="5"/><circle cx="37" cy="36" r="5"/></svg></span>
+                            <span class="module-card-copy"><strong>OPERATION</strong><small>Trip dispatch, fleet movement, LR &amp; POD execution</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                        <button type="button" class="erp-module-card" data-module-code="FIN" data-screen-code="FIN-HOME-001" data-action-code="MOD-FIN-SELECT-001">
+                            <span class="module-card-number">05</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="11" width="38" height="28" rx="5"/><path d="M5 19h38M12 30h10M34 30h2M12 7h24"/></svg></span>
+                            <span class="module-card-copy"><strong>FINANCE</strong><small>Financial and accounting workspace</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                        <button type="button" class="erp-module-card" data-module-code="RPT" data-screen-code="RPT-HOME-001" data-action-code="MOD-RPT-SELECT-001">
+                            <span class="module-card-number">06</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M7 40V8M7 40h35"/><rect x="13" y="25" width="7" height="15" rx="1"/><rect x="25" y="17" width="7" height="23" rx="1"/><rect x="37" y="10" width="5" height="30" rx="1"/></svg></span>
+                            <span class="module-card-copy"><strong>REPORT</strong><small>Summary calculations, KPIs &amp; analytics (RPT-01)</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                        <button type="button" class="erp-module-card" data-module-code="HRA" data-screen-code="HRA-HOME-001" data-action-code="MOD-HRA-SELECT-001">
+                            <span class="module-card-number">07</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="14" r="8"/><path d="M8 42c0-10 6-16 16-16s16 6 16 16M5 8h7M8.5 4.5v7"/></svg></span>
+                            <span class="module-card-copy"><strong>HRA</strong><small>Human resources, attendance &amp; payroll administration</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                    </div>
                 </div>
                 <section id="erpModuleScreen" class="erp-module-detail" data-screen-code="ERP-MODULE-OPEN-002" hidden>
-                    <button type="button" id="erpBackToModules" class="erp-back-button erp-icon-btn" aria-label="Back to Modules" data-tip="Back to Module Explorer (01–07)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
-                    <div class="erp-screen-heading">
-                        <span class="erp-screen-kicker" id="erpActiveScreenCode">SCREEN CODE</span>
-                        <h2 id="erpModuleTitle">MODULE</h2>
-                        <p id="erpModuleDescription">MODULE WORKSPACE</p>
+                    <div id="erpWinBar" class="erp-win-bar">
+                        <button type="button" id="erpBackToModules" class="erp-win-modules-btn" aria-label="Module Explorer" data-tip="Show Module Explorer (01–07) without closing open windows">
+                            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                            <span>MODULES</span>
+                        </button>
+                        <div id="erpWinTabs" class="erp-win-tabs" role="tablist" aria-label="Open ERP Windows"></div>
+                        <div class="erp-win-bar-actions">
+                            <button type="button" id="erpSplitToggleBtn" class="erp-win-util-btn" data-tip="Toggle Split-Screen (view 2 windows side by side)" aria-pressed="false">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+                                <span>SPLIT</span>
+                            </button>
+                            <a id="erpPopoutTabBtn" class="erp-win-util-btn" href="/?tcode=CRM" target="_blank" rel="noopener noreferrer" data-tip="Open this module in a separate browser window/tab">
+                                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14L21 3"/></svg>
+                                <span>NEW TAB</span>
+                            </a>
+                            <button type="button" id="erpWinTcodeBtn" class="erp-win-util-btn" aria-label="Open T-Code" data-tip="Open another screen in a new window tab (Ctrl+K)">T-CODE</button>
+                        </div>
                     </div>
+                    <span id="erpActiveScreenCode" hidden></span>
+                    <span id="erpModuleTitle" hidden></span>
+                    <span id="erpModuleDescription" hidden></span>
                     <div id="companyModuleContainer" class="erp-module-content">
-                        <div class="erp-empty-state"><strong>MODULE WORKSPACE</strong><p>Screen layout is ready. Individual forms will be connected in the next stage.</p></div>
+                        <div class="erp-empty-state"><strong>MODULE WORKSPACE</strong><p>Select a module from Explorer or open a T-Code to begin.</p></div>
                     </div>
                 </section>
             </section>
@@ -1171,6 +1219,7 @@
     </main>
 
     <script src="/preview-client.js"></script>
+    <script src="/html2canvas.min.js"></script>
     <script src="script.js"></script>
 
     <script src="/workspace-security.js"></script>

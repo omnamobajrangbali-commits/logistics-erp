@@ -27,10 +27,10 @@
     }
 
     window.erpLeadChannelModule = function openLeadChannelModule({ api, cid, home, status, onClose, returnLabel, initialMode }) {
-        const host = document.getElementById("companyModuleContainer");
+        const host = window.erpWinMount
+            ? window.erpWinMount("LCH-01", { title: "LEAD CHANNEL MASTER", tcode: "LCH-01", module: "CRM", fresh: true })
+            : document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
-        host.classList.add("ef-fullscreen-host");
-        document.body.classList.add("erp-fullscreen-lock");
 
         const ic = k => window.erpIcons?.[k] || "";
         host.innerHTML = `
@@ -827,10 +827,16 @@
         });
         $("lchSaveBtn").addEventListener("click", saveChannel);
         $("lchBackBtn").addEventListener("click", () => {
-            host.classList.remove("ef-fullscreen-host");
-            document.body.classList.remove("erp-fullscreen-lock");
-            if (typeof onClose === "function") onClose(state.lastSavedChannelId || state.currentId || null);
-            else home("CRM");
+            const savedId = state.lastSavedChannelId || state.currentId || null;
+            if (window.erpWindowManager) {
+                window.erpWindowManager.close("LCH-01");
+                if (typeof onClose === "function") onClose(savedId);
+            } else {
+                host.classList.remove("ef-fullscreen-host");
+                document.body.classList.remove("erp-fullscreen-lock");
+                if (typeof onClose === "function") onClose(savedId);
+                else home("CRM");
+            }
         });
 
         loadRegister().then(() => {

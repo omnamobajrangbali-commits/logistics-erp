@@ -1,6 +1,6 @@
-#companyModuleContainer .ef-window{font-family:'Segoe UI',Arial,sans-serif;color:#152c49;background:#f4f7fb;border:1px solid #b8cae0;border-radius:10px;overflow:hidden;margin-top:12px;box-shadow:0 6px 20px rgba(21,44,73,.09)}
-#companyModuleContainer .ef-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:linear-gradient(110deg,#102946,#174b82 70%,#2466aa);color:#fff;padding:16px 22px;border-bottom:3px solid #38bdf8;font-size:16px;font-weight:800;letter-spacing:.6px}
-#companyModuleContainer .ef-toolbar{display:flex;flex-wrap:wrap;gap:14px;padding:18px 22px;background:linear-gradient(135deg,#eef5fc,#f8fafd);border-bottom:1px solid #c7d7e8}
+#companyModuleContainer .ef-window{font-family:'Segoe UI',Arial,sans-serif;color:#152c49;background:#f4f7fb;border:1px solid #b8cae0;border-radius:10px;overflow:hidden;margin-top:0;box-shadow:0 6px 20px rgba(21,44,73,.09)}
+#companyModuleContainer .ef-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:linear-gradient(110deg,#102946,#174b82 70%,#2466aa);color:#fff;padding:10px 18px;border-bottom:2px solid #38bdf8;font-size:14.5px;font-weight:800;letter-spacing:.5px}
+#companyModuleContainer .ef-toolbar{display:flex;flex-wrap:wrap;gap:10px;padding:10px 18px;background:linear-gradient(135deg,#eef5fc,#f8fafd);border-bottom:1px solid #c7d7e8}
 #companyModuleContainer .ef-toolbar button,#companyModuleContainer .ef-launch button{border:1px solid #8aa4bf;background:linear-gradient(180deg,#ffffff,#e4edf7);color:#173c68;padding:12px 18px;border-radius:8px;font-weight:800;font-size:12.5px;letter-spacing:.04em;cursor:pointer;box-shadow:0 3px 8px rgba(21,44,73,.08);transition:transform .15s ease,box-shadow .15s ease,filter .15s ease}
 #companyModuleContainer .ef-toolbar button:hover{filter:brightness(1.04);transform:translateY(-2px);box-shadow:0 6px 14px rgba(21,44,73,.14)}
 #companyModuleContainer #efOpenBranch{background:linear-gradient(145deg,#2563a8,#174275);color:#ffffff;border-color:#1e40af;box-shadow:0 4px 0 #123159,0 6px 14px rgba(37,99,168,.22)}
@@ -183,12 +183,12 @@
  display:flex;
  align-items:center;
  flex-wrap:wrap;
- gap:14px;
+ gap:10px;
  background:linear-gradient(110deg,#102946,#174b82 70%,#2466aa);
- padding:18px 24px;
- border-bottom:3px solid #38bdf8;
- font-size:19px;
- letter-spacing:.7px;
+ padding:10px 18px;
+ border-bottom:2px solid #38bdf8;
+ font-size:15.5px;
+ letter-spacing:.5px;
  color:#ffffff;
 }
 #companyModuleContainer .ef-header-actions{
@@ -205,10 +205,10 @@
 #companyModuleContainer .ef-title .ef-tcode-jump-btn,
 #companyModuleContainer .ef-title .ef-back-to-fy{
  margin-left:0!important;
- width:30px!important;
- min-width:30px!important;
- height:30px!important;
- min-height:30px!important;
+ width:28px!important;
+ min-width:28px!important;
+ height:28px!important;
+ min-height:28px!important;
  padding:0!important;
  border-radius:7px!important;
  display:inline-flex!important;
@@ -225,18 +225,18 @@
  border-color:rgba(255,255,255,.72)!important;
 }
 #companyModuleContainer .ef-saas-module .ef-company-context{
- padding:18px 24px;
+ padding:10px 18px;
  background:linear-gradient(110deg,#ffffff,#e6effc);
  border-bottom:1px solid #c4d6e9;
 }
 #companyModuleContainer .ef-saas-module .ef-company-context strong{
  display:block;
- font-size:20px;
+ font-size:16px;
  color:#173c68;
 }
 #companyModuleContainer .ef-saas-module .ef-company-context span{
  color:#526c8b;
- font-size:11px;
+ font-size:10.5px;
 }
 #companyModuleContainer #efBranchMaster .ef-branch-main-tabs{padding:10px 20px;background:#dfe9f2;border-bottom:1px solid #c0d0de;gap:8px}
 #companyModuleContainer #efBranchMaster .ef-branch-main-tabs button{padding:10px 16px;font-size:12px;letter-spacing:.3px;box-shadow:none;transform:none}
@@ -467,7 +467,7 @@
 #companyModuleContainer #efBranchMaster .ef-branch-form-view,
 #companyModuleContainer .ef-saas-module .ef-saas-form-view{
  width:100%;
- padding:0 0 36px;
+ padding:0 0 18px;
  box-sizing:border-box;
  background:radial-gradient(ellipse at top right,#dceafe,transparent 60%),linear-gradient(135deg,#edf3fa,#f7f9fc);
  font-family:'Segoe UI',Arial,sans-serif;
@@ -478,13 +478,13 @@
  display:flex;
  align-items:center;
  justify-content:space-between;
- gap:14px;
- margin:0 0 14px;
- padding:13px 22px;
+ gap:10px;
+ margin:0 0 10px;
+ padding:9px 18px;
  background:linear-gradient(115deg,#0f2744,#16457a 65%,#1f5a98);
  color:#ffffff;
  border-bottom:2px solid #38bdf8;
- box-shadow:0 5px 16px rgba(16,41,70,.14);
+ box-shadow:0 4px 12px rgba(16,41,70,.12);
  flex-wrap:wrap;
 }
 #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar span,
@@ -494,11 +494,11 @@
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar strong,
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar small{display:block}
 #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar span,
-#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar span{font-size:10px;font-weight:800;letter-spacing:.11em;color:#a7d8ff}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar span{font-size:9.5px;font-weight:800;letter-spacing:.1em;color:#a7d8ff}
 #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar span .erp-form-id-badge,
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar span .erp-form-id-badge{display:inline-flex!important;margin-left:7px;background:rgba(255,255,255,.16)!important;border-color:rgba(255,255,255,.38)!important;color:#ffffff!important}
 #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar strong,
-#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar strong{font-size:19px;font-weight:800;color:#ffffff;margin:2px 0;letter-spacing:.01em}
+#companyModuleContainer .ef-saas-module .ef-branch-form-toolbar strong{font-size:16px;font-weight:800;color:#ffffff;margin:1px 0;letter-spacing:.01em}
 #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar .ef-code,
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar .ef-code{padding:0;border:0;background:transparent;color:#d6e6fa;font-size:11px;text-transform:none}
 #companyModuleContainer #efBranchMaster .ef-branch-form-toolbar .ef-code b,
@@ -533,8 +533,8 @@
  color:#d1fae5;
 }
 #companyModuleContainer .ef-saas-module .ef-branch-form-toolbar button:not(.erp-icon-btn){
- min-height:30px;
- padding:5px 12px;
+ min-height:29px;
+ padding:4px 11px;
  border-radius:7px;
  font-size:10.5px;
  font-weight:700;
@@ -582,29 +582,29 @@
 }
 #companyModuleContainer #efBranchMaster #efBranchForm,
 #companyModuleContainer .ef-saas-module #cstForm,
-#companyModuleContainer .ef-saas-module #enqForm{max-width:1240px;margin:0 auto;padding:0 20px;box-sizing:border-box}
+#companyModuleContainer .ef-saas-module #enqForm{max-width:1240px;margin:0 auto;padding:0 16px;box-sizing:border-box}
 #companyModuleContainer #efBranchMaster .ef-branch-progress,
 #companyModuleContainer .ef-saas-module .ef-saas-progress{
- margin:0 0 12px;
+ margin:0 0 10px;
  max-width:none;
  background:linear-gradient(115deg,#ffffff,#eef5ff);
  border:1px solid #c7daf0;
  border-left:4px solid #2563a8;
- border-radius:11px;
- box-shadow:0 3px 12px rgba(23,60,104,.07);
- padding:14px 20px;
+ border-radius:10px;
+ box-shadow:0 2px 10px rgba(23,60,104,.06);
+ padding:10px 16px;
 }
 #companyModuleContainer .ef-saas-module .ef-saas-progress.is-complete{
  background:linear-gradient(115deg,#ffffff,#ecfdf5);
  border-color:#a7f3d0;
  border-left-color:#09856e;
 }
-#companyModuleContainer .ef-saas-module .company-progress-track{height:8px;background:#dce6f2}
+#companyModuleContainer .ef-saas-module .company-progress-track{height:7px;background:#dce6f2}
 #companyModuleContainer .ef-saas-module #cstOverallFill,
 #companyModuleContainer .ef-saas-module #enqOverallFill{background:linear-gradient(90deg,#2563a8,#22a6b3);border-radius:20px}
 #companyModuleContainer .ef-saas-module .ef-saas-progress.is-complete #cstOverallFill,
 #companyModuleContainer .ef-saas-module .ef-saas-progress.is-complete #enqOverallFill{background:linear-gradient(90deg,#10b981,#059669)}
-#companyModuleContainer .ef-saas-module .company-progress-percent{background:#dcecff;color:#19467e;border-color:#a8caf2;font-size:12px;padding:3px 9px}
+#companyModuleContainer .ef-saas-module .company-progress-percent{background:#dcecff;color:#19467e;border-color:#a8caf2;font-size:11px;padding:2px 8px}
 
 /* CST-01 & ENQ-01 Per-Tab Vibrant Multi-Color Accents */
 #companyModuleContainer .ef-saas-module [data-cst-tab],
@@ -660,27 +660,27 @@
 #companyModuleContainer .ef-saas-module .ef-branch-section-tabs{
  display:flex;
  flex-wrap:wrap;
- gap:8px;
- padding:9px;
+ gap:6px;
+ padding:7px;
  background:#ffffff;
  border:1px solid #cbd8e8;
  border-bottom:1px solid #dbe6f2;
- border-radius:11px 11px 0 0;
+ border-radius:10px 10px 0 0;
 }
 #companyModuleContainer #efBranchMaster .ef-branch-section-tabs button,
 #companyModuleContainer .ef-saas-module .ef-branch-section-tabs button{
- flex:1 1 160px;
+ flex:1 1 150px;
  display:inline-flex;
  align-items:center;
  justify-content:center;
- gap:6px;
- padding:8px 11px;
+ gap:5px;
+ padding:6px 10px;
  border:1px solid transparent;
- border-radius:7px;
+ border-radius:6px;
  background:var(--tab-tint,#f8fafc);
  color:var(--tab-dark,#475569);
  font-family:inherit;
- font-size:11px;
+ font-size:10.5px;
  font-weight:800;
  letter-spacing:.03em;
  box-shadow:none;
@@ -714,13 +714,13 @@
 }
 #companyModuleContainer #efBranchMaster .ef-section-card,
 #companyModuleContainer .ef-saas-module .ef-section-card{
- margin:0 0 14px;
+ margin:0 0 12px;
  padding:0;
  background:#ffffff;
  border:1px solid #cbd8e8;
  border-top:0;
  border-left:4px solid var(--tab-accent,#2563a8);
- border-radius:0 0 11px 11px;
+ border-radius:0 0 10px 10px;
  box-shadow:0 4px 14px rgba(23,60,104,.07);
  overflow:hidden;
 }
@@ -733,19 +733,19 @@
  display:flex;
  align-items:center;
  justify-content:space-between;
- gap:14px;
- padding:13px 20px;
+ gap:12px;
+ padding:10px 16px;
  border-bottom:1px solid #e2eaf3;
  background:linear-gradient(105deg,var(--tab-tint,#eaf3ff),#ffffff);
  flex-wrap:wrap;
 }
 #companyModuleContainer #efBranchMaster .ef-section-head-left,
-#companyModuleContainer .ef-saas-module .ef-section-head-left{display:flex;align-items:center;gap:12px;min-width:0}
+#companyModuleContainer .ef-saas-module .ef-section-head-left{display:flex;align-items:center;gap:10px;min-width:0}
 #companyModuleContainer #efBranchMaster .ef-section-badge,
 #companyModuleContainer .ef-saas-module .ef-section-badge{
  flex:0 0 auto;
- width:32px;
- height:32px;
+ width:28px;
+ height:28px;
  display:inline-flex;
  align-items:center;
  justify-content:center;
@@ -753,18 +753,18 @@
  background:var(--tab-accent,#2563a8);
  border:0;
  color:#ffffff;
- font-size:12.5px;
+ font-size:11.5px;
  font-weight:800;
  box-shadow:0 2px 6px rgba(21,44,73,.16);
 }
 #companyModuleContainer #efBranchMaster .ef-section-head-copy,
-#companyModuleContainer .ef-saas-module .ef-section-head-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+#companyModuleContainer .ef-saas-module .ef-section-head-copy{display:flex;flex-direction:column;gap:1px;min-width:0}
 #companyModuleContainer #efBranchMaster .ef-section-head-copy h3,
 #companyModuleContainer .ef-saas-module .ef-section-head-copy h3{
  margin:0;
  padding:0;
  border:0;
- font-size:13.5px;
+ font-size:13px;
  font-weight:800;
  color:var(--tab-dark,#19467e);
  letter-spacing:.02em;
@@ -772,13 +772,13 @@
 #companyModuleContainer #efBranchMaster .ef-section-head-copy p,
 #companyModuleContainer .ef-saas-module .ef-section-head-copy p{
  margin:0;
- font-size:11px;
+ font-size:10.5px;
  font-weight:500;
  color:#4f6780;
  text-transform:none;
- line-height:1.35;
+ line-height:1.3;
 }
-#companyModuleContainer .ef-section-head-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#companyModuleContainer .ef-section-head-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #companyModuleContainer .ef-tab-verify-group{
  display:flex;
  align-items:center;
@@ -789,12 +789,12 @@
  display:inline-flex;
  align-items:center;
  gap:6px;
- padding:5px 11px;
+ padding:4px 10px;
  border-radius:999px;
  background:#ffffff;
  border:1px solid var(--tab-accent,#93c5fd);
  color:var(--tab-dark,#19467e);
- font-size:11px;
+ font-size:10.5px;
  font-weight:700;
  cursor:pointer;
 }
@@ -808,12 +808,12 @@
  display:inline-flex;
  align-items:center;
  gap:5px;
- padding:4px 10px;
+ padding:3px 9px;
  border-radius:999px;
  background:#ecfdf5;
  border:1px solid #6ee7b7;
  color:#065f46;
- font-size:10.5px;
+ font-size:10px;
  font-weight:800;
  letter-spacing:.02em;
 }
@@ -860,14 +860,14 @@
  color:#065f46;
 }
 #companyModuleContainer #efBranchMaster .ef-section-card-body,
-#companyModuleContainer .ef-saas-module .ef-section-card-body{padding:18px 20px 20px;background:#ffffff}
+#companyModuleContainer .ef-saas-module .ef-section-card-body{padding:12px 16px 14px;background:#ffffff}
 #companyModuleContainer .ef-tab-card-footer{
  display:flex;
  align-items:center;
  justify-content:space-between;
- gap:12px;
+ gap:10px;
  flex-wrap:wrap;
- padding:11px 20px;
+ padding:9px 16px;
  background:linear-gradient(105deg,#f8fbff,var(--tab-tint,#eaf3ff));
  border-top:1px solid #dbe6f2;
 }
@@ -878,10 +878,10 @@
  margin-left:auto;
 }
 #companyModuleContainer .ef-tab-card-nav button{
- min-height:32px;
- padding:6px 13px;
+ min-height:29px;
+ padding:5px 12px;
  border-radius:7px;
- font-size:11px;
+ font-size:10.5px;
  font-weight:700;
  letter-spacing:.03em;
  cursor:pointer;
@@ -908,21 +908,21 @@
 #companyModuleContainer .ef-saas-module .ef-grid{
  display:grid;
  grid-template-columns:repeat(2,minmax(0,1fr));
- gap:13px 16px;
+ gap:10px 14px;
 }
 #companyModuleContainer .ef-saas-module .ef-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 #companyModuleContainer .ef-saas-module .ef-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 #companyModuleContainer .ef-saas-module .ef-grid-5{grid-template-columns:repeat(5,minmax(0,1fr))}
 #companyModuleContainer #efBranchMaster .ef-grid-branch-addr{
  grid-template-columns:repeat(4,minmax(0,1fr));
- margin-top:14px;
+ margin-top:10px;
 }
 #companyModuleContainer #efBranchMaster .ef-grid-branch-addr .ef-field.ef-full{grid-column:1 / -1}
 #companyModuleContainer #efBranchMaster .ef-field>span,
 #companyModuleContainer #efBranchMaster .ef-field>label,
 #companyModuleContainer .ef-saas-module .ef-field>span,
 #companyModuleContainer .ef-saas-module .ef-field>label{
- font-size:10.5px;
+ font-size:10px;
  font-weight:700;
  letter-spacing:.05em;
  text-transform:uppercase;
@@ -935,14 +935,14 @@
 #companyModuleContainer .ef-saas-module .ef-field textarea{
  box-sizing:border-box;
  width:100%;
- min-height:36px;
- padding:6px 10px;
+ min-height:33px;
+ padding:5px 9px;
  border:1px solid #cbd8e8;
- border-radius:7px;
+ border-radius:6px;
  background:#f8fbfe;
  color:#152c49;
  font-family:inherit;
- font-size:12.5px;
+ font-size:12px;
  font-weight:500;
  text-transform:none;
  transition:border-color .15s ease,box-shadow .15s ease,background .15s ease;
@@ -950,13 +950,13 @@
 #companyModuleContainer .ef-saas-module .ef-field input[type="file"]{
  box-sizing:border-box;
  width:100%;
- padding:5px 8px;
+ padding:4px 8px;
  border:1px solid #cbd8e8;
- border-radius:7px;
+ border-radius:6px;
  background:#f1f6fc;
  font-size:11px;
 }
-#companyModuleContainer .ef-saas-module .ef-field textarea{min-height:56px;resize:vertical}
+#companyModuleContainer .ef-saas-module .ef-field textarea{min-height:46px;resize:vertical}
 #companyModuleContainer #efBranchMaster .ef-field input::placeholder,
 #companyModuleContainer .ef-saas-module .ef-field input::placeholder,
 #companyModuleContainer .ef-saas-module .ef-field textarea::placeholder{color:#94a3b8;font-weight:400}
@@ -2120,6 +2120,122 @@
  #companyModuleContainer .ef-span-2{grid-column:1 / -1}
 }
 
+/* ========================================================
+   MULTI-WINDOW SPLIT VIEWPORT, FRAMED BORDERS & REPORTS (RPT-01)
+   ======================================================== */
+#companyModuleContainer .erp-win-viewport{
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:12px;
+ align-items:start;
+ width:100%;
+}
+#companyModuleContainer .erp-win-viewport.is-split{
+ grid-template-columns:repeat(2,minmax(0,1fr));
+}
+#companyModuleContainer .erp-win-pane{
+ min-width:0;
+ background:#ffffff;
+ border:1.5px solid #b8cae0;
+ border-radius:11px;
+ box-shadow:0 6px 20px rgba(15,41,71,.08);
+ overflow:hidden;
+}
+#companyModuleContainer .erp-win-pane[hidden]{display:none!important}
+#companyModuleContainer .erp-win-viewport.is-split .erp-win-pane.is-focused{
+ border-color:#1d4ed8;
+ box-shadow:0 0 0 2px rgba(37,99,235,.18),0 8px 24px rgba(15,41,71,.12);
+}
+#companyModuleContainer .erp-win-viewport.is-split .erp-win-pane.is-secondary{
+ border-color:#64748b;
+}
+#companyModuleContainer .erp-win-pane-body>.ef-window{
+ margin-top:0!important;
+ border:0!important;
+ border-radius:0!important;
+ box-shadow:none!important;
+}
+#companyModuleContainer .ef-crm-compact{
+ padding:12px 16px 16px;
+ gap:12px;
+}
+#companyModuleContainer .ef-crm-report-link{
+ background:linear-gradient(145deg,#e11d48,#9f1239)!important;
+ color:#ffffff!important;
+ border-color:#be123c!important;
+ margin-left:auto;
+}
+#companyModuleContainer .ef-hra-notice{
+ background:linear-gradient(110deg,#eef2ff,#ffffff);
+ border-color:#c7d2fe;
+ border-left-color:#4f46e5;
+}
+#companyModuleContainer .ef-hra-notice strong{color:#3730a3}
 
+/* RPT-01 Summary Analytics & KPIs */
+#companyModuleContainer .ef-rpt-tabs{
+ padding:8px 16px;
+ background:#f1f6fc;
+ border-bottom:1px solid #cbd8e8;
+ display:flex;
+ flex-wrap:wrap;
+ gap:6px;
+}
+#companyModuleContainer .ef-rpt-tabs button{
+ padding:6px 12px;
+ border:1px solid #c3d5ea;
+ border-radius:7px;
+ background:#ffffff;
+ color:#1e3a5f;
+ font-size:11px;
+ font-weight:800;
+ cursor:pointer;
+}
+#companyModuleContainer .ef-rpt-tabs button.active{
+ background:#be123c;
+ border-color:#be123c;
+ color:#ffffff;
+}
+#companyModuleContainer .ef-rpt-body{
+ padding:14px 16px 18px;
+ display:flex;
+ flex-direction:column;
+ gap:12px;
+ background:#f8fbfe;
+}
+#companyModuleContainer .ef-rpt-calc-grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+ gap:12px;
+}
+#companyModuleContainer .ef-rpt-calc-card{
+ padding:13px 15px;
+ background:#ffffff;
+ border:1px solid #cbd8e8;
+ border-left:4px solid #be123c;
+ border-radius:9px;
+ box-shadow:0 2px 8px rgba(21,44,73,.05);
+}
+#companyModuleContainer .ef-rpt-calc-card span{
+ display:block;
+ font-size:10px;
+ font-weight:800;
+ letter-spacing:.06em;
+ color:#64748b;
+}
+#companyModuleContainer .ef-rpt-calc-card strong{
+ display:block;
+ font-size:20px;
+ font-weight:800;
+ color:#102a49;
+ margin:4px 0 3px;
+}
+#companyModuleContainer .ef-rpt-calc-card small{
+ display:block;
+ font-size:11px;
+ color:#475569;
+}
 
-
+@media(max-width:1080px){
+ #companyModuleContainer .erp-win-viewport.is-split{grid-template-columns:1fr}
+}

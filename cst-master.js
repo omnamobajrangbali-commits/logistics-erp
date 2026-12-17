@@ -146,11 +146,11 @@
         } catch {}
     }
 
-    window.erpCustomerModule = function openCustomerMaster({ api, cid, home, status }) {
-        const host = document.getElementById("companyModuleContainer");
+    window.erpCustomerModule = function openCustomerMaster({ api, cid, home, status, onClose }) {
+        const host = window.erpWinMount
+            ? window.erpWinMount("CST-01", { title: "CUSTOMER MASTER", tcode: "CST-01", module: "MST", fresh: true, onClose })
+            : document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
-        host.classList.add("ef-fullscreen-host");
-        document.body.classList.add("erp-fullscreen-lock");
 
         const ic = k => window.erpIcons?.[k] || "";
         host.innerHTML = `
@@ -303,9 +303,13 @@
         document.getElementById("cstCompanyCode").textContent = "COMPANY CODE: RJ-CMP-" + String(cid()).padStart(4, "0");
         document.getElementById("cstTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
         document.getElementById("cstCloseModule").onclick = () => {
-            host.classList.remove("ef-fullscreen-host");
-            document.body.classList.remove("erp-fullscreen-lock");
-            home("MST");
+            if (window.erpWindowManager) {
+                window.erpWindowManager.close("CST-01");
+            } else {
+                host.classList.remove("ef-fullscreen-host");
+                document.body.classList.remove("erp-fullscreen-lock");
+                home("MST");
+            }
         };
 
         // Build 6 Tab Buttons + 6 Section Cards with in-card Tab Verified Lock & Previous/Next Tab Row
