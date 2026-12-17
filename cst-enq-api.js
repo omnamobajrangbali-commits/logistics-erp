@@ -632,11 +632,32 @@ module.exports = async function handleCstEnqApi({
         const evidence = cleanStr(d?.evidence_summary, 1000);
         if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus) return deny(res, 400, "CUSTOMER, CHECK NAME AND VALID STATUS REQUIRED");
         if (checkStatus === "Rejected" && !remark) return deny(res, 400, "VERIFIER REMARK IS REQUIRED WHEN A CHECK IS REJECTED");
-        const customerResult = await pool.query("SELECT customer_id, created_by FROM public.customers WHERE company_id=$1 AND customer_id=$2", [cid, customerId]);
+        const customerResult = await pool.query("SELECT customer_id,created_by,kyc_documents,bank_details FROM public.customers WHERE company_id=$1 AND customer_id=$2", [cid, customerId]);
         if (!customerResult.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
-        const creator = cleanStr(customerResult.rows[0].created_by, 120).toLowerCase();
+        const customerRow=customerResult.rows[0];
+        const creator = cleanStr(customerRow.created_by, 120).toLowerCase();
         const actorKeys = [cleanStr(user.username,120), cleanStr(user.full_name,120)].filter(Boolean).map(x => x.toLowerCase());
         if (creator && actorKeys.includes(creator)) return deny(res, 403, "ENTRY CREATOR CANNOT VERIFY THEIR OWN CUSTOMER ENTRY");
+        if(checkStatus==="Verified"){
+            const k=customerRow.kyc_documents&&typeof customerRow.kyc_documents==="object"?customerRow.kyc_documents:{};
+            const bank=customerRow.bank_details&&typeof customerRow.bank_details==="object"?customerRow.bank_details:{};
+            const hasFile=x=>Boolean(x&&typeof x==="object"&&typeof x.dataUrl==="string"&&x.dataUrl.startsWith("data:"));
+            const requiredFileByKey={
+                PAN_DOCUMENT:hasFile(k.pan?.attachment)&&Boolean(k.pan?.docNumber),
+                GSTIN_DOCUMENT:hasFile(k.gstin?.attachment)&&Boolean(k.gstin?.docNumber),
+                CIN_LLPIN_DOCUMENT:hasFile(k.cin_llpin?.attachment)&&Boolean(k.cin_llpin?.docNumber),
+                UDYAM_DOCUMENT:hasFile(k.udyam?.attachment)&&Boolean(k.udyam?.docNumber),
+                BANK_CANCELLED_CHEQUE:hasFile(bank.cancelledCheque)
+            };
+            if(key==="CUSTOMER_NAME"&&!([k.pan?.attachment,k.gstin?.attachment,k.cin_llpin?.attachment].some(hasFile))) return deny(res,409,"LEGAL NAME CANNOT BE MATCHED UNTIL A SUPPORTING KYC DOCUMENT IS UPLOADED");
+            if(key==="REGISTERED_ADDRESS"&&!hasFile(k.address_proof?.attachment)) return deny(res,409,"REGISTERED ADDRESS CANNOT BE MATCHED UNTIL ADDRESS PROOF IS UPLOADED");
+            if(Object.prototype.hasOwnProperty.call(requiredFileByKey,key)&&!requiredFileByKey[key]) return deny(res,409,"DOCUMENT NUMBER AND FILE ATTACHMENT ARE REQUIRED BEFORE MATCHING THIS CHECK");
+            if(key.startsWith("CUSTOM_REQUEST_")){
+                const requestId=Number(key.slice("CUSTOM_REQUEST_".length));
+                const reqFile=await pool.query("SELECT attachment FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 AND request_id=$3",[cid,customerId,requestId]);
+                if(!reqFile.rowCount||!hasFile(reqFile.rows[0].attachment)) return deny(res,409,"UPLOAD THE REQUESTED DOCUMENT BEFORE MATCHING THIS CHECK");
+            }
+        }
         const client = await pool.connect();
         try {
             await client.query("BEGIN");
