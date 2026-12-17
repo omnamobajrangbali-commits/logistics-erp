@@ -717,7 +717,7 @@ module.exports = async function handleCstEnqApi({
                 "INSERT INTO public.cst_customer_verification_decisions(company_id,customer_id,decision_status,decision_reason,missing_documents,approved_by,approved_by_name) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7) RETURNING *",
                 [cid,customerId,decision,reason,JSON.stringify(requests.rows),user.user_id,actorName]
             );
-            const mapped=decision==="Rejected"?"Rejected":"Verified";
+            const mapped=decision;
             await client.query("UPDATE public.customers SET overall_verification_status=$3,verified_by=$4,verification_date=NOW() WHERE company_id=$1 AND customer_id=$2",[cid,customerId,mapped,actorName]);
             await client.query("INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'FINAL_DECISION',$3::jsonb,$4,$5)",[cid,customerId,JSON.stringify({decision_status:decision,decision_reason:reason,missing_documents:requests.rows}),user.user_id,actorName]);
             await client.query("COMMIT");
