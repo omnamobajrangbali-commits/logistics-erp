@@ -655,7 +655,10 @@ module.exports = async function handleCstEnqApi({
                 [cid,customerId]
             );
             const p=summary.rows[0];
-            const requestState=await client.query("SELECT COUNT(*) FILTER (WHERE is_mandatory AND request_status IN ('Requested','Not Provided'))::int AS open_mandatory FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2",[cid,customerId]);
+            const requestState=await client.query(
+                "SELECT (SELECT COUNT(*) FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 AND is_mandatory AND request_status IN ('Requested','Not Provided'))::int + (SELECT COUNT(*) FROM public.cst_customer_verification_checks WHERE company_id=$1 AND customer_id=$2 AND required=TRUE AND check_key LIKE 'CUSTOM_REQUEST_%' AND check_status<>'Verified')::int AS open_mandatory",
+                [cid,customerId]
+            );
             const hasPendingMandatoryRequest=Number(requestState.rows[0]?.open_mandatory||0)>0;
             const overall = hasPendingMandatoryRequest ? "Pending Documents" : (Number(p.rejected)>0 ? "Correction Required" : "Pending");
             await client.query("UPDATE public.customers SET overall_verification_status=$3,verified_by=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId,overall]);
