@@ -1599,7 +1599,7 @@
                     try{
                         await api("/api/cst/customers/verification/check",{
                             customer_id:activeVerificationCustomerId,check_key:check.check_key,check_label:check.check_label,
-                            check_status:nextStatus,evidence_summary:entered[check.check_key]||"",verifier_remark:remark
+                            check_status:nextStatus,evidence_summary:entered[check.check_key]||requestRecord?.document_name||"",verifier_remark:remark
                         });
                         await loadVerificationDesk(activeVerificationCustomerId);
                         await loadCustomers(true);
