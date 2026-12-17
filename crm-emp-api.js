@@ -404,13 +404,13 @@ async function handleRequest(ctx) {
         const empName = cleanStr(d.employee_name, 180);
         const department = cleanStr(d.department, 120);
         const status = cleanStr(d.status, 20) || "Active";
-        const branchId = d.assigned_branch_id === "" || d.assigned_branch_id == null ? null : Number(d.assigned_branch_id);
+        const branchIdInput = d.assigned_branch_id === "" || d.assigned_branch_id == null ? null : Number(d.assigned_branch_id);
 
         if (!empName) return deny(res, 400, "EMPLOYEE NAME IS REQUIRED");
         if (!department) return deny(res, 400, "DEPARTMENT IS REQUIRED");
         if (!EMPLOYEE_STATUSES.has(status)) return deny(res, 400, "INVALID EMPLOYEE STATUS");
-        if (!branchId || !Number.isSafeInteger(branchId) || branchId < 1) {
-            return deny(res, 400, "ASSIGNED BRANCH IS REQUIRED");
+        if (branchIdInput !== null && (!Number.isSafeInteger(branchIdInput) || branchIdInput < 1)) {
+            return deny(res, 400, "INVALID ASSIGNED BRANCH");
         }
 
         const mobile = nullableStr(d.mobile_number, 30);
@@ -427,16 +427,30 @@ async function handleRequest(ctx) {
             await db.query("BEGIN");
             await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71405, cid]);
 
-            const br = await db.query(
-                `SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active
-                 FROM public.branch_master
-                 WHERE company_id = $1 AND branch_id = $2`,
-                [cid, branchId]
-            );
+            let br;
+            if (branchIdInput !== null) {
+                br = await db.query(
+                    `SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active
+                     FROM public.branch_master
+                     WHERE company_id = $1 AND branch_id = $2`,
+                    [cid, branchIdInput]
+                );
+            } else {
+                const fallbackId = session?.branchId ? Number(session.branchId) : 0;
+                br = await db.query(
+                    `SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active
+                     FROM public.branch_master
+                     WHERE company_id = $1 AND is_active = TRUE
+                     ORDER BY (branch_id = $2) DESC, is_default DESC, branch_id ASC
+                     LIMIT 1`,
+                    [cid, fallbackId]
+                );
+            }
             if (!br.rowCount) {
                 await db.query("ROLLBACK");
                 return deny(res, 404, "SELECTED BRANCH NOT FOUND IN BRANCH MASTER");
             }
+            const branchId = br.rows[0].branch_id;
 
             let existing = null;
             if (isEdit) {
@@ -485,13 +499,14 @@ async function handleRequest(ctx) {
                 );
                 saved = upd.rows[0];
             } else {
+                const yr = new Date().getFullYear();
                 const seqRes = await db.query(
-                    `SELECT COALESCE(MAX(NULLIF(regexp_replace(employee_code, '[^0-9]', '', 'g'), '')::bigint), 0) + 1 AS next_seq
+                    `SELECT COALESCE(MAX(NULLIF((regexp_match(employee_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
                      FROM public.employees WHERE company_id = $1`,
                     [cid]
                 );
                 const nextSeq = Number(seqRes.rows[0]?.next_seq || 1);
-                const empCode = `EMP-${String(nextSeq).padStart(4, "0")}`;
+                const empCode = `EMP-${yr}-${String(nextSeq).padStart(4, "0")}`;
                 const ins = await db.query(
                     `INSERT INTO public.employees (
                         company_id, employee_code, employee_name, mobile_number, email,
@@ -763,13 +778,15 @@ async function handleRequest(ctx) {
                 respDept = null;
             }
 
+            let finalBranchId = branchId;
+            let resolvedBrRow = null;
             if (branchId !== null) {
                 if (!Number.isSafeInteger(branchId) || branchId < 1) {
                     await db.query("ROLLBACK");
                     return deny(res, 400, "INVALID ASSIGNED BRANCH");
                 }
                 const brRes = await db.query(
-                    "SELECT branch_id, is_active FROM public.branch_master WHERE company_id = $1 AND branch_id = $2",
+                    "SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active FROM public.branch_master WHERE company_id = $1 AND branch_id = $2",
                     [cid, branchId]
                 );
                 if (!brRes.rowCount) {
@@ -779,6 +796,21 @@ async function handleRequest(ctx) {
                 if (!brRes.rows[0].is_active && (!existing || Number(existing.assigned_branch_id) !== branchId)) {
                     await db.query("ROLLBACK");
                     return deny(res, 400, "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED");
+                }
+                resolvedBrRow = brRes.rows[0];
+            } else {
+                const fallbackId = session?.branchId ? Number(session.branchId) : 0;
+                const defBr = await db.query(
+                    `SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active
+                     FROM public.branch_master
+                     WHERE company_id = $1 AND is_active = TRUE
+                     ORDER BY (branch_id = $2) DESC, is_default DESC, branch_id ASC
+                     LIMIT 1`,
+                    [cid, fallbackId]
+                );
+                if (defBr.rowCount) {
+                    resolvedBrRow = defBr.rows[0];
+                    finalBranchId = resolvedBrRow.branch_id;
                 }
             }
 
@@ -807,7 +839,7 @@ async function handleRequest(ctx) {
                         amountToBePaid, paymentFreq, nullableStr(d.payment_terms, 200), effFrom, effTo,
                         paymentStatus, nullableStr(d.payment_remarks, 600),
                         expectedEnquiries, expectedFinalConvs, planningPeriod, targetStart, targetEnd,
-                        respEmpId, respDept, branchId, nullableStr(d.approved_by, 160), nullableStr(d.internal_remarks, 1000),
+                        respEmpId, respDept, finalBranchId, nullableStr(d.approved_by, 160), nullableStr(d.internal_remarks, 1000),
                         agreementDoc ? JSON.stringify(agreementDoc) : null,
                         invoiceDoc ? JSON.stringify(invoiceDoc) : null,
                         actorName
@@ -815,13 +847,14 @@ async function handleRequest(ctx) {
                 );
                 saved = upd.rows[0];
             } else {
+                const yr = new Date().getFullYear();
                 const seqRes = await db.query(
-                    `SELECT COALESCE(MAX(NULLIF(regexp_replace(channel_code, '[^0-9]', '', 'g'), '')::bigint), 0) + 1 AS next_seq
+                    `SELECT COALESCE(MAX(NULLIF((regexp_match(channel_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
                      FROM public.lead_channels WHERE company_id = $1`,
                     [cid]
                 );
                 const nextSeq = Number(seqRes.rows[0]?.next_seq || 1);
-                const channelCode = `LCH-${String(nextSeq).padStart(4, "0")}`;
+                const channelCode = `LCH-${yr}-${String(nextSeq).padStart(4, "0")}`;
                 const ins = await db.query(
                     `INSERT INTO public.lead_channels (
                         company_id, channel_code, channel_name, lead_source_type, channel_category, description, status,
@@ -848,7 +881,7 @@ async function handleRequest(ctx) {
                         amountToBePaid, paymentFreq, nullableStr(d.payment_terms, 200), effFrom, effTo,
                         paymentStatus, nullableStr(d.payment_remarks, 600),
                         expectedEnquiries, expectedFinalConvs, planningPeriod, targetStart, targetEnd,
-                        respEmpId, respDept, branchId, nullableStr(d.approved_by, 160), nullableStr(d.internal_remarks, 1000),
+                        respEmpId, respDept, finalBranchId, nullableStr(d.approved_by, 160), nullableStr(d.internal_remarks, 1000),
                         agreementDoc ? JSON.stringify(agreementDoc) : null,
                         invoiceDoc ? JSON.stringify(invoiceDoc) : null,
                         actorName
@@ -858,7 +891,15 @@ async function handleRequest(ctx) {
             }
 
             await db.query("COMMIT");
-            return sendJson(res, isEdit ? 200 : 201, { success: true, channel: saved });
+            return sendJson(res, isEdit ? 200 : 201, {
+                success: true,
+                channel: {
+                    ...saved,
+                    branch_code: resolvedBrRow?.branch_code || null,
+                    branch_name: resolvedBrRow?.branch_name || null,
+                    assigned_branch_label: resolvedBrRow ? formatBranchLabel(resolvedBrRow) : ""
+                }
+            });
         } catch (err) {
             try { await db.query("ROLLBACK"); } catch {}
             return deny(res, err.statusCode || 500, err.statusCode ? err.message : (err.message || "LEAD CHANNEL SAVE FAILED"));
@@ -921,13 +962,14 @@ async function handleRequest(ctx) {
                 return sendJson(res, 200, { success: true, planningRecord: upd.rows[0] });
             }
 
+            const yr = new Date().getFullYear();
             const seqRes = await db.query(
-                `SELECT COALESCE(MAX(NULLIF(regexp_replace(planning_code, '[^0-9]', '', 'g'), '')::bigint), 0) + 1 AS next_seq
+                `SELECT COALESCE(MAX(NULLIF((regexp_match(planning_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
                  FROM public.lead_channel_planning_history WHERE company_id = $1`,
                 [cid]
             );
             const nextSeq = Number(seqRes.rows[0]?.next_seq || 1);
-            const planningCode = `PLN-${String(nextSeq).padStart(4, "0")}`;
+            const planningCode = `PLN-${yr}-${String(nextSeq).padStart(4, "0")}`;
 
             const ins = await db.query(
                 `INSERT INTO public.lead_channel_planning_history (

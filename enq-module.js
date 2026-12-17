@@ -143,7 +143,7 @@
                 <span class="erp-form-id-badge">FORM ID: ENQ-01</span>
                 <span class="ef-branch-stamp" id="enqBranchStamp">ACTIVE BRANCH</span>
                 <div class="ef-header-actions">
-                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="enqTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="enqTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
                     <button type="button" id="enqCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back to CRM" data-tip="Back to CRM Pipeline workspace">${ic("back")}</button>
                 </div>
             </header>
@@ -164,7 +164,7 @@
             <div id="enqRegisterView" class="ef-saas-register-view">
                 <div class="ef-toolbar ef-saas-toolbar">
                     <div class="ef-search-row">
-                        <input id="enqSearchInput" type="search" placeholder="Search by Enquiry No., Customer Name/Code, Commodity, Load Type or Source...">
+                        <input id="enqSearchInput" type="search" placeholder="Search Enquiry No. (ENQ-2026-0001), Customer, Branch, Commodity or Source...">
                         <select id="enqStatusFilter" aria-label="Filter by enquiry status">
                             <option value="">All Statuses</option>
                             <option value="Draft">Draft</option>
@@ -194,6 +194,7 @@
                                     <th>ENQUIRY NO.</th>
                                     <th>DATE &amp; TIME</th>
                                     <th>CUSTOMER (CST-01)</th>
+                                    <th>BRANCH</th>
                                     <th>ORIGIN → DESTINATION</th>
                                     <th>COMMODITY &amp; QTY</th>
                                     <th>LOAD / VEHICLE</th>
@@ -374,7 +375,7 @@
         // TAB 1: HEADER & BASIC CONTROL
         document.getElementById("enqBody_tab1").innerHTML = `
             <div class="ef-grid ef-grid-4">
-                <label class="ef-field"><span>ENQUIRY NUMBER (AUTO)</span><input id="enq_enquiry_number" readonly placeholder="ENQ-2026-XXXX"></label>
+                <label class="ef-field"><span>ENQUIRY NUMBER (AUTO)</span><input id="enq_enquiry_number" readonly placeholder="Auto on Save (STD: ENQ-2026-0001)"></label>
                 <label class="ef-field"><span>ENQUIRY DATE (AUTO)</span><input id="enq_enquiry_date" readonly></label>
                 <label class="ef-field"><span>ENQUIRY TIME (AUTO)</span><input id="enq_enquiry_time" readonly></label>
                 <label class="ef-field"><span>ENQUIRY STATUS</span>
@@ -395,7 +396,7 @@
                 <div class="ef-field ef-customer ef-full">
                     <span>CUSTOMER NUMBER / SEARCH REGISTERED CUSTOMER (CST-01) *</span>
                     <div class="ef-picker-row">
-                        <input id="enq_customer_picker" autocomplete="off" placeholder="Search registered customer by ID (CUST-0001), Name, City or GSTIN...">
+                        <input id="enq_customer_picker" autocomplete="off" placeholder="Search registered customer by ID (CST-2026-0001), Name, City or GSTIN...">
                         <button type="button" id="enqOpenCstBtn" class="erp-btn erp-btn-secondary">+ Register New in CST-01</button>
                     </div>
                     <div id="enqCustomerSuggest" class="ef-suggest" hidden></div>
@@ -733,9 +734,11 @@
             const wantedRecId = opts.selectedReceivedById !== undefined ? String(opts.selectedReceivedById || "") : recSel.value;
             const wantedHanId = opts.selectedHandledById !== undefined ? String(opts.selectedHandledById || "") : hanSel.value;
             const activeBrId = window.erpBranch?.activeId?.() ? String(window.erpBranch.activeId()) : "";
+            const defaultCatalogBrId = branchesCatalog.find(b => b.is_default)?.branch_id || branchesCatalog[0]?.branch_id || "";
+            const fallbackBrId = editingEnquiryId ? "" : (activeBrId || (defaultCatalogBrId ? String(defaultCatalogBrId) : ""));
             const wantedBranchId = opts.selectedBranchId !== undefined
-                ? String(opts.selectedBranchId || (editingEnquiryId ? "" : activeBrId))
-                : (brSel.value || (editingEnquiryId ? "" : activeBrId));
+                ? String(opts.selectedBranchId || fallbackBrId)
+                : (brSel.value || fallbackBrId);
 
             chSel.replaceChildren();
             chSel.append(new Option("Select Lead Channel Source", ""));
@@ -771,6 +774,9 @@
             });
             if (wantedBranchId && Array.from(brSel.options).some(o => o.value === wantedBranchId)) {
                 brSel.value = wantedBranchId;
+            } else if (!editingEnquiryId && branchesCatalog.length) {
+                const headBr = branchesCatalog.find(b => b.is_default) || branchesCatalog[0];
+                if (headBr) brSel.value = String(headBr.branch_id);
             }
 
             syncAssignedDepartment(opts.fallbackDept || "");
@@ -1297,7 +1303,9 @@
                     e.lead_channel_name,
                     e.enquiry_source,
                     e.handled_by_employee_name,
-                    e.assigned_branch_name
+                    e.assigned_branch_name,
+                    e.assigned_branch_code,
+                    e.assigned_branch
                 ].some(v => String(v || "").toLowerCase().includes(q));
             });
 
@@ -1307,7 +1315,7 @@
             if (!filtered.length) {
                 const tr = el("tr");
                 const td = el("td", "", "NO ENQUIRIES FOUND. CLICK '+ NEW ENQUIRY' TO CREATE ONE.");
-                td.colSpan = 8;
+                td.colSpan = 9;
                 tr.append(td);
                 tbody.append(tr);
                 return;
@@ -1321,6 +1329,12 @@
                 const dest = [firstUnload.city || e.to_city, firstUnload.pinCode || e.to_pincode].filter(Boolean).join(" ") || "—";
                 const routeText = `${origin} → ${dest}` + ((e.loading_points?.length > 1 || e.unloading_points?.length > 1) ? ` (+${Math.max(0, (e.loading_points?.length || 1) - 1)}/${Math.max(0, (e.unloading_points?.length || 1) - 1)})` : "");
 
+                const brTd = el("td");
+                const brText = e.assigned_branch_name ? (e.assigned_branch_code ? `${e.assigned_branch_code} · ${e.assigned_branch_name}` : e.assigned_branch_name) : (e.assigned_branch || "Head Office");
+                const brPill = el("span", "ef-branch-pill", brText);
+                if (e.assigned_branch_name && e.assigned_branch_code) brPill.title = `${e.assigned_branch_code} · ${e.assigned_branch_name}`;
+                brTd.append(brPill);
+
                 const stTd = el("td");
                 stTd.append(el("span", "ef-status-badge is-" + String(e.enquiry_status || "Open").toLowerCase(), e.enquiry_status || "Open"));
 
@@ -1328,6 +1342,7 @@
                     el("td", "ef-mono", e.enquiry_number || ("ENQ-" + e.enquiry_id)),
                     el("td", "", fmtDateTime(e.enquiry_datetime) || `${e.enquiry_date || ""} ${e.enquiry_time || ""}`),
                     el("td", "ef-strong-cell", `${e.customer_code ? e.customer_code + " · " : ""}${e.customer_name || ""}`),
+                    brTd,
                     el("td", "", routeText),
                     el("td", "", `${e.commodity_name || "—"}${e.total_quantity_tons ? " (" + e.total_quantity_tons + " T)" : ""}`),
                     el("td", "", `${normalizeLoadType(e.load_type)}${e.special_vehicle_demand ? " · " + e.special_vehicle_demand : ""}`),

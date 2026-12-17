@@ -56,7 +56,7 @@
             <div data-status class="ef-status ef-module-status-bar"></div>
             <div class="ef-register-view" id="empRegisterView">
                 <div class="ef-filter-bar">
-                    <input type="search" id="empSearchInput" placeholder="Search Employee Code (EMP-0001), Name, Department, Designation, Branch...">
+                    <input type="search" id="empSearchInput" placeholder="Search Employee Code (STD: EMP-2026-0001), Name, Department, Designation, Branch...">
                     <select id="empStatusFilter" aria-label="Employee status filter">
                         <option value="all">All Statuses</option>
                         <option value="Active">Active Only</option>
@@ -111,7 +111,7 @@
                     <div class="ef-grid ef-grid-3">
                         <div class="ef-field">
                             <label for="emp_code">EMPLOYEE CODE (AUTO)</label>
-                            <input id="emp_code" type="text" readonly value="AUTO ON SAVE">
+                            <input id="emp_code" type="text" readonly value="AUTO ON SAVE" placeholder="STD: EMP-2026-0001">
                         </div>
                         <div class="ef-field">
                             <label for="emp_name">EMPLOYEE NAME *</label>
@@ -252,7 +252,12 @@
                 if (emp.email) contactTd.append(el("small", "ef-muted", emp.email));
                 tr.append(contactTd);
 
-                tr.append(el("td", "", emp.assigned_branch_label || emp.branch_name || "—"));
+                const brTd = el("td");
+                const brText = emp.branch_name ? (emp.branch_code ? `${emp.branch_code} · ${emp.branch_name}` : emp.branch_name) : (emp.assigned_branch_label || "Head Office");
+                const brPill = el("span", "ef-branch-pill", brText);
+                if (emp.assigned_branch_label) brPill.title = emp.assigned_branch_label;
+                brTd.append(brPill);
+                tr.append(brTd);
 
                 const statusTd = el("td");
                 const isActive = String(emp.status || "Active").toLowerCase() === "active";
@@ -306,7 +311,10 @@
             $("emp_mobile").value = "";
             $("emp_email").value = "";
             $("emp_audit_stamp").value = "";
-            const activeBr = state.branches.find(b => b.is_default) || state.branches[0];
+            const currentWorkingId = window.erpBranch?.activeId?.();
+            const activeBr = (currentWorkingId && state.branches.find(b => String(b.branch_id) === String(currentWorkingId)))
+                || state.branches.find(b => b.is_default)
+                || state.branches[0];
             $("emp_assigned_branch_id").value = activeBr ? String(activeBr.branch_id) : "";
             setFormReadOnly(false);
             showMode("form");

@@ -191,6 +191,51 @@ module.exports = async function handleCstEnqApi({
         return await securityEngine.checkPermission(pool, user.user_id, cid, resource, action);
     }
 
+    function enrichCustomerRow(row) {
+        if (!row) return row;
+        const label = row.branch_id
+            ? crmEmpApi.formatBranchLabel({
+                branch_id: row.branch_id,
+                branch_code: row.branch_code,
+                branch_name: row.branch_name,
+                city: row.branch_city,
+                state: row.branch_state,
+                is_default: row.branch_is_default,
+                is_active: row.branch_is_active
+            })
+            : "";
+        return { ...row, branch_label: label };
+    }
+
+    async function resolveCompanyBranchId(dbClient, requestedBranchId) {
+        if (requestedBranchId !== undefined && requestedBranchId !== null && requestedBranchId !== "") {
+            const bid = Number(requestedBranchId);
+            if (!Number.isSafeInteger(bid) || bid < 1) {
+                throw Object.assign(new Error("INVALID BRANCH SELECTION"), { statusCode: 400 });
+            }
+            const brRes = await dbClient.query(
+                "SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active FROM public.branch_master WHERE company_id = $1 AND branch_id = $2",
+                [cid, bid]
+            );
+            if (!brRes.rowCount) {
+                throw Object.assign(new Error("SELECTED BRANCH NOT FOUND IN BRANCH MASTER"), { statusCode: 404 });
+            }
+            return brRes.rows[0];
+        }
+        if (session.branchId) {
+            const sesRes = await dbClient.query(
+                "SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active FROM public.branch_master WHERE company_id = $1 AND branch_id = $2 AND is_active = TRUE",
+                [cid, Number(session.branchId)]
+            );
+            if (sesRes.rowCount) return sesRes.rows[0];
+        }
+        const defRes = await dbClient.query(
+            "SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active FROM public.branch_master WHERE company_id = $1 AND is_active = TRUE ORDER BY is_default DESC, branch_id ASC LIMIT 1",
+            [cid]
+        );
+        return defRes.rows[0] || null;
+    }
+
     // -----------------------------------------
     // CST-01: LIST / SEARCH CUSTOMERS
     // -----------------------------------------
@@ -200,17 +245,29 @@ module.exports = async function handleCstEnqApi({
         const q = cleanStr(params.get("q"), 120).toLowerCase();
         const statusFilter = cleanStr(params.get("status"), 30);
         const r = await pool.query(
-            `SELECT *
-             FROM public.customers
-             WHERE company_id = $1
-               AND ($2 = '' OR strpos(lower(coalesce(customer_code,'') || ' ' || coalesce(customer_name,'') || ' ' || coalesce(trade_name,'') || ' ' || coalesce(customer_type,'') || ' ' || coalesce(primary_contact_person,'') || ' ' || coalesce(mobile_number,'') || ' ' || coalesce(city,'') || ' ' || coalesce(state,'') || ' ' || coalesce(pan_number,'') || ' ' || coalesce(gstin_number,'')), $2) > 0)
-               AND ($3 = '' OR lower(coalesce(customer_status,'')) = lower($3))
-             ORDER BY customer_id DESC
+            `SELECT c.*,
+                    b.branch_code,
+                    b.branch_name,
+                    b.city AS branch_city,
+                    b.state AS branch_state,
+                    b.is_default AS branch_is_default,
+                    b.is_active AS branch_is_active
+             FROM public.customers c
+             LEFT JOIN public.branch_master b
+               ON b.company_id = c.company_id
+              AND b.branch_id = COALESCE(
+                  c.branch_id,
+                  (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = c.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
+              )
+             WHERE c.company_id = $1
+               AND ($2 = '' OR strpos(lower(coalesce(c.customer_code,'') || ' ' || coalesce(c.customer_name,'') || ' ' || coalesce(c.trade_name,'') || ' ' || coalesce(c.customer_type,'') || ' ' || coalesce(c.primary_contact_person,'') || ' ' || coalesce(c.mobile_number,'') || ' ' || coalesce(c.city,'') || ' ' || coalesce(c.state,'') || ' ' || coalesce(c.pan_number,'') || ' ' || coalesce(c.gstin_number,'') || ' ' || coalesce(b.branch_name,'') || ' ' || coalesce(b.branch_code,'')), $2) > 0)
+               AND ($3 = '' OR lower(coalesce(c.customer_status,'')) = lower($3))
+             ORDER BY c.customer_id DESC
              LIMIT 200`,
             [cid, q, statusFilter]
         );
         const companyContext = await fetchCompanyContext(pool, cid);
-        return sendJson(res, 200, { success: true, customers: r.rows, companyContext });
+        return sendJson(res, 200, { success: true, customers: r.rows.map(enrichCustomerRow), companyContext });
     }
 
     // -----------------------------------------
@@ -220,10 +277,27 @@ module.exports = async function handleCstEnqApi({
     if (req.method === "GET" && cstGetMatch) {
         if (!await canDo("MST_CUSTOMER", "VIEW")) return deny(res, 403, "CUSTOMER VIEW ACCESS DENIED");
         const id = Number(cstGetMatch[1]);
-        const r = await pool.query("SELECT * FROM public.customers WHERE company_id = $1 AND customer_id = $2", [cid, id]);
+        const r = await pool.query(
+            `SELECT c.*,
+                    b.branch_code,
+                    b.branch_name,
+                    b.city AS branch_city,
+                    b.state AS branch_state,
+                    b.is_default AS branch_is_default,
+                    b.is_active AS branch_is_active
+             FROM public.customers c
+             LEFT JOIN public.branch_master b
+               ON b.company_id = c.company_id
+              AND b.branch_id = COALESCE(
+                  c.branch_id,
+                  (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = c.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
+              )
+             WHERE c.company_id = $1 AND c.customer_id = $2`,
+            [cid, id]
+        );
         if (!r.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
         const companyContext = await fetchCompanyContext(pool, cid);
-        return sendJson(res, 200, { success: true, customer: r.rows[0], companyContext });
+        return sendJson(res, 200, { success: true, customer: enrichCustomerRow(r.rows[0]), companyContext });
     }
 
     // -----------------------------------------
@@ -284,16 +358,23 @@ module.exports = async function handleCstEnqApi({
             await db.query("BEGIN");
             await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71401, cid]);
 
+            const resolvedBranch = await resolveCompanyBranchId(db, d.branch_id);
+            const resolvedBranchId = resolvedBranch ? resolvedBranch.branch_id : (session.branchId || null);
+
             let saved;
             if (isEdit) {
                 const custId = Number(d.customer_id);
                 if (!Number.isSafeInteger(custId) || custId < 1) throw Object.assign(new Error("INVALID CUSTOMER ID"), { statusCode: 400 });
-                const existing = await db.query("SELECT customer_id, overall_verification_status, verification_date FROM public.customers WHERE company_id = $1 AND customer_id = $2", [cid, custId]);
+                const existing = await db.query("SELECT customer_id, branch_id, overall_verification_status, verification_date FROM public.customers WHERE company_id = $1 AND customer_id = $2", [cid, custId]);
                 if (!existing.rowCount) throw Object.assign(new Error("CUSTOMER NOT FOUND"), { statusCode: 404 });
+                const finalBranchId = d.branch_id !== undefined && d.branch_id !== null && d.branch_id !== ""
+                    ? resolvedBranchId
+                    : (existing.rows[0].branch_id || resolvedBranchId);
 
                 const shouldStampVerify = overallStatus !== "Pending" && (!existing.rows[0].verification_date || existing.rows[0].overall_verification_status !== overallStatus);
                 const r = await db.query(
                     `UPDATE public.customers SET
+                        branch_id = $57,
                         customer_name = $3, customer_type = $4, legal_entity_type = $5, trade_name = $6,
                         group_parent_company = $7, customer_status = $8, customer_since = $9, industry_sector = $10,
                         website = $11, customer_category = $12, customer_source = $13,
@@ -328,17 +409,20 @@ module.exports = async function handleCstEnqApi({
                         Boolean(d.tds_applicable), d.tds_applicable ? nullableStr(d.tds_section, 20) : null, nullableStr(d.gst_treatment, 40), nullableStr(d.default_billing_cycle, 40),
                         turnover2y, projectedMonthly,
                         JSON.stringify(tabVerifications), actorName,
-                        overallStatus, nullableStr(verifiedBy, 80), shouldStampVerify
+                        overallStatus, nullableStr(verifiedBy, 80), shouldStampVerify,
+                        finalBranchId
                     ]
                 );
                 saved = r.rows[0];
             } else {
+                const yr = new Date().getFullYear();
                 const nextSeqRes = await db.query(
-                    "SELECT COALESCE(MAX(customer_id), 0) + 1 AS next_seq FROM public.customers WHERE company_id = $1",
+                    `SELECT COALESCE(MAX(NULLIF((regexp_match(customer_code, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
+                     FROM public.customers WHERE company_id = $1`,
                     [cid]
                 );
                 const seqNum = Number(nextSeqRes.rows[0]?.next_seq || 1);
-                const customerCode = "CUST-" + String(seqNum).padStart(4, "0");
+                const customerCode = `CST-${yr}-${String(seqNum).padStart(4, "0")}`;
                 const r = await db.query(
                     `INSERT INTO public.customers (
                         company_id, branch_id, customer_code,
@@ -376,7 +460,7 @@ module.exports = async function handleCstEnqApi({
                         $55, $56, CASE WHEN $55 <> 'Pending' THEN NOW() ELSE NULL END
                      ) RETURNING *`,
                     [
-                        cid, session.branchId || null, customerCode,
+                        cid, resolvedBranchId, customerCode,
                         customerName, nullableStr(d.customer_type, 60), nullableStr(d.legal_entity_type, 60), nullableStr(d.trade_name, 250),
                         nullableStr(d.group_parent_company, 250), cleanStr(d.customer_status, 30) || "Active", nullableStr(d.customer_since, 20), nullableStr(d.industry_sector, 120),
                         nullableStr(d.website, 250), nullableStr(d.customer_category, 5), nullableStr(d.customer_source, 120),
@@ -396,9 +480,16 @@ module.exports = async function handleCstEnqApi({
                 );
                 saved = r.rows[0];
             }
+            const joined = await db.query(
+                `SELECT c.*, b.branch_code, b.branch_name, b.city AS branch_city, b.state AS branch_state, b.is_default AS branch_is_default, b.is_active AS branch_is_active
+                 FROM public.customers c
+                 LEFT JOIN public.branch_master b ON b.company_id = c.company_id AND b.branch_id = c.branch_id
+                 WHERE c.company_id = $1 AND c.customer_id = $2`,
+                [cid, saved.customer_id]
+            );
             await db.query("COMMIT");
             const companyContext = await fetchCompanyContext(pool, cid);
-            return sendJson(res, isEdit ? 200 : 201, { success: true, customer: saved, companyContext });
+            return sendJson(res, isEdit ? 200 : 201, { success: true, customer: enrichCustomerRow(joined.rows[0] || saved), companyContext });
         } catch (err) {
             try { await db.query("ROLLBACK"); } catch {}
             return deny(res, err.statusCode || 500, err.statusCode ? err.message : (err.message || "CUSTOMER SAVE FAILED"));
@@ -449,9 +540,15 @@ module.exports = async function handleCstEnqApi({
              LEFT JOIN public.lead_channels lc ON lc.company_id = e.company_id AND lc.channel_id = e.lead_channel_id
              LEFT JOIN public.employees rec_emp ON rec_emp.company_id = e.company_id AND rec_emp.employee_id = e.received_by_employee_id
              LEFT JOIN public.employees han_emp ON han_emp.company_id = e.company_id AND han_emp.employee_id = e.handled_by_employee_id
-             LEFT JOIN public.branch_master ab ON ab.company_id = e.company_id AND ab.branch_id = e.assigned_branch_id
+             LEFT JOIN public.branch_master ab
+               ON ab.company_id = e.company_id
+              AND ab.branch_id = COALESCE(
+                  e.assigned_branch_id,
+                  e.branch_id,
+                  (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = e.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
+              )
              WHERE e.company_id = $1
-               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'')), $2) > 0)
+               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'') || ' ' || coalesce(ab.branch_code,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(e.enquiry_status,'')) = lower($3))
              ORDER BY e.enquiry_id DESC
              LIMIT 200`,
@@ -459,9 +556,9 @@ module.exports = async function handleCstEnqApi({
         );
         const enquiries = r.rows.map(row => ({
             ...row,
-            assigned_branch_label: row.assigned_branch_id
+            assigned_branch_label: (row.assigned_branch_id || row.assigned_branch_code || row.assigned_branch_name)
                 ? crmEmpApi.formatBranchLabel({
-                    branch_id: row.assigned_branch_id,
+                    branch_id: row.assigned_branch_id || row.branch_id,
                     branch_code: row.assigned_branch_code,
                     branch_name: row.assigned_branch_name,
                     city: row.assigned_branch_city,
@@ -513,7 +610,13 @@ module.exports = async function handleCstEnqApi({
              LEFT JOIN public.lead_channels lc ON lc.company_id = e.company_id AND lc.channel_id = e.lead_channel_id
              LEFT JOIN public.employees rec_emp ON rec_emp.company_id = e.company_id AND rec_emp.employee_id = e.received_by_employee_id
              LEFT JOIN public.employees han_emp ON han_emp.company_id = e.company_id AND han_emp.employee_id = e.handled_by_employee_id
-             LEFT JOIN public.branch_master ab ON ab.company_id = e.company_id AND ab.branch_id = e.assigned_branch_id
+             LEFT JOIN public.branch_master ab
+               ON ab.company_id = e.company_id
+              AND ab.branch_id = COALESCE(
+                  e.assigned_branch_id,
+                  e.branch_id,
+                  (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = e.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
+              )
              WHERE e.company_id = $1 AND e.enquiry_id = $2`,
             [cid, id]
         );
@@ -523,9 +626,9 @@ module.exports = async function handleCstEnqApi({
             success: true,
             enquiry: {
                 ...row,
-                assigned_branch_label: row.assigned_branch_id
+                assigned_branch_label: (row.assigned_branch_id || row.assigned_branch_code || row.assigned_branch_name)
                     ? crmEmpApi.formatBranchLabel({
-                        branch_id: row.assigned_branch_id,
+                        branch_id: row.assigned_branch_id || row.branch_id,
                         branch_code: row.assigned_branch_code,
                         branch_name: row.assigned_branch_name,
                         city: row.assigned_branch_city,
@@ -704,23 +807,17 @@ module.exports = async function handleCstEnqApi({
                 : (hanEmpId === null ? null : nullableStr(d.handled_by_emp_id, 80));
             const autoDepartment = hanEmp?.department || recEmp?.department || (recEmpId === null && hanEmpId === null ? null : nullableStr(d.assigned_department, 120));
 
-            // Resolve Assigned Branch from existing Branch Master
+            // Resolve Assigned Branch from existing Branch Master (auto-default to active / Head Office branch if omitted)
+            let finalAssignedBranchId = assignedBranchId;
             let assignedBranchText = nullableStr(d.assigned_branch, 180);
-            if (assignedBranchId !== null) {
-                const brRes = await db.query(
-                    "SELECT branch_id, branch_code, branch_name, city, state, is_default, is_active FROM public.branch_master WHERE company_id = $1 AND branch_id = $2",
-                    [cid, assignedBranchId]
-                );
-                if (!brRes.rowCount) {
-                    await db.query("ROLLBACK");
-                    return deny(res, 404, "ASSIGNED BRANCH NOT FOUND IN BRANCH MASTER");
-                }
-                const br = brRes.rows[0];
-                if (!br.is_active && (!existingEnq || Number(existingEnq.assigned_branch_id) !== assignedBranchId)) {
+            const brObj = await resolveCompanyBranchId(db, assignedBranchId);
+            if (brObj) {
+                if (assignedBranchId !== null && !brObj.is_active && (!existingEnq || Number(existingEnq.assigned_branch_id) !== assignedBranchId)) {
                     await db.query("ROLLBACK");
                     return deny(res, 400, "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED");
                 }
-                assignedBranchText = crmEmpApi.formatBranchLabel(br).slice(0, 120);
+                finalAssignedBranchId = brObj.branch_id;
+                assignedBranchText = crmEmpApi.formatBranchLabel(brObj).slice(0, 120);
             }
 
             const creditSnapshot = {
@@ -783,7 +880,7 @@ module.exports = async function handleCstEnqApi({
                         JSON.stringify(loadingPoints), JSON.stringify(unloadingPoints),
                         firstLoad.pinCode || null, firstLoad.city || null, firstLoad.state || null, firstUnload.pinCode || null, firstUnload.city || null, firstUnload.state || null,
                         actorName,
-                        leadChannelId, recEmpId, hanEmpId, assignedBranchId
+                        leadChannelId, recEmpId, hanEmpId, finalAssignedBranchId
                     ]
                 );
                 if (!r.rowCount) throw Object.assign(new Error("ENQUIRY NOT FOUND"), { statusCode: 404 });
@@ -791,7 +888,8 @@ module.exports = async function handleCstEnqApi({
             } else {
                 const yr = new Date().getFullYear();
                 const nextSeqRes = await db.query(
-                    "SELECT COALESCE(MAX(enquiry_id), 0) + 1 AS next_seq FROM public.enquiries WHERE company_id = $1",
+                    `SELECT COALESCE(MAX(NULLIF((regexp_match(enquiry_number, '([0-9]+)$'))[1], '')::bigint), 0) + 1 AS next_seq
+                     FROM public.enquiries WHERE company_id = $1`,
                     [cid]
                 );
                 const seqNum = Number(nextSeqRes.rows[0]?.next_seq || 1);
@@ -838,7 +936,7 @@ module.exports = async function handleCstEnqApi({
                         $60, $60, NOW()
                      ) RETURNING *`,
                     [
-                        cid, session.branchId || null, enquiryNumber, cleanStr(d.enquiry_time, 20) || nowTime, cleanStr(d.enquiry_status, 30) || "Open",
+                        cid, finalAssignedBranchId || session.branchId || null, enquiryNumber, cleanStr(d.enquiry_time, 20) || nowTime, cleanStr(d.enquiry_status, 30) || "Open",
                         c.customer_id, c.customer_code, c.customer_name, nullableStr(c.customer_type, 60), contactPerson, mobile, email, JSON.stringify(creditSnapshot),
                         enquirySourceText, nullableStr(d.reference_person, 160), nullableStr(d.source_remarks, 500),
                         recEmpText, hanEmpText, assignedBranchText, autoDepartment,
@@ -854,14 +952,22 @@ module.exports = async function handleCstEnqApi({
                         JSON.stringify(loadingPoints), JSON.stringify(unloadingPoints),
                         firstLoad.pinCode || null, firstLoad.city || null, firstLoad.state || null, firstUnload.pinCode || null, firstUnload.city || null, firstUnload.state || null,
                         actorName,
-                        leadChannelId, recEmpId, hanEmpId, assignedBranchId
+                        leadChannelId, recEmpId, hanEmpId, finalAssignedBranchId
                     ]
                 );
                 saved = r.rows[0];
             }
 
             await db.query("COMMIT");
-            return sendJson(res, isEdit ? 200 : 201, { success: true, enquiry: saved });
+            return sendJson(res, isEdit ? 200 : 201, {
+                success: true,
+                enquiry: {
+                    ...saved,
+                    assigned_branch_code: brObj?.branch_code || null,
+                    assigned_branch_name: brObj?.branch_name || null,
+                    assigned_branch_label: brObj ? crmEmpApi.formatBranchLabel(brObj) : (saved.assigned_branch || "")
+                }
+            });
         } catch (err) {
             try { await db.query("ROLLBACK"); } catch {}
             return deny(res, err.statusCode || 500, err.statusCode ? err.message : (err.message || "ENQUIRY SAVE FAILED"));

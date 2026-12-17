@@ -29,17 +29,16 @@
             <input id="globalTcodeInput" type="text" list="globalTcodeList" placeholder="/n CST-01 · Ctrl+K" maxlength="30" aria-label="Enter T-Code command">
             <datalist id="globalTcodeList">
                 <option value="CMP-01">Company Master</option>
-                <option value="BRN-01">Branch Master</option>
                 <option value="CST-01">Customer Master</option>
                 <option value="ENQ-01">Enquiry Entry Form</option>
                 <option value="LCH-01">Lead Channel Master</option>
                 <option value="EMP-01">Employee Master</option>
+                <option value="RPT-01">Reports &amp; Analytics</option>
             </datalist>
             <button type="submit" id="globalTcodeGo" class="tcode-go-btn" data-tip="Execute T-Code command">GO</button>
         </div>
         <div class="tcode-chips" role="group" aria-label="Quick T-Codes">
             <button type="button" class="tcode-chip" data-tcode="CMP-01" data-tip="Open Company Master (CMP-01)">CMP-01</button>
-            <button type="button" class="tcode-chip" data-tcode="BRN-01" data-tip="Open Branch Master (BRN-01)">BRN-01</button>
             <button type="button" class="tcode-chip" data-tcode="CST-01" data-tip="Open Customer Master (CST-01)">CST-01</button>
             <button type="button" class="tcode-chip" data-tcode="ENQ-01" data-tip="Open Logistics Enquiry (ENQ-01)">ENQ-01</button>
             <button type="button" class="tcode-chip" data-tcode="LCH-01" data-tip="Open Lead Channel Master (LCH-01)">LCH-01</button>
@@ -1030,7 +1029,7 @@
 
     <div class="financial-period-heading">
         <div class="fy-heading-left">
-            <span class="fy-horizon-badge">SAP S/4HANA HORIZON · FISCAL COCKPIT</span>
+            <span class="fy-horizon-badge" id="fyCompanyLinkBadge">COMPANY FISCAL CONTROL</span>
             <div class="fy-heading-title-row">
                 <h3>FINANCIAL PERIOD CONTROL</h3>
                 <small class="erp-screen-code">SCREEN CODE: FY-CTRL-001</small>
@@ -1038,6 +1037,7 @@
         </div>
         <div class="financial-period-header-actions">
             <span id="financialYearStatus" class="fy-status-chip"></span>
+            <button type="button" id="openBranchMasterBeforeFY" class="fy-manage-branches-btn erp-btn erp-btn-secondary erp-icon-btn is-pill" aria-label="Manage Company Branches" data-tip="Configure company branches &amp; user access (Head Office selected automatically)"><span>MANAGE BRANCHES</span></button>
             <button type="button" id="backToCompanySelection" class="erp-back-button erp-icon-btn" aria-label="Back to Company Selection" data-tip="Back to Company Selection"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
         </div>
     </div>
@@ -1147,7 +1147,7 @@
                                 <button type="button" class="erp-launch-mode-btn" data-launch-mode="tab" data-tip="Open modules as tabs inside this same window">📑 TAB</button>
                             </div>
                             <button type="button" id="erpReturnToOpenWinsBtn" class="erp-btn erp-btn-primary erp-open-wins-btn" hidden data-tip="Return to open workspace tabs">OPEN WINDOWS (<span id="erpOpenWinsCount">0</span>)</button>
-                            <button type="button" id="explorerTcodeJump" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="T-Code Quick Jump" data-tip="Jump to any form via SAP T-Code (Ctrl+K)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg></button>
+                            <button type="button" id="explorerTcodeJump" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="T-Code Quick Jump" data-tip="Jump to any form via T-Code (Ctrl+K)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg></button>
                             <button type="button" id="backToFinancialPeriod" class="erp-back-button erp-icon-btn" aria-label="Back to Financial Period" data-tip="Back to Financial Period Control"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
                         </div>
                     </div>
@@ -1164,7 +1164,7 @@
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="MST" data-screen-code="MST-HOME-001" data-action-code="MOD-MST-SELECT-001">
                             <span class="module-card-number">03</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><ellipse cx="24" cy="10" rx="17" ry="6"/><path d="M7 10v27c0 8 34 8 34 0V10M7 19c0 8 34 8 34 0M7 28c0 8 34 8 34 0"/></svg></span>
-                            <span class="module-card-copy"><strong>MASTER</strong><small>Customers (CST-01), Employees (EMP-01) &amp; Branches</small></span>
+                            <span class="module-card-copy"><strong>MASTER</strong><small>Customers (CST-01) &amp; Employees (EMP-01)</small></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="OPS" data-screen-code="OPS-HOME-001" data-action-code="MOD-OPS-SELECT-001">

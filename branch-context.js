@@ -54,7 +54,7 @@
   if(!id)return;
   select.disabled=true;
   try{const data=await request("/api/branch/select",{branchId:Number(id)});setBranch(data.branch);}
-  catch(error){alert(error.message);await refresh();}
+  catch(error){if($("activeBranchCode"))$("activeBranchCode").textContent=error.message||"BRANCH SWITCH FAILED";await refresh();}
   finally{if(root.dataset.activeCompanyId)select.disabled=false;}
  }
  document.addEventListener("DOMContentLoaded",()=>{

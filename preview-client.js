@@ -146,7 +146,7 @@
                 {
                     branch_id: 1,
                     company_id: 1,
-                    branch_code: "RJ-BR-0001",
+                    branch_code: "BR-0001",
                     branch_name: "Head Office",
                     billing_name: "RAJA LOGISTICS",
                     address_line1: "42 Park Street, 4th Floor",
@@ -166,7 +166,7 @@
                 {
                     branch_id: 2,
                     company_id: 1,
-                    branch_code: "RJ-BR-0002",
+                    branch_code: "BR-0002",
                     branch_name: "Mumbai West Hub",
                     billing_name: "RAJA LOGISTICS - MUMBAI",
                     address_line1: "Unit 12, Logistics Park, Andheri East",
@@ -186,7 +186,7 @@
                 {
                     branch_id: 3,
                     company_id: 1,
-                    branch_code: "RJ-BR-0003",
+                    branch_code: "BR-0003",
                     branch_name: "Delhi NCR Hub",
                     billing_name: "RAJA LOGISTICS - DELHI NCR",
                     address_line1: "Plot 9, ICD Road, Tuglakabad",
@@ -206,7 +206,7 @@
                 {
                     branch_id: 4,
                     company_id: 2,
-                    branch_code: "RJ-BR-0004",
+                    branch_code: "BR-0004",
                     branch_name: "Head Office",
                     billing_name: "BHARAT FREIGHT",
                     address_line1: "Plot 18, Sector 19, Vashi",
@@ -482,7 +482,7 @@
                     handled_by_employee_id: 2,
                     handled_by_emp_id: "EMP-0002 | SOURAV CHATTERJEE",
                     assigned_branch_id: 1,
-                    assigned_branch: "RJ-BR-0001 | Head Office | Kolkata, West Bengal | HEAD OFFICE",
+                    assigned_branch: "BR-0001 | Head Office | Kolkata, West Bengal | HEAD OFFICE",
                     assigned_department: "FTL Operations",
                     load_type: "Full Truck Load (FTL)",
                     commodity_name: "HR Steel Coils",
@@ -889,7 +889,7 @@
             store.branches.push({
                 branch_id: bid,
                 company_id: cid,
-                branch_code: "RJ-BR-" + String(bid).padStart(4, "0"),
+                branch_code: "BR-" + String(bid).padStart(4, "0"),
                 branch_name: "Head Office",
                 billing_name: company.trade_display_name || company.company_legal_name,
                 address_line1: company.registered_address_line1,
@@ -1008,7 +1008,7 @@
             const branch = {
                 branch_id: bid,
                 company_id: currentCid,
-                branch_code: "RJ-BR-" + String(bid).padStart(4, "0"),
+                branch_code: "BR-" + String(bid).padStart(4, "0"),
                 branch_name: name,
                 billing_name: billingInput || c.trade_display_name || c.company_legal_name,
                 address_line1: useCompanyAddress ? c.registered_address_line1 : String(d.addressLine1 || "").trim(),
@@ -1185,15 +1185,61 @@
             return jsonResponse(200, { success: true, enquiries: store.enquiries });
         }
 
+        function resolveDefaultBranchForCompany(cidVal) {
+            const active = store.activeBranchId
+                ? store.branches.find(b => b.company_id === cidVal && b.branch_id === Number(store.activeBranchId))
+                : null;
+            if (active) return active;
+            return store.branches.find(b => b.company_id === cidVal && b.is_default)
+                || store.branches.find(b => b.company_id === cidVal && b.is_active)
+                || store.branches.find(b => b.company_id === cidVal)
+                || null;
+        }
+
+        function nextYearSeqCode(items, cidVal, field, prefix) {
+            const yr = new Date().getFullYear();
+            let maxSeq = 0;
+            (items || []).forEach(it => {
+                if (Number(it.company_id) !== Number(cidVal)) return;
+                const m = String(it[field] || "").match(/([0-9]+)$/);
+                if (m) maxSeq = Math.max(maxSeq, Number(m[1]) || 0);
+            });
+            return `${prefix}-${yr}-${String(maxSeq + 1).padStart(4, "0")}`;
+        }
+
+        function formatBranchAssignmentLabel(b) {
+            if (!b) return "";
+            const fmt = formatBranchForList(store, b);
+            const code = fmt.branch_code || ("BR-" + String(fmt.branch_id).padStart(4, "0"));
+            const cityState = [fmt.city, fmt.state].filter(Boolean).join(", ");
+            const kind = fmt.is_default ? "HEAD OFFICE" : "BRANCH";
+            return [code, fmt.branch_name, cityState, kind].filter(Boolean).join(" | ") + (fmt.is_active === false ? " (INACTIVE)" : "");
+        }
+
+        function enrichCstCustomer(c) {
+            const defBr = resolveDefaultBranchForCompany(c.company_id || currentCid);
+            const br = (c.branch_id ? store.branches.find(x => x.company_id === (c.company_id || currentCid) && x.branch_id === Number(c.branch_id)) : null) || defBr;
+            return {
+                ...c,
+                branch_id: br?.branch_id || c.branch_id || null,
+                branch_code: br?.branch_code || null,
+                branch_name: br?.branch_name || (defBr ? defBr.branch_name : "Head Office"),
+                branch_city: br?.city || null,
+                branch_state: br?.state || null,
+                branch_is_default: Boolean(br?.is_default),
+                branch_is_active: br ? Boolean(br.is_active) : true,
+                branch_label: br ? formatBranchAssignmentLabel(br) : ""
+            };
+        }
+
         // --- CST-01 & ENQ-01 Client Preview Endpoints ---
         if (method === "GET" && urlPath === "/api/cst/customers") {
             const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
             const statusFilter = (parsed.searchParams.get("status") || "").trim().toLowerCase();
-            const list = store.cstCustomers.filter(c =>
-                c.company_id === currentCid &&
-                (!statusFilter || String(c.customer_status || "").toLowerCase() === statusFilter) &&
-                (!q || [c.customer_code, c.customer_name, c.trade_name, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number].some(v => String(v || "").toLowerCase().includes(q)))
-            );
+            const list = store.cstCustomers
+                .filter(c => c.company_id === currentCid && (!statusFilter || String(c.customer_status || "").toLowerCase() === statusFilter))
+                .map(enrichCstCustomer)
+                .filter(c => !q || [c.customer_code, c.customer_name, c.trade_name, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number, c.branch_name, c.branch_code, c.branch_label].some(v => String(v || "").toLowerCase().includes(q)));
             const companyContext = store.companies.find(c => c.company_id === currentCid) || store.companies[0] || null;
             return jsonResponse(200, { success: true, customers: list, companyContext });
         }
@@ -1204,7 +1250,7 @@
             const c = store.cstCustomers.find(x => x.company_id === currentCid && x.customer_id === id);
             if (!c) return jsonResponse(404, { success: false, message: "CUSTOMER NOT FOUND" });
             const companyContext = store.companies.find(x => x.company_id === currentCid) || store.companies[0] || null;
-            return jsonResponse(200, { success: true, customer: c, companyContext });
+            return jsonResponse(200, { success: true, customer: enrichCstCustomer(c), companyContext });
         }
 
         if (method === "POST" && urlPath === "/api/cst/customers/save") {
@@ -1214,6 +1260,9 @@
             if (!String(d.mobile_number || "").trim()) return jsonResponse(400, { success: false, message: "VALID MOBILE NUMBER IS REQUIRED" });
             if (!String(d.email_address || "").trim()) return jsonResponse(400, { success: false, message: "VALID EMAIL ADDRESS IS REQUIRED" });
 
+            const reqBranchId = d.branch_id ? Number(d.branch_id) : null;
+            const resolvedBr = (reqBranchId ? store.branches.find(b => b.company_id === currentCid && b.branch_id === reqBranchId) : null) || resolveDefaultBranchForCompany(currentCid);
+
             const now = new Date().toISOString();
             const actor = DEMO_USER.username.toUpperCase();
             let saved;
@@ -1221,6 +1270,7 @@
                 saved = store.cstCustomers.find(x => x.company_id === currentCid && x.customer_id === Number(d.customer_id));
                 if (!saved) return jsonResponse(404, { success: false, message: "CUSTOMER NOT FOUND" });
                 Object.assign(saved, d, {
+                    branch_id: resolvedBr ? resolvedBr.branch_id : (saved.branch_id || null),
                     pan_number: d.kyc_documents?.pan?.applicable ? (d.kyc_documents.pan.docNumber || null) : null,
                     gstin_number: d.kyc_documents?.gstin?.applicable ? (d.kyc_documents.gstin.docNumber || null) : null,
                     modified_by: actor,
@@ -1233,8 +1283,8 @@
                     ...d,
                     customer_id: id,
                     company_id: currentCid,
-                    branch_id: store.activeBranchId || 1,
-                    customer_code: "CUST-" + String(id).padStart(4, "0"),
+                    branch_id: resolvedBr ? resolvedBr.branch_id : (store.activeBranchId || 1),
+                    customer_code: nextYearSeqCode(store.cstCustomers, currentCid, "customer_code", "CST"),
                     customer_status: d.customer_status || "Active",
                     pan_number: d.kyc_documents?.pan?.applicable ? (d.kyc_documents.pan.docNumber || null) : null,
                     gstin_number: d.kyc_documents?.gstin?.applicable ? (d.kyc_documents.gstin.docNumber || null) : null,
@@ -1248,25 +1298,19 @@
             }
             saveStore(store);
             const companyContext = store.companies.find(x => x.company_id === currentCid) || store.companies[0] || null;
-            return jsonResponse(d.customer_id ? 200 : 201, { success: true, customer: saved, companyContext });
-        }
-
-        function formatBranchAssignmentLabel(b) {
-            if (!b) return "";
-            const fmt = formatBranchForList(store, b);
-            const code = fmt.branch_code || ("BR-" + String(fmt.branch_id).padStart(4, "0"));
-            const cityState = [fmt.city, fmt.state].filter(Boolean).join(", ");
-            const kind = fmt.is_default ? "HEAD OFFICE" : "BRANCH";
-            return [code, fmt.branch_name, cityState, kind].filter(Boolean).join(" | ") + (fmt.is_active === false ? " (INACTIVE)" : "");
+            return jsonResponse(d.customer_id ? 200 : 201, { success: true, customer: enrichCstCustomer(saved), companyContext });
         }
 
         function enrichEnquiry(e) {
             const ch = e.lead_channel_id ? store.leadChannels.find(x => x.channel_id === Number(e.lead_channel_id)) : null;
             const recEmp = e.received_by_employee_id ? store.employees.find(x => x.employee_id === Number(e.received_by_employee_id)) : null;
             const hanEmp = e.handled_by_employee_id ? store.employees.find(x => x.employee_id === Number(e.handled_by_employee_id)) : null;
-            const br = e.assigned_branch_id ? store.branches.find(x => x.branch_id === Number(e.assigned_branch_id)) : null;
+            const defBr = resolveDefaultBranchForCompany(e.company_id || currentCid);
+            const effBrId = e.assigned_branch_id || e.branch_id;
+            const br = (effBrId ? store.branches.find(x => x.branch_id === Number(effBrId)) : null) || defBr;
             return {
                 ...e,
+                assigned_branch_id: br?.branch_id || e.assigned_branch_id || null,
                 linked_channel_code: ch?.channel_code || null,
                 linked_channel_name: ch?.channel_name || null,
                 linked_channel_source_type: ch?.lead_source_type || null,
@@ -1333,7 +1377,8 @@
             const d = parseBody(init);
             if (!String(d.employee_name || "").trim()) return jsonResponse(400, { success: false, message: "EMPLOYEE NAME IS REQUIRED" });
             if (!String(d.department || "").trim()) return jsonResponse(400, { success: false, message: "DEPARTMENT IS REQUIRED" });
-            const br = store.branches.find(b => b.company_id === currentCid && b.branch_id === Number(d.assigned_branch_id));
+            const reqBranchId = d.assigned_branch_id ? Number(d.assigned_branch_id) : null;
+            const br = (reqBranchId ? store.branches.find(b => b.company_id === currentCid && b.branch_id === reqBranchId) : null) || resolveDefaultBranchForCompany(currentCid);
             if (!br) return jsonResponse(400, { success: false, message: "ASSIGNED BRANCH IS REQUIRED" });
             const now = new Date().toISOString();
             const actor = DEMO_USER.username.toUpperCase();
@@ -1358,11 +1403,10 @@
             } else {
                 if (!br.is_active) return jsonResponse(400, { success: false, message: "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED" });
                 const id = store.nextEmployeeId++;
-                const companyCount = store.employees.filter(x => x.company_id === currentCid).length + 1;
                 saved = {
                     employee_id: id,
                     company_id: currentCid,
-                    employee_code: "EMP-" + String(companyCount).padStart(4, "0"),
+                    employee_code: nextYearSeqCode(store.employees, currentCid, "employee_code", "EMP"),
                     employee_name: String(d.employee_name).trim(),
                     mobile_number: d.mobile_number || null,
                     email: d.email || null,
@@ -1380,7 +1424,7 @@
             saveStore(store);
             return jsonResponse(d.employee_id ? 200 : 201, {
                 success: true,
-                employee: { ...saved, branch_name: br.branch_name, assigned_branch_label: formatBranchAssignmentLabel(br) }
+                employee: { ...saved, branch_code: br.branch_code, branch_name: br.branch_name, assigned_branch_label: formatBranchAssignmentLabel(br) }
             });
         }
 
@@ -1411,13 +1455,15 @@
                         responsible_employee_name: emp?.employee_name || null,
                         responsible_employee_department: emp?.department || lc.responsible_department || null,
                         responsible_employee_status: emp?.status || null,
+                        branch_code: br?.branch_code || null,
+                        branch_name: br?.branch_name || null,
                         assigned_branch_label: formatBranchAssignmentLabel(br),
                         planning_count: planningCount
                     };
                 })
                 .filter(lc =>
                     (!statusFilter || statusFilter === "all" || String(lc.status || "Active").toLowerCase() === statusFilter || (includeId > 0 && lc.channel_id === includeId)) &&
-                    (!q || [lc.channel_code, lc.channel_name, lc.lead_source_type, lc.channel_category, lc.platform_provider, lc.campaign_name, lc.responsible_employee_name].some(v => String(v || "").toLowerCase().includes(q)))
+                    (!q || [lc.channel_code, lc.channel_name, lc.lead_source_type, lc.channel_category, lc.platform_provider, lc.campaign_name, lc.responsible_employee_name, lc.branch_name, lc.branch_code].some(v => String(v || "").toLowerCase().includes(q)))
                 );
             return jsonResponse(200, { success: true, channels: list });
         }
@@ -1440,6 +1486,8 @@
                     responsible_employee_name: emp?.employee_name || null,
                     responsible_employee_department: emp?.department || lc.responsible_department || null,
                     responsible_employee_status: emp?.status || null,
+                    branch_code: br?.branch_code || null,
+                    branch_name: br?.branch_name || null,
                     assigned_branch_label: formatBranchAssignmentLabel(br)
                 },
                 planningHistory
@@ -1459,12 +1507,13 @@
                 return jsonResponse(400, { success: false, message: "INACTIVE EMPLOYEE CANNOT BE NEWLY ASSIGNED" });
             }
 
-            const brId = d.assigned_branch_id ? Number(d.assigned_branch_id) : null;
-            const br = brId ? store.branches.find(b => b.company_id === currentCid && b.branch_id === brId) : null;
-            if (brId && !br) return jsonResponse(404, { success: false, message: "ASSIGNED BRANCH NOT FOUND" });
-            if (br && !br.is_active && (!existing || Number(existing.assigned_branch_id) !== brId)) {
+            const reqBrId = d.assigned_branch_id ? Number(d.assigned_branch_id) : null;
+            const br = (reqBrId ? store.branches.find(b => b.company_id === currentCid && b.branch_id === reqBrId) : null) || resolveDefaultBranchForCompany(currentCid);
+            if (reqBrId && !br) return jsonResponse(404, { success: false, message: "ASSIGNED BRANCH NOT FOUND" });
+            if (reqBrId && br && !br.is_active && (!existing || Number(existing.assigned_branch_id) !== reqBrId)) {
                 return jsonResponse(400, { success: false, message: "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED" });
             }
+            const brId = br ? br.branch_id : null;
 
             const now = new Date().toISOString();
             const actor = DEMO_USER.username.toUpperCase();
@@ -1483,12 +1532,11 @@
                 saved = existing;
             } else {
                 const id = store.nextLeadChannelId++;
-                const companyCount = store.leadChannels.filter(x => x.company_id === currentCid).length + 1;
                 saved = {
                     ...fields,
                     channel_id: id,
                     company_id: currentCid,
-                    channel_code: "LCH-" + String(companyCount).padStart(4, "0"),
+                    channel_code: nextYearSeqCode(store.leadChannels, currentCid, "channel_code", "LCH"),
                     status: d.status || "Active",
                     created_by: actor,
                     created_at: now
@@ -1496,7 +1544,10 @@
                 store.leadChannels.unshift(saved);
             }
             saveStore(store);
-            return jsonResponse(d.channel_id ? 200 : 201, { success: true, channel: saved });
+            return jsonResponse(d.channel_id ? 200 : 201, {
+                success: true,
+                channel: { ...saved, branch_code: br?.branch_code || null, branch_name: br?.branch_name || null, assigned_branch_label: formatBranchAssignmentLabel(br) }
+            });
         }
 
         const lchPlanMatch = urlPath.match(/^\/api\/lead-channels\/(\d+)\/planning$/);
@@ -1518,7 +1569,7 @@
                 planning_id: id,
                 company_id: currentCid,
                 channel_id: channelId,
-                planning_code: "PLN-" + String(id).padStart(4, "0"),
+                planning_code: nextYearSeqCode(store.leadChannelPlanningHistory, currentCid, "planning_code", "PLN"),
                 planning_month: String(d.planning_month).trim(),
                 planned_amount: d.planned_amount === "" || d.planned_amount == null ? null : Number(d.planned_amount),
                 expected_enquiries: d.expected_enquiries === "" || d.expected_enquiries == null ? null : Number(d.expected_enquiries),
@@ -1584,12 +1635,13 @@
                 return jsonResponse(400, { success: false, message: "INACTIVE EMPLOYEE CANNOT BE NEWLY ASSIGNED" });
             }
 
-            const brId = d.assigned_branch_id ? Number(d.assigned_branch_id) : null;
-            const br = brId ? store.branches.find(x => x.company_id === currentCid && x.branch_id === brId) : null;
-            if (brId && !br) return jsonResponse(404, { success: false, message: "ASSIGNED BRANCH NOT FOUND" });
-            if (br && !br.is_active && (!existing || Number(existing.assigned_branch_id) !== brId)) {
+            const reqBrId = d.assigned_branch_id ? Number(d.assigned_branch_id) : null;
+            const br = (reqBrId ? store.branches.find(x => x.company_id === currentCid && x.branch_id === reqBrId) : null) || resolveDefaultBranchForCompany(currentCid);
+            if (reqBrId && !br) return jsonResponse(404, { success: false, message: "ASSIGNED BRANCH NOT FOUND" });
+            if (reqBrId && br && !br.is_active && (!existing || Number(existing.assigned_branch_id) !== reqBrId)) {
                 return jsonResponse(400, { success: false, message: "INACTIVE BRANCH CANNOT BE NEWLY ASSIGNED" });
             }
+            const brId = br ? br.branch_id : null;
 
             const now = new Date();
             const actor = DEMO_USER.username.toUpperCase();
@@ -1615,6 +1667,7 @@
             let saved;
             if (existing) {
                 Object.assign(existing, d, resolvedFields, {
+                    branch_id: brId || existing.branch_id || store.activeBranchId || 1,
                     customer_id: cust.customer_id,
                     customer_code: cust.customer_code,
                     customer_name: cust.customer_name,
@@ -1631,8 +1684,8 @@
                     ...resolvedFields,
                     enquiry_id: id,
                     company_id: currentCid,
-                    branch_id: store.activeBranchId || 1,
-                    enquiry_number: `ENQ-${now.getFullYear()}-${String(id).padStart(4, "0")}`,
+                    branch_id: brId || store.activeBranchId || 1,
+                    enquiry_number: nextYearSeqCode(store.cstEnquiries, currentCid, "enquiry_number", "ENQ"),
                     enquiry_date: now.toISOString().slice(0, 10),
                     enquiry_time: now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }),
                     enquiry_datetime: now.toISOString(),

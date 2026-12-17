@@ -2424,3 +2424,35 @@
 @media(max-width:680px){
  #companyModuleContainer .erp-win-viewport.is-split{grid-template-columns:1fr}
 }
+
+/* Branch Pill & Master Hub Cards */
+#companyModuleContainer .ef-branch-pill{
+ display:inline-flex;
+ align-items:center;
+ max-width:210px;
+ padding:3px 9px;
+ border-radius:999px;
+ background:#eff6ff;
+ border:1px solid #bfdbfe;
+ color:#1e40af;
+ font-size:10.5px;
+ font-weight:700;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+ vertical-align:middle;
+}
+#companyModuleContainer .ef-mst-grid{
+ grid-template-columns:repeat(auto-fit,minmax(290px,1fr));
+}
+#companyModuleContainer .ef-mst-hub .ef-ops-card{
+ display:flex;
+ flex-direction:column;
+ justify-content:space-between;
+ align-items:flex-start;
+ gap:6px;
+}
+#companyModuleContainer .ef-mst-hub .ef-ops-card button{
+ margin-top:4px;
+}
+

@@ -214,14 +214,20 @@ document.addEventListener("DOMContentLoaded", function () {
         if (tcodeHost) tcodeHost.hidden = true;
         if (tcodeBar) tcodeBar.hidden = true;
         const selectedCompanyPanel = document.getElementById("selectedCompanyPanel");
-        if (periodScreen) periodScreen.hidden = true;
-        if (moduleWorkspace) moduleWorkspace.hidden = false;
-        const moduleScreen=document.getElementById("erpModuleScreen");
-        const moduleExplorer=document.getElementById("erpModuleExplorer");
-        const explorerFrame=document.getElementById("erpExplorerFrame");
-        if(moduleScreen)moduleScreen.hidden=false;
-        if(moduleExplorer)moduleExplorer.hidden=true;
-        if(explorerFrame)explorerFrame.hidden=true;
+        const fyBadge = document.getElementById("fyCompanyLinkBadge");
+        if (fyBadge) {
+            const labelName = String(company.trade_display_name || company.company_legal_name || legalName || "COMPANY").toUpperCase();
+            fyBadge.textContent = `${labelName} · FISCAL PERIOD CONTROL`;
+        }
+        const manageBranchesBtn = document.getElementById("openBranchMasterBeforeFY");
+        if (manageBranchesBtn && window.erpSecurity?.can) {
+            manageBranchesBtn.hidden = !window.erpSecurity.can("MST_BRANCH", "OPEN");
+        }
+        window.erpBranch?.refresh?.();
+
+        const moduleScreen = document.getElementById("erpModuleScreen");
+        const moduleExplorer = document.getElementById("erpModuleExplorer");
+        const explorerFrame = document.getElementById("erpExplorerFrame");
         if (selectedCompanyPanel) selectedCompanyPanel.hidden = true;
 
         if (opts.fyContext && opts.fyContext.financialYear) {
@@ -231,15 +237,25 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         initializeFinancialPeriod(companyId, { preserveDataset: Boolean(opts.quietFy) });
 
+        window.__erpBranchBeforeFY = false;
+        window.__erpBranchFromFY = false;
         const pendingTcode = window.__erpPendingTcode;
         if (pendingTcode) {
             window.__erpPendingTcode = "";
-            window.__erpBranchBeforeFY = false;
+            if (periodScreen) periodScreen.hidden = true;
+            if (moduleWorkspace) moduleWorkspace.hidden = false;
+            if (moduleScreen) moduleScreen.hidden = false;
+            if (moduleExplorer) moduleExplorer.hidden = true;
+            if (explorerFrame) explorerFrame.hidden = true;
             setTimeout(() => window.erpTcodeRouter?.open(pendingTcode, { forceSameTab: true }), 0);
         } else {
-            window.__erpBranchBeforeFY = true;
-            if(window.erpForms?.openBranchMaster)window.erpForms.openBranchMaster({ forceSameTab: true });
-            else { if(companyListStatus)companyListStatus.textContent="BRANCH MASTER IS STILL LOADING. REFRESH ONCE."; }
+            window.erpWindowManager?.clearAll?.();
+            if (moduleWorkspace) moduleWorkspace.hidden = true;
+            if (moduleScreen) moduleScreen.hidden = true;
+            if (moduleExplorer) moduleExplorer.hidden = true;
+            if (explorerFrame) explorerFrame.hidden = true;
+            if (periodScreen) periodScreen.hidden = false;
+            document.documentElement.dataset.erpCurrentScreen = "financial-period";
         }
         if (!opts.quietFy && erpWorkspace) erpWorkspace.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -1097,7 +1113,7 @@ function initializeERPMainNavigation() {
     const info = {
         DB:  { title: "DASHBOARD", description: "COMPANY DASHBOARD WORKSPACE" },
         CRM: { title: "CRM", description: "CUSTOMER RELATIONSHIP, ENQUIRY, FOLLOW-UP & SALES PIPELINE" },
-        MST: { title: "MASTER", description: "CUSTOMER, EMPLOYEE & BRANCH MASTER WORKSPACE" },
+        MST: { title: "MASTER", description: "CUSTOMER & EMPLOYEE MASTER WORKSPACE" },
         OPS: { title: "OPERATION", description: "FLEET DISPATCH, TRIP EXECUTION, LR & POD OPERATIONS" },
         FIN: { title: "FINANCE", description: "FINANCE AND ACCOUNTS WORKSPACE" },
         RPT: { title: "REPORT", description: "SUMMARY CALCULATIONS, KPIS & ANALYTICS" },
@@ -1149,7 +1165,12 @@ function initializeERPMainNavigation() {
     });
     const openBranchBeforeFY=document.getElementById("openBranchMasterBeforeFY");
     if(openBranchBeforeFY) openBranchBeforeFY.addEventListener("click",()=>{
-        if(!window.erpSecurity?.can("MST_BRANCH","OPEN")){alert("BRANCH MASTER VIEW PERMISSION NOT ASSIGNED.");return;}
+        if(window.erpSecurity?.can && !window.erpSecurity.can("MST_BRANCH","OPEN")){
+            const pm=document.getElementById("periodMessage");
+            if(pm){pm.textContent="BRANCH MASTER VIEW PERMISSION NOT ASSIGNED.";pm.className="is-error";}
+            return;
+        }
+        window.__erpBranchBeforeFY=false;
         window.__erpBranchFromFY=true;
         const period=document.getElementById("financialPeriodScreen");
         const workspace=document.getElementById("erpModuleWorkspace");
@@ -1158,7 +1179,7 @@ function initializeERPMainNavigation() {
         if(explorerFrame)explorerFrame.hidden=true;
         if(explorer)explorer.hidden=true;
         if(detail)detail.hidden=false;
-        setTimeout(()=>window.erpForms?.openBranchMaster?.(),0);
+        setTimeout(()=>window.erpForms?.openBranchMaster?.({ forceSameTab: true }),0);
     });
     const backToFinancialPeriod = document.getElementById("backToFinancialPeriod");
     if (backToFinancialPeriod) backToFinancialPeriod.addEventListener("click", () => {
@@ -1205,9 +1226,11 @@ async function initializeFinancialPeriod(companyId, fyOpts = {}) {
     const fy=$("financialYear"), type=$("periodType"), part=$("periodValue"), from=$("periodFromDate"), to=$("periodToDate"), apply=$("applyPeriodBtn"), reset=$("resetPeriodBtn"), msg=$("periodMessage"), status=$("financialYearStatus"), display=$("activePeriodDisplay"), group=$("periodValueGroup");
     if(![fy,type,part,from,to,apply,reset,msg,status,display,group].every(Boolean)) return;
 
-    const compChip=$("fyActiveCompanyChip"), branchChip=$("fyActiveBranchChip"), presetBar=$("fyPresetBar");
+    const compChip=$("fyActiveCompanyChip"), branchChip=$("fyActiveBranchChip"), presetBar=$("fyPresetBar"), fyBadge=$("fyCompanyLinkBadge");
     const syncFyContext=()=>{
-        if(compChip) compChip.textContent=document.documentElement.dataset.activeCompanyName||$("activeCompanyName")?.textContent||"SELECTED COMPANY";
+        const cName=document.documentElement.dataset.activeCompanyName||$("activeCompanyName")?.textContent||"SELECTED COMPANY";
+        if(compChip) compChip.textContent=cName;
+        if(fyBadge) fyBadge.textContent=String(cName).toUpperCase()+" · FISCAL PERIOD CONTROL";
         if(branchChip) branchChip.textContent=window.erpBranch?.activeName?.()||$("activeBranchSelect")?.selectedOptions?.[0]?.textContent||"HEAD OFFICE";
     };
     syncFyContext();
@@ -1806,12 +1829,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
 
 // ======================================
-// GLOBAL SAP-STYLE T-CODE ROUTER & CTRL+K PALETTE
+// GLOBAL T-CODE ROUTER & CTRL+K PALETTE
 // ======================================
 (function initGlobalTcodeSystem() {
   const TCODE_DIRECTORY = [
-    { code: "CMP-01", title: "Company Master", module: "MST", desc: "Create, edit & select company" },
-    { code: "BRN-01", title: "Branch Master", module: "MST", desc: "Manage branches & user access" },
+    { code: "CMP-01", title: "Company Master", module: "CMP", desc: "Create, edit & select company" },
+    { code: "BRN-01", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access" },
     { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement" },
     { code: "EMP-01", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments" },
     { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry" },
@@ -1894,7 +1917,7 @@ document.addEventListener("DOMContentLoaded", function () {
     palette.innerHTML = `
       <div class="erp-tcode-palette-card" role="dialog" aria-modal="true" aria-label="T-Code Command Bar">
         <div class="erp-tcode-palette-head">
-          <span>SAP-STYLE T-CODE QUICK NAVIGATION (CURRENT, SPLIT, OR NEW TAB)</span>
+          <span>T-CODE QUICK NAVIGATION (CURRENT, SPLIT, OR NEW TAB)</span>
           <span><kbd>ESC</kbd> CLOSE</span>
         </div>
         <form class="erp-tcode-palette-form" id="erpTcodePaletteForm" autocomplete="off">

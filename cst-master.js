@@ -160,7 +160,7 @@
                 <span class="erp-form-id-badge">FORM ID: CST-01</span>
                 <span class="ef-branch-stamp" id="cstBranchStamp">ACTIVE BRANCH</span>
                 <div class="ef-header-actions">
-                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="cstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="cstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
                     <button type="button" id="cstCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back to Master" data-tip="Back to Master module">${ic("back")}</button>
                 </div>
             </header>
@@ -181,7 +181,7 @@
             <div id="cstRegisterView" class="ef-saas-register-view">
                 <div class="ef-toolbar ef-saas-toolbar">
                     <div class="ef-search-row">
-                        <input id="cstSearchInput" type="search" placeholder="Search by Customer ID, Name, Trade Name, Type, Contact, Mobile, PAN, GSTIN or City...">
+                        <input id="cstSearchInput" type="search" placeholder="Search ID (CST-2026-0001), Name, Branch, Contact, PAN, GSTIN or City...">
                         <select id="cstStatusFilter" aria-label="Filter by status">
                             <option value="">All Statuses</option>
                             <option value="Active">Active</option>
@@ -208,6 +208,7 @@
                                 <tr>
                                     <th>CUSTOMER ID</th>
                                     <th>CUSTOMER NAME</th>
+                                    <th>BRANCH</th>
                                     <th>TYPE</th>
                                     <th>CONTACT PERSON</th>
                                     <th>MOBILE</th>
@@ -287,8 +288,35 @@
         let kycState = defaultKycState();
         let bankState = defaultBankState();
         let branchAddresses = [];
+        let branchesCatalog = [];
         let tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
         let tabLockMeta = emptyLockMeta();
+
+        async function loadBranchesCatalog(includeBranchId = 0) {
+            try {
+                const res = await api(`/api/crm/assignment-branches?includeId=${Number(includeBranchId) || 0}`);
+                branchesCatalog = res.branches || [];
+            } catch {
+                branchesCatalog = [];
+            }
+            const sel = document.getElementById("cst_branch_id");
+            if (!sel) return;
+            sel.replaceChildren();
+            if (!branchesCatalog.length) {
+                const activeId = window.erpBranch?.activeId?.();
+                const activeName = window.erpBranch?.activeName?.() || "Head Office";
+                if (activeId) {
+                    sel.append(new Option(`${activeName} (Active Branch)`, String(activeId)));
+                } else {
+                    sel.append(new Option("Head Office (Auto Default)", ""));
+                }
+                return;
+            }
+            branchesCatalog.forEach(b => {
+                const label = b.display_label || `${b.branch_code || b.branch_id} | ${b.branch_name}${b.is_default ? " (Head Office)" : ""}`;
+                sel.append(new Option(label, String(b.branch_id)));
+            });
+        }
 
         const isTabLocked = id => Boolean(tabVerifications[id]);
 
@@ -392,8 +420,9 @@
         // TAB 1: BASIC IDENTITY
         document.getElementById("cstBody_tab1").innerHTML = `
             <div class="ef-grid ef-grid-3">
-                <label class="ef-field"><span>CUSTOMER ID (AUTO)</span><input id="cst_customer_code" readonly placeholder="Auto-generated (CUST-0001)"></label>
+                <label class="ef-field"><span>CUSTOMER ID (AUTO)</span><input id="cst_customer_code" readonly placeholder="Auto-generated (STD: CST-2026-0001)"></label>
                 <label class="ef-field"><span>CUSTOMER NAME *</span><input id="cst_customer_name" required maxlength="250" placeholder="Registered legal customer name"></label>
+                <label class="ef-field"><span>BRANCH / OFFICE LOCATION *</span><select id="cst_branch_id"></select></label>
                 <label class="ef-field"><span>CUSTOMER TYPE</span>
                     <select id="cst_customer_type">
                         <option value="">Select Type</option>
@@ -1068,6 +1097,15 @@
             setVal("cst_customer_code", c.customer_code || "");
             document.getElementById("cstCustomerCodeBadge").textContent = c.customer_code || "AUTO ON SAVE";
             setVal("cst_customer_name", c.customer_name || "");
+            const activeBrId = window.erpBranch?.activeId?.() ? String(window.erpBranch.activeId()) : "";
+            const defaultBr = branchesCatalog.find(b => b.is_default) || branchesCatalog[0];
+            const wantedBrId = c.branch_id ? String(c.branch_id) : (activeBrId || (defaultBr ? String(defaultBr.branch_id) : ""));
+            const brSel = document.getElementById("cst_branch_id");
+            if (brSel && wantedBrId && Array.from(brSel.options).some(o => o.value === wantedBrId)) {
+                brSel.value = wantedBrId;
+            } else if (brSel && brSel.options.length) {
+                brSel.selectedIndex = 0;
+            }
             setVal("cst_customer_type", c.customer_type || "");
             setVal("cst_legal_entity_type", c.legal_entity_type || "");
             setVal("cst_trade_name", c.trade_name || "");
@@ -1139,6 +1177,7 @@
             const g = id => (document.getElementById(id)?.value || "").trim();
             return {
                 customer_id: editingCustomerId || undefined,
+                branch_id: g("cst_branch_id") ? Number(g("cst_branch_id")) : null,
                 customer_name: g("cst_customer_name"),
                 customer_type: g("cst_customer_type"),
                 legal_entity_type: g("cst_legal_entity_type"),
@@ -1185,12 +1224,13 @@
             };
         }
 
-        function openNewCustomer() {
+        async function openNewCustomer() {
             regView.hidden = true;
             formView.hidden = false;
             if (companyCtx) companyCtx.hidden = true;
             editingCustomerId = null;
             editingSnapshot = null;
+            await loadBranchesCatalog(0);
             applyCustomerData({ customer_status: "Active", country: "India", payment_terms: "Credit", credit_days: 30, credit_limit: 0, default_currency: "INR", gst_treatment: "Registered", default_billing_cycle: "Monthly", overall_verification_status: "Pending" });
             setFormMode("new");
             switchTab("tab1");
@@ -1206,6 +1246,7 @@
                 regView.hidden = true;
                 formView.hidden = false;
                 if (companyCtx) companyCtx.hidden = true;
+                await loadBranchesCatalog(res.customer.branch_id || 0);
                 applyCustomerData(res.customer);
                 setFormMode(mode);
                 switchTab("tab1");
@@ -1367,7 +1408,7 @@
             const filtered = customersList.filter(c => {
                 if (st && String(c.customer_status || "").toLowerCase() !== st) return false;
                 if (!q) return true;
-                return [c.customer_code, c.customer_name, c.trade_name, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number]
+                return [c.customer_code, c.customer_name, c.trade_name, c.branch_name, c.branch_code, c.branch_label, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number]
                     .some(v => String(v || "").toLowerCase().includes(q));
             });
 
@@ -1376,8 +1417,8 @@
             tbody.replaceChildren();
             if (!filtered.length) {
                 const tr = el("tr");
-                const td = el("td", "", "NO CUSTOMERS FOUND. CLICK '+ CREATE CUSTOMER' TO REGISTER.");
-                td.colSpan = 10;
+                const td = el("td", "", "NO CUSTOMERS FOUND. CLICK '+ NEW CUSTOMER' TO REGISTER.");
+                td.colSpan = 11;
                 tr.append(td);
                 tbody.append(tr);
                 return;
@@ -1387,6 +1428,11 @@
                 const tr = el("tr", "ef-branch-row");
                 const stBadge = el("span", "ef-status-badge is-" + String(c.customer_status || "Active").toLowerCase(), c.customer_status || "Active");
                 const vBadge = el("span", "ef-status-badge is-" + String(c.overall_verification_status || "Pending").toLowerCase(), c.overall_verification_status || "Pending");
+                const brTd = el("td");
+                const brLabel = c.branch_name ? (c.branch_code ? `${c.branch_code} · ${c.branch_name}` : c.branch_name) : (c.branch_label || "Head Office");
+                const brPill = el("span", "ef-branch-pill", brLabel);
+                if (c.branch_label) brPill.title = c.branch_label;
+                brTd.append(brPill);
                 const stTd = el("td"); stTd.append(stBadge);
                 const vTd = el("td"); vTd.append(vBadge);
 
@@ -1394,6 +1440,7 @@
                 tr.append(
                     el("td", "ef-mono", c.customer_code || ""),
                     el("td", "ef-strong-cell", c.customer_name || ""),
+                    brTd,
                     el("td", "", c.customer_type || "—"),
                     el("td", "", c.primary_contact_person || "—"),
                     el("td", "", c.mobile_number || "—"),

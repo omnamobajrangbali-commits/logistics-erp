@@ -52,7 +52,7 @@
             <div data-status class="ef-status ef-module-status-bar"></div>
             <div class="ef-register-view" id="lchRegisterView">
                 <div class="ef-filter-bar">
-                    <input type="search" id="lchSearchInput" placeholder="Search Channel Code (LCH-0001), Channel Name, Type, Provider, Campaign, Employee...">
+                    <input type="search" id="lchSearchInput" placeholder="Search Channel Code (STD: LCH-2026-0001), Name, Type, Provider, Campaign, Branch, Employee...">
                     <select id="lchStatusFilter" aria-label="Channel status filter">
                         <option value="all">All Statuses</option>
                         <option value="Active">Active Only</option>
@@ -210,7 +210,7 @@
             $("lchBody_tab1").innerHTML = `
                 <div class="ef-subsection-title">3.1 BASIC INFORMATION</div>
                 <div class="ef-grid ef-grid-3">
-                    <div class="ef-field"><label for="lch_channel_code">CHANNEL ID / CODE (AUTO)</label><input id="lch_channel_code" type="text" readonly value="AUTO ON SAVE"></div>
+                    <div class="ef-field"><label for="lch_channel_code">CHANNEL ID / CODE (AUTO)</label><input id="lch_channel_code" type="text" readonly value="AUTO ON SAVE" placeholder="STD: LCH-2026-0001"></div>
                     <div class="ef-field"><label for="lch_channel_name">CHANNEL NAME *</label><input id="lch_channel_name" type="text" maxlength="180" placeholder="e.g. Google Search FTL Campaign"></div>
                     <div class="ef-field"><label for="lch_lead_source_type">LEAD SOURCE TYPE *</label>
                         <select id="lch_lead_source_type">
@@ -322,7 +322,7 @@
             // Tab 4: Section 3.6 Monthly Planning History
             $("lchBody_tab4").innerHTML = `
                 <div class="ef-subsection-title">3.6 MONTHLY PLANNING HISTORY (HISTORICAL RECORDS PRESERVED)</div>
-                <p class="ef-helper-note" id="lchPlanSaveHint">Adding a new month creates a new separate historical record (PLN-XXXX) and never overwrites previous months.</p>
+                <p class="ef-helper-note" id="lchPlanSaveHint">Adding a new month creates a new separate historical record (STD: PLN-2026-0001) and never overwrites previous months.</p>
                 <div class="ef-plan-add-card" id="lchPlanAddBox">
                     <div class="ef-grid ef-grid-3">
                         <div class="ef-field"><label for="lch_plan_month">PLANNING MONTH *</label><input id="lch_plan_month" type="month" value="${currentYearMonth()}"></div>
@@ -623,7 +623,12 @@
                 if (ch.responsible_department) ownTd.append(el("small", "ef-muted", ch.responsible_department));
                 tr.append(ownTd);
 
-                tr.append(el("td", "", ch.assigned_branch_label || "—"));
+                const brTd = el("td");
+                const brText = ch.branch_name ? (ch.branch_code ? `${ch.branch_code} · ${ch.branch_name}` : ch.branch_name) : (ch.assigned_branch_label || "Head Office");
+                const brPill = el("span", "ef-branch-pill", brText);
+                if (ch.assigned_branch_label) brPill.title = ch.assigned_branch_label;
+                brTd.append(brPill);
+                tr.append(brTd);
 
                 const stTd = el("td");
                 const isActive = String(ch.status || "Active").toLowerCase() === "active";
@@ -717,7 +722,10 @@
             $("lchFormModeTitle").textContent = "NEW LEAD CHANNEL";
             $("lchCodeBadge").textContent = "AUTO ON SAVE";
             fillForm(null);
-            const defaultBr = state.branches.find(b => b.is_default) || state.branches[0];
+            const currentWorkingId = window.erpBranch?.activeId?.();
+            const defaultBr = (currentWorkingId && state.branches.find(b => String(b.branch_id) === String(currentWorkingId)))
+                || state.branches.find(b => b.is_default)
+                || state.branches[0];
             if (defaultBr) $("lch_assigned_branch_id").value = String(defaultBr.branch_id);
             setFormReadOnly(false);
             switchTab("tab1");

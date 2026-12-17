@@ -71,7 +71,6 @@ const erpWindowManager=(()=>{
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LCH-01",label:"Lead Channels",mod:"CRM",tone:"cyan"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"indigo"},
-  {code:"BRN-01",label:"Branch Master",mod:"MST",tone:"blue"},
   {code:"RPT-01",label:"Summary Reports",mod:"RPT",tone:"rose"},
   {code:"CRM",label:"CRM Desk",mod:"CRM",tone:"orange"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
@@ -534,7 +533,7 @@ function renderCrmWorkspace(host){
    <span>CRM · CUSTOMER PIPELINE &amp; ENQUIRY DESK</span>
    <span class="erp-form-id-badge">MODULE: CRM</span>
    <div class="ef-header-actions">
-    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
   </header>
   <div class="ef-toolbar ef-crm-toolbar">
@@ -738,7 +737,7 @@ function renderReportWorkspace(host){
    <div class="ef-header-actions">
     <button type="button" id="rptRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Refresh Report Data" data-tip="Recalculate all KPIs &amp; summaries from live ERP data">${ic("refresh")}</button>
     <button type="button" id="rptExportCsvBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-tip="Download current report tab summary as CSV">${ic("doc")}<span>EXPORT CSV</span></button>
-    <button type="button" id="efRptTcodeJump" class="ef-tcode-jump-btn erp-icon-btn is-dark" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" id="efRptTcodeJump" class="ef-tcode-jump-btn erp-icon-btn is-dark" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
   </header>
 
@@ -1060,7 +1059,7 @@ function renderOpsWorkspace(host){
    <span>OPERATION · FLEET DISPATCH &amp; TRIP EXECUTION</span>
    <span class="erp-form-id-badge">MODULE: OPS</span>
    <div class="ef-header-actions">
-    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efOpsTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efOpsTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
   </header>
   <div class="ef-crm-body">
@@ -1120,7 +1119,7 @@ function renderHraWorkspace(host){
    <span>HRA · HUMAN RESOURCES &amp; ADMINISTRATION</span>
    <span class="erp-form-id-badge">MODULE: HRA</span>
    <div class="ef-header-actions">
-    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efHraTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efHraTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
   </header>
   <div class="ef-crm-body">
@@ -1178,7 +1177,7 @@ function renderDashboardWorkspace(host){
    <span>DASHBOARD · COMPANY OVERVIEW WORKSPACE</span>
    <span class="erp-form-id-badge">MODULE: DB</span>
    <div class="ef-header-actions">
-    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efDbTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efDbTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
   </header>
   <div class="ef-crm-body">
@@ -1192,7 +1191,7 @@ function renderDashboardWorkspace(host){
    <div class="ef-ops-grid">
     <div class="ef-ops-card is-teal"><span>QUICK LAUNCH · CRM</span><h3>Enquiry Entry (ENQ-01)</h3><p>Log new client logistics enquiries &amp; auto-fetch CST-01 credit terms.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickEnq">OPEN ENQ-01 →</button></div>
     <div class="ef-ops-card is-blue"><span>QUICK LAUNCH · MASTER</span><h3>Customer Master (CST-01)</h3><p>Manage 6-tab customer KYC, addresses, credit limit &amp; agreements.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickCst">OPEN CST-01 →</button></div>
-    <div class="ef-ops-card is-amber"><span>QUICK LAUNCH · MASTER</span><h3>Employee &amp; Branch Master</h3><p>Maintain EMP-01 staff directory &amp; BRN-01 branch access control.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickEmp">OPEN EMP-01 →</button></div>
+    <div class="ef-ops-card is-amber"><span>QUICK LAUNCH · MASTER</span><h3>Employee Master (EMP-01)</h3><p>Maintain internal employee directory, departments &amp; branch assignments.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickEmp">OPEN EMP-01 →</button></div>
     <div class="ef-ops-card is-purple"><span>QUICK LAUNCH · CRM</span><h3>Lead Channels (LCH-01)</h3><p>Track enquiry providers, monthly marketing budgets &amp; expected leads.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickLch">OPEN LCH-01 →</button></div>
    </div>
   </div>
@@ -1213,7 +1212,7 @@ function renderFinanceWorkspace(host){
    <span>FINANCE · BILLING, LEDGERS &amp; CREDIT CONTROL</span>
    <span class="erp-form-id-badge">MODULE: FIN</span>
    <div class="ef-header-actions">
-    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efFinTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efFinTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
   </header>
   <div class="ef-crm-body">
@@ -1242,10 +1241,43 @@ function home(code,opts={}){
   CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
   MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:host=>{
    const ic=k=>window.erpIcons?.[k]||"";
-   host.innerHTML=`<section class="ef-window ef-mst-hub"><header class="ef-title"><span>MASTER DATA MANAGEMENT</span><span class="erp-form-id-badge">MODULE: MST</span><div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button></div></header><div class="ef-toolbar"><button id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">01 · CUSTOMER MASTER (CST-01)</button><button id="efOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">02 · EMPLOYEE MASTER (EMP-01)</button><button id="efOpenBranch" data-security-resource="MST_BRANCH" data-security-action="OPEN" data-form-code="BRN-01" data-action-code="MST-BRANCH-OPEN-001">03 · BRANCH MASTER (BRN-01)</button></div></section>`;
+   const compName=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
+   const branchName=window.erpBranch?.activeName()||"HEAD OFFICE";
+   const branchCode=document.documentElement.dataset.activeBranchCode||"";
+   host.innerHTML=`<section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
+    <header class="ef-title">
+     <span>MASTER DATA MANAGEMENT</span>
+     <span class="erp-form-id-badge">MODULE: MST</span>
+     <div class="ef-header-actions">
+      <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+     </div>
+    </header>
+    <div class="ef-crm-body">
+     <div class="ef-ops-notice">
+      <div>
+       <strong>${compName} · MASTER REGISTERS</strong>
+       <p>Active Working Branch: <b>${branchName}${branchCode?" ("+branchCode+")":""}</b>. Every new Customer (CST-01) and Employee (EMP-01) record automatically inherits and stores branch details.</p>
+      </div>
+      <span class="ef-section-pill">AUTO HEAD OFFICE BRANCH DEFAULT</span>
+     </div>
+     <div class="ef-ops-grid ef-mst-grid">
+      <div class="ef-ops-card is-blue">
+       <span>01 · MASTER REGISTER (CST-01)</span>
+       <h3>Customer Master</h3>
+       <p>6-Tab Customer KYC, Address, Auto PIN Lookup, Bank &amp; Credit Limit Agreement with Branch tagging (STD: CST-2026-0001).</p>
+       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">OPEN CST-01 →</button>
+      </div>
+      <div class="ef-ops-card is-purple">
+       <span>02 · MASTER REGISTER (EMP-01)</span>
+       <h3>Employee Master</h3>
+       <p>Internal directory for CRM &amp; Operations ownership, departments &amp; Branch Master assignments (STD: EMP-2026-0001).</p>
+       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">OPEN EMP-01 →</button>
+      </div>
+     </div>
+    </div>
+   </section>`;
    $("efOpenCustomer").onclick=()=>customer();
    $("efOpenEmployee").onclick=()=>employee();
-   $("efOpenBranch").onclick=()=>branchMaster();
    $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
   }},
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
@@ -1292,18 +1324,33 @@ function branchMaster(opts={}){
   window.erpLaunchInNewTab?.("BRN-01");
   return;
  }
- if(erpWindowManager.has("BRN-01")&&!opts.forceReload&&!window.__erpBranchBeforeFY){
+ if(erpWindowManager.has("BRN-01")&&!opts.forceReload&&!window.__erpBranchBeforeFY&&!window.__erpBranchFromFY){
   erpWindowManager.focus("BRN-01");
   return;
  }
  const ic=k=>window.erpIcons?.[k]||"";
+ const returnToFYScreen=()=>{
+  window.__erpBranchFromFY=false;
+  window.__erpBranchBeforeFY=false;
+  erpWindowManager.clearAll();
+  const ws=$("erpModuleWorkspace"),detail=$("erpModuleScreen"),period=$("financialPeriodScreen");
+  if(ws)ws.hidden=true;
+  if(detail)detail.hidden=true;
+  if(period)period.hidden=false;
+  const cChip=$("fyActiveCompanyChip"),bChip=$("fyActiveBranchChip");
+  if(cChip)cChip.textContent=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
+  if(bChip)bChip.textContent=window.erpBranch?.activeName?.()||"HEAD OFFICE";
+  document.documentElement.dataset.erpCurrentScreen="financial-period";
+ };
  const host=erpWindowManager.mount("BRN-01",{
   title:"BRANCH MASTER",
   tcode:"BRN-01",
-  module:"MST",
+  module:"CMP",
   fresh:true,
   onClose:()=>{
-   if(window.__erpBranchBeforeFY){
+   if(window.__erpBranchFromFY){
+    returnToFYScreen();
+   }else if(window.__erpBranchBeforeFY){
     window.__erpBranchBeforeFY=false;
     const erp=$("erpWorkspace");if(erp)erp.hidden=true;
     const gateway=$("erpGateway");if(gateway)gateway.hidden=true;
@@ -1318,8 +1365,8 @@ function branchMaster(opts={}){
    <span class="erp-form-id-badge">FORM ID: BRN-01</span>
    <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span>
    <div class="ef-header-actions">
-    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efBranchTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via SAP T-Code (Ctrl+K)">${ic("tcode")}</button>
-    <button type="button" id="efBackToMaster" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back" data-tip="Close Branch Master tab">${ic("back")}</button>
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efBranchTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <button type="button" id="efBackToMaster" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back" data-tip="Close Branch Master">${ic("back")}</button>
    </div>
   </header>
   <div class="ef-company-context">
@@ -1714,7 +1761,7 @@ function branchMaster(opts={}){
   showForm("CREATE BRANCH","ident");editingBranchId=null;editingBranchSnapshot=null;selectedIsDefault=false;selectedBranchId=null;
   branchTabLocks=loadBranchLocks(null);
   root.querySelectorAll("#efBranchForm input").forEach(x=>{x.disabled=false;if(x.type==="checkbox")x.checked=x.id==="efBranchUseCompanyAddress";else if(x.id!=="efBranchCountry")x.value="";});
-  $("efBranchCountry").value="India";$("efBranchCode").textContent="NEW BRANCH";
+  $("efBranchCountry").value="India";$("efBranchCode").textContent="AUTO ON SAVE · STD: BR-0001";
   if(pinStatus)pinStatus.textContent="";
   syncAddressMode();setFormMode("new");
   $("efBranchSave").hidden=!canCreate();refreshBranchProgress();status(root,"NEW BRANCH ENTRY");
@@ -1736,8 +1783,8 @@ function branchMaster(opts={}){
  }
  async function selectBranch(branch,button){
   try{button.disabled=true;await api("/api/branch/select",{branchId:Number(branch.branch_id)});if(window.erpBranch)await window.erpBranch.refresh();
-   if(window.__erpBranchBeforeFY){window.__erpBranchBeforeFY=false;erpWindowManager.clearAll();const ws=$("erpModuleWorkspace"),detail=$("erpModuleScreen"),period=$("financialPeriodScreen");if(ws)ws.hidden=true;if(detail)detail.hidden=true;if(period)period.hidden=false;document.documentElement.dataset.erpCurrentScreen="financial-period";}
-   else{erpWindowManager.close("BRN-01");if(!erpWindowManager.openCount())home("MST");}
+   if(window.__erpBranchBeforeFY||window.__erpBranchFromFY){returnToFYScreen();}
+   else{erpWindowManager.close("BRN-01");if(!erpWindowManager.openCount())home("DB");}
   }catch(error){status(root,error.message,"error");button.disabled=false;}
  }
  function selectBranchForAccess(branch){
@@ -1890,9 +1937,9 @@ window.erpForms={
  });
  if(addButton){
   addButton.onclick=async()=>{
-   const value=input.value.trim();if(!value)return alert("Pehle value type karo.");
+   const value=input.value.trim();if(!value){input.focus();return;}
    try{const data=await api("/api/lookup-master",{type,value});input.value=data.value.lookup_value;box.hidden=true;}
-   catch(error){alert(error.message);}
+   catch(error){console.warn(error.message);}
   };
  }
 }
