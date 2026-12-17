@@ -186,6 +186,7 @@
                         <input id="cstSearchInput" type="search" placeholder="Search ID (CST-2026-0001), Name, Branch, Contact, PAN, GSTIN or City...">
                         <select id="cstStatusFilter" aria-label="Filter by status">
                             <option value="">All Statuses</option>
+                            <option value="Pending Verification">Pending Verification</option>
                             <option value="Active">Active</option>
                             <option value="Inactive">Inactive</option>
                             <option value="Blocked">Blocked</option>
