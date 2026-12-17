@@ -1546,6 +1546,8 @@
                 BANK_CANCELLED_CHEQUE:[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")
             };
             const attachments={
+                CUSTOMER_NAME:kyc.cin_llpin?.attachment||kyc.gstin?.attachment||kyc.pan?.attachment,
+                REGISTERED_ADDRESS:kyc.address_proof?.attachment,
                 PAN_DOCUMENT:kyc.pan?.attachment,
                 GSTIN_DOCUMENT:kyc.gstin?.attachment,
                 CIN_LLPIN_DOCUMENT:kyc.cin_llpin?.attachment,
@@ -1558,7 +1560,9 @@
                 const itemCell=document.createElement("td");
                 itemCell.append(el("strong","cst-verify-check-label",check.check_label));
                 const valueCell=document.createElement("td");
-                valueCell.append(el("strong","cst-verify-entered-value",entered[check.check_key]||"Not provided"));
+                const requestMatch=String(check.check_key||"").match(/^CUSTOM_REQUEST_(\d+)$/);
+                const requestRecord=requestMatch?requests.find(x=>Number(x.request_id)===Number(requestMatch[1])):null;
+                valueCell.append(el("strong","cst-verify-entered-value",entered[check.check_key]||(requestRecord?.document_name||"Not provided")));
                 const docCell=document.createElement("td");
                 const attachment=attachments[check.check_key];
                 if(attachment?.dataUrl){
@@ -1586,7 +1590,7 @@
                 const actionCell=document.createElement("td");actionCell.className="cst-verify-actions";
                 const matchBtn=el("button","erp-btn erp-btn-primary","MATCH");matchBtn.type="button";
                 const mismatchBtn=el("button","erp-btn erp-btn-secondary","MISMATCH");mismatchBtn.type="button";
-                matchBtn.disabled=isCreator||check.check_status==="Verified";
+                matchBtn.disabled=isCreator||check.check_status==="Verified"||!attachment?.dataUrl;
                 mismatchBtn.disabled=isCreator||check.check_status==="Rejected";
                 const persist=async(nextStatus)=>{
                     const remark=remarkInput.value.trim();
@@ -1641,7 +1645,7 @@
                 requestsHost.append(card);
             });
 
-            const openRequests=requests.some(x=>["Requested","Not Provided"].includes(x.request_status));
+            const openRequests=requests.some(x=>x.is_mandatory&&["Requested","Not Provided"].includes(x.request_status));
             const canApprove=required.length>0&&required.every(x=>x.check_status==="Verified")&&!openRequests;
             const decision=document.getElementById("cstFinalDecision");
             const previous=decision.value;
