@@ -603,7 +603,7 @@ module.exports = async function handleCstEnqApi({
             for (const item of kycDocs.otherDocuments || []) {
                 if (item.attachment?.dataUrl) item.attachment = await persistCustomerFile(db,{cid,customerId:saved.customer_id,tabKey:"tab4",documentKey:item.documentKey,documentName:item.name,documentType:item.documentType,documentNumber:item.documentNumber,attachment:item.attachment,userId:user.user_id,actorName});
             }
-            await db.query("UPDATE public.customers SET kyc_documents=$3::jsonb,bank_details=$4::jsonb,created_by_user_id=COALESCE(created_by_user_id,$5),maker_checked_by=CASE WHEN $6 THEN $5 ELSE maker_checked_by END,maker_checked_at=CASE WHEN $6 THEN NOW() ELSE maker_checked_at END,tab_verification_status=$7::jsonb,verified_by_user_id=NULL,verified_at=NULL WHERE company_id=$1 AND customer_id=$2",[cid,saved.customer_id,JSON.stringify(kycDocs),JSON.stringify(bankDetails),user.user_id,makerConfirmed,JSON.stringify(tabStatusJson)]);
+            await db.query("UPDATE public.customers SET kyc_documents=$3::jsonb,bank_details=$4::jsonb,created_by_user_id=CASE WHEN $8 THEN created_by_user_id ELSE COALESCE(created_by_user_id,$5) END,maker_checked_by=CASE WHEN $6 THEN $5 ELSE maker_checked_by END,maker_checked_at=CASE WHEN $6 THEN NOW() ELSE maker_checked_at END,tab_verification_status=$7::jsonb,verified_by_user_id=NULL,verified_at=NULL WHERE company_id=$1 AND customer_id=$2",[cid,saved.customer_id,JSON.stringify(kycDocs),JSON.stringify(bankDetails),user.user_id,makerConfirmed,JSON.stringify(tabStatusJson),isEdit]);
             const autoVerifyDefs=[["AUTO_CONTACT_PERSON","Contact Person · Auto-Verified on Entry"],["AUTO_MOBILE","Mobile · Auto-Verified on Entry"],["AUTO_EMAIL","Email · Auto-Verified on Entry"],["AUTO_CUSTOMER_SOURCE","Customer Source · Auto-Verified on Entry"],["AUTO_CREDIT_TERMS","Credit Terms · Auto-Verified on Entry"]];
             for(const [key,label] of autoVerifyDefs) await db.query(
                 `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required,check_status)
@@ -717,12 +717,13 @@ module.exports = async function handleCstEnqApi({
         if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus || (!validCheckKeys.has(key)&&!/^CUSTOM_REQUEST_\d+$/.test(key)&&!key.startsWith("OTHER_DOCUMENT_"))) return deny(res,400,"CUSTOMER, VALID DOCUMENT CHECK AND STATUS REQUIRED");
         if (checkStatus === "Rejected" && !remark) return deny(res,400,"VERIFIER REMARK IS REQUIRED WHEN A DOCUMENT DOES NOT MATCH");
         if (checkStatus === "Verified" && !evidence) return deny(res,400,"ENTERED VALUE / EVIDENCE REFERENCE IS REQUIRED BEFORE MATCHING");
-        const customerResult = await pool.query("SELECT customer_id,created_by,kyc_documents,bank_details FROM public.customers WHERE company_id=$1 AND customer_id=$2", [cid, customerId]);
+        const customerResult = await pool.query("SELECT customer_id,created_by,created_by_user_id,kyc_documents,bank_details FROM public.customers WHERE company_id=$1 AND customer_id=$2", [cid, customerId]);
         if (!customerResult.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
         const customerRow=customerResult.rows[0];
         const creator = cleanStr(customerRow.created_by, 120).toLowerCase();
         const actorKeys = [cleanStr(user.username,120), cleanStr(user.full_name,120)].filter(Boolean).map(x => x.toLowerCase());
-        if (creator && actorKeys.includes(creator) && !user.is_super_admin) return deny(res, 403, "ENTRY CREATOR CANNOT VERIFY THEIR OWN CUSTOMER ENTRY");
+        const isEntryCreator = (Number(customerRow.created_by_user_id) > 0 && Number(customerRow.created_by_user_id) === Number(user.user_id)) || (creator && actorKeys.includes(creator));
+        if (isEntryCreator && !user.is_super_admin) return deny(res, 403, "ENTRY CREATOR CANNOT VERIFY THEIR OWN CUSTOMER ENTRY");
         if(checkStatus==="Verified" && !user.is_super_admin){
         const k=customerRow.kyc_documents&&typeof customerRow.kyc_documents==="object"?customerRow.kyc_documents:{};
             const bank=customerRow.bank_details&&typeof customerRow.bank_details==="object"?customerRow.bank_details:{};
@@ -865,13 +866,14 @@ module.exports = async function handleCstEnqApi({
             return deny(res, 403, "EXCEPTION APPROVAL REQUIRES SENIOR ADMIN AUTHORIZATION");
         }
         const c = await pool.query(
-            "SELECT customer_id, created_by FROM public.customers WHERE company_id=$1 AND customer_id=$2",
+            "SELECT customer_id, created_by, created_by_user_id FROM public.customers WHERE company_id=$1 AND customer_id=$2",
             [cid, customerId]
         );
         if (!c.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
         const creator = cleanStr(c.rows[0].created_by, 120).toLowerCase();
         const actorKeys = [cleanStr(user.username,120), cleanStr(user.full_name,120)].filter(Boolean).map(x => x.toLowerCase());
-        if (creator && actorKeys.includes(creator) && !user.is_super_admin) return deny(res, 403, "ENTRY CREATOR CANNOT APPROVE THEIR OWN CUSTOMER ENTRY");
+        const isEntryCreator = (Number(c.rows[0].created_by_user_id) > 0 && Number(c.rows[0].created_by_user_id) === Number(user.user_id)) || (creator && actorKeys.includes(creator));
+        if (isEntryCreator && !user.is_super_admin) return deny(res, 403, "ENTRY CREATOR CANNOT APPROVE THEIR OWN CUSTOMER ENTRY");
 
         const checks = await pool.query(
             "SELECT check_status FROM public.cst_customer_verification_checks WHERE company_id=$1 AND customer_id=$2 AND required=TRUE",
