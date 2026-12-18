@@ -51,7 +51,7 @@ async function ensureCstSchema(pool) {
         try {
             const statements = [
                 `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS created_by_user_id BIGINT`,
-                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS maker_checked_by VARCHAR(120)`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS maker_checked_by_name VARCHAR(120)`,
                 `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS maker_checked_at TIMESTAMPTZ`,
                 `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verified_by_user_id BIGINT`,
                 `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ`,
@@ -847,7 +847,7 @@ module.exports = async function handleCstEnqApi({
                   (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = c.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
               )
              WHERE c.company_id = $1
-               AND ($2 = '' OR strpos(lower(coalesce(c.customer_code,'') || ' ' || coalesce(c.customer_name,'') || ' ' || coalesce(c.pan_number,'') || ' ' || coalesce(c.gstin_number,'') || ' ' || coalesce(c.maker_checked_by,'') || ' ' || coalesce(b.branch_name,'')), $2) > 0)
+               AND ($2 = '' OR strpos(lower(coalesce(c.customer_code,'') || ' ' || coalesce(c.customer_name,'') || ' ' || coalesce(c.pan_number,'') || ' ' || coalesce(c.gstin_number,'') || ' ' || coalesce(c.maker_checked_by_name,'') || ' ' || coalesce(b.branch_name,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(c.overall_verification_status,'Pending')) = $3)
              ORDER BY CASE lower(coalesce(c.overall_verification_status,'Pending'))
                  WHEN 'pending' THEN 1
@@ -1007,7 +1007,8 @@ module.exports = async function handleCstEnqApi({
             user.user_id
         );
         const anyMakerChecked = ["tab1", "tab2", "tab3", "tab4", "tab5"].some(k => tabVerificationStatus[k]?.makerChecked);
-        const makerCheckedBy = anyMakerChecked ? (cleanStr(d.maker_checked_by, 120) || actorName) : null;
+        const makerCheckedByUserId = anyMakerChecked ? (Number(d.maker_checked_by_user_id) || Number(user.user_id) || null) : null;
+        const makerCheckedByName = anyMakerChecked ? (cleanStr(d.maker_checked_by_name, 120) || actorName) : null;
 
         const creditDays = Math.max(0, Math.trunc(cleanNum(d.credit_days, 0) || 0));
         const creditLimit = Math.max(0, cleanNum(d.credit_limit, 0) || 0);
@@ -1058,6 +1059,7 @@ module.exports = async function handleCstEnqApi({
                         turnover_last_2_years = $50, projected_monthly_business = $51,
                         tab_verifications = $52::jsonb, tab_verification_status = $61::jsonb,
                         maker_checked_by = $62,
+                        maker_checked_by_name = $64,
                         maker_checked_at = CASE WHEN $62 IS NOT NULL THEN COALESCE(maker_checked_at, NOW()) ELSE NULL END,
                         modified_by = $53, modified_at = NOW(),
                         overall_verification_status = $54, verified_by = $55,
@@ -1086,7 +1088,7 @@ module.exports = async function handleCstEnqApi({
                         finalBranchId,
                         nullableStr(kycDocs.address_proof.docNumber, 120),
                         JSON.stringify(otherDocs), JSON.stringify(additionalRequests), JSON.stringify(tabVerificationStatus),
-                        makerCheckedBy, Number(user.user_id) || null
+                        makerCheckedByUserId, Number(user.user_id) || null, makerCheckedByName
                     ]
                 );
                 saved = r.rows[0];
@@ -1117,7 +1119,7 @@ module.exports = async function handleCstEnqApi({
                         turnover_last_2_years, projected_monthly_business,
                         tab_verifications, tab_verification_status,
                         created_by, created_by_user_id, created_at,
-                        maker_checked_by, maker_checked_at,
+                        maker_checked_by, maker_checked_by_name, maker_checked_at,
                         modified_by, modified_at,
                         overall_verification_status, verified_by, verification_date,
                         verified_by_user_id, verified_at
@@ -1138,7 +1140,7 @@ module.exports = async function handleCstEnqApi({
                         $51, $52,
                         $53::jsonb, $60::jsonb,
                         $54, $61, NOW(),
-                        $62, CASE WHEN $62 IS NOT NULL THEN NOW() ELSE NULL END,
+                        $62, $63, CASE WHEN $62 IS NOT NULL THEN NOW() ELSE NULL END,
                         $54, NOW(),
                         $55, $56, CASE WHEN $55 <> 'Pending' THEN NOW() ELSE NULL END,
                         CASE WHEN $55 <> 'Pending' THEN $61 ELSE NULL END,
@@ -1163,7 +1165,7 @@ module.exports = async function handleCstEnqApi({
                         overallStatus, nullableStr(verifiedBy, 80),
                         nullableStr(kycDocs.address_proof.docNumber, 120),
                         JSON.stringify(otherDocs), JSON.stringify(additionalRequests), JSON.stringify(tabVerificationStatus),
-                        Number(user.user_id) || null, makerCheckedBy
+                        Number(user.user_id) || null, makerCheckedByUserId, makerCheckedByName
                     ]
                 );
                 saved = r.rows[0];
