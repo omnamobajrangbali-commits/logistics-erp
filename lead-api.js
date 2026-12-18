@@ -1387,7 +1387,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status, is_archived
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
