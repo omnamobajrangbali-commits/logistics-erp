@@ -838,7 +838,7 @@ module.exports = async function handleCstEnqApi({
 
     if (req.method === "POST" && urlPath === "/api/cst/customers/verification/document-request/update") {
         if (!await canDo("MST_CUSTOMER", "EDIT")) return deny(res,403,"CUSTOMER VERIFICATION ACCESS DENIED");
-        const d=await readBody(req,1024*1024), requestId=Number(d?.request_id);
+        const d=await readBody(req,2*1024*1024), requestId=Number(d?.request_id);
         const nextStatus=cleanStr(d?.request_status,40), responseNote=cleanStr(d?.response_note,2000);
         const attachment=sanitizeAttachment(d?.attachment);
         if(!Number.isSafeInteger(requestId)||requestId<1||!["Received","Not Provided","Accepted Exception","Rejected"].includes(nextStatus)) return deny(res,400,"INVALID DOCUMENT REQUEST UPDATE");
@@ -869,7 +869,7 @@ module.exports = async function handleCstEnqApi({
 
     if (req.method === "POST" && urlPath === "/api/cst/customers/verification/decision") {
         if (!await canDo("MST_CUSTOMER", "EDIT")) return deny(res, 403, "CUSTOMER VERIFICATION ACCESS DENIED");
-        const d = await readBody(req, 1024 * 1024);
+        const d = await readBody(req, 2 * 1024 * 1024);
         const customerId = Number(d?.customer_id);
         const decision = cleanStr(d?.decision_status, 40);
         const reason = cleanStr(d?.decision_reason, 2000);
