@@ -1173,6 +1173,7 @@
                     if (c.kyc_documents[def.key]) kycState[def.key] = { ...kycState[def.key], ...c.kyc_documents[def.key] };
                 });
             }
+            otherDocuments = Array.isArray(c.kyc_documents?.otherDocuments) ? JSON.parse(JSON.stringify(c.kyc_documents.otherDocuments)) : [];
             bankState = c.bank_details && typeof c.bank_details === "object" ? { ...defaultBankState(), ...c.bank_details } : defaultBankState();
 
             setVal("cst_payment_terms", c.payment_terms || "Credit");
@@ -1240,7 +1241,7 @@
                 city: g("cst_city"),
                 country: g("cst_country") || "India",
                 branch_addresses: branchAddresses,
-                kyc_documents: kycState,
+                kyc_documents: { ...kycState, otherDocuments },
                 bank_details: bankState,
                 payment_terms: g("cst_payment_terms") || "Credit",
                 credit_days: Number(g("cst_credit_days") || 0),
@@ -2131,6 +2132,7 @@ function renderRegister() {
         document.getElementById("cstStatusFilter").addEventListener("change", renderRegister);
 
         showRegisterView();
+        loadDocumentTypes();
         loadCustomers();
     };
 })();
