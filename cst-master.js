@@ -659,6 +659,41 @@
             </div>
         `;
 
+        async function loadDocumentTypes() {
+            try { const data=await api("/api/cst/document-types"); documentTypeOptions=data.types||[]; }
+            catch { documentTypeOptions=[{type_code:"OTHER",type_name:"Other"}]; }
+            renderOtherDocuments();
+        }
+
+        function renderOtherDocuments() {
+            const host=document.getElementById("cstOtherDocuments");
+            if(!host)return;
+            host.replaceChildren();
+            const frozen=formMode==="view"||isTabLocked("tab4");
+            const head=el("div","cst-other-doc-head");
+            head.append(el("h4","","SECTION C · OTHER DOCUMENTS (DYNAMIC LIST)"));
+            const add=el("button","erp-btn erp-btn-secondary","+ ADD DOCUMENT");add.type="button";add.disabled=frozen;
+            add.onclick=()=>{otherDocuments.push({documentKey:"OTHER_DOCUMENT_"+(otherDocuments.length+1),name:"",documentType:"OTHER",documentNumber:"",attachment:null});renderOtherDocuments();};
+            head.append(add);host.append(head);
+            if(!otherDocuments.length){host.append(el("p","ef-hint","No additional documents added."));return;}
+            const table=el("table","cst-compliance-matrix cst-other-doc-table");
+            const thead=el("thead");thead.innerHTML="<tr><th>NAME OF DOCUMENT</th><th>DOCUMENT TYPE</th><th>DOCUMENT NUMBER</th><th>FILE ATTACHMENT</th><th>ACTION</th></tr>";
+            const tbody=el("tbody");
+            otherDocuments.forEach((doc,index)=>{
+                const row=el("tr");
+                const nameCell=el("td");const name=el("input");name.value=doc.name||"";name.placeholder="Custom document name";name.disabled=frozen;name.oninput=()=>{doc.name=name.value;};nameCell.append(name);
+                const typeCell=el("td");const type=el("select");
+                (documentTypeOptions.length?documentTypeOptions:[{type_code:"OTHER",type_name:"Other"}]).forEach(opt=>type.append(new Option(opt.type_name,opt.type_code)));
+                type.value=doc.documentType||"OTHER";type.disabled=frozen;type.onchange=()=>{doc.documentType=type.value;};typeCell.append(type);
+                const numberCell=el("td");const number=el("input");number.value=doc.documentNumber||"";number.placeholder="Document number";number.disabled=frozen;number.oninput=()=>{doc.documentNumber=number.value.toUpperCase();};numberCell.append(number);
+                const fileCell=el("td");const file=el("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";file.disabled=frozen;file.onchange=async()=>{const selected=file.files?.[0];if(!selected)return;try{doc.attachment=await readAttachmentFile(selected);renderOtherDocuments();}catch(err){file.value="";status(root,err.message,"error");}};fileCell.append(file,el("small","ef-file-meta",doc.attachment?.name||"No file attached"));
+                if(doc.attachment?.fileUrl){const link=el("a","cst-verify-doc-link","PREVIEW");link.href=doc.attachment.fileUrl;link.target="_blank";link.rel="noopener noreferrer";fileCell.append(link);}
+                const actionCell=el("td");const remove=el("button","erp-btn erp-btn-ghost ef-btn-sm","REMOVE");remove.type="button";remove.disabled=frozen;remove.onclick=()=>{otherDocuments.splice(index,1);renderOtherDocuments();};actionCell.append(remove);
+                row.append(nameCell,typeCell,numberCell,fileCell,actionCell);tbody.append(row);
+            });
+            table.append(thead,tbody);host.append(table);
+        }
+
         // Build Tab 4 KYC Rows & Bank Card
         function renderKycAndBank() {
             const kycBox = document.getElementById("cstKycRows");
