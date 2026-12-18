@@ -9,10 +9,12 @@
         "Additional Information (Unverified)"
     ];
 
+    const VAGUE_ROUTE_RE = /^(all\s*india|pan\s*india|everywhere|anywhere)$/i;
+
     function el(tag, cls, text) {
         const node = document.createElement(tag);
         if (cls) node.className = cls;
-        if (text !== undefined && text !== null) node.textContent = text;
+        if (text !== undefined && text !== null) node.textContent = String(text);
         return node;
     }
 
@@ -27,12 +29,31 @@
         const s = String(st || "Unverified").toLowerCase();
         if (s === "verified" || s === "active") return "is-active";
         if (s === "duplicate hold") return "is-pending";
-        if (s === "duplicate rejected" || s === "merged" || s === "inactive") return "is-blocked";
+        if (s === "duplicate rejected" || s === "merged" || s === "inactive" || s === "archived") return "is-blocked";
         return "is-open";
     }
 
     function normHdr(h) {
         return String(h || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+
+    async function withButtonLock(btn, busyText, fn) {
+        if (!btn) return fn();
+        if (btn.dataset.busy === "1") return;
+        const origText = btn.textContent;
+        const origDisabled = btn.disabled;
+        btn.dataset.busy = "1";
+        btn.disabled = true;
+        btn.classList.add("is-busy");
+        if (busyText) btn.textContent = busyText;
+        try {
+            return await fn();
+        } finally {
+            btn.dataset.busy = "";
+            btn.disabled = origDisabled;
+            btn.classList.remove("is-busy");
+            if (busyText) btn.textContent = origText;
+        }
     }
 
     function parseDelimitedLine(line, sep) {
@@ -116,9 +137,279 @@
             }));
     }
 
-    window.erpLeadModule = function openLeadModule({ api, cid, status, onClose }) {
+    /* =========================================================================
+       CENTRALIZED LEAD SOURCE MASTER (MASTER -> LSM-01)
+       Single source of truth for all Lead Sources across the ERP.
+       ========================================================================= */
+    window.erpLeadSourceMaster = function openLeadSourceMaster({ api, cid, status, onClose }) {
         const host = window.erpWinMount
-            ? window.erpWinMount("LDM-01", { title: "LEAD MANAGEMENT", tcode: "LDM-01", module: "LDM", fresh: true, onClose })
+            ? window.erpWinMount("LSM-01", { title: "LEAD SOURCE MASTER", tcode: "LSM-01", module: "MST", fresh: true, onClose })
+            : document.getElementById("companyModuleContainer");
+        if (!host || !cid()) return;
+
+        const ic = k => window.erpIcons?.[k] || "";
+        host.innerHTML = `
+        <section class="ef-window ef-saas-module lsm-window" id="efLeadSourceMaster" data-resource-code="MST_LEAD_SOURCE" data-form-code="LSM-01" data-screen-code="LSM-01">
+            <header class="ef-title">
+                <span>MASTER · LEAD SOURCE MASTER (LSM-01)</span>
+                <span class="erp-form-id-badge">MODULE: MASTER</span>
+                <div class="ef-header-actions">
+                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="lsmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+                    <button type="button" id="lsmCloseBtn" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Close Lead Source Master" data-tip="Close Lead Source Master">${ic("back")}</button>
+                </div>
+            </header>
+
+            <div class="ef-company-context ldm-context-bar">
+                <div class="ldm-company-meta">
+                    <span>CENTRALIZED MASTER DATA</span>
+                    <strong id="lsmCompanyName"></strong>
+                    <small>Used dynamically by CRM → Lead Management. Only Active sources appear for new leads.</small>
+                </div>
+                <div class="ldm-top-cta-wrap">
+                    <button type="button" id="lsmNewFocusBtn" class="ldm-new-lead-btn">+ NEW SOURCE</button>
+                </div>
+            </div>
+
+            <div id="lsmStatusBanner" class="ldm-status-wrap" aria-live="polite"></div>
+
+            <div class="ef-saas-register-view">
+                <div class="ef-register-card ldm-section-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3 id="lsmFormTitle">CREATE LEAD SOURCE</h3>
+                            <p>Define reusable sources dynamically. No ad cost, ROI, or expense fields are included.</p>
+                        </div>
+                        <span class="ef-section-pill" id="lsmCodeBadge">SOURCE ID: AUTO</span>
+                    </div>
+                    <form id="lsmForm" class="ldm-source-form" novalidate>
+                        <div class="ldm-grid-3">
+                            <label class="ef-field">
+                                <span>1. SOURCE ID (AUTO)</span>
+                                <input id="lsm_src_code" type="text" readonly value="AUTO ON SAVE">
+                            </label>
+                            <label class="ef-field">
+                                <span>2. SOURCE NAME *</span>
+                                <input id="lsm_src_name" type="text" maxlength="120" placeholder="Enter source name">
+                            </label>
+                            <label class="ef-field">
+                                <span>4. SOURCE STATUS</span>
+                                <select id="lsm_src_status">
+                                    <option value="Active">Active</option>
+                                    <option value="Inactive">Inactive</option>
+                                </select>
+                            </label>
+                            <label class="ef-field ldm-span-full">
+                                <span>3. SOURCE DESCRIPTION</span>
+                                <textarea id="lsm_src_description" rows="2" maxlength="1000" placeholder="Optional description of how leads arrive from this source"></textarea>
+                            </label>
+                        </div>
+                        <div class="ldm-inline-actions ldm-source-actions">
+                            <button type="submit" id="lsmSaveBtn" class="ldm-btn-primary">Save Source</button>
+                            <button type="button" id="lsmResetBtn" class="ldm-btn-secondary">Cancel / Clear</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="ef-toolbar ef-saas-toolbar">
+                    <div class="ef-search-row">
+                        <input id="lsmSearchInput" type="search" placeholder="Search Source ID, Source Name or Description...">
+                        <select id="lsmStatusFilter" aria-label="Filter sources by status">
+                            <option value="">All Statuses</option>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                        </select>
+                    </div>
+                    <div class="ef-toolbar-actions">
+                        <button type="button" id="lsmRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                    </div>
+                </div>
+
+                <div class="ef-register-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3>LEAD SOURCE REGISTER</h3>
+                            <p>Audit-tracked centralized master (Created/Modified Date &amp; By automatically recorded).</p>
+                        </div>
+                        <span class="ef-section-pill" id="lsmTotalPill">0 Sources</span>
+                    </div>
+                    <div class="ef-table-wrap">
+                        <table class="ef-table ef-saas-table ldm-source-table">
+                            <thead>
+                                <tr>
+                                    <th>Source ID</th>
+                                    <th>Source Name</th>
+                                    <th>Source Description</th>
+                                    <th>Status</th>
+                                    <th>Linked Leads</th>
+                                    <th>Created Date / By</th>
+                                    <th>Modified Date / By</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="lsmRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>`;
+
+        let editingSourceId = null;
+        let sourcesCache = [];
+
+        const setMsg = (msg, type = "info") => {
+            const box = document.getElementById("lsmStatusBanner");
+            if (!box) return;
+            box.replaceChildren();
+            if (!msg) return;
+            const b = el("div", `cst-alert-banner ${type === "error" ? "" : (type === "warn" ? "is-request" : "is-override")}`, msg);
+            box.append(b);
+            if (typeof status === "function") status(msg, type === "error");
+        };
+
+        const cn = document.getElementById("lsmCompanyName");
+        if (cn) cn.textContent = document.documentElement.dataset.activeCompanyName || "SELECTED COMPANY";
+
+        const clearForm = () => {
+            editingSourceId = null;
+            document.getElementById("lsmFormTitle").textContent = "CREATE LEAD SOURCE";
+            document.getElementById("lsmCodeBadge").textContent = "SOURCE ID: AUTO";
+            document.getElementById("lsm_src_code").value = "AUTO ON SAVE";
+            document.getElementById("lsm_src_name").value = "";
+            document.getElementById("lsm_src_description").value = "";
+            document.getElementById("lsm_src_status").value = "Active";
+            document.getElementById("lsmSaveBtn").textContent = "Save Source";
+        };
+
+        const openEdit = (s) => {
+            editingSourceId = s.source_id;
+            document.getElementById("lsmFormTitle").textContent = "EDIT LEAD SOURCE";
+            document.getElementById("lsmCodeBadge").textContent = `SOURCE ID: ${s.source_code}`;
+            document.getElementById("lsm_src_code").value = s.source_code || "";
+            document.getElementById("lsm_src_name").value = s.source_name || "";
+            document.getElementById("lsm_src_description").value = s.source_description || "";
+            document.getElementById("lsm_src_status").value = s.status === "Inactive" ? "Inactive" : "Active";
+            document.getElementById("lsmSaveBtn").textContent = "Update Source";
+            document.getElementById("lsm_src_name").focus();
+        };
+
+        const loadSources = async () => {
+            const q = document.getElementById("lsmSearchInput")?.value?.trim() || "";
+            const st = document.getElementById("lsmStatusFilter")?.value || "";
+            const params = new URLSearchParams();
+            if (q) params.set("q", q);
+            if (st) params.set("status", st);
+            try {
+                const res = await api(`/api/lead-sources${params.toString() ? "?" + params.toString() : ""}`);
+                if (!res?.success) return;
+                sourcesCache = res.sources || [];
+                document.getElementById("lsmTotalPill").textContent = `${sourcesCache.length} Source${sourcesCache.length === 1 ? "" : "s"}`;
+                const tbody = document.getElementById("lsmRows");
+                tbody.replaceChildren();
+                if (!sourcesCache.length) {
+                    const tr = document.createElement("tr");
+                    const td = el("td", "ldm-empty-cell", "No lead sources found. Create your first Lead Source above.");
+                    td.colSpan = 8;
+                    tr.append(td);
+                    tbody.append(tr);
+                    return;
+                }
+                for (const s of sourcesCache) {
+                    const tr = document.createElement("tr");
+                    tr.append(el("td", "ldm-mono", s.source_code));
+                    tr.append(el("td", "ldm-strong", s.source_name));
+                    tr.append(el("td", "ldm-addr-cell", s.source_description || "—"));
+                    const stTd = document.createElement("td");
+                    stTd.append(el("span", `ef-status-badge ${statusClass(s.status)}`, s.status));
+                    tr.append(stTd);
+                    tr.append(el("td", "ldm-mono", String(s.lead_count ?? 0)));
+                    tr.append(el("td", "ldm-audit-cell", `${fmtDateTime(s.created_at)}\n${s.created_by || "—"}`));
+                    tr.append(el("td", "ldm-audit-cell", `${fmtDateTime(s.modified_at)}\n${s.modified_by || "—"}`));
+                    const actTd = document.createElement("td", "ldm-act-cell");
+                    const edBtn = el("button", "ldm-act-btn is-edit", "Edit");
+                    edBtn.type = "button";
+                    edBtn.onclick = () => openEdit(s);
+                    const nextStatus = s.status === "Active" ? "Inactive" : "Active";
+                    const tgBtn = el("button", `ldm-act-btn ${s.status === "Active" ? "is-deactivate" : "is-activate"}`, s.status === "Active" ? "Deactivate" : "Activate");
+                    tgBtn.type = "button";
+                    tgBtn.onclick = () => withButtonLock(tgBtn, "Updating...", async () => {
+                        try {
+                            const out = await api(`/api/lead-sources/${s.source_id}/status`, { status: nextStatus });
+                            if (out?.success) {
+                                setMsg(`Source ${s.source_code} (${s.source_name}) marked ${nextStatus}.`, "info");
+                                await loadSources();
+                            }
+                        } catch (err) {
+                            setMsg(err.message || "Unable to update source status.", "error");
+                        }
+                    });
+                    actTd.append(edBtn, tgBtn);
+                    tr.append(actTd);
+                    tbody.append(tr);
+                }
+            } catch (err) {
+                setMsg(err.message || "Failed to load Lead Source Master.", "error");
+            }
+        };
+
+        document.getElementById("lsmTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
+        document.getElementById("lsmCloseBtn").onclick = () => {
+            if (typeof onClose === "function") onClose();
+            else window.erpWindowManager?.close("LSM-01");
+        };
+        document.getElementById("lsmNewFocusBtn").onclick = () => {
+            clearForm();
+            document.getElementById("lsm_src_name").focus();
+        };
+        document.getElementById("lsmResetBtn").onclick = clearForm;
+        document.getElementById("lsmRefreshBtn").onclick = () => withButtonLock(document.getElementById("lsmRefreshBtn"), "Loading...", loadSources);
+
+        let srcTimer = null;
+        document.getElementById("lsmSearchInput").addEventListener("input", () => {
+            clearTimeout(srcTimer);
+            srcTimer = setTimeout(loadSources, 220);
+        });
+        document.getElementById("lsmStatusFilter").addEventListener("change", loadSources);
+
+        document.getElementById("lsmForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("lsmSaveBtn");
+            withButtonLock(btn, "Saving...", async () => {
+                const payload = {
+                    source_id: editingSourceId || undefined,
+                    source_name: document.getElementById("lsm_src_name").value.trim(),
+                    source_description: document.getElementById("lsm_src_description").value.trim(),
+                    status: document.getElementById("lsm_src_status").value
+                };
+                if (!payload.source_name) {
+                    setMsg("Source Name is required.", "error");
+                    document.getElementById("lsm_src_name").focus();
+                    return;
+                }
+                try {
+                    const res = await api("/api/lead-sources/save", payload);
+                    if (!res?.success) return;
+                    const verb = editingSourceId ? "Updated" : "Created";
+                    clearForm();
+                    setMsg(`${verb} Lead Source ${res.source.source_code} (${res.source.source_name}).`, "info");
+                    await loadSources();
+                } catch (err) {
+                    setMsg(err.message || "Unable to save lead source.", "error");
+                }
+            });
+        });
+
+        loadSources();
+    };
+
+    /* =========================================================================
+       CRM -> LEAD MANAGEMENT (LDM-01)
+       Strict 6-field Lead Master + Audited Corrections + Separate Field Visits
+       + Dedicated Lead Follow-up + Row-Level Excel Import Validation
+       + Consistent 5-action Lead Register
+       ========================================================================= */
+    window.erpLeadModule = function openLeadModule({ api, cid, status, onClose, initialView }) {
+        const host = window.erpWinMount
+            ? window.erpWinMount("LDM-01", { title: "CRM · LEAD MANAGEMENT", tcode: "LDM-01", module: "CRM", fresh: true, onClose })
             : document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
 
@@ -126,28 +417,31 @@
         host.innerHTML = `
         <section class="ef-window ef-saas-module" id="efLeadMaster" data-resource-code="LDM_LEAD" data-form-code="LDM-01" data-screen-code="LDM-01">
             <header class="ef-title">
-                <span>LEAD MANAGEMENT</span>
+                <span>CRM · LEAD MANAGEMENT (LDM-01)</span>
                 <span class="ef-branch-stamp" id="ldmBranchStamp">ACTIVE BRANCH</span>
                 <div class="ef-header-actions">
                     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="ldmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
-                    <button type="button" id="ldmCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Close Lead Management" data-tip="Back to Module Explorer">${ic("back")}</button>
+                    <button type="button" id="ldmCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Close Lead Management" data-tip="Back to CRM / Module Explorer">${ic("back")}</button>
                 </div>
             </header>
 
             <div class="ef-company-context ldm-context-bar">
                 <div class="ldm-company-meta">
-                    <span>SELECTED COMPANY</span>
+                    <span>CRM &gt; LEAD MANAGEMENT</span>
                     <strong id="ldmCompanyName"></strong>
                     <small id="ldmCompanyCode"></small>
                 </div>
-                <div class="cst-mode-switch" role="tablist" aria-label="Lead Management Views">
+                <div class="cst-mode-switch ldm-tabs-wrap" role="tablist" aria-label="Lead Management Views">
                     <button type="button" class="cst-mode-btn active" data-ldm-view="register">LEAD REGISTER</button>
-                    <button type="button" class="cst-mode-btn" data-ldm-view="entry">MANUAL ENTRY</button>
-                    <button type="button" class="cst-mode-btn" data-ldm-view="sources">LEAD SOURCES</button>
+                    <button type="button" class="cst-mode-btn" data-ldm-view="entry">LEAD ENTRY</button>
+                    <button type="button" class="cst-mode-btn" data-ldm-view="followups">LEAD FOLLOW-UP</button>
+                    <button type="button" class="cst-mode-btn" data-ldm-view="visits">FIELD VISIT</button>
                     <button type="button" class="cst-mode-btn" data-ldm-view="import">EXCEL IMPORT</button>
-                    <button type="button" class="cst-mode-btn" data-ldm-view="duplicates">DUPLICATE REVIEW <span class="cst-count-badge" id="ldmDupBadge">0</span></button>
+                    <button type="button" class="cst-mode-btn" data-ldm-view="status">STATUS &amp; CONVERSION</button>
+                    <button type="button" class="cst-mode-btn" data-ldm-view="duplicates">DUPLICATES <span class="cst-count-badge" id="ldmDupBadge">0</span></button>
                 </div>
                 <div class="ldm-top-cta-wrap">
+                    <button type="button" id="ldmOpenMasterSourcesBtn" class="ldm-btn-secondary" title="Open centralized MASTER → Lead Source Master">Source Master</button>
                     <button type="button" id="ldmNewTopBtn" class="ldm-new-lead-btn">+ NEW LEAD</button>
                 </div>
             </div>
@@ -156,23 +450,25 @@
 
             <!-- VIEW 1: LEAD REGISTER -->
             <div id="ldmRegisterView" class="ef-saas-register-view">
-                <div class="ldm-kpi-strip">
-                    <div class="ldm-kpi"><span>TOTAL LEADS</span><strong id="ldmKpiTotal">0</strong></div>
+                <div class="ldm-kpi-strip ldm-kpi-6">
+                    <div class="ldm-kpi"><span>ACTIVE LEADS</span><strong id="ldmKpiTotal">0</strong></div>
                     <div class="ldm-kpi is-open"><span>UNVERIFIED</span><strong id="ldmKpiUnverified">0</strong></div>
-                    <div class="ldm-kpi is-ok"><span>VERIFIED BY FOLLOW-UP</span><strong id="ldmKpiVerified">0</strong></div>
+                    <div class="ldm-kpi is-ok"><span>VERIFIED</span><strong id="ldmKpiVerified">0</strong></div>
                     <div class="ldm-kpi is-warn"><span>DUPLICATE HOLD</span><strong id="ldmKpiDupHold">0</strong></div>
                     <div class="ldm-kpi is-muted"><span>MERGED / REJECTED</span><strong id="ldmKpiClosedDup">0</strong></div>
+                    <div class="ldm-kpi is-muted"><span>ARCHIVED</span><strong id="ldmKpiArchived">0</strong></div>
                 </div>
                 <div class="ef-toolbar ef-saas-toolbar">
                     <div class="ef-search-row">
-                        <input id="ldmSearchInput" type="search" placeholder="Search Lead ID, Source, Company, Contact Person, Number, Address or Remarks...">
+                        <input id="ldmSearchInput" type="search" placeholder="Search Lead ID, Source, Company, Contact Person, Number, Address...">
                         <select id="ldmStatusFilter" aria-label="Filter by verification status">
-                            <option value="">All Statuses</option>
+                            <option value="">Active Leads (All)</option>
                             <option value="Unverified">Unverified</option>
                             <option value="Verified">Verified (Followed up)</option>
                             <option value="Duplicate Hold">Duplicate Hold</option>
                             <option value="Merged">Merged</option>
                             <option value="Duplicate Rejected">Duplicate Rejected</option>
+                            <option value="Archived">Archived</option>
                         </select>
                         <select id="ldmPriorityFilter" aria-label="Filter by priority">
                             <option value="">All Priorities</option>
@@ -181,7 +477,6 @@
                     </div>
                     <div class="ef-toolbar-actions erp-act-dock">
                         <button type="button" id="ldmRefreshBtn" class="ldm-btn-secondary">Refresh</button>
-                        <button type="button" id="ldmGoSourcesBtn" class="ldm-btn-secondary">Manage Sources</button>
                         <button type="button" id="ldmGoImportBtn" class="ldm-btn-secondary">Excel Import</button>
                     </div>
                 </div>
@@ -189,7 +484,7 @@
                     <div class="ef-register-card-head">
                         <div>
                             <h3>LEAD REGISTER</h3>
-                            <p>Standalone Lead database. Submitted additional info is kept unverified until confirmed through follow-up.</p>
+                            <p>Every row provides 5 consistent actions: View, Edit, Follow-up, Field Visit, and Delete (leads with linked history are safely archived).</p>
                         </div>
                         <span class="ef-section-pill" id="ldmTotalPill">0 Leads</span>
                     </div>
@@ -215,11 +510,11 @@
                 </div>
             </div>
 
-            <!-- VIEW 2: DIRECT MANUAL ENTRY (STRICTLY 6 LEAD MASTER FIELDS) -->
+            <!-- VIEW 2: LEAD ENTRY (STRICTLY 6 LEAD MASTER FIELDS) -->
             <div id="ldmEntryView" class="ef-saas-form-view" hidden>
                 <div class="ef-branch-form-toolbar">
                     <div>
-                        <span>LEAD MASTER</span>
+                        <span>LEAD MASTER · 6 FIELDS</span>
                         <strong id="ldmEntryTitle">ADD NEW LEAD</strong>
                         <small class="ef-code">LEAD ID: <b id="ldmEntryCode">AUTO ON SAVE</b></small>
                     </div>
@@ -234,8 +529,8 @@
                     <section class="ef-register-card ldm-section-card">
                         <div class="ef-register-card-head">
                             <div>
-                                <h3>LEAD DETAILS (6 STANDARD FIELDS)</h3>
-                                <p>No extra mandatory fields. Leave any unavailable information blank — never guess or enter dummy data.</p>
+                                <h3>LEAD MASTER DETAILS (6 STANDARD FIELDS)</h3>
+                                <p>Sources are fetched live from MASTER → Lead Source Master (LSM-01). Changes to saved leads are permanently logged in Audit History.</p>
                             </div>
                         </div>
                         <div class="ldm-grid-3">
@@ -276,7 +571,7 @@
                         <div class="ef-register-card-head">
                             <div>
                                 <h3>ADDITIONAL INFORMATION (OPTIONAL · UNVERIFIED)</h3>
-                                <p>Raw information supplied with the lead. Preserved separately — never affects priority or decisions until independently verified through follow-up.</p>
+                                <p>Raw information supplied with the lead. Kept separately — never treated as verified or used for decisions until confirmed via follow-up.</p>
                             </div>
                             <span class="ef-section-pill ldm-pill-warn">UNVERIFIED</span>
                         </div>
@@ -288,94 +583,268 @@
                 </form>
             </div>
 
-            <!-- VIEW 3: LEAD SOURCE MASTER -->
-            <div id="ldmSourcesView" class="ef-saas-register-view" hidden>
+            <!-- VIEW 3: LEAD FOLLOW-UP (STRICTLY LINKED TO LEAD ID) -->
+            <div id="ldmFollowupsView" class="ef-saas-register-view" hidden>
                 <div class="ef-register-card ldm-section-card">
                     <div class="ef-register-card-head">
                         <div>
-                            <h3 id="ldmSourceFormTitle">CREATE LEAD SOURCE</h3>
-                            <p>Define reusable lead sources dynamically. Only Active sources appear in the Lead Master dropdown.</p>
+                            <h3>LOG LEAD FOLLOW-UP (LINKED TO LEAD ID)</h3>
+                            <p>Separate from Enquiry Follow-up and Customer Follow-up. Every entry is appended immutably.</p>
                         </div>
-                        <span class="ef-section-pill" id="ldmSourceCodeBadge">SOURCE ID: AUTO</span>
                     </div>
-                    <form id="ldmSourceForm" class="ldm-source-form" novalidate>
+                    <form id="ldmTabFuForm" class="ldm-source-form" novalidate>
                         <div class="ldm-grid-3">
                             <label class="ef-field">
-                                <span>SOURCE ID (AUTO)</span>
-                                <input id="ldm_src_code" type="text" readonly value="AUTO ON SAVE">
+                                <span>SELECT LEAD *</span>
+                                <select id="ldm_tab_fu_lead">
+                                    <option value="">Select Lead from Register</option>
+                                </select>
                             </label>
                             <label class="ef-field">
-                                <span>SOURCE NAME *</span>
-                                <input id="ldm_src_name" type="text" maxlength="120" placeholder="Enter source name">
+                                <span>FOLLOW-UP DATE</span>
+                                <input id="ldm_tab_fu_date" type="date">
                             </label>
                             <label class="ef-field">
-                                <span>SOURCE STATUS</span>
-                                <select id="ldm_src_status">
-                                    <option value="Active">Active</option>
-                                    <option value="Inactive">Inactive</option>
+                                <span>NEXT FOLLOW-UP DATE</span>
+                                <input id="ldm_tab_fu_next_date" type="date">
+                            </label>
+                            <label class="ef-field">
+                                <span>OUTCOME (ACTUAL OBSERVATION)</span>
+                                <select id="ldm_tab_fu_outcome">
+                                    <option value="">Select outcome (optional)</option>
+                                </select>
+                            </label>
+                            <label class="ef-field">
+                                <span>PRIORITY</span>
+                                <select id="ldm_tab_fu_priority">
+                                    <option value="">Unassigned</option>
                                 </select>
                             </label>
                             <label class="ef-field ldm-span-full">
-                                <span>SOURCE DESCRIPTION</span>
-                                <textarea id="ldm_src_description" rows="2" maxlength="1000" placeholder="Optional description of how leads arrive from this source"></textarea>
+                                <span>REMARKS / ACTUAL OBSERVATIONS</span>
+                                <textarea id="ldm_tab_fu_remarks" rows="2" maxlength="4000" placeholder="Record what actually happened during the call or discussion..."></textarea>
                             </label>
                         </div>
                         <div class="ldm-inline-actions ldm-source-actions">
-                            <button type="submit" id="ldmSaveSourceBtn" class="ldm-btn-primary">Save Source</button>
-                            <button type="button" id="ldmResetSourceBtn" class="ldm-btn-secondary">Cancel / Clear</button>
+                            <button type="submit" id="ldmTabFuSaveBtn" class="ldm-btn-primary">Save Lead Follow-up</button>
+                            <button type="button" id="ldmTabFuRefreshBtn" class="ldm-btn-secondary">Refresh Register</button>
                         </div>
                     </form>
-                </div>
-
-                <div class="ef-toolbar ef-saas-toolbar">
-                    <div class="ef-search-row">
-                        <input id="ldmSourceSearchInput" type="search" placeholder="Search Source ID, Source Name or Description...">
-                        <select id="ldmSourceStatusFilter" aria-label="Filter sources by status">
-                            <option value="">All Statuses</option>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
-                        </select>
-                    </div>
-                    <div class="ef-toolbar-actions">
-                        <button type="button" id="ldmSourceRefreshBtn" class="ldm-btn-secondary">Refresh</button>
-                    </div>
                 </div>
 
                 <div class="ef-register-card">
                     <div class="ef-register-card-head">
                         <div>
-                            <h3>LEAD SOURCE REGISTER</h3>
-                            <p>Audit-tracked master of all lead sources for this company.</p>
+                            <h3>LEAD FOLLOW-UP REGISTER</h3>
+                            <p>Complete history of follow-ups recorded against Lead Master records.</p>
                         </div>
-                        <span class="ef-section-pill" id="ldmSourceTotalPill">0 Sources</span>
+                        <span class="ef-section-pill" id="ldmFuRegPill">0 Entries</span>
                     </div>
                     <div class="ef-table-wrap">
-                        <table class="ef-table ef-saas-table ldm-source-table">
+                        <table class="ef-table ef-saas-table">
                             <thead>
                                 <tr>
-                                    <th>Source ID</th>
-                                    <th>Source Name</th>
-                                    <th>Source Description</th>
-                                    <th>Status</th>
-                                    <th>Leads</th>
-                                    <th>Created By / Date</th>
-                                    <th>Modified By / Date</th>
-                                    <th>Actions</th>
+                                    <th>Lead ID</th>
+                                    <th>Company / Contact</th>
+                                    <th>Date</th>
+                                    <th>Outcome</th>
+                                    <th>Remarks</th>
+                                    <th>Next Follow-up</th>
+                                    <th>Recorded By</th>
                                 </tr>
                             </thead>
-                            <tbody id="ldmSourceRows"></tbody>
+                            <tbody id="ldmFuRegRows"></tbody>
                         </table>
                     </div>
                 </div>
             </div>
 
-            <!-- VIEW 4: EXCEL TEMPLATE & BULK UPLOAD -->
+            <!-- VIEW 4: FIELD VISIT / INFORMATION COLLECTION -->
+            <div id="ldmVisitsView" class="ef-saas-register-view" hidden>
+                <div class="ef-register-card ldm-section-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3>STEP 1 · SEARCH &amp; FETCH LEAD</h3>
+                            <p>Search by Lead ID, Company Name, Contact Person, Contact Number, or Address to fetch the original Lead Master record.</p>
+                        </div>
+                    </div>
+                    <div class="ldm-visit-search-bar">
+                        <input id="ldmVisitSearchInput" type="search" placeholder="Search Lead ID, Company Name, Contact Person, Contact Number or Address...">
+                        <button type="button" id="ldmVisitSearchBtn" class="ldm-btn-primary">Search Lead</button>
+                        <button type="button" id="ldmVisitClearSelBtn" class="ldm-btn-secondary" hidden>Change Lead</button>
+                    </div>
+                    <div id="ldmVisitSearchResults" class="ldm-search-results"></div>
+                </div>
+
+                <div id="ldmVisitWorkspace" hidden>
+                    <!-- Selected Lead Master & Audited Correction -->
+                    <div class="ef-register-card ldm-section-card">
+                        <div class="ef-register-card-head">
+                            <div>
+                                <h3 id="ldmVisLeadHeading">SELECTED LEAD</h3>
+                                <p>Original Lead Master details. Any correction made here is permanently recorded in Lead Audit History (never overwritten silently).</p>
+                            </div>
+                            <button type="button" id="ldmVisToggleEditBtn" class="ldm-btn-secondary">Correct Lead Details</button>
+                        </div>
+                        <div id="ldmVisLeadSummary" class="ldm-fu-summary"></div>
+
+                        <form id="ldmVisCorrectionForm" class="ldm-correction-form" hidden novalidate>
+                            <h4>AUDITED LEAD MASTER CORRECTION</h4>
+                            <div class="ldm-grid-3">
+                                <label class="ef-field"><span>COMPANY NAME</span><input id="ldm_vc_company" type="text" maxlength="240"></label>
+                                <label class="ef-field"><span>CONTACT PERSON</span><input id="ldm_vc_contact" type="text" maxlength="180"></label>
+                                <label class="ef-field"><span>CONTACT NUMBER</span><input id="ldm_vc_phone" type="tel" maxlength="60"></label>
+                                <label class="ef-field ldm-span-full"><span>ADDRESS</span><textarea id="ldm_vc_address" rows="2" maxlength="2000"></textarea></label>
+                            </div>
+                            <div class="ldm-inline-actions">
+                                <button type="submit" id="ldmVisCorrSaveBtn" class="ldm-btn-primary">Save Audited Correction</button>
+                                <button type="button" id="ldmVisCorrCancelBtn" class="ldm-btn-secondary">Cancel</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Record New Field Visit (1-to-Many) -->
+                    <div class="ef-register-card ldm-section-card">
+                        <div class="ef-register-card-head">
+                            <div>
+                                <h3>STEP 2 · RECORD NEW FIELD VISIT</h3>
+                                <p>Every visit creates a separate Visit ID (VIS-YYYY-0001). Never overwrites previous visits and never auto-creates Enquiry/Quotation/Order.</p>
+                            </div>
+                            <span class="ef-section-pill">ALL DISCOVERY FIELDS OPTIONAL</span>
+                        </div>
+                        <form id="ldmVisitForm" novalidate>
+                            <div class="ldm-grid-3">
+                                <label class="ef-field"><span>VISIT DATE</span><input id="ldm_v_date" type="date"></label>
+                                <label class="ef-field"><span>VISITED BY (EXECUTIVE)</span><input id="ldm_v_by" type="text" maxlength="120" placeholder="Optional — defaults to logged-in user"></label>
+                                <label class="ef-field"><span>INFORMATION RELIABILITY</span>
+                                    <select id="ldm_v_reliability">
+                                        <option value="">Not Marked</option>
+                                        <option value="Confirmed">Confirmed</option>
+                                        <option value="Approximate">Approximate</option>
+                                        <option value="Unconfirmed">Unconfirmed</option>
+                                    </select>
+                                </label>
+                                <label class="ef-field"><span>PERSON MET</span><input id="ldm_v_person" type="text" maxlength="180" placeholder="Optional"></label>
+                                <label class="ef-field"><span>DESIGNATION</span><input id="ldm_v_desig" type="text" maxlength="120" placeholder="Optional"></label>
+                                <label class="ef-field"><span>NATURE OF BUSINESS</span><input id="ldm_v_nature" type="text" maxlength="200" placeholder="Manufacturer, Trader, etc."></label>
+                                <label class="ef-field"><span>INDUSTRY / SECTOR</span><input id="ldm_v_sector" type="text" maxlength="180" placeholder="Optional"></label>
+                                <label class="ef-field ldm-span-2"><span>MAIN PRODUCTS / GOODS HANDLED</span><input id="ldm_v_products" type="text" maxlength="1000" placeholder="Optional"></label>
+                                <label class="ef-field ldm-span-full"><span>TRANSPORT REQUIREMENT (IF DISCOVERED)</span><textarea id="ldm_v_req" rows="2" maxlength="1500" placeholder="Optional — leave blank if unknown"></textarea></label>
+                                <label class="ef-field"><span>EXISTING TRANSPORT ARRANGEMENT</span><textarea id="ldm_v_existing" rows="2" maxlength="1000" placeholder="Optional"></textarea></label>
+                                <label class="ef-field"><span>CURRENT TRANSPORT PROBLEMS</span><textarea id="ldm_v_problems" rows="2" maxlength="1500" placeholder="Optional"></textarea></label>
+                                <label class="ef-field"><span>BUSINESS EXPECTATION</span><textarea id="ldm_v_expect" rows="2" maxlength="1500" placeholder="Optional"></textarea></label>
+                                <label class="ef-field ldm-span-full"><span>DISCUSSION DETAILS</span><textarea id="ldm_v_discussion" rows="2" maxlength="4000" placeholder="What was actually discussed during this visit?"></textarea></label>
+                                <label class="ef-field ldm-span-full"><span>REMARKS</span><textarea id="ldm_v_remarks" rows="2" maxlength="2000" placeholder="Additional factual notes (never guess missing details)"></textarea></label>
+                            </div>
+
+                            <div class="ldm-routes-box">
+                                <div class="ldm-routes-head">
+                                    <div>
+                                        <strong>GOODS MOVEMENT ROUTES (OPTIONAL · MULTIPLE SEPARATE ROWS)</strong>
+                                        <small>Avoid vague entries like "All India" — enter specific Pickup and Delivery locations, or leave blank if unknown.</small>
+                                    </div>
+                                    <button type="button" id="ldmAddRouteBtn" class="ldm-btn-secondary">+ Add Route</button>
+                                </div>
+                                <div class="ef-table-wrap">
+                                    <table class="ef-table ef-saas-table ldm-routes-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Pickup Location</th>
+                                                <th>Delivery Location</th>
+                                                <th>Frequency</th>
+                                                <th>Approx Load</th>
+                                                <th>Vehicle Requirement</th>
+                                                <th>Reliability</th>
+                                                <th></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="ldmRouteRows"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <div class="ldm-inline-actions ldm-source-actions">
+                                <button type="submit" id="ldmVisitSaveBtn" class="ldm-btn-primary">Save Field Visit</button>
+                                <button type="button" id="ldmVisitResetBtn" class="ldm-btn-secondary">Clear Visit Form</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Previous Visits for Selected Lead -->
+                    <div class="ef-register-card ldm-section-card">
+                        <div class="ef-register-card-head">
+                            <div>
+                                <h3>PREVIOUS FIELD VISITS FOR THIS LEAD</h3>
+                                <p>Every historical visit is preserved separately — nothing is overwritten.</p>
+                            </div>
+                            <span class="ef-section-pill" id="ldmVisCountPill">0 Visits</span>
+                        </div>
+                        <div id="ldmVisHistoryList" class="ldm-dup-list"></div>
+                    </div>
+
+                    <!-- Immutable Lead Audit Log -->
+                    <div class="ef-register-card ldm-section-card">
+                        <div class="ef-register-card-head">
+                            <div>
+                                <h3>LEAD MASTER AUDIT HISTORY</h3>
+                                <p>Immutable log showing Previous Value, Updated Value, Source, Modified By, and Date/Time.</p>
+                            </div>
+                            <span class="ef-section-pill" id="ldmAuditCountPill">0 Changes</span>
+                        </div>
+                        <div class="ef-table-wrap">
+                            <table class="ef-table ef-saas-table">
+                                <thead>
+                                    <tr>
+                                        <th>Field</th>
+                                        <th>Previous Value</th>
+                                        <th>Updated Value</th>
+                                        <th>Source</th>
+                                        <th>Modified By</th>
+                                        <th>Date / Time</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ldmAuditRows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cross-lead Recent Field Visits Register -->
+                <div class="ef-register-card ldm-section-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3>ALL RECORDED FIELD VISITS (REGISTER)</h3>
+                            <p>Latest field visits across all leads for this company.</p>
+                        </div>
+                        <button type="button" id="ldmAllVisitsRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                    </div>
+                    <div class="ef-table-wrap">
+                        <table class="ef-table ef-saas-table">
+                            <thead>
+                                <tr>
+                                    <th>Visit ID</th>
+                                    <th>Lead ID</th>
+                                    <th>Company</th>
+                                    <th>Visit Date</th>
+                                    <th>Person Met</th>
+                                    <th>Routes</th>
+                                    <th>Reliability</th>
+                                    <th>Visited By</th>
+                                </tr>
+                            </thead>
+                            <tbody id="ldmAllVisitsRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW 5: EXCEL TEMPLATE & BULK UPLOAD -->
             <div id="ldmImportView" class="ef-saas-register-view" hidden>
                 <div class="ef-register-card ldm-section-card">
                     <div class="ef-register-card-head">
                         <div>
                             <h3>STEP 1 · DOWNLOAD STANDARD EXCEL TEMPLATE</h3>
-                            <p>Always paste external lead lists into our fixed 6-column format so the ERP database structure stays safe.</p>
+                            <p>Paste external lead lists into our fixed 6-column format. Invalid rows are clearly flagged and never silently ignored.</p>
                         </div>
                         <div class="ldm-inline-actions">
                             <button type="button" id="ldmDownloadXlsBtn" class="ldm-btn-primary">Download Excel (.xls)</button>
@@ -397,7 +866,7 @@
                     <div class="ef-register-card-head">
                         <div>
                             <h3>STEP 2 · UPLOAD TEMPLATE FILE OR PASTE DIRECTLY FROM EXCEL</h3>
-                            <p>Supports .csv, .tsv, .txt, and our .xls template. Matching active Source Names link automatically to Lead Source Master. Suspected duplicates go to Duplicate Review.</p>
+                            <p>Supports .csv, .tsv, .txt, and our .xls template. Row-level validation highlights errors before saving.</p>
                         </div>
                     </div>
                     <div class="ldm-import-grid">
@@ -414,7 +883,7 @@
                                 <textarea id="ldmPasteBox" rows="4" placeholder="Copy cells directly from Excel (with or without headers) and press Ctrl+V here..."></textarea>
                             </label>
                             <div class="ldm-inline-actions">
-                                <button type="button" id="ldmParsePasteBtn" class="ldm-btn-secondary">Preview Pasted Rows</button>
+                                <button type="button" id="ldmParsePasteBtn" class="ldm-btn-secondary">Preview &amp; Validate Rows</button>
                                 <button type="button" id="ldmClearImportBtn" class="ldm-btn-ghost">Clear</button>
                             </div>
                         </div>
@@ -424,23 +893,23 @@
                 <div class="ef-register-card ldm-section-card" id="ldmPreviewCard" hidden>
                     <div class="ef-register-card-head">
                         <div>
-                            <h3>STEP 3 · PRE-IMPORT VALIDATION &amp; DUPLICATE CHECK</h3>
+                            <h3>STEP 3 · PRE-IMPORT ROW-LEVEL VALIDATION &amp; DUPLICATE CHECK</h3>
                             <p id="ldmPreviewSummary">0 rows parsed</p>
                         </div>
-                        <button type="button" id="ldmCommitImportBtn" class="ldm-btn-primary">Save All Valid &amp; Hold Duplicates</button>
+                        <button type="button" id="ldmCommitImportBtn" class="ldm-btn-primary">Save Valid &amp; Hold Duplicates</button>
                     </div>
                     <div class="ef-table-wrap">
                         <table class="ef-table ef-saas-table">
                             <thead>
                                 <tr>
                                     <th>Row</th>
-                                    <th>Check Result</th>
+                                    <th>Validation Status</th>
                                     <th>Lead Source</th>
                                     <th>Company Name</th>
                                     <th>Contact Person</th>
                                     <th>Contact Number</th>
                                     <th>Address</th>
-                                    <th>Details / Warning</th>
+                                    <th>Errors / Warnings</th>
                                 </tr>
                             </thead>
                             <tbody id="ldmPreviewRows"></tbody>
@@ -452,7 +921,7 @@
                     <div class="ef-register-card-head">
                         <div>
                             <h3>RECENT IMPORT BATCH HISTORY</h3>
-                            <p>Audit trail of every bulk Excel upload into the Lead Database</p>
+                            <p>Audit trail of every bulk Excel upload into the Lead Database.</p>
                         </div>
                     </div>
                     <div class="ef-table-wrap">
@@ -464,7 +933,7 @@
                                     <th>Total Rows</th>
                                     <th>Saved</th>
                                     <th>Duplicate Hold</th>
-                                    <th>Skipped Empty</th>
+                                    <th>Invalid / Skipped</th>
                                     <th>Uploaded By</th>
                                     <th>Date &amp; Time</th>
                                 </tr>
@@ -475,7 +944,21 @@
                 </div>
             </div>
 
-            <!-- VIEW 5: DUPLICATE REVIEW TAB -->
+            <!-- VIEW 6: LEAD STATUS & CONVERSION TRACKING -->
+            <div id="ldmStatusView" class="ef-saas-register-view" hidden>
+                <div class="ef-register-card ldm-section-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3>LEAD STATUS &amp; CONVERSION TRACKING</h3>
+                            <p>Read-only snapshot from live Lead Register records. No automatic conversion rules are invented — leads are never auto-converted to Enquiries, Quotations, or Orders.</p>
+                        </div>
+                        <button type="button" id="ldmStatusRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                    </div>
+                    <div id="ldmStatusGrid" class="ldm-status-cards"></div>
+                </div>
+            </div>
+
+            <!-- VIEW 7: DUPLICATE REVIEW QUEUE -->
             <div id="ldmDuplicatesView" class="ef-saas-register-view" hidden>
                 <div class="ef-register-card">
                     <div class="ef-register-card-head">
@@ -489,12 +972,12 @@
                 </div>
             </div>
 
-            <!-- QUICK CREATE LEAD SOURCE DIALOG (FROM MANUAL ENTRY) -->
+            <!-- QUICK CREATE LEAD SOURCE DIALOG -->
             <dialog id="ldmQuickSourceDialog" class="ldm-dialog ldm-dialog-sm">
                 <div class="cst-doc-preview-head">
                     <div>
                         <strong>CREATE NEW LEAD SOURCE</strong>
-                        <small>Adds a new Active source to Lead Source Master and selects it automatically.</small>
+                        <small>Adds a new Active source to MASTER → Lead Source Master and selects it.</small>
                     </div>
                     <button type="button" id="ldmQuickSrcCloseBtn" class="ldm-btn-dialog-close" aria-label="Close">Close</button>
                 </div>
@@ -509,17 +992,57 @@
                     </label>
                     <div class="ldm-dialog-actions">
                         <button type="button" id="ldmQuickSrcCancelBtn" class="ldm-btn-secondary">Cancel</button>
-                        <button type="submit" class="ldm-btn-primary">Create &amp; Select Source</button>
+                        <button type="submit" id="ldmQuickSrcSubmitBtn" class="ldm-btn-primary">Create &amp; Select Source</button>
                     </div>
                 </form>
             </dialog>
 
-            <!-- DELETE LEAD CONFIRMATION DIALOG -->
+            <!-- VIEW LEAD DETAILS DIALOG (READ-ONLY + AUDIT + FOLLOW-UPS + VISITS) -->
+            <dialog id="ldmViewDialog" class="ldm-dialog">
+                <div class="cst-doc-preview-head">
+                    <div>
+                        <strong id="ldmViewTitle">LEAD DETAILS</strong>
+                        <small id="ldmViewSubtitle"></small>
+                    </div>
+                    <button type="button" id="ldmViewCloseBtn" class="ldm-btn-dialog-close" aria-label="Close">Close</button>
+                </div>
+                <div class="ldm-dialog-body">
+                    <div class="ldm-fu-summary" id="ldmViewSummary"></div>
+                    <div class="ldm-unverified-note" id="ldmViewAdditional" hidden></div>
+
+                    <div class="ldm-fu-history">
+                        <h4>FIELD VISITS (SEPARATE RECORDS)</h4>
+                        <div id="ldmViewVisits"></div>
+                    </div>
+
+                    <div class="ldm-fu-history">
+                        <h4>FOLLOW-UP HISTORY</h4>
+                        <div class="ef-table-wrap">
+                            <table class="ef-table ef-saas-table">
+                                <thead><tr><th>Date</th><th>Outcome</th><th>Remarks</th><th>Next Date</th><th>Recorded By</th></tr></thead>
+                                <tbody id="ldmViewFuRows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="ldm-fu-history">
+                        <h4>AUDIT HISTORY (FIELD CHANGES)</h4>
+                        <div class="ef-table-wrap">
+                            <table class="ef-table ef-saas-table">
+                                <thead><tr><th>Field</th><th>Previous</th><th>Updated</th><th>Source</th><th>By / Date</th></tr></thead>
+                                <tbody id="ldmViewAuditRows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </dialog>
+
+            <!-- DELETE / SAFE ARCHIVE LEAD CONFIRMATION DIALOG -->
             <dialog id="ldmDeleteDialog" class="ldm-dialog ldm-dialog-sm">
                 <div class="cst-doc-preview-head ldm-dialog-head-danger">
                     <div>
-                        <strong>CONFIRM LEAD DELETION</strong>
-                        <small>This will permanently delete the lead and its follow-up / duplicate review records.</small>
+                        <strong>DELETE OR ARCHIVE LEAD</strong>
+                        <small>Leads with linked follow-ups, visits, reviews, or audit history are safely archived instead of destroyed.</small>
                     </div>
                     <button type="button" id="ldmDelCloseBtn" class="ldm-btn-dialog-close" aria-label="Close">Close</button>
                 </div>
@@ -527,16 +1050,16 @@
                     <div class="ldm-del-summary" id="ldmDelSummary"></div>
                     <div class="ldm-dialog-actions">
                         <button type="button" id="ldmDelCancelBtn" class="ldm-btn-secondary">Cancel</button>
-                        <button type="button" id="ldmDelConfirmBtn" class="ldm-btn-danger">Delete Lead</button>
+                        <button type="button" id="ldmDelConfirmBtn" class="ldm-btn-danger">Confirm Delete / Archive</button>
                     </div>
                 </div>
             </dialog>
 
-            <!-- FOLLOW-UP & VERIFICATION MODAL -->
+            <!-- FOLLOW-UP MODAL (FROM REGISTER ACTION) -->
             <dialog id="ldmFollowupDialog" class="ldm-dialog">
                 <div class="cst-doc-preview-head">
                     <div>
-                        <strong id="ldmFuTitle">LEAD FOLLOW-UP &amp; VERIFICATION</strong>
+                        <strong id="ldmFuTitle">LEAD FOLLOW-UP</strong>
                         <small id="ldmFuSubtitle">Record actual contact outcome and observations</small>
                     </div>
                     <button type="button" id="ldmFuCloseBtn" class="ldm-btn-dialog-close" aria-label="Close Follow-up">Close</button>
@@ -552,6 +1075,10 @@
                                 <input id="ldm_fu_date" type="date">
                             </label>
                             <label class="ef-field">
+                                <span>NEXT FOLLOW-UP DATE</span>
+                                <input id="ldm_fu_next_date" type="date">
+                            </label>
+                            <label class="ef-field">
                                 <span>OUTCOME (ACTUAL OBSERVATION)</span>
                                 <select id="ldm_fu_outcome">
                                     <option value="">Select outcome (optional)</option>
@@ -563,7 +1090,7 @@
                                     <option value="">Unassigned (pending classification)</option>
                                 </select>
                             </label>
-                            <label class="ef-field ldm-span-full">
+                            <label class="ef-field ldm-span-2">
                                 <span>REMARKS / ACTUAL OBSERVATIONS</span>
                                 <textarea id="ldm_fu_remarks" rows="2" maxlength="4000" placeholder="Record what actually happened during the call/visit. Do not assume unverified info."></textarea>
                             </label>
@@ -573,7 +1100,7 @@
                                 <input type="checkbox" id="ldm_fu_verify_info">
                                 <span>Mark submitted Additional Information as independently verified</span>
                             </label>
-                            <button type="submit" class="ldm-btn-primary">Record Follow-up</button>
+                            <button type="submit" id="ldmFuSubmitBtn" class="ldm-btn-primary">Record Follow-up</button>
                         </div>
                     </form>
 
@@ -586,6 +1113,7 @@
                                         <th>Date</th>
                                         <th>Outcome</th>
                                         <th>Remarks</th>
+                                        <th>Next Date</th>
                                         <th>Priority</th>
                                         <th>Recorded By</th>
                                         <th>Timestamp</th>
@@ -603,19 +1131,20 @@
         const views = {
             register: document.getElementById("ldmRegisterView"),
             entry: document.getElementById("ldmEntryView"),
-            sources: document.getElementById("ldmSourcesView"),
+            followups: document.getElementById("ldmFollowupsView"),
+            visits: document.getElementById("ldmVisitsView"),
             import: document.getElementById("ldmImportView"),
+            status: document.getElementById("ldmStatusView"),
             duplicates: document.getElementById("ldmDuplicatesView")
         };
 
         let meta = { sources: [], outcomes: [], priorities: [], templateHeaders: EXPECTED_HEADERS };
         let leadsCache = [];
-        let sourcesCache = [];
         let editingLeadId = null;
         let editingLeadInactiveSource = null;
-        let editingSourceId = null;
         let pendingDeleteLead = null;
         let activeFuLeadId = null;
+        let selectedVisitLead = null;
         let parsedImportRows = [];
         let importSourceMeta = { file_name: "Excel Paste", entry_method: "excel_paste" };
 
@@ -641,17 +1170,26 @@
             if (bs) bs.textContent = `ACTIVE BRANCH: ${brName}${brCode ? " - " + brCode : ""}`;
         };
 
+        const priorityDisplay = (code) => {
+            if (!code) return "Unassigned";
+            const match = (meta.priorities || []).find(p => p.priority_code === code);
+            return match ? match.priority_label : "Unassigned";
+        };
+
         const switchView = (name) => {
-            Object.entries(views).forEach(([k, v]) => { if (v) v.hidden = k !== name; });
+            const target = views[name] ? name : "register";
+            Object.entries(views).forEach(([k, v]) => { if (v) v.hidden = k !== target; });
             root.querySelectorAll("[data-ldm-view]").forEach(btn => {
-                btn.classList.toggle("active", btn.dataset.ldmView === name);
+                btn.classList.toggle("active", btn.dataset.ldmView === target);
             });
             setMsg("");
-            if (name === "register") loadLeads();
-            if (name === "entry") loadMeta();
-            if (name === "sources") loadSources();
-            if (name === "import") loadBatches();
-            if (name === "duplicates") loadDuplicates();
+            if (target === "register") loadLeads();
+            if (target === "entry") loadMeta();
+            if (target === "followups") { loadMeta(); loadFollowupsTab(); }
+            if (target === "visits") loadAllVisits();
+            if (target === "import") loadBatches();
+            if (target === "status") loadStatusSummary();
+            if (target === "duplicates") loadDuplicates();
         };
 
         const populateSourceDropdown = (selectedSourceId) => {
@@ -665,50 +1203,49 @@
             activeSources.forEach(s => {
                 sel.append(new Option(`${s.source_name} (${s.source_code})`, String(s.source_id)));
             });
-            // If editing an existing lead whose previously linked source was later deactivated, preserve it visibly
             if (editingLeadInactiveSource && !activeSources.some(s => String(s.source_id) === String(editingLeadInactiveSource.source_id))) {
                 sel.append(new Option(`${editingLeadInactiveSource.source_name} (${editingLeadInactiveSource.source_code} · Inactive)`, String(editingLeadInactiveSource.source_id)));
             }
             sel.value = prev;
             if (hint) {
                 hint.textContent = activeSources.length
-                    ? `${activeSources.length} active source${activeSources.length === 1 ? "" : "s"} loaded from Lead Source Master.`
-                    : "Create your first lead source using \"+ New Source\" or the LEAD SOURCES tab.";
+                    ? `${activeSources.length} active source${activeSources.length === 1 ? "" : "s"} loaded from MASTER → Lead Source Master.`
+                    : "Create your first lead source using \"+ New Source\" or \"Source Master\" (MASTER → LSM-01).";
             }
         };
 
         const populateMetaControls = (selectedSourceId) => {
             populateSourceDropdown(selectedSourceId);
-
             const hasFinalizedPriorities = Array.isArray(meta.priorities) && meta.priorities.length > 0;
+
             const priFilter = document.getElementById("ldmPriorityFilter");
             if (priFilter) {
                 priFilter.replaceChildren();
                 priFilter.append(new Option("All Priorities", ""));
                 priFilter.append(new Option("Unassigned", "__UNASSIGNED__"));
                 if (hasFinalizedPriorities) {
-                    meta.priorities.forEach(p => {
-                        priFilter.append(new Option(p.priority_label, p.priority_code));
-                    });
+                    meta.priorities.forEach(p => priFilter.append(new Option(p.priority_label, p.priority_code)));
                 }
             }
-            const fuOut = document.getElementById("ldm_fu_outcome");
-            if (fuOut) {
-                fuOut.replaceChildren();
-                fuOut.append(new Option("Select outcome (optional)", ""));
-                (meta.outcomes || []).forEach(o => fuOut.append(new Option(o, o)));
-            }
-            const fuPri = document.getElementById("ldm_fu_priority");
-            if (fuPri) {
-                fuPri.replaceChildren();
-                fuPri.append(new Option("Unassigned (pending classification)", ""));
+
+            ["ldm_fu_outcome", "ldm_tab_fu_outcome"].forEach(id => {
+                const node = document.getElementById(id);
+                if (!node) return;
+                node.replaceChildren();
+                node.append(new Option("Select outcome (optional)", ""));
+                (meta.outcomes || []).forEach(o => node.append(new Option(o, o)));
+            });
+
+            ["ldm_fu_priority", "ldm_tab_fu_priority"].forEach(id => {
+                const node = document.getElementById(id);
+                if (!node) return;
+                node.replaceChildren();
+                node.append(new Option("Unassigned (pending classification)", ""));
                 if (hasFinalizedPriorities) {
-                    meta.priorities.forEach(p => {
-                        fuPri.append(new Option(p.priority_label, p.priority_code));
-                    });
+                    meta.priorities.forEach(p => node.append(new Option(p.priority_label, p.priority_code)));
                 }
-                fuPri.disabled = !hasFinalizedPriorities;
-            }
+                node.disabled = !hasFinalizedPriorities;
+            });
         };
 
         const clearEntryForm = () => {
@@ -730,7 +1267,7 @@
             editingLeadInactiveSource = (lead.source_id && lead.source_status === "Inactive")
                 ? { source_id: lead.source_id, source_code: lead.source_code || "", source_name: lead.source_name || lead.lead_source || "" }
                 : null;
-            document.getElementById("ldmEntryTitle").textContent = "EDIT LEAD";
+            document.getElementById("ldmEntryTitle").textContent = "EDIT LEAD (AUDITED)";
             document.getElementById("ldmEntryCode").textContent = lead.lead_code || "";
             document.getElementById("ldm_lead_code").value = lead.lead_code || "";
             document.getElementById("ldm_company_name").value = lead.company_name || "";
@@ -740,29 +1277,6 @@
             document.getElementById("ldm_additional_info").value = lead.additional_info || "";
             switchView("entry");
             await loadMeta(lead.source_id || "");
-        };
-
-        const clearSourceForm = () => {
-            editingSourceId = null;
-            document.getElementById("ldmSourceFormTitle").textContent = "CREATE LEAD SOURCE";
-            document.getElementById("ldmSourceCodeBadge").textContent = "SOURCE ID: AUTO";
-            document.getElementById("ldm_src_code").value = "AUTO ON SAVE";
-            document.getElementById("ldm_src_name").value = "";
-            document.getElementById("ldm_src_description").value = "";
-            document.getElementById("ldm_src_status").value = "Active";
-            document.getElementById("ldmSaveSourceBtn").textContent = "Save Source";
-        };
-
-        const openEditSource = (src) => {
-            editingSourceId = src.source_id;
-            document.getElementById("ldmSourceFormTitle").textContent = "EDIT LEAD SOURCE";
-            document.getElementById("ldmSourceCodeBadge").textContent = `SOURCE ID: ${src.source_code}`;
-            document.getElementById("ldm_src_code").value = src.source_code || "";
-            document.getElementById("ldm_src_name").value = src.source_name || "";
-            document.getElementById("ldm_src_description").value = src.source_description || "";
-            document.getElementById("ldm_src_status").value = src.status === "Inactive" ? "Inactive" : "Active";
-            document.getElementById("ldmSaveSourceBtn").textContent = "Update Source";
-            document.getElementById("ldm_src_name").focus();
         };
 
         const loadMeta = async (selectedSourceId) => {
@@ -777,83 +1291,110 @@
             }
         };
 
-        const loadSources = async () => {
-            const q = document.getElementById("ldmSourceSearchInput")?.value?.trim() || "";
-            const st = document.getElementById("ldmSourceStatusFilter")?.value || "";
-            const params = new URLSearchParams();
-            if (q) params.set("q", q);
-            if (st) params.set("status", st);
+        const openViewLeadDialog = async (leadId) => {
             try {
-                const res = await api(`/api/lead-sources${params.toString() ? "?" + params.toString() : ""}`);
+                const res = await api(`/api/leads/${leadId}`);
                 if (!res?.success) return;
-                sourcesCache = res.sources || [];
-                document.getElementById("ldmSourceTotalPill").textContent = `${sourcesCache.length} Source${sourcesCache.length === 1 ? "" : "s"}`;
-                const tbody = document.getElementById("ldmSourceRows");
-                tbody.replaceChildren();
-                if (!sourcesCache.length) {
-                    const tr = document.createElement("tr");
-                    const td = el("td", "ldm-empty-cell", "No lead sources found. Create a Lead Source above.");
-                    td.colSpan = 8;
-                    tr.append(td);
-                    tbody.append(tr);
-                    return;
+                const l = res.lead;
+                document.getElementById("ldmViewTitle").textContent = `${l.lead_code} · ${l.company_name || l.contact_person_name || "LEAD"}`;
+                document.getElementById("ldmViewSubtitle").textContent = `Status: ${l.is_archived ? "Archived" : l.verification_status} · Source: ${l.source_name || l.lead_source || "—"}`;
+                const sum = document.getElementById("ldmViewSummary");
+                sum.replaceChildren(
+                    el("div", "", `Lead ID: ${l.lead_code || "—"}`),
+                    el("div", "", `Lead Source: ${l.source_name || l.lead_source || "—"}`),
+                    el("div", "", `Company: ${l.company_name || "—"}`),
+                    el("div", "", `Contact Person: ${l.contact_person_name || "—"}`),
+                    el("div", "", `Contact Number: ${l.contact_number || "—"}`),
+                    el("div", "", `Address: ${l.address || "—"}`),
+                    el("div", "", `Priority: ${priorityDisplay(l.priority_code)}`)
+                );
+                const addBox = document.getElementById("ldmViewAdditional");
+                if (l.additional_info) {
+                    addBox.hidden = false;
+                    addBox.replaceChildren(
+                        el("strong", "", l.additional_info_verified ? "ADDITIONAL INFO (VERIFIED)" : "ADDITIONAL INFO (UNVERIFIED)"),
+                        el("p", "", l.additional_info)
+                    );
+                } else {
+                    addBox.hidden = true;
                 }
-                for (const s of sourcesCache) {
-                    const tr = document.createElement("tr");
-                    tr.append(el("td", "ldm-mono", s.source_code));
-                    tr.append(el("td", "ldm-strong", s.source_name));
-                    tr.append(el("td", "ldm-addr-cell", s.source_description || "—"));
-                    const stTd = document.createElement("td");
-                    stTd.append(el("span", `ef-status-badge ${statusClass(s.status)}`, s.status));
-                    tr.append(stTd);
-                    tr.append(el("td", "ldm-mono", String(s.lead_count ?? 0)));
-                    tr.append(el("td", "ldm-audit-cell", `${s.created_by || "—"}\n${fmtDateTime(s.created_at)}`));
-                    tr.append(el("td", "ldm-audit-cell", `${s.modified_by || "—"}\n${fmtDateTime(s.modified_at)}`));
-                    const actTd = document.createElement("td", "ldm-act-cell");
-                    const edBtn = el("button", "ldm-act-btn is-edit", "Edit");
-                    edBtn.type = "button";
-                    edBtn.onclick = () => openEditSource(s);
-                    const nextStatus = s.status === "Active" ? "Inactive" : "Active";
-                    const tgBtn = el("button", `ldm-act-btn ${s.status === "Active" ? "is-deactivate" : "is-activate"}`, s.status === "Active" ? "Deactivate" : "Activate");
-                    tgBtn.type = "button";
-                    tgBtn.onclick = async () => {
-                        try {
-                            const out = await api(`/api/lead-sources/${s.source_id}/status`, { status: nextStatus });
-                            if (out?.success) {
-                                setMsg(`Source ${s.source_code} (${s.source_name}) marked ${nextStatus}.`, "info");
-                                await loadSources();
-                                await loadMeta();
-                            }
-                        } catch (err) {
-                            setMsg(err.message || "Unable to update source status.", "error");
-                        }
-                    };
-                    actTd.append(edBtn, tgBtn);
-                    tr.append(actTd);
-                    tbody.append(tr);
+
+                // Field Visits
+                const visBox = document.getElementById("ldmViewVisits");
+                visBox.replaceChildren();
+                const visits = res.visits || [];
+                if (!visits.length) {
+                    visBox.append(el("div", "ldm-empty-cell", "No field visits recorded yet."));
+                } else {
+                    visits.forEach(v => visBox.append(renderVisitCard(v)));
                 }
+
+                // Follow-ups
+                const fuBody = document.getElementById("ldmViewFuRows");
+                fuBody.replaceChildren();
+                const fus = res.followups || [];
+                if (!fus.length) {
+                    const tr = document.createElement("tr");
+                    const td = el("td", "ldm-empty-cell", "No follow-ups recorded yet.");
+                    td.colSpan = 5; tr.append(td); fuBody.append(tr);
+                } else {
+                    fus.forEach(f => {
+                        const tr = document.createElement("tr");
+                        tr.append(
+                            el("td", "ldm-mono", f.followup_date || "—"),
+                            el("td", "", f.outcome || "—"),
+                            el("td", "", f.remarks || "—"),
+                            el("td", "ldm-mono", f.next_followup_date || "—"),
+                            el("td", "", f.recorded_by || "—")
+                        );
+                        fuBody.append(tr);
+                    });
+                }
+
+                // Audit Log
+                const aBody = document.getElementById("ldmViewAuditRows");
+                aBody.replaceChildren();
+                const logs = res.auditLog || [];
+                if (!logs.length) {
+                    const tr = document.createElement("tr");
+                    const td = el("td", "ldm-empty-cell", "No field edits recorded.");
+                    td.colSpan = 5; tr.append(td); aBody.append(tr);
+                } else {
+                    logs.forEach(a => {
+                        const tr = document.createElement("tr");
+                        tr.append(
+                            el("td", "ldm-strong", a.field_name || "—"),
+                            el("td", "", a.previous_value || "—"),
+                            el("td", "", a.updated_value || "—"),
+                            el("td", "", a.change_source || "—"),
+                            el("td", "ldm-audit-cell", `${a.modified_by || "—"}\n${fmtDateTime(a.modified_at)}`)
+                        );
+                        aBody.append(tr);
+                    });
+                }
+
+                const dlg = document.getElementById("ldmViewDialog");
+                if (dlg && typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
             } catch (err) {
-                setMsg(err.message || "Failed to load Lead Source Master.", "error");
+                setMsg(err.message || "Unable to load lead details.", "error");
             }
         };
 
         const openDeleteLeadDialog = (lead) => {
             pendingDeleteLead = lead;
             const sum = document.getElementById("ldmDelSummary");
+            const hasHistory = (Number(lead.followup_count) || 0) > 0 || (Number(lead.visit_count) || 0) > 0;
             sum.replaceChildren(
                 el("div", "", `Lead ID: ${lead.lead_code || "—"}`),
                 el("div", "", `Company Name: ${lead.company_name || "—"}`),
                 el("div", "", `Contact Person: ${lead.contact_person_name || "—"}`),
-                el("div", "", `Lead Source: ${lead.source_name || lead.lead_source || "—"}`)
+                el("div", "", `Lead Source: ${lead.source_name || lead.lead_source || "—"}`),
+                el("div", "ldm-del-note", hasHistory
+                    ? "Note: This lead has linked follow-up/visit history, so it will be SAFELY ARCHIVED (not destroyed)."
+                    : "Note: If no linked history exists, this lead will be deleted; otherwise it will be safely archived.")
             );
             const dlg = document.getElementById("ldmDeleteDialog");
             if (dlg && typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
-        };
-
-        const priorityDisplay = (code) => {
-            if (!code) return "Unassigned";
-            const match = (meta.priorities || []).find(p => p.priority_code === code);
-            return match ? match.priority_label : "Unassigned";
         };
 
         const loadLeads = async () => {
@@ -874,6 +1415,7 @@
                 document.getElementById("ldmKpiVerified").textContent = String(s.verified_count ?? 0);
                 document.getElementById("ldmKpiDupHold").textContent = String(s.duplicate_hold_count ?? 0);
                 document.getElementById("ldmKpiClosedDup").textContent = String(s.closed_duplicate_count ?? 0);
+                document.getElementById("ldmKpiArchived").textContent = String(s.archived_count ?? 0);
                 document.getElementById("ldmDupBadge").textContent = String(s.duplicate_hold_count ?? 0);
                 document.getElementById("ldmTotalPill").textContent = `${leadsCache.length} Lead${leadsCache.length === 1 ? "" : "s"}`;
 
@@ -889,30 +1431,52 @@
                 }
                 for (const l of leadsCache) {
                     const tr = document.createElement("tr");
+                    if (l.is_archived) tr.classList.add("ldm-row-archived");
                     tr.append(el("td", "ldm-mono", l.lead_code));
                     tr.append(el("td", "", l.source_name || l.lead_source_display || l.lead_source || "—"));
                     tr.append(el("td", "ldm-strong", l.company_name || "—"));
                     tr.append(el("td", "", l.contact_person_name || "—"));
                     tr.append(el("td", "ldm-mono", l.contact_number || "—"));
                     tr.append(el("td", "ldm-addr-cell", l.address || "—"));
+                    const stText = l.is_archived ? "Archived" : (l.verification_status || "Unverified");
                     const stTd = document.createElement("td");
-                    stTd.append(el("span", `ef-status-badge ${statusClass(l.verification_status)}`, l.verification_status || "Unverified"));
+                    stTd.append(el("span", `ef-status-badge ${statusClass(stText)}`, stText));
                     tr.append(stTd);
                     tr.append(el("td", "ldm-muted-cell", priorityDisplay(l.priority_code)));
                     const fuTd = document.createElement("td", "ldm-fu-cell");
-                    fuTd.textContent = l.latest_outcome ? `${l.latest_outcome}${l.followup_count ? ` (${l.followup_count})` : ""}` : "No follow-up yet";
+                    const fuParts = [];
+                    if (l.latest_outcome) fuParts.push(`${l.latest_outcome}${l.followup_count ? ` (${l.followup_count})` : ""}`);
+                    if (Number(l.visit_count) > 0) fuParts.push(`${l.visit_count} visit${Number(l.visit_count) === 1 ? "" : "s"}`);
+                    fuTd.textContent = fuParts.length ? fuParts.join(" · ") : "No follow-up yet";
                     tr.append(fuTd);
-                    const actTd = document.createElement("td", "ldm-act-cell");
-                    const fuBtn = el("button", "ldm-act-btn is-followup", "Follow-up");
-                    fuBtn.type = "button";
-                    fuBtn.onclick = () => openFollowupModal(l.lead_id);
+
+                    // Consistent 5 actions on EVERY row: View, Edit, Follow-up, Field Visit, Delete
+                    const actTd = document.createElement("td", "ldm-act-cell ldm-act-5");
+                    const viewBtn = el("button", "ldm-act-btn is-view", "View");
+                    viewBtn.type = "button";
+                    viewBtn.onclick = () => openViewLeadDialog(l.lead_id);
+
                     const edBtn = el("button", "ldm-act-btn is-edit", "Edit");
                     edBtn.type = "button";
                     edBtn.onclick = () => openEditLead(l);
-                    const delBtn = el("button", "ldm-act-btn is-delete", "Delete");
+
+                    const fuBtn = el("button", "ldm-act-btn is-followup", "Follow-up");
+                    fuBtn.type = "button";
+                    fuBtn.onclick = () => openFollowupModal(l.lead_id);
+
+                    const visBtn = el("button", "ldm-act-btn is-visit", "Field Visit");
+                    visBtn.type = "button";
+                    visBtn.onclick = async () => {
+                        switchView("visits");
+                        await selectLeadForVisit(l.lead_id);
+                    };
+
+                    const delBtn = el("button", "ldm-act-btn is-delete", l.is_archived ? "Archived" : "Delete");
                     delBtn.type = "button";
+                    delBtn.disabled = Boolean(l.is_archived);
                     delBtn.onclick = () => openDeleteLeadDialog(l);
-                    actTd.append(fuBtn, edBtn, delBtn);
+
+                    actTd.append(viewBtn, edBtn, fuBtn, visBtn, delBtn);
                     tr.append(actTd);
                     tbody.append(tr);
                 }
@@ -948,6 +1512,7 @@
                     addBox.hidden = true;
                 }
                 document.getElementById("ldm_fu_date").value = new Date().toISOString().slice(0, 10);
+                document.getElementById("ldm_fu_next_date").value = "";
                 document.getElementById("ldm_fu_outcome").value = "";
                 document.getElementById("ldm_fu_remarks").value = "";
                 document.getElementById("ldm_fu_priority").value = l.priority_code || "";
@@ -959,18 +1524,21 @@
                 if (!list.length) {
                     const tr = document.createElement("tr");
                     const td = el("td", "ldm-empty-cell", "No follow-up recorded yet.");
-                    td.colSpan = 6;
+                    td.colSpan = 7;
                     tr.append(td);
                     histBody.append(tr);
                 } else {
                     for (const f of list) {
                         const tr = document.createElement("tr");
-                        tr.append(el("td", "ldm-mono", f.followup_date || "—"));
-                        tr.append(el("td", "", f.outcome || "—"));
-                        tr.append(el("td", "", f.remarks || "—"));
-                        tr.append(el("td", "ldm-muted-cell", priorityDisplay(f.assigned_priority)));
-                        tr.append(el("td", "", f.recorded_by || "—"));
-                        tr.append(el("td", "ldm-mono", fmtDateTime(f.created_at)));
+                        tr.append(
+                            el("td", "ldm-mono", f.followup_date || "—"),
+                            el("td", "", f.outcome || "—"),
+                            el("td", "", f.remarks || "—"),
+                            el("td", "ldm-mono", f.next_followup_date || "—"),
+                            el("td", "ldm-muted-cell", priorityDisplay(f.assigned_priority)),
+                            el("td", "", f.recorded_by || "—"),
+                            el("td", "ldm-mono", fmtDateTime(f.created_at))
+                        );
                         histBody.append(tr);
                     }
                 }
@@ -978,6 +1546,304 @@
                 if (dlg && typeof dlg.showModal === "function" && !dlg.open) dlg.showModal();
             } catch (err) {
                 setMsg(err.message || "Unable to open lead follow-up.", "error");
+            }
+        };
+
+        // VIEW 3: DEDICATED LEAD FOLLOW-UP TAB
+        const loadFollowupsTab = async () => {
+            document.getElementById("ldm_tab_fu_date").value = new Date().toISOString().slice(0, 10);
+            try {
+                const [lRes, fRes] = await Promise.all([api("/api/leads"), api("/api/leads/followups")]);
+                const sel = document.getElementById("ldm_tab_fu_lead");
+                if (sel && lRes?.success) {
+                    const prev = sel.value;
+                    sel.replaceChildren(new Option("Select Lead from Register", ""));
+                    (lRes.leads || []).forEach(l => {
+                        sel.append(new Option(`${l.lead_code} · ${l.company_name || l.contact_person_name || "Lead"}`, String(l.lead_id)));
+                    });
+                    sel.value = prev;
+                }
+                const list = fRes?.followups || [];
+                document.getElementById("ldmFuRegPill").textContent = `${list.length} Entr${list.length === 1 ? "y" : "ies"}`;
+                const tbody = document.getElementById("ldmFuRegRows");
+                tbody.replaceChildren();
+                if (!list.length) {
+                    const tr = document.createElement("tr");
+                    const td = el("td", "ldm-empty-cell", "No lead follow-ups recorded yet.");
+                    td.colSpan = 7; tr.append(td); tbody.append(tr); return;
+                }
+                list.forEach(f => {
+                    const tr = document.createElement("tr");
+                    tr.append(
+                        el("td", "ldm-mono", f.lead_code || `#${f.lead_id}`),
+                        el("td", "ldm-strong", f.company_name || f.contact_person_name || "—"),
+                        el("td", "ldm-mono", f.followup_date || "—"),
+                        el("td", "", f.outcome || "—"),
+                        el("td", "", f.remarks || "—"),
+                        el("td", "ldm-mono", f.next_followup_date || "—"),
+                        el("td", "ldm-audit-cell", `${f.recorded_by || "—"}\n${fmtDateTime(f.created_at)}`)
+                    );
+                    tbody.append(tr);
+                });
+            } catch (err) {
+                setMsg(err.message || "Failed to load Lead Follow-up register.", "error");
+            }
+        };
+
+        // VIEW 4: FIELD VISIT & AUDITED CORRECTION HELPERS
+        function renderVisitCard(v) {
+            const card = el("div", "ldm-visit-card");
+            const head = el("div", "ldm-dup-head");
+            head.append(
+                el("strong", "", `${v.visit_code} · ${v.visit_date || "—"}`),
+                el("span", "ef-status-badge is-open", v.info_reliability || "Not Marked")
+            );
+            const metaLine = el("div", "ldm-visit-meta",
+                `Visited By: ${v.visited_by || "—"} · Person Met: ${v.person_met || "—"}${v.designation ? " (" + v.designation + ")" : ""} · Recorded: ${fmtDateTime(v.created_at)}`
+            );
+            const kv = el("div", "ldm-visit-kv");
+            const pairs = [
+                ["Nature of Business", v.nature_of_business],
+                ["Industry / Sector", v.industry_sector],
+                ["Main Products", v.main_products],
+                ["Transport Requirement", v.transport_requirement],
+                ["Existing Arrangement", v.existing_transport_arrangement],
+                ["Current Problems", v.current_transport_problems],
+                ["Business Expectation", v.business_expectation],
+                ["Discussion Details", v.discussion_details],
+                ["Remarks", v.remarks]
+            ].filter(([, val]) => String(val || "").trim() !== "");
+            pairs.forEach(([lbl, val]) => {
+                const box = el("div", "ldm-visit-kv-item");
+                box.append(el("span", "", lbl), el("strong", "", val));
+                kv.append(box);
+            });
+            card.append(head, metaLine);
+            if (pairs.length) card.append(kv);
+
+            const routes = Array.isArray(v.routes) ? v.routes : [];
+            if (routes.length) {
+                const wrap = el("div", "ef-table-wrap");
+                const tbl = el("table", "ef-table ef-saas-table");
+                const thead = document.createElement("thead");
+                const hr = document.createElement("tr");
+                ["Pickup", "Delivery", "Frequency", "Approx Load", "Vehicle", "Reliability"].forEach(h => hr.append(el("th", "", h)));
+                thead.append(hr);
+                const tbody = document.createElement("tbody");
+                routes.forEach(rt => {
+                    const tr = document.createElement("tr");
+                    tr.append(
+                        el("td", "", rt.pickup_location || "—"),
+                        el("td", "", rt.delivery_location || "—"),
+                        el("td", "", rt.frequency || "—"),
+                        el("td", "", rt.approx_load || "—"),
+                        el("td", "", rt.vehicle_requirement || "—"),
+                        el("td", "", rt.reliability || "—")
+                    );
+                    tbody.append(tr);
+                });
+                tbl.append(thead, tbody);
+                wrap.append(tbl);
+                card.append(wrap);
+            }
+            return card;
+        }
+
+        function addRouteRow(data = {}) {
+            const tbody = document.getElementById("ldmRouteRows");
+            if (!tbody) return;
+            const tr = document.createElement("tr");
+            const makeInp = (cls, ph, val) => {
+                const td = document.createElement("td");
+                const inp = document.createElement("input");
+                inp.type = "text";
+                inp.className = cls;
+                inp.placeholder = ph;
+                inp.value = val || "";
+                td.append(inp);
+                return td;
+            };
+            const relTd = document.createElement("td");
+            const relSel = document.createElement("select");
+            relSel.className = "ldm-rt-rel";
+            relSel.append(
+                new Option("—", ""),
+                new Option("Confirmed", "Confirmed"),
+                new Option("Approximate", "Approximate"),
+                new Option("Unconfirmed", "Unconfirmed")
+            );
+            relSel.value = data.reliability || "";
+            relTd.append(relSel);
+
+            const rmTd = document.createElement("td");
+            const rmBtn = el("button", "ldm-act-btn is-delete", "Remove");
+            rmBtn.type = "button";
+            rmBtn.onclick = () => tr.remove();
+            rmTd.append(rmBtn);
+
+            tr.append(
+                makeInp("ldm-rt-pickup", "e.g. Pune", data.pickup_location),
+                makeInp("ldm-rt-delivery", "e.g. Ahmedabad", data.delivery_location),
+                makeInp("ldm-rt-freq", "e.g. Weekly", data.frequency),
+                makeInp("ldm-rt-load", "e.g. 15 MT", data.approx_load),
+                makeInp("ldm-rt-veh", "e.g. 20ft Container", data.vehicle_requirement),
+                relTd,
+                rmTd
+            );
+            tbody.append(tr);
+        }
+
+        function clearVisitForm() {
+            document.getElementById("ldm_v_date").value = new Date().toISOString().slice(0, 10);
+            ["ldm_v_by", "ldm_v_person", "ldm_v_desig", "ldm_v_nature", "ldm_v_sector", "ldm_v_products", "ldm_v_req", "ldm_v_existing", "ldm_v_problems", "ldm_v_expect", "ldm_v_discussion", "ldm_v_remarks"].forEach(id => {
+                const n = document.getElementById(id);
+                if (n) n.value = "";
+            });
+            document.getElementById("ldm_v_reliability").value = "";
+            const rBody = document.getElementById("ldmRouteRows");
+            if (rBody) rBody.replaceChildren();
+            addRouteRow();
+        }
+
+        const selectLeadForVisit = async (leadId) => {
+            try {
+                const res = await api(`/api/leads/${leadId}`);
+                if (!res?.success) return;
+                const l = res.lead;
+                selectedVisitLead = l;
+                document.getElementById("ldmVisitSearchResults").replaceChildren();
+                document.getElementById("ldmVisitClearSelBtn").hidden = false;
+                document.getElementById("ldmVisitWorkspace").hidden = false;
+                document.getElementById("ldmVisLeadHeading").textContent = `${l.lead_code} · ${l.company_name || l.contact_person_name || "LEAD"}`;
+                const sum = document.getElementById("ldmVisLeadSummary");
+                sum.replaceChildren(
+                    el("div", "", `Lead ID: ${l.lead_code || "—"}`),
+                    el("div", "", `Lead Source: ${l.source_name || l.lead_source || "—"}`),
+                    el("div", "", `Company: ${l.company_name || "—"}`),
+                    el("div", "", `Contact Person: ${l.contact_person_name || "—"}`),
+                    el("div", "", `Contact Number: ${l.contact_number || "—"}`),
+                    el("div", "", `Address: ${l.address || "—"}`)
+                );
+                document.getElementById("ldm_vc_company").value = l.company_name || "";
+                document.getElementById("ldm_vc_contact").value = l.contact_person_name || "";
+                document.getElementById("ldm_vc_phone").value = l.contact_number || "";
+                document.getElementById("ldm_vc_address").value = l.address || "";
+                document.getElementById("ldmVisCorrectionForm").hidden = true;
+
+                // Previous Visits
+                const visits = res.visits || [];
+                document.getElementById("ldmVisCountPill").textContent = `${visits.length} Visit${visits.length === 1 ? "" : "s"}`;
+                const vList = document.getElementById("ldmVisHistoryList");
+                vList.replaceChildren();
+                if (!visits.length) vList.append(el("div", "ldm-empty-cell", "No field visits recorded yet for this lead."));
+                else visits.forEach(v => vList.append(renderVisitCard(v)));
+
+                // Audit Log
+                const logs = res.auditLog || [];
+                document.getElementById("ldmAuditCountPill").textContent = `${logs.length} Change${logs.length === 1 ? "" : "s"}`;
+                const aBody = document.getElementById("ldmAuditRows");
+                aBody.replaceChildren();
+                if (!logs.length) {
+                    const tr = document.createElement("tr");
+                    const td = el("td", "ldm-empty-cell", "No audited corrections recorded for this lead yet.");
+                    td.colSpan = 6; tr.append(td); aBody.append(tr);
+                } else {
+                    logs.forEach(a => {
+                        const tr = document.createElement("tr");
+                        tr.append(
+                            el("td", "ldm-strong", a.field_name || "—"),
+                            el("td", "", a.previous_value || "—"),
+                            el("td", "", a.updated_value || "—"),
+                            el("td", "", a.change_source || "—"),
+                            el("td", "", a.modified_by || "—"),
+                            el("td", "ldm-mono", fmtDateTime(a.modified_at))
+                        );
+                        aBody.append(tr);
+                    });
+                }
+
+                clearVisitForm();
+            } catch (err) {
+                setMsg(err.message || "Unable to fetch lead details.", "error");
+            }
+        };
+
+        const runVisitSearch = async () => {
+            const q = document.getElementById("ldmVisitSearchInput")?.value?.trim() || "";
+            const box = document.getElementById("ldmVisitSearchResults");
+            box.replaceChildren();
+            try {
+                const res = await api(`/api/leads/search${q ? "?q=" + encodeURIComponent(q) : ""}`);
+                const matches = res?.leads || [];
+                if (!matches.length) {
+                    box.append(el("div", "ldm-empty-cell", "No matching leads found."));
+                    return;
+                }
+                matches.slice(0, 10).forEach(l => {
+                    const row = el("button", "ldm-search-hit");
+                    row.type = "button";
+                    row.append(
+                        el("strong", "", `${l.lead_code} · ${l.company_name || "(No Company Name)"}`),
+                        el("small", "", `${l.contact_person_name || "—"} · ${l.contact_number || "—"} · ${l.address || "—"}`)
+                    );
+                    row.onclick = () => selectLeadForVisit(l.lead_id);
+                    box.append(row);
+                });
+            } catch (err) {
+                setMsg(err.message || "Lead search failed.", "error");
+            }
+        };
+
+        const loadAllVisits = async () => {
+            try {
+                const res = await api("/api/leads/field-visits");
+                const list = res?.visits || [];
+                const tbody = document.getElementById("ldmAllVisitsRows");
+                tbody.replaceChildren();
+                if (!list.length) {
+                    const tr = document.createElement("tr");
+                    const td = el("td", "ldm-empty-cell", "No field visits recorded yet.");
+                    td.colSpan = 8; tr.append(td); tbody.append(tr); return;
+                }
+                list.forEach(v => {
+                    const tr = document.createElement("tr");
+                    tr.append(
+                        el("td", "ldm-mono", v.visit_code || "—"),
+                        el("td", "ldm-mono", v.lead_code || "—"),
+                        el("td", "ldm-strong", v.company_name || "—"),
+                        el("td", "ldm-mono", v.visit_date || "—"),
+                        el("td", "", v.person_met || "—"),
+                        el("td", "ldm-mono", String(v.route_count ?? (v.routes?.length || 0))),
+                        el("td", "", v.info_reliability || "—"),
+                        el("td", "", v.visited_by || "—")
+                    );
+                    tbody.append(tr);
+                });
+            } catch (err) {
+                setMsg(err.message || "Failed to load field visits.", "error");
+            }
+        };
+
+        const loadStatusSummary = async () => {
+            try {
+                const res = await api("/api/leads");
+                const s = res?.summary || {};
+                const grid = document.getElementById("ldmStatusGrid");
+                grid.replaceChildren();
+                const cards = [
+                    ["Unverified Leads", s.unverified_count ?? 0, "is-open", "Initial captured leads awaiting follow-up verification."],
+                    ["Verified Leads", s.verified_count ?? 0, "is-ok", "Leads verified through actual follow-up observations."],
+                    ["Duplicate Hold", s.duplicate_hold_count ?? 0, "is-warn", "Held in Duplicate Review queue (never auto-deleted)."],
+                    ["Merged / Rejected", s.closed_duplicate_count ?? 0, "is-muted", "Resolved duplicates kept for audit trail."],
+                    ["Archived Leads", s.archived_count ?? 0, "is-muted", "Leads with history safely archived instead of deleted."]
+                ];
+                cards.forEach(([title, count, cls, desc]) => {
+                    const c = el("div", `ldm-kpi ${cls} ldm-status-card`);
+                    c.append(el("span", "", title), el("strong", "", String(count)), el("small", "", desc));
+                    grid.append(c);
+                });
+            } catch (err) {
+                setMsg(err.message || "Unable to load status summary.", "error");
             }
         };
 
@@ -1009,22 +1875,30 @@
                 const res = await api("/api/leads/import/check", { rows });
                 if (!res?.success) return;
                 const prev = res.preview || [];
-                parsedImportRows = prev.filter(p => p.status !== "empty");
+                parsedImportRows = prev.filter(p => p.status !== "empty" && p.status !== "invalid");
                 importSourceMeta = sourceMeta;
 
                 const readyCount = prev.filter(p => p.status === "ready").length;
                 const dupCount = prev.filter(p => p.status === "duplicate_hold").length;
+                const invalidCount = prev.filter(p => p.status === "invalid").length;
                 const emptyCount = prev.filter(p => p.status === "empty").length;
                 document.getElementById("ldmPreviewSummary").textContent =
-                    `Total: ${prev.length} · Ready (Unique): ${readyCount} · Duplicate Hold (Sent to Review): ${dupCount} · Empty/Skipped: ${emptyCount}`;
+                    `Total: ${prev.length} · Ready (Unique): ${readyCount} · Duplicate Hold: ${dupCount} · Invalid (Errors): ${invalidCount} · Empty: ${emptyCount}`;
+
+                const commitBtn = document.getElementById("ldmCommitImportBtn");
+                if (commitBtn) commitBtn.disabled = parsedImportRows.length === 0;
+
                 const tbody = document.getElementById("ldmPreviewRows");
                 tbody.replaceChildren();
                 for (const p of prev) {
                     const tr = document.createElement("tr");
+                    if (p.status === "invalid") tr.classList.add("ldm-row-invalid");
                     tr.append(el("td", "ldm-mono", String(p.rowNo)));
                     const badgeTd = document.createElement("td");
-                    const label = p.status === "ready" ? "READY" : (p.status === "duplicate_hold" ? "DUPLICATE HOLD" : "EMPTY");
-                    const cls = p.status === "ready" ? "is-active" : (p.status === "duplicate_hold" ? "is-pending" : "is-blocked");
+                    let label = "READY", cls = "is-active";
+                    if (p.status === "duplicate_hold") { label = "DUPLICATE HOLD"; cls = "is-pending"; }
+                    else if (p.status === "invalid") { label = "INVALID"; cls = "is-blocked"; }
+                    else if (p.status === "empty") { label = "EMPTY"; cls = "is-inactive"; }
                     badgeTd.append(el("span", `ef-status-badge ${cls}`, label));
                     tr.append(badgeTd);
                     tr.append(el("td", "", p.lead_source || "—"));
@@ -1032,10 +1906,18 @@
                     tr.append(el("td", "", p.contact_person_name || "—"));
                     tr.append(el("td", "ldm-mono", p.contact_number || "—"));
                     tr.append(el("td", "ldm-addr-cell", p.address || "—"));
-                    tr.append(el("td", "", p.duplicateReason || p.reason || "—"));
+                    const msgs = [];
+                    if (Array.isArray(p.errors) && p.errors.length) msgs.push("ERROR: " + p.errors.join("; "));
+                    if (Array.isArray(p.warnings) && p.warnings.length) msgs.push("WARN: " + p.warnings.join("; "));
+                    if (p.duplicateReason) msgs.push(p.duplicateReason);
+                    if (!msgs.length && p.reason) msgs.push(p.reason);
+                    tr.append(el("td", p.status === "invalid" ? "ldm-err-text" : "", msgs.join(" | ") || "—"));
                     tbody.append(tr);
                 }
                 document.getElementById("ldmPreviewCard").hidden = false;
+                if (invalidCount > 0) {
+                    setMsg(`${invalidCount} row(s) have validation errors and will NOT be imported until corrected.`, "warn");
+                }
             } catch (err) {
                 setMsg(err.message || "Preview validation failed.", "error");
             }
@@ -1050,21 +1932,20 @@
                 if (!list.length) {
                     const tr = document.createElement("tr");
                     const td = el("td", "ldm-empty-cell", "No Excel imports recorded yet.");
-                    td.colSpan = 8;
-                    tr.append(td);
-                    tbody.append(tr);
-                    return;
+                    td.colSpan = 8; tr.append(td); tbody.append(tr); return;
                 }
                 for (const b of list) {
                     const tr = document.createElement("tr");
-                    tr.append(el("td", "ldm-mono", `#${b.batch_id}`));
-                    tr.append(el("td", "", `${b.file_name || "Upload"} (${b.entry_method === "excel_paste" ? "Paste" : "File"})`));
-                    tr.append(el("td", "ldm-mono", String(b.total_rows ?? 0)));
-                    tr.append(el("td", "ldm-mono", String(b.inserted_count ?? 0)));
-                    tr.append(el("td", "ldm-mono", String(b.duplicate_hold_count ?? 0)));
-                    tr.append(el("td", "ldm-mono", String(b.error_count ?? 0)));
-                    tr.append(el("td", "", b.uploaded_by || "—"));
-                    tr.append(el("td", "ldm-mono", fmtDateTime(b.uploaded_at)));
+                    tr.append(
+                        el("td", "ldm-mono", `#${b.batch_id}`),
+                        el("td", "", `${b.file_name || "Upload"} (${b.entry_method === "excel_paste" ? "Paste" : "File"})`),
+                        el("td", "ldm-mono", String(b.total_rows ?? 0)),
+                        el("td", "ldm-mono", String(b.inserted_count ?? 0)),
+                        el("td", "ldm-mono", String(b.duplicate_hold_count ?? 0)),
+                        el("td", "ldm-mono", String(b.error_count ?? 0)),
+                        el("td", "", b.uploaded_by || "—"),
+                        el("td", "ldm-mono", fmtDateTime(b.uploaded_at))
+                    );
                     tbody.append(tr);
                 }
             } catch (err) {
@@ -1116,7 +1997,7 @@
                         const remInp = document.createElement("input");
                         remInp.type = "text";
                         remInp.placeholder = "Checker remark (required for Approve Unique / Reject Duplicate)";
-                        const resolve = async (action) => {
+                        const resolve = (btn, action) => withButtonLock(btn, "Saving...", async () => {
                             try {
                                 const out = await api(`/api/leads/duplicates/${r.review_id}/resolve`, { action, remark: remInp.value.trim() });
                                 if (out?.success) {
@@ -1126,16 +2007,16 @@
                             } catch (err) {
                                 setMsg(err.message || "Unable to resolve duplicate review.", "error");
                             }
-                        };
+                        });
                         const bUnique = el("button", "ldm-btn-primary", "Approve as Unique");
                         bUnique.type = "button";
-                        bUnique.onclick = () => resolve("approve_unique");
+                        bUnique.onclick = () => resolve(bUnique, "approve_unique");
                         const bMerge = el("button", "ldm-btn-secondary", "Merge into Existing");
                         bMerge.type = "button";
-                        bMerge.onclick = () => resolve("merge");
+                        bMerge.onclick = () => resolve(bMerge, "merge");
                         const bRej = el("button", "ldm-btn-danger-outline", "Reject Duplicate");
                         bRej.type = "button";
-                        bRej.onclick = () => resolve("reject_duplicate");
+                        bRej.onclick = () => resolve(bRej, "reject_duplicate");
                         actions.append(remInp, bUnique, bMerge, bRej);
                         card.append(actions);
                     } else if (r.checker_remark || r.reviewed_by) {
@@ -1148,27 +2029,123 @@
             }
         };
 
-        // Bindings
+        // Wire Buttons & Listeners
         document.getElementById("ldmTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
         document.getElementById("ldmCloseModule").onclick = () => {
             if (typeof onClose === "function") onClose();
-            else window.erpWinClose?.("LDM-01");
+            else window.erpWindowManager?.close("LDM-01");
         };
-        document.getElementById("ldmNewTopBtn").onclick = () => {
-            clearEntryForm();
-            switchView("entry");
+        document.getElementById("ldmOpenMasterSourcesBtn").onclick = () => {
+            if (window.erpForms?.openLeadSourceMaster) window.erpForms.openLeadSourceMaster();
+            else if (window.erpLeadSourceMaster) window.erpLeadSourceMaster({ api, cid, status });
         };
+        document.getElementById("ldmNewTopBtn").onclick = () => { clearEntryForm(); switchView("entry"); };
         document.getElementById("ldmEntryBackBtn").onclick = () => switchView("register");
         document.getElementById("ldmEntryResetBtn").onclick = clearEntryForm;
-        document.getElementById("ldmRefreshBtn").onclick = loadLeads;
-        document.getElementById("ldmGoSourcesBtn").onclick = () => switchView("sources");
+        document.getElementById("ldmRefreshBtn").onclick = () => withButtonLock(document.getElementById("ldmRefreshBtn"), "Loading...", loadLeads);
         document.getElementById("ldmGoImportBtn").onclick = () => switchView("import");
-        document.getElementById("ldmSourceRefreshBtn").onclick = loadSources;
-        document.getElementById("ldmResetSourceBtn").onclick = clearSourceForm;
-        document.getElementById("ldmDupRefreshBtn").onclick = loadDuplicates;
+        document.getElementById("ldmDupRefreshBtn").onclick = () => withButtonLock(document.getElementById("ldmDupRefreshBtn"), "Loading...", loadDuplicates);
+        document.getElementById("ldmStatusRefreshBtn").onclick = () => withButtonLock(document.getElementById("ldmStatusRefreshBtn"), "Loading...", loadStatusSummary);
+        document.getElementById("ldmTabFuRefreshBtn").onclick = () => withButtonLock(document.getElementById("ldmTabFuRefreshBtn"), "Loading...", loadFollowupsTab);
+        document.getElementById("ldmAllVisitsRefreshBtn").onclick = () => withButtonLock(document.getElementById("ldmAllVisitsRefreshBtn"), "Loading...", loadAllVisits);
         document.getElementById("ldmDownloadXlsBtn").onclick = () => downloadTemplate("xls");
         document.getElementById("ldmDownloadCsvBtn").onclick = () => downloadTemplate("csv");
         document.getElementById("ldmFuCloseBtn").onclick = () => document.getElementById("ldmFollowupDialog")?.close();
+        document.getElementById("ldmViewCloseBtn").onclick = () => document.getElementById("ldmViewDialog")?.close();
+
+        // Field Visit controls
+        document.getElementById("ldmVisitSearchBtn").onclick = () => withButtonLock(document.getElementById("ldmVisitSearchBtn"), "Searching...", runVisitSearch);
+        document.getElementById("ldmVisitSearchInput").addEventListener("keydown", e => {
+            if (e.key === "Enter") { e.preventDefault(); runVisitSearch(); }
+        });
+        document.getElementById("ldmVisitClearSelBtn").onclick = () => {
+            selectedVisitLead = null;
+            document.getElementById("ldmVisitWorkspace").hidden = true;
+            document.getElementById("ldmVisitClearSelBtn").hidden = true;
+            document.getElementById("ldmVisitSearchInput").focus();
+        };
+        document.getElementById("ldmVisToggleEditBtn").onclick = () => {
+            const f = document.getElementById("ldmVisCorrectionForm");
+            f.hidden = !f.hidden;
+        };
+        document.getElementById("ldmVisCorrCancelBtn").onclick = () => {
+            document.getElementById("ldmVisCorrectionForm").hidden = true;
+        };
+        document.getElementById("ldmAddRouteBtn").onclick = () => addRouteRow();
+        document.getElementById("ldmVisitResetBtn").onclick = clearVisitForm;
+
+        document.getElementById("ldmVisCorrectionForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            if (!selectedVisitLead) return;
+            const btn = document.getElementById("ldmVisCorrSaveBtn");
+            withButtonLock(btn, "Saving...", async () => {
+                try {
+                    const res = await api("/api/leads/save", {
+                        lead_id: selectedVisitLead.lead_id,
+                        source_id: selectedVisitLead.source_id || null,
+                        company_name: document.getElementById("ldm_vc_company").value.trim(),
+                        contact_person_name: document.getElementById("ldm_vc_contact").value.trim(),
+                        contact_number: document.getElementById("ldm_vc_phone").value.trim(),
+                        address: document.getElementById("ldm_vc_address").value.trim(),
+                        additional_info: selectedVisitLead.additional_info || "",
+                        change_source: "Field Visit Correction"
+                    });
+                    if (!res?.success) return;
+                    setMsg(`Lead ${res.lead.lead_code} updated with audit history recorded.`, "info");
+                    await selectLeadForVisit(selectedVisitLead.lead_id);
+                } catch (err) {
+                    setMsg(err.message || "Unable to save audited correction.", "error");
+                }
+            });
+        });
+
+        document.getElementById("ldmVisitForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            if (!selectedVisitLead) return;
+            const btn = document.getElementById("ldmVisitSaveBtn");
+            const routes = Array.from(document.querySelectorAll("#ldmRouteRows tr")).map(tr => ({
+                pickup_location: tr.querySelector(".ldm-rt-pickup")?.value.trim() || "",
+                delivery_location: tr.querySelector(".ldm-rt-delivery")?.value.trim() || "",
+                frequency: tr.querySelector(".ldm-rt-freq")?.value.trim() || "",
+                approx_load: tr.querySelector(".ldm-rt-load")?.value.trim() || "",
+                vehicle_requirement: tr.querySelector(".ldm-rt-veh")?.value.trim() || "",
+                reliability: tr.querySelector(".ldm-rt-rel")?.value || ""
+            })).filter(r => r.pickup_location || r.delivery_location || r.frequency || r.approx_load || r.vehicle_requirement);
+
+            const hasVague = routes.some(r => VAGUE_ROUTE_RE.test(r.pickup_location) || VAGUE_ROUTE_RE.test(r.delivery_location));
+            if (hasVague) {
+                setMsg("Avoid vague 'All India' routes — enter specific Pickup and Delivery locations (or leave blank if unknown).", "error");
+                return;
+            }
+
+            withButtonLock(btn, "Saving...", async () => {
+                try {
+                    const res = await api(`/api/leads/${selectedVisitLead.lead_id}/field-visits`, {
+                        visit_date: document.getElementById("ldm_v_date").value,
+                        visited_by: document.getElementById("ldm_v_by").value.trim(),
+                        info_reliability: document.getElementById("ldm_v_reliability").value,
+                        person_met: document.getElementById("ldm_v_person").value.trim(),
+                        designation: document.getElementById("ldm_v_desig").value.trim(),
+                        nature_of_business: document.getElementById("ldm_v_nature").value.trim(),
+                        industry_sector: document.getElementById("ldm_v_sector").value.trim(),
+                        main_products: document.getElementById("ldm_v_products").value.trim(),
+                        transport_requirement: document.getElementById("ldm_v_req").value.trim(),
+                        existing_transport_arrangement: document.getElementById("ldm_v_existing").value.trim(),
+                        current_transport_problems: document.getElementById("ldm_v_problems").value.trim(),
+                        business_expectation: document.getElementById("ldm_v_expect").value.trim(),
+                        discussion_details: document.getElementById("ldm_v_discussion").value.trim(),
+                        remarks: document.getElementById("ldm_v_remarks").value.trim(),
+                        routes
+                    });
+                    if (!res?.success) return;
+                    setMsg(`Field Visit ${res.visit.visit_code} saved separately for ${selectedVisitLead.lead_code}.`, "info");
+                    await selectLeadForVisit(selectedVisitLead.lead_id);
+                    await loadAllVisits();
+                } catch (err) {
+                    setMsg(err.message || "Unable to save field visit.", "error");
+                }
+            });
+        });
 
         // Quick Add Source modal
         const qSrcDlg = document.getElementById("ldmQuickSourceDialog");
@@ -1180,42 +2157,48 @@
         };
         document.getElementById("ldmQuickSrcCloseBtn").onclick = () => qSrcDlg?.close();
         document.getElementById("ldmQuickSrcCancelBtn").onclick = () => qSrcDlg?.close();
-        document.getElementById("ldmQuickSourceForm").addEventListener("submit", async (e) => {
+        document.getElementById("ldmQuickSourceForm").addEventListener("submit", (e) => {
             e.preventDefault();
-            const source_name = document.getElementById("ldm_qsrc_name").value.trim();
-            const source_description = document.getElementById("ldm_qsrc_desc").value.trim();
-            if (!source_name) {
-                setMsg("Enter a Source Name before saving.", "error");
-                return;
-            }
-            try {
-                const res = await api("/api/lead-sources/save", { source_name, source_description, status: "Active" });
-                if (!res?.success) return;
-                qSrcDlg?.close();
-                await loadMeta(res.source.source_id);
-                setMsg(`Created Lead Source ${res.source.source_code} (${res.source.source_name}) and selected it.`, "info");
-            } catch (err) {
-                setMsg(err.message || "Unable to create lead source.", "error");
-            }
+            const btn = document.getElementById("ldmQuickSrcSubmitBtn");
+            withButtonLock(btn, "Saving...", async () => {
+                const source_name = document.getElementById("ldm_qsrc_name").value.trim();
+                const source_description = document.getElementById("ldm_qsrc_desc").value.trim();
+                if (!source_name) {
+                    setMsg("Enter a Source Name before saving.", "error");
+                    return;
+                }
+                try {
+                    const res = await api("/api/lead-sources/save", { source_name, source_description, status: "Active" });
+                    if (!res?.success) return;
+                    qSrcDlg?.close();
+                    await loadMeta(res.source.source_id);
+                    setMsg(`Created Lead Source ${res.source.source_code} (${res.source.source_name}) and selected it.`, "info");
+                } catch (err) {
+                    setMsg(err.message || "Unable to create lead source.", "error");
+                }
+            });
         });
 
-        // Delete Lead confirmation modal
+        // Delete / Safe Archive Lead confirmation modal
         const delDlg = document.getElementById("ldmDeleteDialog");
         document.getElementById("ldmDelCloseBtn").onclick = () => { pendingDeleteLead = null; delDlg?.close(); };
         document.getElementById("ldmDelCancelBtn").onclick = () => { pendingDeleteLead = null; delDlg?.close(); };
-        document.getElementById("ldmDelConfirmBtn").onclick = async () => {
+        document.getElementById("ldmDelConfirmBtn").onclick = () => {
             if (!pendingDeleteLead) return;
             const target = pendingDeleteLead;
-            try {
-                const res = await api(`/api/leads/${target.lead_id}`, undefined, "DELETE");
-                if (!res?.success) return;
-                pendingDeleteLead = null;
-                delDlg?.close();
-                setMsg(`Deleted Lead ${target.lead_code}.`, "info");
-                loadLeads();
-            } catch (err) {
-                setMsg(err.message || "Unable to delete lead.", "error");
-            }
+            const btn = document.getElementById("ldmDelConfirmBtn");
+            withButtonLock(btn, "Processing...", async () => {
+                try {
+                    const res = await api(`/api/leads/${target.lead_id}`, undefined, "DELETE");
+                    if (!res?.success) return;
+                    pendingDeleteLead = null;
+                    delDlg?.close();
+                    setMsg(res.message || (res.archived ? `Lead ${target.lead_code} safely archived (history preserved).` : `Deleted Lead ${target.lead_code}.`), "info");
+                    loadLeads();
+                } catch (err) {
+                    setMsg(err.message || "Unable to delete or archive lead.", "error");
+                }
+            });
         };
 
         root.querySelectorAll("[data-ldm-view]").forEach(btn => {
@@ -1230,67 +2213,69 @@
         document.getElementById("ldmStatusFilter").addEventListener("change", loadLeads);
         document.getElementById("ldmPriorityFilter").addEventListener("change", loadLeads);
 
-        let srcSearchTimer = null;
-        document.getElementById("ldmSourceSearchInput").addEventListener("input", () => {
-            clearTimeout(srcSearchTimer);
-            srcSearchTimer = setTimeout(loadSources, 220);
-        });
-        document.getElementById("ldmSourceStatusFilter").addEventListener("change", loadSources);
-
-        // Save Lead Source Master form
-        document.getElementById("ldmSourceForm").addEventListener("submit", async (e) => {
+        // Save Lead Master form
+        document.getElementById("ldmEntryForm").addEventListener("submit", (e) => {
             e.preventDefault();
-            const payload = {
-                source_id: editingSourceId || undefined,
-                source_name: document.getElementById("ldm_src_name").value.trim(),
-                source_description: document.getElementById("ldm_src_description").value.trim(),
-                status: document.getElementById("ldm_src_status").value
-            };
-            if (!payload.source_name) {
-                setMsg("Source Name is required.", "error");
+            const btn = document.getElementById("ldmEntrySaveBtn");
+            withButtonLock(btn, "Saving...", async () => {
+                const sourceVal = document.getElementById("ldm_source_id").value;
+                const payload = {
+                    lead_id: editingLeadId || undefined,
+                    source_id: sourceVal ? Number(sourceVal) : null,
+                    company_name: document.getElementById("ldm_company_name").value.trim(),
+                    contact_person_name: document.getElementById("ldm_contact_person_name").value.trim(),
+                    contact_number: document.getElementById("ldm_contact_number").value.trim(),
+                    address: document.getElementById("ldm_address").value.trim(),
+                    additional_info: document.getElementById("ldm_additional_info").value.trim(),
+                    change_source: "Manual Edit"
+                };
+                try {
+                    const res = await api("/api/leads/save", payload);
+                    if (!res?.success) return;
+                    clearEntryForm();
+                    switchView("register");
+                    if (res.duplicateMatch) {
+                        setMsg(`Saved as ${res.lead.lead_code} and placed in Duplicate Review (${res.duplicateMatch.match_reason}).`, "warn");
+                    } else {
+                        setMsg(`Saved Lead ${res.lead.lead_code} (${res.lead.verification_status}).`, "info");
+                    }
+                } catch (err) {
+                    setMsg(err.message || "Unable to save lead.", "error");
+                }
+            });
+        });
+
+        // Dedicated Lead Follow-up Tab Save
+        document.getElementById("ldmTabFuForm").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const leadId = document.getElementById("ldm_tab_fu_lead").value;
+            if (!leadId) {
+                setMsg("Select a Lead before saving a follow-up.", "error");
                 return;
             }
-            try {
-                const res = await api("/api/lead-sources/save", payload);
-                if (!res?.success) return;
-                const actionLabel = editingSourceId ? "Updated" : "Created";
-                clearSourceForm();
-                setMsg(`${actionLabel} Lead Source ${res.source.source_code} (${res.source.source_name}).`, "info");
-                await loadSources();
-                await loadMeta();
-            } catch (err) {
-                setMsg(err.message || "Unable to save lead source.", "error");
-            }
-        });
-
-        // Save Lead Master form
-        document.getElementById("ldmEntryForm").addEventListener("submit", async (e) => {
-            e.preventDefault();
-            const sourceVal = document.getElementById("ldm_source_id").value;
-            const payload = {
-                lead_id: editingLeadId || undefined,
-                source_id: sourceVal ? Number(sourceVal) : null,
-                company_name: document.getElementById("ldm_company_name").value.trim(),
-                contact_person_name: document.getElementById("ldm_contact_person_name").value.trim(),
-                contact_number: document.getElementById("ldm_contact_number").value.trim(),
-                address: document.getElementById("ldm_address").value.trim(),
-                additional_info: document.getElementById("ldm_additional_info").value.trim()
-            };
-            try {
-                const res = await api("/api/leads/save", payload);
-                if (!res?.success) return;
-                clearEntryForm();
-                switchView("register");
-                if (res.duplicateMatch) {
-                    setMsg(`Saved as ${res.lead.lead_code} and placed in Duplicate Review (${res.duplicateMatch.match_reason}).`, "warn");
-                } else {
-                    setMsg(`Saved Lead ${res.lead.lead_code} (${res.lead.verification_status}).`, "info");
+            const btn = document.getElementById("ldmTabFuSaveBtn");
+            withButtonLock(btn, "Saving...", async () => {
+                try {
+                    const res = await api(`/api/leads/${leadId}/followups`, {
+                        followup_date: document.getElementById("ldm_tab_fu_date").value,
+                        next_followup_date: document.getElementById("ldm_tab_fu_next_date").value || null,
+                        outcome: document.getElementById("ldm_tab_fu_outcome").value,
+                        remarks: document.getElementById("ldm_tab_fu_remarks").value.trim(),
+                        priority_code: document.getElementById("ldm_tab_fu_priority").value || null
+                    });
+                    if (!res?.success) return;
+                    document.getElementById("ldm_tab_fu_remarks").value = "";
+                    document.getElementById("ldm_tab_fu_outcome").value = "";
+                    document.getElementById("ldm_tab_fu_next_date").value = "";
+                    setMsg(`Follow-up recorded for ${res.lead.lead_code}.`, "info");
+                    await loadFollowupsTab();
+                } catch (err) {
+                    setMsg(err.message || "Unable to save lead follow-up.", "error");
                 }
-            } catch (err) {
-                setMsg(err.message || "Unable to save lead.", "error");
-            }
+            });
         });
 
+        // Excel Import Controls
         document.getElementById("ldmImportFile").addEventListener("change", async (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
@@ -1298,12 +2283,9 @@
             try {
                 const text = await file.text();
                 const ext = file.name.toLowerCase();
-                let parsed;
-                if (ext.endsWith(".xls") || ext.endsWith(".xml") || text.trim().startsWith("<?xml")) {
-                    parsed = parseSpreadsheetXml(text);
-                } else {
-                    parsed = parseDelimitedTable(text, ext.endsWith(".tsv") ? "\t" : undefined);
-                }
+                const parsed = (ext.endsWith(".xls") || ext.endsWith(".xml") || text.trim().startsWith("<?xml"))
+                    ? parseSpreadsheetXml(text)
+                    : parseDelimitedTable(text, ext.endsWith(".tsv") ? "\t" : undefined);
                 const mapped = mapRowsFromMatrix(parsed.headers, parsed.rows, false);
                 await previewRowsForImport(mapped, { file_name: file.name, entry_method: "excel_upload" });
             } catch (err) {
@@ -1311,19 +2293,22 @@
             }
         });
 
-        document.getElementById("ldmParsePasteBtn").onclick = async () => {
+        document.getElementById("ldmParsePasteBtn").onclick = () => {
             const raw = document.getElementById("ldmPasteBox").value || "";
             if (!raw.trim()) {
                 setMsg("Paste rows copied from Excel before previewing.", "error");
                 return;
             }
-            try {
-                const parsed = parseDelimitedTable(raw);
-                const mapped = mapRowsFromMatrix(parsed.headers, parsed.rows, true);
-                await previewRowsForImport(mapped, { file_name: "Direct Excel Paste", entry_method: "excel_paste" });
-            } catch (err) {
-                setMsg(err.message || "Could not parse pasted rows.", "error");
-            }
+            const btn = document.getElementById("ldmParsePasteBtn");
+            withButtonLock(btn, "Checking...", async () => {
+                try {
+                    const parsed = parseDelimitedTable(raw);
+                    const mapped = mapRowsFromMatrix(parsed.headers, parsed.rows, true);
+                    await previewRowsForImport(mapped, { file_name: "Direct Excel Paste", entry_method: "excel_paste" });
+                } catch (err) {
+                    setMsg(err.message || "Could not parse pasted rows.", "error");
+                }
+            });
         };
 
         document.getElementById("ldmClearImportBtn").onclick = () => {
@@ -1334,53 +2319,66 @@
             parsedImportRows = [];
         };
 
-        document.getElementById("ldmCommitImportBtn").onclick = async () => {
+        document.getElementById("ldmCommitImportBtn").onclick = () => {
             if (!parsedImportRows.length) {
-                setMsg("Preview valid rows before saving.", "error");
+                setMsg("No valid rows available to save.", "error");
                 return;
             }
-            try {
-                const res = await api("/api/leads/import", {
-                    rows: parsedImportRows,
-                    file_name: importSourceMeta.file_name,
-                    entry_method: importSourceMeta.entry_method
-                });
-                if (!res?.success) return;
-                const b = res.batch;
-                document.getElementById("ldmPreviewCard").hidden = true;
-                document.getElementById("ldmPasteBox").value = "";
-                document.getElementById("ldmImportFile").value = "";
-                document.getElementById("ldmImportFileMeta").textContent = "No file selected yet.";
-                parsedImportRows = [];
-                setMsg(`Import Batch #${b.batch_id} saved: ${b.inserted_count} leads added (${b.duplicate_hold_count} flagged to Duplicate Review).`, "info");
-                loadBatches();
-                loadLeads();
-            } catch (err) {
-                setMsg(err.message || "Bulk import failed.", "error");
-            }
+            const btn = document.getElementById("ldmCommitImportBtn");
+            withButtonLock(btn, "Importing...", async () => {
+                try {
+                    const res = await api("/api/leads/import", {
+                        rows: parsedImportRows,
+                        file_name: importSourceMeta.file_name,
+                        entry_method: importSourceMeta.entry_method
+                    });
+                    if (!res?.success) return;
+                    const b = res.batch;
+                    document.getElementById("ldmPreviewCard").hidden = true;
+                    document.getElementById("ldmPasteBox").value = "";
+                    document.getElementById("ldmImportFile").value = "";
+                    document.getElementById("ldmImportFileMeta").textContent = "No file selected yet.";
+                    parsedImportRows = [];
+                    const errCount = Array.isArray(res.rowErrors) ? res.rowErrors.length : 0;
+                    const summary = `Batch #${b.batch_id} saved: ${b.inserted_count} leads added (${b.duplicate_hold_count} Duplicate Hold${errCount ? `, ${errCount} rejected with errors` : ""}).`;
+                    setMsg(summary, errCount ? "warn" : "info");
+                    loadBatches();
+                    loadLeads();
+                } catch (err) {
+                    setMsg(err.message || "Bulk import failed.", "error");
+                }
+            });
         };
 
-        document.getElementById("ldmFuForm").addEventListener("submit", async (e) => {
+        // Follow-up Modal Save
+        document.getElementById("ldmFuForm").addEventListener("submit", (e) => {
             e.preventDefault();
             if (!activeFuLeadId) return;
-            try {
-                const res = await api(`/api/leads/${activeFuLeadId}/followups`, {
-                    followup_date: document.getElementById("ldm_fu_date").value,
-                    outcome: document.getElementById("ldm_fu_outcome").value,
-                    remarks: document.getElementById("ldm_fu_remarks").value.trim(),
-                    priority_code: document.getElementById("ldm_fu_priority").value || null,
-                    mark_additional_verified: document.getElementById("ldm_fu_verify_info").checked
-                });
-                if (!res?.success) return;
-                setMsg(`Follow-up recorded for ${res.lead.lead_code}.`, "info");
-                await openFollowupModal(activeFuLeadId);
-                loadLeads();
-            } catch (err) {
-                setMsg(err.message || "Unable to save follow-up.", "error");
-            }
+            const btn = document.getElementById("ldmFuSubmitBtn");
+            withButtonLock(btn, "Saving...", async () => {
+                try {
+                    const res = await api(`/api/leads/${activeFuLeadId}/followups`, {
+                        followup_date: document.getElementById("ldm_fu_date").value,
+                        next_followup_date: document.getElementById("ldm_fu_next_date").value || null,
+                        outcome: document.getElementById("ldm_fu_outcome").value,
+                        remarks: document.getElementById("ldm_fu_remarks").value.trim(),
+                        priority_code: document.getElementById("ldm_fu_priority").value || null,
+                        mark_additional_verified: document.getElementById("ldm_fu_verify_info").checked
+                    });
+                    if (!res?.success) return;
+                    setMsg(`Follow-up recorded for ${res.lead.lead_code}.`, "info");
+                    await openFollowupModal(activeFuLeadId);
+                    loadLeads();
+                } catch (err) {
+                    setMsg(err.message || "Unable to save follow-up.", "error");
+                }
+            });
         });
 
         syncContext();
-        loadMeta().then(loadLeads);
+        loadMeta().then(() => {
+            if (initialView && views[initialView]) switchView(initialView);
+            else loadLeads();
+        });
     };
 })();

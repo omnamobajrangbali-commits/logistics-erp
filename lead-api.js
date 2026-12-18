@@ -268,15 +268,33 @@ async function ensureSchema(pool) {
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_id BIGINT REFERENCES public.lead_sources(source_id) ON DELETE SET NULL`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_by VARCHAR(120)`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_reason TEXT`,
             `CREATE UNIQUE INDEX IF NOT EXISTS ux_leads_company_code ON public.leads (company_id, lead_code)`,
             `CREATE INDEX IF NOT EXISTS ix_leads_company_status ON public.leads (company_id, verification_status, created_at DESC)`,
             `CREATE INDEX IF NOT EXISTS ix_leads_company_batch ON public.leads (company_id, import_batch_id)`,
             `CREATE INDEX IF NOT EXISTS ix_leads_company_source ON public.leads (company_id, source_id)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_audit_log (
+                audit_id BIGSERIAL PRIMARY KEY,
+                company_id BIGINT NOT NULL,
+                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
+                field_name VARCHAR(80) NOT NULL,
+                old_value TEXT DEFAULT '',
+                new_value TEXT DEFAULT '',
+                change_source VARCHAR(60) NOT NULL DEFAULT 'Manual Edit',
+                modified_by VARCHAR(120),
+                modified_by_user_id BIGINT,
+                modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_audit_lead ON public.lead_audit_log (company_id, lead_id, modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_followups (
                 followup_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
                 lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
                 followup_date DATE NOT NULL DEFAULT CURRENT_DATE,
+                next_followup_date DATE,
                 outcome VARCHAR(140) DEFAULT '',
                 remarks TEXT DEFAULT '',
                 assigned_priority VARCHAR(80),
@@ -284,7 +302,48 @@ async function ensureSchema(pool) {
                 recorded_by_user_id BIGINT,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
             `CREATE INDEX IF NOT EXISTS ix_lead_followups_lead ON public.lead_followups (company_id, lead_id, created_at DESC)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_field_visits (
+                visit_id BIGSERIAL PRIMARY KEY,
+                company_id BIGINT NOT NULL,
+                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE RESTRICT,
+                visit_code VARCHAR(40) NOT NULL,
+                visit_date DATE NOT NULL DEFAULT CURRENT_DATE,
+                visited_by VARCHAR(120),
+                visited_by_user_id BIGINT,
+                person_met VARCHAR(180) DEFAULT '',
+                designation VARCHAR(120) DEFAULT '',
+                nature_of_business VARCHAR(200) DEFAULT '',
+                industry_sector VARCHAR(180) DEFAULT '',
+                main_products TEXT DEFAULT '',
+                transport_requirement TEXT DEFAULT '',
+                existing_transport_arrangement TEXT DEFAULT '',
+                current_transport_problems TEXT DEFAULT '',
+                business_expectation TEXT DEFAULT '',
+                discussion_details TEXT DEFAULT '',
+                remarks TEXT DEFAULT '',
+                info_reliability VARCHAR(30) DEFAULT '',
+                created_by VARCHAR(120),
+                created_by_user_id BIGINT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+            `CREATE UNIQUE INDEX IF NOT EXISTS ux_lead_field_visits_code ON public.lead_field_visits (company_id, visit_code)`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_field_visits_lead ON public.lead_field_visits (company_id, lead_id, visit_date DESC, created_at DESC)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_field_visit_routes (
+                route_id BIGSERIAL PRIMARY KEY,
+                company_id BIGINT NOT NULL,
+                visit_id BIGINT NOT NULL REFERENCES public.lead_field_visits(visit_id) ON DELETE CASCADE,
+                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE RESTRICT,
+                pickup_location VARCHAR(240) DEFAULT '',
+                delivery_location VARCHAR(240) DEFAULT '',
+                frequency VARCHAR(140) DEFAULT '',
+                approx_load VARCHAR(140) DEFAULT '',
+                vehicle_requirement VARCHAR(140) DEFAULT '',
+                reliability VARCHAR(30) DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_visit_routes_visit ON public.lead_field_visit_routes (company_id, visit_id)`,
             `CREATE TABLE IF NOT EXISTS public.lead_duplicate_reviews (
                 review_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -350,6 +409,91 @@ async function generateNextSourceCode(client, companyId) {
         if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
     }
     return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+async function generateNextVisitCode(client, companyId) {
+    const year = new Date().getFullYear();
+    const prefix = `VIS-${year}-`;
+    const r = await client.query(
+        `SELECT visit_code FROM public.lead_field_visits WHERE company_id = $1 AND visit_code LIKE $2`,
+        [companyId, `${prefix}%`]
+    );
+    let maxSeq = 0;
+    for (const row of r.rows) {
+        const tail = String(row.visit_code || "").slice(prefix.length);
+        const n = parseInt(tail, 10);
+        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+    return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+const VALID_RELIABILITY = new Set(["", "Confirmed", "Approximate", "Unconfirmed"]);
+
+function validateImportRow(raw, activeSourceMap) {
+    const lead_source = cleanStr(raw.lead_source, 120);
+    const company_name = cleanStr(raw.company_name, 240);
+    const contact_person_name = cleanStr(raw.contact_person_name, 180);
+    const contact_number = cleanStr(raw.contact_number, 60);
+    const address = cleanText(raw.address, 2000);
+    const additional_info = cleanText(raw.additional_info, 4000);
+    const errors = [];
+    const warnings = [];
+
+    if (!company_name && !contact_person_name && !contact_number) {
+        return {
+            isEmpty: true,
+            errors: [],
+            warnings: [],
+            lead_source, company_name, contact_person_name, contact_number, address, additional_info, matchedSource: null
+        };
+    }
+    if (contact_number) {
+        const digits = contact_number.replace(/\D+/g, "");
+        if (!/^[0-9+()\s-]+$/.test(contact_number) || digits.length < 7 || digits.length > 15) {
+            errors.push("Invalid contact number format (expected 7–15 digits).");
+        }
+    }
+    let matchedSource = null;
+    if (lead_source) {
+        matchedSource = activeSourceMap.get(lead_source.toLowerCase()) || null;
+        if (!matchedSource) {
+            errors.push(`Unknown or inactive Lead Source "${lead_source}". Create/activate it in MASTER → Lead Source Master first.`);
+        }
+    } else {
+        warnings.push("Lead Source is blank (optional, can be assigned later).");
+    }
+    return {
+        isEmpty: false,
+        errors,
+        warnings,
+        lead_source, company_name, contact_person_name, contact_number, address, additional_info, matchedSource
+    };
+}
+
+async function recordLeadAuditDiff(client, { companyId, leadId, oldRow, newValues, changeSource, actor, actorId }) {
+    const fields = [
+        ["lead_source", "Lead Source"],
+        ["company_name", "Company Name"],
+        ["contact_person_name", "Contact Person Name"],
+        ["contact_number", "Contact Person Contact Number"],
+        ["address", "Address"],
+        ["additional_info", "Additional Information"]
+    ];
+    const entries = [];
+    for (const [key, label] of fields) {
+        const prev = String(oldRow?.[key] ?? "").trim();
+        const next = String(newValues?.[key] ?? "").trim();
+        if (prev !== next) {
+            await client.query(
+                `INSERT INTO public.lead_audit_log (
+                    company_id, lead_id, field_name, old_value, new_value, change_source, modified_by, modified_by_user_id
+                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+                [companyId, leadId, label, prev, next, changeSource, actor, actorId]
+            );
+            entries.push({ field_name: label, old_value: prev, new_value: next });
+        }
+    }
+    return entries;
 }
 
 async function getPriorities(pool) {
@@ -624,6 +768,74 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             return sendJson(res, 200, { success: true, reviews: r.rows });
         }
 
+        // GET search leads for Field Visit & quick lookup (searches Lead ID, Company, Contact Person, Phone, Address)
+        if (method === "GET" && urlPath === "/api/leads/search") {
+            const q = cleanStr(parsedUrl.searchParams.get("q") || "", 120).toLowerCase();
+            const r = await pool.query(
+                `SELECT l.lead_id, l.lead_code, l.source_id,
+                        COALESCE(ls.source_code, '') AS source_code,
+                        COALESCE(ls.source_name, l.lead_source, '') AS source_name,
+                        l.company_name, l.contact_person_name, l.contact_number, l.address,
+                        l.verification_status, l.priority_code, l.created_at,
+                        (SELECT COUNT(*)::int FROM public.lead_field_visits v WHERE v.company_id = l.company_id AND v.lead_id = l.lead_id) AS visit_count
+                 FROM public.leads l
+                 LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                 WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
+                 ORDER BY l.created_at DESC
+                 LIMIT 200`,
+                [companyId]
+            );
+            const matches = !q ? r.rows.slice(0, 30) : r.rows.filter(l =>
+                [l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address, l.source_name]
+                    .some(v => String(v || "").toLowerCase().includes(q))
+            ).slice(0, 40);
+            return sendJson(res, 200, { success: true, leads: matches });
+        }
+
+        // GET cross-lead Follow-up register (CRM -> Lead Management -> Lead Follow-up)
+        if (method === "GET" && urlPath === "/api/leads/followups") {
+            const r = await pool.query(
+                `SELECT f.*, l.lead_code, l.company_name, l.contact_person_name, l.contact_number,
+                        COALESCE(ls.source_name, l.lead_source, '') AS source_name
+                 FROM public.lead_followups f
+                 JOIN public.leads l ON l.company_id = f.company_id AND l.lead_id = f.lead_id
+                 LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                 WHERE f.company_id = $1
+                 ORDER BY f.created_at DESC
+                 LIMIT 250`,
+                [companyId]
+            );
+            return sendJson(res, 200, { success: true, followups: r.rows });
+        }
+
+        // GET cross-lead Field Visit register (CRM -> Lead Management -> Field Visit)
+        if (method === "GET" && urlPath === "/api/leads/field-visits") {
+            const r = await pool.query(
+                `SELECT v.*, l.lead_code, l.company_name, l.contact_person_name, l.contact_number
+                 FROM public.lead_field_visits v
+                 JOIN public.leads l ON l.company_id = v.company_id AND l.lead_id = v.lead_id
+                 WHERE v.company_id = $1
+                 ORDER BY v.visit_date DESC, v.created_at DESC
+                 LIMIT 200`,
+                [companyId]
+            );
+            const visitIds = r.rows.map(x => x.visit_id);
+            const routesByVisit = new Map();
+            if (visitIds.length) {
+                const rt = await pool.query(
+                    `SELECT * FROM public.lead_field_visit_routes WHERE company_id = $1 AND visit_id = ANY($2::bigint[]) ORDER BY route_id ASC`,
+                    [companyId, visitIds]
+                );
+                for (const row of rt.rows) {
+                    const list = routesByVisit.get(Number(row.visit_id)) || [];
+                    list.push(row);
+                    routesByVisit.set(Number(row.visit_id), list);
+                }
+            }
+            const visits = r.rows.map(v => ({ ...v, routes: routesByVisit.get(Number(v.visit_id)) || [] }));
+            return sendJson(res, 200, { success: true, visits });
+        }
+
         // GET list of leads
         if (method === "GET" && urlPath === "/api/leads") {
             const q = cleanStr(parsedUrl.searchParams.get("q") || "", 120).toLowerCase();
@@ -632,9 +844,14 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
 
             const params = [companyId];
             const where = ["l.company_id = $1"];
-            if (statusFilter) {
-                params.push(statusFilter);
-                where.push(`l.verification_status = $${params.length}`);
+            if (statusFilter === "Archived") {
+                where.push(`COALESCE(l.is_archived, FALSE) = TRUE`);
+            } else {
+                where.push(`COALESCE(l.is_archived, FALSE) = FALSE`);
+                if (statusFilter) {
+                    params.push(statusFilter);
+                    where.push(`l.verification_status = $${params.length}`);
+                }
             }
             if (priorityFilter) {
                 if (priorityFilter === "__UNASSIGNED__") {
@@ -649,7 +866,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         COALESCE(ls.source_code, '') AS source_code,
                         COALESCE(ls.source_name, l.lead_source, '') AS source_name,
                         COALESCE(ls.source_name, l.lead_source, '') AS lead_source_display,
-                        ls.status AS source_status
+                        ls.status AS source_status,
+                        (SELECT COUNT(*)::int FROM public.lead_field_visits v WHERE v.company_id = l.company_id AND v.lead_id = l.lead_id) AS visit_count
                  FROM public.leads l
                  LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
                  WHERE ${where.join(" AND ")}
@@ -663,18 +881,134 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
 
             const countRes = await pool.query(
                 `SELECT
-                    COUNT(*)::int AS total_count,
-                    COUNT(*) FILTER (WHERE verification_status = 'Unverified')::int AS unverified_count,
-                    COUNT(*) FILTER (WHERE verification_status = 'Verified')::int AS verified_count,
-                    COUNT(*) FILTER (WHERE verification_status = 'Duplicate Hold')::int AS duplicate_hold_count,
-                    COUNT(*) FILTER (WHERE verification_status IN ('Merged', 'Duplicate Rejected'))::int AS closed_duplicate_count
+                    COUNT(*) FILTER (WHERE COALESCE(is_archived, FALSE) = FALSE)::int AS total_count,
+                    COUNT(*) FILTER (WHERE COALESCE(is_archived, FALSE) = FALSE AND verification_status = 'Unverified')::int AS unverified_count,
+                    COUNT(*) FILTER (WHERE COALESCE(is_archived, FALSE) = FALSE AND verification_status = 'Verified')::int AS verified_count,
+                    COUNT(*) FILTER (WHERE COALESCE(is_archived, FALSE) = FALSE AND verification_status = 'Duplicate Hold')::int AS duplicate_hold_count,
+                    COUNT(*) FILTER (WHERE COALESCE(is_archived, FALSE) = FALSE AND verification_status IN ('Merged', 'Duplicate Rejected'))::int AS closed_duplicate_count,
+                    COUNT(*) FILTER (WHERE COALESCE(is_archived, FALSE) = TRUE)::int AS archived_count
                  FROM public.leads WHERE company_id = $1`,
                 [companyId]
             );
             return sendJson(res, 200, { success: true, leads: rows, summary: countRes.rows[0] || {} });
         }
 
-        // GET single lead with follow-up history & duplicate reviews
+        // GET / POST Field Visits for a specific Lead ID (1-to-many, never overwrites previous visits)
+        const visitMatch = urlPath.match(/^\/api\/leads\/(\d+)\/field-visits$/);
+        if (method === "GET" && visitMatch) {
+            const leadId = Number(visitMatch[1]);
+            const vRes = await pool.query(
+                `SELECT * FROM public.lead_field_visits WHERE company_id = $1 AND lead_id = $2 ORDER BY visit_date DESC, created_at DESC`,
+                [companyId, leadId]
+            );
+            const visitIds = vRes.rows.map(x => x.visit_id);
+            const routesByVisit = new Map();
+            if (visitIds.length) {
+                const rt = await pool.query(
+                    `SELECT * FROM public.lead_field_visit_routes WHERE company_id = $1 AND visit_id = ANY($2::bigint[]) ORDER BY route_id ASC`,
+                    [companyId, visitIds]
+                );
+                for (const row of rt.rows) {
+                    const list = routesByVisit.get(Number(row.visit_id)) || [];
+                    list.push(row);
+                    routesByVisit.set(Number(row.visit_id), list);
+                }
+            }
+            const visits = vRes.rows.map(v => ({ ...v, routes: routesByVisit.get(Number(v.visit_id)) || [] }));
+            return sendJson(res, 200, { success: true, visits });
+        }
+
+        if (method === "POST" && visitMatch) {
+            const leadId = Number(visitMatch[1]);
+            const body = await readBody(req, 2 * 1024 * 1024);
+            const visitDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.visit_date || ""))
+                ? String(body.visit_date)
+                : new Date().toISOString().slice(0, 10);
+            const infoReliability = VALID_RELIABILITY.has(String(body.info_reliability || "")) ? String(body.info_reliability || "") : "";
+            const rawRoutes = Array.isArray(body.routes) ? body.routes.slice(0, 30) : [];
+            const routes = rawRoutes
+                .map(r => ({
+                    pickup_location: cleanStr(r.pickup_location, 240),
+                    delivery_location: cleanStr(r.delivery_location, 240),
+                    frequency: cleanStr(r.frequency, 140),
+                    approx_load: cleanStr(r.approx_load, 140),
+                    vehicle_requirement: cleanStr(r.vehicle_requirement, 140),
+                    reliability: VALID_RELIABILITY.has(String(r.reliability || "")) ? String(r.reliability || "") : ""
+                }))
+                .filter(r => r.pickup_location || r.delivery_location || r.frequency || r.approx_load || r.vehicle_requirement);
+
+            const vagueRoutes = routes.filter(r =>
+                /^(all\s*india|pan\s*india|everywhere|anywhere)$/i.test(r.pickup_location) ||
+                /^(all\s*india|pan\s*india|everywhere|anywhere)$/i.test(r.delivery_location)
+            );
+            if (vagueRoutes.length) {
+                return deny(res, 400, "AVOID VAGUE 'ALL INDIA' ROUTES — ENTER SPECIFIC PICKUP AND DELIVERY LOCATIONS (OR LEAVE BLANK IF UNKNOWN).");
+            }
+
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const cur = await client.query(
+                    `SELECT lead_id, lead_code FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
+                    [companyId, leadId]
+                );
+                if (!cur.rows.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 404, "LEAD NOT FOUND");
+                }
+                const visitCode = await generateNextVisitCode(client, companyId);
+                const ins = await client.query(
+                    `INSERT INTO public.lead_field_visits (
+                        company_id, lead_id, visit_code, visit_date, visited_by, visited_by_user_id,
+                        person_met, designation, nature_of_business, industry_sector, main_products,
+                        transport_requirement, existing_transport_arrangement, current_transport_problems,
+                        business_expectation, discussion_details, remarks, info_reliability,
+                        created_by, created_by_user_id
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$5,$6)
+                     RETURNING *`,
+                    [
+                        companyId, leadId, visitCode, visitDate,
+                        cleanStr(body.visited_by, 120) || actor, actorId,
+                        cleanStr(body.person_met, 180),
+                        cleanStr(body.designation, 120),
+                        cleanStr(body.nature_of_business, 200),
+                        cleanStr(body.industry_sector, 180),
+                        cleanText(body.main_products, 1000),
+                        cleanText(body.transport_requirement, 1500),
+                        cleanText(body.existing_transport_arrangement, 1000),
+                        cleanText(body.current_transport_problems, 1500),
+                        cleanText(body.business_expectation, 1500),
+                        cleanText(body.discussion_details, 4000),
+                        cleanText(body.remarks, 2000),
+                        infoReliability
+                    ]
+                );
+                const visit = ins.rows[0];
+                const savedRoutes = [];
+                for (const r of routes) {
+                    const rIns = await client.query(
+                        `INSERT INTO public.lead_field_visit_routes (
+                            company_id, visit_id, lead_id, pickup_location, delivery_location,
+                            frequency, approx_load, vehicle_requirement, reliability
+                         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+                        [companyId, visit.visit_id, leadId, r.pickup_location, r.delivery_location, r.frequency, r.approx_load, r.vehicle_requirement, r.reliability]
+                    );
+                    savedRoutes.push(rIns.rows[0]);
+                }
+                await client.query("COMMIT");
+                return sendJson(res, 201, {
+                    success: true,
+                    visit: { ...visit, lead_code: cur.rows[0].lead_code, routes: savedRoutes }
+                });
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
+        }
+
+        // GET single lead with follow-up history, visits (with routes), audit log & duplicate reviews
         const oneMatch = urlPath.match(/^\/api\/leads\/(\d+)$/);
         if (method === "GET" && oneMatch) {
             const leadId = Number(oneMatch[1]);
@@ -701,10 +1035,39 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                  ORDER BY dr.created_at DESC`,
                 [companyId, leadId]
             );
-            return sendJson(res, 200, { success: true, lead: r.rows[0], followups: fu.rows, duplicateReviews: dr.rows });
+            const audit = await pool.query(
+                `SELECT * FROM public.lead_audit_log WHERE company_id = $1 AND lead_id = $2 ORDER BY modified_at DESC`,
+                [companyId, leadId]
+            );
+            const vRes = await pool.query(
+                `SELECT * FROM public.lead_field_visits WHERE company_id = $1 AND lead_id = $2 ORDER BY visit_date DESC, created_at DESC`,
+                [companyId, leadId]
+            );
+            const visitIds = vRes.rows.map(x => x.visit_id);
+            const routesByVisit = new Map();
+            if (visitIds.length) {
+                const rt = await pool.query(
+                    `SELECT * FROM public.lead_field_visit_routes WHERE company_id = $1 AND visit_id = ANY($2::bigint[]) ORDER BY route_id ASC`,
+                    [companyId, visitIds]
+                );
+                for (const row of rt.rows) {
+                    const list = routesByVisit.get(Number(row.visit_id)) || [];
+                    list.push(row);
+                    routesByVisit.set(Number(row.visit_id), list);
+                }
+            }
+            const visits = vRes.rows.map(v => ({ ...v, routes: routesByVisit.get(Number(v.visit_id)) || [] }));
+            return sendJson(res, 200, {
+                success: true,
+                lead: r.rows[0],
+                followups: fu.rows,
+                duplicateReviews: dr.rows,
+                auditLog: audit.rows,
+                visits
+            });
         }
 
-        // DELETE lead (safely cleans up related follow-ups, duplicate reviews, and merge references inside transaction)
+        // DELETE lead (SAFE ARCHIVE if referenced by follow-ups, visits, duplicate reviews, or audit log; permanent delete only if unreferenced)
         const delMatch = urlPath.match(/^\/api\/leads\/(\d+)(?:\/delete)?$/);
         if ((method === "DELETE" && oneMatch) || (method === "POST" && urlPath.match(/^\/api\/leads\/(\d+)\/delete$/))) {
             const leadId = Number((delMatch || oneMatch)[1]);
@@ -714,27 +1077,53 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             try {
                 await client.query("BEGIN");
                 const existing = await client.query(
-                    `SELECT lead_id, lead_code FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
+                    `SELECT lead_id, lead_code, verification_status, is_archived FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
                     [companyId, leadId]
                 );
                 if (!existing.rows.length) {
                     await client.query("ROLLBACK");
                     return deny(res, 404, "LEAD NOT FOUND");
                 }
+                const refRes = await client.query(
+                    `SELECT
+                        (SELECT COUNT(*)::int FROM public.lead_followups WHERE company_id = $1 AND lead_id = $2) AS fu_cnt,
+                        (SELECT COUNT(*)::int FROM public.lead_field_visits WHERE company_id = $1 AND lead_id = $2) AS visit_cnt,
+                        (SELECT COUNT(*)::int FROM public.lead_duplicate_reviews WHERE company_id = $1 AND (lead_id = $2 OR matched_lead_id = $2)) AS dup_cnt,
+                        (SELECT COUNT(*)::int FROM public.lead_audit_log WHERE company_id = $1 AND lead_id = $2) AS audit_cnt`,
+                    [companyId, leadId]
+                );
+                const refs = refRes.rows[0] || {};
+                const totalRefs = Number(refs.fu_cnt || 0) + Number(refs.visit_cnt || 0) + Number(refs.dup_cnt || 0) + Number(refs.audit_cnt || 0);
+                if (totalRefs > 0) {
+                    const upd = await client.query(
+                        `UPDATE public.leads
+                         SET is_archived = TRUE,
+                             archived_at = NOW(),
+                             archived_by = $1,
+                             archived_reason = 'Archived via Delete action (historical records preserved)',
+                             updated_by = $1,
+                             updated_at = NOW()
+                         WHERE company_id = $2 AND lead_id = $3
+                         RETURNING *`,
+                        [actor, companyId, leadId]
+                    );
+                    await client.query(
+                        `INSERT INTO public.lead_audit_log (company_id, lead_id, field_name, old_value, new_value, change_source, modified_by, modified_by_user_id)
+                         VALUES ($1,$2,'Record Status',$3,'Archived','Archive',$4,$5)`,
+                        [companyId, leadId, existing.rows[0].verification_status || "Active", actor, actorId]
+                    );
+                    await client.query("COMMIT");
+                    return sendJson(res, 200, {
+                        success: true,
+                        mode: "archived",
+                        lead: upd.rows[0],
+                        deleted_lead_id: leadId,
+                        deleted_lead_code: existing.rows[0].lead_code,
+                        message: `Lead ${existing.rows[0].lead_code} has linked history (follow-ups/visits/reviews/audit) and was safely archived instead of destroyed.`
+                    });
+                }
                 await client.query(
                     `UPDATE public.leads SET merged_into_lead_id = NULL WHERE company_id = $1 AND merged_into_lead_id = $2`,
-                    [companyId, leadId]
-                );
-                await client.query(
-                    `UPDATE public.lead_duplicate_reviews SET matched_lead_id = NULL WHERE company_id = $1 AND matched_lead_id = $2`,
-                    [companyId, leadId]
-                );
-                await client.query(
-                    `DELETE FROM public.lead_duplicate_reviews WHERE company_id = $1 AND lead_id = $2`,
-                    [companyId, leadId]
-                );
-                await client.query(
-                    `DELETE FROM public.lead_followups WHERE company_id = $1 AND lead_id = $2`,
                     [companyId, leadId]
                 );
                 await client.query(
@@ -742,7 +1131,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     [companyId, leadId]
                 );
                 await client.query("COMMIT");
-                return sendJson(res, 200, { success: true, deleted_lead_id: leadId, deleted_lead_code: existing.rows[0].lead_code });
+                return sendJson(res, 200, {
+                    success: true,
+                    mode: "deleted",
+                    deleted_lead_id: leadId,
+                    deleted_lead_code: existing.rows[0].lead_code,
+                    message: `Lead ${existing.rows[0].lead_code} deleted.`
+                });
             } catch (err) {
                 try { await client.query("ROLLBACK"); } catch {}
                 throw err;
@@ -813,6 +1208,23 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 if (existingLead) {
+                    const changeSource = cleanStr(body.change_source, 60) || "Manual Edit";
+                    const auditChanges = await recordLeadAuditDiff(client, {
+                        companyId,
+                        leadId: existingLead.lead_id,
+                        oldRow: existingLead,
+                        newValues: {
+                            lead_source: resolvedSourceName,
+                            company_name: companyName,
+                            contact_person_name: contactName,
+                            contact_number: contactNumber,
+                            address,
+                            additional_info: additionalInfo
+                        },
+                        changeSource,
+                        actor,
+                        actorId
+                    });
                     const upd = await client.query(
                         `UPDATE public.leads
                          SET source_id = $1, lead_source = $2, company_name = $3, contact_person_name = $4,
@@ -826,6 +1238,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     return sendJson(res, 200, {
                         success: true,
                         lead: { ...upd.rows[0], source_code: resolvedSourceCode, source_name: resolvedSourceName },
+                        auditChanges,
                         duplicateMatch: null
                     });
                 }
@@ -874,46 +1287,76 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             }
         }
 
-        // POST preview duplicates before bulk Excel import (read-only check)
+        // POST preview row-level validation & duplicates before bulk Excel import (read-only check)
         if (method === "POST" && urlPath === "/api/leads/import/check") {
             const body = await readBody(req, 8 * 1024 * 1024);
             const rows = Array.isArray(body.rows) ? body.rows : [];
-            const existingRes = await pool.query(
-                `SELECT lead_id, lead_code, company_name, contact_number, verification_status
-                 FROM public.leads WHERE company_id = $1`,
-                [companyId]
-            );
+            const [existingRes, srcRes] = await Promise.all([
+                pool.query(
+                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                    [companyId]
+                ),
+                pool.query(
+                    `SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`,
+                    [companyId]
+                )
+            ]);
+            const activeSourceMap = new Map();
+            for (const s of srcRes.rows) {
+                if (s.status === "Active") {
+                    activeSourceMap.set(String(s.source_name || "").toLowerCase().trim(), s);
+                    activeSourceMap.set(String(s.source_code || "").toLowerCase().trim(), s);
+                }
+            }
             const working = [...existingRes.rows];
             const preview = rows.slice(0, 1000).map((raw, idx) => {
-                const lead_source = cleanStr(raw.lead_source, 120);
-                const company_name = cleanStr(raw.company_name, 240);
-                const contact_person_name = cleanStr(raw.contact_person_name, 180);
-                const contact_number = cleanStr(raw.contact_number, 60);
-                const address = cleanText(raw.address, 2000);
-                const additional_info = cleanText(raw.additional_info, 4000);
-                if (!company_name && !contact_person_name && !contact_number) {
-                    return { rowNo: idx + 1, status: "empty", reason: "No company name, contact name, or contact number" };
+                const v = validateImportRow(raw, activeSourceMap);
+                if (v.isEmpty) {
+                    return { rowNo: idx + 1, status: "empty", errors: [], warnings: [], reason: "Row is completely blank (no company, contact name, or contact number)." };
                 }
-                const dup = detectDuplicateMatch({ company_name, contact_number }, working);
+                if (v.errors.length) {
+                    return {
+                        rowNo: idx + 1,
+                        status: "invalid",
+                        errors: v.errors,
+                        warnings: v.warnings,
+                        reason: v.errors.join(" "),
+                        lead_source: v.lead_source,
+                        company_name: v.company_name,
+                        contact_person_name: v.contact_person_name,
+                        contact_number: v.contact_number,
+                        address: v.address,
+                        additional_info: v.additional_info
+                    };
+                }
+                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
                 working.push({
                     lead_id: null,
                     lead_code: `ROW-${idx + 1}`,
-                    company_name,
-                    contact_number,
+                    company_name: v.company_name,
+                    contact_number: v.contact_number,
                     verification_status: "Unverified"
                 });
                 return {
                     rowNo: idx + 1,
                     status: dup ? "duplicate_hold" : "ready",
+                    errors: [],
+                    warnings: v.warnings,
                     duplicateReason: dup ? dup.match_reason : "",
                     matchType: dup ? dup.match_type : "",
-                    lead_source, company_name, contact_person_name, contact_number, address, additional_info
+                    lead_source: v.matchedSource ? v.matchedSource.source_name : v.lead_source,
+                    company_name: v.company_name,
+                    contact_person_name: v.contact_person_name,
+                    contact_number: v.contact_number,
+                    address: v.address,
+                    additional_info: v.additional_info
                 };
             });
             return sendJson(res, 200, { success: true, preview });
         }
 
-        // POST bulk import commit (maps Lead Source text to Lead Source Master when matched, auto unique Lead IDs, never deletes duplicates)
+        // POST bulk import commit (validates rows strictly, reports rowErrors, maps Lead Source Master, holds duplicates)
         if (method === "POST" && urlPath === "/api/leads/import") {
             const body = await readBody(req, 8 * 1024 * 1024);
             const rows = Array.isArray(body.rows) ? body.rows.slice(0, 1000) : [];
@@ -935,11 +1378,11 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     `SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`,
                     [companyId]
                 );
-                const srcByKey = new Map();
+                const activeSourceMap = new Map();
                 for (const s of srcRes.rows) {
                     if (s.status === "Active") {
-                        srcByKey.set(String(s.source_name || "").toLowerCase().trim(), s);
-                        srcByKey.set(String(s.source_code || "").toLowerCase().trim(), s);
+                        activeSourceMap.set(String(s.source_name || "").toLowerCase().trim(), s);
+                        activeSourceMap.set(String(s.source_code || "").toLowerCase().trim(), s);
                     }
                 }
 
@@ -948,7 +1391,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
-                const working = [...existingRes.rows];
+                const working = existingRes.rows.filter(x => !x.is_archived);
                 const year = new Date().getFullYear();
                 const prefix = `LD-${year}-`;
                 let maxSeq = 0;
@@ -962,25 +1405,26 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 let insertedCount = 0;
                 let duplicateHoldCount = 0;
                 let errorCount = 0;
+                const rowErrors = [];
 
-                for (const raw of rows) {
-                    const rawSourceText = cleanStr(raw.lead_source, 120);
-                    const matchedSrc = rawSourceText ? srcByKey.get(rawSourceText.toLowerCase()) : null;
-                    const resolvedSourceId = matchedSrc ? matchedSrc.source_id : null;
-                    const resolvedSourceName = matchedSrc ? matchedSrc.source_name : rawSourceText;
-
-                    const companyName = cleanStr(raw.company_name, 240);
-                    const contactName = cleanStr(raw.contact_person_name, 180);
-                    const contactNumber = cleanStr(raw.contact_number, 60);
-                    const address = cleanText(raw.address, 2000);
-                    const additionalInfo = cleanText(raw.additional_info, 4000);
-
-                    if (!companyName && !contactName && !contactNumber) {
+                for (let idx = 0; idx < rows.length; idx++) {
+                    const raw = rows[idx];
+                    const v = validateImportRow(raw, activeSourceMap);
+                    if (v.isEmpty) {
                         errorCount++;
+                        rowErrors.push({ rowNo: idx + 1, reason: "Empty row skipped." });
+                        continue;
+                    }
+                    if (v.errors.length) {
+                        errorCount++;
+                        rowErrors.push({ rowNo: idx + 1, reason: v.errors.join(" ") });
                         continue;
                     }
 
-                    const dup = detectDuplicateMatch({ company_name: companyName, contact_number: contactNumber }, working);
+                    const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
+                    const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
+
+                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
                     maxSeq += 1;
                     const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
                     const initStatus = dup ? "Duplicate Hold" : "Unverified";
@@ -993,7 +1437,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             import_batch_id, created_by, created_by_user_id, updated_by
                          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11,$12,$13,$14,$15,$14)
                          RETURNING lead_id, lead_code, company_name, contact_number, verification_status`,
-                        [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, companyName, contactName, contactNumber, address, additionalInfo, entryMethod, initStatus, batch.batch_id, actor, actorId]
+                        [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, v.company_name, v.contact_person_name, v.contact_number, v.address, v.additional_info, entryMethod, initStatus, batch.batch_id, actor, actorId]
                     );
                     const created = ins.rows[0];
                     working.push(created);
@@ -1018,7 +1462,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await client.query("COMMIT");
                 return sendJson(res, 201, {
                     success: true,
-                    batch: { ...batch, inserted_count: insertedCount, duplicate_hold_count: duplicateHoldCount, error_count: errorCount }
+                    batch: { ...batch, inserted_count: insertedCount, duplicate_hold_count: duplicateHoldCount, error_count: errorCount },
+                    rowErrors
                 });
             } catch (err) {
                 try { await client.query("ROLLBACK"); } catch {}
@@ -1040,6 +1485,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const followupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.followup_date || ""))
                 ? String(body.followup_date)
                 : new Date().toISOString().slice(0, 10);
+            const nextFollowupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.next_followup_date || ""))
+                ? String(body.next_followup_date)
+                : null;
 
             if (!outcome && !remarks && !priorityCode) {
                 return deny(res, 400, "RECORD AN OUTCOME OR REMARK");
@@ -1058,9 +1506,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
                 const ins = await client.query(
                     `INSERT INTO public.lead_followups (
-                        company_id, lead_id, followup_date, outcome, remarks, assigned_priority, recorded_by, recorded_by_user_id
-                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-                    [companyId, leadId, followupDate, outcome, remarks, priorityCode, actor, actorId]
+                        company_id, lead_id, followup_date, next_followup_date, outcome, remarks, assigned_priority, recorded_by, recorded_by_user_id
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+                    [companyId, leadId, followupDate, nextFollowupDate, outcome, remarks, priorityCode, actor, actorId]
                 );
                 const nextStatus = cur.rows[0].verification_status === "Duplicate Hold"
                     ? "Duplicate Hold"

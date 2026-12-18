@@ -757,6 +757,7 @@ module.exports = async function handleCstEnqApi({
         return defRes.rows[0] || null;
     }
 
+    try {
     if (urlPath.startsWith("/api/cst/")) {
         try {
             await ensureCstSchema(pool);
@@ -1581,6 +1582,7 @@ module.exports = async function handleCstEnqApi({
         const params = new URL(req.url, "http://localhost").searchParams;
         const q = cleanStr(params.get("q"), 120).toLowerCase();
         const statusFilter = cleanStr(params.get("status"), 30);
+        const customerIdFilter = cleanNum(params.get("customer_id"), null);
         const r = await pool.query(
             `SELECT e.*,
                     c.customer_code AS linked_customer_code,
@@ -1621,9 +1623,10 @@ module.exports = async function handleCstEnqApi({
              WHERE e.company_id = $1
                AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'') || ' ' || coalesce(ab.branch_code,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(e.enquiry_status,'')) = lower($3))
+               AND ($4::bigint IS NULL OR e.customer_id = $4)
              ORDER BY e.enquiry_id DESC
              LIMIT 200`,
-            [cid, q, statusFilter]
+            [cid, q, statusFilter, customerIdFilter]
         );
         const enquiries = r.rows.map(row => ({
             ...row,
@@ -2048,4 +2051,15 @@ module.exports = async function handleCstEnqApi({
     }
 
     return false;
+    } catch (err) {
+        console.error("[CST/ENQ API ERROR]", req.method, urlPath, err?.code || "", err?.message || err);
+        if (err?.code === "42P01") {
+            return deny(res, 404, "REQUIRED TABLE NOT INITIALIZED IN DATABASE");
+        }
+        const code = String(err?.code || "");
+        if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "08006" || code === "08001" || code === "57P03") {
+            return deny(res, 503, "DATABASE CONNECTION UNAVAILABLE");
+        }
+        return deny(res, err?.statusCode || 500, err?.statusCode ? err.message : `DATABASE ERROR: ${cleanStr(err?.message || "REQUEST FAILED", 160)}`);
+    }
 };

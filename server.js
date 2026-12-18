@@ -7,6 +7,7 @@ const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
 const cstEnqApi = require("./cst-enq-api");
 const crmEmpApi = require("./crm-emp-api");
+const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
@@ -696,6 +697,27 @@ if (
     });
     if (handled !== false) return handled;
 }
+
+if (
+    urlPath === "/api/crm/customer-followups" ||
+    urlPath.startsWith("/api/crm/customer-followups/") ||
+    urlPath === "/api/crm/enquiry-followups" ||
+    urlPath.startsWith("/api/crm/enquiry-followups/")
+) {
+    const handled = await crmFollowupApi.handleRequest({
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny,
+        hasCompanyAccess
+    });
+    if (handled !== false) return handled;
+}
         // Dynamic, company-scoped lookup master used by Enquiry fields.
         if (urlPath === "/api/lookup-master" && req.method === "GET") {
             const params = new URL(req.url,"http://localhost").searchParams;
@@ -1089,5 +1111,6 @@ server.listen(PORT, "0.0.0.0", () => {
     if (hasDatabaseConfig) {
         crmEmpApi.ensureSchema(pool).catch(err => console.warn("CRM/EMP schema check warning:", err?.message || err));
         leadApi.ensureSchema(pool).catch(err => console.warn("LEAD schema check warning:", err?.message || err));
+        crmFollowupApi.ensureSchema(pool).catch(err => console.warn("CRM Follow-up schema check warning:", err?.message || err));
     }
 });

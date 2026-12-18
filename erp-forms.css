@@ -12,12 +12,12 @@
 #companyModuleContainer .ef-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
 #companyModuleContainer .ef-field{display:flex;flex-direction:column;gap:6px;position:relative;min-width:0}
 #companyModuleContainer .ef-field>span,#companyModuleContainer .ef-field>label{font-size:11px;font-weight:800;color:#38546b}
-#companyModuleContainer .ef-field input,#companyModuleContainer .ef-register input,#companyModuleContainer .ef-doc-row input,#companyModuleContainer .ef-doc-row select{box-sizing:border-box;width:100%;min-height:39px;padding:9px 10px;border:1px solid #b9c8d5;border-radius:4px;background:#fff;color:#20394f;font:13px Arial,sans-serif}
-#companyModuleContainer .ef-field input:focus{outline:2px solid #c2e0f4;border-color:#4788b5}
+#companyModuleContainer .ef-field input,#companyModuleContainer .ef-field select,#companyModuleContainer .ef-field textarea,#companyModuleContainer .ef-register input,#companyModuleContainer .ef-doc-row input,#companyModuleContainer .ef-doc-row select{box-sizing:border-box;width:100%;min-height:39px;padding:8px 10px;border:1px solid #94a3b8;border-radius:4px;background:#fff;color:#152c49;font:13px Arial,sans-serif}
+#companyModuleContainer .ef-field input:focus,#companyModuleContainer .ef-field select:focus,#companyModuleContainer .ef-field textarea:focus{outline:2px solid #c2e0f4;border-color:#2563a8}
 #companyModuleContainer .ef-route{display:grid;grid-template-columns:1fr 1fr;gap:15px}
 #companyModuleContainer .ef-route>div{padding:12px;background:#f8fafc;border:1px solid #e1e8ee;border-radius:4px}
 #companyModuleContainer .ef-route h4{margin:0 0 12px;color:#285d83;font-size:12px}
-#companyModuleContainer .ef-field button,#companyModuleContainer .ef-customer button{align-self:flex-start;border:0;background:none;color:#1971a4;text-decoration:underline;font-size:11px;font-weight:700;cursor:pointer;padding:2px}
+#companyModuleContainer .ef-field button:not(.ldm-link-btn):not(.erp-btn):not(.ldm-act-btn):not(.ldm-btn-primary):not(.ldm-btn-secondary),#companyModuleContainer .ef-customer button{align-self:flex-start;border:0;background:none;color:#1971a4;text-decoration:underline;font-size:11px;font-weight:700;cursor:pointer;padding:2px}
 #companyModuleContainer .ef-customer{position:relative}
 #companyModuleContainer .ef-suggest{position:absolute;z-index:30;top:100%;left:0;right:0;max-height:220px;overflow:auto;background:#fff;border:1px solid #9fb4c5;box-shadow:0 6px 16px #16344c22}
 #companyModuleContainer .ef-suggestion{display:block;width:100%;padding:9px 11px;text-align:left;border:0;border-bottom:1px solid #e6edf2;background:#fff;cursor:pointer;color:#23445e}
@@ -3251,9 +3251,165 @@
 .ldm-check-inline{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#334155}
 .ldm-fu-history h4{margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:.05em;color:#334155}
 @media (max-width:900px){
- .ldm-kpi-strip{grid-template-columns:repeat(2,1fr)}
+ .ldm-kpi-strip,.ldm-kpi-6{grid-template-columns:repeat(2,1fr)}
  .ldm-grid-3,.ldm-import-grid,.ldm-dup-compare,.ldm-fu-summary{grid-template-columns:1fr}
 }
 
+/* ========================================================
+   SHARED HIGH-CONTRAST STYLES: CRM, LSM-01, ENQ-01, CST-01, EMP-01
+   ======================================================== */
+#companyModuleContainer .ef-saas-module .ldm-context-bar{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+#companyModuleContainer .ef-saas-module .ldm-company-meta{
+ display:flex;flex-direction:column;gap:1px;
+}
+#companyModuleContainer .ef-saas-module .ldm-tabs-wrap{
+ display:flex;flex-wrap:wrap;gap:4px;
+}
+#companyModuleContainer .ef-saas-module .cst-mode-btn{
+ background:transparent!important;border:1px solid transparent!important;color:#1e3a5f!important;
+ font-size:10.5px!important;font-weight:800!important;min-height:30px!important;padding:0 10px!important;
+ border-radius:6px!important;box-shadow:none!important;cursor:pointer;
+}
+#companyModuleContainer .ef-saas-module .cst-mode-btn:hover{background:rgba(255,255,255,.78)!important}
+#companyModuleContainer .ef-saas-module .cst-mode-btn.active{
+ background:#173c68!important;color:#fff!important;border-color:#0f2947!important;
+}
+#companyModuleContainer .ef-saas-module .ldm-new-lead-btn,
+#companyModuleContainer .ldm-btn-primary,
+#companyModuleContainer .ldm-btn-toolbar-save,
+#companyModuleContainer .erp-btn-save-clear{
+ background:#0f766e!important;border:1px solid #0b5d57!important;color:#fff!important;
+ min-height:33px;padding:0 14px;border-radius:6px;font-size:11.5px;font-weight:800;
+ cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;
+}
+#companyModuleContainer .ef-saas-module .ldm-new-lead-btn:hover,
+#companyModuleContainer .ldm-btn-primary:hover,
+#companyModuleContainer .ldm-btn-toolbar-save:hover,
+#companyModuleContainer .erp-btn-save-clear:hover{
+ background:#115e59!important;
+}
+#companyModuleContainer .ldm-btn-secondary,
+#companyModuleContainer .erp-btn-cancel-clear{
+ background:#fff!important;border:1px solid #64748b!important;color:#0f2744!important;
+ min-height:33px;padding:0 12px;border-radius:6px;font-size:11.5px;font-weight:700;
+ cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;
+}
+#companyModuleContainer .ldm-btn-secondary:hover,
+#companyModuleContainer .erp-btn-cancel-clear:hover{background:#f1f5f9!important}
+#companyModuleContainer .ldm-btn-ghost{
+ background:#f8fafc!important;border:1px solid #cbd5e1!important;color:#334155!important;
+ min-height:33px;padding:0 12px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;
+}
+#companyModuleContainer .ldm-btn-danger{
+ background:#b91c1c!important;border:1px solid #991b1b!important;color:#fff!important;
+ min-height:33px;padding:0 14px;border-radius:6px;font-size:11.5px;font-weight:800;cursor:pointer;
+}
+#companyModuleContainer .ldm-btn-danger-outline{
+ background:#fef2f2!important;border:1px solid #dc2626!important;color:#991b1b!important;
+ min-height:32px;padding:0 12px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;
+}
+#companyModuleContainer .ldm-btn-toolbar-back,
+#companyModuleContainer .ldm-btn-toolbar-clear{
+ background:rgba(255,255,255,.16)!important;border:1px solid rgba(255,255,255,.55)!important;
+ color:#fff!important;min-height:32px;padding:0 12px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:pointer;
+}
+#companyModuleContainer .ldm-btn-dialog-close{
+ background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.5)!important;
+ color:#fff!important;min-height:28px;padding:0 10px;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;
+}
+#companyModuleContainer .ldm-act-btn{
+ min-height:26px;padding:0 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;
+}
+#companyModuleContainer .ldm-act-btn.is-view{background:#f0f9ff!important;border:1px solid #0284c7!important;color:#0369a1!important}
+#companyModuleContainer .ldm-act-btn.is-view:hover{background:#e0f2fe!important}
+#companyModuleContainer .ldm-act-btn.is-visit{background:#f5f3ff!important;border:1px solid #7c3aed!important;color:#5b21b6!important}
+#companyModuleContainer .ldm-act-btn.is-visit:hover{background:#ede9fe!important}
+#companyModuleContainer .ldm-act-btn.is-followup{background:#eff6ff!important;border:1px solid #3b82f6!important;color:#1d4ed8!important}
+#companyModuleContainer .ldm-act-btn.is-edit{background:#f8fafc!important;border:1px solid #64748b!important;color:#0f2744!important}
+#companyModuleContainer .ldm-act-btn.is-delete,#companyModuleContainer .ldm-act-btn.is-deactivate{background:#fef2f2!important;border:1px solid #dc2626!important;color:#991b1b!important}
+#companyModuleContainer .ldm-act-btn.is-activate{background:#ecfdf5!important;border:1px solid #059669!important;color:#065f46!important}
+#companyModuleContainer button:disabled,
+#companyModuleContainer button.is-busy{opacity:.62;cursor:not-allowed!important}
 
+/* CRM 3-section switcher & 4-col form grid */
+#companyModuleContainer .ef-crm-section-nav{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 18px;
+ background:#eaf1f9;border-bottom:1px solid #c5d6e8;
+}
+#companyModuleContainer .ef-crm-nav-btn{
+ text-align:left;padding:10px 14px;border:1px solid #bfd0e4;border-radius:8px;
+ background:#fff;color:#173c68;cursor:pointer;display:flex;flex-direction:column;gap:2px;
+}
+#companyModuleContainer .ef-crm-nav-btn strong{font-size:12.5px;font-weight:800}
+#companyModuleContainer .ef-crm-nav-btn small{font-size:11px;color:#526c8b}
+#companyModuleContainer .ef-crm-nav-btn:hover{border-color:#2563a8;background:#f4f9ff}
+#companyModuleContainer .ef-crm-nav-btn.is-active{
+ background:#173c68;border-color:#0f2947;color:#fff;
+}
+#companyModuleContainer .ef-crm-nav-btn.is-active small{color:#bfdbfe}
+#companyModuleContainer .ef-crm-form-4col{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+}
+@media (max-width:960px){
+ #companyModuleContainer .ef-crm-section-nav{grid-template-columns:1fr}
+ #companyModuleContainer .ef-crm-form-4col{grid-template-columns:1fr 1fr}
+}
+@media (max-width:600px){
+ #companyModuleContainer .ef-crm-form-4col{grid-template-columns:1fr}
+}
 
+/* Lead Register 6-KPI strip, 5 actions, Field Visit & Excel Validation */
+.ldm-kpi-6{grid-template-columns:repeat(6,minmax(100px,1fr))}
+.ldm-act-5{flex-wrap:wrap;gap:4px!important}
+.ldm-span-2{grid-column:span 2}
+.ldm-visit-search-bar{display:flex;gap:8px;align-items:center;padding-top:10px;flex-wrap:wrap}
+.ldm-visit-search-bar input{
+ flex:1;min-width:260px;min-height:38px;padding:8px 12px;border:1px solid #94a3b8;
+ border-radius:6px;font-size:13px;color:#0f2744;background:#fff;
+}
+.ldm-search-results{display:flex;flex-direction:column;gap:6px;padding-top:10px}
+.ldm-search-hit{
+ text-align:left;padding:9px 12px;border:1px solid #cbd5e1;border-radius:6px;
+ background:#f8fafc;color:#0f2744;cursor:pointer;display:flex;flex-direction:column;gap:2px;
+}
+.ldm-search-hit:hover{background:#e0f2fe;border-color:#0284c7}
+.ldm-search-hit small{font-size:11px;color:#475569}
+.ldm-correction-form{
+ margin-top:12px;padding:12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;
+}
+.ldm-correction-form h4{margin:0 0 6px;font-size:11.5px;font-weight:800;color:#92400e}
+.ldm-routes-box{
+ margin-top:14px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;overflow:hidden;
+}
+.ldm-routes-head{
+ display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
+ padding:10px 12px;background:#eaf3ff;border-bottom:1px solid #cbd5e1;
+}
+.ldm-routes-head strong{display:block;font-size:11.5px;color:#173c68}
+.ldm-routes-head small{display:block;font-size:10.5px;color:#475569}
+.ldm-routes-table input,.ldm-routes-table select{
+ width:100%;min-width:110px;min-height:32px;padding:5px 7px;border:1px solid #94a3b8;
+ border-radius:4px;font-size:12px;background:#fff;color:#0f2744;box-sizing:border-box;
+}
+.ldm-visit-card{
+ border:1px solid #cbd5e1;border-left:4px solid #7c3aed;border-radius:8px;
+ background:#fff;padding:10px 12px;display:flex;flex-direction:column;gap:8px;margin-bottom:8px;
+}
+.ldm-visit-meta{font-size:11.5px;color:#475569}
+.ldm-visit-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.ldm-visit-kv-item{background:#f8fafc;border:1px solid #e2e8f0;border-radius:5px;padding:6px 9px}
+.ldm-visit-kv-item span{display:block;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase}
+.ldm-visit-kv-item strong{display:block;font-size:12px;color:#0f2744;font-weight:600;margin-top:2px;white-space:pre-wrap}
+.ldm-row-invalid td{background:#fef2f2!important}
+.ldm-err-text{color:#991b1b!important;font-weight:700;font-size:11.5px}
+.ldm-row-archived td{opacity:.68;background:#f1f5f9!important}
+.ldm-del-note{margin-top:6px;font-size:11.5px;color:#7f1d1d;font-weight:700}
+.ldm-status-cards{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;padding-top:10px;
+}
+.ldm-status-card small{font-size:11px;color:#475569;line-height:1.35;margin-top:4px}
+.ldm-card-body{padding:12px 18px}
+#companyModuleContainer .ef-saas-module .ldm-section-card{padding:14px 16px!important;margin:14px 20px 0}
+#companyModuleContainer .ef-saas-module .ef-register-card{margin:14px 20px 0}

@@ -1901,12 +1901,18 @@ document.addEventListener("DOMContentLoaded", function () {
   const TCODE_DIRECTORY = [
     { code: "CMP-00", group: "COMPANY & BRANCH MANAGEMENT", title: "Create Company", module: "CMP", desc: "Register a new company in RAJA ERP", aliases: "create new add register company business organization firm setup incorporation" },
     { code: "CMP-01", group: "COMPANY & BRANCH MANAGEMENT", title: "Company Master", module: "CMP", desc: "View, edit & select registered companies", aliases: "company master business organization firm legal entity registration company list records" },
-    { code: "BRN-01", group: "COMPANY & BRANCH MANAGEMENT", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
     { code: "ADM-01", group: "SYSTEM ADMINISTRATION", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
-    { code: "LDM-01", group: "LEAD MANAGEMENT", title: "Lead Master", module: "LDM", desc: "Standalone 6-field Lead Master, follow-up verification, Excel import & duplicate review", aliases: "lead leads lead master excel import duplicate review follow up" },
+    { code: "CRM", group: "CRM", title: "CRM Workspace", module: "CRM", desc: "Lead Management, Enquiry Management & Customer Follow-up", aliases: "crm customer relationship follow up feedback" },
+    { code: "LDM-01", group: "CRM", title: "Lead Management", module: "CRM", desc: "Lead Entry, Lead Register, Follow-up, Field Visit, Status & Duplicate Review", aliases: "lead leads lead master excel import duplicate review field visit follow up" },
+    { code: "ENQ-01", group: "CRM", title: "Enquiry Management", module: "CRM", desc: "Enquiry Entry, Register, Enquiry Follow-up & Status Management", aliases: "enquiry enquiries quote rate rfq" },
+    { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Central Customer, Lead Source, Employee, Branch & Supplier Masters", aliases: "master masters hub central" },
+    { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Central Customer Master & Tab 04 Statutory KYC Matrix", aliases: "customer customers client master kyc pan gst" },
+    { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
+    { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
+    { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" }
   ];
-  const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "RPT", "HRA", "LDM"]);
+  const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "RPT", "HRA"]);
 
   function normalizeTcode(raw) {
     let s = String(raw || "").trim().toUpperCase();
@@ -1917,6 +1923,10 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "CMP01" || compact === "CMP") return "CMP-01";
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
     if (compact === "LDM01" || compact === "LDM" || compact === "LEAD" || compact === "LEADS") return "LDM-01";
+    if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
+    if (compact === "ENQ01" || compact === "ENQ" || compact === "ENQUIRY") return "ENQ-01";
+    if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
+    if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
     if (MODULE_CODES.has(compact)) return compact;
     return s;
@@ -2304,10 +2314,46 @@ document.addEventListener("DOMContentLoaded", function () {
         setTcodeStatus("LEAD MANAGEMENT IS LOADING...", "error");
         return;
       }
-      prepareWorkspaceModuleScreen("LEAD MANAGEMENT", "LDM-01");
+      prepareWorkspaceModuleScreen("CRM · LEAD MANAGEMENT", "LDM-01");
       window.erpForms.openLeadMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED LDM-01 · LEAD MANAGEMENT", "success");
+      setTcodeStatus("OPENED CRM · LDM-01 LEAD MANAGEMENT", "success");
       if (input) input.value = "LDM-01";
+      return;
+    }
+
+    if (code === "LSM-01") {
+      if (!window.erpForms?.openLeadSourceMaster) {
+        setTcodeStatus("LEAD SOURCE MASTER IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("MASTER · LEAD SOURCE MASTER", "LSM-01");
+      window.erpForms.openLeadSourceMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED MASTER · LSM-01 LEAD SOURCE MASTER", "success");
+      if (input) input.value = "LSM-01";
+      return;
+    }
+
+    if (code === "ENQ-01") {
+      prepareWorkspaceModuleScreen("CRM · ENQUIRY MANAGEMENT", "ENQ-01");
+      window.erpForms?.openEnquiryWorkspace?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED CRM · ENQ-01 ENQUIRY MANAGEMENT", "success");
+      if (input) input.value = "ENQ-01";
+      return;
+    }
+
+    if (code === "CST-01") {
+      prepareWorkspaceModuleScreen("MASTER · CUSTOMER MASTER", "CST-01");
+      window.erpForms?.openCustomerMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED MASTER · CST-01 CUSTOMER MASTER", "success");
+      if (input) input.value = "CST-01";
+      return;
+    }
+
+    if (code === "EMP-01") {
+      prepareWorkspaceModuleScreen("MASTER · EMPLOYEE MASTER", "EMP-01");
+      window.erpForms?.openEmployeeMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED MASTER · EMP-01 EMPLOYEE MASTER", "success");
+      if (input) input.value = "EMP-01";
       return;
     }
 

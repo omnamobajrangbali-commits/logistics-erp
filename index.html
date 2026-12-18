@@ -26,21 +26,28 @@
     <form id="globalTcodeBar" class="global-tcode-bar" autocomplete="off" novalidate>
         <label for="globalTcodeInput" class="tcode-label">T-CODE</label>
         <div class="tcode-input-wrap">
-            <input id="globalTcodeInput" type="text" list="globalTcodeList" placeholder="/n LDM-01 · Ctrl+K" maxlength="30" aria-label="Enter T-Code command">
+            <input id="globalTcodeInput" type="text" list="globalTcodeList" placeholder="/n CRM · Ctrl+K" maxlength="30" aria-label="Enter T-Code command">
             <datalist id="globalTcodeList">
                 <option value="CMP-00">Create Company</option>
                 <option value="CMP-01">Company Master</option>
-                <option value="BRN-01">Branch Master</option>
+                <option value="CRM">CRM (Leads, Enquiries &amp; Follow-up)</option>
+                <option value="MST">MASTER (Customers, Sources, Employees)</option>
+                <option value="LDM-01">CRM · Lead Management</option>
+                <option value="ENQ-01">CRM · Enquiry Management</option>
+                <option value="LSM-01">MASTER · Lead Source Master</option>
+                <option value="CST-01">MASTER · Customer Master</option>
+                <option value="EMP-01">MASTER · Employee Master</option>
+                <option value="BRN-01">MASTER · Branch Master</option>
                 <option value="ADM-01">Administration</option>
-                <option value="LDM-01">Lead Management</option>
                 <option value="RPT-01">Reports &amp; Analytics</option>
             </datalist>
             <button type="submit" id="globalTcodeGo" class="tcode-go-btn" data-tip="Execute T-Code command">GO</button>
         </div>
         <div class="tcode-chips" role="group" aria-label="Quick T-Codes">
-            <button type="button" class="tcode-chip" data-tcode="CMP-01" data-tip="Open Company Master (CMP-01)">CMP-01</button>
-            <button type="button" class="tcode-chip" data-tcode="BRN-01" data-tip="Open Branch Master (BRN-01)">BRN-01</button>
-            <button type="button" class="tcode-chip" data-tcode="LDM-01" data-tip="Open Lead Management (LDM-01)">LDM-01</button>
+            <button type="button" class="tcode-chip" data-tcode="CRM" data-tip="Open CRM (Leads, Enquiries &amp; Customer Follow-up)">CRM</button>
+            <button type="button" class="tcode-chip" data-tcode="MST" data-tip="Open MASTER (Customer, Lead Source, Employee &amp; Branch Masters)">MST</button>
+            <button type="button" class="tcode-chip" data-tcode="LDM-01" data-tip="Open CRM → Lead Management (LDM-01)">LDM-01</button>
+            <button type="button" class="tcode-chip" data-tcode="LSM-01" data-tip="Open MASTER → Lead Source Master (LSM-01)">LSM-01</button>
             <button type="button" class="tcode-chip" data-tcode="RPT-01" data-tip="Open Reports &amp; Analytics (RPT-01)">RPT-01</button>
         </div>
         <span id="globalTcodeStatus" class="tcode-status" aria-live="polite"></span>
@@ -1156,12 +1163,12 @@
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="CRM" data-screen-code="CRM-HOME-001" data-action-code="MOD-CRM-SELECT-001">
                             <span class="module-card-number">02</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="18" cy="16" r="7"/><path d="M4 40c0-8 5-13 14-13s14 5 14 13M34 12h10M39 7v10"/></svg></span>
-                            <span class="module-card-copy"><strong>CRM</strong><small>Follow-ups &amp; feedback workspace</small></span>
+                            <span class="module-card-copy"><strong>CRM</strong><small>Lead Management, Enquiry Management &amp; Customer Follow-up</small></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="MST" data-screen-code="MST-HOME-001" data-action-code="MOD-MST-SELECT-001">
                             <span class="module-card-number">03</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><ellipse cx="24" cy="10" rx="17" ry="6"/><path d="M7 10v27c0 8 34 8 34 0V10M7 19c0 8 34 8 34 0M7 28c0 8 34 8 34 0"/></svg></span>
-                            <span class="module-card-copy"><strong>MASTER</strong><small>Reserved for new master modules</small></span>
+                            <span class="module-card-copy"><strong>MASTER</strong><small>Customer, Lead Source, Employee, Supplier &amp; Branch Masters</small></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="OPS" data-screen-code="OPS-HOME-001" data-action-code="MOD-OPS-SELECT-001">
@@ -1182,11 +1189,6 @@
                         <button type="button" class="erp-module-card" data-module-code="HRA" data-screen-code="HRA-HOME-001" data-action-code="MOD-HRA-SELECT-001">
                             <span class="module-card-number">07</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="14" r="8"/><path d="M8 42c0-10 6-16 16-16s16 6 16 16M5 8h7M8.5 4.5v7"/></svg></span>
                             <span class="module-card-copy"><strong>HRA</strong><small>Human resources, attendance &amp; payroll administration</small></span>
-                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
-                        </button>
-                        <button type="button" class="erp-module-card" data-module-code="LDM" data-screen-code="LDM-HOME-001" data-action-code="MOD-LDM-SELECT-001">
-                            <span class="module-card-number">08</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="7" y="8" width="34" height="32" rx="4"/><path d="M14 17h20M14 25h14M14 33h10"/><circle cx="34" cy="30" r="4"/></svg></span>
-                            <span class="module-card-copy"><strong>LEAD MANAGEMENT</strong><small>Lead register, follow-ups, Excel import &amp; duplicate review</small></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
                     </div>
