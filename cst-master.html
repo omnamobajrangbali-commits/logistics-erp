@@ -1,0 +1,196 @@
+<section class="ef-window ef-saas-module" id="efCustomerMaster" data-resource-code="MST_CUSTOMER" data-form-code="CST-01" data-screen-code="CST-01">
+            <header class="ef-title">
+                <span>CUSTOMER MASTER</span>
+                <span class="erp-form-id-badge">FORM ID: CST-01</span>
+                <span class="ef-branch-stamp" id="cstBranchStamp">ACTIVE BRANCH</span>
+                <div class="ef-header-actions">
+                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="cstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">{{ICON_TCODE}}</button>
+                    <button type="button" id="cstCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back to Master" data-tip="Back to Master module">{{ICON_BACK}}</button>
+                </div>
+            </header>
+
+            <div class="ef-company-context" id="cstCompanyContext">
+                <div>
+                    <span>SELECTED COMPANY</span>
+                    <strong id="cstCompanyName"></strong>
+                    <small id="cstCompanyCode"></small>
+                </div>
+                <div class="erp-act-dock">
+                    <button type="button" id="cstRegisterTabBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Customer Register" data-tip="View Customer Register directory">{{ICON_LIST}}</button>
+                    <button type="button" id="cstVerificationTabBtn" class="erp-btn erp-btn-secondary">VERIFICATION DESK</button>
+                    <button type="button" id="cstNewTopBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Start a new Customer Master registration">{{ICON_PLUS}}<span>NEW</span></button>
+                </div>
+            </div>
+
+            <!-- VIEW 1: FULL-SCREEN CUSTOMER REGISTER -->
+            <div id="cstRegisterView" class="ef-saas-register-view">
+                <div class="ef-toolbar ef-saas-toolbar">
+                    <div class="ef-search-row">
+                        <input id="cstSearchInput" type="search" placeholder="Search ID, Name, Branch, Contact or City...">
+                        <select id="cstStatusFilter" aria-label="Filter by status">
+                            <option value="">All Statuses</option>
+                            <option value="Pending Verification">Pending Verification</option>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                            <option value="Blocked">Blocked</option>
+                        </select>
+                    </div>
+                    <div class="ef-toolbar-actions erp-act-dock">
+                        <button type="button" id="cstRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Refresh Customer Register" data-tip="Reload Customer Register">{{ICON_REFRESH}}</button>
+                        <button type="button" id="cstCreateBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Register a new Customer across 6 KYC &amp; Credit tabs">{{ICON_PLUS}}<span>NEW CUSTOMER</span></button>
+                    </div>
+                </div>
+                <nav class="cst-directory-tabs" aria-label="Customer workflow stages">
+                    <button type="button" class="active" data-cst-stage="pending">PENDING VERIFICATION <span id="cstStagePendingCount">0</span></button>
+                    <button type="button" data-cst-stage="documents">DOC REQUESTED / ON HOLD <span id="cstStageDocumentsCount">0</span></button>
+                    <button type="button" data-cst-stage="rejected">REJECTED <span id="cstStageRejectedCount">0</span></button>
+                    <button type="button" data-cst-stage="active">VERIFIED &amp; ACTIVE <span id="cstStageActiveCount">0</span></button>
+                </nav>
+                <div class="ef-register-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3>CUSTOMER REGISTER</h3>
+                            <p>Single-row master directory across all 6 KYC, location, credit & approval tabs</p>
+                        </div>
+                        <span class="ef-section-pill" id="cstTotalCountPill">0 Customers</span>
+                    </div>
+                    <div class="ef-table-wrap">
+                        <table class="ef-table ef-saas-table">
+                            <thead>
+    <tr>
+        <th>CUSTOMER ID</th>
+        <th>CUSTOMER NAME</th>
+        <th>BRANCH</th>
+        <th>TYPE</th>
+        <th>CONTACT PERSON</th>
+        <th>MOBILE</th>
+        <th>CITY / STATE</th>
+        <th>CREDIT TERMS</th>
+        <th>STATUS</th>
+        <th>ACTIONS</th>
+    </tr>
+</thead>                            <tbody id="cstRegisterRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div data-status class="ef-status"></div>
+            </div>
+
+            <!-- VIEW 2: INDEPENDENT CUSTOMER VERIFICATION DESK -->
+            <div id="cstVerificationView" class="ef-saas-register-view cst-verification-desk" hidden>
+                <div class="ef-toolbar ef-saas-toolbar cst-verify-toolbar">
+                    <div>
+                        <h3>CUSTOMER VERIFICATION DESK</h3>
+                        <p>Review submitted customer details, compare document evidence, and record the final decision.</p>
+                    </div>
+                    <button type="button" id="cstVerifyBackBtn" class="erp-btn erp-btn-secondary">← CUSTOMER REGISTER</button>
+                </div>
+
+                <section class="cst-verify-context ef-register-card">
+                    <label class="ef-field"><span>SELECT CUSTOMER</span><select id="cstVerifyCustomerSelect"></select></label>
+                    <div class="cst-verify-customer-heading">
+                        <strong id="cstVerifyCustomerTitle">Select a customer</strong>
+                        <span id="cstVerifyCustomerCode" class="ef-hint"></span>
+                        <span id="cstVerifyCustomerStatus" class="cst-verify-status-chip">PENDING VERIFICATION</span>
+                    </div>
+                    <div class="cst-verify-progress">
+                        <div class="company-progress-header">
+                            <strong>VERIFICATION PROGRESS</strong>
+                            <span id="cstVerifyProgressText">0 / 0 Approved · 0% · 0 Remaining</span>
+                        </div>
+                        <div class="company-progress-track"><span id="cstVerifyProgressFill"></span></div>
+                    </div>
+                </section>
+
+                <div id="cstVerifyCreatorNotice" class="cst-verify-creator-notice" hidden></div>
+
+                <div class="cst-verify-workspace">
+                    <section class="ef-register-card cst-verify-submission">
+                        <div class="ef-register-card-head"><div><h3>SUBMITTED CUSTOMER PROFILE</h3><p>Compare the entered information with the supporting evidence.</p></div></div>
+                        <div id="cstVerifyCustomerDetails" class="cst-verify-details"></div>
+                        <div class="ef-register-card-head cst-verify-subhead"><div><h3>DOCUMENTS & BANK EVIDENCE</h3><p>Open the uploaded original before approving the related check.</p></div></div>
+                        <div id="cstVerifyDocuments" class="cst-verify-documents"></div>
+                    </section>
+
+                    <section class="ef-register-card cst-verify-checklist-panel">
+                        <div class="ef-register-card-head"><div><h3>VERIFICATION CHECKLIST</h3><p>Choose Approve or Reject for each required item. Changes save automatically.</p></div></div>
+                        <div class="cst-verify-table-wrap">
+                            <table class="cst-verify-table">
+                                <thead><tr><th>DOCUMENT-BACKED FIELD</th><th>EXACT ENTERED VALUE</th><th>SUPPORTING DOCUMENT</th><th>RESULT</th><th>VERIFIER REMARK</th><th>ACTION</th></tr></thead>
+                                <tbody id="cstVerifyChecks"></tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="ef-register-card cst-verify-requests">
+                    <div class="ef-register-card-head"><div><h3>ADDITIONAL DOCUMENT REQUEST</h3><p>Request only documents justified by this customer's business or risk profile. A request places approval on hold until resolved.</p></div></div>
+                    <div class="cst-verify-request-form">
+                        <label class="ef-field"><span>DOCUMENT CATEGORY</span><input id="cstReqCategory" placeholder="e.g. Business Risk"></label>
+                        <label class="ef-field"><span>DOCUMENT NAME</span><input id="cstReqName" placeholder="e.g. Transport Agreement"></label>
+                        <label class="ef-field"><span>REQUIREMENT</span><select id="cstReqMandatory"><option value="true">Mandatory</option><option value="false">Optional</option></select></label>
+                        <label class="ef-field"><span>REASON FOR REQUEST</span><input id="cstReqReason" placeholder="Why is this document required?"></label>
+                        <button type="button" id="cstAddDocumentRequestBtn" class="erp-btn erp-btn-primary">ADD DOCUMENT REQUEST</button>
+                    </div>
+                    <div id="cstDocumentRequests" class="cst-verify-request-list"></div>
+                </section>
+
+                <section class="ef-register-card cst-verify-final">
+                    <div class="ef-register-card-head"><div><h3>FINAL VERIFICATION DECISION</h3><p>Approve is enabled only when every required check is approved and no document request is outstanding. Hold or Reject requires a reason.</p></div></div>
+                    <div class="cst-verify-final-form">
+                        <label class="ef-field"><span>DECISION</span><select id="cstFinalDecision"><option value="">Select decision</option><option value="Approved">Approve Customer</option><option value="Hold">Hold</option><option value="Rejected">Reject Customer</option></select></label>
+                        <label class="ef-field"><span>DECISION REASON / AUDIT NOTE</span><textarea id="cstFinalDecisionReason" rows="2" placeholder="Required for Hold or Reject"></textarea></label>
+                        <label class="ef-field cst-override-only"><span>MANAGEMENT OVERRIDE REMARK</span><textarea id="cstOverrideRemark" rows="2" placeholder="Why is management overriding missing / mismatched evidence?"></textarea></label>
+                        <label class="ef-field cst-override-only"><span>APPROVAL DECLARATION / MANAGEMENT SIGN-OFF</span><input id="cstOverrideAttachment" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"><small id="cstOverrideAttachmentMeta">Mandatory for Management Override</small></label>
+                        <button type="button" id="cstSaveFinalDecisionBtn" class="erp-btn erp-btn-primary">SUBMIT FINAL DECISION</button>
+                    </div>
+                    <div id="cstVerificationAudit" class="cst-verify-audit"></div>
+                </section>
+                <div data-status class="ef-status"></div>
+            </div>
+
+            <!-- VIEW 3: ISOLATED 6-TAB CUSTOMER FORM -->
+            <div id="cstFormView" class="ef-saas-form-view" hidden>
+                <div class="ef-branch-form-toolbar">
+                    <div>
+                        <span>CUSTOMER MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CST-01</b></span>
+                        <strong id="cstFormModeTitle">CREATE CUSTOMER</strong>
+                        <small class="ef-code">CUSTOMER ID: <b id="cstCustomerCodeBadge">AUTO ON SAVE</b></small>
+                    </div>
+                    <div class="ef-form-toolbar-actions erp-act-dock">
+                        <div data-status class="ef-status ef-toolbar-status"></div>
+                        <button type="button" id="cstTopAgreementBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Credit Agreement" data-tip="Generate printable A4 Legal Credit Facility Agreement">{{ICON_DOC}}</button>
+                        <button type="button" id="cstCancelBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Cancel &amp; Back" data-tip="Discard edits &amp; return to Customer Register">{{ICON_CANCEL}}</button>
+                        <button type="button" id="cstResetBtn" class="erp-btn erp-btn-ghost erp-icon-btn is-warn" aria-label="Reset Form" data-tip="Restore saved customer data or clear form">{{ICON_RESET}}</button>
+                        <button type="submit" form="cstForm" id="cstSaveBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Save all 6 customer tabs to database">{{ICON_SAVE}}<span>SAVE</span></button>
+                    </div>
+                </div>
+
+                <form id="cstForm" novalidate>
+                    <!-- OVERALL PROGRESS HEADER CARD -->
+                    <section class="company-form-progress ef-saas-progress" id="cstFormProgress">
+                        <div class="company-progress-header">
+                            <div class="company-progress-title-group">
+                                <span class="company-progress-eyebrow">CUSTOMER ONBOARDING (CST-01)</span>
+                                <strong class="company-progress-title">CUSTOMER DATA COMPLETION</strong>
+                            </div>
+                            <div class="company-progress-meter-group">
+                                <div class="company-progress-meta">
+                                    <span class="company-progress-counts" id="cstOverallCounts">0 / 0 Filled</span>
+                                    <span class="company-progress-percent" id="cstOverallPercent">0%</span>
+                                </div>
+                                <div class="company-progress-track" id="cstProgressTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                    <span id="cstOverallFill"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 6 TABS BAR -->
+                    <nav class="ef-tabs ef-branch-section-tabs ef-cst-tabs" id="cstTabBar" role="tablist"></nav>
+
+                    <!-- TAB PAGES CONTAINER -->
+                    <div id="cstPagesHost"></div>
+                </form>
+            </div>
+        </section>
