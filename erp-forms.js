@@ -582,13 +582,17 @@ function enhanceSearchableSelect(select){
  wrapper.append(input,list,select);
  select.classList.add("ef-searchable-native");
  select.tabIndex=-1;
- if(select.required){input.required=true;select.required=false;}
+ const wasRequired=select.required;
+ if(wasRequired){input.required=true;select.required=false;}
  let timer=null;
  let lastQuery="";
  const sync=()=>{
   const option=select.selectedOptions?.[0];
   input.value=option&&option.value?option.textContent:"";
   input.disabled=select.disabled;
+  input.placeholder=select.dataset.searchPlaceholder||select.options[0]?.textContent||"Type to search...";
+  input.required=wasRequired&&!select.disabled;
+  input.setCustomValidity(wasRequired&&!select.disabled&&!select.value?"Choose a saved option from the suggestions.":"");
   wrapper.classList.toggle("is-disabled",select.disabled);
  };
  const optionsFromSelect=()=>{
@@ -650,6 +654,7 @@ function enhanceSearchableSelect(select){
   }
  };
  input.addEventListener("focus",()=>{
+  sync();
   render(optionsFromSelect(),input.value);
   if(select.dataset.searchApi&&input.value.trim().length>=2)remoteSearch(input.value.trim());
  });
@@ -672,6 +677,7 @@ function enhanceSearchableSelect(select){
    list.querySelector(".ef-searchable-option")?.click();
   }
  });
+ select._syncSearchCombo=sync;
  select.addEventListener("change",()=>{
   sync();
   if(!list.hidden)render(optionsFromSelect(),input.value);
@@ -706,7 +712,12 @@ function initErpSearchableSelects(root=document){
  }
 }
 window.erpEnableSearchableSelects=initErpSearchableSelects;
+window.erpRefreshSearchableSelects=(root=document)=>{
+ const scope=root?.querySelectorAll?root:document;
+ scope.querySelectorAll("select[data-searchable-combo='1']").forEach(sel=>sel._syncSearchCombo?.());
+};
 initErpSearchableSelects(document);
+if(!document.body)document.addEventListener("DOMContentLoaded",()=>initErpSearchableSelects(document),{once:true});
 
 /* ========================================================
    02 · CRM WORKSPACE (3 CLEAR GROUPS: LEAD, ENQUIRY, CUSTOMER FOLLOW-UP)
@@ -947,6 +958,7 @@ function renderCrmWorkspace(host){
     fuCard.hidden=false;
     setBanner(statusBox,"");
     $("crmFuCustomer").value=String(c.customer_id);
+    $("crmFuCustomer").dispatchEvent(new Event("change",{bubbles:true}));
     populateEnquiryOptions(String(c.customer_id),custEnqs[0]?.enquiry_id||"");
     $("crmFuRemark").focus();
    };
@@ -1010,6 +1022,7 @@ function renderCrmWorkspace(host){
   populateActivityOptions();
   renderCrmDeskRows();
   renderFollowups();
+  window.erpRefreshSearchableSelects?.(document.getElementById("efCrmHub"));
   if(errors.length){
    console.error("[CRM DATA LOAD]",errors);
    setBanner(statusBox,"Some CRM records could not be loaded. Please use Refresh after the server connection is restored.","error");
@@ -2417,6 +2430,7 @@ function enquiryWorkspace(opts={}){
    });
   }
   renderStatusGrid();
+  window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
   if(errs.length){
    console.error("[ENQUIRY DATA LOAD]",errs);
    setBanner(banner,"Enquiry or Customer Master records could not be loaded. Please refresh after the server issue is corrected.","error");
