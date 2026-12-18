@@ -188,7 +188,31 @@ async function getSession(req) {
 }
 async function hasCompanyAccess(user, cid) {
     if (!Number.isSafeInteger(cid) || cid < 1 || cid > 2147483647) return false;
-    const r = await pool.query(`SELECT c.company_id FROM public.company_master c WHERE c.company_id=$1 AND EXISTS (SELECT 1 FROM public.user_company_access a WHERE a.company_id=c.company_id AND a.user_id=$2 AND a.is_active=TRUE)`, [cid,user.user_id]);
+
+    // SUPERADMIN is a system-wide role. Do not require a user_company_access
+    // mapping for this account; confirm the requested company actually exists.
+    if (user?.is_super_admin === true) {
+        const company = await pool.query(
+            "SELECT 1 FROM public.company_master WHERE company_id=$1",
+            [cid]
+        );
+        return company.rowCount > 0;
+    }
+
+    // Standard users must have an active company assignment.
+    const r = await pool.query(
+        `SELECT c.company_id
+         FROM public.company_master c
+         WHERE c.company_id=$1
+           AND EXISTS (
+               SELECT 1
+               FROM public.user_company_access a
+               WHERE a.company_id=c.company_id
+                 AND a.user_id=$2
+                 AND a.is_active=TRUE
+           )`,
+        [cid, user.user_id]
+    );
     return r.rowCount > 0;
 }
 
