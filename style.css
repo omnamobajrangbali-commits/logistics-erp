@@ -4385,3 +4385,180 @@ body.erp-fullscreen-lock {
 .erp-tcode-palette-group:first-child {
   margin-top: 2px;
 }
+
+
+/* =========================================
+   CUSTOMER REGISTER - COMPACT PROFESSIONAL TABLE
+   ========================================= */
+
+/* Compact table rows */
+#efCustomerMaster .ef-saas-table th,
+#efCustomerMaster .ef-saas-table td {
+    padding: 7px 9px !important;
+    vertical-align: middle;
+    line-height: 1.3;
+}
+
+/* Keep mobile number on one line */
+#efCustomerMaster .cst-mobile-cell {
+    white-space: nowrap !important;
+    min-width: 105px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Single combined status column */
+#efCustomerMaster .cst-status-cell {
+    white-space: nowrap;
+}
+
+#efCustomerMaster .cst-register-status-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 9px;
+    border: 1px solid #d5e0eb;
+    border-radius: 20px;
+    background: #f1f5f9;
+    color: #334e68;
+    font-size: 10px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+#efCustomerMaster .cst-register-status-pill.is-pending-verification {
+    background: #fff7e6;
+    border-color: #f4d69a;
+    color: #966000;
+}
+
+#efCustomerMaster .cst-register-status-pill.is-active,
+#efCustomerMaster .cst-register-status-pill.is-verified {
+    background: #e8f7ee;
+    border-color: #b8e2c7;
+    color: #16713c;
+}
+
+#efCustomerMaster .cst-register-status-pill.is-rejected,
+#efCustomerMaster .cst-register-status-pill.is-blocked {
+    background: #fff0f0;
+    border-color: #efc1c1;
+    color: #b42318;
+}
+
+#efCustomerMaster .cst-register-status-pill.is-on-hold,
+#efCustomerMaster .cst-register-status-pill.is-inactive {
+    background: #f1f3f6;
+    border-color: #d5dce5;
+    color: #58677a;
+}
+
+/* Action cell and horizontal icon group */
+#efCustomerMaster .cst-register-actions {
+    display: table-cell !important;
+    white-space: nowrap !important;
+    padding: 5px 8px !important;
+}
+
+#efCustomerMaster .cst-register-action-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+/* Compact icon buttons */
+#efCustomerMaster .cst-icon-action {
+    position: relative;
+    display: inline-flex !important;
+    flex: 0 0 29px !important;
+    align-items: center;
+    justify-content: center;
+    width: 29px !important;
+    min-width: 29px !important;
+    max-width: 29px !important;
+    height: 29px !important;
+    min-height: 29px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 1px solid #d2deea;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #315675;
+    cursor: pointer;
+    transition: background .15s ease, border-color .15s ease,
+                color .15s ease, transform .15s ease;
+}
+
+#efCustomerMaster .cst-icon-action svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+#efCustomerMaster .cst-icon-action:hover {
+    background: #edf5ff;
+    border-color: #8eb5dc;
+    color: #075a9f;
+    transform: translateY(-1px);
+}
+
+/* Delete hover */
+#efCustomerMaster .cst-icon-action[data-cst-action="delete"]:hover {
+    background: #fff0f0;
+    border-color: #e5aaaa;
+    color: #c62828;
+}
+
+/* Custom tooltip badge */
+#efCustomerMaster .cst-icon-action[data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translate(-50%, 3px);
+    z-index: 1000;
+    padding: 6px 9px;
+    border-radius: 5px;
+    background: #173b5b;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .15s ease, transform .15s ease;
+}
+
+#efCustomerMaster .cst-icon-action:hover::after,
+#efCustomerMaster .cst-icon-action:focus-visible::after {
+    opacity: 1;
+    visibility: visible;
+    transform: translate(-50%, 0);
+}
+
+#efCustomerMaster .cst-icon-action:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+/* Smaller screens */
+@media (max-width: 900px) {
+    #efCustomerMaster .cst-register-action-group {
+        gap: 4px;
+    }
+
+    #efCustomerMaster .cst-icon-action {
+        flex-basis: 27px !important;
+        width: 27px !important;
+        min-width: 27px !important;
+        max-width: 27px !important;
+        height: 27px !important;
+    }
+}
