@@ -832,7 +832,7 @@ module.exports = async function handleCstEnqApi({
         const decision = cleanStr(d?.decision_status, 40);
         const reason = cleanStr(d?.decision_reason, 2000);
         const overrideRemark = cleanStr(d?.override_remark, 2000);
-        const overrideAttachment = sanitizeAttachment(d?.override_attachment);
+        let overrideAttachment = sanitizeAttachment(d?.override_attachment);
         if (!Number.isSafeInteger(customerId) || customerId < 1 || !["Approved", "Hold", "Rejected", "Approved with Exception"].includes(decision)) {
             return deny(res, 400, "VALID CUSTOMER AND FINAL DECISION REQUIRED");
         }
@@ -867,14 +867,17 @@ module.exports = async function handleCstEnqApi({
         const client = await pool.connect();
         try {
             await client.query("BEGIN");
+            if(overrideAttachment?.dataUrl){
+                overrideAttachment=await persistCustomerFile(client,{cid,customerId,tabKey:"tab4",documentKey:"MANAGEMENT_OVERRIDE",documentName:"Management Signed Declaration",documentType:"MANAGEMENT",attachment:overrideAttachment,userId:user.user_id,actorName});
+            }
             const saved = await client.query(
                 "INSERT INTO public.cst_customer_verification_decisions(company_id,customer_id,decision_status,decision_reason,missing_documents,approved_by,approved_by_name,override_remark,override_attachment) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb) RETURNING *",
                 [cid,customerId,decision,reason || (decision==="Approved"?"All mandatory documents matched.":overrideRemark),JSON.stringify(requests.rows),user.user_id,actorName,overrideRemark||null,overrideAttachment?JSON.stringify(overrideAttachment):null]
             );
             const customerStatus = ["Approved","Approved with Exception"].includes(decision) ? "Active" : decision === "Rejected" ? "Blocked" : "Inactive";
             await client.query(
-                "UPDATE public.customers SET customer_status=$3,overall_verification_status=$4,verified_by=$5,verification_date=NOW() WHERE company_id=$1 AND customer_id=$2",
-                [cid,customerId,customerStatus,decision,actorName]
+                "UPDATE public.customers SET customer_status=$3,overall_verification_status=$4,verified_by=$5,verified_by_user_id=$6,verified_at=NOW(),verification_date=NOW() WHERE company_id=$1 AND customer_id=$2",
+                [cid,customerId,customerStatus,decision,actorName,user.user_id]
             );
             await client.query(
                 "INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'FINAL_DECISION',$3::jsonb,$4,$5)",
