@@ -734,16 +734,17 @@ module.exports = async function handleCstEnqApi({
             await client.query("BEGIN");
             const saved = await client.query(
                 `INSERT INTO public.cst_customer_verification_checks
-                 (company_id,customer_id,check_key,check_label,check_status,evidence_summary,verifier_remark,verified_by,verified_by_name,verified_at,updated_at)
-                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $5='Not Checked' THEN NULL ELSE NOW() END,NOW())
+                 (company_id,customer_id,check_key,check_label,check_status,evidence_summary,verifier_remark,verified_by,verified_by_name,verified_at,updated_at,tab_key,verified_by_user_id)
+                 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,CASE WHEN $5='Not Checked' THEN NULL ELSE NOW() END,NOW(),$10,$11)
                  ON CONFLICT(company_id,customer_id,check_key) DO UPDATE SET
                    check_label=EXCLUDED.check_label,check_status=EXCLUDED.check_status,
                    evidence_summary=EXCLUDED.evidence_summary,verifier_remark=EXCLUDED.verifier_remark,
                    verified_by=CASE WHEN EXCLUDED.check_status='Not Checked' THEN NULL ELSE EXCLUDED.verified_by END,
                    verified_by_name=CASE WHEN EXCLUDED.check_status='Not Checked' THEN NULL ELSE EXCLUDED.verified_by_name END,
-                   verified_at=CASE WHEN EXCLUDED.check_status='Not Checked' THEN NULL ELSE NOW() END,updated_at=NOW()
+                   verified_at=CASE WHEN EXCLUDED.check_status='Not Checked' THEN NULL ELSE NOW() END,
+                   verified_by_user_id=CASE WHEN EXCLUDED.check_status='Not Checked' THEN NULL ELSE EXCLUDED.verified_by_user_id END,tab_key=EXCLUDED.tab_key,updated_at=NOW()
                  RETURNING * `,
-                [cid,customerId,key,label,checkStatus,evidence||null,remark||null,user.user_id,actorName]
+                [cid,customerId,key,label,checkStatus,evidence||null,remark||null,user.user_id,actorName,key.startsWith("TAB1")?"tab1":key.startsWith("TAB2")?"tab2":key.startsWith("TAB3")?"tab3":key.startsWith("TAB5")?"tab5":"tab4",user.user_id]
             );
             await client.query(
                 "INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'CHECK_UPDATED',$3::jsonb,$4,$5)",
@@ -760,7 +761,9 @@ module.exports = async function handleCstEnqApi({
             );
             const hasPendingMandatoryRequest=Number(requestState.rows[0]?.open_mandatory||0)>0;
             const overall = hasPendingMandatoryRequest ? "Pending Documents" : (Number(p.rejected)>0 ? "Correction Required" : "Pending");
-            await client.query("UPDATE public.customers SET overall_verification_status=$3,verified_by=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId,overall]);
+            await client.query("UPDATE public.customers SET overall_verification_status=$3,verified_by=NULL,verified_by_user_id=NULL,verified_at=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId,overall]);
+            const documentKeyByCheck={PAN_DOCUMENT:"PAN",GSTIN_DOCUMENT:"GSTIN",TAN_DOCUMENT:"TAN",CIN_LLPIN_DOCUMENT:"CIN_LLPIN",ADDRESS_PROOF_DOCUMENT:"ADDRESS_PROOF",UDYAM_DOCUMENT:"UDYAM",BANK_CANCELLED_CHEQUE:"BANK_CANCELLED_CHEQUE"};
+            if(documentKeyByCheck[key]) await client.query("UPDATE public.cst_customer_documents SET verification_status=$4,verified_by=$5,verified_by_name=$6,verified_at=CASE WHEN $4='Pending' THEN NULL ELSE NOW() END,verifier_remark=$7 WHERE company_id=$1 AND customer_id=$2 AND document_key=$3 AND is_active=TRUE",[cid,customerId,documentKeyByCheck[key],checkStatus==="Verified"?"Verified":checkStatus==="Rejected"?"Rejected":"Pending",user.user_id,actorName,remark||null]);
             await client.query("COMMIT");
             return sendJson(res,200,{success:true,check:saved.rows[0],overall_verification_status:overall,progress:{total:Number(p.total),checked:Number(p.verified),verified:Number(p.verified),attempted:Number(p.checked),percent:Number(p.total)?Math.round(Number(p.verified)*100/Number(p.total)):0,remaining:Number(p.total)-Number(p.verified)}});
         } catch(err) {
