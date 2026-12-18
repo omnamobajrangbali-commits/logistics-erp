@@ -603,7 +603,7 @@ module.exports = async function handleCstEnqApi({
             for (const item of kycDocs.otherDocuments || []) {
                 if (item.attachment?.dataUrl) item.attachment = await persistCustomerFile(db,{cid,customerId:saved.customer_id,tabKey:"tab4",documentKey:item.documentKey,documentName:item.name,documentType:item.documentType,documentNumber:item.documentNumber,attachment:item.attachment,userId:user.user_id,actorName});
             }
-            await db.query("UPDATE public.customers SET kyc_documents=$3::jsonb,bank_details=$4::jsonb,created_by_user_id=COALESCE(created_by_user_id,$5),maker_checked_by=CASE WHEN $6 THEN $5 ELSE maker_checked_by END,maker_checked_at=CASE WHEN $6 THEN NOW() ELSE maker_checked_at END,tab_verification_status=$7::jsonb WHERE company_id=$1 AND customer_id=$2",[cid,saved.customer_id,JSON.stringify(kycDocs),JSON.stringify(bankDetails),user.user_id,makerConfirmed,JSON.stringify(tabStatusJson)]);
+            await db.query("UPDATE public.customers SET kyc_documents=$3::jsonb,bank_details=$4::jsonb,created_by_user_id=COALESCE(created_by_user_id,$5),maker_checked_by=CASE WHEN $6 THEN $5 ELSE maker_checked_by END,maker_checked_at=CASE WHEN $6 THEN NOW() ELSE maker_checked_at END,tab_verification_status=$7::jsonb,verified_by_user_id=NULL,verified_at=NULL WHERE company_id=$1 AND customer_id=$2",[cid,saved.customer_id,JSON.stringify(kycDocs),JSON.stringify(bankDetails),user.user_id,makerConfirmed,JSON.stringify(tabStatusJson)]);
             const autoVerifyDefs=[["AUTO_CONTACT_PERSON","Contact Person · Auto-Verified on Entry"],["AUTO_MOBILE","Mobile · Auto-Verified on Entry"],["AUTO_EMAIL","Email · Auto-Verified on Entry"],["AUTO_CUSTOMER_SOURCE","Customer Source · Auto-Verified on Entry"],["AUTO_CREDIT_TERMS","Credit Terms · Auto-Verified on Entry"]];
             for(const [key,label] of autoVerifyDefs) await db.query(
                 `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required,check_status)
@@ -692,7 +692,7 @@ module.exports = async function handleCstEnqApi({
             pool.query("SELECT * FROM public.cst_customer_verification_audit WHERE company_id=$1 AND customer_id=$2 ORDER BY audit_id DESC LIMIT 100", [cid, customerId])
         ]);
         const documentCheckKeys = new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB4_STATUTORY_KYC_BANK","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
-        const requiredChecks = checks.rows.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
+        const requiredChecks = checks.rows.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_") || String(x.check_key||"").startsWith("OTHER_DOCUMENT_")));
         const checkedCount = requiredChecks.filter(x => x.check_status !== "Not Checked").length;
         const verifiedCount = requiredChecks.filter(x => x.check_status === "Verified").length;
         const percent = requiredChecks.length ? Math.round((verifiedCount / requiredChecks.length) * 100) : 0;
@@ -730,6 +730,8 @@ module.exports = async function handleCstEnqApi({
             const requiredFileByKey={
                 PAN_DOCUMENT:hasFile(k.pan?.attachment)&&Boolean(k.pan?.docNumber),
                 GSTIN_DOCUMENT:hasFile(k.gstin?.attachment)&&Boolean(k.gstin?.docNumber),
+                TAN_DOCUMENT:hasFile(k.tan?.attachment)&&Boolean(k.tan?.docNumber),
+                ADDRESS_PROOF_DOCUMENT:hasFile(k.address_proof?.attachment)&&Boolean(k.address_proof?.docNumber),
                 CIN_LLPIN_DOCUMENT:hasFile(k.cin_llpin?.attachment)&&Boolean(k.cin_llpin?.docNumber),
                 UDYAM_DOCUMENT:hasFile(k.udyam?.attachment)&&Boolean(k.udyam?.docNumber),
                 BANK_CANCELLED_CHEQUE:hasFile(bank.cancelledCheque)
@@ -737,6 +739,10 @@ module.exports = async function handleCstEnqApi({
             if(key==="CUSTOMER_NAME"&&!([k.pan?.attachment,k.gstin?.attachment,k.cin_llpin?.attachment].some(hasFile))) return deny(res,409,"LEGAL NAME CANNOT BE MATCHED UNTIL A SUPPORTING KYC DOCUMENT IS UPLOADED");
             if(key==="REGISTERED_ADDRESS"&&!hasFile(k.address_proof?.attachment)) return deny(res,409,"REGISTERED ADDRESS CANNOT BE MATCHED UNTIL ADDRESS PROOF IS UPLOADED");
             if(Object.prototype.hasOwnProperty.call(requiredFileByKey,key)&&!requiredFileByKey[key]) return deny(res,409,"DOCUMENT NUMBER AND FILE ATTACHMENT ARE REQUIRED BEFORE MATCHING THIS CHECK");
+            if(key.startsWith("OTHER_DOCUMENT_")){
+                const otherFile=await pool.query("SELECT document_id FROM public.cst_customer_documents WHERE company_id=$1 AND customer_id=$2 AND document_key=$3 AND is_active=TRUE ORDER BY document_id DESC LIMIT 1",[cid,customerId,key]);
+                if(!otherFile.rowCount) return deny(res,409,"UPLOAD THE CUSTOM DOCUMENT BEFORE VERIFYING IT");
+            }
             if(key.startsWith("CUSTOM_REQUEST_")){
                 const requestId=Number(key.slice("CUSTOM_REQUEST_".length));
                 const reqFile=await pool.query("SELECT attachment FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 AND request_id=$3",[cid,customerId,requestId]);
@@ -775,8 +781,9 @@ module.exports = async function handleCstEnqApi({
             );
             const hasPendingMandatoryRequest=Number(requestState.rows[0]?.open_mandatory||0)>0;
             const overall = hasPendingMandatoryRequest ? "Pending Documents" : (Number(p.rejected)>0 ? "Correction Required" : "Pending");
-            await client.query("UPDATE public.customers SET overall_verification_status=$3,verified_by=NULL,verified_by_user_id=NULL,verified_at=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId,overall]);
+            await client.query("UPDATE public.customers SET overall_verification_status=$3,customer_status=CASE WHEN $3='Correction Required' THEN 'Inactive' ELSE customer_status END,verified_by=NULL,verified_by_user_id=NULL,verified_at=NULL,verification_date=NULL WHERE company_id=$1 AND customer_id=$2",[cid,customerId,overall]);
             const documentKeyByCheck={PAN_DOCUMENT:"PAN",GSTIN_DOCUMENT:"GSTIN",TAN_DOCUMENT:"TAN",CIN_LLPIN_DOCUMENT:"CIN_LLPIN",ADDRESS_PROOF_DOCUMENT:"ADDRESS_PROOF",UDYAM_DOCUMENT:"UDYAM",BANK_CANCELLED_CHEQUE:"BANK_CANCELLED_CHEQUE"};
+            if(key.startsWith("OTHER_DOCUMENT_")) documentKeyByCheck[key]=key;
             if(documentKeyByCheck[key]) await client.query("UPDATE public.cst_customer_documents SET verification_status=$4,verified_by=$5,verified_by_name=$6,verified_at=CASE WHEN $4='Pending' THEN NULL ELSE NOW() END,verifier_remark=$7 WHERE company_id=$1 AND customer_id=$2 AND document_key=$3 AND is_active=TRUE",[cid,customerId,documentKeyByCheck[key],checkStatus==="Verified"?"Verified":checkStatus==="Rejected"?"Rejected":"Pending",user.user_id,actorName,remark||null]);
             await client.query("COMMIT");
             return sendJson(res,200,{success:true,check:saved.rows[0],overall_verification_status:overall,progress:{total:Number(p.total),checked:Number(p.verified),verified:Number(p.verified),attempted:Number(p.checked),percent:Number(p.total)?Math.round(Number(p.verified)*100/Number(p.total)):0,remaining:Number(p.total)-Number(p.verified)}});
