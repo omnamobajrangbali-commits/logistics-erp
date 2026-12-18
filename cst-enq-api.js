@@ -642,6 +642,7 @@ module.exports = async function handleCstEnqApi({
             ["TAB2_CONTACT_DETAILS","02 · Contact Details",makerConfirmed("tab2"),JSON.stringify({primary_contact_person:customer.primary_contact_person,mobile_number:customer.mobile_number,email_address:customer.email_address,designation:customer.designation,alternate_mobile:customer.alternate_mobile,alternate_email:customer.alternate_email})],
             ["TAB3_ADDRESS_LOCATIONS","03 · Address & Locations",makerConfirmed("tab3"),JSON.stringify({registered_address:customer.registered_address,city:customer.city,district:customer.district,state:customer.state,pin_code:customer.pin_code,country:customer.country,billing_address:customer.billing_address})],
             ["TAB5_CREDIT_TERMS","05 · Credit & Financial Terms",makerConfirmed("tab5"),JSON.stringify({payment_terms:customer.payment_terms,credit_days:customer.credit_days,credit_limit:customer.credit_limit,default_currency:customer.default_currency,tds_applicable:customer.tds_applicable,gst_treatment:customer.gst_treatment})],
+            ["TAB4_STATUTORY_KYC_BANK","04 · Statutory KYC & Bank Details",makerConfirmed("tab4"),JSON.stringify({kyc_documents:kyc,bank_details:bank})],
             ["CUSTOMER_NAME","Customer legal name",makerConfirmed("tab1"),customer.customer_name || ""],
             ["REGISTERED_ADDRESS","Registered address",makerConfirmed("tab3"),[customer.registered_address,customer.city,customer.district,customer.state,customer.pin_code,customer.country].filter(Boolean).join(", ")],
             ["PAN_DOCUMENT","PAN",makerConfirmed("tab4") && !!kyc.pan?.applicable,kyc.pan?.docNumber || customer.pan_number || ""],
@@ -652,6 +653,9 @@ module.exports = async function handleCstEnqApi({
             ["UDYAM_DOCUMENT","Udyam Registration",makerConfirmed("tab4") && !!kyc.udyam?.applicable,kyc.udyam?.docNumber || customer.udyam_number || ""],
             ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",makerConfirmed("tab4") && !!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
         ];
+        for (const [index,item] of (kyc.otherDocuments || []).entries()) {
+            if (makerConfirmed("tab4") && item?.name) docDefs.push(["OTHER_DOCUMENT_"+(index+1),item.name,true,item.documentNumber || ""]);
+        }
         await pool.query(
             "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CUSTOMER_NAME','REGISTERED_ADDRESS','CONTACT_PERSON','PRIMARY_CONTACT_DETAILS','PRIMARY_CONTACT','CONTACT_DETAILS','PAN_DOCUMENT','GSTIN_DOCUMENT','CIN_LLPIN_DOCUMENT','UDYAM_DOCUMENT','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS','BANK_CANCELLED_CHEQUE')",
             [cid,customerId]
@@ -677,7 +681,7 @@ module.exports = async function handleCstEnqApi({
             pool.query("SELECT * FROM public.cst_customer_verification_decisions WHERE company_id=$1 AND customer_id=$2 ORDER BY decision_id DESC LIMIT 20", [cid, customerId]),
             pool.query("SELECT * FROM public.cst_customer_verification_audit WHERE company_id=$1 AND customer_id=$2 ORDER BY audit_id DESC LIMIT 100", [cid, customerId])
         ]);
-        const documentCheckKeys = new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+        const documentCheckKeys = new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB4_STATUTORY_KYC_BANK","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
         const requiredChecks = checks.rows.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
         const checkedCount = requiredChecks.filter(x => x.check_status !== "Not Checked").length;
         const verifiedCount = requiredChecks.filter(x => x.check_status === "Verified").length;
@@ -699,7 +703,7 @@ module.exports = async function handleCstEnqApi({
         const checkStatus = allowed.has(d?.check_status) ? d.check_status : "";
         const remark = cleanStr(d?.verifier_remark, 2000);
         const evidence = cleanStr(d?.evidence_summary, 1000);
-        const validCheckKeys=new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+        const validCheckKeys=new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB4_STATUTORY_KYC_BANK","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
         if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus || (!validCheckKeys.has(key)&&!/^CUSTOM_REQUEST_\d+$/.test(key))) return deny(res,400,"CUSTOMER, VALID DOCUMENT CHECK AND STATUS REQUIRED");
         if (checkStatus === "Rejected" && !remark) return deny(res,400,"VERIFIER REMARK IS REQUIRED WHEN A DOCUMENT DOES NOT MATCH");
         if (checkStatus === "Verified" && !evidence) return deny(res,400,"ENTERED VALUE / EVIDENCE REFERENCE IS REQUIRED BEFORE MATCHING");
