@@ -180,6 +180,7 @@
         let kycState = defaultKycState();
         let bankState = defaultBankState();
         let otherDocuments = [];
+        let requestedDocuments = [];
         let documentTypeOptions = [];
         let branchAddresses = [];
         let branchesCatalog = [];
@@ -497,6 +498,25 @@
                 row.append(nameCell,typeCell,numberCell,fileCell,actionCell);tbody.append(row);
             });
             table.append(thead,tbody);host.append(table);
+            if(requestedDocuments.length){
+                const requested=el("section","cst-requested-documents");
+                requested.append(el("h4","","CHECKER-REQUESTED DOCUMENTS"));
+                requested.append(el("p","ef-hint","Upload each mandatory document requested by the Verification Desk. The file is saved to the customer document archive."));
+                requestedDocuments.forEach(req=>{
+                    const card=el("article","cst-requested-document-row");
+                    const info=el("div","cst-requested-document-info");
+                    info.append(el("strong","",req.document_name+(req.is_mandatory?" · MANDATORY":" · OPTIONAL")),el("span","",req.document_category+" · "+req.request_status),el("p","",req.request_reason||""));
+                    card.append(info);
+                    if(req.attachment?.fileUrl){const link=el("a","cst-verify-doc-link","PREVIEW SAVED FILE");link.href=req.attachment.fileUrl;link.target="_blank";link.rel="noopener noreferrer";card.append(link);}
+                    if(!frozen && ["Requested","Not Provided"].includes(req.request_status)){
+                        const file=el("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";
+                        const upload=el("button","erp-btn erp-btn-secondary","UPLOAD REQUESTED DOCUMENT");upload.type="button";
+                        upload.onclick=async()=>{const selected=file.files?.[0];if(!selected){status(root,"SELECT THE REQUESTED FILE FIRST","error");return;}upload.disabled=true;try{const attachment=await readAttachmentFile(selected);await api("/api/cst/customers/verification/document-request/update",{customer_id:editingCustomerId,request_id:req.request_id,request_status:"Received",response_note:"Uploaded by Maker for verification.",attachment});const fresh=await api("/api/cst/customers/"+editingCustomerId);requestedDocuments=fresh.documentRequests||[];renderOtherDocuments();status(root,"REQUESTED DOCUMENT UPLOADED · SENT TO VERIFICATION DESK","success");}catch(err){status(root,err.message,"error");upload.disabled=false;}};
+                        card.append(file,upload);
+                    }
+                    host.append(card);
+                });
+            }
         }
 
         // Build Tab 4 KYC Rows & Bank Card
@@ -917,6 +937,7 @@
             if (companyCtx) companyCtx.hidden = false;
             editingCustomerId = null;
             editingSnapshot = null;
+            requestedDocuments = [];
         }
 
         function setFormMode(mode) {
@@ -1085,6 +1106,7 @@
                 const res = await api("/api/cst/customers/" + id);
                 companyContext = res.companyContext || companyContext;
                 editingCustomerId = res.customer.customer_id;
+                requestedDocuments = res.documentRequests || [];
                 editingSnapshot = JSON.parse(JSON.stringify(res.customer));
                 regView.hidden = true;
                 formView.hidden = false;
