@@ -341,6 +341,7 @@ function mapArchivedCustomerDocument(row) {
         doc_name: row.document_name,
         doc_type: row.document_type,
         doc_number: row.document_number,
+        is_mandatory: Boolean(row.is_mandatory || normalizedKey === "pan"),
         checker_remark: row.verifier_remark,
         uploaded_by: row.uploaded_by_name,
         uploaded_by_user_id: row.uploaded_by,
