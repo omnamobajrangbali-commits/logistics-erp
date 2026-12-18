@@ -374,7 +374,7 @@ module.exports = async function handleCstEnqApi({
     // CST-01: SAVE CUSTOMER (SINGLE-ROW ARCHITECTURE)
     // -----------------------------------------
     if (req.method === "POST" && urlPath === "/api/cst/customers/save") {
-        const d = await readBody(req, 2 * 1024 * 1024);
+        const d = await readBody(req, 8 * 1024 * 1024);
         if (!d || typeof d !== "object" || Array.isArray(d)) return deny(res, 400, "INVALID REQUEST BODY");
 
         const isEdit = Boolean(d.customer_id);
