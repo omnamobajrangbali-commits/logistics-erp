@@ -328,10 +328,16 @@ async function tryUploadToSupabaseStorage({ cid, customerId, docKey, attachment 
 
 function mapArchivedCustomerDocument(row) {
     if (!row) return null;
+    const rawKey = cleanStr(row.document_key, 100);
+    const normalizedKey = rawKey.toLowerCase();
+    const category = row.tab_key && row.tab_key !== "tab4"
+        ? row.tab_key
+        : (normalizedKey === "bank_cancelled_cheque" ? "bank_cheque" : "standard");
+    const key = normalizedKey === "bank_cancelled_cheque" ? "cancelled_cheque" : normalizedKey;
     return {
         ...row,
-        doc_category: row.tab_key,
-        doc_key: row.document_key,
+        doc_category: category,
+        doc_key: key,
         doc_name: row.document_name,
         doc_type: row.document_type,
         doc_number: row.document_number,
