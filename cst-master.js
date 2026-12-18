@@ -1459,7 +1459,7 @@
             document.getElementById("cstVerifyCustomerCode").textContent = c.customer_code || "";
             document.getElementById("cstVerifyCustomerStatus").textContent = String(c.overall_verification_status || "Pending").replace(/_/g," ").toUpperCase();
 
-            const documentCheckKeys=new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+            const documentCheckKeys=new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB4_STATUTORY_KYC_BANK","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
             const required = checks.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
             const approved = required.filter(x => x.check_status === "Verified").length;
             const percent = required.length ? Math.round(approved * 100 / required.length) : 0;
@@ -1571,23 +1571,33 @@
             checksHost.replaceChildren();
             const addressValue=[c.registered_address,c.city,c.district,c.state,c.pin_code,c.country].filter(Boolean).join(", ");
             const entered={
+                TAB1_BASIC_IDENTITY:JSON.stringify({customer_name:c.customer_name,trade_name:c.trade_name,customer_type:c.customer_type,legal_entity_type:c.legal_entity_type,industry_sector:c.industry_sector}),
+                TAB2_CONTACT_DETAILS:JSON.stringify({primary_contact_person:c.primary_contact_person,mobile_number:c.mobile_number,email_address:c.email_address,designation:c.designation}),
+                TAB3_ADDRESS_LOCATIONS:addressValue,
+                TAB4_STATUTORY_KYC_BANK:JSON.stringify({kyc_documents:kyc,bank_details:bank}),
+                TAB5_CREDIT_TERMS:JSON.stringify({payment_terms:c.payment_terms,credit_days:c.credit_days,credit_limit:c.credit_limit,default_currency:c.default_currency}),
                 CUSTOMER_NAME:c.customer_name||"",
                 REGISTERED_ADDRESS:addressValue,
                 PAN_DOCUMENT:kyc.pan?.docNumber||c.pan_number||"",
                 GSTIN_DOCUMENT:kyc.gstin?.docNumber||c.gstin_number||"",
+                TAN_DOCUMENT:kyc.tan?.docNumber||c.tan_number||"",
                 CIN_LLPIN_DOCUMENT:kyc.cin_llpin?.docNumber||c.cin_llpin_number||"",
+                ADDRESS_PROOF_DOCUMENT:kyc.address_proof?.docNumber||"",
                 UDYAM_DOCUMENT:kyc.udyam?.docNumber||c.udyam_number||"",
                 BANK_CANCELLED_CHEQUE:[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")
             };
             const attachments={
-                CUSTOMER_NAME:[kyc.cin_llpin?.attachment,kyc.gstin?.attachment,kyc.pan?.attachment].find(x=>x?.dataUrl)||null,
+                CUSTOMER_NAME:[kyc.cin_llpin?.attachment,kyc.gstin?.attachment,kyc.pan?.attachment].find(x=>x?.fileUrl||x?.dataUrl)||null,
                 REGISTERED_ADDRESS:kyc.address_proof?.attachment,
                 PAN_DOCUMENT:kyc.pan?.attachment,
                 GSTIN_DOCUMENT:kyc.gstin?.attachment,
+                TAN_DOCUMENT:kyc.tan?.attachment,
                 CIN_LLPIN_DOCUMENT:kyc.cin_llpin?.attachment,
+                ADDRESS_PROOF_DOCUMENT:kyc.address_proof?.attachment,
                 UDYAM_DOCUMENT:kyc.udyam?.attachment,
                 BANK_CANCELLED_CHEQUE:bank.cancelledCheque
             };
+            (kyc.otherDocuments||[]).forEach((doc,index)=>{entered["OTHER_DOCUMENT_"+(index+1)]=doc.documentNumber||doc.name;attachments["OTHER_DOCUMENT_"+(index+1)]=doc.attachment;});
             const visibleChecks=checks.filter(x=>((documentCheckKeys.has(String(x.check_key||"").toUpperCase()) && x.required) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
             visibleChecks.forEach(check=>{
                 const row=document.createElement("tr");
@@ -1599,12 +1609,13 @@
                 valueCell.append(el("strong","cst-verify-entered-value",entered[check.check_key]||(requestRecord?.document_name||"Not provided")));
                 const docCell=document.createElement("td");
                 const attachment=attachments[check.check_key]||requestRecord?.attachment;
-                if(attachment?.dataUrl){
-                    const link=el("a","cst-verify-doc-link","VIEW DOC");link.title=attachment.name||"Open supporting document";
-                    link.href=attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";
-                    docCell.append(link);
+                if(attachment?.fileUrl||attachment?.dataUrl){
+                    const fileUrl=attachment.fileUrl||attachment.dataUrl;
+                    const link=el("a","cst-verify-doc-link","PREVIEW DOC");link.title=attachment.name||"Open supporting document";
+                    link.href=fileUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
+                    if(attachment.fileUrl){const dl=el("a","cst-verify-doc-link","DOWNLOAD");dl.href=fileUrl+"?download=1";dl.setAttribute("download",attachment.name||"customer-document");docCell.append(dl);}
                     if(String(attachment.type||"").startsWith("image/")){
-                        const preview=document.createElement("img");preview.className="cst-verify-doc-thumb";preview.src=attachment.dataUrl;preview.alt=check.check_label+" preview";docCell.append(preview);
+                        const preview=document.createElement("img");preview.className="cst-verify-doc-thumb";preview.src=fileUrl;preview.alt=check.check_label+" preview";docCell.append(preview);
                     }
                 } else if(check.check_key.startsWith("CUSTOM_REQUEST_")){
                     const requestId=Number(check.check_key.replace("CUSTOM_REQUEST_",""));
