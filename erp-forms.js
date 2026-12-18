@@ -551,7 +551,7 @@ function setBanner(box,msg,type="error"){
  box.replaceChildren();
  if(!msg)return;
  const b=el("div","cst-alert-banner "+(type==="error"?"is-error":(type==="warn"?"is-request":"is-override")));
- const symbol=type==="error"?"⚠":(type==="warn"?"!":"✓");
+ const symbol=type==="error"?"⚠":(type==="warn"?"!":(type==="info"?"i":"✓"));
  b.append(el("span","cst-alert-symbol",symbol),el("span","cst-alert-message",String(msg)));
  box.append(b);
 }
