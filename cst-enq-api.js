@@ -404,7 +404,9 @@ module.exports = async function handleCstEnqApi({
 
         const bankDetails = sanitizeBankDetails(d.bank_details, actorName);
         const branchAddresses = sanitizeBranchAddresses(d.branch_addresses);
-        const tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false }; // Verification locks are managed only by the separate Verification Desk.
+        const makerTabs = ["tab1","tab2","tab3","tab4","tab5"];
+        const rawMakerStatus = d.tab_verification_status || d.tab_verifications || {};
+        const tabVerifications = Object.fromEntries(makerTabs.map(key => [key, Boolean(rawMakerStatus[key]?.confirmed ?? rawMakerStatus[key])]));
 
         const creditDays = Math.max(0, Math.trunc(cleanNum(d.credit_days, 0) || 0));
         const creditLimit = Math.max(0, cleanNum(d.credit_limit, 0) || 0);
@@ -581,6 +583,17 @@ module.exports = async function handleCstEnqApi({
                 );
                 saved = r.rows[0];
             }
+            const makerConfirmed = makerTabs.some(key => tabVerifications[key]);
+            const tabStatusJson = Object.fromEntries(makerTabs.map(key => [key, { confirmed:tabVerifications[key], confirmed_by:tabVerifications[key] ? Number(user.user_id) : null, confirmed_at:tabVerifications[key] ? new Date().toISOString() : null }]));
+            for (const key of KYC_KEYS) {
+                const item = kycDocs[key];
+                if (item?.attachment?.dataUrl) item.attachment = await persistCustomerFile(db,{cid,customerId:saved.customer_id,tabKey:"tab4",documentKey:key.toUpperCase(),documentName:key.replace(/_/g," ").toUpperCase(),documentNumber:item.docNumber,attachment:item.attachment,userId:user.user_id,actorName});
+            }
+            if (bankDetails.cancelledCheque?.dataUrl) bankDetails.cancelledCheque = await persistCustomerFile(db,{cid,customerId:saved.customer_id,tabKey:"tab4",documentKey:"BANK_CANCELLED_CHEQUE",documentName:"Cancelled Cheque",documentNumber:bankDetails.accountNumber,documentType:"BANK",attachment:bankDetails.cancelledCheque,userId:user.user_id,actorName});
+            for (const item of kycDocs.otherDocuments || []) {
+                if (item.attachment?.dataUrl) item.attachment = await persistCustomerFile(db,{cid,customerId:saved.customer_id,tabKey:"tab4",documentKey:item.documentKey,documentName:item.name,documentType:item.documentType,documentNumber:item.documentNumber,attachment:item.attachment,userId:user.user_id,actorName});
+            }
+            await db.query("UPDATE public.customers SET kyc_documents=$3::jsonb,bank_details=$4::jsonb,created_by_user_id=COALESCE(created_by_user_id,$5),maker_checked_by=CASE WHEN $6 THEN $5 ELSE maker_checked_by END,maker_checked_at=CASE WHEN $6 THEN NOW() ELSE maker_checked_at END,tab_verification_status=$7::jsonb WHERE company_id=$1 AND customer_id=$2",[cid,saved.customer_id,JSON.stringify(kycDocs),JSON.stringify(bankDetails),user.user_id,makerConfirmed,JSON.stringify(tabStatusJson)]);
             const autoVerifyDefs=[["AUTO_CONTACT_PERSON","Contact Person · Auto-Verified on Entry"],["AUTO_MOBILE","Mobile · Auto-Verified on Entry"],["AUTO_EMAIL","Email · Auto-Verified on Entry"],["AUTO_CUSTOMER_SOURCE","Customer Source · Auto-Verified on Entry"],["AUTO_CREDIT_TERMS","Credit Terms · Auto-Verified on Entry"]];
             for(const [key,label] of autoVerifyDefs) await db.query(
                 `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required,check_status)
