@@ -917,6 +917,7 @@ module.exports = async function handleCstEnqApi({
                 "INSERT INTO public.cst_customer_verification_decisions(company_id,customer_id,decision_status,decision_reason,missing_documents,approved_by,approved_by_name,override_remark,override_attachment) VALUES($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9::jsonb) RETURNING *",
                 [cid,customerId,decision,reason || (decision==="Approved"?"All mandatory documents matched.":overrideRemark),JSON.stringify(requests.rows),user.user_id,actorName,overrideRemark||null,overrideAttachment?JSON.stringify(overrideAttachment):null]
             );
+            if(overrideAttachment?.fileId) await client.query("UPDATE public.cst_customer_documents SET verification_status='Verified',verified_by=$3,verified_by_name=$4,verified_at=NOW(),verifier_remark=$5 WHERE company_id=$1 AND customer_id=$2 AND document_id=$6",[cid,customerId,user.user_id,actorName,overrideRemark||reason||"Management declaration accepted.",overrideAttachment.fileId]);
             const customerStatus = ["Approved","Approved with Exception"].includes(decision) ? "Active" : decision === "Rejected" ? "Blocked" : "Inactive";
             await client.query(
                 "UPDATE public.customers SET customer_status=$3,overall_verification_status=$4,verified_by=$5,verified_by_user_id=$6,verified_at=NOW(),verification_date=NOW() WHERE company_id=$1 AND customer_id=$2",
