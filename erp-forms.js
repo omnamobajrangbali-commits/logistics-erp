@@ -550,9 +550,194 @@ function setBanner(box,msg,type="error"){
  if(!box)return;
  box.replaceChildren();
  if(!msg)return;
- const b=el("div","cst-alert-banner "+(type==="error"?"":(type==="warn"?"is-request":"is-override")),msg);
+ const b=el("div","cst-alert-banner "+(type==="error"?"is-error":(type==="warn"?"is-request":"is-override")));
+ const symbol=type==="error"?"⚠":(type==="warn"?"!":(type==="info"?"i":"✓"));
+ b.append(el("span","cst-alert-symbol",symbol),el("span","cst-alert-message",String(msg)));
  box.append(b);
 }
+
+function enhanceSearchableSelect(select){
+ if(!select||select.dataset.searchableCombo==="1")return;
+ const scope=select.closest("#efCrmHub, #efEnqHub, #efCstHub, #efLeadMaster");
+ if(!scope)return;
+ select.dataset.searchableCombo="1";
+ const wrapper=document.createElement("div");
+ wrapper.className="ef-searchable-select";
+ const input=document.createElement("input");
+ input.type="search";
+ input.className="ef-searchable-input";
+ input.autocomplete="off";
+ input.placeholder=select.dataset.searchPlaceholder||select.options[0]?.textContent||"Type to search...";
+ input.setAttribute("role","combobox");
+ input.setAttribute("aria-autocomplete","list");
+ input.setAttribute("aria-expanded","false");
+ if(select.getAttribute("aria-label"))input.setAttribute("aria-label",select.getAttribute("aria-label"));
+ const list=document.createElement("div");
+ list.className="ef-searchable-options";
+ list.id=(select.id||"erpSelect")+"Options";
+ list.setAttribute("role","listbox");
+ list.hidden=true;
+ input.setAttribute("aria-controls",list.id);
+ select.parentNode.insertBefore(wrapper,select);
+ wrapper.append(input,list,select);
+ select.classList.add("ef-searchable-native");
+ select.tabIndex=-1;
+ const wasRequired=select.required;
+ if(wasRequired){input.required=true;select.required=false;}
+ let timer=null;
+ let lastQuery="";
+ const sync=()=>{
+  const option=select.selectedOptions?.[0];
+  if(option&&option.value)input.value=option.textContent;
+  else if(document.activeElement!==input)input.value="";
+  input.disabled=select.disabled;
+  input.placeholder=select.dataset.searchPlaceholder||select.options[0]?.textContent||"Type to search...";
+  input.required=wasRequired&&!select.disabled;
+  input.setCustomValidity(wasRequired&&!select.disabled&&!select.value?"Choose a saved option from the suggestions.":"");
+  wrapper.classList.toggle("is-disabled",select.disabled);
+ };
+ const optionsFromSelect=()=>{
+  return Array.from(select.options).filter(o=>o.value&&!o.disabled&&!o.hidden)
+   .map(o=>({value:o.value,label:o.textContent}));
+ };
+ const render=(items,query)=>{
+  list.replaceChildren();
+  const q=String(query||"").trim().toLowerCase();
+  const matches=items.filter(x=>!q||x.label.toLowerCase().includes(q)).slice(0,40);
+  if(!matches.length){
+   list.append(el("div","ef-searchable-empty","No saved match found"));
+  }else{
+   matches.forEach(item=>{
+    const option=el("button","ef-searchable-option",item.label);
+    option.type="button";
+    option.setAttribute("role","option");
+    option.addEventListener("pointerdown",ev=>ev.preventDefault());
+    option.addEventListener("click",()=>{
+     select.value=String(item.value);
+     input.value=item.label;
+     list.hidden=true;
+     input.setAttribute("aria-expanded","false");
+     select.dispatchEvent(new Event("change",{bubbles:true}));
+     input.focus();
+    });
+    list.append(option);
+   });
+  }
+  list.hidden=false;
+  input.setAttribute("aria-expanded","true");
+ };
+ const remoteSearch=async query=>{
+  const endpoint=select.dataset.searchApi;
+  const kind=select.dataset.searchKind;
+  if(!endpoint||!kind||query.length<2)return;
+  const customerSelector=select.dataset.filterCustomer;
+  const customerId=customerSelector?document.querySelector(customerSelector)?.value:"";
+  if(customerSelector&&!customerId)return;
+  let url=endpoint+(endpoint.includes("?")?"&":"?")+"q="+encodeURIComponent(query);
+  if(customerId)url+="&customer_id="+encodeURIComponent(customerId);
+  try{
+   const result=await api(url);
+   if(input.value.trim()!==query)return;
+   const rows=kind==="customers"?(result.customers||[]):(result.enquiries||[]);
+   const mapped=rows.map(row=>kind==="customers"
+    ?{value:row.customer_id,label:[row.customer_code||"CST",row.customer_name,row.city].filter(Boolean).join(" · ")}
+    :{value:row.enquiry_id,label:[row.enquiry_number||("ENQ-"+row.enquiry_id),row.customer_name,row.commodity_name||row.enquiry_status].filter(Boolean).join(" · ")});
+   const current=select.value;
+   const currentOption=select.selectedOptions?.[0];
+   select.replaceChildren(new Option(select.dataset.searchPlaceholder||"Select a saved record",""));
+   mapped.forEach(item=>select.append(new Option(item.label,String(item.value))));
+   if(current&&currentOption&&!mapped.some(x=>String(x.value)===current))select.append(new Option(currentOption.textContent,current));
+   if(current)select.value=current;
+   render(optionsFromSelect(),query);
+  }catch(err){
+   console.error("[ERP SEARCHABLE SELECT]",select.id,err);
+   if(input.value.trim()===query){
+    list.replaceChildren(el("div","ef-searchable-empty","Search unavailable. Please try again."));
+    list.hidden=false;
+    input.setAttribute("aria-expanded","true");
+   }
+  }
+ };
+ input.addEventListener("focus",()=>{
+  sync();
+  render(optionsFromSelect(),input.value);
+  if(select.dataset.searchApi&&input.value.trim().length>=2)remoteSearch(input.value.trim());
+ });
+ input.addEventListener("input",()=>{
+  const query=input.value.trim();
+  if(select.value){
+   select.value="";
+   select.dispatchEvent(new Event("change",{bubbles:true}));
+  }
+  render(optionsFromSelect(),query);
+  if(timer)clearTimeout(timer);
+  if(select.dataset.searchApi&&query.length>=2){
+   timer=setTimeout(()=>remoteSearch(query),260);
+  }
+ });
+ input.addEventListener("keydown",ev=>{
+  if(ev.key==="Escape"){list.hidden=true;input.setAttribute("aria-expanded","false");}
+  if(ev.key==="Enter"&&!list.hidden){
+   ev.preventDefault();
+   list.querySelector(".ef-searchable-option")?.click();
+  }
+ });
+ select._syncSearchCombo=sync;
+ select.addEventListener("change",()=>{
+  sync();
+  if(!list.hidden)render(optionsFromSelect(),input.value);
+ });
+ const optionObserver=new MutationObserver(()=>{
+  sync();
+  if(!list.hidden)render(optionsFromSelect(),input.value);
+ });
+ optionObserver.observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
+ select.form?.addEventListener("reset",()=>setTimeout(()=>{input.value="";sync();},0));
+ wrapper.addEventListener("focusout",()=>{
+  setTimeout(()=>{
+   if(!wrapper.contains(document.activeElement)){
+    list.hidden=true;
+    input.setAttribute("aria-expanded","false");
+   }
+  },0);
+ });
+ sync();
+}
+
+function initErpSearchableSelects(root=document){
+ const scan=node=>{
+  if(!node||node.nodeType!==1)return;
+  if(node.matches?.("select"))enhanceSearchableSelect(node);
+  node.querySelectorAll?.("select").forEach(enhanceSearchableSelect);
+ };
+ scan(root);
+ if(!window.__erpSearchableSelectObserver&&document.body&&typeof MutationObserver!=="undefined"){
+  window.__erpSearchableSelectObserver=new MutationObserver(records=>{
+   records.forEach(record=>record.addedNodes.forEach(scan));
+  });
+  window.__erpSearchableSelectObserver.observe(document.body,{childList:true,subtree:true});
+ }
+ if(!window.__erpSearchableComboCloseBound){
+  window.__erpSearchableComboCloseBound=true;
+  document.addEventListener("pointerdown",ev=>{
+   document.querySelectorAll(".ef-searchable-select").forEach(wrapper=>{
+    if(!wrapper.contains(ev.target)){
+     const list=wrapper.querySelector(".ef-searchable-options");
+     const input=wrapper.querySelector(".ef-searchable-input");
+     if(list)list.hidden=true;
+     if(input)input.setAttribute("aria-expanded","false");
+    }
+   });
+  });
+ }
+}
+window.erpEnableSearchableSelects=initErpSearchableSelects;
+window.erpRefreshSearchableSelects=(root=document)=>{
+ const scope=root?.querySelectorAll?root:document;
+ scope.querySelectorAll("select[data-searchable-combo='1']").forEach(sel=>sel._syncSearchCombo?.());
+};
+initErpSearchableSelects(document);
+if(!document.body)document.addEventListener("DOMContentLoaded",()=>initErpSearchableSelects(document),{once:true});
 
 /* ========================================================
    02 · CRM WORKSPACE (3 CLEAR GROUPS: LEAD, ENQUIRY, CUSTOMER FOLLOW-UP)
@@ -591,12 +776,12 @@ function renderCrmWorkspace(host){
     </div>
     <div class="ef-crm-form-grid ef-crm-form-4col">
      <label class="ef-field"><span>CUSTOMER NAME *</span>
-      <select id="crmFuCustomer" aria-label="Customer Name">
+      <select id="crmFuCustomer" aria-label="Customer Name" data-search-api="/api/cst/customers" data-search-kind="customers" data-search-placeholder="Type customer code or name...">
        <option value="">Select Customer from Customer Master</option>
       </select>
      </label>
      <label class="ef-field"><span>LINKED ENQUIRY NO.</span>
-      <select id="crmFuEnquiry" aria-label="Linked Enquiry">
+      <select id="crmFuEnquiry" aria-label="Linked Enquiry" data-search-api="/api/enq/enquiries" data-search-kind="enquiries" data-filter-customer="#crmFuCustomer" data-search-placeholder="Type enquiry number or customer...">
        <option value="">General Account / No Specific Enquiry</option>
       </select>
      </label>
@@ -612,7 +797,7 @@ function renderCrmWorkspace(host){
       <textarea id="crmFuRemark" rows="2" maxlength="2000" placeholder="Enter call summary, enquiry update, or customer feedback..."></textarea>
      </label>
     </div>
-    <div class="ef-crm-form-actions erp-act-dock">
+    <div class="ef-crm-form-actions">
      <button type="button" id="crmFuCancelBtn" class="ldm-btn-secondary erp-btn-cancel-clear">CANCEL</button>
      <button type="button" id="crmFuSaveBtn" class="ldm-btn-primary erp-btn-save-clear">SAVE FOLLOW-UP</button>
     </div>
@@ -659,6 +844,7 @@ function renderCrmWorkspace(host){
 
  function resetFuForm(){
   $("crmFuCustomer").value="";
+  $("crmFuCustomer").dispatchEvent(new Event("change",{bubbles:true}));
   populateEnquiryOptions("");
   $("crmFuRemark").value="";
   $("crmFuDate").value="";
@@ -792,6 +978,7 @@ function renderCrmWorkspace(host){
     fuCard.hidden=false;
     setBanner(statusBox,"");
     $("crmFuCustomer").value=String(c.customer_id);
+    $("crmFuCustomer").dispatchEvent(new Event("change",{bubbles:true}));
     populateEnquiryOptions(String(c.customer_id),custEnqs[0]?.enquiry_id||"");
     $("crmFuRemark").focus();
    };
@@ -855,7 +1042,12 @@ function renderCrmWorkspace(host){
   populateActivityOptions();
   renderCrmDeskRows();
   renderFollowups();
-  if(errors.length)setBanner(statusBox,"API Load Notice: "+errors.join(" | "),"error");
+  window.erpRefreshSearchableSelects?.(document.getElementById("efCrmHub"));
+  if(errors.length){
+   console.error("[CRM DATA LOAD]",errors);
+   const failedSources=errors.map(item=>item.split(":")[0]);
+   setBanner(statusBox,failedSources.join(" · ")+" could not load. Please refresh after the server issue is corrected.","error");
+  }else setBanner(statusBox,"");
  }
 
  $("crmRefreshBtn").onclick=()=>withBtnLock($("crmRefreshBtn"),"LOADING...",loadAllCrm);
@@ -2102,7 +2294,7 @@ function enquiryWorkspace(opts={}){
       </div>
      </div>
      <div class="ldm-grid-3">
-      <label class="ef-field"><span>CUSTOMER (CST-01) *</span><select id="enq_customer_id"><option value="">Select Customer</option></select></label>
+      <label class="ef-field"><span>CUSTOMER (CST-01) *</span><select id="enq_customer_id" data-search-api="/api/cst/customers" data-search-kind="customers" data-search-placeholder="Type customer code or name..."><option value="">Select Customer</option></select></label>
       <label class="ef-field"><span>COMMODITY / MATERIAL *</span><input id="enq_commodity" type="text" maxlength="200" placeholder="Enter material / commodity"></label>
       <label class="ef-field"><span>QTY (TONS)</span><input id="enq_qty" type="number" min="0" step="0.01" placeholder="Optional"></label>
       <label class="ef-field"><span>LOADING PIN CODE (6-DIGIT) *</span><input id="enq_lp_pin" type="text" maxlength="6" placeholder="e.g. 411001"></label>
@@ -2123,7 +2315,7 @@ function enquiryWorkspace(opts={}){
     </div>
     <form id="enqFuForm" novalidate>
      <div class="ldm-grid-3">
-      <label class="ef-field"><span>SELECT ENQUIRY *</span><select id="enq_fu_enquiry"><option value="">Select Enquiry</option></select></label>
+      <label class="ef-field"><span>SELECT ENQUIRY *</span><select id="enq_fu_enquiry" data-search-api="/api/enq/enquiries" data-search-kind="enquiries" data-search-placeholder="Type enquiry number or customer..."><option value="">Select Enquiry</option></select></label>
       <label class="ef-field"><span>ACTIVITY *</span><select id="enq_fu_activity"><option value="">Loading...</option></select></label>
       <label class="ef-field"><span>UPDATE STATUS (OPTIONAL)</span>
        <select id="enq_fu_status">
@@ -2225,7 +2417,7 @@ function enquiryWorkspace(opts={}){
     );
     tb.append(tr);
    });
-  }catch(err){setBanner(banner,err.message||"Failed to load enquiry follow-ups.","error");}
+  }catch(err){console.error("[ENQUIRY FOLLOW-UP LOAD]",err);setBanner(banner,"Enquiry follow-up history could not be loaded. Please refresh and try again.","error");}
  }
 
  async function loadEnqAll(){
@@ -2252,14 +2444,18 @@ function enquiryWorkspace(opts={}){
     const stTd=el("td");stTd.append(el("span","ef-status-badge is-"+String(e.enquiry_status||"Open").toLowerCase().replace(/\s+/g,"-"),e.enquiry_status||"Open"));
     const aTd=el("td");
     const fBtn=el("button","ldm-act-btn is-followup","Follow-up");fBtn.type="button";
-    fBtn.onclick=()=>{sw("followups");setTimeout(()=>{const s=$("enq_fu_enquiry");if(s)s.value=String(e.enquiry_id);},120);};
+    fBtn.onclick=()=>{sw("followups");setTimeout(()=>{const s=$("enq_fu_enquiry");if(s){s.value=String(e.enquiry_id);s.dispatchEvent(new Event("change",{bubbles:true}));}},120);};
     aTd.append(fBtn);
     tr.append(el("td","ldm-mono",e.enquiry_number||`ENQ-${e.enquiry_id}`),el("td","ldm-strong",e.customer_name||"—"),el("td","",e.commodity_name||"—"),el("td","",route),stTd,aTd);
     tb.append(tr);
    });
   }
   renderStatusGrid();
-  if(errs.length)setBanner(banner,errs.join(" | "),"error");
+  window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
+  if(errs.length){
+   console.error("[ENQUIRY DATA LOAD]",errs);
+   setBanner(banner,errs.join(" · ")+" could not load. Please refresh after the server issue is corrected.","error");
+  }else setBanner(banner,"");
  }
 
  $("enqMiniForm").addEventListener("submit",ev=>{

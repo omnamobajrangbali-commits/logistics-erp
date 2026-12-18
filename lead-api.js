@@ -11,12 +11,12 @@ const FOLLOWUP_OUTCOMES = [
 ];
 
 const TEMPLATE_HEADERS = [
+    "Lead ID (Auto)",
     "Lead Source",
     "Company Name",
     "Contact Person Name",
     "Contact Person Contact Number",
-    "Address",
-    "Additional Information (Unverified)"
+    "Address"
 ];
 
 const NOISE_WORDS = new Set([
@@ -121,24 +121,17 @@ function xmlEscape(val) {
 }
 
 function buildSpreadsheetXml() {
-    const sampleRow = [
-        "",
-        "Sample Steel Industries Pvt Ltd",
-        "Rajesh Sharma",
-        "9876543210",
-        "Plot 14, Industrial Area, Raipur, Chhattisgarh",
-        "Submitted online inquiry (unverified)"
-    ];
+    const sampleRow = ["", "", "", "", "", ""];
     const headerCells = TEMPLATE_HEADERS.map(h => `<Cell ss:StyleID="hdr"><Data ss:Type="String">${xmlEscape(h)}</Data></Cell>`).join("");
     const sampleCells = sampleRow.map(v => `<Cell ss:StyleID="smp"><Data ss:Type="String">${xmlEscape(v)}</Data></Cell>`).join("");
     const noteLines = [
         "1. Do NOT rename, remove, or reorder the 6 header columns on the 'Leads_Template' sheet.",
-        "2. Enter a Source Name or Source Code from Lead Source Master in Column 1 (leave blank if not known).",
-        "3. All fields are optional during import — leave blank if unavailable (do not enter fake values).",
-        "4. Lead ID, entry date, and verification status are generated automatically by the ERP on upload.",
-        "5. Column 6 'Additional Information (Unverified)' is preserved separately and NEVER triggers priority or decisions automatically.",
-        "6. Potential duplicates (matching phone or company name word) are NOT deleted; they are placed in the Duplicate Review tab for verification.",
-        "7. Delete the sample row before uploading, or keep only your real lead rows."
+        "2. Leave Column 1 (Lead ID - Auto) blank; the ERP generates the Lead ID after a valid row is saved.",
+        "3. Enter a Source Name or Source Code from MASTER → Lead Source Master in Column 2; leave blank if not known.",
+        "4. Fill Company Name, Contact Person Name, Contact Number and Address in Columns 3–6. Leave unknown details blank; do not enter fake values.",
+        "5. Potential duplicates are NOT deleted; they are placed in Duplicate Review for a user decision.",
+        "6. Manual Entry, Excel Upload and Direct Copy-Paste all save to the same Lead Master database.",
+        "7. Start entering real lead rows below the header. The template contains no sample company or dummy lead."
     ];
     const noteRows = noteLines.map(t => `<Row><Cell><Data ss:Type="String">${xmlEscape(t)}</Data></Cell></Row>`).join("");
 
@@ -185,14 +178,7 @@ function buildSpreadsheetXml() {
 
 function buildCsvTemplate() {
     const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const sample = [
-        "",
-        "Sample Steel Industries Pvt Ltd",
-        "Rajesh Sharma",
-        "9876543210",
-        "Plot 14, Industrial Area, Raipur, Chhattisgarh",
-        "Submitted online inquiry (unverified)"
-    ];
+    const sample = ["", "", "", "", "", ""];
     return "\uFEFF" + TEMPLATE_HEADERS.map(esc).join(",") + "\r\n" + sample.map(esc).join(",") + "\r\n";
 }
 
@@ -435,7 +421,7 @@ function validateImportRow(raw, activeSourceMap) {
     const contact_person_name = cleanStr(raw.contact_person_name, 180);
     const contact_number = cleanStr(raw.contact_number, 60);
     const address = cleanText(raw.address, 2000);
-    const additional_info = cleanText(raw.additional_info, 4000);
+    const additional_info = "";
     const errors = [];
     const warnings = [];
 
@@ -1387,7 +1373,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status, is_archived
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );

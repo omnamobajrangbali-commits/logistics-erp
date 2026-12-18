@@ -133,7 +133,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     `SELECT cf.*,
                             c.customer_code,
                             c.customer_name,
-                            e.enquiry_status
+                            COALESCE(NULLIF(e.enquiry_number, ''), 'ENQ-' || e.enquiry_id::text) AS enquiry_number,
+                            COALESCE(NULLIF(e.enquiry_status, ''), INITCAP(COALESCE(e.status, 'OPEN'))) AS enquiry_status
                      FROM public.customer_followups cf
                      LEFT JOIN public.customers c ON c.company_id = cf.company_id AND c.customer_id = cf.customer_id
                      LEFT JOIN public.enquiries e ON e.company_id = cf.company_id AND e.enquiry_id = cf.enquiry_id
@@ -274,7 +275,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             let rows = [];
             try {
                 const r = await pool.query(
-                    `SELECT ef.*, e.enquiry_number, e.customer_name, e.enquiry_status
+                    `SELECT ef.*, COALESCE(NULLIF(e.enquiry_number, ''), 'ENQ-' || e.enquiry_id::text) AS enquiry_number,
+                            e.customer_name,
+                            COALESCE(NULLIF(e.enquiry_status, ''), INITCAP(COALESCE(e.status, 'OPEN'))) AS enquiry_status
                      FROM public.enquiry_followups ef
                      LEFT JOIN public.enquiries e ON e.company_id = ef.company_id AND e.enquiry_id = ef.enquiry_id
                      WHERE ef.company_id = $1
@@ -325,11 +328,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return deny(res, 400, "INVALID NEXT FOLLOW-UP DATE");
 
             const enqRes = await pool.query(
-                `SELECT enquiry_id, enquiry_number, customer_name, enquiry_status FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2`,
+                `SELECT enquiry_id, enquiry_number, customer_name,
+                        COALESCE(NULLIF(enquiry_status, ''), INITCAP(COALESCE(status, 'OPEN'))) AS enquiry_status
+                 FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2`,
                 [cid, enquiryId]
             );
             if (!enqRes.rowCount) return deny(res, 404, "SELECTED ENQUIRY NOT FOUND");
-            const enq = enqRes.rows[0];
+            const enq = { ...enqRes.rows[0], enquiry_number: enqRes.rows[0].enquiry_number || `ENQ-${enqRes.rows[0].enquiry_id}` };
 
             const ins = await pool.query(
                 `INSERT INTO public.enquiry_followups (
@@ -345,7 +350,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const ALLOWED_ENQ_STATUS = new Set(["Draft", "Open", "In Progress", "Quoted", "Won", "Lost", "Closed", "Cancelled"]);
             if (nextStatus && ALLOWED_ENQ_STATUS.has(nextStatus)) {
                 await pool.query(
-                    `UPDATE public.enquiries SET enquiry_status = $1 WHERE company_id = $2 AND enquiry_id = $3`,
+                    `UPDATE public.enquiries SET enquiry_status = $1, status = UPPER($1) WHERE company_id = $2 AND enquiry_id = $3`,
                     [nextStatus, cid, enquiryId]
                 );
                 enq.enquiry_status = nextStatus;

@@ -3413,3 +3413,69 @@
 .ldm-card-body{padding:12px 18px}
 #companyModuleContainer .ef-saas-module .ldm-section-card{padding:14px 16px!important;margin:14px 20px 0}
 #companyModuleContainer .ef-saas-module .ef-register-card{margin:14px 20px 0}
+
+
+/* CRM / MASTER searchable combobox */
+#companyModuleContainer .ef-searchable-select{position:relative;width:100%;min-width:0}
+#companyModuleContainer .ef-searchable-input{
+ display:block;width:100%;min-width:0;min-height:38px;padding:8px 34px 8px 10px;
+ border:1px solid #b8c9db;border-radius:7px;background:#fff;color:#172b43;
+ font:inherit;font-size:12px;line-height:1.35;outline:none;box-sizing:border-box;
+}
+#companyModuleContainer .ef-searchable-input:focus{border-color:#2563a8;box-shadow:0 0 0 3px rgba(37,99,168,.12)}
+#companyModuleContainer .ef-searchable-select:after{
+ content:"⌕";position:absolute;right:11px;top:7px;color:#64748b;font-size:19px;line-height:22px;pointer-events:none
+}
+#companyModuleContainer .ef-searchable-select.is-disabled:after{opacity:.45}
+#companyModuleContainer .ef-searchable-input:disabled{background:#f1f5f9;color:#94a3b8;cursor:not-allowed}
+#companyModuleContainer .ef-searchable-options{
+ position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:10050;
+ max-height:240px;overflow:auto;background:#fff;border:1px solid #b8c9db;border-radius:8px;
+ box-shadow:0 12px 28px rgba(15,35,60,.16);padding:4px
+}
+#companyModuleContainer .ef-searchable-option{
+ display:block;width:100%;padding:9px 10px;border:0;border-radius:5px;background:transparent;
+ color:#1e293b;text-align:left;font:inherit;font-size:12px;line-height:1.35;cursor:pointer
+}
+#companyModuleContainer .ef-searchable-option:hover,
+#companyModuleContainer .ef-searchable-option:focus{background:#eff6ff;color:#174a78;outline:none}
+#companyModuleContainer .ef-searchable-empty{padding:10px;color:#64748b;font-size:11px}
+#companyModuleContainer .ef-searchable-native{
+ position:absolute!important;width:1px!important;height:1px!important;min-height:1px!important;
+ opacity:0!important;pointer-events:none!important;clip-path:inset(50%)!important;
+ margin:0!important;padding:0!important;border:0!important;overflow:hidden!important
+}
+
+/* Keep the CRM form actions in normal document flow; never cover the form/table below. */
+#companyModuleContainer #efCrmHub .ef-crm-form-actions{
+ position:static!important;inset:auto!important;transform:none!important;z-index:auto!important;
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:9px;
+ margin:0;padding:12px 16px 14px;background:#fff;border-top:1px solid #e2e8f0
+}
+#companyModuleContainer #efCrmHub .ef-crm-card{overflow:visible}
+#companyModuleContainer #efCrmHub .ef-crm-body{padding-bottom:14px}
+#companyModuleContainer #efEnqHub .ef-register-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#companyModuleContainer #efEnqHub .ef-register-card-head .ldm-inline-actions{
+ display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;min-width:0;margin-left:auto
+}
+#companyModuleContainer #efEnqHub #enqTotalPill{white-space:nowrap;flex:0 0 auto}
+#companyModuleContainer #efEnqHub #enqRefreshBtn{min-width:84px;flex:0 0 auto}
+
+/* Compact, readable status messages with a clear symbol and human wording. */
+#companyModuleContainer .cst-alert-banner{
+ display:flex;align-items:flex-start;justify-content:flex-start;flex-wrap:nowrap;
+ gap:9px;max-width:100%;overflow-wrap:anywhere
+}
+#companyModuleContainer .cst-alert-symbol{
+ display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;
+ width:20px;height:20px;border-radius:50%;font-size:12px;font-weight:800;line-height:1
+}
+#companyModuleContainer .cst-alert-message{display:block;min-width:0;line-height:1.45}
+#companyModuleContainer .cst-alert-banner.is-error .cst-alert-symbol{background:#fee2e2;color:#b91c1c}
+#companyModuleContainer .cst-alert-banner.is-request .cst-alert-symbol{background:#fef3c7;color:#92400e}
+#companyModuleContainer .cst-alert-banner.is-override .cst-alert-symbol{background:#ede9fe;color:#6d28d9}
+@media(max-width:760px){
+ #companyModuleContainer #efCrmHub .ef-crm-form-actions{justify-content:stretch}
+ #companyModuleContainer #efCrmHub .ef-crm-form-actions button{flex:1 1 140px}
+ #companyModuleContainer #efEnqHub .ef-register-card-head .ldm-inline-actions{width:100%;justify-content:flex-start;margin-left:0}
+}
