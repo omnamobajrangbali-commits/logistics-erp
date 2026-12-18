@@ -214,21 +214,19 @@
                     <div class="ef-table-wrap">
                         <table class="ef-table ef-saas-table">
                             <thead>
-                                <tr>
-                                    <th>CUSTOMER ID</th>
-                                    <th>CUSTOMER NAME</th>
-                                    <th>BRANCH</th>
-                                    <th>TYPE</th>
-                                    <th>CONTACT PERSON</th>
-                                    <th>MOBILE</th>
-                                    <th>CITY / STATE</th>
-                                    <th>CREDIT TERMS</th>
-                                    <th>STATUS</th>
-                                    <th>VERIFICATION</th>
-                                    <th>ACTIONS</th>
-                                </tr>
-                            </thead>
-                            <tbody id="cstRegisterRows"></tbody>
+    <tr>
+        <th>CUSTOMER ID</th>
+        <th>CUSTOMER NAME</th>
+        <th>BRANCH</th>
+        <th>TYPE</th>
+        <th>CONTACT PERSON</th>
+        <th>MOBILE</th>
+        <th>CITY / STATE</th>
+        <th>CREDIT TERMS</th>
+        <th>STATUS</th>
+        <th>ACTIONS</th>
+    </tr>
+</thead>                            <tbody id="cstRegisterRows"></tbody>
                         </table>
                     </div>
                 </div>
