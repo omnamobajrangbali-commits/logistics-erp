@@ -647,8 +647,8 @@ module.exports = async function handleCstEnqApi({
         const creator = cleanStr(customerRow.created_by, 120).toLowerCase();
         const actorKeys = [cleanStr(user.username,120), cleanStr(user.full_name,120)].filter(Boolean).map(x => x.toLowerCase());
         if (creator && actorKeys.includes(creator) && !user.is_super_admin) return deny(res, 403, "ENTRY CREATOR CANNOT VERIFY THEIR OWN CUSTOMER ENTRY");
-        if(checkStatus==="Verified"){
-            const k=customerRow.kyc_documents&&typeof customerRow.kyc_documents==="object"?customerRow.kyc_documents:{};
+        if(checkStatus==="Verified" && !user.is_super_admin){
+        const k=customerRow.kyc_documents&&typeof customerRow.kyc_documents==="object"?customerRow.kyc_documents:{};
             const bank=customerRow.bank_details&&typeof customerRow.bank_details==="object"?customerRow.bank_details:{};
             const hasFile=x=>Boolean(x&&typeof x==="object"&&typeof x.dataUrl==="string"&&x.dataUrl.startsWith("data:"));
             const requiredFileByKey={
