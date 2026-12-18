@@ -1339,7 +1339,7 @@
                 const group=el("section","cst-verify-detail-group");
                 group.append(el("h4","",heading+" · MAKER CONFIRMED"));
                 const grid=el("div","cst-verify-detail-grid");
-                items.forEach(([label,value])=>{
+                items.filter(([label,value])=>value!==null&&value!==undefined&&String(value).trim()!=="").forEach(([label,value])=>{
                     const cell=el("div","cst-verify-detail");
                     cell.append(el("span","",label),el("strong","",value===null||value===undefined||value===""?"—":String(value)));
                     grid.append(cell);
