@@ -689,11 +689,13 @@ function enhanceSearchableSelect(select){
  });
  optionObserver.observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
  select.form?.addEventListener("reset",()=>setTimeout(()=>{input.value="";sync();},0));
- document.addEventListener("click",ev=>{
-  if(!wrapper.contains(ev.target)){
-   list.hidden=true;
-   input.setAttribute("aria-expanded","false");
-  }
+ wrapper.addEventListener("focusout",()=>{
+  setTimeout(()=>{
+   if(!wrapper.contains(document.activeElement)){
+    list.hidden=true;
+    input.setAttribute("aria-expanded","false");
+   }
+  },0);
  });
  sync();
 }
@@ -710,6 +712,19 @@ function initErpSearchableSelects(root=document){
    records.forEach(record=>record.addedNodes.forEach(scan));
   });
   window.__erpSearchableSelectObserver.observe(document.body,{childList:true,subtree:true});
+ }
+ if(!window.__erpSearchableComboCloseBound){
+  window.__erpSearchableComboCloseBound=true;
+  document.addEventListener("pointerdown",ev=>{
+   document.querySelectorAll(".ef-searchable-select").forEach(wrapper=>{
+    if(!wrapper.contains(ev.target)){
+     const list=wrapper.querySelector(".ef-searchable-options");
+     const input=wrapper.querySelector(".ef-searchable-input");
+     if(list)list.hidden=true;
+     if(input)input.setAttribute("aria-expanded","false");
+    }
+   });
+  });
  }
 }
 window.erpEnableSearchableSelects=initErpSearchableSelects;
