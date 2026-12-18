@@ -1477,29 +1477,38 @@
 
             const detailsHost = document.getElementById("cstVerifyCustomerDetails");
             detailsHost.replaceChildren();
+            const makerStatus=c.tab_verification_status&&typeof c.tab_verification_status==="object"?c.tab_verification_status:{};
+            const makerConfirmed=tab=>Boolean(makerStatus[tab]?.confirmed??c.tab_verifications?.[tab]);
+            const kyc=c.kyc_documents&&typeof c.kyc_documents==="object"?c.kyc_documents:{};
+            const bank=c.bank_details&&typeof c.bank_details==="object"?c.bank_details:{};
             const detailGroups = [
-                ["LEGAL & BUSINESS", [
-                    ["Legal name",c.customer_name],["Trade name",c.trade_name],["Customer type",c.customer_type],
-                    ["Legal entity",c.legal_entity_type],["Industry",c.industry_sector],["Website",c.website],
-                    ["Customer category",c.customer_category],["Branch ID",c.branch_id]
+                ["tab1","01 · BASIC IDENTITY",[
+                    ["Legal name",c.customer_name],["Trade name",c.trade_name],["Customer type",c.customer_type],["Legal entity",c.legal_entity_type],
+                    ["Parent company",c.group_parent_company],["Industry",c.industry_sector],["Website",c.website],["Customer category",c.customer_category],["Customer source",c.customer_source],["Branch",c.branch_name||c.branch_id]
                 ]],
-                ["CONTACT", [
-                    ["Contact person",c.primary_contact_person],["Designation",c.designation],["Mobile",c.mobile_number],
-                    ["Alternate mobile",c.alternate_mobile],["Email",c.email_address],["Alternate email",c.alternate_email],
-                    ["Landline",c.landline],["WhatsApp",c.whatsapp_number]
+                ["tab2","02 · CONTACT DETAILS",[
+                    ["Contact person",c.primary_contact_person],["Designation",c.designation],["Mobile",c.mobile_number],["Alternate mobile",c.alternate_mobile],
+                    ["Email",c.email_address],["Alternate email",c.alternate_email],["Landline",c.landline],["WhatsApp",c.whatsapp_number]
                 ]],
-                ["REGISTERED ADDRESS", [
-                    ["Address",c.registered_address],["City",c.city],["District",c.district],["State",c.state],
-                    ["PIN code",c.pin_code],["Country",c.country],["Billing address",c.billing_address]
+                ["tab3","03 · ADDRESS & LOCATIONS",[
+                    ["Registered address",c.registered_address],["City",c.city],["District",c.district],["State",c.state],["PIN code",c.pin_code],
+                    ["Country",c.country],["Billing address",c.billing_address]
                 ]],
-                ["COMMERCIAL PROFILE", [
-                    ["Payment terms",c.payment_terms],["Credit days",c.credit_days],["Credit limit",c.credit_limit],
-                    ["Currency",c.default_currency],["GST treatment",c.gst_treatment]
+                ["tab4","04 · STATUTORY KYC & BANK DETAILS",[
+                    ["PAN",kyc.pan?.docNumber],["GSTIN",kyc.gstin?.docNumber],["TAN",kyc.tan?.docNumber],["CIN / LLPIN",kyc.cin_llpin?.docNumber],
+                    ["Address Proof",kyc.address_proof?.docNumber],["Udyam",kyc.udyam?.docNumber],["Bank name",bank.bankName],
+                    ["Account number",bank.accountNumber],["Account type",bank.accountType],["IFSC",bank.ifscCode],["RTGS / NEFT",bank.rtgsNeftCode]
+                ]],
+                ["tab5","05 · CREDIT & FINANCIAL TERMS",[
+                    ["Payment terms",c.payment_terms],["Credit days",c.credit_days],["Credit limit",c.credit_limit],["Currency",c.default_currency],
+                    ["TDS applicable",c.tds_applicable?"Yes":"No"],["TDS section",c.tds_section],["GST treatment",c.gst_treatment],
+                    ["Billing cycle",c.default_billing_cycle],["Last 2-year turnover",c.turnover_last_2_years],["Projected monthly business",c.projected_monthly_business]
                 ]]
             ];
-            detailGroups.forEach(([heading,items]) => {
+            detailGroups.forEach(([tab,heading,items]) => {
+                if(!makerConfirmed(tab)) return;
                 const group=el("section","cst-verify-detail-group");
-                group.append(el("h4","",heading));
+                group.append(el("h4","",heading+" · MAKER CONFIRMED"));
                 const grid=el("div","cst-verify-detail-grid");
                 items.forEach(([label,value])=>{
                     const cell=el("div","cst-verify-detail");
