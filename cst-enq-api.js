@@ -675,7 +675,8 @@ module.exports = async function handleCstEnqApi({
             await pool.query(
                 `INSERT INTO public.cst_customer_verification_checks(company_id,customer_id,check_key,check_label,required,evidence_summary)
                  VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(company_id,customer_id,check_key) DO UPDATE SET
-                 check_label=EXCLUDED.check_label,required=EXCLUDED.required,evidence_summary=COALESCE(public.cst_customer_verification_checks.evidence_summary,EXCLUDED.evidence_summary)`,
+                 check_label=EXCLUDED.check_label,required=EXCLUDED.required,evidence_summary=EXCLUDED.evidence_summary,
+                 check_status='Not Checked',verifier_remark=NULL,verified_by=NULL,verified_by_name=NULL,verified_by_user_id=NULL,verified_at=NULL,updated_at=NOW()`,
                 [cid,customerId,key,label,required,enteredValue]
             );
         }
@@ -845,6 +846,9 @@ module.exports = async function handleCstEnqApi({
             [cid,customerId,requestId,nextStatus,responseNote||null,user.user_id,actorName,savedAttachment?JSON.stringify(savedAttachment):null,uploadedDocumentId]
         );
         if(!r.rowCount) return deny(res,404,"DOCUMENT REQUEST NOT FOUND");
+        if(nextStatus==="Received"){
+            await pool.query("UPDATE public.cst_customer_verification_checks SET check_status='Not Checked',verifier_remark=NULL,verified_by=NULL,verified_by_name=NULL,verified_by_user_id=NULL,verified_at=NULL,updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 AND check_key=$3",[cid,customerId,"CUSTOM_REQUEST_"+requestId]);
+        }
         await pool.query("INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'DOCUMENT_REQUEST_UPDATED',$3::jsonb,$4,$5)",[cid,customerId,JSON.stringify({request_id:requestId,request_status:nextStatus,response_note:responseNote}),user.user_id,actorName]);
         return sendJson(res,200,{success:true,documentRequest:r.rows[0]});
     }
