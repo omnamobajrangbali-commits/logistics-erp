@@ -1084,7 +1084,6 @@
                 projected_monthly_business: g("cst_projected_monthly_business") === "" ? null : Number(g("cst_projected_monthly_business")),
                 tab_verifications: tabVerifications,
                 tab_verification_status: Object.fromEntries(["tab1","tab2","tab3","tab4","tab5"].map(key => [key,{confirmed:Boolean(tabVerifications[key])}])),
-                other_documents: otherDocuments,
                 overall_verification_status: g("cst_overall_verification_status") || "Pending",
                 verified_by: g("cst_verified_by")
             };
