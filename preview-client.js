@@ -732,13 +732,14 @@
                 { lookup_id: 6, lookup_type: "COMPANY_TYPE", lookup_value: "Private Limited Company" },
                 { lookup_id: 7, lookup_type: "NATURE_OF_BUSINESS", lookup_value: "Manufacturing" }
             ],
+            leadSources: [],
             leads: [
                 {
                     lead_id: 1, company_id: 1, branch_id: 1, lead_code: "LD-2026-0001",
-                    lead_source: "Facebook", company_name: "Bharat Forgings & Alloys",
+                    source_id: null, lead_source: "", company_name: "Bharat Forgings & Alloys",
                     contact_person_name: "Sandeep Agarwal", contact_number: "9831001122",
                     address: "Plot 22, Dankuni Industrial Belt, West Bengal",
-                    additional_info: "Facebook ad message: claims monthly steel movement (unverified).",
+                    additional_info: "Online inquiry note: claims monthly steel movement (unverified).",
                     additional_info_verified: false, entry_method: "manual",
                     verification_status: "Unverified", priority_code: null,
                     latest_outcome: null, latest_remark: null, last_followup_at: null, followup_count: 0,
@@ -749,6 +750,7 @@
             leadFollowups: [],
             leadImportBatches: [],
             leadDuplicateReviews: [],
+            nextLeadSourceId: 1,
             nextLeadId: 2,
             nextLeadFollowupId: 1,
             nextLeadBatchId: 1,
@@ -781,10 +783,12 @@
                 if (!memoryStore.nextPlanningId) memoryStore.nextPlanningId = seed.nextPlanningId;
                 if (!memoryStore.nextCstDocId) memoryStore.nextCstDocId = seed.nextCstDocId;
                 if (!memoryStore.nextDocTypeId) memoryStore.nextDocTypeId = seed.nextDocTypeId;
+                if (!Array.isArray(memoryStore.leadSources)) memoryStore.leadSources = seed.leadSources;
                 if (!Array.isArray(memoryStore.leads)) memoryStore.leads = seed.leads;
                 if (!Array.isArray(memoryStore.leadFollowups)) memoryStore.leadFollowups = seed.leadFollowups;
                 if (!Array.isArray(memoryStore.leadImportBatches)) memoryStore.leadImportBatches = seed.leadImportBatches;
                 if (!Array.isArray(memoryStore.leadDuplicateReviews)) memoryStore.leadDuplicateReviews = seed.leadDuplicateReviews;
+                if (!memoryStore.nextLeadSourceId) memoryStore.nextLeadSourceId = seed.nextLeadSourceId;
                 if (!memoryStore.nextLeadId) memoryStore.nextLeadId = seed.nextLeadId;
                 if (!memoryStore.nextLeadFollowupId) memoryStore.nextLeadFollowupId = seed.nextLeadFollowupId;
                 if (!memoryStore.nextLeadBatchId) memoryStore.nextLeadBatchId = seed.nextLeadBatchId;
@@ -1422,23 +1426,116 @@
             };
         }
 
-        // --- Standalone Lead Management (LDM-01) Client Preview Endpoints ---
+        // --- Standalone Lead Source Master & Lead Management (LDM-01) Client Preview Endpoints ---
+        if (urlPath === "/api/lead-sources" || urlPath.startsWith("/api/lead-sources/")) {
+            const nextSourceCode = () => {
+                let max = 0;
+                for (const s of store.leadSources.filter(x => x.company_id === currentCid)) {
+                    const tail = String(s.source_code || "").replace(/^LS-/i, "");
+                    const n = parseInt(tail, 10);
+                    if (Number.isFinite(n) && n > max) max = n;
+                }
+                return `LS-${String(max + 1).padStart(4, "0")}`;
+            };
+            if (method === "GET" && urlPath === "/api/lead-sources") {
+                const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
+                const sf = (parsed.searchParams.get("status") || "").trim();
+                const sources = store.leadSources
+                    .filter(s => s.company_id === currentCid)
+                    .filter(s => !sf || s.status === sf)
+                    .map(s => ({
+                        ...s,
+                        lead_count: store.leads.filter(l => l.company_id === currentCid && Number(l.source_id) === Number(s.source_id)).length
+                    }))
+                    .filter(s => !q || [s.source_code, s.source_name, s.source_description, s.status].some(v => String(v || "").toLowerCase().includes(q)))
+                    .sort((a, b) => String(a.source_name || "").localeCompare(String(b.source_name || "")));
+                return jsonResponse(200, { success: true, sources });
+            }
+            const oneSrc = urlPath.match(/^\/api\/lead-sources\/(\d+)$/);
+            if (method === "GET" && oneSrc) {
+                const sid = Number(oneSrc[1]);
+                const src = store.leadSources.find(x => x.company_id === currentCid && x.source_id === sid);
+                if (!src) return jsonResponse(404, { success: false, message: "LEAD SOURCE NOT FOUND" });
+                return jsonResponse(200, { success: true, source: src });
+            }
+            if (method === "POST" && urlPath === "/api/lead-sources/save") {
+                const d = parseBody(init);
+                const source_name = String(d.source_name || "").replace(/\s+/g, " ").trim().slice(0, 120);
+                const source_description = String(d.source_description || "").trim().slice(0, 1000);
+                const status = d.status === "Inactive" ? "Inactive" : "Active";
+                if (!source_name) return jsonResponse(400, { success: false, message: "SOURCE NAME IS REQUIRED" });
+                const now = new Date().toISOString();
+                const actor = DEMO_USER.full_name;
+                if (d.source_id) {
+                    const sid = Number(d.source_id);
+                    const src = store.leadSources.find(x => x.company_id === currentCid && x.source_id === sid);
+                    if (!src) return jsonResponse(404, { success: false, message: "LEAD SOURCE NOT FOUND" });
+                    const dup = store.leadSources.find(x => x.company_id === currentCid && x.source_id !== sid && String(x.source_name || "").toLowerCase().trim() === source_name.toLowerCase());
+                    if (dup) return jsonResponse(409, { success: false, message: "A LEAD SOURCE WITH THIS NAME ALREADY EXISTS" });
+                    Object.assign(src, { source_name, source_description, status, modified_by: actor, modified_at: now });
+                    for (const l of store.leads) {
+                        if (l.company_id === currentCid && Number(l.source_id) === sid) l.lead_source = source_name;
+                    }
+                    saveStore(store);
+                    return jsonResponse(200, { success: true, source: src });
+                }
+                const dup = store.leadSources.find(x => x.company_id === currentCid && String(x.source_name || "").toLowerCase().trim() === source_name.toLowerCase());
+                if (dup) return jsonResponse(409, { success: false, message: "A LEAD SOURCE WITH THIS NAME ALREADY EXISTS" });
+                const src = {
+                    source_id: store.nextLeadSourceId++,
+                    company_id: currentCid,
+                    source_code: nextSourceCode(),
+                    source_name,
+                    source_description,
+                    status,
+                    created_at: now,
+                    created_by: actor,
+                    modified_at: now,
+                    modified_by: actor
+                };
+                store.leadSources.push(src);
+                saveStore(store);
+                return jsonResponse(201, { success: true, source: src });
+            }
+            const srcStatus = urlPath.match(/^\/api\/lead-sources\/(\d+)\/status$/);
+            if (method === "POST" && srcStatus) {
+                const sid = Number(srcStatus[1]);
+                const src = store.leadSources.find(x => x.company_id === currentCid && x.source_id === sid);
+                if (!src) return jsonResponse(404, { success: false, message: "LEAD SOURCE NOT FOUND" });
+                const d = parseBody(init);
+                const nextStatus = d.status === "Inactive" ? "Inactive" : (d.status === "Active" ? "Active" : null);
+                if (!nextStatus) return jsonResponse(400, { success: false, message: "STATUS MUST BE ACTIVE OR INACTIVE" });
+                src.status = nextStatus;
+                src.modified_by = DEMO_USER.full_name;
+                src.modified_at = new Date().toISOString();
+                saveStore(store);
+                return jsonResponse(200, { success: true, source: src });
+            }
+            return jsonResponse(404, { success: false, message: "LEAD SOURCE API ROUTE NOT FOUND" });
+        }
+
         if (urlPath === "/api/leads" || urlPath.startsWith("/api/leads/")) {
-            const LEAD_SOURCES = ["Facebook", "Website", "WhatsApp", "Referral", "Telephone Call", "Field Visit", "Excel Import", "Email", "Other"];
             const LEAD_OUTCOMES = [
                 "Contact successful", "Contact unsuccessful", "Number not reachable",
                 "Company provided additional information", "Company expressed interest",
                 "Information found irrelevant", "Further follow-up required"
             ];
-            const LEAD_PRIORITIES = Array.from({ length: 18 }, (_, i) => {
-                const n = String(i + 1).padStart(2, "0");
-                return { priority_code: `P-${n}`, priority_label: `Priority ${n} (To be finalized)`, display_order: i + 1, is_active: true };
-            });
             const TEMPLATE_HEADERS = ["Lead Source", "Company Name", "Contact Person Name", "Contact Person Contact Number", "Address", "Additional Information (Unverified)"];
             const NOISE = new Set(["pvt","ltd","limited","private","llp","inc","co","company","corp","corporation","ms","m","s","india","indian","enterprises","enterprise","industries","industry","traders","trading","logistics","transport","transports","services","service","solutions","group","and","the","of","for","shri","shree","sri","new","global","international","associates","agencies","agency","works","brothers","bros","sons"]);
             const normPhone = v => { const d = String(v || "").replace(/\D+/g, ""); return d.length > 10 ? d.slice(-10) : d; };
             const normName = v => String(v || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
             const sigWords = v => normName(v).split(" ").filter(w => w.length >= 3 && !NOISE.has(w));
+            const enrichLead = l => {
+                if (!l) return l;
+                const src = l.source_id ? store.leadSources.find(s => s.company_id === currentCid && Number(s.source_id) === Number(l.source_id)) : null;
+                return {
+                    ...l,
+                    source_code: src ? src.source_code : "",
+                    source_name: src ? src.source_name : (l.lead_source || ""),
+                    lead_source_display: src ? src.source_name : (l.lead_source || ""),
+                    source_status: src ? src.status : null
+                };
+            };
             const matchDup = (cand, existing) => {
                 const cp = normPhone(cand.contact_number);
                 const cn = normName(cand.company_name);
@@ -1469,14 +1566,14 @@
 
             if (method === "GET" && urlPath === "/api/leads/template.csv") {
                 const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-                const sample = ["Facebook", "Sample Steel Industries Pvt Ltd", "Rajesh Sharma", "9876543210", "Plot 14, Industrial Area, Raipur, Chhattisgarh", "Submitted online inquiry (unverified)"];
+                const sample = ["", "Sample Steel Industries Pvt Ltd", "Rajesh Sharma", "9876543210", "Plot 14, Industrial Area, Raipur, Chhattisgarh", "Submitted online inquiry (unverified)"];
                 return new Response("\uFEFF" + TEMPLATE_HEADERS.map(esc).join(",") + "\r\n" + sample.map(esc).join(",") + "\r\n", {
                     status: 200,
                     headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="RAJA_ERP_Lead_Import_Template.csv"' }
                 });
             }
             if (method === "GET" && urlPath === "/api/leads/template.xls") {
-                const sample = ["Facebook", "Sample Steel Industries Pvt Ltd", "Rajesh Sharma", "9876543210", "Plot 14, Industrial Area, Raipur, Chhattisgarh", "Submitted online inquiry (unverified)"];
+                const sample = ["", "Sample Steel Industries Pvt Ltd", "Rajesh Sharma", "9876543210", "Plot 14, Industrial Area, Raipur, Chhattisgarh", "Submitted online inquiry (unverified)"];
                 const hdr = TEMPLATE_HEADERS.map(h => `<Cell ss:StyleID="hdr"><Data ss:Type="String">${escXml(h)}</Data></Cell>`).join("");
                 const smp = sample.map(v => `<Cell ss:StyleID="smp"><Data ss:Type="String">${escXml(v)}</Data></Cell>`).join("");
                 const xml = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#173A58" ss:Pattern="Solid"/></Style><Style ss:ID="smp"><Font ss:Italic="1" ss:Color="#475569"/><Interior ss:Color="#F1F5F9" ss:Pattern="Solid"/></Style></Styles><Worksheet ss:Name="Leads_Template"><Table><Row>${hdr}</Row><Row>${smp}</Row></Table></Worksheet></Workbook>`;
@@ -1486,7 +1583,10 @@
                 });
             }
             if (method === "GET" && urlPath === "/api/leads/meta") {
-                return jsonResponse(200, { success: true, sources: LEAD_SOURCES, outcomes: LEAD_OUTCOMES, priorities: LEAD_PRIORITIES, templateHeaders: TEMPLATE_HEADERS });
+                const activeSources = store.leadSources
+                    .filter(s => s.company_id === currentCid && s.status === "Active")
+                    .sort((a, b) => String(a.source_name || "").localeCompare(String(b.source_name || "")));
+                return jsonResponse(200, { success: true, sources: activeSources, outcomes: LEAD_OUTCOMES, priorities: [], templateHeaders: TEMPLATE_HEADERS });
             }
             if (method === "GET" && urlPath === "/api/leads/import-batches") {
                 const batches = store.leadImportBatches.filter(b => b.company_id === currentCid).slice().reverse();
@@ -1494,11 +1594,13 @@
             }
             if (method === "GET" && urlPath === "/api/leads/duplicates") {
                 const reviews = store.leadDuplicateReviews.filter(r => r.company_id === currentCid).map(r => {
-                    const l = store.leads.find(x => x.lead_id === r.lead_id) || {};
+                    const lRaw = store.leads.find(x => x.lead_id === r.lead_id) || {};
+                    const l = lRaw.lead_id ? enrichLead(lRaw) : {};
                     const ml = store.leads.find(x => x.lead_id === r.matched_lead_id) || {};
                     return {
                         ...r,
-                        lead_code: l.lead_code, lead_source: l.lead_source, company_name: l.company_name,
+                        lead_code: l.lead_code, source_id: l.source_id, source_code: l.source_code,
+                        lead_source: l.source_name || l.lead_source, company_name: l.company_name,
                         contact_person_name: l.contact_person_name, contact_number: l.contact_number,
                         address: l.address, additional_info: l.additional_info, verification_status: l.verification_status,
                         created_by: l.created_by, lead_created_at: l.created_at,
@@ -1513,7 +1615,7 @@
                 const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
                 const sf = (parsed.searchParams.get("status") || "").trim();
                 const pf = (parsed.searchParams.get("priority") || "").trim();
-                const all = store.leads.filter(l => l.company_id === currentCid);
+                const all = store.leads.filter(l => l.company_id === currentCid).map(enrichLead);
                 const summary = {
                     total_count: all.length,
                     unverified_count: all.filter(x => x.verification_status === "Unverified").length,
@@ -1525,7 +1627,7 @@
                     if (sf && l.verification_status !== sf) return false;
                     if (pf === "__UNASSIGNED__" && l.priority_code) return false;
                     if (pf && pf !== "__UNASSIGNED__" && l.priority_code !== pf) return false;
-                    if (q && ![l.lead_code, l.lead_source, l.company_name, l.contact_person_name, l.contact_number, l.address, l.latest_outcome, l.latest_remark].some(v => String(v || "").toLowerCase().includes(q))) return false;
+                    if (q && ![l.lead_code, l.source_code, l.source_name, l.lead_source, l.company_name, l.contact_person_name, l.contact_number, l.address, l.latest_outcome, l.latest_remark].some(v => String(v || "").toLowerCase().includes(q))) return false;
                     return true;
                 });
                 return jsonResponse(200, { success: true, leads: filtered, summary });
@@ -1533,38 +1635,69 @@
             const oneLead = urlPath.match(/^\/api\/leads\/(\d+)$/);
             if (method === "GET" && oneLead) {
                 const lid = Number(oneLead[1]);
-                const lead = store.leads.find(x => x.company_id === currentCid && x.lead_id === lid);
-                if (!lead) return jsonResponse(404, { success: false, message: "LEAD NOT FOUND" });
+                const leadRaw = store.leads.find(x => x.company_id === currentCid && x.lead_id === lid);
+                if (!leadRaw) return jsonResponse(404, { success: false, message: "LEAD NOT FOUND" });
                 const followups = store.leadFollowups.filter(f => f.company_id === currentCid && f.lead_id === lid).slice().reverse();
                 const duplicateReviews = store.leadDuplicateReviews.filter(r => r.company_id === currentCid && r.lead_id === lid).map(r => {
                     const ml = store.leads.find(x => x.lead_id === r.matched_lead_id) || {};
                     return { ...r, matched_lead_code: ml.lead_code, matched_company_name: ml.company_name };
                 });
-                return jsonResponse(200, { success: true, lead, followups, duplicateReviews });
+                return jsonResponse(200, { success: true, lead: enrichLead(leadRaw), followups, duplicateReviews });
+            }
+            const delLeadMatch = urlPath.match(/^\/api\/leads\/(\d+)(?:\/delete)?$/);
+            if ((method === "DELETE" && oneLead) || (method === "POST" && urlPath.match(/^\/api\/leads\/(\d+)\/delete$/))) {
+                const lid = Number((delLeadMatch || oneLead)[1]);
+                const idx = store.leads.findIndex(x => x.company_id === currentCid && x.lead_id === lid);
+                if (idx === -1) return jsonResponse(404, { success: false, message: "LEAD NOT FOUND" });
+                const removed = store.leads[idx];
+                store.leads.splice(idx, 1);
+                for (const l of store.leads) {
+                    if (l.company_id === currentCid && Number(l.merged_into_lead_id) === lid) l.merged_into_lead_id = null;
+                }
+                store.leadFollowups = store.leadFollowups.filter(f => !(f.company_id === currentCid && f.lead_id === lid));
+                store.leadDuplicateReviews = store.leadDuplicateReviews
+                    .filter(r => !(r.company_id === currentCid && r.lead_id === lid))
+                    .map(r => (r.company_id === currentCid && r.matched_lead_id === lid ? { ...r, matched_lead_id: null } : r));
+                saveStore(store);
+                return jsonResponse(200, { success: true, deleted_lead_id: lid, deleted_lead_code: removed.lead_code });
             }
             if (method === "POST" && urlPath === "/api/leads/save") {
                 const d = parseBody(init);
-                const lead_source = String(d.lead_source || "").trim();
+                const rawSourceId = d.source_id !== undefined && d.source_id !== null && d.source_id !== "" ? Number(d.source_id) : null;
                 const company_name = String(d.company_name || "").trim();
                 const contact_person_name = String(d.contact_person_name || "").trim();
                 const contact_number = String(d.contact_number || "").trim();
                 const address = String(d.address || "").trim();
                 const additional_info = String(d.additional_info || "").trim();
                 if (!company_name && !contact_person_name && !contact_number) return jsonResponse(400, { success: false, message: "ENTER AT LEAST COMPANY NAME, CONTACT PERSON NAME, OR CONTACT NUMBER" });
+                const existingLead = d.lead_id ? store.leads.find(x => x.company_id === currentCid && x.lead_id === Number(d.lead_id)) : null;
+                if (d.lead_id && !existingLead) return jsonResponse(404, { success: false, message: "LEAD NOT FOUND" });
+                let source_id = null;
+                let lead_source = "";
+                if (rawSourceId !== null) {
+                    const src = store.leadSources.find(s => s.company_id === currentCid && Number(s.source_id) === rawSourceId);
+                    if (!src) return jsonResponse(400, { success: false, message: "SELECTED LEAD SOURCE NOT FOUND" });
+                    const keepingSameInactive = existingLead && Number(existingLead.source_id) === Number(src.source_id);
+                    if (src.status !== "Active" && !keepingSameInactive) {
+                        return jsonResponse(400, { success: false, message: "SELECTED LEAD SOURCE IS INACTIVE. SELECT AN ACTIVE SOURCE." });
+                    }
+                    source_id = src.source_id;
+                    lead_source = src.source_name;
+                } else if (existingLead && d.lead_source) {
+                    lead_source = String(d.lead_source).trim();
+                }
                 const now = new Date().toISOString();
                 const actor = DEMO_USER.full_name;
-                if (d.lead_id) {
-                    const lead = store.leads.find(x => x.company_id === currentCid && x.lead_id === Number(d.lead_id));
-                    if (!lead) return jsonResponse(404, { success: false, message: "LEAD NOT FOUND" });
-                    Object.assign(lead, { lead_source, company_name, contact_person_name, contact_number, address, additional_info, updated_by: actor, updated_at: now });
+                if (existingLead) {
+                    Object.assign(existingLead, { source_id, lead_source, company_name, contact_person_name, contact_number, address, additional_info, updated_by: actor, updated_at: now });
                     saveStore(store);
-                    return jsonResponse(200, { success: true, lead, duplicateMatch: null });
+                    return jsonResponse(200, { success: true, lead: enrichLead(existingLead), duplicateMatch: null });
                 }
                 const dup = matchDup({ company_name, contact_number }, store.leads.filter(x => x.company_id === currentCid));
                 const lead = {
                     lead_id: store.nextLeadId++, company_id: currentCid, branch_id: store.activeBranchId || 1,
                     lead_code: nextYearSeqCode(store.leads, currentCid, "lead_code", "LD"),
-                    lead_source, company_name, contact_person_name, contact_number, address, additional_info,
+                    source_id, lead_source, company_name, contact_person_name, contact_number, address, additional_info,
                     additional_info_verified: false, entry_method: "manual",
                     verification_status: dup ? "Duplicate Hold" : "Unverified",
                     priority_code: null, latest_outcome: null, latest_remark: null, last_followup_at: null, followup_count: 0,
@@ -1580,7 +1713,7 @@
                     });
                 }
                 saveStore(store);
-                return jsonResponse(201, { success: true, lead, duplicateMatch: dup });
+                return jsonResponse(201, { success: true, lead: enrichLead(lead), duplicateMatch: dup });
             }
             if (method === "POST" && urlPath === "/api/leads/import/check") {
                 const d = parseBody(init);
@@ -1608,6 +1741,13 @@
                 if (!rows.length) return jsonResponse(400, { success: false, message: "NO LEAD ROWS PROVIDED FOR IMPORT" });
                 const now = new Date().toISOString();
                 const actor = DEMO_USER.full_name;
+                const srcByKey = new Map();
+                for (const s of store.leadSources) {
+                    if (s.company_id === currentCid && s.status === "Active") {
+                        srcByKey.set(String(s.source_name || "").toLowerCase().trim(), s);
+                        srcByKey.set(String(s.source_code || "").toLowerCase().trim(), s);
+                    }
+                }
                 const batch = {
                     batch_id: store.nextLeadBatchId++, company_id: currentCid,
                     file_name: String(d.file_name || "Excel Paste"), entry_method: d.entry_method === "excel_paste" ? "excel_paste" : "excel_upload",
@@ -1620,11 +1760,14 @@
                     const contact_person_name = String(raw.contact_person_name || "").trim();
                     const contact_number = String(raw.contact_number || "").trim();
                     if (!company_name && !contact_person_name && !contact_number) { batch.error_count++; continue; }
+                    const rawSrc = String(raw.lead_source || "").trim();
+                    const matchedSrc = rawSrc ? srcByKey.get(rawSrc.toLowerCase()) : null;
                     const dup = matchDup({ company_name, contact_number }, working);
                     const lead = {
                         lead_id: store.nextLeadId++, company_id: currentCid, branch_id: store.activeBranchId || 1,
                         lead_code: nextYearSeqCode(store.leads, currentCid, "lead_code", "LD"),
-                        lead_source: String(raw.lead_source || "Excel Import").trim(),
+                        source_id: matchedSrc ? matchedSrc.source_id : null,
+                        lead_source: matchedSrc ? matchedSrc.source_name : rawSrc,
                         company_name, contact_person_name, contact_number,
                         address: String(raw.address || "").trim(), additional_info: String(raw.additional_info || "").trim(),
                         additional_info_verified: false, entry_method: batch.entry_method,
@@ -1662,7 +1805,7 @@
                     remarks: String(d.remarks || "").trim(), assigned_priority: String(d.priority_code || "").trim() || null,
                     recorded_by: DEMO_USER.full_name, created_at: now
                 };
-                if (!fu.outcome && !fu.remarks && !fu.assigned_priority) return jsonResponse(400, { success: false, message: "RECORD AN OUTCOME, REMARK, OR TEAM-ASSIGNED PRIORITY" });
+                if (!fu.outcome && !fu.remarks && !fu.assigned_priority) return jsonResponse(400, { success: false, message: "RECORD AN OUTCOME OR REMARK" });
                 store.leadFollowups.push(fu);
                 if (lead.verification_status !== "Duplicate Hold") lead.verification_status = "Verified";
                 if (fu.outcome) lead.latest_outcome = fu.outcome;
@@ -1674,7 +1817,7 @@
                 lead.updated_by = DEMO_USER.full_name;
                 lead.updated_at = now;
                 saveStore(store);
-                return jsonResponse(201, { success: true, followup: fu, lead });
+                return jsonResponse(201, { success: true, followup: fu, lead: enrichLead(lead) });
             }
             const dupResMatch = urlPath.match(/^\/api\/leads\/duplicates\/(\d+)\/resolve$/);
             if (method === "POST" && dupResMatch) {
@@ -1694,7 +1837,7 @@
                 } else if (action === "merge") {
                     rev.review_status = "Merged";
                     if (src && target) {
-                        const note = `Merged from ${src.lead_code} (${src.lead_source || "Unknown"}): ${src.contact_person_name || ""} ${src.contact_number || ""} ${src.additional_info || ""}`.trim();
+                        const note = `Merged from ${src.lead_code} (${src.lead_source || "No source"}): ${src.contact_person_name || ""} ${src.contact_number || ""} ${src.additional_info || ""}`.trim();
                         target.additional_info = target.additional_info ? target.additional_info + "\n" + note : note;
                     }
                     if (src) { src.verification_status = "Merged"; src.merged_into_lead_id = rev.matched_lead_id; src.latest_remark = remark || "Merged into existing lead"; }

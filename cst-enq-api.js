@@ -49,20 +49,19 @@ async function ensureCstSchema(pool) {
     if (cstSchemaPromise) return cstSchemaPromise;
     cstSchemaPromise = (async () => {
         try {
-            await pool.query(`
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS created_by_user_id BIGINT;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS maker_checked_by VARCHAR(120);
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS maker_checked_at TIMESTAMPTZ;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verified_by_user_id BIGINT;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS address_proof_number VARCHAR(120);
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS tab_verification_status JSONB NOT NULL DEFAULT '{}'::jsonb;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS other_documents JSONB NOT NULL DEFAULT '[]'::jsonb;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS additional_doc_requests JSONB NOT NULL DEFAULT '[]'::jsonb;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verification_remarks TEXT;
-                ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS superadmin_override JSONB NOT NULL DEFAULT '{}'::jsonb;
-
-                CREATE TABLE IF NOT EXISTS public.customer_doc_types (
+            const statements = [
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS created_by_user_id BIGINT`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS maker_checked_by VARCHAR(120)`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS maker_checked_at TIMESTAMPTZ`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verified_by_user_id BIGINT`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS address_proof_number VARCHAR(120)`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS tab_verification_status JSONB NOT NULL DEFAULT '{}'::jsonb`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS other_documents JSONB NOT NULL DEFAULT '[]'::jsonb`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS additional_doc_requests JSONB NOT NULL DEFAULT '[]'::jsonb`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS verification_remarks TEXT`,
+                `ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS superadmin_override JSONB NOT NULL DEFAULT '{}'::jsonb`,
+                `CREATE TABLE IF NOT EXISTS public.customer_doc_types (
                     doc_type_id BIGSERIAL PRIMARY KEY,
                     company_id BIGINT REFERENCES public.company_master(company_id) ON DELETE CASCADE,
                     type_name VARCHAR(120) NOT NULL,
@@ -70,12 +69,10 @@ async function ensureCstSchema(pool) {
                     is_active BOOLEAN NOT NULL DEFAULT TRUE,
                     created_by VARCHAR(120),
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                );
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_doc_types_company_name
-                    ON public.customer_doc_types (COALESCE(company_id, 0), LOWER(type_name));
-
-                INSERT INTO public.customer_doc_types (company_id, type_name, is_system_default, is_active, created_by)
-                VALUES
+                )`,
+                `CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_doc_types_company_name ON public.customer_doc_types (COALESCE(company_id, 0), LOWER(type_name))`,
+                `INSERT INTO public.customer_doc_types (company_id, type_name, is_system_default, is_active, created_by)
+                 VALUES
                     (NULL, 'Board Resolution', TRUE, TRUE, 'SYSTEM'),
                     (NULL, 'ISO Certificate', TRUE, TRUE, 'SYSTEM'),
                     (NULL, 'Trade License', TRUE, TRUE, 'SYSTEM'),
@@ -85,9 +82,8 @@ async function ensureCstSchema(pool) {
                     (NULL, 'Insurance Policy', TRUE, TRUE, 'SYSTEM'),
                     (NULL, 'Bank Solvency Certificate', TRUE, TRUE, 'SYSTEM'),
                     (NULL, 'NDA / SLA', TRUE, TRUE, 'SYSTEM')
-                ON CONFLICT DO NOTHING;
-
-                CREATE TABLE IF NOT EXISTS public.customer_documents (
+                 ON CONFLICT DO NOTHING`,
+                `CREATE TABLE IF NOT EXISTS public.customer_documents (
                     document_id BIGSERIAL PRIMARY KEY,
                     company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
                     customer_id BIGINT NOT NULL REFERENCES public.customers(customer_id) ON DELETE CASCADE,
@@ -113,15 +109,17 @@ async function ensureCstSchema(pool) {
                     verified_by_user_id BIGINT,
                     verified_at TIMESTAMPTZ,
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                );
-                CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_documents_cust_cat_key
-                    ON public.customer_documents (company_id, customer_id, doc_category, doc_key);
-                CREATE INDEX IF NOT EXISTS idx_customer_documents_queue
-                    ON public.customer_documents (company_id, customer_id, verification_status);
-            `);
+                )`,
+                `CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_documents_cust_cat_key ON public.customer_documents (company_id, customer_id, doc_category, doc_key)`,
+                `CREATE INDEX IF NOT EXISTS idx_customer_documents_queue ON public.customer_documents (company_id, customer_id, verification_status)`
+            ];
+            for (const sql of statements) {
+                await pool.query(sql);
+            }
             cstSchemaReady = true;
         } catch (err) {
             cstSchemaPromise = null;
+            console.error("[CST SCHEMA ERROR]", err?.code || "", err?.message || err);
             throw err;
         }
     })();
@@ -760,7 +758,14 @@ module.exports = async function handleCstEnqApi({
     }
 
     if (urlPath.startsWith("/api/cst/")) {
-        await ensureCstSchema(pool);
+        try {
+            await ensureCstSchema(pool);
+        } catch (err) {
+            if (err?.code === "42P01") {
+                return deny(res, 404, "CUSTOMER MASTER TABLE NOT INITIALIZED");
+            }
+            return deny(res, 500, `CUSTOMER SCHEMA ERROR: ${cleanStr(err?.message || "DATABASE ERROR", 160)}`);
+        }
     }
 
     // -----------------------------------------
@@ -1569,7 +1574,7 @@ module.exports = async function handleCstEnqApi({
     // -----------------------------------------
     if (req.method === "GET" && urlPath === "/api/enq/enquiries") {
         if (!await canDo("OPS_ENQUIRY", "VIEW")) return deny(res, 403, "ENQUIRY VIEW ACCESS DENIED");
-        if (session.branchId && !await hasBranchAccess(user, cid, session.branchId)) {
+        if (!user?.is_super_admin && session.branchId && !await hasBranchAccess(user, cid, session.branchId)) {
             return deny(res, 403, "BRANCH ACCESS DENIED");
         }
         await crmEmpApi.ensureSchema(pool);

@@ -1,8 +1,31 @@
 -- =====================================================================
 -- RAJA LOGISTICS ERP — STANDALONE LEAD MANAGEMENT SCHEMA (LDM-01)
+-- Includes Lead Source Master (dynamic, zero hardcoded values).
 -- Purely separate from Enquiry, Quotation, CRM Desk & Customer Master.
 -- Idempotent migration (safe to run multiple times on PostgreSQL/Supabase).
 -- =====================================================================
+
+CREATE TABLE IF NOT EXISTS public.lead_sources (
+    source_id BIGSERIAL PRIMARY KEY,
+    company_id BIGINT NOT NULL,
+    source_code VARCHAR(40) NOT NULL,
+    source_name VARCHAR(120) NOT NULL,
+    source_description TEXT NOT NULL DEFAULT '',
+    status VARCHAR(20) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_by VARCHAR(120),
+    created_by_user_id BIGINT,
+    modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    modified_by VARCHAR(120),
+    modified_by_user_id BIGINT
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lead_sources_company_code
+    ON public.lead_sources (company_id, source_code);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lead_sources_company_name
+    ON public.lead_sources (company_id, LOWER(TRIM(source_name)));
+CREATE INDEX IF NOT EXISTS ix_lead_sources_company_status
+    ON public.lead_sources (company_id, status, source_name);
 
 CREATE TABLE IF NOT EXISTS public.lead_import_batches (
     batch_id BIGSERIAL PRIMARY KEY,
@@ -23,6 +46,7 @@ CREATE TABLE IF NOT EXISTS public.leads (
     company_id BIGINT NOT NULL,
     branch_id BIGINT,
     lead_code VARCHAR(40) NOT NULL,
+    source_id BIGINT REFERENCES public.lead_sources(source_id) ON DELETE SET NULL,
     lead_source VARCHAR(120) DEFAULT '',
     company_name VARCHAR(240) DEFAULT '',
     contact_person_name VARCHAR(180) DEFAULT '',
@@ -48,12 +72,18 @@ CREATE TABLE IF NOT EXISTS public.leads (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Safe upgrade for existing databases created before Lead Source Master
+ALTER TABLE public.leads
+    ADD COLUMN IF NOT EXISTS source_id BIGINT REFERENCES public.lead_sources(source_id) ON DELETE SET NULL;
+
 CREATE UNIQUE INDEX IF NOT EXISTS ux_leads_company_code
     ON public.leads (company_id, lead_code);
 CREATE INDEX IF NOT EXISTS ix_leads_company_status
     ON public.leads (company_id, verification_status, created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_leads_company_batch
     ON public.leads (company_id, import_batch_id);
+CREATE INDEX IF NOT EXISTS ix_leads_company_source
+    ON public.leads (company_id, source_id);
 
 CREATE TABLE IF NOT EXISTS public.lead_followups (
     followup_id BIGSERIAL PRIMARY KEY,
@@ -97,24 +127,7 @@ CREATE TABLE IF NOT EXISTS public.lead_priority_options (
     is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
--- Predefined 18 placeholder dropdown values (exact labels to be finalized separately)
-INSERT INTO public.lead_priority_options (priority_code, priority_label, display_order) VALUES
-    ('P-01', 'Priority 01 (Unassigned Final Label)', 1),
-    ('P-02', 'Priority 02 (Unassigned Final Label)', 2),
-    ('P-03', 'Priority 03 (Unassigned Final Label)', 3),
-    ('P-04', 'Priority 04 (Unassigned Final Label)', 4),
-    ('P-05', 'Priority 05 (Unassigned Final Label)', 5),
-    ('P-06', 'Priority 06 (Unassigned Final Label)', 6),
-    ('P-07', 'Priority 07 (Unassigned Final Label)', 7),
-    ('P-08', 'Priority 08 (Unassigned Final Label)', 8),
-    ('P-09', 'Priority 09 (Unassigned Final Label)', 9),
-    ('P-10', 'Priority 10 (Unassigned Final Label)', 10),
-    ('P-11', 'Priority 11 (Unassigned Final Label)', 11),
-    ('P-12', 'Priority 12 (Unassigned Final Label)', 12),
-    ('P-13', 'Priority 13 (Unassigned Final Label)', 13),
-    ('P-14', 'Priority 14 (Unassigned Final Label)', 14),
-    ('P-15', 'Priority 15 (Unassigned Final Label)', 15),
-    ('P-16', 'Priority 16 (Unassigned Final Label)', 16),
-    ('P-17', 'Priority 17 (Unassigned Final Label)', 17),
-    ('P-18', 'Priority 18 (Unassigned Final Label)', 18)
-ON CONFLICT (priority_code) DO NOTHING;
+-- Remove unfinalized P-01..P-18 placeholder priority options; keep priority unassigned until finalized.
+DELETE FROM public.lead_priority_options
+WHERE priority_label ILIKE '%Unassigned Final Label%'
+   OR priority_label ILIKE '%To be finalized%';

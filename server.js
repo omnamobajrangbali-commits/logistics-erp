@@ -49,6 +49,8 @@ if (hasDatabaseConfig) {
             ? {
                 connectionString: process.env.DATABASE_URL,
                 connectionTimeoutMillis: 10000,
+                idleTimeoutMillis: 30000,
+                query_timeout: 15000,
                 max: 5
             }
             : {
@@ -64,6 +66,8 @@ if (hasDatabaseConfig) {
                     }
                     : undefined,
                 connectionTimeoutMillis: 10000,
+                idleTimeoutMillis: 30000,
+                query_timeout: 15000,
                 max: 5
             };
         pool = new Pool(poolConfig);
@@ -95,6 +99,7 @@ const mimeTypes = {
 };
 
 function sendJson(res, status, data) {
+    if (res.headersSent || res.destroyed) return;
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify(data));
 }
@@ -102,10 +107,20 @@ function sendJson(res, status, data) {
 function readBody(req, maxBytes = 65536) {
     return new Promise((resolve, reject) => {
         let body = "";
-        req.on("data", chunk => { body += chunk.toString(); if (body.length > maxBytes) { reject(new Error("REQUEST TOO LARGE")); req.destroy(); } });
-        req.on("error", reject);
+        let failed = false;
+        req.on("data", chunk => {
+            body += chunk.toString();
+            if (body.length > maxBytes) {
+                failed = true;
+                reject(Object.assign(new Error("REQUEST TOO LARGE"), { statusCode: 413 }));
+                req.destroy();
+            }
+        });
+        req.on("error", err => { if (!failed) reject(err); });
         req.on("end", () => {
-            try { resolve(JSON.parse(body)); } catch { reject(new Error("INVALID_JSON")); }
+            if (failed) return;
+            if (!body.trim()) return resolve({});
+            try { resolve(JSON.parse(body)); } catch { reject(Object.assign(new Error("INVALID JSON BODY"), { statusCode: 400 })); }
         });
     });
 }
@@ -149,7 +164,7 @@ async function initializeSuperAdmin() {
     await pool.query(`INSERT INTO public.user_master (full_name, username, password_hash, is_super_admin, can_create_company, is_active) VALUES ($1,$2,$3,TRUE,TRUE,TRUE) ON CONFLICT DO NOTHING`, [username.replace(/[_.-]/g," ").toUpperCase(),username,await hashPassword(password)]);
     console.log("SUPER ADMIN INITIALIZATION COMPLETE");
 }
-function sessionToken(req) { return (req.headers.cookie || "").match(/(?:^|;\\s*)erp_session=([a-f0-9]{64})(?:;|$)/)?.[1]; }
+function sessionToken(req) { return (req.headers.cookie || "").match(/(?:^|;\s*)erp_session=([a-f0-9]{64})(?:;|$)/)?.[1]; }
 function sessionHash(token) { return crypto.createHash("sha256").update(String(token)).digest("hex"); }
 async function persistSession(token, session) {
     if (!token || !session || session.isDemo) return;
@@ -661,7 +676,12 @@ if (
     if (handled !== false) return handled;
 }
 
-if (urlPath === "/api/leads" || urlPath.startsWith("/api/leads/")) {
+if (
+    urlPath === "/api/leads" ||
+    urlPath.startsWith("/api/leads/") ||
+    urlPath === "/api/lead-sources" ||
+    urlPath.startsWith("/api/lead-sources/")
+) {
     const handled = await leadApi.handleRequest({
         req,
         res,
@@ -1060,10 +1080,14 @@ if (!allowedFiles.includes(file)) {
     }
 });
 
+process.on("unhandledRejection", (reason) => {
+    console.error("UNHANDLED PROMISE REJECTION:", reason?.message || reason);
+});
+
 server.listen(PORT, "0.0.0.0", () => {
     console.log("LOGISTICS ERP RUNNING ON http://127.0.0.1:" + PORT);
     if (hasDatabaseConfig) {
-        crmEmpApi.ensureSchema(pool).catch(() => {});
-        leadApi.ensureSchema(pool).catch(() => {});
+        crmEmpApi.ensureSchema(pool).catch(err => console.warn("CRM/EMP schema check warning:", err?.message || err));
+        leadApi.ensureSchema(pool).catch(err => console.warn("LEAD schema check warning:", err?.message || err));
     }
 });

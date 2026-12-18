@@ -2,12 +2,29 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const cid=()=>document.documentElement.dataset.activeCompanyId||"";
-async function api(url,body){
+async function api(url,body,methodOverride){
  const options={cache:"no-store",credentials:"same-origin"};
- if(body!==undefined){options.method="POST";options.headers={"Content-Type":"application/json"};options.body=JSON.stringify(body);}
+ const m=methodOverride||(body!==undefined?"POST":"GET");
+ if(m!=="GET"&&m!=="HEAD"){
+  options.method=m;
+  if(body!==undefined){
+   options.headers={"Content-Type":"application/json"};
+   options.body=JSON.stringify(body);
+  }
+ }
  const response=await (window.erpPreviewDemo?.fetch||window.fetch)(url,options);
+ const ct=(response.headers.get("content-type")||"").toLowerCase();
+ if(!ct.includes("application/json")){
+  const snippet=await response.text().catch(()=>"");
+  const isHtml=/^\s*<!doctype|^\s*<html/i.test(snippet);
+  throw Error(
+   isHtml
+    ? `Server returned an unexpected HTML response (HTTP ${response.status}) for ${url}. Please check backend logs and database connectivity.`
+    : (snippet.slice(0,180)||`Invalid non-JSON response (HTTP ${response.status})`)
+  );
+ }
  const data=await response.json();
- if(!response.ok||!data.success)throw Error(data.message||"REQUEST FAILED");
+ if(!response.ok||!data.success)throw Error(data.message||`REQUEST FAILED (HTTP ${response.status})`);
  return data;
 }
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
