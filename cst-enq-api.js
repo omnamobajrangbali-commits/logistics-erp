@@ -342,8 +342,9 @@ module.exports = async function handleCstEnqApi({
             [cid, id]
         );
         if (!r.rowCount) return deny(res, 404, "CUSTOMER NOT FOUND");
+        const documentRequests=await pool.query("SELECT request_id,document_category,document_name,document_type,request_reason,request_status,is_mandatory,attachment,uploaded_document_id,requested_at FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 ORDER BY request_id DESC",[cid,id]);
         const companyContext = await fetchCompanyContext(pool, cid);
-        return sendJson(res, 200, { success: true, customer: enrichCustomerRow(r.rows[0]), companyContext });
+        return sendJson(res, 200, { success: true, customer: enrichCustomerRow(r.rows[0]), documentRequests:documentRequests.rows, companyContext });
     }
 
     // -----------------------------------------
