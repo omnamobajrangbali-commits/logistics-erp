@@ -11,7 +11,7 @@ ALTER TABLE public.customers
 CREATE TABLE IF NOT EXISTS public.cst_customer_documents (
   document_id bigserial PRIMARY KEY,
   company_id integer NOT NULL REFERENCES public.company_master(company_id) ON DELETE RESTRICT,
-  customer_id integer NOT NULL REFERENCES public.customers(customer_id) ON DELETE CASCADE,
+  customer_id bigint NOT NULL REFERENCES public.customers(customer_id) ON DELETE CASCADE,
   tab_key text NOT NULL DEFAULT 'tab4',
   document_key text NOT NULL,
   document_name text NOT NULL,
@@ -73,4 +73,7 @@ ALTER TABLE public.cst_customer_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cst_customer_document_types ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.cst_customer_documents FROM anon, authenticated;
 REVOKE ALL ON public.cst_customer_document_types FROM anon, authenticated;
+DROP POLICY IF EXISTS cst_customer_document_types_read_active ON public.cst_customer_document_types;
+CREATE POLICY cst_customer_document_types_read_active ON public.cst_customer_document_types
+  FOR SELECT TO authenticated USING (is_active = TRUE);
 GRANT SELECT ON public.cst_customer_document_types TO authenticated;
