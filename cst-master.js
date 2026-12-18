@@ -62,8 +62,8 @@
             if (!allowed.includes(String(file.type || "").toLowerCase())) {
                 return reject(new Error("Only PDF, JPG, PNG or WEBP files allowed."));
             }
-            if (file.size > 500 * 1024) {
-                return reject(new Error("File too large. Maximum 500 KB allowed per attachment."));
+            if (file.size > 1024 * 1024) {
+                return reject(new Error("File too large. Maximum 1 MB allowed per attachment."));
             }
             const reader = new FileReader();
             reader.onload = () => resolve({ name: file.name, size: file.size, type: file.type, dataUrl: String(reader.result || "") });
