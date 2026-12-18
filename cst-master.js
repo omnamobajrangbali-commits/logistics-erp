@@ -1460,7 +1460,7 @@
             document.getElementById("cstVerifyCustomerStatus").textContent = String(c.overall_verification_status || "Pending").replace(/_/g," ").toUpperCase();
 
             const documentCheckKeys=new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB4_STATUTORY_KYC_BANK","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
-            const required = checks.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
+            const required = checks.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || (String(x.check_key||"").startsWith("CUSTOM_REQUEST_") || String(x.check_key||"").startsWith("OTHER_DOCUMENT_"))));
             const approved = required.filter(x => x.check_status === "Verified").length;
             const percent = required.length ? Math.round(approved * 100 / required.length) : 0;
             const remaining = required.length - approved;
@@ -1620,7 +1620,7 @@
                 } else if(check.check_key.startsWith("CUSTOM_REQUEST_")){
                     const requestId=Number(check.check_key.replace("CUSTOM_REQUEST_",""));
                     const req=requests.find(x=>Number(x.request_id)===requestId);
-                    if(req?.attachment?.dataUrl){
+                    if(req?.attachment?.fileUrl||req?.attachment?.dataUrl){
                         const link=el("a","cst-verify-doc-link","VIEW DOC");link.title=req.attachment.name||"Open requested document";
                         link.href=req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
                     } else docCell.append(el("span","cst-verify-doc-missing","DOCUMENT NOT UPLOADED"));
@@ -1668,9 +1668,9 @@
                 const copy=el("div","", "");
                 copy.append(el("strong","",req.document_category+" · "+req.document_name+(req.is_mandatory?" · MANDATORY":" · OPTIONAL")),el("p","", "Reason: "+req.request_reason),el("span","cst-verify-request-status",req.request_status));
                 card.append(copy);
-                if(req.attachment?.dataUrl){
+                if(req.attachment?.fileUrl||req.attachment?.dataUrl){
                     const link=el("a","cst-verify-doc-link","VIEW UPLOADED DOCUMENT · "+(req.attachment.name||"File"));
-                    link.href=req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";card.append(link);
+                    link.href=req.attachment.fileUrl||req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";card.append(link);
                 } else if(["Requested","Not Provided"].includes(req.request_status)){
                     const upload=document.createElement("input");upload.type="file";upload.accept=".pdf,.jpg,.jpeg,.png,.webp";upload.className="cst-request-upload";
                     const uploadBtn=el("button","erp-btn erp-btn-secondary","UPLOAD REQUESTED DOCUMENT");uploadBtn.type="button";
