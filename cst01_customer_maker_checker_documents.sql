@@ -71,6 +71,11 @@ ALTER TABLE public.cst_customer_verification_checks
 
 ALTER TABLE public.cst_customer_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.cst_customer_document_types ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS cst_customer_documents_service_all ON public.cst_customer_documents;
+CREATE POLICY cst_customer_documents_service_all ON public.cst_customer_documents
+  FOR ALL TO service_role USING (true) WITH CHECK (true);
+GRANT ALL ON public.cst_customer_documents TO service_role;
+GRANT USAGE, SELECT ON SEQUENCE public.cst_customer_documents_document_id_seq TO service_role;
 REVOKE ALL ON public.cst_customer_documents FROM anon, authenticated;
 REVOKE ALL ON public.cst_customer_document_types FROM anon, authenticated;
 DROP POLICY IF EXISTS cst_customer_document_types_read_active ON public.cst_customer_document_types;
