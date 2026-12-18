@@ -41,7 +41,6 @@
         <section class="ef-window ef-saas-module" id="efEmployeeMaster" data-resource-code="HRA_EMPLOYEE" data-form-code="EMP-01" data-screen-code="EMP-01">
             <div class="ef-header ef-saas-header">
                 <div class="ef-header-left">
-                    <span class="ef-form-id-badge">FORM ID: EMP-01</span>
                     <div>
                         <h3>EMPLOYEE MASTER · INTERNAL DIRECTORY</h3>
                         <p>Manage company employees, departments &amp; branch assignments for CRM &amp; ERP workflows</p>
@@ -87,7 +86,6 @@
             <div class="ef-form-view" id="empFormView" hidden>
                 <div class="ef-form-subbar">
                     <div>
-                        <span class="ef-form-id-badge">FORM ID: EMP-01</span>
                         <strong id="empFormModeTitle">NEW EMPLOYEE</strong>
                         <span class="ef-code-chip" id="empCodeBadge">AUTO ON SAVE</span>
                     </div>

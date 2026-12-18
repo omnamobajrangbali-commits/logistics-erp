@@ -140,7 +140,6 @@
         <section class="ef-window ef-saas-module" id="efEnquiryMaster" data-resource-code="OPS_ENQUIRY" data-form-code="ENQ-01" data-screen-code="ENQ-01">
             <header class="ef-title">
                 <span>CRM LOGISTICS ENQUIRY</span>
-                <span class="erp-form-id-badge">FORM ID: ENQ-01</span>
                 <span class="ef-branch-stamp" id="enqBranchStamp">ACTIVE BRANCH</span>
                 <div class="ef-header-actions">
                     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="enqTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
@@ -213,7 +212,7 @@
             <div id="enqFormView" class="ef-saas-form-view" hidden>
                 <div class="ef-branch-form-toolbar">
                     <div>
-                        <span>LOGISTICS ENQUIRY <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: ENQ-01</b></span>
+                        <span>LOGISTICS ENQUIRY</span>
                         <strong id="enqFormModeTitle">NEW ENQUIRY</strong>
                         <small class="ef-code">ENQUIRY NO.: <b id="enqNumberBadge">AUTO ON SAVE</b></small>
                     </div>
@@ -229,8 +228,8 @@
                     <section class="company-form-progress ef-saas-progress" id="enqFormProgress">
                         <div class="company-progress-header">
                             <div class="company-progress-title-group">
-                                <span class="company-progress-eyebrow">LOGISTICS ENQUIRY ENTRY (ENQ-01)</span>
-                                <strong class="company-progress-title">OVERALL FORM &amp; TAB VERIFICATION</strong>
+                                <span class="company-progress-eyebrow">LOGISTICS ENQUIRY ENTRY</span>
+                                <strong class="company-progress-title">OVERALL TAB VERIFICATION</strong>
                             </div>
                             <div class="company-progress-meter-group">
                                 <div class="company-progress-meta">

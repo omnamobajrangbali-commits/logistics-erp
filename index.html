@@ -750,7 +750,6 @@
                 <strong class="company-setup-title">COMPANY MASTER REGISTER</strong>
             </div>
         </div>
-        <span class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CMP-01</span>
     </div>
 
             <section class="welcome-section">
@@ -767,7 +766,7 @@
             </section>
 
             <div id="companyCreationPanel" data-resource-code="MST_COMPANY" data-form-code="CMP-01" data-screen-code="MST-COMPANY-001" hidden>
-                <div class="company-form-toolbar"><div><span>COMPANY MASTER <b class="erp-form-id-badge">FORM ID: CMP-01</b></span><strong id="companyFormModeTitle">CREATE COMPANY</strong><small>FORM CODE: MST-COMPANY-001</small></div><button type="button" id="backFromCompanyEditBtn" class="erp-icon-btn is-dark" aria-label="Back to Company Register" data-tip="Back to Company Register"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button></div>
+                <div class="company-form-toolbar"><div><span>COMPANY MASTER</span><strong id="companyFormModeTitle">CREATE COMPANY</strong></div><button type="button" id="backFromCompanyEditBtn" class="erp-icon-btn is-dark" aria-label="Back to Company Register" data-tip="Back to Company Register"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button></div>
 
                 <!-- 01. COMPANY IDENTITY -->
                 <section class="company-section">
@@ -987,7 +986,6 @@
                     <div class="section-heading">
                         <div class="company-register-title-row">
                             <h2>COMPANY MASTER RECORDS</h2>
-                            <span class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CMP-01</span>
                         </div>
                         <p>View, inspect, edit or open any company registered in the ERP system</p>
                     </div>
@@ -1190,6 +1188,11 @@
                             <span class="module-card-copy"><strong>HRA</strong><small>Human resources, attendance &amp; payroll administration</small></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
+                        <button type="button" class="erp-module-card" data-module-code="LDM" data-screen-code="LDM-HOME-001" data-action-code="MOD-LDM-SELECT-001">
+                            <span class="module-card-number">08</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="7" y="8" width="34" height="32" rx="4"/><path d="M14 17h20M14 25h14M14 33h10"/><circle cx="34" cy="30" r="4"/></svg></span>
+                            <span class="module-card-copy"><strong>LEAD MANAGEMENT</strong><small>Lead register, follow-ups, Excel import &amp; duplicate review</small></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
                     </div>
                 </div>
                 <section id="erpModuleScreen" class="erp-module-detail" data-screen-code="ERP-MODULE-OPEN-002" hidden>
@@ -1240,6 +1243,7 @@
     <script src="/cst-master.js"></script>
     <script src="/emp-master.js"></script>
     <script src="/lead-channel-master.js"></script>
+    <script src="/lead-master.js"></script>
     <script src="/enq-module.js"></script>
     <script src="/erp-forms.js"></script>
 </body>

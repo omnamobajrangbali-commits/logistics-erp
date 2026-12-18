@@ -37,7 +37,6 @@
         <section class="ef-window ef-saas-module" id="efLeadChannelMaster" data-resource-code="CRM_LEAD_CHANNEL" data-form-code="LCH-01" data-screen-code="LCH-01">
             <div class="ef-header ef-saas-header">
                 <div class="ef-header-left">
-                    <span class="ef-form-id-badge">FORM ID: LCH-01</span>
                     <div>
                         <h3>CRM · LEAD CHANNEL MASTER</h3>
                         <p>Manage enquiry sources, providers, monthly budgets, lead targets &amp; planning history</p>
@@ -85,7 +84,6 @@
             <div class="ef-form-view" id="lchFormView" hidden>
                 <div class="ef-form-subbar">
                     <div>
-                        <span class="ef-form-id-badge">FORM ID: LCH-01</span>
                         <strong id="lchFormModeTitle">NEW LEAD CHANNEL</strong>
                         <span class="ef-code-chip" id="lchCodeBadge">AUTO ON SAVE</span>
                     </div>

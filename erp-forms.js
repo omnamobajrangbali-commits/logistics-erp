@@ -732,7 +732,6 @@ function renderReportWorkspace(host){
  <section class="ef-window ef-rpt-hub" id="efRptHub" data-form-code="RPT-01">
   <header class="ef-title">
    <span>REPORT · EXECUTIVE ANALYTICS &amp; SUMMARY CALCULATIONS</span>
-   <span class="erp-form-id-badge">FORM ID: RPT-01</span>
    <div class="ef-header-actions">
     <button type="button" id="rptRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Refresh Report Data" data-tip="Recalculate all KPIs &amp; summaries from live ERP data">${ic("refresh")}</button>
     <button type="button" id="rptExportCsvBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-tip="Download current report tab summary as CSV">${ic("doc")}<span>EXPORT CSV</span></button>
@@ -1283,8 +1282,10 @@ function home(code,opts={}){
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
   RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
-  HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace}
+  HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace},
+  LDM:{title:"LEAD MANAGEMENT",tcode:"LDM-01",module:"LDM",render:()=>leadMaster({forceSameTab:true})}
  };
+ if(code==="LDM"){leadMaster(opts);return;}
  const cfg=map[code];
  if(!cfg)return;
  if(erpWindowManager.shouldAutoNewTab(code,opts)){
@@ -1362,7 +1363,6 @@ function branchMaster(opts={}){
  host.innerHTML=`<section class="ef-window" id="efBranchMaster" data-resource-code="MST_BRANCH" data-form-code="BRN-01" data-screen-code="MST-BRANCH-001">
   <header class="ef-title">
    <span>BRANCH MASTER</span>
-   <span class="erp-form-id-badge">FORM ID: BRN-01</span>
    <span class="ef-branch-stamp" id="efBranchActiveStamp">ACTIVE BRANCH</span>
    <div class="ef-header-actions">
     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efBranchTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
@@ -1397,7 +1397,7 @@ function branchMaster(opts={}){
   <div id="efBranchFormView" class="ef-branch-form-view" hidden>
    <div class="ef-branch-form-toolbar">
     <div>
-     <span>BRANCH MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: BRN-01</b></span>
+     <span>BRANCH MASTER</span>
      <strong id="efBranchFormModeTitle">CREATE BRANCH</strong>
      <small class="ef-code">BRANCH ID: <b id="efBranchCode">NEW BRANCH</b></small>
     </div>
@@ -1907,11 +1907,28 @@ function employee(opts={}){
  if(typeof window.erpEmployeeModule==="function") return window.erpEmployeeModule({api,cid,home,status:adaptStatus,...opts});
 }
 
+function leadMaster(opts={}){
+ if(erpWindowManager.shouldAutoNewTab("LDM-01",opts)){
+  window.erpLaunchInNewTab?.("LDM-01");
+  return;
+ }
+ if(!opts.forceReload&&erpWindowManager.has("LDM-01")){
+  erpWindowManager.focus("LDM-01");
+  return;
+ }
+ const adaptStatus=(msg,isErr)=>{
+  const paneBody=erpWindowManager.getBody("LDM-01");
+  if(paneBody)status(paneBody,msg,isErr?"error":"success");
+ };
+ if(typeof window.erpLeadModule==="function") return window.erpLeadModule({api,cid,home,status:adaptStatus,...opts});
+}
+
 window.erpForms={
  openBranchMaster:branchMaster,
  openCustomerMaster:customer,
  openEnquiryForm:enquiry,
  openLeadChannelMaster:leadChannel,
+ openLeadMaster:leadMaster,
  openEmployeeMaster:employee,
  openReportWorkspace:reportWorkspace,
  openModuleHome:home

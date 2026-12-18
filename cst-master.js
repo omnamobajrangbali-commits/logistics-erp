@@ -164,7 +164,6 @@
         <section class="ef-window ef-saas-module" id="efCustomerMaster" data-resource-code="MST_CUSTOMER" data-form-code="CST-01" data-screen-code="CST-01">
             <header class="ef-title">
                 <span>CUSTOMER MASTER &amp; VERIFICATION DESK</span>
-                <span class="erp-form-id-badge">FORM ID: CST-01</span>
                 <span class="ef-branch-stamp" id="cstBranchStamp">ACTIVE BRANCH</span>
                 <div class="ef-header-actions">
                     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="cstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
@@ -180,7 +179,7 @@
                 </div>
                 <div class="cst-mode-switch" role="tablist" aria-label="CST-01 Workspace Views">
                     <button type="button" id="cstModeRegisterBtn" class="cst-mode-btn active" data-cst-view="register">CUSTOMER REGISTER</button>
-                    <button type="button" id="cstModeEntryBtn" class="cst-mode-btn" data-cst-view="entry">ENTRY FORM (CST-01)</button>
+                    <button type="button" id="cstModeEntryBtn" class="cst-mode-btn" data-cst-view="entry">CUSTOMER ENTRY</button>
                     <button type="button" id="cstModeVerifyBtn" class="cst-mode-btn" data-cst-view="verify">VERIFICATION DESK <span class="cst-count-badge" id="cstVerifyQueueBadge">0</span></button>
                 </div>
                 <div class="erp-act-dock">
@@ -241,7 +240,7 @@
             <div id="cstFormView" class="ef-saas-form-view" hidden>
                 <div class="ef-branch-form-toolbar">
                     <div>
-                        <span>CUSTOMER MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CST-01</b></span>
+                        <span>CUSTOMER MASTER</span>
                         <strong id="cstFormModeTitle">CREATE CUSTOMER</strong>
                         <small class="ef-code">CUSTOMER ID: <b id="cstCustomerCodeBadge">AUTO ON SAVE</b></small>
                     </div>
@@ -261,8 +260,8 @@
                     <section class="company-form-progress ef-saas-progress" id="cstFormProgress">
                         <div class="company-progress-header">
                             <div class="company-progress-title-group">
-                                <span class="company-progress-eyebrow">MAKER ENTRY &amp; SELF-CHECK (CST-01)</span>
-                                <strong class="company-progress-title">FORM COMPLETENESS &amp; MAKER CONFIRMATION</strong>
+                                <span class="company-progress-eyebrow">MAKER ENTRY &amp; SELF-CHECK</span>
+                                <strong class="company-progress-title">COMPLETENESS &amp; MAKER CONFIRMATION</strong>
                             </div>
                             <div class="company-progress-meter-group">
                                 <div class="company-progress-meta">
