@@ -789,6 +789,11 @@ module.exports = async function handleCstEnqApi({
             const documentKeyByCheck={PAN_DOCUMENT:"PAN",GSTIN_DOCUMENT:"GSTIN",TAN_DOCUMENT:"TAN",CIN_LLPIN_DOCUMENT:"CIN_LLPIN",ADDRESS_PROOF_DOCUMENT:"ADDRESS_PROOF",UDYAM_DOCUMENT:"UDYAM",BANK_CANCELLED_CHEQUE:"BANK_CANCELLED_CHEQUE"};
             if(key.startsWith("OTHER_DOCUMENT_")) documentKeyByCheck[key]=key;
             if(documentKeyByCheck[key]) await client.query("UPDATE public.cst_customer_documents SET verification_status=$4,verified_by=$5,verified_by_name=$6,verified_at=CASE WHEN $4='Pending' THEN NULL ELSE NOW() END,verifier_remark=$7 WHERE company_id=$1 AND customer_id=$2 AND document_key=$3 AND is_active=TRUE",[cid,customerId,documentKeyByCheck[key],checkStatus==="Verified"?"Verified":checkStatus==="Rejected"?"Rejected":"Pending",user.user_id,actorName,remark||null]);
+            if(key.startsWith("CUSTOM_REQUEST_")){
+                const requestId=Number(key.slice("CUSTOM_REQUEST_".length));
+                await client.query("UPDATE public.cst_customer_documents SET verification_status=$4,verified_by=$5,verified_by_name=$6,verified_at=CASE WHEN $4='Pending' THEN NULL ELSE NOW() END,verifier_remark=$7 WHERE company_id=$1 AND customer_id=$2 AND request_id=$3 AND document_id=(SELECT MAX(document_id) FROM public.cst_customer_documents WHERE company_id=$1 AND customer_id=$2 AND request_id=$3)",[cid,customerId,requestId,checkStatus==="Verified"?"Verified":checkStatus==="Rejected"?"Rejected":"Pending",user.user_id,actorName,remark||null]);
+                if(checkStatus==="Rejected"||checkStatus==="Correction Required") await client.query("UPDATE public.cst_customer_document_requests SET request_status='Rejected',response_note=$4,resolved_by=$5,resolved_by_name=$6,resolved_at=NOW(),updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 AND request_id=$3",[cid,customerId,requestId,remark||"Document requires correction.",user.user_id,actorName]);
+            }
             await client.query("COMMIT");
             return sendJson(res,200,{success:true,check:saved.rows[0],overall_verification_status:overall,progress:{total:Number(p.total),checked:Number(p.verified),verified:Number(p.verified),attempted:Number(p.checked),percent:Number(p.total)?Math.round(Number(p.verified)*100/Number(p.total)):0,remaining:Number(p.total)-Number(p.verified)}});
         } catch(err) {
