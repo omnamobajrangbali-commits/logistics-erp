@@ -487,14 +487,14 @@
             const tbody=el("tbody");
             otherDocuments.forEach((doc,index)=>{
                 const row=el("tr");
-                const nameCell=el("td");const name=el("input");name.value=doc.name||"";name.placeholder="Custom document name";name.disabled=frozen;name.oninput=()=>{doc.name=name.value;};nameCell.append(name);
+                const nameCell=el("td");const name=el("input");name.value=doc.name||"";name.placeholder="Custom document name";name.disabled=frozen;name.oninput=()=>{doc.name=name.value;refreshProgress();};nameCell.append(name);
                 const typeCell=el("td");const type=el("select");
                 (documentTypeOptions.length?documentTypeOptions:[{type_code:"OTHER",type_name:"Other"}]).forEach(opt=>type.append(new Option(opt.type_name,opt.type_code)));
                 type.value=doc.documentType||"OTHER";type.disabled=frozen;type.onchange=()=>{doc.documentType=type.value;};typeCell.append(type);
-                const numberCell=el("td");const number=el("input");number.value=doc.documentNumber||"";number.placeholder="Document number";number.disabled=frozen;number.oninput=()=>{doc.documentNumber=number.value.toUpperCase();};numberCell.append(number);
-                const fileCell=el("td");const file=el("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";file.disabled=frozen;file.onchange=async()=>{const selected=file.files?.[0];if(!selected)return;try{doc.attachment=await readAttachmentFile(selected);renderOtherDocuments();}catch(err){file.value="";status(root,err.message,"error");}};fileCell.append(file,el("small","ef-file-meta",doc.attachment?.name||"No file attached"));
+                const numberCell=el("td");const number=el("input");number.value=doc.documentNumber||"";number.placeholder="Document number";number.disabled=frozen;number.oninput=()=>{doc.documentNumber=number.value.toUpperCase();refreshProgress();};numberCell.append(number);
+                const fileCell=el("td");const file=el("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";file.disabled=frozen;file.onchange=async()=>{const selected=file.files?.[0];if(!selected)return;try{doc.attachment=await readAttachmentFile(selected);renderOtherDocuments();refreshProgress();}catch(err){file.value="";status(root,err.message,"error");}};fileCell.append(file,el("small","ef-file-meta",doc.attachment?.name||"No file attached"));
                 if(doc.attachment?.fileUrl){const link=el("a","cst-verify-doc-link","PREVIEW");link.href=doc.attachment.fileUrl;link.target="_blank";link.rel="noopener noreferrer";fileCell.append(link);}
-                const actionCell=el("td");const remove=el("button","erp-btn erp-btn-ghost ef-btn-sm","REMOVE");remove.type="button";remove.disabled=frozen;remove.onclick=()=>{otherDocuments.splice(index,1);renderOtherDocuments();};actionCell.append(remove);
+                const actionCell=el("td");const remove=el("button","erp-btn erp-btn-ghost ef-btn-sm","REMOVE");remove.type="button";remove.disabled=frozen;remove.onclick=()=>{otherDocuments.splice(index,1);renderOtherDocuments();refreshProgress();};actionCell.append(remove);
                 row.append(nameCell,typeCell,numberCell,fileCell,actionCell);tbody.append(row);
             });
             table.append(thead,tbody);host.append(table);
