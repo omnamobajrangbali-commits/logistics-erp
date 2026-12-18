@@ -28,11 +28,14 @@
         <div class="tcode-input-wrap">
             <input id="globalTcodeInput" type="text" list="globalTcodeList" placeholder="/n CST-01 · Ctrl+K" maxlength="30" aria-label="Enter T-Code command">
             <datalist id="globalTcodeList">
+                <option value="CMP-00">Create Company</option>
                 <option value="CMP-01">Company Master</option>
+                <option value="BRN-01">Branch Master</option>
+                <option value="ADM-01">Administration</option>
                 <option value="CST-01">Customer Master</option>
+                <option value="EMP-01">Employee Master</option>
                 <option value="ENQ-01">Enquiry Entry Form</option>
                 <option value="LCH-01">Lead Channel Master</option>
-                <option value="EMP-01">Employee Master</option>
                 <option value="RPT-01">Reports &amp; Analytics</option>
             </datalist>
             <button type="submit" id="globalTcodeGo" class="tcode-go-btn" data-tip="Execute T-Code command">GO</button>
