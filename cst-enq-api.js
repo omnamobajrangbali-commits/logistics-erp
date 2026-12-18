@@ -766,7 +766,7 @@ module.exports = async function handleCstEnqApi({
                    verified_at=CASE WHEN EXCLUDED.check_status='Not Checked' THEN NULL ELSE NOW() END,
                    verified_by_user_id=CASE WHEN EXCLUDED.check_status='Not Checked' THEN NULL ELSE EXCLUDED.verified_by_user_id END,tab_key=EXCLUDED.tab_key,updated_at=NOW()
                  RETURNING * `,
-                [cid,customerId,key,label,checkStatus,evidence||null,remark||null,user.user_id,actorName,key.startsWith("TAB1")?"tab1":key.startsWith("TAB2")?"tab2":key.startsWith("TAB3")?"tab3":key.startsWith("TAB5")?"tab5":"tab4",user.user_id]
+                [cid,customerId,key,label,checkStatus,evidence||null,remark||null,user.user_id,actorName,key.startsWith("TAB1")||key==="CUSTOMER_NAME"?"tab1":key.startsWith("TAB2")?"tab2":key.startsWith("TAB3")||key==="REGISTERED_ADDRESS"?"tab3":key.startsWith("TAB5")?"tab5":"tab4",user.user_id]
             );
             await client.query(
                 "INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'CHECK_UPDATED',$3::jsonb,$4,$5)",
