@@ -120,7 +120,7 @@ function sanitizeAttachment(raw) {
     const name = cleanStr(raw.name || raw.file_name, 180);
     const type = cleanStr(raw.type || raw.mime_type, 80).toLowerCase();
     const size = Number(raw.size || raw.file_size) || 0;
-    const documentId = cleanNum(raw.document_id || raw.documentId, null);
+    const documentId = cleanNum(raw.document_id || raw.documentId || raw.fileId, null);
     const fileUrl = cleanStr(raw.file_url || raw.fileUrl, 500) || null;
     const storagePath = cleanStr(raw.storage_path || raw.storagePath, 400) || null;
     let dataUrl = null;
@@ -1268,8 +1268,12 @@ module.exports = async function handleCstEnqApi({
                          SET verification_status = $1, verifier_remark = $2,
                              verified_by = $4, verified_by_name = $3, verified_at = NOW()
                          WHERE company_id = $5 AND customer_id = $6 AND document_id = $7 AND is_active = TRUE
-                         RETURNING *, tab_key AS doc_category, document_key AS doc_key, document_name AS doc_name,
-                                   document_type AS doc_type, document_number AS doc_number,
+                         RETURNING *,
+                                   CASE WHEN tab_key = 'tab4' AND LOWER(document_key) = 'bank_cancelled_cheque' THEN 'bank_cheque'
+                                        WHEN tab_key = 'tab4' THEN 'standard' ELSE tab_key END AS doc_category,
+                                   CASE WHEN LOWER(document_key) = 'bank_cancelled_cheque' THEN 'cancelled_cheque'
+                                        ELSE LOWER(document_key) END AS doc_key,
+                                   document_name AS doc_name, document_type AS doc_type, document_number AS doc_number,
                                    verifier_remark AS checker_remark, uploaded_by_name AS uploaded_by,
                                    uploaded_by AS uploaded_by_user_id, verified_by_name AS verified_by,
                                    verified_by AS verified_by_user_id`,
@@ -1279,9 +1283,15 @@ module.exports = async function handleCstEnqApi({
                         `UPDATE public.cst_customer_documents
                          SET verification_status = $1, verifier_remark = $2,
                              verified_by = $4, verified_by_name = $3, verified_at = NOW()
-                         WHERE company_id = $5 AND customer_id = $6 AND tab_key = $7 AND document_key = $8 AND is_active = TRUE
-                         RETURNING *, tab_key AS doc_category, document_key AS doc_key, document_name AS doc_name,
-                                   document_type AS doc_type, document_number AS doc_number,
+                         WHERE company_id = $5 AND customer_id = $6 AND tab_key IN ($7, 'tab4')
+                           AND (LOWER(document_key) = LOWER($8) OR ($8 = 'cancelled_cheque' AND LOWER(document_key) = 'bank_cancelled_cheque'))
+                           AND is_active = TRUE
+                         RETURNING *,
+                                   CASE WHEN tab_key = 'tab4' AND LOWER(document_key) = 'bank_cancelled_cheque' THEN 'bank_cheque'
+                                        WHEN tab_key = 'tab4' THEN 'standard' ELSE tab_key END AS doc_category,
+                                   CASE WHEN LOWER(document_key) = 'bank_cancelled_cheque' THEN 'cancelled_cheque'
+                                        ELSE LOWER(document_key) END AS doc_key,
+                                   document_name AS doc_name, document_type AS doc_type, document_number AS doc_number,
                                    verifier_remark AS checker_remark, uploaded_by_name AS uploaded_by,
                                    uploaded_by AS uploaded_by_user_id, verified_by_name AS verified_by,
                                    verified_by AS verified_by_user_id`,
