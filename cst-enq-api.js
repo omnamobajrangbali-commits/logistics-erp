@@ -667,7 +667,7 @@ module.exports = async function handleCstEnqApi({
             if (makerConfirmed("tab4") && item?.name) docDefs.push(["OTHER_DOCUMENT_"+(index+1),item.name,true,item.documentNumber || ""]);
         }
         await pool.query(
-            "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CUSTOMER_NAME','REGISTERED_ADDRESS','CONTACT_PERSON','PRIMARY_CONTACT_DETAILS','PRIMARY_CONTACT','CONTACT_DETAILS','PAN_DOCUMENT','GSTIN_DOCUMENT','CIN_LLPIN_DOCUMENT','UDYAM_DOCUMENT','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS','BANK_CANCELLED_CHEQUE')",
+            "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND (check_key IN ('TAB1_BASIC_IDENTITY','TAB2_CONTACT_DETAILS','TAB3_ADDRESS_LOCATIONS','TAB4_STATUTORY_KYC_BANK','TAB5_CREDIT_TERMS','CUSTOMER_NAME','REGISTERED_ADDRESS','CONTACT_PERSON','PRIMARY_CONTACT_DETAILS','PRIMARY_CONTACT','CONTACT_DETAILS','PAN_DOCUMENT','GSTIN_DOCUMENT','CIN_LLPIN_DOCUMENT','UDYAM_DOCUMENT','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS','BANK_CANCELLED_CHEQUE') OR check_key LIKE 'OTHER_DOCUMENT_%')",
             [cid,customerId]
         );
         for (const [key,label,required,enteredValue] of docDefs) {
