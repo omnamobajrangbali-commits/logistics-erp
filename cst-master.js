@@ -1425,7 +1425,7 @@
                 BANK_CANCELLED_CHEQUE:bank.cancelledCheque
             };
             (kyc.otherDocuments||[]).forEach((doc,index)=>{entered["OTHER_DOCUMENT_"+(index+1)]=doc.documentNumber||doc.name;attachments["OTHER_DOCUMENT_"+(index+1)]=doc.attachment;});
-            const visibleChecks=checks.filter(x=>((documentCheckKeys.has(String(x.check_key||"").toUpperCase()) && x.required) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
+            const visibleChecks=checks.filter(x=>((documentCheckKeys.has(String(x.check_key||"").toUpperCase()) && x.required) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_") || String(x.check_key||"").startsWith("OTHER_DOCUMENT_")));
             visibleChecks.forEach(check=>{
                 const row=document.createElement("tr");
                 const itemCell=document.createElement("td");
@@ -1449,7 +1449,7 @@
                     const req=requests.find(x=>Number(x.request_id)===requestId);
                     if(req?.attachment?.fileUrl||req?.attachment?.dataUrl){
                         const link=el("a","cst-verify-doc-link","VIEW DOC");link.title=req.attachment.name||"Open requested document";
-                        link.href=req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
+                        link.href=req.attachment.fileUrl||req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
                     } else docCell.append(el("span","cst-verify-doc-missing","DOCUMENT NOT UPLOADED"));
                 } else {
                     docCell.append(el("span","cst-verify-doc-missing",["CUSTOMER_NAME","REGISTERED_ADDRESS"].includes(check.check_key)?"Compare against official registration evidence":"DOCUMENT NOT UPLOADED"));
