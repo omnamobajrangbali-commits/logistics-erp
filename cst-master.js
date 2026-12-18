@@ -508,7 +508,7 @@
                     info.append(el("strong","",req.document_name+(req.is_mandatory?" · MANDATORY":" · OPTIONAL")),el("span","",req.document_category+" · "+req.request_status),el("p","",req.request_reason||""));
                     card.append(info);
                     if(req.attachment?.fileUrl){const link=el("a","cst-verify-doc-link","PREVIEW SAVED FILE");link.href=req.attachment.fileUrl;link.target="_blank";link.rel="noopener noreferrer";card.append(link);}
-                    if(!frozen && ["Requested","Not Provided"].includes(req.request_status)){
+                    if(!frozen && ["Requested","Not Provided","Rejected"].includes(req.request_status)){
                         const file=el("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";
                         const upload=el("button","erp-btn erp-btn-secondary","UPLOAD REQUESTED DOCUMENT");upload.type="button";
                         upload.onclick=async()=>{const selected=file.files?.[0];if(!selected){status(root,"SELECT THE REQUESTED FILE FIRST","error");return;}upload.disabled=true;try{const attachment=await readAttachmentFile(selected);await api("/api/cst/customers/verification/document-request/update",{customer_id:editingCustomerId,request_id:req.request_id,request_status:"Received",response_note:"Uploaded by Maker for verification.",attachment});const fresh=await api("/api/cst/customers/"+editingCustomerId);requestedDocuments=fresh.documentRequests||[];renderOtherDocuments();status(root,"REQUESTED DOCUMENT UPLOADED · SENT TO VERIFICATION DESK","success");}catch(err){status(root,err.message,"error");upload.disabled=false;}};
