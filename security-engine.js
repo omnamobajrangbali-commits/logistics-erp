@@ -108,10 +108,6 @@ async function checkPermission(
             ) THEN FALSE
 
             WHEN NOT EXISTS (
-                SELECT 1 FROM company_access
-            ) THEN FALSE
-
-            WHEN NOT EXISTS (
                 SELECT 1 FROM valid_resource
             ) THEN FALSE
 
@@ -119,6 +115,10 @@ async function checkPermission(
                 SELECT 1 FROM actor
                 WHERE is_super_admin = TRUE
             ) THEN TRUE
+
+            WHEN NOT EXISTS (
+                SELECT 1 FROM company_access
+            ) THEN FALSE
 
             ELSE COALESCE(
 
