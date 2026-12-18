@@ -328,28 +328,29 @@ async function tryUploadToSupabaseStorage({ cid, customerId, docKey, attachment 
 
 function mapArchivedCustomerDocument(row) {
     if (!row) return null;
-    const rawKey = cleanStr(row.document_key, 100);
+    const { file_content: fileContent, ...metadata } = row;
+    const rawKey = cleanStr(metadata.document_key, 100);
     const normalizedKey = rawKey.toLowerCase();
-    const category = row.tab_key && row.tab_key !== "tab4"
-        ? row.tab_key
+    const category = metadata.tab_key && metadata.tab_key !== "tab4"
+        ? metadata.tab_key
         : (normalizedKey === "bank_cancelled_cheque" ? "bank_cheque" : "standard");
     const key = normalizedKey === "bank_cancelled_cheque" ? "cancelled_cheque" : normalizedKey;
     return {
-        ...row,
+        ...metadata,
         doc_category: category,
         doc_key: key,
-        doc_name: row.document_name,
-        doc_type: row.document_type,
-        doc_number: row.document_number,
-        is_mandatory: Boolean(row.is_mandatory || normalizedKey === "pan"),
-        checker_remark: row.verifier_remark,
-        uploaded_by: row.uploaded_by_name,
-        uploaded_by_user_id: row.uploaded_by,
-        verified_by: row.verified_by_name,
-        verified_by_user_id: row.verified_by,
+        doc_name: metadata.document_name,
+        doc_type: metadata.document_type,
+        doc_number: metadata.document_number,
+        is_mandatory: Boolean(metadata.is_mandatory || normalizedKey === "pan"),
+        checker_remark: metadata.verifier_remark,
+        uploaded_by: metadata.uploaded_by_name,
+        uploaded_by_user_id: metadata.uploaded_by,
+        verified_by: metadata.verified_by_name,
+        verified_by_user_id: metadata.verified_by,
         storage_path: null,
-        has_file: Boolean(row.file_content),
-        file_url: row.file_url || (row.document_id ? `/api/cst/documents/${row.document_id}/download` : null)
+        has_file: Boolean(fileContent),
+        file_url: metadata.file_url || (metadata.document_id ? `/api/cst/documents/${metadata.document_id}/download` : null)
     };
 }
 
