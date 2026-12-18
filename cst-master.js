@@ -1001,6 +1001,7 @@
                     if (c.kyc_documents[def.key]) kycState[def.key] = { ...kycState[def.key], ...c.kyc_documents[def.key] };
                 });
             }
+            kycState.pan.applicable = true;
             otherDocuments = Array.isArray(c.kyc_documents?.otherDocuments) ? JSON.parse(JSON.stringify(c.kyc_documents.otherDocuments)) : [];
             bankState = c.bank_details && typeof c.bank_details === "object" ? { ...defaultBankState(), ...c.bank_details } : defaultBankState();
 
