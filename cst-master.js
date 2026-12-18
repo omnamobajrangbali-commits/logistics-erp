@@ -1597,7 +1597,7 @@
                 const actionCell=document.createElement("td");actionCell.className="cst-verify-actions";
                 const matchBtn=el("button","erp-btn erp-btn-primary","MATCH");matchBtn.type="button";
                 const mismatchBtn=el("button","erp-btn erp-btn-secondary","MISMATCH");mismatchBtn.type="button";
-                matchBtn.disabled=isCreator||check.check_status==="Verified"||!attachment?.dataUrl;
+                matchBtn.disabled=isCreator||check.check_status==="Verified";
                 mismatchBtn.disabled=isCreator||check.check_status==="Rejected";
                 const persist=async(nextStatus)=>{
                     const remark=remarkInput.value.trim();
