@@ -78,6 +78,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_enquiries_company_enquiry_number
 CREATE INDEX IF NOT EXISTS ix_enquiries_company_customer_status
     ON public.enquiries (company_id, customer_id, enquiry_status, enquiry_id DESC);
 
+-- Use the active CST-01 table as the one Customer Master source.
+-- The previous FK pointed at the unused legacy customer_master table.
+ALTER TABLE public.enquiries
+    DROP CONSTRAINT IF EXISTS enquiries_customer_id_fkey;
+ALTER TABLE public.enquiries
+    ADD CONSTRAINT enquiries_customer_id_fkey
+    FOREIGN KEY (customer_id) REFERENCES public.customers(customer_id) ON DELETE RESTRICT;
+
+-- Preserve follow-up history and enforce the intended CRM relationships.
+ALTER TABLE public.customer_followups
+    DROP CONSTRAINT IF EXISTS customer_followups_customer_id_fkey,
+    DROP CONSTRAINT IF EXISTS customer_followups_enquiry_id_fkey;
+ALTER TABLE public.customer_followups
+    ADD CONSTRAINT customer_followups_customer_id_fkey
+        FOREIGN KEY (customer_id) REFERENCES public.customers(customer_id) ON DELETE RESTRICT,
+    ADD CONSTRAINT customer_followups_enquiry_id_fkey
+        FOREIGN KEY (enquiry_id) REFERENCES public.enquiries(enquiry_id) ON DELETE RESTRICT;
+
+ALTER TABLE public.enquiry_followups
+    DROP CONSTRAINT IF EXISTS enquiry_followups_enquiry_id_fkey;
+ALTER TABLE public.enquiry_followups
+    ADD CONSTRAINT enquiry_followups_enquiry_id_fkey
+    FOREIGN KEY (enquiry_id) REFERENCES public.enquiries(enquiry_id) ON DELETE RESTRICT;
+
 -- Keep the legacy status column and ENQ-01 status snapshot aligned.
 CREATE OR REPLACE FUNCTION public.sync_enquiry_status_columns()
 RETURNS trigger
