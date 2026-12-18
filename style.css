@@ -4603,3 +4603,279 @@ body.erp-fullscreen-lock {
 #efCustomerMaster .cst-requested-document-info{display:grid;gap:3px;min-width:220px;flex:1}
 #efCustomerMaster .cst-requested-document-info strong{color:#203f5d;font-size:12px}
 #efCustomerMaster .cst-requested-document-info span,#efCustomerMaster .cst-requested-document-info p{margin:0;color:#617488;font-size:11px}
+
+
+/* =========================================================
+   MASTER HUB · EXECUTIVE 3D CENTRALIZED MASTER DATA UI
+   ========================================================= */
+#companyModuleContainer .ef-window.ef-mst-hub{
+ background:linear-gradient(145deg,#f4f8fc 0%,#eaf0f7 100%);
+ border:1px solid #b9c9d9;
+ border-radius:13px;
+ box-shadow:0 14px 34px rgba(15,38,63,.12),0 3px 8px rgba(15,38,63,.07);
+}
+#companyModuleContainer .ef-mst-hub>.ef-mst-title{
+ position:relative;
+ display:flex;
+ align-items:center;
+ gap:12px;
+ min-height:66px;
+ padding:13px 20px;
+ overflow:hidden;
+ background:linear-gradient(112deg,#0b1f35 0%,#153b60 58%,#1d5b83 100%);
+ border-bottom:1px solid rgba(164,207,239,.72);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 5px 14px rgba(9,29,49,.2);
+ color:#f8fbff;
+ letter-spacing:.055em;
+}
+#companyModuleContainer .ef-mst-title:after{
+ content:"";
+ position:absolute;
+ inset:0 0 auto;
+ height:1px;
+ background:linear-gradient(90deg,transparent,rgba(255,255,255,.78),transparent);
+ pointer-events:none;
+}
+#companyModuleContainer .ef-mst-title-mark{
+ display:grid;
+ place-items:center;
+ width:35px;
+ height:35px;
+ flex:0 0 35px;
+ border:1px solid rgba(203,231,250,.5);
+ border-radius:10px;
+ background:linear-gradient(145deg,rgba(255,255,255,.22),rgba(255,255,255,.07));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 4px 9px rgba(0,0,0,.18);
+}
+#companyModuleContainer .ef-mst-title-mark svg{width:21px;height:21px;fill:none;stroke:#e5f4ff;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+#companyModuleContainer .ef-mst-title>span:nth-of-type(1){font-size:14px;font-weight:900;letter-spacing:.075em}
+#companyModuleContainer .ef-mst-title>span:nth-of-type(1) i{color:#9ed6f7;font-style:normal;padding:0 3px}
+#companyModuleContainer .ef-mst-header-badge{
+ padding:5px 10px;
+ border:1px solid rgba(190,225,248,.5);
+ border-radius:999px;
+ background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.08));
+ color:#eaf6ff;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 2px 5px rgba(0,0,0,.12);
+ font-size:9px;
+ letter-spacing:.09em;
+}
+#companyModuleContainer .ef-mst-body{padding:22px clamp(14px,2.4vw,30px) 30px}
+#companyModuleContainer .ef-mst-executive-banner{
+ position:relative;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:22px;
+ flex-wrap:wrap;
+ padding:22px 24px;
+ overflow:hidden;
+ border:1px solid #b9cde0;
+ border-radius:13px;
+ background:linear-gradient(118deg,#ffffff 0%,#f4f9fe 54%,#e6f0fa 100%);
+ box-shadow:inset 0 1px 0 #fff,0 9px 22px rgba(24,55,86,.1),0 2px 4px rgba(24,55,86,.06);
+}
+#companyModuleContainer .ef-mst-executive-banner:before{
+ content:"";
+ position:absolute;
+ inset:0 0 auto;
+ height:2px;
+ background:linear-gradient(90deg,#4b9bd0,#b8dff5 45%,#fff);
+}
+#companyModuleContainer .ef-mst-banner-main{display:flex;align-items:center;gap:16px;min-width:0;flex:1 1 470px}
+#companyModuleContainer .ef-mst-company-icon{
+ display:grid;
+ place-items:center;
+ width:56px;
+ height:56px;
+ flex:0 0 56px;
+ border:1px solid #9dbbd4;
+ border-radius:15px;
+ background:linear-gradient(145deg,#ffffff,#dceaf6);
+ box-shadow:inset 0 1px 0 #fff,0 5px 12px rgba(25,67,103,.13),0 1px 2px rgba(25,67,103,.08);
+}
+#companyModuleContainer .ef-mst-company-icon svg{width:30px;height:30px;fill:none;stroke:#1b5b88;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
+#companyModuleContainer .ef-mst-banner-copy{min-width:0}
+#companyModuleContainer .ef-mst-eyebrow,
+#companyModuleContainer .ef-mst-context-label,
+#companyModuleContainer .ef-mst-section-kicker{
+ display:block;
+ color:#66819a;
+ font-size:9px;
+ font-weight:900;
+ letter-spacing:.15em;
+}
+#companyModuleContainer .ef-mst-banner-copy strong{
+ display:block;
+ margin:4px 0 5px;
+ color:#102f4b;
+ font-size:clamp(13px,1.5vw,17px);
+ font-weight:900;
+ letter-spacing:.035em;
+ line-height:1.35;
+ overflow-wrap:anywhere;
+}
+#companyModuleContainer .ef-mst-banner-copy strong i{color:#1684bd;font-style:normal;padding:0 3px}
+#companyModuleContainer .ef-mst-banner-copy p{margin:0;color:#526a80;font-size:11px;line-height:1.55;max-width:690px}
+#companyModuleContainer .ef-mst-banner-context{
+ display:flex;
+ flex-direction:column;
+ gap:4px;
+ min-width:205px;
+ padding:12px 15px;
+ border:1px solid #c4d7e8;
+ border-radius:10px;
+ background:linear-gradient(145deg,#fff,#edf5fc);
+ box-shadow:inset 0 1px 0 #fff,0 3px 8px rgba(26,63,96,.07);
+}
+#companyModuleContainer .ef-mst-banner-context strong{color:#174c73;font-size:12px;font-weight:900;overflow-wrap:anywhere}
+#companyModuleContainer .ef-mst-banner-context small{color:#8296a8;font-size:8px;font-weight:800;letter-spacing:.1em}
+#companyModuleContainer .ef-mst-section-head{
+ display:flex;
+ align-items:flex-end;
+ justify-content:space-between;
+ gap:14px;
+ flex-wrap:wrap;
+ margin:25px 1px 14px;
+}
+#companyModuleContainer .ef-mst-section-head h2{margin:4px 0;color:#183a58;font-size:17px;font-weight:900;letter-spacing:-.015em}
+#companyModuleContainer .ef-mst-section-head p{margin:0;color:#718397;font-size:10.5px}
+#companyModuleContainer .ef-mst-count-pill{
+ display:inline-flex;
+ align-items:center;
+ gap:7px;
+ padding:7px 11px;
+ border:1px solid #bfd3e4;
+ border-radius:999px;
+ background:linear-gradient(180deg,#fff,#edf5fb);
+ color:#58738a;
+ box-shadow:inset 0 1px 0 #fff,0 2px 5px rgba(27,62,91,.07);
+ font-size:9px;
+ font-weight:900;
+ letter-spacing:.08em;
+}
+#companyModuleContainer .ef-mst-count-pill b{color:#087a68;font-size:12px}
+#companyModuleContainer .ef-mst-grid{
+ grid-template-columns:minmax(280px,430px);
+ justify-content:start;
+ gap:18px;
+ perspective:1400px;
+}
+#companyModuleContainer .ef-mst-hub .ef-mst-module-card{
+ position:relative;
+ display:flex;
+ flex-direction:column;
+ align-items:stretch;
+ justify-content:space-between;
+ gap:17px;
+ min-height:226px;
+ padding:20px;
+ overflow:hidden;
+ border:1px solid #b7cadb;
+ border-radius:13px;
+ border-left:1px solid #b7cadb;
+ background:linear-gradient(145deg,#ffffff 0%,#f7fbff 62%,#eaf3fa 100%);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.98),inset 0 -1px 0 rgba(28,67,100,.04),0 12px 24px rgba(20,49,77,.11),0 3px 7px rgba(20,49,77,.07);
+ transform:translateY(0) rotateX(0);
+ transform-style:preserve-3d;
+ transition:transform .24s cubic-bezier(.2,.75,.25,1),box-shadow .24s ease,border-color .24s ease;
+}
+#companyModuleContainer .ef-mst-hub .ef-mst-module-card:before{
+ content:"";
+ position:absolute;
+ top:0;
+ left:14px;
+ right:14px;
+ height:1px;
+ background:linear-gradient(90deg,transparent,rgba(255,255,255,.98),transparent);
+ pointer-events:none;
+}
+#companyModuleContainer .ef-mst-hub .ef-mst-module-card:after{
+ content:"";
+ position:absolute;
+ top:0;
+ left:0;
+ width:4px;
+ height:100%;
+ background:linear-gradient(180deg,#39a1d6,#12618f);
+ opacity:.95;
+}
+#companyModuleContainer .ef-mst-hub .ef-mst-module-card:hover{
+ transform:translateY(-4px) rotateX(1.2deg);
+ border-color:#8eafc9;
+ box-shadow:inset 0 1px 0 #fff,0 19px 34px rgba(17,48,77,.16),0 6px 12px rgba(17,48,77,.09);
+}
+#companyModuleContainer .ef-mst-card-topline{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#companyModuleContainer .ef-mst-module-code{
+ display:inline-flex;
+ align-items:center;
+ padding:6px 11px;
+ border:1px solid #a9c6dc;
+ border-radius:999px;
+ background:linear-gradient(180deg,#fafdff,#dcebf6);
+ color:#15537d;
+ box-shadow:inset 0 1px 0 #fff,0 3px 6px rgba(27,73,108,.1);
+ font-size:10px;
+ font-weight:900;
+ letter-spacing:.1em;
+}
+#companyModuleContainer .ef-mst-ready-pill{
+ display:inline-flex;
+ align-items:center;
+ gap:6px;
+ padding:5px 9px;
+ border:1px solid #a8d7c8;
+ border-radius:999px;
+ background:linear-gradient(180deg,#f4fffb,#dff5ed);
+ color:#08735f;
+ box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(11,111,86,.07);
+ font-size:8px;
+ font-weight:900;
+ letter-spacing:.08em;
+}
+#companyModuleContainer .ef-mst-ready-pill>span{width:6px;height:6px;border-radius:50%;background:#0e9a77;box-shadow:0 0 0 3px rgba(14,154,119,.12)}
+#companyModuleContainer .ef-mst-card-content h3{margin:0 0 7px;color:#163b5a;font-size:19px;font-weight:900;letter-spacing:-.02em}
+#companyModuleContainer .ef-mst-card-content p{max-width:360px;margin:0;color:#63798d;font-size:11px;line-height:1.55}
+#companyModuleContainer .ef-mst-hub .ef-mst-open-btn{
+ display:flex!important;
+ align-items:center;
+ justify-content:space-between;
+ gap:12px;
+ width:100%;
+ min-height:45px;
+ margin-top:auto;
+ padding:10px 15px!important;
+ border:1px solid #12466b!important;
+ border-radius:8px!important;
+ background:linear-gradient(180deg,#236b9b 0%,#174b73 100%)!important;
+ color:#fff!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 4px 0 #0e304b,0 7px 13px rgba(14,48,75,.2)!important;
+ font-size:10px!important;
+ font-weight:900!important;
+ letter-spacing:.075em;
+ transition:transform .12s ease,box-shadow .12s ease,filter .12s ease;
+}
+#companyModuleContainer .ef-mst-hub .ef-mst-open-btn:hover{
+ transform:translateY(-1px);
+ filter:brightness(1.08);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 5px 0 #0e304b,0 10px 17px rgba(14,48,75,.23)!important;
+}
+#companyModuleContainer .ef-mst-hub .ef-mst-open-btn:active{
+ transform:translateY(3px);
+ box-shadow:inset 0 1px 2px rgba(0,0,0,.16),0 1px 0 #0e304b,0 2px 5px rgba(14,48,75,.18)!important;
+}
+#companyModuleContainer .ef-mst-open-arrow{font-size:16px;line-height:1}
+@media(max-width:650px){
+ #companyModuleContainer .ef-mst-body{padding:14px}
+ #companyModuleContainer .ef-mst-executive-banner{padding:17px;gap:14px}
+ #companyModuleContainer .ef-mst-banner-context{width:100%;min-width:0}
+ #companyModuleContainer .ef-mst-grid{grid-template-columns:minmax(0,1fr)}
+ #companyModuleContainer .ef-mst-hub .ef-mst-module-card{min-height:210px;padding:17px}
+ #companyModuleContainer .ef-mst-title{padding:12px;gap:8px}
+ #companyModuleContainer .ef-mst-title>span:nth-of-type(1){font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+ #companyModuleContainer .ef-mst-hub .ef-mst-module-card,
+ #companyModuleContainer .ef-mst-hub .ef-mst-open-btn{transition:none}
+ #companyModuleContainer .ef-mst-hub .ef-mst-module-card:hover{transform:none}
+}
