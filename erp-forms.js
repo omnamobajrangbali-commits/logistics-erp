@@ -651,7 +651,11 @@ function enhanceSearchableSelect(select){
    render(optionsFromSelect(),query);
   }catch(err){
    console.error("[ERP SEARCHABLE SELECT]",select.id,err);
-   if(input.value.trim()===query)render([] ,query);
+   if(input.value.trim()===query){
+    list.replaceChildren(el("div","ef-searchable-empty","Search unavailable. Please try again."));
+    list.hidden=false;
+    input.setAttribute("aria-expanded","true");
+   }
   }
  };
  input.addEventListener("focus",()=>{
@@ -1041,7 +1045,8 @@ function renderCrmWorkspace(host){
   window.erpRefreshSearchableSelects?.(document.getElementById("efCrmHub"));
   if(errors.length){
    console.error("[CRM DATA LOAD]",errors);
-   setBanner(statusBox,"Some CRM records could not be loaded. Please use Refresh after the server connection is restored.","error");
+   const failedSources=errors.map(item=>item.split(":")[0]);
+   setBanner(statusBox,failedSources.join(" · ")+" could not load. Please refresh after the server issue is corrected.","error");
   }else setBanner(statusBox,"");
  }
 
@@ -2449,7 +2454,7 @@ function enquiryWorkspace(opts={}){
   window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
   if(errs.length){
    console.error("[ENQUIRY DATA LOAD]",errs);
-   setBanner(banner,"Enquiry or Customer Master records could not be loaded. Please refresh after the server issue is corrected.","error");
+   setBanner(banner,errs.join(" · ")+" could not load. Please refresh after the server issue is corrected.","error");
   }else setBanner(banner,"");
  }
 
