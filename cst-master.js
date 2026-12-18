@@ -1526,21 +1526,19 @@
 
             const docsHost=document.getElementById("cstVerifyDocuments");
             docsHost.replaceChildren();
-            const kyc=c.kyc_documents && typeof c.kyc_documents==="object" ? c.kyc_documents : {};
-            const bank=c.bank_details && typeof c.bank_details==="object" ? c.bank_details : {};
-            const docLabels={pan:"PAN",gstin:"GSTIN",cin_llpin:"CIN / LLPIN",address_proof:"Registered Address Proof",udyam:"Udyam Registration"};
+            const docLabels={pan:"PAN",gstin:"GSTIN",tan:"TAN",cin_llpin:"CIN / LLPIN",address_proof:"Registered Address Proof",udyam:"Udyam Registration"};
             function appendAttachment(parent,attachment,label) {
                 if(!attachment){parent.append(el("span","cst-verify-doc-missing","No file attached"));return;}
                 const fileName=attachment.name||label+" attachment";
-                if(attachment.dataUrl && String(attachment.type||"").startsWith("image/")){
-                    const img=document.createElement("img");img.className="cst-verify-doc-thumb";img.src=attachment.dataUrl;img.alt=label+" preview";parent.append(img);
+                const fileUrl=attachment.fileUrl||attachment.dataUrl||"";
+                if(fileUrl && String(attachment.type||"").startsWith("image/")){
+                    const img=document.createElement("img");img.className="cst-verify-doc-thumb";img.src=fileUrl;img.alt=label+" preview";parent.append(img);
                 }
-                if(attachment.dataUrl){
-                    const link=el("a","cst-verify-doc-link","OPEN / PREVIEW · "+fileName);
-                    link.href=attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";parent.append(link);
-                } else {
-                    parent.append(el("span","cst-verify-doc-missing",fileName+" · preview unavailable"));
-                }
+                if(fileUrl){
+                    const link=el("a","cst-verify-doc-link","PREVIEW · "+fileName);
+                    link.href=fileUrl;link.target="_blank";link.rel="noopener noreferrer";parent.append(link);
+                    if(attachment.fileUrl){const download=el("a","cst-verify-doc-link","DOWNLOAD");download.href=fileUrl+"?download=1";download.setAttribute("download",fileName);parent.append(download);}
+                } else parent.append(el("span","cst-verify-doc-missing",fileName+" · file URL unavailable"));
             }
             Object.entries(docLabels).forEach(([key,label])=>{
                 const item=kyc[key];
@@ -1560,7 +1558,7 @@
                 card.append(info);appendAttachment(card,bank.cancelledCheque,"Cancelled cheque");docsHost.append(card);
             }
             const latestDecision=(data.decisions||[])[0];
-            if(latestDecision?.override_attachment?.dataUrl){
+            if(latestDecision?.override_attachment?.fileUrl||latestDecision?.override_attachment?.dataUrl){
                 const card=el("article","cst-verify-doc-item");
                 card.append(el("strong","","MANAGEMENT APPROVAL DECLARATION"));
                 appendAttachment(card,latestDecision.override_attachment,"Management sign-off");
