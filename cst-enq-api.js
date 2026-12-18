@@ -647,21 +647,30 @@ module.exports = async function handleCstEnqApi({
         const bank = customer.bank_details && typeof customer.bank_details === "object" ? customer.bank_details : {};
         const makerStatus = customer.tab_verification_status && typeof customer.tab_verification_status === "object" ? customer.tab_verification_status : {};
         const makerConfirmed = tab => Boolean(makerStatus[tab]?.confirmed ?? customer.tab_verifications?.[tab]);
+        const onlyFilled = value => Object.fromEntries(Object.entries(value).filter(([key,item]) => item !== null && item !== undefined && !(typeof item === "string" && item.trim() === "")));
+        const contactSummary=onlyFilled({primary_contact_person:customer.primary_contact_person,mobile_number:customer.mobile_number,email_address:customer.email_address,designation:customer.designation,alternate_mobile:customer.alternate_mobile,alternate_email:customer.alternate_email,landline:customer.landline,whatsapp_number:customer.whatsapp_number});
+        const addressSummary=onlyFilled({registered_address:customer.registered_address,city:customer.city,district:customer.district,state:customer.state,pin_code:customer.pin_code,country:customer.country,billing_address:customer.billing_address,branch_addresses:Array.isArray(customer.branch_addresses)?customer.branch_addresses:[]});
+        const creditSummary=onlyFilled({payment_terms:customer.payment_terms,credit_days:customer.credit_days,credit_limit:customer.credit_limit,default_currency:customer.default_currency,tds_applicable:customer.tds_applicable,tds_section:customer.tds_section,gst_treatment:customer.gst_treatment,default_billing_cycle:customer.default_billing_cycle,turnover_last_2_years:customer.turnover_last_2_years,projected_monthly_business:customer.projected_monthly_business});
+        const kycSummary=Object.fromEntries(Object.entries(kyc).filter(([key,item])=>key!=="otherDocuments"&&item?.applicable).map(([key,item])=>[key,onlyFilled({document_number:item.docNumber,file_name:item.attachment?.name,file_url:item.attachment?.fileUrl})]));
+        const bankSummary=bank.applicable?onlyFilled({bank_name:bank.bankName,account_number:bank.accountNumber,account_type:bank.accountType,ifsc_code:bank.ifscCode,rtgs_neft_code:bank.rtgsNeftCode,cancelled_cheque:bank.cancelledCheque?.name}):{};
+        const customDocSummary=(kyc.otherDocuments||[]).filter(item=>item?.name).map(item=>onlyFilled({name:item.name,document_type:item.documentType,document_number:item.documentNumber,file_name:item.attachment?.name}));
+        const tab4Summary={documents:kycSummary,bank:bankSummary,otherDocuments:customDocSummary};
+        const addressValue=[customer.registered_address,customer.city,customer.district,customer.state,customer.pin_code,customer.country].filter(Boolean).join(", ");
         const docDefs = [
-            ["TAB1_BASIC_IDENTITY","01 · Basic Identity",makerConfirmed("tab1"),JSON.stringify({customer_name:customer.customer_name,trade_name:customer.trade_name,customer_type:customer.customer_type,legal_entity_type:customer.legal_entity_type,industry_sector:customer.industry_sector})],
-            ["TAB2_CONTACT_DETAILS","02 · Contact Details",makerConfirmed("tab2"),JSON.stringify({primary_contact_person:customer.primary_contact_person,mobile_number:customer.mobile_number,email_address:customer.email_address,designation:customer.designation,alternate_mobile:customer.alternate_mobile,alternate_email:customer.alternate_email})],
-            ["TAB3_ADDRESS_LOCATIONS","03 · Address & Locations",makerConfirmed("tab3"),JSON.stringify({registered_address:customer.registered_address,city:customer.city,district:customer.district,state:customer.state,pin_code:customer.pin_code,country:customer.country,billing_address:customer.billing_address})],
-            ["TAB5_CREDIT_TERMS","05 · Credit & Financial Terms",makerConfirmed("tab5"),JSON.stringify({payment_terms:customer.payment_terms,credit_days:customer.credit_days,credit_limit:customer.credit_limit,default_currency:customer.default_currency,tds_applicable:customer.tds_applicable,gst_treatment:customer.gst_treatment})],
-            ["TAB4_STATUTORY_KYC_BANK","04 · Statutory KYC & Bank Details",makerConfirmed("tab4"),JSON.stringify({kyc_documents:kyc,bank_details:bank})],
-            ["CUSTOMER_NAME","Customer legal name",makerConfirmed("tab1"),customer.customer_name || ""],
-            ["REGISTERED_ADDRESS","Registered address",makerConfirmed("tab3"),[customer.registered_address,customer.city,customer.district,customer.state,customer.pin_code,customer.country].filter(Boolean).join(", ")],
-            ["PAN_DOCUMENT","PAN",makerConfirmed("tab4") && !!kyc.pan?.applicable,kyc.pan?.docNumber || customer.pan_number || ""],
-            ["GSTIN_DOCUMENT","GSTIN",makerConfirmed("tab4") && !!kyc.gstin?.applicable,kyc.gstin?.docNumber || customer.gstin_number || ""],
-            ["TAN_DOCUMENT","TAN",makerConfirmed("tab4") && !!kyc.tan?.applicable,kyc.tan?.docNumber || customer.tan_number || ""],
-            ["CIN_LLPIN_DOCUMENT","CIN / LLPIN",makerConfirmed("tab4") && !!kyc.cin_llpin?.applicable,kyc.cin_llpin?.docNumber || customer.cin_llpin_number || ""],
-            ["ADDRESS_PROOF_DOCUMENT","Address Proof",makerConfirmed("tab4") && !!kyc.address_proof?.applicable,kyc.address_proof?.docNumber || ""],
-            ["UDYAM_DOCUMENT","Udyam Registration",makerConfirmed("tab4") && !!kyc.udyam?.applicable,kyc.udyam?.docNumber || customer.udyam_number || ""],
-            ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",makerConfirmed("tab4") && !!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
+            ["TAB1_BASIC_IDENTITY","01 · Basic Identity",makerConfirmed("tab1")&&Boolean(customer.customer_name),JSON.stringify(onlyFilled({customer_name:customer.customer_name,trade_name:customer.trade_name,customer_type:customer.customer_type,legal_entity_type:customer.legal_entity_type,industry_sector:customer.industry_sector,website:customer.website,customer_category:customer.customer_category,customer_source:customer.customer_source}))],
+            ["TAB2_CONTACT_DETAILS","02 · Contact Details",makerConfirmed("tab2")&&Object.keys(contactSummary).length>0,JSON.stringify(contactSummary)],
+            ["TAB3_ADDRESS_LOCATIONS","03 · Address & Locations",makerConfirmed("tab3")&&Object.keys(addressSummary).length>0,JSON.stringify(addressSummary)],
+            ["TAB4_STATUTORY_KYC_BANK","04 · Statutory KYC & Bank Details",makerConfirmed("tab4")&&(Object.keys(kycSummary).length>0||Object.keys(bankSummary).length>0||customDocSummary.length>0),JSON.stringify(tab4Summary)],
+            ["TAB5_CREDIT_TERMS","05 · Credit & Financial Terms",makerConfirmed("tab5")&&Object.keys(creditSummary).length>0,JSON.stringify(creditSummary)],
+            ["CUSTOMER_NAME","Customer legal name",makerConfirmed("tab1")&&Boolean(customer.customer_name),customer.customer_name||""],
+            ["REGISTERED_ADDRESS","Registered address",makerConfirmed("tab3")&&Boolean(addressValue),addressValue],
+            ["PAN_DOCUMENT","PAN",makerConfirmed("tab4")&&!!kyc.pan?.applicable,kyc.pan?.docNumber||customer.pan_number||""],
+            ["GSTIN_DOCUMENT","GSTIN",makerConfirmed("tab4")&&!!kyc.gstin?.applicable,kyc.gstin?.docNumber||customer.gstin_number||""],
+            ["TAN_DOCUMENT","TAN",makerConfirmed("tab4")&&!!kyc.tan?.applicable,kyc.tan?.docNumber||customer.tan_number||""],
+            ["CIN_LLPIN_DOCUMENT","CIN / LLPIN",makerConfirmed("tab4")&&!!kyc.cin_llpin?.applicable,kyc.cin_llpin?.docNumber||customer.cin_llpin_number||""],
+            ["ADDRESS_PROOF_DOCUMENT","Address Proof",makerConfirmed("tab4")&&!!kyc.address_proof?.applicable,kyc.address_proof?.docNumber||""],
+            ["UDYAM_DOCUMENT","Udyam Registration",makerConfirmed("tab4")&&!!kyc.udyam?.applicable,kyc.udyam?.docNumber||customer.udyam_number||""],
+            ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",makerConfirmed("tab4")&&!!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
         ];
         for (const [index,item] of (kyc.otherDocuments || []).entries()) {
             if (makerConfirmed("tab4") && item?.name) docDefs.push(["OTHER_DOCUMENT_"+(index+1),item.name,true,item.documentNumber || ""]);
