@@ -59,7 +59,7 @@ function sanitizeAttachment(raw) {
         dataUrl = raw.dataUrl;
     }
     if (!name) return null;
-    return { name, type: type || "application/octet-stream", size: Math.max(0, Math.min(size, 5 * 1024 * 1024)), dataUrl };
+    return { name, type: type || "application/octet-stream", size: Math.max(0, Math.min(size, 5 * 1024 * 1024)), dataUrl, fileId: Number(raw.fileId || raw.id) || null, fileUrl: cleanStr(raw.fileUrl, 500) || null };
 }
 
 function sanitizeKycDocs(raw, actorName) {
@@ -90,7 +90,30 @@ function sanitizeKycDocs(raw, actorName) {
             };
         }
     }
+    out.otherDocuments = Array.isArray(src.otherDocuments) ? src.otherDocuments.slice(0, 50).map((item, index) => ({
+        documentKey: cleanStr(item?.documentKey, 80) || "OTHER_" + (index + 1),
+        name: cleanStr(item?.name, 180),
+        documentType: cleanStr(item?.documentType, 80) || "OTHER",
+        documentNumber: cleanStr(item?.documentNumber, 100).toUpperCase(),
+        attachment: sanitizeAttachment(item?.attachment)
+    })).filter(item => item.name) : [];
     return out;
+}
+
+async function persistCustomerFile(db, options) {
+    const attachment = options.attachment;
+    if (!attachment) return null;
+    if (!attachment.dataUrl) return attachment;
+    const match = attachment.dataUrl.match(/^data:([a-z0-9/+.-]+);base64,([a-z0-9+/=]+)$/i);
+    if (!match || !ALLOWED_ATTACHMENT_MIME.has(match[1].toLowerCase())) throw Object.assign(new Error("INVALID DOCUMENT FILE FORMAT"), { statusCode: 400 });
+    const buffer = Buffer.from(match[2], "base64");
+    if (!buffer.length || buffer.length > 5 * 1024 * 1024) throw Object.assign(new Error("DOCUMENT FILE MUST BE 5 MB OR SMALLER"), { statusCode: 400 });
+    const saved = await db.query("INSERT INTO public.cst_customer_documents (company_id,customer_id,tab_key,document_key,document_name,document_type,document_number,applicable,file_name,mime_type,file_size,file_content,file_url,uploaded_by,uploaded_by_name,request_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING document_id",
+        [options.cid,options.customerId,options.tabKey || "tab4",options.documentKey,options.documentName,options.documentType || null,options.documentNumber || null,options.applicable !== false,attachment.name,match[1].toLowerCase(),buffer.length,buffer,"/api/cst/customers/"+options.customerId+"/documents/__ID__/content",options.userId || null,options.actorName || "ERP USER",options.requestId || null]);
+    const fileId = Number(saved.rows[0].document_id);
+    const fileUrl = "/api/cst/customers/"+options.customerId+"/documents/"+fileId+"/content";
+    await db.query("UPDATE public.cst_customer_documents SET file_url=$3 WHERE company_id=$1 AND customer_id=$2 AND document_id=$4",[options.cid,options.customerId,fileUrl,fileId]);
+    return { name:attachment.name,type:match[1].toLowerCase(),size:buffer.length,fileId,fileUrl };
 }
 
 function sanitizeBankDetails(raw, actorName) {
