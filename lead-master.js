@@ -843,7 +843,7 @@
                     </div>
                     <div class="ldm-hdr-preview">
                         <span>Fixed Columns:</span>
-                        <code>Lead ID (Auto — Leave Blank)</code>
+                        <code>Lead ID (Auto)</code>
                         <code>Lead Source</code>
                         <code>Company Name</code>
                         <code>Contact Person Name</code>
