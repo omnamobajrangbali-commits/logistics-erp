@@ -1070,9 +1070,10 @@
                     .filter(f => !f.dataset.ruleDisabled && !f.readOnly && f.type !== "file" && f.type !== "button" && f.type !== "checkbox");
                 if (t.id === "tab4") {
                     const applicableDocs = KYC_DEFS.filter(d => kycState[d.key]?.applicable);
-                    const total4 = applicableDocs.length + (bankState.applicable ? 3 : 0);
-                    const filled4 = applicableDocs.filter(d => String(kycState[d.key]?.docNumber || "").trim() !== "").length
-                        + (bankState.applicable ? [bankState.bankName, bankState.accountNumber, bankState.ifscCode].filter(v => String(v || "").trim() !== "").length : 0);
+                    const total4 = applicableDocs.length * 2 + (bankState.applicable ? 6 : 0) + otherDocuments.length * 3;
+                    const filled4 = applicableDocs.reduce((n,d)=>n+Number(Boolean(String(kycState[d.key]?.docNumber||"").trim()))+Number(Boolean(kycState[d.key]?.attachment?.name)),0)
+                        + (bankState.applicable ? [bankState.bankName,bankState.accountNumber,bankState.ifscCode,bankState.cancelledCheque?.name].filter(v=>String(v||"").trim()!=="").length : 0)
+                        + otherDocuments.reduce((n,d)=>n+Number(Boolean(d.name))+Number(Boolean(d.documentNumber))+Number(Boolean(d.attachment?.name)),0);
                     totalAll += Math.max(1, total4);
                     filledAll += total4 ? filled4 : 0;
                     const pill = root.querySelector(`[data-cst-section-count="${t.id}"]`);
@@ -2088,8 +2089,16 @@ function renderRegister() {
             if (!payload.mobile_number) { switchTab("tab2"); document.getElementById("cst_mobile_number").focus(); status(root, "MOBILE NUMBER IS REQUIRED", "error"); return; }
             if (!payload.email_address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email_address)) { switchTab("tab2"); document.getElementById("cst_email_address").focus(); status(root, "VALID EMAIL ADDRESS IS REQUIRED", "error"); return; }
             if (payload.pin_code && !/^\d{6}$/.test(payload.pin_code)) { switchTab("tab3"); document.getElementById("cst_pin_code").focus(); status(root, "PIN CODE MUST BE 6 DIGITS", "error"); return; }
-            if (kycState.pan?.applicable && kycState.pan.docNumber && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycState.pan.docNumber)) { switchTab("tab4"); status(root, "INVALID PAN FORMAT (E.G. ABCDE1234F)", "error"); return; }
-            if (kycState.gstin?.applicable && kycState.gstin.docNumber && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(kycState.gstin.docNumber)) { switchTab("tab4"); status(root, "INVALID GSTIN FORMAT", "error"); return; }
+            if (!kycState.pan?.applicable || !String(kycState.pan.docNumber||"").trim() || !kycState.pan.attachment?.name) { switchTab("tab4"); status(root,"PAN NUMBER AND PAN FILE ARE MANDATORY","error"); return; }
+            for (const def of KYC_DEFS) {
+                const doc=kycState[def.key];
+                if(doc?.applicable && (!String(doc.docNumber||"").trim() || !doc.attachment?.name)) { switchTab("tab4"); status(root,def.label+" · DOCUMENT NUMBER AND FILE ARE REQUIRED WHEN APPLICABLE","error"); return; }
+            }
+            if (kycState.pan?.applicable && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycState.pan.docNumber)) { switchTab("tab4"); status(root, "INVALID PAN FORMAT (E.G. ABCDE1234F)", "error"); return; }
+            if (kycState.gstin?.applicable && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(kycState.gstin.docNumber)) { switchTab("tab4"); status(root, "INVALID GSTIN FORMAT", "error"); return; }
+            const incompleteOther=otherDocuments.find(d=>!String(d.name||"").trim()||!String(d.documentNumber||"").trim()||!d.attachment?.name);
+            if(incompleteOther){switchTab("tab4");status(root,"COMPLETE NAME, TYPE, DOCUMENT NUMBER AND FILE FOR EVERY OTHER DOCUMENT ROW","error");return;}
+            if(bankState.applicable && (!bankState.bankName||!bankState.accountNumber||!bankState.ifscCode||!bankState.cancelledCheque?.name)){switchTab("tab4");status(root,"BANK NAME, ACCOUNT NUMBER, IFSC AND CANCELLED CHEQUE FILE ARE REQUIRED WHEN BANK DETAILS ARE APPLICABLE","error");return;}
 
             const saveBtn = document.getElementById("cstSaveBtn");
             saveBtn.disabled = true;
