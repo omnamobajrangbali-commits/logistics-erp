@@ -1619,7 +1619,7 @@
         function customerStage(c) {
             const v=String(c.overall_verification_status||"Pending").toLowerCase();
             const status=String(c.customer_status||"").toLowerCase();
-            if (v==="rejected" || status==="blocked") return "rejected";
+            if (v==="rejected" || v==="correction required" || status==="blocked") return "rejected";
             if (v==="pending documents" || v==="hold" || v==="on hold") return "documents";
             if (status==="active" && (v==="approved" || v==="approved with exception" || v==="verified")) return "active";
             return "pending";
