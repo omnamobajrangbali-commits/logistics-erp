@@ -588,7 +588,8 @@ function enhanceSearchableSelect(select){
  let lastQuery="";
  const sync=()=>{
   const option=select.selectedOptions?.[0];
-  input.value=option&&option.value?option.textContent:"";
+  if(option&&option.value)input.value=option.textContent;
+  else if(document.activeElement!==input)input.value="";
   input.disabled=select.disabled;
   input.placeholder=select.dataset.searchPlaceholder||select.options[0]?.textContent||"Type to search...";
   input.required=wasRequired&&!select.disabled;
@@ -687,7 +688,7 @@ function enhanceSearchableSelect(select){
   if(!list.hidden)render(optionsFromSelect(),input.value);
  });
  optionObserver.observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
- select.form?.addEventListener("reset",()=>setTimeout(sync,0));
+ select.form?.addEventListener("reset",()=>setTimeout(()=>{input.value="";sync();},0));
  document.addEventListener("click",ev=>{
   if(!wrapper.contains(ev.target)){
    list.hidden=true;
