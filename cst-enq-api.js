@@ -714,7 +714,7 @@ module.exports = async function handleCstEnqApi({
         const remark = cleanStr(d?.verifier_remark, 2000);
         const evidence = cleanStr(d?.evidence_summary, 1000);
         const validCheckKeys=new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB4_STATUTORY_KYC_BANK","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
-        if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus || (!validCheckKeys.has(key)&&!/^CUSTOM_REQUEST_\d+$/.test(key)&&!/^OTHER_DOCUMENT_\\d+$/.test(key))) return deny(res,400,"CUSTOMER, VALID DOCUMENT CHECK AND STATUS REQUIRED");
+        if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus || (!validCheckKeys.has(key)&&!/^CUSTOM_REQUEST_\d+$/.test(key)&&!key.startsWith("OTHER_DOCUMENT_"))) return deny(res,400,"CUSTOMER, VALID DOCUMENT CHECK AND STATUS REQUIRED");
         if (checkStatus === "Rejected" && !remark) return deny(res,400,"VERIFIER REMARK IS REQUIRED WHEN A DOCUMENT DOES NOT MATCH");
         if (checkStatus === "Verified" && !evidence) return deny(res,400,"ENTERED VALUE / EVIDENCE REFERENCE IS REQUIRED BEFORE MATCHING");
         const customerResult = await pool.query("SELECT customer_id,created_by,kyc_documents,bank_details FROM public.customers WHERE company_id=$1 AND customer_id=$2", [cid, customerId]);
