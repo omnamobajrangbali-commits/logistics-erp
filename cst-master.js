@@ -6,11 +6,7 @@
         { key: "tan", label: "TAN", placeholder: "CALR12345A" },
         { key: "cin_llpin", label: "CIN / LLPIN", placeholder: "U63090WB2018PTC225410" },
         { key: "address_proof", label: "Address Proof", placeholder: "Document reference / number" },
-        { key: "udyam", label: "Udyam Registration", placeholder: "UDYAM-XX-00-0000000" },
-        { key: "iec", label: "IEC Number", placeholder: "10-digit IEC" },
-        { key: "epfo", label: "EPFO", placeholder: "EPFO Establishment Code" },
-        { key: "esic", label: "ESIC", placeholder: "ESIC Employer Code" },
-        { key: "master_agreement", label: "Master Agreement", placeholder: "Agreement Reference No." }
+        { key: "udyam", label: "Udyam Registration", placeholder: "UDYAM-XX-00-0000000" }
     ];
 
     const TABS = [
@@ -588,8 +584,9 @@
         const bodyTab4 = document.getElementById("cstBody_tab4");
         bodyTab4.innerHTML = `
             <p class="ef-hint">Select <strong>YES / NO</strong> for each statutory document. Selecting <strong>NO</strong> freezes its inputs; selecting <strong>YES</strong> unlocks document number, attachment upload, verification status, risk remark, and verifier ID.</p>
-            <div id="cstKycRows" class="ef-kyc-grid"></div>
+            <div id="cstKycRows"></div>
             <div class="ef-bank-card" id="cstBankCard"></div>
+            <div id="cstOtherDocuments"></div>
         `;
 
         // TAB 5: CREDIT & FINANCIAL TERMS
@@ -667,73 +664,39 @@
             const kycBox = document.getElementById("cstKycRows");
             kycBox.replaceChildren();
             const tab4Frozen = formMode === "view" || isTabLocked("tab4");
+            const sectionA = el("section","cst-compliance-section");
+            sectionA.append(el("h4","","SECTION A · STANDARD STATUTORY DOCUMENTS"));
+            const table = el("table","cst-compliance-matrix");
+            const thead = el("thead");
+            thead.innerHTML = "<tr><th>DOCUMENT NAME</th><th>APPLICABLE</th><th>DOCUMENT NUMBER</th><th>FILE ATTACHMENT (PDF / JPG)</th><th>STATUS</th></tr>";
+            const tbody = el("tbody");
             KYC_DEFS.forEach(def => {
-                const state = kycState[def.key] || (kycState[def.key] = { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" });
-                const row = el("div", "ef-kyc-row" + (state.applicable ? "" : " is-frozen"));
-                const disabled = tab4Frozen || !state.applicable;
-
-                const head = el("div", "ef-kyc-row-head");
-                head.append(el("strong", "", def.label));
-                const yesNoSel = el("select", "ef-kyc-yn");
-                yesNoSel.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
-                yesNoSel.value = state.applicable ? "true" : "false";
-                yesNoSel.disabled = tab4Frozen;
-                yesNoSel.onchange = () => {
-                    state.applicable = yesNoSel.value === "true";
-                    if (!state.applicable) {
-                        state.docNumber = "";
-                        state.attachment = null;
-                        state.verificationStatus = "Pending";
-                        state.riskRemark = "Clear";
-                        state.verifiedBy = "";
-                    }
-                    renderKycAndBank();
-                    refreshProgress();
-                };
-                head.append(yesNoSel);
-
-                const grid = el("div", "ef-kyc-row-fields");
-
-                const numWrap = el("label", "ef-field");
-                numWrap.append(el("span", "", "DOCUMENT NUMBER"));
-                const numInp = el("input");
-                numInp.value = state.docNumber || "";
-                numInp.placeholder = def.placeholder;
-                numInp.disabled = disabled;
-                numInp.oninput = () => { state.docNumber = numInp.value.toUpperCase(); refreshProgress(); };
-                numWrap.append(numInp);
-
-                const fileWrap = el("div", "ef-field");
-                fileWrap.append(el("span", "", "FILE ATTACHMENT"));
-                const fileInp = el("input");
-                fileInp.type = "file";
-                fileInp.accept = ".pdf,.jpg,.jpeg,.png,.webp";
-                fileInp.disabled = disabled;
-                const fileMeta = el("small", "ef-file-meta", state.attachment?.name ? `${state.attachment.name} (${Math.max(1, Math.round((state.attachment.size || 0) / 1024))} KB)` : "No file attached");
-                fileInp.onchange = async () => {
-                    const file = fileInp.files?.[0];
-                    if (!file) return;
-                    try {
-                        state.attachment = await readAttachmentFile(file);
-                        renderKycAndBank();
-                        status(root, `Attached ${file.name} to ${def.label}`, "success");
-                    } catch (err) {
-                        fileInp.value = "";
-                        status(root, err.message, "error");
-                    }
-                };
-                fileWrap.append(fileInp, fileMeta);
-                if (state.attachment?.name && !disabled) {
-                    const clearBtn = el("button", "ef-link-btn", "Remove file");
-                    clearBtn.type = "button";
-                    clearBtn.onclick = () => { state.attachment = null; renderKycAndBank(); };
-                    fileWrap.append(clearBtn);
-                }
-
-                grid.append(numWrap, fileWrap);
-                row.append(head, grid);
-                kycBox.append(row);
+                const state = kycState[def.key] || (kycState[def.key] = { applicable:false,docNumber:"",attachment:null,verificationStatus:"Pending",riskRemark:"Clear",verifiedBy:"" });
+                const row = el("tr",state.applicable?"":"is-frozen");
+                const nameCell = el("td"); nameCell.append(el("strong","",def.label+(def.key==="pan"?" *":"")));
+                const applicableCell = el("td");
+                const yesNo = el("select","cst-doc-applicable");
+                yesNo.innerHTML = "<option value=\"true\">YES</option><option value=\"false\">NO</option>";
+                yesNo.value = state.applicable ? "true" : "false";
+                yesNo.disabled = tab4Frozen || def.key==="pan";
+                yesNo.onchange = () => { state.applicable = yesNo.value==="true"; if(!state.applicable){state.docNumber="";state.attachment=null;state.verificationStatus="Pending";} renderKycAndBank();refreshProgress(); };
+                applicableCell.append(yesNo);
+                const numberCell = el("td");
+                const numberInput = el("input","cst-doc-number");numberInput.value=state.docNumber||"";numberInput.placeholder=def.placeholder;numberInput.disabled=tab4Frozen||!state.applicable;numberInput.required=state.applicable;
+                numberInput.oninput=()=>{state.docNumber=numberInput.value.toUpperCase();refreshProgress();};numberCell.append(numberInput);
+                const fileCell = el("td");
+                const fileInput = el("input","cst-doc-file");fileInput.type="file";fileInput.accept=".pdf,.jpg,.jpeg,.png,.webp";fileInput.disabled=tab4Frozen||!state.applicable;fileInput.required=state.applicable;
+                const fileMeta = el("small","ef-file-meta",state.attachment?.name||"No file attached");
+                fileInput.onchange=async()=>{const file=fileInput.files?.[0];if(!file)return;try{state.attachment=await readAttachmentFile(file);renderKycAndBank();refreshProgress();status(root,"ATTACHED "+file.name+" · "+def.label,"success");}catch(err){fileInput.value="";status(root,err.message,"error");}};
+                fileCell.append(fileInput,fileMeta);
+                if(state.attachment?.fileUrl){const preview=el("a","cst-verify-doc-link","PREVIEW SAVED FILE");preview.href=state.attachment.fileUrl;preview.target="_blank";preview.rel="noopener noreferrer";fileCell.append(preview);}
+                const statusCell=el("td");const ready=state.applicable&&Boolean(String(state.docNumber||"").trim())&&Boolean(state.attachment?.name);
+                statusCell.append(el("span","cst-doc-status "+(ready?"is-ready":state.applicable?"is-required":"is-na"),!state.applicable?"NOT APPLICABLE":ready?"READY TO SUBMIT":"REQUIRED"));
+                row.append(nameCell,applicableCell,numberCell,fileCell,statusCell);tbody.append(row);
             });
+            table.append(thead,tbody);sectionA.append(table);kycBox.append(sectionA);
+            const sectionC = document.getElementById("cstOtherDocuments");
+            if(sectionC) renderOtherDocuments();
 
             // Bank Details Card
             const bankCard = document.getElementById("cstBankCard");
