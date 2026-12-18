@@ -260,6 +260,24 @@ module.exports = async function handleCstEnqApi({
         return defRes.rows[0] || null;
     }
 
+    // Private, company-scoped document download / preview.
+    const cstFileMatch = urlPath.match(/^\/api\/cst\/customers\/(\d+)\/documents\/(\d+)\/content$/);
+    if (req.method === "GET" && cstFileMatch) {
+        if (!await canDo("MST_CUSTOMER", "VIEW")) return deny(res,403,"CUSTOMER DOCUMENT ACCESS DENIED");
+        const customerId=Number(cstFileMatch[1]), documentId=Number(cstFileMatch[2]);
+        const file=await pool.query("SELECT file_name,mime_type,file_content FROM public.cst_customer_documents WHERE company_id=$1 AND customer_id=$2 AND document_id=$3 AND is_active=TRUE",[cid,customerId,documentId]);
+        if (!file.rowCount) return deny(res,404,"CUSTOMER DOCUMENT NOT FOUND");
+        const row=file.rows[0], download=new URL(req.url,"http://localhost").searchParams.get("download")==="1";
+        res.writeHead(200,{"Content-Type":row.mime_type,"Content-Length":row.file_content.length,"Content-Disposition":(download?"attachment":"inline")+"; filename="+JSON.stringify(row.file_name),"X-Content-Type-Options":"nosniff","Cache-Control":"private, no-store"});
+        return res.end(row.file_content);
+    }
+
+    if (req.method === "GET" && urlPath === "/api/cst/document-types") {
+        if (!await canDo("MST_CUSTOMER","VIEW")) return deny(res,403,"CUSTOMER LOOKUP ACCESS DENIED");
+        const types=await pool.query("SELECT type_code,type_name FROM public.cst_customer_document_types WHERE is_active=TRUE ORDER BY type_name");
+        return sendJson(res,200,{success:true,types:types.rows});
+    }
+
     // -----------------------------------------
     // CST-01: LIST / SEARCH CUSTOMERS
     // -----------------------------------------
