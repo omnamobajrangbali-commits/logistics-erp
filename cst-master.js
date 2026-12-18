@@ -147,14 +147,23 @@
         } catch {}
     }
 
-    window.erpCustomerModule = function openCustomerMaster({ api, cid, home, status, onClose }) {
+    window.erpCustomerModule = async function openCustomerMaster({ api, cid, home, status, onClose }) {
         const host = window.erpWinMount
             ? window.erpWinMount("CST-01", { title: "CUSTOMER MASTER", tcode: "CST-01", module: "MST", fresh: true, onClose })
             : document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
 
         const ic = k => window.erpIcons?.[k] || "";
-        host.innerHTML = `
+        let moduleMarkup = "";
+        try {
+            const templateResponse = await fetch("/cst-master.html", { cache: "no-store" });
+            if (!templateResponse.ok) throw new Error("CUSTOMER MASTER HTML TEMPLATE COULD NOT BE LOADED");
+            moduleMarkup = await templateResponse.text();
+        } catch (err) {
+            host.innerHTML = `<div class="erp-empty-state"><strong>CUSTOMER MASTER LOAD FAILED</strong><p>${String(err.message || err)}</p></div>`;
+            return;
+        }
+        host.innerHTML = moduleMarkup.replace(/\{\{ICON_([A-Z0-9_]+)\}\}/g, (_, key) => ic(key.toLowerCase()));
         <section class="ef-window ef-saas-module" id="efCustomerMaster" data-resource-code="MST_CUSTOMER" data-form-code="CST-01" data-screen-code="CST-01">
             <header class="ef-title">
                 <span>CUSTOMER MASTER</span>
