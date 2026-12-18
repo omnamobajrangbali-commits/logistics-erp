@@ -1025,6 +1025,7 @@ const allowedFiles = [
     "erp-forms.js",
     "erp-forms.css",
     "cst-master.js",
+    "cst-master.html",
     "enq-module.js",
     "emp-master.js",
     "lead-channel-master.js",
