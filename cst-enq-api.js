@@ -83,35 +83,8 @@ async function ensureCstSchema(pool) {
                     (NULL, 'Bank Solvency Certificate', TRUE, TRUE, 'SYSTEM'),
                     (NULL, 'NDA / SLA', TRUE, TRUE, 'SYSTEM')
                  ON CONFLICT DO NOTHING`,
-                `CREATE TABLE IF NOT EXISTS public.customer_documents (
-                    document_id BIGSERIAL PRIMARY KEY,
-                    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
-                    customer_id BIGINT NOT NULL REFERENCES public.customers(customer_id) ON DELETE CASCADE,
-                    doc_category VARCHAR(40) NOT NULL,
-                    doc_key VARCHAR(80) NOT NULL,
-                    doc_name VARCHAR(180) NOT NULL,
-                    doc_type VARCHAR(120),
-                    doc_number VARCHAR(120),
-                    applicable BOOLEAN NOT NULL DEFAULT TRUE,
-                    is_mandatory BOOLEAN NOT NULL DEFAULT FALSE,
-                    file_url TEXT,
-                    storage_path TEXT,
-                    file_name VARCHAR(255),
-                    mime_type VARCHAR(120),
-                    file_size BIGINT,
-                    file_data_url TEXT,
-                    verification_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
-                    checker_remark TEXT,
-                    uploaded_by VARCHAR(120),
-                    uploaded_by_user_id BIGINT,
-                    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                    verified_by VARCHAR(120),
-                    verified_by_user_id BIGINT,
-                    verified_at TIMESTAMPTZ,
-                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )`,
-                `CREATE UNIQUE INDEX IF NOT EXISTS uq_customer_documents_cust_cat_key ON public.customer_documents (company_id, customer_id, doc_category, doc_key)`,
-                `CREATE INDEX IF NOT EXISTS idx_customer_documents_queue ON public.customer_documents (company_id, customer_id, verification_status)`
+                `ALTER TABLE public.cst_customer_documents ADD COLUMN IF NOT EXISTS is_mandatory BOOLEAN NOT NULL DEFAULT FALSE`,
+                `CREATE INDEX IF NOT EXISTS idx_cst_customer_documents_queue ON public.cst_customer_documents (company_id, customer_id, is_active, verification_status)`
             ];
             for (const sql of statements) {
                 await pool.query(sql);
@@ -353,144 +326,138 @@ async function tryUploadToSupabaseStorage({ cid, customerId, docKey, attachment 
     }
 }
 
+function mapArchivedCustomerDocument(row) {
+    if (!row) return null;
+    return {
+        ...row,
+        doc_category: row.tab_key,
+        doc_key: row.document_key,
+        doc_name: row.document_name,
+        doc_type: row.document_type,
+        doc_number: row.document_number,
+        checker_remark: row.verifier_remark,
+        uploaded_by: row.uploaded_by_name,
+        uploaded_by_user_id: row.uploaded_by,
+        verified_by: row.verified_by_name,
+        verified_by_user_id: row.verified_by,
+        storage_path: null,
+        has_file: Boolean(row.file_content),
+        file_url: row.file_url || (row.document_id ? `/api/cst/documents/${row.document_id}/download` : null)
+    };
+}
+
 async function upsertCustomerDocument(db, {
-    cid,
-    customerId,
-    docCategory,
-    docKey,
-    docName,
-    docType = null,
-    docNumber = null,
-    applicable = true,
-    isMandatory = false,
-    attachment = null,
-    verificationStatus = "Pending",
-    checkerRemark = null,
-    actorName,
-    actorUserId,
-    verifiedBy = null,
-    verifiedByUserId = null,
-    verifiedAt = null
+    cid, customerId, docCategory, docKey, docName, docType = null, docNumber = null,
+    applicable = true, isMandatory = false, attachment = null,
+    verificationStatus = "Pending", checkerRemark = null, actorName, actorUserId,
+    verifiedBy = null, verifiedByUserId = null, verifiedAt = null
 }) {
-    const existingRes = await db.query(
-        `SELECT document_id, file_data_url, file_name, mime_type, file_size, storage_path, file_url,
-                verification_status, checker_remark, uploaded_by, uploaded_by_user_id, uploaded_at,
-                verified_by, verified_by_user_id, verified_at
-         FROM public.customer_documents
-         WHERE company_id = $1 AND customer_id = $2 AND doc_category = $3 AND doc_key = $4`,
-        [cid, customerId, docCategory, docKey]
-    );
-    const prev = existingRes.rows[0] || null;
-    let fileName = attachment?.name || null;
-    let mimeType = attachment?.type || null;
-    let fileSize = attachment?.size || null;
-    let fileDataUrl = attachment?.dataUrl || null;
-    let storagePath = attachment?.storage_path || null;
-    let remoteUrl = attachment?.file_url || null;
-
-    if (attachment && !fileDataUrl && prev) {
-        fileDataUrl = prev.file_data_url || null;
-        fileName = fileName || prev.file_name;
-        mimeType = mimeType || prev.mime_type;
-        fileSize = fileSize || prev.file_size;
-        storagePath = storagePath || prev.storage_path;
-        remoteUrl = remoteUrl || prev.file_url;
+    const suppliedId = Number(attachment?.document_id || attachment?.documentId || attachment?.fileId || 0);
+    let previous = null;
+    if (suppliedId > 0) {
+        const byId = await db.query(
+            `SELECT * FROM public.cst_customer_documents
+             WHERE company_id = $1 AND customer_id = $2 AND document_id = $3`,
+            [cid, customerId, suppliedId]
+        );
+        previous = byId.rows[0] || null;
     }
-    if (fileDataUrl && !storagePath) {
-        const uploaded = await tryUploadToSupabaseStorage({ cid, customerId, docKey, attachment: { name: fileName, dataUrl: fileDataUrl } });
-        if (uploaded) {
-            storagePath = uploaded.storagePath;
-            remoteUrl = uploaded.remoteUrl;
-        }
+    if (!previous) {
+        const existing = await db.query(
+            `SELECT * FROM public.cst_customer_documents
+             WHERE company_id = $1 AND customer_id = $2 AND document_key = $3 AND is_active = TRUE
+             ORDER BY uploaded_at DESC, document_id DESC LIMIT 1`,
+            [cid, customerId, docKey]
+        );
+        previous = existing.rows[0] || null;
     }
 
-    const r = await db.query(
-        `INSERT INTO public.customer_documents (
-            company_id, customer_id, doc_category, doc_key, doc_name, doc_type, doc_number,
-            applicable, is_mandatory, file_url, storage_path, file_name, mime_type, file_size, file_data_url,
-            verification_status, checker_remark, uploaded_by, uploaded_by_user_id, uploaded_at,
-            verified_by, verified_by_user_id, verified_at, updated_at
-         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7,
-            $8, $9, $10, $11, $12, $13, $14, $15,
-            $16, $17, $18, $19, NOW(),
-            $20, $21, $22, NOW()
-         )
-         ON CONFLICT (company_id, customer_id, doc_category, doc_key) DO UPDATE SET
-            doc_name = EXCLUDED.doc_name,
-            doc_type = COALESCE(EXCLUDED.doc_type, public.customer_documents.doc_type),
-            doc_number = EXCLUDED.doc_number,
-            applicable = EXCLUDED.applicable,
-            is_mandatory = EXCLUDED.is_mandatory,
-            file_url = COALESCE(EXCLUDED.file_url, public.customer_documents.file_url),
-            storage_path = COALESCE(EXCLUDED.storage_path, public.customer_documents.storage_path),
-            file_name = EXCLUDED.file_name,
-            mime_type = EXCLUDED.mime_type,
-            file_size = EXCLUDED.file_size,
-            file_data_url = EXCLUDED.file_data_url,
-            verification_status = EXCLUDED.verification_status,
-            checker_remark = COALESCE(EXCLUDED.checker_remark, public.customer_documents.checker_remark),
-            uploaded_by = CASE WHEN EXCLUDED.file_name IS NOT NULL THEN EXCLUDED.uploaded_by ELSE public.customer_documents.uploaded_by END,
-            uploaded_by_user_id = CASE WHEN EXCLUDED.file_name IS NOT NULL THEN EXCLUDED.uploaded_by_user_id ELSE public.customer_documents.uploaded_by_user_id END,
-            uploaded_at = CASE WHEN EXCLUDED.file_data_url IS NOT NULL THEN NOW() ELSE public.customer_documents.uploaded_at END,
-            verified_by = COALESCE(EXCLUDED.verified_by, public.customer_documents.verified_by),
-            verified_by_user_id = COALESCE(EXCLUDED.verified_by_user_id, public.customer_documents.verified_by_user_id),
-            verified_at = COALESCE(EXCLUDED.verified_at, public.customer_documents.verified_at),
-            updated_at = NOW()
-         RETURNING document_id, company_id, customer_id, doc_category, doc_key, doc_name, doc_type, doc_number,
-                   applicable, is_mandatory, storage_path, file_name, mime_type, file_size,
-                   (file_data_url IS NOT NULL OR storage_path IS NOT NULL OR file_url IS NOT NULL) AS has_file,
-                   verification_status, checker_remark, uploaded_by, uploaded_by_user_id, uploaded_at,
-                   verified_by, verified_by_user_id, verified_at, updated_at`,
-        [
-            cid, customerId, docCategory, docKey, cleanStr(docName, 180) || docKey,
-            nullableStr(docType, 120), nullableStr(docNumber, 120),
-            Boolean(applicable), Boolean(isMandatory), remoteUrl, storagePath,
-            nullableStr(fileName, 255), nullableStr(mimeType, 120), fileSize, fileDataUrl,
-            verificationStatus, nullableStr(checkerRemark, 500),
-            actorName, actorUserId || null,
-            nullableStr(verifiedBy, 120), verifiedByUserId || null, verifiedAt || null
-        ]
-    );
-    const row = r.rows[0];
-    if (row && row.has_file && !remoteUrl) {
-        const apiUrl = `/api/cst/documents/${row.document_id}/download`;
-        await db.query("UPDATE public.customer_documents SET file_url = $1 WHERE document_id = $2", [apiUrl, row.document_id]);
-        row.file_url = apiUrl;
-    } else if (row) {
-        row.file_url = row.has_file ? `/api/cst/documents/${row.document_id}/download` : null;
-        row.storage_url = remoteUrl || null;
+    const decoded = attachment?.dataUrl ? decodeDataUrl(attachment.dataUrl) : null;
+    if (attachment?.dataUrl && !decoded) {
+        throw Object.assign(new Error("INVALID DOCUMENT FILE FORMAT"), { statusCode: 400 });
     }
-    return row;
+    if (decoded && (!decoded.buffer.length || decoded.buffer.length > 5 * 1024 * 1024)) {
+        throw Object.assign(new Error("DOCUMENT FILE MUST BE 5 MB OR SMALLER"), { statusCode: 400 });
+    }
+
+    const statusMap = { Requested: "Pending", Overridden: "Verified" };
+    const safeStatus = statusMap[verificationStatus] || verificationStatus || "Pending";
+    if (!["Pending", "Verified", "Rejected", "Correction Required"].includes(safeStatus)) {
+        throw Object.assign(new Error("INVALID DOCUMENT VERIFICATION STATUS"), { statusCode: 400 });
+    }
+
+    if (!decoded && !previous) return null;
+    if (!decoded && previous) {
+        const updated = await db.query(
+            `UPDATE public.cst_customer_documents
+             SET tab_key = $1, document_name = $2, document_type = $3, document_number = $4,
+                 applicable = $5, is_mandatory = $6, verification_status = $7,
+                 verifier_remark = COALESCE($8, verifier_remark),
+                 verified_by = COALESCE($9, verified_by),
+                 verified_by_name = COALESCE($10, verified_by_name),
+                 verified_at = COALESCE($11, verified_at)
+             WHERE company_id = $12 AND customer_id = $13 AND document_id = $14
+             RETURNING *`,
+            [docCategory, cleanStr(docName, 180) || docKey, nullableStr(docType, 120),
+             nullableStr(docNumber, 120), Boolean(applicable), Boolean(isMandatory), safeStatus,
+             nullableStr(checkerRemark, 500), verifiedByUserId || null, nullableStr(verifiedBy, 120),
+             verifiedAt || null, cid, customerId, previous.document_id]
+        );
+        return mapArchivedCustomerDocument(updated.rows[0]);
+    }
+
+    if (previous) {
+        await db.query(
+            `UPDATE public.cst_customer_documents SET is_active = FALSE
+             WHERE company_id = $1 AND customer_id = $2 AND document_key = $3 AND is_active = TRUE`,
+            [cid, customerId, docKey]
+        );
+    }
+    const fileName = cleanStr(attachment?.name || "document", 255);
+    const mimeType = cleanStr(decoded.mimeType || attachment?.type, 120).toLowerCase();
+    if (!ALLOWED_ATTACHMENT_MIME.has(mimeType)) {
+        throw Object.assign(new Error("INVALID DOCUMENT FILE FORMAT"), { statusCode: 400 });
+    }
+    const inserted = await db.query(
+        `INSERT INTO public.cst_customer_documents (
+            company_id, customer_id, tab_key, document_key, document_name, document_type,
+            document_number, applicable, is_mandatory, file_name, mime_type, file_size,
+            file_content, file_url, uploaded_by, uploaded_by_name, verification_status,
+            verified_by, verified_by_name, verified_at, verifier_remark, is_active
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'',$14,$15,$16,$17,$18,$19,$20,TRUE)
+         RETURNING *`,
+        [cid, customerId, docCategory, docKey, cleanStr(docName, 180) || docKey,
+         nullableStr(docType, 120), nullableStr(docNumber, 120), Boolean(applicable),
+         Boolean(isMandatory), fileName, mimeType, decoded.buffer.length, decoded.buffer,
+         actorUserId || null, cleanStr(actorName, 120) || "ERP USER", safeStatus,
+         verifiedByUserId || null, nullableStr(verifiedBy, 120), verifiedAt || null,
+         nullableStr(checkerRemark, 500)]
+    );
+    const saved = inserted.rows[0];
+    const fileUrl = `/api/cst/documents/${saved.document_id}/download`;
+    const linked = await db.query(
+        `UPDATE public.cst_customer_documents SET file_url = $1
+         WHERE company_id = $2 AND customer_id = $3 AND document_id = $4 RETURNING *`,
+        [fileUrl, cid, customerId, saved.document_id]
+    );
+    return mapArchivedCustomerDocument(linked.rows[0]);
 }
 
 async function fetchCustomerDocumentsMeta(db, cid, customerIds) {
     if (!customerIds.length) return new Map();
     const r = await db.query(
-        `SELECT document_id, company_id, customer_id, doc_category, doc_key, doc_name, doc_type, doc_number,
-                applicable, is_mandatory, file_url, storage_path, file_name, mime_type, file_size,
-                (file_data_url IS NOT NULL OR storage_path IS NOT NULL OR file_url IS NOT NULL) AS has_file,
-                verification_status, checker_remark, uploaded_by, uploaded_by_user_id, uploaded_at,
-                verified_by, verified_by_user_id, verified_at, updated_at
-         FROM public.customer_documents
-         WHERE company_id = $1 AND customer_id = ANY($2::bigint[])
-         ORDER BY CASE doc_category
-             WHEN 'standard' THEN 1
-             WHEN 'bank_cheque' THEN 2
-             WHEN 'other' THEN 3
-             WHEN 'additional_request' THEN 4
-             ELSE 5 END, document_id ASC`,
+        `SELECT *
+         FROM public.cst_customer_documents
+         WHERE company_id = $1 AND customer_id = ANY($2::bigint[]) AND is_active = TRUE
+         ORDER BY uploaded_at DESC, document_id DESC`,
         [cid, customerIds]
     );
     const map = new Map();
-    for (const row of r.rows) {
+    for (const raw of r.rows) {
+        const row = mapArchivedCustomerDocument(raw);
         const key = Number(row.customer_id);
         if (!map.has(key)) map.set(key, []);
-        map.get(key).push({
-            ...row,
-            file_url: row.has_file ? `/api/cst/documents/${row.document_id}/download` : null,
-            storage_url: row.file_url || null
-        });
+        map.get(key).push(row);
     }
     return map;
 }
@@ -503,7 +470,7 @@ async function syncAllCustomerDocuments(db, {
         if (!item) continue;
         if (!item.applicable) {
             await db.query(
-                "DELETE FROM public.customer_documents WHERE company_id = $1 AND customer_id = $2 AND doc_category = 'standard' AND doc_key = $3",
+                "UPDATE public.cst_customer_documents SET is_active = FALSE WHERE company_id = $1 AND customer_id = $2 AND tab_key = 'standard' AND document_key = $3 AND is_active = TRUE",
                 [cid, customerId, key]
             );
             continue;
@@ -538,7 +505,7 @@ async function syncAllCustomerDocuments(db, {
 
     if (!bankDetails.applicable) {
         await db.query(
-            "DELETE FROM public.customer_documents WHERE company_id = $1 AND customer_id = $2 AND doc_category = 'bank_cheque'",
+            "UPDATE public.cst_customer_documents SET is_active = FALSE WHERE company_id = $1 AND customer_id = $2 AND tab_key = 'bank_cheque' AND is_active = TRUE",
             [cid, customerId]
         );
     } else {
@@ -603,12 +570,12 @@ async function syncAllCustomerDocuments(db, {
     }
     if (activeOtherKeys.length) {
         await db.query(
-            "DELETE FROM public.customer_documents WHERE company_id = $1 AND customer_id = $2 AND doc_category = 'other' AND NOT (doc_key = ANY($3::text[]))",
+            "UPDATE public.cst_customer_documents SET is_active = FALSE WHERE company_id = $1 AND customer_id = $2 AND tab_key = 'other' AND NOT (document_key = ANY($3::text[])) AND is_active = TRUE",
             [cid, customerId, activeOtherKeys]
         );
     } else {
         await db.query(
-            "DELETE FROM public.customer_documents WHERE company_id = $1 AND customer_id = $2 AND doc_category = 'other'",
+            "UPDATE public.cst_customer_documents SET is_active = FALSE WHERE company_id = $1 AND customer_id = $2 AND tab_key = 'other' AND is_active = TRUE",
             [cid, customerId]
         );
     }
@@ -816,9 +783,9 @@ module.exports = async function handleCstEnqApi({
         if (!await canDo("MST_CUSTOMER", "VIEW")) return deny(res, 403, "DOCUMENT ACCESS DENIED");
         const docId = Number(docDownloadMatch[1]);
         const r = await pool.query(
-            `SELECT document_id, file_name, mime_type, file_data_url, storage_path, file_url
-             FROM public.customer_documents
-             WHERE company_id = $1 AND document_id = $2`,
+            `SELECT document_id, file_name, mime_type, file_content, file_url
+             FROM public.cst_customer_documents
+             WHERE company_id = $1 AND document_id = $2 AND is_active = TRUE`,
             [cid, docId]
         );
         if (!r.rowCount) return deny(res, 404, "DOCUMENT NOT FOUND");
@@ -826,25 +793,10 @@ module.exports = async function handleCstEnqApi({
         const params = new URL(req.url, "http://localhost").searchParams;
         const inline = params.get("preview") === "1";
         const safeName = cleanStr(row.file_name || `document-${docId}`, 180).replace(/["\r\n]/g, "_");
-        let decoded = decodeDataUrl(row.file_data_url);
-        if (!decoded && row.storage_path && process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY && typeof fetch === "function") {
-            try {
-                const supabaseUrl = cleanStr(process.env.SUPABASE_URL, 300).replace(/\/+$/, "");
-                const sRes = await fetch(`${supabaseUrl}/storage/v1/object/authenticated/customer-kyc-docs/${row.storage_path}`, {
-                    headers: {
-                        Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
-                        apikey: process.env.SUPABASE_SERVICE_ROLE_KEY
-                    }
-                });
-                if (sRes.ok) {
-                    const ab = await sRes.arrayBuffer();
-                    decoded = {
-                        mimeType: cleanStr(row.mime_type || sRes.headers.get("content-type"), 120) || "application/octet-stream",
-                        buffer: Buffer.from(ab)
-                    };
-                }
-            } catch {}
-        }
+        const decoded = row.file_content ? {
+            mimeType: cleanStr(row.mime_type, 120) || "application/octet-stream",
+            buffer: Buffer.from(row.file_content)
+        } : null;
         if (!decoded) return deny(res, 404, "DOCUMENT FILE PAYLOAD NOT FOUND");
         res.writeHead(200, {
             "Content-Type": row.mime_type || decoded.mimeType || "application/octet-stream",
@@ -1298,19 +1250,27 @@ module.exports = async function handleCstEnqApi({
 
                 const docRes = docId
                     ? await db.query(
-                        `UPDATE public.customer_documents
-                         SET verification_status = $1, checker_remark = $2,
-                             verified_by = $3, verified_by_user_id = $4, verified_at = NOW(), updated_at = NOW()
-                         WHERE company_id = $5 AND customer_id = $6 AND document_id = $7
-                         RETURNING *`,
+                        `UPDATE public.cst_customer_documents
+                         SET verification_status = $1, verifier_remark = $2,
+                             verified_by = $4, verified_by_name = $3, verified_at = NOW()
+                         WHERE company_id = $5 AND customer_id = $6 AND document_id = $7 AND is_active = TRUE
+                         RETURNING *, tab_key AS doc_category, document_key AS doc_key, document_name AS doc_name,
+                                   document_type AS doc_type, document_number AS doc_number,
+                                   verifier_remark AS checker_remark, uploaded_by_name AS uploaded_by,
+                                   uploaded_by AS uploaded_by_user_id, verified_by_name AS verified_by,
+                                   verified_by AS verified_by_user_id`,
                         [newDocStatus, nullableStr(remark, 500), actorName, Number(user.user_id) || null, cid, custId, docId]
                     )
                     : await db.query(
-                        `UPDATE public.customer_documents
-                         SET verification_status = $1, checker_remark = $2,
-                             verified_by = $3, verified_by_user_id = $4, verified_at = NOW(), updated_at = NOW()
-                         WHERE company_id = $5 AND customer_id = $6 AND doc_category = $7 AND doc_key = $8
-                         RETURNING *`,
+                        `UPDATE public.cst_customer_documents
+                         SET verification_status = $1, verifier_remark = $2,
+                             verified_by = $4, verified_by_name = $3, verified_at = NOW()
+                         WHERE company_id = $5 AND customer_id = $6 AND tab_key = $7 AND document_key = $8 AND is_active = TRUE
+                         RETURNING *, tab_key AS doc_category, document_key AS doc_key, document_name AS doc_name,
+                                   document_type AS doc_type, document_number AS doc_number,
+                                   verifier_remark AS checker_remark, uploaded_by_name AS uploaded_by,
+                                   uploaded_by AS uploaded_by_user_id, verified_by_name AS verified_by,
+                                   verified_by AS verified_by_user_id`,
                         [newDocStatus, nullableStr(remark, 500), actorName, Number(user.user_id) || null, cid, custId, cleanStr(d.doc_category, 40), cleanStr(d.doc_key, 80)]
                     );
                 if (!docRes.rowCount) throw Object.assign(new Error("DOCUMENT RECORD NOT FOUND"), { statusCode: 404 });
@@ -1429,9 +1389,9 @@ module.exports = async function handleCstEnqApi({
                 overallStatus = "Verified";
                 verificationRemarks = remark || "Approved by Verification Desk";
                 await db.query(
-                    `UPDATE public.customer_documents
-                     SET verification_status = 'Verified', verified_by = $3, verified_by_user_id = $4, verified_at = NOW(), updated_at = NOW()
-                     WHERE company_id = $1 AND customer_id = $2 AND verification_status = 'Pending'`,
+                    `UPDATE public.cst_customer_documents
+                     SET verification_status = 'Verified', verified_by = $4, verified_by_name = $3, verified_at = NOW()
+                     WHERE company_id = $1 AND customer_id = $2 AND verification_status = 'Pending' AND is_active = TRUE`,
                     [cid, custId, actorName, Number(user.user_id) || null]
                 );
                 for (const k of KYC_KEYS) {
@@ -1492,13 +1452,12 @@ module.exports = async function handleCstEnqApi({
                     verifiedAt: nowIso
                 });
                 await db.query(
-                    `UPDATE public.customer_documents
-                     SET verification_status = CASE WHEN verification_status IN ('Pending','Rejected','Requested') THEN 'Overridden' ELSE verification_status END,
-                         verified_by = COALESCE(verified_by, $3),
-                         verified_by_user_id = COALESCE(verified_by_user_id, $4),
-                         verified_at = COALESCE(verified_at, NOW()),
-                         updated_at = NOW()
-                     WHERE company_id = $1 AND customer_id = $2 AND doc_category <> 'override_declaration'`,
+                    `UPDATE public.cst_customer_documents
+                     SET verification_status = CASE WHEN verification_status IN ('Pending','Rejected') THEN 'Verified' ELSE verification_status END,
+                         verified_by = COALESCE(verified_by, $4),
+                         verified_by_name = COALESCE(verified_by_name, $3),
+                         verified_at = COALESCE(verified_at, NOW())
+                     WHERE company_id = $1 AND customer_id = $2 AND tab_key <> 'override_declaration' AND is_active = TRUE`,
                     [cid, custId, actorName, Number(user.user_id) || null]
                 );
                 overallStatus = "Verified";
