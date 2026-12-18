@@ -298,9 +298,10 @@ if (req.method === "GET" && urlPath === "/health") {
             const u=r.rows[0];
             const valid=await verifyPassword(pw,u?.password_hash || "0".repeat(32)+":"+"0".repeat(128));
             if(!u || !valid) return deny(res,401,"INVALID USER ID OR PASSWORD");
-            if(!u.is_super_admin){
-                const access=await pool.query("SELECT 1 FROM public.user_company_access WHERE user_id=$1 AND is_active=TRUE LIMIT 1",[u.user_id]);
-                if(!access.rowCount) return deny(res,403,"NO COMPANY ACCESS ASSIGNED. CONTACT YOUR ADMINISTRATOR.");
+            // TEMPORARY OPERATING POLICY: RAJA ERP is Superadmin-only until
+            // delegated users and role-based workflows are formally enabled.
+            if (u.is_super_admin !== true) {
+                return deny(res, 403, "SUPERADMIN ONLY: USER ACCESS IS TEMPORARILY DISABLED.");
             }
             attempts.delete(key); await revokeSession(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
@@ -327,6 +328,11 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {token:authToken,user,session}=authSession;
         req.erpUser=user;
+        // Enforce the temporary Superadmin-only policy for every protected API,
+        // including direct module/API requests and sessions created before this change.
+        if (user?.is_super_admin !== true) {
+            return deny(res, 403, "SUPERADMIN ONLY: THIS ERP IS CURRENTLY OPERATED BY THE SYSTEM SUPERADMIN.");
+        }
         if(!hasDatabaseConfig && session.isDemo) {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
