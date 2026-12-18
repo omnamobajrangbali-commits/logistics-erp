@@ -403,6 +403,15 @@ module.exports = async function handleCstEnqApi({
         }
 
         const bankDetails = sanitizeBankDetails(d.bank_details, actorName);
+        if (!kycDocs.pan.applicable || !kycDocs.pan.docNumber || !kycDocs.pan.attachment) return deny(res,400,"PAN NUMBER AND FILE ATTACHMENT ARE MANDATORY");
+        for (const key of KYC_KEYS) {
+            const item=kycDocs[key];
+            if(item?.applicable && (!item.docNumber || !item.attachment)) return deny(res,400,key.toUpperCase()+" DOCUMENT NUMBER AND FILE ATTACHMENT ARE REQUIRED WHEN APPLICABLE");
+        }
+        for (const item of kycDocs.otherDocuments || []) {
+            if(!item.name || !item.documentNumber || !item.attachment) return deny(res,400,"OTHER DOCUMENT NAME, NUMBER AND FILE ARE REQUIRED");
+        }
+        if(bankDetails.applicable && (!bankDetails.bankName || !bankDetails.accountNumber || !bankDetails.ifscCode || !bankDetails.cancelledCheque)) return deny(res,400,"BANK NAME, ACCOUNT NUMBER, IFSC AND CANCELLED CHEQUE FILE ARE REQUIRED WHEN APPLICABLE");
         const branchAddresses = sanitizeBranchAddresses(d.branch_addresses);
         const makerTabs = ["tab1","tab2","tab3","tab4","tab5"];
         const rawMakerStatus = d.tab_verification_status || d.tab_verifications || {};
