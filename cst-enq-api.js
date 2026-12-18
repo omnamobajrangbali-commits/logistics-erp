@@ -635,14 +635,22 @@ module.exports = async function handleCstEnqApi({
         const customer = customerResult.rows[0];
         const kyc = customer.kyc_documents && typeof customer.kyc_documents === "object" ? customer.kyc_documents : {};
         const bank = customer.bank_details && typeof customer.bank_details === "object" ? customer.bank_details : {};
+        const makerStatus = customer.tab_verification_status && typeof customer.tab_verification_status === "object" ? customer.tab_verification_status : {};
+        const makerConfirmed = tab => Boolean(makerStatus[tab]?.confirmed ?? customer.tab_verifications?.[tab]);
         const docDefs = [
-            ["CUSTOMER_NAME","Customer legal name",true,customer.customer_name || ""],
-            ["REGISTERED_ADDRESS","Registered address",true,[customer.registered_address,customer.city,customer.district,customer.state,customer.pin_code,customer.country].filter(Boolean).join(", ")],
-            ["PAN_DOCUMENT","PAN",!!kyc.pan?.applicable,kyc.pan?.docNumber || customer.pan_number || ""],
-            ["GSTIN_DOCUMENT","GSTIN",!!kyc.gstin?.applicable,kyc.gstin?.docNumber || customer.gstin_number || ""],
-            ["CIN_LLPIN_DOCUMENT","CIN / LLPIN",!!kyc.cin_llpin?.applicable,kyc.cin_llpin?.docNumber || customer.cin_llpin_number || ""],
-            ["UDYAM_DOCUMENT","Udyam Registration",!!kyc.udyam?.applicable,kyc.udyam?.docNumber || customer.udyam_number || ""],
-            ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",!!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
+            ["TAB1_BASIC_IDENTITY","01 · Basic Identity",makerConfirmed("tab1"),JSON.stringify({customer_name:customer.customer_name,trade_name:customer.trade_name,customer_type:customer.customer_type,legal_entity_type:customer.legal_entity_type,industry_sector:customer.industry_sector})],
+            ["TAB2_CONTACT_DETAILS","02 · Contact Details",makerConfirmed("tab2"),JSON.stringify({primary_contact_person:customer.primary_contact_person,mobile_number:customer.mobile_number,email_address:customer.email_address,designation:customer.designation,alternate_mobile:customer.alternate_mobile,alternate_email:customer.alternate_email})],
+            ["TAB3_ADDRESS_LOCATIONS","03 · Address & Locations",makerConfirmed("tab3"),JSON.stringify({registered_address:customer.registered_address,city:customer.city,district:customer.district,state:customer.state,pin_code:customer.pin_code,country:customer.country,billing_address:customer.billing_address})],
+            ["TAB5_CREDIT_TERMS","05 · Credit & Financial Terms",makerConfirmed("tab5"),JSON.stringify({payment_terms:customer.payment_terms,credit_days:customer.credit_days,credit_limit:customer.credit_limit,default_currency:customer.default_currency,tds_applicable:customer.tds_applicable,gst_treatment:customer.gst_treatment})],
+            ["CUSTOMER_NAME","Customer legal name",makerConfirmed("tab1"),customer.customer_name || ""],
+            ["REGISTERED_ADDRESS","Registered address",makerConfirmed("tab3"),[customer.registered_address,customer.city,customer.district,customer.state,customer.pin_code,customer.country].filter(Boolean).join(", ")],
+            ["PAN_DOCUMENT","PAN",makerConfirmed("tab4") && !!kyc.pan?.applicable,kyc.pan?.docNumber || customer.pan_number || ""],
+            ["GSTIN_DOCUMENT","GSTIN",makerConfirmed("tab4") && !!kyc.gstin?.applicable,kyc.gstin?.docNumber || customer.gstin_number || ""],
+            ["TAN_DOCUMENT","TAN",makerConfirmed("tab4") && !!kyc.tan?.applicable,kyc.tan?.docNumber || customer.tan_number || ""],
+            ["CIN_LLPIN_DOCUMENT","CIN / LLPIN",makerConfirmed("tab4") && !!kyc.cin_llpin?.applicable,kyc.cin_llpin?.docNumber || customer.cin_llpin_number || ""],
+            ["ADDRESS_PROOF_DOCUMENT","Address Proof",makerConfirmed("tab4") && !!kyc.address_proof?.applicable,kyc.address_proof?.docNumber || ""],
+            ["UDYAM_DOCUMENT","Udyam Registration",makerConfirmed("tab4") && !!kyc.udyam?.applicable,kyc.udyam?.docNumber || customer.udyam_number || ""],
+            ["BANK_CANCELLED_CHEQUE","Bank cancelled cheque",makerConfirmed("tab4") && !!bank.applicable,[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")]
         ];
         await pool.query(
             "UPDATE public.cst_customer_verification_checks SET required=FALSE WHERE company_id=$1 AND customer_id=$2 AND check_key IN ('CUSTOMER_NAME','REGISTERED_ADDRESS','CONTACT_PERSON','PRIMARY_CONTACT_DETAILS','PRIMARY_CONTACT','CONTACT_DETAILS','PAN_DOCUMENT','GSTIN_DOCUMENT','CIN_LLPIN_DOCUMENT','UDYAM_DOCUMENT','TAN_DOCUMENT','ADDRESS_PROOF_DOCUMENT','IEC_DOCUMENT','EPFO_DOCUMENT','ESIC_DOCUMENT','MASTER_AGREEMENT_DOCUMENT','BANK_DETAILS','BANK_CANCELLED_CHEQUE')",
@@ -669,7 +677,7 @@ module.exports = async function handleCstEnqApi({
             pool.query("SELECT * FROM public.cst_customer_verification_decisions WHERE company_id=$1 AND customer_id=$2 ORDER BY decision_id DESC LIMIT 20", [cid, customerId]),
             pool.query("SELECT * FROM public.cst_customer_verification_audit WHERE company_id=$1 AND customer_id=$2 ORDER BY audit_id DESC LIMIT 100", [cid, customerId])
         ]);
-        const documentCheckKeys = new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+        const documentCheckKeys = new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
         const requiredChecks = checks.rows.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_")));
         const checkedCount = requiredChecks.filter(x => x.check_status !== "Not Checked").length;
         const verifiedCount = requiredChecks.filter(x => x.check_status === "Verified").length;
@@ -691,7 +699,7 @@ module.exports = async function handleCstEnqApi({
         const checkStatus = allowed.has(d?.check_status) ? d.check_status : "";
         const remark = cleanStr(d?.verifier_remark, 2000);
         const evidence = cleanStr(d?.evidence_summary, 1000);
-        const validCheckKeys=new Set(["CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","CIN_LLPIN_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
+        const validCheckKeys=new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
         if (!Number.isSafeInteger(customerId) || customerId < 1 || !key || !label || !checkStatus || (!validCheckKeys.has(key)&&!/^CUSTOM_REQUEST_\d+$/.test(key))) return deny(res,400,"CUSTOMER, VALID DOCUMENT CHECK AND STATUS REQUIRED");
         if (checkStatus === "Rejected" && !remark) return deny(res,400,"VERIFIER REMARK IS REQUIRED WHEN A DOCUMENT DOES NOT MATCH");
         if (checkStatus === "Verified" && !evidence) return deny(res,400,"ENTERED VALUE / EVIDENCE REFERENCE IS REQUIRED BEFORE MATCHING");
@@ -704,7 +712,7 @@ module.exports = async function handleCstEnqApi({
         if(checkStatus==="Verified" && !user.is_super_admin){
         const k=customerRow.kyc_documents&&typeof customerRow.kyc_documents==="object"?customerRow.kyc_documents:{};
             const bank=customerRow.bank_details&&typeof customerRow.bank_details==="object"?customerRow.bank_details:{};
-            const hasFile=x=>Boolean(x&&typeof x==="object"&&typeof x.dataUrl==="string"&&x.dataUrl.startsWith("data:"));
+            const hasFile=x=>Boolean(x&&typeof x==="object"&&(Number(x.fileId||x.id)>0 || (typeof x.fileUrl==="string"&&x.fileUrl.startsWith("/api/")) || (typeof x.dataUrl==="string"&&x.dataUrl.startsWith("data:")));
             const requiredFileByKey={
                 PAN_DOCUMENT:hasFile(k.pan?.attachment)&&Boolean(k.pan?.docNumber),
                 GSTIN_DOCUMENT:hasFile(k.gstin?.attachment)&&Boolean(k.gstin?.docNumber),
