@@ -121,14 +121,7 @@ function xmlEscape(val) {
 }
 
 function buildSpreadsheetXml() {
-    const sampleRow = [
-        "SYSTEM GENERATED — LEAVE BLANK",
-        "",
-        "Sample Steel Industries Pvt Ltd",
-        "Rajesh Sharma",
-        "9876543210",
-        "Plot 14, Industrial Area, Raipur, Chhattisgarh"
-    ];
+    const sampleRow = ["", "", "", "", "", ""];
     const headerCells = TEMPLATE_HEADERS.map(h => `<Cell ss:StyleID="hdr"><Data ss:Type="String">${xmlEscape(h)}</Data></Cell>`).join("");
     const sampleCells = sampleRow.map(v => `<Cell ss:StyleID="smp"><Data ss:Type="String">${xmlEscape(v)}</Data></Cell>`).join("");
     const noteLines = [
@@ -138,7 +131,7 @@ function buildSpreadsheetXml() {
         "4. Fill Company Name, Contact Person Name, Contact Number and Address in Columns 3–6. Leave unknown details blank; do not enter fake values.",
         "5. Potential duplicates are NOT deleted; they are placed in Duplicate Review for a user decision.",
         "6. Manual Entry, Excel Upload and Direct Copy-Paste all save to the same Lead Master database.",
-        "7. Delete the sample row before uploading, or keep only your real lead rows."
+        "7. Start entering real lead rows below the header. The template contains no sample company or dummy lead."
     ];
     const noteRows = noteLines.map(t => `<Row><Cell><Data ss:Type="String">${xmlEscape(t)}</Data></Cell></Row>`).join("");
 
@@ -185,14 +178,7 @@ function buildSpreadsheetXml() {
 
 function buildCsvTemplate() {
     const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const sample = [
-        "SYSTEM GENERATED — LEAVE BLANK",
-        "",
-        "Sample Steel Industries Pvt Ltd",
-        "Rajesh Sharma",
-        "9876543210",
-        "Plot 14, Industrial Area, Raipur, Chhattisgarh"
-    ];
+    const sample = ["", "", "", "", "", ""];
     return "\uFEFF" + TEMPLATE_HEADERS.map(esc).join(",") + "\r\n" + sample.map(esc).join(",") + "\r\n";
 }
 
