@@ -1760,23 +1760,289 @@
             return "pending";
         }
 
-        function renderRegister() {
-            const q = document.getElementById("cstSearchInput").value.trim().toLowerCase();
-            const st = document.getElementById("cstStatusFilter").value.trim().toLowerCase();
-            const counts={pending:0,documents:0,rejected:0,active:0};
-            customersList.forEach(c=>counts[customerStage(c)]++);
-            document.getElementById("cstStagePendingCount").textContent=counts.pending;
-            document.getElementById("cstStageDocumentsCount").textContent=counts.documents;
-            document.getElementById("cstStageRejectedCount").textContent=counts.rejected;
-            document.getElementById("cstStageActiveCount").textContent=counts.active;
-            root.querySelectorAll("[data-cst-stage]").forEach(b=>b.classList.toggle("active",b.dataset.cstStage===activeDirectoryStage));
-            const filtered = customersList.filter(c => {
-                if (customerStage(c)!==activeDirectoryStage) return false;
-                if (st && String(c.customer_status || "").toLowerCase() !== st) return false;
-                if (!q) return true;
-                return [c.customer_code,c.customer_name,c.trade_name,c.branch_name,c.branch_code,c.branch_label,c.customer_type,c.primary_contact_person,c.mobile_number,c.city,c.state]
-                    .some(v => String(v || "").toLowerCase().includes(q));
-            });
+       
+function renderRegister() {
+    const q = document.getElementById("cstSearchInput").value.trim().toLowerCase();
+    const st = document.getElementById("cstStatusFilter").value.trim().toLowerCase();
+
+    const counts = {
+        pending: 0,
+        documents: 0,
+        rejected: 0,
+        active: 0
+    };
+
+    customersList.forEach(c => counts[customerStage(c)]++);
+
+    document.getElementById("cstStagePendingCount").textContent = counts.pending;
+    document.getElementById("cstStageDocumentsCount").textContent = counts.documents;
+    document.getElementById("cstStageRejectedCount").textContent = counts.rejected;
+    document.getElementById("cstStageActiveCount").textContent = counts.active;
+
+    root.querySelectorAll("[data-cst-stage]").forEach(b => {
+        b.classList.toggle("active", b.dataset.cstStage === activeDirectoryStage);
+    });
+
+    const filtered = customersList.filter(c => {
+        if (customerStage(c) !== activeDirectoryStage) return false;
+
+        if (st && String(c.customer_status || "").toLowerCase() !== st) {
+            return false;
+        }
+
+        if (!q) return true;
+
+        return [
+            c.customer_code,
+            c.customer_name,
+            c.trade_name,
+            c.branch_name,
+            c.branch_code,
+            c.branch_label,
+            c.customer_type,
+            c.primary_contact_person,
+            c.mobile_number,
+            c.city,
+            c.state
+        ].some(v => String(v || "").toLowerCase().includes(q));
+    });
+
+    document.getElementById("cstTotalCountPill").textContent =
+        `${filtered.length} Customers`;
+
+    const tbody = document.getElementById("cstRegisterRows");
+    tbody.replaceChildren();
+
+    if (!filtered.length) {
+        const tr = el("tr");
+        const td = el(
+            "td",
+            "",
+            "NO CUSTOMERS FOUND. CLICK '+ NEW CUSTOMER' TO REGISTER."
+        );
+
+        td.colSpan = 10;
+        tr.append(td);
+        tbody.append(tr);
+        return;
+    }
+
+    // Compact inline SVG icons
+    const icons = {
+        verify: `
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"/>
+                <path d="m8.5 12 2.3 2.3 4.7-5"/>
+            </svg>`,
+
+        view: `
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"/>
+                <circle cx="12" cy="12" r="3"/>
+            </svg>`,
+
+        edit: `
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m14 5 5 5"/>
+                <path d="M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"/>
+            </svg>`,
+
+        delete: `
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h16"/>
+                <path d="M10 11v6M14 11v6"/>
+                <path d="m5 7 1 14h12l1-14"/>
+                <path d="M9 7V4h6v3"/>
+            </svg>`
+    };
+
+    function makeActionButton(iconName, tooltip, action, onClick) {
+        const btn = el("button", "cst-row-action cst-icon-action");
+        btn.type = "button";
+        btn.innerHTML = icons[iconName];
+        btn.title = tooltip;
+        btn.dataset.tip = tooltip;
+        btn.setAttribute("aria-label", tooltip);
+        btn.dataset.cstAction = action;
+        btn.onclick = onClick;
+        return btn;
+    }
+
+    filtered.forEach(c => {
+        const tr = el("tr", "ef-branch-row");
+
+        // One combined status: verification takes priority,
+        // with customer status used for the final account state.
+        const verification = String(
+            c.overall_verification_status || "Pending"
+        ).trim();
+
+        const verificationLower = verification.toLowerCase();
+        const customerStatus = String(
+            c.customer_status || "Pending Verification"
+        ).trim();
+
+        let statusLabel = customerStatus;
+
+        if (
+            verificationLower === "rejected" ||
+            customerStatus.toLowerCase() === "blocked"
+        ) {
+            statusLabel = customerStatus.toLowerCase() === "blocked"
+                ? "Blocked"
+                : "Rejected";
+        } else if (
+            ["pending documents", "hold", "on hold"].includes(verificationLower)
+        ) {
+            statusLabel = "On Hold";
+        } else if (
+            ["approved", "approved with exception", "verified"].includes(verificationLower)
+        ) {
+            statusLabel = customerStatus || "Verified";
+        } else {
+            statusLabel = "Pending Verification";
+        }
+
+        const statusClass = statusLabel
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "");
+
+        const statusBadge = el(
+            "span",
+            `cst-register-status-pill is-${statusClass}`,
+            statusLabel
+        );
+
+        const statusTd = el("td", "cst-status-cell");
+        statusTd.append(statusBadge);
+
+        if (
+            verificationLower === "rejected" &&
+            c.rejection_reason
+        ) {
+            const reason = el(
+                "small",
+                "cst-rejection-reason",
+                "Reason: " + c.rejection_reason
+            );
+            reason.title = c.rejection_reason;
+            statusTd.append(reason);
+        }
+
+        const brTd = el("td");
+        const brLabel = c.branch_name
+            ? (c.branch_code
+                ? `${c.branch_code} · ${c.branch_name}`
+                : c.branch_name)
+            : (c.branch_label || "Head Office");
+
+        const brPill = el("span", "ef-branch-pill", brLabel);
+        if (c.branch_label) brPill.title = c.branch_label;
+        brTd.append(brPill);
+
+        const creditSummary =
+            `${c.payment_terms || "Credit"} · ${c.credit_days ?? 0}d · ₹${Number(c.credit_limit || 0).toLocaleString("en-IN")}`;
+
+        const mobileTd = el(
+            "td",
+            "cst-mobile-cell",
+            c.mobile_number || "—"
+        );
+
+        tr.append(
+            el("td", "ef-mono", c.customer_code || ""),
+            el("td", "ef-strong-cell", c.customer_name || ""),
+            brTd,
+            el("td", "", c.customer_type || "—"),
+            el("td", "", c.primary_contact_person || "—"),
+            mobileTd,
+            el("td", "", [c.city, c.state].filter(Boolean).join(", ") || "—"),
+            el("td", "", creditSummary),
+            statusTd
+        );
+
+        // Four compact horizontal action icons
+        const actTd = el("td", "cst-register-actions");
+        const actionGroup = el("div", "cst-register-action-group");
+
+        const verifyBtn = makeActionButton(
+            "verify",
+            "Verify Customer",
+            "verify",
+            () => showVerificationView(c.customer_id)
+        );
+
+        const viewBtn = makeActionButton(
+            "view",
+            "View Customer",
+            "view",
+            () => openCustomer(c.customer_id, "view")
+        );
+
+        const editBtn = makeActionButton(
+            "edit",
+            "Edit Customer",
+            "edit",
+            () => openCustomer(c.customer_id, "edit")
+        );
+
+        const deleteBtn = makeActionButton(
+            "delete",
+            "Delete Customer",
+            "delete",
+            async () => {
+                const label =
+                    String(c.customer_code || "") +
+                    " · " +
+                    String(c.customer_name || "");
+
+                if (!window.confirm(
+                    "Delete this customer permanently?\n\n" +
+                    label +
+                    "\n\nThis cannot be undone."
+                )) return;
+
+                deleteBtn.disabled = true;
+
+                try {
+                    await api("/api/cst/customers/delete", {
+                        customer_id: c.customer_id
+                    });
+
+                    customersList = customersList.filter(
+                        item => Number(item.customer_id) !== Number(c.customer_id)
+                    );
+
+                    renderRegister();
+                    status(root, "CUSTOMER DELETED: " + label, "success");
+
+                } catch (err) {
+                    status(root, err.message, "error");
+                    deleteBtn.disabled = false;
+                }
+            }
+        );
+
+        actionGroup.append(
+            verifyBtn,
+            viewBtn,
+            editBtn,
+            deleteBtn
+        );
+
+        actTd.append(actionGroup);
+        tr.append(actTd);
+
+        tr.addEventListener("click", ev => {
+            if (ev.target.closest("button")) return;
+            openCustomer(c.customer_id, "edit");
+        });
+
+        tbody.append(tr);
+    });
+}
+
 
             document.getElementById("cstTotalCountPill").textContent = `${filtered.length} Customers`;
             const tbody = document.getElementById("cstRegisterRows");
