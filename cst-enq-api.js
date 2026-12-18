@@ -813,7 +813,7 @@ module.exports = async function handleCstEnqApi({
 
     if (req.method === "POST" && urlPath === "/api/cst/customers/verification/document-request") {
         if (!await canDo("MST_CUSTOMER", "EDIT")) return deny(res,403,"CUSTOMER VERIFICATION ACCESS DENIED");
-        const d=await readBody(req,1024*1024), customerId=Number(d?.customer_id);
+        const d=await readBody(req,2*1024*1024), customerId=Number(d?.customer_id);
         const category=cleanStr(d?.document_category,100), documentName=cleanStr(d?.document_name,180), reason=cleanStr(d?.request_reason,2000);
         const isMandatory=d?.is_mandatory !== false;
         if(!Number.isSafeInteger(customerId)||customerId<1||!category||!documentName||!reason) return deny(res,400,"CUSTOMER, DOCUMENT CATEGORY, DOCUMENT NAME AND REASON REQUIRED");
