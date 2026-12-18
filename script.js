@@ -1896,16 +1896,17 @@ document.addEventListener("DOMContentLoaded", function () {
 (function initGlobalTcodeSystem() {
   // T-Code navigation is enabled; access is still protected by server-side login/session checks.
   const TCODE_ENABLED = true;
+  // T-Codes are grouped in the quick launcher by the way an ERP is operated.
   const TCODE_DIRECTORY = [
-    { code: "CMP-00", title: "Create Company", module: "CMP", desc: "Register a new company in RAJA ERP", aliases: "create new add register company business organization firm setup incorporation" },
-    { code: "CMP-01", title: "Company Master", module: "CMP", desc: "View, edit & select registered companies", aliases: "company master business organization firm legal entity registration company list records" },
-    { code: "ADM-01", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
-    { code: "BRN-01", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
-    { code: "CST-01", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement", aliases: "customer client party buyer debtor customer entry kyc gstin pan credit limit" },
-    { code: "EMP-01", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments", aliases: "employee staff worker personnel hr human resource payroll" },
-    { code: "ENQ-01", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry", aliases: "enquiry inquiry lead booking load transport quotation rate request shipment" },
-    { code: "LCH-01", title: "Lead Channel Master", module: "CRM", desc: "Lead sources, budgets, targets & monthly planning history", aliases: "lead source marketing channel referral agent broker campaign" },
-    { code: "RPT-01", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" }
+    { code: "CMP-00", group: "COMPANY & BRANCH MANAGEMENT", title: "Create Company", module: "CMP", desc: "Register a new company in RAJA ERP", aliases: "create new add register company business organization firm setup incorporation" },
+    { code: "CMP-01", group: "COMPANY & BRANCH MANAGEMENT", title: "Company Master", module: "CMP", desc: "View, edit & select registered companies", aliases: "company master business organization firm legal entity registration company list records" },
+    { code: "BRN-01", group: "COMPANY & BRANCH MANAGEMENT", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
+    { code: "ADM-01", group: "SYSTEM ADMINISTRATION", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
+    { code: "CST-01", group: "MASTER DATA & PEOPLE", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement", aliases: "customer client party buyer debtor customer entry kyc gstin pan credit limit" },
+    { code: "EMP-01", group: "MASTER DATA & PEOPLE", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments", aliases: "employee staff worker personnel hr human resource payroll" },
+    { code: "ENQ-01", group: "CRM & BUSINESS DEVELOPMENT", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry", aliases: "enquiry inquiry lead booking load transport quotation rate request shipment" },
+    { code: "LCH-01", group: "CRM & BUSINESS DEVELOPMENT", title: "Lead Channel Master", module: "CRM", desc: "Lead sources, budgets, targets & monthly planning history", aliases: "lead source marketing channel referral agent broker campaign" },
+    { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" }
   ];
   const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "RPT", "HRA"]);
 
@@ -2042,7 +2043,16 @@ document.addEventListener("DOMContentLoaded", function () {
         list.appendChild(empty);
         return;
       }
+      let lastGroup = "";
       matches.forEach(({item}) => {
+        const groupName = item.group || "OTHER MODULES";
+        if (groupName !== lastGroup) {
+          const heading = document.createElement("div");
+          heading.className = "erp-tcode-palette-group";
+          heading.textContent = groupName;
+          list.appendChild(heading);
+          lastGroup = groupName;
+        }
         const row = document.createElement("div");
         row.className = "erp-tcode-palette-row";
         const btn = document.createElement("button");
