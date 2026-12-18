@@ -807,14 +807,18 @@ module.exports = async function handleCstEnqApi({
         if(nextStatus==="Accepted Exception" && !user.is_super_admin) return deny(res,403,"ACCEPTING A MISSING DOCUMENT AS AN EXCEPTION REQUIRES SENIOR ADMIN AUTHORIZATION");
         const customerId=Number(d.customer_id);
         if(!Number.isSafeInteger(customerId)||customerId<1) return deny(res,400,"INVALID CUSTOMER ID");
-        if(nextStatus==="Received"&&!attachment){
-            const existingAttachment=await pool.query("SELECT attachment FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 AND request_id=$3",[cid,customerId,requestId]);
-            const savedFile=existingAttachment.rows[0]?.attachment;
-            if(!savedFile?.dataUrl) return deny(res,400,"UPLOAD THE REQUESTED DOCUMENT BEFORE MARKING IT RECEIVED");
+        const requestRow=await pool.query("SELECT document_category,document_name,document_type,attachment,uploaded_document_id FROM public.cst_customer_document_requests WHERE company_id=$1 AND customer_id=$2 AND request_id=$3",[cid,customerId,requestId]);
+        if(!requestRow.rowCount) return deny(res,404,"DOCUMENT REQUEST NOT FOUND");
+        if(nextStatus==="Received"&&!attachment&&!requestRow.rows[0].uploaded_document_id&&!requestRow.rows[0].attachment?.fileId&&!requestRow.rows[0].attachment?.dataUrl) return deny(res,400,"UPLOAD THE REQUESTED DOCUMENT BEFORE MARKING IT RECEIVED");
+        let savedAttachment=attachment;
+        let uploadedDocumentId=requestRow.rows[0].uploaded_document_id||null;
+        if(attachment?.dataUrl){
+            savedAttachment=await persistCustomerFile(pool,{cid,customerId,tabKey:"tab4",documentKey:"CUSTOM_REQUEST_"+requestId,documentName:requestRow.rows[0].document_name,documentType:requestRow.rows[0].document_type||requestRow.rows[0].document_category,attachment,userId:user.user_id,actorName,requestId});
+            uploadedDocumentId=savedAttachment.fileId;
         }
         const r=await pool.query(
-            "UPDATE public.cst_customer_document_requests SET request_status=$4,response_note=$5,attachment=COALESCE($8::jsonb,attachment),resolved_by=$6,resolved_by_name=$7,resolved_at=NOW(),updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 AND request_id=$3 RETURNING *",
-            [cid,customerId,requestId,nextStatus,responseNote||null,user.user_id,actorName,attachment?JSON.stringify(attachment):null]
+            "UPDATE public.cst_customer_document_requests SET request_status=$4,response_note=$5,attachment=COALESCE($8::jsonb,attachment),uploaded_document_id=COALESCE($9,uploaded_document_id),resolved_by=$6,resolved_by_name=$7,resolved_at=NOW(),updated_at=NOW() WHERE company_id=$1 AND customer_id=$2 AND request_id=$3 RETURNING *",
+            [cid,customerId,requestId,nextStatus,responseNote||null,user.user_id,actorName,savedAttachment?JSON.stringify(savedAttachment):null,uploadedDocumentId]
         );
         if(!r.rowCount) return deny(res,404,"DOCUMENT REQUEST NOT FOUND");
         await pool.query("INSERT INTO public.cst_customer_verification_audit(company_id,customer_id,event_type,event_data,actor_user_id,actor_name) VALUES($1,$2,'DOCUMENT_REQUEST_UPDATED',$3::jsonb,$4,$5)",[cid,customerId,JSON.stringify({request_id:requestId,request_status:nextStatus,response_note:responseNote}),user.user_id,actorName]);
