@@ -389,7 +389,7 @@
         // TAB 4: STATUTORY KYC, BANK & COMPLIANCE
         const bodyTab4 = document.getElementById("cstBody_tab4");
         bodyTab4.innerHTML = `
-            <p class="ef-hint">Select <strong>YES / NO</strong> for each statutory document. Selecting <strong>NO</strong> freezes its inputs; selecting <strong>YES</strong> unlocks document number, attachment upload, verification status, risk remark, and verifier ID.</p>
+            <p class="ef-hint">Select <strong>YES / NO</strong> for each statutory document. Selecting <strong>NO</strong> freezes the number and file fields. PAN is mandatory. Every applicable document requires a number and PDF/JPG attachment before saving.</p>
             <div id="cstKycRows"></div>
             <div class="ef-bank-card" id="cstBankCard"></div>
             <div id="cstOtherDocuments"></div>
@@ -565,7 +565,7 @@
             const bDisabled = tab4Frozen || !bankState.applicable;
 
             const bHead = el("div", "ef-kyc-row-head");
-            bHead.append(el("strong", "", "BANK DETAILS & CANCELLED CHEQUE COMPLIANCE"));
+            bHead.append(el("strong", "", "SECTION B · BANK DETAILS & CANCELLED CHEQUE COMPLIANCE"));
             const bYn = el("select", "ef-kyc-yn");
             bYn.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
             bYn.value = bankState.applicable ? "true" : "false";
@@ -640,6 +640,7 @@
                 }
             };
             chqWrap.append(chqInp, chqMeta);
+            if(bankState.cancelledCheque?.fileUrl){const chqLink=el("a","cst-verify-doc-link","PREVIEW SAVED CHEQUE");chqLink.href=bankState.cancelledCheque.fileUrl;chqLink.target="_blank";chqLink.rel="noopener noreferrer";chqWrap.append(chqLink);}
             bGrid.append(chqWrap);
             bankCard.append(bHead, bGrid);
         }
