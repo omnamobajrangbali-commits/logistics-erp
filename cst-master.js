@@ -79,7 +79,7 @@
     function defaultKycState() {
         const obj = {};
         KYC_DEFS.forEach(d => {
-            obj[d.key] = { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" };
+            obj[d.key] = { applicable: d.key === "pan", docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" };
         });
         return obj;
     }
@@ -378,6 +378,8 @@
         let editingSnapshot = null;
         let kycState = defaultKycState();
         let bankState = defaultBankState();
+        let otherDocuments = [];
+        let documentTypeOptions = [];
         let branchAddresses = [];
         let branchesCatalog = [];
         let tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
@@ -461,6 +463,7 @@
                     </div>
                     <div class="ef-section-head-right">
                         <span class="ef-section-pill" data-cst-section-count="${t.id}">0 / 0 Filled</span>
+                        ${idx < 5 ? '<label class="cst-maker-confirm"><input type="checkbox" data-maker-confirm="'+t.id+'"><span>MAKER SELF-CHECK · I CONFIRM THIS TAB</span></label>' : ''}
                     </div>
                 </div>
                 <div class="ef-section-card-body" id="cstBody_${t.id}"></div>
