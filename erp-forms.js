@@ -67,10 +67,8 @@ const erpWindowManager=(()=>{
  }
 
  const SPLIT_CATALOG=[
-  {code:"ENQ-01",label:"Enquiry Entry",mod:"CRM",tone:"amber"},
-  {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
-  {code:"LCH-01",label:"Lead Channels",mod:"CRM",tone:"cyan"},
-  {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"indigo"},
+  {code:"LDM-01",label:"Lead Management",mod:"LDM",tone:"amber"},
+  {code:"BRN-01",label:"Branch Master",mod:"BRN",tone:"teal"},
   {code:"RPT-01",label:"Summary Reports",mod:"RPT",tone:"rose"},
   {code:"CRM",label:"CRM Desk",mod:"CRM",tone:"orange"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
@@ -94,7 +92,7 @@ const erpWindowManager=(()=>{
    </div>
    <div class="erp-split-picker-body">
     <form class="erp-split-picker-form" id="erpSplitPickerForm" autocomplete="off">
-     <input type="text" id="erpSplitPickerInput" placeholder="Enter T-Code (e.g. ENQ-01, CST-01, RPT-01)..." maxlength="20">
+     <input type="text" id="erpSplitPickerInput" placeholder="Enter T-Code (e.g. LDM-01, BRN-01, RPT-01)..." maxlength="20">
      <button type="submit" class="erp-btn erp-btn-primary">OPEN RIGHT →</button>
     </form>
     <div class="erp-split-picker-grid" id="erpSplitPickerGrid"></div>
@@ -537,11 +535,8 @@ function renderCrmWorkspace(host){
    </div>
   </header>
   <div class="ef-toolbar ef-crm-toolbar">
-   <button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001" data-tip="Open CRM Logistics Enquiry Register &amp; 6-tab entry form (ENQ-01)">01 · ENQUIRY &amp; LEAD MANAGEMENT (ENQ-01)</button>
-   <button id="efOpenLeadChannel" data-security-resource="CRM_LEAD_CHANNEL" data-security-action="OPEN" data-form-code="LCH-01" data-action-code="CRM-CHANNEL-OPEN-001" data-tip="Configure Lead Sources, Providers, Budgets &amp; Monthly Planning (LCH-01)">02 · LEAD CHANNEL MASTER (LCH-01)</button>
-   <button id="efCrmOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-tip="Open Customer Master directory (CST-01)">03 · CUSTOMER DIRECTORY (CST-01)</button>
-   <button id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, enquiry follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
-   <button id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Analytics in 06 · REPORT (RPT-01)">SUMMARY REPORTS (RPT-01) →</button>
+   <button id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
+   <button id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Analytics in 06 · REPORT">SUMMARY REPORTS →</button>
   </div>
   <div class="ef-crm-body ef-crm-compact">
    <section class="ef-crm-card" id="crmFollowupFormCard" hidden>
@@ -599,9 +594,6 @@ function renderCrmWorkspace(host){
   </div>
  </section>`;
 
- $("efOpenEnquiry").onclick=()=>enquiry();
- $("efOpenLeadChannel").onclick=()=>leadChannel();
- $("efCrmOpenCustomer").onclick=()=>customer();
  $("efCrmTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("crmGoReportBtn").onclick=()=>reportWorkspace();
 
@@ -688,7 +680,7 @@ function renderCrmWorkspace(host){
   if(!sBody)return;
   sBody.replaceChildren();
   if(!customers.length){
-   const tr=el("tr"),td=el("td","","NO CUSTOMERS REGISTERED IN CST-01 YET.");
+   const tr=el("tr"),td=el("td","","NO CUSTOMER RECORDS FOUND.");
    td.colSpan=5;tr.append(td);sBody.append(tr);return;
   }
   customers.slice(0,12).forEach(c=>{
@@ -749,7 +741,7 @@ function renderReportWorkspace(host){
   <div class="ef-rpt-body">
    <section class="ef-rpt-panel" data-rpt-panel="kpi">
     <div class="ef-crm-kpi-grid" id="rptKpiGrid">
-     <div class="ef-crm-kpi is-blue"><span>REGISTERED CUSTOMERS</span><strong id="rptStatCustomers">0</strong><small>CST-01 Directory</small></div>
+     <div class="ef-crm-kpi is-blue"><span>REGISTERED CUSTOMERS</span><strong id="rptStatCustomers">0</strong><small>Saved Records</small></div>
      <div class="ef-crm-kpi is-amber"><span>ACTIVE ENQUIRIES</span><strong id="rptStatOpenEnq">0</strong><small>Draft &amp; Open Leads</small></div>
      <div class="ef-crm-kpi is-purple"><span>QUOTATIONS SENT</span><strong id="rptStatQuoted">0</strong><small>Quoted Pipeline</small></div>
      <div class="ef-crm-kpi is-green"><span>WON / PO / SALES ORDER</span><strong id="rptStatWon">0</strong><small>Converted for Operations</small></div>
@@ -758,7 +750,7 @@ function renderReportWorkspace(host){
     </div>
 
     <div class="ef-crm-pipeline-strip">
-     <div class="ef-pipe-step is-enq"><span>STAGE 01</span><strong>Enquiry Entry (ENQ-01)</strong><b id="rptPipeStageEnq">0 Active</b></div>
+     <div class="ef-pipe-step is-enq"><span>STAGE 01</span><strong>Enquiry Intake</strong><b id="rptPipeStageEnq">0 Active</b></div>
      <div class="ef-pipe-arrow">→</div>
      <div class="ef-pipe-step is-quo"><span>STAGE 02</span><strong>Quotation &amp; Follow-up</strong><b id="rptPipeStageQuoted">0 Quoted</b></div>
      <div class="ef-pipe-arrow">→</div>
@@ -769,16 +761,16 @@ function renderReportWorkspace(host){
 
     <div class="ef-rpt-calc-grid">
      <div class="ef-rpt-calc-card"><span>ENQUIRY CONVERSION RATE</span><strong id="rptWinRate">0%</strong><small id="rptWinRateSub">Won / Total Enquiries</small></div>
-     <div class="ef-rpt-calc-card"><span>TOTAL APPROVED CREDIT LIMIT</span><strong id="rptTotalCredit">₹0</strong><small id="rptActiveCustomersSub">Active CST-01 Accounts</small></div>
+     <div class="ef-rpt-calc-card"><span>TOTAL APPROVED CREDIT LIMIT</span><strong id="rptTotalCredit">₹0</strong><small id="rptActiveCustomersSub">Active Accounts</small></div>
      <div class="ef-rpt-calc-card"><span>MONTHLY LEAD CHANNEL BUDGET</span><strong id="rptChannelBudget">₹0</strong><small id="rptChannelExpectedSub">Expected Monthly Enquiries</small></div>
-     <div class="ef-rpt-calc-card"><span>ACTIVE STAFF &amp; BRANCHES</span><strong id="rptOrgCount">0 Staff · 0 Branches</strong><small>EMP-01 &amp; BRN-01 Coverage</small></div>
+     <div class="ef-rpt-calc-card"><span>ACTIVE STAFF &amp; BRANCHES</span><strong id="rptOrgCount">0 Staff · 0 Branches</strong><small>Staff &amp; BRN-01 Coverage</small></div>
     </div>
    </section>
 
    <section class="ef-rpt-panel" data-rpt-panel="customers" hidden>
     <div class="ef-crm-card">
      <div class="ef-crm-card-head">
-      <div><strong>CUSTOMER SUMMARY &amp; CREDIT EXPOSURE (CST-01)</strong><small>Consolidated customer accounts, credit days, limits &amp; enquiry volume</small></div>
+      <div><strong>CUSTOMER SUMMARY &amp; CREDIT EXPOSURE</strong><small>Consolidated customer accounts, credit days, limits &amp; enquiry volume</small></div>
       <span class="ef-section-pill" id="rptCustomerPill">0 Accounts</span>
      </div>
      <div class="ef-table-wrap">
@@ -793,7 +785,7 @@ function renderReportWorkspace(host){
    <section class="ef-rpt-panel" data-rpt-panel="channels" hidden>
     <div class="ef-crm-card">
      <div class="ef-crm-card-head">
-      <div><strong>LEAD CHANNEL BUDGET &amp; ROI SUMMARY (LCH-01)</strong><small>Budget allocation, expected enquiry targets &amp; actual ENQ-01 conversion</small></div>
+      <div><strong>LEAD CHANNEL BUDGET &amp; ROI SUMMARY</strong><small>Budget allocation, expected enquiry targets &amp; actual conversion</small></div>
       <span class="ef-section-pill" id="rptChannelPill">0 Channels</span>
      </div>
      <div class="ef-table-wrap">
@@ -809,7 +801,7 @@ function renderReportWorkspace(host){
     <div class="ef-crm-split-grid">
      <div class="ef-crm-card">
       <div class="ef-crm-card-head">
-       <div><strong>EMPLOYEE ENQUIRY OWNERSHIP (EMP-01)</strong><small>Leads handled &amp; conversion by team member</small></div>
+       <div><strong>EMPLOYEE ENQUIRY OWNERSHIP</strong><small>Leads handled &amp; conversion by team member</small></div>
        <span class="ef-section-pill" id="rptEmpPill">0 Employees</span>
       </div>
       <div class="ef-table-wrap">
@@ -883,7 +875,7 @@ function renderReportWorkspace(host){
   const cBody=$("rptCustomerRows");
   cBody.replaceChildren();
   if(!customers.length){
-   const tr=el("tr"),td=el("td","","NO CUSTOMER DATA AVAILABLE IN CST-01.");
+   const tr=el("tr"),td=el("td","","NO CUSTOMER DATA AVAILABLE.");
    td.colSpan=8;tr.append(td);cBody.append(tr);
   }else{
    customers.forEach(c=>{
@@ -912,7 +904,7 @@ function renderReportWorkspace(host){
   const chBody=$("rptChannelRows");
   chBody.replaceChildren();
   if(!channels.length){
-   const tr=el("tr"),td=el("td","","NO LEAD CHANNELS CONFIGURED IN LCH-01 YET.");
+   const tr=el("tr"),td=el("td","","NO LEAD CHANNEL DATA AVAILABLE.");
    td.colSpan=8;tr.append(td);chBody.append(tr);
   }else{
    channels.forEach(ch=>{
@@ -941,7 +933,7 @@ function renderReportWorkspace(host){
   const eBody=$("rptEmpRows");
   eBody.replaceChildren();
   if(!employees.length){
-   const tr=el("tr"),td=el("td","","NO EMPLOYEES IN EMP-01 YET.");
+   const tr=el("tr"),td=el("td","","NO EMPLOYEE DATA AVAILABLE.");
    td.colSpan=5;tr.append(td);eBody.append(tr);
   }else{
    employees.forEach(emp=>{
@@ -1064,9 +1056,8 @@ function renderOpsWorkspace(host){
    <div class="ef-ops-notice">
     <div>
      <strong>OPERATIONS EXECUTION WORKSPACE</strong>
-     <p>Enquiries, quotations, POs &amp; customer follow-ups are handled inside <b>02 · CRM</b>. Operation handles vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution for confirmed orders.</p>
+     <p>Operation handles vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution for confirmed orders.</p>
     </div>
-    <button type="button" id="efOpsGoCrmBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-pill" data-tip="Jump to CRM Pipeline &amp; Enquiry Register (ENQ-01)">${ic("select")}<span>CRM (ENQ-01)</span></button>
    </div>
    <div class="ef-ops-grid">
     <div class="ef-ops-card is-blue">
@@ -1098,16 +1089,10 @@ function renderOpsWorkspace(host){
  </section>`;
 
  $("efOpsTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efOpsGoCrmBtn").onclick=()=>window.erpTcodeRouter?.open("ENQ-01");
- api("/api/enq/enquiries").then(data=>{
-  const won=(data.enquiries||[]).filter(e=>String(e.enquiry_status||"").toLowerCase()==="won").length;
-  const elCount=$("opsConfirmedOrders");
-  if(elCount)elCount.textContent=`${won} Confirmed Order${won===1?"":"s"} Ready`;
- }).catch(()=>{});
 }
 
 /* ========================================================
-   07 · HRA WORKSPACE (NO EMPLOYEE MASTER — EMP-01 IS IN MASTER)
+   07 · HRA WORKSPACE
    ======================================================== */
 function renderHraWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
@@ -1124,9 +1109,8 @@ function renderHraWorkspace(host){
    <div class="ef-ops-notice ef-hra-notice">
     <div>
      <strong>HR ADMINISTRATION DESK (ATTENDANCE, PAYROLL &amp; STATUTORY COMPLIANCE)</strong>
-     <p>Employee Master directory (<b>EMP-01</b>) is centrally managed inside <b>03 · MASTER</b> so all CRM, Operation &amp; Branch workflows share one unified employee record.</p>
+     <p>Attendance, leave management, payroll &amp; statutory compliance desk.</p>
     </div>
-    <button type="button" id="efHraGoMasterBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-pill" data-tip="Open Employee Master (EMP-01) inside Master">${ic("select")}<span>MASTER · EMP-01</span></button>
    </div>
    <div class="ef-ops-grid">
     <div class="ef-ops-card is-blue">
@@ -1158,7 +1142,6 @@ function renderHraWorkspace(host){
  </section>`;
 
  $("efHraTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efHraGoMasterBtn").onclick=()=>employee();
 }
 
 /* ========================================================
@@ -1187,19 +1170,17 @@ function renderDashboardWorkspace(host){
     <button type="button" id="efDbOpenReportBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill" data-tip="Open Summary Calculations &amp; KPIs (RPT-01)">${ic("doc")}<span>OPEN REPORTS (RPT-01)</span></button>
    </div>
    <div class="ef-ops-grid">
-    <div class="ef-ops-card is-teal"><span>QUICK LAUNCH · CRM</span><h3>Enquiry Entry (ENQ-01)</h3><p>Log new client logistics enquiries &amp; auto-fetch CST-01 credit terms.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickEnq">OPEN ENQ-01 →</button></div>
-    <div class="ef-ops-card is-blue"><span>QUICK LAUNCH · MASTER</span><h3>Customer Master (CST-01)</h3><p>Manage 6-tab customer KYC, addresses, credit limit &amp; agreements.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickCst">OPEN CST-01 →</button></div>
-    <div class="ef-ops-card is-amber"><span>QUICK LAUNCH · MASTER</span><h3>Employee Master (EMP-01)</h3><p>Maintain internal employee directory, departments &amp; branch assignments.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickEmp">OPEN EMP-01 →</button></div>
-    <div class="ef-ops-card is-purple"><span>QUICK LAUNCH · CRM</span><h3>Lead Channels (LCH-01)</h3><p>Track enquiry providers, monthly marketing budgets &amp; expected leads.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickLch">OPEN LCH-01 →</button></div>
+    <div class="ef-ops-card is-blue"><span>ACTIVE MODULE · 08</span><h3>Lead Management</h3><p>6-field Lead Master, follow-up verification, Excel import &amp; duplicate review.</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickLead">OPEN LEAD MANAGEMENT →</button></div>
+    <div class="ef-ops-card is-teal"><span>COMPANY SETUP</span><h3>Branch Master</h3><p>Manage company branches and active working branch context.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickBranch">OPEN BRANCH MASTER →</button></div>
+    <div class="ef-ops-card is-amber"><span>ANALYTICS</span><h3>Reports</h3><p>Summary calculations and company-level reporting workspace.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickRpt">OPEN REPORTS →</button></div>
    </div>
   </div>
  </section>`;
  $("efDbTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("efDbOpenReportBtn").onclick=()=>reportWorkspace();
- $("dbQuickEnq").onclick=()=>enquiry();
- $("dbQuickCst").onclick=()=>customer();
- $("dbQuickEmp").onclick=()=>employee();
- $("dbQuickLch").onclick=()=>leadChannel();
+ $("dbQuickLead").onclick=()=>leadMaster();
+ $("dbQuickBranch").onclick=()=>branchMaster();
+ $("dbQuickRpt").onclick=()=>reportWorkspace();
 }
 
 function renderFinanceWorkspace(host){
@@ -1217,20 +1198,18 @@ function renderFinanceWorkspace(host){
    <div class="ef-ops-notice">
     <div>
      <strong>FINANCIAL ACCOUNTING &amp; CREDIT CONTROL</strong>
-     <p>Manage freight invoicing, GST tax ledgers, TDS deductions &amp; customer credit exposure linked with <b>CST-01</b> &amp; Financial Period rules.</p>
+     <p>Manage freight invoicing, GST tax ledgers, TDS deductions &amp; financial period rules.</p>
     </div>
-    <button type="button" id="efFinOpenCstBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-pill" data-tip="Review customer credit limits &amp; agreements (CST-01)">${ic("select")}<span>CREDIT MASTER (CST-01)</span></button>
    </div>
    <div class="ef-ops-grid">
     <div class="ef-ops-card is-blue"><span>01 · RECEIVABLES</span><h3>Freight Tax Invoicing</h3><p>Generate GST-compliant freight bills from POD-verified trips.</p><strong>GST Ready Ledger</strong></div>
     <div class="ef-ops-card is-teal"><span>02 · PAYABLES</span><h3>Vendor &amp; Market Fleet Settlement</h3><p>Track lorry advance, balance hire &amp; TDS deductions for market vehicles.</p><strong>TDS Compliance Active</strong></div>
-    <div class="ef-ops-card is-amber"><span>03 · CREDIT</span><h3>Customer Credit Limit Watch</h3><p>Monitor overdue bills against CST-01 approved credit days &amp; limits.</p><strong>Credit Exposure Sync</strong></div>
+    <div class="ef-ops-card is-amber"><span>03 · CREDIT</span><h3>Customer Credit Limit Watch</h3><p>Monitor overdue bills and approved credit terms.</p><strong>Credit Exposure Ready</strong></div>
     <div class="ef-ops-card is-purple"><span>04 · RECONCILIATION</span><h3>Bank &amp; Cash Voucher Desk</h3><p>Reconcile NEFT/RTGS receipts, trip advances &amp; branch petty cash.</p><strong>FY Period Locked</strong></div>
    </div>
   </div>
  </section>`;
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efFinOpenCstBtn").onclick=()=>customer();
 }
 
 function home(code,opts={}){
@@ -1255,28 +1234,21 @@ function home(code,opts={}){
      <div class="ef-ops-notice">
       <div>
        <strong>${compName} · MASTER REGISTERS</strong>
-       <p>Active Working Branch: <b>${branchName}${branchCode?" ("+branchCode+")":""}</b>. Every new Customer (CST-01) and Employee (EMP-01) record automatically inherits and stores branch details.</p>
+       <p>Active Working Branch: <b>${branchName}${branchCode?" ("+branchCode+")":""}</b>. Old Customer, Employee, Enquiry &amp; Lead Channel forms have been removed so new modules can be designed cleanly step by step.</p>
       </div>
-      <span class="ef-section-pill">AUTO HEAD OFFICE BRANCH DEFAULT</span>
+      <span class="ef-section-pill">CLEAN WORKSPACE</span>
      </div>
      <div class="ef-ops-grid ef-mst-grid">
       <div class="ef-ops-card is-blue">
-       <span>01 · MASTER REGISTER (CST-01)</span>
-       <h3>Customer Master</h3>
-       <p>6-Tab Customer KYC, Address, Auto PIN Lookup, Bank &amp; Credit Limit Agreement with Branch tagging (STD: CST-2026-0001).</p>
-       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-action-code="MST-CUSTOMER-OPEN-001">OPEN CST-01 →</button>
-      </div>
-      <div class="ef-ops-card is-purple">
-       <span>02 · MASTER REGISTER (EMP-01)</span>
-       <h3>Employee Master</h3>
-       <p>Internal directory for CRM &amp; Operations ownership, departments &amp; Branch Master assignments (STD: EMP-2026-0001).</p>
-       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenEmployee" data-security-resource="HRA_EMPLOYEE" data-security-action="OPEN" data-form-code="EMP-01" data-action-code="HRA-EMPLOYEE-OPEN-001">OPEN EMP-01 →</button>
+       <span>READY FOR NEXT MODULE</span>
+       <h3>New Master Modules</h3>
+       <p>Branch Master stays independent. Start from 08 · Lead Management while new masters are finalized step by step.</p>
+       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efMstOpenLead">OPEN LEAD MANAGEMENT →</button>
       </div>
      </div>
     </div>
    </section>`;
-   $("efOpenCustomer").onclick=()=>customer();
-   $("efOpenEmployee").onclick=()=>employee();
+   $("efMstOpenLead").onclick=()=>leadMaster();
    $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
   }},
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
@@ -1854,59 +1826,6 @@ function branchMaster(opts={}){
  load();
 }
 
-function enquiry(opts={}){
- if(erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
-  window.erpLaunchInNewTab?.("ENQ-01");
-  return;
- }
- if(!opts.forceReload&&!opts.restoreState&&erpWindowManager.has("ENQ-01")){
-  erpWindowManager.focus("ENQ-01");
-  return;
- }
- if(typeof window.erpEnquiryModule==="function") return window.erpEnquiryModule({api,cid,home,status,...opts});
-}
-function customer(opts={}){
- if(erpWindowManager.shouldAutoNewTab("CST-01",opts)){
-  window.erpLaunchInNewTab?.("CST-01");
-  return;
- }
- if(!opts.forceReload&&erpWindowManager.has("CST-01")){
-  erpWindowManager.focus("CST-01");
-  return;
- }
- if(typeof window.erpCustomerModule==="function") return window.erpCustomerModule({api,cid,home,status,...opts});
-}
-function leadChannel(opts={}){
- if(erpWindowManager.shouldAutoNewTab("LCH-01",opts)){
-  window.erpLaunchInNewTab?.("LCH-01");
-  return;
- }
- if(!opts.forceReload&&!opts.initialMode&&!opts.onClose&&erpWindowManager.has("LCH-01")){
-  erpWindowManager.focus("LCH-01");
-  return;
- }
- const adaptStatus=(msg,isErr)=>{
-  const paneBody=erpWindowManager.getBody("LCH-01");
-  if(paneBody)status(paneBody,msg,isErr?"error":"success");
- };
- if(typeof window.erpLeadChannelModule==="function") return window.erpLeadChannelModule({api,cid,home,status:adaptStatus,...opts});
-}
-function employee(opts={}){
- if(erpWindowManager.shouldAutoNewTab("EMP-01",opts)){
-  window.erpLaunchInNewTab?.("EMP-01");
-  return;
- }
- if(!opts.forceReload&&erpWindowManager.has("EMP-01")){
-  erpWindowManager.focus("EMP-01");
-  return;
- }
- const adaptStatus=(msg,isErr)=>{
-  const paneBody=erpWindowManager.getBody("EMP-01");
-  if(paneBody)status(paneBody,msg,isErr?"error":"success");
- };
- if(typeof window.erpEmployeeModule==="function") return window.erpEmployeeModule({api,cid,home,status:adaptStatus,...opts});
-}
-
 function leadMaster(opts={}){
  if(erpWindowManager.shouldAutoNewTab("LDM-01",opts)){
   window.erpLaunchInNewTab?.("LDM-01");
@@ -1925,11 +1844,7 @@ function leadMaster(opts={}){
 
 window.erpForms={
  openBranchMaster:branchMaster,
- openCustomerMaster:customer,
- openEnquiryForm:enquiry,
- openLeadChannelMaster:leadChannel,
  openLeadMaster:leadMaster,
- openEmployeeMaster:employee,
  openReportWorkspace:reportWorkspace,
  openModuleHome:home
 };

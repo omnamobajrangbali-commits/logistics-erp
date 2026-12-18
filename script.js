@@ -1903,10 +1903,6 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CMP-01", group: "COMPANY & BRANCH MANAGEMENT", title: "Company Master", module: "CMP", desc: "View, edit & select registered companies", aliases: "company master business organization firm legal entity registration company list records" },
     { code: "BRN-01", group: "COMPANY & BRANCH MANAGEMENT", title: "Branch Master", module: "CMP", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
     { code: "ADM-01", group: "SYSTEM ADMINISTRATION", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
-    { code: "CST-01", group: "MASTER DATA & PEOPLE", title: "Customer Master", module: "MST", desc: "6-tab customer KYC, credit & agreement", aliases: "customer client party buyer debtor customer entry kyc gstin pan credit limit" },
-    { code: "EMP-01", group: "MASTER DATA & PEOPLE", title: "Employee Master", module: "MST", desc: "Internal employee directory, departments & branch assignments", aliases: "employee staff worker personnel hr human resource payroll" },
-    { code: "ENQ-01", group: "CRM & BUSINESS DEVELOPMENT", title: "Enquiry Entry Form", module: "CRM", desc: "CRM enquiry register, customer lookup & 6-tab entry", aliases: "enquiry inquiry lead booking load transport quotation rate request shipment" },
-    { code: "LCH-01", group: "CRM & BUSINESS DEVELOPMENT", title: "Lead Channel Master", module: "CRM", desc: "Lead sources, budgets, targets & monthly planning history", aliases: "lead source marketing channel referral agent broker campaign" },
     { code: "LDM-01", group: "LEAD MANAGEMENT", title: "Lead Master", module: "LDM", desc: "Standalone 6-field Lead Master, follow-up verification, Excel import & duplicate review", aliases: "lead leads lead master excel import duplicate review follow up" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" }
   ];
@@ -1920,11 +1916,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "ADM01" || compact === "ADMIN" || compact === "ADMINISTRATION") return "ADM-01";
     if (compact === "CMP01" || compact === "CMP") return "CMP-01";
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
-    if (compact === "CST01" || compact === "CST") return "CST-01";
-    if (compact === "ENQ01" || compact === "ENQ") return "ENQ-01";
-    if (compact === "LCH01" || compact === "LCH") return "LCH-01";
     if (compact === "LDM01" || compact === "LDM" || compact === "LEAD" || compact === "LEADS") return "LDM-01";
-    if (compact === "EMP01" || compact === "EMP") return "EMP-01";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
     if (MODULE_CODES.has(compact)) return compact;
     return s;
@@ -2167,7 +2159,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const valid = TCODE_DIRECTORY.find(t => t.code === code) || MODULE_CODES.has(code);
     if (!valid) {
-      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-00, CMP-01, ADM-01, BRN-01, CST-01, EMP-01, ENQ-01, LCH-01, RPT-01)", "error");
+      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-00, CMP-01, ADM-01, BRN-01, LDM-01, RPT-01)", "error");
       return;
     }
 
@@ -2304,54 +2296,6 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms.openBranchMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED BRN-01 · BRANCH MASTER", "success");
       if (input) input.value = "BRN-01";
-      return;
-    }
-
-    if (code === "CST-01") {
-      if (!window.erpForms?.openCustomerMaster) {
-        setTcodeStatus("CUSTOMER MASTER IS LOADING...", "error");
-        return;
-      }
-      prepareWorkspaceModuleScreen("MASTER", "CST-01");
-      window.erpForms.openCustomerMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED CST-01 · CUSTOMER MASTER", "success");
-      if (input) input.value = "CST-01";
-      return;
-    }
-
-    if (code === "ENQ-01") {
-      if (!window.erpForms?.openEnquiryForm) {
-        setTcodeStatus("ENQUIRY FORM IS LOADING...", "error");
-        return;
-      }
-      prepareWorkspaceModuleScreen("CRM", "ENQ-01");
-      window.erpForms.openEnquiryForm({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED ENQ-01 · CRM ENQUIRY ENTRY", "success");
-      if (input) input.value = "ENQ-01";
-      return;
-    }
-
-    if (code === "LCH-01") {
-      if (!window.erpForms?.openLeadChannelMaster) {
-        setTcodeStatus("LEAD CHANNEL MASTER IS LOADING...", "error");
-        return;
-      }
-      prepareWorkspaceModuleScreen("CRM", "LCH-01");
-      window.erpForms.openLeadChannelMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED LCH-01 · LEAD CHANNEL MASTER", "success");
-      if (input) input.value = "LCH-01";
-      return;
-    }
-
-    if (code === "EMP-01") {
-      if (!window.erpForms?.openEmployeeMaster) {
-        setTcodeStatus("EMPLOYEE MASTER IS LOADING...", "error");
-        return;
-      }
-      prepareWorkspaceModuleScreen("MASTER", "EMP-01");
-      window.erpForms.openEmployeeMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED EMP-01 · EMPLOYEE MASTER", "success");
-      if (input) input.value = "EMP-01";
       return;
     }
 
@@ -2495,7 +2439,7 @@ document.addEventListener("DOMContentLoaded", function () {
     backToFinancialPeriod: "Back to Financial Period Control",
     erpBackToModules: "Back to Module Explorer (01–07)",
     erpReturnToWorkspace: "Return to previous workspace screen",
-    globalTcodeGo: "Run T-Code command (e.g. CST-01, ENQ-01, BRN-01, CMP-01)",
+    globalTcodeGo: "Run T-Code command (e.g. LDM-01, BRN-01, CMP-01, RPT-01)",
     efBranchNew: "Create a new Branch location (BRN-01)",
     efBranchRefresh: "Reload Branch Register from server",
     efBranchSave: "Save branch details & user assignments",
@@ -2508,48 +2452,8 @@ document.addEventListener("DOMContentLoaded", function () {
     efBranchAssignSave: "Save selected user access permissions for this branch",
     efCrmTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
     efOpsTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
-    efOpsGoCrmBtn: "Open CRM Pipeline & Enquiry Register (ENQ-01)",
-    cstCreateBtn: "Register a new Customer across 6 KYC & Credit tabs (CST-01)",
-    cstNewTopBtn: "Start a new Customer Master registration",
-    cstRegisterTabBtn: "View Customer Register directory",
-    cstRefreshBtn: "Reload Customer Register",
-    cstSaveBtn: "Save all 6 customer tabs to database",
-    cstResetBtn: "Restore saved customer data or clear form",
-    cstCancelBtn: "Discard edits & return to Customer Register",
-    cstTopAgreementBtn: "Generate printable A4 Legal Credit Facility Agreement",
-    cstTab5AgreementBtn: "Preview & print A4 Credit Facility Undertaking Deed",
-    cstAddBranchAddrBtn: "Add an additional branch or plant address card",
-    cstCloseModule: "Back to Master module",
-    cstTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
-    agrPrintBtn: "Print or save A4 Credit Agreement as PDF",
-    agrCloseBtn: "Close agreement preview",
-    enqCreateBtn: "Log a new CRM Logistics Enquiry (ENQ-01)",
-    enqNewTopBtn: "Start a new Logistics Enquiry entry",
-    enqRegisterTabBtn: "View CRM Enquiry Register directory",
-    enqRefreshBtn: "Reload Enquiry Register",
-    enqSaveBtn: "Save enquiry details & linked customer snapshot",
-    enqResetBtn: "Restore saved enquiry data or clear form",
-    enqCancelBtn: "Discard edits & return to Enquiry Register",
-    enqOpenCstBtn: "Jump to Customer Master (CST-01) to register a new customer",
-    enqAddLoadingBtn: "Add another pickup / loading point with PIN auto-fetch",
-    enqAddUnloadingBtn: "Add another delivery / unloading point with PIN auto-fetch",
-    enqCloseModule: "Back to CRM Pipeline workspace",
-    enqTcodeJump: "Quick jump to any form via T-Code (Ctrl+K)",
-    efOpenCustomer: "Open 6-tab Customer Master Register & KYC workspace (CST-01)",
-    efOpenEnquiry: "Open CRM Logistics Enquiry Register & 6-tab entry (ENQ-01)",
-    efOpenLeadChannel: "Open CRM Lead Channel Master, budgets & monthly planning (LCH-01)",
-    efOpenEmployee: "Open Employee Master directory & department assignments (EMP-01)",
-    efHraOpenEmployee: "Open Employee Master directory & department assignments (EMP-01)",
-    enqOpenLchShortcutBtn: "Open Lead Channel Master (LCH-01) — manage source & return with draft intact",
-    empAddBtn: "Register a new Employee record (EMP-01)",
-    empRefreshBtn: "Reload Employee directory",
-    empBackBtn: "Return to module workspace",
-    lchAddBtn: "Configure a new Lead Channel source (LCH-01)",
-    lchRefreshBtn: "Reload Lead Channel directory",
-    lchBackBtn: "Return to CRM or Enquiry draft",
     crmAddFollowupBtn: "Log a customer call, follow-up reminder or feedback note",
     crmGoReportBtn: "Open 06 · REPORT (RPT-01) for summary calculations, funnel KPIs & analytics",
-    efHraGoMasterBtn: "Open 03 · MASTER to access Employee Master (EMP-01)",
     rptRefreshBtn: "Recalculate all KPIs & analytics from live ERP records",
     rptExportCsvBtn: "Download summary analytics report as CSV",
     erpSplitToggleBtn: "Toggle Side-by-Side Split-Screen for 2 open windows",

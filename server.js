@@ -1029,8 +1029,6 @@ const allowedFiles = [
     "security-admin.css",
     "security-admin.js",
 
-    "customer.css",
-    "customer.js",
 
     "security-admin.css",
     "security-admin.js",
@@ -1041,11 +1039,6 @@ const allowedFiles = [
     "transaction-admin.js",
     "erp-forms.js",
     "erp-forms.css",
-    "cst-master.js",
-    "cst-master.html",
-    "enq-module.js",
-    "emp-master.js",
-    "lead-channel-master.js",
     "lead-master.js",
     "branch-context.js",
     "branch.css"
