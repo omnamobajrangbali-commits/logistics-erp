@@ -480,9 +480,9 @@ async function syncAllCustomerDocuments(db, {
         if (!item) continue;
         if (!item.applicable) {
             await db.query(
-                "UPDATE public.cst_customer_documents SET is_active = FALSE
+                 `UPDATE public.cst_customer_documents SET is_active = FALSE
                  WHERE company_id = $1 AND customer_id = $2
-                   AND tab_key IN ('standard','tab4') AND LOWER(document_key) = LOWER($3) AND is_active = TRUE",
+                   AND tab_key IN ('standard','tab4') AND LOWER(document_key) = LOWER($3) AND is_active = TRUE`,
                 [cid, customerId, key]
             );
             continue;
@@ -517,9 +517,9 @@ async function syncAllCustomerDocuments(db, {
 
     if (!bankDetails.applicable) {
         await db.query(
-            "UPDATE public.cst_customer_documents SET is_active = FALSE
+             `UPDATE public.cst_customer_documents SET is_active = FALSE
              WHERE company_id = $1 AND customer_id = $2 AND is_active = TRUE
-               AND (tab_key = 'bank_cheque' OR (tab_key = 'tab4' AND LOWER(document_key) = 'bank_cancelled_cheque'))",
+               AND (tab_key = 'bank_cheque' OR (tab_key = 'tab4' AND LOWER(document_key) = 'bank_cancelled_cheque'))`,
             [cid, customerId]
         );
     } else {
