@@ -800,7 +800,7 @@ module.exports = async function handleCstEnqApi({
         const r = await pool.query(
             `SELECT document_id, file_name, mime_type, file_content, file_url
              FROM public.cst_customer_documents
-             WHERE company_id = $1 AND document_id = $2 AND is_active = TRUE`,
+             WHERE company_id = $1 AND document_id = $2`,
             [cid, docId]
         );
         if (!r.rowCount) return deny(res, 404, "DOCUMENT NOT FOUND");
