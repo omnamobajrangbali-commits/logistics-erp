@@ -1069,7 +1069,7 @@
                 city: g("cst_city"),
                 country: g("cst_country") || "India",
                 branch_addresses: branchAddresses,
-                kyc_documents: { ...kycState, otherDocuments },
+                kyc_documents: { ...kycState, otherDocuments: otherDocuments.map((doc,index)=>({ ...doc, documentKey:"OTHER_DOCUMENT_"+(index+1) })) },
                 bank_details: bankState,
                 payment_terms: g("cst_payment_terms") || "Credit",
                 credit_days: Number(g("cst_credit_days") || 0),
