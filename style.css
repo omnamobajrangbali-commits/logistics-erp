@@ -4365,3 +4365,23 @@ body.erp-fullscreen-lock {
         max-width: 38px !important;
     }
 }
+
+
+/* ========================================================
+   T-CODE PALETTE — CLEAR ERP MODULE GROUPING
+   ======================================================== */
+.erp-tcode-palette-group {
+  grid-column: 1 / -1;
+  margin: 10px 2px 3px;
+  padding: 7px 10px;
+  border-left: 3px solid #245b86;
+  border-radius: 4px;
+  background: #edf4fa;
+  color: #294765;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .09em;
+}
+.erp-tcode-palette-group:first-child {
+  margin-top: 2px;
+}
