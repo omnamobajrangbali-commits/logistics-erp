@@ -475,6 +475,11 @@
                 </div>
             `;
             pagesHost.appendChild(sec);
+            const makerConfirm = sec.querySelector("[data-maker-confirm]");
+            if (makerConfirm) {
+                makerConfirm.checked = Boolean(tabVerifications[t.id]);
+                makerConfirm.addEventListener("change", () => { tabVerifications[t.id] = makerConfirm.checked; refreshProgress(); });
+            }
             sec.querySelector(`[data-cst-prev="${t.id}"]`)?.addEventListener("click", () => {
                 if (idx > 0) switchTab(TABS[idx - 1].id);
             });
@@ -1016,6 +1021,8 @@
                 });
             }
             page.classList.toggle("is-tab-locked", locked);
+            const makerConfirm = page.querySelector("[data-maker-confirm]");
+            if (makerConfirm) { makerConfirm.checked = Boolean(tabVerifications[tabId]); makerConfirm.disabled = ro; }
             const cb = document.getElementById("cstVerify_" + tabId);
             if (cb) {
                 cb.checked = locked;
@@ -1189,7 +1196,8 @@
             setVal("cst_verified_by", c.verified_by || "");
             setVal("cst_verification_date", c.verification_date ? fmtDateTime(c.verification_date) : "AUTO ON VERIFICATION");
 
-            tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false, ...(c.tab_verifications || {}) };
+            const savedMakerStatus = c.tab_verification_status && typeof c.tab_verification_status === "object" ? c.tab_verification_status : {};
+            tabVerifications = { tab1: Boolean(savedMakerStatus.tab1?.confirmed ?? c.tab_verifications?.tab1), tab2: Boolean(savedMakerStatus.tab2?.confirmed ?? c.tab_verifications?.tab2), tab3: Boolean(savedMakerStatus.tab3?.confirmed ?? c.tab_verifications?.tab3), tab4: Boolean(savedMakerStatus.tab4?.confirmed ?? c.tab_verifications?.tab4), tab5: Boolean(savedMakerStatus.tab5?.confirmed ?? c.tab_verifications?.tab5), tab6: false };
             tabLockMeta = loadCstLockMeta(cid(), c.customer_id);
             TABS.forEach(t => {
                 if (tabVerifications[t.id] && !tabLockMeta[t.id]?.verified) {
@@ -1247,6 +1255,8 @@
                 turnover_last_2_years: g("cst_turnover_last_2_years") === "" ? null : Number(g("cst_turnover_last_2_years")),
                 projected_monthly_business: g("cst_projected_monthly_business") === "" ? null : Number(g("cst_projected_monthly_business")),
                 tab_verifications: tabVerifications,
+                tab_verification_status: Object.fromEntries(["tab1","tab2","tab3","tab4","tab5"].map(key => [key,{confirmed:Boolean(tabVerifications[key])}])),
+                other_documents: otherDocuments,
                 overall_verification_status: g("cst_overall_verification_status") || "Pending",
                 verified_by: g("cst_verified_by")
             };
@@ -2072,6 +2082,8 @@ function renderRegister() {
             ev.preventDefault();
             if (formMode === "view") return;
             const payload = collectPayload();
+            const unconfirmedTab = ["tab1","tab2","tab3","tab4","tab5"].find(key => !payload.tab_verification_status[key]?.confirmed);
+            if (unconfirmedTab) { switchTab(unconfirmedTab); status(root, "MAKER SELF-CHECK REQUIRED · CONFIRM TAB " + unconfirmedTab.replace("tab","0"), "error"); return; }
             if (!payload.customer_name) { switchTab("tab1"); document.getElementById("cst_customer_name").focus(); status(root, "CUSTOMER NAME IS REQUIRED", "error"); return; }
             if (!payload.primary_contact_person) { switchTab("tab2"); document.getElementById("cst_primary_contact_person").focus(); status(root, "PRIMARY CONTACT PERSON IS REQUIRED", "error"); return; }
             if (!payload.mobile_number) { switchTab("tab2"); document.getElementById("cst_mobile_number").focus(); status(root, "MOBILE NUMBER IS REQUIRED", "error"); return; }
