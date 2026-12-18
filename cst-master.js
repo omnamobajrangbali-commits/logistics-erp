@@ -1345,7 +1345,7 @@
                 });
                 group.append(grid);detailsHost.append(group);
             });
-            if (Array.isArray(c.branch_addresses) && c.branch_addresses.length) {
+            if (makerConfirmed("tab3") && Array.isArray(c.branch_addresses) && c.branch_addresses.length) {
                 const extra=el("div","cst-verify-extra-addresses");
                 extra.append(el("strong","","Additional branch / plant addresses"));
                 c.branch_addresses.forEach((a,i)=>extra.append(el("p","",[`#${i+1}`,a.address,a.city,a.state,a.pinCode||a.pin_code].filter(Boolean).join(" · "))));
@@ -1368,7 +1368,7 @@
                     if(attachment.fileUrl){const download=el("a","cst-verify-doc-link","DOWNLOAD");download.href=fileUrl+"?download=1";download.setAttribute("download",fileName);parent.append(download);}
                 } else parent.append(el("span","cst-verify-doc-missing",fileName+" · file URL unavailable"));
             }
-            Object.entries(docLabels).forEach(([key,label])=>{
+            if(makerConfirmed("tab4")) Object.entries(docLabels).forEach(([key,label])=>{
                 const item=kyc[key];
                 if(!item || (!item.applicable && !item.docNumber && !item.attachment)) return;
                 const card=el("article","cst-verify-doc-item");
@@ -1378,7 +1378,7 @@
                 appendAttachment(card,item.attachment,label);
                 docsHost.append(card);
             });
-            if(bank.applicable || bank.bankName || bank.cancelledCheque){
+            if(makerConfirmed("tab4") && (bank.applicable || bank.bankName || bank.cancelledCheque)){
                 const card=el("article","cst-verify-doc-item cst-verify-bank-item");
                 const info=el("div","cst-verify-doc-info");
                 info.append(el("strong","","BANK / CANCELLED CHEQUE"));
@@ -1399,11 +1399,11 @@
             checksHost.replaceChildren();
             const addressValue=[c.registered_address,c.city,c.district,c.state,c.pin_code,c.country].filter(Boolean).join(", ");
             const entered={
-                TAB1_BASIC_IDENTITY:JSON.stringify({customer_name:c.customer_name,trade_name:c.trade_name,customer_type:c.customer_type,legal_entity_type:c.legal_entity_type,industry_sector:c.industry_sector}),
-                TAB2_CONTACT_DETAILS:JSON.stringify({primary_contact_person:c.primary_contact_person,mobile_number:c.mobile_number,email_address:c.email_address,designation:c.designation}),
-                TAB3_ADDRESS_LOCATIONS:addressValue,
-                TAB4_STATUTORY_KYC_BANK:JSON.stringify({kyc_documents:kyc,bank_details:bank}),
-                TAB5_CREDIT_TERMS:JSON.stringify({payment_terms:c.payment_terms,credit_days:c.credit_days,credit_limit:c.credit_limit,default_currency:c.default_currency}),
+                TAB1_BASIC_IDENTITY:"MAKER CONFIRMED · REVIEW BASIC IDENTITY ABOVE",
+                TAB2_CONTACT_DETAILS:"MAKER CONFIRMED · REVIEW CONTACT DETAILS ABOVE",
+                TAB3_ADDRESS_LOCATIONS:"MAKER CONFIRMED · REVIEW ADDRESS DETAILS ABOVE",
+                TAB4_STATUTORY_KYC_BANK:"MAKER CONFIRMED · REVIEW STATUTORY AND BANK EVIDENCE ABOVE",
+                TAB5_CREDIT_TERMS:"MAKER CONFIRMED · REVIEW CREDIT TERMS ABOVE",
                 CUSTOMER_NAME:c.customer_name||"",
                 REGISTERED_ADDRESS:addressValue,
                 PAN_DOCUMENT:kyc.pan?.docNumber||c.pan_number||"",
@@ -1452,6 +1452,8 @@
                         const link=el("a","cst-verify-doc-link","VIEW DOC");link.title=req.attachment.name||"Open requested document";
                         link.href=req.attachment.fileUrl||req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
                     } else docCell.append(el("span","cst-verify-doc-missing","DOCUMENT NOT UPLOADED"));
+                } else if(String(check.check_key||"").startsWith("TAB")) {
+                    docCell.append(el("span","cst-verify-doc-missing","REVIEW THE MAKER-CONFIRMED TAB DATA ABOVE"));
                 } else {
                     docCell.append(el("span","cst-verify-doc-missing",["CUSTOMER_NAME","REGISTERED_ADDRESS"].includes(check.check_key)?"Compare against official registration evidence":"DOCUMENT NOT UPLOADED"));
                 }
