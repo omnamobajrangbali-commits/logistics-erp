@@ -4,9 +4,9 @@
 
 ALTER TABLE public.enquiries
     ADD COLUMN IF NOT EXISTS enquiry_number VARCHAR(40),
-    ADD COLUMN IF NOT EXISTS enquiry_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    ADD COLUMN IF NOT EXISTS enquiry_date DATE,
     ADD COLUMN IF NOT EXISTS enquiry_time VARCHAR(20),
-    ADD COLUMN IF NOT EXISTS enquiry_status VARCHAR(30) NOT NULL DEFAULT 'Open',
+    ADD COLUMN IF NOT EXISTS enquiry_status VARCHAR(30),
     ADD COLUMN IF NOT EXISTS customer_code VARCHAR(60),
     ADD COLUMN IF NOT EXISTS customer_type VARCHAR(60),
     ADD COLUMN IF NOT EXISTS credit_status_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -64,6 +64,12 @@ SET enquiry_number = COALESCE(
     enquiry_source = COALESCE(NULLIF(enquiry_source, ''), NULLIF(lead_source, '')),
     enquiry_date = COALESCE(enquiry_date, COALESCE(enquiry_datetime, created_at, NOW())::date),
     modified_at = COALESCE(modified_at, created_at, NOW());
+
+ALTER TABLE public.enquiries
+    ALTER COLUMN enquiry_date SET DEFAULT CURRENT_DATE,
+    ALTER COLUMN enquiry_date SET NOT NULL,
+    ALTER COLUMN enquiry_status SET DEFAULT 'Open',
+    ALTER COLUMN enquiry_status SET NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_enquiries_company_enquiry_number
     ON public.enquiries (company_id, enquiry_number)
