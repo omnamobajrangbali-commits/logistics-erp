@@ -4562,3 +4562,32 @@ body.erp-fullscreen-lock {
         height: 27px !important;
     }
 }
+
+
+/* CST-01 maker self-check and statutory compliance matrix */
+#efCustomerMaster .cst-maker-confirm{display:inline-flex;align-items:center;gap:7px;margin-left:10px;padding:7px 10px;border:1px solid #b8cce0;border-radius:7px;background:#f3f8fd;color:#214c73;font-size:10px;font-weight:800;line-height:1.25;cursor:pointer}
+#efCustomerMaster .cst-maker-confirm input{width:15px;height:15px;margin:0;accent-color:#1769aa}
+#efCustomerMaster .cst-compliance-section{width:100%;margin:8px 0 18px;overflow-x:auto}
+#efCustomerMaster .cst-compliance-section h4,#efCustomerMaster .cst-other-doc-head h4{margin:0 0 10px;color:#174a78;font-size:12px;font-weight:900;letter-spacing:.045em}
+#efCustomerMaster .cst-compliance-matrix{width:100%;min-width:780px;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #d7e2ed;border-radius:9px;overflow:hidden}
+#efCustomerMaster .cst-compliance-matrix th{padding:10px 9px;background:#edf4fa;color:#294765;text-align:left;font-size:10px;font-weight:900;white-space:nowrap;border-bottom:1px solid #d7e2ed}
+#efCustomerMaster .cst-compliance-matrix td{padding:9px;border-bottom:1px solid #e6edf4;vertical-align:middle;font-size:12px}
+#efCustomerMaster .cst-compliance-matrix tr:last-child td{border-bottom:0}
+#efCustomerMaster .cst-compliance-matrix input:not([type=file]),#efCustomerMaster .cst-compliance-matrix select{width:100%;min-width:120px;min-height:34px;padding:6px 8px;border:1px solid #cbd8e5;border-radius:6px;background:#fff;color:#1e3f5e;font-size:12px}
+#efCustomerMaster .cst-compliance-matrix input[type=file]{max-width:245px;font-size:11px}
+#efCustomerMaster .cst-compliance-matrix .is-frozen{background:#f6f8fa;color:#7b8792}
+#efCustomerMaster .cst-doc-status{display:inline-flex;padding:5px 8px;border-radius:20px;font-size:9px;font-weight:900;white-space:nowrap}
+#efCustomerMaster .cst-doc-status.is-ready{background:#e8f7ee;color:#17653a}
+#efCustomerMaster .cst-doc-status.is-required{background:#fff3df;color:#8a5100}
+#efCustomerMaster .cst-doc-status.is-na{background:#eef1f4;color:#687684}
+#efCustomerMaster .cst-other-doc-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 8px}
+#efCustomerMaster .cst-other-doc-head h4{margin:0}
+#efCustomerMaster .cst-other-doc-table{margin-bottom:18px}
+#efCustomerMaster .cst-other-doc-table input,#efCustomerMaster .cst-other-doc-table select{min-width:130px}
+#efCustomerMaster .cst-verify-doc-link{display:inline-flex;margin:3px 5px 3px 0;padding:5px 8px;border:1px solid #c8d9e8;border-radius:5px;background:#f3f8fc;color:#155b91;font-size:10px;font-weight:800;text-decoration:none;white-space:nowrap}
+#efCustomerMaster .cst-verify-doc-link:hover{background:#e5f1fb;border-color:#91b8d8}
+@media(max-width:760px){
+ #efCustomerMaster .cst-maker-confirm{margin:8px 0 0}
+ #efCustomerMaster .cst-other-doc-head{align-items:flex-start;flex-direction:column}
+ #efCustomerMaster .cst-compliance-matrix{min-width:760px}
+}
