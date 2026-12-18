@@ -201,14 +201,18 @@ async function getFieldPermissions(
 
             FROM public.user_master u
 
-            JOIN public.user_company_access ca
-                ON ca.user_id = u.user_id
-
             WHERE u.user_id = $1
-            AND ca.company_id = $2
-
-            AND u.is_active = TRUE
-            AND ca.is_active = TRUE
+              AND u.is_active = TRUE
+              AND (
+                    u.is_super_admin = TRUE
+                    OR EXISTS (
+                        SELECT 1
+                        FROM public.user_company_access ca
+                        WHERE ca.user_id = u.user_id
+                          AND ca.company_id = $2
+                          AND ca.is_active = TRUE
+                    )
+              )
 
         ),
 
