@@ -530,7 +530,7 @@ function renderCrmWorkspace(host){
  host.innerHTML=`
  <section class="ef-window ef-crm-hub" id="efCrmHub" data-form-code="CRM-HUB">
   <header class="ef-title">
-   <span>CRM · CUSTOMER PIPELINE &amp; ENQUIRY DESK</span>
+   <span>CRM · ENQUIRY, FOLLOW-UP &amp; FEEDBACK DESK</span>
    <span class="erp-form-id-badge">MODULE: CRM</span>
    <div class="ef-header-actions">
     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
@@ -540,29 +540,28 @@ function renderCrmWorkspace(host){
    <button id="efOpenEnquiry" data-security-resource="OPS_ENQUIRY" data-security-action="OPEN" data-form-code="ENQ-01" data-action-code="OPS-ENQUIRY-OPEN-001" data-tip="Open CRM Logistics Enquiry Register &amp; 6-tab entry form (ENQ-01)">01 · ENQUIRY &amp; LEAD MANAGEMENT (ENQ-01)</button>
    <button id="efOpenLeadChannel" data-security-resource="CRM_LEAD_CHANNEL" data-security-action="OPEN" data-form-code="LCH-01" data-action-code="CRM-CHANNEL-OPEN-001" data-tip="Configure Lead Sources, Providers, Budgets &amp; Monthly Planning (LCH-01)">02 · LEAD CHANNEL MASTER (LCH-01)</button>
    <button id="efCrmOpenCustomer" data-security-resource="MST_CUSTOMER" data-security-action="OPEN" data-form-code="CST-01" data-tip="Open Customer Master directory (CST-01)">03 · CUSTOMER DIRECTORY (CST-01)</button>
-   <button id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, quotation follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
-   <button id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Pipeline Analytics in 06 · REPORT (RPT-01)">SUMMARY REPORTS (RPT-01) →</button>
+   <button id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, enquiry follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
+   <button id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Analytics in 06 · REPORT (RPT-01)">SUMMARY REPORTS (RPT-01) →</button>
   </div>
   <div class="ef-crm-body ef-crm-compact">
    <section class="ef-crm-card" id="crmFollowupFormCard" hidden>
     <div class="ef-crm-card-head">
-     <div><strong>LOG CUSTOMER FOLLOW-UP / FEEDBACK</strong><small>Track sales calls, quotation feedback &amp; PO/Sales Order commitment</small></div>
+     <div><strong>LOG CUSTOMER FOLLOW-UP / FEEDBACK</strong><small>Record enquiry follow-ups, call discussions &amp; customer service feedback</small></div>
     </div>
     <div class="ef-crm-form-grid">
      <label class="ef-field"><span>CUSTOMER NAME *</span><input id="crmFuCustomer" list="crmCustomerDatalist" placeholder="Type or choose registered customer"></label>
      <datalist id="crmCustomerDatalist"></datalist>
      <label class="ef-field"><span>LINKED ENQUIRY NO.</span><select id="crmFuEnquiry"><option value="">General Account / No Specific Enquiry</option></select></label>
-     <label class="ef-field"><span>PIPELINE STAGE</span>
+     <label class="ef-field"><span>FOLLOW-UP ACTIVITY</span>
       <select id="crmFuStage">
        <option value="Enquiry Follow-up">Enquiry Follow-up</option>
-       <option value="Quotation Sent">Quotation Sent</option>
+       <option value="Call / Discussion">Call / Discussion</option>
        <option value="Customer Feedback">Customer Feedback</option>
-       <option value="PO / Sales Order">PO / Sales Order</option>
-       <option value="Lost / Dropped">Lost / Dropped</option>
+       <option value="Resolved / Closed">Resolved / Closed</option>
       </select>
      </label>
      <label class="ef-field"><span>NEXT FOLLOW-UP DATE</span><input id="crmFuDate" type="date"></label>
-     <label class="ef-field ef-full"><span>CUSTOMER FEEDBACK / SUMMARY REMARK *</span><input id="crmFuRemark" maxlength="400" placeholder="Enter client rate feedback, PO timeline, or service review..."></label>
+     <label class="ef-field ef-full"><span>CUSTOMER FEEDBACK / FOLLOW-UP NOTE *</span><input id="crmFuRemark" maxlength="400" placeholder="Enter call summary, enquiry update, or customer feedback..."></label>
     </div>
     <div class="ef-crm-form-actions erp-act-dock">
      <button type="button" id="crmFuCancelBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Cancel Follow-up" data-tip="Close follow-up form without saving">${ic("cancel")}</button>
@@ -578,7 +577,7 @@ function renderCrmWorkspace(host){
      </div>
      <div class="ef-table-wrap">
       <table class="ef-table ef-crm-table">
-       <thead><tr><th>CUSTOMER</th><th>CREDIT / TERMS</th><th>ENQUIRIES</th><th>LATEST STAGE</th><th>FOLLOW-UP</th></tr></thead>
+       <thead><tr><th>CUSTOMER</th><th>CREDIT / TERMS</th><th>ENQUIRIES</th><th>ENQUIRY STATUS</th><th>FOLLOW-UP</th></tr></thead>
        <tbody id="crmSummaryRows"></tbody>
       </table>
      </div>
@@ -586,12 +585,12 @@ function renderCrmWorkspace(host){
 
     <section class="ef-crm-card">
      <div class="ef-crm-card-head">
-      <div><strong>FOLLOW-UPS &amp; CUSTOMER FEEDBACK LOG</strong><small>Call logs, client reviews &amp; action reminders</small></div>
+      <div><strong>FOLLOW-UPS &amp; CUSTOMER FEEDBACK LOG</strong><small>Call logs, client feedback &amp; reminder actions</small></div>
       <span class="ef-section-pill" id="crmFollowupPill">0 Entries</span>
      </div>
      <div class="ef-table-wrap">
       <table class="ef-table ef-crm-table">
-       <thead><tr><th>CUSTOMER / ENQUIRY</th><th>STAGE &amp; FEEDBACK</th><th>DUE / BY</th><th>ACTION</th></tr></thead>
+       <thead><tr><th>CUSTOMER / ENQUIRY</th><th>ACTIVITY &amp; FEEDBACK</th><th>DUE / BY</th><th>ACTION</th></tr></thead>
        <tbody id="crmFollowupRows"></tbody>
       </table>
      </div>

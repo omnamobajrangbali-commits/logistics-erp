@@ -1,21 +1,30 @@
 "use strict";
 (() => {
-    const KYC_DEFS = [
-        { key: "pan", label: "PAN", placeholder: "ABCDE1234F" },
-        { key: "gstin", label: "GSTIN", placeholder: "19AAHCR1234F1Z5" },
-        { key: "tan", label: "TAN", placeholder: "CALR12345A" },
-        { key: "cin_llpin", label: "CIN / LLPIN", placeholder: "U63090WB2018PTC225410" },
-        { key: "address_proof", label: "Address Proof", placeholder: "Document reference / number" },
-        { key: "udyam", label: "Udyam Registration", placeholder: "UDYAM-XX-00-0000000" }
+    const CORE_KYC_DEFS = [
+        { key: "pan", label: "PAN *", requiredDoc: true, placeholder: "ABCDE1234F" },
+        { key: "gstin", label: "GSTIN", requiredDoc: false, placeholder: "19AAHCR1234F1Z5" },
+        { key: "tan", label: "TAN", requiredDoc: false, placeholder: "CALR12345A" },
+        { key: "cin_llpin", label: "CIN / LLPIN", requiredDoc: false, placeholder: "U63090WB2018PTC225410" },
+        { key: "address_proof", label: "Address Proof", requiredDoc: false, placeholder: "Electricity Bill / Lease Ref No." },
+        { key: "udyam", label: "Udyam Registration", requiredDoc: false, placeholder: "UDYAM-XX-00-0000000" }
     ];
 
+    const EXTRA_KYC_DEFS = [
+        { key: "iec", label: "IEC Number", requiredDoc: false, placeholder: "10-digit IEC" },
+        { key: "epfo", label: "EPFO", requiredDoc: false, placeholder: "EPFO Establishment Code" },
+        { key: "esic", label: "ESIC", requiredDoc: false, placeholder: "ESIC Employer Code" },
+        { key: "master_agreement", label: "Master Agreement", requiredDoc: false, placeholder: "Agreement Reference No." }
+    ];
+
+    const ALL_KYC_DEFS = [...CORE_KYC_DEFS, ...EXTRA_KYC_DEFS];
+
     const TABS = [
-        { id: "tab1", badge: "01", title: "Basic Identity", subtitle: "Legal profile, classification & business sector" },
+        { id: "tab1", badge: "01", title: "Basic Identity", subtitle: "Legal profile, branch mapping & business classification" },
         { id: "tab2", badge: "02", title: "Contact Details", subtitle: "Primary contact person, phone & email channels" },
         { id: "tab3", badge: "03", title: "Address & Locations", subtitle: "Registered/billing address & plant locations" },
-        { id: "tab4", badge: "04", title: "Statutory KYC & Bank Details", subtitle: "Available customer documents and bank information" },
+        { id: "tab4", badge: "04", title: "Statutory KYC & Bank", subtitle: "Statutory matrix, bank cancelled cheque & other compliance documents" },
         { id: "tab5", badge: "05", title: "Credit & Financial Terms", subtitle: "Payment terms, credit limit, TDS & credit agreement" },
-        { id: "tab6", badge: "06", title: "Entry Audit Details", subtitle: "Customer record creation and modification history" }
+        { id: "tab6", badge: "06", title: "Audit & Verification Status", subtitle: "Maker confirmation, Checker decisions & Superadmin override log" }
     ];
 
     const INDUSTRIES = [
@@ -62,8 +71,8 @@
             if (!allowed.includes(String(file.type || "").toLowerCase())) {
                 return reject(new Error("Only PDF, JPG, PNG or WEBP files allowed."));
             }
-            if (file.size > 1024 * 1024) {
-                return reject(new Error("File too large. Maximum 1 MB allowed per attachment."));
+            if (file.size > 2 * 1024 * 1024) {
+                return reject(new Error("File too large. Maximum 2 MB allowed per attachment."));
             }
             const reader = new FileReader();
             reader.onload = () => resolve({ name: file.name, size: file.size, type: file.type, dataUrl: String(reader.result || "") });
@@ -74,8 +83,16 @@
 
     function defaultKycState() {
         const obj = {};
-        KYC_DEFS.forEach(d => {
-            obj[d.key] = { applicable: d.key === "pan", docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" };
+        ALL_KYC_DEFS.forEach(d => {
+            obj[d.key] = {
+                applicable: false,
+                docNumber: "",
+                attachment: null,
+                verificationStatus: "Pending",
+                riskRemark: "Clear",
+                checkerRemark: "",
+                verifiedBy: ""
+            };
         });
         return obj;
     }
@@ -91,6 +108,7 @@
             cancelledCheque: null,
             verificationStatus: "Pending",
             riskRemark: "Clear",
+            checkerRemark: "",
             verifiedBy: ""
         };
     }
@@ -98,7 +116,7 @@
     function getUserStamp() {
         return window.erpGetCurrentUser
             ? window.erpGetCurrentUser()
-            : { userId: "1", username: "user", fullName: "ERP USER", label: "ERP-USER" };
+            : { userId: "1", username: "user", fullName: "ERP USER", label: "ERP-USER", isSuperAdmin: true };
     }
 
     function fmtShortStamp(iso) {
@@ -110,68 +128,222 @@
         }
     }
 
-    function emptyLockMeta() {
-        return {
-            tab1: { verified: false, verifiedBy: "", verifiedAt: "" },
-            tab2: { verified: false, verifiedBy: "", verifiedAt: "" },
-            tab3: { verified: false, verifiedBy: "", verifiedAt: "" },
-            tab4: { verified: false, verifiedBy: "", verifiedAt: "" },
-            tab5: { verified: false, verifiedBy: "", verifiedAt: "" },
-            tab6: { verified: false, verifiedBy: "", verifiedAt: "" }
-        };
+    function emptyTabVerificationStatus() {
+        const out = {};
+        TABS.forEach(t => {
+            out[t.id] = {
+                makerChecked: false,
+                makerBy: "",
+                makerUserId: null,
+                makerAt: "",
+                checkerStatus: "Pending",
+                checkerRemark: "",
+                checkerBy: "",
+                checkerAt: ""
+            };
+        });
+        return out;
     }
 
-    function loadCstLockMeta(companyId, customerId) {
-        const base = emptyLockMeta();
-        if (!companyId || !customerId) return base;
-        try {
-            const raw = localStorage.getItem(`raja_cst_tab_locks_${companyId}_${customerId}`);
-            if (raw) {
-                const parsed = JSON.parse(raw);
-                TABS.forEach(t => {
-                    if (parsed[t.id]) base[t.id] = { ...base[t.id], ...parsed[t.id] };
-                });
-            }
-        } catch {}
-        return base;
+    function statusBadgeClass(st) {
+        const s = String(st || "Pending").toLowerCase();
+        if (s === "verified" || s === "approved" || s === "active" || s === "overridden") return "is-active";
+        if (s === "rejected" || s === "blocked") return "is-blocked";
+        if (s === "requested") return "is-open";
+        return "is-pending";
     }
 
-    function saveCstLockMeta(companyId, customerId, meta) {
-        if (!companyId || !customerId) return;
-        try {
-            localStorage.setItem(`raja_cst_tab_locks_${companyId}_${customerId}`, JSON.stringify(meta));
-        } catch {}
-    }
-
-    window.erpCustomerModule = async function openCustomerMaster({ api, cid, home, status, onClose }) {
+    window.erpCustomerModule = function openCustomerMaster({ api, cid, home, status, onClose }) {
         const host = window.erpWinMount
-            ? window.erpWinMount("CST-01", { title: "CUSTOMER MASTER", tcode: "CST-01", module: "MST", fresh: true, onClose })
+            ? window.erpWinMount("CST-01", { title: "CUSTOMER MASTER & VERIFICATION", tcode: "CST-01", module: "MST", fresh: true, onClose })
             : document.getElementById("companyModuleContainer");
         if (!host || !cid()) return;
 
         const ic = k => window.erpIcons?.[k] || "";
-        let moduleMarkup = "";
-        try {
-            const templateResponse = await fetch("/cst-master.html", { cache: "no-store" });
-            if (!templateResponse.ok) throw new Error("CUSTOMER MASTER HTML TEMPLATE COULD NOT BE LOADED");
-            moduleMarkup = await templateResponse.text();
-        } catch (err) {
-            host.innerHTML = `<div class="erp-empty-state"><strong>CUSTOMER MASTER LOAD FAILED</strong><p>${String(err.message || err)}</p></div>`;
-            return;
-        }
-        host.innerHTML = moduleMarkup.replace(/\{\{ICON_([A-Z0-9_]+)\}\}/g, (_, key) => ic(key.toLowerCase()));
+        host.innerHTML = `
+        <section class="ef-window ef-saas-module" id="efCustomerMaster" data-resource-code="MST_CUSTOMER" data-form-code="CST-01" data-screen-code="CST-01">
+            <header class="ef-title">
+                <span>CUSTOMER MASTER &amp; VERIFICATION DESK</span>
+                <span class="erp-form-id-badge">FORM ID: CST-01</span>
+                <span class="ef-branch-stamp" id="cstBranchStamp">ACTIVE BRANCH</span>
+                <div class="ef-header-actions">
+                    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="cstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+                    <button type="button" id="cstCloseModule" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Back to Master" data-tip="Back to Master module">${ic("back")}</button>
+                </div>
+            </header>
 
+            <div class="ef-company-context" id="cstCompanyContext">
+                <div>
+                    <span>SELECTED COMPANY</span>
+                    <strong id="cstCompanyName"></strong>
+                    <small id="cstCompanyCode"></small>
+                </div>
+                <div class="cst-mode-switch" role="tablist" aria-label="CST-01 Workspace Views">
+                    <button type="button" id="cstModeRegisterBtn" class="cst-mode-btn active" data-cst-view="register">CUSTOMER REGISTER</button>
+                    <button type="button" id="cstModeEntryBtn" class="cst-mode-btn" data-cst-view="entry">ENTRY FORM (CST-01)</button>
+                    <button type="button" id="cstModeVerifyBtn" class="cst-mode-btn" data-cst-view="verify">VERIFICATION DESK <span class="cst-count-badge" id="cstVerifyQueueBadge">0</span></button>
+                </div>
+                <div class="erp-act-dock">
+                    <button type="button" id="cstNewTopBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Start a new Customer Master registration">${ic("plus")}<span>NEW CUSTOMER</span></button>
+                </div>
+            </div>
+
+            <!-- VIEW 1: CUSTOMER REGISTER -->
+            <div id="cstRegisterView" class="ef-saas-register-view">
+                <div class="ef-toolbar ef-saas-toolbar">
+                    <div class="ef-search-row">
+                        <input id="cstSearchInput" type="search" placeholder="Search ID (CST-2026-0001), Name, Branch, Contact, PAN, GSTIN or City...">
+                        <select id="cstStatusFilter" aria-label="Filter by status">
+                            <option value="">All Statuses</option>
+                            <option value="Active">Active</option>
+                            <option value="Inactive">Inactive</option>
+                            <option value="Blocked">Blocked</option>
+                        </select>
+                    </div>
+                    <div class="ef-toolbar-actions erp-act-dock">
+                        <button type="button" id="cstRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Refresh Customer Register" data-tip="Reload Customer Register">${ic("refresh")}</button>
+                        <button type="button" id="cstCreateBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Register a new Customer across KYC &amp; Credit tabs">${ic("plus")}<span>NEW CUSTOMER</span></button>
+                    </div>
+                </div>
+                <div class="ef-register-card">
+                    <div class="ef-register-card-head">
+                        <div>
+                            <h3>CUSTOMER REGISTER</h3>
+                            <p>Maker-Checker verified customer directory across KYC, locations, bank &amp; credit terms</p>
+                        </div>
+                        <span class="ef-section-pill" id="cstTotalCountPill">0 Customers</span>
+                    </div>
+                    <div class="ef-table-wrap">
+                        <table class="ef-table ef-saas-table">
+                            <thead>
+                                <tr>
+                                    <th>CUSTOMER ID</th>
+                                    <th>CUSTOMER NAME</th>
+                                    <th>BRANCH</th>
+                                    <th>TYPE</th>
+                                    <th>CONTACT PERSON</th>
+                                    <th>MOBILE</th>
+                                    <th>CITY / STATE</th>
+                                    <th>CREDIT TERMS</th>
+                                    <th>STATUS</th>
+                                    <th>VERIFICATION</th>
+                                    <th>ACTIONS</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cstRegisterRows"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div data-status class="ef-status"></div>
+            </div>
+
+            <!-- VIEW 2: MAKER ENTRY FORM (CST-01) -->
+            <div id="cstFormView" class="ef-saas-form-view" hidden>
+                <div class="ef-branch-form-toolbar">
+                    <div>
+                        <span>CUSTOMER MASTER <b class="erp-form-id-badge erp-form-id-badge-light">FORM ID: CST-01</b></span>
+                        <strong id="cstFormModeTitle">CREATE CUSTOMER</strong>
+                        <small class="ef-code">CUSTOMER ID: <b id="cstCustomerCodeBadge">AUTO ON SAVE</b></small>
+                    </div>
+                    <div class="ef-form-toolbar-actions erp-act-dock">
+                        <div data-status class="ef-status ef-toolbar-status"></div>
+                        <button type="button" id="cstOpenVerifyDeskFromForm" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Open in Verification Desk" data-tip="Review this customer in Checker Verification Desk">${ic("eye")}</button>
+                        <button type="button" id="cstTopAgreementBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Credit Agreement" data-tip="Generate printable A4 Legal Credit Facility Agreement">${ic("doc")}</button>
+                        <button type="button" id="cstCancelBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark" aria-label="Cancel &amp; Back" data-tip="Return to Customer Register">${ic("cancel")}</button>
+                        <button type="button" id="cstResetBtn" class="erp-btn erp-btn-ghost erp-icon-btn is-warn" aria-label="Reset Form" data-tip="Restore saved customer data or clear form">${ic("reset")}</button>
+                        <button type="submit" form="cstForm" id="cstSaveBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-security-resource="MST_CUSTOMER" data-security-action="CREATE" data-tip="Save customer &amp; forward Maker-confirmed tabs to Verification Desk">${ic("save")}<span>SAVE</span></button>
+                    </div>
+                </div>
+
+                <div id="cstEntryAlertHost"></div>
+
+                <form id="cstForm" novalidate>
+                    <section class="company-form-progress ef-saas-progress" id="cstFormProgress">
+                        <div class="company-progress-header">
+                            <div class="company-progress-title-group">
+                                <span class="company-progress-eyebrow">MAKER ENTRY &amp; SELF-CHECK (CST-01)</span>
+                                <strong class="company-progress-title">FORM COMPLETENESS &amp; MAKER CONFIRMATION</strong>
+                            </div>
+                            <div class="company-progress-meter-group">
+                                <div class="company-progress-meta">
+                                    <span class="company-progress-counts" id="cstOverallCounts">0 / 0 Filled</span>
+                                    <span class="company-progress-percent" id="cstOverallPercent">0%</span>
+                                </div>
+                                <div class="company-progress-track" id="cstProgressTrack" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                    <span id="cstOverallFill"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <nav class="ef-tabs ef-branch-section-tabs ef-cst-tabs" id="cstTabBar" role="tablist"></nav>
+                    <div id="cstPagesHost"></div>
+                </form>
+            </div>
+
+            <!-- VIEW 3: CUSTOMER VERIFICATION DESK (CHECKER QUEUE & MIRRORED REVIEW) -->
+            <div id="cstVerificationView" class="cst-verify-desk" hidden>
+                <div id="cstVerifyQueuePanel">
+                    <div class="ef-toolbar ef-saas-toolbar">
+                        <div class="ef-search-row">
+                            <input id="cstVerifySearch" type="search" placeholder="Search Verification Queue by Customer ID, Name, PAN, GSTIN, Maker or Branch...">
+                            <select id="cstVerifyStatusFilter" aria-label="Filter verification queue">
+                                <option value="">All Verification States</option>
+                                <option value="Pending">Pending Review</option>
+                                <option value="Rejected">Rejected / Returned</option>
+                                <option value="Verified">Verified / Approved</option>
+                            </select>
+                        </div>
+                        <div class="ef-toolbar-actions erp-act-dock">
+                            <button type="button" id="cstVerifyRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn" aria-label="Refresh Queue" data-tip="Reload Checker Verification Queue">${ic("refresh")}</button>
+                        </div>
+                    </div>
+                    <div class="ef-register-card">
+                        <div class="ef-register-card-head">
+                            <div>
+                                <h3>CUSTOMER VERIFICATION DESK — CHECKER QUEUE</h3>
+                                <p>Inspect Maker-confirmed customer fields, preview PDF/JPG KYC documents, approve, reject, request additional docs, or apply Superadmin override</p>
+                            </div>
+                            <span class="ef-section-pill" id="cstQueueCountPill">0 Records</span>
+                        </div>
+                        <div class="ef-table-wrap">
+                            <table class="ef-table ef-saas-table">
+                                <thead>
+                                    <tr>
+                                        <th>CUSTOMER ID</th>
+                                        <th>CUSTOMER NAME</th>
+                                        <th>BRANCH</th>
+                                        <th>MAKER CONFIRMED BY</th>
+                                        <th>CONFIRMED TABS</th>
+                                        <th>ATTACHED DOCS</th>
+                                        <th>DOC STATUS</th>
+                                        <th>OVERALL STATUS</th>
+                                        <th>REVIEW ACTION</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cstVerifyQueueRows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="cstVerifyDetailPanel" hidden></div>
+                <div data-status class="ef-status"></div>
+            </div>
+        </section>`;
 
         const root = document.getElementById("efCustomerMaster");
         const companyCtx = document.getElementById("cstCompanyContext");
         const regView = document.getElementById("cstRegisterView");
         const formView = document.getElementById("cstFormView");
-        const verificationView = document.getElementById("cstVerificationView");
+        const verifyView = document.getElementById("cstVerificationView");
         const tabBar = document.getElementById("cstTabBar");
         const pagesHost = document.getElementById("cstPagesHost");
 
+        let currentView = "register";
         let customersList = [];
-        let activeDirectoryStage = "pending";
+        let verificationQueue = [];
+        let docTypesCatalog = [];
         let companyContext = null;
         let activeTab = "tab1";
         let formMode = "new";
@@ -179,13 +351,39 @@
         let editingSnapshot = null;
         let kycState = defaultKycState();
         let bankState = defaultBankState();
-        let otherDocuments = [];
-        let requestedDocuments = [];
-        let documentTypeOptions = [];
+        let otherDocs = [];
+        let additionalRequests = [];
         let branchAddresses = [];
         let branchesCatalog = [];
-        let tabVerifications = { tab1: false, tab2: false, tab3: false, tab4: false, tab5: false, tab6: false };
-        let tabLockMeta = emptyLockMeta();
+        let showExtraKyc = false;
+        let showAddDocTypeBar = false;
+        let tabVerificationStatus = emptyTabVerificationStatus();
+
+        let reviewingCustomer = null;
+        let verifyActiveTab = "tab1";
+        let verifyDrawer = null; // null | 'reject_customer' | 'request_doc' | 'superadmin_override'
+
+        const isTabLocked = id => Boolean(tabVerificationStatus[id]?.makerChecked);
+
+        function setViewMode(mode) {
+            currentView = mode;
+            regView.hidden = mode !== "register";
+            formView.hidden = mode !== "entry";
+            verifyView.hidden = mode !== "verify";
+            if (companyCtx) companyCtx.hidden = false;
+            root.querySelectorAll("[data-cst-view]").forEach(btn => {
+                btn.classList.toggle("active", btn.dataset.cstView === mode);
+            });
+        }
+
+        async function loadDocTypesCatalog() {
+            try {
+                const res = await api("/api/cst/doc-types");
+                docTypesCatalog = res.docTypes || [];
+            } catch {
+                docTypesCatalog = [];
+            }
+        }
 
         async function loadBranchesCatalog(includeBranchId = 0) {
             try {
@@ -200,11 +398,7 @@
             if (!branchesCatalog.length) {
                 const activeId = window.erpBranch?.activeId?.();
                 const activeName = window.erpBranch?.activeName?.() || "Head Office";
-                if (activeId) {
-                    sel.append(new Option(`${activeName} (Active Branch)`, String(activeId)));
-                } else {
-                    sel.append(new Option("Head Office (Auto Default)", ""));
-                }
+                sel.append(new Option(activeId ? `${activeName} (Active Branch)` : "Head Office (Auto Default)", activeId ? String(activeId) : ""));
                 return;
             }
             branchesCatalog.forEach(b => {
@@ -212,8 +406,6 @@
                 sel.append(new Option(label, String(b.branch_id)));
             });
         }
-
-        const isTabLocked = id => false; // Data-entry tabs are never verifier locks.
 
         const showBranch = () => {
             const stamp = document.getElementById("cstBranchStamp");
@@ -226,16 +418,98 @@
         document.getElementById("cstCompanyCode").textContent = "COMPANY CODE: RJ-CMP-" + String(cid()).padStart(4, "0");
         document.getElementById("cstTcodeJump").onclick = () => window.erpTcodeRouter?.openPalette();
         document.getElementById("cstCloseModule").onclick = () => {
-            if (window.erpWindowManager) {
-                window.erpWindowManager.close("CST-01");
-            } else {
+            if (window.erpWindowManager) window.erpWindowManager.close("CST-01");
+            else {
                 host.classList.remove("ef-fullscreen-host");
                 document.body.classList.remove("erp-fullscreen-lock");
                 home("MST");
             }
         };
 
-        // Build 6 Tab Buttons + 6 Section Cards with in-card Tab Verified Lock & Previous/Next Tab Row
+        // Document Preview Modal (<dialog>) & Direct Download Helper
+        async function resolveAttachmentSource(att) {
+            if (!att) return null;
+            if (att.dataUrl) {
+                return { src: att.dataUrl, mime: att.type || "application/octet-stream", name: att.name || "document", revoke: null };
+            }
+            const url = att.file_url || (att.document_id ? `/api/cst/documents/${att.document_id}/download` : "");
+            if (!url) return null;
+            const res = await fetch(url + (url.includes("?") ? "&" : "?") + "preview=1", { credentials: "same-origin" });
+            if (!res.ok) throw new Error("Unable to load attachment from server.");
+            const blob = await res.blob();
+            const objUrl = URL.createObjectURL(blob);
+            return { src: objUrl, mime: blob.type || att.type || "application/octet-stream", name: att.name || "document", revoke: () => URL.revokeObjectURL(objUrl) };
+        }
+
+        async function openDocumentPreviewModal(att, title) {
+            try {
+                const resolved = await resolveAttachmentSource(att);
+                if (!resolved) {
+                    status(root, "No file payload attached to preview.", "error");
+                    return;
+                }
+                const old = document.getElementById("cstDocPreviewDialog");
+                if (old) old.remove();
+                const dlg = el("dialog", "cst-doc-preview-dialog");
+                dlg.id = "cstDocPreviewDialog";
+                const head = el("div", "cst-doc-preview-head");
+                const left = el("div");
+                left.append(el("strong", "", title || resolved.name), el("small", "", `${resolved.name} · ${resolved.mime}`));
+                const right = el("div", "erp-act-dock");
+                const dlBtn = el("button", "erp-btn erp-btn-secondary", "DOWNLOAD");
+                dlBtn.type = "button";
+                dlBtn.onclick = () => triggerDownload(att, resolved);
+                const closeBtn = el("button", "erp-btn erp-btn-primary", "CLOSE");
+                closeBtn.type = "button";
+                closeBtn.onclick = () => {
+                    if (resolved.revoke) resolved.revoke();
+                    dlg.close?.();
+                    dlg.remove();
+                };
+                right.append(dlBtn, closeBtn);
+                head.append(left, right);
+
+                const body = el("div", "cst-doc-preview-body");
+                if (resolved.mime.includes("pdf")) {
+                    const frame = document.createElement("iframe");
+                    frame.src = resolved.src;
+                    frame.title = resolved.name;
+                    body.append(frame);
+                } else if (resolved.mime.startsWith("image/")) {
+                    const img = document.createElement("img");
+                    img.src = resolved.src;
+                    img.alt = resolved.name;
+                    body.append(img);
+                } else {
+                    body.append(el("p", "", "Preview unavailable for this file format. Click DOWNLOAD to save."));
+                }
+                dlg.append(head, body);
+                document.body.append(dlg);
+                dlg.addEventListener("close", () => { if (resolved.revoke) resolved.revoke(); dlg.remove(); });
+                if (typeof dlg.showModal === "function") dlg.showModal();
+                else dlg.setAttribute("open", "");
+            } catch (err) {
+                status(root, err.message || "Preview failed", "error");
+            }
+        }
+
+        async function triggerDownload(att, preResolved = null) {
+            try {
+                const resolved = preResolved || await resolveAttachmentSource(att);
+                if (!resolved) { status(root, "No file available to download.", "error"); return; }
+                const a = document.createElement("a");
+                a.href = resolved.src;
+                a.download = resolved.name || "customer-document";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                if (!preResolved && resolved.revoke) setTimeout(() => resolved.revoke(), 2000);
+            } catch (err) {
+                status(root, err.message || "Download failed", "error");
+            }
+        }
+
+        // Build 6 Tab Buttons & Tab Pages
         TABS.forEach((t, idx) => {
             const tabBtn = el("button", idx === 0 ? "active" : "");
             tabBtn.type = "button";
@@ -243,7 +517,7 @@
             tabBtn.setAttribute("role", "tab");
             tabBtn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
             const spanLbl = el("span", "", `${t.badge} · ${t.title.toUpperCase()}`);
-            const tick = el("span", "ef-tab-verified-dot", "🔒");
+            const tick = el("span", "ef-tab-verified-dot", "✔");
             tick.hidden = true;
             tick.dataset.tabVerifiedDot = t.id;
             tabBtn.append(spanLbl, tick);
@@ -254,6 +528,7 @@
             sec.dataset.cstPage = t.id;
             sec.setAttribute("role", "tabpanel");
             if (idx !== 0) sec.hidden = true;
+            const hasMakerCheck = t.id !== "tab6";
             sec.innerHTML = `
                 <div class="ef-section-card-head">
                     <div class="ef-section-head-left">
@@ -264,12 +539,22 @@
                         </div>
                     </div>
                     <div class="ef-section-head-right">
+                        <span class="ef-section-pill" data-cst-checker-pill="${t.id}" hidden></span>
                         <span class="ef-section-pill" data-cst-section-count="${t.id}">0 / 0 Filled</span>
-                        ${idx < 5 ? '<label class="cst-maker-confirm"><input type="checkbox" data-maker-confirm="'+t.id+'"><span>MAKER SELF-CHECK · I CONFIRM THIS TAB</span></label>' : ''}
                     </div>
                 </div>
                 <div class="ef-section-card-body" id="cstBody_${t.id}"></div>
                 <div class="ef-tab-card-footer">
+                    <div class="ef-tab-verify-group">
+                        ${hasMakerCheck ? `
+                        <label class="ef-tab-verify-toggle" data-tip="Confirm filled fields on this tab so they forward to Checker Verification Desk">
+                            <input type="checkbox" id="cstVerify_${t.id}">
+                            <span>Maker Self-Check Confirmed (Forward to Verification Desk)</span>
+                        </label>
+                        <span class="ef-tab-lock-badge" id="cstLockBadge_${t.id}" hidden></span>
+                        <button type="button" class="ef-unlock-tab-btn" id="cstUnlock_${t.id}" hidden aria-label="Unlock Maker Self-Check" data-tip="Unlock this tab to revise fields">${ic("unlock")}</button>
+                        ` : `<span class="ef-hint" style="margin:0;">Verification status &amp; Superadmin Override are controlled from the Customer Verification Desk.</span>`}
+                    </div>
                     <div class="ef-tab-card-nav">
                         <button type="button" class="erp-btn erp-btn-secondary ef-tab-prev-btn" data-cst-prev="${t.id}" ${idx === 0 ? "hidden" : ""}>← PREV</button>
                         <button type="button" class="erp-btn erp-btn-primary ef-tab-next-btn" data-cst-next="${t.id}" ${idx === TABS.length - 1 ? "hidden" : ""}>NEXT →</button>
@@ -277,11 +562,34 @@
                 </div>
             `;
             pagesHost.appendChild(sec);
-            const makerConfirm = sec.querySelector("[data-maker-confirm]");
-            if (makerConfirm) {
-                makerConfirm.checked = Boolean(tabVerifications[t.id]);
-                makerConfirm.addEventListener("change", () => { tabVerifications[t.id] = makerConfirm.checked; refreshProgress(); });
-            }
+            sec.querySelector(`#cstVerify_${t.id}`)?.addEventListener("change", ev => {
+                if (ev.target.checked) {
+                    const user = getUserStamp();
+                    tabVerificationStatus[t.id] = {
+                        ...(tabVerificationStatus[t.id] || {}),
+                        makerChecked: true,
+                        makerBy: user.label,
+                        makerUserId: Number(user.userId) || null,
+                        makerAt: new Date().toISOString()
+                    };
+                    applyTabLock(t.id);
+                    refreshProgress();
+                    status(root, `TAB ${t.badge} MAKER SELF-CHECK CONFIRMED BY ${user.label}`, "success");
+                }
+            });
+            sec.querySelector(`#cstUnlock_${t.id}`)?.addEventListener("click", () => {
+                if (formMode === "view") return;
+                tabVerificationStatus[t.id] = {
+                    ...(tabVerificationStatus[t.id] || {}),
+                    makerChecked: false,
+                    makerBy: "",
+                    makerUserId: null,
+                    makerAt: ""
+                };
+                applyTabLock(t.id);
+                refreshProgress();
+                status(root, `TAB ${t.badge} UNLOCKED FOR REVISION`);
+            });
             sec.querySelector(`[data-cst-prev="${t.id}"]`)?.addEventListener("click", () => {
                 if (idx > 0) switchTab(TABS[idx - 1].id);
             });
@@ -293,7 +601,7 @@
         // TAB 1: BASIC IDENTITY
         document.getElementById("cstBody_tab1").innerHTML = `
             <div class="ef-grid ef-grid-3">
-                <label class="ef-field"><span>CUSTOMER ID (AUTO)</span><input id="cst_customer_code" readonly placeholder="Auto-generated (STD: CST-2026-0001)"></label>
+                <label class="ef-field"><span>CUSTOMER ID (AUTO)</span><input id="cst_customer_code" readonly placeholder="Auto-generated (CST-2026-0001)"></label>
                 <label class="ef-field"><span>CUSTOMER NAME *</span><input id="cst_customer_name" required maxlength="250" placeholder="Registered legal customer name"></label>
                 <label class="ef-field"><span>BRANCH / OFFICE LOCATION *</span><select id="cst_branch_id"></select></label>
                 <label class="ef-field"><span>CUSTOMER TYPE</span>
@@ -314,8 +622,10 @@
                     <input id="cst_group_parent_company" autocomplete="off" maxlength="250" placeholder="Search or enter parent group">
                     <div id="cstGroupSuggest" class="ef-suggest" hidden></div>
                 </div>
-                <label class="ef-field"><span>CUSTOMER STATUS · CONTROLLED BY VERIFICATION</span>
-                    <input id="cst_customer_status" type="text" value="Pending Verification" readonly>
+                <label class="ef-field"><span>CUSTOMER STATUS</span>
+                    <select id="cst_customer_status">
+                        <option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Blocked">Blocked</option>
+                    </select>
                 </label>
                 <label class="ef-field"><span>CUSTOMER SINCE</span><input id="cst_customer_since" type="date"></label>
                 <label class="ef-field"><span>INDUSTRY / BUSINESS SECTOR</span>
@@ -386,13 +696,12 @@
             <div id="cstBranchAddrList" class="ef-repeater-list"></div>
         `;
 
-        // TAB 4: STATUTORY KYC, BANK & COMPLIANCE
-        const bodyTab4 = document.getElementById("cstBody_tab4");
-        bodyTab4.innerHTML = `
-            <p class="ef-hint">Select <strong>YES / NO</strong> for each statutory document. Selecting <strong>NO</strong> freezes the number and file fields. PAN is mandatory. Every applicable document requires a number and PDF/JPG attachment before saving.</p>
-            <div id="cstKycRows"></div>
-            <div class="ef-bank-card" id="cstBankCard"></div>
-            <div id="cstOtherDocuments"></div>
+        // TAB 4: STATUTORY KYC & BANK DETAILS (STRUCTURED COMPLIANCE MATRIX)
+        document.getElementById("cstBody_tab4").innerHTML = `
+            <div id="cstStandardKycSection" class="cst-matrix-section"></div>
+            <div id="cstBankSection" class="cst-matrix-section"></div>
+            <div id="cstOtherDocsSection" class="cst-matrix-section"></div>
+            <div id="cstRequestedDocsSection" class="cst-matrix-section" hidden></div>
         `;
 
         // TAB 5: CREDIT & FINANCIAL TERMS
@@ -455,197 +764,468 @@
             </div>
         `;
 
-        // TAB 6: ENTRY AUDIT DETAILS
+        // TAB 6: AUDIT & COMPLIANCE STATUS
         document.getElementById("cstBody_tab6").innerHTML = `
             <div class="ef-grid ef-grid-3">
                 <label class="ef-field"><span>CREATED BY (AUTO)</span><input id="cst_created_by" readonly placeholder="Auto on save"></label>
                 <label class="ef-field"><span>CREATED DATE (AUTO)</span><input id="cst_created_at" readonly placeholder="Auto on save"></label>
+                <label class="ef-field"><span>MAKER SELF-CHECKED BY</span><input id="cst_maker_checked_by" readonly placeholder="Stamped when Maker confirms tabs"></label>
                 <label class="ef-field"><span>MODIFIED BY (AUTO)</span><input id="cst_modified_by" readonly placeholder="Auto on save"></label>
                 <label class="ef-field"><span>MODIFIED DATE (AUTO)</span><input id="cst_modified_at" readonly placeholder="Auto on save"></label>
+                <label class="ef-field"><span>OVERALL VERIFICATION STATUS</span>
+                    <select id="cst_overall_verification_status">
+                        <option value="Pending">Pending</option>
+                        <option value="Verified">Verified</option>
+                        <option value="Rejected">Rejected</option>
+                    </select>
+                </label>
+                <label class="ef-field"><span>VERIFIED / REVIEWED BY</span><input id="cst_verified_by" readonly placeholder="Checker User ID"></label>
+                <label class="ef-field"><span>VERIFICATION DATE</span><input id="cst_verification_date" readonly placeholder="Auto-stamped on verification"></label>
+                <label class="ef-field ef-full"><span>CHECKER / OVERRIDE REMARKS</span><input id="cst_verification_remarks" readonly placeholder="Verification Desk comments &amp; audit notes"></label>
             </div>
+            <div id="cstTab6OverrideHost"></div>
         `;
 
-        async function loadDocumentTypes() {
-            try { const data=await api("/api/cst/document-types"); documentTypeOptions=data.types||[]; }
-            catch { documentTypeOptions=[{type_code:"OTHER",type_name:"Other"}]; }
-            renderOtherDocuments();
-        }
-
-        function renderOtherDocuments() {
-            const host=document.getElementById("cstOtherDocuments");
-            if(!host)return;
-            host.replaceChildren();
-            const frozen=formMode==="view"||isTabLocked("tab4");
-            const head=el("div","cst-other-doc-head");
-            head.append(el("h4","","SECTION C · OTHER DOCUMENTS (DYNAMIC LIST)"));
-            const add=el("button","erp-btn erp-btn-secondary","+ ADD DOCUMENT");add.type="button";add.disabled=frozen;
-            add.onclick=()=>{otherDocuments.push({documentKey:"OTHER_DOCUMENT_"+(otherDocuments.length+1),name:"",documentType:"OTHER",documentNumber:"",attachment:null});renderOtherDocuments();};
-            head.append(add);host.append(head);
-            if(!otherDocuments.length){host.append(el("p","ef-hint","No additional documents added."));return;}
-            const table=el("table","cst-compliance-matrix cst-other-doc-table");
-            const thead=el("thead");thead.innerHTML="<tr><th>NAME OF DOCUMENT</th><th>DOCUMENT TYPE</th><th>DOCUMENT NUMBER</th><th>FILE ATTACHMENT</th><th>ACTION</th></tr>";
-            const tbody=el("tbody");
-            otherDocuments.forEach((doc,index)=>{
-                const row=el("tr");
-                const nameCell=el("td");const name=el("input");name.value=doc.name||"";name.placeholder="Custom document name";name.disabled=frozen;name.oninput=()=>{doc.name=name.value;refreshProgress();};nameCell.append(name);
-                const typeCell=el("td");const type=el("select");
-                (documentTypeOptions.length?documentTypeOptions:[{type_code:"OTHER",type_name:"Other"}]).forEach(opt=>type.append(new Option(opt.type_name,opt.type_code)));
-                type.value=doc.documentType||"OTHER";type.disabled=frozen;type.onchange=()=>{doc.documentType=type.value;};typeCell.append(type);
-                const numberCell=el("td");const number=el("input");number.value=doc.documentNumber||"";number.placeholder="Document number";number.disabled=frozen;number.oninput=()=>{doc.documentNumber=number.value.toUpperCase();refreshProgress();};numberCell.append(number);
-                const fileCell=el("td");const file=el("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";file.disabled=frozen;file.onchange=async()=>{const selected=file.files?.[0];if(!selected)return;try{doc.attachment=await readAttachmentFile(selected);renderOtherDocuments();refreshProgress();}catch(err){file.value="";status(root,err.message,"error");}};fileCell.append(file,el("small","ef-file-meta",doc.attachment?.name||"No file attached"));
-                if(doc.attachment?.fileUrl){const link=el("a","cst-verify-doc-link","PREVIEW");link.href=doc.attachment.fileUrl;link.target="_blank";link.rel="noopener noreferrer";fileCell.append(link);}
-                const actionCell=el("td");const remove=el("button","erp-btn erp-btn-ghost ef-btn-sm","REMOVE");remove.type="button";remove.disabled=frozen;remove.onclick=()=>{otherDocuments.splice(index,1);renderOtherDocuments();refreshProgress();};actionCell.append(remove);
-                row.append(nameCell,typeCell,numberCell,fileCell,actionCell);tbody.append(row);
-            });
-            table.append(thead,tbody);host.append(table);
-            if(requestedDocuments.length){
-                const requested=el("section","cst-requested-documents");
-                requested.append(el("h4","","CHECKER-REQUESTED DOCUMENTS"));
-                requested.append(el("p","ef-hint","Upload each mandatory document requested by the Verification Desk. The file is saved to the customer document archive."));
-                requestedDocuments.forEach(req=>{
-                    const card=el("article","cst-requested-document-row");
-                    const info=el("div","cst-requested-document-info");
-                    info.append(el("strong","",req.document_name+(req.is_mandatory?" · MANDATORY":" · OPTIONAL")),el("span","",req.document_category+" · "+req.request_status),el("p","",req.request_reason||""));
-                    card.append(info);
-                    if(req.attachment?.fileUrl){const link=el("a","cst-verify-doc-link","PREVIEW SAVED FILE");link.href=req.attachment.fileUrl;link.target="_blank";link.rel="noopener noreferrer";card.append(link);}
-                    if(!frozen && ["Requested","Not Provided","Rejected"].includes(req.request_status)){
-                        const file=el("input");file.type="file";file.accept=".pdf,.jpg,.jpeg,.png,.webp";
-                        const upload=el("button","erp-btn erp-btn-secondary","UPLOAD REQUESTED DOCUMENT");upload.type="button";
-                        upload.onclick=async()=>{const selected=file.files?.[0];if(!selected){status(root,"SELECT THE REQUESTED FILE FIRST","error");return;}upload.disabled=true;try{const attachment=await readAttachmentFile(selected);await api("/api/cst/customers/verification/document-request/update",{customer_id:editingCustomerId,request_id:req.request_id,request_status:"Received",response_note:"Uploaded by Maker for verification.",attachment});const fresh=await api("/api/cst/customers/"+editingCustomerId);requestedDocuments=fresh.documentRequests||[];renderOtherDocuments();status(root,"REQUESTED DOCUMENT UPLOADED · SENT TO VERIFICATION DESK","success");}catch(err){status(root,err.message,"error");upload.disabled=false;}};
-                        card.append(file,upload);
+        function buildFileCell({ attachment, disabled, onUpload, onRemove, label }) {
+            const cell = el("div", "cst-file-cell");
+            if (!disabled) {
+                const inp = el("input");
+                inp.type = "file";
+                inp.accept = ".pdf,.jpg,.jpeg,.png,.webp";
+                inp.onchange = async () => {
+                    const f = inp.files?.[0];
+                    if (!f) return;
+                    try {
+                        const att = await readAttachmentFile(f);
+                        onUpload(att);
+                    } catch (err) {
+                        inp.value = "";
+                        status(root, err.message, "error");
                     }
-                    host.append(card);
-                });
+                };
+                cell.append(inp);
             }
+            if (attachment && (attachment.name || attachment.file_url || attachment.dataUrl)) {
+                const row = el("div", "cst-file-row");
+                const chip = el("span", "cst-file-chip", attachment.name || "Attached File");
+                chip.title = attachment.name || "";
+                row.append(chip);
+                const prevBtn = el("button", "cst-mini-btn", "Preview");
+                prevBtn.type = "button";
+                prevBtn.onclick = () => openDocumentPreviewModal(attachment, label);
+                const dlBtn = el("button", "cst-mini-btn", "Download");
+                dlBtn.type = "button";
+                dlBtn.onclick = () => triggerDownload(attachment);
+                row.append(prevBtn, dlBtn);
+                if (!disabled && onRemove) {
+                    const rmBtn = el("button", "cst-mini-btn is-reject", "Remove");
+                    rmBtn.type = "button";
+                    rmBtn.onclick = onRemove;
+                    row.append(rmBtn);
+                }
+                cell.append(row);
+            } else if (disabled) {
+                cell.append(el("small", "ef-file-meta", "Not applicable / locked"));
+            }
+            return cell;
         }
 
-        // Build Tab 4 KYC Rows & Bank Card
-        function renderKycAndBank() {
-            const kycBox = document.getElementById("cstKycRows");
-            kycBox.replaceChildren();
+        function renderTab4Matrices() {
             const tab4Frozen = formMode === "view" || isTabLocked("tab4");
-            const sectionA = el("section","cst-compliance-section");
-            sectionA.append(el("h4","","SECTION A · STANDARD STATUTORY DOCUMENTS"));
-            const table = el("table","cst-compliance-matrix");
-            const thead = el("thead");
-            thead.innerHTML = "<tr><th>DOCUMENT NAME</th><th>APPLICABLE</th><th>DOCUMENT NUMBER</th><th>FILE ATTACHMENT (PDF / JPG)</th><th>STATUS</th></tr>";
-            const tbody = el("tbody");
-            KYC_DEFS.forEach(def => {
-                const state = kycState[def.key] || (kycState[def.key] = { applicable:false,docNumber:"",attachment:null,verificationStatus:"Pending",riskRemark:"Clear",verifiedBy:"" });
-                const row = el("tr",state.applicable?"":"is-frozen");
-                const nameCell = el("td"); nameCell.append(el("strong","",def.label+(def.key==="pan"?" *":"")));
-                const applicableCell = el("td");
-                const yesNo = el("select","cst-doc-applicable");
-                yesNo.innerHTML = "<option value=\"true\">YES</option><option value=\"false\">NO</option>";
-                yesNo.value = state.applicable ? "true" : "false";
-                yesNo.disabled = tab4Frozen || def.key==="pan";
-                yesNo.onchange = () => { state.applicable = yesNo.value==="true"; if(!state.applicable){state.docNumber="";state.attachment=null;state.verificationStatus="Pending";} renderKycAndBank();refreshProgress(); };
-                applicableCell.append(yesNo);
-                const numberCell = el("td");
-                const numberInput = el("input","cst-doc-number");numberInput.value=state.docNumber||"";numberInput.placeholder=def.placeholder;numberInput.disabled=tab4Frozen||!state.applicable;numberInput.required=state.applicable;
-                numberInput.oninput=()=>{state.docNumber=numberInput.value.toUpperCase();refreshProgress();};numberCell.append(numberInput);
-                const fileCell = el("td");
-                const fileInput = el("input","cst-doc-file");fileInput.type="file";fileInput.accept=".pdf,.jpg,.jpeg,.png,.webp";fileInput.disabled=tab4Frozen||!state.applicable;fileInput.required=state.applicable;
-                const fileMeta = el("small","ef-file-meta",state.attachment?.name||"No file attached");
-                fileInput.onchange=async()=>{const file=fileInput.files?.[0];if(!file)return;try{state.attachment=await readAttachmentFile(file);renderKycAndBank();refreshProgress();status(root,"ATTACHED "+file.name+" · "+def.label,"success");}catch(err){fileInput.value="";status(root,err.message,"error");}};
-                fileCell.append(fileInput,fileMeta);
-                if(state.attachment?.fileUrl){const preview=el("a","cst-verify-doc-link","PREVIEW SAVED FILE");preview.href=state.attachment.fileUrl;preview.target="_blank";preview.rel="noopener noreferrer";fileCell.append(preview);}
-                const statusCell=el("td");const ready=state.applicable&&Boolean(String(state.docNumber||"").trim())&&Boolean(state.attachment?.name);
-                statusCell.append(el("span","cst-doc-status "+(ready?"is-ready":state.applicable?"is-required":"is-na"),!state.applicable?"NOT APPLICABLE":ready?"READY TO SUBMIT":"REQUIRED"));
-                row.append(nameCell,applicableCell,numberCell,fileCell,statusCell);tbody.append(row);
-            });
-            table.append(thead,tbody);sectionA.append(table);kycBox.append(sectionA);
-            const sectionC = document.getElementById("cstOtherDocuments");
-            if(sectionC) renderOtherDocuments();
 
-            // Bank Details Card
-            const bankCard = document.getElementById("cstBankCard");
-            bankCard.replaceChildren();
-            bankCard.className = "ef-bank-card" + (bankState.applicable ? "" : " is-frozen");
-            const bDisabled = tab4Frozen || !bankState.applicable;
+            // SECTION A — STANDARD STATUTORY DOCUMENTS TABLE
+            const stdHost = document.getElementById("cstStandardKycSection");
+            stdHost.replaceChildren();
+            const stdHead = el("div", "cst-matrix-head");
+            const stdTitle = el("div");
+            stdTitle.append(
+                el("strong", "", "SECTION A — STANDARD STATUTORY DOCUMENTS"),
+                el("small", "", "Set Applicable (YES/NO). Selecting NO freezes Document Number and File Attachment; selecting YES unlocks mandatory compliance inputs.")
+            );
+            stdHead.append(stdTitle);
+            stdHost.append(stdHead);
 
-            const bHead = el("div", "ef-kyc-row-head");
-            bHead.append(el("strong", "", "SECTION B · BANK DETAILS & CANCELLED CHEQUE COMPLIANCE"));
-            const bYn = el("select", "ef-kyc-yn");
+            const stdTable = el("table", "cst-kyc-matrix-table");
+            stdTable.innerHTML = `<thead><tr>
+                <th style="width:170px;">DOCUMENT NAME</th>
+                <th style="width:100px;">APPLICABLE</th>
+                <th style="width:210px;">DOCUMENT NUMBER *</th>
+                <th>FILE ATTACHMENT * (PDF / JPG / PNG)</th>
+                <th style="width:140px;">STATUS &amp; REMARK</th>
+            </tr></thead>`;
+            const stdBody = el("tbody");
+
+            const renderStandardRow = (def) => {
+                const state = kycState[def.key] || (kycState[def.key] = { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" });
+                const tr = el("tr", state.applicable ? "" : "is-frozen-row");
+                const disabled = tab4Frozen || !state.applicable;
+
+                const nameTd = el("td");
+                nameTd.append(el("strong", "", def.label));
+
+                const ynTd = el("td");
+                const ynSel = el("select", "cst-yn-select");
+                ynSel.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
+                ynSel.value = state.applicable ? "true" : "false";
+                ynSel.disabled = tab4Frozen;
+                ynSel.onchange = () => {
+                    state.applicable = ynSel.value === "true";
+                    if (!state.applicable) {
+                        state.docNumber = "";
+                        state.attachment = null;
+                        state.verificationStatus = "Pending";
+                        state.checkerRemark = "";
+                        state.verifiedBy = "";
+                    }
+                    renderTab4Matrices();
+                    refreshProgress();
+                };
+                ynTd.append(ynSel);
+
+                const numTd = el("td");
+                const numInp = el("input");
+                numInp.value = state.docNumber || "";
+                numInp.placeholder = state.applicable ? def.placeholder : "Locked (NO)";
+                numInp.disabled = disabled;
+                numInp.oninput = () => { state.docNumber = numInp.value.toUpperCase(); refreshProgress(); };
+                numTd.append(numInp);
+
+                const fileTd = el("td");
+                fileTd.append(buildFileCell({
+                    attachment: state.attachment,
+                    disabled,
+                    label: def.label,
+                    onUpload: (att) => {
+                        state.attachment = att;
+                        if (state.verificationStatus === "Rejected") state.verificationStatus = "Pending";
+                        renderTab4Matrices();
+                        refreshProgress();
+                        status(root, `Attached ${att.name} to ${def.label}`, "success");
+                    },
+                    onRemove: () => {
+                        state.attachment = null;
+                        renderTab4Matrices();
+                        refreshProgress();
+                    }
+                }));
+
+                const stTd = el("td");
+                const stText = state.applicable ? (state.verificationStatus || "Pending") : "Not Applicable";
+                stTd.append(el("span", "ef-status-badge " + (state.applicable ? statusBadgeClass(stText) : ""), stText));
+                if (state.checkerRemark) {
+                    stTd.append(el("small", "ef-crm-sub", state.checkerRemark));
+                }
+
+                tr.append(nameTd, ynTd, numTd, fileTd, stTd);
+                stdBody.append(tr);
+            };
+
+            CORE_KYC_DEFS.forEach(renderStandardRow);
+            if (showExtraKyc || EXTRA_KYC_DEFS.some(d => kycState[d.key]?.applicable)) {
+                EXTRA_KYC_DEFS.forEach(renderStandardRow);
+            }
+            stdTable.append(stdBody);
+            stdHost.append(stdTable);
+
+            const optBar = el("div", "cst-optional-toggle");
+            optBar.append(el("span", "", "Optional Extended Statutory Codes (IEC, EPFO, ESIC, Master Agreement)"));
+            const togExtraBtn = el("button", "cst-mini-btn", showExtraKyc ? "Hide Optional Rows" : "+ Show Optional Rows (IEC, EPFO, ESIC, Master Agreement)");
+            togExtraBtn.type = "button";
+            togExtraBtn.onclick = () => { showExtraKyc = !showExtraKyc; renderTab4Matrices(); };
+            optBar.append(togExtraBtn);
+            stdHost.append(optBar);
+
+            // SECTION B — BANK DETAILS & CANCELLED CHEQUE COMPLIANCE
+            const bankHost = document.getElementById("cstBankSection");
+            bankHost.replaceChildren();
+            const bHead = el("div", "cst-matrix-head");
+            const bLeft = el("div");
+            bLeft.append(
+                el("strong", "", "SECTION B — BANK DETAILS & CANCELLED CHEQUE COMPLIANCE"),
+                el("small", "", "Settlement bank account verification & cancelled cheque attachment (PDF/JPG)")
+            );
+            const bRight = el("div", "cst-matrix-actions");
+            const bBadge = el("span", "ef-status-badge " + statusBadgeClass(bankState.applicable ? bankState.verificationStatus : ""), bankState.applicable ? (bankState.verificationStatus || "Pending") : "Not Applicable");
+            const bYn = el("select", "cst-yn-select");
             bYn.innerHTML = `<option value="false">NO</option><option value="true">YES</option>`;
             bYn.value = bankState.applicable ? "true" : "false";
             bYn.disabled = tab4Frozen;
             bYn.onchange = () => {
                 bankState.applicable = bYn.value === "true";
                 if (!bankState.applicable) bankState = defaultBankState();
-                renderKycAndBank();
+                renderTab4Matrices();
                 refreshProgress();
             };
-            bHead.append(bYn);
+            bRight.append(bBadge, bYn);
+            bHead.append(bLeft, bRight);
+            bankHost.append(bHead);
 
+            const bDisabled = tab4Frozen || !bankState.applicable;
+            const bBodyWrap = el("div", "", "");
+            bBodyWrap.style.padding = "12px 14px";
+            if (!bankState.applicable) bBodyWrap.style.opacity = "0.68";
             const bGrid = el("div", "ef-grid ef-grid-3");
-            const addBankField = (label, key, placeholder, type = "text") => {
+
+            const addBankField = (label, key, placeholder, isSelect = false) => {
                 const wrap = el("label", "ef-field");
                 wrap.append(el("span", "", label));
-                if (type === "accountType") {
+                if (isSelect) {
                     const sel = el("select");
                     sel.innerHTML = `<option>Current</option><option>Savings</option><option>OD / CC</option>`;
                     sel.value = bankState[key] || "Current";
                     sel.disabled = bDisabled;
                     sel.onchange = () => { bankState[key] = sel.value; };
                     wrap.append(sel);
-                } else if (type === "verificationStatus") {
-                    const sel = el("select");
-                    sel.innerHTML = `<option>Pending</option><option>Verified</option><option>Rejected</option>`;
-                    sel.value = bankState[key] || "Pending";
-                    sel.disabled = bDisabled;
-                    sel.onchange = () => { bankState[key] = sel.value; };
-                    wrap.append(sel);
-                } else if (type === "riskRemark") {
-                    const sel = el("select");
-                    sel.innerHTML = `<option>Clear</option><option>Minor Issue</option><option>High Risk</option>`;
-                    sel.value = bankState[key] || "Clear";
-                    sel.disabled = bDisabled;
-                    sel.onchange = () => { bankState[key] = sel.value; };
-                    wrap.append(sel);
                 } else {
                     const inp = el("input");
                     inp.value = bankState[key] || "";
-                    inp.placeholder = placeholder || "";
+                    inp.placeholder = bankState.applicable ? placeholder : "Locked (NO)";
                     inp.disabled = bDisabled;
-                    inp.oninput = () => { bankState[key] = inp.value; refreshProgress(); };
+                    inp.oninput = () => { bankState[key] = key.includes("Code") ? inp.value.toUpperCase() : inp.value; refreshProgress(); };
                     wrap.append(inp);
                 }
                 bGrid.append(wrap);
             };
-            addBankField("BANK NAME", "bankName", "e.g. HDFC Bank Ltd");
-            addBankField("ACCOUNT NUMBER", "accountNumber", "Account Number");
-            addBankField("ACCOUNT TYPE", "accountType", "", "accountType");
-            addBankField("IFSC CODE", "ifscCode", "e.g. HDFC0000014");
+            addBankField("BANK NAME *", "bankName", "e.g. HDFC Bank Ltd");
+            addBankField("ACCOUNT NUMBER *", "accountNumber", "Account Number");
+            addBankField("ACCOUNT TYPE", "accountType", "", true);
+            addBankField("IFSC CODE *", "ifscCode", "e.g. HDFC0000014");
             addBankField("RTGS / NEFT CODE", "rtgsNeftCode", "IFSC / RTGS routing code");
 
-
             const chqWrap = el("div", "ef-field");
-            chqWrap.append(el("span", "", "CANCELLED CHEQUE ATTACHMENT"));
-            const chqInp = el("input");
-            chqInp.type = "file";
-            chqInp.accept = ".pdf,.jpg,.jpeg,.png,.webp";
-            chqInp.disabled = bDisabled;
-            const chqMeta = el("small", "ef-file-meta", bankState.cancelledCheque?.name ? `${bankState.cancelledCheque.name} (${Math.max(1, Math.round((bankState.cancelledCheque.size || 0) / 1024))} KB)` : "No cheque attached");
-            chqInp.onchange = async () => {
-                const f = chqInp.files?.[0];
-                if (!f) return;
-                try {
-                    bankState.cancelledCheque = await readAttachmentFile(f);
-                    renderKycAndBank();
-                    status(root, `Attached ${f.name} as cancelled cheque`, "success");
-                } catch (err) {
-                    chqInp.value = "";
-                    status(root, err.message, "error");
-                }
-            };
-            chqWrap.append(chqInp, chqMeta);
-            if(bankState.cancelledCheque?.fileUrl){const chqLink=el("a","cst-verify-doc-link","PREVIEW SAVED CHEQUE");chqLink.href=bankState.cancelledCheque.fileUrl;chqLink.target="_blank";chqLink.rel="noopener noreferrer";chqWrap.append(chqLink);}
+            chqWrap.append(el("span", "", "CANCELLED CHEQUE ATTACHMENT (PDF / JPG)"));
+            chqWrap.append(buildFileCell({
+                attachment: bankState.cancelledCheque,
+                disabled: bDisabled,
+                label: "Bank Cancelled Cheque",
+                onUpload: (att) => {
+                    bankState.cancelledCheque = att;
+                    if (bankState.verificationStatus === "Rejected") bankState.verificationStatus = "Pending";
+                    renderTab4Matrices();
+                    refreshProgress();
+                    status(root, `Attached ${att.name} as Cancelled Cheque`, "success");
+                },
+                onRemove: () => { bankState.cancelledCheque = null; renderTab4Matrices(); refreshProgress(); }
+            }));
             bGrid.append(chqWrap);
-            bankCard.append(bHead, bGrid);
+            bBodyWrap.append(bGrid);
+            if (bankState.checkerRemark) {
+                bBodyWrap.append(el("div", "cst-alert-banner", `Checker Remark: ${bankState.checkerRemark}`));
+            }
+            bankHost.append(bBodyWrap);
+
+            // SECTION C — OTHERS DOCUMENT (DYNAMIC LIST)
+            const othHost = document.getElementById("cstOtherDocsSection");
+            othHost.replaceChildren();
+            const oHead = el("div", "cst-matrix-head");
+            const oLeft = el("div");
+            oLeft.append(
+                el("strong", "", "SECTION C — OTHERS DOCUMENT (DYNAMIC LIST)"),
+                el("small", "", "Add custom documents (Board Resolution, ISO, Trade License, FSSAI, NDA, etc.) with database-backed Document Type selector")
+            );
+            const oRight = el("div", "cst-matrix-actions");
+            if (!tab4Frozen) {
+                const addTypeBtn = el("button", "erp-btn erp-btn-secondary", "+ Add Type");
+                addTypeBtn.type = "button";
+                addTypeBtn.onclick = () => { showAddDocTypeBar = !showAddDocTypeBar; renderTab4Matrices(); };
+                const addDocBtn = el("button", "erp-btn erp-btn-primary", "+ Add Document");
+                addDocBtn.type = "button";
+                addDocBtn.onclick = () => {
+                    otherDocs.push({
+                        docKey: "other_" + Date.now() + "_" + (otherDocs.length + 1),
+                        docName: "",
+                        docType: docTypesCatalog[0]?.type_name || "Other",
+                        docNumber: "",
+                        attachment: null,
+                        verificationStatus: "Pending",
+                        checkerRemark: ""
+                    });
+                    renderTab4Matrices();
+                    refreshProgress();
+                };
+                oRight.append(addTypeBtn, addDocBtn);
+            }
+            oHead.append(oLeft, oRight);
+            othHost.append(oHead);
+
+            if (showAddDocTypeBar && !tab4Frozen) {
+                const bar = el("div", "cst-add-type-bar");
+                const typeInp = el("input");
+                typeInp.placeholder = "New Document Type Name (e.g. Hazardous Permit)";
+                typeInp.maxLength = 100;
+                const saveTypeBtn = el("button", "erp-btn erp-btn-primary", "SAVE TYPE");
+                saveTypeBtn.type = "button";
+                saveTypeBtn.onclick = async () => {
+                    const name = typeInp.value.trim();
+                    if (!name) return status(root, "Enter a Document Type name", "error");
+                    try {
+                        await api("/api/cst/doc-types", { type_name: name });
+                        await loadDocTypesCatalog();
+                        showAddDocTypeBar = false;
+                        renderTab4Matrices();
+                        status(root, `Document Type '${name}' saved`, "success");
+                    } catch (err) {
+                        status(root, err.message, "error");
+                    }
+                };
+                bar.append(typeInp, saveTypeBtn);
+                othHost.append(bar);
+            }
+
+            const oTable = el("table", "cst-kyc-matrix-table");
+            oTable.innerHTML = `<thead><tr>
+                <th>NAME OF DOCUMENT *</th>
+                <th style="width:190px;">DOCUMENT TYPE</th>
+                <th style="width:170px;">DOCUMENT NUMBER *</th>
+                <th>FILE ATTACHMENT * (PDF / JPG)</th>
+                <th style="width:110px;">STATUS</th>
+                <th style="width:76px;">ACTION</th>
+            </tr></thead>`;
+            const oBody = el("tbody");
+            if (!otherDocs.length) {
+                const tr = el("tr");
+                const td = el("td", "ef-empty-cell", "No additional documents added. Click '+ Add Document' to attach custom documents.");
+                td.colSpan = 6;
+                tr.append(td);
+                oBody.append(tr);
+            } else {
+                otherDocs.forEach((od, idx) => {
+                    const tr = el("tr");
+                    const nTd = el("td");
+                    const nInp = el("input");
+                    nInp.value = od.docName || "";
+                    nInp.placeholder = "e.g. Plant Fire NOC 2026";
+                    nInp.disabled = tab4Frozen;
+                    nInp.oninput = () => { od.docName = nInp.value; };
+                    nTd.append(nInp);
+
+                    const tTd = el("td");
+                    const tSel = el("select");
+                    const opts = [...new Set([...docTypesCatalog.map(x => x.type_name), od.docType, "Other"].filter(Boolean))];
+                    opts.forEach(opt => tSel.append(new Option(opt, opt)));
+                    tSel.value = od.docType || opts[0] || "Other";
+                    tSel.disabled = tab4Frozen;
+                    tSel.onchange = () => { od.docType = tSel.value; };
+                    tTd.append(tSel);
+
+                    const numTd = el("td");
+                    const numInp = el("input");
+                    numInp.value = od.docNumber || "";
+                    numInp.placeholder = "Document Ref No.";
+                    numInp.disabled = tab4Frozen;
+                    numInp.oninput = () => { od.docNumber = numInp.value.toUpperCase(); };
+                    numTd.append(numInp);
+
+                    const fTd = el("td");
+                    fTd.append(buildFileCell({
+                        attachment: od.attachment,
+                        disabled: tab4Frozen,
+                        label: od.docName || od.docType || `Other Doc #${idx + 1}`,
+                        onUpload: (att) => {
+                            od.attachment = att;
+                            if (od.verificationStatus === "Rejected") od.verificationStatus = "Pending";
+                            renderTab4Matrices();
+                            refreshProgress();
+                        },
+                        onRemove: () => { od.attachment = null; renderTab4Matrices(); refreshProgress(); }
+                    }));
+
+                    const sTd = el("td");
+                    sTd.append(el("span", "ef-status-badge " + statusBadgeClass(od.verificationStatus), od.verificationStatus || "Pending"));
+                    if (od.checkerRemark) sTd.append(el("small", "ef-crm-sub", od.checkerRemark));
+
+                    const aTd = el("td");
+                    if (!tab4Frozen) {
+                        const rmBtn = el("button", "cst-mini-btn is-reject", "Remove");
+                        rmBtn.type = "button";
+                        rmBtn.onclick = () => { otherDocs.splice(idx, 1); renderTab4Matrices(); refreshProgress(); };
+                        aTd.append(rmBtn);
+                    }
+                    tr.append(nTd, tTd, numTd, fTd, sTd, aTd);
+                    oBody.append(tr);
+                });
+            }
+            oTable.append(oBody);
+            othHost.append(oTable);
+
+            // SECTION D — CHECKER REQUESTED ADDITIONAL DOCUMENTS (MAKER FULFILLMENT)
+            const reqHost = document.getElementById("cstRequestedDocsSection");
+            reqHost.replaceChildren();
+            reqHost.hidden = !additionalRequests.length;
+            if (additionalRequests.length) {
+                const rHead = el("div", "cst-matrix-head");
+                const rLeft = el("div");
+                rLeft.append(
+                    el("strong", "", "SECTION D — CHECKER REQUESTED ADDITIONAL DOCUMENTS"),
+                    el("small", "", "Upload documents specifically requested by the Verification Desk Checker")
+                );
+                rHead.append(rLeft);
+                reqHost.append(rHead);
+
+                const rTable = el("table", "cst-kyc-matrix-table");
+                rTable.innerHTML = `<thead><tr>
+                    <th>REQUESTED DOCUMENT</th>
+                    <th style="width:90px;">MANDATORY</th>
+                    <th>CHECKER REMARK</th>
+                    <th style="width:160px;">DOCUMENT NUMBER</th>
+                    <th>UPLOAD FILE (PDF / JPG)</th>
+                    <th style="width:110px;">STATUS</th>
+                </tr></thead>`;
+                const rBody = el("tbody");
+                additionalRequests.forEach(rq => {
+                    const tr = el("tr");
+                    tr.append(
+                        el("td", "ef-strong-cell", rq.docName || ""),
+                        el("td", "", rq.isMandatory ? "YES *" : "NO"),
+                        el("td", "", rq.checkerRemark || "—")
+                    );
+                    const numTd = el("td");
+                    const numInp = el("input");
+                    numInp.value = rq.docNumber || "";
+                    numInp.placeholder = "Ref / Doc No.";
+                    numInp.disabled = formMode === "view";
+                    numInp.oninput = () => { rq.docNumber = numInp.value.toUpperCase(); };
+                    numTd.append(numInp);
+
+                    const fTd = el("td");
+                    fTd.append(buildFileCell({
+                        attachment: rq.attachment,
+                        disabled: formMode === "view",
+                        label: rq.docName,
+                        onUpload: async (att) => {
+                            rq.attachment = att;
+                            rq.verificationStatus = "Pending";
+                            if (editingCustomerId) {
+                                try {
+                                    const res = await api(`/api/cst/customers/${editingCustomerId}/verify`, {
+                                        action: "submit_additional_doc",
+                                        doc_key: rq.docKey,
+                                        doc_name: rq.docName,
+                                        doc_number: rq.docNumber || "",
+                                        attachment: att
+                                    });
+                                    applyCustomerData(res.customer);
+                                    status(root, `Uploaded requested document: ${rq.docName}`, "success");
+                                    return;
+                                } catch (err) {
+                                    status(root, err.message, "error");
+                                }
+                            }
+                            renderTab4Matrices();
+                        },
+                        onRemove: () => { rq.attachment = null; renderTab4Matrices(); }
+                    }));
+
+                    const stTd = el("td");
+                    stTd.append(el("span", "ef-status-badge " + statusBadgeClass(rq.verificationStatus), rq.verificationStatus || "Requested"));
+                    tr.append(numTd, fTd, stTd);
+                    rBody.append(tr);
+                });
+                rTable.append(rBody);
+                reqHost.append(rTable);
+            }
         }
 
-        // Repeatable Branch / Plant Addresses
         function renderBranchAddresses() {
             const list = document.getElementById("cstBranchAddrList");
             list.replaceChildren();
@@ -661,7 +1241,6 @@
                 if (!tab3Frozen) {
                     const rm = el("button", "erp-btn erp-btn-ghost ef-btn-sm", "Remove");
                     rm.type = "button";
-                    rm.dataset.tip = "Remove this branch or plant address card";
                     rm.onclick = () => { branchAddresses.splice(idx, 1); renderBranchAddresses(); refreshProgress(); };
                     head.append(rm);
                 }
@@ -676,10 +1255,7 @@
                     if (inputsMap.pinCode) inputsMap.pinCode.value = pin;
                     pinSeq++;
                     const seq = pinSeq;
-                    if (pin.length !== 6) {
-                        if (pinHintEl) pinHintEl.textContent = "";
-                        return;
-                    }
+                    if (pin.length !== 6) { if (pinHintEl) pinHintEl.textContent = ""; return; }
                     if (pinHintEl) pinHintEl.textContent = "Checking PIN...";
                     try {
                         const res = window.erpLookupPincode ? await window.erpLookupPincode(pin) : { ok: false };
@@ -695,9 +1271,7 @@
                             if (inputsMap.country) inputsMap.country.value = addr.country || "India";
                             if (pinHintEl) pinHintEl.textContent = res.city ? `Found: ${res.city}, ${res.state}` : `State: ${res.state}`;
                             refreshProgress();
-                        } else if (pinHintEl) {
-                            pinHintEl.textContent = "PIN not found — enter manually";
-                        }
+                        } else if (pinHintEl) pinHintEl.textContent = "PIN not found — enter manually";
                     } catch {
                         if (seq === pinSeq && pinHintEl) pinHintEl.textContent = "Lookup failed — enter manually";
                     }
@@ -725,9 +1299,7 @@
                         inp.maxLength = 6;
                         pinHintEl = el("small", "ef-pin-hint");
                         w.append(inp, pinHintEl);
-                    } else {
-                        w.append(inp);
-                    }
+                    } else w.append(inp);
                     grid.append(w);
                 };
                 addF("LOCATION / PLANT NAME", "locationName", "e.g. Durgapur Plant");
@@ -771,7 +1343,6 @@
             if (!e.target.closest?.("#cst_group_parent_company, #cstGroupSuggest")) groupBox.hidden = true;
         });
 
-        // Same as Registered Address sync
         const sameAddrCb = document.getElementById("cst_same_as_registered");
         const regAddrEl = document.getElementById("cst_registered_address");
         const billAddrEl = document.getElementById("cst_billing_address");
@@ -786,7 +1357,6 @@
         sameAddrCb.addEventListener("change", () => { syncBillingAddr(); refreshProgress(); });
         regAddrEl.addEventListener("input", () => { if (sameAddrCb.checked) billAddrEl.value = regAddrEl.value; });
 
-        // TDS Applicable toggle
         const tdsAppEl = document.getElementById("cst_tds_applicable");
         const tdsSecEl = document.getElementById("cst_tds_section");
         function syncTds() {
@@ -797,7 +1367,6 @@
         }
         tdsAppEl.addEventListener("change", () => { syncTds(); refreshProgress(); });
 
-        // PIN Auto-Fetch for Main Customer Address
         const pinEl = document.getElementById("cst_pin_code");
         const pinHint = document.getElementById("cstPinStatus");
         let mainPinSeq = 0;
@@ -816,13 +1385,9 @@
                     if (res.city) document.getElementById("cst_city").value = res.city;
                     if (res.state) document.getElementById("cst_state").value = res.state;
                     if (res.country) document.getElementById("cst_country").value = res.country;
-                    pinHint.textContent = res.city
-                        ? `Found: ${res.city}, ${res.state}`
-                        : `State detected: ${res.state} (Enter City)`;
+                    pinHint.textContent = res.city ? `Found: ${res.city}, ${res.state}` : `State detected: ${res.state}`;
                     refreshProgress();
-                } else {
-                    pinHint.textContent = "PIN not found — enter manually";
-                }
+                } else pinHint.textContent = "PIN not found — enter manually";
             } catch {
                 if (seq === mainPinSeq) pinHint.textContent = "Lookup failed — enter manually";
             }
@@ -833,20 +1398,16 @@
             if (!page) return;
             const locked = isTabLocked(tabId);
             const ro = formMode === "view";
-            const meta = tabLockMeta[tabId] || { verified: locked, verifiedBy: "", verifiedAt: "" };
+            const meta = tabVerificationStatus[tabId] || {};
             const body = document.getElementById("cstBody_" + tabId);
             if (body) {
                 body.querySelectorAll("input, select, textarea, button").forEach(ctrl => {
-                    if (ctrl.id === "cstTab5AgreementBtn") {
-                        ctrl.disabled = false;
-                        return;
-                    }
+                    if (ctrl.id === "cstTab5AgreementBtn") { ctrl.disabled = false; return; }
+                    if (tabId === "tab4") return; // Tab 4 controls managed inside renderTab4Matrices()
                     ctrl.disabled = ro || locked;
                 });
             }
             page.classList.toggle("is-tab-locked", locked);
-            const makerConfirm = page.querySelector("[data-maker-confirm]");
-            if (makerConfirm) { makerConfirm.checked = Boolean(tabVerifications[tabId]); makerConfirm.disabled = ro; }
             const cb = document.getElementById("cstVerify_" + tabId);
             if (cb) {
                 cb.checked = locked;
@@ -856,12 +1417,23 @@
             if (badge) {
                 badge.hidden = !locked;
                 if (locked) {
-                    const who = meta.verifiedBy || getUserStamp().label;
-                    const when = fmtShortStamp(meta.verifiedAt);
-                    badge.textContent = `🔒 LOCKED · Verified by ${who}${when ? " · " + when : ""}`;
+                    const who = meta.makerBy || getUserStamp().label;
+                    const when = fmtShortStamp(meta.makerAt);
+                    badge.textContent = `✔ Maker Confirmed by ${who}${when ? " · " + when : ""}`;
                 } else {
                     badge.textContent = "";
                 }
+            }
+            const checkerPill = root.querySelector(`[data-cst-checker-pill="${tabId}"]`);
+            if (checkerPill) {
+                const cst = meta.checkerStatus || "Pending";
+                checkerPill.hidden = !meta.makerChecked && cst === "Pending";
+                checkerPill.textContent = cst === "Approved"
+                    ? `Checker Approved (${meta.checkerBy || ""})`
+                    : cst === "Rejected"
+                        ? `Checker Rejected: ${meta.checkerRemark || ""}`
+                        : "Queued for Checker";
+                checkerPill.classList.toggle("is-complete", cst === "Approved");
             }
             const unlockBtn = document.getElementById("cstUnlock_" + tabId);
             if (unlockBtn) unlockBtn.hidden = ro || !locked;
@@ -871,7 +1443,7 @@
                 syncBillingAddr();
                 renderBranchAddresses();
             } else if (tabId === "tab4") {
-                renderKycAndBank();
+                renderTab4Matrices();
             } else if (tabId === "tab5") {
                 syncTds();
             }
@@ -892,14 +1464,12 @@
             let totalAll = 0, filledAll = 0;
             TABS.forEach(t => {
                 const body = document.getElementById("cstBody_" + t.id);
-                const fields = Array.from(body.querySelectorAll("input, select, textarea"))
-                    .filter(f => !f.dataset.ruleDisabled && !f.readOnly && f.type !== "file" && f.type !== "button" && f.type !== "checkbox");
                 if (t.id === "tab4") {
-                    const applicableDocs = KYC_DEFS.filter(d => kycState[d.key]?.applicable);
-                    const total4 = applicableDocs.length * 2 + (bankState.applicable ? 6 : 0) + otherDocuments.length * 3;
-                    const filled4 = applicableDocs.reduce((n,d)=>n+Number(Boolean(String(kycState[d.key]?.docNumber||"").trim()))+Number(Boolean(kycState[d.key]?.attachment?.name)),0)
-                        + (bankState.applicable ? [bankState.bankName,bankState.accountNumber,bankState.ifscCode,bankState.cancelledCheque?.name].filter(v=>String(v||"").trim()!=="").length : 0)
-                        + otherDocuments.reduce((n,d)=>n+Number(Boolean(d.name))+Number(Boolean(d.documentNumber))+Number(Boolean(d.attachment?.name)),0);
+                    const applicableDocs = ALL_KYC_DEFS.filter(d => kycState[d.key]?.applicable);
+                    const total4 = applicableDocs.length + (bankState.applicable ? 3 : 0) + otherDocs.length;
+                    const filled4 = applicableDocs.filter(d => String(kycState[d.key]?.docNumber || "").trim() !== "").length
+                        + (bankState.applicable ? [bankState.bankName, bankState.accountNumber, bankState.ifscCode].filter(v => String(v || "").trim() !== "").length : 0)
+                        + otherDocs.filter(o => o.docName && o.docNumber).length;
                     totalAll += Math.max(1, total4);
                     filledAll += total4 ? filled4 : 0;
                     const pill = root.querySelector(`[data-cst-section-count="${t.id}"]`);
@@ -908,6 +1478,8 @@
                         pill.classList.toggle("is-complete", total4 > 0 && filled4 === total4);
                     }
                 } else {
+                    const fields = Array.from(body.querySelectorAll("input, select, textarea"))
+                        .filter(f => !f.dataset.ruleDisabled && !f.readOnly && f.type !== "file" && f.type !== "button" && f.type !== "checkbox");
                     const filled = fields.filter(f => String(f.value || "").trim() !== "").length;
                     totalAll += fields.length;
                     filledAll += filled;
@@ -918,12 +1490,13 @@
                     }
                 }
                 const dot = root.querySelector(`[data-tab-verified-dot="${t.id}"]`);
-                if (dot) dot.hidden = !tabVerifications[t.id];
+                if (dot) dot.hidden = !tabVerificationStatus[t.id]?.makerChecked;
             });
             const pct = totalAll ? Math.round((filledAll / totalAll) * 100) : 0;
+            const confirmedCnt = ["tab1", "tab2", "tab3", "tab4", "tab5"].filter(k => tabVerificationStatus[k]?.makerChecked).length;
             document.getElementById("cstOverallFill").style.width = pct + "%";
             document.getElementById("cstOverallPercent").textContent = pct + "%";
-            document.getElementById("cstOverallCounts").textContent = `${filledAll} / ${totalAll} Fields Filled`;
+            document.getElementById("cstOverallCounts").textContent = `${filledAll} / ${totalAll} Filled · ${confirmedCnt}/5 Tabs Maker-Confirmed`;
             document.getElementById("cstProgressTrack").setAttribute("aria-valuenow", String(pct));
             document.getElementById("cstFormProgress").classList.toggle("is-complete", totalAll > 0 && filledAll === totalAll);
         }
@@ -932,25 +1505,48 @@
         document.getElementById("cstForm").addEventListener("change", refreshProgress);
 
         function showRegisterView() {
-            regView.hidden = false;
-            formView.hidden = true;
-            if (verificationView) verificationView.hidden = true;
-            if (companyCtx) companyCtx.hidden = false;
+            setViewMode("register");
             editingCustomerId = null;
             editingSnapshot = null;
-            requestedDocuments = [];
         }
 
         function setFormMode(mode) {
             formMode = mode;
             const ro = mode === "view";
-            if (verificationView) verificationView.hidden = true;
             document.getElementById("cstFormModeTitle").textContent = mode === "new" ? "CREATE CUSTOMER" : mode === "edit" ? "EDIT CUSTOMER" : "VIEW CUSTOMER";
             document.getElementById("cstSaveBtn").hidden = ro;
             window.erpSetBtn?.(document.getElementById("cstSaveBtn"), "save", mode === "new" ? "SAVE" : "UPDATE", mode === "new" ? "Save new Customer" : "Save Customer changes");
             document.getElementById("cstResetBtn").hidden = ro;
-            window.erpSetBtn?.(document.getElementById("cstCancelBtn"), ro ? "back" : "cancel", "", ro ? "Back to Customer Register" : "Cancel & return to Customer Register");
+            document.getElementById("cstOpenVerifyDeskFromForm").hidden = !editingCustomerId;
+            window.erpSetBtn?.(document.getElementById("cstCancelBtn"), ro ? "back" : "cancel", "", ro ? "Back to Customer Register" : "Return to Customer Register");
             TABS.forEach(t => applyTabLock(t.id));
+        }
+
+        function renderEntryAlertBanner(c) {
+            const hostEl = document.getElementById("cstEntryAlertHost");
+            hostEl.replaceChildren();
+            const pendingReqs = (c.additional_doc_requests || []).filter(r => r.verificationStatus === "Requested");
+            if (c.overall_verification_status === "Rejected") {
+                const ban = el("div", "cst-alert-banner");
+                ban.append(el("span", "", `REJECTED BY VERIFICATION DESK: ${c.verification_remarks || "Please review Checker remarks and re-submit."}`));
+                const jump = el("button", "cst-mini-btn", "Open Tab 04 Compliance");
+                jump.type = "button";
+                jump.onclick = () => switchTab("tab4");
+                ban.append(jump);
+                hostEl.append(ban);
+            } else if (pendingReqs.length) {
+                const ban = el("div", "cst-alert-banner is-request");
+                ban.append(el("span", "", `CHECKER REQUESTED ${pendingReqs.length} ADDITIONAL DOCUMENT(S): ${pendingReqs.map(r => r.docName).join(", ")}`));
+                const jump = el("button", "cst-mini-btn", "Upload in Tab 04");
+                jump.type = "button";
+                jump.onclick = () => switchTab("tab4");
+                ban.append(jump);
+                hostEl.append(ban);
+            } else if (c.superadmin_override?.overridden) {
+                const ban = el("div", "cst-alert-banner is-override");
+                ban.append(el("span", "", `SUPERADMIN OVERRIDE ACTIVE (${c.superadmin_override.overridden_by}): ${c.superadmin_override.reason || ""}`));
+                hostEl.append(ban);
+            }
         }
 
         function applyCustomerData(c) {
@@ -962,16 +1558,14 @@
             const defaultBr = branchesCatalog.find(b => b.is_default) || branchesCatalog[0];
             const wantedBrId = c.branch_id ? String(c.branch_id) : (activeBrId || (defaultBr ? String(defaultBr.branch_id) : ""));
             const brSel = document.getElementById("cst_branch_id");
-            if (brSel && wantedBrId && Array.from(brSel.options).some(o => o.value === wantedBrId)) {
-                brSel.value = wantedBrId;
-            } else if (brSel && brSel.options.length) {
-                brSel.selectedIndex = 0;
-            }
+            if (brSel && wantedBrId && Array.from(brSel.options).some(o => o.value === wantedBrId)) brSel.value = wantedBrId;
+            else if (brSel && brSel.options.length) brSel.selectedIndex = 0;
+
             setVal("cst_customer_type", c.customer_type || "");
             setVal("cst_legal_entity_type", c.legal_entity_type || "");
             setVal("cst_trade_name", c.trade_name || "");
             setVal("cst_group_parent_company", c.group_parent_company || "");
-            setVal("cst_customer_status", c.customer_status || "Pending Verification");
+            setVal("cst_customer_status", c.customer_status || "Active");
             setVal("cst_customer_since", c.customer_since ? String(c.customer_since).slice(0, 10) : "");
             setVal("cst_industry_sector", c.industry_sector || "");
             setVal("cst_website", c.website || "");
@@ -996,14 +1590,68 @@
             branchAddresses = Array.isArray(c.branch_addresses) ? JSON.parse(JSON.stringify(c.branch_addresses)) : [];
 
             kycState = defaultKycState();
+            const docMap = new Map();
+            (c.documents || []).forEach(doc => docMap.set(`${doc.doc_category}:${doc.doc_key}`, doc));
             if (c.kyc_documents && typeof c.kyc_documents === "object") {
-                KYC_DEFS.forEach(def => {
-                    if (c.kyc_documents[def.key]) kycState[def.key] = { ...kycState[def.key], ...c.kyc_documents[def.key] };
+                ALL_KYC_DEFS.forEach(def => {
+                    if (c.kyc_documents[def.key]) {
+                        kycState[def.key] = { ...kycState[def.key], ...c.kyc_documents[def.key] };
+                        const docRow = docMap.get(`standard:${def.key}`);
+                        if (docRow) {
+                            kycState[def.key].verificationStatus = docRow.verification_status || kycState[def.key].verificationStatus;
+                            kycState[def.key].checkerRemark = docRow.checker_remark || kycState[def.key].checkerRemark || "";
+                            if (docRow.has_file && (!kycState[def.key].attachment || !kycState[def.key].attachment.file_url)) {
+                                kycState[def.key].attachment = {
+                                    ...(kycState[def.key].attachment || {}),
+                                    name: docRow.file_name,
+                                    type: docRow.mime_type,
+                                    size: docRow.file_size,
+                                    document_id: docRow.document_id,
+                                    file_url: docRow.file_url
+                                };
+                            }
+                        }
+                    }
                 });
             }
-            kycState.pan.applicable = true;
-            otherDocuments = Array.isArray(c.kyc_documents?.otherDocuments) ? JSON.parse(JSON.stringify(c.kyc_documents.otherDocuments)) : [];
             bankState = c.bank_details && typeof c.bank_details === "object" ? { ...defaultBankState(), ...c.bank_details } : defaultBankState();
+            const chqDoc = docMap.get("bank_cheque:cancelled_cheque");
+            if (chqDoc) {
+                bankState.verificationStatus = chqDoc.verification_status || bankState.verificationStatus;
+                bankState.checkerRemark = chqDoc.checker_remark || bankState.checkerRemark || "";
+                if (chqDoc.has_file && (!bankState.cancelledCheque || !bankState.cancelledCheque.file_url)) {
+                    bankState.cancelledCheque = {
+                        ...(bankState.cancelledCheque || {}),
+                        name: chqDoc.file_name,
+                        type: chqDoc.mime_type,
+                        size: chqDoc.file_size,
+                        document_id: chqDoc.document_id,
+                        file_url: chqDoc.file_url
+                    };
+                }
+            }
+            otherDocs = Array.isArray(c.other_documents) ? JSON.parse(JSON.stringify(c.other_documents)) : [];
+            otherDocs.forEach(od => {
+                const docRow = docMap.get(`other:${od.docKey}`);
+                if (docRow) {
+                    od.verificationStatus = docRow.verification_status || od.verificationStatus;
+                    od.checkerRemark = docRow.checker_remark || od.checkerRemark || "";
+                    if (docRow.has_file && (!od.attachment || !od.attachment.file_url)) {
+                        od.attachment = { ...(od.attachment || {}), name: docRow.file_name, type: docRow.mime_type, size: docRow.file_size, document_id: docRow.document_id, file_url: docRow.file_url };
+                    }
+                }
+            });
+            additionalRequests = Array.isArray(c.additional_doc_requests) ? JSON.parse(JSON.stringify(c.additional_doc_requests)) : [];
+            additionalRequests.forEach(rq => {
+                const docRow = docMap.get(`additional_request:${rq.docKey}`);
+                if (docRow) {
+                    rq.verificationStatus = docRow.verification_status || rq.verificationStatus;
+                    rq.checkerRemark = docRow.checker_remark || rq.checkerRemark || "";
+                    if (docRow.has_file && (!rq.attachment || !rq.attachment.file_url)) {
+                        rq.attachment = { ...(rq.attachment || {}), name: docRow.file_name, type: docRow.mime_type, size: docRow.file_size, document_id: docRow.document_id, file_url: docRow.file_url };
+                    }
+                }
+            });
 
             setVal("cst_payment_terms", c.payment_terms || "Credit");
             setVal("cst_credit_days", c.credit_days ?? 30);
@@ -1018,20 +1666,50 @@
 
             setVal("cst_created_by", c.created_by || "AUTO ON SAVE");
             setVal("cst_created_at", fmtDateTime(c.created_at));
+            setVal("cst_maker_checked_by", c.maker_checked_by ? `${c.maker_checked_by} (${fmtShortStamp(c.maker_checked_at)})` : "Pending Maker Self-Check");
             setVal("cst_modified_by", c.modified_by || "AUTO ON SAVE");
             setVal("cst_modified_at", fmtDateTime(c.modified_at));
             setVal("cst_overall_verification_status", c.overall_verification_status || "Pending");
             setVal("cst_verified_by", c.verified_by || "");
             setVal("cst_verification_date", c.verification_date ? fmtDateTime(c.verification_date) : "AUTO ON VERIFICATION");
+            setVal("cst_verification_remarks", c.verification_remarks || "");
 
-            const savedMakerStatus = c.tab_verification_status && typeof c.tab_verification_status === "object" ? c.tab_verification_status : {};
-            tabVerifications = { tab1: Boolean(savedMakerStatus.tab1?.confirmed ?? c.tab_verifications?.tab1), tab2: Boolean(savedMakerStatus.tab2?.confirmed ?? c.tab_verifications?.tab2), tab3: Boolean(savedMakerStatus.tab3?.confirmed ?? c.tab_verifications?.tab3), tab4: Boolean(savedMakerStatus.tab4?.confirmed ?? c.tab_verifications?.tab4), tab5: Boolean(savedMakerStatus.tab5?.confirmed ?? c.tab_verifications?.tab5), tab6: false };
-            tabLockMeta = loadCstLockMeta(cid(), c.customer_id);
-            TABS.forEach(t => {
-                if (tabVerifications[t.id] && !tabLockMeta[t.id]?.verified) {
-                    tabLockMeta[t.id] = { verified: true, verifiedBy: c.verified_by || c.modified_by || getUserStamp().label, verifiedAt: c.verification_date || c.modified_at || "" };
+            const tab6Ov = document.getElementById("cstTab6OverrideHost");
+            if (tab6Ov) {
+                tab6Ov.replaceChildren();
+                if (c.superadmin_override?.overridden) {
+                    const box = el("div", "cst-alert-banner is-override");
+                    box.style.marginTop = "12px";
+                    box.append(el("span", "", `SUPERADMIN OVERRIDE APPROVED by ${c.superadmin_override.overridden_by} · Reason: ${c.superadmin_override.reason}`));
+                    if (c.superadmin_override.file_url || c.superadmin_override.document_id) {
+                        const prev = el("button", "cst-mini-btn is-override", `Preview Signed Declaration (${c.superadmin_override.file_name || "PDF"})`);
+                        prev.type = "button";
+                        prev.onclick = () => openDocumentPreviewModal({
+                            name: c.superadmin_override.file_name,
+                            document_id: c.superadmin_override.document_id,
+                            file_url: c.superadmin_override.file_url
+                        }, "Superadmin Override Signed Declaration");
+                        box.append(prev);
+                    }
+                    tab6Ov.append(box);
                 }
+            }
+
+            tabVerificationStatus = emptyTabVerificationStatus();
+            const srcStatus = c.tab_verification_status || {};
+            const leg = c.tab_verifications || {};
+            TABS.forEach(t => {
+                const s = srcStatus[t.id] || {};
+                const checked = s.makerChecked !== undefined ? Boolean(s.makerChecked) : Boolean(leg[t.id]);
+                tabVerificationStatus[t.id] = {
+                    ...tabVerificationStatus[t.id],
+                    ...s,
+                    makerChecked: checked,
+                    makerBy: checked ? (s.makerBy || c.maker_checked_by || c.modified_by || getUserStamp().label) : ""
+                };
             });
+
+            renderEntryAlertBanner(c);
             pinHint.textContent = "";
             TABS.forEach(t => applyTabLock(t.id));
             refreshProgress();
@@ -1039,6 +1717,8 @@
 
         function collectPayload() {
             const g = id => (document.getElementById(id)?.value || "").trim();
+            const tabLegacy = {};
+            TABS.forEach(t => { tabLegacy[t.id] = Boolean(tabVerificationStatus[t.id]?.makerChecked); });
             return {
                 customer_id: editingCustomerId || undefined,
                 branch_id: g("cst_branch_id") ? Number(g("cst_branch_id")) : null,
@@ -1070,8 +1750,10 @@
                 city: g("cst_city"),
                 country: g("cst_country") || "India",
                 branch_addresses: branchAddresses,
-                kyc_documents: { ...kycState, otherDocuments: otherDocuments.map((doc,index)=>({ ...doc, documentKey:"OTHER_DOCUMENT_"+(index+1) })) },
+                kyc_documents: kycState,
                 bank_details: bankState,
+                other_documents: otherDocs,
+                additional_doc_requests: additionalRequests,
                 payment_terms: g("cst_payment_terms") || "Credit",
                 credit_days: Number(g("cst_credit_days") || 0),
                 credit_limit: Number(g("cst_credit_limit") || 0),
@@ -1082,21 +1764,29 @@
                 default_billing_cycle: g("cst_default_billing_cycle") || "Monthly",
                 turnover_last_2_years: g("cst_turnover_last_2_years") === "" ? null : Number(g("cst_turnover_last_2_years")),
                 projected_monthly_business: g("cst_projected_monthly_business") === "" ? null : Number(g("cst_projected_monthly_business")),
-                tab_verifications: tabVerifications,
-                tab_verification_status: Object.fromEntries(["tab1","tab2","tab3","tab4","tab5"].map(key => [key,{confirmed:Boolean(tabVerifications[key])}])),
+                tab_verifications: tabLegacy,
+                tab_verification_status: tabVerificationStatus,
                 overall_verification_status: g("cst_overall_verification_status") || "Pending",
                 verified_by: g("cst_verified_by")
             };
         }
 
         async function openNewCustomer() {
-            regView.hidden = true;
-            formView.hidden = false;
-            if (companyCtx) companyCtx.hidden = true;
+            setViewMode("entry");
             editingCustomerId = null;
             editingSnapshot = null;
-            await loadBranchesCatalog(0);
-            applyCustomerData({ customer_status: "Pending Verification", country: "India", payment_terms: "Credit", credit_days: 30, credit_limit: 0, default_currency: "INR", gst_treatment: "Registered", default_billing_cycle: "Monthly", overall_verification_status: "Pending" });
+            await Promise.all([loadBranchesCatalog(0), loadDocTypesCatalog()]);
+            applyCustomerData({
+                customer_status: "Active",
+                country: "India",
+                payment_terms: "Credit",
+                credit_days: 30,
+                credit_limit: 0,
+                default_currency: "INR",
+                gst_treatment: "Registered",
+                default_billing_cycle: "Monthly",
+                overall_verification_status: "Pending"
+            });
             setFormMode("new");
             switchTab("tab1");
             status(root, "NEW CUSTOMER REGISTRATION (CST-01)");
@@ -1104,19 +1794,475 @@
 
         async function openCustomer(id, mode = "edit") {
             try {
-                const res = await api("/api/cst/customers/" + id);
+                const [res] = await Promise.all([api("/api/cst/customers/" + id), loadDocTypesCatalog()]);
                 companyContext = res.companyContext || companyContext;
                 editingCustomerId = res.customer.customer_id;
-                requestedDocuments = res.documentRequests || [];
                 editingSnapshot = JSON.parse(JSON.stringify(res.customer));
-                regView.hidden = true;
-                formView.hidden = false;
-                if (companyCtx) companyCtx.hidden = true;
+                setViewMode("entry");
                 await loadBranchesCatalog(res.customer.branch_id || 0);
                 applyCustomerData(res.customer);
                 setFormMode(mode);
                 switchTab("tab1");
                 status(root, `${res.customer.customer_code} LOADED`, "success");
+            } catch (err) {
+                status(root, err.message, "error");
+            }
+        }
+
+        // ============================================================
+        // VIEW 3: CUSTOMER VERIFICATION DESK (CHECKER REVIEW & OVERRIDE)
+        // ============================================================
+        async function loadVerificationQueue(openCustomerId = null) {
+            try {
+                const data = await api("/api/cst/verification-queue");
+                verificationQueue = data.queue || [];
+                companyContext = data.companyContext || companyContext;
+                const pendingCount = verificationQueue.filter(c => String(c.overall_verification_status || "Pending") !== "Verified").length;
+                const badge = document.getElementById("cstVerifyQueueBadge");
+                if (badge) badge.textContent = String(pendingCount);
+                renderVerificationQueue();
+                if (openCustomerId) {
+                    const target = verificationQueue.find(c => Number(c.customer_id) === Number(openCustomerId));
+                    if (target) openReviewConsole(target);
+                }
+            } catch (err) {
+                status(root, err.message, "error");
+            }
+        }
+
+        function renderVerificationQueue() {
+            const q = (document.getElementById("cstVerifySearch")?.value || "").trim().toLowerCase();
+            const vSt = (document.getElementById("cstVerifyStatusFilter")?.value || "").trim().toLowerCase();
+            const rows = verificationQueue.filter(c => {
+                if (vSt && String(c.overall_verification_status || "Pending").toLowerCase() !== vSt) return false;
+                if (!q) return true;
+                return [c.customer_code, c.customer_name, c.pan_number, c.gstin_number, c.maker_checked_by, c.branch_name]
+                    .some(v => String(v || "").toLowerCase().includes(q));
+            });
+            document.getElementById("cstQueueCountPill").textContent = `${rows.length} Customers`;
+            const tbody = document.getElementById("cstVerifyQueueRows");
+            tbody.replaceChildren();
+            if (!rows.length) {
+                const tr = el("tr");
+                const td = el("td", "ef-empty-cell", "No customer entries match the Verification Queue filter.");
+                td.colSpan = 9;
+                tr.append(td);
+                tbody.append(tr);
+                return;
+            }
+            rows.forEach(c => {
+                const tr = el("tr", "ef-branch-row");
+                const docSummary = `${c.verified_docs_count || 0} Verified · ${c.pending_docs_count || 0} Pending` + (c.rejected_docs_count ? ` · ${c.rejected_docs_count} Rej` : "");
+                const vTd = el("td");
+                vTd.append(el("span", "ef-status-badge " + statusBadgeClass(c.overall_verification_status), c.overall_verification_status || "Pending"));
+                const actTd = el("td");
+                const revBtn = el("button", "erp-btn erp-btn-primary ef-btn-xs", "REVIEW & VERIFY");
+                revBtn.type = "button";
+                revBtn.onclick = () => openReviewConsole(c);
+                actTd.append(revBtn);
+
+                tr.append(
+                    el("td", "ef-mono", c.customer_code || ""),
+                    el("td", "ef-strong-cell", c.customer_name || ""),
+                    el("td", "", c.branch_name || "Head Office"),
+                    el("td", "", c.maker_checked_by || c.created_by || "—"),
+                    el("td", "ef-mono", `${c.confirmed_tabs_count ?? 0} / 5`),
+                    el("td", "ef-mono", String(c.attached_docs_count ?? 0)),
+                    el("td", "", docSummary),
+                    vTd,
+                    actTd
+                );
+                tbody.append(tr);
+            });
+        }
+
+        function getMirroredTabFields(c, tabId) {
+            if (tabId === "tab1") {
+                return [
+                    ["Customer Code", c.customer_code],
+                    ["Legal Name", c.customer_name],
+                    ["Branch", c.branch_label || c.branch_name || "Head Office"],
+                    ["Customer Type", c.customer_type],
+                    ["Legal Entity Type", c.legal_entity_type],
+                    ["Trade Name", c.trade_name],
+                    ["Parent Group", c.group_parent_company],
+                    ["Customer Status", c.customer_status],
+                    ["Customer Since", c.customer_since],
+                    ["Industry Sector", c.industry_sector],
+                    ["Website", c.website],
+                    ["Category / Source", [c.customer_category, c.customer_source].filter(Boolean).join(" · ")]
+                ];
+            }
+            if (tabId === "tab2") {
+                return [
+                    ["Primary Contact", c.primary_contact_person],
+                    ["Designation", c.designation],
+                    ["Mobile Number", c.mobile_number],
+                    ["Alternate Mobile", c.alternate_mobile],
+                    ["Email Address", c.email_address],
+                    ["Alternate Email", c.alternate_email],
+                    ["Landline", c.landline],
+                    ["WhatsApp", c.whatsapp_number]
+                ];
+            }
+            if (tabId === "tab3") {
+                const plants = Array.isArray(c.branch_addresses) ? c.branch_addresses : [];
+                return [
+                    ["PIN Code", c.pin_code],
+                    ["City / District", [c.city, c.district].filter(Boolean).join(", ")],
+                    ["State / Country", [c.state, c.country].filter(Boolean).join(", ")],
+                    ["Registered Address", c.registered_address],
+                    ["Billing Address", c.same_as_registered ? "Same as Registered" : c.billing_address],
+                    ["Additional Plant / Branch Locations", plants.length ? plants.map(p => `${p.locationName || p.city} (${p.pinCode || ""})`).join("; ") : ""]
+                ];
+            }
+            if (tabId === "tab5") {
+                return [
+                    ["Payment Terms", c.payment_terms],
+                    ["Credit Days", `${c.credit_days ?? 0} Days`],
+                    ["Credit Limit", `${c.default_currency === "USD" ? "$" : "₹"} ${fmtINR(c.credit_limit || 0)}`],
+                    ["GST Treatment", c.gst_treatment],
+                    ["Billing Cycle", c.default_billing_cycle],
+                    ["TDS Applicable", c.tds_applicable ? `Yes (${c.tds_section || ""})` : "No"],
+                    ["Turnover (Last 2 Yrs)", c.turnover_last_2_years ? `₹ ${fmtINR(c.turnover_last_2_years)}` : ""],
+                    ["Projected Monthly Business", c.projected_monthly_business ? `₹ ${fmtINR(c.projected_monthly_business)}` : ""]
+                ];
+            }
+            return [];
+        }
+
+        function openReviewConsole(customerObj) {
+            reviewingCustomer = customerObj;
+            verifyDrawer = null;
+            document.getElementById("cstVerifyQueuePanel").hidden = true;
+            const detail = document.getElementById("cstVerifyDetailPanel");
+            detail.hidden = false;
+            renderReviewConsole();
+        }
+
+        function renderReviewConsole() {
+            const c = reviewingCustomer;
+            const detail = document.getElementById("cstVerifyDetailPanel");
+            if (!c || !detail) return;
+            detail.replaceChildren();
+
+            // Header bar with Checker & Superadmin actions
+            const hdr = el("div", "cst-verify-header");
+            const left = el("div");
+            left.append(el("strong", "", `${c.customer_code} — ${c.customer_name}`));
+            const meta = el("div", "cst-verify-meta");
+            meta.append(
+                el("span", "", `Branch: ${c.branch_name || "Head Office"}`),
+                el("span", "", `Created By: ${c.created_by || "—"}`),
+                el("span", "", `Maker Confirmed By: ${c.maker_checked_by || "Not Confirmed Yet"}`),
+                el("span", "ef-status-badge " + statusBadgeClass(c.overall_verification_status), `Status: ${c.overall_verification_status || "Pending"}`)
+            );
+            left.append(meta);
+
+            const acts = el("div", "cst-verify-actions");
+            const backBtn = el("button", "erp-btn erp-btn-secondary", "← QUEUE");
+            backBtn.type = "button";
+            backBtn.onclick = () => {
+                document.getElementById("cstVerifyDetailPanel").hidden = true;
+                document.getElementById("cstVerifyQueuePanel").hidden = false;
+            };
+            const openEntryBtn = el("button", "erp-btn erp-btn-secondary", "EDIT IN CST-01");
+            openEntryBtn.type = "button";
+            openEntryBtn.onclick = () => openCustomer(c.customer_id, "edit");
+            const appCustBtn = el("button", "erp-btn erp-btn-primary", "APPROVE CUSTOMER");
+            appCustBtn.type = "button";
+            appCustBtn.onclick = () => submitVerifyAction(c.customer_id, { action: "approve_customer" }, "Customer approved & verified");
+            const rejCustBtn = el("button", "cst-mini-btn is-reject", "REJECT CUSTOMER");
+            rejCustBtn.type = "button";
+            rejCustBtn.onclick = () => { verifyDrawer = verifyDrawer === "reject_customer" ? null : "reject_customer"; renderReviewConsole(); };
+            const reqDocBtn = el("button", "cst-mini-btn", "+ REQUEST ADDITIONAL DOC");
+            reqDocBtn.type = "button";
+            reqDocBtn.onclick = () => { verifyDrawer = verifyDrawer === "request_doc" ? null : "request_doc"; renderReviewConsole(); };
+            const ovBtn = el("button", "cst-mini-btn is-override", "SUPERADMIN OVERRIDE");
+            ovBtn.type = "button";
+            ovBtn.onclick = () => { verifyDrawer = verifyDrawer === "superadmin_override" ? null : "superadmin_override"; renderReviewConsole(); };
+
+            acts.append(backBtn, openEntryBtn, appCustBtn, rejCustBtn, reqDocBtn, ovBtn);
+            hdr.append(left, acts);
+            detail.append(hdr);
+
+            if (c.verification_remarks) {
+                detail.append(el("div", "cst-alert-banner " + (c.superadmin_override?.overridden ? "is-override" : (c.overall_verification_status === "Rejected" ? "" : "is-request")), `Audit / Checker Note: ${c.verification_remarks}`));
+            }
+
+            // Action Drawers (Reject Customer / Request Additional Doc / Superadmin Override)
+            if (verifyDrawer === "reject_customer") {
+                const dw = el("div", "cst-action-drawer is-danger");
+                dw.append(el("strong", "", "REJECT ENTRY & RETURN TO MAKER"));
+                const inp = el("input");
+                inp.style.cssText = "width:100%;margin:8px 0;padding:7px 10px;border:1px solid #fca5a5;border-radius:6px;";
+                inp.placeholder = "Enter mandatory rejection reason for Maker...";
+                const row = el("div", "erp-act-dock");
+                const sub = el("button", "erp-btn erp-btn-primary", "CONFIRM REJECTION");
+                sub.type = "button";
+                sub.onclick = () => submitVerifyAction(c.customer_id, { action: "reject_customer", remark: inp.value.trim() }, "Entry rejected and returned to Maker");
+                const can = el("button", "erp-btn erp-btn-secondary", "CANCEL");
+                can.type = "button";
+                can.onclick = () => { verifyDrawer = null; renderReviewConsole(); };
+                row.append(can, sub);
+                dw.append(inp, row);
+                detail.append(dw);
+            } else if (verifyDrawer === "request_doc") {
+                const dw = el("div", "cst-action-drawer");
+                dw.append(el("strong", "", "REQUEST ADDITIONAL DOCUMENT FROM MAKER"));
+                const grid = el("div", "ef-grid ef-grid-3");
+                grid.style.margin = "8px 0";
+                const nameInp = el("input"); nameInp.placeholder = "Document Name * (e.g. Audited Balance Sheet)";
+                const mandSel = el("select"); mandSel.innerHTML = `<option value="true">Mandatory: YES</option><option value="false">Mandatory: NO</option>`;
+                const remInp = el("input"); remInp.placeholder = "Checker Remarks / Instructions";
+                const f1 = el("label", "ef-field"); f1.append(el("span", "", "DOCUMENT NAME *"), nameInp);
+                const f2 = el("label", "ef-field"); f2.append(el("span", "", "MANDATORY"), mandSel);
+                const f3 = el("label", "ef-field"); f3.append(el("span", "", "CHECKER REMARK"), remInp);
+                grid.append(f1, f2, f3);
+                const row = el("div", "erp-act-dock");
+                const can = el("button", "erp-btn erp-btn-secondary", "CANCEL");
+                can.type = "button";
+                can.onclick = () => { verifyDrawer = null; renderReviewConsole(); };
+                const sub = el("button", "erp-btn erp-btn-primary", "SEND DOCUMENT REQUEST");
+                sub.type = "button";
+                sub.onclick = () => submitVerifyAction(c.customer_id, {
+                    action: "request_additional_doc",
+                    doc_name: nameInp.value.trim(),
+                    is_mandatory: mandSel.value === "true",
+                    remark: remInp.value.trim()
+                }, "Additional document request added");
+                row.append(can, sub);
+                dw.append(grid, row);
+                detail.append(dw);
+            } else if (verifyDrawer === "superadmin_override") {
+                const dw = el("div", "cst-action-drawer is-override");
+                dw.append(el("strong", "", "SUPERADMIN / MANAGEMENT OVERRIDE (SIGNED DECLARATION REQUIRED)"));
+                const grid = el("div", "ef-grid ef-grid-2");
+                grid.style.margin = "8px 0";
+                const reasonInp = el("input"); reasonInp.placeholder = "Override justification reason * (e.g. MD Approved Credit Exception)";
+                const refInp = el("input"); refInp.placeholder = "Declaration Reference No. (optional)";
+                let declAtt = null;
+                const fileInp = el("input"); fileInp.type = "file"; fileInp.accept = ".pdf,.jpg,.jpeg,.png,.webp";
+                const fMeta = el("small", "ef-file-meta", "Mandatory: Attach Signed Management Declaration (PDF/JPG)");
+                fileInp.onchange = async () => {
+                    const f = fileInp.files?.[0];
+                    if (!f) return;
+                    try {
+                        declAtt = await readAttachmentFile(f);
+                        fMeta.textContent = `Ready: ${declAtt.name}`;
+                    } catch (err) {
+                        fileInp.value = "";
+                        status(root, err.message, "error");
+                    }
+                };
+                const l1 = el("label", "ef-field"); l1.append(el("span", "", "OVERRIDE JUSTIFICATION REASON *"), reasonInp);
+                const l2 = el("label", "ef-field"); l2.append(el("span", "", "DECLARATION REF NO."), refInp);
+                const l3 = el("div", "ef-field ef-full"); l3.append(el("span", "", "SIGNED DECLARATION ATTACHMENT * (PDF / JPG / PNG)"), fileInp, fMeta);
+                grid.append(l1, l2, l3);
+                const row = el("div", "erp-act-dock");
+                const can = el("button", "erp-btn erp-btn-secondary", "CANCEL");
+                can.type = "button";
+                can.onclick = () => { verifyDrawer = null; renderReviewConsole(); };
+                const sub = el("button", "erp-btn erp-btn-primary", "AUTHORIZE SUPERADMIN OVERRIDE");
+                sub.type = "button";
+                sub.onclick = () => {
+                    if (!declAtt) return status(root, "Signed Declaration attachment is mandatory for Superadmin Override", "error");
+                    submitVerifyAction(c.customer_id, {
+                        action: "superadmin_override",
+                        override_reason: reasonInp.value.trim(),
+                        declaration_ref: refInp.value.trim(),
+                        declaration_attachment: declAtt
+                    }, "Superadmin Override completed & Customer Verified");
+                };
+                row.append(can, sub);
+                dw.append(grid, row);
+                detail.append(dw);
+            }
+
+            // Mirrored 5 Review Tabs (01–05)
+            const rTabs = el("nav", "ef-tabs ef-branch-section-tabs");
+            const reviewTabDefs = TABS.slice(0, 5);
+            reviewTabDefs.forEach(t => {
+                const ts = c.tab_verification_status?.[t.id] || {};
+                const confirmed = Boolean(ts.makerChecked ?? c.tab_verifications?.[t.id]);
+                const btn = el("button", verifyActiveTab === t.id ? "active" : "");
+                btn.type = "button";
+                btn.textContent = `${t.badge} · ${t.title.toUpperCase()} ` + (ts.checkerStatus === "Approved" ? "✓" : ts.checkerStatus === "Rejected" ? "✕" : confirmed ? "●" : "○");
+                btn.onclick = () => { verifyActiveTab = t.id; renderReviewConsole(); };
+                rTabs.append(btn);
+            });
+            detail.append(rTabs);
+
+            const curTabDef = reviewTabDefs.find(t => t.id === verifyActiveTab) || reviewTabDefs[0];
+            const tabState = c.tab_verification_status?.[curTabDef.id] || {};
+            const isMakerConfirmed = Boolean(tabState.makerChecked ?? c.tab_verifications?.[curTabDef.id]);
+
+            const card = el("div", "cst-matrix-section");
+            const cHead = el("div", "cst-matrix-head");
+            const chL = el("div");
+            chL.append(
+                el("strong", "", `MIRROR REVIEW — TAB ${curTabDef.badge}: ${curTabDef.title.toUpperCase()}`),
+                el("small", "", isMakerConfirmed
+                    ? `Maker Confirmed by ${tabState.makerBy || c.maker_checked_by || "Maker"} ${fmtShortStamp(tabState.makerAt)}`
+                    : "Maker has NOT confirmed this tab yet — displaying only filled entries")
+            );
+            const chR = el("div", "cst-matrix-actions");
+            chR.append(el("span", "ef-status-badge " + statusBadgeClass(tabState.checkerStatus || "Pending"), `Checker: ${tabState.checkerStatus || "Pending"}`));
+            cHead.append(chL, chR);
+            card.append(cHead);
+
+            const cBody = el("div", "", "");
+            cBody.style.padding = "12px 14px";
+            if (!isMakerConfirmed) {
+                cBody.append(el("div", "cst-alert-banner is-request", "Tab not yet Maker-Confirmed. Checker should confirm only verified Maker submissions."));
+            }
+
+            if (curTabDef.id !== "tab4") {
+                const pairs = getMirroredTabFields(c, curTabDef.id).filter(([, v]) => String(v || "").trim() !== "");
+                if (!pairs.length) {
+                    cBody.append(el("p", "ef-hint", "No filled fields submitted on this tab."));
+                } else {
+                    const kvGrid = el("div", "cst-mirror-grid");
+                    pairs.forEach(([k, v]) => {
+                        const kv = el("div", "cst-mirror-kv");
+                        kv.append(el("span", "", k), el("strong", "", String(v)));
+                        kvGrid.append(kv);
+                    });
+                    cBody.append(kvGrid);
+                }
+            } else {
+                // TAB 04 CHECKER DOCUMENT MATRIX
+                const docs = Array.isArray(c.documents) ? c.documents : [];
+                const docTable = el("table", "cst-kyc-matrix-table");
+                docTable.innerHTML = `<thead><tr>
+                    <th>CATEGORY</th>
+                    <th>DOCUMENT NAME / TYPE</th>
+                    <th>NUMBER / ACCOUNT</th>
+                    <th>FILE</th>
+                    <th>STATUS / REMARK</th>
+                    <th>CHECKER ACTIONS</th>
+                </tr></thead>`;
+                const dBody = el("tbody");
+                if (!docs.length) {
+                    const tr = el("tr");
+                    const td = el("td", "ef-empty-cell", "No applicable documents or attachments recorded for this customer.");
+                    td.colSpan = 6;
+                    tr.append(td);
+                    dBody.append(tr);
+                } else {
+                    docs.forEach(doc => {
+                        const tr = el("tr");
+                        const catLbl = doc.doc_category === "standard" ? "Standard KYC"
+                            : doc.doc_category === "bank_cheque" ? "Bank Cheque"
+                                : doc.doc_category === "other" ? "Others Doc"
+                                    : doc.doc_category === "override_declaration" ? "Override Decl."
+                                        : "Additional Req.";
+                        const nameTd = el("td");
+                        nameTd.append(el("strong", "", doc.doc_name || doc.doc_key), doc.doc_type ? el("small", "ef-crm-sub", doc.doc_type) : "");
+
+                        const fTd = el("td");
+                        if (doc.has_file) {
+                            const fRow = el("div", "cst-file-row");
+                            const pBtn = el("button", "cst-mini-btn", "Preview");
+                            pBtn.type = "button";
+                            pBtn.onclick = () => openDocumentPreviewModal({ name: doc.file_name, type: doc.mime_type, document_id: doc.document_id, file_url: doc.file_url }, doc.doc_name);
+                            const dlBtn = el("button", "cst-mini-btn", "Download");
+                            dlBtn.type = "button";
+                            dlBtn.onclick = () => triggerDownload({ name: doc.file_name, type: doc.mime_type, document_id: doc.document_id, file_url: doc.file_url });
+                            fRow.append(el("span", "cst-file-chip", doc.file_name || "File"), pBtn, dlBtn);
+                            fTd.append(fRow);
+                        } else {
+                            fTd.append(el("small", "ef-file-meta", "No file attached"));
+                        }
+
+                        const sTd = el("td");
+                        sTd.append(el("span", "ef-status-badge " + statusBadgeClass(doc.verification_status), doc.verification_status || "Pending"));
+                        if (doc.checker_remark) sTd.append(el("small", "ef-crm-sub", doc.checker_remark));
+
+                        const aTd = el("td");
+                        const actWrap = el("div", "cst-file-row");
+                        if (doc.doc_category !== "override_declaration") {
+                            const appBtn = el("button", "cst-mini-btn is-approve", "Approve");
+                            appBtn.type = "button";
+                            appBtn.onclick = () => submitVerifyAction(c.customer_id, {
+                                action: "approve_doc",
+                                document_id: doc.document_id,
+                                doc_category: doc.doc_category,
+                                doc_key: doc.doc_key
+                            }, `Approved ${doc.doc_name}`);
+
+                            const rejBtn = el("button", "cst-mini-btn is-reject", "Reject");
+                            rejBtn.type = "button";
+                            const rejInline = el("div", "cst-file-row");
+                            rejInline.hidden = true;
+                            rejInline.style.marginTop = "4px";
+                            const rInp = el("input");
+                            rInp.placeholder = "Rejection remark *";
+                            rInp.style.maxWidth = "170px";
+                            const rGo = el("button", "cst-mini-btn is-reject", "Send");
+                            rGo.type = "button";
+                            rGo.onclick = () => submitVerifyAction(c.customer_id, {
+                                action: "reject_doc",
+                                document_id: doc.document_id,
+                                doc_category: doc.doc_category,
+                                doc_key: doc.doc_key,
+                                remark: rInp.value.trim()
+                            }, `Rejected ${doc.doc_name}`);
+                            rejInline.append(rInp, rGo);
+                            rejBtn.onclick = () => { rejInline.hidden = !rejInline.hidden; if (!rejInline.hidden) rInp.focus(); };
+                            actWrap.append(appBtn, rejBtn);
+                            aTd.append(actWrap, rejInline);
+                        } else {
+                            aTd.append(el("small", "ef-file-meta", "Declaration Logged"));
+                        }
+
+                        tr.append(
+                            el("td", "", catLbl),
+                            nameTd,
+                            el("td", "ef-mono", doc.doc_number || "—"),
+                            fTd,
+                            sTd,
+                            aTd
+                        );
+                        dBody.append(tr);
+                    });
+                }
+                docTable.append(dBody);
+                cBody.append(docTable);
+            }
+            card.append(cBody);
+
+            // Tab-level Checker Approval Bar
+            const tBar = el("div", "cst-tab-checker-bar");
+            const tabRejInp = el("input");
+            tabRejInp.placeholder = `Tab ${curTabDef.badge} remark (required only on Reject Tab)...`;
+            tabRejInp.style.cssText = "flex:1 1 240px;height:30px;padding:4px 9px;border:1px solid #bfd2e8;border-radius:5px;font-size:11.5px;";
+            const tBtns = el("div", "erp-act-dock");
+            const appTabBtn = el("button", "cst-mini-btn is-approve", `APPROVE TAB ${curTabDef.badge}`);
+            appTabBtn.type = "button";
+            appTabBtn.onclick = () => submitVerifyAction(c.customer_id, { action: "approve_tab", tab_id: curTabDef.id, remark: tabRejInp.value.trim() }, `Tab ${curTabDef.badge} Approved`);
+            const rejTabBtn = el("button", "cst-mini-btn is-reject", `REJECT TAB ${curTabDef.badge}`);
+            rejTabBtn.type = "button";
+            rejTabBtn.onclick = () => submitVerifyAction(c.customer_id, { action: "reject_tab", tab_id: curTabDef.id, remark: tabRejInp.value.trim() }, `Tab ${curTabDef.badge} Rejected`);
+            tBtns.append(appTabBtn, rejTabBtn);
+            tBar.append(tabRejInp, tBtns);
+            card.append(tBar);
+
+            detail.append(card);
+        }
+
+        async function submitVerifyAction(customerId, payload, okMsg) {
+            try {
+                const res = await api(`/api/cst/customers/${customerId}/verify`, payload);
+                reviewingCustomer = res.customer;
+                verifyDrawer = null;
+                renderReviewConsole();
+                status(root, okMsg, "success");
+                await Promise.all([loadCustomers(true), loadVerificationQueue()]);
+                if (editingCustomerId && Number(editingCustomerId) === Number(customerId)) {
+                    editingSnapshot = JSON.parse(JSON.stringify(res.customer));
+                    applyCustomerData(res.customer);
+                }
             } catch (err) {
                 status(root, err.message, "error");
             }
@@ -1241,9 +2387,7 @@
                 list.replaceChildren();
                 clauses.forEach(([head, body]) => {
                     const li = el("li");
-                    const b = el("strong", "", head + " ");
-                    const span = el("span", "", body);
-                    li.append(b, span);
+                    li.append(el("strong", "", head + " "), el("span", "", body));
                     list.append(li);
                 });
             }
@@ -1266,652 +2410,88 @@
 
         document.getElementById("cstTopAgreementBtn").onclick = () => openCreditAgreementModal(collectPayload());
         document.getElementById("cstTab5AgreementBtn").onclick = () => openCreditAgreementModal(collectPayload());
-
-        // Independent Verification Desk (server-backed)
-        let activeVerificationCustomerId = null;
-        let activeVerificationData = null;
-
-        async function loadVerificationDesk(customerId) {
-            activeVerificationCustomerId = Number(customerId);
-            if (!activeVerificationCustomerId) return;
-            const data = await api(`/api/cst/customers/${activeVerificationCustomerId}/verification`);
-            activeVerificationData = data;
-            renderVerificationDesk(data);
-        }
-
-        function renderVerificationDesk(data) {
-            const c = data.customer || {};
-            const checks = data.checks || [];
-            const requests = data.documentRequests || [];
-            document.getElementById("cstVerifyCustomerTitle").textContent = c.customer_name || "Customer";
-            document.getElementById("cstVerifyCustomerCode").textContent = c.customer_code || "";
-            document.getElementById("cstVerifyCustomerStatus").textContent = String(c.overall_verification_status || "Pending").replace(/_/g," ").toUpperCase();
-
-            const documentCheckKeys=new Set(["TAB1_BASIC_IDENTITY","TAB2_CONTACT_DETAILS","TAB3_ADDRESS_LOCATIONS","TAB4_STATUTORY_KYC_BANK","TAB5_CREDIT_TERMS","CUSTOMER_NAME","REGISTERED_ADDRESS","PAN_DOCUMENT","GSTIN_DOCUMENT","TAN_DOCUMENT","CIN_LLPIN_DOCUMENT","ADDRESS_PROOF_DOCUMENT","UDYAM_DOCUMENT","BANK_CANCELLED_CHEQUE"]);
-            const required = checks.filter(x => x.required && (documentCheckKeys.has(String(x.check_key||"").toUpperCase()) || (String(x.check_key||"").startsWith("CUSTOM_REQUEST_") || String(x.check_key||"").startsWith("OTHER_DOCUMENT_"))));
-            const approved = required.filter(x => x.check_status === "Verified").length;
-            const percent = required.length ? Math.round(approved * 100 / required.length) : 0;
-            const remaining = required.length - approved;
-            document.getElementById("cstVerifyProgressText").textContent = `${approved} / ${required.length} Approved · ${percent}% · ${remaining} Remaining`;
-            document.getElementById("cstVerifyProgressFill").style.width = percent + "%";
-
-            const actor = getUserStamp();
-            const creator = String(c.created_by || "").trim().toLowerCase();
-            const actorNames = [actor.username, actor.fullName, actor.label].filter(Boolean).map(x => String(x).trim().toLowerCase());
-            const isCreator = !data.is_super_admin && Boolean(creator && actorNames.includes(creator));
-            const creatorNotice = document.getElementById("cstVerifyCreatorNotice");
-            creatorNotice.hidden = !isCreator;
-            creatorNotice.textContent = isCreator ? "ACCESS RESTRICTED: You created this customer entry. A different authorized verifier must complete the checks and final decision." : "";
-
-            const detailsHost = document.getElementById("cstVerifyCustomerDetails");
-            detailsHost.replaceChildren();
-            const makerStatus=c.tab_verification_status&&typeof c.tab_verification_status==="object"?c.tab_verification_status:{};
-            const makerConfirmed=tab=>Boolean(makerStatus[tab]?.confirmed??c.tab_verifications?.[tab]);
-            const kyc=c.kyc_documents&&typeof c.kyc_documents==="object"?c.kyc_documents:{};
-            const bank=c.bank_details&&typeof c.bank_details==="object"?c.bank_details:{};
-            const detailGroups = [
-                ["tab1","01 · BASIC IDENTITY",[
-                    ["Legal name",c.customer_name],["Trade name",c.trade_name],["Customer type",c.customer_type],["Legal entity",c.legal_entity_type],
-                    ["Parent company",c.group_parent_company],["Industry",c.industry_sector],["Website",c.website],["Customer category",c.customer_category],["Customer source",c.customer_source],["Branch",c.branch_name||c.branch_id]
-                ]],
-                ["tab2","02 · CONTACT DETAILS",[
-                    ["Contact person",c.primary_contact_person],["Designation",c.designation],["Mobile",c.mobile_number],["Alternate mobile",c.alternate_mobile],
-                    ["Email",c.email_address],["Alternate email",c.alternate_email],["Landline",c.landline],["WhatsApp",c.whatsapp_number]
-                ]],
-                ["tab3","03 · ADDRESS & LOCATIONS",[
-                    ["Registered address",c.registered_address],["City",c.city],["District",c.district],["State",c.state],["PIN code",c.pin_code],
-                    ["Country",c.country],["Billing address",c.billing_address]
-                ]],
-                ["tab4","04 · STATUTORY KYC & BANK DETAILS",[
-                    ["PAN",kyc.pan?.docNumber],["GSTIN",kyc.gstin?.docNumber],["TAN",kyc.tan?.docNumber],["CIN / LLPIN",kyc.cin_llpin?.docNumber],
-                    ["Address Proof",kyc.address_proof?.docNumber],["Udyam",kyc.udyam?.docNumber],["Bank name",bank.bankName],
-                    ["Account number",bank.accountNumber],["Account type",bank.accountType],["IFSC",bank.ifscCode],["RTGS / NEFT",bank.rtgsNeftCode]
-                ]],
-                ["tab5","05 · CREDIT & FINANCIAL TERMS",[
-                    ["Payment terms",c.payment_terms],["Credit days",c.credit_days],["Credit limit",c.credit_limit],["Currency",c.default_currency],
-                    ["TDS applicable",c.tds_applicable?"Yes":"No"],["TDS section",c.tds_section],["GST treatment",c.gst_treatment],
-                    ["Billing cycle",c.default_billing_cycle],["Last 2-year turnover",c.turnover_last_2_years],["Projected monthly business",c.projected_monthly_business]
-                ]]
-            ];
-            detailGroups.forEach(([tab,heading,items]) => {
-                if(!makerConfirmed(tab)) return;
-                const group=el("section","cst-verify-detail-group");
-                group.append(el("h4","",heading+" · MAKER CONFIRMED"));
-                const grid=el("div","cst-verify-detail-grid");
-                items.filter(([label,value])=>value!==null&&value!==undefined&&String(value).trim()!=="").forEach(([label,value])=>{
-                    const cell=el("div","cst-verify-detail");
-                    cell.append(el("span","",label),el("strong","",value===null||value===undefined||value===""?"—":String(value)));
-                    grid.append(cell);
-                });
-                group.append(grid);detailsHost.append(group);
-            });
-            if (makerConfirmed("tab3") && Array.isArray(c.branch_addresses) && c.branch_addresses.length) {
-                const extra=el("div","cst-verify-extra-addresses");
-                extra.append(el("strong","","Additional branch / plant addresses"));
-                c.branch_addresses.forEach((a,i)=>extra.append(el("p","",[`#${i+1}`,a.address,a.city,a.state,a.pinCode||a.pin_code].filter(Boolean).join(" · "))));
-                detailsHost.append(extra);
-            }
-
-            const docsHost=document.getElementById("cstVerifyDocuments");
-            docsHost.replaceChildren();
-            const docLabels={pan:"PAN",gstin:"GSTIN",tan:"TAN",cin_llpin:"CIN / LLPIN",address_proof:"Registered Address Proof",udyam:"Udyam Registration"};
-            function appendAttachment(parent,attachment,label) {
-                if(!attachment){parent.append(el("span","cst-verify-doc-missing","No file attached"));return;}
-                const fileName=attachment.name||label+" attachment";
-                const fileUrl=attachment.fileUrl||attachment.dataUrl||"";
-                if(fileUrl && String(attachment.type||"").startsWith("image/")){
-                    const img=document.createElement("img");img.className="cst-verify-doc-thumb";img.src=fileUrl;img.alt=label+" preview";parent.append(img);
-                }
-                if(fileUrl){
-                    const link=el("a","cst-verify-doc-link","PREVIEW · "+fileName);
-                    link.href=fileUrl;link.target="_blank";link.rel="noopener noreferrer";parent.append(link);
-                    if(attachment.fileUrl){const download=el("a","cst-verify-doc-link","DOWNLOAD");download.href=fileUrl+"?download=1";download.setAttribute("download",fileName);parent.append(download);}
-                } else parent.append(el("span","cst-verify-doc-missing",fileName+" · file URL unavailable"));
-            }
-            if(makerConfirmed("tab4")) Object.entries(docLabels).forEach(([key,label])=>{
-                const item=kyc[key];
-                if(!item || (!item.applicable && !item.docNumber && !item.attachment)) return;
-                const card=el("article","cst-verify-doc-item");
-                const info=el("div","cst-verify-doc-info");
-                info.append(el("strong","",label),el("span","",item.docNumber||"Number not provided"));
-                card.append(info);
-                appendAttachment(card,item.attachment,label);
-                docsHost.append(card);
-            });
-            if(makerConfirmed("tab4") && (bank.applicable || bank.bankName || bank.cancelledCheque)){
-                const card=el("article","cst-verify-doc-item cst-verify-bank-item");
-                const info=el("div","cst-verify-doc-info");
-                info.append(el("strong","","BANK / CANCELLED CHEQUE"));
-                [["Bank",bank.bankName],["Account",bank.accountNumber],["Type",bank.accountType],["IFSC",bank.ifscCode],["RTGS / NEFT",bank.rtgsNeftCode]].forEach(([k,v])=>{if(v)info.append(el("span","",k+": "+v));});
-                card.append(info);appendAttachment(card,bank.cancelledCheque,"Cancelled cheque");docsHost.append(card);
-            }
-            const latestDecision=(data.decisions||[])[0];
-            if(latestDecision?.override_attachment?.fileUrl||latestDecision?.override_attachment?.dataUrl){
-                const card=el("article","cst-verify-doc-item");
-                card.append(el("strong","","MANAGEMENT APPROVAL DECLARATION"));
-                appendAttachment(card,latestDecision.override_attachment,"Management sign-off");
-                if(latestDecision.override_remark)card.append(el("p","",latestDecision.override_remark));
-                docsHost.append(card);
-            }
-            if(!docsHost.children.length) docsHost.append(el("p","cst-verify-doc-missing","No KYC or bank attachments have been submitted."));
-
-            const checksHost=document.getElementById("cstVerifyChecks");
-            checksHost.replaceChildren();
-            const addressValue=[c.registered_address,c.city,c.district,c.state,c.pin_code,c.country].filter(Boolean).join(", ");
-            const entered={
-                TAB1_BASIC_IDENTITY:"MAKER CONFIRMED · REVIEW BASIC IDENTITY ABOVE",
-                TAB2_CONTACT_DETAILS:"MAKER CONFIRMED · REVIEW CONTACT DETAILS ABOVE",
-                TAB3_ADDRESS_LOCATIONS:"MAKER CONFIRMED · REVIEW ADDRESS DETAILS ABOVE",
-                TAB4_STATUTORY_KYC_BANK:"MAKER CONFIRMED · REVIEW STATUTORY AND BANK EVIDENCE ABOVE",
-                TAB5_CREDIT_TERMS:"MAKER CONFIRMED · REVIEW CREDIT TERMS ABOVE",
-                CUSTOMER_NAME:c.customer_name||"",
-                REGISTERED_ADDRESS:addressValue,
-                PAN_DOCUMENT:kyc.pan?.docNumber||c.pan_number||"",
-                GSTIN_DOCUMENT:kyc.gstin?.docNumber||c.gstin_number||"",
-                TAN_DOCUMENT:kyc.tan?.docNumber||c.tan_number||"",
-                CIN_LLPIN_DOCUMENT:kyc.cin_llpin?.docNumber||c.cin_llpin_number||"",
-                ADDRESS_PROOF_DOCUMENT:kyc.address_proof?.docNumber||"",
-                UDYAM_DOCUMENT:kyc.udyam?.docNumber||c.udyam_number||"",
-                BANK_CANCELLED_CHEQUE:[bank.bankName,bank.accountNumber,bank.ifscCode].filter(Boolean).join(" · ")
-            };
-            const attachments={
-                CUSTOMER_NAME:[kyc.cin_llpin?.attachment,kyc.gstin?.attachment,kyc.pan?.attachment].find(x=>x?.fileUrl||x?.dataUrl)||null,
-                REGISTERED_ADDRESS:kyc.address_proof?.attachment,
-                PAN_DOCUMENT:kyc.pan?.attachment,
-                GSTIN_DOCUMENT:kyc.gstin?.attachment,
-                TAN_DOCUMENT:kyc.tan?.attachment,
-                CIN_LLPIN_DOCUMENT:kyc.cin_llpin?.attachment,
-                ADDRESS_PROOF_DOCUMENT:kyc.address_proof?.attachment,
-                UDYAM_DOCUMENT:kyc.udyam?.attachment,
-                BANK_CANCELLED_CHEQUE:bank.cancelledCheque
-            };
-            (kyc.otherDocuments||[]).forEach((doc,index)=>{entered["OTHER_DOCUMENT_"+(index+1)]=doc.documentNumber||doc.name;attachments["OTHER_DOCUMENT_"+(index+1)]=doc.attachment;});
-            const visibleChecks=checks.filter(x=>((documentCheckKeys.has(String(x.check_key||"").toUpperCase()) && x.required) || String(x.check_key||"").startsWith("CUSTOM_REQUEST_") || String(x.check_key||"").startsWith("OTHER_DOCUMENT_")));
-            visibleChecks.forEach(check=>{
-                const row=document.createElement("tr");
-                const itemCell=document.createElement("td");
-                itemCell.append(el("strong","cst-verify-check-label",check.check_label));
-                const valueCell=document.createElement("td");
-                const requestMatch=String(check.check_key||"").match(/^CUSTOM_REQUEST_(\d+)$/);
-                const requestRecord=requestMatch?requests.find(x=>Number(x.request_id)===Number(requestMatch[1])):null;
-                valueCell.append(el("strong","cst-verify-entered-value",entered[check.check_key]||(requestRecord?.document_name||"Not provided")));
-                const docCell=document.createElement("td");
-                const attachment=attachments[check.check_key]||requestRecord?.attachment;
-                if(attachment?.fileUrl||attachment?.dataUrl){
-                    const fileUrl=attachment.fileUrl||attachment.dataUrl;
-                    const link=el("a","cst-verify-doc-link","PREVIEW DOC");link.title=attachment.name||"Open supporting document";
-                    link.href=fileUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
-                    if(attachment.fileUrl){const dl=el("a","cst-verify-doc-link","DOWNLOAD");dl.href=fileUrl+"?download=1";dl.setAttribute("download",attachment.name||"customer-document");docCell.append(dl);}
-                    if(String(attachment.type||"").startsWith("image/")){
-                        const preview=document.createElement("img");preview.className="cst-verify-doc-thumb";preview.src=fileUrl;preview.alt=check.check_label+" preview";docCell.append(preview);
-                    }
-                } else if(check.check_key.startsWith("CUSTOM_REQUEST_")){
-                    const requestId=Number(check.check_key.replace("CUSTOM_REQUEST_",""));
-                    const req=requests.find(x=>Number(x.request_id)===requestId);
-                    if(req?.attachment?.fileUrl||req?.attachment?.dataUrl){
-                        const link=el("a","cst-verify-doc-link","VIEW DOC");link.title=req.attachment.name||"Open requested document";
-                        link.href=req.attachment.fileUrl||req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";docCell.append(link);
-                    } else docCell.append(el("span","cst-verify-doc-missing","DOCUMENT NOT UPLOADED"));
-                } else if(String(check.check_key||"").startsWith("TAB")) {
-                    docCell.append(el("span","cst-verify-doc-missing","REVIEW THE MAKER-CONFIRMED TAB DATA ABOVE"));
-                } else {
-                    docCell.append(el("span","cst-verify-doc-missing",["CUSTOMER_NAME","REGISTERED_ADDRESS"].includes(check.check_key)?"Compare against official registration evidence":"DOCUMENT NOT UPLOADED"));
-                }
-                const resultCell=document.createElement("td");
-                resultCell.append(el("span","cst-verify-check-status status-"+String(check.check_status||"Not Checked").toLowerCase().replace(/[^a-z]+/g,"-"),check.check_status||"Not Checked"));
-                const remarkCell=document.createElement("td");
-                const remarkInput=document.createElement("input");remarkInput.className="cst-verify-row-input";remarkInput.value=check.verifier_remark||"";remarkInput.placeholder="Required for mismatch";
-                remarkCell.append(remarkInput);
-                const actionCell=document.createElement("td");actionCell.className="cst-verify-actions";
-                const matchBtn=el("button","erp-btn erp-btn-primary","MATCH");matchBtn.type="button";
-                const mismatchBtn=el("button","erp-btn erp-btn-secondary","MISMATCH");mismatchBtn.type="button";
-                matchBtn.disabled=isCreator||check.check_status==="Verified";
-                mismatchBtn.disabled=isCreator||check.check_status==="Rejected";
-                const persist=async(nextStatus)=>{
-                    const remark=remarkInput.value.trim();
-                    if(nextStatus==="Rejected"&&!remark){remarkInput.focus();status(verificationView,"MISMATCH REMARK IS REQUIRED FOR "+check.check_label,"error");return;}
-                    matchBtn.disabled=true;mismatchBtn.disabled=true;
-                    try{
-                        await api("/api/cst/customers/verification/check",{
-                            customer_id:activeVerificationCustomerId,check_key:check.check_key,check_label:check.check_label,
-                            check_status:nextStatus,evidence_summary:entered[check.check_key]||requestRecord?.document_name||"",verifier_remark:remark
-                        });
-                        await loadVerificationDesk(activeVerificationCustomerId);
-                        await loadCustomers(true);
-                        status(verificationView,check.check_label+" · "+(nextStatus==="Verified"?"MATCHED":"MISMATCH RECORDED"),"success");
-                    }catch(err){status(verificationView,err.message,"error");matchBtn.disabled=false;mismatchBtn.disabled=false;}
-                };
-                matchBtn.onclick=()=>persist("Verified");
-                mismatchBtn.onclick=()=>persist("Rejected");
-                actionCell.append(matchBtn,mismatchBtn);
-                row.append(itemCell,valueCell,docCell,resultCell,remarkCell,actionCell);
-                checksHost.append(row);
-            });
-            if(!visibleChecks.length){
-                const row=document.createElement("tr");const cell=el("td","","No applicable document-backed checks are configured.");cell.colSpan=6;row.append(cell);checksHost.append(row);
-            }
-
-            const requestsHost=document.getElementById("cstDocumentRequests");
-            requestsHost.replaceChildren();
-            requests.forEach(req=>{
-                const card=el("article","cst-verify-request-item");
-                const copy=el("div","", "");
-                copy.append(el("strong","",req.document_category+" · "+req.document_name+(req.is_mandatory?" · MANDATORY":" · OPTIONAL")),el("p","", "Reason: "+req.request_reason),el("span","cst-verify-request-status",req.request_status));
-                card.append(copy);
-                if(req.attachment?.fileUrl||req.attachment?.dataUrl){
-                    const link=el("a","cst-verify-doc-link","VIEW UPLOADED DOCUMENT · "+(req.attachment.name||"File"));
-                    link.href=req.attachment.fileUrl||req.attachment.dataUrl;link.target="_blank";link.rel="noopener noreferrer";card.append(link);
-                } else if(["Requested","Not Provided"].includes(req.request_status)){
-                    const upload=document.createElement("input");upload.type="file";upload.accept=".pdf,.jpg,.jpeg,.png,.webp";upload.className="cst-request-upload";
-                    const uploadBtn=el("button","erp-btn erp-btn-secondary","UPLOAD REQUESTED DOCUMENT");uploadBtn.type="button";
-                    uploadBtn.onclick=async()=>{
-                        const file=upload.files?.[0];
-                        if(!file){status(verificationView,"SELECT THE REQUESTED DOCUMENT FIRST","error");return;}
-                        uploadBtn.disabled=true;
-                        try{
-                            const attachment=await readAttachmentFile(file);
-                            await api("/api/cst/customers/verification/document-request/update",{customer_id:activeVerificationCustomerId,request_id:req.request_id,request_status:"Received",response_note:"Customer document uploaded for verification.",attachment});
-                            await loadVerificationDesk(activeVerificationCustomerId);
-                            status(verificationView,"REQUESTED DOCUMENT UPLOADED · VERIFY IT IN THE CHECKLIST","success");
-                        }catch(err){status(verificationView,err.message,"error");uploadBtn.disabled=false;}
-                    };
-                    const uploadControls=el("div","cst-verify-request-controls");uploadControls.append(upload,uploadBtn);card.append(uploadControls);
-                }
-                requestsHost.append(card);
-            });
-
-            const openRequests=requests.some(x=>x.is_mandatory&&["Requested","Not Provided"].includes(x.request_status));
-            const canApprove=required.length>0&&required.every(x=>x.check_status==="Verified")&&!openRequests;
-            const decision=document.getElementById("cstFinalDecision");
-            const previous=decision.value;
-            decision.replaceChildren(new Option("Select decision",""));
-            if(canApprove)decision.append(new Option("Approve Customer","Approved"));
-            decision.append(new Option("Approve with Exception / Management Override","Approved with Exception"),new Option("Hold","Hold"),new Option("Reject Customer","Rejected"));
-            decision.value=[...decision.options].some(x=>x.value===previous)?previous:"";
-            decision.disabled=isCreator;
-            document.getElementById("cstFinalDecisionReason").disabled=isCreator;
-            document.getElementById("cstOverrideRemark").disabled=isCreator;
-            document.getElementById("cstOverrideAttachment").disabled=isCreator;
-            document.querySelectorAll(".cst-override-only").forEach(x=>x.hidden=decision.value!=="Approved with Exception");
-            document.getElementById("cstSaveFinalDecisionBtn").disabled=isCreator;
-            document.getElementById("cstSaveFinalDecisionBtn").textContent=canApprove?"SUBMIT FINAL DECISION":"SUBMIT FINAL / EXCEPTION DECISION";
-
-            const auditHost=document.getElementById("cstVerificationAudit");
-            auditHost.replaceChildren();
-            (data.audit||[]).forEach(item=>{
-                auditHost.append(el("div","cst-verify-audit-line",`${item.created_at?new Date(item.created_at).toLocaleString("en-IN"):""} · ${item.actor_name||"User"} · ${item.event_type}`));
-            });
-        }
-
-        async function showVerificationView(customerId) {
-            regView.hidden=true; formView.hidden=true; verificationView.hidden=false;
-            if(companyCtx) companyCtx.hidden=false;
-            const select=document.getElementById("cstVerifyCustomerSelect");
-            select.replaceChildren();
-            customersList.forEach(c=>select.append(new Option(`${c.customer_code} · ${c.customer_name}`,String(c.customer_id))));
-            const chosen=Number(customerId)||Number(customersList[0]?.customer_id)||0;
-            if(!chosen){status(verificationView,"NO CUSTOMER RECORDS AVAILABLE","error");return;}
-            select.value=String(chosen);
-            try{await loadVerificationDesk(chosen);}catch(err){status(verificationView,err.message,"error");}
-        }
-
-        document.getElementById("cstVerifyCustomerSelect").addEventListener("change",ev=>{
-            loadVerificationDesk(ev.target.value).catch(err=>status(verificationView,err.message,"error"));
-        });
-        document.getElementById("cstFinalDecision").addEventListener("change",()=>{
-            const show=document.getElementById("cstFinalDecision").value==="Approved with Exception";
-            document.querySelectorAll(".cst-override-only").forEach(x=>x.hidden=!show);
-        });
-        document.getElementById("cstVerifyBackBtn").onclick=showRegisterView;
-        document.getElementById("cstAddDocumentRequestBtn").onclick=async()=>{
-            const btn=document.getElementById("cstAddDocumentRequestBtn");
-            const category=document.getElementById("cstReqCategory").value.trim();
-            const name=document.getElementById("cstReqName").value.trim();
-            const reason=document.getElementById("cstReqReason").value.trim();
-            const isMandatory=document.getElementById("cstReqMandatory").value==="true";
-            if(!activeVerificationCustomerId){status(verificationView,"SELECT A CUSTOMER FIRST","error");return;}
-            if(!category||!name||!reason){status(verificationView,"CATEGORY, DOCUMENT NAME AND REASON ARE REQUIRED","error");return;}
-            btn.disabled=true;
-            try{
-                await api("/api/cst/customers/verification/document-request",{customer_id:activeVerificationCustomerId,document_category:category,document_name:name,request_reason:reason,is_mandatory:isMandatory});
-                document.getElementById("cstReqCategory").value="";
-                document.getElementById("cstReqName").value="";
-                document.getElementById("cstReqReason").value="";
-                document.getElementById("cstReqMandatory").value="true";
-                await loadCustomers(true);
-                await loadVerificationDesk(activeVerificationCustomerId);
-                status(verificationView,"DOCUMENT REQUEST ADDED · CUSTOMER VERIFICATION STATUS UPDATED TO PENDING DOCUMENTS","success");
-            }catch(err){status(verificationView,err.message,"error");}
-            finally{btn.disabled=false;}
-        };
-        document.getElementById("cstSaveFinalDecisionBtn").onclick=async()=>{
-            const btn=document.getElementById("cstSaveFinalDecisionBtn");
-            const decision=document.getElementById("cstFinalDecision").value;
-            const reason=document.getElementById("cstFinalDecisionReason").value.trim();
-            const overrideRemark=document.getElementById("cstOverrideRemark").value.trim();
-            const overrideFile=document.getElementById("cstOverrideAttachment").files?.[0];
-            if(!decision){status(verificationView,"SELECT A FINAL DECISION","error");return;}
-            if(["Hold","Rejected"].includes(decision)&&!reason){status(verificationView,"DECISION REASON IS REQUIRED FOR HOLD OR REJECT","error");document.getElementById("cstFinalDecisionReason").focus();return;}
-            let overrideAttachment=null;
-            if(decision==="Approved with Exception"){
-                if(!overrideRemark||!overrideFile){status(verificationView,"MANAGEMENT OVERRIDE REQUIRES BOTH A SIGN-OFF FILE AND OVERRIDE REMARK","error");return;}
-                try{overrideAttachment=await readAttachmentFile(overrideFile);}catch(err){status(verificationView,err.message,"error");return;}
-            }
-            if(decision==="Approved"){
-                const required=(activeVerificationData?.checks||[]).filter(x=>x.required);
-                const pendingRequests=(activeVerificationData?.documentRequests||[]).some(x=>x.is_mandatory&&["Requested","Not Provided"].includes(x.request_status));
-                if(!required.length||required.some(x=>x.check_status!=="Verified")||pendingRequests){status(verificationView,"APPROVAL BLOCKED · APPROVE ALL REQUIRED CHECKS AND RESOLVE DOCUMENT REQUESTS FIRST","error");return;}
-            }
-            btn.disabled=true;
-            try{
-                await api("/api/cst/customers/verification/decision",{
-                    customer_id:activeVerificationCustomerId,
-                    decision_status:decision,
-                    decision_reason:reason || (decision==="Approved"?"All mandatory documents verified.":overrideRemark),
-                    override_remark:overrideRemark,
-                    override_attachment:overrideAttachment
-                });
-                await loadCustomers(true);
-                await loadVerificationDesk(activeVerificationCustomerId);
-                status(verificationView,"FINAL DECISION SAVED · CUSTOMER MASTER STATUS UPDATED","success");
-            }catch(err){status(verificationView,err.message,"error");}
-            finally{btn.disabled=false;}
+        document.getElementById("cstOpenVerifyDeskFromForm").onclick = () => {
+            if (!editingCustomerId) return;
+            setViewMode("verify");
+            loadVerificationQueue(editingCustomerId);
         };
 
         // Render Register Table
-        function customerStage(c) {
-            const v=String(c.overall_verification_status||"Pending").toLowerCase();
-            const status=String(c.customer_status||"").toLowerCase();
-            if (v==="rejected" || v==="correction required" || status==="blocked") return "rejected";
-            if (v==="pending documents" || v==="hold" || v==="on hold") return "documents";
-            if (status==="active" && (v==="approved" || v==="approved with exception" || v==="verified")) return "active";
-            return "pending";
-        }
+        function renderRegister() {
+            const q = document.getElementById("cstSearchInput").value.trim().toLowerCase();
+            const st = document.getElementById("cstStatusFilter").value.trim().toLowerCase();
+            const filtered = customersList.filter(c => {
+                if (st && String(c.customer_status || "").toLowerCase() !== st) return false;
+                if (!q) return true;
+                return [c.customer_code, c.customer_name, c.trade_name, c.branch_name, c.branch_code, c.branch_label, c.customer_type, c.primary_contact_person, c.mobile_number, c.city, c.state, c.pan_number, c.gstin_number]
+                    .some(v => String(v || "").toLowerCase().includes(q));
+            });
 
-       
-function renderRegister() {
-    const q = document.getElementById("cstSearchInput").value.trim().toLowerCase();
-    const st = document.getElementById("cstStatusFilter").value.trim().toLowerCase();
-
-    const counts = {
-        pending: 0,
-        documents: 0,
-        rejected: 0,
-        active: 0
-    };
-
-    customersList.forEach(c => counts[customerStage(c)]++);
-
-    document.getElementById("cstStagePendingCount").textContent = counts.pending;
-    document.getElementById("cstStageDocumentsCount").textContent = counts.documents;
-    document.getElementById("cstStageRejectedCount").textContent = counts.rejected;
-    document.getElementById("cstStageActiveCount").textContent = counts.active;
-
-    root.querySelectorAll("[data-cst-stage]").forEach(b => {
-        b.classList.toggle("active", b.dataset.cstStage === activeDirectoryStage);
-    });
-
-    const filtered = customersList.filter(c => {
-        if (customerStage(c) !== activeDirectoryStage) return false;
-
-        if (st && String(c.customer_status || "").toLowerCase() !== st) {
-            return false;
-        }
-
-        if (!q) return true;
-
-        return [
-            c.customer_code,
-            c.customer_name,
-            c.trade_name,
-            c.branch_name,
-            c.branch_code,
-            c.branch_label,
-            c.customer_type,
-            c.primary_contact_person,
-            c.mobile_number,
-            c.city,
-            c.state
-        ].some(v => String(v || "").toLowerCase().includes(q));
-    });
-
-    document.getElementById("cstTotalCountPill").textContent =
-        `${filtered.length} Customers`;
-
-    const tbody = document.getElementById("cstRegisterRows");
-    tbody.replaceChildren();
-
-    if (!filtered.length) {
-        const tr = el("tr");
-        const td = el(
-            "td",
-            "",
-            "NO CUSTOMERS FOUND. CLICK '+ NEW CUSTOMER' TO REGISTER."
-        );
-
-        td.colSpan = 10;
-        tr.append(td);
-        tbody.append(tr);
-        return;
-    }
-
-    // Compact inline SVG icons
-    const icons = {
-        verify: `
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"/>
-                <path d="m8.5 12 2.3 2.3 4.7-5"/>
-            </svg>`,
-
-        view: `
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"/>
-                <circle cx="12" cy="12" r="3"/>
-            </svg>`,
-
-        edit: `
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m14 5 5 5"/>
-                <path d="M4 20l4.5-1 11-11a2.1 2.1 0 0 0-3-3l-11 11L4 20Z"/>
-            </svg>`,
-
-        delete: `
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 7h16"/>
-                <path d="M10 11v6M14 11v6"/>
-                <path d="m5 7 1 14h12l1-14"/>
-                <path d="M9 7V4h6v3"/>
-            </svg>`
-    };
-
-    function makeActionButton(iconName, tooltip, action, onClick) {
-        const btn = el("button", "cst-row-action cst-icon-action");
-        btn.type = "button";
-        btn.innerHTML = icons[iconName];
-        btn.title = tooltip;
-        btn.dataset.tip = tooltip;
-        btn.setAttribute("aria-label", tooltip);
-        btn.dataset.cstAction = action;
-        btn.onclick = onClick;
-        return btn;
-    }
-
-    filtered.forEach(c => {
-        const tr = el("tr", "ef-branch-row");
-
-        // One combined status: verification takes priority,
-        // with customer status used for the final account state.
-        const verification = String(
-            c.overall_verification_status || "Pending"
-        ).trim();
-
-        const verificationLower = verification.toLowerCase();
-        const customerStatus = String(
-            c.customer_status || "Pending Verification"
-        ).trim();
-
-        let statusLabel = customerStatus;
-
-        if (
-            verificationLower === "rejected" ||
-            customerStatus.toLowerCase() === "blocked"
-        ) {
-            statusLabel = customerStatus.toLowerCase() === "blocked"
-                ? "Blocked"
-                : "Rejected";
-        } else if (
-            ["pending documents", "hold", "on hold"].includes(verificationLower)
-        ) {
-            statusLabel = "On Hold";
-        } else if (
-            ["approved", "approved with exception", "verified"].includes(verificationLower)
-        ) {
-            statusLabel = customerStatus || "Verified";
-        } else {
-            statusLabel = "Pending Verification";
-        }
-
-        const statusClass = statusLabel
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, "-")
-            .replace(/^-|-$/g, "");
-
-        const statusBadge = el(
-            "span",
-            `cst-register-status-pill is-${statusClass}`,
-            statusLabel
-        );
-
-        const statusTd = el("td", "cst-status-cell");
-        statusTd.append(statusBadge);
-
-        if (
-            verificationLower === "rejected" &&
-            c.rejection_reason
-        ) {
-            const reason = el(
-                "small",
-                "cst-rejection-reason",
-                "Reason: " + c.rejection_reason
-            );
-            reason.title = c.rejection_reason;
-            statusTd.append(reason);
-        }
-
-        const brTd = el("td");
-        const brLabel = c.branch_name
-            ? (c.branch_code
-                ? `${c.branch_code} · ${c.branch_name}`
-                : c.branch_name)
-            : (c.branch_label || "Head Office");
-
-        const brPill = el("span", "ef-branch-pill", brLabel);
-        if (c.branch_label) brPill.title = c.branch_label;
-        brTd.append(brPill);
-
-        const creditSummary =
-            `${c.payment_terms || "Credit"} · ${c.credit_days ?? 0}d · ₹${Number(c.credit_limit || 0).toLocaleString("en-IN")}`;
-
-        const mobileTd = el(
-            "td",
-            "cst-mobile-cell",
-            c.mobile_number || "—"
-        );
-
-        tr.append(
-            el("td", "ef-mono", c.customer_code || ""),
-            el("td", "ef-strong-cell", c.customer_name || ""),
-            brTd,
-            el("td", "", c.customer_type || "—"),
-            el("td", "", c.primary_contact_person || "—"),
-            mobileTd,
-            el("td", "", [c.city, c.state].filter(Boolean).join(", ") || "—"),
-            el("td", "", creditSummary),
-            statusTd
-        );
-
-        // Four compact horizontal action icons
-        const actTd = el("td", "cst-register-actions");
-        const actionGroup = el("div", "cst-register-action-group");
-
-        const verifyBtn = makeActionButton(
-            "verify",
-            "Verify Customer",
-            "verify",
-            () => showVerificationView(c.customer_id)
-        );
-
-        const viewBtn = makeActionButton(
-            "view",
-            "View Customer",
-            "view",
-            () => openCustomer(c.customer_id, "view")
-        );
-
-        const editBtn = makeActionButton(
-            "edit",
-            "Edit Customer",
-            "edit",
-            () => openCustomer(c.customer_id, "edit")
-        );
-
-        const deleteBtn = makeActionButton(
-            "delete",
-            "Delete Customer",
-            "delete",
-            async () => {
-                const label =
-                    String(c.customer_code || "") +
-                    " · " +
-                    String(c.customer_name || "");
-
-                if (!window.confirm(
-                    "Delete this customer permanently?\n\n" +
-                    label +
-                    "\n\nThis cannot be undone."
-                )) return;
-
-                deleteBtn.disabled = true;
-
-                try {
-                    await api("/api/cst/customers/delete", {
-                        customer_id: c.customer_id
-                    });
-
-                    customersList = customersList.filter(
-                        item => Number(item.customer_id) !== Number(c.customer_id)
-                    );
-
-                    renderRegister();
-                    status(root, "CUSTOMER DELETED: " + label, "success");
-
-                } catch (err) {
-                    status(root, err.message, "error");
-                    deleteBtn.disabled = false;
-                }
+            document.getElementById("cstTotalCountPill").textContent = `${filtered.length} Customers`;
+            const tbody = document.getElementById("cstRegisterRows");
+            tbody.replaceChildren();
+            if (!filtered.length) {
+                const tr = el("tr");
+                const td = el("td", "ef-empty-cell", "NO CUSTOMERS FOUND. CLICK '+ NEW CUSTOMER' TO REGISTER.");
+                td.colSpan = 11;
+                tr.append(td);
+                tbody.append(tr);
+                return;
             }
-        );
 
-        actionGroup.append(
-            verifyBtn,
-            viewBtn,
-            editBtn,
-            deleteBtn
-        );
+            filtered.forEach(c => {
+                const tr = el("tr", "ef-branch-row");
+                const stBadge = el("span", "ef-status-badge is-" + String(c.customer_status || "Active").toLowerCase(), c.customer_status || "Active");
+                const vBadge = el("span", "ef-status-badge " + statusBadgeClass(c.overall_verification_status), c.overall_verification_status || "Pending");
+                const brTd = el("td");
+                const brLabel = c.branch_name ? (c.branch_code ? `${c.branch_code} · ${c.branch_name}` : c.branch_name) : (c.branch_label || "Head Office");
+                const brPill = el("span", "ef-branch-pill", brLabel);
+                if (c.branch_label) brPill.title = c.branch_label;
+                brTd.append(brPill);
+                const stTd = el("td"); stTd.append(stBadge);
+                const vTd = el("td"); vTd.append(vBadge);
 
-        actTd.append(actionGroup);
-        tr.append(actTd);
+                const creditSummary = `${c.payment_terms || "Credit"} · ${c.credit_days ?? 0}d · ₹${Number(c.credit_limit || 0).toLocaleString("en-IN")}`;
+                tr.append(
+                    el("td", "ef-mono", c.customer_code || ""),
+                    el("td", "ef-strong-cell", c.customer_name || ""),
+                    brTd,
+                    el("td", "", c.customer_type || "—"),
+                    el("td", "", c.primary_contact_person || "—"),
+                    el("td", "", c.mobile_number || "—"),
+                    el("td", "", [c.city, c.state].filter(Boolean).join(", ") || "—"),
+                    el("td", "", creditSummary),
+                    stTd,
+                    vTd
+                );
 
-        tr.addEventListener("click", ev => {
-            if (ev.target.closest("button")) return;
-            openCustomer(c.customer_id, "edit");
-        });
+                const actTd = el("td", "ef-branch-actions");
+                const viewBtn = el("button", "erp-mini-icon-btn");
+                viewBtn.type = "button";
+                window.erpSetBtn?.(viewBtn, "eye", "", "View customer profile (Read-Only)");
+                viewBtn.onclick = () => openCustomer(c.customer_id, "view");
+                const editBtn = el("button", "erp-mini-icon-btn");
+                editBtn.type = "button";
+                window.erpSetBtn?.(editBtn, "edit", "", "Edit customer KYC, addresses & credit terms");
+                editBtn.onclick = () => openCustomer(c.customer_id, "edit");
+                const verBtn = el("button", "cst-mini-btn", "Verify");
+                verBtn.type = "button";
+                verBtn.dataset.tip = "Open in Verification Desk Checker review";
+                verBtn.onclick = () => { setViewMode("verify"); loadVerificationQueue(c.customer_id); };
+                const agrBtn = el("button", "erp-mini-icon-btn");
+                agrBtn.type = "button";
+                window.erpSetBtn?.(agrBtn, "doc", "", "Preview & print A4 Credit Facility Agreement");
+                agrBtn.onclick = () => openCreditAgreementModal(c);
+                actTd.append(viewBtn, editBtn, verBtn, agrBtn);
+                tr.append(actTd);
 
-        tbody.append(tr);
-    });
-}
-
-
+                tr.addEventListener("click", ev => {
+                    if (ev.target.closest("button")) return;
+                    openCustomer(c.customer_id, "edit");
+                });
+                tbody.append(tr);
+            });
+        }
 
         async function loadCustomers(preserveMsg = false) {
             try {
@@ -1925,28 +2505,32 @@ function renderRegister() {
             }
         }
 
-        // Save Customer
+        // Save Customer (with Tab 04 PAN/GSTIN & YES/NO validation)
         document.getElementById("cstForm").onsubmit = async ev => {
             ev.preventDefault();
             if (formMode === "view") return;
             const payload = collectPayload();
-            const unconfirmedTab = ["tab1","tab2","tab3","tab4","tab5"].find(key => !payload.tab_verification_status[key]?.confirmed);
-            if (unconfirmedTab) { switchTab(unconfirmedTab); status(root, "MAKER SELF-CHECK REQUIRED · CONFIRM TAB " + unconfirmedTab.replace("tab","0"), "error"); return; }
             if (!payload.customer_name) { switchTab("tab1"); document.getElementById("cst_customer_name").focus(); status(root, "CUSTOMER NAME IS REQUIRED", "error"); return; }
             if (!payload.primary_contact_person) { switchTab("tab2"); document.getElementById("cst_primary_contact_person").focus(); status(root, "PRIMARY CONTACT PERSON IS REQUIRED", "error"); return; }
             if (!payload.mobile_number) { switchTab("tab2"); document.getElementById("cst_mobile_number").focus(); status(root, "MOBILE NUMBER IS REQUIRED", "error"); return; }
             if (!payload.email_address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email_address)) { switchTab("tab2"); document.getElementById("cst_email_address").focus(); status(root, "VALID EMAIL ADDRESS IS REQUIRED", "error"); return; }
             if (payload.pin_code && !/^\d{6}$/.test(payload.pin_code)) { switchTab("tab3"); document.getElementById("cst_pin_code").focus(); status(root, "PIN CODE MUST BE 6 DIGITS", "error"); return; }
-            if (!kycState.pan?.applicable || !String(kycState.pan.docNumber||"").trim() || !kycState.pan.attachment?.name) { switchTab("tab4"); status(root,"PAN NUMBER AND PAN FILE ARE MANDATORY","error"); return; }
-            for (const def of KYC_DEFS) {
-                const doc=kycState[def.key];
-                if(doc?.applicable && (!String(doc.docNumber||"").trim() || !doc.attachment?.name)) { switchTab("tab4"); status(root,def.label+" · DOCUMENT NUMBER AND FILE ARE REQUIRED WHEN APPLICABLE","error"); return; }
+
+            if (kycState.pan?.applicable) {
+                if (!kycState.pan.docNumber) { switchTab("tab4"); status(root, "PAN NUMBER IS REQUIRED WHEN PAN IS APPLICABLE", "error"); return; }
+                if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycState.pan.docNumber)) { switchTab("tab4"); status(root, "INVALID PAN FORMAT (E.G. ABCDE1234F)", "error"); return; }
             }
-            if (kycState.pan?.applicable && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(kycState.pan.docNumber)) { switchTab("tab4"); status(root, "INVALID PAN FORMAT (E.G. ABCDE1234F)", "error"); return; }
-            if (kycState.gstin?.applicable && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(kycState.gstin.docNumber)) { switchTab("tab4"); status(root, "INVALID GSTIN FORMAT", "error"); return; }
-            const incompleteOther=otherDocuments.find(d=>!String(d.name||"").trim()||!String(d.documentNumber||"").trim()||!d.attachment?.name);
-            if(incompleteOther){switchTab("tab4");status(root,"COMPLETE NAME, TYPE, DOCUMENT NUMBER AND FILE FOR EVERY OTHER DOCUMENT ROW","error");return;}
-            if(bankState.applicable && (!bankState.bankName||!bankState.accountNumber||!bankState.ifscCode||!bankState.cancelledCheque?.name)){switchTab("tab4");status(root,"BANK NAME, ACCOUNT NUMBER, IFSC AND CANCELLED CHEQUE FILE ARE REQUIRED WHEN BANK DETAILS ARE APPLICABLE","error");return;}
+            if (kycState.gstin?.applicable && kycState.gstin.docNumber && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(kycState.gstin.docNumber)) {
+                switchTab("tab4"); status(root, "INVALID GSTIN FORMAT", "error"); return;
+            }
+            for (let i = 0; i < otherDocs.length; i++) {
+                const od = otherDocs[i];
+                if (!od.docName || !od.docNumber) {
+                    switchTab("tab4");
+                    status(root, `OTHERS DOCUMENT ROW #${i + 1}: DOCUMENT NAME AND NUMBER ARE REQUIRED`, "error");
+                    return;
+                }
+            }
 
             const saveBtn = document.getElementById("cstSaveBtn");
             saveBtn.disabled = true;
@@ -1954,15 +2538,11 @@ function renderRegister() {
                 const res = await api("/api/cst/customers/save", payload);
                 companyContext = res.companyContext || companyContext;
                 editingCustomerId = res.customer.customer_id;
-                saveCstLockMeta(cid(), editingCustomerId, tabLockMeta);
                 editingSnapshot = JSON.parse(JSON.stringify(res.customer));
                 applyCustomerData(res.customer);
                 setFormMode("edit");
-                const savedIndex = customersList.findIndex(item => Number(item.customer_id) === Number(res.customer.customer_id));
-                if (savedIndex >= 0) customersList[savedIndex] = res.customer;
-                else customersList.unshift(res.customer);
-                renderRegister();
-                status(root, "CUSTOMER SAVED: " + res.customer.customer_code + " · " + res.customer.customer_name, "success");
+                status(root, `CUSTOMER SAVED: ${res.customer.customer_code} · ${res.customer.customer_name}`, "success");
+                await Promise.all([loadCustomers(true), loadVerificationQueue()]);
             } catch (err) {
                 status(root, err.message, "error");
             } finally {
@@ -1970,10 +2550,20 @@ function renderRegister() {
             }
         };
 
+        document.getElementById("cstModeRegisterBtn").onclick = showRegisterView;
+        document.getElementById("cstModeEntryBtn").onclick = () => {
+            if (editingCustomerId) setViewMode("entry");
+            else openNewCustomer();
+        };
+        document.getElementById("cstModeVerifyBtn").onclick = () => {
+            setViewMode("verify");
+            document.getElementById("cstVerifyDetailPanel").hidden = true;
+            document.getElementById("cstVerifyQueuePanel").hidden = false;
+            loadVerificationQueue();
+        };
+
         document.getElementById("cstCreateBtn").onclick = openNewCustomer;
         document.getElementById("cstNewTopBtn").onclick = openNewCustomer;
-        document.getElementById("cstRegisterTabBtn").onclick = showRegisterView;
-        document.getElementById("cstVerificationTabBtn").onclick = () => showVerificationView(activeVerificationCustomerId);
         document.getElementById("cstCancelBtn").onclick = showRegisterView;
         document.getElementById("cstResetBtn").onclick = () => {
             if (editingSnapshot) applyCustomerData(editingSnapshot);
@@ -1981,15 +2571,13 @@ function renderRegister() {
             status(root, editingSnapshot ? "RESTORED SAVED CUSTOMER DATA" : "FORM RESET");
         };
         document.getElementById("cstRefreshBtn").onclick = () => loadCustomers();
-        root.querySelectorAll("[data-cst-stage]").forEach(btn=>btn.addEventListener("click",()=>{
-            activeDirectoryStage=btn.dataset.cstStage||"pending";
-            renderRegister();
-        }));
+        document.getElementById("cstVerifyRefreshBtn").onclick = () => loadVerificationQueue();
         document.getElementById("cstSearchInput").addEventListener("input", renderRegister);
         document.getElementById("cstStatusFilter").addEventListener("change", renderRegister);
+        document.getElementById("cstVerifySearch").addEventListener("input", renderVerificationQueue);
+        document.getElementById("cstVerifyStatusFilter").addEventListener("change", renderVerificationQueue);
 
         showRegisterView();
-        loadDocumentTypes();
-        loadCustomers();
+        Promise.all([loadCustomers(), loadVerificationQueue(), loadDocTypesCatalog()]);
     };
 })();

@@ -218,10 +218,10 @@
     text-align: left;
 
     width: 100%;
-    min-height: 92px;
+    min-height: 66px;
 
-    padding: 13px;
-    gap: 15px;
+    padding: 10px 14px;
+    gap: 12px;
 
     background: linear-gradient(
         180deg,
@@ -231,15 +231,15 @@
     );
 
     border: 1px solid #92a7b9;
-    border-left: 5px solid var(--btn-primary);
-    border-radius: 5px;
+    border-left: 4px solid var(--btn-primary);
+    border-radius: 6px;
 
     color: #26445e;
 
     box-shadow:
         inset 0 1px 1px #ffffff,
-        0 4px 0 #a7b7c5,
-        0 6px 9px #243e5525;
+        0 3px 0 #a7b7c5,
+        0 5px 8px #243e5520;
 
     cursor: pointer;
     font-family: inherit;
@@ -256,22 +256,22 @@
 }
 
 #erpGateway .gw-action:active {
-    transform: translateY(3px);
+    transform: translateY(2px);
 
     box-shadow:
-        inset 0 2px 5px #243e5520,
+        inset 0 2px 4px #243e5520,
         0 1px 0 #a7b7c5;
 }
 
 #erpGateway .gw-action:focus-visible {
     outline: 3px solid var(--btn-primary);
-    outline-offset: 3px;
+    outline-offset: 2px;
 }
 
 .gw-action-icon {
-    flex: 0 0 62px;
-    width: 62px;
-    height: 62px;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
 
     display: grid;
     place-items: center;
@@ -283,20 +283,20 @@
     );
 
     border: 1px solid var(--btn-primary);
-    border-radius: 7px;
+    border-radius: 6px;
 
     box-shadow:
-        inset 0 2px 1px #ffffff,
-        0 3px 0 var(--btn-dark),
-        0 5px 6px #00000020;
+        inset 0 1px 1px #ffffff,
+        0 2px 0 var(--btn-dark),
+        0 3px 5px #00000018;
 }
 
 .gw-action-icon svg {
-    width: 46px;
-    height: 46px;
+    width: 30px;
+    height: 30px;
 
     filter: drop-shadow(
-        1px 2px 1px #00000025
+        1px 1px 1px #00000020
     );
 }
 
@@ -307,33 +307,33 @@
 
 .gw-action-text strong {
     display: block;
-    font-size: 16px;
+    font-size: 13.5px;
     font-weight: 700;
     color: var(--btn-dark);
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .gw-action-text small {
     display: block;
-    font-size: 12px;
+    font-size: 11px;
     color: #536d83;
 }
 
 .gw-action-text .gw-access-type {
     font-size: 9px;
     font-weight: 700;
-    letter-spacing: .7px;
+    letter-spacing: .6px;
     color: var(--btn-primary);
-    margin-top: 6px;
+    margin-top: 4px;
 }
 
 .gw-arrow {
     display: grid;
     place-items: center;
 
-    width: 29px;
-    height: 29px;
-    flex: 0 0 29px;
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
 
     font-size: 24px;
     line-height: 1;
@@ -1131,12 +1131,12 @@
     grid-template-columns: minmax(0, 1fr);
     counter-reset: gateway-step;
     align-items: stretch;
-    gap: 14px;
+    gap: 10px;
 }
 
 #erpGateway .gw-options .gw-action {
     grid-column: 1;
-    min-height: 86px;
+    min-height: 66px;
     max-width: 100%;
     margin: 0;
     counter-increment: gateway-step;
@@ -1146,17 +1146,17 @@
     content: counter(gateway-step, decimal-leading-zero);
     display: grid;
     place-items: center;
-    flex: 0 0 38px;
-    width: 38px;
-    height: 38px;
-    border-radius: 7px;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
     background: linear-gradient(145deg, var(--btn-primary), var(--btn-dark));
     color: #ffffff;
     border: 1px solid var(--btn-dark);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 3px 6px rgba(15, 23, 42, 0.16);
-    font-size: 15px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 4px rgba(15, 23, 42, 0.14);
+    font-size: 13px;
     font-weight: 800;
-    letter-spacing: .5px;
+    letter-spacing: .4px;
 }
 
 @media (max-width: 700px) {

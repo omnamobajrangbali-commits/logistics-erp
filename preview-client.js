@@ -78,6 +78,8 @@
             nextLookupId: 8,
             nextUserId: 4,
             nextRoleId: 3,
+            nextCstDocId: 10,
+            nextDocTypeId: 10,
             companies: [
                 {
                     company_id: 1,
@@ -322,15 +324,16 @@
                     esic_number: null,
                     master_agreement_number: "MSA-ESW-2026-01",
                     kyc_documents: {
-                        pan: { applicable: true, docNumber: "AAACE1234K", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
-                        gstin: { applicable: true, docNumber: "19AAACE1234K1Z1", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
-                        tan: { applicable: true, docNumber: "CALE12345B", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        cin_llpin: { applicable: true, docNumber: "L27100WB2005PLC104210", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
-                        udyam: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        iec: { applicable: true, docNumber: "0205011223", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
-                        epfo: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        esic: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        master_agreement: { applicable: true, docNumber: "MSA-ESW-2026-01", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" }
+                        pan: { applicable: true, docNumber: "AAACE1234K", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", checkerRemark: "", verifiedBy: "PREVIEW_ADMIN" },
+                        gstin: { applicable: true, docNumber: "19AAACE1234K1Z1", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", checkerRemark: "", verifiedBy: "PREVIEW_ADMIN" },
+                        tan: { applicable: true, docNumber: "CALE12345B", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        cin_llpin: { applicable: true, docNumber: "L27100WB2005PLC104210", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", checkerRemark: "", verifiedBy: "PREVIEW_ADMIN" },
+                        address_proof: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        udyam: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        iec: { applicable: true, docNumber: "0205011223", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", checkerRemark: "", verifiedBy: "PREVIEW_ADMIN" },
+                        epfo: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        esic: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        master_agreement: { applicable: true, docNumber: "MSA-ESW-2026-01", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", checkerRemark: "", verifiedBy: "PREVIEW_ADMIN" }
                     },
                     bank_details: {
                         applicable: true,
@@ -342,8 +345,11 @@
                         cancelledCheque: null,
                         verificationStatus: "Verified",
                         riskRemark: "Clear",
+                        checkerRemark: "",
                         verifiedBy: "PREVIEW_ADMIN"
                     },
+                    other_documents: [],
+                    additional_doc_requests: [],
                     payment_terms: "Credit",
                     credit_days: 30,
                     credit_limit: 1500000,
@@ -355,13 +361,27 @@
                     turnover_last_2_years: 85000000,
                     projected_monthly_business: 1200000,
                     tab_verifications: { tab1: true, tab2: true, tab3: true, tab4: true, tab5: true, tab6: true },
+                    tab_verification_status: {
+                        tab1: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-01-15T09:30:00Z", checkerStatus: "Approved", checkerBy: "PREVIEW_ADMIN", checkerAt: "2026-02-01T11:15:00Z", checkerRemark: "" },
+                        tab2: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-01-15T09:30:00Z", checkerStatus: "Approved", checkerBy: "PREVIEW_ADMIN", checkerAt: "2026-02-01T11:15:00Z", checkerRemark: "" },
+                        tab3: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-01-15T09:30:00Z", checkerStatus: "Approved", checkerBy: "PREVIEW_ADMIN", checkerAt: "2026-02-01T11:15:00Z", checkerRemark: "" },
+                        tab4: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-01-15T09:30:00Z", checkerStatus: "Approved", checkerBy: "PREVIEW_ADMIN", checkerAt: "2026-02-01T11:15:00Z", checkerRemark: "" },
+                        tab5: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-01-15T09:30:00Z", checkerStatus: "Approved", checkerBy: "PREVIEW_ADMIN", checkerAt: "2026-02-01T11:15:00Z", checkerRemark: "" }
+                    },
                     created_by: "PREVIEW_ADMIN",
+                    created_by_user_id: 1,
+                    maker_checked_by: "PREVIEW_ADMIN",
+                    maker_checked_at: "2026-01-15T09:30:00Z",
                     created_at: "2026-01-15T09:30:00Z",
                     modified_by: "PREVIEW_ADMIN",
                     modified_at: "2026-02-01T11:15:00Z",
                     overall_verification_status: "Verified",
                     verified_by: "PREVIEW_ADMIN",
-                    verification_date: "2026-02-01T11:15:00Z"
+                    verified_by_user_id: 1,
+                    verified_at: "2026-02-01T11:15:00Z",
+                    verification_date: "2026-02-01T11:15:00Z",
+                    verification_remarks: "Verified all KYC & credit records",
+                    superadmin_override: {}
                 },
                 {
                     customer_id: 2,
@@ -400,21 +420,23 @@
                     gstin_number: "27AAACA9087M1Z9",
                     tan_number: null,
                     cin_llpin_number: "U24100MH2019PTC320112",
+                    address_proof_number: null,
                     udyam_number: null,
                     iec_number: null,
                     epfo_number: null,
                     esic_number: null,
                     master_agreement_number: null,
                     kyc_documents: {
-                        pan: { applicable: true, docNumber: "AAACA9087M", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
-                        gstin: { applicable: true, docNumber: "27AAACA9087M1Z9", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", verifiedBy: "PREVIEW_ADMIN" },
-                        tan: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        cin_llpin: { applicable: true, docNumber: "U24100MH2019PTC320112", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        udyam: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        iec: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        epfo: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        esic: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" },
-                        master_agreement: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", verifiedBy: "" }
+                        pan: { applicable: true, docNumber: "AAACA9087M", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", checkerRemark: "", verifiedBy: "PREVIEW_ADMIN" },
+                        gstin: { applicable: true, docNumber: "27AAACA9087M1Z9", attachment: null, verificationStatus: "Verified", riskRemark: "Clear", checkerRemark: "", verifiedBy: "PREVIEW_ADMIN" },
+                        tan: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        cin_llpin: { applicable: true, docNumber: "U24100MH2019PTC320112", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        address_proof: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        udyam: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        iec: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        epfo: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        esic: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" },
+                        master_agreement: { applicable: false, docNumber: "", attachment: null, verificationStatus: "Pending", riskRemark: "Clear", checkerRemark: "", verifiedBy: "" }
                     },
                     bank_details: {
                         applicable: true,
@@ -426,8 +448,11 @@
                         cancelledCheque: null,
                         verificationStatus: "Pending",
                         riskRemark: "Clear",
+                        checkerRemark: "",
                         verifiedBy: ""
                     },
+                    other_documents: [],
+                    additional_doc_requests: [],
                     payment_terms: "Credit",
                     credit_days: 45,
                     credit_limit: 2500000,
@@ -438,16 +463,42 @@
                     default_billing_cycle: "Fortnightly",
                     turnover_last_2_years: 120000000,
                     projected_monthly_business: 1850000,
-                    tab_verifications: { tab1: true, tab2: true, tab3: true, tab4: false, tab5: true, tab6: false },
+                    tab_verifications: { tab1: true, tab2: true, tab3: true, tab4: true, tab5: true, tab6: false },
+                    tab_verification_status: {
+                        tab1: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-02-10T10:00:00Z", checkerStatus: "Pending", checkerBy: "", checkerRemark: "" },
+                        tab2: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-02-10T10:00:00Z", checkerStatus: "Pending", checkerBy: "", checkerRemark: "" },
+                        tab3: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-02-10T10:00:00Z", checkerStatus: "Pending", checkerBy: "", checkerRemark: "" },
+                        tab4: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-02-10T10:00:00Z", checkerStatus: "Pending", checkerBy: "", checkerRemark: "" },
+                        tab5: { makerChecked: true, makerBy: "PREVIEW_ADMIN", makerAt: "2026-02-10T10:00:00Z", checkerStatus: "Pending", checkerBy: "", checkerRemark: "" }
+                    },
                     created_by: "PREVIEW_ADMIN",
+                    created_by_user_id: 1,
+                    maker_checked_by: "PREVIEW_ADMIN",
+                    maker_checked_at: "2026-02-10T10:00:00Z",
                     created_at: "2026-02-10T10:00:00Z",
                     modified_by: "PREVIEW_ADMIN",
                     modified_at: "2026-02-10T10:00:00Z",
                     overall_verification_status: "Pending",
                     verified_by: "",
-                    verification_date: null
+                    verified_by_user_id: null,
+                    verified_at: null,
+                    verification_date: null,
+                    verification_remarks: "",
+                    superadmin_override: {}
                 }
             ],
+            customerDocTypes: [
+                { doc_type_id: 1, company_id: null, type_name: "Board Resolution", is_system_default: true },
+                { doc_type_id: 2, company_id: null, type_name: "ISO Certificate", is_system_default: true },
+                { doc_type_id: 3, company_id: null, type_name: "Trade License", is_system_default: true },
+                { doc_type_id: 4, company_id: null, type_name: "FSSAI License", is_system_default: true },
+                { doc_type_id: 5, company_id: null, type_name: "MSME / Shop Act", is_system_default: true },
+                { doc_type_id: 6, company_id: null, type_name: "Authorized Signatory ID", is_system_default: true },
+                { doc_type_id: 7, company_id: null, type_name: "Insurance Policy", is_system_default: true },
+                { doc_type_id: 8, company_id: null, type_name: "Bank Solvency Certificate", is_system_default: true },
+                { doc_type_id: 9, company_id: null, type_name: "NDA / SLA", is_system_default: true }
+            ],
+            customerDocuments: [],
             cstEnquiries: [
                 {
                     enquiry_id: 1,
@@ -698,11 +749,15 @@
                 if (!Array.isArray(memoryStore.employees)) memoryStore.employees = seed.employees;
                 if (!Array.isArray(memoryStore.leadChannels)) memoryStore.leadChannels = seed.leadChannels;
                 if (!Array.isArray(memoryStore.leadChannelPlanningHistory)) memoryStore.leadChannelPlanningHistory = seed.leadChannelPlanningHistory;
+                if (!Array.isArray(memoryStore.customerDocTypes)) memoryStore.customerDocTypes = seed.customerDocTypes;
+                if (!Array.isArray(memoryStore.customerDocuments)) memoryStore.customerDocuments = seed.customerDocuments;
                 if (!memoryStore.nextCstCustomerId) memoryStore.nextCstCustomerId = seed.nextCstCustomerId;
                 if (!memoryStore.nextCstEnquiryId) memoryStore.nextCstEnquiryId = seed.nextCstEnquiryId;
                 if (!memoryStore.nextEmployeeId) memoryStore.nextEmployeeId = seed.nextEmployeeId;
                 if (!memoryStore.nextLeadChannelId) memoryStore.nextLeadChannelId = seed.nextLeadChannelId;
                 if (!memoryStore.nextPlanningId) memoryStore.nextPlanningId = seed.nextPlanningId;
+                if (!memoryStore.nextCstDocId) memoryStore.nextCstDocId = seed.nextCstDocId;
+                if (!memoryStore.nextDocTypeId) memoryStore.nextDocTypeId = seed.nextDocTypeId;
                 return memoryStore;
             }
         } catch {}
@@ -1216,9 +1271,112 @@
             return [code, fmt.branch_name, cityState, kind].filter(Boolean).join(" | ") + (fmt.is_active === false ? " (INACTIVE)" : "");
         }
 
+        const PREVIEW_STD_LABELS = {
+            pan: "PAN", gstin: "GSTIN", tan: "TAN", cin_llpin: "CIN / LLPIN",
+            address_proof: "Address Proof", udyam: "Udyam Registration",
+            iec: "IEC Number", epfo: "EPFO", esic: "ESIC", master_agreement: "Master Agreement"
+        };
+
+        function upsertPreviewDoc(companyId, customerId, { docCategory, docKey, docName, docType, docNumber, applicable, isMandatory, attachment, verificationStatus, checkerRemark, actor }) {
+            let doc = store.customerDocuments.find(x => x.company_id === companyId && x.customer_id === customerId && x.doc_category === docCategory && x.doc_key === docKey);
+            const now = new Date().toISOString();
+            if (!doc) {
+                doc = {
+                    document_id: store.nextCstDocId++,
+                    company_id: companyId,
+                    customer_id: customerId,
+                    doc_category: docCategory,
+                    doc_key: docKey,
+                    uploaded_at: now,
+                    uploaded_by: actor
+                };
+                store.customerDocuments.push(doc);
+            }
+            const nextDataUrl = attachment?.dataUrl || doc.file_data_url || null;
+            Object.assign(doc, {
+                doc_name: docName || doc.doc_name || docKey,
+                doc_type: docType ?? doc.doc_type ?? null,
+                doc_number: docNumber ?? doc.doc_number ?? null,
+                applicable: applicable !== undefined ? Boolean(applicable) : true,
+                is_mandatory: isMandatory !== undefined ? Boolean(isMandatory) : Boolean(doc.is_mandatory),
+                file_name: attachment ? (attachment.name || doc.file_name || "document") : (doc.file_name || null),
+                mime_type: attachment ? (attachment.type || doc.mime_type || "application/octet-stream") : (doc.mime_type || null),
+                file_size: attachment ? (Number(attachment.size) || doc.file_size || 0) : (doc.file_size || null),
+                file_data_url: nextDataUrl,
+                verification_status: verificationStatus || doc.verification_status || "Pending",
+                checker_remark: checkerRemark !== undefined ? checkerRemark : (doc.checker_remark || null),
+                updated_at: now
+            });
+            doc.has_file = Boolean(doc.file_data_url);
+            doc.file_url = doc.has_file ? `/api/cst/documents/${doc.document_id}/download` : null;
+            return doc;
+        }
+
+        function syncPreviewCustomerDocs(c, actor) {
+            const kyc = c.kyc_documents || {};
+            Object.keys(PREVIEW_STD_LABELS).forEach(key => {
+                const item = kyc[key];
+                if (!item || !item.applicable) {
+                    store.customerDocuments = store.customerDocuments.filter(x => !(x.company_id === c.company_id && x.customer_id === c.customer_id && x.doc_category === "standard" && x.doc_key === key));
+                    return;
+                }
+                const savedDoc = upsertPreviewDoc(c.company_id, c.customer_id, {
+                    docCategory: "standard", docKey: key, docName: PREVIEW_STD_LABELS[key],
+                    docType: "Standard Statutory", docNumber: item.docNumber || "", applicable: true, isMandatory: key === "pan",
+                    attachment: item.attachment, verificationStatus: item.verificationStatus || "Pending",
+                    checkerRemark: item.checkerRemark || "", actor
+                });
+                if (item.attachment && savedDoc.has_file) {
+                    item.attachment = { ...item.attachment, document_id: savedDoc.document_id, file_url: savedDoc.file_url };
+                }
+            });
+            if (!c.bank_details?.applicable) {
+                store.customerDocuments = store.customerDocuments.filter(x => !(x.company_id === c.company_id && x.customer_id === c.customer_id && x.doc_category === "bank_cheque"));
+            } else {
+                const savedChq = upsertPreviewDoc(c.company_id, c.customer_id, {
+                    docCategory: "bank_cheque", docKey: "cancelled_cheque", docName: "Bank Cancelled Cheque",
+                    docType: c.bank_details.bankName || "Bank Compliance", docNumber: c.bank_details.accountNumber || "",
+                    applicable: true, attachment: c.bank_details.cancelledCheque,
+                    verificationStatus: c.bank_details.verificationStatus || "Pending", checkerRemark: c.bank_details.checkerRemark || "", actor
+                });
+                if (c.bank_details.cancelledCheque && savedChq.has_file) {
+                    c.bank_details.cancelledCheque = { ...c.bank_details.cancelledCheque, document_id: savedChq.document_id, file_url: savedChq.file_url };
+                }
+            }
+            const others = Array.isArray(c.other_documents) ? c.other_documents : [];
+            const activeOtherKeys = new Set(others.map(o => o.docKey));
+            store.customerDocuments = store.customerDocuments.filter(x => !(x.company_id === c.company_id && x.customer_id === c.customer_id && x.doc_category === "other" && !activeOtherKeys.has(x.doc_key)));
+            others.forEach((od, i) => {
+                const savedOd = upsertPreviewDoc(c.company_id, c.customer_id, {
+                    docCategory: "other", docKey: od.docKey || `other_${i + 1}`, docName: od.docName || `Other Document ${i + 1}`,
+                    docType: od.docType || "Other", docNumber: od.docNumber || "", applicable: true,
+                    attachment: od.attachment, verificationStatus: od.verificationStatus || "Pending", checkerRemark: od.checkerRemark || "", actor
+                });
+                if (od.attachment && savedOd.has_file) {
+                    od.attachment = { ...od.attachment, document_id: savedOd.document_id, file_url: savedOd.file_url };
+                }
+            });
+            const reqs = Array.isArray(c.additional_doc_requests) ? c.additional_doc_requests : [];
+            reqs.forEach(rq => {
+                const savedRq = upsertPreviewDoc(c.company_id, c.customer_id, {
+                    docCategory: "additional_request", docKey: rq.docKey, docName: rq.docName,
+                    docType: "Additional Request", docNumber: rq.docNumber || "", applicable: true,
+                    isMandatory: Boolean(rq.isMandatory), attachment: rq.attachment,
+                    verificationStatus: rq.attachment && rq.verificationStatus === "Requested" ? "Pending" : (rq.verificationStatus || "Requested"),
+                    checkerRemark: rq.checkerRemark || "", actor
+                });
+                if (rq.attachment && savedRq.has_file) {
+                    rq.attachment = { ...rq.attachment, document_id: savedRq.document_id, file_url: savedRq.file_url };
+                }
+            });
+        }
+
         function enrichCstCustomer(c) {
             const defBr = resolveDefaultBranchForCompany(c.company_id || currentCid);
             const br = (c.branch_id ? store.branches.find(x => x.company_id === (c.company_id || currentCid) && x.branch_id === Number(c.branch_id)) : null) || defBr;
+            const docs = (store.customerDocuments || [])
+                .filter(d => d.company_id === (c.company_id || currentCid) && d.customer_id === c.customer_id)
+                .map(({ file_data_url, ...meta }) => ({ ...meta, has_file: Boolean(file_data_url), file_url: file_data_url ? `/api/cst/documents/${meta.document_id}/download` : null }));
             return {
                 ...c,
                 branch_id: br?.branch_id || c.branch_id || null,
@@ -1228,11 +1386,75 @@
                 branch_state: br?.state || null,
                 branch_is_default: Boolean(br?.is_default),
                 branch_is_active: br ? Boolean(br.is_active) : true,
-                branch_label: br ? formatBranchAssignmentLabel(br) : ""
+                branch_label: br ? formatBranchAssignmentLabel(br) : "",
+                documents: docs
             };
         }
 
         // --- CST-01 & ENQ-01 Client Preview Endpoints ---
+        if (method === "GET" && urlPath === "/api/cst/doc-types") {
+            const list = (store.customerDocTypes || []).filter(t => t.company_id === null || t.company_id === currentCid);
+            return jsonResponse(200, { success: true, docTypes: list });
+        }
+
+        if (method === "POST" && urlPath === "/api/cst/doc-types") {
+            const d = parseBody(init);
+            const name = String(d.type_name || d.typeName || "").trim();
+            if (!name) return jsonResponse(400, { success: false, message: "DOCUMENT TYPE NAME IS REQUIRED" });
+            const dup = (store.customerDocTypes || []).find(t => (t.company_id === null || t.company_id === currentCid) && t.type_name.toLowerCase() === name.toLowerCase());
+            if (dup) return jsonResponse(200, { success: true, docType: dup });
+            const item = { doc_type_id: store.nextDocTypeId++, company_id: currentCid, type_name: name, is_system_default: false };
+            store.customerDocTypes.push(item);
+            saveStore(store);
+            return jsonResponse(201, { success: true, docType: item });
+        }
+
+        const docDownMatch = urlPath.match(/^\/api\/cst\/documents\/(\d+)\/download$/);
+        if (method === "GET" && docDownMatch) {
+            const docId = Number(docDownMatch[1]);
+            const doc = (store.customerDocuments || []).find(x => x.company_id === currentCid && x.document_id === docId);
+            if (!doc || !doc.file_data_url) return jsonResponse(404, { success: false, message: "DOCUMENT NOT FOUND" });
+            const m = String(doc.file_data_url).match(/^data:([a-z0-9/+.-]+);base64,(.+)$/i);
+            if (!m) return jsonResponse(404, { success: false, message: "INVALID DOCUMENT PAYLOAD" });
+            const bin = atob(m[2]);
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const inline = parsed.searchParams.get("preview") === "1";
+            return new Response(bytes, {
+                status: 200,
+                headers: {
+                    "Content-Type": doc.mime_type || m[1],
+                    "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${doc.file_name || "document"}"`
+                }
+            });
+        }
+
+        if (method === "GET" && urlPath === "/api/cst/verification-queue") {
+            const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
+            const vFilter = (parsed.searchParams.get("status") || "").trim().toLowerCase();
+            const queue = store.cstCustomers
+                .filter(c => c.company_id === currentCid && (!vFilter || String(c.overall_verification_status || "Pending").toLowerCase() === vFilter))
+                .map(c => {
+                    const enr = enrichCstCustomer(c);
+                    const docs = enr.documents || [];
+                    const ts = enr.tab_verification_status || {};
+                    const lt = enr.tab_verifications || {};
+                    const confirmedTabs = ["tab1", "tab2", "tab3", "tab4", "tab5"].filter(tid => Boolean(ts[tid]?.makerChecked ?? lt[tid])).length;
+                    return {
+                        ...enr,
+                        confirmed_tabs_count: confirmedTabs,
+                        attached_docs_count: docs.filter(d => d.has_file).length,
+                        pending_docs_count: docs.filter(d => d.verification_status === "Pending").length,
+                        rejected_docs_count: docs.filter(d => d.verification_status === "Rejected").length,
+                        requested_docs_count: docs.filter(d => d.verification_status === "Requested").length,
+                        verified_docs_count: docs.filter(d => d.verification_status === "Verified" || d.verification_status === "Overridden").length
+                    };
+                })
+                .filter(c => !q || [c.customer_code, c.customer_name, c.pan_number, c.gstin_number, c.maker_checked_by, c.branch_name].some(v => String(v || "").toLowerCase().includes(q)));
+            const companyContext = store.companies.find(c => c.company_id === currentCid) || store.companies[0] || null;
+            return jsonResponse(200, { success: true, queue, companyContext });
+        }
+
         if (method === "GET" && urlPath === "/api/cst/customers") {
             const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
             const statusFilter = (parsed.searchParams.get("status") || "").trim().toLowerCase();
@@ -1265,6 +1487,7 @@
 
             const now = new Date().toISOString();
             const actor = DEMO_USER.username.toUpperCase();
+            const anyMaker = ["tab1", "tab2", "tab3", "tab4", "tab5"].some(k => d.tab_verification_status?.[k]?.makerChecked ?? d.tab_verifications?.[k]);
             let saved;
             if (d.customer_id) {
                 saved = store.cstCustomers.find(x => x.company_id === currentCid && x.customer_id === Number(d.customer_id));
@@ -1273,6 +1496,9 @@
                     branch_id: resolvedBr ? resolvedBr.branch_id : (saved.branch_id || null),
                     pan_number: d.kyc_documents?.pan?.applicable ? (d.kyc_documents.pan.docNumber || null) : null,
                     gstin_number: d.kyc_documents?.gstin?.applicable ? (d.kyc_documents.gstin.docNumber || null) : null,
+                    address_proof_number: d.kyc_documents?.address_proof?.applicable ? (d.kyc_documents.address_proof.docNumber || null) : null,
+                    maker_checked_by: anyMaker ? (d.maker_checked_by || actor) : null,
+                    maker_checked_at: anyMaker ? (saved.maker_checked_at || now) : null,
                     modified_by: actor,
                     modified_at: now,
                     verification_date: d.overall_verification_status && d.overall_verification_status !== "Pending" ? (saved.verification_date || now) : null
@@ -1288,17 +1514,156 @@
                     customer_status: d.customer_status || "Active",
                     pan_number: d.kyc_documents?.pan?.applicable ? (d.kyc_documents.pan.docNumber || null) : null,
                     gstin_number: d.kyc_documents?.gstin?.applicable ? (d.kyc_documents.gstin.docNumber || null) : null,
+                    address_proof_number: d.kyc_documents?.address_proof?.applicable ? (d.kyc_documents.address_proof.docNumber || null) : null,
                     created_by: actor,
+                    created_by_user_id: DEMO_USER.user_id,
+                    maker_checked_by: anyMaker ? actor : null,
+                    maker_checked_at: anyMaker ? now : null,
                     created_at: now,
                     modified_by: actor,
                     modified_at: now,
-                    verification_date: d.overall_verification_status && d.overall_verification_status !== "Pending" ? now : null
+                    verification_date: d.overall_verification_status && d.overall_verification_status !== "Pending" ? now : null,
+                    superadmin_override: {}
                 };
                 store.cstCustomers.unshift(saved);
             }
+            syncPreviewCustomerDocs(saved, actor);
             saveStore(store);
             const companyContext = store.companies.find(x => x.company_id === currentCid) || store.companies[0] || null;
             return jsonResponse(d.customer_id ? 200 : 201, { success: true, customer: enrichCstCustomer(saved), companyContext });
+        }
+
+        const cstVerifyMatch = urlPath.match(/^\/api\/cst\/customers\/(\d+)\/verify$/);
+        if (method === "POST" && cstVerifyMatch) {
+            const custId = Number(cstVerifyMatch[1]);
+            const c = store.cstCustomers.find(x => x.company_id === currentCid && x.customer_id === custId);
+            if (!c) return jsonResponse(404, { success: false, message: "CUSTOMER NOT FOUND" });
+            const d = parseBody(init);
+            const action = String(d.action || "");
+            const actor = DEMO_USER.username.toUpperCase();
+            const now = new Date().toISOString();
+            c.tab_verification_status = c.tab_verification_status || {};
+            c.other_documents = Array.isArray(c.other_documents) ? c.other_documents : [];
+            c.additional_doc_requests = Array.isArray(c.additional_doc_requests) ? c.additional_doc_requests : [];
+
+            if (action === "approve_doc" || action === "reject_doc") {
+                const isReject = action === "reject_doc";
+                const remark = String(d.remark || "").trim();
+                if (isReject && !remark) return jsonResponse(400, { success: false, message: "REJECTION REMARK IS REQUIRED" });
+                const newSt = isReject ? "Rejected" : "Verified";
+                const doc = (store.customerDocuments || []).find(x => x.company_id === currentCid && x.customer_id === custId && (d.document_id ? x.document_id === Number(d.document_id) : (x.doc_category === d.doc_category && x.doc_key === d.doc_key)));
+                if (doc) {
+                    doc.verification_status = newSt;
+                    doc.checker_remark = remark;
+                    doc.verified_by = actor;
+                    doc.verified_at = now;
+                }
+                const cat = d.doc_category || doc?.doc_category;
+                const key = d.doc_key || doc?.doc_key;
+                if (cat === "standard" && c.kyc_documents?.[key]) {
+                    Object.assign(c.kyc_documents[key], { verificationStatus: newSt, checkerRemark: remark, verifiedBy: actor });
+                } else if (cat === "bank_cheque" && c.bank_details) {
+                    Object.assign(c.bank_details, { verificationStatus: newSt, checkerRemark: remark, verifiedBy: actor });
+                } else if (cat === "other") {
+                    const od = c.other_documents.find(o => o.docKey === key);
+                    if (od) Object.assign(od, { verificationStatus: newSt, checkerRemark: remark, verifiedBy: actor });
+                } else if (cat === "additional_request") {
+                    const rq = c.additional_doc_requests.find(r => r.docKey === key);
+                    if (rq) Object.assign(rq, { verificationStatus: newSt, checkerRemark: remark || rq.checkerRemark, verifiedBy: actor, verifiedAt: now });
+                }
+                if (isReject) {
+                    c.overall_verification_status = "Rejected";
+                    c.verification_remarks = `${doc?.doc_name || key}: ${remark}`;
+                }
+            } else if (action === "approve_tab" || action === "reject_tab") {
+                const isReject = action === "reject_tab";
+                const remark = String(d.remark || "").trim();
+                if (isReject && !remark) return jsonResponse(400, { success: false, message: "TAB REJECTION REMARK IS REQUIRED" });
+                const tid = String(d.tab_id || "");
+                c.tab_verification_status[tid] = {
+                    ...(c.tab_verification_status[tid] || {}),
+                    makerChecked: Boolean(c.tab_verification_status[tid]?.makerChecked ?? c.tab_verifications?.[tid]),
+                    checkerStatus: isReject ? "Rejected" : "Approved",
+                    checkerRemark: remark,
+                    checkerBy: actor,
+                    checkerAt: now
+                };
+                if (isReject) {
+                    c.overall_verification_status = "Rejected";
+                    c.verification_remarks = `${tid.toUpperCase()}: ${remark}`;
+                }
+            } else if (action === "request_additional_doc") {
+                const docName = String(d.doc_name || "").trim();
+                if (!docName) return jsonResponse(400, { success: false, message: "REQUESTED DOCUMENT NAME IS REQUIRED" });
+                const docKey = d.doc_key || `req_${Date.now()}`;
+                const savedReq = upsertPreviewDoc(currentCid, custId, {
+                    docCategory: "additional_request", docKey, docName, docType: "Additional Request",
+                    isMandatory: Boolean(d.is_mandatory), verificationStatus: "Requested", checkerRemark: d.remark || "", actor
+                });
+                const rqEntry = {
+                    docKey, docName, docNumber: "", isMandatory: Boolean(d.is_mandatory), checkerRemark: d.remark || "",
+                    attachment: null, verificationStatus: "Requested", requestedBy: actor, requestedAt: now, document_id: savedReq.document_id
+                };
+                const idx = c.additional_doc_requests.findIndex(r => r.docKey === docKey);
+                if (idx >= 0) c.additional_doc_requests[idx] = rqEntry; else c.additional_doc_requests.push(rqEntry);
+                c.overall_verification_status = "Pending";
+                c.verification_remarks = d.remark || `Additional Document Requested: ${docName}`;
+            } else if (action === "submit_additional_doc") {
+                const docKey = String(d.doc_key || "");
+                const rq = c.additional_doc_requests.find(r => r.docKey === docKey);
+                const savedSub = upsertPreviewDoc(currentCid, custId, {
+                    docCategory: "additional_request", docKey, docName: rq?.docName || d.doc_name || "Additional Document",
+                    docType: "Additional Request", docNumber: d.doc_number || "", attachment: d.attachment,
+                    verificationStatus: "Pending", checkerRemark: rq?.checkerRemark || "", actor
+                });
+                if (rq) {
+                    rq.docNumber = d.doc_number || "";
+                    rq.verificationStatus = "Pending";
+                    if (d.attachment) rq.attachment = { ...d.attachment, document_id: savedSub.document_id, file_url: savedSub.file_url };
+                }
+            } else if (action === "approve_customer") {
+                c.overall_verification_status = "Verified";
+                c.verification_remarks = d.remark || "Approved by Verification Desk";
+                c.verified_by = actor;
+                c.verified_at = now;
+                c.verification_date = now;
+                (store.customerDocuments || []).filter(x => x.company_id === currentCid && x.customer_id === custId && x.verification_status === "Pending").forEach(x => {
+                    x.verification_status = "Verified"; x.verified_by = actor; x.verified_at = now;
+                });
+            } else if (action === "reject_customer") {
+                const remark = String(d.remark || "").trim();
+                if (!remark) return jsonResponse(400, { success: false, message: "REJECTION REMARK IS REQUIRED" });
+                c.overall_verification_status = "Rejected";
+                c.verification_remarks = remark;
+                c.verified_by = actor;
+                c.verified_at = now;
+            } else if (action === "superadmin_override") {
+                const reason = String(d.override_reason || "").trim();
+                if (!reason) return jsonResponse(400, { success: false, message: "OVERRIDE REASON IS REQUIRED" });
+                if (!d.declaration_attachment?.dataUrl) return jsonResponse(400, { success: false, message: "SIGNED DECLARATION ATTACHMENT IS MANDATORY" });
+                const savedDecl = upsertPreviewDoc(currentCid, custId, {
+                    docCategory: "override_declaration", docKey: "signed_declaration", docName: "Signed Management Override Declaration",
+                    docType: "Signed Declaration", docNumber: "OVERRIDE-DECL", attachment: d.declaration_attachment,
+                    verificationStatus: "Overridden", checkerRemark: reason, actor
+                });
+                (store.customerDocuments || []).filter(x => x.company_id === currentCid && x.customer_id === custId && x.doc_category !== "override_declaration" && ["Pending", "Rejected", "Requested"].includes(x.verification_status)).forEach(x => {
+                    x.verification_status = "Overridden"; x.verified_by = actor; x.verified_at = now;
+                });
+                c.overall_verification_status = "Verified";
+                c.verification_remarks = `SUPERADMIN OVERRIDE APPROVED: ${reason}`;
+                c.verified_by = actor;
+                c.verified_at = now;
+                c.verification_date = now;
+                c.superadmin_override = {
+                    overridden: true, reason, document_id: savedDecl.document_id,
+                    file_name: savedDecl.file_name, file_url: savedDecl.file_url,
+                    overridden_by: actor, overridden_at: now
+                };
+            }
+            c.modified_by = actor;
+            c.modified_at = now;
+            saveStore(store);
+            return jsonResponse(200, { success: true, customer: enrichCstCustomer(c) });
         }
 
         function enrichEnquiry(e) {

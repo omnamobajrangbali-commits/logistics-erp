@@ -3586,14 +3586,14 @@ body.erp-fullscreen-lock {
 }
 #companyAccessPanel .welcome-section,
 #companyAccessPanel .company-list-section {
- padding: 18px 22px;
- border-radius: 10px;
+ padding: 14px 18px;
+ border-radius: 9px;
 }
 .company-card-head-row {
  display: flex;
  align-items: center;
  justify-content: space-between;
- gap: 16px;
+ gap: 12px;
  flex-wrap: wrap;
 }
 .company-card-head-row .section-heading {
@@ -3602,24 +3602,28 @@ body.erp-fullscreen-lock {
  margin-bottom: 0;
 }
 .company-card-head-row .section-heading h2 {
- font-size: 16px;
- margin-bottom: 3px;
+ font-size: 14px;
+ margin-bottom: 2px;
 }
 .company-card-head-row .section-heading p {
  margin-bottom: 0;
- font-size: 11.5px;
+ font-size: 11px;
 }
 #companyAccessPanel #startButton,
 #companyAccessPanel #viewCompaniesBtn {
- min-height: 36px;
- height: 36px;
- padding: 0 16px;
+ min-height: 32px;
+ height: 32px;
+ min-width: 176px;
+ padding: 0 14px;
  font-size: 11px;
  font-weight: 800;
  letter-spacing: 0.04em;
- border-radius: 7px;
+ border-radius: 6px;
  flex: 0 0 auto;
- box-shadow: 0 2px 6px rgba(21, 44, 73, 0.16);
+ display: inline-flex;
+ align-items: center;
+ justify-content: center;
+ box-shadow: 0 2px 5px rgba(21, 44, 73, 0.14);
 }
 .company-register-search {
  box-sizing: border-box;
