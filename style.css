@@ -4591,3 +4591,11 @@ body.erp-fullscreen-lock {
  #efCustomerMaster .cst-other-doc-head{align-items:flex-start;flex-direction:column}
  #efCustomerMaster .cst-compliance-matrix{min-width:760px}
 }
+
+
+#efCustomerMaster .cst-requested-documents{margin:16px 0;padding:14px;border:1px solid #d7e2ed;border-radius:9px;background:#f8fbfe}
+#efCustomerMaster .cst-requested-documents h4{margin:0 0 6px;color:#174a78;font-size:12px;font-weight:900}
+#efCustomerMaster .cst-requested-document-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-top:1px solid #e1eaf2}
+#efCustomerMaster .cst-requested-document-info{display:grid;gap:3px;min-width:220px;flex:1}
+#efCustomerMaster .cst-requested-document-info strong{color:#203f5d;font-size:12px}
+#efCustomerMaster .cst-requested-document-info span,#efCustomerMaster .cst-requested-document-info p{margin:0;color:#617488;font-size:11px}
