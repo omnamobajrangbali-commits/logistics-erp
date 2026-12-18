@@ -2214,8 +2214,12 @@ document.addEventListener("DOMContentLoaded", function () {
       if (loginPanel) loginPanel.hidden = true;
       if (erpWorkspace) erpWorkspace.hidden = true;
       if (companyPanel) companyPanel.hidden = false;
-      if (welcome) welcome.hidden = false;
-      if (listSection) listSection.hidden = false;
+      // Resolve company-register elements locally; avoid undeclared globals.
+      const welcomeSection = companyPanel?.querySelector(".welcome-section");
+      const companyListSection = companyPanel?.querySelector(".company-list-section");
+      if (welcomeSection) welcomeSection.hidden = false;
+      if (companyListSection) companyListSection.hidden = false;
+      const startButton = document.getElementById("startButton");
       if (startButton) {
         startButton.hidden = false;
         startButton.textContent = "CREATE COMPANY";
