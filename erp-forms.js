@@ -1552,72 +1552,127 @@ function renderFinanceWorkspace(host){
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
 }
 
+/* ========================================================
+   MASTER · CENTRALIZED MASTER DATA DIRECTORY
+   Re-enable a future master by setting enabled:true in this registry.
+   ======================================================== */
+function renderCentralizedMasterWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ const compName=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
+ const branchName=window.erpBranch?.activeName()||"HEAD OFFICE";
+ const branchCode=document.documentElement.dataset.activeBranchCode||"";
+
+ const masterModuleRegistry=[
+  {
+   code:"CST-01",title:"Customer Master",
+   description:"Central customer register and statutory customer records.",
+   tone:"teal",enabled:false,open:()=>customerMaster()
+  },
+  {
+   code:"LSM-01",title:"Lead Source Master",
+   description:"Maintain the approved active and inactive lead sources used by CRM Lead Management.",
+   tone:"blue",enabled:true,open:()=>leadSourceMaster()
+  },
+  {
+   code:"EMP-01",title:"Employee Master",
+   description:"Company employee, department, designation and branch assignment records.",
+   tone:"purple",enabled:false,open:()=>employeeMaster()
+  },
+  {
+   code:"BRN-01",title:"Branch Master",
+   description:"Company branch offices, addresses and branch access records.",
+   tone:"teal",enabled:false,open:()=>branchMaster()
+  },
+  {
+   code:"SUP-01",title:"Supplier Master",
+   description:"Supplier requirements and data structure are awaiting final approval.",
+   tone:"slate",enabled:false,open:null
+  }
+ ];
+
+ const moduleCards=masterModuleRegistry.filter(module=>module.enabled).map(module=>`
+  <article class="ef-ops-card ef-mst-module-card is-${module.tone}" data-master-code="${module.code}">
+   <div class="ef-mst-card-topline">
+    <span class="ef-mst-module-code">${module.code}</span>
+    <span class="ef-mst-ready-pill"><span aria-hidden="true"></span> READY · ACTIVE</span>
+   </div>
+   <div class="ef-mst-card-content">
+    <h3>${module.title}</h3>
+    <p>${module.description}</p>
+   </div>
+   <button type="button" class="erp-btn erp-btn-primary ef-mst-open-btn" data-master-open="${module.code}">
+    <span>OPEN ${module.title.toUpperCase()}</span><span class="ef-mst-open-arrow" aria-hidden="true">↗</span>
+   </button>
+  </article>
+ `).join("");
+
+ host.innerHTML=`
+  <section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
+   <header class="ef-title ef-mst-title">
+    <div class="ef-mst-title-mark" aria-hidden="true">
+     <svg viewBox="0 0 24 24" focusable="false">
+      <path d="M4 7.2 12 3l8 4.2v9.6L12 21l-8-4.2z"></path>
+      <path d="m4.3 7.3 7.7 4 7.7-4M12 11.3V21M8 5.1l8 4.2"></path>
+     </svg>
+    </div>
+    <span>MASTER <i>•</i> CENTRALIZED MASTER DATA</span>
+    <span class="erp-form-id-badge ef-mst-header-badge">MASTER CONTROL</span>
+    <div class="ef-header-actions">
+     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+    </div>
+   </header>
+
+   <div class="ef-crm-body ef-mst-body">
+    <section class="ef-mst-executive-banner" aria-label="Centralized master register company context">
+     <div class="ef-mst-banner-main">
+      <span class="ef-mst-company-icon" aria-hidden="true">
+       <svg viewBox="0 0 32 32" focusable="false">
+        <path d="M5 26V9l11-5 11 5v17M3 26h26M10 12h3m6 0h3M10 17h3m6 0h3M14 26v-5h4v5"></path>
+       </svg>
+      </span>
+      <div class="ef-mst-banner-copy">
+       <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
+       <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
+       <p>One controlled register layer for approved company master data, referenced consistently across ERP functions.</p>
+      </div>
+     </div>
+     <div class="ef-mst-banner-context">
+      <span class="ef-mst-context-label">ACTIVE WORKING BRANCH</span>
+      <strong>${branchName}${branchCode?" · "+branchCode:""}</strong>
+      <small>COMPANY-WIDE MASTER CONTROL</small>
+     </div>
+    </section>
+
+    <div class="ef-mst-section-head">
+     <div>
+      <span class="ef-mst-section-kicker">MASTER REGISTER DIRECTORY</span>
+      <h2>Available Master Modules</h2>
+      <p>Only finalized and operational master registers are displayed.</p>
+     </div>
+     <span class="ef-mst-count-pill"><b>${masterModuleRegistry.filter(module=>module.enabled).length.toString().padStart(2,"0")}</b> ACTIVE REGISTER</span>
+    </div>
+
+    <div class="ef-ops-grid ef-mst-grid">
+     ${moduleCards}
+    </div>
+   </div>
+  </section>`;
+
+ host.querySelectorAll("[data-master-open]").forEach(button=>{
+  button.addEventListener("click",()=>{
+   const module=masterModuleRegistry.find(item=>item.code===button.dataset.masterOpen);
+   if(module?.enabled&&typeof module.open==="function")module.open();
+  });
+ });
+ $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+}
+
 function home(code,opts={}){
  if (!window.erpRequireFinancialPeriod?.()) return;
  const map={
   DB:{title:"DASHBOARD",tcode:"DB",module:"DB",render:renderDashboardWorkspace},
   CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
-  MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:host=>{
-   const ic=k=>window.erpIcons?.[k]||"";
-   const compName=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
-   const branchName=window.erpBranch?.activeName()||"HEAD OFFICE";
-   const branchCode=document.documentElement.dataset.activeBranchCode||"";
-   host.innerHTML=`<section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
-    <header class="ef-title">
-     <span>MASTER · CENTRALIZED MASTER DATA</span>
-     <span class="erp-form-id-badge">MODULE: MASTER</span>
-     <div class="ef-header-actions">
-      <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
-     </div>
-    </header>
-    <div class="ef-crm-body">
-     <div class="ef-ops-notice">
-      <div>
-       <strong>${compName} · CENTRALIZED MASTER REGISTERS</strong>
-       <p>Active Working Branch: <b>${branchName}${branchCode?" ("+branchCode+")":""}</b>. All master data lives centrally here under MASTER and is referenced by CRM, Sales, Operations &amp; Finance without duplication.</p>
-      </div>
-      <span class="ef-section-pill">CENTRAL MASTERS</span>
-     </div>
-     <div class="ef-ops-grid ef-mst-grid">
-      <div class="ef-ops-card is-teal">
-       <span>CST-01</span>
-       <h3>Customer Master</h3>
-       <p>Central customer register with structured Tab 04 Statutory KYC &amp; Bank table.</p>
-       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efMstOpenCst">OPEN CUSTOMER MASTER →</button>
-      </div>
-      <div class="ef-ops-card is-amber">
-       <span>LSM-01</span>
-       <h3>Lead Source Master</h3>
-       <p>Dynamic Active/Inactive source list used by CRM → Lead Management. Zero hardcoded sources.</p>
-       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efMstOpenLsm">OPEN LEAD SOURCE MASTER →</button>
-      </div>
-      <div class="ef-ops-card is-blue">
-       <span>EMP-01</span>
-       <h3>Employee Master</h3>
-       <p>Company employees, departments, designations &amp; assigned branch records.</p>
-       <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efMstOpenEmp">OPEN EMPLOYEE MASTER →</button>
-      </div>
-      <div class="ef-ops-card is-purple">
-       <span>BRN-01</span>
-       <h3>Branch Master</h3>
-       <p>Company branch offices, addresses, and user branch access permissions.</p>
-       <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efMstOpenBrn">OPEN BRANCH MASTER →</button>
-      </div>
-      <div class="ef-ops-card is-slate">
-       <span>SUP-01 · PENDING</span>
-       <h3>Supplier Master</h3>
-       <p>Requirements and database schema are pending confirmation. No dummy fields or sample data have been added.</p>
-       <strong>Pending Requirements</strong>
-      </div>
-     </div>
-    </div>
-   </section>`;
-   $("efMstOpenCst").onclick=()=>customerMaster();
-   $("efMstOpenLsm").onclick=()=>leadSourceMaster();
-   $("efMstOpenEmp").onclick=()=>employeeMaster();
-   $("efMstOpenBrn").onclick=()=>branchMaster();
-   $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
-  }},
+  MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:renderCentralizedMasterWorkspace},
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
   RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
