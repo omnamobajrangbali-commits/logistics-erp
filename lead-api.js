@@ -811,7 +811,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             })).filter(route => route.origin_location || route.destination_location || route.route_remarks);
             const rawProfileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
             const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|[12][0-9]|3[0-7])$/.test(key) && key !== "29") || key === "29_other"));
-            const transportProblems = Array.isArray(rawProfileData["29"]) ? rawProfileData["30"].filter(v => typeof v === "string").slice(0, 40) : [];
+            const transportProblems = Array.isArray(rawProfileData["29"]) ? rawProfileData["29"].filter(v => typeof v === "string").slice(0, 40) : [];
             if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED");
 
             const normalizeExact = value => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
@@ -854,13 +854,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 );
                 const saved = await client.query(
                     `INSERT INTO public.lead_business_profiles
-                        (company_id, lead_id, profile_data, current_transport_problems, recorded_by, record_date, last_modified_by, last_modified_date)
-                     VALUES ($1,$2,$3::jsonb,$4::jsonb,$5,NOW(),$5,NOW())
+                        (company_id, lead_id, profile_data, current_transport_problems, recorded_by, recorded_by_user_id, record_date, last_modified_by, last_modified_by_user_id, last_modified_date)
+                     VALUES ($1,$2,$3::jsonb,$4::jsonb,$5,$6,NOW(),$5,$6,NOW())
                      ON CONFLICT (company_id, lead_id) DO UPDATE SET
                         profile_data=EXCLUDED.profile_data, current_transport_problems=EXCLUDED.current_transport_problems,
-                        last_modified_by=EXCLUDED.last_modified_by, last_modified_date=NOW()
+                        last_modified_by=EXCLUDED.last_modified_by, last_modified_by_user_id=EXCLUDED.last_modified_by_user_id, last_modified_date=NOW()
                      RETURNING business_profile_id, lead_id, recorded_by, record_date, last_modified_by, last_modified_date, profile_data, current_transport_problems`,
-                    [companyId, leadId, JSON.stringify(profileData), JSON.stringify(transportProblems), actor]
+                    [companyId, leadId, JSON.stringify(profileData), JSON.stringify(transportProblems), actor, actorId]
                 );
                 await client.query("DELETE FROM public.lead_business_profile_routes WHERE company_id=$1 AND business_profile_id=$2", [companyId, saved.rows[0].business_profile_id]);
                 for (const route of routeRecords) {
