@@ -1907,7 +1907,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "OBP-01", group: "CRM", title: "Open Lead Business Profile", module: "CRM", desc: "Open leads, business profile, transportation problems and multiple routes", aliases: "open lead business profile transportation problem route routes" },
     { code: "ENQ-01", group: "CRM", title: "Enquiry Management", module: "CRM", desc: "Enquiry Entry, Register, Enquiry Follow-up & Status Management", aliases: "enquiry enquiries quote rate rfq" },
     { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Central Customer, Lead Source, Employee, Branch & Supplier Masters", aliases: "master masters hub central" },
-    { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Central Customer Master & Tab 04 Statutory KYC Matrix", aliases: "customer customers client master kyc pan gst" },
+    { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Customer Master (maintained separately)", aliases: "customer customers client master kyc pan gst" },
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },

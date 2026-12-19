@@ -84,6 +84,7 @@ const erpWindowManager=(()=>{
  }
 
  const SPLIT_CATALOG=[
+  {code:"CRM",label:"CRM Desk",mod:"CRM",tone:"orange"},
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"ENQ-01",label:"Enquiry Management",mod:"CRM",tone:"sky"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
@@ -549,200 +550,318 @@ function setBanner(box,msg,type="error"){
  if(!box)return;
  box.replaceChildren();
  if(!msg)return;
- const b=el("div","cst-alert-banner "+(type==="error"?"is-error":(type==="warn"?"is-request":"is-override")));
- const symbol=type==="error"?"⚠":(type==="warn"?"!":(type==="info"?"i":"✓"));
- b.append(el("span","cst-alert-symbol",symbol),el("span","cst-alert-message",String(msg)));
+ const b=el("div","cst-alert-banner "+(type==="error"?"":(type==="warn"?"is-request":"is-override")),msg);
  box.append(b);
 }
-
-function enhanceSearchableSelect(select){
- if(!select||select.dataset.searchableEnhanced==="1")return;
- const scope=select.closest("#efCrmHub, #efEnqHub, #efCstHub, #efLeadMaster");
- if(!scope)return;
- select.dataset.searchableEnhanced="1";
- select.dataset.searchableCombo="1";
- const wrapper=document.createElement("div");
- wrapper.className="ef-searchable-select";
- const input=document.createElement("input");
- input.type="search";
- input.className="ef-searchable-input";
- input.autocomplete="off";
- input.placeholder=select.dataset.searchPlaceholder||select.options[0]?.textContent||"Type to search...";
- input.setAttribute("role","combobox");
- input.setAttribute("aria-autocomplete","list");
- input.setAttribute("aria-expanded","false");
- if(select.getAttribute("aria-label"))input.setAttribute("aria-label",select.getAttribute("aria-label"));
- const list=document.createElement("div");
- list.className="ef-searchable-options";
- list.id=(select.id||"erpSelect")+"Options";
- list.setAttribute("role","listbox");
- list.hidden=true;
- input.setAttribute("aria-controls",list.id);
- select.parentNode.insertBefore(wrapper,select);
- wrapper.append(input,list,select);
- select.classList.add("ef-searchable-native");
- select.tabIndex=-1;
- const wasRequired=select.required;
- if(wasRequired){input.required=true;select.required=false;}
- let timer=null;
- let lastQuery="";
- const sync=()=>{
-  const option=select.selectedOptions?.[0];
-  if(option&&option.value)input.value=option.textContent;
-  else if(document.activeElement!==input)input.value="";
-  input.disabled=select.disabled;
-  input.placeholder=select.dataset.searchPlaceholder||select.options[0]?.textContent||"Type to search...";
-  input.required=wasRequired&&!select.disabled;
-  input.setCustomValidity(wasRequired&&!select.disabled&&!select.value?"Choose a saved option from the suggestions.":"");
-  wrapper.classList.toggle("is-disabled",select.disabled);
- };
- const optionsFromSelect=()=>{
-  return Array.from(select.options).filter(o=>o.value&&!o.disabled&&!o.hidden)
-   .map(o=>({value:o.value,label:o.textContent}));
- };
- const render=(items,query)=>{
-  list.replaceChildren();
-  const q=String(query||"").trim().toLowerCase();
-  const matches=items.filter(x=>!q||x.label.toLowerCase().includes(q)).slice(0,40);
-  if(!matches.length){
-   list.append(el("div","ef-searchable-empty","No saved match found"));
-  }else{
-   matches.forEach(item=>{
-    const option=el("button","ef-searchable-option",item.label);
-    option.type="button";
-    option.setAttribute("role","option");
-    option.addEventListener("pointerdown",ev=>ev.preventDefault());
-    option.addEventListener("click",()=>{
-     select.value=String(item.value);
-     input.value=item.label;
-     list.hidden=true;
-     input.setAttribute("aria-expanded","false");
-     select.dispatchEvent(new Event("change",{bubbles:true}));
-     input.focus();
-    });
-    list.append(option);
-   });
-  }
-  list.hidden=false;
-  input.setAttribute("aria-expanded","true");
- };
- const remoteSearch=async query=>{
-  const endpoint=select.dataset.searchApi;
-  const kind=select.dataset.searchKind;
-  if(!endpoint||!kind||query.length<2)return;
-  const customerSelector=select.dataset.filterCustomer;
-  const customerId=customerSelector?document.querySelector(customerSelector)?.value:"";
-  if(customerSelector&&!customerId)return;
-  let url=endpoint+(endpoint.includes("?")?"&":"?")+"q="+encodeURIComponent(query);
-  if(customerId)url+="&customer_id="+encodeURIComponent(customerId);
-  try{
-   const result=await api(url);
-   if(input.value.trim()!==query)return;
-   const rows=kind==="customers"?(result.customers||[]):(result.enquiries||[]);
-   const mapped=rows.map(row=>kind==="customers"
-    ?{value:row.customer_id,label:[row.customer_code||"CST",row.customer_name,row.city].filter(Boolean).join(" · ")}
-    :{value:row.enquiry_id,label:[row.enquiry_number||("ENQ-"+row.enquiry_id),row.customer_name,row.commodity_name||row.enquiry_status].filter(Boolean).join(" · ")});
-   const current=select.value;
-   const currentOption=select.selectedOptions?.[0];
-   select.replaceChildren(new Option(select.dataset.searchPlaceholder||"Select a saved record",""));
-   mapped.forEach(item=>select.append(new Option(item.label,String(item.value))));
-   if(current&&currentOption&&!mapped.some(x=>String(x.value)===current))select.append(new Option(currentOption.textContent,current));
-   if(current)select.value=current;
-   render(optionsFromSelect(),query);
-  }catch(err){
-   console.error("[ERP SEARCHABLE SELECT]",select.id,err);
-   if(input.value.trim()===query){
-    list.replaceChildren(el("div","ef-searchable-empty","Search unavailable. Please try again."));
-    list.hidden=false;
-    input.setAttribute("aria-expanded","true");
-   }
-  }
- };
- input.addEventListener("focus",()=>{
-  sync();
-  render(optionsFromSelect(),input.value);
-  if(select.dataset.searchApi&&input.value.trim().length>=2)remoteSearch(input.value.trim());
- });
- input.addEventListener("input",()=>{
-  const query=input.value.trim();
-  if(select.value){
-   select.value="";
-   select.dispatchEvent(new Event("change",{bubbles:true}));
-  }
-  render(optionsFromSelect(),query);
-  if(timer)clearTimeout(timer);
-  if(select.dataset.searchApi&&query.length>=2){
-   timer=setTimeout(()=>remoteSearch(query),260);
-  }
- });
- input.addEventListener("keydown",ev=>{
-  if(ev.key==="Escape"){list.hidden=true;input.setAttribute("aria-expanded","false");}
-  if(ev.key==="Enter"&&!list.hidden){
-   ev.preventDefault();
-   list.querySelector(".ef-searchable-option")?.click();
-  }
- });
- select._syncSearchCombo=sync;
- select.addEventListener("change",()=>{
-  sync();
-  if(!list.hidden)render(optionsFromSelect(),input.value);
- });
- const optionObserver=new MutationObserver(()=>{
-  sync();
-  if(!list.hidden)render(optionsFromSelect(),input.value);
- });
- optionObserver.observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
- select.form?.addEventListener("reset",()=>setTimeout(()=>{input.value="";sync();},0));
- wrapper.addEventListener("focusout",()=>{
-  setTimeout(()=>{
-   if(!wrapper.contains(document.activeElement)){
-    list.hidden=true;
-    input.setAttribute("aria-expanded","false");
-   }
-  },0);
- });
- sync();
-}
-
-function initErpSearchableSelects(root=document){
- const scan=node=>{
-  if(!node||node.nodeType!==1)return;
-  if(node.matches?.("select"))enhanceSearchableSelect(node);
-  node.querySelectorAll?.("select").forEach(enhanceSearchableSelect);
- };
- scan(root);
- if(!window.__erpSearchableSelectObserver&&document.body&&typeof MutationObserver!=="undefined"){
-  window.__erpSearchableSelectObserver=new MutationObserver(records=>{
-   records.forEach(record=>record.addedNodes.forEach(scan));
-  });
-  window.__erpSearchableSelectObserver.observe(document.body,{childList:true,subtree:true});
- }
- if(!window.__erpSearchableComboCloseBound){
-  window.__erpSearchableComboCloseBound=true;
-  document.addEventListener("pointerdown",ev=>{
-   document.querySelectorAll(".ef-searchable-select").forEach(wrapper=>{
-    if(!wrapper.contains(ev.target)){
-     const list=wrapper.querySelector(".ef-searchable-options");
-     const input=wrapper.querySelector(".ef-searchable-input");
-     if(list)list.hidden=true;
-     if(input)input.setAttribute("aria-expanded","false");
-    }
-   });
-  });
- }
-}
-window.erpEnableSearchableSelects=initErpSearchableSelects;
-window.erpRefreshSearchableSelects=(root=document)=>{
- const scope=root?.querySelectorAll?root:document;
- scope.querySelectorAll("select[data-searchable-combo='1']").forEach(sel=>sel._syncSearchCombo?.());
-};
-initErpSearchableSelects(document);
-if(!document.body)document.addEventListener("DOMContentLoaded",()=>initErpSearchableSelects(document),{once:true});
 
 /* ========================================================
    02 · CRM WORKSPACE (3 CLEAR GROUPS: LEAD, ENQUIRY, CUSTOMER FOLLOW-UP)
    Uses real DB APIs (/api/crm/customer-followups*) — NO localStorage primary save.
    ======================================================== */
+function renderCrmWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-crm-hub" id="efCrmHub" data-form-code="CRM-HUB">
+  <header class="ef-title">
+   <span>CRM · CUSTOMER RELATIONSHIP MANAGEMENT</span>
+   <span class="erp-form-id-badge">MODULE: CRM</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+
+  <nav class="ef-crm-section-nav" aria-label="CRM Sections">
+   <button type="button" class="ef-crm-nav-btn" id="crmNavLeadsBtn"><strong>1. Lead Management</strong><small>Entry, Register, Follow-up, Field Visit, Import</small></button>
+   <button type="button" class="ef-crm-nav-btn" id="crmNavEnquiryBtn"><strong>2. Enquiry Management</strong><small>Separate Enquiry Entry, Register &amp; Follow-up</small></button>
+   <button type="button" class="ef-crm-nav-btn is-active" id="crmNavCustFuBtn"><strong>3. Customer Follow-up &amp; Feedback</strong><small>Account follow-ups linked to Customer Master</small></button>
+  </nav>
+
+  <div class="ef-toolbar ef-crm-toolbar">
+   <button type="button" id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
+   <button type="button" id="crmRefreshBtn" class="ef-crm-report-link">REFRESH DATA</button>
+   <button type="button" id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Analytics in RPT-01">SUMMARY REPORTS →</button>
+  </div>
+
+  <div id="crmFuStatus" class="ldm-status-wrap" aria-live="polite"></div>
+
+  <div class="ef-crm-body ef-crm-compact">
+   <section class="ef-crm-card" id="crmFollowupFormCard" hidden>
+    <div class="ef-crm-card-head">
+     <div><strong>LOG CUSTOMER FOLLOW-UP / FEEDBACK</strong><small>Strictly linked to Customer Master (CST-01). Linked Enquiry dropdown filters to the selected customer only.</small></div>
+    </div>
+    <div class="ef-crm-form-grid ef-crm-form-4col">
+     <label class="ef-field"><span>CUSTOMER NAME *</span>
+      <select id="crmFuCustomer" aria-label="Customer Name">
+       <option value="">Select Customer from Customer Master</option>
+      </select>
+     </label>
+     <label class="ef-field"><span>LINKED ENQUIRY NO.</span>
+      <select id="crmFuEnquiry" aria-label="Linked Enquiry">
+       <option value="">General Account / No Specific Enquiry</option>
+      </select>
+     </label>
+     <label class="ef-field"><span>FOLLOW-UP ACTIVITY *</span>
+      <select id="crmFuStage" aria-label="Follow-up Activity">
+       <option value="">Loading activities...</option>
+      </select>
+     </label>
+     <label class="ef-field"><span>NEXT FOLLOW-UP DATE</span>
+      <input id="crmFuDate" type="date">
+     </label>
+     <label class="ef-field ef-full"><span>CUSTOMER FEEDBACK / FOLLOW-UP NOTE *</span>
+      <textarea id="crmFuRemark" rows="2" maxlength="2000" placeholder="Enter call summary, enquiry update, or customer feedback..."></textarea>
+     </label>
+    </div>
+    <div class="ef-crm-form-actions erp-act-dock">
+     <button type="button" id="crmFuCancelBtn" class="ldm-btn-secondary erp-btn-cancel-clear">CANCEL</button>
+     <button type="button" id="crmFuSaveBtn" class="ldm-btn-primary erp-btn-save-clear">SAVE FOLLOW-UP</button>
+    </div>
+   </section>
+
+   <div class="ef-crm-split-grid">
+    <section class="ef-crm-card">
+     <div class="ef-crm-card-head">
+      <div><strong>ACTIVE ENQUIRY &amp; ACCOUNT DESK</strong><small>Customers from Customer Master &amp; their enquiry counts</small></div>
+      <span class="ef-section-pill" id="crmSummaryPill">0 Accounts</span>
+     </div>
+     <div class="ef-table-wrap">
+      <table class="ef-table ef-crm-table">
+       <thead><tr><th>CUSTOMER</th><th>CREDIT / TERMS</th><th>ENQUIRIES</th><th>ENQUIRY STATUS</th><th>ACTION</th></tr></thead>
+       <tbody id="crmSummaryRows"></tbody>
+      </table>
+     </div>
+    </section>
+
+    <section class="ef-crm-card">
+     <div class="ef-crm-card-head">
+      <div><strong>FOLLOW-UPS &amp; CUSTOMER FEEDBACK LOG</strong><small>Database-saved logs linked to Customer ID</small></div>
+      <span class="ef-section-pill" id="crmFollowupPill">0 Entries</span>
+     </div>
+     <div class="ef-table-wrap">
+      <table class="ef-table ef-crm-table">
+       <thead><tr><th>CUSTOMER / ENQUIRY</th><th>ACTIVITY &amp; FEEDBACK</th><th>DUE / BY</th><th>ACTION</th></tr></thead>
+       <tbody id="crmFollowupRows"></tbody>
+      </table>
+     </div>
+    </section>
+   </div>
+  </div>
+ </section>`;
+
+ $("efCrmTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("crmNavLeadsBtn").onclick=()=>leadMaster();
+ $("crmNavEnquiryBtn").onclick=()=>enquiryWorkspace();
+ $("crmGoReportBtn").onclick=()=>reportWorkspace();
+
+ const fuCard=$("crmFollowupFormCard");
+ const statusBox=$("crmFuStatus");
+ let followups=[],customers=[],enquiries=[],activities=[];
+
+ function resetFuForm(){
+  $("crmFuCustomer").value="";
+  populateEnquiryOptions("");
+  $("crmFuRemark").value="";
+  $("crmFuDate").value="";
+  if(activities.length)$("crmFuStage").value=activities[0];
+ }
+
+ $("crmAddFollowupBtn").onclick=()=>{
+  fuCard.hidden=!fuCard.hidden;
+  setBanner(statusBox,"");
+  if(!fuCard.hidden)$("crmFuCustomer").focus();
+ };
+ $("crmFuCancelBtn").onclick=()=>{resetFuForm();fuCard.hidden=true;setBanner(statusBox,"");};
+
+ function populateEnquiryOptions(customerIdStr,selectedEnqId){
+  const eqSel=$("crmFuEnquiry");
+  if(!eqSel)return;
+  eqSel.replaceChildren(new Option("General Account / No Specific Enquiry",""));
+  if(!customerIdStr){
+   eqSel.disabled=true;
+   eqSel.title="Select a Customer first to view their enquiries.";
+   return;
+  }
+  const cNum=Number(customerIdStr);
+  const owned=enquiries.filter(e=>Number(e.customer_id)===cNum);
+  eqSel.disabled=false;
+  eqSel.title="";
+  if(!owned.length){
+   eqSel.replaceChildren(new Option("No Enquiries for Selected Customer (General Account)",""));
+   return;
+  }
+  owned.forEach(e=>{
+   const num=e.enquiry_number||`ENQ-${e.enquiry_id}`;
+   const lbl=`${num} · ${e.commodity_name||e.enquiry_status||"Enquiry"}`;
+   eqSel.append(new Option(lbl,String(e.enquiry_id)));
+  });
+  if(selectedEnqId)eqSel.value=String(selectedEnqId);
+ }
+
+ $("crmFuCustomer").addEventListener("change",()=>{
+  populateEnquiryOptions($("crmFuCustomer").value);
+ });
+
+ function populateActivityOptions(){
+  const sel=$("crmFuStage");
+  if(!sel)return;
+  const prev=sel.value;
+  sel.replaceChildren();
+  activities.forEach(a=>sel.append(new Option(a,a)));
+  if(prev&&activities.includes(prev))sel.value=prev;
+ }
+
+ function renderFollowups(){
+  const tbody=$("crmFollowupRows");
+  const pill=$("crmFollowupPill");
+  if(pill)pill.textContent=`${followups.length} ${followups.length===1?"Entry":"Entries"}`;
+  if(!tbody)return;
+  tbody.replaceChildren();
+  if(!followups.length){
+   const tr=el("tr"),td=el("td","","NO CUSTOMER FOLLOW-UPS LOGGED YET. CLICK '+ LOG FOLLOW-UP / FEEDBACK' TO ADD ONE.");
+   td.colSpan=4;tr.append(td);tbody.append(tr);return;
+  }
+  followups.forEach(f=>{
+   const tr=el("tr");
+   const cTd=el("td");
+   const cName=f.customer_name||`Customer #${f.customer_id}`;
+   const cCode=f.customer_code?`${f.customer_code} · `:"";
+   cTd.append(el("strong","",cCode+cName),el("small","ef-crm-sub",f.enquiry_number||"General Account"));
+   const rTd=el("td");
+   const badge=el("span","ef-status-badge "+(f.is_done?"is-won":"is-open"),f.is_done?`${f.activity_type} · Done`:f.activity_type);
+   rTd.append(badge,el("div","ef-crm-remark",f.remarks||""));
+   const mTd=el("td");
+   mTd.append(el("div","ef-crm-sub",f.next_followup_date?`Due: ${f.next_followup_date}`:"No reminder"),el("small","ef-crm-sub",f.logged_by||""));
+   const aTd=el("td","ef-branch-actions");
+   const tog=el("button","ldm-act-btn "+(f.is_done?"is-edit":"is-activate"),f.is_done?"Reopen":"Done");
+   tog.type="button";
+   tog.onclick=()=>withBtnLock(tog,"...",async()=>{
+    try{
+     await api(`/api/crm/customer-followups/${f.followup_id}/toggle`,{});
+     await loadAllCrm();
+    }catch(err){setBanner(statusBox,err.message||"Unable to update follow-up status.","error");}
+   });
+   const arch=el("button","ldm-act-btn is-delete","Archive");
+   arch.type="button";
+   arch.onclick=()=>withBtnLock(arch,"...",async()=>{
+    try{
+     await api(`/api/crm/customer-followups/${f.followup_id}/archive`,{});
+     setBanner(statusBox,"Customer follow-up archived (history retained).","info");
+     await loadAllCrm();
+    }catch(err){setBanner(statusBox,err.message||"Unable to archive follow-up.","error");}
+   });
+   aTd.append(tog,arch);
+   tr.append(cTd,rTd,mTd,aTd);
+   tbody.append(tr);
+  });
+ }
+
+ function renderCrmDeskRows(){
+  const pill=$("crmSummaryPill");
+  if(pill)pill.textContent=`${customers.length} Account${customers.length===1?"":"s"}`;
+
+  const cSel=$("crmFuCustomer");
+  if(cSel){
+   const cur=cSel.value;
+   cSel.replaceChildren(new Option(customers.length?"Select Customer from Customer Master":"No customers found in Customer Master",""));
+   customers.forEach(c=>{
+    cSel.append(new Option(`${c.customer_code||"CST"} · ${c.customer_name||""}`,String(c.customer_id)));
+   });
+   cSel.value=cur;
+   populateEnquiryOptions(cSel.value);
+  }
+
+  const sBody=$("crmSummaryRows");
+  if(!sBody)return;
+  sBody.replaceChildren();
+  if(!customers.length){
+   const tr=el("tr"),td=el("td","","NO CUSTOMER RECORDS FOUND IN CUSTOMER MASTER (CST-01).");
+   td.colSpan=5;tr.append(td);sBody.append(tr);return;
+  }
+  customers.slice(0,20).forEach(c=>{
+   const custEnqs=enquiries.filter(e=>Number(e.customer_id)===Number(c.customer_id));
+   const latest=custEnqs[0]?.enquiry_status||(custEnqs.length?"Open":"No Enquiry");
+   const tr=el("tr");
+   const nTd=el("td");nTd.append(el("strong","",c.customer_name||""),el("small","ef-crm-sub",`${c.customer_code||""} · ${c.city||"—"}`));
+   const cTd=el("td");cTd.append(el("span","ef-status-badge is-"+String(c.customer_status||"Active").toLowerCase(),c.customer_status||"Active"),el("small","ef-crm-sub",`${c.payment_terms||"Credit"} (${c.credit_days??0}d)`));
+   const eTd=el("td","ef-mono",String(custEnqs.length));
+   const lTd=el("td");lTd.append(el("span","ef-status-badge is-"+String(latest).toLowerCase().replace(/\s+/g,"-"),latest));
+   const qTd=el("td");
+   const logBtn=el("button","ldm-act-btn is-followup","+ LOG");
+   logBtn.type="button";
+   logBtn.onclick=()=>{
+    fuCard.hidden=false;
+    setBanner(statusBox,"");
+    $("crmFuCustomer").value=String(c.customer_id);
+    populateEnquiryOptions(String(c.customer_id),custEnqs[0]?.enquiry_id||"");
+    $("crmFuRemark").focus();
+   };
+   qTd.append(logBtn);
+   tr.append(nTd,cTd,eTd,lTd,qTd);
+   sBody.append(tr);
+  });
+ }
+
+ $("crmFuSaveBtn").onclick=()=>{
+  const btn=$("crmFuSaveBtn");
+  const customerId=Number($("crmFuCustomer").value||0);
+  const enquiryId=$("crmFuEnquiry").value?Number($("crmFuEnquiry").value):null;
+  const activityType=$("crmFuStage").value;
+  const nextDate=$("crmFuDate").value||null;
+  const remarks=$("crmFuRemark").value.trim();
+
+  if(!customerId){setBanner(statusBox,"Select a registered Customer from Customer Master before saving.","error");$("crmFuCustomer").focus();return;}
+  if(!activityType){setBanner(statusBox,"Select a valid Follow-up Activity.","error");$("crmFuStage").focus();return;}
+  if(!remarks){setBanner(statusBox,"Enter Customer Feedback / Follow-up Note before saving.","error");$("crmFuRemark").focus();return;}
+
+  withBtnLock(btn,"SAVING...",async()=>{
+   try{
+    const out=await api("/api/crm/customer-followups/save",{
+     customer_id:customerId,
+     enquiry_id:enquiryId,
+     activity_type:activityType,
+     next_followup_date:nextDate,
+     remarks
+    });
+    if(!out?.success)return;
+    resetFuForm();
+    fuCard.hidden=true;
+    setBanner(statusBox,"Customer follow-up saved to database.","info");
+    await loadAllCrm();
+   }catch(err){
+    setBanner(statusBox,err.message||"Failed to save customer follow-up.","error");
+   }
+  });
+ };
+
+ async function loadAllCrm(){
+  const errors=[];
+  const [mRes,cRes,eRes,fRes]=await Promise.allSettled([
+   api("/api/crm/customer-followups/meta"),
+   api("/api/cst/customers"),
+   api("/api/enq/enquiries"),
+   api("/api/crm/customer-followups")
+  ]);
+  if(mRes.status==="fulfilled")activities=mRes.value.activities||[];
+  else errors.push("Follow-up Meta: "+(mRes.reason?.message||"unavailable"));
+  if(cRes.status==="fulfilled")customers=cRes.value.customers||[];
+  else errors.push("Customer Master: "+(cRes.reason?.message||"unavailable"));
+  if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];
+  else errors.push("Enquiries: "+(eRes.reason?.message||"unavailable"));
+  if(fRes.status==="fulfilled"){
+   followups=fRes.value.followups||[];
+   if(!activities.length&&Array.isArray(fRes.value.activities))activities=fRes.value.activities;
+  }else errors.push("Customer Follow-ups: "+(fRes.reason?.message||"unavailable"));
+
+  populateActivityOptions();
+  renderCrmDeskRows();
+  renderFollowups();
+  if(errors.length)setBanner(statusBox,"API Load Notice: "+errors.join(" | "),"error");
+ }
+
+ $("crmRefreshBtn").onclick=()=>withBtnLock($("crmRefreshBtn"),"LOADING...",loadAllCrm);
+ loadAllCrm();
+}
+
 /* ========================================================
    06 · REPORT WORKSPACE (RPT-01 — ALL SUMMARY CALCULATIONS & ANALYTICS)
    ======================================================== */
@@ -1241,159 +1360,72 @@ function renderFinanceWorkspace(host){
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
 }
 
-/* ========================================================
-   MASTER · CENTRALIZED MASTER DATA DIRECTORY
-   Re-enable a future master by setting enabled:true in this registry.
-   ======================================================== */
-function renderCentralizedMasterWorkspace(host){
- const ic=k=>window.erpIcons?.[k]||"";
- const compName=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
- const branchName=window.erpBranch?.activeName()||"HEAD OFFICE";
- const branchCode=document.documentElement.dataset.activeBranchCode||"";
-
- const masterModuleRegistry=[
-  {
-   code:"CST-01",title:"Customer Master",
-   description:"Central customer register and statutory customer records.",
-   tone:"teal",enabled:false,open:()=>customerMaster()
-  },
-  {
-   code:"LSM-01",title:"Lead Source Master",
-   description:"Maintain the approved active and inactive lead sources used by CRM Lead Management.",
-   tone:"blue",enabled:true,open:()=>leadSourceMaster()
-  },
-  {
-   code:"EMP-01",title:"Employee Master",
-   description:"Company employee, department, designation and branch assignment records.",
-   tone:"purple",enabled:false,open:()=>employeeMaster()
-  },
-  {
-   code:"BRN-01",title:"Branch Master",
-   description:"Company branch offices, addresses and branch access records.",
-   tone:"teal",enabled:false,open:()=>branchMaster()
-  },
-  {
-   code:"SUP-01",title:"Supplier Master",
-   description:"Supplier requirements and data structure are awaiting final approval.",
-   tone:"slate",enabled:false,open:null
-  }
- ];
-
- const moduleCards=masterModuleRegistry.filter(module=>module.enabled).map(module=>`
-  <article class="ef-ops-card ef-mst-module-card is-${module.tone}" data-master-code="${module.code}">
-   <div class="ef-mst-card-topline">
-    <span class="ef-mst-module-code">${module.code}</span>
-    <span class="ef-mst-ready-pill"><span aria-hidden="true"></span> READY · ACTIVE</span>
-   </div>
-   <div class="ef-mst-card-content">
-    <h3>${module.title}</h3>
-    <p>${module.description}</p>
-   </div>
-   <button type="button" class="erp-btn erp-btn-primary ef-mst-open-btn" data-master-open="${module.code}">
-    <span>OPEN ${module.title.toUpperCase()}</span><span class="ef-mst-open-arrow" aria-hidden="true">↗</span>
-   </button>
-  </article>
- `).join("");
-
- host.innerHTML=`
-  <section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
-   <header class="ef-title ef-mst-title">
-    <div class="ef-mst-title-mark" aria-hidden="true">
-     <svg viewBox="0 0 24 24" focusable="false">
-      <path d="M4 7.2 12 3l8 4.2v9.6L12 21l-8-4.2z"></path>
-      <path d="m4.3 7.3 7.7 4 7.7-4M12 11.3V21M8 5.1l8 4.2"></path>
-     </svg>
-    </div>
-    <span>MASTER <i>•</i> CENTRALIZED MASTER DATA</span>
-    <span class="erp-form-id-badge ef-mst-header-badge">MASTER CONTROL</span>
-    <div class="ef-header-actions">
-     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
-    </div>
-   </header>
-
-   <div class="ef-crm-body ef-mst-body">
-    <section class="ef-mst-executive-banner" aria-label="Centralized master register company context">
-     <div class="ef-mst-banner-main">
-      <span class="ef-mst-company-icon" aria-hidden="true">
-       <svg viewBox="0 0 32 32" focusable="false">
-        <path d="M5 26V9l11-5 11 5v17M3 26h26M10 12h3m6 0h3M10 17h3m6 0h3M14 26v-5h4v5"></path>
-       </svg>
-      </span>
-      <div class="ef-mst-banner-copy">
-       <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
-       <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>One controlled register layer for approved company master data, referenced consistently across ERP functions.</p>
-      </div>
-     </div>
-     <div class="ef-mst-banner-context">
-      <span class="ef-mst-context-label">ACTIVE WORKING BRANCH</span>
-      <strong>${branchName}${branchCode?" · "+branchCode:""}</strong>
-      <small>COMPANY-WIDE MASTER CONTROL</small>
-     </div>
-    </section>
-
-    <div class="ef-mst-section-head">
-     <div>
-      <span class="ef-mst-section-kicker">MASTER REGISTER DIRECTORY</span>
-      <h2>Available Master Modules</h2>
-      <p>Only finalized and operational master registers are displayed.</p>
-     </div>
-     <span class="ef-mst-count-pill"><b>${masterModuleRegistry.filter(module=>module.enabled).length.toString().padStart(2,"0")}</b> ACTIVE REGISTER</span>
-    </div>
-
-    <div class="ef-ops-grid ef-mst-grid">
-     ${moduleCards}
-    </div>
-   </div>
-  </section>`;
-
- host.querySelectorAll("[data-master-open]").forEach(button=>{
-  button.addEventListener("click",()=>{
-   const module=masterModuleRegistry.find(item=>item.code===button.dataset.masterOpen);
-   if(module?.enabled&&typeof module.open==="function")module.open();
-  });
- });
- $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
-}
-
-function renderNewCrmWorkspace(host){
- const ic=k=>window.erpIcons?.[k]||"";
- host.innerHTML=`
- <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
-  <header class="ef-title">
-   <span>CRM · BUSINESS DEVELOPMENT WORKSPACE</span>
-   <span class="erp-form-id-badge">CRM</span>
-   <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
-  </header>
-  <div class="ef-crm-body">
-   <div class="ef-ops-notice">
-    <div><strong>LEAD &amp; ENQUIRY CONTROL CENTER</strong><p>Capture new business, verify calls and move qualified requirements into Enquiry Management.</p></div>
-   </div>
-   <div class="ef-ops-grid">
-    <article class="ef-ops-card is-blue">
-     <span>01 · LEAD MANAGEMENT</span><h3>Lead Management</h3>
-     <p>New lead entry, Excel import, exact duplicate review, call verification and lead history.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD WORKSPACE →</button>
-    </article>
-    <article class="ef-ops-card is-amber">
-     <span>02 · OPEN LEAD BUSINESS PROFILE</span><h3>Open Lead Business Profile</h3>
-     <p>Review open leads, capture business requirements, transportation problems and multiple routes.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN BUSINESS PROFILE →</button>
-    </article>
-   </div>
-  </div>
- </section>`;
- const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
- const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true});
- const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
-}
-
 function home(code,opts={}){
  if (!window.erpRequireFinancialPeriod?.()) return;
  const map={
   DB:{title:"DASHBOARD",tcode:"DB",module:"DB",render:renderDashboardWorkspace},
-  CRM:{title:"CRM WORKSPACE",tcode:"CRM",module:"CRM",render:renderNewCrmWorkspace},
-  MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:renderCentralizedMasterWorkspace},
+  CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
+  MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:host=>{
+   const ic=k=>window.erpIcons?.[k]||"";
+   const compName=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
+   const branchName=window.erpBranch?.activeName()||"HEAD OFFICE";
+   const branchCode=document.documentElement.dataset.activeBranchCode||"";
+   host.innerHTML=`<section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
+    <header class="ef-title">
+     <span>MASTER · CENTRALIZED MASTER DATA</span>
+     <span class="erp-form-id-badge">MODULE: MASTER</span>
+     <div class="ef-header-actions">
+      <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+     </div>
+    </header>
+    <div class="ef-crm-body">
+     <div class="ef-ops-notice">
+      <div>
+       <strong>${compName} · CENTRALIZED MASTER REGISTERS</strong>
+       <p>Active Working Branch: <b>${branchName}${branchCode?" ("+branchCode+")":""}</b>. All master data lives centrally here under MASTER and is referenced by CRM, Sales, Operations &amp; Finance without duplication.</p>
+      </div>
+      <span class="ef-section-pill">CENTRAL MASTERS</span>
+     </div>
+     <div class="ef-ops-grid ef-mst-grid">
+      <div class="ef-ops-card is-slate">
+       <span>CST-01 · EXTERNAL</span>
+       <h3>Customer Master</h3>
+       <p>Managed separately. No custom form or UI changes have been added here.</p>
+       <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efMstOpenCst">VIEW STATUS →</button>
+      </div>
+      <div class="ef-ops-card is-amber">
+       <span>LSM-01</span>
+       <h3>Lead Source Master</h3>
+       <p>Dynamic Active/Inactive source list used by CRM → Lead Management. Zero hardcoded sources.</p>
+       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efMstOpenLsm">OPEN LEAD SOURCE MASTER →</button>
+      </div>
+      <div class="ef-ops-card is-blue">
+       <span>EMP-01</span>
+       <h3>Employee Master</h3>
+       <p>Company employees, departments, designations &amp; assigned branch records.</p>
+       <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efMstOpenEmp">OPEN EMPLOYEE MASTER →</button>
+      </div>
+      <div class="ef-ops-card is-purple">
+       <span>BRN-01</span>
+       <h3>Branch Master</h3>
+       <p>Company branch offices, addresses, and user branch access permissions.</p>
+       <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efMstOpenBrn">OPEN BRANCH MASTER →</button>
+      </div>
+      <div class="ef-ops-card is-slate">
+       <span>SUP-01 · PENDING</span>
+       <h3>Supplier Master</h3>
+       <p>Requirements and database schema are pending confirmation. No dummy fields or sample data have been added.</p>
+       <strong>Pending Requirements</strong>
+      </div>
+     </div>
+    </div>
+   </section>`;
+   $("efMstOpenCst").onclick=()=>customerMaster();
+   $("efMstOpenLsm").onclick=()=>leadSourceMaster();
+   $("efMstOpenEmp").onclick=()=>employeeMaster();
+   $("efMstOpenBrn").onclick=()=>branchMaster();
+   $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+  }},
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
   RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
@@ -1981,34 +2013,7 @@ function leadMaster(opts={}){
   const paneBody=erpWindowManager.getBody("LDM-01");
   if(paneBody)status(paneBody,msg,isErr?"error":"success");
  };
- if(typeof window.erpLeadModule==="function") return window.erpLeadModule({
-  api,cid,home,status:adaptStatus,
-  onConvertToEnquiry:lead=>enquiryWorkspace({initialLead:lead}),
-  ...opts
- });
-}
-
-function leadBusinessProfile(opts={}){
- if(!cid())return;
- if(erpWindowManager.shouldAutoNewTab("OBP-01",opts)){
-  window.erpLaunchInNewTab?.("OBP-01");
-  return;
- }
- if(!opts.forceReload&&erpWindowManager.has("OBP-01")){
-  erpWindowManager.focus("OBP-01");
-  return;
- }
- const host=erpWindowManager.mount("OBP-01",{title:"CRM · OPEN LEAD BUSINESS PROFILE",tcode:"OBP-01",module:"CRM",fresh:true,onClose:opts.onClose});
- if(!host)return;
- if(typeof window.erpLeadBusinessProfile!=="function"){
-  host.textContent="Open Lead Business Profile module is unavailable. Reload the ERP page.";
-  return;
- }
- const adaptMessage=(msg,kind="")=>{
-  const node=host.querySelector("#ldmV2Message");
-  if(node){node.textContent=msg||"";node.className="ldm-v2-message "+kind;}
- };
- window.erpLeadBusinessProfile({host,api,message:adaptMessage});
+ if(typeof window.erpLeadModule==="function") return window.erpLeadModule({api,cid,home,status:adaptStatus,...opts});
 }
 
 function leadSourceMaster(opts={}){
@@ -2033,13 +2038,12 @@ function leadSourceMaster(opts={}){
    ======================================================== */
 function enquiryWorkspace(opts={}){
  if(!cid())return;
- if(!opts.initialLead&&erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
+ if(erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
   window.erpLaunchInNewTab?.("ENQ-01");
   return;
  }
  if(!opts.forceReload&&erpWindowManager.has("ENQ-01")){
   erpWindowManager.focus("ENQ-01");
-  if(opts.initialLead)window.erpEnquiryPrefill?.(opts.initialLead);
   return;
  }
  const ic=k=>window.erpIcons?.[k]||"";
@@ -2057,7 +2061,7 @@ function enquiryWorkspace(opts={}){
   </header>
   <div class="ef-company-context ldm-context-bar">
    <div class="ldm-company-meta">
-    <span>CRM &gt; ENQUIRY MANAGEMENT · LEADS &amp; CUSTOMERS</span>
+    <span>CRM &gt; ENQUIRY MANAGEMENT (SEPARATE FROM LEADS)</span>
     <strong>${document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY"}</strong>
    </div>
    <div class="cst-mode-switch" role="tablist">
@@ -2075,12 +2079,12 @@ function enquiryWorkspace(opts={}){
   <div id="enqRegisterView" class="ef-saas-register-view">
    <div class="ef-register-card">
     <div class="ef-register-card-head">
-     <div><h3>ENQUIRY REGISTER</h3><p>Linked to either an active Lead or an existing Customer. Lead conversions retain their original Lead ID and source.</p></div>
+     <div><h3>ENQUIRY REGISTER</h3><p>Linked strictly to registered customers in Customer Master (CST-01).</p></div>
      <div class="ldm-inline-actions"><span class="ef-section-pill" id="enqTotalPill">0 Enquiries</span><button type="button" id="enqRefreshBtn" class="ldm-btn-secondary">Refresh</button></div>
     </div>
     <div class="ef-table-wrap">
      <table class="ef-table ef-saas-table">
-      <thead><tr><th>Enquiry No.</th><th>Lead / Customer</th><th>Commodity</th><th>Route (Load → Unload)</th><th>Status</th><th>Action</th></tr></thead>
+      <thead><tr><th>Enquiry No.</th><th>Customer</th><th>Commodity</th><th>Route (Load → Unload)</th><th>Status</th><th>Action</th></tr></thead>
       <tbody id="enqRegRows"></tbody>
      </table>
     </div>
@@ -2091,21 +2095,14 @@ function enquiryWorkspace(opts={}){
    <form id="enqMiniForm" class="ldm-card-body" novalidate>
     <div class="ef-register-card ldm-section-card">
      <div class="ef-register-card-head">
-      <div><h3>NEW ENQUIRY ENTRY</h3><p>Select an active Lead or Customer. Contact details and Lead Source are prefilled from the selected record; use 6-digit PIN codes for loading and unloading points.</p></div>
+      <div><h3>NEW ENQUIRY ENTRY</h3><p>Select a Customer from Customer Master (CST-01). Use 6-digit PIN codes for loading and unloading points.</p></div>
       <div class="ldm-inline-actions">
        <button type="button" id="enqEntryCancelBtn" class="ldm-btn-secondary">Cancel</button>
        <button type="submit" id="enqEntrySaveBtn" class="ldm-btn-primary">Save Enquiry</button>
       </div>
      </div>
      <div class="ldm-grid-3">
-      <label class="ef-field"><span>RECORD TYPE *</span><select id="enq_subject_type"><option value="customer">Existing Customer</option><option value="lead">Active Lead</option></select></label>
-      <label class="ef-field"><span>SEARCH LEAD / CUSTOMER *</span><select id="enq_party_id" data-searchable-combo="1"><option value="">Search by ID, company or contact...</option></select></label>
-      <label class="ef-field"><span>LEAD SOURCE (AUTO-LINKED)</span><select id="enq_lead_source_id"><option value="">No Lead Source linked</option></select></label>
-      <label class="ef-field"><span>COMPANY / CUSTOMER NAME</span><input id="enq_party_name" type="text" readonly></label>
-      <label class="ef-field"><span>CONTACT PERSON</span><input id="enq_contact_person" type="text" maxlength="160"></label>
-      <label class="ef-field"><span>MOBILE NUMBER</span><input id="enq_mobile" type="tel" maxlength="30"></label>
-      <label class="ef-field"><span>EMAIL ADDRESS</span><input id="enq_email" type="email" maxlength="180"></label>
-      <label class="ef-field ldm-span-full"><span>ADDRESS / LOCATION</span><textarea id="enq_party_address" rows="2" maxlength="1200"></textarea></label>
+      <label class="ef-field"><span>CUSTOMER (CST-01) *</span><select id="enq_customer_id"><option value="">Select Customer</option></select></label>
       <label class="ef-field"><span>COMMODITY / MATERIAL *</span><input id="enq_commodity" type="text" maxlength="200" placeholder="Enter material / commodity"></label>
       <label class="ef-field"><span>QTY (TONS)</span><input id="enq_qty" type="number" min="0" step="0.01" placeholder="Optional"></label>
       <label class="ef-field"><span>LOADING PIN CODE (6-DIGIT) *</span><input id="enq_lp_pin" type="text" maxlength="6" placeholder="e.g. 411001"></label>
@@ -2126,7 +2123,7 @@ function enquiryWorkspace(opts={}){
     </div>
     <form id="enqFuForm" novalidate>
      <div class="ldm-grid-3">
-      <label class="ef-field"><span>SELECT ENQUIRY *</span><select id="enq_fu_enquiry" data-search-api="/api/enq/enquiries" data-search-kind="enquiries" data-search-placeholder="Type enquiry number or customer..."><option value="">Select Enquiry</option></select></label>
+      <label class="ef-field"><span>SELECT ENQUIRY *</span><select id="enq_fu_enquiry"><option value="">Select Enquiry</option></select></label>
       <label class="ef-field"><span>ACTIVITY *</span><select id="enq_fu_activity"><option value="">Loading...</option></select></label>
       <label class="ef-field"><span>UPDATE STATUS (OPTIONAL)</span>
        <select id="enq_fu_status">
@@ -2169,7 +2166,7 @@ function enquiryWorkspace(opts={}){
 
  const root=$("efEnqHub"),banner=$("enqStatusBanner");
  const views={register:$("enqRegisterView"),entry:$("enqEntryView"),followups:$("enqFollowupsView"),status:$("enqStatusView")};
- let enquiries=[],customers=[],leads=[],leadSources=[],enqActivities=[];
+ let enquiries=[],customers=[],enqActivities=[];
 
  function sw(name){
   Object.entries(views).forEach(([k,v])=>{if(v)v.hidden=k!==name;});
@@ -2228,106 +2225,57 @@ function enquiryWorkspace(opts={}){
     );
     tb.append(tr);
    });
-  }catch(err){console.error("[ENQUIRY FOLLOW-UP LOAD]",err);setBanner(banner,"Enquiry follow-up history could not be loaded. Please refresh and try again.","error");}
+  }catch(err){setBanner(banner,err.message||"Failed to load enquiry follow-ups.","error");}
  }
-
- function populatePartyOptions(selectedId){
-  const type=$("enq_subject_type").value,sel=$("enq_party_id"),prev=selectedId!==undefined?String(selectedId||""):sel.value;
-  sel.replaceChildren(new Option(type==="lead"?"Select Active Lead":"Select Existing Customer",""));
-  const records=type==="lead"?leads.filter(l=>!l.is_archived&&!["Merged","Duplicate Hold","Duplicate Rejected"].includes(l.verification_status)):customers.filter(c=>!["inactive","blocked"].includes(String(c.customer_status||"").toLowerCase()));
-  records.forEach(r=>{
-   const id=type==="lead"?r.lead_id:r.customer_id,code=type==="lead"?r.lead_code:r.customer_code;
-   const name=type==="lead"?(r.company_name||r.contact_person_name):(r.customer_name);
-   const contact=type==="lead"?r.contact_person_name:r.primary_contact_person;
-   sel.append(new Option(`${code||""} · ${name||""}${contact?" · "+contact:""}`,String(id)));
-  });
-  sel.value=prev;
-  window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
- }
- function applySelectedParty(){
-  const type=$("enq_subject_type").value,id=Number($("enq_party_id").value||0);
-  const list=type==="lead"?leads:customers;
-  const r=list.find(x=>Number(type==="lead"?x.lead_id:x.customer_id)===id);
-  if(!r)return;
-  $("enq_party_name").value=type==="lead"?(r.company_name||r.contact_person_name||""):(r.customer_name||"");
-  $("enq_contact_person").value=type==="lead"?(r.contact_person_name||""):(r.primary_contact_person||"");
-  $("enq_mobile").value=type==="lead"?(r.contact_number||""):(r.mobile_number||"");
-  $("enq_email").value=type==="lead"?"":(r.email_address||"");
-  $("enq_party_address").value=type==="lead"?(r.address||""):(r.registered_address||"");
-  const sourceSel=$("enq_lead_source_id"),sourceId=type==="lead"?Number(r.source_id||0):0;
-  sourceSel.disabled=type==="lead";
-  if(sourceId&&!Array.from(sourceSel.options).some(o=>Number(o.value)===sourceId)){
-   const linkedSource=leadSources.find(x=>Number(x.source_id)===sourceId);
-   sourceSel.append(new Option(`${linkedSource?.source_name||r.source_name||r.lead_source||"Linked Lead Source"} · Existing Lead Link`,String(sourceId)));
-  }
-  sourceSel.value=sourceId?String(sourceId):"";
-  sourceSel.dispatchEvent(new Event("change",{bubbles:true}));
- }
- $("enq_subject_type").addEventListener("change",()=>{populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";$("enq_lead_source_id").disabled=$("enq_subject_type").value==="lead";$("enq_lead_source_id").dispatchEvent(new Event("change",{bubbles:true}));});
- $("enq_party_id").addEventListener("change",applySelectedParty);
 
  async function loadEnqAll(){
   const errs=[];
-  const [eRes,cRes,lRes,sRes]=await Promise.allSettled([api("/api/enq/enquiries"),api("/api/cst/customers"),api("/api/leads"),api("/api/lead-sources")]);
-  if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];else errs.push("Enquiries: "+(eRes.reason?.message||"error"));
-  if(cRes.status==="fulfilled")customers=cRes.value.customers||[];else errs.push("Customers: "+(cRes.reason?.message||"error"));
-  if(lRes.status==="fulfilled")leads=lRes.value.leads||[];else errs.push("Leads: "+(lRes.reason?.message||"error"));
-  if(sRes.status==="fulfilled")leadSources=sRes.value.sources||[];else errs.push("Lead Sources: "+(sRes.reason?.message||"error"));
-  const sourceSel=$("enq_lead_source_id"),oldSource=sourceSel.value;
-  sourceSel.replaceChildren(new Option("No Lead Source linked",""));
-  leadSources.filter(x=>String(x.status||"Active").toLowerCase()==="active").forEach(x=>sourceSel.append(new Option(`${x.source_name} · ${x.source_code}`,String(x.source_id))));
-  sourceSel.value=oldSource;
-  populatePartyOptions();
+  const [eRes,cRes]=await Promise.allSettled([api("/api/enq/enquiries"),api("/api/cst/customers")]);
+  if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];
+  else errs.push("Enquiries: "+(eRes.reason?.message||"error"));
+  if(cRes.status==="fulfilled")customers=cRes.value.customers||[];
+  else errs.push("Customers: "+(cRes.reason?.message||"error"));
+
+  const cSel=$("enq_customer_id");
+  cSel.replaceChildren(new Option("Select Customer from CST-01",""));
+  customers.forEach(c=>cSel.append(new Option(`${c.customer_code||"CST"} · ${c.customer_name||""}`,String(c.customer_id))));
+
   $("enqTotalPill").textContent=`${enquiries.length} Enquir${enquiries.length===1?"y":"ies"}`;
   const tb=$("enqRegRows");tb.replaceChildren();
   if(!enquiries.length){const tr=el("tr"),td=el("td","ldm-empty-cell","No enquiries found.");td.colSpan=6;tr.append(td);tb.append(tr);}
-  else enquiries.forEach(e=>{
-   const tr=el("tr"),lp=(e.loading_points&&e.loading_points[0])||{},up=(e.unloading_points&&e.unloading_points[0])||{};
-   const route=`${lp.city||lp.pinCode||"—"} → ${up.city||up.pinCode||"—"}`;
-   const stTd=el("td");stTd.append(el("span","ef-status-badge is-"+String(e.enquiry_status||"Open").toLowerCase().replace(/\s+/g,"-"),e.enquiry_status||"Open"));
-   const aTd=el("td"),fBtn=el("button","ldm-act-btn is-followup","Follow-up");fBtn.type="button";
-   fBtn.onclick=()=>{sw("followups");setTimeout(()=>{const x=$("enq_fu_enquiry");if(x){x.value=String(e.enquiry_id);x.dispatchEvent(new Event("change",{bubbles:true}));}},120);};
-   aTd.append(fBtn);
-   tr.append(el("td","ldm-mono",e.enquiry_number||`ENQ-${e.enquiry_id}`),el("td","ldm-strong",`${e.source_type==="lead"?"LEAD · ":"CUSTOMER · "}${e.customer_name||"—"}`),el("td","",e.commodity_name||"—"),el("td","",route),stTd,aTd);tb.append(tr);
-  });
-  renderStatusGrid();window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
-  if(errs.length){console.error("[ENQUIRY DATA LOAD]",errs);setBanner(banner,errs.join(" · ")+" could not load. Please refresh after the server issue is corrected.","error");}
-  else setBanner(banner,"");
+  else{
+   enquiries.forEach(e=>{
+    const tr=el("tr");
+    const lp=(e.loading_points&&e.loading_points[0])||{};
+    const up=(e.unloading_points&&e.unloading_points[0])||{};
+    const route=`${lp.city||lp.pinCode||"—"} → ${up.city||up.pinCode||"—"}`;
+    const stTd=el("td");stTd.append(el("span","ef-status-badge is-"+String(e.enquiry_status||"Open").toLowerCase().replace(/\s+/g,"-"),e.enquiry_status||"Open"));
+    const aTd=el("td");
+    const fBtn=el("button","ldm-act-btn is-followup","Follow-up");fBtn.type="button";
+    fBtn.onclick=()=>{sw("followups");setTimeout(()=>{const s=$("enq_fu_enquiry");if(s)s.value=String(e.enquiry_id);},120);};
+    aTd.append(fBtn);
+    tr.append(el("td","ldm-mono",e.enquiry_number||`ENQ-${e.enquiry_id}`),el("td","ldm-strong",e.customer_name||"—"),el("td","",e.commodity_name||"—"),el("td","",route),stTd,aTd);
+    tb.append(tr);
+   });
+  }
+  renderStatusGrid();
+  if(errs.length)setBanner(banner,errs.join(" | "),"error");
  }
- window.erpEnquiryPrefill=async lead=>{
-  if(!lead)return;
-  if(!leads.length)await loadEnqAll();
-  sw("entry");$("enq_subject_type").value="lead";populatePartyOptions(String(lead.lead_id));
-  $("enq_party_id").value=String(lead.lead_id);applySelectedParty();
-  if(lead.source_id)$("enq_lead_source_id").value=String(lead.source_id);
-  if(lead.company_name)$("enq_party_name").value=lead.company_name;
-  if(lead.contact_person_name)$("enq_contact_person").value=lead.contact_person_name;
-  if(lead.contact_number)$("enq_mobile").value=lead.contact_number;
-  if(lead.address)$("enq_party_address").value=lead.address;
-  window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
-  $("enq_commodity").focus();
- };
 
  $("enqMiniForm").addEventListener("submit",ev=>{
   ev.preventDefault();
   const btn=$("enqEntrySaveBtn");
-  const subject_type=$("enq_subject_type").value,party_id=Number($("enq_party_id").value||0);
+  const customer_id=Number($("enq_customer_id").value||0);
   const commodity_name=$("enq_commodity").value.trim();
-  const lpPin=$("enq_lp_pin").value.trim(),upPin=$("enq_up_pin").value.trim();
-  if(!party_id){setBanner(banner,"Select an active Lead or an existing Customer.","error");return;}
+  const lpPin=$("enq_lp_pin").value.trim();
+  const upPin=$("enq_up_pin").value.trim();
+  if(!customer_id){setBanner(banner,"Select a Customer from Customer Master (CST-01).","error");return;}
   if(!commodity_name){setBanner(banner,"Commodity / Material name is required.","error");return;}
   if(!/^\d{6}$/.test(lpPin)||!/^\d{6}$/.test(upPin)){setBanner(banner,"Valid 6-digit PIN codes are required for both Loading and Unloading points.","error");return;}
   withBtnLock(btn,"Saving...",async()=>{
    try{
     const res=await api("/api/enq/enquiries/save",{
-     subject_type,
-     customer_id:subject_type==="customer"?party_id:null,
-     lead_id:subject_type==="lead"?party_id:null,
-     lead_source_id:$("enq_lead_source_id").value||null,
-     contact_person:$("enq_contact_person").value.trim(),
-     mobile:$("enq_mobile").value.trim(),
-     email:$("enq_email").value.trim(),
-     party_address:$("enq_party_address").value.trim(),
+     customer_id,
      commodity_name,
      total_quantity_tons:$("enq_qty").value||null,
      loading_points:[{pinCode:lpPin,city:$("enq_lp_city").value.trim(),state:$("enq_lp_state").value.trim()}],
@@ -2335,7 +2283,6 @@ function enquiryWorkspace(opts={}){
     });
     if(!res?.success)return;
     $("enqMiniForm").reset();
-    $("enq_subject_type").value="customer";populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";$("enq_lead_source_id").disabled=false;
     setBanner(banner,`Enquiry ${res.enquiry?.enquiry_number||"saved"} created.`,"info");
     await loadEnqAll();
     sw("register");
@@ -2372,11 +2319,11 @@ function enquiryWorkspace(opts={}){
   });
  });
 
- loadEnqAll().then(()=>{if(opts.initialLead)window.erpEnquiryPrefill?.(opts.initialLead);});
+ loadEnqAll();
 }
 
 /* ========================================================
-   MASTER -> CUSTOMER MASTER (CST-01, CENTRALIZED, CLEAN TAB 04 TABLE)
+   MASTER -> CUSTOMER MASTER (CST-01, MANAGED SEPARATELY)
    ======================================================== */
 function customerMaster(opts={}){
  if(!cid())return;
@@ -2391,14 +2338,6 @@ function customerMaster(opts={}){
  const ic=k=>window.erpIcons?.[k]||"";
  const host=erpWindowManager.mount("CST-01",{title:"MASTER · CUSTOMER MASTER",tcode:"CST-01",module:"MST",fresh:true,onClose:opts.onClose});
  if(!host)return;
- const KYC_LIST=[
-  ["pan","PAN Card","ABCDE1234F"],
-  ["gstin","GSTIN","27ABCDE1234F1Z5"],
-  ["tan","TAN","MUMB12345A"],
-  ["cin_llpin","CIN / LLPIN","Optional"],
-  ["address_proof","Address Proof","Optional"],
-  ["udyam","Udyam Registration","Optional"]
- ];
  host.innerHTML=`
  <section class="ef-window ef-saas-module" id="efCstHub" data-form-code="CST-01">
   <header class="ef-title">
@@ -2409,223 +2348,18 @@ function customerMaster(opts={}){
     <button type="button" id="cstCloseBtn" class="ef-back-to-fy erp-icon-btn is-dark" aria-label="Close">${ic("back")}</button>
    </div>
   </header>
-  <div class="ef-company-context ldm-context-bar">
-   <div class="ldm-company-meta">
-    <span>MASTER &gt; CUSTOMER MASTER (CENTRALIZED)</span>
-    <strong>${document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY"}</strong>
-   </div>
-   <div class="ldm-top-cta-wrap">
-    <button type="button" id="cstRefreshBtn" class="ldm-btn-secondary">Refresh</button>
-    <button type="button" id="cstNewBtn" class="ldm-new-lead-btn">+ NEW CUSTOMER</button>
-   </div>
-  </div>
-  <div id="cstStatusBanner" class="ldm-status-wrap" aria-live="polite"></div>
-
-  <div id="cstRegView" class="ef-saas-register-view">
-   <div class="ef-register-card">
-    <div class="ef-register-card-head">
-     <div><h3>CUSTOMER REGISTER</h3><p>Central customer master shared across CRM, Enquiries, Follow-ups, Sales &amp; Finance.</p></div>
-     <span class="ef-section-pill" id="cstCountPill">0 Customers</span>
-    </div>
-    <div class="ef-table-wrap">
-     <table class="ef-table ef-saas-table">
-      <thead><tr><th>Code</th><th>Customer Name</th><th>Contact Person</th><th>Mobile</th><th>City</th><th>PAN / GSTIN</th><th>Terms</th><th>Status</th><th>Action</th></tr></thead>
-      <tbody id="cstRegRows"></tbody>
-     </table>
-    </div>
-   </div>
-  </div>
-
-  <div id="cstFormView" class="ef-saas-form-view" hidden>
-   <div class="ef-branch-form-toolbar">
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
     <div>
-     <span>CST-01 · CUSTOMER MASTER</span>
-     <strong id="cstFormTitle">ADD NEW CUSTOMER</strong>
-     <small class="ef-code">CUSTOMER CODE: <b id="cstFormCode">AUTO ON SAVE</b></small>
+     <strong>CST-01 · CUSTOMER MASTER IS BEING BUILT SEPARATELY</strong>
+     <p>As requested, no Customer Master form, layout, or UI changes are applied here. Existing backend files and database schemas for Customer Master remain untouched.</p>
     </div>
-    <div class="ef-form-toolbar-actions">
-     <button type="button" id="cstBackBtn" class="ldm-btn-toolbar-back">Back to Register</button>
-     <button type="submit" form="cstMainForm" id="cstSaveBtn" class="ldm-btn-toolbar-save">Save Customer</button>
-    </div>
+    <span class="ef-section-pill">EXTERNAL / RESERVED</span>
    </div>
-   <form id="cstMainForm" class="ldm-card-body" novalidate>
-    <nav class="ef-tabs ef-branch-section-tabs" role="tablist">
-     <button type="button" class="active" data-cst-tab="t1">01 · BASIC IDENTITY</button>
-     <button type="button" data-cst-tab="t2">02 · CONTACT DETAILS</button>
-     <button type="button" data-cst-tab="t3">03 · ADDRESS</button>
-     <button type="button" data-cst-tab="t4">04 · STATUTORY KYC &amp; BANK</button>
-     <button type="button" data-cst-tab="t5">05 · CREDIT &amp; TERMS</button>
-    </nav>
-    <section class="ef-register-card ldm-section-card" data-cst-page="t1">
-     <div class="ldm-grid-3">
-      <label class="ef-field"><span>CUSTOMER NAME *</span><input id="cst_name" type="text" maxlength="250"></label>
-      <label class="ef-field"><span>TRADE NAME</span><input id="cst_trade" type="text" maxlength="250"></label>
-      <label class="ef-field"><span>CUSTOMER STATUS</span><select id="cst_status"><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Blocked">Blocked</option></select></label>
-     </div>
-    </section>
-    <section class="ef-register-card ldm-section-card" data-cst-page="t2" hidden>
-     <div class="ldm-grid-3">
-      <label class="ef-field"><span>PRIMARY CONTACT PERSON *</span><input id="cst_contact" type="text" maxlength="160"></label>
-      <label class="ef-field"><span>MOBILE NUMBER *</span><input id="cst_mobile" type="tel" maxlength="30"></label>
-      <label class="ef-field"><span>EMAIL ADDRESS *</span><input id="cst_email" type="email" maxlength="180"></label>
-     </div>
-    </section>
-    <section class="ef-register-card ldm-section-card" data-cst-page="t3" hidden>
-     <div class="ldm-grid-3">
-      <label class="ef-field"><span>PIN CODE (6-DIGIT)</span><input id="cst_pin" type="text" maxlength="6"></label>
-      <label class="ef-field"><span>CITY</span><input id="cst_city" type="text" maxlength="100"></label>
-      <label class="ef-field"><span>STATE</span><input id="cst_state" type="text" maxlength="100"></label>
-      <label class="ef-field ldm-span-full"><span>REGISTERED ADDRESS</span><textarea id="cst_addr" rows="2" maxlength="600"></textarea></label>
-     </div>
-    </section>
-    <section class="ef-register-card ldm-section-card" data-cst-page="t4" hidden>
-     <div class="ef-register-card-head"><div><h3>TAB 04 · STATUTORY KYC &amp; BANK COMPLIANCE MATRIX</h3><p>Clean structured tabular layout — toggle Applicable (YES/NO) and enter document numbers neatly.</p></div></div>
-     <div class="ef-table-wrap">
-      <table class="ef-table cst-kyc-matrix-table">
-       <thead><tr><th>Document Type</th><th>Applicable</th><th>Document Number</th></tr></thead>
-       <tbody id="cstKycTableBody"></tbody>
-      </table>
-     </div>
-     <div class="ldm-grid-3" style="margin-top:12px">
-      <label class="ef-field"><span>BANK NAME</span><input id="cst_bank_name" type="text" maxlength="160"></label>
-      <label class="ef-field"><span>ACCOUNT NUMBER</span><input id="cst_bank_acc" type="text" maxlength="60"></label>
-      <label class="ef-field"><span>IFSC CODE</span><input id="cst_bank_ifsc" type="text" maxlength="20"></label>
-     </div>
-    </section>
-    <section class="ef-register-card ldm-section-card" data-cst-page="t5" hidden>
-     <div class="ldm-grid-3">
-      <label class="ef-field"><span>PAYMENT TERMS</span><select id="cst_terms"><option value="Credit">Credit</option><option value="Advance">Advance</option><option value="COD">COD</option></select></label>
-      <label class="ef-field"><span>CREDIT DAYS</span><input id="cst_days" type="number" min="0" value="0"></label>
-      <label class="ef-field"><span>CREDIT LIMIT (INR)</span><input id="cst_limit" type="number" min="0" value="0"></label>
-     </div>
-    </section>
-   </form>
   </div>
  </section>`;
-
- const root=$("efCstHub"),banner=$("cstStatusBanner"),regView=$("cstRegView"),formView=$("cstFormView");
- let editId=null,customers=[];
-
- const kycTbody=$("cstKycTableBody");
- KYC_LIST.forEach(([key,lbl,ph])=>{
-  const tr=el("tr");
-  const ynTd=el("td");const sel=el("select","cst-yn-select");sel.id="cst_kyc_app_"+key;
-  sel.append(new Option("NO","NO"),new Option("YES","YES"));
-  ynTd.append(sel);
-  const numTd=el("td");const inp=el("input");inp.type="text";inp.id="cst_kyc_num_"+key;inp.placeholder=ph;inp.disabled=true;
-  sel.onchange=()=>{inp.disabled=sel.value!=="YES";};
-  numTd.append(inp);
-  tr.append(el("td","ldm-strong",lbl),ynTd,numTd);
-  kycTbody.append(tr);
- });
-
- root.querySelectorAll("[data-cst-tab]").forEach(btn=>btn.onclick=()=>{
-  const t=btn.dataset.cstTab;
-  root.querySelectorAll("[data-cst-tab]").forEach(b=>b.classList.toggle("active",b.dataset.cstTab===t));
-  root.querySelectorAll("[data-cst-page]").forEach(p=>{p.hidden=p.dataset.cstPage!==t;});
- });
-
  $("cstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("cstCloseBtn").onclick=()=>{if(typeof opts.onClose==="function")opts.onClose();else erpWindowManager.close("CST-01");};
- $("cstBackBtn").onclick=()=>{formView.hidden=true;regView.hidden=false;setBanner(banner,"");};
- $("cstRefreshBtn").onclick=()=>withBtnLock($("cstRefreshBtn"),"Loading...",loadCst);
-
- function openCstForm(c){
-  editId=c?.customer_id||null;
-  $("cstFormTitle").textContent=editId?"EDIT CUSTOMER":"ADD NEW CUSTOMER";
-  $("cstFormCode").textContent=c?.customer_code||"AUTO ON SAVE";
-  $("cst_name").value=c?.customer_name||"";
-  $("cst_trade").value=c?.trade_name||"";
-  $("cst_status").value=c?.customer_status||"Active";
-  $("cst_contact").value=c?.primary_contact_person||"";
-  $("cst_mobile").value=c?.mobile_number||"";
-  $("cst_email").value=c?.email_address||"";
-  $("cst_pin").value=c?.pin_code||"";
-  $("cst_city").value=c?.city||"";
-  $("cst_state").value=c?.state||"";
-  $("cst_addr").value=c?.registered_address||"";
-  $("cst_terms").value=c?.payment_terms||"Credit";
-  $("cst_days").value=String(c?.credit_days??0);
-  $("cst_limit").value=String(c?.credit_limit??0);
-  const kDocs=c?.kyc_documents||{};
-  KYC_LIST.forEach(([key])=>{
-   const app=Boolean(kDocs[key]?.applicable||(key==="pan"&&c?.pan_number)||(key==="gstin"&&c?.gstin_number));
-   const sel=$("cst_kyc_app_"+key),inp=$("cst_kyc_num_"+key);
-   sel.value=app?"YES":"NO";inp.disabled=!app;
-   inp.value=kDocs[key]?.docNumber||(key==="pan"?c?.pan_number:key==="gstin"?c?.gstin_number:"")||"";
-  });
-  const bd=c?.bank_details||{};
-  $("cst_bank_name").value=bd.bankName||"";
-  $("cst_bank_acc").value=bd.accountNumber||"";
-  $("cst_bank_ifsc").value=bd.ifscCode||"";
-  regView.hidden=true;formView.hidden=false;setBanner(banner,"");
- }
- $("cstNewBtn").onclick=()=>openCstForm(null);
-
- async function loadCst(){
-  try{
-   const res=await api("/api/cst/customers");
-   customers=res.customers||[];
-   $("cstCountPill").textContent=`${customers.length} Customer${customers.length===1?"":"s"}`;
-   const tb=$("cstRegRows");tb.replaceChildren();
-   if(!customers.length){const tr=el("tr"),td=el("td","ldm-empty-cell","No customers registered yet.");td.colSpan=9;tr.append(td);tb.append(tr);return;}
-   customers.forEach(c=>{
-    const tr=el("tr");
-    const stTd=el("td");stTd.append(el("span","ef-status-badge is-"+String(c.customer_status||"Active").toLowerCase(),c.customer_status||"Active"));
-    const aTd=el("td");const ed=el("button","ldm-act-btn is-edit","Edit");ed.type="button";ed.onclick=()=>openCstForm(c);aTd.append(ed);
-    tr.append(
-     el("td","ldm-mono",c.customer_code||"—"),
-     el("td","ldm-strong",c.customer_name||"—"),
-     el("td","",c.primary_contact_person||"—"),
-     el("td","ldm-mono",c.mobile_number||"—"),
-     el("td","",c.city||"—"),
-     el("td","ldm-mono",[c.pan_number,c.gstin_number].filter(Boolean).join(" / ")||"—"),
-     el("td","",`${c.payment_terms||"Credit"} (${c.credit_days??0}d)`),
-     stTd,aTd
-    );
-    tb.append(tr);
-   });
-  }catch(err){setBanner(banner,err.message||"Failed to load Customer Master.","error");}
- }
-
- $("cstMainForm").addEventListener("submit",ev=>{
-  ev.preventDefault();
-  const btn=$("cstSaveBtn");
-  const kyc_documents={};
-  KYC_LIST.forEach(([key])=>{
-   const app=$("cst_kyc_app_"+key).value==="YES";
-   kyc_documents[key]={applicable:app,docNumber:app?$("cst_kyc_num_"+key).value.trim().toUpperCase():""};
-  });
-  const bankName=$("cst_bank_name").value.trim(),accountNumber=$("cst_bank_acc").value.trim(),ifscCode=$("cst_bank_ifsc").value.trim().toUpperCase();
-  withBtnLock(btn,"Saving...",async()=>{
-   try{
-    const res=await api("/api/cst/customers/save",{
-     customer_id:editId||undefined,
-     customer_name:$("cst_name").value.trim(),
-     trade_name:$("cst_trade").value.trim(),
-     customer_status:$("cst_status").value,
-     primary_contact_person:$("cst_contact").value.trim(),
-     mobile_number:$("cst_mobile").value.trim(),
-     email_address:$("cst_email").value.trim(),
-     pin_code:$("cst_pin").value.trim(),
-     city:$("cst_city").value.trim(),
-     state:$("cst_state").value.trim(),
-     registered_address:$("cst_addr").value.trim(),
-     payment_terms:$("cst_terms").value,
-     credit_days:Number($("cst_days").value||0),
-     credit_limit:Number($("cst_limit").value||0),
-     kyc_documents,
-     bank_details:{applicable:Boolean(bankName||accountNumber||ifscCode),bankName,accountNumber,ifscCode}
-    });
-    if(!res?.success)return;
-    setBanner(banner,`Customer ${res.customer?.customer_code||""} saved.`,"info");
-    formView.hidden=true;regView.hidden=false;
-    await loadCst();
-   }catch(err){setBanner(banner,err.message||"Failed to save customer.","error");}
-  });
- });
-
- loadCst();
 }
 
 /* ========================================================
@@ -2740,7 +2474,6 @@ function employeeMaster(opts={}){
 window.erpForms={
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
- openLeadBusinessProfile:leadBusinessProfile,
  openLeadSourceMaster:leadSourceMaster,
  openEnquiryWorkspace:enquiryWorkspace,
  openCustomerMaster:customerMaster,

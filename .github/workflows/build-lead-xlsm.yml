@@ -1,0 +1,46 @@
+name: Build Lead Import XLSM Template
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-xlsm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build RAJA_ERP_Lead_Import_Template.xlsm
+        run: |
+          mkdir -p public/templates
+          bash scripts/build-vba-template.sh
+
+      - name: Verify generated XLSM
+        run: |
+          test -s public/templates/RAJA_ERP_Lead_Import_Template.xlsm
+          unzip -l public/templates/RAJA_ERP_Lead_Import_Template.xlsm | grep -q "xl/vbaProject.bin"
+
+      - name: Commit updated template if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/templates/RAJA_ERP_Lead_Import_Template.xlsm
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: rebuild RAJA_ERP_Lead_Import_Template.xlsm"
+            git push
+          else
+            echo "Template unchanged."
+          fi

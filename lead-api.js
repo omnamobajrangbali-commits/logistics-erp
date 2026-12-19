@@ -1,11 +1,17 @@
 "use strict";
 
-const fs = require("node:fs");
-const path = require("node:path");
+const fs = require("fs");
+const path = require("path");
 
-const CALL_OUTCOMES = ["Switch Off", "Call Cut", "Not Reachable", "Invalid Number", "Wrong Contact Person", "Contact Successful"];
-const BUSINESS_CLASSIFICATIONS = ["Transport Requirement Available", "Requested Company Visit", "Requested Callback", "No Current Requirement", "Not Interested", "Wrong Contact Person", "Existing Transporter"];
-const FOLLOWUP_OUTCOMES = CALL_OUTCOMES;
+const FOLLOWUP_OUTCOMES = [
+    "Contact successful",
+    "Contact unsuccessful",
+    "Number not reachable",
+    "Company provided additional information",
+    "Company expressed interest",
+    "Information found irrelevant",
+    "Further follow-up required"
+];
 
 const TEMPLATE_HEADERS = [
     "Lead ID (Auto)",
@@ -15,6 +21,14 @@ const TEMPLATE_HEADERS = [
     "Contact Person Contact Number",
     "Address"
 ];
+
+const NOISE_WORDS = new Set([
+    "pvt", "ltd", "limited", "private", "llp", "inc", "co", "company", "corp", "corporation",
+    "ms", "m", "s", "india", "indian", "enterprises", "enterprise", "industries", "industry",
+    "traders", "trading", "logistics", "transport", "transports", "services", "service",
+    "solutions", "group", "and", "the", "of", "for", "shri", "shree", "sri", "new", "global",
+    "international", "associates", "agencies", "agency", "works", "brothers", "bros", "sons"
+]);
 
 let schemaEnsured = false;
 let schemaPromise = null;
@@ -31,8 +45,8 @@ function cleanText(val, maxLen = 4000) {
 
 function normPhone(val) {
     const digits = String(val || "").replace(/\D+/g, "");
-    if (digits.length < 10) return "";
-    return digits.slice(-10);
+    if (!digits) return "";
+    return digits.length > 10 ? digits.slice(-10) : digits;
 }
 
 function normName(val) {
@@ -43,46 +57,60 @@ function normName(val) {
         .trim();
 }
 
-function normAddress(val) {
-    return String(val || "")
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+function extractSignificantWords(name) {
+    return normName(name)
+        .split(" ")
+        .filter(w => w.length >= 3 && !NOISE_WORDS.has(w));
 }
 
-// Duplicate keys are exact normalized Company Name, last-10-digit Contact Number, or exact normalized Address. Contact Person alone is never a duplicate key.
 function detectDuplicateMatch(candidate, existingLeads) {
     const cNameNorm = normName(candidate.company_name);
-    const cAddress = normAddress(candidate.address);
     const cPhone = normPhone(candidate.contact_number);
+    const cWords = extractSignificantWords(candidate.company_name);
 
     for (const ex of existingLeads) {
-        const eNameNorm = normName(ex.company_name);
-        const eAddress = normAddress(ex.address);
+        if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
         const ePhone = normPhone(ex.contact_number);
-        let matchType = "";
-        let matchReason = "";
-        if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
-            matchType = "exact_name";
-            matchReason = `Company name exactly matches ${ex.lead_code} (${ex.company_name})`;
-        } else if (cPhone && ePhone && cPhone === ePhone) {
-            matchType = "exact_phone";
-            matchReason = `Contact number (last 10 digits) exactly matches ${ex.lead_code} (${ex.company_name})`;
-        } else if (cAddress && eAddress && cAddress === eAddress) {
-            matchType = "exact_address";
-            matchReason = `Address exactly matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
-        }
-        if (matchType) {
+        if (cPhone && cPhone.length >= 7 && ePhone && cPhone === ePhone) {
             return {
                 matched_lead_id: ex.lead_id,
                 matched_lead_code: ex.lead_code,
                 matched_company_name: ex.company_name,
-                match_type: matchType,
-                match_reason: matchReason
+                match_type: "exact_phone",
+                match_reason: `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`
+            };
+        }
+        const eNameNorm = normName(ex.company_name);
+        if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
+            return {
+                matched_lead_id: ex.lead_id,
+                matched_lead_code: ex.lead_code,
+                matched_company_name: ex.company_name,
+                match_type: "exact_name",
+                match_reason: `Company name matches ${ex.lead_code} (${ex.company_name})`
             };
         }
     }
+
+    if (cWords.length > 0) {
+        for (const ex of existingLeads) {
+            if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
+            const eWords = extractSignificantWords(ex.company_name);
+            if (!eWords.length) continue;
+            const eSet = new Set(eWords);
+            const shared = cWords.filter(w => eSet.has(w));
+            if (shared.length > 0) {
+                return {
+                    matched_lead_id: ex.lead_id,
+                    matched_lead_code: ex.lead_code,
+                    matched_company_name: ex.company_name,
+                    match_type: "word_match",
+                    match_reason: `Matched word "${shared[0].toUpperCase()}" with ${ex.lead_code} (${ex.company_name})`
+                };
+            }
+        }
+    }
+
     return null;
 }
 
@@ -264,17 +292,6 @@ async function ensureSchema(pool) {
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
-            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS call_outcome VARCHAR(80)`,
-            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS business_classification VARCHAR(100)`,
-            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS work_bucket VARCHAR(40)`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS call_outcome VARCHAR(80)`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS business_classification VARCHAR(100)`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS work_bucket VARCHAR(40)`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS lead_status VARCHAR(10) NOT NULL DEFAULT 'Open'`,
-            `UPDATE public.leads SET lead_status = CASE WHEN call_outcome = 'Invalid Number' OR business_classification = 'Not Interested' THEN 'Close' ELSE 'Open' END`,
-            `UPDATE public.leads SET work_bucket = CASE WHEN call_outcome = 'Invalid Number' THEN 'Invalid' WHEN call_outcome IN ('Switch Off','Call Cut') THEN call_outcome WHEN call_outcome = 'Contact Successful' THEN COALESCE(NULLIF(business_classification,''),'Received') ELSE 'Uncalled' END WHERE COALESCE(work_bucket,'') IN ('Retry Queue','Hot / Priority','Field Visit Queue','Callback Queue','Hold / Future','Closed')`,
-            `CREATE INDEX IF NOT EXISTS ix_leads_company_work_bucket ON public.leads (company_id, work_bucket, next_followup_date)`,
             `CREATE INDEX IF NOT EXISTS ix_lead_followups_lead ON public.lead_followups (company_id, lead_id, created_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_field_visits (
                 visit_id BIGSERIAL PRIMARY KEY,
@@ -321,7 +338,7 @@ async function ensureSchema(pool) {
                 company_id BIGINT NOT NULL,
                 lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
                 matched_lead_id BIGINT REFERENCES public.leads(lead_id) ON DELETE SET NULL,
-                match_type VARCHAR(40) NOT NULL DEFAULT 'exact_name',
+                match_type VARCHAR(40) NOT NULL DEFAULT 'word_match',
                 match_reason TEXT DEFAULT '',
                 review_status VARCHAR(40) NOT NULL DEFAULT 'Pending',
                 checker_remark TEXT DEFAULT '',
@@ -331,52 +348,6 @@ async function ensureSchema(pool) {
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `CREATE INDEX IF NOT EXISTS ix_lead_dup_reviews_company_status ON public.lead_duplicate_reviews (company_id, review_status, created_at DESC)`,
-            `CREATE TABLE IF NOT EXISTS public.lead_business_profiles (
-                business_profile_id BIGSERIAL PRIMARY KEY,
-                company_id BIGINT NOT NULL,
-                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
-                profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
-                current_transport_problems JSONB NOT NULL DEFAULT '[]'::jsonb,
-                recorded_by VARCHAR(120),
-                recorded_by_user_id BIGINT,
-                record_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                last_modified_by VARCHAR(120),
-                last_modified_by_user_id BIGINT,
-                last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                UNIQUE(company_id, lead_id)
-            )`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS profile_data JSONB NOT NULL DEFAULT '{}'::jsonb`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS current_transport_problems JSONB NOT NULL DEFAULT '[]'::jsonb`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS recorded_by_user_id BIGINT`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by_user_id BIGINT`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id, lead_id)`,
-            `CREATE TABLE IF NOT EXISTS public.lead_business_profile_routes (
-                route_id BIGSERIAL PRIMARY KEY,
-                company_id BIGINT NOT NULL,
-                business_profile_id BIGINT NOT NULL REFERENCES public.lead_business_profiles(business_profile_id) ON DELETE CASCADE,
-                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
-                origin_location VARCHAR(300) NOT NULL DEFAULT '',
-                destination_location VARCHAR(300) NOT NULL DEFAULT '',
-                route_remarks TEXT NOT NULL DEFAULT '',
-                display_order INTEGER NOT NULL DEFAULT 1,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            )`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_routes_profile ON public.lead_business_profile_routes(company_id, business_profile_id, display_order)`,
-            `CREATE TABLE IF NOT EXISTS public.lead_business_profile_audit (
-                audit_id BIGSERIAL PRIMARY KEY,
-                company_id BIGINT NOT NULL,
-                business_profile_id BIGINT NOT NULL REFERENCES public.lead_business_profiles(business_profile_id) ON DELETE CASCADE,
-                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
-                previous_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
-                updated_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
-                previous_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
-                updated_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
-                modified_by VARCHAR(120),
-                modified_by_user_id BIGINT,
-                modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            )`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_audit_profile ON public.lead_business_profile_audit(company_id, business_profile_id, modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_priority_options (
                 priority_id SERIAL PRIMARY KEY,
                 priority_code VARCHAR(40) NOT NULL UNIQUE,
@@ -464,9 +435,6 @@ function validateImportRow(raw, activeSourceMap) {
             warnings: [],
             lead_source, company_name, contact_person_name, contact_number, address, additional_info, matchedSource: null
         };
-    }
-    if (!company_name) {
-        errors.push("Company Name is required.");
     }
     if (contact_number) {
         const digits = contact_number.replace(/\D+/g, "");
@@ -557,23 +525,32 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
     const parsedUrl = new URL(req.url, "http://localhost");
     const method = req.method;
 
-    // Template downloads do not require DB mutation
-    // Serve the genuine macro-enabled lead template (embedded VBA project + worksheet button).
+    // Template downloads do not require DB mutation.
+    // Serve the pre-built macro-enabled .xlsm from static storage only; never build .xlsm at runtime.
     if (method === "GET" && urlPath === "/api/leads/template.xlsm") {
         const templatePath = path.join(__dirname, "public", "templates", "RAJA_ERP_Lead_Import_Template.xlsm");
         if (!fs.existsSync(templatePath)) {
-            res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
-            res.end("The macro-enabled Excel template is being prepared. Please try again shortly.");
-            return true;
+            return sendJson(res, 503, {
+                success: false,
+                message: "Macro-enabled Lead Import template (.xlsm) is missing from server storage."
+            });
         }
-        const workbook = fs.readFileSync(templatePath);
         res.writeHead(200, {
             "Content-Type": "application/vnd.ms-excel.sheet.macroEnabled.12",
             "Content-Disposition": 'attachment; filename="RAJA_ERP_Lead_Import_Template.xlsm"',
-            "Content-Length": workbook.length,
             "Cache-Control": "no-store"
         });
-        res.end(workbook);
+        const stream = fs.createReadStream(templatePath);
+        stream.on("error", () => {
+            if (!res.headersSent) {
+                return sendJson(res, 503, {
+                    success: false,
+                    message: "Macro-enabled Lead Import template (.xlsm) could not be read from server storage."
+                });
+            }
+            if (!res.destroyed) res.destroy();
+        });
+        stream.pipe(res);
         return true;
     }
 
@@ -761,192 +738,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // LEAD MANAGEMENT ROUTES (/api/leads*)
         // =============================================================
 
-
-        // Open Lead Business Profile: open leads only.
-        if (method === "GET" && urlPath === "/api/leads/business-profiles") {
-            const r = await pool.query(
-                `SELECT l.lead_id, l.lead_code, l.source_id, l.lead_source, l.company_name, l.contact_person_name,
-                        l.contact_number, l.address, l.lead_status,
-                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('29', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
-                        bp.last_modified_by, bp.last_modified_date
-                 FROM public.leads l
-                 LEFT JOIN public.lead_business_profiles bp
-                   ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
-                 WHERE l.company_id = $1 AND COALESCE(l.is_archived,FALSE)=FALSE
-                   AND l.lead_status = 'Open'
-                 ORDER BY l.created_at DESC`,
-                [companyId]
-            );
-            return sendJson(res, 200, { success: true, leads: r.rows });
-        }
-
-        const businessProfileMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
-        if (method === "GET" && businessProfileMatch) {
-            const leadId = Number(businessProfileMatch[1]);
-            const r = await pool.query(
-                `SELECT l.lead_id, l.lead_code, l.source_id, l.lead_source, l.company_name, l.contact_person_name,
-                        l.contact_number, l.address, l.lead_status,
-                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('29', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
-                        bp.last_modified_by, bp.last_modified_date
-                 FROM public.leads l
-                 LEFT JOIN public.lead_business_profiles bp
-                   ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
-                 WHERE l.company_id = $1 AND l.lead_id = $2
-                   AND COALESCE(l.is_archived,FALSE)=FALSE AND l.lead_status='Open'`,
-                [companyId, leadId]
-            );
-            if (!r.rows.length) return deny(res, 404, "OPEN LEAD NOT FOUND");
-            const routeRows = r.rows[0].business_profile_id
-                ? await pool.query(
-                    `SELECT route_id, origin_location, destination_location, route_remarks, display_order
-                     FROM public.lead_business_profile_routes
-                     WHERE company_id=$1 AND business_profile_id=$2
-                     ORDER BY display_order, route_id`,
-                    [companyId, r.rows[0].business_profile_id]
-                  )
-                : { rows: [] };
-            const auditHistory = r.rows[0].business_profile_id
-                ? await pool.query(
-                    `SELECT audit_id, previous_profile_data, updated_profile_data, previous_routes, updated_routes, modified_by, modified_at
-                     FROM public.lead_business_profile_audit
-                     WHERE company_id=$1 AND business_profile_id=$2 ORDER BY modified_at DESC LIMIT 50`,
-                    [companyId, r.rows[0].business_profile_id]
-                  )
-                : { rows: [] };
-            const leadAuditHistory = await pool.query(
-                `SELECT field_name, old_value, new_value, modified_by, modified_at
-                 FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2
-                 ORDER BY modified_at DESC LIMIT 50`,
-                [companyId, leadId]
-            );
-            return sendJson(res, 200, { success: true, lead: r.rows[0], routes: routeRows.rows, auditHistory: auditHistory.rows, leadAuditHistory: leadAuditHistory.rows });
-        }
-
-        if (method === "POST" && businessProfileMatch) {
-            const leadId = Number(businessProfileMatch[1]);
-            const body = await readBody(req, 2 * 1024 * 1024);
-            const companyName = cleanStr(body.company_name, 240);
-            const leadSource = cleanStr(body.lead_source, 120);
-            const contactPerson = cleanStr(body.contact_person_name, 180);
-            const address = cleanText(body.address, 2000);
-            const contactNumber = cleanStr(body.contact_number, 60);
-            const rawRoutes = Array.isArray(body.route_records) ? body.route_records.slice(0, 100) : [];
-            const routeRecords = rawRoutes.map((route, index) => ({
-                origin_location: cleanStr(route?.origin_location, 300),
-                destination_location: cleanStr(route?.destination_location, 300),
-                route_remarks: cleanText(route?.route_remarks, 1500),
-                display_order: index + 1
-            })).filter(route => route.origin_location || route.destination_location || route.route_remarks);
-            const rawProfileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
-            const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|1[0-9]|2[0-8]|3[0-6])$/.test(key) && key !== "29") || key === "29_other"));
-            const transportProblems = Array.isArray(rawProfileData["29"]) ? rawProfileData["29"].filter(v => typeof v === "string").slice(0, 40) : [];
-            if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED");
-
-            const normalizeExact = value => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
-            const client = await pool.connect();
-            try {
-                await client.query("BEGIN");
-                const current = await client.query(
-                    `SELECT * FROM public.leads WHERE company_id=$1 AND lead_id=$2
-                     AND COALESCE(is_archived,FALSE)=FALSE AND lead_status='Open' FOR UPDATE`,
-                    [companyId, leadId]
-                );
-                if (!current.rows.length) {
-                    await client.query("ROLLBACK");
-                    return deny(res, 404, "OPEN LEAD NOT FOUND");
-                }
-                const old = current.rows[0];
-                const companyChanged = normalizeExact(old.company_name) !== normalizeExact(companyName);
-                const addressChanged = normalizeExact(old.address) !== normalizeExact(address);
-                if (companyChanged || addressChanged) {
-                    const candidates = await client.query(
-                        `SELECT lead_id, lead_code, company_name, address FROM public.leads
-                         WHERE company_id=$1 AND lead_id<>$2 AND COALESCE(is_archived,FALSE)=FALSE`,
-                        [companyId, leadId]
-                    );
-                    const duplicate = candidates.rows.find(row =>
-                        (companyChanged && normalizeExact(companyName) && normalizeExact(companyName) === normalizeExact(row.company_name)) ||
-                        (addressChanged && normalizeExact(address) && normalizeExact(address) === normalizeExact(row.address))
-                    );
-                    if (duplicate) {
-                        await client.query("ROLLBACK");
-                        return deny(res, 409, `EXACT DUPLICATE: Company Name or Address matches ${duplicate.lead_code} (${duplicate.company_name}).`);
-                    }
-                }
-                const leadUpdate = await client.query(
-                    `UPDATE public.leads SET lead_source=$1, source_id=CASE WHEN COALESCE(lead_source,'')<>$1 THEN NULL ELSE source_id END,
-                        company_name=$2, contact_person_name=$3, contact_number=$4, address=$5, updated_by=$6, updated_at=NOW()
-                     WHERE company_id=$7 AND lead_id=$8 RETURNING lead_id, lead_code, source_id, lead_source, company_name,
-                        contact_person_name, contact_number, address, lead_status`,
-                    [leadSource, companyName, contactPerson, contactNumber, address, actor, companyId, leadId]
-                );
-                if (body.lead_only === true) {
-                    await recordLeadAuditDiff(client, {
-                        companyId, leadId, oldRow: old,
-                        newValues: { lead_source: leadSource, company_name: companyName,
-                            contact_person_name: contactPerson, contact_number: contactNumber,
-                            address: address, additional_info: old.additional_info },
-                        changeSource: "Open Lead Information Correction", actor, actorId
-                    });
-                    await client.query("COMMIT");
-                    return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: null, routes: [] });
-                }
-                const previousProfile = await client.query(
-                    `SELECT business_profile_id, profile_data, current_transport_problems FROM public.lead_business_profiles
-                     WHERE company_id=$1 AND lead_id=$2 FOR UPDATE`,
-                    [companyId, leadId]
-                );
-                const previousRoutes = previousProfile.rows.length
-                    ? await client.query(
-                        `SELECT origin_location, destination_location, route_remarks, display_order
-                         FROM public.lead_business_profile_routes WHERE company_id=$1 AND business_profile_id=$2 ORDER BY display_order, route_id`,
-                        [companyId, previousProfile.rows[0].business_profile_id]
-                      )
-                    : { rows: [] };
-                const saved = await client.query(
-                    `INSERT INTO public.lead_business_profiles
-                        (company_id, lead_id, profile_data, current_transport_problems, recorded_by, recorded_by_user_id, record_date, last_modified_by, last_modified_by_user_id, last_modified_date)
-                     VALUES ($1,$2,$3::jsonb,$4::jsonb,$5,$6,NOW(),$5,$6,NOW())
-                     ON CONFLICT (company_id, lead_id) DO UPDATE SET
-                        profile_data=EXCLUDED.profile_data, current_transport_problems=EXCLUDED.current_transport_problems,
-                        last_modified_by=EXCLUDED.last_modified_by, last_modified_by_user_id=EXCLUDED.last_modified_by_user_id, last_modified_date=NOW()
-                     RETURNING business_profile_id, lead_id, recorded_by, record_date, last_modified_by, last_modified_date, profile_data, current_transport_problems`,
-                    [companyId, leadId, JSON.stringify(profileData), JSON.stringify(transportProblems), actor, actorId]
-                );
-                await client.query("DELETE FROM public.lead_business_profile_routes WHERE company_id=$1 AND business_profile_id=$2", [companyId, saved.rows[0].business_profile_id]);
-                for (const route of routeRecords) {
-                    await client.query(
-                        `INSERT INTO public.lead_business_profile_routes
-                            (company_id, business_profile_id, lead_id, origin_location, destination_location, route_remarks, display_order)
-                         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-                        [companyId, saved.rows[0].business_profile_id, leadId, route.origin_location, route.destination_location, route.route_remarks, route.display_order]
-                    );
-                }
-                await client.query(
-                    `INSERT INTO public.lead_business_profile_audit
-                        (company_id, business_profile_id, lead_id, previous_profile_data, updated_profile_data,
-                         previous_routes, updated_routes, modified_by, modified_by_user_id)
-                     VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9)`,
-                    [companyId, saved.rows[0].business_profile_id, leadId,
-                     JSON.stringify({ ...(previousProfile.rows[0]?.profile_data || {}), "29": previousProfile.rows[0]?.current_transport_problems || [] }), JSON.stringify({ ...profileData, "29": transportProblems }),
-                     JSON.stringify(previousRoutes.rows), JSON.stringify(routeRecords), actor, actorId]
-                );
-                await recordLeadAuditDiff(client, {
-                    companyId, leadId, oldRow: old,
-                    newValues: { lead_source: leadSource, company_name: companyName,
-                        contact_person_name: contactPerson, contact_number: contactNumber, address: address, additional_info: old.additional_info },
-                    changeSource: "Open Lead Business Profile", actor, actorId
-                });
-                await client.query("COMMIT");
-                return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: saved.rows[0], routes: routeRecords });
-            } catch (err) {
-                try { await client.query("ROLLBACK"); } catch {}
-                throw err;
-            } finally {
-                client.release();
-            }
-        }
-
         // GET metadata (dynamic active sources from Lead Source Master, outcomes, finalized priorities, template headers)
         if (method === "GET" && urlPath === "/api/leads/meta") {
             const [sources, priorities] = await Promise.all([
@@ -987,7 +778,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                  JOIN public.leads l ON l.lead_id = dr.lead_id
                  LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
                  LEFT JOIN public.leads ml ON ml.lead_id = dr.matched_lead_id
-                 WHERE dr.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
+                 WHERE dr.company_id = $1
                  ORDER BY (CASE WHEN dr.review_status = 'Pending' THEN 0 ELSE 1 END), dr.created_at DESC`,
                 [companyId]
             );
@@ -1016,147 +807,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     .some(v => String(v || "").toLowerCase().includes(q))
             ).slice(0, 40);
             return sendJson(res, 200, { success: true, leads: matches });
-        }
-
-        // Genuine ExcelJS .xlsx export for Lead Call Verification.
-        if (method === "GET" && urlPath === "/api/leads/call-verification/export.xlsx") {
-            const ExcelJS = require("exceljs");
-            const r = await pool.query(
-                `SELECT l.lead_code, COALESCE(ls.source_name,l.lead_source,'') AS lead_source,
-                        l.company_name, l.contact_person_name, l.contact_number, l.address,
-                        l.call_outcome, l.business_classification, l.latest_remark, l.next_followup_date,
-                        l.lead_status
-                 FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id
-                 WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE
-                 ORDER BY l.created_at DESC LIMIT 5000`, [companyId]
-            );
-            const workbook = new ExcelJS.Workbook();
-            workbook.creator = "RAJA LOGISTICS ERP";
-            workbook.subject = "Lead Call Verification";
-            workbook.created = new Date();
-            const sheet = workbook.addWorksheet("Call Verification", { views: [{ state: "frozen", ySplit: 1 }] });
-            sheet.columns = [
-                { header:"Lead ID", key:"lead_id", width:20 },
-                { header:"Lead Source", key:"lead_source", width:24 },
-                { header:"Company Name", key:"company_name", width:32 },
-                { header:"Contact Person", key:"contact_person", width:24 },
-                { header:"Contact Number", key:"contact_number", width:20 },
-                { header:"Address", key:"address", width:42 },
-                { header:"Call Status", key:"call_status", width:18 },
-                { header:"Lead Status", key:"lead_status", width:15 },
-                { header:"Conversation Outcome", key:"conversation_outcome", width:34 },
-                { header:"Remarks", key:"remarks", width:38 },
-                { header:"Next Follow-up Date", key:"next_followup_date", width:22 },
-                { header:"Action", key:"action", width:14 }
-            ];
-            const callLabel = row => row.call_outcome === "Contact Successful" ? "Received" : row.call_outcome === "Invalid Number" ? "Invalid" : ["Switch Off","Call Cut"].includes(row.call_outcome) ? row.call_outcome : "";
-            r.rows.forEach(row => {
-                const values = [row.lead_code,row.lead_source,row.company_name,row.contact_person_name,row.contact_number,row.address,callLabel(row),row.lead_status || "Open",row.business_classification || "",row.latest_remark || "",row.next_followup_date ? new Date(String(row.next_followup_date).slice(0,10)+"T00:00:00Z") : null,"Save"];
-                const added = sheet.addRow(values);
-                added.eachCell((cell,col) => { cell.protection = { locked: col <= 6 }; });
-                added.getCell(11).numFmt = "dd-mm-yyyy";
-            });
-            const header = sheet.getRow(1);
-            header.height = 24;
-            header.eachCell(cell => { cell.font={bold:true,color:{argb:"FFFFFFFF"}};cell.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF173A58"}};cell.alignment={vertical:"middle",wrapText:true};cell.protection={locked:true}; });
-            sheet.autoFilter = { from:"A1", to:"L"+Math.max(1,r.rows.length+1) };
-            const validations = [
-                ["G","\"Switch Off,Invalid,Call Cut,Received\""],
-                ["H","\"Open,Close\""],
-                ["I","\"Transport Requirement Available,Requested Company Visit,Requested Callback,No Current Requirement,Not Interested,Wrong Contact Person,Existing Transporter\""],
-                ["L","\"Save,Delete\""]
-            ];
-            for(const [col,formulae] of validations) for(let row=2;row<=Math.max(5000,r.rows.length+1);row++){const cell=sheet.getCell(col+row);cell.protection={locked:false};cell.dataValidation={type:"list",allowBlank:true,formulae:[formulae],showErrorMessage:true,errorTitle:"Invalid value",error:"Choose a value from the dropdown."};}
-            for(let row=2;row<=Math.max(5000,r.rows.length+1);row++){const cell=sheet.getCell("K"+row);cell.protection={locked:false};cell.dataValidation={type:"date",operator:"between",formulae:["DATE(2020,1,1)","DATE(2099,12,31)"],allowBlank:true,showErrorMessage:true,errorTitle:"Invalid date",error:"Enter a valid date (dd-mm-yyyy)."};}
-            await sheet.protect("147258",{selectLockedCells:true,selectUnlockedCells:true,autoFilter:true,sort:true});
-            const buffer=await workbook.xlsx.writeBuffer();
-            res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":'attachment; filename="RAJA_ERP_Call_Verification.xlsx"',"Content-Length":buffer.length,"Cache-Control":"no-store"});
-            res.end(Buffer.from(buffer));return true;
-        }
-
-        // Import call verification actions by Lead ID. Unknown IDs are rejected per row; no positional matching.
-        if (method === "POST" && urlPath === "/api/leads/call-verification/import") {
-            const body = await readBody(req, 8 * 1024 * 1024);
-            const rows = Array.isArray(body.rows) ? body.rows.slice(0, 5000) : [];
-            if (!rows.length) return deny(res, 400, "NO CALL VERIFICATION ROWS PROVIDED");
-            const results = [];
-            const validCalls = new Set(["Switch Off","Invalid","Call Cut","Received"]);
-            const validOutcomes = new Set(BUSINESS_CLASSIFICATIONS);
-            const roleText = String(user?.role || user?.user_role || user?.designation || user?.access_level || "").toLowerCase();
-            const isSuperAdmin = user?.is_super_admin === true || user?.is_superadmin === true || /super[ _-]?admin/.test(roleText);
-            for (let i=0;i<rows.length;i++) {
-                const row=rows[i]||{}, leadCode=cleanStr(row.lead_id,60), action=cleanStr(row.action,20).toUpperCase() || "SAVE";
-                if (!leadCode) { results.push({rowNo:i+2,status:"error",reason:"Lead ID is required."}); continue; }
-                const leadRes=await pool.query("SELECT lead_id,lead_code FROM public.leads WHERE company_id=$1 AND lead_code=$2 AND COALESCE(is_archived,FALSE)=FALSE",[companyId,leadCode]);
-                if (!leadRes.rows.length) { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Lead ID not found or already inactive. No action applied."}); continue; }
-                const leadId=leadRes.rows[0].lead_id;
-                if (action==="DELETE") {
-                    const delClient=await pool.connect();
-                    try {
-                        await delClient.query("BEGIN");
-                        const current=await delClient.query("SELECT lead_id,lead_code FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE",[companyId,leadId]);
-                        if(!current.rows.length){await delClient.query("ROLLBACK");results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Lead no longer active."});continue;}
-                        if(isSuperAdmin){
-                            await delClient.query("UPDATE public.leads SET merged_into_lead_id=NULL WHERE company_id=$1 AND merged_into_lead_id=$2",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.lead_field_visit_routes WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.customer_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.enquiry_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.enquiries WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.lead_field_visits WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.lead_duplicate_reviews WHERE company_id=$1 AND (lead_id=$2 OR matched_lead_id=$2)",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                            await delClient.query("DELETE FROM public.leads WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                            await delClient.query("COMMIT");
-                            results.push({rowNo:i+2,lead_id:leadCode,status:"deleted",reason:"Permanently deleted by Superadmin."});
-                        }else{
-                            await delClient.query("UPDATE public.leads SET is_archived=TRUE,archived_at=NOW(),archived_by=$1,archived_reason='Deactivated by Call Verification Excel action',updated_by=$1,updated_at=NOW() WHERE company_id=$2 AND lead_id=$3",[actor,companyId,leadId]);
-                            await delClient.query("UPDATE public.lead_duplicate_reviews SET review_status='Archived',checker_remark='Lead deactivated by Call Verification Excel action',reviewed_by=$1,reviewed_by_user_id=$2,reviewed_at=NOW() WHERE company_id=$3 AND lead_id=$4 AND review_status='Pending'",[actor,actorId,companyId,leadId]);
-                            await delClient.query("COMMIT");
-                            results.push({rowNo:i+2,lead_id:leadCode,status:"deactivated",reason:"Lead deactivated; history preserved."});
-                        }
-                    } catch(err){try{await delClient.query("ROLLBACK");}catch{} results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:cleanStr(err.message,180)});}
-                    finally{delClient.release();}
-                    continue;
-                }
-                if (action!=="SAVE") { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Action must be SAVE or DELETE."}); continue; }
-                const callStatus=cleanStr(row.call_status,40), outcome=cleanStr(row.conversation_outcome,100), requestedLeadStatus=cleanStr(row.lead_status,10);
-                const remarks=cleanText(row.remarks,4000), nextDate=String(row.next_followup_date||"").trim();
-                if(!["Open","Close"].includes(requestedLeadStatus)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Invalid Lead Status."});continue;}
-                if(!validCalls.has(callStatus)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Invalid Call Status."});continue;}
-                if(callStatus==="Received"&&!validOutcomes.has(outcome)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Received requires a valid Conversation Outcome."});continue;}
-                if(callStatus!=="Received"&&outcome){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Conversation Outcome is only allowed for Received."});continue;}
-                if((callStatus==="Switch Off"||callStatus==="Call Cut"||outcome==="Requested Callback")&&!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Valid Next Follow-up Date is required."});continue;}
-                if(nextDate&&!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date must be YYYY-MM-DD."});continue;}
-                const parsedDate = nextDate ? new Date(nextDate + "T00:00:00Z") : null;
-                const validCalendarDate = !nextDate || (parsedDate && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === nextDate);
-                if (!validCalendarDate) { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date is not a valid calendar date."}); continue; }
-                const callOutcome=callStatus==="Received"?"Contact Successful":callStatus==="Invalid"?"Invalid Number":callStatus;
-                const leadStatus=requestedLeadStatus;
-                const workBucket=callStatus==="Received"?(outcome||"Received"):callStatus==="Invalid"?"Invalid":callStatus;
-                const tx=await pool.connect();
-                try{
-                    await tx.query("BEGIN");
-                    await tx.query(`INSERT INTO public.lead_followups(company_id,lead_id,followup_date,next_followup_date,outcome,remarks,assigned_priority,recorded_by,recorded_by_user_id,call_outcome,business_classification,work_bucket)
-                        VALUES($1,$2,CURRENT_DATE,$3,$4,$5,$6,$7,$8,$4,$9,$6)`,[companyId,leadId,nextDate||null,callOutcome,remarks,workBucket,actor,actorId,outcome||null]);
-                    await tx.query(`UPDATE public.leads SET call_outcome=$1,business_classification=$2,work_bucket=$3,lead_status=$4,next_followup_date=$5,latest_outcome=$1,latest_remark=$6,last_followup_at=NOW(),followup_count=followup_count+1,updated_by=$7,updated_at=NOW() WHERE company_id=$8 AND lead_id=$9`,[callOutcome,outcome||null,workBucket,leadStatus,nextDate||null,remarks,actor,companyId,leadId]);
-                    await tx.query("COMMIT");results.push({rowNo:i+2,lead_id:leadCode,status:"saved"});
-                }catch(err){try{await tx.query("ROLLBACK");}catch{}results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:cleanStr(err.message,180)});}
-                finally{tx.release();}
-            }
-            return sendJson(res,200,{success:true,results,summary:{saved:results.filter(x=>x.status==="saved").length,deleted:results.filter(x=>x.status==="deleted").length,errors:results.filter(x=>x.status==="error").length}});
-        }
-
-        // GET call-verification buckets; Field Visit remains a separate activity.
-        if (method === "GET" && urlPath === "/api/leads/call-queue") {
-            const r = await pool.query(
-                `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
-                        COALESCE(ls.source_name,l.lead_source,'') AS source_name, l.lead_source, l.call_outcome, l.business_classification, l.work_bucket, l.lead_status, l.next_followup_date,
-                        l.latest_remark, l.last_followup_at, l.created_at
-                 FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE
-                 ORDER BY CASE WHEN work_bucket IS NULL THEN 0 ELSE 1 END, next_followup_date NULLS FIRST, created_at DESC
-                 LIMIT 1000`, [companyId]
-            );
-            return sendJson(res, 200, { success: true, leads: r.rows });
         }
 
         // GET cross-lead Follow-up register (CRM -> Lead Management -> Lead Follow-up)
@@ -1459,45 +1109,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         (SELECT COUNT(*)::int FROM public.lead_audit_log WHERE company_id = $1 AND lead_id = $2) AS audit_cnt`,
                     [companyId, leadId]
                 );
-                const roleText = String(user?.role || user?.user_role || user?.designation || user?.access_level || "").toLowerCase();
-                const isSuperAdmin = user?.is_super_admin === true || user?.is_superadmin === true || /super[ _-]?admin/.test(roleText);
-                if (isSuperAdmin) {
-                    await client.query("UPDATE public.leads SET merged_into_lead_id=NULL WHERE company_id=$1 AND merged_into_lead_id=$2",[companyId,leadId]);
-                    await client.query("DELETE FROM public.lead_field_visit_routes WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                    await client.query("DELETE FROM public.customer_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
-                    await client.query("DELETE FROM public.enquiry_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
-                    await client.query("DELETE FROM public.enquiries WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                    await client.query("DELETE FROM public.lead_field_visits WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                    await client.query("DELETE FROM public.lead_duplicate_reviews WHERE company_id=$1 AND (lead_id=$2 OR matched_lead_id=$2)",[companyId,leadId]);
-                    await client.query("DELETE FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                    await client.query("DELETE FROM public.leads WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
-                    await client.query("COMMIT");
-                    return sendJson(res,200,{success:true,mode:"deleted",deleted_lead_id:leadId,deleted_lead_code:existing.rows[0].lead_code,message:"Lead permanently deleted by Superadmin."});
-                }
-                if (!isSuperAdmin) {
-                    const upd = await client.query(
-                        `UPDATE public.leads
-                         SET is_archived=TRUE, archived_at=NOW(), archived_by=$1,
-                             archived_reason='Deactivated via Delete action (history preserved)',
-                             updated_by=$1, updated_at=NOW()
-                         WHERE company_id=$2 AND lead_id=$3 RETURNING *`,
-                        [actor,companyId,leadId]
-                    );
-                    await client.query(
-                        `INSERT INTO public.lead_audit_log (company_id,lead_id,field_name,old_value,new_value,change_source,modified_by,modified_by_user_id)
-                         VALUES ($1,$2,'Record Status',$3,'Deactivated','Deactivate',$4,$5)`,
-                        [companyId,leadId,existing.rows[0].verification_status || "Active",actor,actorId]
-                    );
-                    await client.query(
-                        `UPDATE public.lead_duplicate_reviews SET review_status='Archived',
-                         checker_remark='Lead deactivated by user action',reviewed_by=$1,
-                         reviewed_by_user_id=$2,reviewed_at=NOW()
-                         WHERE company_id=$3 AND lead_id=$4 AND review_status='Pending'`,
-                        [actor,actorId,companyId,leadId]
-                    );
-                    await client.query("COMMIT");
-                    return sendJson(res,200,{success:true,mode:"deactivated",lead:upd.rows[0],deleted_lead_id:leadId,deleted_lead_code:existing.rows[0].lead_code,message:"Lead deactivated; linked history preserved."});
-                }
                 const refs = refRes.rows[0] || {};
                 const totalRefs = Number(refs.fu_cnt || 0) + Number(refs.visit_cnt || 0) + Number(refs.dup_cnt || 0) + Number(refs.audit_cnt || 0);
                 if (totalRefs > 0) {
@@ -1517,13 +1128,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         `INSERT INTO public.lead_audit_log (company_id, lead_id, field_name, old_value, new_value, change_source, modified_by, modified_by_user_id)
                          VALUES ($1,$2,'Record Status',$3,'Archived','Archive',$4,$5)`,
                         [companyId, leadId, existing.rows[0].verification_status || "Active", actor, actorId]
-                    );
-                    await client.query(
-                        `UPDATE public.lead_duplicate_reviews
-                         SET review_status = 'Archived', checker_remark = 'Lead archived by user action',
-                             reviewed_by = $1, reviewed_by_user_id = $2, reviewed_at = NOW()
-                         WHERE company_id = $3 AND lead_id = $4 AND review_status = 'Pending'`,
-                        [actor, actorId, companyId, leadId]
                     );
                     await client.query("COMMIT");
                     return sendJson(res, 200, {
@@ -1569,8 +1173,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const address = cleanText(body.address, 2000);
             const additionalInfo = cleanText(body.additional_info, 4000);
 
-            if (!companyName) {
-                return deny(res, 400, "COMPANY NAME IS REQUIRED");
+            if (!companyName && !contactName && !contactNumber) {
+                return deny(res, 400, "ENTER AT LEAST COMPANY NAME, CONTACT PERSON NAME, OR CONTACT NUMBER");
             }
             if (rawSourceId !== null && (!Number.isSafeInteger(rawSourceId) || rawSourceId < 1)) {
                 return deny(res, 400, "INVALID LEAD SOURCE SELECTION");
@@ -1621,17 +1225,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 if (existingLead) {
-                    const duplicateCandidates = await client.query(
-                        `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
-                         FROM public.leads
-                         WHERE company_id = $1 AND lead_id <> $2 AND COALESCE(is_archived, FALSE) = FALSE`,
-                        [companyId, existingLead.lead_id]
-                    );
-                    const editDuplicate = detectDuplicateMatch(
-                        { company_name: companyName, contact_number: contactNumber, address },
-                        duplicateCandidates.rows
-                    );
-
                     const changeSource = cleanStr(body.change_source, 60) || "Manual Edit";
                     const auditChanges = await recordLeadAuditDiff(client, {
                         companyId,
@@ -1658,67 +1251,22 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                          RETURNING *`,
                         [resolvedSourceId, resolvedSourceName, companyName, contactName, contactNumber, address, additionalInfo, actor, companyId, existingLead.lead_id]
                     );
-                    if (editDuplicate) {
-                        const pendingReview = await client.query(
-                            `UPDATE public.lead_duplicate_reviews
-                             SET matched_lead_id = $1, match_type = $2, match_reason = $3,
-                                 review_status = 'Pending', checker_remark = NULL,
-                                 reviewed_by = NULL, reviewed_by_user_id = NULL, reviewed_at = NULL
-                             WHERE review_id = (
-                                 SELECT review_id FROM public.lead_duplicate_reviews
-                                 WHERE company_id = $4 AND lead_id = $5 AND review_status = 'Pending'
-                                 ORDER BY created_at DESC LIMIT 1
-                             )
-                             RETURNING review_id`,
-                            [editDuplicate.matched_lead_id, editDuplicate.match_type, editDuplicate.match_reason, companyId, existingLead.lead_id]
-                        );
-                        if (!pendingReview.rows.length) {
-                            await client.query(
-                                `INSERT INTO public.lead_duplicate_reviews
-                                 (company_id, lead_id, matched_lead_id, match_type, match_reason, review_status)
-                                 VALUES ($1, $2, $3, $4, $5, 'Pending')`,
-                                [companyId, existingLead.lead_id, editDuplicate.matched_lead_id, editDuplicate.match_type, editDuplicate.match_reason]
-                            );
-                        }
-                        await client.query(
-                            `UPDATE public.leads SET verification_status = 'Duplicate Hold'
-                             WHERE company_id = $1 AND lead_id = $2`,
-                            [companyId, existingLead.lead_id]
-                        );
-                    } else {
-                        await client.query(
-                            `UPDATE public.lead_duplicate_reviews
-                             SET review_status = 'Approved Unique', checker_remark = 'Edited; exact duplicate check passed',
-                                 reviewed_by = $1, reviewed_by_user_id = $2, reviewed_at = NOW()
-                             WHERE company_id = $3 AND lead_id = $4 AND review_status = 'Pending'`,
-                            [actor, actorId, companyId, existingLead.lead_id]
-                        );
-                        await client.query(
-                            `UPDATE public.leads SET verification_status = 'Unverified'
-                             WHERE company_id = $1 AND lead_id = $2 AND verification_status = 'Duplicate Hold'`,
-                            [companyId, existingLead.lead_id]
-                        );
-                    }
-                    const finalLead = await client.query(
-                        `SELECT * FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
-                        [companyId, existingLead.lead_id]
-                    );
                     await client.query("COMMIT");
                     return sendJson(res, 200, {
                         success: true,
-                        lead: { ...finalLead.rows[0], source_code: resolvedSourceCode, source_name: resolvedSourceName },
+                        lead: { ...upd.rows[0], source_code: resolvedSourceCode, source_name: resolvedSourceName },
                         auditChanges,
-                        duplicateMatch: editDuplicate
+                        duplicateMatch: null
                     });
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
-                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                     FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
-                    { company_name: companyName, contact_number: contactNumber, address },
+                    { company_name: companyName, contact_number: contactNumber },
                     existingRes.rows
                 );
                 const leadCode = await generateNextLeadCode(client, companyId);
@@ -1762,7 +1310,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const rows = Array.isArray(body.rows) ? body.rows : [];
             const [existingRes, srcRes] = await Promise.all([
                 pool.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
                      FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 ),
@@ -1799,13 +1347,12 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         additional_info: v.additional_info
                     };
                 }
-                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
+                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
                 working.push({
                     lead_id: null,
                     lead_code: `ROW-${idx + 1}`,
                     company_name: v.company_name,
                     contact_number: v.contact_number,
-                    address: v.address,
                     verification_status: "Unverified"
                 });
                 return {
@@ -1857,7 +1404,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status, is_archived
+                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status, is_archived
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
@@ -1894,7 +1441,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
                     const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
 
-                    const dup = raw.approve_unique === true ? null : detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
+                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
                     maxSeq += 1;
                     const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
                     const initStatus = dup ? "Duplicate Hold" : "Unverified";
@@ -1906,7 +1453,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             additional_info_verified, entry_method, verification_status,
                             import_batch_id, created_by, created_by_user_id, updated_by
                          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11,$12,$13,$14,$15,$14)
-                         RETURNING lead_id, lead_code, company_name, contact_number, address, verification_status`,
+                         RETURNING lead_id, lead_code, company_name, contact_number, verification_status`,
                         [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, v.company_name, v.contact_person_name, v.contact_number, v.address, v.additional_info, entryMethod, initStatus, batch.batch_id, actor, actorId]
                     );
                     const created = ins.rows[0];
@@ -1943,46 +1490,69 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             }
         }
 
-        // POST immutable Level A / Level B call-verification event.
+        // POST record follow-up verification attempt (separate immutable row in lead_followups)
         const fuMatch = urlPath.match(/^\/api\/leads\/(\d+)\/followups$/);
         if (method === "POST" && fuMatch) {
             const leadId = Number(fuMatch[1]);
             const body = await readBody(req, 1024 * 1024);
-            const callOutcome = cleanStr(body.call_outcome || body.outcome, 80);
-            const classification = cleanStr(body.business_classification, 100);
+            const outcome = cleanStr(body.outcome, 140);
             const remarks = cleanText(body.remarks, 4000);
-            const followupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.followup_date || "")) ? String(body.followup_date) : new Date().toISOString().slice(0, 10);
-            const nextFollowupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.next_followup_date || "")) ? String(body.next_followup_date) : null;
-            if (!CALL_OUTCOMES.includes(callOutcome)) return deny(res, 400, "SELECT A VALID CALL OUTCOME");
-            if (callOutcome === "Contact Successful" && !BUSINESS_CLASSIFICATIONS.includes(classification)) return deny(res, 400, "SELECT A BUSINESS CLASSIFICATION");
-            if (callOutcome !== "Contact Successful" && classification) return deny(res, 400, "BUSINESS CLASSIFICATION IS ONLY ALLOWED AFTER CONTACT SUCCESSFUL");
-            const needsNextDate = ["Switch Off", "Call Cut"].includes(callOutcome) || classification === "Requested Callback";
-            if (needsNextDate && !nextFollowupDate) return deny(res, 400, "NEXT FOLLOW-UP DATE IS REQUIRED FOR THIS OUTCOME");
-            const leadStatus = callOutcome === "Invalid Number" || classification === "Not Interested" ? "Close" : "Open";
-            let workBucket = callOutcome === "Contact Successful" ? (classification || "Received") : callOutcome === "Invalid Number" ? "Invalid" : callOutcome;
+            const priorityCode = cleanStr(body.priority_code, 80) || null;
+            const markAdditionalVerified = Boolean(body.mark_additional_verified);
+            const followupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.followup_date || ""))
+                ? String(body.followup_date)
+                : new Date().toISOString().slice(0, 10);
+            const nextFollowupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.next_followup_date || ""))
+                ? String(body.next_followup_date)
+                : null;
+
+            if (!outcome && !remarks && !priorityCode) {
+                return deny(res, 400, "RECORD AN OUTCOME OR REMARK");
+            }
+
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
-                const cur = await client.query(`SELECT * FROM public.leads WHERE company_id = $1 AND lead_id = $2 AND COALESCE(is_archived,FALSE)=FALSE`, [companyId, leadId]);
-                if (!cur.rows.length) { await client.query("ROLLBACK"); return deny(res, 404, "LEAD NOT FOUND"); }
+                const cur = await client.query(
+                    `SELECT * FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
+                    [companyId, leadId]
+                );
+                if (!cur.rows.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 404, "LEAD NOT FOUND");
+                }
                 const ins = await client.query(
                     `INSERT INTO public.lead_followups (
-                        company_id, lead_id, followup_date, next_followup_date, outcome, remarks,
-                        assigned_priority, recorded_by, recorded_by_user_id, call_outcome, business_classification, work_bucket
-                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$5,$10,$7) RETURNING *`,
-                    [companyId, leadId, followupDate, nextFollowupDate, callOutcome, remarks, workBucket, actor, actorId, classification || null]
+                        company_id, lead_id, followup_date, next_followup_date, outcome, remarks, assigned_priority, recorded_by, recorded_by_user_id
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+                    [companyId, leadId, followupDate, nextFollowupDate, outcome, remarks, priorityCode, actor, actorId]
                 );
+                const nextStatus = cur.rows[0].verification_status === "Duplicate Hold"
+                    ? "Duplicate Hold"
+                    : "Verified";
                 const upd = await client.query(
-                    `UPDATE public.leads SET call_outcome=$1, business_classification=$2, work_bucket=$3, lead_status=$4,
-                        next_followup_date=$5, latest_outcome=$1, latest_remark=$6, last_followup_at=NOW(),
-                        followup_count=followup_count+1, updated_by=$7, updated_at=NOW()
-                     WHERE company_id=$8 AND lead_id=$9 RETURNING *`,
-                    [callOutcome, classification || null, workBucket, leadStatus, nextFollowupDate, remarks, actor, companyId, leadId]
+                    `UPDATE public.leads
+                     SET verification_status = $1,
+                         latest_outcome = COALESCE(NULLIF($2, ''), latest_outcome),
+                         latest_remark = COALESCE(NULLIF($3, ''), latest_remark),
+                         priority_code = COALESCE($4, priority_code),
+                         additional_info_verified = CASE WHEN $5 THEN TRUE ELSE additional_info_verified END,
+                         last_followup_at = NOW(),
+                         followup_count = followup_count + 1,
+                         updated_by = $6,
+                         updated_at = NOW()
+                     WHERE company_id = $7 AND lead_id = $8
+                     RETURNING *`,
+                    [nextStatus, outcome, remarks, priorityCode, markAdditionalVerified, actor, companyId, leadId]
                 );
                 await client.query("COMMIT");
                 return sendJson(res, 201, { success: true, followup: ins.rows[0], lead: upd.rows[0] });
-            } catch (err) { try { await client.query("ROLLBACK"); } catch {} throw err; }
-            finally { client.release(); }
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
         }
 
         // POST resolve duplicate review (Approve as Unique / Merge / Reject Duplicate)
