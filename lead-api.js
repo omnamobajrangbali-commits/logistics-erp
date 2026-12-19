@@ -820,6 +820,56 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             return sendJson(res, 200, { success: true, batches: r.rows });
         }
 
+        // Preview scoped cleanup for one upload. This never touches Lead Master records.
+        const uploadCleanupMatch = urlPath.match(/^\/api\/leads\/import-batches\/(\d+)\/cleanup-preview$/);
+        if (method === "GET" && uploadCleanupMatch) {
+            const batchId = Number(uploadCleanupMatch[1]);
+            const owned = await pool.query(`SELECT batch_id, upload_code, total_rows FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
+            if (!owned.rows.length) return deny(res,404,"UPLOAD NOT FOUND");
+            const counts = await pool.query(`SELECT COUNT(*) FILTER (WHERE review_status='Pending')::int AS pending_rows,
+                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason='READY TO SEND')::int AS ready_rows,
+                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason LIKE 'EXACT DUPLICATE:%')::int AS exact_duplicates,
+                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason LIKE 'POSSIBLE DUPLICATE:%')::int AS possible_matches,
+                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason LIKE 'ERROR:%')::int AS error_rows
+                FROM public.lead_import_errors WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
+            return sendJson(res,200,{success:true,batch:owned.rows[0],cleanup:counts.rows[0],
+                protected_leads:(await pool.query(`SELECT COUNT(*)::int AS count FROM public.leads WHERE company_id=$1 AND import_batch_id=$2`,[companyId,batchId])).rows[0].count,
+                note:"Cleanup removes only pending staged rows for this upload. Existing Lead Master records are protected."});
+        }
+
+        // Delete selected pending staging rows from one upload only.
+        const uploadRowsDeleteMatch = urlPath.match(/^\/api\/leads\/import-batches\/(\d+)\/rows\/delete$/);
+        if (method === "POST" && uploadRowsDeleteMatch) {
+            const batchId = Number(uploadRowsDeleteMatch[1]);
+            const body = await readBody(req,1024*1024);
+            const ids = [...new Set((Array.isArray(body.error_ids)?body.error_ids:[]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0))];
+            if (!ids.length && body.all_pending !== true) return deny(res,400,"SELECT PENDING ROWS TO DELETE");
+            const owned = await pool.query(`SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
+            if (!owned.rows.length) return deny(res,404,"UPLOAD NOT FOUND");
+            const deleted = await pool.query(
+                `UPDATE public.lead_import_errors SET review_status='Deleted', reviewed_at=NOW(), reviewed_by=$1
+                 WHERE company_id=$2 AND batch_id=$3 AND review_status='Pending'
+                   AND ($4::boolean OR error_id=ANY($5::bigint[])) RETURNING error_id`,
+                [actor,companyId,batchId,body.all_pending===true,ids]);
+            return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`});
+        }
+
+        // Finalize selected upload cleanup only after explicit confirmation; Lead Master is intentionally untouched.
+        const uploadCleanupMatchPost = urlPath.match(/^\/api\/leads\/import-batches\/(\d+)\/cleanup$/);
+        if (method === "POST" && uploadCleanupMatchPost) {
+            const batchId = Number(uploadCleanupMatchPost[1]);
+            const body = await readBody(req,1024*1024);
+            if (body.confirm !== true) return deny(res,400,"EXPLICIT CLEANUP CONFIRMATION REQUIRED");
+            const owned = await pool.query(`SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
+            if (!owned.rows.length) return deny(res,404,"UPLOAD NOT FOUND");
+            const deleted = await pool.query(
+                `UPDATE public.lead_import_errors SET review_status='Deleted', reviewed_at=NOW(), reviewed_by=$1
+                 WHERE company_id=$2 AND batch_id=$3 AND review_status='Pending' RETURNING error_id`,
+                [actor,companyId,batchId]);
+            return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,protected_leads:true,
+                message:"Pending rows for this upload were cleared. Existing Lead Master records were not changed."});
+        }
+
         // GET duplicate reviews queue
         if (method === "GET" && urlPath === "/api/leads/duplicates") {
             const r = await pool.query(
@@ -1497,29 +1547,26 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             return sendJson(res, 200, { success: true, preview });
         }
 
-        // POST bulk import commit (validates rows strictly, reports rowErrors, maps Lead Source Master, holds duplicates)
+        // POST upload: stage every row for review. Nothing enters Lead Master until an explicit approve action.
         if (method === "POST" && urlPath === "/api/leads/import") {
             const body = await readBody(req, 8 * 1024 * 1024);
             const rows = Array.isArray(body.rows) ? body.rows.slice(0, 1000) : [];
             if (!rows.length) return deny(res, 400, "NO LEAD ROWS PROVIDED FOR IMPORT");
             const fileName = cleanStr(body.file_name || "Excel Paste", 240);
             const entryMethod = body.entry_method === "excel_paste" ? "excel_paste" : "excel_upload";
-
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
                 const batchIns = await client.query(
                     `INSERT INTO public.lead_import_batches (company_id, file_name, entry_method, total_rows, uploaded_by, uploaded_by_user_id)
-                     VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+                     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
                     [companyId, fileName, entryMethod, rows.length, actor, actorId]
                 );
-                let batch = batchIns.rows[0];
+                const batch = batchIns.rows[0];
                 const uploadCode = `UPLOAD-${String(batch.batch_id).padStart(3, "0")}`;
-                await client.query("UPDATE public.lead_import_batches SET upload_code = $1 WHERE batch_id = $2", [uploadCode, batch.batch_id]);
-                batch = { ...batch, upload_code: uploadCode };
-                await client.query(`CREATE TABLE IF NOT EXISTS public.lead_import_errors AS
-                    SELECT batch_id, company_id FROM public.lead_import_batches WHERE FALSE`);
+                await client.query("UPDATE public.lead_import_batches SET upload_code = $1 WHERE batch_id = $2 AND company_id = $3", [uploadCode, batch.batch_id, companyId]);
+                await client.query(`CREATE TABLE IF NOT EXISTS public.lead_import_errors AS SELECT batch_id, company_id FROM public.lead_import_batches WHERE FALSE`);
                 await client.query(`ALTER TABLE public.lead_import_errors
                     ADD COLUMN IF NOT EXISTS error_id BIGSERIAL,
                     ADD COLUMN IF NOT EXISTS row_no INTEGER,
@@ -1530,114 +1577,61 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
                     ADD COLUMN IF NOT EXISTS reviewed_by TEXT`);
                 await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS lead_import_errors_pk ON public.lead_import_errors(error_id)`);
-
-                const srcRes = await client.query(
-                    `SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`,
-                    [companyId]
-                );
-                const activeSourceMap = new Map();
-                for (const s of srcRes.rows) {
-                    if (s.status === "Active") {
-                        activeSourceMap.set(String(s.source_name || "").toLowerCase().trim(), s);
-                        activeSourceMap.set(String(s.source_code || "").toLowerCase().trim(), s);
-                    }
+                const [srcRes, existingRes] = await Promise.all([
+                    client.query(`SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`, [companyId]),
+                    client.query(`SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
+                                  FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived,FALSE) = FALSE`, [companyId])
+                ]);
+                const sourceMap = new Map();
+                for (const src of srcRes.rows) if (src.status === "Active") {
+                    sourceMap.set(String(src.source_name || "").toLowerCase().trim(), src);
+                    sourceMap.set(String(src.source_code || "").toLowerCase().trim(), src);
                 }
-
-                const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status, is_archived
-                     FROM public.leads WHERE company_id = $1`,
-                    [companyId]
-                );
-                const working = existingRes.rows.filter(x => !x.is_archived);
-                const year = new Date().getFullYear();
-                const prefix = `LD-${year}-`;
-                let maxSeq = 0;
-                for (const row of existingRes.rows) {
-                    if (String(row.lead_code || "").startsWith(prefix)) {
-                        const n = parseInt(String(row.lead_code).slice(prefix.length), 10);
-                        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
-                    }
-                }
-
-                let insertedCount = 0;
-                let duplicateHoldCount = 0;
-                let errorCount = 0;
-                const rowErrors = [];
-
+                const working = [...existingRes.rows];
+                let duplicateHoldCount = 0, errorCount = 0, readyCount = 0;
+                const stagedRows = [];
                 for (let idx = 0; idx < rows.length; idx++) {
-                    const raw = rows[idx];
-                    const v = validateImportRow(raw, activeSourceMap);
-                    if (v.isEmpty) {
-                        errorCount++;
-                        rowErrors.push({ rowNo: idx + 2, reason: "Empty row skipped.", ...raw });
-                        continue;
+                    const raw = rows[idx] || {};
+                    const v = validateImportRow(raw, sourceMap);
+                    let reason = "READY TO SEND";
+                    if (v.isEmpty) { reason = "ERROR: Empty row skipped. Add the required lead details."; errorCount++; }
+                    else if (v.errors.length) { reason = "ERROR: " + v.errors.join(" "); errorCount++; }
+                    else {
+                        const dup = detectDuplicateMatch({
+                            company_name:v.company_name, contact_person_name:v.contact_person_name,
+                            contact_number:v.contact_number, address:v.address
+                        }, working);
+                        if (dup) {
+                            reason = (dup.match_class === "exact" ? "EXACT DUPLICATE: " : "POSSIBLE DUPLICATE: ") + dup.match_reason;
+                            duplicateHoldCount++;
+                        } else {
+                            readyCount++;
+                            // Also catch duplicates inside the same Excel before any row is accepted.
+                            working.push({company_name:v.company_name,contact_person_name:v.contact_person_name,
+                                contact_number:v.contact_number,address:v.address,lead_code:"another row in this upload",
+                                verification_status:"Unverified"});
+                        }
                     }
-                    if (v.errors.length) {
-                        errorCount++;
-                        rowErrors.push({ rowNo: idx + 2, reason: v.errors.join(" "), ...raw });
-                        continue;
-                    }
-
-                    const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
-                    const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
-
-                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_person_name: v.contact_person_name, contact_number: v.contact_number, address: v.address }, working);
-                    if (dup) {
-                        duplicateHoldCount++;
-                        await client.query(
-                            `INSERT INTO public.lead_import_errors (batch_id, company_id, row_no, row_data, error_reason, review_status)
-                             VALUES ($1,$2,$3,$4::jsonb,$5,'Pending')`,
-                            [batch.batch_id, companyId, idx + 2, JSON.stringify(raw), (dup.match_class === "exact" ? "EXACT DUPLICATE: " : "POSSIBLE DUPLICATE: ") + dup.match_reason]
-                        );
-                        continue;
-                    }
-                    maxSeq += 1;
-                    const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
-                    const initStatus = "Unverified";
-
-                    const ins = await client.query(
-                        `INSERT INTO public.leads (
-                            company_id, branch_id, lead_code, source_id, lead_source, company_name,
-                            contact_person_name, contact_number, address, additional_info,
-                            additional_info_verified, entry_method, verification_status,
-                            import_batch_id, created_by, created_by_user_id, updated_by
-                         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11,$12,$13,$14,$15,$14)
-                         RETURNING lead_id, lead_code, company_name, contact_number, address, verification_status`,
-                        [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, v.company_name, v.contact_person_name, v.contact_number, v.address, v.additional_info, entryMethod, initStatus, batch.batch_id, actor, actorId]
-                    );
-                    const created = ins.rows[0];
-                    working.push(created);
-                    insertedCount++;
-                }
-
-                for (const rejected of rowErrors) {
-                    const { rowNo, reason, ...rowData } = rejected;
-                    await client.query(
-                        `INSERT INTO public.lead_import_errors
-                         (batch_id, company_id, row_no, row_data, error_reason, review_status)
+                    stagedRows.push(client.query(
+                        `INSERT INTO public.lead_import_errors (batch_id,company_id,row_no,row_data,error_reason,review_status)
                          VALUES ($1,$2,$3,$4::jsonb,$5,'Pending')`,
-                        [batch.batch_id, companyId, rowNo, JSON.stringify(rowData), reason]
-                    );
+                        [batch.batch_id,companyId,idx+2,JSON.stringify(raw),reason]
+                    ));
                 }
+                await Promise.all(stagedRows);
                 await client.query(
-                    `UPDATE public.lead_import_batches
-                     SET inserted_count = $1, duplicate_hold_count = $2, error_count = $3
-                     WHERE batch_id = $4`,
-                    [insertedCount, duplicateHoldCount, errorCount, batch.batch_id]
+                    `UPDATE public.lead_import_batches SET inserted_count=0, duplicate_hold_count=$1, error_count=$2
+                     WHERE batch_id=$3 AND company_id=$4`,
+                    [duplicateHoldCount,errorCount,batch.batch_id,companyId]
                 );
                 await client.query("COMMIT");
-                return sendJson(res, 201, {
-                    success: true,
-                    batch: { ...batch, upload_code: uploadCode, inserted_count: insertedCount, duplicate_hold_count: duplicateHoldCount, error_count: errorCount },
-                    rowErrors,
-                    summary: { total: rows.length, added: insertedCount, duplicates_held: duplicateHoldCount, invalid_errors: errorCount }
-                });
-            } catch (err) {
+                return sendJson(res,201,{success:true,batch:{...batch,upload_code:uploadCode,inserted_count:0,duplicate_hold_count:duplicateHoldCount,error_count:errorCount},
+                    summary:{total:rows.length,ready:readyCount,duplicates_held:duplicateHoldCount,invalid_errors:errorCount,added:0},
+                    message:"Upload staged. No rows were added to Lead Master. Review and accept rows individually."});
+            } catch(err) {
                 try { await client.query("ROLLBACK"); } catch {}
                 throw err;
-            } finally {
-                client.release();
-            }
+            } finally { client.release(); }
         }
 
         // POST record follow-up verification attempt (separate immutable row in lead_followups)
