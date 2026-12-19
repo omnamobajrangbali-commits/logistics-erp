@@ -636,7 +636,7 @@ async function generateNextVisitCode(client, companyId) {
 const VALID_RELIABILITY = new Set(["", "Confirmed", "Approximate", "Unconfirmed"]);
 
 function validateImportRow(raw, activeSourceMap, options = {}) {
-    const allowUnlistedSource = Boolean(options && options.allowUnlistedSource);
+    const allowUnlistedSource = options.allowUnlistedSource !== false;
     const lead_source = cleanStr(raw.lead_source ?? raw["Lead Source"], 120);
     const company_name = cleanStr(raw.company_name ?? raw["Company Name"], 240);
     const contact_person_name = cleanStr(raw.contact_person_name ?? raw["Contact Person Name"], 180);
@@ -1078,6 +1078,55 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      ORDER BY e.row_no ASC, e.error_id ASC LIMIT 2000`,
                     [companyId, batchId, uploadCode]
                 );
+                // Auto-heal legacy staged rows flagged solely for Unknown/Inactive Lead Source.
+                const legacySourceRows = r.rows.filter(item => /unknown or inactive lead source/i.test(String(item.error_reason || "")));
+                if (legacySourceRows.length) {
+                    const [srcRes, existingRes] = await Promise.all([
+                        pool.query(`SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`, [companyId]),
+                        pool.query(
+                            `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                                    l.verification_status, l.import_batch_id, l.created_at,
+                                    COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
+                                    b.uploaded_at
+                             FROM public.leads l
+                             LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                             WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
+                            [companyId]
+                        )
+                    ]);
+                    const activeSourceMap = new Map();
+                    for (const src of srcRes.rows) if (src.status === "Active") {
+                        activeSourceMap.set(String(src.source_name || "").toLowerCase().trim(), src);
+                        activeSourceMap.set(String(src.source_code || "").toLowerCase().trim(), src);
+                    }
+                    const working = [...existingRes.rows];
+                    for (const item of legacySourceRows) {
+                        const raw = item.row_data || {};
+                        const v = validateImportRow(raw, activeSourceMap, { allowUnlistedSource: true });
+                        let nextReason = "READY TO SEND";
+                        if (v.isEmpty) nextReason = "ERROR: Empty row skipped. Add the required lead details.";
+                        else if (v.errors.length) nextReason = "ERROR: " + v.errors.join(" ");
+                        else {
+                            const dup = detectDuplicateMatch({
+                                company_name: v.company_name, contact_person_name: v.contact_person_name,
+                                contact_number: v.contact_number, address: v.address
+                            }, working, uploadCode);
+                            if (dup) nextReason = `${dup.reason_prefix}: ${dup.match_reason}`;
+                            working.push({
+                                company_name: v.company_name, contact_person_name: v.contact_person_name,
+                                contact_number: v.contact_number, address: v.address,
+                                upload_code: uploadCode, uploaded_at: item.created_at || new Date(),
+                                same_upload_row_no: item.row_no, lead_code: "", verification_status: "Unverified"
+                            });
+                        }
+                        item.error_reason = nextReason;
+                        await pool.query(
+                            `UPDATE public.lead_import_errors SET error_reason = $1 WHERE company_id = $2 AND error_id = $3`,
+                            [nextReason, companyId, item.error_id]
+                        );
+                    }
+                    await refreshImportBatchCounts(pool, companyId, batchId);
+                }
                 const rows = r.rows.map(item => ({
                     ...item,
                     batch_id: batchId,
@@ -2215,7 +2264,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             }
             const working = [...existingRes.rows];
             const preview = rows.slice(0, 1000).map((raw, idx) => {
-                const v = validateImportRow(raw, activeSourceMap);
+                const v = validateImportRow(raw, activeSourceMap, { allowUnlistedSource: true });
                 if (v.isEmpty) {
                     return { rowNo: idx + 1, status: "empty", errors: [], warnings: [], reason: "Row is completely blank (no company, contact name, or contact number)." };
                 }
@@ -2325,7 +2374,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const stagedRows = [];
                 for (let idx = 0; idx < rows.length; idx++) {
                     const raw = rows[idx] || {};
-                    const v = validateImportRow(raw, sourceMap);
+                    const v = validateImportRow(raw, sourceMap, { allowUnlistedSource: true });
                     let reason = "READY TO SEND";
                     if (v.isEmpty) { reason = "ERROR: Empty row skipped. Add the required lead details."; errorCount++; }
                     else if (v.errors.length) { reason = "ERROR: " + v.errors.join(" "); errorCount++; }

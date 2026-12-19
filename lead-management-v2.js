@@ -697,10 +697,19 @@
                 typeCounts.set(tLabel, (typeCounts.get(tLabel) || 0) + 1);
             });
             const preferredOrder = activeImportFilter === "errors"
-                ? ["Company + Number", "Company Name", "Contact Number", "Unknown / Inactive Lead Source", "Missing Company Name", "Invalid Contact Number"]
+                ? ["Company + Number", "Company Name", "Contact Number", "Missing Company Name", "Invalid Contact Number", "Empty Row"]
                 : activeImportFilter === "duplicate"
                     ? ["Contact Person", "Address", "Person + Address"]
                     : [];
+            if (activeImportFilter === "errors") {
+                ["Company + Number", "Company Name", "Contact Number"].forEach(k => {
+                    if (!typeCounts.has(k)) typeCounts.set(k, 0);
+                });
+            } else if (activeImportFilter === "duplicate") {
+                ["Contact Person", "Address"].forEach(k => {
+                    if (!typeCounts.has(k)) typeCounts.set(k, 0);
+                });
+            }
             const distinctTypes = Array.from(typeCounts.entries()).sort((a, b) => {
                 const ia = preferredOrder.indexOf(a[0]);
                 const ib = preferredOrder.indexOf(b[0]);
@@ -710,7 +719,7 @@
             if (activeErrorTypeFilter !== "ALL" && !typeCounts.has(activeErrorTypeFilter)) {
                 activeErrorTypeFilter = "ALL";
             }
-            if (distinctTypes.length > 0 && (activeImportFilter === "errors" || activeImportFilter === "duplicate")) {
+            if (activeImportFilter === "errors" || activeImportFilter === "duplicate") {
                 typeTabs.hidden = false;
                 const makeTypeTab = (label, key, count) => {
                     const btn = document.createElement("button");
