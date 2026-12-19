@@ -203,7 +203,7 @@
                     </div>
                     <div class="ldm-v2-import-result">
                         <div class="ldm-v2-section-head"><div><h3>UPLOAD HISTORY</h3><p>Har upload ka alag ID aur uska result.</p></div><button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary">↻ Refresh</button></div>
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th><th>Cleanup</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
                     </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
                         <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Process Upload</button></div></div>
@@ -620,20 +620,12 @@
                     entry_method: "excel_upload"
                 });
                 const batch = result?.batch || {};
-                const errors = Number(batch.error_count || 0);
-                message(`${batch.upload_code || "Upload"} complete: ${batch.inserted_count || 0} added · ${batch.duplicate_hold_count || 0} duplicates held · ${errors} errors.`, "is-success");
+                const counts = result?.summary || {};
+                message(`${batch.upload_code || "Upload"} staged: ${counts.ready || 0} ready · ${counts.duplicates_held || 0} duplicate review · ${counts.invalid_errors || 0} errors. Nothing has been added yet.`, "is-success");
                 $("ldmV2ImportResult").hidden = false;
-                $("ldmV2ImportResultSummary").textContent = `${batch.total_rows || importRows.length} rows checked · ${batch.inserted_count || 0} saved · ${batch.duplicate_hold_count || 0} duplicate hold · ${errors} errors`;
-                $("ldmV2ErrorCount").textContent = String(errors);
-                const errorBody = $("ldmV2ErrorBody"); errorBody.innerHTML = "";
-                (result.rowErrors || []).forEach(item => {
-                    const tr = document.createElement("tr");
-                    [item.rowNo, item.company_name || "", item.contact_person_name || "", item.contact_number || "", item.lead_source || "", item.reason || "Invalid row"].forEach(value => {
-                        const td = document.createElement("td"); td.textContent = String(value); tr.appendChild(td);
-                    });
-                    errorBody.appendChild(tr);
-                });
-                if (!errors) errorBody.innerHTML = '<tr><td colspan="6" class="ldm-v2-empty">No rejected rows in this upload.</td></tr>';
+                $("ldmV2ImportResultSummary").textContent = `${batch.upload_code || "Upload"} · ${counts.total || importRows.length} rows staged · ${counts.ready || 0} ready · ${counts.duplicates_held || 0} duplicates · ${counts.invalid_errors || 0} errors · 0 added (awaiting approval)`;
+                await loadImportErrors();
+                await loadImportBatches();
                 $("ldmV2PreviewWrap").hidden = true;
                 $("ldmV2File").value = ""; selectedFile = null; importRows = []; previewRows = [];
                 $("ldmV2FileName").textContent = "No file selected"; $("ldmV2Check").disabled = true;
