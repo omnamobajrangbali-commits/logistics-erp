@@ -169,3 +169,10 @@
 #efLeadManagementV2 .ldm-v2-call-toolbar{padding:7px!important}
 
 .ldm-v2-result-tabs{display:flex;gap:8px;margin:14px 0;padding:8px;background:#eef3f8;border:1px solid #d9e3ed;border-radius:10px}.ldm-v2-result-tabs button{border:1px solid #cbd7e3;background:#173a58;color:#fff;border-radius:7px;padding:9px 13px;font-weight:800;font-size:11px}.ldm-v2-result-tabs button span{display:inline-flex;margin-left:5px;padding:2px 7px;border-radius:20px;background:#d94848;color:#fff}.ldm-v2-import-result{margin-top:18px;padding:16px;border:1px solid #d6e0ea;border-radius:12px;background:#fff}.ldm-v2-import-result tbody tr:nth-child(odd){background:#fff8f7}.ldm-v2-import-result td:last-child{min-width:260px;color:#b42318;font-weight:600}
+
+/* Per-upload review count cards */
+.ldm-v2-stat-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;min-height:78px;padding:13px 15px;border:1px solid #dbe5ef;border-radius:10px;background:#f8fbfe;color:#35536d;cursor:pointer;text-align:left}
+.ldm-v2-stat-card strong{font-size:22px;line-height:1.1;color:#173a58}
+.ldm-v2-stat-card span{font-size:11px;font-weight:800;letter-spacing:.03em}
+.ldm-v2-stat-card.is-active{border-color:#2d6da3;background:#edf6ff;box-shadow:inset 0 0 0 1px #2d6da3}
+#ldmV2BatchBody tr[title="Open this upload categories"]:hover{background:#f1f7fc}
