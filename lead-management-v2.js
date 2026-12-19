@@ -207,15 +207,15 @@
 
                 <section class="ldm-v2-view" data-ldm-panel="history" hidden>
                     <div class="ldm-v2-section-head">
-                        <div><span class="ldm-v2-step">UPLOAD REGISTER</span><h3>Upload History</h3><p>Har Excel upload ka result aur cleanup status. Is screen se history ek saath clear kar sakte hain.</p></div>
+                        <div><span class="ldm-v2-step">UPLOAD REGISTER</span><h3>Upload History</h3><p>Date-wise upload register. History clear karne se saved Lead Master data safe rahega.</p></div>
                         <div class="ldm-v2-actions">
                             <button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary">↻ Refresh</button>
                             <button type="button" id="ldmV2ClearUploadHistory" class="ldm-v2-danger">Clear All Upload History</button>
                         </div>
                     </div>
-                    <p class="ldm-v2-note">Clear karne se Upload IDs, upload summary aur pending staging rows hatengi. Lead Master ke saved leads delete nahi honge.</p>
+                    <p class="ldm-v2-note">Clear History se Upload IDs, summaries aur pending review rows permanently remove hongi. Lead Master ke saved leads delete/archive nahi honge. Daily numbering counter safe rahega.</p>
                     <div class="ldm-v2-import-result">
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th><th>Cleanup</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
                     </div>
                 </section>
 
@@ -231,7 +231,7 @@
                             <button type="button" id="ldmV2Delete" class="ldm-v2-danger" disabled>Delete Selected</button>
                         </div>
                     </div>
-                    <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2SelectAll" aria-label="Select all pending duplicates"></th><th>Lead ID</th><th>Company / Contact</th><th>Phone / Address</th><th>Matched Existing Lead</th><th>Match Reason</th><th>Review</th><th>Action</th></tr></thead><tbody id="ldmV2DuplicateBody"><tr><td colspan="8" class="ldm-v2-empty">Loading duplicate reviews...</td></tr></tbody></table></div>
+                    <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2SelectAll" aria-label="Select all pending duplicates"></th><th>Lead ID</th><th>Company / Contact</th><th>Phone / Address</th><th>Matched Existing Lead</th><th>Match Reason</th><th>Review</th><th>Action</th></tr></thead><tbody id="ldmV2DuplicateBody"><tr><td colspan="7" class="ldm-v2-empty">Loading duplicate reviews...</td></tr></tbody></table></div>
                     <p class="ldm-v2-note">Delete uses the ERP's safe-delete rule: records with linked history are archived, not permanently destroyed.</p>
                 </section>
 
@@ -339,7 +339,7 @@
         };
         const loadImportBatches = async () => {
             const body = $("ldmV2BatchBody"); if (!body) return;
-            body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr>';
+            body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr>';
             try {
                 const result = await api("/api/leads/import-batches"), batches = Array.isArray(result?.batches) ? result.batches : [];
                 if (!selectedImportBatchId && batches.length) {
@@ -361,56 +361,11 @@
                     tr.style.cursor = "pointer";
                     tr.title = "Open this upload categories";
                     tr.addEventListener("click", event => { if (event.target.closest("button")) return; selectedImportBatchId=Number(batch.batch_id); selectedImportBatch=batch; activeImportFilter="ready"; message(""); $("ldmV2ImportResult").hidden=false; renderImportErrors(); $("ldmV2ImportResult").scrollIntoView({behavior:"smooth",block:"start"}); });
-                    const actionCell = document.createElement("td");
-                    const cleanButton = document.createElement("button");
-                    cleanButton.type = "button";
-                    cleanButton.className = "ldm-v2-secondary";
-                    const isCleaned = Number(batch.pending_rows || 0) === 0 && Number(batch.active_linked_leads || 0) === 0 && Number(batch.archived_linked_leads || 0) > 0;
-                    cleanButton.textContent = isCleaned ? "✓ Cleaned" : "Clean This Upload";
-                    cleanButton.disabled = isCleaned;
-                    cleanButton.title = isCleaned ? "Pending rows cleared and all linked leads already archived. Upload history is retained." : "Clear pending rows and archive only leads created by this upload";
-                    cleanButton.addEventListener("click", async () => {
-                        const batchLabel = batch.upload_code || ("UPLOAD-" + String(batch.batch_id).padStart(3,"0"));
-                        cleanButton.disabled = true;
-                        cleanButton.textContent = "Checking...";
-                        try {
-                            const preview = await api("/api/leads/import-batches/" + encodeURIComponent(batch.batch_id) + "/cleanup-preview");
-                            const counts = preview?.cleanup || {};
-                            const leads = Number(preview?.protected_leads || 0);
-                            const pending = Number(counts.pending_rows || 0);
-                            const ready = Number(counts.ready_rows || 0);
-                            const exact = Number(counts.exact_duplicates || 0);
-                            const possible = Number(counts.possible_matches || 0);
-                            const errors = Number(counts.error_rows || 0);
-                            const confirmText = "CLEAN " + batchLabel + " COMPLETELY?\n\nPending rows: " + pending +
-                                "\nReady: " + ready + "\nExact duplicates: " + exact + "\nPossible matches: " + possible +
-                                "\nErrors: " + errors + "\nLeads linked to this upload to archive: " + leads +
-                                "\n\nOnly this upload will be affected. Its imported leads will be ARCHIVED (not permanently deleted); follow-up and audit history will remain. Other uploads and ERP masters will not be touched.";
-                            if (!window.confirm(confirmText)) return;
-                            cleanButton.textContent = "Cleaning...";
-                            const done = await api("/api/leads/import-batches/" + encodeURIComponent(batch.batch_id) + "/cleanup", {confirm:true});
-                            const clearedRows = Number(done?.deleted_count || 0);
-                            const archivedLeads = Number(done?.archived_leads || 0);
-                            message(batchLabel + ": " + clearedRows + " pending rows cleared; " + archivedLeads +
-                                " linked leads archived. Upload History is retained." +
-                                (archivedLeads === 0 ? " No linked leads were found, so this does not confirm that older imported leads were archived." : ""), "is-success");
-                            await loadImportErrors();
-                            await loadImportBatches();
-                        } catch (error) {
-                            message(error.message || "Upload cleanup failed. No other upload was targeted.", "is-error");
-                        } finally {
-                            cleanButton.disabled = false;
-                            cleanButton.textContent = isCleaned ? "✓ Cleaned" : "Clean This Upload";
-                            cleanButton.disabled = isCleaned;
-                        }
-                    });
-                    actionCell.appendChild(cleanButton);
-                    tr.appendChild(actionCell);
                     body.appendChild(tr);
                 });
-                if (!batches.length) body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No upload history yet.</td></tr>';
+                if (!batches.length) body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">No upload history yet.</td></tr>';
                 if (selectedImportBatchId) renderImportErrors();
-            } catch { body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
+            } catch { body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
         };
         $("ldmV2RefreshErrors").addEventListener("click", loadImportErrors);
         $("ldmV2RefreshBatches").addEventListener("click", loadImportBatches);
@@ -677,14 +632,14 @@
 
         const loadDuplicates = async () => {
             const body = $("ldmV2DuplicateBody");
-            body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading duplicate reviews...</td></tr>';
+            body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Loading duplicate reviews...</td></tr>';
             try {
                 const result = await api("/api/leads/duplicates");
                 duplicateRows = Array.isArray(result?.reviews) ? result.reviews.filter(row => row.review_status === "Pending") : [];
                 $("ldmV2DupCount").textContent = String(duplicateRows.length);
                 body.replaceChildren();
                 if (!duplicateRows.length) {
-                    body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No pending duplicate reviews. New flagged rows will appear here.</td></tr>';
+                    body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">No pending duplicate reviews. New flagged rows will appear here.</td></tr>';
                     updateBulkButtons();
                     return;
                 }
@@ -721,7 +676,7 @@
                 $("ldmV2SelectAll").checked = false;
                 updateBulkButtons();
             } catch (error) {
-                body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load duplicate reviews.</td></tr>';
+                body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Could not load duplicate reviews.</td></tr>';
                 message(error.message || "Unable to load duplicate reviews.", "is-error");
             }
         };
