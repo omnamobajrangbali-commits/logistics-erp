@@ -981,6 +981,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         if(isSuperAdmin){
                             await delClient.query("UPDATE public.leads SET merged_into_lead_id=NULL WHERE company_id=$1 AND merged_into_lead_id=$2",[companyId,leadId]);
                             await delClient.query("DELETE FROM public.lead_field_visit_routes WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
+                            await delClient.query("DELETE FROM public.customer_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
+                            await delClient.query("DELETE FROM public.enquiry_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
+                            await delClient.query("DELETE FROM public.enquiries WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
                             await delClient.query("DELETE FROM public.lead_field_visits WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
                             await delClient.query("DELETE FROM public.lead_duplicate_reviews WHERE company_id=$1 AND (lead_id=$2 OR matched_lead_id=$2)",[companyId,leadId]);
                             await delClient.query("DELETE FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
@@ -1343,6 +1346,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 if (isSuperAdmin) {
                     await client.query("UPDATE public.leads SET merged_into_lead_id=NULL WHERE company_id=$1 AND merged_into_lead_id=$2",[companyId,leadId]);
                     await client.query("DELETE FROM public.lead_field_visit_routes WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
+                    await client.query("DELETE FROM public.customer_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
+                    await client.query("DELETE FROM public.enquiry_followups WHERE enquiry_id IN (SELECT enquiry_id FROM public.enquiries WHERE company_id=$1 AND lead_id=$2)",[companyId,leadId]);
+                    await client.query("DELETE FROM public.enquiries WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
                     await client.query("DELETE FROM public.lead_field_visits WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
                     await client.query("DELETE FROM public.lead_duplicate_reviews WHERE company_id=$1 AND (lead_id=$2 OR matched_lead_id=$2)",[companyId,leadId]);
                     await client.query("DELETE FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
