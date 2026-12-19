@@ -280,6 +280,7 @@
                 const leadCode = result?.lead?.lead_code || "Lead";
                 resetEntry();
                 message(`${leadCode} ${result?.lead?.verification_status === "Duplicate Hold" ? "saved for duplicate review" : "saved successfully"}.`, result?.duplicateMatch ? "is-warning" : "is-success");
+                if (result?.duplicateMatch) await loadDuplicates();
                 if (wasEditing) {
                     if (result?.duplicateMatch) message(`${leadCode} updated and still needs duplicate review.`, "is-warning");
                     else message(`${leadCode} updated; duplicate check passed.`, "is-success");
