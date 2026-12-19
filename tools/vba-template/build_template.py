@@ -6,7 +6,7 @@ import xlsxwriter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 VBA_BIN = os.path.join(ROOT, "vbaProject.bin")
-OUTPUT_DIR = os.path.join(ROOT, "..", "..", "public", "templates")
+OUTPUT_DIR = os.path.join(ROOT, "public", "templates")
 OUTPUT = os.path.join(OUTPUT_DIR, "RAJA_ERP_Lead_Import_Template.xlsm")
 HEADERS = [
     "Lead ID (Auto)",
@@ -57,7 +57,7 @@ sheet.insert_button("H2", {
     "height": 42,
     "description": "Run exact company, last-10-digit phone and address duplicate check"
 })
-sheet.merge_range("H5:K7", "1. Enter lead details from row 2.\\n2. Click CHECK DUPLICATES.\\n3. Red rows are exact duplicates.\\n4. Contact Person alone is ignored.", instruction)
+sheet.merge_range("H5:K7", "1. Enter lead details from row 2.\n2. Click CHECK DUPLICATES.\n3. Red rows are exact duplicates.\n4. Contact Person alone is ignored.", instruction)
 for row in range(1, 501):
     for col in range(6):
         sheet.write_blank(row, col, None, body)
