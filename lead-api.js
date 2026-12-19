@@ -1558,8 +1558,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const upd = await client.query(
                     `UPDATE public.leads SET call_outcome=$1, business_classification=$2, work_bucket=$3, lead_status=$4,
                         next_followup_date=$5, latest_outcome=$1, latest_remark=$6, last_followup_at=NOW(),
-                        followup_count=followup_count+1, updated_by=$6, updated_at=NOW()
-                     WHERE company_id=$7 AND lead_id=$8 RETURNING *`,
+                        followup_count=followup_count+1, updated_by=$7, updated_at=NOW()
+                     WHERE company_id=$8 AND lead_id=$9 RETURNING *`,
                     [callOutcome, classification || null, workBucket, leadStatus, nextFollowupDate, remarks, actor, companyId, leadId]
                 );
                 await client.query("COMMIT");
