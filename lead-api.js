@@ -870,6 +870,94 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 message:"Pending rows for this upload were cleared. Existing Lead Master records were not changed."});
         }
 
+        // Bulk accept selected staged rows from one upload. Exact duplicates are never force-approved.
+        const uploadAcceptMatch = urlPath.match(/^\/api\/leads\/import-batches\/(\d+)\/rows\/accept$/);
+        if (method === "POST" && uploadAcceptMatch) {
+            const batchId = Number(uploadAcceptMatch[1]);
+            const body = await readBody(req, 2 * 1024 * 1024);
+            const ids = [...new Set((Array.isArray(body.error_ids) ? body.error_ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+            if (!ids.length) return deny(res,400,"SELECT AT LEAST ONE ROW TO ACCEPT");
+            if (ids.length > 500) return deny(res,400,"BULK ACCEPT LIMIT IS 500 ROWS");
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))",[companyId]);
+                const owned = await client.query(`SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2 FOR UPDATE`,[companyId,batchId]);
+                if (!owned.rows.length) { await client.query("ROLLBACK"); return deny(res,404,"UPLOAD NOT FOUND"); }
+                const selected = await client.query(
+                    `SELECT error_id,row_no,row_data,error_reason FROM public.lead_import_errors
+                     WHERE company_id=$1 AND batch_id=$2 AND error_id=ANY($3::bigint[]) AND review_status='Pending'
+                     ORDER BY row_no FOR UPDATE`,[companyId,batchId,ids]);
+                if (!selected.rows.length) { await client.query("ROLLBACK"); return deny(res,404,"NO SELECTED PENDING ROWS FOUND"); }
+                const srcRes = await client.query(`SELECT source_id,source_code,source_name,status FROM public.lead_sources WHERE company_id=$1`,[companyId]);
+                const sourceMap = new Map();
+                for (const source of srcRes.rows) if (source.status === "Active") {
+                    sourceMap.set(String(source.source_name||"").toLowerCase().trim(),source);
+                    sourceMap.set(String(source.source_code||"").toLowerCase().trim(),source);
+                }
+                const existing = await client.query(
+                    `SELECT lead_id,lead_code,company_name,contact_person_name,contact_number,address,verification_status
+                     FROM public.leads WHERE company_id=$1 AND COALESCE(is_archived,FALSE)=FALSE`,[companyId]);
+                const working = [...existing.rows];
+                const outcomes = [];
+                let accepted=0, exact=0, possible=0, invalid=0;
+                for (const row of selected.rows) {
+                    const raw = row.row_data || {};
+                    const v = validateImportRow(raw,sourceMap);
+                    if (v.isEmpty || v.errors.length) {
+                        invalid++;
+                        outcomes.push({error_id:row.error_id,status:"pending",reason:v.errors.join(" ")||"Row is empty."});
+                        continue;
+                    }
+                    const dup = detectDuplicateMatch({company_name:v.company_name,contact_person_name:v.contact_person_name,
+                        contact_number:v.contact_number,address:v.address},working);
+                    if (dup && dup.match_class==="exact") {
+                        exact++;
+                        outcomes.push({error_id:row.error_id,status:"blocked_exact_duplicate",reason:dup.match_reason,match:dup});
+                        continue;
+                    }
+                    if (dup && dup.match_class==="possible" && body.confirm_possible_unique!==true) {
+                        possible++;
+                        outcomes.push({error_id:row.error_id,status:"needs_confirmation",reason:dup.match_reason,match:dup});
+                        continue;
+                    }
+                    const leadCode = await generateNextLeadCode(client,companyId);
+                    const sourceId = v.matchedSource ? v.matchedSource.source_id : null;
+                    const sourceName = v.matchedSource ? v.matchedSource.source_name : "";
+                    const ins = await client.query(
+                        `INSERT INTO public.leads(company_id,branch_id,lead_code,source_id,lead_source,company_name,
+                            contact_person_name,contact_number,address,additional_info,additional_info_verified,
+                            entry_method,verification_status,import_batch_id,created_by,created_by_user_id,updated_by)
+                         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,'excel_upload','Unverified',$11,$12,$13,$12)
+                         RETURNING lead_id,lead_code`,
+                        [companyId,activeBranchId,leadCode,sourceId,sourceName,v.company_name,v.contact_person_name,
+                         v.contact_number,v.address,v.additional_info,batchId,actor,actorId]);
+                    await client.query(
+                        `UPDATE public.lead_import_errors SET review_status='Approved',reviewed_at=NOW(),reviewed_by=$1
+                         WHERE company_id=$2 AND error_id=$3`,[actor,companyId,row.error_id]);
+                    working.push({lead_id:ins.rows[0].lead_id,lead_code:ins.rows[0].lead_code,
+                        company_name:v.company_name,contact_person_name:v.contact_person_name,
+                        contact_number:v.contact_number,address:v.address,verification_status:"Unverified"});
+                    accepted++;
+                    outcomes.push({error_id:row.error_id,status:"accepted",lead:ins.rows[0]});
+                }
+                await client.query(
+                    `UPDATE public.lead_import_batches SET inserted_count=inserted_count+$1,
+                        duplicate_hold_count=GREATEST(duplicate_hold_count-$2,0),
+                        error_count=GREATEST(error_count-$3,0)
+                     WHERE company_id=$4 AND batch_id=$5`,
+                    [accepted,selected.rows.filter(r=>String(r.error_reason||"").startsWith("EXACT DUPLICATE:")||String(r.error_reason||"").startsWith("POSSIBLE DUPLICATE:")).filter(r=>outcomes.some(o=>o.error_id===r.error_id&&o.status==="accepted")).length,
+                     selected.rows.filter(r=>String(r.error_reason||"").startsWith("ERROR:")&&outcomes.some(o=>o.error_id===r.error_id&&o.status==="accepted")).length,
+                     companyId,batchId]);
+                await client.query("COMMIT");
+                return sendJson(res,200,{success:true,upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`,
+                    accepted_count:accepted,blocked_exact:exact,needs_confirmation:possible,still_invalid:invalid,outcomes});
+            } catch(err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally { client.release(); }
+        }
+
         // GET duplicate reviews queue
         if (method === "GET" && urlPath === "/api/leads/duplicates") {
             const r = await pool.query(
