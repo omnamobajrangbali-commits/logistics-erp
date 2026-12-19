@@ -739,6 +739,9 @@
             leadFieldVisits: [],
             leadImportBatches: [],
             leadDuplicateReviews: [],
+            leadBusinessProfiles: [],
+            leadBusinessProfileRoutes: [],
+            leadBusinessProfileAudit: [],
             customerFollowups: [],
             enquiryFollowups: [],
             nextLeadSourceId: 1,
@@ -749,6 +752,9 @@
             nextLeadRouteId: 1,
             nextLeadBatchId: 1,
             nextLeadDupReviewId: 1,
+            nextBusinessProfileId: 1,
+            nextBpRouteId: 1,
+            nextBpAuditId: 1,
             nextCustomerFollowupId: 1,
             nextEnquiryFollowupId: 1,
             audit: [
@@ -786,6 +792,9 @@
                 if (!Array.isArray(memoryStore.leadFieldVisits)) memoryStore.leadFieldVisits = [];
                 if (!Array.isArray(memoryStore.leadImportBatches)) memoryStore.leadImportBatches = seed.leadImportBatches;
                 if (!Array.isArray(memoryStore.leadDuplicateReviews)) memoryStore.leadDuplicateReviews = seed.leadDuplicateReviews;
+                if (!Array.isArray(memoryStore.leadBusinessProfiles)) memoryStore.leadBusinessProfiles = [];
+                if (!Array.isArray(memoryStore.leadBusinessProfileRoutes)) memoryStore.leadBusinessProfileRoutes = [];
+                if (!Array.isArray(memoryStore.leadBusinessProfileAudit)) memoryStore.leadBusinessProfileAudit = [];
                 if (!Array.isArray(memoryStore.customerFollowups)) memoryStore.customerFollowups = [];
                 if (!Array.isArray(memoryStore.enquiryFollowups)) memoryStore.enquiryFollowups = [];
                 if (!memoryStore.nextLeadSourceId) memoryStore.nextLeadSourceId = seed.nextLeadSourceId;
@@ -796,6 +805,9 @@
                 if (!memoryStore.nextLeadRouteId) memoryStore.nextLeadRouteId = 1;
                 if (!memoryStore.nextLeadBatchId) memoryStore.nextLeadBatchId = seed.nextLeadBatchId;
                 if (!memoryStore.nextLeadDupReviewId) memoryStore.nextLeadDupReviewId = seed.nextLeadDupReviewId;
+                if (!memoryStore.nextBusinessProfileId) memoryStore.nextBusinessProfileId = 1;
+                if (!memoryStore.nextBpRouteId) memoryStore.nextBpRouteId = 1;
+                if (!memoryStore.nextBpAuditId) memoryStore.nextBpAuditId = 1;
                 if (!memoryStore.nextCustomerFollowupId) memoryStore.nextCustomerFollowupId = 1;
                 if (!memoryStore.nextEnquiryFollowupId) memoryStore.nextEnquiryFollowupId = 1;
                 return memoryStore;
@@ -1525,7 +1537,7 @@
                 "Company provided additional information", "Company expressed interest",
                 "Information found irrelevant", "Further follow-up required"
             ];
-            const TEMPLATE_HEADERS = ["Lead Source", "Company Name", "Contact Person Name", "Contact Person Contact Number", "Address", "Additional Information (Unverified)"];
+            const TEMPLATE_HEADERS = ["Lead ID (Auto)", "Lead Source", "Company Name", "Contact Person Name", "Contact Person Contact Number", "Address"];
             const normPhone = v => { const d = String(v || "").replace(/\D+/g, ""); return d.length > 10 ? d.slice(-10) : d; };
             const normName = v => String(v || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
             const normAddress = v => String(v || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -1629,6 +1641,173 @@
                     return { ...v, lead_code: l.lead_code, company_name: l.company_name, contact_person_name: l.contact_person_name, contact_number: l.contact_number };
                 });
                 return jsonResponse(200, { success: true, visits: list });
+            }
+            if (method === "GET" && urlPath === "/api/leads/call-queue") {
+                const leads = store.leads
+                    .filter(l => l.company_id === currentCid && !l.is_archived && !["Merged", "Duplicate Rejected", "Duplicate Hold"].includes(l.verification_status))
+                    .map(l => ({
+                        ...enrichLead(l),
+                        call_outcome: l.call_outcome || "",
+                        business_classification: l.business_classification || "",
+                        lead_status: l.lead_status || ((l.call_outcome === "Invalid Number" || l.call_outcome === "Invalid" || l.business_classification === "Not Interested") ? "Close" : "Open"),
+                        next_followup_date: l.next_followup_date || null
+                    }));
+                return jsonResponse(200, { success: true, leads });
+            }
+            if (method === "POST" && urlPath === "/api/leads/call-verification/import") {
+                const d = parseBody(init);
+                const rows = Array.isArray(d.rows) ? d.rows : [];
+                if (!rows.length) return jsonResponse(400, { success: false, message: "No rows provided." });
+                const now = new Date().toISOString();
+                const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+                let saved = 0, deleted = 0, errors = 0;
+                const results = [];
+                rows.forEach((raw, idx) => {
+                    const rowNo = idx + 2;
+                    const key = String(raw.lead_id || "").trim();
+                    const lead = store.leads.find(l => l.company_id === currentCid && !l.is_archived && (String(l.lead_id) === key || String(l.lead_code || "").toUpperCase() === key.toUpperCase()));
+                    if (!lead) { errors++; results.push({ rowNo, status: "error", reason: `Lead "${key}" not found.` }); return; }
+                    const action = String(raw.action || "SAVE").trim().toUpperCase();
+                    if (action === "DELETE") {
+                        lead.is_archived = true; lead.archived_at = now; lead.archived_by = DEMO_USER.full_name;
+                        deleted++; results.push({ rowNo, status: "deleted", lead_code: lead.lead_code }); return;
+                    }
+                    const cs = String(raw.call_status || "").trim();
+                    const outcome = String(raw.conversation_outcome || "").trim();
+                    const nd = String(raw.next_followup_date || "").trim();
+                    const remarks = String(raw.remarks || "").trim();
+                    if (nd && !dateRe.test(nd)) { errors++; results.push({ rowNo, status: "error", reason: `Invalid date "${nd}" (use YYYY-MM-DD).` }); return; }
+                    const co = cs === "Received" ? "Contact Successful" : cs === "Invalid" ? "Invalid Number" : cs;
+                    const status = (co === "Invalid Number" || outcome === "Not Interested") ? "Close" : "Open";
+                    if (co) lead.call_outcome = co;
+                    lead.business_classification = cs === "Received" ? outcome : "";
+                    lead.lead_status = status;
+                    lead.next_followup_date = nd || null;
+                    if (remarks) lead.latest_remark = remarks;
+                    lead.last_followup_at = now;
+                    lead.followup_count = (lead.followup_count || 0) + 1;
+                    lead.updated_by = DEMO_USER.full_name;
+                    lead.updated_at = now;
+                    store.leadFollowups.push({
+                        followup_id: store.nextLeadFollowupId++, company_id: currentCid, lead_id: lead.lead_id,
+                        followup_date: now.slice(0, 10), next_followup_date: nd || null,
+                        call_outcome: lead.call_outcome, business_classification: lead.business_classification,
+                        outcome: lead.call_outcome || outcome, remarks, recorded_by: DEMO_USER.full_name, created_at: now
+                    });
+                    saved++; results.push({ rowNo, status: "saved", lead_code: lead.lead_code });
+                });
+                saveStore(store);
+                return jsonResponse(200, { success: true, summary: { saved, deleted, errors }, results });
+            }
+            if (method === "GET" && urlPath === "/api/leads/business-profiles") {
+                const leads = store.leads
+                    .filter(l => l.company_id === currentCid && !l.is_archived && !["Duplicate Rejected", "Merged"].includes(l.verification_status) && (l.lead_status || "Open") === "Open")
+                    .map(l => {
+                        const bp = (store.leadBusinessProfiles || []).find(p => p.company_id === currentCid && Number(p.lead_id) === Number(l.lead_id));
+                        return {
+                            ...enrichLead(l),
+                            lead_source: (enrichLead(l).source_name || l.lead_source || ""),
+                            lead_status: l.lead_status || "Open",
+                            business_profile_id: bp ? bp.business_profile_id : null,
+                            record_date: bp ? bp.record_date : null,
+                            last_modified_by: bp ? bp.last_modified_by : null,
+                            last_modified_date: bp ? bp.last_modified_date : null
+                        };
+                    });
+                return jsonResponse(200, { success: true, leads });
+            }
+            const bpMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
+            if (bpMatch && method === "GET") {
+                const lid = Number(bpMatch[1]);
+                const leadRaw = store.leads.find(x => x.company_id === currentCid && x.lead_id === lid);
+                if (!leadRaw) return jsonResponse(404, { success: false, message: "OPEN LEAD NOT FOUND" });
+                const bp = (store.leadBusinessProfiles || []).find(p => p.company_id === currentCid && Number(p.lead_id) === lid) || null;
+                const routes = (store.leadBusinessProfileRoutes || []).filter(r => r.company_id === currentCid && Number(r.lead_id) === lid);
+                const auditHistory = (store.leadBusinessProfileAudit || []).filter(a => a.company_id === currentCid && Number(a.lead_id) === lid).slice().reverse();
+                const leadAuditHistory = (store.leadAuditLog || []).filter(a => a.company_id === currentCid && Number(a.lead_id) === lid).slice().reverse();
+                const enr = enrichLead(leadRaw);
+                return jsonResponse(200, {
+                    success: true,
+                    lead: {
+                        ...enr,
+                        lead_source: enr.source_name || leadRaw.lead_source || "",
+                        lead_status: leadRaw.lead_status || "Open",
+                        business_profile_id: bp ? bp.business_profile_id : null,
+                        profile_data: bp ? bp.profile_data : {},
+                        recorded_by: bp ? bp.recorded_by : null,
+                        record_date: bp ? bp.record_date : null,
+                        last_modified_by: bp ? bp.last_modified_by : null,
+                        last_modified_date: bp ? bp.last_modified_date : null
+                    },
+                    routes,
+                    auditHistory,
+                    leadAuditHistory
+                });
+            }
+            if (bpMatch && method === "POST") {
+                const lid = Number(bpMatch[1]);
+                const lead = store.leads.find(x => x.company_id === currentCid && x.lead_id === lid);
+                if (!lead) return jsonResponse(404, { success: false, message: "OPEN LEAD NOT FOUND" });
+                const d = parseBody(init);
+                const now = new Date().toISOString();
+                const actor = DEMO_USER.full_name;
+                const fields = [
+                    ["lead_source", "Lead Source", d.lead_source !== undefined ? String(d.lead_source || "").trim() : (lead.lead_source || "")],
+                    ["company_name", "Company Name", d.company_name !== undefined ? String(d.company_name || "").trim() : (lead.company_name || "")],
+                    ["contact_person_name", "Contact Person Name", d.contact_person_name !== undefined ? String(d.contact_person_name || "").trim() : (lead.contact_person_name || "")],
+                    ["address", "Address", d.address !== undefined ? String(d.address || "").trim() : (lead.address || "")]
+                ];
+                fields.forEach(([k, label, nextVal]) => {
+                    const prevVal = String(lead[k] || "").trim();
+                    if (prevVal !== nextVal) {
+                        store.leadAuditLog.push({
+                            audit_id: store.nextLeadAuditId++, company_id: currentCid, lead_id: lid,
+                            field_name: label, old_value: prevVal, new_value: nextVal,
+                            change_source: "Business Profile Header Correction", modified_by: actor, modified_at: now
+                        });
+                        lead[k] = nextVal;
+                    }
+                });
+                lead.updated_by = actor; lead.updated_at = now;
+                if (d.lead_only) {
+                    saveStore(store);
+                    return jsonResponse(200, { success: true, lead: enrichLead(lead) });
+                }
+                let bp = (store.leadBusinessProfiles || []).find(p => p.company_id === currentCid && Number(p.lead_id) === lid);
+                const prevData = bp ? { ...(bp.profile_data || {}) } : {};
+                const nextData = d.profile_data && typeof d.profile_data === "object" ? { ...d.profile_data } : {};
+                if (!bp) {
+                    bp = {
+                        business_profile_id: "BP-" + String(store.nextBusinessProfileId++).padStart(4, "0"),
+                        company_id: currentCid, lead_id: lid, profile_data: nextData,
+                        recorded_by: actor, record_date: now, last_modified_by: actor, last_modified_date: now
+                    };
+                    store.leadBusinessProfiles.push(bp);
+                } else {
+                    bp.profile_data = nextData; bp.last_modified_by = actor; bp.last_modified_date = now;
+                }
+                store.leadBusinessProfileRoutes = (store.leadBusinessProfileRoutes || []).filter(r => !(r.company_id === currentCid && Number(r.lead_id) === lid));
+                const nextRoutes = (Array.isArray(d.route_records) ? d.route_records : [])
+                    .filter(r => String(r.origin_location || r.destination_location || r.route_remarks || "").trim())
+                    .map(r => ({
+                        route_id: store.nextBpRouteId++, company_id: currentCid, lead_id: lid,
+                        origin_location: String(r.origin_location || "").trim(),
+                        destination_location: String(r.destination_location || "").trim(),
+                        route_remarks: String(r.route_remarks || "").trim(), created_at: now
+                    }));
+                store.leadBusinessProfileRoutes.push(...nextRoutes);
+                store.leadBusinessProfileAudit.push({
+                    audit_id: store.nextBpAuditId++, company_id: currentCid, lead_id: lid,
+                    previous_profile_data: prevData, updated_profile_data: nextData,
+                    modified_by: actor, modified_at: now
+                });
+                saveStore(store);
+                return jsonResponse(200, {
+                    success: true,
+                    lead: enrichLead(lead),
+                    profile: { ...enrichLead(lead), ...bp },
+                    routes: nextRoutes
+                });
             }
             if (method === "GET" && urlPath === "/api/leads") {
                 const q = (parsed.searchParams.get("q") || "").trim().toLowerCase();
@@ -1815,7 +1994,7 @@
                     saveStore(store);
                     return jsonResponse(200, { success: true, lead: enrichLead(existingLead), auditChanges, duplicateMatch: null });
                 }
-                const dup = matchDup({ company_name, contact_number }, store.leads.filter(x => x.company_id === currentCid && !x.is_archived));
+                const dup = matchDup({ company_name, contact_number, address }, store.leads.filter(x => x.company_id === currentCid && !x.is_archived));
                 const lead = {
                     lead_id: store.nextLeadId++, company_id: currentCid, branch_id: store.activeBranchId || 1,
                     lead_code: nextYearSeqCode(store.leads, currentCid, "lead_code", "LD"),
@@ -1882,8 +2061,8 @@
                     if (v.errors.length) {
                         return { rowNo: idx + 1, status: "invalid", errors: v.errors, warnings: v.warnings, reason: v.errors.join(" "), lead_source: v.lead_source, company_name: v.company_name, contact_person_name: v.contact_person_name, contact_number: v.contact_number, address: v.address, additional_info: v.additional_info };
                     }
-                    const dup = matchDup({ company_name: v.company_name, contact_number: v.contact_number }, working);
-                    working.push({ lead_id: null, lead_code: `ROW-${idx + 1}`, company_name: v.company_name, contact_number: v.contact_number, verification_status: "Unverified" });
+                    const dup = matchDup({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
+                    working.push({ lead_id: null, lead_code: `ROW-${idx + 1}`, company_name: v.company_name, contact_number: v.contact_number, address: v.address, verification_status: "Unverified" });
                     return {
                         rowNo: idx + 1, status: dup ? "duplicate_hold" : "ready",
                         errors: [], warnings: v.warnings,
@@ -1914,7 +2093,7 @@
                     const v = validateDemoImportRow(raw, srcMap);
                     if (v.isEmpty) { batch.error_count++; rowErrors.push({ rowNo: idx + 1, reason: "Empty row skipped." }); return; }
                     if (v.errors.length) { batch.error_count++; rowErrors.push({ rowNo: idx + 1, reason: v.errors.join(" ") }); return; }
-                    const dup = matchDup({ company_name: v.company_name, contact_number: v.contact_number }, working);
+                    const dup = matchDup({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                     const lead = {
                         lead_id: store.nextLeadId++, company_id: currentCid, branch_id: store.activeBranchId || 1,
                         lead_code: nextYearSeqCode(store.leads, currentCid, "lead_code", "LD"),
@@ -1951,17 +2130,27 @@
                 if (!lead) return jsonResponse(404, { success: false, message: "LEAD NOT FOUND" });
                 const d = parseBody(init);
                 const now = new Date().toISOString();
+                const callOutcome = String(d.call_outcome || "").trim();
+                const businessClassification = String(d.business_classification || "").trim();
                 const fu = {
                     followup_id: store.nextLeadFollowupId++, company_id: currentCid, lead_id: lid,
                     followup_date: d.followup_date || now.slice(0, 10),
                     next_followup_date: d.next_followup_date || null,
-                    outcome: String(d.outcome || "").trim(),
+                    call_outcome: callOutcome,
+                    business_classification: businessClassification,
+                    outcome: String(d.outcome || callOutcome || businessClassification || "").trim(),
                     remarks: String(d.remarks || "").trim(), assigned_priority: String(d.priority_code || "").trim() || null,
                     recorded_by: DEMO_USER.full_name, created_at: now
                 };
                 if (!fu.outcome && !fu.remarks && !fu.assigned_priority) return jsonResponse(400, { success: false, message: "RECORD AN OUTCOME OR REMARK" });
                 store.leadFollowups.push(fu);
                 if (lead.verification_status !== "Duplicate Hold") lead.verification_status = "Verified";
+                if (callOutcome) lead.call_outcome = callOutcome;
+                if (callOutcome || businessClassification) {
+                    lead.business_classification = callOutcome === "Contact Successful" ? businessClassification : "";
+                    lead.lead_status = (callOutcome === "Invalid Number" || callOutcome === "Invalid" || businessClassification === "Not Interested") ? "Close" : "Open";
+                }
+                if (d.next_followup_date !== undefined) lead.next_followup_date = d.next_followup_date || null;
                 if (fu.outcome) lead.latest_outcome = fu.outcome;
                 if (fu.remarks) lead.latest_remark = fu.remarks;
                 if (fu.assigned_priority) lead.priority_code = fu.assigned_priority;
@@ -3042,7 +3231,19 @@
 
         if (parsed.pathname === "/api/auth/preview-demo") {
             setDemoActive(true);
+            try {
+                await nativeFetch("/api/auth/preview-demo", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: "{}"
+                });
+            } catch {}
             return jsonResponse(200, { success: true, user: DEMO_USER });
+        }
+
+        if (parsed.pathname === "/api/leads/template.xlsx" && !window.__erpStaticPreviewNoApi) {
+            return nativeFetch(input, init);
         }
 
         if (isDemoActive() || window.__erpStaticPreviewNoApi) {
