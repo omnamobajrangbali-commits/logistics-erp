@@ -557,9 +557,10 @@ function setBanner(box,msg,type="error"){
 }
 
 function enhanceSearchableSelect(select){
- if(!select||select.dataset.searchableCombo==="1")return;
+ if(!select||select.dataset.searchableEnhanced==="1")return;
  const scope=select.closest("#efCrmHub, #efEnqHub, #efCstHub, #efLeadMaster");
  if(!scope)return;
+ select.dataset.searchableEnhanced="1";
  select.dataset.searchableCombo="1";
  const wrapper=document.createElement("div");
  wrapper.className="ef-searchable-select";
@@ -824,7 +825,7 @@ function renderCrmWorkspace(host){
      </div>
      <div class="ef-table-wrap">
       <table class="ef-table ef-crm-table">
-       <thead><tr><th>CUSTOMER / ENQUIRY</th><th>ACTIVITY &amp; FEEDBACK</th><th>DUE / BY</th><th>ACTION</th></tr></thead>
+       <thead><tr><th>LEAD / CUSTOMER / ENQUIRY</th><th>ACTIVITY &amp; FEEDBACK</th><th>DUE / BY</th><th>ACTION</th></tr></thead>
        <tbody id="crmFollowupRows"></tbody>
       </table>
      </div>
@@ -890,7 +891,7 @@ function renderCrmWorkspace(host){
   if(!tbody)return;
   tbody.replaceChildren();
   if(!followups.length){
-   const tr=el("tr"),td=el("td","","NO CUSTOMER FOLLOW-UPS LOGGED YET. CLICK '+ LOG FOLLOW-UP / FEEDBACK' TO ADD ONE.");
+   const tr=el("tr"),td=el("td","","NO LEAD OR CUSTOMER FOLLOW-UPS LOGGED YET. CLICK '+ LOG FOLLOW-UP / FEEDBACK' TO ADD ONE.");
    td.colSpan=4;tr.append(td);tbody.append(tr);return;
   }
   followups.forEach(f=>{
@@ -906,7 +907,14 @@ function renderCrmWorkspace(host){
    mTd.append(el("div","ef-crm-sub",f.next_followup_date?`Due: ${f.next_followup_date}`:"No reminder"),el("small","ef-crm-sub",f.logged_by||""));
    const aTd=el("td","ef-branch-actions");
    if(f.subject_type==="lead"){
-    aTd.append(el("small","ef-crm-sub","Lead history · retained"));
+    const linkedLead=leads.find(l=>Number(l.lead_id)===Number(f.lead_id));
+    const convert=el("button","ldm-act-btn is-view","↗ ENQ");
+    convert.type="button";
+    convert.title="Convert this followed-up Lead to an Enquiry";
+    convert.setAttribute("aria-label",convert.title);
+    convert.disabled=!linkedLead||Boolean(linkedLead.is_archived)||["Merged","Duplicate Hold","Duplicate Rejected"].includes(linkedLead.verification_status);
+    convert.onclick=()=>{if(!convert.disabled)enquiryWorkspace({initialLead:linkedLead});};
+    aTd.append(convert,el("small","ef-crm-sub","Lead history · retained"));
    }else{
     const tog=el("button","ldm-act-btn "+(f.is_done?"is-edit":"is-activate"),f.is_done?"Reopen":"Done");
     tog.type="button";tog.title=f.is_done?"Reopen follow-up":"Mark follow-up done";
