@@ -31,8 +31,8 @@ function cleanText(val, maxLen = 4000) {
 
 function normPhone(val) {
     const digits = String(val || "").replace(/\D+/g, "");
-    if (!digits) return "";
-    return digits.length > 10 ? digits.slice(-10) : digits;
+    if (digits.length < 10) return "";
+    return digits.slice(-10);
 }
 
 function normName(val) {
@@ -1349,6 +1349,30 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     await client.query("DELETE FROM public.leads WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
                     await client.query("COMMIT");
                     return sendJson(res,200,{success:true,mode:"deleted",deleted_lead_id:leadId,deleted_lead_code:existing.rows[0].lead_code,message:"Lead permanently deleted by Superadmin."});
+                }
+                if (!isSuperAdmin) {
+                    const upd = await client.query(
+                        `UPDATE public.leads
+                         SET is_archived=TRUE, archived_at=NOW(), archived_by=$1,
+                             archived_reason='Deactivated via Delete action (history preserved)',
+                             updated_by=$1, updated_at=NOW()
+                         WHERE company_id=$2 AND lead_id=$3 RETURNING *`,
+                        [actor,companyId,leadId]
+                    );
+                    await client.query(
+                        `INSERT INTO public.lead_audit_log (company_id,lead_id,field_name,old_value,new_value,change_source,modified_by,modified_by_user_id)
+                         VALUES ($1,$2,'Record Status',$3,'Deactivated','Deactivate',$4,$5)`,
+                        [companyId,leadId,existing.rows[0].verification_status || "Active",actor,actorId]
+                    );
+                    await client.query(
+                        `UPDATE public.lead_duplicate_reviews SET review_status='Archived',
+                         checker_remark='Lead deactivated by user action',reviewed_by=$1,
+                         reviewed_by_user_id=$2,reviewed_at=NOW()
+                         WHERE company_id=$3 AND lead_id=$4 AND review_status='Pending'`,
+                        [actor,actorId,companyId,leadId]
+                    );
+                    await client.query("COMMIT");
+                    return sendJson(res,200,{success:true,mode:"deactivated",lead:upd.rows[0],deleted_lead_id:leadId,deleted_lead_code:existing.rows[0].lead_code,message:"Lead deactivated; linked history preserved."});
                 }
                 const refs = refRes.rows[0] || {};
                 const totalRefs = Number(refs.fu_cnt || 0) + Number(refs.visit_cnt || 0) + Number(refs.dup_cnt || 0) + Number(refs.audit_cnt || 0);
