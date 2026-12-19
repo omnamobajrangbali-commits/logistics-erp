@@ -410,7 +410,7 @@
        + Dedicated Lead Follow-up + Row-Level Excel / CSV Import Validation
        + Consistent 5-action Lead Register
        ========================================================================= */
-    window.erpLeadModule = function openLeadModule({ api, cid, status, onClose, initialView }) {
+    window.erpLeadModule = function openLeadModule({ api, cid, status, onClose, initialView, onConvertToEnquiry }) {
         const host = window.erpWinMount
             ? window.erpWinMount("LDM-01", { title: "CRM · LEAD MANAGEMENT", tcode: "LDM-01", module: "CRM", fresh: true, onClose })
             : document.getElementById("companyModuleContainer");
