@@ -46,21 +46,28 @@ function normName(val) {
 
 function detectDuplicateMatch(candidate, existingLeads) {
     const c = { company: normName(candidate.company_name), person: normName(candidate.contact_person_name), phone: normPhone(candidate.contact_number), address: normName(candidate.address) };
+    let possibleMatch = null;
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
         const e = { company: normName(ex.company_name), person: normName(ex.contact_person_name), phone: normPhone(ex.contact_number), address: normName(ex.address) };
         const phoneMatch = c.phone.length === 10 && e.phone.length === 10 && c.phone === e.phone;
         const exact = Boolean(c.company && c.phone.length === 10)
             && c.company === e.company && c.person === e.person && c.phone === e.phone && c.address === e.address;
-        if (exact) return { matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name, match_type: "exact_duplicate", match_class: "exact", match_reason: `All four identity fields match ${ex.lead_code} after removing spaces and special characters.` };
+        if (exact) return {
+            matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name,
+            match_type: "exact_duplicate", match_class: "exact",
+            match_reason: `All four identity fields match ${ex.lead_code} after removing spaces and special characters.`
+        };
         const companyPersonMatch = Boolean(c.company && c.person) && c.company === e.company && c.person === e.person;
-        if (phoneMatch || companyPersonMatch) return {
+        if (!possibleMatch && (phoneMatch || companyPersonMatch)) possibleMatch = {
             matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name,
             match_type: phoneMatch ? "possible_phone_match" : "possible_identity_match", match_class: "possible",
-            match_reason: phoneMatch ? `Contact number matches ${ex.lead_code}; other identity fields differ or are incomplete. Please review.` : `Company and Contact Person match ${ex.lead_code}; please review the remaining fields.`
+            match_reason: phoneMatch
+                ? `Contact number matches ${ex.lead_code}; other identity fields differ or are incomplete. Please review.`
+                : `Company and Contact Person match ${ex.lead_code}; please review the remaining fields.`
         };
     }
-    return null;
+    return possibleMatch;
 }
 
 async function buildXlsxTemplate() {
