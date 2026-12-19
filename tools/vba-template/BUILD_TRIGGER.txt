@@ -1,1 +1,0 @@
-Trigger the genuine VBA template build workflow on main.
