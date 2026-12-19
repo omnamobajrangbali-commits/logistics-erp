@@ -580,12 +580,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     if(body.lead_only!==true){
                         const pd=body.profile_data&&typeof body.profile_data==="object"&&!Array.isArray(body.profile_data)?body.profile_data:{};
                         const rr=Array.isArray(body.route_records)?body.route_records.slice(0,100).map(x=>({origin_location:cleanStr(x.origin_location,240),destination_location:cleanStr(x.destination_location,240),route_remarks:cleanText(x.route_remarks,1000)})):[];
+                        const previousProfileData=bp?.profile_data||{};
                         const saved=await client.query(`INSERT INTO public.lead_business_profiles(company_id,lead_id,profile_data,route_records,recorded_by,recorded_by_user_id,modified_by,modified_by_user_id,modified_at)
                             VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6,$5,$6,NOW())
                             ON CONFLICT(company_id,lead_id) DO UPDATE SET profile_data=EXCLUDED.profile_data,route_records=EXCLUDED.route_records,modified_by=EXCLUDED.modified_by,modified_by_user_id=EXCLUDED.modified_by_user_id,modified_at=NOW() RETURNING *`,
                             [companyId,leadId,JSON.stringify(pd),JSON.stringify(rr),actor,actorId]);
                         bp=saved.rows[0];
-                        await client.query("INSERT INTO public.lead_business_profile_audit(company_id,lead_id,previous_profile_data,updated_profile_data,modified_by,modified_by_user_id) VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6)",[companyId,leadId,JSON.stringify(bp?.profile_data||{}),JSON.stringify(pd),actor,actorId]);
+                        await client.query("INSERT INTO public.lead_business_profile_audit(company_id,lead_id,previous_profile_data,updated_profile_data,modified_by,modified_by_user_id) VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6)",[companyId,leadId,JSON.stringify(previousProfileData),JSON.stringify(pd),actor,actorId]);
                     }
                     await client.query("COMMIT");
                     const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
