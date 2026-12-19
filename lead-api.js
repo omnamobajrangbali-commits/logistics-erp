@@ -19,14 +19,6 @@ const TEMPLATE_HEADERS = [
     "Address"
 ];
 
-const NOISE_WORDS = new Set([
-    "pvt", "ltd", "limited", "private", "llp", "inc", "co", "company", "corp", "corporation",
-    "ms", "m", "s", "india", "indian", "enterprises", "enterprise", "industries", "industry",
-    "traders", "trading", "logistics", "transport", "transports", "services", "service",
-    "solutions", "group", "and", "the", "of", "for", "shri", "shree", "sri", "new", "global",
-    "international", "associates", "agencies", "agency", "works", "brothers", "bros", "sons"
-]);
-
 let schemaEnsured = false;
 let schemaPromise = null;
 
@@ -54,57 +46,50 @@ function normName(val) {
         .trim();
 }
 
-function extractSignificantWords(name) {
-    return normName(name)
-        .split(" ")
-        .filter(w => w.length >= 3 && !NOISE_WORDS.has(w));
+function normAddress(val) {
+    return String(val || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\\s]/g, " ")
+        .replace(/\\s+/g, " ")
+        .trim();
 }
 
+// Duplicate rules are deliberately exact after normalization:
+// company name OR contact number OR address. Contact person is not a key.
+// No partial-word/fuzzy company matching is performed.
 function detectDuplicateMatch(candidate, existingLeads) {
     const cNameNorm = normName(candidate.company_name);
     const cPhone = normPhone(candidate.contact_number);
-    const cWords = extractSignificantWords(candidate.company_name);
+    const cAddress = normAddress(candidate.address);
 
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-        const ePhone = normPhone(ex.contact_number);
-        if (cPhone && cPhone.length >= 7 && ePhone && cPhone === ePhone) {
-            return {
-                matched_lead_id: ex.lead_id,
-                matched_lead_code: ex.lead_code,
-                matched_company_name: ex.company_name,
-                match_type: "exact_phone",
-                match_reason: `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`
-            };
-        }
-        const eNameNorm = normName(ex.company_name);
-        if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
-            return {
-                matched_lead_id: ex.lead_id,
-                matched_lead_code: ex.lead_code,
-                matched_company_name: ex.company_name,
-                match_type: "exact_name",
-                match_reason: `Company name matches ${ex.lead_code} (${ex.company_name})`
-            };
-        }
-    }
 
-    if (cWords.length > 0) {
-        for (const ex of existingLeads) {
-            if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-            const eWords = extractSignificantWords(ex.company_name);
-            if (!eWords.length) continue;
-            const eSet = new Set(eWords);
-            const shared = cWords.filter(w => eSet.has(w));
-            if (shared.length > 0) {
-                return {
-                    matched_lead_id: ex.lead_id,
-                    matched_lead_code: ex.lead_code,
-                    matched_company_name: ex.company_name,
-                    match_type: "word_match",
-                    match_reason: `Matched word "${shared[0].toUpperCase()}" with ${ex.lead_code} (${ex.company_name})`
-                };
-            }
+        const eNameNorm = normName(ex.company_name);
+        const ePhone = normPhone(ex.contact_number);
+        const eAddress = normAddress(ex.address);
+
+        let matchType = "";
+        let matchReason = "";
+        if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
+            matchType = "exact_name";
+            matchReason = `Company name exactly matches ${ex.lead_code} (${ex.company_name})`;
+        } else if (cPhone && cPhone.length >= 7 && ePhone && cPhone === ePhone) {
+            matchType = "exact_phone";
+            matchReason = `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
+        } else if (cAddress && eAddress && cAddress === eAddress) {
+            matchType = "exact_address";
+            matchReason = `Address exactly matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
+        }
+
+        if (matchType) {
+            return {
+                matched_lead_id: ex.lead_id,
+                matched_lead_code: ex.lead_code,
+                matched_company_name: ex.company_name,
+                match_type: matchType,
+                match_reason: matchReason
+            };
         }
     }
 
