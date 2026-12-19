@@ -1264,7 +1264,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const rows = Array.isArray(body.rows) ? body.rows : [];
             const [existingRes, srcRes] = await Promise.all([
                 pool.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
                      FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 ),
@@ -1396,7 +1396,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
                     const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
 
-                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
+                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                     maxSeq += 1;
                     const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
                     const initStatus = dup ? "Duplicate Hold" : "Unverified";
@@ -1408,7 +1408,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             additional_info_verified, entry_method, verification_status,
                             import_batch_id, created_by, created_by_user_id, updated_by
                          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11,$12,$13,$14,$15,$14)
-                         RETURNING lead_id, lead_code, company_name, contact_number, verification_status`,
+                         RETURNING lead_id, lead_code, company_name, contact_number, address, verification_status`,
                         [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, v.company_name, v.contact_person_name, v.contact_number, v.address, v.additional_info, entryMethod, initStatus, batch.batch_id, actor, actorId]
                     );
                     const created = ins.rows[0];
