@@ -944,10 +944,23 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         await delClient.query("BEGIN");
                         const current=await delClient.query("SELECT lead_id,lead_code FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE",[companyId,leadId]);
                         if(!current.rows.length){await delClient.query("ROLLBACK");results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Lead no longer active."});continue;}
-                        await delClient.query("UPDATE public.leads SET is_archived=TRUE,archived_at=NOW(),archived_by=$1,archived_reason='Archived by Call Verification Excel action',updated_by=$1,updated_at=NOW() WHERE company_id=$2 AND lead_id=$3",[actor,companyId,leadId]);
-                        await delClient.query("UPDATE public.lead_duplicate_reviews SET review_status='Archived',checker_remark='Lead archived by Call Verification Excel action',reviewed_by=$1,reviewed_by_user_id=$2,reviewed_at=NOW() WHERE company_id=$3 AND lead_id=$4 AND review_status='Pending'",[actor,actorId,companyId,leadId]);
-                        await delClient.query("COMMIT");
-                        results.push({rowNo:i+2,lead_id:leadCode,status:"deleted",reason:"Lead archived; linked history preserved."});
+                        const refs=await delClient.query(`SELECT
+                            (SELECT COUNT(*)::int FROM public.lead_followups WHERE company_id=$1 AND lead_id=$2) AS followups,
+                            (SELECT COUNT(*)::int FROM public.lead_field_visits WHERE company_id=$1 AND lead_id=$2) AS visits,
+                            (SELECT COUNT(*)::int FROM public.lead_duplicate_reviews WHERE company_id=$1 AND (lead_id=$2 OR matched_lead_id=$2)) AS duplicate_reviews,
+                            (SELECT COUNT(*)::int FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2) AS audit_rows`,[companyId,leadId]);
+                        const ref=refs.rows[0]||{},hasHistory=Number(ref.followups||0)+Number(ref.visits||0)+Number(ref.duplicate_reviews||0)+Number(ref.audit_rows||0)>0;
+                        if(hasHistory){
+                            await delClient.query("UPDATE public.leads SET is_archived=TRUE,archived_at=NOW(),archived_by=$1,archived_reason='Archived by Call Verification Excel action; linked history preserved',updated_by=$1,updated_at=NOW() WHERE company_id=$2 AND lead_id=$3",[actor,companyId,leadId]);
+                            await delClient.query("UPDATE public.lead_duplicate_reviews SET review_status='Archived',checker_remark='Lead archived by Call Verification Excel action',reviewed_by=$1,reviewed_by_user_id=$2,reviewed_at=NOW() WHERE company_id=$3 AND lead_id=$4 AND review_status='Pending'",[actor,actorId,companyId,leadId]);
+                            await delClient.query("COMMIT");
+                            results.push({rowNo:i+2,lead_id:leadCode,status:"deleted",reason:"Lead archived because linked history exists; history preserved."});
+                        }else{
+                            await delClient.query("UPDATE public.leads SET merged_into_lead_id=NULL WHERE company_id=$1 AND merged_into_lead_id=$2",[companyId,leadId]);
+                            await delClient.query("DELETE FROM public.leads WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
+                            await delClient.query("COMMIT");
+                            results.push({rowNo:i+2,lead_id:leadCode,status:"deleted",reason:"Lead permanently deleted; no linked history existed."});
+                        }
                     } catch(err){try{await delClient.query("ROLLBACK");}catch{} results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:cleanStr(err.message,180)});}
                     finally{delClient.release();}
                     continue;
