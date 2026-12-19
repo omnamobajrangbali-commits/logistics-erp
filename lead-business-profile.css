@@ -50,3 +50,9 @@
 .ldm-v2-business-header-table .ldm-v2-primary{white-space:nowrap}
 @media(max-width:900px){.ldm-v2-route-row{grid-template-columns:1fr 1fr}.ldm-v2-business-tabs{overflow-x:auto;flex-wrap:nowrap}.ldm-v2-business-tabs button{white-space:nowrap}}
 @media(max-width:560px){.ldm-v2-route-row{grid-template-columns:1fr}.ldm-v2-business-tab-panel{padding:9px}}
+
+.ldm-v2-audit-wrap{margin-top:18px;padding-top:14px;border-top:1px solid #dce5ee}
+.ldm-v2-audit-wrap h4{margin:14px 0 8px;color:#174a78}
+.ldm-v2-audit-entry{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:4px 12px;padding:10px 12px;margin:6px 0;background:#f7f9fc;border:1px solid #dce5ee;border-radius:8px}
+.ldm-v2-audit-entry small{grid-column:1/-1;color:#64748b}
+@media(max-width:600px){.ldm-v2-audit-entry{grid-template-columns:1fr}}
