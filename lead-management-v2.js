@@ -345,8 +345,10 @@
                     const cleanButton = document.createElement("button");
                     cleanButton.type = "button";
                     cleanButton.className = "ldm-v2-secondary";
-                    cleanButton.textContent = "Clean This Upload";
-                    cleanButton.title = "Clear pending rows and archive only leads created by this upload";
+                    const isCleaned = Number(batch.pending_rows || 0) === 0 && Number(batch.active_linked_leads || 0) === 0 && Number(batch.archived_linked_leads || 0) > 0;
+                    cleanButton.textContent = isCleaned ? "✓ Cleaned" : "Clean This Upload";
+                    cleanButton.disabled = isCleaned;
+                    cleanButton.title = isCleaned ? "Pending rows cleared and all linked leads already archived. Upload history is retained." : "Clear pending rows and archive only leads created by this upload";
                     cleanButton.addEventListener("click", async () => {
                         const batchLabel = batch.upload_code || ("UPLOAD-" + String(batch.batch_id).padStart(3,"0"));
                         cleanButton.disabled = true;
@@ -375,7 +377,8 @@
                             message(error.message || "Upload cleanup failed. No other upload was targeted.", "is-error");
                         } finally {
                             cleanButton.disabled = false;
-                            cleanButton.textContent = "Clean This Upload";
+                            cleanButton.textContent = isCleaned ? "✓ Cleaned" : "Clean This Upload";
+                            cleanButton.disabled = isCleaned;
                         }
                     });
                     actionCell.appendChild(cleanButton);
