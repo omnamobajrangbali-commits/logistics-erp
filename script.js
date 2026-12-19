@@ -1904,6 +1904,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "ADM-01", group: "SYSTEM ADMINISTRATION", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
     { code: "CRM", group: "CRM", title: "CRM Workspace", module: "CRM", desc: "Lead Management, Enquiry Management & Customer Follow-up", aliases: "crm customer relationship follow up feedback" },
     { code: "LDM-01", group: "CRM", title: "Lead Management", module: "CRM", desc: "Lead Entry, Lead Register, Follow-up, Field Visit, Status & Duplicate Review", aliases: "lead leads lead master excel import duplicate review field visit follow up" },
+    { code: "OBP-01", group: "CRM", title: "Open Lead Business Profile", module: "CRM", desc: "Open leads, business profile, transportation problems and multiple routes", aliases: "open lead business profile transportation problem route routes" },
     { code: "ENQ-01", group: "CRM", title: "Enquiry Management", module: "CRM", desc: "Enquiry Entry, Register, Enquiry Follow-up & Status Management", aliases: "enquiry enquiries quote rate rfq" },
     { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Central Customer, Lead Source, Employee, Branch & Supplier Masters", aliases: "master masters hub central" },
     { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Central Customer Master & Tab 04 Statutory KYC Matrix", aliases: "customer customers client master kyc pan gst" },
@@ -2330,6 +2331,18 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms.openLeadSourceMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED MASTER · LSM-01 LEAD SOURCE MASTER", "success");
       if (input) input.value = "LSM-01";
+      return;
+    }
+
+    if (code === "OBP-01") {
+      if (!window.erpForms?.openLeadBusinessProfile) {
+        setTcodeStatus("OPEN LEAD BUSINESS PROFILE IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("CRM · OPEN LEAD BUSINESS PROFILE", "OBP-01");
+      window.erpForms.openLeadBusinessProfile({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED CRM · OBP-01 OPEN LEAD BUSINESS PROFILE", "success");
+      if (input) input.value = "OBP-01";
       return;
     }
 
