@@ -876,7 +876,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const leadUpdate = await client.query(
                     `UPDATE public.leads SET lead_source=$1, source_id=CASE WHEN COALESCE(lead_source,'')<>$1 THEN NULL ELSE source_id END,
                         company_name=$2, contact_person_name=$3, contact_number=$4, address=$5, updated_by=$6, updated_at=NOW()
-                     WHERE company_id=$7 AND lead_id=$8 RETURNING lead_id, lead_code, lead_source, company_name,
+                     WHERE company_id=$7 AND lead_id=$8 RETURNING lead_id, lead_code, source_id, lead_source, company_name,
                         contact_person_name, contact_number, address, lead_status`,
                     [leadSource, companyName, contactPerson, contactNumber, address, actor, companyId, leadId]
                 );
