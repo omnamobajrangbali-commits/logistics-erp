@@ -350,6 +350,19 @@ async function ensureSchema(pool) {
             `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS recorded_by_user_id BIGINT`,
             `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by_user_id BIGINT`,
             `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id, lead_id)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_business_profile_routes (
+                route_id BIGSERIAL PRIMARY KEY,
+                company_id BIGINT NOT NULL,
+                business_profile_id BIGINT NOT NULL REFERENCES public.lead_business_profiles(business_profile_id) ON DELETE CASCADE,
+                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
+                origin_location VARCHAR(300) NOT NULL DEFAULT '',
+                destination_location VARCHAR(300) NOT NULL DEFAULT '',
+                route_remarks TEXT NOT NULL DEFAULT '',
+                display_order INTEGER NOT NULL DEFAULT 1,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_routes_profile ON public.lead_business_profile_routes(company_id, business_profile_id, display_order)`,
             `CREATE TABLE IF NOT EXISTS public.lead_priority_options (
                 priority_id SERIAL PRIMARY KEY,
                 priority_code VARCHAR(40) NOT NULL UNIQUE,
@@ -769,7 +782,16 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 [companyId, leadId]
             );
             if (!r.rows.length) return deny(res, 404, "OPEN LEAD NOT FOUND");
-            return sendJson(res, 200, { success: true, lead: r.rows[0] });
+            const routeRows = r.rows[0].business_profile_id
+                ? await pool.query(
+                    `SELECT route_id, origin_location, destination_location, route_remarks, display_order
+                     FROM public.lead_business_profile_routes
+                     WHERE company_id=$1 AND business_profile_id=$2
+                     ORDER BY display_order, route_id`,
+                    [companyId, r.rows[0].business_profile_id]
+                  )
+                : { rows: [] };
+            return sendJson(res, 200, { success: true, lead: r.rows[0], routes: routeRows.rows });
         }
 
         if (method === "POST" && businessProfileMatch) {
@@ -779,6 +801,14 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const leadSource = cleanStr(body.lead_source, 120);
             const contactPerson = cleanStr(body.contact_person_name, 180);
             const address = cleanText(body.address, 2000);
+            const contactNumber = cleanStr(body.contact_number, 60);
+            const rawRoutes = Array.isArray(body.route_records) ? body.route_records.slice(0, 100) : [];
+            const routeRecords = rawRoutes.map((route, index) => ({
+                origin_location: cleanStr(route?.origin_location, 300),
+                destination_location: cleanStr(route?.destination_location, 300),
+                route_remarks: cleanText(route?.route_remarks, 1500),
+                display_order: index + 1
+            })).filter(route => route.origin_location || route.destination_location || route.route_remarks);
             const rawProfileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
             const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|[12][0-9]|3[0-7])$/.test(key) && key !== "30") || key === "30_other"));
             const transportProblems = Array.isArray(rawProfileData["30"]) ? rawProfileData["30"].filter(v => typeof v === "string").slice(0, 40) : [];
@@ -817,10 +847,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
                 const leadUpdate = await client.query(
                     `UPDATE public.leads SET lead_source=$1, source_id=CASE WHEN COALESCE(lead_source,'')<>$1 THEN NULL ELSE source_id END,
-                        company_name=$2, contact_person_name=$3, address=$4, updated_by=$5, updated_at=NOW()
-                     WHERE company_id=$6 AND lead_id=$7 RETURNING lead_id, lead_code, lead_source, company_name,
+                        company_name=$2, contact_person_name=$3, contact_number=$4, address=$5, updated_by=$6, updated_at=NOW()
+                     WHERE company_id=$7 AND lead_id=$8 RETURNING lead_id, lead_code, lead_source, company_name,
                         contact_person_name, contact_number, address, lead_status`,
-                    [leadSource, companyName, contactPerson, address, actor, companyId, leadId]
+                    [leadSource, companyName, contactPerson, contactNumber, address, actor, companyId, leadId]
                 );
                 const saved = await client.query(
                     `INSERT INTO public.lead_business_profiles
@@ -832,14 +862,23 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      RETURNING business_profile_id, lead_id, recorded_by, record_date, last_modified_by, last_modified_date, profile_data, current_transport_problems`,
                     [companyId, leadId, JSON.stringify(profileData), JSON.stringify(transportProblems), actor]
                 );
+                await client.query("DELETE FROM public.lead_business_profile_routes WHERE company_id=$1 AND business_profile_id=$2", [companyId, saved.rows[0].business_profile_id]);
+                for (const route of routeRecords) {
+                    await client.query(
+                        `INSERT INTO public.lead_business_profile_routes
+                            (company_id, business_profile_id, lead_id, origin_location, destination_location, route_remarks, display_order)
+                         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+                        [companyId, saved.rows[0].business_profile_id, leadId, route.origin_location, route.destination_location, route.route_remarks, route.display_order]
+                    );
+                }
                 await recordLeadAuditDiff(client, {
                     companyId, leadId, oldRow: old,
                     newValues: { lead_source: leadSource, company_name: companyName,
-                        contact_person_name: contactPerson, contact_number: old.contact_number, address: address, additional_info: old.additional_info },
+                        contact_person_name: contactPerson, contact_number: contactNumber, address: address, additional_info: old.additional_info },
                     changeSource: "Open Lead Business Profile", actor, actorId
                 });
                 await client.query("COMMIT");
-                return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: saved.rows[0] });
+                return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: saved.rows[0], routes: routeRecords });
             } catch (err) {
                 try { await client.query("ROLLBACK"); } catch {}
                 throw err;
