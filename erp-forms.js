@@ -2469,13 +2469,14 @@ function enquiryWorkspace(opts={}){
   $("enq_email").value=type==="lead"?"":(r.email_address||"");
   $("enq_party_address").value=type==="lead"?(r.address||""):(r.registered_address||"");
   const sourceSel=$("enq_lead_source_id"),sourceId=type==="lead"?Number(r.source_id||0):0;
+  sourceSel.disabled=type==="lead";
   if(sourceId&&!Array.from(sourceSel.options).some(o=>Number(o.value)===sourceId)){
    const linkedSource=leadSources.find(x=>Number(x.source_id)===sourceId);
    sourceSel.append(new Option(`${linkedSource?.source_name||r.source_name||r.lead_source||"Linked Lead Source"} · Existing Lead Link`,String(sourceId)));
   }
   sourceSel.value=sourceId?String(sourceId):"";
  }
- $("enq_subject_type").addEventListener("change",()=>{populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";});
+ $("enq_subject_type").addEventListener("change",()=>{populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";$("enq_lead_source_id").disabled=$("enq_subject_type").value==="lead";});
  $("enq_party_id").addEventListener("change",applySelectedParty);
 
  async function loadEnqAll(){
@@ -2547,7 +2548,7 @@ function enquiryWorkspace(opts={}){
     });
     if(!res?.success)return;
     $("enqMiniForm").reset();
-    $("enq_subject_type").value="customer";populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";
+    $("enq_subject_type").value="customer";populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";$("enq_lead_source_id").disabled=false;
     setBanner(banner,`Enquiry ${res.enquiry?.enquiry_number||"saved"} created.`,"info");
     await loadEnqAll();
     sw("register");
