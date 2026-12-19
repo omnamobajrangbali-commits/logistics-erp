@@ -2,6 +2,7 @@
 
 const CALL_OUTCOMES = ["Switch Off", "Call Cut", "Not Reachable", "Invalid Number", "Wrong Contact Person", "Contact Successful"];
 const BUSINESS_CLASSIFICATIONS = ["Transport Requirement Available", "Requested Company Visit", "Requested Callback", "No Current Requirement", "Existing Transporter", "Not Interested"];
+const FOLLOWUP_OUTCOMES = CALL_OUTCOMES;
 
 const TEMPLATE_HEADERS = [
     "Lead ID (Auto)",
