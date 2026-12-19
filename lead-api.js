@@ -732,7 +732,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                  JOIN public.leads l ON l.lead_id = dr.lead_id
                  LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
                  LEFT JOIN public.leads ml ON ml.lead_id = dr.matched_lead_id
-                 WHERE dr.company_id = $1
+                 WHERE dr.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
                  ORDER BY (CASE WHEN dr.review_status = 'Pending' THEN 0 ELSE 1 END), dr.created_at DESC`,
                 [companyId]
             );
@@ -1082,6 +1082,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         `INSERT INTO public.lead_audit_log (company_id, lead_id, field_name, old_value, new_value, change_source, modified_by, modified_by_user_id)
                          VALUES ($1,$2,'Record Status',$3,'Archived','Archive',$4,$5)`,
                         [companyId, leadId, existing.rows[0].verification_status || "Active", actor, actorId]
+                    );
+                    await client.query(
+                        `UPDATE public.lead_duplicate_reviews
+                         SET review_status = 'Archived', checker_remark = 'Lead archived by user action',
+                             reviewed_by = $1, reviewed_by_user_id = $2, reviewed_at = NOW()
+                         WHERE company_id = $3 AND lead_id = $4 AND review_status = 'Pending'`,
+                        [actor, actorId, companyId, leadId]
                     );
                     await client.query("COMMIT");
                     return sendJson(res, 200, {
