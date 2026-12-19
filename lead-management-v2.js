@@ -309,7 +309,7 @@
             const errors = batchRows.filter(item => String(item.error_reason || "").startsWith("ERROR:") || (!/^(READY TO SEND|EXACT DUPLICATE:|POSSIBLE DUPLICATE:)/.test(String(item.error_reason || ""))));
             const batch = selectedImportBatch || {};
             const counts = $("ldmV2UploadCounts"); counts.replaceChildren();
-            [["ready","ADDED",Number(batch.inserted_count ?? ready.length)],["exact","DUPLICATE",Number(batch.duplicate_hold_count ?? exact.length)],["possible","POSSIBLE",possible.length],["errors","ERRORS",Number(batch.error_count ?? errors.length)]].forEach(([key,label,count],index) => {
+            [["ready","READY",Number(batch.inserted_count ?? ready.length)],["exact","DUPLICATE",Number(batch.duplicate_hold_count ?? exact.length)],["possible","POSSIBLE",possible.length],["errors","ERRORS",Number(batch.error_count ?? errors.length)]].forEach(([key,label,count],index) => {
                 const card=document.createElement("button"); card.type="button"; card.className="ldm-v2-stat-card ldm-v2-stat-card-"+(index+1);
                 const number=document.createElement("strong"),caption=document.createElement("span");number.textContent=String(count);caption.textContent=label;card.append(number,caption);
                 card.classList.toggle("is-active",activeImportFilter===key);card.addEventListener("click",()=>{activeImportFilter=key;renderImportErrors();});counts.appendChild(card);
@@ -329,7 +329,7 @@
                     button.disabled=true;try{const r=await api("/api/leads/import-errors/"+encodeURIComponent(item.error_id)+"/approve",{row_data:corrected,confirm_possible_unique:confirmPossible});message((item.upload_code||"Upload")+" · "+(r?.lead?.lead_code||"Lead")+" added to Lead Master.","is-success");await loadImportErrors();await loadImportBatches();}catch(e){message(e.message||"This row is still invalid or matches an existing lead.","is-error");}finally{button.disabled=false;}
                 });cell.appendChild(button);tr.appendChild(cell);body.appendChild(tr);
             });
-            if(selectedImportBatchId){$("ldmV2ImportResult").hidden=false;$("ldmV2SelectedUploadTitle").textContent="UPLOAD-"+String(selectedImportBatchId).padStart(3,"0")+" · REVIEW";$("ldmV2ImportResultSummary").textContent="Count par click karein; us category ki rows yahin khulengi.";}
+            if(selectedImportBatchId){$("ldmV2ImportResult").hidden=false;$("ldmV2SelectedUploadTitle").textContent="UPLOAD-"+String(selectedImportBatchId).padStart(3,"0")+" · REVIEW";$("ldmV2ImportResultSummary").textContent="Original upload check count · Lead Master mein actual saved: "+Number(batch.actual_saved_count ?? 0)+". Pending review rows hi neeche khulengi.";}
         };
         const loadImportErrors = async () => {
             const body = $("ldmV2ErrorBody");
