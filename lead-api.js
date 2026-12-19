@@ -418,6 +418,9 @@ function validateImportRow(raw, activeSourceMap) {
             lead_source, company_name, contact_person_name, contact_number, address, additional_info, matchedSource: null
         };
     }
+    if (!company_name) {
+        errors.push("Company Name is required.");
+    }
     if (contact_number) {
         const digits = contact_number.replace(/\D+/g, "");
         if (!/^[0-9+()\s-]+$/.test(contact_number) || digits.length < 7 || digits.length > 15) {
