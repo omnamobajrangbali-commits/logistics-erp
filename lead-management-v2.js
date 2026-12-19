@@ -205,7 +205,7 @@
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
                     </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
-                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewApprove" class="ldm-v2-secondary" disabled>Approve Selected</button><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div></div>
+                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div></div>
                         <div class="ldm-v2-preview-stats" id="ldmV2PreviewStats"></div>
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2PreviewSelectAll" aria-label="Select all preview rows"></th><th>Row</th><th>Result</th><th>Company</th><th>Contact</th><th>Number</th><th>Duplicate / Error Details</th></tr></thead><tbody id="ldmV2PreviewBody"></tbody></table></div>
                     </div>
@@ -506,7 +506,7 @@
         const renderPreview = () => {
             const body = $("ldmV2PreviewBody");
             body.replaceChildren();
-            const counts = { ready: 0, duplicate_hold: 0, invalid: 0, empty: 0 };
+            const counts = { ready: 0, duplicate: 0, possible_duplicate: 0, invalid: 0, empty: 0 };
             previewRows.forEach(item => {
                 counts[item.status] = (counts[item.status] || 0) + 1;
                 const tr = document.createElement("tr");
@@ -514,7 +514,7 @@
                 selectBox.type = "checkbox"; selectBox.className = "ldm-v2-preview-check"; selectBox.dataset.rowNo = String(item.rowNo);
                 selectBox.addEventListener("change", updatePreviewSelection); selectCell.appendChild(selectBox); tr.appendChild(selectCell);
                 makeCell(tr, item.rowNo);
-                makeCell(tr, item.status === "ready" ? "Ready" : item.status === "duplicate_hold" ? "Possible Duplicate" : item.status === "invalid" ? "Invalid" : "Blank", item.status === "ready" ? "is-good" : item.status === "duplicate_hold" ? "is-warn" : "is-bad");
+                makeCell(tr, item.status === "ready" ? "Ready / Unique" : item.status === "duplicate" ? "Exact Duplicate" : item.status === "possible_duplicate" ? "Possible Duplicate" : item.status === "invalid" ? "Invalid" : "Blank", item.status === "ready" ? "is-good" : (item.status === "duplicate" || item.status === "possible_duplicate") ? "is-warn" : "is-bad");
                 makeCell(tr, item.company_name);
                 makeCell(tr, item.contact_person_name);
                 makeCell(tr, item.contact_number);
@@ -522,11 +522,12 @@
                 body.appendChild(tr);
             });
             $("ldmV2PreviewStats").innerHTML = `
-                <div><strong>${counts.ready}</strong><span>Ready</span></div>
-                <div><strong>${counts.duplicate_hold}</strong><span>Possible Duplicates</span></div>
-                <div><strong>${counts.invalid + counts.empty}</strong><span>Skipped / Invalid</span></div>`;
-            $("ldmV2PreviewSummary").textContent = `${previewRows.length} rows checked · ${counts.ready + counts.duplicate_hold} rows can be imported for review`;
-            $("ldmV2Import").disabled = counts.ready + counts.duplicate_hold === 0;
+                <div><strong>${counts.ready}</strong><span>Ready / Unique</span></div>
+                <div><strong>${counts.duplicate}</strong><span>Exact Duplicates</span></div>
+                <div><strong>${counts.possible_duplicate}</strong><span>Possible Duplicates</span></div>
+                <div><strong>${counts.invalid + counts.empty}</strong><span>Errors / Blank</span></div>`;
+            $("ldmV2PreviewSummary").textContent = `${previewRows.length} rows checked · ${counts.ready} new unique row(s) can be added. Duplicates and errors stay outside Lead Master.`;
+            $("ldmV2Import").disabled = counts.ready === 0;
             $("ldmV2PreviewSelectAll").checked = false;
             updatePreviewSelection();
         };
@@ -534,17 +535,11 @@
         const selectedPreviewRows=()=>Array.from(host.querySelectorAll(".ldm-v2-preview-check:checked")).map(input=>previewRows.find(row=>Number(row.rowNo)===Number(input.dataset.rowNo))).filter(Boolean);
         const updatePreviewSelection=()=>{
             const selected=selectedPreviewRows();
-            $("ldmV2PreviewApprove").disabled=!selected.some(row=>row.status==="duplicate_hold");
             $("ldmV2PreviewDelete").disabled=selected.length===0;
             $("ldmV2PreviewEdit").disabled=selected.length!==1;
         };
         $("ldmV2PreviewSelectAll").addEventListener("change",()=>{
             host.querySelectorAll(".ldm-v2-preview-check").forEach(input=>input.checked=$("ldmV2PreviewSelectAll").checked);updatePreviewSelection();
-        });
-        $("ldmV2PreviewApprove").addEventListener("click",()=>{
-            const selected=selectedPreviewRows().filter(row=>row.status==="duplicate_hold");
-            selected.forEach(row=>{row.approve_unique=true;row.status="ready";const raw=importRows[Number(row.rowNo)-1];if(raw)raw.approve_unique=true;});
-            renderPreview();message(selected.length+" selected row(s) approved as unique for this import.","is-success");
         });
         $("ldmV2PreviewDelete").addEventListener("click",()=>{
             const ids=new Set(selectedPreviewRows().map(row=>Number(row.rowNo)));
