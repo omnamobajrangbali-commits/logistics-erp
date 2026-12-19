@@ -296,6 +296,22 @@ async function ensureSchema(pool) {
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `CREATE INDEX IF NOT EXISTS ix_lead_visit_routes_visit ON public.lead_field_visit_routes (company_id, visit_id)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_business_profiles (
+                business_profile_id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL,
+                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
+                profile_data JSONB NOT NULL DEFAULT '{}'::jsonb, route_records JSONB NOT NULL DEFAULT '[]'::jsonb,
+                recorded_by VARCHAR(120), recorded_by_user_id BIGINT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                modified_by VARCHAR(120), modified_by_user_id BIGINT, modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE(company_id,lead_id)
+            )`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id,modified_at DESC)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_business_profile_audit (
+                audit_id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL,
+                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
+                previous_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+                modified_by VARCHAR(120), modified_by_user_id BIGINT, modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_audit_lead ON public.lead_business_profile_audit(company_id,lead_id,modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_duplicate_reviews (
                 review_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -530,6 +546,72 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // =============================================================
         // LEAD SOURCE MASTER ROUTES (/api/lead-sources*)
         // =============================================================
+
+        // Open Lead Business Profile endpoints.
+        if (method === "GET" && urlPath === "/api/leads/business-profiles") {
+            const r=await pool.query(`SELECT l.lead_id,l.lead_code,l.source_id,COALESCE(ls.source_name,l.lead_source,'') AS lead_source,l.company_name,l.contact_person_name,l.contact_number,l.address,l.verification_status,l.created_at
+                FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id
+                WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE ORDER BY l.created_at DESC,l.lead_id DESC LIMIT 500`,[companyId]);
+            return sendJson(res,200,{success:true,leads:r.rows});
+        }
+        const businessProfileMatch=urlPath.match(/^\\/api\\/leads\\/(\\d+)\\/business-profile$/);
+        if(businessProfileMatch){
+            const leadId=Number(businessProfileMatch[1]);
+            if(!Number.isSafeInteger(leadId)||leadId<1)return deny(res,400,"INVALID LEAD ID");
+            if(method==="GET"){
+                const lr=await pool.query("SELECT lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE",[companyId,leadId]);
+                if(!lr.rowCount)return deny(res,404,"OPEN LEAD NOT FOUND");
+                const bp=(await pool.query("SELECT * FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2",[companyId,leadId])).rows[0]||null;
+                const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
+                const leadAudit=(await pool.query("SELECT audit_id,field_name,old_value,new_value,modified_by,modified_at FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
+                return sendJson(res,200,{success:true,lead:{...(bp||{}),lead_id:leadId,lead_code:lr.rows[0].lead_code,profile_data:bp?.profile_data||{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
+            }
+            if(method==="POST"){
+                const body=await readBody(req,2*1024*1024),client=await pool.connect();
+                try{
+                    await client.query("BEGIN");
+                    const oldRes=await client.query("SELECT lead_id,lead_code,lead_source,company_name,contact_person_name,contact_number,address FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE",[companyId,leadId]);
+                    if(!oldRes.rowCount){await client.query("ROLLBACK");return deny(res,404,"OPEN LEAD NOT FOUND");}
+                    const old=oldRes.rows[0],data={lead_source:cleanStr(body.lead_source,120),company_name:cleanStr(body.company_name,240),contact_person_name:cleanStr(body.contact_person_name,180),contact_number:cleanStr(body.contact_number,60),address:cleanText(body.address,1000)};
+                    if(!data.company_name){await client.query("ROLLBACK");return deny(res,400,"COMPANY NAME IS REQUIRED");}
+                    for(const key of Object.keys(data))if(String(old[key]||"")!==data[key])await client.query("INSERT INTO public.lead_audit_log(company_id,lead_id,field_name,old_value,new_value,change_source,modified_by,modified_by_user_id) VALUES($1,$2,$3,$4,$5,'Business Profile',$6,$7)",[companyId,leadId,key,String(old[key]||""),data[key],actor,actorId]);
+                    const updated=await client.query("UPDATE public.leads SET lead_source=$3,company_name=$4,contact_person_name=$5,contact_number=$6,address=$7,updated_by=$8,updated_at=NOW() WHERE company_id=$1 AND lead_id=$2 RETURNING lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address",[companyId,leadId,data.lead_source,data.company_name,data.contact_person_name,data.contact_number,data.address,actor]);
+                    let bp=(await client.query("SELECT * FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2 FOR UPDATE",[companyId,leadId])).rows[0]||null;
+                    if(body.lead_only!==true){
+                        const pd=body.profile_data&&typeof body.profile_data==="object"&&!Array.isArray(body.profile_data)?body.profile_data:{};
+                        const rr=Array.isArray(body.route_records)?body.route_records.slice(0,100).map(x=>({origin_location:cleanStr(x.origin_location,240),destination_location:cleanStr(x.destination_location,240),route_remarks:cleanText(x.route_remarks,1000)})):[];
+                        const saved=await client.query(`INSERT INTO public.lead_business_profiles(company_id,lead_id,profile_data,route_records,recorded_by,recorded_by_user_id,modified_by,modified_by_user_id,modified_at)
+                            VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6,$5,$6,NOW())
+                            ON CONFLICT(company_id,lead_id) DO UPDATE SET profile_data=EXCLUDED.profile_data,route_records=EXCLUDED.route_records,modified_by=EXCLUDED.modified_by,modified_by_user_id=EXCLUDED.modified_by_user_id,modified_at=NOW() RETURNING *`,
+                            [companyId,leadId,JSON.stringify(pd),JSON.stringify(rr),actor,actorId]);
+                        bp=saved.rows[0];
+                        await client.query("INSERT INTO public.lead_business_profile_audit(company_id,lead_id,previous_profile_data,updated_profile_data,modified_by,modified_by_user_id) VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6)",[companyId,leadId,JSON.stringify(bp?.profile_data||{}),JSON.stringify(pd),actor,actorId]);
+                    }
+                    await client.query("COMMIT");
+                    const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
+                    const leadAudit=(await pool.query("SELECT audit_id,field_name,old_value,new_value,modified_by,modified_at FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
+                    return sendJson(res,200,{success:true,lead:updated.rows[0],profile:bp||{business_profile_id:null,profile_data:{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
+                }catch(err){try{await client.query("ROLLBACK");}catch{}throw err;}finally{client.release();}
+            }
+            return deny(res,405,"METHOD NOT ALLOWED");
+        }
+        // Superadmin-only: remove upload history and staged rows, never Lead Master records.
+        if(method==="POST"&&urlPath==="/api/leads/import-batches/clear-history"){
+            if(user?.is_super_admin!==true)return deny(res,403,"SUPERADMIN ONLY");
+            const body=await readBody(req,64*1024);
+            if(body.confirm!=="CLEAR_UPLOAD_HISTORY")return deny(res,400,"EXPLICIT HISTORY CLEAR CONFIRMATION REQUIRED");
+            const client=await pool.connect();
+            try{
+                await client.query("BEGIN");
+                const ids=(await client.query("SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 FOR UPDATE",[companyId])).rows.map(x=>Number(x.batch_id));
+                let staging=0;
+                if(ids.length)staging=(await client.query("DELETE FROM public.lead_import_errors WHERE company_id=$1 AND batch_id=ANY($2::bigint[])",[companyId,ids])).rowCount;
+                const batches=await client.query("DELETE FROM public.lead_import_batches WHERE company_id=$1",[companyId]);
+                await client.query("COMMIT");
+                return sendJson(res,200,{success:true,deleted_batches:batches.rowCount,deleted_staging_rows:staging,leads_preserved:true});
+            }catch(err){try{await client.query("ROLLBACK");}catch{}throw err;}finally{client.release();}
+        }
+
         if (isLeadSourcesRoute) {
             if (method === "GET" && urlPath === "/api/lead-sources") {
                 const q = cleanStr(parsedUrl.searchParams.get("q") || "", 120).toLowerCase();
