@@ -152,8 +152,9 @@
                 <nav class="ldm-v2-tabs" aria-label="Lead Management sections">
                     <button type="button" class="is-active" data-ldm-view="entry">01 · New Lead</button>
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
-                    <button type="button" data-ldm-view="duplicates">03 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
-                    <button type="button" data-ldm-view="calls">04 · Call Verification</button>
+                    <button type="button" data-ldm-view="history">03 · Upload History</button>
+                    <button type="button" data-ldm-view="duplicates">04 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
+                    <button type="button" data-ldm-view="calls">05 · Call Verification</button>
                 </nav>
 
                 <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
@@ -196,14 +197,25 @@
                         <div id="ldmV2UploadCounts" class="ldm-v2-preview-stats"></div>
                         <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
                     </div>
-                    <div class="ldm-v2-import-result">
-                        <div class="ldm-v2-section-head"><div><h3>UPLOAD HISTORY</h3><p>Har upload ka alag ID aur uska result.</p></div><button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary">↻ Refresh</button></div>
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th><th>Cleanup</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
-                    </div>
+
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
                         <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Upload Excel</button></div></div>
                         <div class="ldm-v2-preview-stats" id="ldmV2PreviewStats"></div>
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2PreviewSelectAll" aria-label="Select all preview rows"></th><th>Row</th><th>Result</th><th>Company</th><th>Contact</th><th>Number</th><th>Duplicate / Error Details</th></tr></thead><tbody id="ldmV2PreviewBody"></tbody></table></div>
+                    </div>
+                </section>
+
+                <section class="ldm-v2-view" data-ldm-panel="history" hidden>
+                    <div class="ldm-v2-section-head">
+                        <div><span class="ldm-v2-step">UPLOAD REGISTER</span><h3>Upload History</h3><p>Har Excel upload ka result aur cleanup status. Is screen se history ek saath clear kar sakte hain.</p></div>
+                        <div class="ldm-v2-actions">
+                            <button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary">↻ Refresh</button>
+                            <button type="button" id="ldmV2ClearUploadHistory" class="ldm-v2-danger">Clear All Upload History</button>
+                        </div>
+                    </div>
+                    <p class="ldm-v2-note">Clear karne se Upload IDs, upload summary aur pending staging rows hatengi. Lead Master ke saved leads delete nahi honge.</p>
+                    <div class="ldm-v2-import-result">
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th><th>Cleanup</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
                     </div>
                 </section>
 
@@ -267,6 +279,7 @@
             host.querySelectorAll("[data-ldm-panel]").forEach(panel => { panel.hidden = panel.dataset.ldmPanel !== name; });
             host.querySelectorAll("[data-ldm-view]").forEach(button => button.classList.toggle("is-active", button.dataset.ldmView === name));
             if (name === "upload") { $("ldmV2ImportResult").hidden = !selectedImportBatchId; loadImportErrors(); loadImportBatches(); }
+            if (name === "history") loadImportBatches();
             if (name === "duplicates") loadDuplicates();
             if (name === "calls") loadCallQueue();
         };
@@ -401,6 +414,21 @@
         };
         $("ldmV2RefreshErrors").addEventListener("click", loadImportErrors);
         $("ldmV2RefreshBatches").addEventListener("click", loadImportBatches);
+        $("ldmV2ClearUploadHistory").addEventListener("click", async () => {
+            const confirmText = "SUPERADMIN CONFIRMATION\\n\\nThis will permanently remove ALL Upload History IDs and their staged review rows for the currently selected company.\\n\\nSaved Lead Master records will NOT be deleted or archived. Other company data will not be touched.\\n\\nContinue?";
+            if (!window.confirm(confirmText)) return;
+            const typed = window.prompt("Type CLEAR UPLOAD HISTORY to confirm:");
+            if (typed !== "CLEAR UPLOAD HISTORY") { message("History clear cancelled. No data was changed."); return; }
+            const button=$("ldmV2ClearUploadHistory");button.disabled=true;button.textContent="Clearing...";
+            try {
+                const result=await api("/api/leads/import-batches/clear-history",{confirm:"CLEAR_UPLOAD_HISTORY"});
+                selectedImportBatchId=null;selectedImportBatch=null;savedImportErrors=[];
+                $("ldmV2ImportResult").hidden=true;
+                message("Upload History cleared: "+Number(result.deleted_batches||0)+" upload IDs and "+Number(result.deleted_staging_rows||0)+" staging rows removed. Lead Master records preserved.","is-success");
+                await loadImportBatches();
+            } catch(error) { message(error.message||"Upload History could not be cleared.","is-error"); }
+            finally {button.disabled=false;button.textContent="Clear All Upload History";}
+        });
 
         const resetEntry = () => {
             editingLeadId = null;
