@@ -1215,12 +1215,12 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
-                    { company_name: companyName, contact_number: contactNumber },
+                    { company_name: companyName, contact_number: contactNumber, address },
                     existingRes.rows
                 );
                 const leadCode = await generateNextLeadCode(client, companyId);
@@ -1301,12 +1301,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         additional_info: v.additional_info
                     };
                 }
-                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
+                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                 working.push({
                     lead_id: null,
                     lead_code: `ROW-${idx + 1}`,
                     company_name: v.company_name,
                     contact_number: v.contact_number,
+                    address: v.address,
                     verification_status: "Unverified"
                 });
                 return {
