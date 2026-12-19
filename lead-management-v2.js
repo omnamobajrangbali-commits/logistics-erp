@@ -256,6 +256,7 @@
         let savedImportErrors = [];
         let activeImportFilter = "ready";
         let selectedImportBatchId = null;
+        let selectedImportBatch = null;
 
         const message = (text, kind = "") => {
             const node = $("ldmV2Message");
@@ -293,14 +294,17 @@
             const possible = batchRows.filter(item => String(item.error_reason || "").startsWith("POSSIBLE DUPLICATE:"));
             const ready = batchRows.filter(item => String(item.error_reason || "").startsWith("READY TO SEND"));
             const errors = batchRows.filter(item => String(item.error_reason || "").startsWith("ERROR:") || (!/^(READY TO SEND|EXACT DUPLICATE:|POSSIBLE DUPLICATE:)/.test(String(item.error_reason || ""))));
+            const batch = selectedImportBatch || {};
             const counts = $("ldmV2UploadCounts"); counts.replaceChildren();
-            [["ready","READY TO SEND",ready.length],["exact","EXACT DUPLICATES",exact.length],["possible","POSSIBLE MATCHES",possible.length],["errors","ERRORS",errors.length]].forEach(([key,label,count]) => {
-                const card=document.createElement("button"); card.type="button"; card.className="ldm-v2-stat-card"; card.innerHTML="<strong>"+count+"</strong><span>"+label+"</span>";
-                card.classList.toggle("is-active",activeImportFilter===key); card.addEventListener("click",()=>{activeImportFilter=key;renderImportErrors();}); counts.appendChild(card);
+            [["ready","ADDED",Number(batch.inserted_count ?? ready.length)],["exact","DUPLICATE",Number(batch.duplicate_hold_count ?? exact.length)],["possible","POSSIBLE",possible.length],["errors","ERRORS",Number(batch.error_count ?? errors.length)]].forEach(([key,label,count],index) => {
+                const card=document.createElement("button"); card.type="button"; card.className="ldm-v2-stat-card ldm-v2-stat-card-"+(index+1);
+                const number=document.createElement("strong"),caption=document.createElement("span");number.textContent=String(count);caption.textContent=label;card.append(number,caption);
+                card.classList.toggle("is-active",activeImportFilter===key);card.addEventListener("click",()=>{activeImportFilter=key;renderImportErrors();});counts.appendChild(card);
             });
             const rows = activeImportFilter==="ready"?ready:activeImportFilter==="exact"?exact:activeImportFilter==="possible"?possible:activeImportFilter==="errors"?errors:[];
             $("ldmV2CategoryRows").hidden = !selectedImportBatchId || !["ready","exact","possible","errors"].includes(activeImportFilter);
             body.replaceChildren();
+            if (selectedImportBatchId && rows.length===0) { const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=9;td.className="ldm-v2-empty";td.textContent="Is category mein abhi koi pending row nahi hai. Final count Upload History se dikh raha hai.";tr.appendChild(td);body.appendChild(tr); }
             rows.forEach(item=>{
                 const data=item.row_data||{},tr=document.createElement("tr");
                 [item.upload_code||("UPLOAD-"+String(item.batch_id).padStart(3,"0")),item.row_no,data.company_name||data["Company Name"]||"",data.contact_person_name||data["Contact Person Name"]||"",data.contact_number||data["Contact Person Contact Number"]||"",data.lead_source||data["Lead Source"]||"",data.address||data["Address"]||"",item.error_reason||"Needs review"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"");tr.appendChild(td);});
@@ -325,6 +329,7 @@
             body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr>';
             try {
                 const result = await api("/api/leads/import-batches"), batches = Array.isArray(result?.batches) ? result.batches : [];
+                if (selectedImportBatchId) selectedImportBatch = batches.find(item => Number(item.batch_id) === Number(selectedImportBatchId)) || selectedImportBatch;
                 body.replaceChildren();
                 batches.forEach(batch => {
                     const tr = document.createElement("tr");
@@ -335,7 +340,7 @@
                     });
                     tr.style.cursor = "pointer";
                     tr.title = "Open this upload categories";
-                    tr.addEventListener("click", event => { if (event.target.closest("button")) return; selectedImportBatchId=Number(batch.batch_id); activeImportFilter="ready"; $("ldmV2ImportResult").hidden=false; renderImportErrors(); $("ldmV2ImportResult").scrollIntoView({behavior:"smooth",block:"start"}); });
+                    tr.addEventListener("click", event => { if (event.target.closest("button")) return; selectedImportBatchId=Number(batch.batch_id); selectedImportBatch=batch; activeImportFilter="ready"; $("ldmV2ImportResult").hidden=false; renderImportErrors(); $("ldmV2ImportResult").scrollIntoView({behavior:"smooth",block:"start"}); });
                     const actionCell = document.createElement("td");
                     const cleanButton = document.createElement("button");
                     cleanButton.type = "button";
@@ -602,6 +607,7 @@
                 await loadImportErrors();
                 await loadImportBatches();
                 selectedImportBatchId = Number(batch.batch_id);
+                selectedImportBatch = batch;
                 activeImportFilter = "ready";
                 renderImportErrors();
                 $("ldmV2ImportResult").hidden = false;
