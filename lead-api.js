@@ -820,7 +820,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await recordLeadAuditDiff(client, {
                     companyId, leadId, oldRow: old,
                     newValues: { lead_source: leadSource, company_name: companyName,
-                        contact_person_name: contactPerson, contact_number: old.contact_number, address: address },
+                        contact_person_name: contactPerson, contact_number: old.contact_number, address: address, additional_info: old.additional_info },
                     changeSource: "Open Lead Business Profile", actor, actorId
                 });
                 await client.query("COMMIT");
