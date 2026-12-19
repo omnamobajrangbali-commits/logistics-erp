@@ -1896,6 +1896,8 @@ module.exports = async function handleCstEnqApi({
                 }
                 enquirySourceText = `${ch.channel_name} (${ch.lead_source_type} · ${ch.channel_code})`.slice(0, 120);
             }
+            // Preserve legacy channel text when no Lead Source Master record is linked.
+            leadSourceName = leadSourceName || enquirySourceText || "";
 
             // Resolve Received By & Handled By Employees + Auto Department
             let recEmp = null;
