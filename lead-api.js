@@ -1279,7 +1279,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
 
                 const existingRes = await client.query(
                     `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
-                     FROM public.leads WHERE company_id = $1`,
+                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
