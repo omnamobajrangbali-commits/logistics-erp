@@ -153,8 +153,7 @@
                     <button type="button" class="is-active" data-ldm-view="entry">01 · New Lead</button>
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
                     <button type="button" data-ldm-view="history">03 · Upload Review</button>
-                    <button type="button" data-ldm-view="duplicates">04 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
-                    <button type="button" data-ldm-view="calls">05 · Call Verification</button>
+                    <button type="button" data-ldm-view="calls">04 · Call Verification</button>
                 </nav>
 
                 <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
@@ -180,7 +179,7 @@
 
                 <section class="ldm-v2-view" data-ldm-panel="upload" hidden>
                     <div class="ldm-v2-section-head">
-                        <div><span class="ldm-v2-step">STEP 02</span><h3>Excel Upload</h3><p>File select karein aur seedha Upload dabayein — saare rows 03 · Upload Review mein type-wise open honge.</p></div>
+                        <div><span class="ldm-v2-step">STEP 02</span><h3>Excel Upload</h3><p>Sirf file upload karein — har upload ka unique ID banega aur pushing/review alag <strong>03 · Upload Review</strong> tab mein hoga.</p></div>
                     </div>
                     <div class="ldm-v2-upload-card">
                         <label class="ldm-v2-drop" for="ldmV2File">
@@ -196,20 +195,20 @@
                                 <button type="button" id="ldmV2UploadBtn" class="ldm-v2-primary" disabled>↑ Upload</button>
                             </div>
                         </div>
-                        <p class="ldm-v2-note">Duplicate check exact 3 rules par hota hai: normalized Company Name, last 10 digits Contact Number, ya normalized Address. Contact Person akela duplicate nahi hota.</p>
+                        <p class="ldm-v2-note"><strong>Rules:</strong> Lead Source ignored. <strong>ERROR:</strong> Company Name (incl. Pvt Ltd / Private Limited / (P) Ltd), Contact Number, ya dono match (dono match hone par naam ya number badalna zaroori hai). <strong>DUPLICATE:</strong> Contact Person ya Address match.</p>
                     </div>
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="history" hidden>
                     <div class="ldm-v2-section-head">
-                        <div><span class="ldm-v2-step">STEP 03</span><h3>Upload Review &amp; History</h3><p>READY, DUPLICATE, POSSIBLE ya error-type tab click karke rows select karein, message likhein aur push ya delete karein.</p></div>
+                        <div><span class="ldm-v2-step">STEP 03</span><h3>Upload Review &amp; History</h3><p>Push ya Delete karte hi rows yahan se clear ho jaati hain. Sirf pending review rows dikhti hain.</p></div>
                         <div class="ldm-v2-actions">
                             <button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary" title="Refresh upload history">↻ Refresh</button>
                             <button type="button" id="ldmV2ClearUploadHistory" class="ldm-v2-danger" title="Clear all upload history">🗑 Clear All</button>
                         </div>
                     </div>
                     <div class="ldm-v2-import-result">
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total</th><th>Ready</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th><th>Action</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total</th><th>Ready</th><th>Duplicate</th><th>Errors</th><th>Pushed</th><th>Uploaded At</th><th>Action</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="9" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
                     </div>
 
                     <div id="ldmV2ImportResult" class="ldm-v2-import-result" hidden>
@@ -231,24 +230,8 @@
                             </div>
                             <span id="ldmV2ImportSelectedHint" class="ldm-v2-note" style="margin:0;"></span>
                         </div>
-                        <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2ImportSelectAll" class="ldm-v2-import-select-all" aria-label="Select all rows"></th><th>Upload ID</th><th>Row</th><th>Type</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
+                        <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2ImportSelectAll" class="ldm-v2-import-select-all" aria-label="Select all rows"></th><th>Upload ID</th><th>Row</th><th>Type</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason (Date · Upload ID · Lead ID)</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
                     </div>
-                </section>
-
-                <section class="ldm-v2-view" data-ldm-panel="duplicates" hidden>
-                    <div class="ldm-v2-section-head">
-                        <div><span class="ldm-v2-step">STEP 03</span><h3>Duplicate Review Queue</h3><p>Review possible matches before deciding what to keep.</p></div>
-                        <button type="button" id="ldmV2RefreshDup" class="ldm-v2-secondary">↻ Refresh</button>
-                    </div>
-                    <div class="ldm-v2-review-tools">
-                        <label class="ldm-v2-remark"><span>Review Remark (required for approval)</span><input id="ldmV2Remark" maxlength="1000" placeholder="Example: Checked with sales team — this is a different branch"></label>
-                        <div class="ldm-v2-bulk">
-                            <button type="button" id="ldmV2Approve" class="ldm-v2-primary" disabled>Approve Selected as Unique</button>
-                            <button type="button" id="ldmV2Delete" class="ldm-v2-danger" disabled>Delete Selected</button>
-                        </div>
-                    </div>
-                    <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2SelectAll" aria-label="Select all pending duplicates"></th><th>Lead ID</th><th>Company / Contact</th><th>Phone / Address</th><th>Matched Existing Lead</th><th>Match Reason</th><th>Review</th><th>Action</th></tr></thead><tbody id="ldmV2DuplicateBody"><tr><td colspan="7" class="ldm-v2-empty">Loading duplicate reviews...</td></tr></tbody></table></div>
-                    <p class="ldm-v2-note">Delete uses the ERP's safe-delete rule: records with linked history are archived, not permanently destroyed.</p>
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="calls" hidden>
@@ -268,6 +251,31 @@
 <div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head"><input type="checkbox" id="ldmV2CallSelectAll" aria-label="Select all call leads"> Lead ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th><th class="ldm-v2-control-head">Delete</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="13" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
                 </section>
 
+                <div id="ldmV2FixBackdrop" class="ldm-v2-fix-backdrop" hidden>
+                    <div class="ldm-v2-fix-modal" role="dialog" aria-modal="true" aria-labelledby="ldmV2FixTitle">
+                        <div class="ldm-v2-fix-head">
+                            <h4 id="ldmV2FixTitle">Edit &amp; Push Row</h4>
+                            <button type="button" id="ldmV2FixClose" aria-label="Close">×</button>
+                        </div>
+                        <form id="ldmV2FixForm">
+                            <div class="ldm-v2-fix-body">
+                                <p id="ldmV2FixReason" class="ldm-v2-fix-reason"></p>
+                                <div class="ldm-v2-fix-grid">
+                                    <label><span>Company Name *</span><input type="text" id="ldmV2FixCompany" maxlength="240" required></label>
+                                    <label><span>Contact Number</span><input type="text" id="ldmV2FixPhone" maxlength="60"></label>
+                                    <label><span>Contact Person</span><input type="text" id="ldmV2FixPerson" maxlength="180"></label>
+                                    <label><span>Lead Source</span><input type="text" id="ldmV2FixSource" maxlength="120" list="ldmV2FixSourceList"><datalist id="ldmV2FixSourceList"></datalist></label>
+                                    <label class="full"><span>Address</span><textarea id="ldmV2FixAddress" rows="2"></textarea></label>
+                                    <label class="full"><span>Remark / Note (Call Verification mein jayega)</span><input type="text" id="ldmV2FixNote" maxlength="500"></label>
+                                </div>
+                            </div>
+                            <div class="ldm-v2-fix-foot">
+                                <button type="button" id="ldmV2FixCancel" class="ldm-v2-secondary">Cancel</button>
+                                <button type="submit" id="ldmV2FixSubmit" class="ldm-v2-primary">✓ Save &amp; Push</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
 
             </section>`;
 
@@ -304,7 +312,6 @@
                 loadImportBatches();
                 if (selectedImportBatchId) loadImportErrors(selectedImportBatchId, true);
             }
-            if (name === "duplicates") loadDuplicates();
             if (name === "calls") loadCallQueue();
         };
         const makeCell = (row, text, className = "") => {
@@ -317,28 +324,62 @@
         const loadMeta = async () => {
             const result = await api("/api/leads/meta");
             const select = $("ldmV2Source");
+            const datalist = $("ldmV2FixSourceList");
+            if (datalist) datalist.replaceChildren();
             (Array.isArray(result?.sources) ? result.sources : []).forEach(source => {
                 const option = document.createElement("option");
                 option.value = String(source.source_id);
                 option.textContent = source.source_name;
                 select.appendChild(option);
+                if (datalist) {
+                    const dlOpt = document.createElement("option");
+                    dlOpt.value = source.source_name;
+                    datalist.appendChild(dlOpt);
+                }
             });
         };
         let importErrorsReqSeq = 0;
         let selectedImportCounts = null;
         let loadedBatchIds = new Set();
+        let activeFixItem = null;
 
+        const classifyErrorReason = reason => {
+            const text = String(reason || "").trim().toUpperCase();
+            if (/^READY(\b|:|\s|$)/.test(text)) return "ready";
+            if (text.startsWith("DUPLICATE [") || text.startsWith("POSSIBLE DUPLICATE")) return "duplicate";
+            if (text.startsWith("EXACT DUPLICATE")) {
+                if (/(company|contact\s*number|phone)/i.test(text)) return "errors";
+                return "duplicate";
+            }
+            return "errors";
+        };
+        const isHardBlocked = item => {
+            if (item?.hard_block) return true;
+            const upper = String(item?.error_reason || "").trim().toUpperCase();
+            return upper.startsWith("ERROR [COMPANY + NUMBER]") || upper.startsWith("ERROR [FULL MATCH]");
+        };
         const getErrorTypeLabel = item => {
             if (item?.error_type) return String(item.error_type);
             const raw = String(item?.error_reason || "").trim();
+            const upper = raw.toUpperCase();
             const cat = classifyErrorReason(raw);
             if (cat === "ready") return "Ready to Send";
-            if (cat === "possible") return "Possible Duplicate";
-            if (cat === "exact") {
-                const body = raw.replace(/^EXACT DUPLICATE\s*:?\s*/i, "").trim();
-                const matchPart = body.split(/\s+matches\s+/i)[0]?.trim();
-                if (matchPart && /company|contact|phone|address/i.test(matchPart)) return "Duplicate: " + matchPart.slice(0, 40);
-                return "Exact Duplicate";
+            if (upper.startsWith("ERROR [COMPANY + NUMBER]") || upper.startsWith("ERROR [FULL MATCH]")) return "Company + Number";
+            if (upper.startsWith("ERROR [COMPANY]")) return "Company Name";
+            if (upper.startsWith("ERROR [NUMBER]")) return "Contact Number";
+            if (upper.startsWith("DUPLICATE [PERSON + ADDRESS]")) return "Person + Address";
+            if (upper.startsWith("DUPLICATE [PERSON]")) return "Contact Person";
+            if (upper.startsWith("DUPLICATE [ADDRESS]")) return "Address";
+            if (upper.startsWith("POSSIBLE DUPLICATE")) return "Contact Person";
+            if (upper.startsWith("EXACT DUPLICATE")) {
+                const hasCo = /company/i.test(raw);
+                const hasPh = /(contact\s*number|phone)/i.test(raw);
+                const hasAddr = /address/i.test(raw);
+                if (hasCo && hasPh) return "Company + Number";
+                if (hasCo) return "Company Name";
+                if (hasPh) return "Contact Number";
+                if (hasAddr) return "Address";
+                return "Company Name";
             }
             const body = raw.replace(/^ERROR\s*:?\s*/i, "").trim();
             if (/empty row/i.test(body)) return "Empty Row";
@@ -351,13 +392,6 @@
             const clean = String(uploadCode || "").trim();
             if (clean) return clean;
             return batchId ? ("UPLOAD-" + String(batchId).padStart(3, "0")) : "UPLOAD";
-        };
-        const classifyErrorReason = reason => {
-            const text = String(reason || "").trim().toUpperCase();
-            if (/^READY(\b|:|\s|$)/.test(text)) return "ready";
-            if (text.startsWith("EXACT DUPLICATE")) return "exact";
-            if (text.startsWith("POSSIBLE DUPLICATE")) return "possible";
-            return "errors";
         };
         const parseRowData = raw => {
             if (!raw) return {};
@@ -419,7 +453,7 @@
                 allCheck.indeterminate = checkedChecks.length > 0 && checkedChecks.length < allChecks.length;
             }
             const rows = selectedImportErrorRows().filter(row => row.review_status === "Pending");
-            const approvableRows = rows.filter(row => classifyErrorReason(row.error_reason) !== "exact");
+            const approvableRows = rows.filter(row => !isHardBlocked(row));
             const approve = $("ldmV2ImportApproveSelected");
             const del = $("ldmV2ImportDeleteSelected");
             const hint = $("ldmV2ImportSelectedHint");
@@ -428,7 +462,70 @@
             if (hint) hint.textContent = rows.length ? `${rows.length} selected` : "";
         };
 
+        const openFixModal = item => {
+            activeFixItem = item;
+            const data = parseRowData(item.row_data);
+            $("ldmV2FixTitle").textContent = "Edit & Push · Row #" + String(item.row_no || "");
+            $("ldmV2FixReason").textContent = item.error_reason || "Review details before pushing.";
+            $("ldmV2FixCompany").value = data.company_name ?? data["Company Name"] ?? "";
+            $("ldmV2FixPhone").value = data.contact_number ?? data["Contact Person Contact Number"] ?? "";
+            $("ldmV2FixPerson").value = data.contact_person_name ?? data["Contact Person Name"] ?? "";
+            $("ldmV2FixSource").value = data.lead_source ?? data["Lead Source"] ?? "";
+            $("ldmV2FixAddress").value = data.address ?? data["Address"] ?? "";
+            $("ldmV2FixNote").value = String($("ldmV2ImportNote")?.value || "").trim();
+            $("ldmV2FixBackdrop").hidden = false;
+            $("ldmV2FixCompany").focus();
+        };
+        const closeFixModal = () => {
+            activeFixItem = null;
+            $("ldmV2FixBackdrop").hidden = true;
+        };
+
         const bindImportReviewToolbar = () => {
+            const fixClose = $("ldmV2FixClose");
+            if (fixClose && !fixClose.dataset.bound) {
+                fixClose.dataset.bound = "1";
+                fixClose.addEventListener("click", closeFixModal);
+                $("ldmV2FixCancel").addEventListener("click", closeFixModal);
+                $("ldmV2FixBackdrop").addEventListener("click", e => { if (e.target === $("ldmV2FixBackdrop")) closeFixModal(); });
+                $("ldmV2FixForm").addEventListener("submit", async e => {
+                    e.preventDefault();
+                    if (!activeFixItem) return;
+                    const item = activeFixItem;
+                    const corrected = {
+                        company_name: $("ldmV2FixCompany").value.trim(),
+                        contact_number: $("ldmV2FixPhone").value.trim(),
+                        contact_person_name: $("ldmV2FixPerson").value.trim(),
+                        lead_source: $("ldmV2FixSource").value.trim(),
+                        address: $("ldmV2FixAddress").value.trim()
+                    };
+                    if (!corrected.company_name) return message("Company Name is required.", "is-error");
+                    const note = $("ldmV2FixNote").value.trim();
+                    const btn = $("ldmV2FixSubmit");
+                    btn.disabled = true;
+                    btn.textContent = "Pushing...";
+                    try {
+                        const r = await api("/api/leads/import-errors/" + encodeURIComponent(item.error_id) + "/approve", {
+                            row_data: corrected,
+                            confirm_possible_unique: true,
+                            allow_unlisted_source: true,
+                            note
+                        });
+                        closeFixModal();
+                        savedImportErrors = savedImportErrors.filter(row => Number(row.error_id) !== Number(item.error_id));
+                        message((r?.lead?.lead_code || "Lead") + " Call Verification mein push ho gaya aur review se clear ho gaya.", "is-success");
+                        await loadImportErrors(selectedImportBatchId, true);
+                        await loadImportBatches();
+                        if (typeof loadCallQueue === "function") loadCallQueue();
+                    } catch (err) {
+                        message(err.message || "Row push nahi ho saki. Company Name ya Contact Number check karein.", "is-error");
+                        $("ldmV2FixReason").textContent = err.message || "Validation failed.";
+                    } finally {
+                        btn.disabled = false;
+                        btn.textContent = "✓ Save & Push";
+                    }
+                });
+            }
             const allCheck = host.querySelector(".ldm-v2-import-select-all");
             if (allCheck && !allCheck.dataset.bound) {
                 allCheck.dataset.bound = "1";
@@ -443,17 +540,15 @@
                 approve.addEventListener("click", async () => {
                     if (!selectedImportBatchId) return;
                     const rows = selectedImportErrorRows().filter(row => row.review_status === "Pending");
-                    const exactRows = rows.filter(row => classifyErrorReason(row.error_reason) === "exact");
-                    const possibleRows = rows.filter(row => classifyErrorReason(row.error_reason) === "possible");
-                    const errorRows = rows.filter(row => classifyErrorReason(row.error_reason) === "errors");
-                    const targetRows = rows.filter(row => classifyErrorReason(row.error_reason) !== "exact");
+                    const hardBlockedRows = rows.filter(row => isHardBlocked(row));
+                    const targetRows = rows.filter(row => !isHardBlocked(row));
                     if (!targetRows.length) {
-                        return message(exactRows.length ? "Exact Duplicate rows push nahi ho sakti. Unhe Delete karein." : "Select pending rows first.", "is-error");
+                        return message(hardBlockedRows.length ? "Company Name + Contact Number dono matched rows push nahi hongi jab tak naam ya number na badlo." : "Select pending rows first.", "is-error");
                     }
-                    let confirmPossible = false;
-                    if (possibleRows.length) {
-                        confirmPossible = window.confirm(`${possibleRows.length} POSSIBLE duplicate row(s) included hain. Confirm karein ki yeh alag leads hain?`);
-                        if (!confirmPossible) return;
+                    const needsConfirm = targetRows.some(row => classifyErrorReason(row.error_reason) === "duplicate" || /ERROR \[(COMPANY|NUMBER)\]/i.test(String(row.error_reason || "")));
+                    if (needsConfirm) {
+                        const ok = window.confirm(`${targetRows.length} selected row(s) ko confirmation ke saath Call Verification mein push karna hai?` + (hardBlockedRows.length ? ` (${hardBlockedRows.length} Company+Number match blocked rahengi.)` : ""));
+                        if (!ok) return;
                     }
                     const note = String($("ldmV2ImportNote")?.value || "").trim();
                     approve.disabled = true;
@@ -461,15 +556,18 @@
                     try {
                         const result = await api("/api/leads/import-batches/" + encodeURIComponent(selectedImportBatchId) + "/rows/accept", {
                             error_ids: targetRows.map(row => Number(row.error_id)),
-                            confirm_possible_unique: confirmPossible,
+                            confirm_possible_unique: true,
+                            allow_unlisted_source: true,
                             note
                         });
                         const added = Number(result.accepted_count || 0);
-                        const parts = [`${added} lead(s) Call Verification mein push ho gaye`];
-                        if (Number(result.blocked_exact || 0) > 0) parts.push(`${result.blocked_exact} exact duplicate blocked`);
-                        if (Number(result.needs_confirmation || 0) > 0) parts.push(`${result.needs_confirmation} needs confirmation`);
-                        if (Number(result.still_invalid || 0) > 0) parts.push(`${result.still_invalid} error row(s) pehle Fix & Push karein`);
-                        else if (errorRows.length && added === 0) parts.push("Error rows ko pehle ✎ Fix & Push se sudharein");
+                        const acceptedIds = new Set((result.outcomes || []).filter(o => o.status === "accepted").map(o => Number(o.error_id)));
+                        if (acceptedIds.size) {
+                            savedImportErrors = savedImportErrors.filter(row => !acceptedIds.has(Number(row.error_id)));
+                        }
+                        const parts = [`${added} lead(s) Call Verification mein push ho gaye aur yahan se clear ho gaye`];
+                        if (Number(result.blocked_exact || 0) > 0) parts.push(`${result.blocked_exact} Company+Number match blocked (edit zaroori)`);
+                        if (Number(result.still_invalid || 0) > 0) parts.push(`${result.still_invalid} invalid row(s) Fix & Push karein`);
                         message(parts.join(" · ") + ".", added > 0 ? "is-success" : "is-warning");
                         if (added > 0 && $("ldmV2ImportNote")) $("ldmV2ImportNote").value = "";
                         await loadImportErrors(selectedImportBatchId, true);
@@ -527,41 +625,37 @@
             const batchIdNum = Number(selectedImportBatchId || 0);
             const displayUploadCode = formatUploadCode(batchIdNum, batch.upload_code);
             const batchRows = batchIdNum > 0
-                ? savedImportErrors.filter(item => rowMatchesSelectedBatch(item, batchIdNum, batch))
+                ? savedImportErrors.filter(item => rowMatchesSelectedBatch(item, batchIdNum, batch) && item.review_status === "Pending")
                 : [];
             const ready = [];
-            const exact = [];
-            const possible = [];
+            const duplicate = [];
             const errors = [];
             batchRows.forEach(item => {
                 const cat = classifyErrorReason(item.error_reason);
                 if (cat === "ready") ready.push(item);
-                else if (cat === "exact") exact.push(item);
-                else if (cat === "possible") possible.push(item);
+                else if (cat === "duplicate") duplicate.push(item);
                 else errors.push(item);
             });
 
             const hasLoadedRows = batchIdNum > 0 && loadedBatchIds.has(batchIdNum);
             const readyCount = hasLoadedRows
                 ? ready.length
-                : Number(selectedImportCounts?.ready ?? batch.staged_ready_rows ?? batch.pending_ready_rows ?? batch.inserted_count ?? 0);
-            const exactCount = hasLoadedRows
-                ? exact.length
-                : Number(selectedImportCounts?.exact ?? batch.staged_exact_rows ?? batch.pending_exact_rows ?? batch.duplicate_hold_count ?? 0);
-            const possibleCount = hasLoadedRows
-                ? possible.length
-                : Number(selectedImportCounts?.possible ?? batch.staged_possible_rows ?? batch.pending_possible_rows ?? 0);
+                : Number(selectedImportCounts?.ready ?? batch.pending_ready_rows ?? 0);
+            const dupCount = hasLoadedRows
+                ? duplicate.length
+                : Number(selectedImportCounts?.duplicate ?? batch.pending_duplicate_rows ?? 0);
             const errorCount = hasLoadedRows
                 ? errors.length
-                : Number(selectedImportCounts?.errors ?? batch.staged_error_rows ?? batch.pending_error_rows ?? batch.error_count ?? 0);
+                : Number(selectedImportCounts?.errors ?? batch.pending_error_rows ?? 0);
+
+            if (!["ready", "duplicate", "errors"].includes(activeImportFilter)) activeImportFilter = "ready";
 
             const counts = $("ldmV2UploadCounts");
             counts.replaceChildren();
             [
                 ["ready", "READY", readyCount],
-                ["exact", "DUPLICATE", exactCount],
-                ["possible", "POSSIBLE", possibleCount],
-                ["errors", "ERRORS", errorCount]
+                ["duplicate", "DUPLICATE", dupCount],
+                ["errors", "ERROR", errorCount]
             ].forEach(([key, label, count], index) => {
                 const card = document.createElement("button");
                 card.type = "button";
@@ -591,12 +685,10 @@
             });
 
             const categoryRows = activeImportFilter === "ready" ? ready
-                : activeImportFilter === "exact" ? exact
-                : activeImportFilter === "possible" ? possible
-                : activeImportFilter === "errors" ? errors
-                : [];
+                : activeImportFilter === "duplicate" ? duplicate
+                : errors;
 
-            // Build dynamic sub-tabs grouped by exact error / duplicate type inside the active category.
+            // Build dynamic sub-tabs inside DUPLICATE (Contact Person, Address) and ERROR (Company Name, Contact Number, Company + Number, etc.).
             const typeTabs = $("ldmV2ErrorTypeTabs");
             typeTabs.replaceChildren();
             const typeCounts = new Map();
@@ -604,11 +696,21 @@
                 const tLabel = getErrorTypeLabel(item);
                 typeCounts.set(tLabel, (typeCounts.get(tLabel) || 0) + 1);
             });
-            const distinctTypes = Array.from(typeCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+            const preferredOrder = activeImportFilter === "errors"
+                ? ["Company + Number", "Company Name", "Contact Number", "Unknown / Inactive Lead Source", "Missing Company Name", "Invalid Contact Number"]
+                : activeImportFilter === "duplicate"
+                    ? ["Contact Person", "Address", "Person + Address"]
+                    : [];
+            const distinctTypes = Array.from(typeCounts.entries()).sort((a, b) => {
+                const ia = preferredOrder.indexOf(a[0]);
+                const ib = preferredOrder.indexOf(b[0]);
+                if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+                return b[1] - a[1] || a[0].localeCompare(b[0]);
+            });
             if (activeErrorTypeFilter !== "ALL" && !typeCounts.has(activeErrorTypeFilter)) {
                 activeErrorTypeFilter = "ALL";
             }
-            if (distinctTypes.length > 0 && (activeImportFilter === "errors" || activeImportFilter === "exact" || distinctTypes.length > 1)) {
+            if (distinctTypes.length > 0 && (activeImportFilter === "errors" || activeImportFilter === "duplicate")) {
                 typeTabs.hidden = false;
                 const makeTypeTab = (label, key, count) => {
                     const btn = document.createElement("button");
@@ -634,7 +736,7 @@
                 ? categoryRows
                 : categoryRows.filter(item => getErrorTypeLabel(item) === activeErrorTypeFilter);
 
-            const showTable = Boolean(batchIdNum > 0 && ["ready", "exact", "possible", "errors"].includes(activeImportFilter));
+            const showTable = Boolean(batchIdNum > 0);
             $("ldmV2CategoryRows").hidden = !showTable;
             const toolbar = $("ldmV2ImportReviewToolbar");
             if (toolbar) toolbar.hidden = !showTable;
@@ -645,21 +747,22 @@
                 const td = document.createElement("td");
                 td.colSpan = 11;
                 td.className = "ldm-v2-empty";
-                td.textContent = "Is tab mein abhi koi pending row nahi hai.";
+                td.textContent = "All clear — is tab mein koi pending row nahi hai.";
                 tr.appendChild(td);
                 body.appendChild(tr);
             }
             rows.forEach(item => {
                 const data = parseRowData(item.row_data);
-                const category = classifyErrorReason(item.error_reason);
                 const errorType = getErrorTypeLabel(item);
+                const hardBlock = isHardBlocked(item);
                 const tr = document.createElement("tr");
                 const selectCell = document.createElement("td");
                 const check = document.createElement("input");
                 check.type = "checkbox";
                 check.className = "ldm-v2-import-row-check";
                 check.value = String(item.error_id);
-                check.disabled = item.review_status !== "Pending";
+                check.disabled = hardBlock || item.review_status !== "Pending";
+                check.title = hardBlock ? "Edit Company Name or Contact Number first" : "Select row";
                 check.setAttribute("aria-label", "Select row " + String(item.row_no || ""));
                 check.addEventListener("change", updateImportReviewActions);
                 selectCell.appendChild(check);
@@ -672,63 +775,27 @@
                     data.contact_person_name ?? data["Contact Person Name"] ?? "",
                     data.contact_number ?? data["Contact Person Contact Number"] ?? "",
                     data.lead_source ?? data["Lead Source"] ?? "",
-                    data.address ?? data["Address"] ?? "",
-                    item.error_reason || "Needs review"
+                    data.address ?? data["Address"] ?? ""
                 ].forEach(v => {
                     const td = document.createElement("td");
                     td.textContent = String(v ?? "");
                     tr.appendChild(td);
                 });
+                const reasonTd = document.createElement("td");
+                reasonTd.textContent = String(item.error_reason || "Needs review");
+                if (hardBlock) {
+                    const badge = document.createElement("div");
+                    badge.className = "ldm-v2-hard-block-badge";
+                    badge.textContent = "CHANGE COMPANY OR NUMBER";
+                    reasonTd.appendChild(badge);
+                }
+                tr.appendChild(reasonTd);
                 const cell = document.createElement("td");
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "ldm-v2-secondary";
                 button.textContent = "✎ Fix & Push";
-                button.disabled = category === "exact" || item.review_status === "Approved";
-                button.addEventListener("click", async () => {
-                    const fields = [
-                        ["lead_source", "Lead Source"],
-                        ["company_name", "Company Name"],
-                        ["contact_person_name", "Contact Person"],
-                        ["contact_number", "Contact Number"],
-                        ["address", "Address"]
-                    ];
-                    const corrected = {};
-                    const aliases = {
-                        lead_source: "Lead Source",
-                        company_name: "Company Name",
-                        contact_person_name: "Contact Person Name",
-                        contact_number: "Contact Person Contact Number",
-                        address: "Address"
-                    };
-                    for (const [key, label] of fields) {
-                        const v = window.prompt(label + " (correct if needed)", data[key] ?? data[aliases[key]] ?? "");
-                        if (v === null) return;
-                        corrected[key] = v;
-                    }
-                    let confirmPossible = false;
-                    if (category === "possible") {
-                        confirmPossible = window.confirm("Possible match mila hai. Kya yeh alag lead hai?");
-                        if (!confirmPossible) return;
-                    }
-                    const note = String($("ldmV2ImportNote")?.value || "").trim();
-                    button.disabled = true;
-                    try {
-                        const r = await api("/api/leads/import-errors/" + encodeURIComponent(item.error_id) + "/approve", {
-                            row_data: corrected,
-                            confirm_possible_unique: confirmPossible,
-                            note
-                        });
-                        message(formatUploadCode(item.batch_id || batchIdNum, item.upload_code || displayUploadCode) + " · " + (r?.lead?.lead_code || "Lead") + " Call Verification mein push ho gaya.", "is-success");
-                        await loadImportErrors(selectedImportBatchId, true);
-                        await loadImportBatches();
-                        if (typeof loadCallQueue === "function") loadCallQueue();
-                    } catch (e) {
-                        message(e.message || "This row is still invalid or matches an existing lead.", "is-error");
-                    } finally {
-                        button.disabled = category === "exact" || item.review_status === "Approved";
-                    }
-                });
+                button.addEventListener("click", () => openFixModal(item));
                 cell.appendChild(button);
                 tr.appendChild(cell);
                 body.appendChild(tr);
@@ -741,7 +808,8 @@
                 $("ldmV2ImportResult").hidden = false;
                 $("ldmV2SelectedUploadTitle").textContent = displayUploadCode + " · REVIEW";
                 const typeTag = activeErrorTypeFilter === "ALL" ? activeImportFilter.toUpperCase() : activeErrorTypeFilter;
-                $("ldmV2ImportResultSummary").textContent = "Call Verification mein saved: " + Number(batch.actual_saved_count ?? 0) + " · Showing " + typeTag + " (" + rows.length + " row(s)).";
+                const totalPending = readyCount + dupCount + errorCount;
+                $("ldmV2ImportResultSummary").textContent = "Pushed to Call Verification: " + Number(batch.actual_saved_count ?? 0) + " · Pending in Review: " + totalPending + " · Showing " + typeTag + " (" + rows.length + " row(s)).";
             }
         };
 
@@ -791,14 +859,14 @@
 
         const loadImportBatches = async () => {
             const body = $("ldmV2BatchBody"); if (!body) return;
-            body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr>';
+            body.innerHTML = '<tr><td colspan="9" class="ldm-v2-empty">Loading upload history...</td></tr>';
             try {
                 const result = await api("/api/leads/import-batches"), batches = Array.isArray(result?.batches) ? result.batches : [];
                 let shouldFetchSelected = false;
                 if (!selectedImportBatchId && batches.length) {
                     selectedImportBatchId = Number(batches[0].batch_id);
                     selectedImportBatch = batches[0];
-                    activeImportFilter = "ready";
+                    activeImportFilter = Number(batches[0].pending_ready_rows || 0) > 0 ? "ready" : Number(batches[0].pending_duplicate_rows || 0) > 0 ? "duplicate" : "errors";
                     activeErrorTypeFilter = "ALL";
                     $("ldmV2ImportResult").hidden = false;
                     shouldFetchSelected = true;
@@ -813,9 +881,10 @@
                         displayCode,
                         batch.file_name || "",
                         batch.total_rows,
-                        batch.staged_ready_rows ?? batch.pending_ready_rows ?? batch.inserted_count,
-                        batch.staged_exact_rows ?? batch.pending_exact_rows ?? batch.duplicate_hold_count,
-                        batch.staged_error_rows ?? batch.pending_error_rows ?? batch.error_count,
+                        batch.pending_ready_rows ?? 0,
+                        batch.pending_duplicate_rows ?? 0,
+                        batch.pending_error_rows ?? 0,
+                        batch.actual_saved_count ?? batch.inserted_count ?? 0,
                         batch.uploaded_at ? new Date(batch.uploaded_at).toLocaleString() : ""
                     ].forEach(value => {
                         const td = document.createElement("td"); td.textContent = String(value ?? ""); tr.appendChild(td);
@@ -840,7 +909,7 @@
                         selectedImportBatchId = Number(batch.batch_id);
                         selectedImportBatch = batch;
                         selectedImportCounts = null;
-                        activeImportFilter = "ready";
+                        activeImportFilter = Number(batch.pending_ready_rows || 0) > 0 ? "ready" : Number(batch.pending_duplicate_rows || 0) > 0 ? "duplicate" : "errors";
                         activeErrorTypeFilter = "ALL";
                         message("");
                         $("ldmV2ImportResult").hidden = false;
@@ -853,14 +922,14 @@
                     });
                     body.appendChild(tr);
                 });
-                if (!batches.length) body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No upload history yet.</td></tr>';
+                if (!batches.length) body.innerHTML = '<tr><td colspan="9" class="ldm-v2-empty">No upload history yet.</td></tr>';
                 updateUploadDeleteState();
                 if (shouldFetchSelected && selectedImportBatchId) {
                     await loadImportErrors(selectedImportBatchId, true);
                 } else if (selectedImportBatchId) {
                     renderImportErrors();
                 }
-            } catch { body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
+            } catch { body.innerHTML = '<tr><td colspan="9" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
         };
         $("ldmV2RefreshErrors").addEventListener("click", () => loadImportErrors(selectedImportBatchId, true));
         $("ldmV2RefreshBatches").addEventListener("click", loadImportBatches);
@@ -976,13 +1045,7 @@
                 const result = await api("/api/leads/save", payload);
                 const leadCode = result?.lead?.lead_code || "Lead";
                 resetEntry();
-                message(`${leadCode} ${result?.lead?.verification_status === "Duplicate Hold" ? "saved for duplicate review" : "saved successfully"}.`, result?.duplicateMatch ? "is-warning" : "is-success");
-                if (result?.duplicateMatch) await loadDuplicates();
-                if (wasEditing) {
-                    if (result?.duplicateMatch) message(`${leadCode} updated and still needs duplicate review.`, "is-warning");
-                    else message(`${leadCode} updated; duplicate check passed.`, "is-success");
-                    await loadDuplicates();
-                }
+                message(`${leadCode} saved successfully.`, "is-success");
             } catch (error) {
                 message(error.message || "Unable to save lead.", "is-error");
             } finally {
@@ -1039,7 +1102,7 @@
                 selectedImportBatchId = Number(batch.batch_id);
                 selectedImportBatch = { ...batch, upload_code: code };
                 selectedImportCounts = null;
-                activeImportFilter = Number(counts.ready || 0) > 0 ? "ready" : Number(counts.duplicates_held || 0) > 0 ? "exact" : "errors";
+                activeImportFilter = Number(counts.ready || 0) > 0 ? "ready" : Number(counts.duplicates_held || 0) > 0 ? "duplicate" : "errors";
                 activeErrorTypeFilter = "ALL";
                 $("ldmV2File").value = "";
                 selectedFile = null;
@@ -1064,130 +1127,6 @@
             }
         });
 
-        const updateBulkButtons = () => {
-            const checked = host.querySelectorAll(".ldm-v2-row-check:checked").length;
-            $("ldmV2Approve").disabled = checked === 0;
-            $("ldmV2Delete").disabled = checked === 0;
-        };
-        const selectedReviews = () => Array.from(host.querySelectorAll(".ldm-v2-row-check:checked")).map(input => duplicateRows.find(row => String(row.review_id) === input.value)).filter(Boolean);
-
-        const loadDuplicates = async () => {
-            const body = $("ldmV2DuplicateBody");
-            body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Loading duplicate reviews...</td></tr>';
-            try {
-                const result = await api("/api/leads/duplicates");
-                duplicateRows = Array.isArray(result?.reviews) ? result.reviews.filter(row => row.review_status === "Pending") : [];
-                $("ldmV2DupCount").textContent = String(duplicateRows.length);
-                body.replaceChildren();
-                if (!duplicateRows.length) {
-                    body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">No pending duplicate reviews. New flagged rows will appear here.</td></tr>';
-                    updateBulkButtons();
-                    return;
-                }
-                duplicateRows.forEach(item => {
-                    const tr = document.createElement("tr");
-                    const selectCell = document.createElement("td");
-                    const checkbox = document.createElement("input");
-                    checkbox.type = "checkbox";
-                    checkbox.className = "ldm-v2-row-check";
-                    checkbox.value = String(item.review_id);
-                    checkbox.addEventListener("change", updateBulkButtons);
-                    selectCell.appendChild(checkbox);
-                    tr.appendChild(selectCell);
-                    makeCell(tr, item.lead_code);
-                    makeCell(tr, `${item.company_name || "—"} / ${item.contact_person_name || "—"}`);
-                    makeCell(tr, `${item.contact_number || "—"} / ${item.address || "—"}`);
-                    makeCell(tr, `${item.matched_lead_code || "—"} · ${item.matched_company_name || "—"}`);
-                    makeCell(tr, item.match_reason);
-                    makeCell(tr, item.review_status, "is-warn");
-                    const actionCell = document.createElement("td");
-                    actionCell.className = "ldm-v2-row-actions";
-                    const edit = document.createElement("button");
-                    edit.type = "button";
-                    edit.textContent = "Edit";
-                    edit.addEventListener("click", () => editLead(item));
-                    const del = document.createElement("button");
-                    del.type = "button";
-                    del.textContent = "Delete";
-                    del.addEventListener("click", () => deleteLead(item));
-                    actionCell.append(edit, del);
-                    tr.appendChild(actionCell);
-                    body.appendChild(tr);
-                });
-                $("ldmV2SelectAll").checked = false;
-                updateBulkButtons();
-            } catch (error) {
-                body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Could not load duplicate reviews.</td></tr>';
-                message(error.message || "Unable to load duplicate reviews.", "is-error");
-            }
-        };
-
-        const deleteLead = async item => {
-            if (!verifyDeleteGuard()) return message("Delete cancelled. Password did not match.", "is-error");
-            if (!window.confirm(`Delete lead ${item.lead_code}? If it has linked history, ERP will archive it safely.`)) return;
-            try {
-                const result = await api(`/api/leads/${item.lead_id}/delete`, { confirm: true });
-                message(result?.message || "Lead removed from the active list.", "is-success");
-                await loadDuplicates();
-            } catch (error) {
-                message(error.message || "Unable to delete this lead.", "is-error");
-            }
-        };
-
-        $("ldmV2SelectAll").addEventListener("change", () => {
-            host.querySelectorAll(".ldm-v2-row-check").forEach(input => { input.checked = $("ldmV2SelectAll").checked; });
-            updateBulkButtons();
-        });
-        $("ldmV2Approve").addEventListener("click", async () => {
-            const remark = $("ldmV2Remark").value.trim();
-            const rows = selectedReviews();
-            if (!rows.length) return;
-            if (!remark) return message("Enter a review remark before approving selected leads as unique.", "is-error");
-            const button = $("ldmV2Approve");
-            button.disabled = true;
-            button.textContent = "Approving...";
-            try {
-                const result = await api("/api/leads/duplicates/resolve-bulk", {
-                    review_ids: rows.map(row => Number(row.review_id)),
-                    remark
-                });
-                $("ldmV2Remark").value = "";
-                message(result.approved_count + " selected lead(s) approved as unique in one database transaction.", "is-success");
-                await loadDuplicates();
-            } catch (error) {
-                message(error.message || "Some selected reviews could not be approved. Refresh and check the queue.", "is-error");
-                await loadDuplicates();
-            } finally {
-                button.textContent = "Approve Selected as Unique";
-                updateBulkButtons();
-            }
-        });
-        $("ldmV2Delete").addEventListener("click", async () => {
-            const rows = selectedReviews();
-            if (!rows.length) return;
-            if (!verifyDeleteGuard()) return message("Delete cancelled. Password did not match.", "is-error");
-            if (!window.confirm(`Delete ${rows.length} selected lead(s)? Leads with linked history will be archived safely.`)) return;
-            const button = $("ldmV2Delete");
-            button.disabled = true;
-            button.textContent = "Deleting...";
-            let done = 0;
-            try {
-                for (const row of rows) {
-                    await api(`/api/leads/${row.lead_id}/delete`, { confirm: true });
-                    done++;
-                }
-                message(`${done} selected lead(s) removed from the active list. Linked history was preserved by safe archive.`, "is-success");
-                await loadDuplicates();
-            } catch (error) {
-                message(`${done} lead(s) processed before the error: ${error.message || "Please refresh the queue."}`, "is-error");
-                await loadDuplicates();
-            } finally {
-                button.textContent = "Delete Selected";
-                updateBulkButtons();
-            }
-        });
-        $("ldmV2RefreshDup").addEventListener("click", loadDuplicates);
-
         let callQueueRows=[],activeCallFilter="All",activeOutcomeFilter="All",missedOnly=false;
         const CALL_IMPORT_HEADERS=["Lead ID","Lead Source","Company Name","Contact Person","Contact Number","Address","Call Status","Lead Status","Conversation Outcome","Remarks","Next Follow-up Date","Action"];
         const callStatusOf=row=>row.call_outcome==="Contact Successful"?"Received":row.call_outcome==="Invalid Number"?"Invalid":row.call_outcome||"Uncalled";
@@ -1203,7 +1142,9 @@
                 if(from&&d&&d<from)return false;if(to&&d&&d>to)return false;
                 if(q&&![row.lead_code,row.lead_source,row.source_name,row.company_name,row.contact_person_name,row.contact_number,row.address].some(v=>String(v||"").toLowerCase().includes(q)))return false;return true;});
             $("ldmV2OutcomeChips").hidden=activeCallFilter!=="Received";body.replaceChildren();
-            if(!rows.length){body.innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">No leads match these filters.</td></tr>";return;}
+            const callAllCheck = $("ldmV2CallSelectAll");
+            if (callAllCheck) { callAllCheck.checked = false; callAllCheck.indeterminate = false; }
+            if(!rows.length){body.innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">No leads match these filters.</td></tr>";updateCallDeleteButton();return;}
             const statuses=["Switch Off","Invalid","Call Cut","Received"],outcomes=["Transport Requirement Available","Requested Company Visit","Requested Callback","No Current Requirement","Not Interested","Wrong Contact Person","Existing Transporter"];
             rows.forEach(item=>{const tr=document.createElement("tr");
                 const leadIdCell=makeCell(tr,"","ldm-v2-readonly-cell");leadIdCell.textContent="";const rowCheck=document.createElement("input");rowCheck.type="checkbox";rowCheck.className="ldm-v2-call-row-check";rowCheck.value=String(item.lead_id);rowCheck.addEventListener("change",updateCallDeleteButton);leadIdCell.append(rowCheck,document.createTextNode(" "+(item.lead_code||"—")));
@@ -1224,7 +1165,26 @@
         const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
         $("ldmV2CallSelectAll").addEventListener("change",()=>{host.querySelectorAll(".ldm-v2-call-row-check").forEach(x=>x.checked=$("ldmV2CallSelectAll").checked);updateCallDeleteButton();});
         $("ldmV2CallApproveSelected").addEventListener("click",async()=>{const selected=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked"));if(!selected.length)return;let done=0;for(const check of selected){const tr=check.closest("tr"),item=callQueueRows.find(x=>String(x.lead_id)===check.value);if(!item)continue;const call=tr.querySelector(".ldm-v2-row-call-status"),outcome=tr.querySelector(".ldm-v2-row-outcome"),remark=tr.querySelector(".ldm-v2-row-remark"),date=tr.querySelector(".ldm-v2-row-date");const s=call.value,c=outcome.value;if(!s||(s==="Received"&&!c)||((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!date.value))continue;const co=s==="Received"?"Contact Successful":s==="Invalid"?"Invalid Number":s;await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/followups",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:date.value||null,remarks:remark.value.trim()});done++;}message(done+" selected lead(s) saved.","is-success");await loadCallQueue();});
-        $("ldmV2CallDeleteSelected").addEventListener("click",async()=>{const ids=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked")).map(x=>Number(x.value)).filter(Number.isSafeInteger);if(!ids.length)return;if(!window.confirm("Archive "+ids.length+" selected lead(s)? Linked history will be preserved."))return;let done=0;try{for(const id of ids){await api("/api/leads/"+id+"/delete",{confirm:true});done++;}message(done+" selected lead(s) archived.","is-success");await loadCallQueue();}catch(e){message(done+" processed; "+(e.message||"delete failed"),"is-error");await loadCallQueue();}});
+        $("ldmV2CallDeleteSelected").addEventListener("click",async()=>{
+            const ids=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked")).map(x=>Number(x.value)).filter(n=>Number.isSafeInteger(n)&&n>0);
+            if(!ids.length)return;
+            if(!window.confirm("Remove "+ids.length+" selected lead(s)? Unreferenced leads will be deleted; leads with linked history will be safely archived."))return;
+            const btn=$("ldmV2CallDeleteSelected");
+            btn.disabled=true;
+            const orig=btn.textContent;
+            btn.textContent="Deleting...";
+            try{
+                const res=await api("/api/leads/bulk-delete",{lead_ids:ids});
+                message(res?.message||((res?.total_processed||ids.length)+" selected lead(s) removed."),"is-success");
+                await loadCallQueue();
+            }catch(e){
+                message(e.message||"Bulk delete failed.","is-error");
+                await loadCallQueue();
+            }finally{
+                btn.textContent=orig;
+                updateCallDeleteButton();
+            }
+        });
         $("ldmV2CallExport").addEventListener("click",()=>window.location.assign("/api/leads/call-verification/export.xlsx"));
         $("ldmV2CallImportFile").addEventListener("change",()=>{const file=$("ldmV2CallImportFile").files?.[0];$("ldmV2CallImport").disabled=!file;if(file)message("Selected "+file.name+". Click Apply Excel to validate and upload.","");});
         $("ldmV2CallImport").addEventListener("click",async()=>{const file=$("ldmV2CallImportFile").files?.[0];if(!file)return;const button=$("ldmV2CallImport");button.disabled=true;button.textContent="Reading...";try{const ext=file.name.toLowerCase().split(".").pop();let matrix;if(ext==="xlsx")matrix=await parseXlsxFile(file);else throw new Error("Upload the .xlsx file exported from Call Verification.");if(!matrix.length)throw new Error("No rows found.");const heads=matrix[0].map(normalizeHeader);if(!CALL_IMPORT_HEADERS.every((h,i)=>heads[i]===normalizeHeader(h)))throw new Error("Headers do not match the Call Verification export. Do not rename or reorder columns.");const rows=matrix.slice(1).filter(r=>r.some(v=>String(v||"").trim())).map(r=>{const rawDate=String(r[10]||"").trim();const dateValue=/^\d+(?:\.\d+)?$/.test(rawDate)?new Date(Date.UTC(1899,11,30)+Number(rawDate)*86400000).toISOString().slice(0,10):rawDate.slice(0,10);return {lead_id:String(r[0]||"").trim(),call_status:String(r[6]||"").trim(),lead_status:String(r[7]||"").trim(),conversation_outcome:String(r[8]||"").trim(),remarks:String(r[9]||"").trim(),next_followup_date:dateValue,action:String(r[11]||"SAVE").trim()};});if(!rows.length)throw new Error("No data rows found.");if(!window.confirm("Apply "+rows.length+" Excel row(s) by Lead ID? SAVE updates call details; DELETE archives the selected lead and preserves its linked history."))throw new Error("Excel upload cancelled.");button.textContent="Applying...";const result=await api("/api/leads/call-verification/import",{rows});const s=result.summary||{},failed=(result.results||[]).filter(x=>x.status==="error");message("Excel applied: "+(s.saved||0)+" saved · "+(s.deleted||0)+" archived · "+(s.errors||0)+" errors."+(failed.length?" First error: "+failed[0].reason:""),failed.length?"is-warning":"is-success");$("ldmV2CallImportFile").value="";await loadCallQueue();}catch(e){message(e.message||"Excel upload failed.","is-error");}finally{button.textContent="↑ Apply Excel";button.disabled=!$("ldmV2CallImportFile").files?.length;}});
@@ -1233,6 +1193,5 @@
         $("ldmV2MissedToggle").addEventListener("click",()=>{missedOnly=!missedOnly;activeCallFilter=missedOnly?"Missed / Overdue":"All";host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.callFilter===activeCallFilter));renderCallQueue();});
         ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch"].forEach(id=>$(id).addEventListener("input",renderCallQueue));$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
-        loadDuplicates();
     };
 })();

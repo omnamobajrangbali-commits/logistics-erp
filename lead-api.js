@@ -44,26 +44,58 @@ function normName(val) {
     return String(val || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+function normCompanyName(val) {
+    let s = String(val || "").toLowerCase().trim();
+    if (!s) return "";
+    s = s.replace(/&/g, " and ");
+    s = s.replace(/[().,/_-]+/g, " ").replace(/\s+/g, " ").trim();
+    // Normalize common Indian/international legal suffixes only at the end of the company name.
+    s = s.replace(/\b(?:private\s+limited|pvt\s+limited|private\s+ltd|pvt\s+ltd|p\s+ltd|p\s+limited|pvtltd)\s*$/i, " pvtltd");
+    s = s.replace(/\b(?:limited|ltd)\s*$/i, " ltd");
+    s = s.replace(/\b(?:limited\s+liability\s+partnership|l\s*l\s*p)\s*$/i, " llp");
+    return s.replace(/[^a-z0-9]/g, "");
+}
+
+function formatDateDMY(val) {
+    if (!val) return new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }).replace(/\//g, "-");
+    const d = val instanceof Date ? val : new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
+    return d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }).replace(/\//g, "-");
+}
+
 function classifyImportErrorReason(reason) {
     const text = String(reason || "").trim().toUpperCase();
     if (/^READY(\b|:|\s|$)/.test(text)) return "ready";
-    if (text.startsWith("EXACT DUPLICATE")) return "exact";
-    if (text.startsWith("POSSIBLE DUPLICATE")) return "possible";
+    if (text.startsWith("DUPLICATE [") || text.startsWith("POSSIBLE DUPLICATE")) return "duplicate";
+    if (text.startsWith("EXACT DUPLICATE")) {
+        // Legacy rows: keep Company/Number under errors, Person/Address under duplicate.
+        if (/(company|contact\s*number|phone)/i.test(text)) return "errors";
+        return "duplicate";
+    }
     return "errors";
 }
 
 function getImportErrorType(reason) {
     const raw = String(reason || "").trim();
+    const upper = raw.toUpperCase();
     const cat = classifyImportErrorReason(raw);
     if (cat === "ready") return "Ready to Send";
-    if (cat === "possible") return "Possible Duplicate";
-    if (cat === "exact") {
-        const body = raw.replace(/^EXACT DUPLICATE\s*:?\s*/i, "").trim();
-        const matchPart = body.split(/\s+matches\s+/i)[0]?.trim();
-        if (matchPart && /company|contact|phone|address/i.test(matchPart)) {
-            return `Duplicate: ${matchPart.slice(0, 40)}`;
-        }
-        return "Exact Duplicate";
+    if (upper.startsWith("ERROR [COMPANY + NUMBER]") || upper.startsWith("ERROR [FULL MATCH]")) return "Company + Number";
+    if (upper.startsWith("ERROR [COMPANY]")) return "Company Name";
+    if (upper.startsWith("ERROR [NUMBER]")) return "Contact Number";
+    if (upper.startsWith("DUPLICATE [PERSON + ADDRESS]")) return "Person + Address";
+    if (upper.startsWith("DUPLICATE [PERSON]")) return "Contact Person";
+    if (upper.startsWith("DUPLICATE [ADDRESS]")) return "Address";
+    if (upper.startsWith("POSSIBLE DUPLICATE")) return "Contact Person";
+    if (upper.startsWith("EXACT DUPLICATE")) {
+        const hasCo = /company/i.test(raw);
+        const hasPh = /(contact\s*number|phone)/i.test(raw);
+        const hasAddr = /address/i.test(raw);
+        if (hasCo && hasPh) return "Company + Number";
+        if (hasCo) return "Company Name";
+        if (hasPh) return "Contact Number";
+        if (hasAddr) return "Address";
+        return "Company Name";
     }
     const body = raw.replace(/^ERROR\s*:?\s*/i, "").trim();
     if (/empty row/i.test(body)) return "Empty Row";
@@ -74,41 +106,143 @@ function getImportErrorType(reason) {
     return (firstSentence || "Validation Error").slice(0, 44);
 }
 
+function isHardBlockedMatch(dup) {
+    return Boolean(dup && (dup.hard_block || dup.match_type === "company_number_match" || dup.match_type === "full_exact_match"));
+}
+
+function isHardBlockedReason(reason) {
+    const upper = String(reason || "").trim().toUpperCase();
+    return upper.startsWith("ERROR [COMPANY + NUMBER]") || upper.startsWith("ERROR [FULL MATCH]");
+}
+
 function formatUploadCode(batchId, uploadCode) {
     const clean = String(uploadCode || "").trim();
     if (clean) return clean;
-    return `UPLOAD-${String(batchId).padStart(3, "0")}`;
+    return batchId ? `UPLOAD-${String(batchId).padStart(3, "0")}` : "MANUAL";
 }
 
-function detectDuplicateMatch(candidate, existingLeads) {
-    const c = {
-        company: normName(candidate.company_name),
-        phone: normPhone(candidate.contact_number),
-        address: normName(candidate.address)
-    };
+function formatMatchReference(ex, fallbackUploadCode = "") {
+    const dateStr = formatDateDMY(ex.uploaded_at || ex.created_at);
+    const upCode = ex.upload_code
+        ? String(ex.upload_code).trim()
+        : (ex.import_batch_id ? formatUploadCode(ex.import_batch_id, "") : (fallbackUploadCode || "MANUAL ENTRY"));
+    const leadLabel = ex.lead_code
+        ? `Lead ID ${ex.lead_code}`
+        : (ex.same_upload_row_no ? `Row #${ex.same_upload_row_no}` : "Existing Lead");
+    return `Dated ${dateStr} · Upload ID ${upCode} · ${leadLabel}`;
+}
+
+function detectDuplicateMatch(candidate, existingLeads, currentUploadCode = "") {
+    const cCompany = normCompanyName(candidate.company_name);
+    const cPhone = normPhone(candidate.contact_number);
+    const cPerson = normName(candidate.contact_person_name);
+    const cAddress = normName(candidate.address);
+    let best = null;
+    let bestRank = 0;
+
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-        const e = {
-            company: normName(ex.company_name),
-            phone: normPhone(ex.contact_number),
-            address: normName(ex.address)
-        };
-        const reasons = [];
-        if (Boolean(c.company) && c.company === e.company) reasons.push("Company Name");
-        if (c.phone.length === 10 && e.phone.length === 10 && c.phone === e.phone) reasons.push("Contact Number");
-        if (Boolean(c.address) && c.address === e.address) reasons.push("Address");
-        if (reasons.length) {
-            return {
-                matched_lead_id: ex.lead_id,
-                matched_lead_code: ex.lead_code,
-                matched_company_name: ex.company_name,
-                match_type: "exact_duplicate",
-                match_class: "exact",
-                match_reason: `${reasons.join(", ")} matches ${ex.lead_code}.`
+        const eCompany = normCompanyName(ex.company_name);
+        const ePhone = normPhone(ex.contact_number);
+        const ePerson = normName(ex.contact_person_name);
+        const eAddress = normName(ex.address);
+
+        // Lead Source is intentionally IGNORED per business rule.
+        const companyMatch = Boolean(cCompany) && cCompany === eCompany;
+        const phoneMatch = cPhone.length === 10 && ePhone.length === 10 && cPhone === ePhone;
+        const personMatch = Boolean(cPerson) && cPerson === ePerson;
+        const addressMatch = Boolean(cAddress) && cAddress === eAddress;
+
+        if (!companyMatch && !phoneMatch && !personMatch && !addressMatch) continue;
+
+        let rank = 0;
+        let matchType = "";
+        let matchClass = "";
+        let category = "duplicate";
+        let hardBlock = false;
+        let prefix = "";
+        let detail = "";
+
+        const ref = formatMatchReference(ex, currentUploadCode);
+
+        if (companyMatch && phoneMatch && personMatch && addressMatch) {
+            rank = 6;
+            matchType = "full_exact_match";
+            matchClass = "exact";
+            category = "errors";
+            hardBlock = true;
+            prefix = "ERROR [COMPANY + NUMBER]";
+            detail = `${ref} — Exact full-row match (Company Name, Contact Person, Contact Number & Address all matched). Change Company Name or Contact Number before pushing.`;
+        } else if (companyMatch && phoneMatch) {
+            rank = 5;
+            matchType = "company_number_match";
+            matchClass = "exact";
+            category = "errors";
+            hardBlock = true;
+            prefix = "ERROR [COMPANY + NUMBER]";
+            detail = `${ref} — Company Name & Contact Number both matched. Clarification required: change Company Name or Contact Number before pushing.`;
+        } else if (companyMatch) {
+            rank = 4;
+            matchType = "company_match";
+            matchClass = "error_company";
+            category = "errors";
+            hardBlock = false;
+            prefix = "ERROR [COMPANY]";
+            detail = `${ref} — Company Name matched ("${ex.company_name || ""}"). Verify before pushing or edit Company Name.`;
+        } else if (phoneMatch) {
+            rank = 3;
+            matchType = "phone_match";
+            matchClass = "error_phone";
+            category = "errors";
+            hardBlock = false;
+            prefix = "ERROR [NUMBER]";
+            detail = `${ref} — Contact Number matched (${ex.contact_number || ""}). Verify before pushing or edit Contact Number.`;
+        } else if (personMatch && addressMatch) {
+            rank = 2;
+            matchType = "person_address_match";
+            matchClass = "possible";
+            category = "duplicate";
+            hardBlock = false;
+            prefix = "DUPLICATE [PERSON + ADDRESS]";
+            detail = `${ref} — Contact Person & Address both matched.`;
+        } else if (personMatch) {
+            rank = 1;
+            matchType = "person_match";
+            matchClass = "possible";
+            category = "duplicate";
+            hardBlock = false;
+            prefix = "DUPLICATE [PERSON]";
+            detail = `${ref} — Contact Person matched ("${ex.contact_person_name || ""}").`;
+        } else {
+            rank = 1;
+            matchType = "address_match";
+            matchClass = "possible";
+            category = "duplicate";
+            hardBlock = false;
+            prefix = "DUPLICATE [ADDRESS]";
+            detail = `${ref} — Address matched.`;
+        }
+
+        if (rank > bestRank) {
+            bestRank = rank;
+            best = {
+                matched_lead_id: ex.lead_id || null,
+                matched_lead_code: ex.lead_code || (ex.same_upload_row_no ? `Row #${ex.same_upload_row_no}` : ""),
+                matched_company_name: ex.company_name || "",
+                matched_upload_code: ex.upload_code || currentUploadCode || "",
+                matched_date: formatDateDMY(ex.uploaded_at || ex.created_at),
+                match_type: matchType,
+                match_class: matchClass,
+                category,
+                hard_block: hardBlock,
+                reason_prefix: prefix,
+                match_reason: detail,
+                fields: { company: companyMatch, phone: phoneMatch, person: personMatch, address: addressMatch }
             };
+            if (rank === 6) break;
         }
     }
-    return null;
+    return best;
 }
 
 async function buildXlsxTemplate() {
@@ -205,7 +339,16 @@ async function refreshImportBatchCounts(db, companyId, batchId) {
                  SELECT COUNT(*)::int FROM public.lead_import_errors e
                  WHERE e.company_id = b.company_id AND e.batch_id = b.batch_id
                    AND e.review_status = 'Pending'
-                   AND (UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%' OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%')
+                   AND (
+                       UPPER(TRIM(e.error_reason)) LIKE 'DUPLICATE [%'
+                       OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
+                       OR (
+                           UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                           AND UPPER(e.error_reason) NOT LIKE '%COMPANY%'
+                           AND UPPER(e.error_reason) NOT LIKE '%CONTACT NUMBER%'
+                           AND UPPER(e.error_reason) NOT LIKE '%PHONE%'
+                       )
+                   )
              ),
              error_count = (
                  SELECT COUNT(*)::int FROM public.lead_import_errors e
@@ -215,8 +358,14 @@ async function refreshImportBatchCounts(db, companyId, batchId) {
                        UPPER(TRIM(e.error_reason)) = 'READY'
                        OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
                        OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
-                       OR UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                       OR UPPER(TRIM(e.error_reason)) LIKE 'DUPLICATE [%'
                        OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
+                       OR (
+                           UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                           AND UPPER(e.error_reason) NOT LIKE '%COMPANY%'
+                           AND UPPER(e.error_reason) NOT LIKE '%CONTACT NUMBER%'
+                           AND UPPER(e.error_reason) NOT LIKE '%PHONE%'
+                       )
                    )
              )
          WHERE b.company_id = $1 AND b.batch_id = $2`,
@@ -486,12 +635,13 @@ async function generateNextVisitCode(client, companyId) {
 
 const VALID_RELIABILITY = new Set(["", "Confirmed", "Approximate", "Unconfirmed"]);
 
-function validateImportRow(raw, activeSourceMap) {
-    const lead_source = cleanStr(raw.lead_source, 120);
-    const company_name = cleanStr(raw.company_name, 240);
-    const contact_person_name = cleanStr(raw.contact_person_name, 180);
-    const contact_number = cleanStr(raw.contact_number, 60);
-    const address = cleanText(raw.address, 2000);
+function validateImportRow(raw, activeSourceMap, options = {}) {
+    const allowUnlistedSource = Boolean(options && options.allowUnlistedSource);
+    const lead_source = cleanStr(raw.lead_source ?? raw["Lead Source"], 120);
+    const company_name = cleanStr(raw.company_name ?? raw["Company Name"], 240);
+    const contact_person_name = cleanStr(raw.contact_person_name ?? raw["Contact Person Name"], 180);
+    const contact_number = cleanStr(raw.contact_number ?? raw["Contact Person Contact Number"], 60);
+    const address = cleanText(raw.address ?? raw["Address"], 2000);
     const additional_info = "";
     const errors = [];
     const warnings = [];
@@ -515,7 +665,11 @@ function validateImportRow(raw, activeSourceMap) {
     if (lead_source) {
         matchedSource = activeSourceMap.get(lead_source.toLowerCase()) || null;
         if (!matchedSource) {
-            errors.push(`Unknown or inactive Lead Source "${lead_source}". Create/activate it in MASTER → Lead Source Master first.`);
+            if (allowUnlistedSource) {
+                warnings.push(`Unlisted Lead Source "${lead_source}" kept as text.`);
+            } else {
+                errors.push(`Unknown or inactive Lead Source "${lead_source}". Create/activate it in MASTER → Lead Source Master first.`);
+            }
         }
     } else {
         warnings.push("Lead Source is blank (optional, can be assigned later).");
@@ -920,7 +1074,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             e.row_no, e.row_data, e.error_reason, e.review_status, e.created_at
                      FROM public.lead_import_errors e
                      INNER JOIN public.lead_import_batches b ON b.batch_id = e.batch_id AND b.company_id = e.company_id
-                     WHERE e.company_id = $1 AND e.batch_id = $2
+                     WHERE e.company_id = $1 AND e.batch_id = $2 AND e.review_status = 'Pending'
                      ORDER BY e.row_no ASC, e.error_id ASC LIMIT 2000`,
                     [companyId, batchId, uploadCode]
                 );
@@ -928,22 +1082,24 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     ...item,
                     batch_id: batchId,
                     upload_code: uploadCode,
-                    error_type: getImportErrorType(item.error_reason)
+                    error_type: getImportErrorType(item.error_reason),
+                    category: classifyImportErrorReason(item.error_reason),
+                    hard_block: isHardBlockedReason(item.error_reason)
                 }));
                 const counts = {
-                    ready: 0, exact: 0, possible: 0, errors: 0,
-                    ready_pending: 0, exact_pending: 0, possible_pending: 0, errors_pending: 0,
+                    ready: 0, duplicate: 0, errors: 0,
+                    ready_pending: 0, duplicate_pending: 0, errors_pending: 0,
                     returned_rows: rows.length
                 };
                 const typeMap = new Map();
                 for (const item of rows) {
-                    const cat = classifyImportErrorReason(item.error_reason);
-                    counts[cat]++;
-                    if (item.review_status === "Pending") counts[`${cat}_pending`]++;
+                    const cat = item.category;
+                    counts[cat] = (counts[cat] || 0) + 1;
+                    counts[`${cat}_pending`] = (counts[`${cat}_pending`] || 0) + 1;
                     const tKey = `${cat}::${item.error_type}`;
                     const entry = typeMap.get(tKey) || { category: cat, label: item.error_type, count: 0, pending_count: 0 };
                     entry.count++;
-                    if (item.review_status === "Pending") entry.pending_count++;
+                    entry.pending_count++;
                     typeMap.set(tKey, entry);
                 }
                 const errorTypes = Array.from(typeMap.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
@@ -999,33 +1155,39 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     sourceMap.set(String(source.source_name || "").toLowerCase().trim(), source);
                     sourceMap.set(String(source.source_code || "").toLowerCase().trim(), source);
                 }
-                const v = validateImportRow(raw, sourceMap);
+                const allowUnlistedSource = body.allow_unlisted_source !== false;
+                const v = validateImportRow(raw, sourceMap, { allowUnlistedSource });
                 if (v.isEmpty || v.errors.length) {
                     await client.query("ROLLBACK");
-                    return sendJson(res, 400, { success: false, errors: v.errors.length ? v.errors : ["Row is empty."] });
+                    return sendJson(res, 400, { success: false, errors: v.errors.length ? v.errors : ["Row is empty."], message: (v.errors.length ? v.errors : ["Row is empty."]).join(" ") });
                 }
                 const existing = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
-                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                    `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                            l.verification_status, l.import_batch_id, l.created_at,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
+                            b.uploaded_at
+                     FROM public.leads l
+                     LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch({
                     company_name: v.company_name, contact_person_name: v.contact_person_name,
                     contact_number: v.contact_number, address: v.address
                 }, existing.rows);
-                if (dup && dup.match_class === "exact") {
+                if (dup && isHardBlockedMatch(dup)) {
                     await client.query("ROLLBACK");
-                    return sendJson(res, 409, { success: false, duplicate: true, duplicateMatch: dup,
-                        message: "This row still exactly matches an existing lead. It cannot be added." });
+                    return sendJson(res, 409, { success: false, duplicate: true, hard_block: true, duplicateMatch: dup,
+                        message: `${dup.match_reason}` });
                 }
-                if (dup && dup.match_class === "possible" && body.confirm_possible_unique !== true) {
+                if (dup && body.confirm_possible_unique !== true) {
                     await client.query("ROLLBACK");
-                    return sendJson(res, 409, { success: false, duplicate: true, duplicateMatch: dup,
-                        message: "Possible duplicate found. Confirm that this is a different lead before approving." });
+                    return sendJson(res, 409, { success: false, duplicate: true, hard_block: false, duplicateMatch: dup,
+                        message: `${dup.match_reason} Confirm karein ki yeh push karna hai.` });
                 }
                 const leadCode = await generateNextLeadCode(client, companyId);
                 const sourceId = v.matchedSource ? v.matchedSource.source_id : null;
-                const sourceName = v.matchedSource ? v.matchedSource.source_name : "";
+                const sourceName = v.matchedSource ? v.matchedSource.source_name : v.lead_source;
                 const note = cleanText(body.note || body.message || body.remark, 1000);
                 const ins = await client.query(
                     `INSERT INTO public.leads (
@@ -1078,41 +1240,31 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                        )) AS pending_ready_rows,
                     (SELECT COUNT(*)::int FROM public.lead_import_errors e
                      WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
-                       AND UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%') AS pending_exact_rows,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
-                       AND UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%') AS pending_possible_rows,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
-                       AND NOT (
-                           UPPER(TRIM(e.error_reason)) = 'READY'
-                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
-                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
-                           OR UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
-                           OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
-                       )) AS pending_error_rows,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
                        AND (
-                           UPPER(TRIM(e.error_reason)) = 'READY'
-                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
-                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
-                       )) AS staged_ready_rows,
+                           UPPER(TRIM(e.error_reason)) LIKE 'DUPLICATE [%'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
+                           OR (
+                               UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                               AND UPPER(e.error_reason) NOT LIKE '%COMPANY%'
+                               AND UPPER(e.error_reason) NOT LIKE '%CONTACT NUMBER%'
+                               AND UPPER(e.error_reason) NOT LIKE '%PHONE%'
+                           )
+                       )) AS pending_duplicate_rows,
                     (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
-                       AND UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%') AS staged_exact_rows,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
-                       AND UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%') AS staged_possible_rows,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
                        AND NOT (
                            UPPER(TRIM(e.error_reason)) = 'READY'
                            OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
                            OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
-                           OR UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'DUPLICATE [%'
                            OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
-                       )) AS staged_error_rows,
+                           OR (
+                               UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                               AND UPPER(e.error_reason) NOT LIKE '%COMPANY%'
+                               AND UPPER(e.error_reason) NOT LIKE '%CONTACT NUMBER%'
+                               AND UPPER(e.error_reason) NOT LIKE '%PHONE%'
+                           )
+                       )) AS pending_error_rows,
                     (SELECT COUNT(*)::int FROM public.leads l
                      WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=FALSE) AS active_linked_leads,
                     (SELECT COUNT(*)::int FROM public.leads l
@@ -1275,34 +1427,41 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     sourceMap.set(String(source.source_code||"").toLowerCase().trim(),source);
                 }
                 const existing = await client.query(
-                    `SELECT lead_id,lead_code,company_name,contact_person_name,contact_number,address,verification_status
-                     FROM public.leads WHERE company_id=$1 AND COALESCE(is_archived,FALSE)=FALSE`,[companyId]);
+                    `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                            l.verification_status, l.import_batch_id, l.created_at,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
+                            b.uploaded_at
+                     FROM public.leads l
+                     LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE`,[companyId]);
                 const working = [...existing.rows];
+                const batchUploadCode = formatUploadCode(batchId, owned.rows[0].upload_code);
+                const allowUnlistedSource = body.allow_unlisted_source !== false;
                 const outcomes = [];
                 let accepted=0, exact=0, possible=0, invalid=0;
                 for (const row of selected.rows) {
                     const raw = row.row_data || {};
-                    const v = validateImportRow(raw,sourceMap);
+                    const v = validateImportRow(raw, sourceMap, { allowUnlistedSource });
                     if (v.isEmpty || v.errors.length) {
                         invalid++;
                         outcomes.push({error_id:row.error_id,status:"pending",reason:v.errors.join(" ")||"Row is empty."});
                         continue;
                     }
                     const dup = detectDuplicateMatch({company_name:v.company_name,contact_person_name:v.contact_person_name,
-                        contact_number:v.contact_number,address:v.address},working);
-                    if (dup && dup.match_class==="exact") {
+                        contact_number:v.contact_number,address:v.address}, working, batchUploadCode);
+                    if (dup && isHardBlockedMatch(dup)) {
                         exact++;
                         outcomes.push({error_id:row.error_id,status:"blocked_exact_duplicate",reason:dup.match_reason,match:dup});
                         continue;
                     }
-                    if (dup && dup.match_class==="possible" && body.confirm_possible_unique!==true) {
+                    if (dup && body.confirm_possible_unique !== true) {
                         possible++;
                         outcomes.push({error_id:row.error_id,status:"needs_confirmation",reason:dup.match_reason,match:dup});
                         continue;
                     }
                     const leadCode = await generateNextLeadCode(client,companyId);
                     const sourceId = v.matchedSource ? v.matchedSource.source_id : null;
-                    const sourceName = v.matchedSource ? v.matchedSource.source_name : "";
+                    const sourceName = v.matchedSource ? v.matchedSource.source_name : v.lead_source;
                     const note = cleanText(body.note || body.message || body.remark, 1000);
                     const ins = await client.query(
                         `INSERT INTO public.leads(company_id,branch_id,lead_code,source_id,lead_source,company_name,
@@ -1315,7 +1474,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     await client.query(
                         `UPDATE public.lead_import_errors SET review_status='Approved',reviewed_at=NOW(),reviewed_by=$1
                          WHERE company_id=$2 AND error_id=$3`,[actor,companyId,row.error_id]);
-                    working.push({lead_id:ins.rows[0].lead_id,lead_code:ins.rows[0].lead_code,
+                    working.push({lead_id:ins.rows[0].lead_id,lead_code:ins.rows[0].lead_code,import_batch_id:batchId,
+                        upload_code:batchUploadCode,created_at:new Date(),
                         company_name:v.company_name,contact_person_name:v.contact_person_name,
                         contact_number:v.contact_number,address:v.address,verification_status:"Unverified"});
                     accepted++;
@@ -1718,6 +1878,83 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             });
         }
 
+        // Atomic BULK DELETE / SAFE ARCHIVE (handles 100s of selected leads in one transaction)
+        if (method === "POST" && urlPath === "/api/leads/bulk-delete") {
+            const body = await readBody(req, 1024 * 1024);
+            const ids = [...new Set((Array.isArray(body.lead_ids) ? body.lead_ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+            if (!ids.length) return deny(res, 400, "SELECT AT LEAST ONE LEAD TO DELETE");
+            if (ids.length > 1000) return deny(res, 400, "BULK DELETE LIMIT IS 1000 LEADS");
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const existing = await client.query(
+                    `SELECT lead_id, lead_code, verification_status
+                     FROM public.leads
+                     WHERE company_id = $1 AND lead_id = ANY($2::bigint[])`,
+                    [companyId, ids]
+                );
+                if (!existing.rows.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 404, "NO MATCHING LEADS FOUND");
+                }
+                const targetIds = existing.rows.map(r => Number(r.lead_id));
+                const refRes = await client.query(
+                    `SELECT l.lead_id
+                     FROM public.leads l
+                     WHERE l.company_id = $1 AND l.lead_id = ANY($2::bigint[])
+                       AND (
+                           EXISTS (SELECT 1 FROM public.lead_followups f WHERE f.company_id = $1 AND f.lead_id = l.lead_id)
+                           OR EXISTS (SELECT 1 FROM public.lead_field_visits v WHERE v.company_id = $1 AND v.lead_id = l.lead_id)
+                           OR EXISTS (SELECT 1 FROM public.lead_duplicate_reviews d WHERE d.company_id = $1 AND (d.lead_id = l.lead_id OR d.matched_lead_id = l.lead_id))
+                           OR EXISTS (SELECT 1 FROM public.lead_audit_log a WHERE a.company_id = $1 AND a.lead_id = l.lead_id)
+                       )`,
+                    [companyId, targetIds]
+                );
+                const archiveSet = new Set(refRes.rows.map(r => Number(r.lead_id)));
+                const archiveIds = targetIds.filter(id => archiveSet.has(id));
+                const deleteIds = targetIds.filter(id => !archiveSet.has(id));
+
+                if (archiveIds.length) {
+                    await client.query(
+                        `UPDATE public.leads
+                         SET is_archived = TRUE,
+                             archived_at = NOW(),
+                             archived_by = $1,
+                             archived_reason = 'Bulk archived from Lead Call Verification (history preserved)',
+                             updated_by = $1,
+                             updated_at = NOW()
+                         WHERE company_id = $2 AND lead_id = ANY($3::bigint[])`,
+                        [actor, companyId, archiveIds]
+                    );
+                }
+                if (deleteIds.length) {
+                    await client.query(
+                        `UPDATE public.leads SET merged_into_lead_id = NULL
+                         WHERE company_id = $1 AND merged_into_lead_id = ANY($2::bigint[])`,
+                        [companyId, deleteIds]
+                    );
+                    await client.query(
+                        `DELETE FROM public.leads
+                         WHERE company_id = $1 AND lead_id = ANY($2::bigint[])`,
+                        [companyId, deleteIds]
+                    );
+                }
+                await client.query("COMMIT");
+                return sendJson(res, 200, {
+                    success: true,
+                    total_processed: targetIds.length,
+                    archived_count: archiveIds.length,
+                    deleted_count: deleteIds.length,
+                    message: `${targetIds.length} lead(s) removed (${deleteIds.length} deleted, ${archiveIds.length} safely archived).`
+                });
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
+        }
+
         // DELETE lead (SAFE ARCHIVE if referenced by follow-ups, visits, duplicate reviews, or audit log; permanent delete only if unreferenced)
         const delMatch = urlPath.match(/^\/api\/leads\/(\d+)(?:\/delete)?$/);
         if ((method === "DELETE" && oneMatch) || (method === "POST" && urlPath.match(/^\/api\/leads\/(\d+)\/delete$/))) {
@@ -1896,8 +2133,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
-                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                    `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                            l.verification_status, l.import_batch_id, l.created_at,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
+                            b.uploaded_at
+                     FROM public.leads l
+                     LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
@@ -1906,8 +2148,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 );
                 if (dup) {
                     await client.query("ROLLBACK");
-                    return sendJson(res, 409, { success: false, duplicate: true, duplicateMatch: dup,
-                        message: dup.match_class === "exact" ? "This lead already exists. It was not added to Lead Master." : "Possible duplicate found. Review the matching lead before adding this record." });
+                    return sendJson(res, 409, { success: false, duplicate: true, hard_block: isHardBlockedMatch(dup), duplicateMatch: dup,
+                        message: dup.match_reason });
                 }
                 const leadCode = await generateNextLeadCode(client, companyId);
                 const initStatus = dup ? "Duplicate Hold" : "Unverified";
@@ -1950,8 +2192,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const rows = Array.isArray(body.rows) ? body.rows : [];
             const [existingRes, srcRes] = await Promise.all([
                 pool.query(
-                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
-                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                    `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                            l.verification_status, l.import_batch_id, l.created_at,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
+                            b.uploaded_at
+                     FROM public.leads l
+                     LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
                     [companyId]
                 ),
                 pool.query(
@@ -1991,12 +2238,14 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 if (!dup) working.push({ lead_id: null, lead_code: `ROW-${idx + 1}`, company_name: v.company_name, contact_person_name: v.contact_person_name, contact_number: v.contact_number, address: v.address, verification_status: "Unverified" });
                 return {
                     rowNo: idx + 1,
-                    status: dup ? (dup.match_class === "exact" ? "duplicate" : "possible_duplicate") : "ready",
+                    status: dup ? (dup.category === "errors" ? "error" : "duplicate") : "ready",
                     errors: [],
                     warnings: v.warnings,
                     duplicateReason: dup ? dup.match_reason : "",
                     matchType: dup ? dup.match_type : "",
                     matchClass: dup ? dup.match_class : "",
+                    hardBlock: dup ? isHardBlockedMatch(dup) : false,
+                    category: dup ? dup.category : "ready",
                     lead_source: v.matchedSource ? v.matchedSource.source_name : v.lead_source,
                     company_name: v.company_name,
                     contact_person_name: v.contact_person_name,
@@ -2058,8 +2307,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS lead_import_errors_pk ON public.lead_import_errors(error_id)`);
                 const [srcRes, existingRes] = await Promise.all([
                     client.query(`SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`, [companyId]),
-                    client.query(`SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
-                                  FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived,FALSE) = FALSE`, [companyId])
+                    client.query(`SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                                         l.verification_status, l.import_batch_id, l.created_at,
+                                         COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
+                                         b.uploaded_at
+                                  FROM public.leads l
+                                  LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                                  WHERE l.company_id = $1 AND COALESCE(l.is_archived,FALSE) = FALSE`, [companyId])
                 ]);
                 const sourceMap = new Map();
                 for (const src of srcRes.rows) if (src.status === "Active") {
@@ -2079,17 +2333,26 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         const dup = detectDuplicateMatch({
                             company_name:v.company_name, contact_person_name:v.contact_person_name,
                             contact_number:v.contact_number, address:v.address
-                        }, working);
+                        }, working, uploadCode);
                         if (dup) {
-                            reason = (dup.match_class === "exact" ? "EXACT DUPLICATE: " : "POSSIBLE DUPLICATE: ") + dup.match_reason;
-                            duplicateHoldCount++;
+                            reason = `${dup.reason_prefix}: ${dup.match_reason}`;
+                            if (dup.category === "duplicate") duplicateHoldCount++;
+                            else errorCount++;
                         } else {
                             readyCount++;
-                            // Also catch duplicates inside the same Excel before any row is accepted.
-                            working.push({company_name:v.company_name,contact_person_name:v.contact_person_name,
-                                contact_number:v.contact_number,address:v.address,lead_code:"another row in this upload",
-                                verification_status:"Unverified"});
                         }
+                        // Also compare subsequent rows inside the same Excel against this row.
+                        working.push({
+                            company_name: v.company_name,
+                            contact_person_name: v.contact_person_name,
+                            contact_number: v.contact_number,
+                            address: v.address,
+                            upload_code: uploadCode,
+                            uploaded_at: new Date(),
+                            same_upload_row_no: idx + 2,
+                            lead_code: "",
+                            verification_status: "Unverified"
+                        });
                     }
                     stagedRows.push(client.query(
                         `INSERT INTO public.lead_import_errors (batch_id,company_id,row_no,row_data,error_reason,review_status)
@@ -2106,7 +2369,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await client.query("COMMIT");
                 return sendJson(res,201,{success:true,batch:{...batch,upload_code:uploadCode,inserted_count:0,duplicate_hold_count:duplicateHoldCount,error_count:errorCount},
                     summary:{total:rows.length,ready:readyCount,duplicates_held:duplicateHoldCount,invalid_errors:errorCount,added:0},
-                    message:"Upload staged. No rows were added to Lead Master. Review and accept rows individually."});
+                    message:"Upload staged. Review and push rows from Upload Review."});
             } catch(err) {
                 try { await client.query("ROLLBACK"); } catch {}
                 throw err;
