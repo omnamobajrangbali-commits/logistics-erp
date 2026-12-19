@@ -154,7 +154,6 @@
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
                     <button type="button" data-ldm-view="duplicates">03 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
                     <button type="button" data-ldm-view="calls">04 · Call Verification</button>
-                    <button type="button" data-ldm-view="business">05 · Open Leads</button>
                 </nav>
 
                 <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
@@ -232,11 +231,7 @@
 <div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head"><input type="checkbox" id="ldmV2CallSelectAll" aria-label="Select all call leads"> Lead ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th><th class="ldm-v2-control-head">Delete</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="13" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
                 </section>
 
-                <section class="ldm-v2-view ldm-v2-business-view" data-ldm-panel="business" hidden>
-                  <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 05</span><h3>Open Leads</h3></div><input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Search Lead ID, source, company, contact, number or address"><button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button></div>
-                  <div class="ldm-v2-business-list-card"><div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-v2-business-header-table"><thead><tr><th>status</th><th>Lead ID</th><th>Lead Source</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Address</th><th>Actions</th></tr></thead><tbody id="ldmV2BusinessLeadRows"><tr><td colspan="8" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody></table></div><div class="ldm-v2-business-header-actions"><button type="button" id="ldmV2SaveLeadHeader" class="ldm-v2-primary" disabled>Save Lead Details</button></div></div>
-                  <div id="ldmV2BusinessFormWrap" hidden><div class="ldm-v2-business-selected"><strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong><span id="ldmV2BusinessRecordMeta"></span></div><div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div><div class="ldm-v2-business-footer"><button type="button" id="ldmV2OpenEnquiry" class="ldm-v2-secondary">+ CREATE ENQUIRY</button><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div></div>
-                </section>
+
             </section>`;
 
         const $ = id => host.querySelector("#" + id);
@@ -638,7 +633,7 @@
                 save.addEventListener("click",async()=>{const s=call.value,c=outcome.value,nd=date.value;if(!s)return message("Select Call Status for "+item.lead_code+".","is-error");if(s==="Received"&&!c)return message("Select Conversation Outcome for "+item.lead_code+".","is-error");if((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!nd)return message("Next Follow-up Date is required for "+item.lead_code+".","is-error");save.disabled=true;save.textContent="Saving...";
                     const co=s==="Received"?"Contact Successful":s==="Invalid"?"Invalid Number":s;
                     try{await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/followups",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:nd||null,remarks:remark.value.trim()});message(item.lead_code+" saved successfully.","is-success");await loadCallQueue();}
-                    catch(e){message(e.message||"Unable to save "+item.lead_code+".","is-error");}finally{save.disabled=false;save.textContent="Save";}});body.appendChild(tr);});$("ldmV2CallSelectAll").checked=false;updateCallDeleteButton();};
+                    catch(e){message(e.message||"Unable to save "+item.lead_code+".","is-error");}finally{save.disabled=false;save.textContent="✓";}});body.appendChild(tr);});$("ldmV2CallSelectAll").checked=false;updateCallDeleteButton();};
         const updateCallDeleteButton=()=>{const n=host.querySelectorAll(".ldm-v2-call-row-check:checked").length;$("ldmV2CallDeleteSelected").disabled=n===0;$("ldmV2CallApproveSelected").disabled=n===0;};
         const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
         $("ldmV2CallSelectAll").addEventListener("change",()=>{host.querySelectorAll(".ldm-v2-call-row-check").forEach(x=>x.checked=$("ldmV2CallSelectAll").checked);updateCallDeleteButton();});
@@ -653,10 +648,5 @@
         ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch"].forEach(id=>$(id).addEventListener("input",renderCallQueue));$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
         loadDuplicates();
-        if (typeof window.erpLeadBusinessProfile === "function") {
-            window.erpLeadBusinessProfile({ host, api, message });
-        } else {
-            message("Open Lead Business Profile module is unavailable. Reload the ERP page.", "is-error");
-        }
     };
 })();
