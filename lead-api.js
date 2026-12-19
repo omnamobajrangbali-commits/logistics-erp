@@ -719,6 +719,118 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // LEAD MANAGEMENT ROUTES (/api/leads*)
         // =============================================================
 
+
+        // Open Lead Business Profile: open leads only.
+        if (method === "GET" && urlPath === "/api/leads/business-profiles") {
+            const r = await pool.query(
+                `SELECT l.lead_id, l.lead_code, l.lead_source, l.company_name, l.contact_person_name,
+                        l.contact_number, l.address, l.lead_status,
+                        bp.business_profile_id, bp.profile_data, bp.recorded_by, bp.record_date,
+                        bp.last_modified_by, bp.last_modified_date
+                 FROM public.leads l
+                 LEFT JOIN public.lead_business_profiles bp
+                   ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
+                 WHERE l.company_id = $1 AND COALESCE(l.is_archived,FALSE)=FALSE
+                   AND COALESCE(l.lead_status,'Open') = 'Open'
+                 ORDER BY l.created_at DESC`,
+                [companyId]
+            );
+            return sendJson(res, 200, { success: true, leads: r.rows });
+        }
+
+        const businessProfileMatch = urlPath.match(/^\\/api\\/leads\\/(\\d+)\\/business-profile$/);
+        if (method === "GET" && businessProfileMatch) {
+            const leadId = Number(businessProfileMatch[1]);
+            const r = await pool.query(
+                `SELECT l.lead_id, l.lead_code, l.lead_source, l.company_name, l.contact_person_name,
+                        l.contact_number, l.address, l.lead_status,
+                        bp.business_profile_id, bp.profile_data, bp.recorded_by, bp.record_date,
+                        bp.last_modified_by, bp.last_modified_date
+                 FROM public.leads l
+                 LEFT JOIN public.lead_business_profiles bp
+                   ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
+                 WHERE l.company_id = $1 AND l.lead_id = $2
+                   AND COALESCE(l.is_archived,FALSE)=FALSE AND COALESCE(l.lead_status,'Open')='Open'`,
+                [companyId, leadId]
+            );
+            if (!r.rows.length) return deny(res, 404, "OPEN LEAD NOT FOUND");
+            return sendJson(res, 200, { success: true, lead: r.rows[0] });
+        }
+
+        if (method === "POST" && businessProfileMatch) {
+            const leadId = Number(businessProfileMatch[1]);
+            const body = await readBody(req, 2 * 1024 * 1024);
+            const companyName = cleanStr(body.company_name, 240);
+            const leadSource = cleanStr(body.lead_source, 120);
+            const contactPerson = cleanStr(body.contact_person_name, 180);
+            const address = cleanText(body.address, 2000);
+            const profileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
+            if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED");
+
+            const normalizeExact = value => String(value || "").toLowerCase().replace(/[^a-z0-9\\s]/g," ").replace(/\\s+/g," ").trim();
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const current = await client.query(
+                    `SELECT * FROM public.leads WHERE company_id=$1 AND lead_id=$2
+                     AND COALESCE(is_archived,FALSE)=FALSE AND COALESCE(lead_status,'Open')='Open' FOR UPDATE`,
+                    [companyId, leadId]
+                );
+                if (!current.rows.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 404, "OPEN LEAD NOT FOUND");
+                }
+                const old = current.rows[0];
+                const companyChanged = normalizeExact(old.company_name) !== normalizeExact(companyName);
+                const addressChanged = normalizeExact(old.address) !== normalizeExact(address);
+                if (companyChanged || addressChanged) {
+                    const candidates = await client.query(
+                        `SELECT lead_id, lead_code, company_name, address FROM public.leads
+                         WHERE company_id=$1 AND lead_id<>$2 AND COALESCE(is_archived,FALSE)=FALSE`,
+                        [companyId, leadId]
+                    );
+                    const duplicate = candidates.rows.find(row =>
+                        (companyChanged && normalizeExact(companyName) && normalizeExact(companyName) === normalizeExact(row.company_name)) ||
+                        (addressChanged && normalizeExact(address) && normalizeExact(address) === normalizeExact(row.address))
+                    );
+                    if (duplicate) {
+                        await client.query("ROLLBACK");
+                        return deny(res, 409, `EXACT DUPLICATE: Company Name or Address matches ${duplicate.lead_code} (${duplicate.company_name}).`);
+                    }
+                }
+                const leadUpdate = await client.query(
+                    `UPDATE public.leads SET lead_source=$1, source_id=CASE WHEN COALESCE(lead_source,'')<>$1 THEN NULL ELSE source_id END,
+                        company_name=$2, contact_person_name=$3, address=$4, updated_by=$5, updated_at=NOW()
+                     WHERE company_id=$6 AND lead_id=$7 RETURNING lead_id, lead_code, lead_source, company_name,
+                        contact_person_name, contact_number, address, lead_status`,
+                    [leadSource, companyName, contactPerson, address, actor, companyId, leadId]
+                );
+                const saved = await client.query(
+                    `INSERT INTO public.lead_business_profiles
+                        (company_id, lead_id, profile_data, recorded_by, record_date, last_modified_by, last_modified_date)
+                     VALUES ($1,$2,$3::jsonb,$4,NOW(),$4,NOW())
+                     ON CONFLICT (company_id, lead_id) DO UPDATE SET
+                        profile_data=EXCLUDED.profile_data, last_modified_by=EXCLUDED.last_modified_by,
+                        last_modified_date=NOW()
+                     RETURNING business_profile_id, lead_id, recorded_by, record_date, last_modified_by, last_modified_date, profile_data`,
+                    [companyId, leadId, JSON.stringify(profileData), actor]
+                );
+                await recordLeadAuditDiff(client, {
+                    companyId, leadId, oldRow: old,
+                    newValues: { lead_source: leadSource, company_name: companyName,
+                        contact_person_name: contactPerson, contact_number: old.contact_number, address: address },
+                    changeSource: "Open Lead Business Profile", actor, actorId
+                });
+                await client.query("COMMIT");
+                return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: saved.rows[0] });
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
+        }
+
         // GET metadata (dynamic active sources from Lead Source Master, outcomes, finalized priorities, template headers)
         if (method === "GET" && urlPath === "/api/leads/meta") {
             const [sources, priorities] = await Promise.all([
