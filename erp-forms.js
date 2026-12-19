@@ -1380,12 +1380,18 @@ function renderNewCrmWorkspace(host){
      <p>Create and manage transport enquiries linked to an existing Lead or Customer.</p>
      <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efCrmOpenEnquiries">OPEN ENQUIRIES →</button>
     </article>
+    <article class="ef-ops-card is-amber">
+     <span>03 · OPEN LEAD BUSINESS PROFILE</span><h3>Open Lead Business Profile</h3>
+     <p>Review open leads, capture business requirements, transportation problems and multiple routes.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN BUSINESS PROFILE →</button>
+    </article>
    </div>
   </div>
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
  const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true});
  const q=$("efCrmOpenEnquiries");if(q)q.onclick=()=>enquiryWorkspace({forceReload:true});
+ const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
 }
 
 function home(code,opts={}){
@@ -1986,6 +1992,29 @@ function leadMaster(opts={}){
   onConvertToEnquiry:lead=>enquiryWorkspace({initialLead:lead}),
   ...opts
  });
+}
+
+function leadBusinessProfile(opts={}){
+ if(!cid())return;
+ if(erpWindowManager.shouldAutoNewTab("OBP-01",opts)){
+  window.erpLaunchInNewTab?.("OBP-01");
+  return;
+ }
+ if(!opts.forceReload&&erpWindowManager.has("OBP-01")){
+  erpWindowManager.focus("OBP-01");
+  return;
+ }
+ const host=erpWindowManager.mount("OBP-01",{title:"CRM · OPEN LEAD BUSINESS PROFILE",tcode:"OBP-01",module:"CRM",fresh:true,onClose:opts.onClose});
+ if(!host)return;
+ if(typeof window.erpLeadBusinessProfile!=="function"){
+  host.textContent="Open Lead Business Profile module is unavailable. Reload the ERP page.";
+  return;
+ }
+ const adaptMessage=(msg,kind="")=>{
+  const node=host.querySelector("#ldmV2Message");
+  if(node){node.textContent=msg||"";node.className="ldm-v2-message "+kind;}
+ };
+ window.erpLeadBusinessProfile({host,api,message:adaptMessage});
 }
 
 function leadSourceMaster(opts={}){
@@ -2717,6 +2746,7 @@ function employeeMaster(opts={}){
 window.erpForms={
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
+ openLeadBusinessProfile:leadBusinessProfile,
  openLeadSourceMaster:leadSourceMaster,
  openEnquiryWorkspace:enquiryWorkspace,
  openCustomerMaster:customerMaster,
