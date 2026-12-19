@@ -1,5 +1,8 @@
 "use strict";
 
+const fs = require("node:fs");
+const path = require("node:path");
+
 const CALL_OUTCOMES = ["Switch Off", "Call Cut", "Not Reachable", "Invalid Number", "Wrong Contact Person", "Contact Successful"];
 const BUSINESS_CLASSIFICATIONS = ["Transport Requirement Available", "Requested Company Visit", "Requested Callback", "No Current Requirement", "Not Interested", "Wrong Contact Person", "Existing Transporter"];
 const FOLLOWUP_OUTCOMES = CALL_OUTCOMES;
@@ -513,6 +516,25 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
     const method = req.method;
 
     // Template downloads do not require DB mutation
+    // Serve the genuine macro-enabled lead template (embedded VBA project + worksheet button).
+    if (method === "GET" && urlPath === "/api/leads/template.xlsm") {
+        const templatePath = path.join(__dirname, "public", "templates", "RAJA_ERP_Lead_Import_Template.xlsm");
+        if (!fs.existsSync(templatePath)) {
+            res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+            res.end("The macro-enabled Excel template is being prepared. Please try again shortly.");
+            return true;
+        }
+        const workbook = fs.readFileSync(templatePath);
+        res.writeHead(200, {
+            "Content-Type": "application/vnd.ms-excel.sheet.macroEnabled.12",
+            "Content-Disposition": 'attachment; filename="RAJA_ERP_Lead_Import_Template.xlsm"',
+            "Content-Length": workbook.length,
+            "Cache-Control": "no-store"
+        });
+        res.end(workbook);
+        return true;
+    }
+
     if (method === "GET" && urlPath === "/api/leads/template.xls") {
         const xml = buildSpreadsheetXml();
         res.writeHead(200, {
