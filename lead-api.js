@@ -718,6 +718,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
                 const pending = await client.query(
                     `SELECT * FROM public.lead_import_errors
                      WHERE company_id = $1 AND error_id = $2 AND review_status = 'Pending'
@@ -1293,6 +1294,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
 
                 let existingLead = null;
                 if (body.lead_id) {
@@ -1494,6 +1496,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
                 const batchIns = await client.query(
                     `INSERT INTO public.lead_import_batches (company_id, file_name, entry_method, total_rows, uploaded_by, uploaded_by_user_id)
                      VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
