@@ -74,6 +74,36 @@
         return rows;
     }
 
+        async function parseXlsxFile(file) {
+        const bytes = new Uint8Array(await file.arrayBuffer()), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        let eocd=-1; for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65558);i--){if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}}
+        if(eocd<0)throw new Error("This is not a valid Excel .xlsx/.xlsm workbook.");
+        const count=view.getUint16(eocd+10,true);let cursor=view.getUint32(eocd+16,true);const entries=new Map(),decoder=new TextDecoder();
+        for(let n=0;n<count;n++){
+            if(view.getUint32(cursor,true)!==0x02014b50)throw new Error("Excel workbook ZIP directory is invalid.");
+            const method=view.getUint16(cursor+10,true),size=view.getUint32(cursor+20,true),nl=view.getUint16(cursor+28,true),el=view.getUint16(cursor+30,true),cl=view.getUint16(cursor+32,true),off=view.getUint32(cursor+42,true);
+            const name=decoder.decode(bytes.slice(cursor+46,cursor+46+nl));if(view.getUint32(off,true)!==0x04034b50)throw new Error("Excel workbook entry is invalid.");
+            const start=off+30+view.getUint16(off+26,true)+view.getUint16(off+28,true),compressed=bytes.slice(start,start+size);let content;
+            if(method===0)content=decoder.decode(compressed);
+            else if(method===8&&typeof DecompressionStream!=="undefined"){const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));content=await new Response(stream).text();}
+            else throw new Error("This Excel compression format is not supported by this browser.");
+            entries.set(name,content);cursor+=46+nl+el+cl;
+        }
+        const sharedDoc=entries.has("xl/sharedStrings.xml")?new DOMParser().parseFromString(entries.get("xl/sharedStrings.xml"),"application/xml"):null;
+        const shared=sharedDoc?Array.from(sharedDoc.getElementsByTagName("si")).map(si=>Array.from(si.getElementsByTagName("t")).map(t=>t.textContent||"").join("")):[];
+        const xml=entries.get("xl/worksheets/sheet1.xml");if(!xml)throw new Error("The workbook has no first worksheet.");
+        const doc=new DOMParser().parseFromString(xml,"application/xml");if(doc.querySelector("parsererror"))throw new Error("Excel worksheet XML could not be read.");
+        return Array.from(doc.getElementsByTagName("row")).map(rowNode=>{
+            const row=[];for(const cell of Array.from(rowNode.children).filter(n=>n.localName==="c")){
+                const letters=((cell.getAttribute("r")||"A").match(/^[A-Z]+/i)||["A"])[0].toUpperCase();let col=0;for(const ch of letters)col=col*26+ch.charCodeAt(0)-64;col--;
+                const type=cell.getAttribute("t")||"";let value="";
+                if(type==="inlineStr")value=Array.from(cell.getElementsByTagName("t")).map(t=>t.textContent||"").join("");
+                else{const val=cell.getElementsByTagName("v")[0]?.textContent||"";value=type==="s"?(shared[Number(val)]||""):val;}
+                row[col]=value;
+            }return Array.from({length:row.length},(_,i)=>row[i]||"");
+        });
+    }
+
     function mapImportRows(matrix) {
         if (!Array.isArray(matrix) || matrix.length < 2) {
             throw new Error("The selected file has no lead rows.");
@@ -123,6 +153,7 @@
                     <button type="button" class="is-active" data-ldm-view="entry">01 · New Lead</button>
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
                     <button type="button" data-ldm-view="duplicates">03 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
+                    <button type="button" data-ldm-view="calls">04 · Call Verification</button>
                 </nav>
 
                 <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
@@ -154,16 +185,16 @@
                         <label class="ldm-v2-drop" for="ldmV2File">
                             <span class="ldm-v2-upload-icon">↑</span>
                             <strong>Select completed Excel / CSV file</strong>
-                            <small>Supported now: ERP template (.xls) and .csv · Maximum 8 MB</small>
-                            <input id="ldmV2File" type="file" accept=".xls,.csv,text/csv,application/vnd.ms-excel,application/xml">
+                            <small>Supported: .xlsx, .xlsm, ERP .xls and .csv · Maximum 8 MB</small>
+                            <input id="ldmV2File" type="file" accept=".xlsx,.xlsm,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/xml">
                         </label>
                         <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Check Duplicates</button></div>
-                        <p class="ldm-v2-note">The ERP checks duplicates again against saved leads and other rows in this upload. Excel-side VBA duplicate button will be added with the genuine macro-enabled workbook in a later step.</p>
+                        <p class="ldm-v2-note">Exact company name, normalized contact number (last 10 digits) or exact normalized address are the only duplicate keys. Contact Person alone is never a duplicate.</p>
                     </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
-                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Review every flagged row before importing.</p></div><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div>
+                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewApprove" class="ldm-v2-secondary" disabled>Approve Selected</button><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div></div>
                         <div class="ldm-v2-preview-stats" id="ldmV2PreviewStats"></div>
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Row</th><th>Result</th><th>Company</th><th>Contact</th><th>Number</th><th>Duplicate / Error Details</th></tr></thead><tbody id="ldmV2PreviewBody"></tbody></table></div>
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2PreviewSelectAll" aria-label="Select all preview rows"></th><th>Row</th><th>Result</th><th>Company</th><th>Contact</th><th>Number</th><th>Duplicate / Error Details</th></tr></thead><tbody id="ldmV2PreviewBody"></tbody></table></div>
                     </div>
                 </section>
 
@@ -181,6 +212,19 @@
                     </div>
                     <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2SelectAll" aria-label="Select all pending duplicates"></th><th>Lead ID</th><th>Company / Contact</th><th>Phone / Address</th><th>Matched Existing Lead</th><th>Match Reason</th><th>Review</th><th>Action</th></tr></thead><tbody id="ldmV2DuplicateBody"><tr><td colspan="8" class="ldm-v2-empty">Loading duplicate reviews...</td></tr></tbody></table></div>
                     <p class="ldm-v2-note">Delete uses the ERP's safe-delete rule: records with linked history are archived, not permanently destroyed.</p>
+                </section>
+
+                <section class="ldm-v2-view" data-ldm-panel="calls" hidden>
+                    <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3><p>Level A records the call result. Level B opens only after Contact Successful. Field visits remain separate.</p></div><button type="button" id="ldmV2RefreshCalls" class="ldm-v2-secondary">↻ Refresh Queue</button></div>
+                    <form id="ldmV2CallForm" class="ldm-v2-form ldm-v2-call-form" novalidate><div class="ldm-v2-grid">
+                        <label><span>Lead <b>*</b></span><select id="ldmV2CallLead" required><option value="">Select lead to call</option></select></label>
+                        <label><span>Level A · Call Outcome <b>*</b></span><select id="ldmV2CallOutcome" required><option value="">Select call outcome</option><option>Switch Off</option><option>Call Cut</option><option>Not Reachable</option><option>Invalid Number</option><option>Wrong Contact Person</option><option>Contact Successful</option></select></label>
+                        <label id="ldmV2LevelBWrap" hidden><span>Level B · Business Classification <b>*</b></span><select id="ldmV2Classification"><option value="">Select classification</option><option>Transport Requirement Available</option><option>Requested Company Visit</option><option>Requested Callback</option><option>No Current Requirement</option><option>Existing Transporter</option><option>Not Interested</option></select></label>
+                        <label><span>Next Follow-up Date <small id="ldmV2DateHint">Optional for this outcome</small></span><input type="date" id="ldmV2NextDate"></label>
+                        <label class="ldm-v2-address"><span>Remarks</span><textarea id="ldmV2CallRemarks" rows="3" placeholder="Add call details or remarks (optional)"></textarea></label>
+                    </div><div class="ldm-v2-actions"><button type="reset" class="ldm-v2-secondary">Clear</button><button type="submit" id="ldmV2SaveCall" class="ldm-v2-primary">Save Call Verification</button></div></form>
+                    <div class="ldm-v2-call-filter"><label><span>Work Bucket</span><select id="ldmV2BucketFilter"><option value="">All Buckets</option><option>Retry Queue</option><option>Hot / Priority</option><option>Field Visit Queue</option><option>Callback Queue</option><option>Hold / Future</option><option>Closed</option></select></label></div>
+                    <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Lead ID</th><th>Company / Contact</th><th>Call Outcome</th><th>Classification</th><th>Work Bucket</th><th>Next Follow-up</th><th>Remarks</th><th>Action</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="8" class="ldm-v2-empty">Loading call queue...</td></tr></tbody></table></div>
                 </section>
             </section>`;
 
@@ -203,6 +247,7 @@
             host.querySelectorAll("[data-ldm-panel]").forEach(panel => { panel.hidden = panel.dataset.ldmPanel !== name; });
             host.querySelectorAll("[data-ldm-view]").forEach(button => button.classList.toggle("is-active", button.dataset.ldmView === name));
             if (name === "duplicates") loadDuplicates();
+            if (name === "calls") loadCallQueue();
         };
         const makeCell = (row, text, className = "") => {
             const cell = document.createElement("td");
@@ -313,13 +358,13 @@
             if (!selectedFile) return;
             if (selectedFile.size > 8 * 1024 * 1024) return message("File exceeds the 8 MB limit.", "is-error");
             const ext = selectedFile.name.toLowerCase().split(".").pop();
-            if (!["xls", "csv"].includes(ext)) return message("For this step, upload the ERP .xls template or .csv file. .xlsx / .xlsm support will be added after the macro workbook step.", "is-error");
+            if (!["xls", "xlsx", "xlsm", "csv"].includes(ext)) return message("Choose an .xlsx, .xlsm, ERP .xls or .csv file.", "is-error");
             const button = $("ldmV2Check");
             button.disabled = true;
             button.textContent = "Checking...";
             try {
-                const text = await selectedFile.text();
-                const matrix = ext === "csv" ? parseCsv(text) : parseSpreadsheetXml(text);
+                const text = ext === "csv" || ext === "xls" ? await selectedFile.text() : "";
+                const matrix = ext === "csv" ? parseCsv(text) : ext === "xls" ? parseSpreadsheetXml(text) : await parseXlsxFile(selectedFile);
                 importRows = mapImportRows(matrix);
                 if (importRows.length > 1000) throw new Error("Maximum 1,000 leads per upload. Split the Excel file into smaller batches.");
                 const result = await api("/api/leads/import/check", { rows: importRows });
@@ -342,6 +387,9 @@
             previewRows.forEach(item => {
                 counts[item.status] = (counts[item.status] || 0) + 1;
                 const tr = document.createElement("tr");
+                const selectCell = document.createElement("td"), selectBox = document.createElement("input");
+                selectBox.type = "checkbox"; selectBox.className = "ldm-v2-preview-check"; selectBox.dataset.rowNo = String(item.rowNo);
+                selectBox.addEventListener("change", updatePreviewSelection); selectCell.appendChild(selectBox); tr.appendChild(selectCell);
                 makeCell(tr, item.rowNo);
                 makeCell(tr, item.status === "ready" ? "Ready" : item.status === "duplicate_hold" ? "Possible Duplicate" : item.status === "invalid" ? "Invalid" : "Blank", item.status === "ready" ? "is-good" : item.status === "duplicate_hold" ? "is-warn" : "is-bad");
                 makeCell(tr, item.company_name);
@@ -356,8 +404,43 @@
                 <div><strong>${counts.invalid + counts.empty}</strong><span>Skipped / Invalid</span></div>`;
             $("ldmV2PreviewSummary").textContent = `${previewRows.length} rows checked · ${counts.ready + counts.duplicate_hold} rows can be imported for review`;
             $("ldmV2Import").disabled = counts.ready + counts.duplicate_hold === 0;
+            $("ldmV2PreviewSelectAll").checked = false;
+            updatePreviewSelection();
         };
 
+        const selectedPreviewRows=()=>Array.from(host.querySelectorAll(".ldm-v2-preview-check:checked")).map(input=>previewRows.find(row=>Number(row.rowNo)===Number(input.dataset.rowNo))).filter(Boolean);
+        const updatePreviewSelection=()=>{
+            const selected=selectedPreviewRows();
+            $("ldmV2PreviewApprove").disabled=!selected.some(row=>row.status==="duplicate_hold");
+            $("ldmV2PreviewDelete").disabled=selected.length===0;
+            $("ldmV2PreviewEdit").disabled=selected.length!==1;
+        };
+        $("ldmV2PreviewSelectAll").addEventListener("change",()=>{
+            host.querySelectorAll(".ldm-v2-preview-check").forEach(input=>input.checked=$("ldmV2PreviewSelectAll").checked);updatePreviewSelection();
+        });
+        $("ldmV2PreviewApprove").addEventListener("click",()=>{
+            const selected=selectedPreviewRows().filter(row=>row.status==="duplicate_hold");
+            selected.forEach(row=>{row.approve_unique=true;row.status="ready";const raw=importRows[Number(row.rowNo)-1];if(raw)raw.approve_unique=true;});
+            renderPreview();message(selected.length+" selected row(s) approved as unique for this import.","is-success");
+        });
+        $("ldmV2PreviewDelete").addEventListener("click",()=>{
+            const ids=new Set(selectedPreviewRows().map(row=>Number(row.rowNo)));
+            previewRows=previewRows.filter(row=>!ids.has(Number(row.rowNo)));
+            importRows=importRows.filter((row,index)=>!ids.has(index+1));
+            previewRows.forEach((row,index)=>row.rowNo=index+1);renderPreview();
+            message(ids.size+" selected row(s) removed from this upload preview.","is-success");
+        });
+        $("ldmV2PreviewEdit").addEventListener("click",async()=>{
+            const row=selectedPreviewRows()[0];if(!row)return;
+            const company=window.prompt("Company Name",row.company_name||"");if(company===null)return;
+            const person=window.prompt("Contact Person",row.contact_person_name||"");if(person===null)return;
+            const phone=window.prompt("Contact Number",row.contact_number||"");if(phone===null)return;
+            const address=window.prompt("Address",row.address||"");if(address===null)return;
+            const raw=importRows[Number(row.rowNo)-1];if(!raw)return;
+            Object.assign(raw,{company_name:company,contact_person_name:person,contact_number:phone,address});delete raw.approve_unique;
+            try{const checked=await api("/api/leads/import/check",{rows:importRows});previewRows=Array.isArray(checked?.preview)?checked.preview:[];renderPreview();message("Selected row updated and duplicate checks rerun.","is-success");}
+            catch(error){message(error.message||"Could not recheck the edited row.","is-error");}
+        });
         $("ldmV2Import").addEventListener("click", async () => {
             if (!importRows.length) return;
             const button = $("ldmV2Import");
@@ -510,6 +593,47 @@
         });
         $("ldmV2RefreshDup").addEventListener("click", loadDuplicates);
 
+        let callQueueRows=[];
+        const renderCallQueue=()=>{
+            const body=$("ldmV2CallQueueBody"),bucket=$("ldmV2BucketFilter").value,rows=callQueueRows.filter(row=>!bucket||row.work_bucket===bucket);
+            body.replaceChildren();if(!rows.length){body.innerHTML='<tr><td colspan="8" class="ldm-v2-empty">No leads in this bucket yet.</td></tr>';return;}
+            rows.forEach(item=>{
+                const tr=document.createElement("tr");makeCell(tr,item.lead_code);makeCell(tr,(item.company_name||"—")+" / "+(item.contact_person_name||"—"));
+                makeCell(tr,item.call_outcome);makeCell(tr,item.business_classification);makeCell(tr,item.work_bucket||"Awaiting First Call",item.work_bucket==="Closed"?"is-bad":"is-good");
+                makeCell(tr,item.next_followup_date);makeCell(tr,item.latest_remark);
+                const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="Record Call";
+                button.addEventListener("click",()=>{$("ldmV2CallLead").value=String(item.lead_id);$("ldmV2CallOutcome").focus();$("ldmV2CallForm").scrollIntoView({behavior:"smooth",block:"start"});});
+                action.appendChild(button);tr.appendChild(action);body.appendChild(tr);
+            });
+        };
+        const loadCallQueue=async()=>{
+            try{const result=await api("/api/leads/call-queue");callQueueRows=Array.isArray(result?.leads)?result.leads:[];
+                const select=$("ldmV2CallLead"),previous=select.value;select.replaceChildren(new Option("Select lead to call",""));
+                callQueueRows.forEach(row=>select.add(new Option(row.lead_code+" · "+row.company_name+(row.contact_number?" · "+row.contact_number:""),String(row.lead_id))));
+                if(previous&&callQueueRows.some(row=>String(row.lead_id)===previous))select.value=previous;renderCallQueue();
+            }catch(error){$("ldmV2CallQueueBody").innerHTML='<tr><td colspan="8" class="ldm-v2-empty">Could not load call queue.</td></tr>';message(error.message||"Unable to load call queue.","is-error");}
+        };
+        const syncCallFields=()=>{
+            const outcome=$("ldmV2CallOutcome").value,showB=outcome==="Contact Successful";$("ldmV2LevelBWrap").hidden=!showB;$("ldmV2Classification").required=showB;
+            if(!showB)$("ldmV2Classification").value="";
+            const cls=$("ldmV2Classification").value,needsDate=["Switch Off","Call Cut","Not Reachable"].includes(outcome)||["Requested Callback","No Current Requirement","Existing Transporter"].includes(cls);
+            $("ldmV2NextDate").required=needsDate;$("ldmV2DateHint").textContent=needsDate?"Required for this outcome":"Optional for this outcome";
+        };
+        $("ldmV2CallOutcome").addEventListener("change",syncCallFields);$("ldmV2Classification").addEventListener("change",syncCallFields);
+        $("ldmV2BucketFilter").addEventListener("change",renderCallQueue);$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
+        $("ldmV2CallForm").addEventListener("reset",()=>setTimeout(syncCallFields,0));
+        $("ldmV2CallForm").addEventListener("submit",async event=>{
+            event.preventDefault();const leadId=$("ldmV2CallLead").value,callOutcome=$("ldmV2CallOutcome").value,classification=$("ldmV2Classification").value,nextDate=$("ldmV2NextDate").value;
+            if(!leadId||!callOutcome)return message("Select a lead and call outcome.","is-error");
+            if(callOutcome==="Contact Successful"&&!classification)return message("Select Level B business classification.","is-error");
+            const needsDate=["Switch Off","Call Cut","Not Reachable"].includes(callOutcome)||["Requested Callback","No Current Requirement","Existing Transporter"].includes(classification);
+            if(needsDate&&!nextDate)return message("Next Follow-up Date is mandatory for this outcome.","is-error");
+            const button=$("ldmV2SaveCall");button.disabled=true;button.textContent="Saving...";
+            try{const result=await api("/api/leads/"+encodeURIComponent(leadId)+"/followups",{call_outcome:callOutcome,business_classification:classification,next_followup_date:nextDate||null,remarks:$("ldmV2CallRemarks").value.trim()});
+                $("ldmV2CallForm").reset();message("Call verification saved. Lead moved to "+(result?.lead?.work_bucket||"its work bucket")+".","is-success");await loadCallQueue();
+            }catch(error){message(error.message||"Unable to save call verification.","is-error");}
+            finally{button.disabled=false;button.textContent="Save Call Verification";syncCallFields();}
+        });
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
         loadDuplicates();
     };
