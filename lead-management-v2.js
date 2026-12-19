@@ -316,6 +316,7 @@
                 const text = await selectedFile.text();
                 const matrix = ext === "csv" ? parseCsv(text) : parseSpreadsheetXml(text);
                 importRows = mapImportRows(matrix);
+                if (importRows.length > 1000) throw new Error("Maximum 1,000 leads per upload. Split the Excel file into smaller batches.");
                 const result = await api("/api/leads/import/check", { rows: importRows });
                 previewRows = Array.isArray(result?.preview) ? result.preview : [];
                 renderPreview();
