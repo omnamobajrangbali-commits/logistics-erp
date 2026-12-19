@@ -84,7 +84,6 @@ const erpWindowManager=(()=>{
  }
 
  const SPLIT_CATALOG=[
-  {code:"CRM",label:"CRM Desk",mod:"CRM",tone:"orange"},
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"ENQ-01",label:"Enquiry Management",mod:"CRM",tone:"sky"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
@@ -1640,11 +1639,43 @@ function renderCentralizedMasterWorkspace(host){
  $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
 }
 
+function renderNewCrmWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
+  <header class="ef-title">
+   <span>CRM · BUSINESS DEVELOPMENT WORKSPACE</span>
+   <span class="erp-form-id-badge">CRM</span>
+   <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div><strong>LEAD &amp; ENQUIRY CONTROL CENTER</strong><p>Capture new business, verify calls and move qualified requirements into Enquiry Management.</p></div>
+   </div>
+   <div class="ef-ops-grid">
+    <article class="ef-ops-card is-blue">
+     <span>01 · LEAD MANAGEMENT</span><h3>Lead Management</h3>
+     <p>New lead entry, Excel import, exact duplicate review, call verification and lead history.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD WORKSPACE →</button>
+    </article>
+    <article class="ef-ops-card is-teal">
+     <span>02 · ENQUIRY MANAGEMENT</span><h3>Enquiry Management</h3>
+     <p>Create and manage transport enquiries linked to an existing Lead or Customer.</p>
+     <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efCrmOpenEnquiries">OPEN ENQUIRIES →</button>
+    </article>
+   </div>
+  </div>
+ </section>`;
+ const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
+ const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true});
+ const q=$("efCrmOpenEnquiries");if(q)q.onclick=()=>enquiryWorkspace({forceReload:true});
+}
+
 function home(code,opts={}){
  if (!window.erpRequireFinancialPeriod?.()) return;
  const map={
   DB:{title:"DASHBOARD",tcode:"DB",module:"DB",render:renderDashboardWorkspace},
-  CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
+  CRM:{title:"CRM WORKSPACE",tcode:"CRM",module:"CRM",render:renderNewCrmWorkspace},
   MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:renderCentralizedMasterWorkspace},
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
