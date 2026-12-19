@@ -329,7 +329,14 @@
             body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr>';
             try {
                 const result = await api("/api/leads/import-batches"), batches = Array.isArray(result?.batches) ? result.batches : [];
-                if (selectedImportBatchId) selectedImportBatch = batches.find(item => Number(item.batch_id) === Number(selectedImportBatchId)) || selectedImportBatch;
+                if (!selectedImportBatchId && batches.length) {
+                    selectedImportBatchId = Number(batches[0].batch_id);
+                    selectedImportBatch = batches[0];
+                    activeImportFilter = "ready";
+                    $("ldmV2ImportResult").hidden = false;
+                } else if (selectedImportBatchId) {
+                    selectedImportBatch = batches.find(item => Number(item.batch_id) === Number(selectedImportBatchId)) || selectedImportBatch;
+                }
                 body.replaceChildren();
                 batches.forEach(batch => {
                     const tr = document.createElement("tr");
@@ -340,7 +347,7 @@
                     });
                     tr.style.cursor = "pointer";
                     tr.title = "Open this upload categories";
-                    tr.addEventListener("click", event => { if (event.target.closest("button")) return; selectedImportBatchId=Number(batch.batch_id); selectedImportBatch=batch; activeImportFilter="ready"; $("ldmV2ImportResult").hidden=false; renderImportErrors(); $("ldmV2ImportResult").scrollIntoView({behavior:"smooth",block:"start"}); });
+                    tr.addEventListener("click", event => { if (event.target.closest("button")) return; selectedImportBatchId=Number(batch.batch_id); selectedImportBatch=batch; activeImportFilter="ready"; message(""); $("ldmV2ImportResult").hidden=false; renderImportErrors(); $("ldmV2ImportResult").scrollIntoView({behavior:"smooth",block:"start"}); });
                     const actionCell = document.createElement("td");
                     const cleanButton = document.createElement("button");
                     cleanButton.type = "button";
@@ -369,8 +376,11 @@
                             if (!window.confirm(confirmText)) return;
                             cleanButton.textContent = "Cleaning...";
                             const done = await api("/api/leads/import-batches/" + encodeURIComponent(batch.batch_id) + "/cleanup", {confirm:true});
-                            message(batchLabel + " cleaned: " + Number(done?.deleted_count || 0) + " pending rows cleared, " +
-                                Number(done?.archived_leads || 0) + " linked leads archived.", "is-success");
+                            const clearedRows = Number(done?.deleted_count || 0);
+                            const archivedLeads = Number(done?.archived_leads || 0);
+                            message(batchLabel + ": " + clearedRows + " pending rows cleared; " + archivedLeads +
+                                " linked leads archived. Upload History is retained." +
+                                (archivedLeads === 0 ? " No linked leads were found, so this does not confirm that older imported leads were archived." : ""), "is-success");
                             await loadImportErrors();
                             await loadImportBatches();
                         } catch (error) {
@@ -386,6 +396,7 @@
                     body.appendChild(tr);
                 });
                 if (!batches.length) body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No upload history yet.</td></tr>';
+                if (selectedImportBatchId) renderImportErrors();
             } catch { body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
         };
         $("ldmV2RefreshErrors").addEventListener("click", loadImportErrors);
