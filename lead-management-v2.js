@@ -543,6 +543,7 @@
         };
 
         const deleteLead = async item => {
+            if (!verifyDeleteGuard()) return message("Delete cancelled. Password did not match.", "is-error");
             if (!window.confirm(`Delete lead ${item.lead_code}? If it has linked history, ERP will archive it safely.`)) return;
             try {
                 const result = await api(`/api/leads/${item.lead_id}/delete`, { confirm: true });
@@ -583,6 +584,7 @@
         $("ldmV2Delete").addEventListener("click", async () => {
             const rows = selectedReviews();
             if (!rows.length) return;
+            if (!verifyDeleteGuard()) return message("Delete cancelled. Password did not match.", "is-error");
             if (!window.confirm(`Delete ${rows.length} selected lead(s)? Leads with linked history will be archived safely.`)) return;
             const button = $("ldmV2Delete");
             button.disabled = true;
@@ -620,7 +622,7 @@
                 if(from&&d&&d<from)return false;if(to&&d&&d>to)return false;
                 if(q&&![row.lead_code,row.lead_source,row.source_name,row.company_name,row.contact_person_name,row.contact_number,row.address].some(v=>String(v||"").toLowerCase().includes(q)))return false;return true;});
             $("ldmV2OutcomeChips").hidden=activeCallFilter!=="Received";body.replaceChildren();
-            if(!rows.length){body.innerHTML="<tr><td colspan=\"12\" class=\"ldm-v2-empty\">No leads match these filters.</td></tr>";return;}
+            if(!rows.length){body.innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">No leads match these filters.</td></tr>";return;}
             const statuses=["Switch Off","Invalid","Call Cut","Received"],outcomes=["Transport Requirement Available","Requested Company Visit","Requested Callback","No Current Requirement","Not Interested","Wrong Contact Person","Existing Transporter"];
             rows.forEach(item=>{const tr=document.createElement("tr");
                 const leadIdCell=makeCell(tr,"","ldm-v2-readonly-cell");const rowCheck=document.createElement("input");rowCheck.type="checkbox";rowCheck.className="ldm-v2-call-row-check";rowCheck.value=String(item.lead_id);rowCheck.addEventListener("change",updateCallDeleteButton);leadIdCell.append(rowCheck,document.createTextNode(" "+(item.lead_code||"—")));
@@ -638,7 +640,7 @@
                     try{await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/followups",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:nd||null,remarks:remark.value.trim()});message(item.lead_code+" saved successfully.","is-success");await loadCallQueue();}
                     catch(e){message(e.message||"Unable to save "+item.lead_code+".","is-error");}finally{save.disabled=false;save.textContent="Save";}});body.appendChild(tr);});$("ldmV2CallSelectAll").checked=false;updateCallDeleteButton();};
         const updateCallDeleteButton=()=>{$("ldmV2CallDeleteSelected").disabled=host.querySelectorAll(".ldm-v2-call-row-check:checked").length===0;};
-        const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"12\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
+        const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
         $("ldmV2CallSelectAll").addEventListener("change",()=>{host.querySelectorAll(".ldm-v2-call-row-check").forEach(x=>x.checked=$("ldmV2CallSelectAll").checked);updateCallDeleteButton();});
         $("ldmV2CallDeleteSelected").addEventListener("click",async()=>{const ids=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked")).map(x=>Number(x.value)).filter(Number.isSafeInteger);if(!ids.length)return;if(!verifyDeleteGuard())return message("Delete cancelled. Password did not match.","is-error");if(!window.confirm("Archive "+ids.length+" selected lead(s)? Linked history will be preserved."))return;let done=0;try{for(const id of ids){await api("/api/leads/"+id+"/delete",{confirm:true});done++;}message(done+" selected lead(s) archived.","is-success");await loadCallQueue();}catch(e){message(done+" processed; "+(e.message||"delete failed"),"is-error");await loadCallQueue();}});
         $("ldmV2CallExport").addEventListener("click",()=>window.location.assign("/api/leads/call-verification/export.xls"));
