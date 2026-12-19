@@ -634,8 +634,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     [JSON.stringify(profileData),actor,actorId,companyId,leadId]
                 ); profile=updated.rows[0];
             } else {
-                const count = await pool.query(`SELECT nextval(pg_get_serial_sequence('public.lead_business_profiles','business_profile_id')) AS id`);
-                const id = Number(count.rows[0].id), code = "BPF-"+String(id).padStart(6,"0");
+                const code = "BPF-"+String(leadId).padStart(8,"0");
                 const inserted = await pool.query(
                     `INSERT INTO public.lead_business_profiles(company_id,lead_id,profile_code,profile_data,recorded_by,recorded_by_user_id,last_modified_by,last_modified_by_user_id)
                      VALUES($1,$2,$3,$4::jsonb,$5,$6,$5,$6)
