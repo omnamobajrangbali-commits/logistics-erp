@@ -44,30 +44,49 @@ function normName(val) {
     return String(val || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+function classifyImportErrorReason(reason) {
+    const text = String(reason || "").trim().toUpperCase();
+    if (/^READY(\b|:|\s|$)/.test(text)) return "ready";
+    if (text.startsWith("EXACT DUPLICATE")) return "exact";
+    if (text.startsWith("POSSIBLE DUPLICATE")) return "possible";
+    return "errors";
+}
+
+function formatUploadCode(batchId, uploadCode) {
+    const clean = String(uploadCode || "").trim();
+    if (clean) return clean;
+    return `UPLOAD-${String(batchId).padStart(3, "0")}`;
+}
+
 function detectDuplicateMatch(candidate, existingLeads) {
-    const c = { company: normName(candidate.company_name), person: normName(candidate.contact_person_name), phone: normPhone(candidate.contact_number), address: normName(candidate.address) };
-    let possibleMatch = null;
+    const c = {
+        company: normName(candidate.company_name),
+        phone: normPhone(candidate.contact_number),
+        address: normName(candidate.address)
+    };
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-        const e = { company: normName(ex.company_name), person: normName(ex.contact_person_name), phone: normPhone(ex.contact_number), address: normName(ex.address) };
-        const companyMatch = Boolean(c.company) && c.company === e.company;
-        const phoneMatch = c.phone.length === 10 && e.phone.length === 10 && c.phone === e.phone;
-        const addressMatch = Boolean(c.address) && c.address === e.address;
-        if (companyMatch || phoneMatch || addressMatch) return {
-            matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name,
-            match_type: "exact_duplicate", match_class: "exact",
-            match_reason: `Normalized company, 10-digit phone, or address matches ${ex.lead_code}.`
+        const e = {
+            company: normName(ex.company_name),
+            phone: normPhone(ex.contact_number),
+            address: normName(ex.address)
         };
-        const companyPersonMatch = Boolean(c.company && c.person) && c.company === e.company && c.person === e.person;
-        if (!possibleMatch && (phoneMatch || companyPersonMatch)) possibleMatch = {
-            matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name,
-            match_type: phoneMatch ? "possible_phone_match" : "possible_identity_match", match_class: "possible",
-            match_reason: phoneMatch
-                ? `Contact number matches ${ex.lead_code}; other identity fields differ or are incomplete. Please review.`
-                : `Company and Contact Person match ${ex.lead_code}; please review the remaining fields.`
-        };
+        const reasons = [];
+        if (Boolean(c.company) && c.company === e.company) reasons.push("Company Name");
+        if (c.phone.length === 10 && e.phone.length === 10 && c.phone === e.phone) reasons.push("Contact Number");
+        if (Boolean(c.address) && c.address === e.address) reasons.push("Address");
+        if (reasons.length) {
+            return {
+                matched_lead_id: ex.lead_id,
+                matched_lead_code: ex.lead_code,
+                matched_company_name: ex.company_name,
+                match_type: "exact_duplicate",
+                match_class: "exact",
+                match_reason: `${reasons.join(", ")} matches ${ex.lead_code}.`
+            };
+        }
     }
-    return possibleMatch;
+    return null;
 }
 
 async function buildXlsxTemplate() {
@@ -164,12 +183,19 @@ async function refreshImportBatchCounts(db, companyId, batchId) {
                  SELECT COUNT(*)::int FROM public.lead_import_errors e
                  WHERE e.company_id = b.company_id AND e.batch_id = b.batch_id
                    AND e.review_status = 'Pending'
-                   AND (e.error_reason LIKE 'EXACT DUPLICATE:%' OR e.error_reason LIKE 'POSSIBLE DUPLICATE:%')
+                   AND (UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%' OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%')
              ),
              error_count = (
                  SELECT COUNT(*)::int FROM public.lead_import_errors e
                  WHERE e.company_id = b.company_id AND e.batch_id = b.batch_id
-                   AND e.review_status = 'Pending' AND e.error_reason LIKE 'ERROR:%'
+                   AND e.review_status = 'Pending'
+                   AND NOT (
+                       UPPER(TRIM(e.error_reason)) = 'READY'
+                       OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
+                       OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
+                       OR UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                       OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
+                   )
              )
          WHERE b.company_id = $1 AND b.batch_id = $2`,
         [companyId, batchId]
@@ -838,35 +864,68 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
                 ADD COLUMN IF NOT EXISTS reviewed_by TEXT`);
             await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS lead_import_errors_pk ON public.lead_import_errors(error_id)`);
-            const requestedBatchId = Number(new URL(req.url, "http://localhost").searchParams.get("batch_id") || 0);
+            const batchParam = cleanStr(parsedUrl.searchParams.get("batch_id") || parsedUrl.searchParams.get("upload_code") || "", 64);
             let r;
-            if (Number.isSafeInteger(requestedBatchId) && requestedBatchId > 0) {
+            if (batchParam) {
+                const numericId = /^\d+$/.test(batchParam) ? Number(batchParam) : 0;
+                const legacyMatch = !numericId ? batchParam.match(/^UPLOAD-0*(\d+)$/i) : null;
+                const resolvedId = numericId > 0 && Number.isSafeInteger(numericId)
+                    ? numericId
+                    : (legacyMatch ? Number(legacyMatch[1]) : 0);
                 const owned = await pool.query(
-                    `SELECT batch_id, upload_code, inserted_count, duplicate_hold_count, error_count
-                     FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,
-                    [companyId, requestedBatchId]
+                    `SELECT b.batch_id,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), 'UPLOAD-' || LPAD(b.batch_id::text, 3, '0')) AS upload_code,
+                            b.file_name, b.total_rows, b.inserted_count, b.duplicate_hold_count, b.error_count, b.uploaded_at,
+                            (SELECT COUNT(*)::int FROM public.leads l
+                             WHERE l.company_id = b.company_id AND l.import_batch_id = b.batch_id) AS actual_saved_count
+                     FROM public.lead_import_batches b
+                     WHERE b.company_id = $1
+                       AND (
+                           ($2::bigint > 0 AND b.batch_id = $2::bigint)
+                           OR UPPER(TRIM(COALESCE(NULLIF(b.upload_code, ''), 'UPLOAD-' || LPAD(b.batch_id::text, 3, '0')))) = UPPER($3)
+                       )
+                     LIMIT 1`,
+                    [companyId, resolvedId, batchParam]
                 );
                 if (!owned.rows.length) return deny(res, 404, "UPLOAD NOT FOUND");
+                const batchRow = owned.rows[0];
+                const batchId = Number(batchRow.batch_id);
+                const uploadCode = formatUploadCode(batchId, batchRow.upload_code);
                 r = await pool.query(
                     `SELECT e.error_id, e.batch_id,
-                            COALESCE(b.upload_code, 'UPLOAD-' || LPAD(e.batch_id::text, 3, '0')) AS upload_code,
+                            $3::text AS upload_code,
                             e.row_no, e.row_data, e.error_reason, e.review_status, e.created_at
                      FROM public.lead_import_errors e
-                     INNER JOIN public.lead_import_batches b ON b.batch_id=e.batch_id AND b.company_id=e.company_id
-                     WHERE e.company_id=$1 AND e.batch_id=$2
+                     INNER JOIN public.lead_import_batches b ON b.batch_id = e.batch_id AND b.company_id = e.company_id
+                     WHERE e.company_id = $1 AND e.batch_id = $2
                      ORDER BY e.row_no ASC, e.error_id ASC LIMIT 2000`,
-                    [companyId, requestedBatchId]
+                    [companyId, batchId, uploadCode]
                 );
-                return sendJson(res, 200, { success: true, batch: owned.rows[0], errors: r.rows,
-                    counts: {
-                        ready: Number(owned.rows[0].inserted_count || 0),
-                        exact: Number(owned.rows[0].duplicate_hold_count || 0),
-                        errors: Number(owned.rows[0].error_count || 0),
-                        returned_rows: r.rows.length
-                    } });
+                const rows = r.rows.map(item => ({
+                    ...item,
+                    batch_id: batchId,
+                    upload_code: uploadCode
+                }));
+                const counts = {
+                    ready: 0, exact: 0, possible: 0, errors: 0,
+                    ready_pending: 0, exact_pending: 0, possible_pending: 0, errors_pending: 0,
+                    returned_rows: rows.length
+                };
+                for (const item of rows) {
+                    const cat = classifyImportErrorReason(item.error_reason);
+                    counts[cat]++;
+                    if (item.review_status === "Pending") counts[`${cat}_pending`]++;
+                }
+                return sendJson(res, 200, {
+                    success: true,
+                    batch: { ...batchRow, batch_id: batchId, upload_code: uploadCode },
+                    errors: rows,
+                    counts
+                });
             }
             r = await pool.query(
-                `SELECT e.error_id, e.batch_id, COALESCE(b.upload_code, 'UPLOAD-' || LPAD(e.batch_id::text, 3, '0')) AS upload_code,
+                `SELECT e.error_id, e.batch_id,
+                        COALESCE(NULLIF(TRIM(b.upload_code), ''), 'UPLOAD-' || LPAD(e.batch_id::text, 3, '0')) AS upload_code,
                         e.row_no, e.row_data, e.error_reason, e.review_status, e.created_at
                  FROM public.lead_import_errors e
                  LEFT JOIN public.lead_import_batches b ON b.batch_id = e.batch_id AND b.company_id = e.company_id
@@ -954,7 +1013,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 );
                 await refreshImportBatchCounts(client, companyId, original.batch_id);
                 await client.query("COMMIT");
-                return sendJson(res, 201, { success: true, lead: ins.rows[0], upload_code: `UPLOAD-${String(original.batch_id).padStart(3, "0")}` });
+                const batchMeta = await pool.query(`SELECT upload_code FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`, [companyId, original.batch_id]);
+                return sendJson(res, 201, { success: true, lead: ins.rows[0], upload_code: formatUploadCode(original.batch_id, batchMeta.rows[0]?.upload_code) });
             } catch (err) {
                 try { await client.query("ROLLBACK"); } catch {}
                 throw err;
@@ -972,12 +1032,54 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     b.error_count AS error_count,
                     (SELECT COUNT(*)::int FROM public.leads l
                      WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id) AS actual_saved_count,
-                    b.uploaded_by, b.uploaded_by_user_id, b.uploaded_at, b.upload_code,
+                    b.uploaded_by, b.uploaded_by_user_id, b.uploaded_at,
+                    COALESCE(NULLIF(TRIM(b.upload_code), ''), 'UPLOAD-' || LPAD(b.batch_id::text, 3, '0')) AS upload_code,
                     (SELECT COUNT(*)::int FROM public.lead_import_errors e
                      WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending') AS pending_rows,
                     (SELECT COUNT(*)::int FROM public.lead_import_errors e
                      WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
-                       AND e.error_reason LIKE 'READY TO SEND%') AS pending_ready_rows,
+                       AND (
+                           UPPER(TRIM(e.error_reason)) = 'READY'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
+                       )) AS pending_ready_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
+                       AND UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%') AS pending_exact_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
+                       AND UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%') AS pending_possible_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
+                       AND NOT (
+                           UPPER(TRIM(e.error_reason)) = 'READY'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
+                       )) AS pending_error_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
+                       AND (
+                           UPPER(TRIM(e.error_reason)) = 'READY'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
+                       )) AS staged_ready_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
+                       AND UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%') AS staged_exact_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
+                       AND UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%') AS staged_possible_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id
+                       AND NOT (
+                           UPPER(TRIM(e.error_reason)) = 'READY'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY %'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'READY:%'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'EXACT DUPLICATE%'
+                           OR UPPER(TRIM(e.error_reason)) LIKE 'POSSIBLE DUPLICATE%'
+                       )) AS staged_error_rows,
                     (SELECT COUNT(*)::int FROM public.leads l
                      WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=FALSE) AS active_linked_leads,
                     (SELECT COUNT(*)::int FROM public.leads l
@@ -995,13 +1097,23 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         const uploadCleanupMatch = urlPath.match(/^\/api\/leads\/import-batches\/(\d+)\/cleanup-preview$/);
         if (method === "GET" && uploadCleanupMatch) {
             const batchId = Number(uploadCleanupMatch[1]);
-            const owned = await pool.query(`SELECT batch_id, upload_code, total_rows FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
+            const owned = await pool.query(`SELECT batch_id, COALESCE(NULLIF(TRIM(upload_code), ''), 'UPLOAD-' || LPAD(batch_id::text, 3, '0')) AS upload_code, total_rows FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
             if (!owned.rows.length) return deny(res,404,"UPLOAD NOT FOUND");
             const counts = await pool.query(`SELECT COUNT(*) FILTER (WHERE review_status='Pending')::int AS pending_rows,
-                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason='READY TO SEND')::int AS ready_rows,
-                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason LIKE 'EXACT DUPLICATE:%')::int AS exact_duplicates,
-                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason LIKE 'POSSIBLE DUPLICATE:%')::int AS possible_matches,
-                COUNT(*) FILTER (WHERE review_status='Pending' AND error_reason LIKE 'ERROR:%')::int AS error_rows
+                COUNT(*) FILTER (WHERE review_status='Pending' AND (
+                    UPPER(TRIM(error_reason)) = 'READY'
+                    OR UPPER(TRIM(error_reason)) LIKE 'READY %'
+                    OR UPPER(TRIM(error_reason)) LIKE 'READY:%'
+                ))::int AS ready_rows,
+                COUNT(*) FILTER (WHERE review_status='Pending' AND UPPER(TRIM(error_reason)) LIKE 'EXACT DUPLICATE%')::int AS exact_duplicates,
+                COUNT(*) FILTER (WHERE review_status='Pending' AND UPPER(TRIM(error_reason)) LIKE 'POSSIBLE DUPLICATE%')::int AS possible_matches,
+                COUNT(*) FILTER (WHERE review_status='Pending' AND NOT (
+                    UPPER(TRIM(error_reason)) = 'READY'
+                    OR UPPER(TRIM(error_reason)) LIKE 'READY %'
+                    OR UPPER(TRIM(error_reason)) LIKE 'READY:%'
+                    OR UPPER(TRIM(error_reason)) LIKE 'EXACT DUPLICATE%'
+                    OR UPPER(TRIM(error_reason)) LIKE 'POSSIBLE DUPLICATE%'
+                ))::int AS error_rows
                 FROM public.lead_import_errors WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
             return sendJson(res,200,{success:true,batch:owned.rows[0],cleanup:counts.rows[0],
                 protected_leads:(await pool.query(`SELECT COUNT(*)::int AS count FROM public.leads WHERE company_id=$1 AND import_batch_id=$2`,[companyId,batchId])).rows[0].count,
@@ -1015,7 +1127,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const body = await readBody(req,1024*1024);
             const ids = [...new Set((Array.isArray(body.error_ids)?body.error_ids:[]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0))];
             if (!ids.length && body.all_pending !== true) return deny(res,400,"SELECT PENDING ROWS TO DELETE");
-            const owned = await pool.query(`SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
+            const owned = await pool.query(`SELECT batch_id, upload_code FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
             if (!owned.rows.length) return deny(res,404,"UPLOAD NOT FOUND");
             const deleted = await pool.query(
                 `UPDATE public.lead_import_errors SET review_status='Deleted', reviewed_at=NOW(), reviewed_by=$1
@@ -1023,7 +1135,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                    AND ($4::boolean OR error_id=ANY($5::bigint[])) RETURNING error_id`,
                 [actor,companyId,batchId,body.all_pending===true,ids]);
             await refreshImportBatchCounts(pool, companyId, batchId);
-            return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`});
+            return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,upload_code:formatUploadCode(batchId,owned.rows[0].upload_code)});
         }
 
         // Finalize selected upload cleanup only after explicit confirmation; Lead Master is intentionally untouched.
@@ -1071,7 +1183,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             try {
                 await client.query("BEGIN");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))",[companyId]);
-                const owned = await client.query(`SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2 FOR UPDATE`,[companyId,batchId]);
+                const owned = await client.query(`SELECT batch_id, upload_code FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2 FOR UPDATE`,[companyId,batchId]);
                 if (!owned.rows.length) { await client.query("ROLLBACK"); return deny(res,404,"UPLOAD NOT FOUND"); }
                 const selected = await client.query(
                     `SELECT error_id,row_no,row_data,error_reason FROM public.lead_import_errors
@@ -1136,7 +1248,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
                 await refreshImportBatchCounts(client, companyId, batchId);
                 await client.query("COMMIT");
-                return sendJson(res,200,{success:true,upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`,
+                return sendJson(res,200,{success:true,upload_code:formatUploadCode(batchId,owned.rows[0].upload_code),
                     accepted_count:accepted,blocked_exact:exact,needs_confirmation:possible,still_invalid:invalid,outcomes});
             } catch(err) {
                 try { await client.query("ROLLBACK"); } catch {}

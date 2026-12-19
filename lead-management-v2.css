@@ -188,3 +188,6 @@
 #ldmV2UploadCounts .ldm-v2-stat-card-3{background:linear-gradient(180deg,#f5efff,#ddd0f4)}
 #ldmV2UploadCounts .ldm-v2-stat-card-4{background:linear-gradient(180deg,#fff0ef,#f2cfcc)}
 @media(max-width:560px){#ldmV2UploadCounts.ldm-v2-preview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#ldmV2ImportReviewToolbar{margin:10px 0;align-items:center}
+#ldmV2ImportSelectAll,.ldm-v2-import-row-check{width:15px;height:15px;accent-color:#1769d2;cursor:pointer}
+
