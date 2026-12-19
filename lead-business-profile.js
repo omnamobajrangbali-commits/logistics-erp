@@ -83,7 +83,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return el;
   }
   function headerMeta(p){
-    const map={37:p?.business_profile_id||"",38:selected?.lead_code||p?.lead_code||"",39:p?.recorded_by||"",40:p?.record_date||"",41:p?.last_modified_by||"",42:p?.last_modified_date||""};
+    const map={37:p?.business_profile_id||"",38:selected?.lead_code||p?.lead_code||"",39:p?.recorded_by||"",40:p?.record_date||p?.created_at||"",41:p?.last_modified_by||p?.modified_by||"",42:p?.last_modified_date||p?.modified_at||""};
     return map;
   }
   function renderRoutes(){
