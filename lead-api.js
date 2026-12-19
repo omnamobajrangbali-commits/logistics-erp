@@ -723,9 +723,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // Open Lead Business Profile: open leads only.
         if (method === "GET" && urlPath === "/api/leads/business-profiles") {
             const r = await pool.query(
-                `SELECT l.lead_id, l.lead_code, l.lead_source, l.company_name, l.contact_person_name,
+                `SELECT l.lead_id, l.lead_code, l.source_id, l.lead_source, l.company_name, l.contact_person_name,
                         l.contact_number, l.address, l.lead_status,
-                        bp.business_profile_id, bp.profile_data, bp.recorded_by, bp.record_date,
+                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('30', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
                         bp.last_modified_by, bp.last_modified_date
                  FROM public.leads l
                  LEFT JOIN public.lead_business_profiles bp
@@ -742,9 +742,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         if (method === "GET" && businessProfileMatch) {
             const leadId = Number(businessProfileMatch[1]);
             const r = await pool.query(
-                `SELECT l.lead_id, l.lead_code, l.lead_source, l.company_name, l.contact_person_name,
+                `SELECT l.lead_id, l.lead_code, l.source_id, l.lead_source, l.company_name, l.contact_person_name,
                         l.contact_number, l.address, l.lead_status,
-                        bp.business_profile_id, bp.profile_data, bp.recorded_by, bp.record_date,
+                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('30', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
                         bp.last_modified_by, bp.last_modified_date
                  FROM public.leads l
                  LEFT JOIN public.lead_business_profiles bp
@@ -764,7 +764,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const leadSource = cleanStr(body.lead_source, 120);
             const contactPerson = cleanStr(body.contact_person_name, 180);
             const address = cleanText(body.address, 2000);
-            const profileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
+            const rawProfileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
+            const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|[12][0-9]|3[0-7])$/.test(key) && key !== "30") || key === "30_other"));
+            const transportProblems = Array.isArray(rawProfileData["30"]) ? rawProfileData["30"].filter(v => typeof v === "string").slice(0, 40) : [];
             if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED");
 
             const normalizeExact = value => String(value || "").toLowerCase().replace(/[^a-z0-9\\s]/g," ").replace(/\\s+/g," ").trim();
@@ -807,13 +809,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 );
                 const saved = await client.query(
                     `INSERT INTO public.lead_business_profiles
-                        (company_id, lead_id, profile_data, recorded_by, record_date, last_modified_by, last_modified_date)
-                     VALUES ($1,$2,$3::jsonb,$4,NOW(),$4,NOW())
+                        (company_id, lead_id, profile_data, current_transport_problems, recorded_by, record_date, last_modified_by, last_modified_date)
+                     VALUES ($1,$2,$3::jsonb,$4::jsonb,$5,NOW(),$5,NOW())
                      ON CONFLICT (company_id, lead_id) DO UPDATE SET
-                        profile_data=EXCLUDED.profile_data, last_modified_by=EXCLUDED.last_modified_by,
-                        last_modified_date=NOW()
-                     RETURNING business_profile_id, lead_id, recorded_by, record_date, last_modified_by, last_modified_date, profile_data`,
-                    [companyId, leadId, JSON.stringify(profileData), actor]
+                        profile_data=EXCLUDED.profile_data, current_transport_problems=EXCLUDED.current_transport_problems,
+                        last_modified_by=EXCLUDED.last_modified_by, last_modified_date=NOW()
+                     RETURNING business_profile_id, lead_id, recorded_by, record_date, last_modified_by, last_modified_date, profile_data, current_transport_problems`,
+                    [companyId, leadId, JSON.stringify(profileData), JSON.stringify(transportProblems), actor]
                 );
                 await recordLeadAuditDiff(client, {
                     companyId, leadId, oldRow: old,
