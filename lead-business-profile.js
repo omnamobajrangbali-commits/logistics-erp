@@ -1,5 +1,26 @@
 "use strict";
 window.erpLeadBusinessProfile = function ({ host, api, message }) {
+  host.innerHTML = `
+    <section class="ldm-v2-business-view" id="ldmV2BusinessStandalone">
+      <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
+      <div class="ldm-v2-section-head">
+        <div><span class="ldm-v2-step">OPEN LEAD BUSINESS PROFILE</span><h3>Open Leads</h3></div>
+        <input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Search Lead ID, source, company, contact, number or address">
+        <button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button>
+      </div>
+      <div class="ldm-v2-business-list-card">
+        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-v2-business-header-table">
+          <thead><tr><th>Status</th><th>Lead ID</th><th>Lead Source</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Address</th><th>Actions</th></tr></thead>
+          <tbody id="ldmV2BusinessLeadRows"><tr><td colspan="8" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody>
+        </table></div>
+        <div class="ldm-v2-business-header-actions"><button type="button" id="ldmV2SaveLeadHeader" class="ldm-v2-primary" disabled>Save Lead Details</button></div>
+      </div>
+      <div id="ldmV2BusinessFormWrap" hidden>
+        <div class="ldm-v2-business-selected"><strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong><span id="ldmV2BusinessRecordMeta"></span></div>
+        <div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div>
+        <div class="ldm-v2-business-footer"><button type="button" id="ldmV2OpenEnquiry" class="ldm-v2-secondary">+ CREATE ENQUIRY</button><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div>
+      </div>
+    </section>`;
   const $ = id => host.querySelector("#" + id);
   const options = {
     movement: ["Inbound","Outbound","Both","Not Yet Confirmed"],
@@ -62,7 +83,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return el;
   }
   function headerMeta(p){
-    const map={37:p?.business_profile_id||"",38:p?.lead_id||selected?.lead_id||"",39:p?.recorded_by||"",40:p?.record_date||"",41:p?.last_modified_by||"",42:p?.last_modified_date||""};
+    const map={37:p?.business_profile_id||"",38:selected?.lead_code||p?.lead_code||"",39:p?.recorded_by||"",40:p?.record_date||"",41:p?.last_modified_by||"",42:p?.last_modified_date||""};
     return map;
   }
   function renderRoutes(){
@@ -144,7 +165,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         const tr=mk("tr","ldm-v2-business-lead-row");tr.dataset.id=lead.lead_id;tr.dataset.search=[lead.lead_code,lead.lead_source,lead.company_name,lead.contact_person_name,lead.contact_number,lead.address].join(" ").toLowerCase();
         tr.appendChild(mk("td","ldm-v2-fixed-cell","Open"));tr.appendChild(mk("td","ldm-v2-fixed-cell",lead.lead_code));
         [["lead_source",lead.lead_source],["company_name",lead.company_name],["contact_person_name",lead.contact_person_name],["contact_number",lead.contact_number],["address",lead.address]].forEach(([key,val])=>{
-          const td=mk("td"),el=key==="address"?mk("textarea"):mk("input");el.value=val||"";el.dataset.header=key;el.className="ldm-v2-header-edit";if(key==="contact_number")el.type="tel";td.appendChild(el);tr.appendChild(td);
+          const td=mk("td"),el=key==="address"?mk("textarea"):mk("input");el.value=val||"";el.dataset.header=key;el.className="ldm-v2-header-edit";if(key==="contact_number"){el.type="tel";el.readOnly=true;el.disabled=true;}td.appendChild(el);tr.appendChild(td);
         });
         const action=mk("td"),button=mk("button","ldm-v2-primary","Open Profile");button.type="button";button.addEventListener("click",e=>{e.stopPropagation();select(lead,tr);});action.appendChild(button);tr.appendChild(action);
         tr.addEventListener("click",()=>select(lead,tr));list.appendChild(tr);
