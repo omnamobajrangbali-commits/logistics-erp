@@ -154,7 +154,7 @@
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
                     <button type="button" data-ldm-view="duplicates">03 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
                     <button type="button" data-ldm-view="calls">04 · Call Verification</button>
-                    <button type="button" data-ldm-view="business">05 · Open Lead Business Profile &amp; Discovery</button>
+                    <button type="button" data-ldm-view="business">05 · Open Leads</button>
                 </nav>
 
                 <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
@@ -233,7 +233,7 @@
                 </section>
 
                 <section class="ldm-v2-view ldm-v2-business-view" data-ldm-panel="business" hidden>
-                  <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 05</span><h3>Open Lead Business Profile &amp; Discovery</h3></div><button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button></div>
+                  <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 05</span><h3>Open Leads</h3></div><button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button></div>
                   <div class="ldm-v2-business-list-card"><div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-v2-business-header-table"><thead><tr><th>status</th><th>Lead ID</th><th>Lead Source</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Address</th><th>Actions</th></tr></thead><tbody id="ldmV2BusinessLeadRows"><tr><td colspan="8" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody></table></div><div class="ldm-v2-business-header-actions"><button type="button" id="ldmV2SaveLeadHeader" class="ldm-v2-primary" disabled>Save Lead Details</button></div></div>
                   <div id="ldmV2BusinessFormWrap" hidden><div class="ldm-v2-business-selected"><strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong><span id="ldmV2BusinessRecordMeta"></span></div><div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div><div class="ldm-v2-business-footer"><button type="button" id="ldmV2OpenEnquiry" class="ldm-v2-secondary">+ CREATE ENQUIRY</button><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div></div>
                 </section>
