@@ -50,13 +50,13 @@ function detectDuplicateMatch(candidate, existingLeads) {
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
         const e = { company: normName(ex.company_name), person: normName(ex.contact_person_name), phone: normPhone(ex.contact_number), address: normName(ex.address) };
+        const companyMatch = Boolean(c.company) && c.company === e.company;
         const phoneMatch = c.phone.length === 10 && e.phone.length === 10 && c.phone === e.phone;
-        const exact = Boolean(c.company && c.phone.length === 10)
-            && c.company === e.company && c.person === e.person && c.phone === e.phone && c.address === e.address;
-        if (exact) return {
+        const addressMatch = Boolean(c.address) && c.address === e.address;
+        if (companyMatch || phoneMatch || addressMatch) return {
             matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name,
             match_type: "exact_duplicate", match_class: "exact",
-            match_reason: `All four identity fields match ${ex.lead_code} after removing spaces and special characters.`
+            match_reason: `Normalized company, 10-digit phone, or address matches ${ex.lead_code}.`
         };
         const companyPersonMatch = Boolean(c.company && c.person) && c.company === e.company && c.person === e.person;
         if (!possibleMatch && (phoneMatch || companyPersonMatch)) possibleMatch = {
@@ -316,6 +316,10 @@ async function ensureSchema(pool) {
             `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by VARCHAR(120)`,
             `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by_user_id BIGINT`,
             `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS record_date TIMESTAMPTZ`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by VARCHAR(120)`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by_user_id BIGINT`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_date TIMESTAMPTZ`,
             `UPDATE public.lead_business_profiles SET modified_at=COALESCE(last_modified_date,record_date,modified_at), modified_by=COALESCE(last_modified_by,recorded_by,modified_by), modified_by_user_id=COALESCE(last_modified_by_user_id,recorded_by_user_id,modified_by_user_id)`,
             `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id,modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_business_profile_audit (
@@ -563,8 +567,19 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // Open Lead Business Profile endpoints.
         if (method === "GET" && urlPath === "/api/leads/business-profiles") {
             const r=await pool.query(`SELECT l.lead_id,l.lead_code,l.source_id,COALESCE(ls.source_name,l.lead_source,'') AS lead_source,l.company_name,l.contact_person_name,l.contact_number,l.address,l.verification_status,l.created_at
-                FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id
-                WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE ORDER BY l.created_at DESC,l.lead_id DESC LIMIT 500`,[companyId]);
+                FROM public.leads l
+                LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id
+                LEFT JOIN LATERAL (
+                    SELECT call_outcome, business_classification, outcome
+                    FROM public.lead_followups f
+                    WHERE f.company_id=l.company_id AND f.lead_id=l.lead_id
+                    ORDER BY f.created_at DESC, f.followup_id DESC LIMIT 1
+                ) latest_followup ON TRUE
+                WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE
+                  AND COALESCE(latest_followup.call_outcome,'') <> 'Invalid Number'
+                  AND COALESCE(latest_followup.business_classification,'') <> 'Not Interested'
+                  AND COALESCE(latest_followup.outcome,'') NOT IN ('Invalid Number','Not Interested')
+                ORDER BY l.created_at DESC,l.lead_id DESC LIMIT 500`,[companyId]);
             return sendJson(res,200,{success:true,leads:r.rows});
         }
         const businessProfileMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
@@ -1177,7 +1192,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     if(!["Switch Off","Invalid","Call Cut","Received","Contact Successful","Invalid Number"].includes(status)){errors++;results.push({lead_id:code,status:"error",reason:"Invalid Call Status."});continue;}
                     if((status==="Received"||status==="Contact Successful")&&!classification){errors++;results.push({lead_id:code,status:"error",reason:"Conversation Outcome is required for Received calls."});continue;}
                     const callOutcome=status==="Received"?"Contact Successful":status==="Invalid"?"Invalid Number":status;
-                    const nextDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.next_followup_date||""))?item.next_followup_date:null;
+                    const nextDate=/^\d{4}-\d{2}-\d{2}$/.test(String(item.next_followup_date||""))?item.next_followup_date:null;
                     const remarks=cleanText(item.remarks,4000);
                     await client.query("INSERT INTO public.lead_followups (company_id,lead_id,followup_date,next_followup_date,outcome,remarks,call_outcome,business_classification,recorded_by,recorded_by_user_id) VALUES ($1,$2,CURRENT_DATE,$3,$4,$5,$6,$7,$8,$9)",[companyId,id,nextDate,classification||callOutcome,remarks,callOutcome,classification,actor,actorId]);
                     await client.query("UPDATE public.leads SET latest_outcome=$1,latest_remark=COALESCE(NULLIF($2,''),latest_remark),last_followup_at=NOW(),followup_count=followup_count+1,verification_status=CASE WHEN verification_status='Duplicate Hold' THEN verification_status ELSE 'Verified' END,updated_by=$3,updated_at=NOW() WHERE company_id=$4 AND lead_id=$5",[classification||callOutcome,remarks,actor,companyId,id]);
