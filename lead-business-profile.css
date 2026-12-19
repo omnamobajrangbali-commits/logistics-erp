@@ -1,0 +1,34 @@
+/* LDM-01 — Open Lead Business Profile; deliberately isolated from ENQ-01. */
+.ldm-v2-business-view{color:#17324d}
+.ldm-v2-business-list-card{background:#fff;border:1px solid #cbd8e5;border-radius:12px;padding:12px;margin:12px 0 16px;box-shadow:0 5px 18px #17324d0b}
+.ldm-v2-business-header-table{min-width:1120px}
+.ldm-v2-business-header-table th{background:#174a78;color:#fff;white-space:nowrap}
+.ldm-v2-business-header-table td{padding:7px}
+.ldm-v2-business-header-table .ldm-v2-fixed-cell{background:#edf3f8;font-weight:700;color:#24425f}
+.ldm-v2-header-edit{width:100%;min-width:110px;min-height:34px;border:1px solid #b9c9d8;border-radius:6px;padding:6px 8px;color:#17324d;background:#fff;font:inherit}
+.ldm-v2-header-edit:focus,.ldm-v2-business-input:focus{outline:2px solid #75b8ed;border-color:#2878b8}
+.ldm-v2-business-lead-row{cursor:pointer}
+.ldm-v2-business-lead-row:hover td{background:#eef7ff}
+.ldm-v2-business-lead-row.is-selected td{background:#dceeff;border-top:1px solid #4b91c7;border-bottom:1px solid #4b91c7}
+.ldm-v2-business-header-actions{display:flex;justify-content:flex-end;padding-top:10px}
+.ldm-v2-business-selected{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#eaf3fb;border-left:4px solid #2878b8;border-radius:8px;padding:12px 15px;margin:14px 0}
+.ldm-v2-business-selected strong{font-size:15px}.ldm-v2-business-selected span{font-size:12px;color:#536d84}
+.ldm-v2-business-sections{display:grid;grid-template-columns:1fr;gap:14px}
+.ldm-v2-business-card{background:#fff;border:1px solid #cbd8e5;border-radius:12px;padding:15px;box-shadow:0 4px 14px #17324d09}
+.ldm-v2-business-card h4{margin:0 0 13px;padding:0 0 10px;border-bottom:2px solid #dce8f2;color:#174a78;font-size:15px;letter-spacing:.2px}
+.ldm-v2-business-card:nth-child(1) h4{border-color:#2f8bba}
+.ldm-v2-business-card:nth-child(2) h4{border-color:#3b9b78}
+.ldm-v2-business-card:nth-child(3) h4{border-color:#8b70bd}
+.ldm-v2-business-card:nth-child(4) h4{border-color:#d19a3d}
+.ldm-v2-business-card:nth-child(5) h4{border-color:#d36c65}
+.ldm-v2-business-card:nth-child(6) h4{border-color:#71879b}
+.ldm-v2-business-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ldm-v2-business-field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:12px;font-weight:700;color:#3d5870}
+.ldm-v2-business-field>span{line-height:1.35}
+.ldm-v2-business-input{width:100%;min-width:0;min-height:37px;box-sizing:border-box;border:1px solid #c4d1dc;border-radius:7px;padding:8px 9px;background:#fbfdff;color:#18354f;font:13px inherit;font-family:inherit}
+.ldm-v2-business-input[multiple]{min-height:130px;padding:6px}
+.ldm-v2-business-input[readonly]{background:#edf2f6;color:#526779;cursor:not-allowed}
+.ldm-v2-problem-other{margin-top:8px}
+.ldm-v2-business-footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 0 4px}
+@media(max-width:900px){.ldm-v2-business-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.ldm-v2-business-grid{grid-template-columns:1fr}.ldm-v2-business-selected{align-items:flex-start;flex-direction:column}.ldm-v2-business-footer{flex-direction:column}.ldm-v2-business-footer button{width:100%}}
