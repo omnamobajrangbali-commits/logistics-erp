@@ -90,7 +90,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       section.fields.forEach(field=>{
         const [no,label]=field,box=mk("label","ldm-v2-business-field");box.appendChild(mk("span",null,no+". "+label));
         const el=control(field,no>=38?auto[no]:data[String(no)]);box.appendChild(el);
-        if(no===29){const other=mk("input","ldm-v2-business-input ldm-v2-problem-other");other.placeholder="Describe Other transportation problem";other.dataset.otherFor="29";other.value=data["29_other"]||"";other.hidden=!(Array.isArray(data["29"])&&data["30"].includes("Other (Specify)"));el.addEventListener("change",()=>other.hidden=!Array.from(el.selectedOptions).some(o=>o.value==="Other (Specify)"));box.appendChild(other);}
+        if(no===29){const other=mk("input","ldm-v2-business-input ldm-v2-problem-other");other.placeholder="Describe Other transportation problem";other.dataset.otherFor="29";other.value=data["29_other"]||"";other.hidden=!(Array.isArray(data["29"])&&data["29"].includes("Other (Specify)"));el.addEventListener("change",()=>other.hidden=!Array.from(el.selectedOptions).some(o=>o.value==="Other (Specify)"));box.appendChild(other);}
         grid.appendChild(box);
       });
       panel.appendChild(grid);
@@ -130,7 +130,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   function profileData(){
     const data={};
     sectionsHost.querySelectorAll("[data-field-no]").forEach(el=>{if(el.disabled)return;data[el.dataset.fieldNo]=el.multiple?Array.from(el.selectedOptions).map(o=>o.value):el.value.trim();});
-    const other=sectionsHost.querySelector('[data-other-for="29"]');if(other)data["30_other"]=other.value.trim();
+    const other=sectionsHost.querySelector('[data-other-for="29"]');if(other)data["29_other"]=other.value.trim();
     return data;
   }
   async function save(){
