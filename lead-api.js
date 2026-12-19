@@ -810,7 +810,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 display_order: index + 1
             })).filter(route => route.origin_location || route.destination_location || route.route_remarks);
             const rawProfileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
-            const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|[12][0-9]|3[0-7])$/.test(key) && key !== "29") || key === "29_other"));
+            const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|1[0-9]|2[0-8]|3[0-6])$/.test(key) && key !== "29") || key === "29_other"));
             const transportProblems = Array.isArray(rawProfileData["29"]) ? rawProfileData["29"].filter(v => typeof v === "string").slice(0, 40) : [];
             if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED");
 
@@ -852,6 +852,17 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         contact_person_name, contact_number, address, lead_status`,
                     [leadSource, companyName, contactPerson, contactNumber, address, actor, companyId, leadId]
                 );
+                if (body.lead_only === true) {
+                    await recordLeadAuditDiff(client, {
+                        companyId, leadId, oldRow: old,
+                        newValues: { lead_source: leadSource, company_name: companyName,
+                            contact_person_name: contactPerson, contact_number: contactNumber,
+                            address: address, additional_info: old.additional_info },
+                        changeSource: "Open Lead Information Correction", actor, actorId
+                    });
+                    await client.query("COMMIT");
+                    return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: null, routes: [] });
+                }
                 const saved = await client.query(
                     `INSERT INTO public.lead_business_profiles
                         (company_id, lead_id, profile_data, current_transport_problems, recorded_by, recorded_by_user_id, record_date, last_modified_by, last_modified_by_user_id, last_modified_date)
