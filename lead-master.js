@@ -1459,8 +1459,8 @@
                     };
                     const viewBtn = makeIconAction("eye", "View Lead", "is-view", () => openViewLeadDialog(l.lead_id));
                     const edBtn = makeIconAction("edit", "Edit Lead", "is-edit", () => openEditLead(l));
-                    const fuBtn = makeIconAction("doc", "Log Follow-up", "is-followup", () => openFollowupModal(l.lead_id));
-                    const visBtn = makeIconAction("select", "Record Field Visit", "is-visit", async () => {
+                    const fuBtn = makeIconAction("phone", "Log Follow-up", "is-followup", () => openFollowupModal(l.lead_id));
+                    const visBtn = makeIconAction("mapPin", "Record Field Visit", "is-visit", async () => {
                         switchView("visits");
                         await selectLeadForVisit(l.lead_id);
                     });
