@@ -546,7 +546,7 @@
                                     <span>2. LEAD SOURCE</span>
                                     <button type="button" id="ldmQuickAddSourceBtn" class="ldm-link-btn">+ New Source</button>
                                 </div>
-                                <select id="ldm_source_id" aria-label="Lead Source">
+                                <select id="ldm_source_id" class="ldm-source-select" aria-label="Lead Source" data-search-placeholder="Search Lead Source...">
                                     <option value="">Select Lead Source</option>
                                 </select>
                                 <small id="ldmSourceHint" class="ldm-field-hint"></small>
