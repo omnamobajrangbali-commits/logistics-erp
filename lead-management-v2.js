@@ -215,7 +215,7 @@
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="calls" hidden>
-                    <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3><p>Level A records the call result. Level B opens only after Contact Successful. Field visits remain separate.</p></div><button type="button" id="ldmV2RefreshCalls" class="ldm-v2-secondary">↻ Refresh Queue</button></div>
+                    <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3><p>Level A records the call result. Level B opens only after Contact Successful. Field visits remain separate.</p></div></div>
                     <div class="ldm-v2-call-toolbar">
 <label><span>From Date</span><input type="date" id="ldmV2FromDate"></label>
 <label><span>To Date</span><input type="date" id="ldmV2ToDate"></label>
