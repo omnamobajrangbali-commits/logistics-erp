@@ -258,7 +258,7 @@
         const switchView = name => {
             host.querySelectorAll("[data-ldm-panel]").forEach(panel => { panel.hidden = panel.dataset.ldmPanel !== name; });
             host.querySelectorAll("[data-ldm-view]").forEach(button => button.classList.toggle("is-active", button.dataset.ldmView === name));
-            if (name === "upload") loadImportErrors();
+            if (name === "upload") { $("ldmV2ImportResult").hidden = false; loadImportErrors(); }
             if (name === "duplicates") loadDuplicates();
             if (name === "calls") loadCallQueue();
         };
