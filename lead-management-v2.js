@@ -652,10 +652,10 @@
         ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch"].forEach(id=>$(id).addEventListener("input",renderCallQueue));$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
         loadDuplicates();
-        const businessProfileScript=document.createElement("script");
-        businessProfileScript.src="/lead-business-profile.js";
-        businessProfileScript.onload=()=>window.erpLeadBusinessProfile({host,api,message});
-        businessProfileScript.onerror=()=>message("Open Lead Business Profile module could not be loaded.","is-error");
-        document.head.appendChild(businessProfileScript);
+        if (typeof window.erpLeadBusinessProfile === "function") {
+            window.erpLeadBusinessProfile({ host, api, message });
+        } else {
+            message("Open Lead Business Profile module is unavailable. Reload the ERP page.", "is-error");
+        }
     };
 })();
