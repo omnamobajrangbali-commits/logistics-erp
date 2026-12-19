@@ -892,7 +892,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: null, routes: [] });
                 }
                 const previousProfile = await client.query(
-                    `SELECT business_profile_id, profile_data FROM public.lead_business_profiles
+                    `SELECT business_profile_id, profile_data, current_transport_problems FROM public.lead_business_profiles
                      WHERE company_id=$1 AND lead_id=$2 FOR UPDATE`,
                     [companyId, leadId]
                 );
@@ -928,7 +928,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                          previous_routes, updated_routes, modified_by, modified_by_user_id)
                      VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9)`,
                     [companyId, saved.rows[0].business_profile_id, leadId,
-                     JSON.stringify(previousProfile.rows[0]?.profile_data || {}), JSON.stringify(profileData),
+                     JSON.stringify({ ...(previousProfile.rows[0]?.profile_data || {}), "29": previousProfile.rows[0]?.current_transport_problems || [] }), JSON.stringify({ ...profileData, "29": transportProblems }),
                      JSON.stringify(previousRoutes.rows), JSON.stringify(routeRecords), actor, actorId]
                 );
                 await recordLeadAuditDiff(client, {
