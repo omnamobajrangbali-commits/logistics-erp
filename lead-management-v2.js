@@ -187,6 +187,7 @@
         const $ = id => host.querySelector("#" + id);
         let editingLeadId = null;
         let editingLeadSourceName = "";
+        let editingAdditionalInfo = "";
         let metaPromise = Promise.resolve();
         let selectedFile = null;
         let importRows = [];
@@ -223,6 +224,7 @@
         const resetEntry = () => {
             editingLeadId = null;
             editingLeadSourceName = "";
+            editingAdditionalInfo = "";
             $("ldmV2EntryForm").reset();
             $("ldmV2EntryTitle").textContent = "New Lead Entry";
             $("ldmV2Save").textContent = "Save Lead";
@@ -231,6 +233,7 @@
             await metaPromise;
             editingLeadId = Number(row.lead_id);
             editingLeadSourceName = row.lead_source || "";
+            editingAdditionalInfo = row.additional_info || "";
             $("ldmV2Source").value = row.source_id ? String(row.source_id) : "";
             $("ldmV2Company").value = row.company_name || "";
             $("ldmV2ContactPerson").value = row.contact_person_name || "";
@@ -249,6 +252,7 @@
             setTimeout(() => {
                 editingLeadId = null;
                 editingLeadSourceName = "";
+                editingAdditionalInfo = "";
                 $("ldmV2EntryTitle").textContent = "New Lead Entry";
                 $("ldmV2Save").textContent = "Save Lead";
             }, 0);
@@ -267,7 +271,7 @@
                 contact_person_name: $("ldmV2ContactPerson").value.trim(),
                 contact_number: $("ldmV2Phone").value.trim(),
                 address: $("ldmV2Address").value.trim(),
-                additional_info: ""
+                additional_info: editingLeadId ? editingAdditionalInfo : ""
             };
             if (editingLeadId) {
                 payload.lead_id = editingLeadId;
@@ -298,6 +302,7 @@
 
         $("ldmV2File").addEventListener("change", () => {
             selectedFile = $("ldmV2File").files?.[0] || null;
+            importRows = [];
             $("ldmV2FileName").textContent = selectedFile ? `${selectedFile.name} · ${Math.ceil(selectedFile.size / 1024)} KB` : "No file selected";
             $("ldmV2Check").disabled = !selectedFile;
             $("ldmV2PreviewWrap").hidden = true;
