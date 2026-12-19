@@ -4988,11 +4988,11 @@ body.erp-fullscreen-lock {
 #companyModuleContainer #efMstHub .ef-mst-open-btn > span{
  color:#ffffff !important;
 }
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select,
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select,
 #companyModuleContainer #efLeadMaster .ldm-source-select{
  text-decoration:none !important;
 }
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-input{
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-input{
  width:100% !important;
  min-height:38px !important;
  border:1px solid #b8c9db !important;
@@ -5002,11 +5002,11 @@ body.erp-fullscreen-lock {
  box-shadow:none !important;
  text-decoration:none !important;
 }
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-input:focus{
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-input:focus{
  border-color:#6d9fc7 !important;
  box-shadow:0 0 0 2px rgba(37,99,168,.10) !important;
 }
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-options{
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-options{
  padding:4px !important;
  border:1px solid #c5d3e0 !important;
  border-radius:8px !important;
@@ -5014,9 +5014,9 @@ body.erp-fullscreen-lock {
  box-shadow:0 12px 26px rgba(16,42,68,.15) !important;
  text-decoration:none !important;
 }
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-option,
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-option:hover,
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-option:focus{
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option,
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:hover,
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:focus{
  width:100% !important;
  min-height:34px !important;
  margin:0 !important;
@@ -5031,8 +5031,8 @@ body.erp-fullscreen-lock {
  text-decoration:none !important;
  outline:0 !important;
 }
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-option:hover,
-#companyModuleContainer #efLeadMaster .ldm-source-select + .ef-searchable-select .ef-searchable-option:focus{
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:hover,
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:focus{
  background:#eaf3fb !important;
  color:#174a78 !important;
 }
