@@ -6,6 +6,7 @@ const CUSTOMER_FOLLOWUP_ACTIVITIES = [
     "Call / Discussion",
     "Service Feedback",
     "Complaint / Issue",
+    "Field Visit / Site Meeting",
     "Resolved / Closed"
 ];
 
@@ -126,115 +127,159 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // LIST CUSTOMER FOLLOW-UPS (joined to Customer Master)
         if (method === "GET" && urlPath === "/api/crm/customer-followups") {
             const customerIdFilter = Number(parsedUrl.searchParams.get("customer_id") || 0) || null;
+            const leadIdFilter = Number(parsedUrl.searchParams.get("lead_id") || 0) || null;
             const includeArchived = parsedUrl.searchParams.get("include_archived") === "true";
-            let rows = [];
-            try {
-                const r = await pool.query(
-                    `SELECT cf.*,
-                            c.customer_code,
-                            c.customer_name,
-                            COALESCE(NULLIF(e.enquiry_number, ''), 'ENQ-' || e.enquiry_id::text) AS enquiry_number,
-                            COALESCE(NULLIF(e.enquiry_status, ''), INITCAP(COALESCE(e.status, 'OPEN'))) AS enquiry_status
-                     FROM public.customer_followups cf
-                     LEFT JOIN public.customers c ON c.company_id = cf.company_id AND c.customer_id = cf.customer_id
-                     LEFT JOIN public.enquiries e ON e.company_id = cf.company_id AND e.enquiry_id = cf.enquiry_id
-                     WHERE cf.company_id = $1
-                       AND ($2::boolean OR cf.is_archived = FALSE)
-                       AND ($3::bigint IS NULL OR cf.customer_id = $3)
-                     ORDER BY cf.created_at DESC
-                     LIMIT 300`,
-                    [cid, includeArchived, customerIdFilter]
-                );
-                rows = r.rows;
-            } catch (err) {
-                if (err?.code === "42P01") {
-                    const r = await pool.query(
-                        `SELECT cf.*, '' AS customer_code, '' AS customer_name, '' AS enquiry_status
-                         FROM public.customer_followups cf
-                         WHERE cf.company_id = $1
-                           AND ($2::boolean OR cf.is_archived = FALSE)
-                           AND ($3::bigint IS NULL OR cf.customer_id = $3)
-                         ORDER BY cf.created_at DESC
-                         LIMIT 300`,
-                        [cid, includeArchived, customerIdFilter]
-                    );
-                    rows = r.rows;
-                } else {
-                    throw err;
-                }
-            }
-            return sendJson(res, 200, {
-                success: true,
-                followups: rows,
-                activities: CUSTOMER_FOLLOWUP_ACTIVITIES
-            });
+            const r = await pool.query(
+                `SELECT * FROM (
+                    SELECT cf.followup_id, 'customer'::text AS subject_type,
+                           cf.customer_id, NULL::bigint AS lead_id,
+                           c.customer_code, c.customer_name,
+                           COALESCE(NULLIF(e.enquiry_number, ''), 'ENQ-' || e.enquiry_id::text, '') AS enquiry_number,
+                           COALESCE(NULLIF(e.enquiry_status, ''), INITCAP(COALESCE(e.status, 'OPEN')), '') AS enquiry_status,
+                           cf.activity_type, cf.next_followup_date, cf.remarks,
+                           cf.is_done, cf.is_archived, cf.logged_by,
+                           cf.created_at, cf.updated_at
+                    FROM public.customer_followups cf
+                    LEFT JOIN public.customers c ON c.company_id = cf.company_id AND c.customer_id = cf.customer_id
+                    LEFT JOIN public.enquiries e ON e.company_id = cf.company_id AND e.enquiry_id = cf.enquiry_id
+                    WHERE cf.company_id = $1
+                      AND ($2::boolean OR cf.is_archived = FALSE)
+                      AND ($3::bigint IS NULL OR cf.customer_id = $3)
+                      AND $4::bigint IS NULL
+                    UNION ALL
+                    SELECT lf.followup_id, 'lead'::text AS subject_type,
+                           NULL::bigint AS customer_id, lf.lead_id,
+                           l.lead_code AS customer_code,
+                           COALESCE(NULLIF(l.company_name, ''), l.contact_person_name, l.lead_code) AS customer_name,
+                           COALESCE(en.enquiry_number, '') AS enquiry_number,
+                           COALESCE(en.enquiry_status, '') AS enquiry_status,
+                           COALESCE(NULLIF(lf.outcome, ''), 'Lead Follow-up') AS activity_type,
+                           lf.next_followup_date, lf.remarks,
+                           FALSE AS is_done, FALSE AS is_archived,
+                           lf.recorded_by AS logged_by,
+                           lf.created_at, lf.created_at AS updated_at
+                    FROM public.lead_followups lf
+                    JOIN public.leads l ON l.company_id = lf.company_id AND l.lead_id = lf.lead_id
+                    LEFT JOIN LATERAL (
+                      SELECT e.enquiry_number, e.enquiry_status
+                      FROM public.enquiries e
+                      WHERE e.company_id = lf.company_id AND e.lead_id = lf.lead_id
+                      ORDER BY e.enquiry_id DESC LIMIT 1
+                    ) en ON TRUE
+                    WHERE lf.company_id = $1
+                      AND ($4::bigint IS NULL OR lf.lead_id = $4)
+                      AND $3::bigint IS NULL
+                ) combined
+                ORDER BY created_at DESC LIMIT 300`,
+                [cid, includeArchived, customerIdFilter, leadIdFilter]
+            );
+            return sendJson(res, 200, { success: true, followups: r.rows, activities: CUSTOMER_FOLLOWUP_ACTIVITIES });
         }
 
-        // SAVE CUSTOMER FOLLOW-UP (enforces Customer Master ID & Enquiry ownership)
+        // SAVE A CUSTOMER OR LEAD FOLLOW-UP. Lead entries stay in lead_followups.
         if (method === "POST" && urlPath === "/api/crm/customer-followups/save") {
             const body = await readBody(req, 512 * 1024);
-            const customerId = Number(body.customer_id || 0);
-            if (!Number.isSafeInteger(customerId) || customerId < 1) {
-                return deny(res, 400, "SELECT A VALID CUSTOMER FROM CUSTOMER MASTER");
-            }
+            const subjectType = cleanStr(body.subject_type || (body.lead_id ? "lead" : "customer"), 20).toLowerCase();
             const activityType = cleanStr(body.activity_type, 100);
-            if (!CUSTOMER_FOLLOWUP_ACTIVITIES.includes(activityType)) {
-                return deny(res, 400, "SELECT A VALID FOLLOW-UP ACTIVITY");
-            }
             const remarks = cleanText(body.remarks, 2000);
-            if (!remarks) return deny(res, 400, "CUSTOMER FEEDBACK / FOLLOW-UP NOTE IS REQUIRED");
-
             const nextDate = cleanStr(body.next_followup_date, 20) || null;
-            if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
-                return deny(res, 400, "INVALID NEXT FOLLOW-UP DATE");
+            const enquiryId = body.enquiry_id ? Number(body.enquiry_id) : null;
+            if (!["lead", "customer"].includes(subjectType)) return deny(res, 400, "SELECT A LEAD OR CUSTOMER");
+            if (!CUSTOMER_FOLLOWUP_ACTIVITIES.includes(activityType)) return deny(res, 400, "SELECT A VALID FOLLOW-UP ACTIVITY");
+            if (!remarks) return deny(res, 400, "FOLLOW-UP REMARKS ARE REQUIRED");
+            if (nextDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)) return deny(res, 400, "INVALID NEXT FOLLOW-UP DATE");
+            if (enquiryId !== null && (!Number.isSafeInteger(enquiryId) || enquiryId < 1)) return deny(res, 400, "INVALID ENQUIRY SELECTION");
+
+            if (subjectType === "lead") {
+                const leadId = Number(body.lead_id || body.subject_id || 0);
+                if (!Number.isSafeInteger(leadId) || leadId < 1) return deny(res, 400, "SELECT A VALID LEAD");
+                const client = await pool.connect();
+                try {
+                    await client.query("BEGIN");
+                    const leadRes = await client.query(
+                        `SELECT lead_id, lead_code, company_name, verification_status, is_archived
+                         FROM public.leads WHERE company_id = $1 AND lead_id = $2 FOR UPDATE`,
+                        [cid, leadId]
+                    );
+                    if (!leadRes.rowCount) {
+                        await client.query("ROLLBACK");
+                        return deny(res, 404, "SELECTED LEAD NOT FOUND");
+                    }
+                    const lead = leadRes.rows[0];
+                    if (lead.is_archived || ["Merged", "Duplicate Hold", "Duplicate Rejected"].includes(lead.verification_status)) {
+                        await client.query("ROLLBACK");
+                        return deny(res, 409, "THIS LEAD IS NOT ACTIVE FOR FOLLOW-UP");
+                    }
+                    let enquiryNumber = "";
+                    if (enquiryId !== null) {
+                        const enqRes = await client.query(
+                            `SELECT enquiry_id, enquiry_number, lead_id FROM public.enquiries
+                             WHERE company_id = $1 AND enquiry_id = $2`,
+                            [cid, enquiryId]
+                        );
+                        if (!enqRes.rowCount) {
+                            await client.query("ROLLBACK");
+                            return deny(res, 404, "SELECTED ENQUIRY NOT FOUND");
+                        }
+                        if (Number(enqRes.rows[0].lead_id) !== leadId) {
+                            await client.query("ROLLBACK");
+                            return deny(res, 400, "LINKED ENQUIRY DOES NOT BELONG TO THE SELECTED LEAD");
+                        }
+                        enquiryNumber = enqRes.rows[0].enquiry_number || `ENQ-${enqRes.rows[0].enquiry_id}`;
+                    }
+                    const ins = await client.query(
+                        `INSERT INTO public.lead_followups (
+                            company_id, lead_id, followup_date, next_followup_date,
+                            outcome, remarks, assigned_priority, recorded_by, recorded_by_user_id
+                         ) VALUES ($1,$2,CURRENT_DATE,$3,$4,$5,NULL,$6,$7) RETURNING *`,
+                        [cid, leadId, nextDate, activityType, remarks, actor, actorId]
+                    );
+                    await client.query(
+                        `UPDATE public.leads SET latest_outcome = $1, latest_remark = $2,
+                         last_followup_at = NOW(), followup_count = followup_count + 1,
+                         updated_by = $3, updated_at = NOW()
+                         WHERE company_id = $4 AND lead_id = $5`,
+                        [activityType, remarks, actor, cid, leadId]
+                    );
+                    await client.query("COMMIT");
+                    return sendJson(res, 201, {
+                        success: true,
+                        followup: { ...ins.rows[0], subject_type: "lead", lead_code: lead.lead_code, customer_code: lead.lead_code, customer_name: lead.company_name, enquiry_number: enquiryNumber }
+                    });
+                } catch (err) {
+                    try { await client.query("ROLLBACK"); } catch {}
+                    throw err;
+                } finally {
+                    client.release();
+                }
             }
 
-            // Validate Customer exists in Customer Master
+            const customerId = Number(body.customer_id || body.subject_id || 0);
+            if (!Number.isSafeInteger(customerId) || customerId < 1) return deny(res, 400, "SELECT A VALID CUSTOMER FROM CUSTOMER MASTER");
             const custRes = await pool.query(
                 `SELECT customer_id, customer_code, customer_name FROM public.customers WHERE company_id = $1 AND customer_id = $2`,
                 [cid, customerId]
             );
-            if (!custRes.rowCount) {
-                return deny(res, 404, "SELECTED CUSTOMER NOT FOUND IN CUSTOMER MASTER");
-            }
+            if (!custRes.rowCount) return deny(res, 404, "SELECTED CUSTOMER NOT FOUND IN CUSTOMER MASTER");
             const customer = custRes.rows[0];
-
-            // Validate optional Linked Enquiry belongs to THIS Customer ID
-            let enquiryId = body.enquiry_id ? Number(body.enquiry_id) : null;
             let enquiryNumber = "";
             if (enquiryId !== null) {
-                if (!Number.isSafeInteger(enquiryId) || enquiryId < 1) {
-                    return deny(res, 400, "INVALID ENQUIRY SELECTION");
-                }
                 const enqRes = await pool.query(
                     `SELECT enquiry_id, enquiry_number, customer_id FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2`,
                     [cid, enquiryId]
                 );
-                if (!enqRes.rowCount) {
-                    return deny(res, 404, "SELECTED ENQUIRY NOT FOUND");
-                }
-                if (Number(enqRes.rows[0].customer_id) !== customerId) {
-                    return deny(res, 400, "LINKED ENQUIRY DOES NOT BELONG TO THE SELECTED CUSTOMER");
-                }
+                if (!enqRes.rowCount) return deny(res, 404, "SELECTED ENQUIRY NOT FOUND");
+                if (Number(enqRes.rows[0].customer_id) !== customerId) return deny(res, 400, "LINKED ENQUIRY DOES NOT BELONG TO THE SELECTED CUSTOMER");
                 enquiryNumber = enqRes.rows[0].enquiry_number || `ENQ-${enqRes.rows[0].enquiry_id}`;
             }
-
             const ins = await pool.query(
                 `INSERT INTO public.customer_followups (
                     company_id, customer_id, enquiry_id, enquiry_number, activity_type,
                     next_followup_date, remarks, is_done, is_archived, logged_by, logged_by_user_id
-                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,FALSE,FALSE,$8,$9)
-                 RETURNING *`,
+                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,FALSE,FALSE,$8,$9) RETURNING *`,
                 [cid, customerId, enquiryId, enquiryNumber, activityType, nextDate, remarks, actor, actorId]
             );
-            return sendJson(res, 201, {
-                success: true,
-                followup: {
-                    ...ins.rows[0],
-                    customer_code: customer.customer_code,
-                    customer_name: customer.customer_name
-                }
-            });
+            return sendJson(res, 201, { success: true, followup: { ...ins.rows[0], subject_type: "customer", customer_code: customer.customer_code, customer_name: customer.customer_name } });
         }
 
         // TOGGLE OPEN / DONE ON CUSTOMER FOLLOW-UP
