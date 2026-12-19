@@ -753,7 +753,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const r = await pool.query(
                 `SELECT l.lead_id, l.lead_code, l.source_id, l.lead_source, l.company_name, l.contact_person_name,
                         l.contact_number, l.address, l.lead_status,
-                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('30', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
+                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('29', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
                         bp.last_modified_by, bp.last_modified_date
                  FROM public.leads l
                  LEFT JOIN public.lead_business_profiles bp
@@ -810,8 +810,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 display_order: index + 1
             })).filter(route => route.origin_location || route.destination_location || route.route_remarks);
             const rawProfileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
-            const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|[12][0-9]|3[0-7])$/.test(key) && key !== "30") || key === "30_other"));
-            const transportProblems = Array.isArray(rawProfileData["30"]) ? rawProfileData["30"].filter(v => typeof v === "string").slice(0, 40) : [];
+            const profileData = Object.fromEntries(Object.entries(rawProfileData).filter(([key]) => (/^(?:[1-9]|[12][0-9]|3[0-7])$/.test(key) && key !== "29") || key === "29_other"));
+            const transportProblems = Array.isArray(rawProfileData["29"]) ? rawProfileData["30"].filter(v => typeof v === "string").slice(0, 40) : [];
             if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED");
 
             const normalizeExact = value => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
