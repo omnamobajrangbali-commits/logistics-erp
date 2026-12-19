@@ -1,14 +1,7 @@
 "use strict";
 
-const FOLLOWUP_OUTCOMES = [
-    "Contact successful",
-    "Contact unsuccessful",
-    "Number not reachable",
-    "Company provided additional information",
-    "Company expressed interest",
-    "Information found irrelevant",
-    "Further follow-up required"
-];
+const CALL_OUTCOMES = ["Switch Off", "Call Cut", "Not Reachable", "Invalid Number", "Wrong Contact Person", "Contact Successful"];
+const BUSINESS_CLASSIFICATIONS = ["Transport Requirement Available", "Requested Company Visit", "Requested Callback", "No Current Requirement", "Existing Transporter", "Not Interested"];
 
 const TEMPLATE_HEADERS = [
     "Lead ID (Auto)",
@@ -56,15 +49,12 @@ function normAddress(val) {
 
 // Duplicate rules are deliberately exact after normalization:
 // company name OR contact number OR address. Contact person is not a key.
-// No partial-word/fuzzy company matching is performed.
 function detectDuplicateMatch(candidate, existingLeads) {
     const cNameNorm = normName(candidate.company_name);
     const cPhone = normPhone(candidate.contact_number);
     const cAddress = normAddress(candidate.address);
 
     for (const ex of existingLeads) {
-        if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-
         const eNameNorm = normName(ex.company_name);
         const ePhone = normPhone(ex.contact_number);
         const eAddress = normAddress(ex.address);
@@ -274,6 +264,14 @@ async function ensureSchema(pool) {
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS call_outcome VARCHAR(80)`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS business_classification VARCHAR(100)`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS work_bucket VARCHAR(40)`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS call_outcome VARCHAR(80)`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS business_classification VARCHAR(100)`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS work_bucket VARCHAR(40)`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
+            `CREATE INDEX IF NOT EXISTS ix_leads_company_work_bucket ON public.leads (company_id, work_bucket, next_followup_date)`,
             `CREATE INDEX IF NOT EXISTS ix_lead_followups_lead ON public.lead_followups (company_id, lead_id, created_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_field_visits (
                 visit_id BIGSERIAL PRIMARY KEY,
@@ -320,7 +318,7 @@ async function ensureSchema(pool) {
                 company_id BIGINT NOT NULL,
                 lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
                 matched_lead_id BIGINT REFERENCES public.leads(lead_id) ON DELETE SET NULL,
-                match_type VARCHAR(40) NOT NULL DEFAULT 'word_match',
+                match_type VARCHAR(40) NOT NULL DEFAULT 'exact_name',
                 match_reason TEXT DEFAULT '',
                 review_status VARCHAR(40) NOT NULL DEFAULT 'Pending',
                 checker_remark TEXT DEFAULT '',
@@ -764,6 +762,19 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     .some(v => String(v || "").toLowerCase().includes(q))
             ).slice(0, 40);
             return sendJson(res, 200, { success: true, leads: matches });
+        }
+
+        // GET call-verification buckets; Field Visit remains a separate activity.
+        if (method === "GET" && urlPath === "/api/leads/call-queue") {
+            const r = await pool.query(
+                `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address,
+                        call_outcome, business_classification, work_bucket, next_followup_date,
+                        latest_remark, last_followup_at, created_at
+                 FROM public.leads WHERE company_id=$1 AND COALESCE(is_archived,FALSE)=FALSE
+                 ORDER BY CASE WHEN work_bucket IS NULL THEN 0 ELSE 1 END, next_followup_date NULLS FIRST, created_at DESC
+                 LIMIT 1000`, [companyId]
+            );
+            return sendJson(res, 200, { success: true, leads: r.rows });
         }
 
         // GET cross-lead Follow-up register (CRM -> Lead Management -> Lead Follow-up)
@@ -1462,7 +1473,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
                     const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
 
-                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
+                    const dup = raw.approve_unique === true ? null : detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                     maxSeq += 1;
                     const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
                     const initStatus = dup ? "Duplicate Hold" : "Unverified";
@@ -1511,69 +1522,57 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             }
         }
 
-        // POST record follow-up verification attempt (separate immutable row in lead_followups)
+        // POST immutable Level A / Level B call-verification event.
         const fuMatch = urlPath.match(/^\/api\/leads\/(\d+)\/followups$/);
         if (method === "POST" && fuMatch) {
             const leadId = Number(fuMatch[1]);
             const body = await readBody(req, 1024 * 1024);
-            const outcome = cleanStr(body.outcome, 140);
+            const callOutcome = cleanStr(body.call_outcome || body.outcome, 80);
+            const classification = cleanStr(body.business_classification, 100);
             const remarks = cleanText(body.remarks, 4000);
-            const priorityCode = cleanStr(body.priority_code, 80) || null;
-            const markAdditionalVerified = Boolean(body.mark_additional_verified);
-            const followupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.followup_date || ""))
-                ? String(body.followup_date)
-                : new Date().toISOString().slice(0, 10);
-            const nextFollowupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.next_followup_date || ""))
-                ? String(body.next_followup_date)
-                : null;
-
-            if (!outcome && !remarks && !priorityCode) {
-                return deny(res, 400, "RECORD AN OUTCOME OR REMARK");
+            const followupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.followup_date || "")) ? String(body.followup_date) : new Date().toISOString().slice(0, 10);
+            const nextFollowupDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.next_followup_date || "")) ? String(body.next_followup_date) : null;
+            if (!CALL_OUTCOMES.includes(callOutcome)) return deny(res, 400, "SELECT A VALID CALL OUTCOME");
+            if (callOutcome === "Contact Successful" && !BUSINESS_CLASSIFICATIONS.includes(classification)) return deny(res, 400, "SELECT A BUSINESS CLASSIFICATION");
+            if (callOutcome !== "Contact Successful" && classification) return deny(res, 400, "BUSINESS CLASSIFICATION IS ONLY ALLOWED AFTER CONTACT SUCCESSFUL");
+            const needsNextDate = ["Switch Off", "Call Cut", "Not Reachable"].includes(callOutcome) || ["Requested Callback", "No Current Requirement", "Existing Transporter"].includes(classification);
+            if (needsNextDate && !nextFollowupDate) return deny(res, 400, "NEXT FOLLOW-UP DATE IS REQUIRED FOR THIS OUTCOME");
+            let workBucket = "Closed";
+            if (["Switch Off", "Call Cut", "Not Reachable"].includes(callOutcome)) workBucket = "Retry Queue";
+            else if (callOutcome === "Contact Successful") {
+                const bucketMap = {
+                    "Transport Requirement Available": "Hot / Priority",
+                    "Requested Company Visit": "Field Visit Queue",
+                    "Requested Callback": "Callback Queue",
+                    "No Current Requirement": "Hold / Future",
+                    "Existing Transporter": "Hold / Future",
+                    "Not Interested": "Closed"
+                };
+                workBucket = bucketMap[classification];
             }
-
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
-                const cur = await client.query(
-                    `SELECT * FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
-                    [companyId, leadId]
-                );
-                if (!cur.rows.length) {
-                    await client.query("ROLLBACK");
-                    return deny(res, 404, "LEAD NOT FOUND");
-                }
+                const cur = await client.query(`SELECT * FROM public.leads WHERE company_id = $1 AND lead_id = $2 AND COALESCE(is_archived,FALSE)=FALSE`, [companyId, leadId]);
+                if (!cur.rows.length) { await client.query("ROLLBACK"); return deny(res, 404, "LEAD NOT FOUND"); }
                 const ins = await client.query(
                     `INSERT INTO public.lead_followups (
-                        company_id, lead_id, followup_date, next_followup_date, outcome, remarks, assigned_priority, recorded_by, recorded_by_user_id
-                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-                    [companyId, leadId, followupDate, nextFollowupDate, outcome, remarks, priorityCode, actor, actorId]
+                        company_id, lead_id, followup_date, next_followup_date, outcome, remarks,
+                        assigned_priority, recorded_by, recorded_by_user_id, call_outcome, business_classification, work_bucket
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$5,$10,$7) RETURNING *`,
+                    [companyId, leadId, followupDate, nextFollowupDate, callOutcome, remarks, workBucket, actor, actorId, classification || null]
                 );
-                const nextStatus = cur.rows[0].verification_status === "Duplicate Hold"
-                    ? "Duplicate Hold"
-                    : "Verified";
                 const upd = await client.query(
-                    `UPDATE public.leads
-                     SET verification_status = $1,
-                         latest_outcome = COALESCE(NULLIF($2, ''), latest_outcome),
-                         latest_remark = COALESCE(NULLIF($3, ''), latest_remark),
-                         priority_code = COALESCE($4, priority_code),
-                         additional_info_verified = CASE WHEN $5 THEN TRUE ELSE additional_info_verified END,
-                         last_followup_at = NOW(),
-                         followup_count = followup_count + 1,
-                         updated_by = $6,
-                         updated_at = NOW()
-                     WHERE company_id = $7 AND lead_id = $8
-                     RETURNING *`,
-                    [nextStatus, outcome, remarks, priorityCode, markAdditionalVerified, actor, companyId, leadId]
+                    `UPDATE public.leads SET call_outcome=$1, business_classification=$2, work_bucket=$3,
+                        next_followup_date=$4, latest_outcome=$1, latest_remark=$5, last_followup_at=NOW(),
+                        followup_count=followup_count+1, updated_by=$6, updated_at=NOW()
+                     WHERE company_id=$7 AND lead_id=$8 RETURNING *`,
+                    [callOutcome, classification || null, workBucket, nextFollowupDate, remarks, actor, companyId, leadId]
                 );
                 await client.query("COMMIT");
                 return sendJson(res, 201, { success: true, followup: ins.rows[0], lead: upd.rows[0] });
-            } catch (err) {
-                try { await client.query("ROLLBACK"); } catch {}
-                throw err;
-            } finally {
-                client.release();
-            }
+            } catch (err) { try { await client.query("ROLLBACK"); } catch {} throw err; }
+            finally { client.release(); }
         }
 
         // POST resolve duplicate review (Approve as Unique / Merge / Reject Duplicate)
