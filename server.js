@@ -1084,6 +1084,7 @@ const allowedFiles = [
     "lead-master.js",
     "lead-management-v2.js",
     "lead-business-profile.js",
+    "lead-business-profile.css",
     "lead-management-v2.css",
     "branch-context.js",
     "branch.css"
