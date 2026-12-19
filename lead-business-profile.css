@@ -56,3 +56,9 @@
 .ldm-v2-audit-entry{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:4px 12px;padding:10px 12px;margin:6px 0;background:#f7f9fc;border:1px solid #dce5ee;border-radius:8px}
 .ldm-v2-audit-entry small{grid-column:1/-1;color:#64748b}
 @media(max-width:600px){.ldm-v2-audit-entry{grid-template-columns:1fr}}
+
+.ldm-v2-business-search{min-width:min(360px,100%);padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#173a58}
+.ldm-v2-business-view .ldm-v2-section-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ldm-v2-business-view .ldm-v2-section-head>div:first-child{margin-right:auto}
+.ldm-v2-business-view .ldm-v2-section-head>input{flex:1 1 260px}
+.ldm-v2-business-lead-row[hidden]{display:none}
