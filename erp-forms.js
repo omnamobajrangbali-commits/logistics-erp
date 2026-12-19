@@ -84,7 +84,6 @@ const erpWindowManager=(()=>{
  }
 
  const SPLIT_CATALOG=[
-  {code:"CRM",label:"CRM Desk",mod:"CRM",tone:"orange"},
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"ENQ-01",label:"Enquiry Management",mod:"CRM",tone:"sky"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
@@ -744,289 +743,6 @@ if(!document.body)document.addEventListener("DOMContentLoaded",()=>initErpSearch
    02 · CRM WORKSPACE (3 CLEAR GROUPS: LEAD, ENQUIRY, CUSTOMER FOLLOW-UP)
    Uses real DB APIs (/api/crm/customer-followups*) — NO localStorage primary save.
    ======================================================== */
-function renderCrmWorkspace(host){
- const ic=k=>window.erpIcons?.[k]||"";
- host.innerHTML=`
- <section class="ef-window ef-crm-hub" id="efCrmHub" data-form-code="CRM-HUB">
-  <header class="ef-title">
-   <span>CRM · CUSTOMER RELATIONSHIP MANAGEMENT</span>
-   <span class="erp-form-id-badge">MODULE: CRM</span>
-   <div class="ef-header-actions">
-    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
-   </div>
-  </header>
-
-  <nav class="ef-crm-section-nav" aria-label="CRM Sections">
-   <button type="button" class="ef-crm-nav-btn" id="crmNavLeadsBtn"><strong>1. Lead Management</strong><small>Entry, Register, Follow-up, Field Visit, Import</small></button>
-   <button type="button" class="ef-crm-nav-btn" id="crmNavEnquiryBtn"><strong>2. Enquiry Management</strong><small>Separate Enquiry Entry, Register &amp; Follow-up</small></button>
-   <button type="button" class="ef-crm-nav-btn is-active" id="crmNavCustFuBtn"><strong>3. Customer Follow-up</strong><small>Customer account feedback and service history; Lead calling is handled in LDM-01</small></button>
-  </nav>
-
-  <div class="ef-toolbar ef-crm-toolbar">
-   <button type="button" id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer follow-up or feedback remark">+ LOG CUSTOMER FOLLOW-UP</button>
-   <button type="button" id="crmRefreshBtn" class="ef-crm-report-link">REFRESH DATA</button>
-   <button type="button" id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Analytics in RPT-01">SUMMARY REPORTS →</button>
-  </div>
-
-  <div id="crmFuStatus" class="ldm-status-wrap" aria-live="polite"></div>
-
-  <div class="ef-crm-body ef-crm-compact">
-   <section class="ef-crm-card" id="crmFollowupFormCard" hidden>
-    <div class="ef-crm-card-head">
-     <div><strong>LOG CUSTOMER FOLLOW-UP</strong><small>Select an existing Customer Master account. Lead calling is handled only in Lead Management → Call Verification.</small></div>
-    </div>
-    <div class="ef-crm-form-grid ef-crm-form-4col">
-     <label class="ef-field"><span>CUSTOMER *</span>
-      <select id="crmFuSubject" aria-label="Lead or Customer" data-searchable-combo="1">
-       <option value="">Search and select an existing Customer...</option>
-      </select>
-     </label>
-     <label class="ef-field"><span>LINKED ENQUIRY NO.</span>
-      <select id="crmFuEnquiry" aria-label="Linked Enquiry" data-searchable-combo="1">
-       <option value="">General Account / No Specific Enquiry</option>
-      </select>
-     </label>
-     <label class="ef-field"><span>FOLLOW-UP ACTIVITY *</span>
-      <select id="crmFuStage" aria-label="Follow-up Activity">
-       <option value="">Loading activities...</option>
-      </select>
-     </label>
-     <label class="ef-field"><span>NEXT FOLLOW-UP DATE</span>
-      <input id="crmFuDate" type="date">
-     </label>
-     <label class="ef-field ef-full"><span>CUSTOMER FEEDBACK / FOLLOW-UP NOTE *</span>
-      <textarea id="crmFuRemark" rows="2" maxlength="2000" placeholder="Enter call summary, enquiry update, or customer feedback..."></textarea>
-     </label>
-    </div>
-    <div class="ef-crm-form-actions">
-     <button type="button" id="crmFuCancelBtn" class="ldm-btn-secondary erp-btn-cancel-clear">CANCEL</button>
-     <button type="button" id="crmFuSaveBtn" class="ldm-btn-primary erp-btn-save-clear">SAVE FOLLOW-UP</button>
-    </div>
-   </section>
-
-   <div class="ef-crm-split-grid">
-    <section class="ef-crm-card">
-     <div class="ef-crm-card-head">
-      <div><strong>ACTIVE ENQUIRY &amp; ACCOUNT DESK</strong><small>Active Leads alongside registered Customer Master accounts</small></div>
-      <span class="ef-section-pill" id="crmSummaryPill">0 Accounts</span>
-     </div>
-     <div class="ef-table-wrap">
-      <table class="ef-table ef-crm-table">
-       <thead><tr><th>LEAD / CUSTOMER</th><th>RECORD TYPE / STATUS</th><th>ENQUIRIES</th><th>LATEST ENQUIRY</th><th>ACTION</th></tr></thead>
-       <tbody id="crmSummaryRows"></tbody>
-      </table>
-     </div>
-    </section>
-
-    <section class="ef-crm-card">
-     <div class="ef-crm-card-head">
-      <div><strong>FOLLOW-UPS &amp; CUSTOMER FEEDBACK LOG</strong><small>Combined immutable Lead and Customer activity history</small></div>
-      <span class="ef-section-pill" id="crmFollowupPill">0 Entries</span>
-     </div>
-     <div class="ef-table-wrap">
-      <table class="ef-table ef-crm-table">
-       <thead><tr><th>LEAD / CUSTOMER / ENQUIRY</th><th>ACTIVITY &amp; FEEDBACK</th><th>DUE / BY</th><th>ACTION</th></tr></thead>
-       <tbody id="crmFollowupRows"></tbody>
-      </table>
-     </div>
-    </section>
-   </div>
-  </div>
- </section>`;
-
- $("efCrmTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("crmNavLeadsBtn").onclick=()=>leadMaster();
- $("crmNavEnquiryBtn").onclick=()=>enquiryWorkspace();
- $("crmGoReportBtn").onclick=()=>reportWorkspace();
-
- const fuCard=$("crmFollowupFormCard");
- const statusBox=$("crmFuStatus");
- let followups=[],customers=[],leads=[],enquiries=[],activities=[];
-
- function resetFuForm(){
-  $("crmFuSubject").value="";
-  $("crmFuSubject").dispatchEvent(new Event("change",{bubbles:true}));
-  populateEnquiryOptions("");
-  $("crmFuRemark").value="";
-  $("crmFuDate").value="";
-  if(activities.length)$("crmFuStage").value=activities[0];
- }
-
- $("crmAddFollowupBtn").onclick=()=>{
-  fuCard.hidden=!fuCard.hidden;
-  setBanner(statusBox,"");
-  if(!fuCard.hidden)$("crmFuSubject").focus();
- };
- $("crmFuCancelBtn").onclick=()=>{resetFuForm();fuCard.hidden=true;setBanner(statusBox,"");};
-
- function populateEnquiryOptions(subjectValue,selectedEnqId){
-  const eqSel=$("crmFuEnquiry");
-  if(!eqSel)return;
-  eqSel.replaceChildren(new Option("General Account / No Specific Enquiry",""));
-  if(!subjectValue){eqSel.disabled=true;eqSel.title="Select a Lead or Customer first.";return;}
-  const [type,id]=String(subjectValue).split(":");
-  const key=Number(id);
-  const owned=enquiries.filter(e=>type==="lead"?Number(e.lead_id)===key:Number(e.customer_id)===key);
-  eqSel.disabled=false;eqSel.title="";
-  if(!owned.length){eqSel.append(new Option("No linked enquiries yet",""));return;}
-  owned.forEach(e=>eqSel.append(new Option(`${e.enquiry_number||"ENQ-"+e.enquiry_id} · ${e.commodity_name||e.enquiry_status||"Enquiry"}`,String(e.enquiry_id))));
-  if(selectedEnqId)eqSel.value=String(selectedEnqId);
-  window.erpRefreshSearchableSelects?.(document.getElementById("efCrmHub"));
- }
- $("crmFuSubject").addEventListener("change",()=>populateEnquiryOptions($("crmFuSubject").value));
-
- function populateActivityOptions(){
-  const sel=$("crmFuStage");
-  if(!sel)return;
-  const prev=sel.value;
-  sel.replaceChildren();
-  activities.forEach(a=>sel.append(new Option(a,a)));
-  if(prev&&activities.includes(prev))sel.value=prev;
- }
-
- function renderFollowups(){
-  const tbody=$("crmFollowupRows");
-  const pill=$("crmFollowupPill");
-  if(pill)pill.textContent=`${followups.length} ${followups.length===1?"Entry":"Entries"}`;
-  if(!tbody)return;
-  tbody.replaceChildren();
-  if(!followups.length){
-   const tr=el("tr"),td=el("td","","NO CUSTOMER FOLLOW-UPS LOGGED YET. CLICK '+ LOG CUSTOMER FOLLOW-UP' TO ADD ONE.");
-   td.colSpan=4;tr.append(td);tbody.append(tr);return;
-  }
-  followups.forEach(f=>{
-   const tr=el("tr");
-   const cTd=el("td");
-   const cName=f.customer_name||`Customer #${f.customer_id}`;
-   const cCode=f.customer_code?`${f.customer_code} · `:"";
-   cTd.append(el("strong","",cCode+cName),el("small","ef-crm-sub",f.enquiry_number||"General Account"));
-   const rTd=el("td");
-   const badge=el("span","ef-status-badge "+(f.is_done?"is-won":"is-open"),f.is_done?`${f.activity_type} · Done`:f.activity_type);
-   rTd.append(badge,el("div","ef-crm-remark",f.remarks||""));
-   const mTd=el("td");
-   mTd.append(el("div","ef-crm-sub",f.next_followup_date?`Due: ${f.next_followup_date}`:"No reminder"),el("small","ef-crm-sub",f.logged_by||""));
-   const aTd=el("td","ef-branch-actions");
-   if(f.subject_type==="lead"){
-    const linkedLead=leads.find(l=>Number(l.lead_id)===Number(f.lead_id));
-    const convert=el("button","ldm-act-btn is-view","↗ ENQ");
-    convert.type="button";
-    convert.title="Convert this followed-up Lead to an Enquiry";
-    convert.setAttribute("aria-label",convert.title);
-    convert.disabled=!linkedLead||Boolean(linkedLead.is_archived)||["Merged","Duplicate Hold","Duplicate Rejected"].includes(linkedLead.verification_status);
-    convert.onclick=()=>{if(!convert.disabled)enquiryWorkspace({initialLead:linkedLead});};
-    aTd.append(convert,el("small","ef-crm-sub","Lead history · retained"));
-   }else{
-    const tog=el("button","ldm-act-btn "+(f.is_done?"is-edit":"is-activate"),f.is_done?"Reopen":"Done");
-    tog.type="button";tog.title=f.is_done?"Reopen follow-up":"Mark follow-up done";
-    tog.onclick=()=>withBtnLock(tog,"...",async()=>{
-     try{await api(`/api/crm/customer-followups/${f.followup_id}/toggle`,{});await loadAllCrm();}
-     catch(err){setBanner(statusBox,err.message||"Unable to update follow-up status.","error");}
-    });
-    const arch=el("button","ldm-act-btn is-delete","Archive");arch.type="button";
-    arch.onclick=()=>withBtnLock(arch,"...",async()=>{
-     try{await api(`/api/crm/customer-followups/${f.followup_id}/archive`,{});setBanner(statusBox,"Customer follow-up archived (history retained).","info");await loadAllCrm();}
-     catch(err){setBanner(statusBox,err.message||"Unable to archive follow-up.","error");}
-    });
-    aTd.append(tog,arch);
-   }
-   tr.append(cTd,rTd,mTd,aTd);
-   tbody.append(tr);
-  });
- }
-
- function renderCrmDeskRows(){
-  const pill=$("crmSummaryPill");
-  const records=[
-   ...leads.filter(l=>!l.is_archived&&!["Merged","Duplicate Hold","Duplicate Rejected"].includes(l.verification_status)).map(l=>({type:"lead",id:l.lead_id,code:l.lead_code,name:l.company_name||l.contact_person_name||l.lead_code,contact:l.contact_person_name,phone:l.contact_number,address:l.address,status:l.verification_status||"Unverified",record:l})),
-   ...customers.filter(c=>!["inactive","blocked"].includes(String(c.customer_status||"").toLowerCase())).map(c=>({type:"customer",id:c.customer_id,code:c.customer_code,name:c.customer_name,contact:c.primary_contact_person,phone:c.mobile_number,address:c.registered_address||c.city,status:c.customer_status||"Active",record:c}))
-  ];
-  if(pill)pill.textContent=`${records.length} Active Records`;
-  const sub=$("crmFuSubject"),prev=sub.value;
-  sub.replaceChildren(new Option("Search and select an existing Customer...",""));
-  customers.filter(c=>!["inactive","blocked"].includes(String(c.customer_status||"").toLowerCase()))
-   .forEach(c=>sub.append(new Option(`CUSTOMER · ${c.customer_code||("CST-"+c.customer_id)} · ${c.customer_name}`,`customer:${c.customer_id}`)));
-  sub.value=prev;
-  populateEnquiryOptions(sub.value);
-
-  const sBody=$("crmSummaryRows");sBody.replaceChildren();
-  if(!records.length){const tr=el("tr"),td=el("td","","NO ACTIVE LEADS OR CUSTOMER ACCOUNTS FOUND.");td.colSpan=5;tr.append(td);sBody.append(tr);return;}
-  records.slice(0,100).forEach(r=>{
-   const related=enquiries.filter(e=>r.type==="lead"?Number(e.lead_id)===Number(r.id):Number(e.customer_id)===Number(r.id));
-   const latest=related[0]?.enquiry_status||(related.length?"Open":"No Enquiry");
-   const tr=el("tr"),nameTd=el("td");
-   nameTd.append(el("strong","",r.name||"—"),el("small","ef-crm-sub",`${r.code||""} · ${r.contact||"Contact not recorded"} · ${r.phone||"No mobile"}`));
-   const typeTd=el("td");
-   typeTd.append(el("span","ef-status-badge "+(r.type==="lead"?"is-open":"is-won"),r.type==="lead"?"ACTIVE LEAD":"CUSTOMER ACCOUNT"),el("small","ef-crm-sub",r.status));
-   const countTd=el("td","ef-mono",String(related.length));
-   const statusTd=el("td");statusTd.append(el("span","ef-status-badge is-"+String(latest).toLowerCase().replace(/\s+/g,"-"),latest));
-   const actionTd=el("td","ef-branch-actions");
-   const logBtn=el("button","ldm-act-btn is-followup",r.type==="lead"?"☎ CALL":"＋ LOG");logBtn.type="button";
-   if(r.type==="lead"){
-    logBtn.title="Open the two-level Lead Call Verification workspace";
-    logBtn.onclick=()=>leadMaster();
-   }else{
-    logBtn.title="Log customer follow-up";
-    logBtn.onclick=()=>{fuCard.hidden=false;setBanner(statusBox,"");sub.value=`customer:${r.id}`;sub.dispatchEvent(new Event("change",{bubbles:true}));if(related[0])populateEnquiryOptions(sub.value,related[0].enquiry_id);$("crmFuRemark").focus();};
-   }
-   actionTd.append(logBtn);
-   if(r.type==="lead"){
-    const convert=el("button","ldm-act-btn is-view","↗ ENQ");convert.type="button";convert.title="Convert this Lead to an Enquiry";
-    convert.onclick=()=>enquiryWorkspace({initialLead:r.record});
-    actionTd.append(convert);
-   }
-   tr.append(nameTd,typeTd,countTd,statusTd,actionTd);sBody.append(tr);
-  });
- }
-
- $("crmFuSaveBtn").onclick=()=>{
-  const btn=$("crmFuSaveBtn"),subject=$("crmFuSubject").value;
-  const [subjectType,subjectId]=String(subject||"").split(":");
-  const enquiryId=$("crmFuEnquiry").value?Number($("crmFuEnquiry").value):null;
-  const activityType=$("crmFuStage").value,nextDate=$("crmFuDate").value||null,remarks=$("crmFuRemark").value.trim();
-  if(subjectType!=="customer"||!Number(subjectId)){setBanner(statusBox,"Select an existing Customer Master account first.","error");$("crmFuSubject").focus();return;}
-  if(!activityType){setBanner(statusBox,"Select a valid Follow-up Activity.","error");$("crmFuStage").focus();return;}
-  if(!remarks){setBanner(statusBox,"Enter the customer feedback before saving.","error");$("crmFuRemark").focus();return;}
-  withBtnLock(btn,"SAVING...",async()=>{
-   try{
-    const payload={subject_type:"customer",customer_id:Number(subjectId),enquiry_id:enquiryId,activity_type:activityType,next_followup_date:nextDate,remarks};
-    const out=await api("/api/crm/customer-followups/save",payload);
-    if(!out?.success)return;
-    resetFuForm();fuCard.hidden=true;
-    setBanner(statusBox,"Customer follow-up saved to database.","info");
-    await loadAllCrm();
-   }catch(err){setBanner(statusBox,err.message||"Failed to save customer follow-up.","error");}
-  });
- };
-
-
- async function loadAllCrm(){
-  const errors=[];
-  const [mRes,cRes,lRes,eRes,fRes]=await Promise.allSettled([
-   api("/api/crm/customer-followups/meta"),api("/api/cst/customers"),
-   api("/api/leads"),api("/api/enq/enquiries"),api("/api/crm/customer-followups")
-  ]);
-  if(mRes.status==="fulfilled")activities=mRes.value.activities||[];
-  else errors.push("Follow-up Meta: "+(mRes.reason?.message||"unavailable"));
-  if(cRes.status==="fulfilled")customers=cRes.value.customers||[];
-  else errors.push("Customer Master: "+(cRes.reason?.message||"unavailable"));
-  if(lRes.status==="fulfilled")leads=lRes.value.leads||[];
-  else errors.push("Lead Management: "+(lRes.reason?.message||"unavailable"));
-  if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];
-  else errors.push("Enquiries: "+(eRes.reason?.message||"unavailable"));
-  if(fRes.status==="fulfilled"){
-   followups=fRes.value.followups||[];
-   if(!activities.length&&Array.isArray(fRes.value.activities))activities=fRes.value.activities;
-  }else errors.push("Follow-ups: "+(fRes.reason?.message||"unavailable"));
-  populateActivityOptions();renderCrmDeskRows();renderFollowups();
-  window.erpRefreshSearchableSelects?.(document.getElementById("efCrmHub"));
-  if(errors.length){console.error("[CRM DATA LOAD]",errors);setBanner(statusBox,errors.map(x=>x.split(":")[0]).join(" · ")+" could not load. Refresh after the server issue is corrected.","error");}
-  else setBanner(statusBox,"");
- }
-
- $("crmRefreshBtn").onclick=()=>withBtnLock($("crmRefreshBtn"),"LOADING...",loadAllCrm);
- loadAllCrm();
-}
-
 /* ========================================================
    06 · REPORT WORKSPACE (RPT-01 — ALL SUMMARY CALCULATIONS & ANALYTICS)
    ======================================================== */
@@ -1640,11 +1356,43 @@ function renderCentralizedMasterWorkspace(host){
  $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
 }
 
+function renderNewCrmWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
+  <header class="ef-title">
+   <span>CRM · BUSINESS DEVELOPMENT WORKSPACE</span>
+   <span class="erp-form-id-badge">CRM</span>
+   <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div><strong>LEAD &amp; ENQUIRY CONTROL CENTER</strong><p>Capture new business, verify calls and move qualified requirements into Enquiry Management.</p></div>
+   </div>
+   <div class="ef-ops-grid">
+    <article class="ef-ops-card is-blue">
+     <span>01 · LEAD MANAGEMENT</span><h3>Lead Management</h3>
+     <p>New lead entry, Excel import, exact duplicate review, call verification and lead history.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD WORKSPACE →</button>
+    </article>
+    <article class="ef-ops-card is-teal">
+     <span>02 · ENQUIRY MANAGEMENT</span><h3>Enquiry Management</h3>
+     <p>Create and manage transport enquiries linked to an existing Lead or Customer.</p>
+     <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efCrmOpenEnquiries">OPEN ENQUIRIES →</button>
+    </article>
+   </div>
+  </div>
+ </section>`;
+ const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
+ const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true});
+ const q=$("efCrmOpenEnquiries");if(q)q.onclick=()=>enquiryWorkspace({forceReload:true});
+}
+
 function home(code,opts={}){
  if (!window.erpRequireFinancialPeriod?.()) return;
  const map={
   DB:{title:"DASHBOARD",tcode:"DB",module:"DB",render:renderDashboardWorkspace},
-  CRM:{title:"CRM DESK",tcode:"CRM",module:"CRM",render:renderCrmWorkspace},
+  CRM:{title:"CRM WORKSPACE",tcode:"CRM",module:"CRM",render:renderNewCrmWorkspace},
   MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:renderCentralizedMasterWorkspace},
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
