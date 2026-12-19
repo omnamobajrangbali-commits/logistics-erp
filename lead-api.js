@@ -697,13 +697,104 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 ADD COLUMN IF NOT EXISTS reviewed_by TEXT`);
             await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS lead_import_errors_pk ON public.lead_import_errors(error_id)`);
             const r = await pool.query(
-                `SELECT error_id, batch_id, row_no, row_data, error_reason, review_status, created_at
-                 FROM public.lead_import_errors
-                 WHERE company_id = $1 AND review_status = 'Pending'
-                 ORDER BY created_at DESC, error_id DESC LIMIT 1000`,
+                `SELECT e.error_id, e.batch_id, COALESCE(b.upload_code, 'UPLOAD-' || LPAD(e.batch_id::text, 3, '0')) AS upload_code,
+                        e.row_no, e.row_data, e.error_reason, e.review_status, e.created_at
+                 FROM public.lead_import_errors e
+                 LEFT JOIN public.lead_import_batches b ON b.batch_id = e.batch_id AND b.company_id = e.company_id
+                 WHERE e.company_id = $1 AND e.review_status = 'Pending'
+                 ORDER BY e.batch_id DESC, e.row_no ASC, e.error_id ASC LIMIT 2000`,
                 [companyId]
             );
             return sendJson(res, 200, { success: true, errors: r.rows });
+        }
+
+
+        // POST approve a corrected pending import row. It becomes a Lead only after validation and a fresh duplicate check.
+        const importErrorApproveMatch = urlPath.match(/^\/api\/leads\/import-errors\/(\d+)\/approve$/);
+        if (method === "POST" && importErrorApproveMatch) {
+            const errorId = Number(importErrorApproveMatch[1]);
+            const body = await readBody(req, 1024 * 1024);
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const pending = await client.query(
+                    `SELECT * FROM public.lead_import_errors
+                     WHERE company_id = $1 AND error_id = $2 AND review_status = 'Pending'
+                     FOR UPDATE`,
+                    [companyId, errorId]
+                );
+                if (!pending.rows.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 404, "PENDING IMPORT ROW NOT FOUND");
+                }
+                const original = pending.rows[0];
+                const raw = { ...(original.row_data || {}), ...(body.row_data || {}) };
+                const srcRes = await client.query(
+                    `SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`,
+                    [companyId]
+                );
+                const sourceMap = new Map();
+                for (const source of srcRes.rows) if (source.status === "Active") {
+                    sourceMap.set(String(source.source_name || "").toLowerCase().trim(), source);
+                    sourceMap.set(String(source.source_code || "").toLowerCase().trim(), source);
+                }
+                const v = validateImportRow(raw, sourceMap);
+                if (v.isEmpty || v.errors.length) {
+                    await client.query("ROLLBACK");
+                    return sendJson(res, 400, { success: false, errors: v.errors.length ? v.errors : ["Row is empty."] });
+                }
+                const existing = await client.query(
+                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
+                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                    [companyId]
+                );
+                const dup = detectDuplicateMatch({
+                    company_name: v.company_name, contact_person_name: v.contact_person_name,
+                    contact_number: v.contact_number, address: v.address
+                }, existing.rows);
+                if (dup) {
+                    await client.query("ROLLBACK");
+                    return sendJson(res, 409, { success: false, duplicate: true, duplicateMatch: dup,
+                        message: dup.match_class === "exact" ? "This row still exactly matches an existing lead. It cannot be added." : "Possible duplicate still exists. Review the matched lead before approving." });
+                }
+                const leadCode = await generateNextLeadCode(client, companyId);
+                const sourceId = v.matchedSource ? v.matchedSource.source_id : null;
+                const sourceName = v.matchedSource ? v.matchedSource.source_name : "";
+                const ins = await client.query(
+                    `INSERT INTO public.leads (
+                        company_id, branch_id, lead_code, source_id, lead_source, company_name,
+                        contact_person_name, contact_number, address, additional_info,
+                        additional_info_verified, entry_method, verification_status, import_batch_id,
+                        created_by, created_by_user_id, updated_by
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,'excel_upload','Unverified',$11,$12,$13,$12)
+                     RETURNING *`,
+                    [companyId, activeBranchId, leadCode, sourceId, sourceName, v.company_name,
+                     v.contact_person_name, v.contact_number, v.address, v.additional_info,
+                     original.batch_id, actor, actorId]
+                );
+                await client.query(
+                    `UPDATE public.lead_import_errors SET review_status = 'Approved', reviewed_at = NOW(), reviewed_by = $1
+                     WHERE company_id = $2 AND error_id = $3`,
+                    [actor, companyId, errorId]
+                );
+                await client.query(
+                    `UPDATE public.lead_import_batches
+                     SET inserted_count = inserted_count + 1,
+                         error_count = GREATEST(error_count - CASE WHEN $1 THEN 1 ELSE 0 END, 0),
+                         duplicate_hold_count = GREATEST(duplicate_hold_count - CASE WHEN $2 THEN 1 ELSE 0 END, 0)
+                     WHERE company_id = $3 AND batch_id = $4`,
+                    [!String(original.error_reason || "").startsWith("EXACT DUPLICATE: ") && !String(original.error_reason || "").startsWith("POSSIBLE DUPLICATE: "),
+                     String(original.error_reason || "").startsWith("EXACT DUPLICATE: ") || String(original.error_reason || "").startsWith("POSSIBLE DUPLICATE: "),
+                     companyId, original.batch_id]
+                );
+                await client.query("COMMIT");
+                return sendJson(res, 201, { success: true, lead: ins.rows[0], upload_code: `UPLOAD-${String(original.batch_id).padStart(3, "0")}` });
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
         }
 
         // GET import batches history
