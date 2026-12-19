@@ -1,7 +1,7 @@
 "use strict";
 (() => {
     const DEMO_FLAG_KEY = "raja_erp_preview_demo";
-    const DEMO_STORE_KEY = "raja_erp_demo_store_v1";
+    const DEMO_STORE_KEY = "raja_erp_demo_store_v2";
     const nativeFetch = window.fetch.bind(window);
 
     const DEMO_USER = {
@@ -733,20 +733,7 @@
                 { lookup_id: 7, lookup_type: "NATURE_OF_BUSINESS", lookup_value: "Manufacturing" }
             ],
             leadSources: [],
-            leads: [
-                {
-                    lead_id: 1, company_id: 1, branch_id: 1, lead_code: "LD-2026-0001",
-                    source_id: null, lead_source: "", company_name: "Bharat Forgings & Alloys",
-                    contact_person_name: "Sandeep Agarwal", contact_number: "9831001122",
-                    address: "Plot 22, Dankuni Industrial Belt, West Bengal",
-                    additional_info: "Online inquiry note: claims monthly steel movement (unverified).",
-                    additional_info_verified: false, entry_method: "manual",
-                    verification_status: "Unverified", priority_code: null,
-                    latest_outcome: null, latest_remark: null, last_followup_at: null, followup_count: 0,
-                    import_batch_id: null, merged_into_lead_id: null,
-                    created_by: "PREVIEW_ADMIN", created_at: "2026-03-12T10:00:00Z", updated_by: "PREVIEW_ADMIN", updated_at: "2026-03-12T10:00:00Z"
-                }
-            ],
+            leads: [],
             leadFollowups: [],
             leadAuditLog: [],
             leadFieldVisits: [],
@@ -1539,10 +1526,9 @@
                 "Information found irrelevant", "Further follow-up required"
             ];
             const TEMPLATE_HEADERS = ["Lead Source", "Company Name", "Contact Person Name", "Contact Person Contact Number", "Address", "Additional Information (Unverified)"];
-            const NOISE = new Set(["pvt","ltd","limited","private","llp","inc","co","company","corp","corporation","ms","m","s","india","indian","enterprises","enterprise","industries","industry","traders","trading","logistics","transport","transports","services","service","solutions","group","and","the","of","for","shri","shree","sri","new","global","international","associates","agencies","agency","works","brothers","bros","sons"]);
             const normPhone = v => { const d = String(v || "").replace(/\D+/g, ""); return d.length > 10 ? d.slice(-10) : d; };
             const normName = v => String(v || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-            const sigWords = v => normName(v).split(" ").filter(w => w.length >= 3 && !NOISE.has(w));
+            const normAddress = v => String(v || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
             const enrichLead = l => {
                 if (!l) return l;
                 const src = l.source_id ? store.leadSources.find(s => s.company_id === currentCid && Number(s.source_id) === Number(l.source_id)) : null;
@@ -1557,26 +1543,14 @@
             const matchDup = (cand, existing) => {
                 const cp = normPhone(cand.contact_number);
                 const cn = normName(cand.company_name);
+                const ca = normAddress(cand.address);
                 for (const ex of existing) {
-                    if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
                     const ep = normPhone(ex.contact_number);
-                    if (cp && cp.length >= 7 && ep && cp === ep) {
-                        return { matched_lead_id: ex.lead_id, match_type: "exact_phone", match_reason: `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})` };
-                    }
-                    if (cn && normName(ex.company_name) === cn) {
-                        return { matched_lead_id: ex.lead_id, match_type: "exact_name", match_reason: `Company name matches ${ex.lead_code} (${ex.company_name})` };
-                    }
-                }
-                const cw = sigWords(cand.company_name);
-                if (cw.length) {
-                    for (const ex of existing) {
-                        if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-                        const es = new Set(sigWords(ex.company_name));
-                        const shared = cw.filter(w => es.has(w));
-                        if (shared.length) {
-                            return { matched_lead_id: ex.lead_id, match_type: "word_match", match_reason: `Matched word "${shared[0].toUpperCase()}" with ${ex.lead_code} (${ex.company_name})` };
-                        }
-                    }
+                    const en = normName(ex.company_name);
+                    const ea = normAddress(ex.address);
+                    if (cn && en && cn === en) return { matched_lead_id: ex.lead_id, match_type: "exact_name", match_reason: `Company name exactly matches ${ex.lead_code} (${ex.company_name})` };
+                    if (cp && ep && cp === ep) return { matched_lead_id: ex.lead_id, match_type: "exact_phone", match_reason: `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})` };
+                    if (ca && ea && ca === ea) return { matched_lead_id: ex.lead_id, match_type: "exact_address", match_reason: `Address exactly matches ${ex.lead_code} (${ex.company_name || "No Company Name"})` };
                 }
                 return null;
             };
