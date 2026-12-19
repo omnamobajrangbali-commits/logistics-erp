@@ -320,9 +320,14 @@
                         if (value === null) return;
                         corrected[key] = value;
                     }
+                    let confirmPossibleUnique = false;
+                    if (String(item.error_reason || "").startsWith("POSSIBLE DUPLICATE:")) {
+                        confirmPossibleUnique = window.confirm("Possible match mila hai. Matched lead ko check kar liya hai aur yeh alag lead hai? Yes karne par hi add hoga.");
+                        if (!confirmPossibleUnique) return;
+                    }
                     approve.disabled = true; approve.textContent = "Checking...";
                     try {
-                        const result = await api("/api/leads/import-errors/" + encodeURIComponent(item.error_id) + "/approve", {row_data:corrected});
+                        const result = await api("/api/leads/import-errors/" + encodeURIComponent(item.error_id) + "/approve", {row_data:corrected, confirm_possible_unique:confirmPossibleUnique});
                         message((item.upload_code || "Upload") + " · " + (result?.lead?.lead_code || "Lead") + " added to Lead Master.", "is-success");
                         await loadImportErrors(); await loadImportBatches();
                     } catch (error) { message(error.message || "This row is still invalid or matches an existing lead.", "is-error"); }
