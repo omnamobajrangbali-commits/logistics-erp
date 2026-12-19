@@ -192,9 +192,9 @@
                         <p class="ldm-v2-note">Duplicate only when normalized Company Name, last 10 Contact Number digits, or normalized Address matches exactly. Contact Person alone is never a duplicate.</p>
                     </div>
                     <div id="ldmV2ImportResult" class="ldm-v2-import-result" hidden>
-                        <div class="ldm-v2-section-head"><div><h3>Import Results</h3><p id="ldmV2ImportResultSummary"></p></div></div>
-                        <nav class="ldm-v2-result-tabs"><button type="button" class="is-active" id="ldmV2ErrorTab">ERROR LOG <span id="ldmV2ErrorCount">0</span></button></nav>
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Error Reason</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
+                        <div class="ldm-v2-section-head"><div><h3>05 · IMPORT ERRORS / PENDING LEADS</h3><p id="ldmV2ImportResultSummary">Rejected rows are stored in ERP until reviewed.</p></div><button type="button" id="ldmV2RefreshErrors" class="ldm-v2-secondary">↻ Refresh</button></div>
+                        <nav class="ldm-v2-result-tabs"><button type="button" class="is-active" id="ldmV2ErrorTab">PENDING LEADS <span id="ldmV2ErrorCount">0</span></button></nav>
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Error Reason</th><th>Uploaded</th></tr></thead><tbody id="ldmV2ErrorBody"><tr><td colspan="8" class="ldm-v2-empty">Loading saved pending leads...</td></tr></tbody></table></div>
                     </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
                         <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewApprove" class="ldm-v2-secondary" disabled>Approve Selected</button><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div></div>
@@ -258,6 +258,7 @@
         const switchView = name => {
             host.querySelectorAll("[data-ldm-panel]").forEach(panel => { panel.hidden = panel.dataset.ldmPanel !== name; });
             host.querySelectorAll("[data-ldm-view]").forEach(button => button.classList.toggle("is-active", button.dataset.ldmView === name));
+            if (name === "upload") loadImportErrors();
             if (name === "duplicates") loadDuplicates();
             if (name === "calls") loadCallQueue();
         };
@@ -278,6 +279,30 @@
                 select.appendChild(option);
             });
         };
+        const loadImportErrors = async () => {
+            const body = $("ldmV2ErrorBody");
+            body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading saved pending leads...</td></tr>';
+            try {
+                const result = await api("/api/leads/import-errors");
+                const rows = Array.isArray(result?.errors) ? result.errors : [];
+                $("ldmV2ErrorCount").textContent = String(rows.length);
+                $("ldmV2ImportResultSummary").textContent = rows.length ? rows.length + " pending row(s) saved in ERP. These remain here until reviewed." : "No pending import errors. New rejected rows will be saved here automatically.";
+                body.replaceChildren();
+                rows.forEach(item => {
+                    const data = item.row_data || {};
+                    const tr = document.createElement("tr");
+                    [item.row_no, data.company_name || data["Company Name"] || "", data.contact_person_name || data["Contact Person Name"] || "", data.contact_number || data["Contact Person Contact Number"] || "", data.lead_source || data["Lead Source"] || "", data.address || data["Address"] || "", item.error_reason || "Needs review", new Date(item.created_at).toLocaleString()].forEach(value => {
+                        const td = document.createElement("td"); td.textContent = String(value ?? ""); tr.appendChild(td);
+                    });
+                    body.appendChild(tr);
+                });
+                if (!rows.length) body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No pending import errors.</td></tr>';
+            } catch (error) {
+                body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load saved pending leads. ' + String(error.message || "") + '</td></tr>';
+            }
+        };
+        $("ldmV2RefreshErrors").addEventListener("click", loadImportErrors);
+
         const resetEntry = () => {
             editingLeadId = null;
             editingLeadSourceName = "";
@@ -511,6 +536,7 @@
                 $("ldmV2File").value = ""; selectedFile = null; importRows = []; previewRows = [];
                 $("ldmV2FileName").textContent = "No file selected"; $("ldmV2Check").disabled = true;
                 await loadDuplicates();
+                await loadImportErrors();
                 switchView("upload");
             } catch (error) {
                 message(error.message || "Import failed. No success was reported.", "is-error");
