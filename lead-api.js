@@ -74,7 +74,7 @@ function detectDuplicateMatch(candidate, existingLeads) {
         if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
             matchType = "exact_name";
             matchReason = `Company name exactly matches ${ex.lead_code} (${ex.company_name})`;
-        } else if (cPhone && cPhone.length >= 7 && ePhone && cPhone === ePhone) {
+        } else if (cPhone && ePhone && cPhone === ePhone) {
             matchType = "exact_phone";
             matchReason = `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
         } else if (cAddress && eAddress && cAddress === eAddress) {
@@ -1127,8 +1127,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const address = cleanText(body.address, 2000);
             const additionalInfo = cleanText(body.additional_info, 4000);
 
-            if (!companyName && !contactName && !contactNumber) {
-                return deny(res, 400, "ENTER AT LEAST COMPANY NAME, CONTACT PERSON NAME, OR CONTACT NUMBER");
+            if (!companyName) {
+                return deny(res, 400, "COMPANY NAME IS REQUIRED");
             }
             if (rawSourceId !== null && (!Number.isSafeInteger(rawSourceId) || rawSourceId < 1)) {
                 return deny(res, 400, "INVALID LEAD SOURCE SELECTION");
