@@ -1791,6 +1791,31 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     return deny(res, 404, "DUPLICATE REVIEW RECORD NOT FOUND");
                 }
                 const rev = revRes.rows[0];
+                if (action === "approve_unique") {
+                    const candidateRes = await client.query(
+                        `SELECT l.company_name, l.contact_person_name, l.contact_number, l.address,
+                                ml.lead_code AS matched_lead_code, ml.company_name AS matched_company_name,
+                                ml.contact_person_name AS matched_contact_person_name,
+                                ml.contact_number AS matched_contact_number, ml.address AS matched_address
+                         FROM public.leads l
+                         LEFT JOIN public.leads ml ON ml.lead_id = $3
+                         WHERE l.company_id = $1 AND l.lead_id = $2`,
+                        [companyId, rev.lead_id, rev.matched_lead_id]
+                    );
+                    const row = candidateRes.rows[0];
+                    const exact = row && detectDuplicateMatch({
+                        company_name: row.company_name, contact_person_name: row.contact_person_name,
+                        contact_number: row.contact_number, address: row.address
+                    }, [{
+                        lead_id: rev.matched_lead_id, lead_code: row.matched_lead_code,
+                        company_name: row.matched_company_name, contact_person_name: row.matched_contact_person_name,
+                        contact_number: row.matched_contact_number, address: row.matched_address
+                    }]);
+                    if (exact && exact.match_class === "exact") {
+                        await client.query("ROLLBACK");
+                        return deny(res, 409, "EXACT DUPLICATE CANNOT BE APPROVED AS UNIQUE. Keep it out of Lead Master.");
+                    }
+                }
                 let reviewStatus = "Approved Unique";
                 if (action === "approve_unique") {
                     reviewStatus = "Approved Unique";
