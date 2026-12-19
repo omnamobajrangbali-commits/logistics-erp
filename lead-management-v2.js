@@ -187,6 +187,7 @@
         const $ = id => host.querySelector("#" + id);
         let editingLeadId = null;
         let editingLeadSourceName = "";
+        let metaPromise = Promise.resolve();
         let selectedFile = null;
         let importRows = [];
         let previewRows = [];
@@ -226,7 +227,8 @@
             $("ldmV2EntryTitle").textContent = "New Lead Entry";
             $("ldmV2Save").textContent = "Save Lead";
         };
-        const editLead = row => {
+        const editLead = async row => {
+            await metaPromise;
             editingLeadId = Number(row.lead_id);
             editingLeadSourceName = row.lead_source || "";
             $("ldmV2Source").value = row.source_id ? String(row.source_id) : "";
@@ -502,7 +504,7 @@
         });
         $("ldmV2RefreshDup").addEventListener("click", loadDuplicates);
 
-        loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
+        metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
         loadDuplicates();
     };
 })();
