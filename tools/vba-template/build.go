@@ -43,7 +43,7 @@ func main() {
     }
 
     moduleName := project.Modules[target].Name
-    source := fmt.Sprintf("Attribute VB_Name = \\"%s\\"\\r\\n%s", moduleName, macroBody)
+    source := fmt.Sprintf("Attribute VB_Name = \"%s\"\r\n%s", moduleName, macroBody)
     project.Modules[target].Source = source
 
     output, err := vbaproject.Write(project)
