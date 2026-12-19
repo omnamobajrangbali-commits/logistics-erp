@@ -154,6 +154,7 @@
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
                     <button type="button" data-ldm-view="duplicates">03 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
                     <button type="button" data-ldm-view="calls">04 · Call Verification</button>
+                    <button type="button" data-ldm-view="business">05 · Open Lead Business Profile &amp; Discovery</button>
                 </nav>
 
                 <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
@@ -225,6 +226,12 @@
 <nav class="ldm-v2-call-chips"><button type="button" class="is-active" data-call-filter="All">All</button><button type="button" data-call-filter="Uncalled">Uncalled</button><button type="button" data-call-filter="Missed / Overdue">Missed / Overdue</button><button type="button" data-call-filter="Switch Off">Switch Off</button><button type="button" data-call-filter="Call Cut">Call Cut</button><button type="button" data-call-filter="Invalid">Invalid</button><button type="button" data-call-filter="Received">Received</button></nav>
 <nav id="ldmV2OutcomeChips" class="ldm-v2-outcome-chips" hidden><button type="button" class="is-active" data-outcome-filter="All">All Received</button><button type="button" data-outcome-filter="Transport Requirement Available">Transport Requirement Available</button><button type="button" data-outcome-filter="Requested Company Visit">Requested Company Visit</button><button type="button" data-outcome-filter="Requested Callback">Requested Callback</button><button type="button" data-outcome-filter="No Current Requirement">No Current Requirement</button><button type="button" data-outcome-filter="Not Interested">Not Interested</button><button type="button" data-outcome-filter="Wrong Contact Person">Wrong Contact Person</button><button type="button" data-outcome-filter="Existing Transporter">Existing Transporter</button></nav>
 <div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head">Lead ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="12" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
+                </section>
+
+                <section class="ldm-v2-view ldm-v2-business-view" data-ldm-panel="business" hidden>
+                  <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 05</span><h3>Open Lead Business Profile &amp; Discovery</h3></div><button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button></div>
+                  <div class="ldm-v2-business-list-card"><div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-v2-business-header-table"><thead><tr><th>status</th><th>Lead ID</th><th>Lead Source</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Address</th></tr></thead><tbody id="ldmV2BusinessLeadRows"><tr><td colspan="7" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody></table></div><div class="ldm-v2-business-header-actions"><button type="button" id="ldmV2SaveLeadHeader" class="ldm-v2-primary" disabled>Save Lead Details</button></div></div>
+                  <div id="ldmV2BusinessFormWrap" hidden><div class="ldm-v2-business-selected"><strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong><span id="ldmV2BusinessRecordMeta"></span></div><div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div><div class="ldm-v2-business-footer"><button type="button" id="ldmV2OpenEnquiry" class="ldm-v2-secondary">Open Enquiry Form</button><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div></div>
                 </section>
             </section>`;
 
@@ -629,5 +636,10 @@
         ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch"].forEach(id=>$(id).addEventListener("input",renderCallQueue));$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
         loadDuplicates();
+        const businessProfileScript=document.createElement("script");
+        businessProfileScript.src="/lead-business-profile.js";
+        businessProfileScript.onload=()=>window.erpLeadBusinessProfile({host,api,message});
+        businessProfileScript.onerror=()=>message("Open Lead Business Profile module could not be loaded.","is-error");
+        document.head.appendChild(businessProfileScript);
     };
 })();
