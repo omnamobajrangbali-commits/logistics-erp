@@ -1871,7 +1871,7 @@ module.exports = async function handleCstEnqApi({
                     await db.query("ROLLBACK");
                     return deny(res, 404, "LINKED LEAD SOURCE NOT FOUND IN LEAD SOURCE MASTER");
                 }
-                if (String(sourceRes.rows[0].status || "").toLowerCase() !== "active" && !isEdit) {
+                if (String(sourceRes.rows[0].status || "").toLowerCase() !== "active" && !isEdit && !linkedLead) {
                     await db.query("ROLLBACK");
                     return deny(res, 400, "INACTIVE LEAD SOURCE CANNOT BE LINKED TO A NEW ENQUIRY");
                 }
