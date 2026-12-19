@@ -629,11 +629,12 @@
             button.disabled = true;
             button.textContent = "Approving...";
             try {
-                for (const row of rows) {
-                    await api(`/api/leads/duplicates/${row.review_id}/resolve`, { action: "approve_unique", remark });
-                }
+                const result = await api("/api/leads/duplicates/resolve-bulk", {
+                    review_ids: rows.map(row => Number(row.review_id)),
+                    remark
+                });
                 $("ldmV2Remark").value = "";
-                message(`${rows.length} selected lead(s) approved as unique.`, "is-success");
+                message(result.approved_count + " selected lead(s) approved as unique in one database transaction.", "is-success");
                 await loadDuplicates();
             } catch (error) {
                 message(error.message || "Some selected reviews could not be approved. Refresh and check the queue.", "is-error");
