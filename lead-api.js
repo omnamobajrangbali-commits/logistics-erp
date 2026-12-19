@@ -1460,7 +1460,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     [companyId, leadId]
                 );
                 const roleText = String(user?.role || user?.user_role || user?.designation || user?.access_level || "").toLowerCase();
-                const isSuperAdmin = user?.is_superadmin === true || /super[ _-]?admin/.test(roleText);
+                const isSuperAdmin = user?.is_super_admin === true || user?.is_superadmin === true || /super[ _-]?admin/.test(roleText);
                 if (isSuperAdmin) {
                     await client.query("UPDATE public.leads SET merged_into_lead_id=NULL WHERE company_id=$1 AND merged_into_lead_id=$2",[companyId,leadId]);
                     await client.query("DELETE FROM public.lead_field_visit_routes WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
