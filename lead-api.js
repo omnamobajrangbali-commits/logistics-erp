@@ -1617,6 +1617,57 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             }
         }
 
+        // POST bulk approve duplicate reviews in one transaction (single DB round-trip set)
+        if (method === "POST" && urlPath === "/api/leads/duplicates/resolve-bulk") {
+            const body = await readBody(req, 1024 * 1024);
+            const ids = [...new Set((Array.isArray(body.review_ids) ? body.review_ids : [])
+                .map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
+            const remark = cleanText(body.remark, 1000);
+            if (!ids.length) return deny(res, 400, "SELECT AT LEAST ONE DUPLICATE REVIEW");
+            if (ids.length > 1000) return deny(res, 400, "BULK APPROVAL LIMIT IS 1000");
+            if (!remark) return deny(res, 400, "CHECKER REMARK IS REQUIRED");
+
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const selected = await client.query(
+                    `SELECT review_id, lead_id FROM public.lead_duplicate_reviews
+                     WHERE company_id = $1 AND review_id = ANY($2::bigint[])
+                       AND review_status = 'Pending'
+                     FOR UPDATE`,
+                    [companyId, ids]
+                );
+                if (selected.rows.length !== ids.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 409, "ONE OR MORE REVIEWS ARE NO LONGER PENDING. REFRESH AND TRY AGAIN.");
+                }
+                const leadIds = selected.rows.map(row => row.lead_id);
+                await client.query(
+                    `UPDATE public.leads
+                     SET verification_status = 'Unverified', updated_by = $1, updated_at = NOW()
+                     WHERE company_id = $2 AND lead_id = ANY($3::bigint[])`,
+                    [actor, companyId, leadIds]
+                );
+                const updated = await client.query(
+                    `UPDATE public.lead_duplicate_reviews
+                     SET review_status = 'Approved Unique', checker_remark = $1,
+                         reviewed_by = $2, reviewed_by_user_id = $3, reviewed_at = NOW()
+                     WHERE company_id = $4 AND review_id = ANY($5::bigint[])
+                       AND review_status = 'Pending'
+                     RETURNING review_id`,
+                    [remark, actor, actorId, companyId, ids]
+                );
+                if (updated.rows.length !== ids.length) throw new Error("Bulk approval count mismatch.");
+                await client.query("COMMIT");
+                return sendJson(res, 200, { success: true, approved_count: updated.rows.length });
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
+        }
+
         // POST resolve duplicate review (Approve as Unique / Merge / Reject Duplicate)
         const dupMatch = urlPath.match(/^\/api\/leads\/duplicates\/(\d+)\/resolve$/);
         if (method === "POST" && dupMatch) {
