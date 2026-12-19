@@ -759,11 +759,11 @@ function renderCrmWorkspace(host){
   <nav class="ef-crm-section-nav" aria-label="CRM Sections">
    <button type="button" class="ef-crm-nav-btn" id="crmNavLeadsBtn"><strong>1. Lead Management</strong><small>Entry, Register, Follow-up, Field Visit, Import</small></button>
    <button type="button" class="ef-crm-nav-btn" id="crmNavEnquiryBtn"><strong>2. Enquiry Management</strong><small>Separate Enquiry Entry, Register &amp; Follow-up</small></button>
-   <button type="button" class="ef-crm-nav-btn is-active" id="crmNavCustFuBtn"><strong>3. Lead &amp; Customer Follow-up</strong><small>One desk for active leads, customer accounts and sales activity</small></button>
+   <button type="button" class="ef-crm-nav-btn is-active" id="crmNavCustFuBtn"><strong>3. Customer Follow-up</strong><small>Customer account feedback and service history; Lead calling is handled in LDM-01</small></button>
   </nav>
 
   <div class="ef-toolbar ef-crm-toolbar">
-   <button type="button" id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer call, follow-up or feedback remark">+ LOG FOLLOW-UP / FEEDBACK</button>
+   <button type="button" id="crmAddFollowupBtn" class="ef-crm-followup-btn" data-tip="Log a customer follow-up or feedback remark">+ LOG CUSTOMER FOLLOW-UP</button>
    <button type="button" id="crmRefreshBtn" class="ef-crm-report-link">REFRESH DATA</button>
    <button type="button" id="crmGoReportBtn" class="ef-crm-report-link" data-tip="Open Summary Calculations &amp; Analytics in RPT-01">SUMMARY REPORTS →</button>
   </div>
@@ -773,12 +773,12 @@ function renderCrmWorkspace(host){
   <div class="ef-crm-body ef-crm-compact">
    <section class="ef-crm-card" id="crmFollowupFormCard" hidden>
     <div class="ef-crm-card-head">
-     <div><strong>LOG LEAD / CUSTOMER FOLLOW-UP</strong><small>Select an active Lead or an Existing Customer. Linked Enquiry options are filtered to the selected record.</small></div>
+     <div><strong>LOG CUSTOMER FOLLOW-UP</strong><small>Select an existing Customer Master account. Lead calling is handled only in Lead Management → Call Verification.</small></div>
     </div>
     <div class="ef-crm-form-grid ef-crm-form-4col">
-     <label class="ef-field"><span>LEAD / CUSTOMER *</span>
+     <label class="ef-field"><span>CUSTOMER *</span>
       <select id="crmFuSubject" aria-label="Lead or Customer" data-searchable-combo="1">
-       <option value="">Search and select a Lead or Customer...</option>
+       <option value="">Search and select an existing Customer...</option>
       </select>
      </label>
      <label class="ef-field"><span>LINKED ENQUIRY NO.</span>
@@ -891,7 +891,7 @@ function renderCrmWorkspace(host){
   if(!tbody)return;
   tbody.replaceChildren();
   if(!followups.length){
-   const tr=el("tr"),td=el("td","","NO LEAD OR CUSTOMER FOLLOW-UPS LOGGED YET. CLICK '+ LOG FOLLOW-UP / FEEDBACK' TO ADD ONE.");
+   const tr=el("tr"),td=el("td","","NO CUSTOMER FOLLOW-UPS LOGGED YET. CLICK '+ LOG CUSTOMER FOLLOW-UP' TO ADD ONE.");
    td.colSpan=4;tr.append(td);tbody.append(tr);return;
   }
   followups.forEach(f=>{
@@ -942,8 +942,9 @@ function renderCrmWorkspace(host){
   ];
   if(pill)pill.textContent=`${records.length} Active Records`;
   const sub=$("crmFuSubject"),prev=sub.value;
-  sub.replaceChildren(new Option("Search and select a Lead or Customer...",""));
-  records.forEach(r=>sub.append(new Option(`${r.type==="lead"?"LEAD":"CUSTOMER"} · ${r.code} · ${r.name}`,`${r.type}:${r.id}`)));
+  sub.replaceChildren(new Option("Search and select an existing Customer...",""));
+  customers.filter(c=>!["inactive","blocked"].includes(String(c.customer_status||"").toLowerCase()))
+   .forEach(c=>sub.append(new Option(`CUSTOMER · ${c.customer_code||("CST-"+c.customer_id)} · ${c.customer_name}`,`customer:${c.customer_id}`)));
   sub.value=prev;
   populateEnquiryOptions(sub.value);
 
@@ -976,21 +977,21 @@ function renderCrmWorkspace(host){
   const [subjectType,subjectId]=String(subject||"").split(":");
   const enquiryId=$("crmFuEnquiry").value?Number($("crmFuEnquiry").value):null;
   const activityType=$("crmFuStage").value,nextDate=$("crmFuDate").value||null,remarks=$("crmFuRemark").value.trim();
-  if(!["lead","customer"].includes(subjectType)||!Number(subjectId)){setBanner(statusBox,"Select an active Lead or registered Customer first.","error");$("crmFuSubject").focus();return;}
+  if(subjectType!=="customer"||!Number(subjectId)){setBanner(statusBox,"Select an existing Customer Master account first.","error");$("crmFuSubject").focus();return;}
   if(!activityType){setBanner(statusBox,"Select a valid Follow-up Activity.","error");$("crmFuStage").focus();return;}
-  if(!remarks){setBanner(statusBox,"Enter the actual call / field-visit feedback before saving.","error");$("crmFuRemark").focus();return;}
+  if(!remarks){setBanner(statusBox,"Enter the customer feedback before saving.","error");$("crmFuRemark").focus();return;}
   withBtnLock(btn,"SAVING...",async()=>{
    try{
-    const payload={subject_type:subjectType,subject_id:Number(subjectId),enquiry_id:enquiryId,activity_type:activityType,next_followup_date:nextDate,remarks};
-    if(subjectType==="lead")payload.lead_id=Number(subjectId);else payload.customer_id=Number(subjectId);
+    const payload={subject_type:"customer",customer_id:Number(subjectId),enquiry_id:enquiryId,activity_type:activityType,next_followup_date:nextDate,remarks};
     const out=await api("/api/crm/customer-followups/save",payload);
     if(!out?.success)return;
     resetFuForm();fuCard.hidden=true;
-    setBanner(statusBox,`${subjectType==="lead"?"Lead":"Customer"} follow-up saved to database.`,"info");
+    setBanner(statusBox,"Customer follow-up saved to database.","info");
     await loadAllCrm();
-   }catch(err){setBanner(statusBox,err.message||"Failed to save follow-up.","error");}
+   }catch(err){setBanner(statusBox,err.message||"Failed to save customer follow-up.","error");}
   });
  };
+
 
  async function loadAllCrm(){
   const errors=[];
