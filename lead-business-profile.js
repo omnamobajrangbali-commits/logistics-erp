@@ -21,186 +21,1355 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         <div class="ldm-v2-business-footer"><button type="button" id="ldmV2OpenEnquiry" class="ldm-v2-secondary">+ CREATE ENQUIRY</button><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div>
       </div>
     </section>`;
+
   const $ = id => host.querySelector("#" + id);
-  const options = {
-    movement: ["Inbound","Outbound","Both","Not Yet Confirmed"],
-    frequency: ["Regular","Seasonal","Occasional","Not Yet Confirmed"],
-    quantity: ["MT","KG","CFT","CBM","Other","Not Yet Confirmed"],
-    vehicle: ["Mini Truck","Pickup (Tata Ace / Chhota Hathi)","3-Wheeler Cargo","407 / LCV","709 / Intermediate Commercial Vehicle","909 / 1109","14-Wheeler Truck","16-Wheeler Truck","18-Wheeler Truck","22-Wheeler Truck","Trailer","Container Truck","Open Body Truck","Closed Body Truck","Half Body Truck","Full Body Truck","Flatbed Truck","Tanker","Tipper / Dumper","Other","Not Yet Confirmed"],
-    body: ["Open Body","Closed Body","Container Body","High Side Body","Half Body","Full Body","Flatbed","Platform Body","Trailer","Semi-Trailer","Tipper / Dumper Body","Tanker Body","Refrigerated Body (Reefer)","Insulated Body","LCV Delivery Van","Special Purpose Body","Other","Not Yet Confirmed"],
-    load: ["Full Truck Load (FTL)","Part Truck Load (PTL)","Both (FTL + PTL)","Not Yet Confirmed"],
-    coverage: ["Single City","Multiple Cities","State","Multiple States","Region","All India","International","Not Yet Confirmed"],
-    rate: ["Trip-wise","Per KM","Per MT","Monthly Contract","Other","Not Yet Confirmed"],
-    payment: ["Advance Payment","Payment on Delivery (POD)","Immediate Payment","7 Days Credit","15 Days Credit","30 Days Credit","45 Days Credit","60 Days Credit","Weekly Settlement","Fortnightly Settlement","Monthly Settlement","Custom Terms","Not Yet Confirmed"],
-    billing: ["Per Trip / Per Consignment","Daily","Weekly","Fortnightly","Monthly","Milestone-Based","Custom Frequency","Not Yet Confirmed"],
-    arrangement: ["Own Fleet","Dedicated Transporter","Multiple Transporters","Market-Based Booking","Transport Broker / Agent","Mixed Arrangement","Not Yet Confirmed"],
-    assessment: ["High Business Potential","Medium Business Potential","Low Business Potential","Not Suitable for Our Services","Further Evaluation Required","Unable to Assess"],
-    problems: ["Truck Not Available","Vehicle Shortage During Peak Season","Last-Minute Vehicle Cancellation","Preferred Vehicle Not Available","Late Delivery","Irregular Delivery Schedule","Transit Delay","Missed Delivery Commitment","High Transportation Cost","Frequent Rate Fluctuation","Unexpected Additional Charges","No Competitive Rates","Poor Transporter Coordination","Delayed Response","Lack of Tracking Information","Poor Customer Support","Unprofessional Driver Behaviour","Goods Damage","Goods Shortage","Improper Loading / Unloading","Packaging Damage","Theft / Loss Concern","Delayed POD","Missing Transport Documents","Invoice / Billing Disputes","GST / E-Way Bill Coordination Issues","Unclear Billing","Payment Disputes","Unfavourable Credit Terms","Advance Payment Pressure","No Major Problem","Other (Specify)"]
+  const mk = (tag, cls, txt) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (txt !== undefined) n.textContent = txt;
+    return n;
   };
-  const sections = [
-    { key:"A", title:"A · Company Business Profile", fields:[[1,"Industry / Sector","text"],[2,"Nature of Business","text"],[3,"Main Products / Goods Handled","textarea"],[4,"Nature of Goods","text"],[5,"Business Operating Locations","textarea"]] },
-    { key:"B", title:"B · Transportation Requirement", fields:[[6,"Goods Movement Type","select",options.movement],[7,"Requirement Frequency","select",options.frequency],[8,"Expected Monthly Trips","number"],[9,"Expected Monthly Quantity","number"],[10,"Quantity Unit","select",options.quantity],[11,"Preferred Vehicle Type","select",options.vehicle],[12,"Preferred Vehicle Capacity","text"],[13,"Preferred Vehicle Body Type","select",options.body],[14,"Load Type Preference","select",options.load]] },
-    { key:"C", title:"C · Route & Location Information", fields:[[15,"Movement Coverage","select",options.coverage],[18,"Major Business Routes","textarea"],[19,"Other Operating Regions","textarea"],[20,"Route Remarks","textarea"]] },
-    { key:"D", title:"D · Commercial Information", fields:[[21,"Preferred Rate Basis","select",options.rate],[22,"Existing Transport Rate","text"],[23,"Expected Transport Rate","text"],[24,"Payment Terms","select",options.payment],[25,"Credit Period","text"],[26,"Billing Frequency","select",options.billing],[27,"Existing Transporter","text"],[28,"Current Transport Arrangement","select",options.arrangement]] },
-    { key:"E", title:"E · Business Opportunity", fields:[[29,"Current Transportation Problems","multiselect",options.problems],[30,"Additional Transport Requirement","textarea"],[31,"Expected Business Start Date","date"],[32,"Estimated Monthly Business Value","number"],[33,"Estimated Annual Business Value","number"],[34,"Business Opportunity Remarks","textarea"],[35,"Salesperson Assessment","select",options.assessment],[36,"Next Business Discussion Date","date"]] },
-    { key:"F", title:"F · Record Information", fields:[[37,"Business Profile ID – Auto Generated","readonly"],[38,"Lead ID – Auto Linked","readonly"],[39,"Recorded By","readonly"],[40,"Record Date","readonly"],[41,"Last Modified By","readonly"],[42,"Last Modified Date","readonly"]] }
+
+  const OTHER_LABEL = "Other (Specify)";
+  const options = {
+    // Section A — exact required strict lists
+    industry: [
+      "Manufacturing",
+      "Construction & Infrastructure",
+      "FMCG",
+      "Food & Beverages",
+      "Agriculture & Agro Products",
+      "Pharmaceuticals",
+      "Chemicals & Petrochemicals",
+      "Iron & Steel",
+      "Cement",
+      "Mining & Minerals",
+      "Automobile & Auto Components",
+      "Electronics & Electricals",
+      "Textiles & Garments",
+      "Paper & Packaging",
+      "Plastic & Rubber",
+      "Retail & Wholesale Trading",
+      "E-commerce",
+      "Logistics & Transportation",
+      "Oil & Gas",
+      "Furniture & Wood Products",
+      "Hardware & Building Materials",
+      "Other (Specify)",
+      "Not Yet Confirmed"
+    ],
+    natureOfBusiness: [
+      "Manufacturer",
+      "Wholesaler",
+      "Distributor",
+      "Retailer",
+      "Importer",
+      "Exporter",
+      "Importer & Exporter",
+      "Trader",
+      "Supplier",
+      "Contractor",
+      "Dealer",
+      "Stockist",
+      "E-commerce Seller",
+      "Logistics Service Provider",
+      "Processing Unit",
+      "Assembler",
+      "Other (Specify)",
+      "Not Yet Confirmed"
+    ],
+    mainProducts: [
+      "Cement",
+      "Steel & Iron Products",
+      "Sand & Aggregates",
+      "Bricks & Blocks",
+      "Construction Materials",
+      "Food Grains",
+      "Rice & Pulses",
+      "Fruits & Vegetables",
+      "FMCG Products",
+      "Pharmaceuticals",
+      "Chemicals",
+      "Fertilizers",
+      "Coal",
+      "Minerals & Ores",
+      "Petroleum Products",
+      "Machinery & Equipment",
+      "Automobile Parts",
+      "Electrical Goods",
+      "Electronics",
+      "Textiles & Garments",
+      "Paper & Packaging Materials",
+      "Plastic Products",
+      "Rubber Products",
+      "Furniture",
+      "Consumer Goods",
+      "Other (Specify)",
+      "Not Yet Confirmed"
+    ],
+    natureOfGoods: [
+      "General Cargo",
+      "Bulk Cargo",
+      "Loose Materials",
+      "Bagged Goods",
+      "Boxed / Carton Goods",
+      "Palletized Goods",
+      "Fragile Goods",
+      "Perishable Goods",
+      "Temperature-Controlled Goods",
+      "Hazardous Goods",
+      "Liquid Cargo",
+      "Solid Cargo",
+      "Heavy / Over-Dimensional Cargo",
+      "High-Value Goods",
+      "Industrial Raw Materials",
+      "Finished Goods",
+      "Semi-Finished Goods",
+      "Agricultural Produce",
+      "Refrigerated Goods",
+      "Other (Specify)",
+      "Not Yet Confirmed"
+    ],
+    operatingLocations: [
+      "Local City",
+      "Within District",
+      "Within State",
+      "Multiple States",
+      "Eastern India",
+      "Northern India",
+      "Southern India",
+      "Western India",
+      "North-Eastern India",
+      "Across India",
+      "International",
+      "Other (Specify)",
+      "Not Yet Confirmed"
+    ],
+    // Sections B–E
+    movement: ["Inbound", "Outbound", "Both", "Not Yet Confirmed"],
+    frequency: ["Regular", "Seasonal", "Occasional", "Not Yet Confirmed"],
+    quantity: ["MT", "CFT", "KG", "CBM", "Other (Specify)", "Not Yet Confirmed"],
+    vehicle: [
+      "Mini Truck",
+      "Pickup (Tata Ace / Chhota Hathi)",
+      "3-Wheeler Cargo",
+      "407 / LCV",
+      "709 / Intermediate Commercial Vehicle",
+      "909 / 1109",
+      "14-Wheeler Truck",
+      "16-Wheeler Truck",
+      "18-Wheeler Truck",
+      "22-Wheeler Truck",
+      "Trailer",
+      "Container Truck",
+      "Open Body Truck",
+      "Closed Body Truck",
+      "Half Body Truck",
+      "Full Body Truck",
+      "Flatbed Truck",
+      "Tanker",
+      "Tipper / Dumper",
+      "Other (Specify)",
+      "Not Yet Confirmed"
+    ],
+    body: [
+      "Open Body",
+      "Closed Body",
+      "Container Body",
+      "High Side Body",
+      "Half Body",
+      "Full Body",
+      "Flatbed",
+      "Platform Body",
+      "Trailer",
+      "Semi-Trailer",
+      "Tipper / Dumper Body",
+      "Tanker Body",
+      "Refrigerated Body (Reefer)",
+      "Insulated Body",
+      "LCV Delivery Van",
+      "Special Purpose Body",
+      "Other (Specify)",
+      "Not Yet Confirmed"
+    ],
+    load: ["Full Truck Load (FTL)", "Part Truck Load (PTL)", "Both (FTL + PTL)", "Not Yet Confirmed"],
+    coverage: ["Single City", "Multiple Cities", "State", "Multiple States", "Region", "All India", "International", "Not Yet Confirmed"],
+    rate: ["Trip-wise", "Per KM", "Per MT", "Monthly Contract", "Other (Specify)", "Not Yet Confirmed"],
+    payment: [
+      "Advance Payment",
+      "Payment on Delivery (POD)",
+      "Immediate Payment",
+      "7 Days Credit",
+      "15 Days Credit",
+      "30 Days Credit",
+      "45 Days Credit",
+      "60 Days Credit",
+      "Weekly Settlement",
+      "Fortnightly Settlement",
+      "Monthly Settlement",
+      "Custom Terms",
+      "Not Yet Confirmed"
+    ],
+    billing: [
+      "Per Trip / Per Consignment",
+      "Daily",
+      "Weekly",
+      "Fortnightly (Every 15 Days)",
+      "Monthly",
+      "Milestone-Based",
+      "Custom Frequency",
+      "Not Yet Confirmed"
+    ],
+    arrangement: [
+      "Own Fleet",
+      "Dedicated Transporter",
+      "Multiple Transporters",
+      "Market-Based Booking",
+      "Transport Broker",
+      "Mixed Arrangement",
+      "Not Yet Confirmed"
+    ],
+    assessment: [
+      "High Business Potential",
+      "Medium Business Potential",
+      "Low Business Potential",
+      "Not Suitable for Our Services",
+      "Further Evaluation Required",
+      "Unable to Assess"
+    ],
+    problems: [
+      "Truck Not Available",
+      "Vehicle Shortage During Peak Season",
+      "Last-Minute Vehicle Cancellation",
+      "Preferred Vehicle Not Available",
+      "Late Delivery",
+      "Irregular Delivery Schedule",
+      "Transit Delay",
+      "Missed Delivery Commitment",
+      "High Transportation Cost",
+      "Frequent Rate Fluctuation",
+      "Unexpected Additional Charges",
+      "No Competitive Rates",
+      "Poor Transporter Coordination",
+      "Delayed Response",
+      "Lack of Tracking Information",
+      "Poor Customer Support",
+      "Unprofessional Driver Behaviour",
+      "Goods Damage",
+      "Goods Shortage",
+      "Improper Loading / Unloading",
+      "Packaging Damage",
+      "Theft / Loss Concern",
+      "Delayed POD (Proof of Delivery)",
+      "Missing Transport Documents",
+      "Invoice / Billing Disputes",
+      "GST / E-Way Bill Coordination Issues",
+      "Unclear Billing",
+      "Payment Disputes",
+      "Unfavourable Credit Terms",
+      "Advance Payment Pressure",
+      "No Major Problem",
+      "Other (Specify)"
+    ]
+  };
+
+  const FALLBACK_LOCATIONS = [
+    "Siliguri, Darjeeling, West Bengal",
+    "Kolkata, Kolkata, West Bengal",
+    "Asansol, Paschim Bardhaman, West Bengal",
+    "Durgapur, Paschim Bardhaman, West Bengal",
+    "Jalpaiguri, Jalpaiguri, West Bengal",
+    "Cooch Behar, Cooch Behar, West Bengal",
+    "Alipurduar, Alipurduar, West Bengal",
+    "Malda, Malda, West Bengal",
+    "Haldia, Purba Medinipur, West Bengal",
+    "Dankuni, Hooghly, West Bengal",
+    "Guwahati, Kamrup Metropolitan, Assam",
+    "Gangtok, Gangtok, Sikkim",
+    "Patna, Patna, Bihar",
+    "Purnia, Purnia, Bihar",
+    "Ranchi, Ranchi, Jharkhand",
+    "Jamshedpur, East Singhbhum, Jharkhand",
+    "Bhubaneswar, Khordha, Odisha",
+    "Delhi, New Delhi, Delhi",
+    "Mumbai, Mumbai Suburban, Maharashtra",
+    "Pune, Pune, Maharashtra",
+    "Ahmedabad, Ahmedabad, Gujarat",
+    "Surat, Surat, Gujarat",
+    "Bengaluru, Bengaluru Urban, Karnataka",
+    "Chennai, Chennai, Tamil Nadu",
+    "Hyderabad, Hyderabad, Telangana",
+    "Jaipur, Jaipur, Rajasthan",
+    "Lucknow, Lucknow, Uttar Pradesh",
+    "Kanpur, Kanpur Nagar, Uttar Pradesh",
+    "Indore, Indore, Madhya Pradesh",
+    "Nagpur, Nagpur, Maharashtra"
   ];
-  let leads=[], selected=null, profile=null, routes=[], auditHistory=[], leadAuditHistory=[], locationTimer=null;
-  const list=$("ldmV2BusinessLeadRows"), wrap=$("ldmV2BusinessFormWrap"), sectionsHost=$("ldmV2BusinessSections");
-  const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
-  const esc=v=>String(v??"");
-  function locSearch(input){
-    clearTimeout(locationTimer);
-    const q=input.value.trim();if(q.length<2)return;
-    locationTimer=setTimeout(async()=>{
-      try{
-        const response=await fetch("https://lgd-json-api.vercel.app/api/search?q="+encodeURIComponent(q)+"&limit=15",{headers:{Accept:"application/json"}});
-        if(!response.ok)throw new Error("Indian geographical lookup is temporarily unavailable.");
-        const json=await response.json(), data=json.data||json.results||json;
-        const dl=$("ldmV2LocationSuggestions");if(!dl)return;dl.replaceChildren();
-        const add=x=>{
-          const part=v=>typeof v==="string"?v:(v&&typeof v==="object"?(v.name||v.label||""):"");
-          const value=typeof x==="string"?x:[part(x?.name||x?.label),part(x?.district_name||x?.district),part(x?.state_name||x?.state)].filter(Boolean).join(", ");
-          if(value&&!Array.from(dl.options).some(o=>o.value===value)){const o=mk("option");o.value=value;dl.appendChild(o);}
-        };
-        if(Array.isArray(data))data.forEach(add);else if(data&&typeof data==="object")Object.values(data).forEach(v=>Array.isArray(v)?v.forEach(add):add(v));
-      }catch(e){message(e.message||"Indian location lookup unavailable.","is-warning");}
-    },250);
+
+  const LEGACY_VALUE_MAP = {
+    "Other": OTHER_LABEL,
+    "Delayed POD": "Delayed POD (Proof of Delivery)",
+    "Fortnightly": "Fortnightly (Every 15 Days)",
+    "Transport Broker / Agent": "Transport Broker"
+  };
+
+  const sections = [
+    {
+      key: "A",
+      title: "A · Company Business Profile",
+      fields: [
+        [1, "Industry / Sector", "combo", options.industry],
+        [2, "Nature of Business", "combo", options.natureOfBusiness],
+        [3, "Main Products / Goods Handled", "combo", options.mainProducts],
+        [4, "Nature of Goods", "combo", options.natureOfGoods],
+        [5, "Business Operating Locations", "combo", options.operatingLocations]
+      ]
+    },
+    {
+      key: "B",
+      title: "B · Transportation Requirement",
+      fields: [
+        [6, "Goods Movement Type", "combo", options.movement],
+        [7, "Requirement Frequency", "combo", options.frequency],
+        [8, "Expected Monthly Trips", "number"],
+        [9, "Expected Monthly Quantity", "number"],
+        [10, "Quantity Unit", "combo", options.quantity],
+        [11, "Preferred Vehicle Type", "combo", options.vehicle],
+        [12, "Preferred Vehicle Capacity", "text"],
+        [13, "Preferred Vehicle Body Type", "combo", options.body],
+        [14, "Load Type Preference", "combo", options.load]
+      ]
+    },
+    {
+      key: "C",
+      title: "C · Route & Location Information",
+      fields: [
+        [15, "Movement Coverage", "combo", options.coverage],
+        [16, "Origin Location", "location"],
+        [17, "Destination Location", "location"],
+        [18, "Major Business Routes", "textarea"],
+        [19, "Other Operating Regions", "textarea"],
+        [20, "Route Remarks", "textarea"]
+      ]
+    },
+    {
+      key: "D",
+      title: "D · Commercial Information",
+      fields: [
+        [21, "Preferred Rate Basis", "combo", options.rate],
+        [22, "Existing Transport Rate", "text"],
+        [23, "Expected Transport Rate", "text"],
+        [24, "Payment Terms", "combo", options.payment],
+        [25, "Credit Period", "text"],
+        [26, "Billing Frequency", "combo", options.billing],
+        [27, "Existing Transporter", "text"],
+        [28, "Current Transport Arrangement", "combo", options.arrangement]
+      ]
+    },
+    {
+      key: "E",
+      title: "E · Business Opportunity",
+      fields: [
+        [29, "Current Transportation Problems", "multicombo", options.problems],
+        [30, "Additional Transport Requirement", "textarea"],
+        [31, "Expected Business Start Date", "date"],
+        [32, "Estimated Monthly Business Value", "number"],
+        [33, "Estimated Annual Business Value", "number"],
+        [34, "Business Opportunity Remarks", "textarea"],
+        [35, "Salesperson Assessment", "combo", options.assessment],
+        [36, "Next Business Discussion Date", "date"]
+      ]
+    },
+    {
+      key: "F",
+      title: "F · Record Information",
+      fields: [
+        [37, "Business Profile ID – Auto Generated", "readonly"],
+        [38, "Lead ID – Auto Linked", "readonly"],
+        [39, "Recorded By", "readonly"],
+        [40, "Record Date", "readonly"],
+        [41, "Last Modified By", "readonly"],
+        [42, "Last Modified Date", "readonly"]
+      ]
+    }
+  ];
+
+  let leads = [], selected = null, profile = null, routes = [], auditHistory = [], leadAuditHistory = [];
+  let fieldGetters = new Map();
+  let openDropdownCleanup = null;
+  let activeSelectSeq = 0;
+  const locationCache = new Map();
+
+  const list = $("ldmV2BusinessLeadRows"), wrap = $("ldmV2BusinessFormWrap"), sectionsHost = $("ldmV2BusinessSections");
+
+  function closeAnyDropdown() {
+    if (typeof openDropdownCleanup === "function") {
+      const fn = openDropdownCleanup;
+      openDropdownCleanup = null;
+      fn();
+    }
   }
-  function control(field,value){
-    const [no,label,type,opts]=field;let el;
-    if(type==="textarea"){el=mk("textarea");el.rows=2;}
-    else if(type==="select"||type==="multiselect"){
-      el=mk("select");
-      if(type==="multiselect"){el.multiple=true;el.size=5;}
-      else{const blank=mk("option",null,"Select / Not entered");blank.value="";el.appendChild(blank);}
-      (opts||[]).forEach(v=>{const o=mk("option",null,v);o.value=v;el.appendChild(o);});
-    }else{el=mk("input");el.type=type==="readonly"?"text":type;}
-    el.className="ldm-v2-business-input";el.dataset.fieldNo=String(no);
-    if(type==="multiselect"){const vals=Array.isArray(value)?value:[];Array.from(el.options).forEach(o=>o.selected=vals.includes(o.value));}
-    else el.value=value==null?"":String(value);
-    if(type==="readonly"){el.readOnly=true;el.disabled=true;}
-    return el;
+
+  host.addEventListener("click", e => {
+    if (!e.target.closest(".ldm-ss")) closeAnyDropdown();
+  });
+
+  function normalizeSingleOption(raw, opts) {
+    const val = String(raw ?? "").trim();
+    if (!val) return { value: "", other: "" };
+    if (opts.includes(val)) return { value: val, other: "" };
+    const mapped = LEGACY_VALUE_MAP[val];
+    if (mapped && opts.includes(mapped)) return { value: mapped, other: "" };
+    const ci = opts.find(o => o.toLowerCase() === val.toLowerCase());
+    if (ci) return { value: ci, other: "" };
+    if (opts.includes(OTHER_LABEL)) return { value: OTHER_LABEL, other: val };
+    return { value: "", other: "" };
   }
-  function headerMeta(p){
-    const map={37:p?.business_profile_id||"",38:selected?.lead_code||p?.lead_code||"",39:p?.recorded_by||"",40:p?.record_date||p?.created_at||"",41:p?.last_modified_by||p?.modified_by||"",42:p?.last_modified_date||p?.modified_at||""};
-    return map;
+
+  function normalizeMultiOptions(raw, opts) {
+    const arr = Array.isArray(raw) ? raw : (typeof raw === "string" && raw.trim() ? raw.split(",").map(s => s.trim()) : []);
+    const selectedSet = new Set();
+    const extras = [];
+    for (const item of arr) {
+      const val = String(item ?? "").trim();
+      if (!val) continue;
+      if (opts.includes(val)) { selectedSet.add(val); continue; }
+      const mapped = LEGACY_VALUE_MAP[val];
+      if (mapped && opts.includes(mapped)) { selectedSet.add(mapped); continue; }
+      const ci = opts.find(o => o.toLowerCase() === val.toLowerCase());
+      if (ci) { selectedSet.add(ci); continue; }
+      if (opts.includes(OTHER_LABEL)) { selectedSet.add(OTHER_LABEL); extras.push(val); }
+    }
+    return { values: Array.from(selectedSet), extraOther: extras.join("; ") };
   }
-  function renderRoutes(){
-    const panel=$("ldmV2BusinessRoutes");panel.replaceChildren();
-    const title=mk("div","ldm-v2-route-head");title.appendChild(mk("strong",null,"Multiple Business Routes"));const add=mk("button","ldm-v2-secondary", "+ Add Route");add.type="button";add.addEventListener("click",()=>{routes.push({origin_location:"",destination_location:"",route_remarks:""});renderRoutes();});title.appendChild(add);panel.appendChild(title);
-    const dl=mk("datalist");dl.id="ldmV2LocationSuggestions";panel.appendChild(dl);
-    if(!routes.length)panel.appendChild(mk("p","ldm-v2-note","No individual route recorded. Broad coverage such as All India remains a broad statement."));
-    routes.forEach((route,index)=>{
-      const card=mk("div","ldm-v2-route-row");
-      [["Origin Location","origin_location"],["Destination Location","destination_location"],["Route Remarks","route_remarks"]].forEach(([label,key])=>{
-        const box=mk("label","ldm-v2-business-field");box.appendChild(mk("span",null,label));
-        const input=key==="route_remarks"?mk("textarea"):mk("input");input.className="ldm-v2-business-input";input.value=route[key]||"";
-        if(key!=="route_remarks"){input.type="search";input.setAttribute("list","ldmV2LocationSuggestions");input.addEventListener("input",()=>locSearch(input));}
-        input.addEventListener("change",()=>routes[index][key]=input.value.trim());input.addEventListener("blur",()=>routes[index][key]=input.value.trim());
-        box.appendChild(input);card.appendChild(box);
+
+  // Strict Single-Select Searchable Combobox (blocks arbitrary free text; reveals Other (Specify) input)
+  function createSearchableSelect({ fieldNo, opts, initialValue, initialOther, placeholder = "Search and select option..." }) {
+    const container = mk("div", "ldm-ss");
+    const norm = normalizeSingleOption(initialValue, opts);
+    let currentValue = norm.value;
+    let activeIdx = -1;
+
+    const controlRow = mk("div", "ldm-ss-control");
+    const input = mk("input", "ldm-v2-business-input ldm-ss-input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.placeholder = placeholder;
+    input.dataset.fieldNo = String(fieldNo);
+    input.dataset.strictCombo = "true";
+    input.value = currentValue;
+    input.setAttribute("role", "combobox");
+    input.setAttribute("aria-autocomplete", "list");
+    input.setAttribute("aria-expanded", "false");
+
+    const clearBtn = mk("button", "ldm-ss-clear", "×");
+    clearBtn.type = "button";
+    clearBtn.title = "Clear selection";
+    clearBtn.hidden = !currentValue;
+
+    const caretBtn = mk("button", "ldm-ss-caret", "▾");
+    caretBtn.type = "button";
+    caretBtn.tabIndex = -1;
+    caretBtn.setAttribute("aria-label", "Toggle options");
+
+    const menu = mk("div", "ldm-ss-menu");
+    menu.setAttribute("role", "listbox");
+    menu.hidden = true;
+
+    const otherInput = mk("input", "ldm-v2-business-input ldm-ss-other");
+    otherInput.type = "text";
+    otherInput.placeholder = "Please specify Other details...";
+    otherInput.dataset.otherFor = String(fieldNo);
+    otherInput.value = String(initialOther || norm.other || "");
+    otherInput.hidden = currentValue !== OTHER_LABEL;
+
+    function syncOtherAndClear() {
+      clearBtn.hidden = !currentValue;
+      otherInput.hidden = currentValue !== OTHER_LABEL;
+      input.dataset.selectedValue = currentValue;
+    }
+
+    function selectOption(val) {
+      currentValue = opts.includes(val) ? val : "";
+      input.value = currentValue;
+      syncOtherAndClear();
+      closeMenu();
+      if (currentValue === OTHER_LABEL) {
+        setTimeout(() => otherInput.focus(), 0);
+      }
+    }
+
+    function renderMenu(filterText) {
+      const q = String(filterText || "").trim().toLowerCase();
+      const filtered = q ? opts.filter(o => o.toLowerCase().includes(q)) : opts;
+      menu.replaceChildren();
+      activeIdx = -1;
+      if (!filtered.length) {
+        menu.appendChild(mk("div", "ldm-ss-empty", "No matching option — select from list only"));
+        return;
+      }
+      filtered.forEach((opt, i) => {
+        const item = mk("button", "ldm-ss-option" + (opt === currentValue ? " is-selected" : ""), opt);
+        item.type = "button";
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", String(opt === currentValue));
+        item.dataset.idx = String(i);
+        item.addEventListener("mousedown", e => {
+          e.preventDefault();
+          selectOption(opt);
+        });
+        menu.appendChild(item);
       });
-      const remove=mk("button","ldm-v2-danger","Remove");remove.type="button";remove.addEventListener("click",()=>{routes.splice(index,1);renderRoutes();});card.appendChild(remove);panel.appendChild(card);
+    }
+
+    function openMenu(showAll = false) {
+      closeAnyDropdown();
+      container.classList.add("is-open");
+      menu.hidden = false;
+      input.setAttribute("aria-expanded", "true");
+      renderMenu(showAll ? "" : input.value);
+      openDropdownCleanup = () => closeMenu();
+    }
+
+    function closeMenu() {
+      container.classList.remove("is-open");
+      menu.hidden = true;
+      input.setAttribute("aria-expanded", "false");
+      // Strictly reject arbitrary free text not in opts
+      if (input.value !== currentValue) {
+        input.value = currentValue;
+      }
+      if (openDropdownCleanup) openDropdownCleanup = null;
+    }
+
+    function moveActive(dir) {
+      const items = Array.from(menu.querySelectorAll(".ldm-ss-option"));
+      if (!items.length) return;
+      activeIdx = (activeIdx + dir + items.length) % items.length;
+      items.forEach((el, i) => el.classList.toggle("is-highlighted", i === activeIdx));
+      items[activeIdx].scrollIntoView({ block: "nearest" });
+    }
+
+    input.addEventListener("focus", () => {
+      openMenu(true);
+      input.select();
+    });
+    input.addEventListener("input", () => {
+      if (menu.hidden) openMenu(false);
+      else renderMenu(input.value);
+    });
+    input.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (menu.hidden) openMenu(true);
+        else moveActive(1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!menu.hidden) moveActive(-1);
+      } else if (e.key === "Enter") {
+        if (!menu.hidden) {
+          e.preventDefault();
+          const items = Array.from(menu.querySelectorAll(".ldm-ss-option"));
+          if (activeIdx >= 0 && items[activeIdx]) {
+            selectOption(items[activeIdx].textContent);
+          } else if (items.length === 1) {
+            selectOption(items[0].textContent);
+          }
+        }
+      } else if (e.key === "Escape") {
+        closeMenu();
+      }
+    });
+    input.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (!container.contains(document.activeElement)) closeMenu();
+      }, 120);
+    });
+
+    clearBtn.addEventListener("mousedown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      currentValue = "";
+      input.value = "";
+      otherInput.value = "";
+      syncOtherAndClear();
+      openMenu(true);
+      input.focus();
+    });
+
+    caretBtn.addEventListener("mousedown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu.hidden) {
+        input.focus();
+        openMenu(true);
+      } else {
+        closeMenu();
+      }
+    });
+
+    controlRow.appendChild(input);
+    controlRow.appendChild(clearBtn);
+    controlRow.appendChild(caretBtn);
+    container.appendChild(controlRow);
+    container.appendChild(menu);
+    container.appendChild(otherInput);
+    syncOtherAndClear();
+
+    return {
+      el: container,
+      getValue: () => currentValue,
+      getOther: () => currentValue === OTHER_LABEL ? otherInput.value.trim() : ""
+    };
+  }
+
+  // Strict Multi-Select Searchable Combobox (with chips, checkboxes, Other (Specify) reveal)
+  function createSearchableMultiSelect({ fieldNo, opts, initialValues, initialOther, placeholder = "Search and select problems..." }) {
+    const container = mk("div", "ldm-ss ldm-ss-multi");
+    const norm = normalizeMultiOptions(initialValues, opts);
+    let selectedValues = norm.values.slice();
+
+    const chipsWrap = mk("div", "ldm-ss-chips");
+    const controlRow = mk("div", "ldm-ss-control");
+    const input = mk("input", "ldm-v2-business-input ldm-ss-input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.placeholder = placeholder;
+    input.dataset.strictMulti = String(fieldNo);
+
+    const caretBtn = mk("button", "ldm-ss-caret", "▾");
+    caretBtn.type = "button";
+    caretBtn.tabIndex = -1;
+    caretBtn.setAttribute("aria-label", "Toggle multi-select options");
+
+    const menu = mk("div", "ldm-ss-menu ldm-ss-menu-multi");
+    menu.hidden = true;
+
+    const otherInput = mk("input", "ldm-v2-business-input ldm-ss-other ldm-v2-problem-other");
+    otherInput.type = "text";
+    otherInput.placeholder = "Describe Other transportation problem...";
+    otherInput.dataset.otherFor = String(fieldNo);
+    otherInput.value = String(initialOther || norm.extraOther || "");
+    otherInput.hidden = !selectedValues.includes(OTHER_LABEL);
+
+    function renderChips() {
+      chipsWrap.replaceChildren();
+      if (!selectedValues.length) {
+        chipsWrap.hidden = true;
+      } else {
+        chipsWrap.hidden = false;
+        selectedValues.forEach(val => {
+          const chip = mk("span", "ldm-ss-chip");
+          chip.appendChild(mk("span", null, val));
+          const rm = mk("button", "ldm-ss-chip-rm", "×");
+          rm.type = "button";
+          rm.setAttribute("aria-label", "Remove " + val);
+          rm.addEventListener("click", e => {
+            e.preventDefault();
+            e.stopPropagation();
+            selectedValues = selectedValues.filter(v => v !== val);
+            renderChips();
+            renderMenu(input.value);
+          });
+          chip.appendChild(rm);
+          chipsWrap.appendChild(chip);
+        });
+      }
+      otherInput.hidden = !selectedValues.includes(OTHER_LABEL);
+    }
+
+    function toggleOption(val) {
+      if (!opts.includes(val)) return;
+      if (selectedValues.includes(val)) {
+        selectedValues = selectedValues.filter(v => v !== val);
+      } else {
+        selectedValues = [...selectedValues, val];
+      }
+      renderChips();
+      renderMenu(input.value);
+      if (val === OTHER_LABEL && selectedValues.includes(OTHER_LABEL)) {
+        setTimeout(() => otherInput.focus(), 0);
+      }
+    }
+
+    function renderMenu(filterText) {
+      const q = String(filterText || "").trim().toLowerCase();
+      const filtered = q ? opts.filter(o => o.toLowerCase().includes(q)) : opts;
+      menu.replaceChildren();
+      if (!filtered.length) {
+        menu.appendChild(mk("div", "ldm-ss-empty", "No matching option — select from list only"));
+        return;
+      }
+      filtered.forEach(opt => {
+        const checked = selectedValues.includes(opt);
+        const row = mk("label", "ldm-ss-option ldm-ss-check-option" + (checked ? " is-selected" : ""));
+        const cb = mk("input");
+        cb.type = "checkbox";
+        cb.checked = checked;
+        cb.addEventListener("change", e => {
+          e.stopPropagation();
+          toggleOption(opt);
+        });
+        row.appendChild(cb);
+        row.appendChild(mk("span", null, opt));
+        row.addEventListener("mousedown", e => {
+          if (e.target !== cb) {
+            e.preventDefault();
+            toggleOption(opt);
+          }
+        });
+        menu.appendChild(row);
+      });
+    }
+
+    function openMenu() {
+      closeAnyDropdown();
+      container.classList.add("is-open");
+      menu.hidden = false;
+      renderMenu(input.value);
+      openDropdownCleanup = () => closeMenu();
+    }
+
+    function closeMenu() {
+      container.classList.remove("is-open");
+      menu.hidden = true;
+      input.value = "";
+      if (openDropdownCleanup) openDropdownCleanup = null;
+    }
+
+    input.addEventListener("focus", openMenu);
+    input.addEventListener("input", () => {
+      if (menu.hidden) openMenu();
+      else renderMenu(input.value);
+    });
+    input.addEventListener("keydown", e => {
+      if (e.key === "Escape") closeMenu();
+      else if (e.key === "Enter") e.preventDefault();
+    });
+    caretBtn.addEventListener("mousedown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu.hidden) { input.focus(); openMenu(); }
+      else closeMenu();
+    });
+
+    controlRow.appendChild(input);
+    controlRow.appendChild(caretBtn);
+    container.appendChild(chipsWrap);
+    container.appendChild(controlRow);
+    container.appendChild(menu);
+    container.appendChild(otherInput);
+    renderChips();
+
+    return {
+      el: container,
+      getValue: () => selectedValues.slice(),
+      getOther: () => selectedValues.includes(OTHER_LABEL) ? otherInput.value.trim() : ""
+    };
+  }
+
+  // Indian Cities Data API Searchable Combobox (strict list selection with offline fallback)
+  async function fetchIndianLocations(q) {
+    const key = q.toLowerCase();
+    if (locationCache.has(key)) return locationCache.get(key);
+    try {
+      const response = await fetch("https://lgd-json-api.vercel.app/api/search?q=" + encodeURIComponent(q) + "&limit=15", {
+        headers: { Accept: "application/json" }
+      });
+      if (!response.ok) throw new Error("API unavailable");
+      const json = await response.json();
+      const data = json?.data || json?.results || json;
+      const out = [];
+      const seen = new Set();
+      const part = v => typeof v === "string" ? v : (v && typeof v === "object" ? (v.name || v.label || "") : "");
+      const add = x => {
+        const value = typeof x === "string"
+          ? x.trim()
+          : [part(x?.name || x?.label), part(x?.district_name || x?.district), part(x?.state_name || x?.state)].filter(Boolean).join(", ");
+        if (value && !seen.has(value)) { seen.add(value); out.push(value); }
+      };
+      if (Array.isArray(data)) data.forEach(add);
+      else if (data && typeof data === "object") Object.values(data).forEach(v => Array.isArray(v) ? v.forEach(add) : add(v));
+      if (out.length) {
+        locationCache.set(key, out);
+        return out;
+      }
+    } catch {
+      // Fallback to curated list below
+    }
+    return FALLBACK_LOCATIONS.filter(x => x.toLowerCase().includes(key));
+  }
+
+  function createLocationCombobox({ fieldNo, initialValue, onChange, placeholder = "Search Indian city, district or state..." }) {
+    const container = mk("div", "ldm-ss ldm-ss-location");
+    let currentValue = String(initialValue || "").trim();
+    let timer = null;
+    let reqId = 0;
+
+    const controlRow = mk("div", "ldm-ss-control");
+    const input = mk("input", "ldm-v2-business-input ldm-ss-input");
+    input.type = "text";
+    input.autocomplete = "off";
+    input.placeholder = placeholder;
+    input.value = currentValue;
+    if (fieldNo != null) input.dataset.fieldNo = String(fieldNo);
+
+    const clearBtn = mk("button", "ldm-ss-clear", "×");
+    clearBtn.type = "button";
+    clearBtn.hidden = !currentValue;
+
+    const caretBtn = mk("button", "ldm-ss-caret", "▾");
+    caretBtn.type = "button";
+    caretBtn.tabIndex = -1;
+
+    const menu = mk("div", "ldm-ss-menu");
+    menu.hidden = true;
+
+    function pick(val) {
+      currentValue = val;
+      input.value = val;
+      clearBtn.hidden = !currentValue;
+      closeMenu();
+      if (typeof onChange === "function") onChange(currentValue);
+    }
+
+    function renderItems(items, emptyMsg = "Type 2+ characters to search Indian Cities...") {
+      menu.replaceChildren();
+      if (!items.length) {
+        menu.appendChild(mk("div", "ldm-ss-empty", emptyMsg));
+        return;
+      }
+      items.forEach(val => {
+        const btn = mk("button", "ldm-ss-option" + (val === currentValue ? " is-selected" : ""), val);
+        btn.type = "button";
+        btn.addEventListener("mousedown", e => {
+          e.preventDefault();
+          pick(val);
+        });
+        menu.appendChild(btn);
+      });
+    }
+
+    function openMenu() {
+      closeAnyDropdown();
+      container.classList.add("is-open");
+      menu.hidden = false;
+      const q = input.value.trim();
+      if (q.length >= 2) doSearch(q);
+      else renderItems(FALLBACK_LOCATIONS.slice(0, 15));
+      openDropdownCleanup = () => closeMenu();
+    }
+
+    function closeMenu() {
+      container.classList.remove("is-open");
+      menu.hidden = true;
+      if (input.value !== currentValue) {
+        input.value = currentValue;
+      }
+      if (openDropdownCleanup) openDropdownCleanup = null;
+    }
+
+    function doSearch(q) {
+      const myReq = ++reqId;
+      clearTimeout(timer);
+      if (q.length < 2) {
+        renderItems(FALLBACK_LOCATIONS.slice(0, 15));
+        return;
+      }
+      renderItems([], "Searching Indian Cities API...");
+      timer = setTimeout(async () => {
+        const results = await fetchIndianLocations(q);
+        if (myReq !== reqId || menu.hidden) return;
+        renderItems(results, "No matching Indian city/state found.");
+      }, 220);
+    }
+
+    input.addEventListener("focus", () => {
+      openMenu();
+      input.select();
+    });
+    input.addEventListener("input", () => {
+      if (menu.hidden) openMenu();
+      doSearch(input.value.trim());
+    });
+    input.addEventListener("keydown", e => {
+      if (e.key === "Escape") closeMenu();
+      else if (e.key === "Enter" && !menu.hidden) {
+        e.preventDefault();
+        const first = menu.querySelector(".ldm-ss-option");
+        if (first) pick(first.textContent);
+      }
+    });
+    input.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (!container.contains(document.activeElement)) closeMenu();
+      }, 120);
+    });
+    clearBtn.addEventListener("mousedown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      currentValue = "";
+      input.value = "";
+      clearBtn.hidden = true;
+      if (typeof onChange === "function") onChange("");
+      openMenu();
+      input.focus();
+    });
+    caretBtn.addEventListener("mousedown", e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (menu.hidden) { input.focus(); openMenu(); }
+      else closeMenu();
+    });
+
+    controlRow.appendChild(input);
+    controlRow.appendChild(clearBtn);
+    controlRow.appendChild(caretBtn);
+    container.appendChild(controlRow);
+    container.appendChild(menu);
+
+    return {
+      el: container,
+      getValue: () => currentValue
+    };
+  }
+
+  function headerMeta(p) {
+    return {
+      37: p?.business_profile_id || "",
+      38: selected?.lead_code || p?.lead_code || "",
+      39: p?.recorded_by || "",
+      40: p?.record_date || p?.created_at || "",
+      41: p?.last_modified_by || p?.modified_by || "",
+      42: p?.last_modified_date || p?.modified_at || ""
+    };
+  }
+
+  function renderRoutes() {
+    const panel = $("ldmV2BusinessRoutes");
+    if (!panel) return;
+    panel.replaceChildren();
+    const title = mk("div", "ldm-v2-route-head");
+    title.appendChild(mk("strong", null, "Multiple Business Routes"));
+    const add = mk("button", "ldm-v2-secondary", "+ Add Route");
+    add.type = "button";
+    add.addEventListener("click", () => {
+      routes.push({ origin_location: "", destination_location: "", route_remarks: "" });
+      renderRoutes();
+    });
+    title.appendChild(add);
+    panel.appendChild(title);
+    if (!routes.length) {
+      panel.appendChild(mk("p", "ldm-v2-note", "No individual route recorded. Broad coverage such as All India remains a broad statement."));
+    }
+    routes.forEach((route, index) => {
+      const card = mk("div", "ldm-v2-route-row");
+      [["Origin Location", "origin_location"], ["Destination Location", "destination_location"], ["Route Remarks", "route_remarks"]].forEach(([label, key]) => {
+        const box = mk("label", "ldm-v2-business-field");
+        box.appendChild(mk("span", null, label));
+        if (key === "route_remarks") {
+          const input = mk("textarea");
+          input.className = "ldm-v2-business-input";
+          input.value = route[key] || "";
+          input.addEventListener("change", () => { routes[index][key] = input.value.trim(); });
+          input.addEventListener("blur", () => { routes[index][key] = input.value.trim(); });
+          box.appendChild(input);
+        } else {
+          const combo = createLocationCombobox({
+            fieldNo: null,
+            initialValue: route[key] || "",
+            onChange: val => { routes[index][key] = val; }
+          });
+          box.appendChild(combo.el);
+        }
+        card.appendChild(box);
+      });
+      const remove = mk("button", "ldm-v2-danger", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", () => { routes.splice(index, 1); renderRoutes(); });
+      card.appendChild(remove);
+      panel.appendChild(card);
     });
   }
-  function activateTab(key){
-    host.querySelectorAll("[data-bp-tab]").forEach(b=>b.classList.toggle("is-active",b.dataset.bpTab===key));
-    host.querySelectorAll("[data-bp-panel]").forEach(p=>p.hidden=p.dataset.bpPanel!==key);
+
+  function activateTab(key) {
+    closeAnyDropdown();
+    host.querySelectorAll("[data-bp-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.bpTab === key));
+    host.querySelectorAll("[data-bp-panel]").forEach(p => { p.hidden = p.dataset.bpPanel !== key; });
   }
-  function renderAuditHistory(panel){
-    const wrap=mk("div","ldm-v2-audit-wrap");
-    wrap.appendChild(mk("h4",null,"Business Profile Change History"));
-    if(!auditHistory.length)wrap.appendChild(mk("p","ldm-v2-note","No Business Profile changes recorded yet."));
-    auditHistory.forEach(item=>{
-      const row=mk("div","ldm-v2-audit-entry");
-      const date=mk("strong",null,new Date(item.modified_at).toLocaleString("en-IN"));
-      row.appendChild(date);row.appendChild(mk("span",null,"Modified by "+(item.modified_by||"Unknown user")));
-      const before=item.previous_profile_data||{},after=item.updated_profile_data||{};
-      const changed=Array.from(new Set([...Object.keys(before),...Object.keys(after)])).filter(k=>JSON.stringify(before[k]??null)!==JSON.stringify(after[k]??null));
-      row.appendChild(mk("small",null,changed.length?"Changed field numbers: "+changed.join(", "):"Route / record information updated"));
-      wrap.appendChild(row);
+
+  function renderAuditHistory(panel) {
+    const awrap = mk("div", "ldm-v2-audit-wrap");
+    awrap.appendChild(mk("h4", null, "Business Profile Change History"));
+    if (!auditHistory.length) awrap.appendChild(mk("p", "ldm-v2-note", "No Business Profile changes recorded yet."));
+    auditHistory.forEach(item => {
+      const row = mk("div", "ldm-v2-audit-entry");
+      row.appendChild(mk("strong", null, new Date(item.modified_at).toLocaleString("en-IN")));
+      row.appendChild(mk("span", null, "Modified by " + (item.modified_by || "Unknown user")));
+      const before = item.previous_profile_data || {}, after = item.updated_profile_data || {};
+      const changed = Array.from(new Set([...Object.keys(before), ...Object.keys(after)])).filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+      row.appendChild(mk("small", null, changed.length ? "Changed field numbers: " + changed.join(", ") : "Route / record information updated"));
+      awrap.appendChild(row);
     });
-    wrap.appendChild(mk("h4",null,"Lead Master Correction History"));
-    if(!leadAuditHistory.length)wrap.appendChild(mk("p","ldm-v2-note","No Lead Master corrections recorded."));
-    leadAuditHistory.forEach(item=>{
-      const row=mk("div","ldm-v2-audit-entry");
-      row.appendChild(mk("strong",null,item.field_name||"Lead field"));
-      row.appendChild(mk("span",null,(item.old_value||"—")+"  →  "+(item.new_value||"—")));
-      row.appendChild(mk("small",null,(item.modified_by||"Unknown user")+" · "+new Date(item.modified_at).toLocaleString("en-IN")));
-      wrap.appendChild(row);
+    awrap.appendChild(mk("h4", null, "Lead Master Correction History"));
+    if (!leadAuditHistory.length) awrap.appendChild(mk("p", "ldm-v2-note", "No Lead Master corrections recorded."));
+    leadAuditHistory.forEach(item => {
+      const row = mk("div", "ldm-v2-audit-entry");
+      row.appendChild(mk("strong", null, item.field_name || "Lead field"));
+      row.appendChild(mk("span", null, (item.old_value || "—") + "  →  " + (item.new_value || "—")));
+      row.appendChild(mk("small", null, (item.modified_by || "Unknown user") + " · " + new Date(item.modified_at).toLocaleString("en-IN")));
+      awrap.appendChild(row);
     });
-    panel.appendChild(wrap);
+    panel.appendChild(awrap);
   }
-  function renderProfile(p){
+
+  function renderProfile(p) {
+    closeAnyDropdown();
+    fieldGetters = new Map();
     sectionsHost.replaceChildren();
-    const nav=mk("nav","ldm-v2-business-tabs");nav.setAttribute("aria-label","Business Profile sections");
-    const data=p?.profile_data||{}, auto=headerMeta(p);
-    sections.forEach((section,index)=>{
-      const btn=mk("button",index===0?"is-active":"",section.title);btn.type="button";btn.dataset.bpTab=section.key;btn.addEventListener("click",()=>activateTab(section.key));nav.appendChild(btn);
-      const panel=mk("section","ldm-v2-business-tab-panel");panel.dataset.bpPanel=section.key;panel.hidden=index!==0;
-      const grid=mk("div","ldm-v2-business-grid");
-      section.fields.forEach(field=>{
-        const [no,label]=field,box=mk("label","ldm-v2-business-field");box.appendChild(mk("span",null,no+". "+label));
-        const el=control(field,no>=37?auto[no]:data[String(no)]);box.appendChild(el);
-        if(no===29){const other=mk("input","ldm-v2-business-input ldm-v2-problem-other");other.placeholder="Describe Other transportation problem";other.dataset.otherFor="29";other.value=data["29_other"]||"";other.hidden=!(Array.isArray(data["29"])&&data["29"].includes("Other (Specify)"));el.addEventListener("change",()=>other.hidden=!Array.from(el.selectedOptions).some(o=>o.value==="Other (Specify)"));box.appendChild(other);}
+    const nav = mk("nav", "ldm-v2-business-tabs");
+    nav.setAttribute("aria-label", "Business Profile sections");
+    const data = p?.profile_data || {}, auto = headerMeta(p);
+    sections.forEach((section, index) => {
+      const btn = mk("button", index === 0 ? "is-active" : "", section.title);
+      btn.type = "button";
+      btn.dataset.bpTab = section.key;
+      btn.addEventListener("click", () => activateTab(section.key));
+      nav.appendChild(btn);
+
+      const panel = mk("section", "ldm-v2-business-tab-panel");
+      panel.dataset.bpPanel = section.key;
+      panel.hidden = index !== 0;
+
+      const grid = mk("div", "ldm-v2-business-grid");
+      section.fields.forEach(field => {
+        const [no, label, type, opts] = field;
+        const box = mk("div", "ldm-v2-business-field");
+        const lbl = mk("span", null, no + ". " + label);
+        box.appendChild(lbl);
+
+        const rawVal = no >= 37 ? auto[no] : data[String(no)];
+        const rawOther = data[String(no) + "_other"] || "";
+
+        if (type === "combo") {
+          const ctrl = createSearchableSelect({
+            fieldNo: no,
+            opts: opts || [],
+            initialValue: rawVal,
+            initialOther: rawOther,
+            placeholder: "Search & select " + label + "..."
+          });
+          box.appendChild(ctrl.el);
+          fieldGetters.set(String(no), ctrl);
+        } else if (type === "multicombo") {
+          const ctrl = createSearchableMultiSelect({
+            fieldNo: no,
+            opts: opts || [],
+            initialValues: rawVal,
+            initialOther: rawOther,
+            placeholder: "Search & select multiple problems..."
+          });
+          box.appendChild(ctrl.el);
+          fieldGetters.set(String(no), ctrl);
+        } else if (type === "location") {
+          const ctrl = createLocationCombobox({
+            fieldNo: no,
+            initialValue: rawVal
+          });
+          box.appendChild(ctrl.el);
+          fieldGetters.set(String(no), ctrl);
+        } else {
+          let el;
+          if (type === "textarea") { el = mk("textarea"); el.rows = 2; }
+          else { el = mk("input"); el.type = type === "readonly" ? "text" : type; }
+          el.className = "ldm-v2-business-input";
+          el.dataset.fieldNo = String(no);
+          el.value = rawVal == null ? "" : String(rawVal);
+          if (type === "readonly") { el.readOnly = true; el.disabled = true; }
+          box.appendChild(el);
+          if (type !== "readonly") {
+            fieldGetters.set(String(no), { getValue: () => el.value.trim(), getOther: () => "" });
+          }
+        }
         grid.appendChild(box);
       });
       panel.appendChild(grid);
-      if(section.key==="F")renderAuditHistory(panel);
-      if(section.key==="C"){const routesHost=mk("div");routesHost.id="ldmV2BusinessRoutes";panel.appendChild(routesHost);}
+      if (section.key === "F") renderAuditHistory(panel);
+      if (section.key === "C") {
+        const routesHost = mk("div");
+        routesHost.id = "ldmV2BusinessRoutes";
+        panel.appendChild(routesHost);
+      }
       sectionsHost.appendChild(panel);
     });
-    sectionsHost.prepend(nav);renderRoutes();
+    sectionsHost.prepend(nav);
+    renderRoutes();
   }
-  function filterOpenLeads(){
-    const q=($("ldmV2BusinessSearch")?.value||"").trim().toLowerCase();
-    list.querySelectorAll(".ldm-v2-business-lead-row").forEach(row=>{row.hidden=Boolean(q)&&!row.dataset.search.includes(q);});
+
+  function makeFixedInput(val) {
+    const inp = mk("input", "ldm-v2-header-edit ldm-v2-fixed-input");
+    inp.type = "text";
+    inp.value = val == null ? "" : String(val);
+    inp.readOnly = true;
+    inp.disabled = true;
+    return inp;
   }
-  async function load(){
-    list.innerHTML='<tr><td colspan="8" class="ldm-v2-empty">Loading Open leads...</td></tr>';
-    try{
-      const r=await api("/api/leads/business-profiles");leads=r.leads||[];list.replaceChildren();
-      if(!leads.length){list.innerHTML='<tr><td colspan="8" class="ldm-v2-empty">No Open leads.</td></tr>';wrap.hidden=true;return;}
-      leads.forEach(lead=>{
-        const tr=mk("tr","ldm-v2-business-lead-row");tr.dataset.id=lead.lead_id;tr.dataset.search=[lead.lead_code,lead.lead_source,lead.company_name,lead.contact_person_name,lead.contact_number,lead.address].join(" ").toLowerCase();
-        tr.appendChild(mk("td","ldm-v2-fixed-cell","Open"));tr.appendChild(mk("td","ldm-v2-fixed-cell",lead.lead_code));
-        [["lead_source",lead.lead_source],["company_name",lead.company_name],["contact_person_name",lead.contact_person_name],["contact_number",lead.contact_number],["address",lead.address]].forEach(([key,val])=>{
-          const td=mk("td"),el=key==="address"?mk("textarea"):mk("input");el.value=val||"";el.dataset.header=key;el.className="ldm-v2-header-edit";if(key==="contact_number"){el.type="tel";el.readOnly=true;el.disabled=true;}td.appendChild(el);tr.appendChild(td);
+
+  function filterOpenLeads() {
+    const q = ($("ldmV2BusinessSearch")?.value || "").trim().toLowerCase();
+    list.querySelectorAll(".ldm-v2-business-lead-row").forEach(row => {
+      row.hidden = Boolean(q) && !row.dataset.search.includes(q);
+    });
+  }
+
+  async function load() {
+    list.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading Open leads...</td></tr>';
+    try {
+      const r = await api("/api/leads/business-profiles");
+      leads = Array.isArray(r?.leads) ? r.leads : [];
+      list.replaceChildren();
+      if (!leads.length) {
+        list.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No Open leads.</td></tr>';
+        wrap.hidden = true;
+        return;
+      }
+      leads.forEach(lead => {
+        const tr = mk("tr", "ldm-v2-business-lead-row");
+        tr.dataset.id = String(lead.lead_id);
+        tr.dataset.search = [lead.lead_code, lead.lead_source, lead.company_name, lead.contact_person_name, lead.contact_number, lead.address].join(" ").toLowerCase();
+
+        // Fixed: Status
+        const stTd = mk("td", "ldm-v2-fixed-cell");
+        const stInp = makeFixedInput("Open");
+        stInp.dataset.header = "status";
+        stTd.appendChild(stInp);
+        tr.appendChild(stTd);
+
+        // Fixed: Lead ID
+        const idTd = mk("td", "ldm-v2-fixed-cell");
+        const idInp = makeFixedInput(lead.lead_code);
+        idInp.dataset.header = "lead_code";
+        idTd.appendChild(idInp);
+        tr.appendChild(idTd);
+
+        // Editable: Lead Source, Company Name, Contact Person; Fixed: Contact Number; Editable: Address
+        [
+          ["lead_source", lead.lead_source, false],
+          ["company_name", lead.company_name, false],
+          ["contact_person_name", lead.contact_person_name, false],
+          ["contact_number", lead.contact_number, true],
+          ["address", lead.address, false]
+        ].forEach(([key, val, isFixed]) => {
+          const td = mk("td", isFixed ? "ldm-v2-fixed-cell" : "");
+          if (isFixed) {
+            const inp = makeFixedInput(val);
+            inp.type = "tel";
+            inp.dataset.header = key;
+            td.appendChild(inp);
+          } else {
+            const el = key === "address" ? mk("textarea") : mk("input");
+            el.value = val || "";
+            el.dataset.header = key;
+            el.className = "ldm-v2-header-edit";
+            el.addEventListener("click", e => e.stopPropagation());
+            td.appendChild(el);
+          }
+          tr.appendChild(td);
         });
-        const action=mk("td"),button=mk("button","ldm-v2-primary","Open Profile");button.type="button";button.addEventListener("click",e=>{e.stopPropagation();select(lead,tr);});action.appendChild(button);tr.appendChild(action);
-        tr.addEventListener("click",()=>select(lead,tr));list.appendChild(tr);
+
+        const action = mk("td");
+        const button = mk("button", "ldm-v2-primary", "Open Profile");
+        button.type = "button";
+        button.dataset.openProfile = String(lead.lead_id);
+        button.addEventListener("click", e => {
+          e.preventDefault();
+          e.stopPropagation();
+          select(lead, tr);
+        });
+        action.appendChild(button);
+        tr.appendChild(action);
+
+        tr.addEventListener("click", () => select(lead, tr));
+        list.appendChild(tr);
       });
       filterOpenLeads();
-    }catch(e){list.innerHTML='<tr><td colspan="8" class="ldm-v2-empty">Could not load Open leads.</td></tr>';message(e.message||"Could not load Open leads.","is-error");}
+    } catch (e) {
+      list.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load Open leads.</td></tr>';
+      message(e.message || "Could not load Open leads.", "is-error");
+    }
   }
-  async function select(lead,tr){
-    selected=lead;host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x=>x.classList.toggle("is-selected",x===tr));
-    try{const r=await api("/api/leads/"+lead.lead_id+"/business-profile");profile=r.lead;auditHistory=r.auditHistory||[];leadAuditHistory=r.leadAuditHistory||[];routes=(r.routes||[]).map(x=>({origin_location:x.origin_location||"",destination_location:x.destination_location||"",route_remarks:x.route_remarks||""}));wrap.hidden=false;
-      $("ldmV2BusinessSelectedTitle").textContent=lead.lead_code+" · "+lead.company_name;
-      $("ldmV2BusinessRecordMeta").textContent=profile.business_profile_id?"Business Profile ID "+profile.business_profile_id:"New Business Profile";
-      renderProfile(profile);$("ldmV2SaveLeadHeader").disabled=false;
-    }catch(e){message(e.message||"Open Lead could not be loaded.","is-error");}
+
+  async function select(lead, tr) {
+    if (!lead || !lead.lead_id) return;
+    const seq = ++activeSelectSeq;
+    selected = lead;
+    host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x => x.classList.toggle("is-selected", x === tr));
+
+    // Always open form immediately so button never fails silently
+    wrap.hidden = false;
+    $("ldmV2SaveLeadHeader").disabled = false;
+    $("ldmV2BusinessSelectedTitle").textContent = (lead.lead_code || "LEAD") + " · " + (lead.company_name || "");
+    $("ldmV2BusinessRecordMeta").textContent = "Loading Business Profile...";
+
+    const blankProfile = { lead_id: lead.lead_id, lead_code: lead.lead_code, profile_data: {} };
+    if (!profile || String(profile.lead_id) !== String(lead.lead_id)) {
+      profile = blankProfile;
+      routes = [];
+      auditHistory = [];
+      leadAuditHistory = [];
+      renderProfile(profile);
+    }
+
+    try {
+      wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch {
+      wrap.scrollIntoView();
+    }
+
+    try {
+      const r = await api("/api/leads/" + encodeURIComponent(lead.lead_id) + "/business-profile");
+      if (seq !== activeSelectSeq) return;
+      profile = (r && r.lead && typeof r.lead === "object") ? r.lead : blankProfile;
+      auditHistory = Array.isArray(r?.auditHistory) ? r.auditHistory : [];
+      leadAuditHistory = Array.isArray(r?.leadAuditHistory) ? r.leadAuditHistory : [];
+      routes = (Array.isArray(r?.routes) ? r.routes : []).map(x => ({
+        origin_location: x.origin_location || "",
+        destination_location: x.destination_location || "",
+        route_remarks: x.route_remarks || ""
+      }));
+      wrap.hidden = false;
+      $("ldmV2BusinessSelectedTitle").textContent = (lead.lead_code || "") + " · " + (lead.company_name || "");
+      $("ldmV2BusinessRecordMeta").textContent = profile.business_profile_id ? "Business Profile ID " + profile.business_profile_id : "New Business Profile";
+      renderProfile(profile);
+      message("", "");
+    } catch (e) {
+      if (seq !== activeSelectSeq) return;
+      // Still keep blank editable form open for this Lead
+      profile = blankProfile;
+      auditHistory = [];
+      leadAuditHistory = [];
+      routes = [];
+      wrap.hidden = false;
+      $("ldmV2BusinessRecordMeta").textContent = "New Business Profile (could not fetch existing record)";
+      renderProfile(profile);
+      message((e.message || "Could not fetch existing Business Profile.") + " Blank form opened for this Lead.", "is-warning");
+    }
   }
-  function headerData(){
-    const row=list.querySelector('[data-id="'+selected.lead_id+'"]');
-    return {lead_source:row.querySelector('[data-header="lead_source"]').value.trim(),company_name:row.querySelector('[data-header="company_name"]').value.trim(),contact_person_name:row.querySelector('[data-header="contact_person_name"]').value.trim(),contact_number:row.querySelector('[data-header="contact_number"]').value.trim(),address:row.querySelector('[data-header="address"]').value.trim()};
+
+  function headerData() {
+    const row = selected ? list.querySelector('[data-id="' + selected.lead_id + '"]') : null;
+    if (!row) {
+      return {
+        lead_source: String(selected?.lead_source || "").trim(),
+        company_name: String(selected?.company_name || "").trim(),
+        contact_person_name: String(selected?.contact_person_name || "").trim(),
+        contact_number: String(selected?.contact_number || "").trim(),
+        address: String(selected?.address || "").trim()
+      };
+    }
+    return {
+      lead_source: (row.querySelector('[data-header="lead_source"]')?.value || "").trim(),
+      company_name: (row.querySelector('[data-header="company_name"]')?.value || "").trim(),
+      contact_person_name: (row.querySelector('[data-header="contact_person_name"]')?.value || "").trim(),
+      contact_number: String(selected?.contact_number || row.querySelector('[data-header="contact_number"]')?.value || "").trim(),
+      address: (row.querySelector('[data-header="address"]')?.value || "").trim()
+    };
   }
-  function profileData(){
-    const data={};
-    sectionsHost.querySelectorAll("[data-field-no]").forEach(el=>{if(el.disabled)return;data[el.dataset.fieldNo]=el.multiple?Array.from(el.selectedOptions).map(o=>o.value):el.value.trim();});
-    const other=sectionsHost.querySelector('[data-other-for="29"]');if(other)data["29_other"]=other.value.trim();
+
+  function profileData() {
+    const data = {};
+    fieldGetters.forEach((ctrl, fieldNo) => {
+      const val = ctrl.getValue();
+      data[fieldNo] = val;
+      const other = ctrl.getOther ? ctrl.getOther() : "";
+      if (other || val === OTHER_LABEL || (Array.isArray(val) && val.includes(OTHER_LABEL))) {
+        data[fieldNo + "_other"] = other;
+      }
+    });
     return data;
   }
-  async function save(){
-    if(!selected)return;
-    const r=await api("/api/leads/"+selected.lead_id+"/business-profile",{...headerData(),profile_data:profileData(),route_records:routes});
-    selected={...selected,...r.lead};profile=r.profile;routes=r.routes||routes;
-    message("Business Profile and Lead Master corrections saved. Previous Lead values are retained in audit history.","is-success");
-    await load();const tr=list.querySelector('[data-id="'+selected.lead_id+'"]');if(tr)await select(selected,tr);
+
+  async function save() {
+    if (!selected) return;
+    const h = headerData();
+    if (!h.company_name) {
+      throw new Error("Company Name is required.");
+    }
+    const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", {
+      ...h,
+      profile_data: profileData(),
+      route_records: routes
+    });
+    selected = { ...selected, ...(r.lead || {}) };
+    profile = r.profile || { lead_id: selected.lead_id, lead_code: selected.lead_code, profile_data: profileData() };
+    routes = Array.isArray(r.routes) ? r.routes : routes;
+    auditHistory = Array.isArray(r.auditHistory) ? r.auditHistory : auditHistory;
+    leadAuditHistory = Array.isArray(r.leadAuditHistory) ? r.leadAuditHistory : leadAuditHistory;
+    message("Business Profile and Lead Master corrections saved. Previous Lead values are retained in audit history.", "is-success");
+    await load();
+    const tr = list.querySelector('[data-id="' + selected.lead_id + '"]');
+    if (tr) {
+      host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x => x.classList.toggle("is-selected", x === tr));
+    }
+    wrap.hidden = false;
+    $("ldmV2BusinessSelectedTitle").textContent = (selected.lead_code || "") + " · " + (selected.company_name || "");
+    $("ldmV2BusinessRecordMeta").textContent = profile.business_profile_id ? "Business Profile ID " + profile.business_profile_id : "New Business Profile";
+    renderProfile(profile);
   }
-  $("ldmV2SaveLeadHeader").addEventListener("click",async()=>{if(!selected)return;const b=$("ldmV2SaveLeadHeader");b.disabled=true;try{const r=await api("/api/leads/"+selected.lead_id+"/business-profile",{...headerData(),lead_only:true});selected={...selected,...r.lead};message("Lead Master details corrected. Previous values are available in audit history; no Business Profile was created.","is-success");await load();const tr=list.querySelector('[data-id="'+selected.lead_id+'"]');if(tr)await select(selected,tr);}catch(e){message(e.message||"Lead details were not saved.","is-error");}finally{b.disabled=false;}});
-  $("ldmV2SaveBusinessProfile").addEventListener("click",async()=>{const b=$("ldmV2SaveBusinessProfile");b.disabled=true;try{await save();}catch(e){message(e.message||"Business Profile was not saved.","is-error");}finally{b.disabled=false;}});
-  $("ldmV2OpenEnquiry").addEventListener("click",()=>{if(!selected)return;const h=headerData();if(window.erpForms?.openEnquiryWorkspace)window.erpForms.openEnquiryWorkspace({initialLead:{lead_id:selected.lead_id,lead_code:selected.lead_code,company_name:h.company_name,contact_person_name:h.contact_person_name,contact_number:h.contact_number,address:h.address,source_id:selected.source_id,lead_source:h.lead_source}});else message("Existing Enquiry Entry screen is unavailable.","is-error");});
-  $("ldmV2BusinessSearch").addEventListener("input",filterOpenLeads);
-  $("ldmV2RefreshBusiness").addEventListener("click",load);load();
+
+  $("ldmV2SaveLeadHeader").addEventListener("click", async () => {
+    if (!selected) return;
+    const b = $("ldmV2SaveLeadHeader");
+    b.disabled = true;
+    try {
+      const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", { ...headerData(), lead_only: true });
+      selected = { ...selected, ...(r.lead || {}) };
+      message("Lead Master details corrected. Previous values are available in audit history; no Business Profile was created.", "is-success");
+      await load();
+      const tr = list.querySelector('[data-id="' + selected.lead_id + '"]');
+      if (tr) host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x => x.classList.toggle("is-selected", x === tr));
+    } catch (e) {
+      message(e.message || "Lead details were not saved.", "is-error");
+    } finally {
+      b.disabled = false;
+    }
+  });
+
+  $("ldmV2SaveBusinessProfile").addEventListener("click", async () => {
+    const b = $("ldmV2SaveBusinessProfile");
+    b.disabled = true;
+    try {
+      await save();
+    } catch (e) {
+      message(e.message || "Business Profile was not saved.", "is-error");
+    } finally {
+      b.disabled = false;
+    }
+  });
+
+  // Clean future service enquiry hook — legacy ENQ-01 is completely unlinked
+  $("ldmV2OpenEnquiry").addEventListener("click", () => {
+    if (!selected) return;
+    const h = headerData();
+    const payload = {
+      initialLead: {
+        lead_id: selected.lead_id,
+        lead_code: selected.lead_code,
+        company_name: h.company_name,
+        contact_person_name: h.contact_person_name,
+        contact_number: h.contact_number,
+        address: h.address,
+        source_id: selected.source_id,
+        lead_source: h.lead_source
+      }
+    };
+    const opened = window.erpForms?.openServiceEnquiry?.(payload);
+    if (!opened) {
+      message("Dedicated Service Enquiry form hook ready hai (" + (selected.lead_code || "Lead") + "). Old ENQ-01 removed.", "is-warning");
+    }
+  });
+
+  $("ldmV2BusinessSearch").addEventListener("input", filterOpenLeads);
+  $("ldmV2RefreshBusiness").addEventListener("click", load);
+  load();
 };
