@@ -814,7 +814,11 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // GET import batches history
         if (method === "GET" && urlPath === "/api/leads/import-batches") {
             const r = await pool.query(
-                `SELECT * FROM public.lead_import_batches WHERE company_id = $1 ORDER BY uploaded_at DESC LIMIT 50`,
+                `SELECT b.*,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending') AS pending_rows,
+                    (SELECT COUNT(*)::int FROM public.leads l WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=FALSE) AS active_linked_leads,
+                    (SELECT COUNT(*)::int FROM public.leads l WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=TRUE) AS archived_linked_leads
+                 FROM public.lead_import_batches b WHERE b.company_id = $1 ORDER BY b.uploaded_at DESC LIMIT 50`,
                 [companyId]
             );
             return sendJson(res, 200, { success: true, batches: r.rows });
