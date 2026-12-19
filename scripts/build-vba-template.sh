@@ -9,16 +9,9 @@ case "$ARCH" in
   aarch64|arm64) GO_ARCH="arm64" ;;
   *) echo "Unsupported CPU architecture for VBA template builder: $ARCH" >&2; exit 1 ;;
 esac
-case "$ARCH" in
-  x86_64|amd64) GO_ARCH="amd64" ;;
-  aarch64|arm64) GO_ARCH="arm64" ;;
-  *) echo "Unsupported CPU architecture for VBA template builder: $ARCH" >&2; exit 1 ;;
-esac
 mkdir -p /tmp/raja-go
 curl --fail --location --silent --show-error "https://go.dev/dl/go${GO_VERSION}.linux-${GO_ARCH}.tar.gz" | tar -xz -C /tmp/raja-go --strip-components=1
-  export PATH="/tmp/raja-go/bin:$PATH"
 export PATH="/tmp/raja-go/bin:$PATH"
-echo "RAJA VBA TEMPLATE: Go toolchain ready"
 export GOTOOLCHAIN=auto
 export GOPATH="/tmp/raja-vba-gopath"
 export GOMODCACHE="$GOPATH/pkg/mod"
@@ -37,4 +30,3 @@ if [ ! -x "$VENV/bin/python" ]; then python3 -m venv "$VENV"; fi
 "$VENV/bin/python" "$TOOL_DIR/build_template.py"
 test -s "$ROOT_DIR/public/templates/RAJA_ERP_Lead_Import_Template.xlsm"
 echo "RAJA VBA XLSM TEMPLATE READY"
-
