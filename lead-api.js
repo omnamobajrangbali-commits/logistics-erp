@@ -304,6 +304,13 @@ async function ensureSchema(pool) {
                 modified_by VARCHAR(120), modified_by_user_id BIGINT, modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 UNIQUE(company_id,lead_id)
             )`,
+            // Additive compatibility migration for older Business Profile table versions.
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS route_records JSONB NOT NULL DEFAULT '[]'::jsonb`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by VARCHAR(120)`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by_user_id BIGINT`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+            `UPDATE public.lead_business_profiles SET modified_at=COALESCE(last_modified_date,record_date,modified_at), modified_by=COALESCE(last_modified_by,recorded_by,modified_by), modified_by_user_id=COALESCE(last_modified_by_user_id,recorded_by_user_id,modified_by_user_id)`,
             `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id,modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_business_profile_audit (
                 audit_id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL,
