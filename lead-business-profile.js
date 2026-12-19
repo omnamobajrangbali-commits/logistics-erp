@@ -89,7 +89,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       const grid=mk("div","ldm-v2-business-grid");
       section.fields.forEach(field=>{
         const [no,label]=field,box=mk("label","ldm-v2-business-field");box.appendChild(mk("span",null,no+". "+label));
-        const el=control(field,no>=38?auto[no]:data[String(no)]);box.appendChild(el);
+        const el=control(field,no>=37?auto[no]:data[String(no)]);box.appendChild(el);
         if(no===29){const other=mk("input","ldm-v2-business-input ldm-v2-problem-other");other.placeholder="Describe Other transportation problem";other.dataset.otherFor="29";other.value=data["29_other"]||"";other.hidden=!(Array.isArray(data["29"])&&data["29"].includes("Other (Specify)"));el.addEventListener("change",()=>other.hidden=!Array.from(el.selectedOptions).some(o=>o.value==="Other (Specify)"));box.appendChild(other);}
         grid.appendChild(box);
       });
