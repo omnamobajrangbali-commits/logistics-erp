@@ -641,6 +641,7 @@
                                     <th>Remarks</th>
                                     <th>Next Follow-up</th>
                                     <th>Recorded By</th>
+                                    <th>Action</th>
                                 </tr>
                             </thead>
                             <tbody id="ldmFuRegRows"></tbody>
@@ -1569,10 +1570,23 @@
                 if (!list.length) {
                     const tr = document.createElement("tr");
                     const td = el("td", "ldm-empty-cell", "No lead follow-ups recorded yet.");
-                    td.colSpan = 7; tr.append(td); tbody.append(tr); return;
+                    td.colSpan = 8; tr.append(td); tbody.append(tr); return;
                 }
                 list.forEach(f => {
                     const tr = document.createElement("tr");
+                    const convertTd = el("td", "ldm-act-cell");
+                    const convertBtn = el("button", "ldm-act-btn is-view", "Convert to Enquiry");
+                    convertBtn.type = "button";
+                    convertBtn.title = "Convert this Lead to an Enquiry";
+                    convertBtn.onclick = async () => {
+                        try {
+                            const leadRes = await api(`/api/leads/${f.lead_id}`);
+                            if (leadRes?.success && typeof onConvertToEnquiry === "function") onConvertToEnquiry(leadRes.lead);
+                        } catch (err) {
+                            setMsg(err.message || "Unable to open this Lead for Enquiry conversion.", "error");
+                        }
+                    };
+                    convertTd.append(convertBtn);
                     tr.append(
                         el("td", "ldm-mono", f.lead_code || `#${f.lead_id}`),
                         el("td", "ldm-strong", f.company_name || f.contact_person_name || "—"),
@@ -1580,7 +1594,8 @@
                         el("td", "", f.outcome || "—"),
                         el("td", "", f.remarks || "—"),
                         el("td", "ldm-mono", f.next_followup_date || "—"),
-                        el("td", "ldm-audit-cell", `${f.recorded_by || "—"}\n${fmtDateTime(f.created_at)}`)
+                        el("td", "ldm-audit-cell", `${f.recorded_by || "—"}\n${fmtDateTime(f.created_at)}`),
+                        convertTd
                     );
                     tbody.append(tr);
                 });
