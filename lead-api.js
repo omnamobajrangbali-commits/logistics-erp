@@ -1444,12 +1444,12 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const v = validateImportRow(raw, activeSourceMap);
                     if (v.isEmpty) {
                         errorCount++;
-                        rowErrors.push({ rowNo: idx + 1, reason: "Empty row skipped." });
+                        rowErrors.push({ rowNo: idx + 2, reason: "Empty row skipped.", ...raw });
                         continue;
                     }
                     if (v.errors.length) {
                         errorCount++;
-                        rowErrors.push({ rowNo: idx + 1, reason: v.errors.join(" ") });
+                        rowErrors.push({ rowNo: idx + 2, reason: v.errors.join(" "), ...raw });
                         continue;
                     }
 

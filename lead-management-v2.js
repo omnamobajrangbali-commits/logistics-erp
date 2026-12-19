@@ -191,6 +191,11 @@
                         <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Check Duplicates</button></div>
                         <p class="ldm-v2-note">Duplicate only when normalized Company Name, last 10 Contact Number digits, or normalized Address matches exactly. Contact Person alone is never a duplicate.</p>
                     </div>
+                    <div id="ldmV2ImportResult" class="ldm-v2-import-result" hidden>
+                        <div class="ldm-v2-section-head"><div><h3>Import Results</h3><p id="ldmV2ImportResultSummary"></p></div></div>
+                        <nav class="ldm-v2-result-tabs"><button type="button" class="is-active" id="ldmV2ErrorTab">ERROR LOG <span id="ldmV2ErrorCount">0</span></button></nav>
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Error Reason</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
+                    </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
                         <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewApprove" class="ldm-v2-secondary" disabled>Approve Selected</button><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div></div>
                         <div class="ldm-v2-preview-stats" id="ldmV2PreviewStats"></div>
@@ -489,16 +494,24 @@
                 });
                 const batch = result?.batch || {};
                 const errors = Array.isArray(result?.rowErrors) ? result.rowErrors.length : 0;
-                message(`Import complete: ${batch.inserted_count || 0} saved · ${batch.duplicate_hold_count || 0} in Duplicate Review · ${errors} skipped.`, "is-success");
+                message(`Import complete: ${batch.inserted_count || 0} saved · ${batch.duplicate_hold_count || 0} in Duplicate Review · ${errors} errors.`, "is-success");
+                $("ldmV2ImportResult").hidden = false;
+                $("ldmV2ImportResultSummary").textContent = `${batch.total_rows || importRows.length} rows checked · ${batch.inserted_count || 0} saved · ${batch.duplicate_hold_count || 0} duplicate hold · ${errors} errors`;
+                $("ldmV2ErrorCount").textContent = String(errors);
+                const errorBody = $("ldmV2ErrorBody"); errorBody.innerHTML = "";
+                (result.rowErrors || []).forEach(item => {
+                    const tr = document.createElement("tr");
+                    [item.rowNo, item.company_name || "", item.contact_person_name || "", item.contact_number || "", item.lead_source || "", item.reason || "Invalid row"].forEach(value => {
+                        const td = document.createElement("td"); td.textContent = String(value); tr.appendChild(td);
+                    });
+                    errorBody.appendChild(tr);
+                });
+                if (!errors) errorBody.innerHTML = '<tr><td colspan="6" class="ldm-v2-empty">No rejected rows in this upload.</td></tr>';
                 $("ldmV2PreviewWrap").hidden = true;
-                $("ldmV2File").value = "";
-                selectedFile = null;
-                importRows = [];
-                previewRows = [];
-                $("ldmV2FileName").textContent = "No file selected";
-                $("ldmV2Check").disabled = true;
+                $("ldmV2File").value = ""; selectedFile = null; importRows = []; previewRows = [];
+                $("ldmV2FileName").textContent = "No file selected"; $("ldmV2Check").disabled = true;
                 await loadDuplicates();
-                switchView("duplicates");
+                switchView("upload");
             } catch (error) {
                 message(error.message || "Import failed. No success was reported.", "is-error");
                 button.disabled = false;
