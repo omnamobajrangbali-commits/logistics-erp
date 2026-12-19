@@ -960,8 +960,14 @@ function renderCrmWorkspace(host){
    const countTd=el("td","ef-mono",String(related.length));
    const statusTd=el("td");statusTd.append(el("span","ef-status-badge is-"+String(latest).toLowerCase().replace(/\s+/g,"-"),latest));
    const actionTd=el("td","ef-branch-actions");
-   const logBtn=el("button","ldm-act-btn is-followup","＋ LOG");logBtn.type="button";logBtn.title="Log call / field visit follow-up";
-   logBtn.onclick=()=>{fuCard.hidden=false;setBanner(statusBox,"");sub.value=`${r.type}:${r.id}`;sub.dispatchEvent(new Event("change",{bubbles:true}));if(related[0])populateEnquiryOptions(sub.value,related[0].enquiry_id);$("crmFuRemark").focus();};
+   const logBtn=el("button","ldm-act-btn is-followup",r.type==="lead"?"☎ CALL":"＋ LOG");logBtn.type="button";
+   if(r.type==="lead"){
+    logBtn.title="Open the two-level Lead Call Verification workspace";
+    logBtn.onclick=()=>leadMaster();
+   }else{
+    logBtn.title="Log customer follow-up";
+    logBtn.onclick=()=>{fuCard.hidden=false;setBanner(statusBox,"");sub.value=`customer:${r.id}`;sub.dispatchEvent(new Event("change",{bubbles:true}));if(related[0])populateEnquiryOptions(sub.value,related[0].enquiry_id);$("crmFuRemark").focus();};
+   }
    actionTd.append(logBtn);
    if(r.type==="lead"){
     const convert=el("button","ldm-act-btn is-view","↗ ENQ");convert.type="button";convert.title="Convert this Lead to an Enquiry";
