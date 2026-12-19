@@ -189,6 +189,12 @@ async function ensureSchema(pool) {
                 uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `ALTER TABLE public.lead_import_batches ADD COLUMN IF NOT EXISTS upload_code VARCHAR(32)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_import_daily_counters (
+                company_id BIGINT NOT NULL,
+                upload_date DATE NOT NULL,
+                last_number INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (company_id, upload_date)
+            )`,
             `CREATE TABLE IF NOT EXISTS public.leads (
                 lead_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -1756,14 +1762,24 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             try {
                 await client.query("BEGIN");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
+                const dailyCounter = await client.query(
+                    `INSERT INTO public.lead_import_daily_counters (company_id, upload_date, last_number)
+                     VALUES ($1, (NOW() AT TIME ZONE 'Asia/Kolkata')::date, 1)
+                     ON CONFLICT (company_id, upload_date)
+                     DO UPDATE SET last_number = public.lead_import_daily_counters.last_number + 1
+                     RETURNING upload_date, last_number`,
+                    [companyId]
+                );
+                const uploadDate = dailyCounter.rows[0].upload_date;
+                const dailyNumber = Number(dailyCounter.rows[0].last_number);
+                const datePart = String(uploadDate).replace(/-/g, "");
+                const uploadCode = `UPLOAD-${datePart}-${String(dailyNumber).padStart(3, "0")}`;
                 const batchIns = await client.query(
-                    `INSERT INTO public.lead_import_batches (company_id, file_name, entry_method, total_rows, uploaded_by, uploaded_by_user_id)
-                     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-                    [companyId, fileName, entryMethod, rows.length, actor, actorId]
+                    `INSERT INTO public.lead_import_batches (company_id, file_name, entry_method, total_rows, uploaded_by, uploaded_by_user_id, upload_code)
+                     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+                    [companyId, fileName, entryMethod, rows.length, actor, actorId, uploadCode]
                 );
                 const batch = batchIns.rows[0];
-                const uploadCode = `UPLOAD-${String(batch.batch_id).padStart(3, "0")}`;
-                await client.query("UPDATE public.lead_import_batches SET upload_code = $1 WHERE batch_id = $2 AND company_id = $3", [uploadCode, batch.batch_id, companyId]);
                 await client.query(`CREATE TABLE IF NOT EXISTS public.lead_import_errors AS SELECT batch_id, company_id FROM public.lead_import_batches WHERE FALSE`);
                 await client.query(`ALTER TABLE public.lead_import_errors
                     ADD COLUMN IF NOT EXISTS error_id BIGSERIAL,
