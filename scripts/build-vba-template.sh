@@ -22,6 +22,7 @@ curl --fail --location --silent --show-error "https://raw.githubusercontent.com/
 cd "$TOOL_DIR"
 if [ ! -f go.mod ]; then go mod init raja-logistics-vba-template; fi
 go get github.com/kay-ws/ovba-writer@main
+go mod tidy
 go run ./build.go ./vbaProject.bin ./vbaProject.bin
 VENV="/tmp/raja-vba-python"
 if [ ! -x "$VENV/bin/python" ]; then python3 -m venv "$VENV"; fi
