@@ -17,12 +17,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     problems: ["Truck Not Available","Vehicle Shortage During Peak Season","Last-Minute Vehicle Cancellation","Preferred Vehicle Not Available","Late Delivery","Irregular Delivery Schedule","Transit Delay","Missed Delivery Commitment","High Transportation Cost","Frequent Rate Fluctuation","Unexpected Additional Charges","No Competitive Rates","Poor Transporter Coordination","Delayed Response","Lack of Tracking Information","Poor Customer Support","Unprofessional Driver Behaviour","Goods Damage","Goods Shortage","Improper Loading / Unloading","Packaging Damage","Theft / Loss Concern","Delayed POD","Missing Transport Documents","Invoice / Billing Disputes","GST / E-Way Bill Coordination Issues","Unclear Billing","Payment Disputes","Unfavourable Credit Terms","Advance Payment Pressure","No Major Problem","Other (Specify)"]
   };
   const sections = [
-    { key:"A", title:"A · Company Business Profile", fields:[[1,"Industry / Sector","text"],[2,"Nature of Business","text"],[3,"Main Products / Goods Handled","textarea"],[4,"Nature of Goods","text"],[6,"Business Operating Locations","textarea"]] },
-    { key:"B", title:"B · Transportation Requirement", fields:[[7,"Goods Movement Type","select",options.movement],[8,"Requirement Frequency","select",options.frequency],[9,"Expected Monthly Trips","number"],[10,"Expected Monthly Quantity","number"],[11,"Quantity Unit","select",options.quantity],[12,"Preferred Vehicle Type","select",options.vehicle],[13,"Preferred Vehicle Capacity","text"],[14,"Preferred Vehicle Body Type","select",options.body],[15,"Load Type Preference","select",options.load]] },
-    { key:"C", title:"C · Route & Location Information", fields:[[16,"Movement Coverage","select",options.coverage],[19,"Major Business Routes","textarea"],[20,"Other Operating Regions","textarea"],[21,"Route Remarks","textarea"]] },
-    { key:"D", title:"D · Commercial Information", fields:[[22,"Preferred Rate Basis","select",options.rate],[23,"Existing Transport Rate","text"],[24,"Expected Transport Rate","text"],[25,"Payment Terms","select",options.payment],[26,"Credit Period","text"],[27,"Billing Frequency","select",options.billing],[28,"Existing Transporter","text"],[29,"Current Transport Arrangement","select",options.arrangement]] },
-    { key:"E", title:"E · Business Opportunity", fields:[[30,"Current Transportation Problems","multiselect",options.problems],[31,"Additional Transport Requirement","textarea"],[32,"Expected Business Start Date","date"],[33,"Estimated Monthly Business Value","number"],[34,"Estimated Annual Business Value","number"],[35,"Business Opportunity Remarks","textarea"],[36,"Salesperson Assessment","select",options.assessment],[37,"Next Business Discussion Date","date"]] },
-    { key:"F", title:"F · Record Information", fields:[[38,"Business Profile ID – Auto Generated","readonly"],[39,"Lead ID – Auto Linked","readonly"],[40,"Recorded By","readonly"],[41,"Record Date","readonly"],[42,"Last Modified By","readonly"],[43,"Last Modified Date","readonly"]] }
+    { key:"A", title:"A · Company Business Profile", fields:[[1,"Industry / Sector","text"],[2,"Nature of Business","text"],[3,"Main Products / Goods Handled","textarea"],[4,"Nature of Goods","text"],[5,"Business Operating Locations","textarea"]] },
+    { key:"B", title:"B · Transportation Requirement", fields:[[6,"Goods Movement Type","select",options.movement],[7,"Requirement Frequency","select",options.frequency],[8,"Expected Monthly Trips","number"],[9,"Expected Monthly Quantity","number"],[10,"Quantity Unit","select",options.quantity],[11,"Preferred Vehicle Type","select",options.vehicle],[12,"Preferred Vehicle Capacity","text"],[13,"Preferred Vehicle Body Type","select",options.body],[14,"Load Type Preference","select",options.load]] },
+    { key:"C", title:"C · Route & Location Information", fields:[[15,"Movement Coverage","select",options.coverage],[18,"Major Business Routes","textarea"],[19,"Other Operating Regions","textarea"],[20,"Route Remarks","textarea"]] },
+    { key:"D", title:"D · Commercial Information", fields:[[21,"Preferred Rate Basis","select",options.rate],[22,"Existing Transport Rate","text"],[23,"Expected Transport Rate","text"],[24,"Payment Terms","select",options.payment],[25,"Credit Period","text"],[26,"Billing Frequency","select",options.billing],[27,"Existing Transporter","text"],[28,"Current Transport Arrangement","select",options.arrangement]] },
+    { key:"E", title:"E · Business Opportunity", fields:[[29,"Current Transportation Problems","multiselect",options.problems],[30,"Additional Transport Requirement","textarea"],[31,"Expected Business Start Date","date"],[32,"Estimated Monthly Business Value","number"],[33,"Estimated Annual Business Value","number"],[34,"Business Opportunity Remarks","textarea"],[35,"Salesperson Assessment","select",options.assessment],[36,"Next Business Discussion Date","date"]] },
+    { key:"F", title:"F · Record Information", fields:[[37,"Business Profile ID – Auto Generated","readonly"],[38,"Lead ID – Auto Linked","readonly"],[39,"Recorded By","readonly"],[40,"Record Date","readonly"],[41,"Last Modified By","readonly"],[42,"Last Modified Date","readonly"]] }
   ];
   let leads=[], selected=null, profile=null, routes=[];
   const list=$("ldmV2BusinessLeadRows"), wrap=$("ldmV2BusinessFormWrap"), sectionsHost=$("ldmV2BusinessSections");
@@ -55,7 +55,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return el;
   }
   function headerMeta(p){
-    const map={38:p?.business_profile_id||"",39:p?.lead_id||selected?.lead_id||"",40:p?.recorded_by||"",41:p?.record_date||"",42:p?.last_modified_by||"",43:p?.last_modified_date||""};
+    const map={37:p?.business_profile_id||"",38:p?.lead_id||selected?.lead_id||"",39:p?.recorded_by||"",40:p?.record_date||"",41:p?.last_modified_by||"",42:p?.last_modified_date||""};
     return map;
   }
   function renderRoutes(){
@@ -90,7 +90,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       section.fields.forEach(field=>{
         const [no,label]=field,box=mk("label","ldm-v2-business-field");box.appendChild(mk("span",null,no+". "+label));
         const el=control(field,no>=38?auto[no]:data[String(no)]);box.appendChild(el);
-        if(no===30){const other=mk("input","ldm-v2-business-input ldm-v2-problem-other");other.placeholder="Describe Other transportation problem";other.dataset.otherFor="30";other.value=data["30_other"]||"";other.hidden=!(Array.isArray(data["30"])&&data["30"].includes("Other (Specify)"));el.addEventListener("change",()=>other.hidden=!Array.from(el.selectedOptions).some(o=>o.value==="Other (Specify)"));box.appendChild(other);}
+        if(no===29){const other=mk("input","ldm-v2-business-input ldm-v2-problem-other");other.placeholder="Describe Other transportation problem";other.dataset.otherFor="29";other.value=data["29_other"]||"";other.hidden=!(Array.isArray(data["29"])&&data["30"].includes("Other (Specify)"));el.addEventListener("change",()=>other.hidden=!Array.from(el.selectedOptions).some(o=>o.value==="Other (Specify)"));box.appendChild(other);}
         grid.appendChild(box);
       });
       panel.appendChild(grid);
@@ -130,7 +130,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   function profileData(){
     const data={};
     sectionsHost.querySelectorAll("[data-field-no]").forEach(el=>{data[el.dataset.fieldNo]=el.multiple?Array.from(el.selectedOptions).map(o=>o.value):el.value.trim();});
-    const other=sectionsHost.querySelector('[data-other-for="30"]');if(other)data["30_other"]=other.value.trim();
+    const other=sectionsHost.querySelector('[data-other-for="29"]');if(other)data["30_other"]=other.value.trim();
     return data;
   }
   async function save(){
