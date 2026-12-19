@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-ROOT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOOL_DIR="$ROOT_DIR/tools/vba-template"
 GO_VERSION="1.27.5"
 ARCH="$(uname -m)"
@@ -11,7 +11,7 @@ case "$ARCH" in
 esac
 if ! command -v go >/dev/null 2>&1; then
   mkdir -p /tmp/raja-go
-  curl --fail --location --silent --show-error "https://go.dev/dl/go\${GO_VERSION}.linux-\${GO_ARCH}.tar.gz" | tar -xz -C /tmp/raja-go --strip-components=1
+  curl --fail --location --silent --show-error "https://go.dev/dl/go${GO_VERSION}.linux-${GO_ARCH}.tar.gz" | tar -xz -C /tmp/raja-go --strip-components=1
   export PATH="/tmp/raja-go/bin:$PATH"
 fi
 export GOTOOLCHAIN=auto
