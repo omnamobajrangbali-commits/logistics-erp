@@ -504,7 +504,7 @@
                 $("ldmV2PreviewWrap").hidden = false;
                 message(previewRows.some(row => row.status === "ready")
                     ? "Check complete. Only Ready / Unique rows can be added; duplicates and errors will stay in their own review tabs."
-                    : "No new unique leads found. Upload stopped; no new Lead IDs were created.", previewRows.some(row => row.status === "ready") ? "is-success" : "is-warning");
+                    : "No new unique leads found. Process this upload to save its duplicate/error report; no new Lead IDs will be created.", previewRows.some(row => row.status === "ready") ? "is-success" : "is-warning");
             } catch (error) {
                 message(error.message || "Unable to read or check this file.", "is-error");
             } finally {
