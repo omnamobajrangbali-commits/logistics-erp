@@ -2483,8 +2483,9 @@ function enquiryWorkspace(opts={}){
    sourceSel.append(new Option(`${linkedSource?.source_name||r.source_name||r.lead_source||"Linked Lead Source"} · Existing Lead Link`,String(sourceId)));
   }
   sourceSel.value=sourceId?String(sourceId):"";
+  sourceSel.dispatchEvent(new Event("change",{bubbles:true}));
  }
- $("enq_subject_type").addEventListener("change",()=>{populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";$("enq_lead_source_id").disabled=$("enq_subject_type").value==="lead";});
+ $("enq_subject_type").addEventListener("change",()=>{populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";$("enq_lead_source_id").disabled=$("enq_subject_type").value==="lead";$("enq_lead_source_id").dispatchEvent(new Event("change",{bubbles:true}));});
  $("enq_party_id").addEventListener("change",applySelectedParty);
 
  async function loadEnqAll(){
