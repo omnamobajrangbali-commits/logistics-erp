@@ -870,6 +870,7 @@ function renderCrmWorkspace(host){
   if(!owned.length){eqSel.append(new Option("No linked enquiries yet",""));return;}
   owned.forEach(e=>eqSel.append(new Option(`${e.enquiry_number||"ENQ-"+e.enquiry_id} · ${e.commodity_name||e.enquiry_status||"Enquiry"}`,String(e.enquiry_id))));
   if(selectedEnqId)eqSel.value=String(selectedEnqId);
+  window.erpRefreshSearchableSelects?.(document.getElementById("efCrmHub"));
  }
  $("crmFuSubject").addEventListener("change",()=>populateEnquiryOptions($("crmFuSubject").value));
 
