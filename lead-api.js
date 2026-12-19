@@ -738,7 +738,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             return sendJson(res, 200, { success: true, leads: r.rows });
         }
 
-        const businessProfileMatch = urlPath.match(/^\\/api\\/leads\\/(\\d+)\\/business-profile$/);
+        const businessProfileMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
         if (method === "GET" && businessProfileMatch) {
             const leadId = Number(businessProfileMatch[1]);
             const r = await pool.query(
