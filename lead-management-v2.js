@@ -146,7 +146,7 @@
                         <h2>Lead Management</h2>
                         <p>Capture new companies, import your team's Excel list and review possible duplicates.</p>
                     </div>
-                    <button type="button" id="ldmV2Template" class="ldm-v2-secondary">↓ Download Excel Template</button>
+                    <button type="button" id="ldmV2Template" class="ldm-v2-primary">↓ Download Macro-enabled .XLSM Template</button>
                 </div>
 
                 <nav class="ldm-v2-tabs" aria-label="Lead Management sections">
@@ -291,7 +291,7 @@
         };
 
         $("ldmV2Close").addEventListener("click", () => { if (typeof onClose === "function") onClose(); });
-        $("ldmV2Template").addEventListener("click", () => { window.location.assign("/api/leads/template.xls"); });
+        $("ldmV2Template").addEventListener("click", () => { window.location.assign("/api/leads/template.xlsm"); });
         host.querySelectorAll("[data-ldm-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.ldmView)));
         $("ldmV2EntryForm").addEventListener("reset", () => {
             setTimeout(() => {
