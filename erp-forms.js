@@ -1375,13 +1375,8 @@ function renderNewCrmWorkspace(host){
      <p>New lead entry, Excel import, exact duplicate review, call verification and lead history.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD WORKSPACE →</button>
     </article>
-    <article class="ef-ops-card is-teal">
-     <span>02 · ENQUIRY MANAGEMENT</span><h3>Enquiry Management</h3>
-     <p>Create and manage transport enquiries linked to an existing Lead or Customer.</p>
-     <button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="efCrmOpenEnquiries">OPEN ENQUIRIES →</button>
-    </article>
     <article class="ef-ops-card is-amber">
-     <span>03 · OPEN LEAD BUSINESS PROFILE</span><h3>Open Lead Business Profile</h3>
+     <span>02 · OPEN LEAD BUSINESS PROFILE</span><h3>Open Lead Business Profile</h3>
      <p>Review open leads, capture business requirements, transportation problems and multiple routes.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN BUSINESS PROFILE →</button>
     </article>
@@ -1390,7 +1385,6 @@ function renderNewCrmWorkspace(host){
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
  const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true});
- const q=$("efCrmOpenEnquiries");if(q)q.onclick=()=>enquiryWorkspace({forceReload:true});
  const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
 }
 
