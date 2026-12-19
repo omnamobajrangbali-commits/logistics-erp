@@ -39,7 +39,7 @@
 .ldm-v2-preview-stats strong{font-size:20px;color:#173a58}.ldm-v2-preview-stats span{font-size:11px;color:#64748b}
 .ldm-v2-table-scroll{width:100%;overflow:auto;border:1px solid #e0e8f0;border-radius:10px;background:#fff}
 .ldm-v2-table{width:100%;min-width:900px;border-collapse:collapse;font-size:11px}
-.ldm-v2-table th{position:sticky;top:0;background:#edf3f8;color:#35536d;text-align:left;font-weight:800;white-space:nowrap}
+.ldm-v2-table th{position:static;background:#edf3f8;color:#35536d;text-align:left;font-weight:800;white-space:nowrap}
 .ldm-v2-table th,.ldm-v2-table td{padding:11px 10px;border-bottom:1px solid #e7edf3;vertical-align:top}
 .ldm-v2-table td{color:#405b73;max-width:240px;overflow-wrap:anywhere}
 .ldm-v2-table tr:last-child td{border-bottom:0}
@@ -79,17 +79,17 @@
 .ldm-v2-call-chips,.ldm-v2-outcome-chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0;padding:10px;background:#fff;border-radius:12px;box-shadow:0 5px 14px rgba(15,23,42,.08)}
 .ldm-v2-call-chips button,.ldm-v2-outcome-chips button{border:0;border-radius:20px;padding:8px 12px;background:#e2e8f0;color:#0f172a;font-size:10px;font-weight:900;cursor:pointer}
 .ldm-v2-call-chips button.is-active,.ldm-v2-outcome-chips button.is-active{background:linear-gradient(135deg,#075985,#1d4ed8);color:#fff}
-.ldm-v2-call-table-scroll{max-height:68vh;overflow:auto;box-shadow:0 12px 26px rgba(15,23,42,.12)}
-.ldm-v2-inline-call-table{min-width:1900px;font-size:10px}
-.ldm-v2-inline-call-table thead th{position:sticky;top:0;z-index:3;padding:12px 9px;color:#fff;white-space:nowrap}
+.ldm-v2-call-table-scroll{max-height:none;overflow-x:auto;overflow-y:visible;box-shadow:0 12px 26px rgba(15,23,42,.12)}
+.ldm-v2-inline-call-table{min-width:1480px;font-size:10px}
+.ldm-v2-inline-call-table thead th{position:static;padding:9px 7px;color:#fff;white-space:nowrap}
 .ldm-v2-inline-call-table thead th.ldm-v2-lead-head{background:#fef3c7;color:#713f12}
 .ldm-v2-inline-call-table thead th.ldm-v2-control-head{background:#102a56;color:#fff}
-.ldm-v2-inline-call-table td{vertical-align:middle;max-width:260px}
+.ldm-v2-inline-call-table td{vertical-align:middle;max-width:220px}
 .ldm-v2-inline-call-table td.ldm-v2-readonly-cell{background:#fffdf3;color:#0f172a;font-weight:650}
 .ldm-v2-inline-call-table td:nth-child(n+7){background:#f8fbff}
-.ldm-v2-inline-call-table select,.ldm-v2-inline-call-table input{box-sizing:border-box;min-width:128px;max-width:210px;padding:8px 9px;border:1px solid #94a3b8;border-radius:7px;background:#fff;color:#0f172a;font:inherit;font-weight:650}
+.ldm-v2-inline-call-table select,.ldm-v2-inline-call-table input{box-sizing:border-box;min-width:108px;max-width:175px;padding:6px 7px;border:1px solid #94a3b8;border-radius:7px;background:#fff;color:#0f172a;font:inherit;font-weight:650}
 .ldm-v2-inline-call-table select:disabled{background:#e2e8f0;color:#334155;opacity:1}
-.ldm-v2-inline-call-table .ldm-v2-row-remark{min-width:190px}.ldm-v2-inline-call-table .ldm-v2-row-date{min-width:145px}
+.ldm-v2-inline-call-table .ldm-v2-row-remark{min-width:150px}.ldm-v2-inline-call-table .ldm-v2-row-date{min-width:128px}
 .ldm-v2-inline-call-table .ldm-v2-row-save{border:0;border-radius:8px;padding:9px 14px;background:linear-gradient(135deg,#1769d2,#5938d6);color:#fff;font-weight:900;cursor:pointer}
 .ldm-v2-inline-call-table .ldm-v2-row-save:hover{transform:translateY(-2px);box-shadow:0 5px 12px #94a3b8}
 .ldm-v2 [hidden]{display:none!important}
@@ -124,8 +124,8 @@
 @media(max-width:600px){.ldm-v2-business-grid{grid-template-columns:1fr}.ldm-v2-business-selected{align-items:flex-start;flex-direction:column}.ldm-v2-business-footer button{flex:1}}
 
 
-/* Compact Lead Management workspace: keep actions visible without losing scroll access */
-#efLeadManagementV2.ldm-v2{max-height:calc(100vh - 76px);min-height:0;overflow-y:auto;overflow-x:hidden;padding-bottom:12px}
+/* Full-height Lead Management workspace: no nested vertical scroll traps or frozen headers */
+#efLeadManagementV2.ldm-v2{max-height:none;min-height:calc(100vh - 64px);overflow:visible;padding-bottom:24px}
 #efLeadManagementV2 .ef-title{position:relative;min-height:36px;padding-top:6px;padding-bottom:6px}
 #efLeadManagementV2 .ldm-v2-heading{padding:10px 18px 8px;gap:10px}
 #efLeadManagementV2 .ldm-v2-heading h2{font-size:19px;margin:3px 0}
@@ -146,14 +146,14 @@
 #efLeadManagementV2 .ldm-v2-call-toolbar input{padding:7px 8px;font-size:10px;min-width:115px}
 #efLeadManagementV2 .ldm-v2-call-toolbar button{padding:8px 10px;font-size:10px}
 #efLeadManagementV2 .ldm-v2-call-upload input{max-width:170px;min-width:160px;font-size:10px}
-#efLeadManagementV2 .ldm-v2-call-table-scroll{max-height:calc(100vh - 310px);min-height:180px}
-#efLeadManagementV2 .ldm-v2-inline-call-table{min-width:2050px}
-#efLeadManagementV2 .ldm-v2-inline-call-table th,#efLeadManagementV2 .ldm-v2-inline-call-table td{padding:7px 8px}
+#efLeadManagementV2 .ldm-v2-call-table-scroll{max-height:none;min-height:220px;overflow-x:auto;overflow-y:visible}
+#efLeadManagementV2 .ldm-v2-inline-call-table{min-width:1480px}
+#efLeadManagementV2 .ldm-v2-inline-call-table th,#efLeadManagementV2 .ldm-v2-inline-call-table td{padding:6px 7px}
 #efLeadManagementV2 .ldm-v2-row-delete{border:0;border-radius:7px;padding:8px 10px;background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;font-size:10px;font-weight:900;cursor:pointer}
 #efLeadManagementV2 .ldm-v2-row-delete:hover{transform:translateY(-2px);box-shadow:0 5px 12px rgba(127,29,29,.25)}
 #efLeadManagementV2 .ldm-v2-call-row-check,#efLeadManagementV2 #ldmV2CallSelectAll{width:15px;height:15px;vertical-align:middle;accent-color:#1769d2}
 #efLeadManagementV2 .ldm-v2-call-upload{display:flex;flex-direction:column;gap:4px}
-@media(max-width:760px){#efLeadManagementV2.ldm-v2{max-height:calc(100vh - 54px)}#efLeadManagementV2 .ldm-v2-tabs{top:34px;flex-wrap:nowrap;overflow-x:auto}#efLeadManagementV2 .ldm-v2-call-table-scroll{max-height:calc(100vh - 280px)}}
+@media(max-width:760px){#efLeadManagementV2.ldm-v2{max-height:none;overflow:visible}#efLeadManagementV2 .ldm-v2-tabs{flex-wrap:nowrap;overflow-x:auto}#efLeadManagementV2 .ldm-v2-call-table-scroll{max-height:none}}
 
 #efLeadManagementV2 .ldm-v2-heading{padding:5px 14px 4px!important}
 #efLeadManagementV2 .ldm-v2-heading h2{font-size:16px!important;line-height:1.15;margin:1px 0!important}

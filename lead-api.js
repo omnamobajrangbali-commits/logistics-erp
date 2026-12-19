@@ -1627,30 +1627,141 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         }
 
         if (method === "POST" && urlPath === "/api/leads/call-verification/import") {
-            const body=await readBody(req,5*1024*1024); const rows=Array.isArray(body.rows)?body.rows.slice(0,5000):[];
-            if(!rows.length)return deny(res,400,"NO CALL VERIFICATION ROWS RECEIVED");
-            const results=[]; let saved=0,deleted=0,errors=0;
-            const client=await pool.connect();
-            try { await client.query("BEGIN");
-                for(const item of rows){
-                    const code=cleanStr(item.lead_id,40);
-                    const found=await client.query("SELECT lead_id FROM public.leads WHERE company_id=$1 AND lead_code=$2 AND COALESCE(is_archived,FALSE)=FALSE LIMIT 1",[companyId,code]);
-                    if(!found.rows.length){errors++;results.push({lead_id:code,status:"error",reason:"Lead ID not found or archived."});continue;}
-                    const id=Number(found.rows[0].lead_id); const action=cleanStr(item.action||"SAVE",12).toUpperCase();
-                    if(action==="DELETE"){await client.query("UPDATE public.leads SET is_archived=TRUE,archived_at=NOW(),archived_by=$1,archived_reason='Archived from Call Verification Excel',updated_by=$1,updated_at=NOW() WHERE company_id=$2 AND lead_id=$3",[actor,companyId,id]);deleted++;results.push({lead_id:code,status:"deleted"});continue;}
-                    if(action!=="SAVE"){errors++;results.push({lead_id:code,status:"error",reason:"Action must be SAVE or DELETE."});continue;}
-                    const status=cleanStr(item.call_status,40), classification=cleanStr(item.conversation_outcome,140);
-                    if(!["Switch Off","Invalid","Call Cut","Received","Contact Successful","Invalid Number"].includes(status)){errors++;results.push({lead_id:code,status:"error",reason:"Invalid Call Status."});continue;}
-                    if((status==="Received"||status==="Contact Successful")&&!classification){errors++;results.push({lead_id:code,status:"error",reason:"Conversation Outcome is required for Received calls."});continue;}
-                    const callOutcome=status==="Received"?"Contact Successful":status==="Invalid"?"Invalid Number":status;
-                    const nextDate=/^\d{4}-\d{2}-\d{2}$/.test(String(item.next_followup_date||""))?item.next_followup_date:null;
-                    const remarks=cleanText(item.remarks,4000);
-                    await client.query("INSERT INTO public.lead_followups (company_id,lead_id,followup_date,next_followup_date,outcome,remarks,call_outcome,business_classification,recorded_by,recorded_by_user_id) VALUES ($1,$2,CURRENT_DATE,$3,$4,$5,$6,$7,$8,$9)",[companyId,id,nextDate,classification||callOutcome,remarks,callOutcome,classification,actor,actorId]);
-                    await client.query("UPDATE public.leads SET latest_outcome=$1,latest_remark=COALESCE(NULLIF($2,''),latest_remark),last_followup_at=NOW(),followup_count=followup_count+1,verification_status=CASE WHEN verification_status='Duplicate Hold' THEN verification_status ELSE 'Verified' END,updated_by=$3,updated_at=NOW() WHERE company_id=$4 AND lead_id=$5",[classification||callOutcome,remarks,actor,companyId,id]);
-                    saved++;results.push({lead_id:code,status:"saved"});
+            const body = await readBody(req, 5 * 1024 * 1024);
+            const rows = Array.isArray(body.rows) ? body.rows.slice(0, 5000) : [];
+            if (!rows.length) return deny(res, 400, "NO CALL VERIFICATION ROWS RECEIVED");
+            const results = [];
+            let saved = 0, deleted = 0, errors = 0;
+            const validStatuses = new Set(["Switch Off", "Invalid", "Call Cut", "Received", "Contact Successful", "Invalid Number"]);
+            const codes = [...new Set(rows.map(r => cleanStr(r?.lead_id, 40)).filter(Boolean))];
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const foundRes = codes.length
+                    ? await client.query(
+                        `SELECT lead_id, lead_code FROM public.leads
+                         WHERE company_id = $1 AND lead_code = ANY($2::text[]) AND COALESCE(is_archived, FALSE) = FALSE`,
+                        [companyId, codes]
+                    )
+                    : { rows: [] };
+                const idByCode = new Map();
+                for (const r of foundRes.rows) idByCode.set(String(r.lead_code), Number(r.lead_id));
+
+                const deleteIds = [];
+                const followups = []; // arrays for UNNEST
+                const latestLeadUpdates = new Map(); // lead_id -> { outcome, remark }
+
+                for (const item of rows) {
+                    const code = cleanStr(item?.lead_id, 40);
+                    const id = idByCode.get(code);
+                    if (!id) {
+                        errors++;
+                        results.push({ lead_id: code, status: "error", reason: "Lead ID not found or archived." });
+                        continue;
+                    }
+                    const action = cleanStr(item?.action || "SAVE", 12).toUpperCase();
+                    if (action === "DELETE") {
+                        deleteIds.push(id);
+                        deleted++;
+                        results.push({ lead_id: code, status: "deleted" });
+                        continue;
+                    }
+                    if (action !== "SAVE") {
+                        errors++;
+                        results.push({ lead_id: code, status: "error", reason: "Action must be SAVE or DELETE." });
+                        continue;
+                    }
+                    const status = cleanStr(item?.call_status, 40);
+                    const classification = cleanStr(item?.conversation_outcome, 140);
+                    if (!validStatuses.has(status)) {
+                        errors++;
+                        results.push({ lead_id: code, status: "error", reason: "Invalid Call Status." });
+                        continue;
+                    }
+                    if ((status === "Received" || status === "Contact Successful") && !classification) {
+                        errors++;
+                        results.push({ lead_id: code, status: "error", reason: "Conversation Outcome is required for Received calls." });
+                        continue;
+                    }
+                    const callOutcome = status === "Received" ? "Contact Successful" : status === "Invalid" ? "Invalid Number" : status;
+                    const nextDate = /^\d{4}-\d{2}-\d{2}$/.test(String(item?.next_followup_date || "")) ? String(item.next_followup_date) : null;
+                    const remarks = cleanText(item?.remarks, 4000);
+                    const outcomeLabel = classification || callOutcome;
+                    followups.push({ id, nextDate, outcome: outcomeLabel, remarks, callOutcome, classification });
+                    const prev = latestLeadUpdates.get(id) || { count: 0, outcome: outcomeLabel, remarks: "" };
+                    latestLeadUpdates.set(id, {
+                        count: prev.count + 1,
+                        outcome: outcomeLabel,
+                        remarks: remarks || prev.remarks
+                    });
+                    saved++;
+                    results.push({ lead_id: code, status: "saved" });
                 }
-                await client.query("COMMIT"); return sendJson(res,200,{success:true,summary:{saved,deleted,errors},results});
-            } catch(err){try{await client.query("ROLLBACK");}catch{} throw err;} finally{client.release();}
+
+                if (deleteIds.length) {
+                    const uniqueDelIds = [...new Set(deleteIds)];
+                    await client.query(
+                        `UPDATE public.leads
+                         SET is_archived = TRUE, archived_at = NOW(), archived_by = $1,
+                             archived_reason = 'Archived from Call Verification Excel',
+                             updated_by = $1, updated_at = NOW()
+                         WHERE company_id = $2 AND lead_id = ANY($3::bigint[])`,
+                        [actor, companyId, uniqueDelIds]
+                    );
+                }
+                if (followups.length) {
+                    await client.query(
+                        `INSERT INTO public.lead_followups (
+                            company_id, lead_id, followup_date, next_followup_date, outcome, remarks,
+                            call_outcome, business_classification, recorded_by, recorded_by_user_id
+                         )
+                         SELECT $1, t.lead_id, CURRENT_DATE, t.next_date, t.outcome, t.remarks,
+                                t.call_outcome, t.classification, $2, $3
+                         FROM UNNEST(
+                            $4::bigint[], $5::date[], $6::text[], $7::text[], $8::text[], $9::text[]
+                         ) AS t(lead_id, next_date, outcome, remarks, call_outcome, classification)`,
+                        [
+                            companyId,
+                            actor,
+                            actorId,
+                            followups.map(f => f.id),
+                            followups.map(f => f.nextDate),
+                            followups.map(f => f.outcome),
+                            followups.map(f => f.remarks),
+                            followups.map(f => f.callOutcome),
+                            followups.map(f => f.classification)
+                        ]
+                    );
+                    const updEntries = Array.from(latestLeadUpdates.entries());
+                    await client.query(
+                        `UPDATE public.leads l
+                         SET latest_outcome = t.outcome,
+                             latest_remark = COALESCE(NULLIF(t.remarks, ''), l.latest_remark),
+                             last_followup_at = NOW(),
+                             followup_count = COALESCE(l.followup_count, 0) + t.cnt,
+                             verification_status = CASE WHEN l.verification_status = 'Duplicate Hold' THEN l.verification_status ELSE 'Verified' END,
+                             updated_by = $2,
+                             updated_at = NOW()
+                         FROM UNNEST($3::bigint[], $4::text[], $5::text[], $6::int[]) AS t(lead_id, outcome, remarks, cnt)
+                         WHERE l.company_id = $1 AND l.lead_id = t.lead_id`,
+                        [
+                            companyId,
+                            actor,
+                            updEntries.map(([id]) => id),
+                            updEntries.map(([, u]) => u.outcome),
+                            updEntries.map(([, u]) => u.remarks),
+                            updEntries.map(([, u]) => u.count)
+                        ]
+                    );
+                }
+                await client.query("COMMIT");
+                return sendJson(res, 200, { success: true, summary: { saved, deleted, errors }, results });
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
         }
         // GET cross-lead Follow-up register (CRM -> Lead Management -> Lead Follow-up)
         if (method === "GET" && urlPath === "/api/leads/followups") {
