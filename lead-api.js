@@ -554,7 +554,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE ORDER BY l.created_at DESC,l.lead_id DESC LIMIT 500`,[companyId]);
             return sendJson(res,200,{success:true,leads:r.rows});
         }
-        const businessProfileMatch=urlPath.match(/^\\/api\\/leads\\/(\\d+)\\/business-profile$/);
+        const businessProfileMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
         if(businessProfileMatch){
             const leadId=Number(businessProfileMatch[1]);
             if(!Number.isSafeInteger(leadId)||leadId<1)return deny(res,400,"INVALID LEAD ID");
