@@ -266,6 +266,8 @@ async function ensureSchema(pool) {
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS call_outcome VARCHAR(140) DEFAULT ''`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS business_classification VARCHAR(140) DEFAULT ''`,
             `CREATE INDEX IF NOT EXISTS ix_lead_followups_lead ON public.lead_followups (company_id, lead_id, created_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_field_visits (
                 visit_id BIGSERIAL PRIMARY KEY,
@@ -756,6 +758,71 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             return sendJson(res, 200, { success: true, leads: matches });
         }
 
+        if (method === "GET" && urlPath === "/api/leads/call-queue") {
+            const r = await pool.query(
+                "SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address, COALESCE(ls.source_name,l.lead_source,'') AS source_name, COALESCE(f.call_outcome,'') AS call_outcome, COALESCE(f.business_classification,'') AS business_classification, f.next_followup_date, COALESCE(f.remarks,l.latest_remark,'') AS latest_remark, l.last_followup_at, l.created_at FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id LEFT JOIN LATERAL (SELECT call_outcome,business_classification,next_followup_date,remarks FROM public.lead_followups WHERE company_id=l.company_id AND lead_id=l.lead_id ORDER BY created_at DESC,followup_id DESC LIMIT 1) f ON TRUE WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE ORDER BY l.created_at DESC",
+                [companyId]
+            );
+            return sendJson(res, 200, { success: true, leads: r.rows });
+        }
+
+        if (method === "GET" && urlPath === "/api/leads/call-verification/export.xlsx") {
+            const r = await pool.query(
+                "SELECT l.lead_code, COALESCE(ls.source_name,l.lead_source,'') AS source_name, l.company_name,l.contact_person_name,l.contact_number,l.address, COALESCE(f.call_outcome,'') AS call_outcome, COALESCE(f.business_classification,'') AS business_classification, f.next_followup_date, COALESCE(f.remarks,'') AS remarks FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id LEFT JOIN LATERAL (SELECT call_outcome,business_classification,next_followup_date,remarks FROM public.lead_followups WHERE company_id=l.company_id AND lead_id=l.lead_id ORDER BY created_at DESC,followup_id DESC LIMIT 1) f ON TRUE WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE ORDER BY l.created_at DESC",
+                [companyId]
+            );
+            const wb = new ExcelJS.Workbook();
+            const ws = wb.addWorksheet("Call Verification", { views: [{ state: "frozen", ySplit: 1 }] });
+            const headers = ["Lead ID","Lead Source","Company Name","Contact Person","Contact Number","Address","Call Status","Lead Status","Conversation Outcome","Remarks","Next Follow-up Date","Action"];
+            ws.columns = headers.map((header,i) => ({ header, width: [18,22,30,25,20,38,18,15,30,36,20,14][i] }));
+            ws.getRow(1).height = 32;
+            ws.getRow(1).eachCell(c => { c.font={name:"Aptos",size:10,bold:true,color:{argb:"FFFFFFFF"}}; c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF173A58"}}; c.alignment={vertical:"middle",horizontal:"center",wrapText:true}; c.protection={locked:true}; });
+            for (const lead of r.rows) {
+                const row=ws.addRow([lead.lead_code,lead.source_name,lead.company_name,lead.contact_person_name,lead.contact_number,lead.address,lead.call_outcome==="Contact Successful"?"Received":lead.call_outcome==="Invalid Number"?"Invalid":lead.call_outcome||"",lead.call_outcome==="Invalid Number"||lead.business_classification==="Not Interested"?"Close":"Open",lead.business_classification||"",lead.remarks||"",lead.next_followup_date?new Date(lead.next_followup_date).toISOString().slice(0,10):"","SAVE"]);
+                row.eachCell((c,n)=>{ c.protection={locked:n<=6}; c.alignment={vertical:"top",wrapText:true}; if(n<=6)c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF1F5F9"}}; });
+                row.getCell(5).numFmt="@";
+            }
+            const last=Math.max(2,ws.rowCount);
+            for(let n=2;n<=last;n++){
+                ws.getCell("G"+n).dataValidation={type:"list",allowBlank:true,formulae:['"Switch Off,Invalid,Call Cut,Received"']};
+                ws.getCell("H"+n).dataValidation={type:"list",allowBlank:true,formulae:['"Open,Close"']};
+                ws.getCell("I"+n).dataValidation={type:"list",allowBlank:true,formulae:['"Transport Requirement Available,Requested Company Visit,Requested Callback,No Current Requirement,Not Interested,Wrong Contact Person,Existing Transporter"']};
+                ws.getCell("L"+n).dataValidation={type:"list",allowBlank:false,formulae:['"SAVE,DELETE"']};
+            }
+            ws.autoFilter={from:"A1",to:"L"+last};
+            await ws.protect("147258",{selectLockedCells:true,selectUnlockedCells:true,autoFilter:true,sort:true});
+            const buffer=await wb.xlsx.writeBuffer();
+            res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":"attachment; filename=\"RAJA_ERP_Lead_Call_Verification.xlsx\"","Content-Length":buffer.length,"Cache-Control":"no-store"});
+            res.end(Buffer.from(buffer));
+            return true;
+        }
+
+        if (method === "POST" && urlPath === "/api/leads/call-verification/import") {
+            const body=await readBody(req,5*1024*1024); const rows=Array.isArray(body.rows)?body.rows.slice(0,5000):[];
+            if(!rows.length)return deny(res,400,"NO CALL VERIFICATION ROWS RECEIVED");
+            const results=[]; let saved=0,deleted=0,errors=0;
+            const client=await pool.connect();
+            try { await client.query("BEGIN");
+                for(const item of rows){
+                    const code=cleanStr(item.lead_id,40);
+                    const found=await client.query("SELECT lead_id FROM public.leads WHERE company_id=$1 AND lead_code=$2 AND COALESCE(is_archived,FALSE)=FALSE LIMIT 1",[companyId,code]);
+                    if(!found.rows.length){errors++;results.push({lead_id:code,status:"error",reason:"Lead ID not found or archived."});continue;}
+                    const id=Number(found.rows[0].lead_id); const action=cleanStr(item.action||"SAVE",12).toUpperCase();
+                    if(action==="DELETE"){await client.query("UPDATE public.leads SET is_archived=TRUE,archived_at=NOW(),archived_by=$1,archived_reason='Archived from Call Verification Excel',updated_by=$1,updated_at=NOW() WHERE company_id=$2 AND lead_id=$3",[actor,companyId,id]);deleted++;results.push({lead_id:code,status:"deleted"});continue;}
+                    if(action!=="SAVE"){errors++;results.push({lead_id:code,status:"error",reason:"Action must be SAVE or DELETE."});continue;}
+                    const status=cleanStr(item.call_status,40), classification=cleanStr(item.conversation_outcome,140);
+                    if(!["Switch Off","Invalid","Call Cut","Received","Contact Successful","Invalid Number"].includes(status)){errors++;results.push({lead_id:code,status:"error",reason:"Invalid Call Status."});continue;}
+                    if((status==="Received"||status==="Contact Successful")&&!classification){errors++;results.push({lead_id:code,status:"error",reason:"Conversation Outcome is required for Received calls."});continue;}
+                    const callOutcome=status==="Received"?"Contact Successful":status==="Invalid"?"Invalid Number":status;
+                    const nextDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.next_followup_date||""))?item.next_followup_date:null;
+                    const remarks=cleanText(item.remarks,4000);
+                    await client.query("INSERT INTO public.lead_followups (company_id,lead_id,followup_date,next_followup_date,outcome,remarks,call_outcome,business_classification,recorded_by,recorded_by_user_id) VALUES ($1,$2,CURRENT_DATE,$3,$4,$5,$6,$7,$8,$9)",[companyId,id,nextDate,classification||callOutcome,remarks,callOutcome,classification,actor,actorId]);
+                    await client.query("UPDATE public.leads SET latest_outcome=$1,latest_remark=COALESCE(NULLIF($2,''),latest_remark),last_followup_at=NOW(),followup_count=followup_count+1,verification_status=CASE WHEN verification_status='Duplicate Hold' THEN verification_status ELSE 'Verified' END,updated_by=$3,updated_at=NOW() WHERE company_id=$4 AND lead_id=$5",[classification||callOutcome,remarks,actor,companyId,id]);
+                    saved++;results.push({lead_id:code,status:"saved"});
+                }
+                await client.query("COMMIT"); return sendJson(res,200,{success:true,summary:{saved,deleted,errors},results});
+            } catch(err){try{await client.query("ROLLBACK");}catch{} throw err;} finally{client.release();}
+        }
         // GET cross-lead Follow-up register (CRM -> Lead Management -> Lead Follow-up)
         if (method === "GET" && urlPath === "/api/leads/followups") {
             const r = await pool.query(
@@ -1443,7 +1510,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         if (method === "POST" && fuMatch) {
             const leadId = Number(fuMatch[1]);
             const body = await readBody(req, 1024 * 1024);
-            const outcome = cleanStr(body.outcome, 140);
+            const callOutcome = cleanStr(body.call_outcome, 140);
+            const businessClassification = cleanStr(body.business_classification, 140);
+            const outcome = businessClassification || callOutcome || cleanStr(body.outcome, 140);
             const remarks = cleanText(body.remarks, 4000);
             const priorityCode = cleanStr(body.priority_code, 80) || null;
             const markAdditionalVerified = Boolean(body.mark_additional_verified);
@@ -1471,9 +1540,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
                 const ins = await client.query(
                     `INSERT INTO public.lead_followups (
-                        company_id, lead_id, followup_date, next_followup_date, outcome, remarks, assigned_priority, recorded_by, recorded_by_user_id
-                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
-                    [companyId, leadId, followupDate, nextFollowupDate, outcome, remarks, priorityCode, actor, actorId]
+                        company_id, lead_id, followup_date, next_followup_date, outcome, remarks, assigned_priority, call_outcome, business_classification, recorded_by, recorded_by_user_id
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
+                    [companyId, leadId, followupDate, nextFollowupDate, outcome, remarks, priorityCode, callOutcome, businessClassification, actor, actorId]
                 );
                 const nextStatus = cur.rows[0].verification_status === "Duplicate Hold"
                     ? "Duplicate Hold"
@@ -1491,7 +1560,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                          updated_at = NOW()
                      WHERE company_id = $7 AND lead_id = $8
                      RETURNING *`,
-                    [nextStatus, outcome, remarks, priorityCode, markAdditionalVerified, actor, companyId, leadId]
+                    [nextStatus, businessClassification || outcome, remarks, priorityCode, markAdditionalVerified, actor, companyId, leadId]
                 );
                 await client.query("COMMIT");
                 return sendJson(res, 201, { success: true, followup: ins.rows[0], lead: upd.rows[0] });
