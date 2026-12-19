@@ -51,31 +51,24 @@ function normAddress(val) {
         .trim();
 }
 
-// Duplicate rules are deliberately exact after normalization:
-// company name OR contact number OR address. Contact person is not a key.
+// Duplicate keys are exact normalized Company Name OR exact normalized Address.
+// Phone number and Contact Person are deliberately NOT duplicate keys.
 function detectDuplicateMatch(candidate, existingLeads) {
     const cNameNorm = normName(candidate.company_name);
-    const cPhone = normPhone(candidate.contact_number);
     const cAddress = normAddress(candidate.address);
 
     for (const ex of existingLeads) {
         const eNameNorm = normName(ex.company_name);
-        const ePhone = normPhone(ex.contact_number);
         const eAddress = normAddress(ex.address);
-
         let matchType = "";
         let matchReason = "";
         if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
             matchType = "exact_name";
             matchReason = `Company name exactly matches ${ex.lead_code} (${ex.company_name})`;
-        } else if (cPhone && ePhone && cPhone === ePhone) {
-            matchType = "exact_phone";
-            matchReason = `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
         } else if (cAddress && eAddress && cAddress === eAddress) {
             matchType = "exact_address";
             matchReason = `Address exactly matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
         }
-
         if (matchType) {
             return {
                 matched_lead_id: ex.lead_id,
@@ -86,7 +79,6 @@ function detectDuplicateMatch(candidate, existingLeads) {
             };
         }
     }
-
     return null;
 }
 
@@ -902,6 +894,79 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     .some(v => String(v || "").toLowerCase().includes(q))
             ).slice(0, 40);
             return sendJson(res, 200, { success: true, leads: matches });
+        }
+
+        // Excel export for Lead Call Verification. The six lead identity columns are locked in the workbook.
+        if (method === "GET" && urlPath === "/api/leads/call-verification/export.xls") {
+            const r = await pool.query(
+                `SELECT l.lead_code, COALESCE(ls.source_name,l.lead_source,'') AS lead_source,
+                        l.company_name, l.contact_person_name, l.contact_number, l.address,
+                        l.call_outcome, l.business_classification, l.latest_remark, l.next_followup_date
+                 FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id
+                 WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE
+                 ORDER BY l.created_at DESC LIMIT 5000`, [companyId]
+            );
+            const headers = ["Lead ID","Lead Source","Company Name","Contact Person","Contact Number","Address","Call Status","Lead Status","Conversation Outcome","Remarks","Next Follow-up Date","Action"];
+            const esc = value => String(value ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");
+            const callLabel = row => row.call_outcome === "Contact Successful" ? "Received" : row.call_outcome === "Invalid Number" ? "Invalid" : row.call_outcome || "";
+            const leadStatus = row => row.call_outcome === "Invalid Number" || row.business_classification === "Not Interested" ? "Close" : "Open";
+            const rows = [headers, ...r.rows.map(row => [row.lead_code,row.lead_source,row.company_name,row.contact_person_name,row.contact_number,row.address,callLabel(row),leadStatus(row),row.business_classification,row.latest_remark,row.next_followup_date ? String(row.next_followup_date).slice(0,10) : "","SAVE"])];
+            const xmlRows = rows.map((row,ri) => "<Row>" + row.map((value,ci) => `<Cell ss:StyleID="${ri===0?"hdr":ci<6?"locked":"edit"}"><Data ss:Type="String">${esc(value)}</Data></Cell>`).join("") + "</Row>").join("");
+            const xml = `<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Styles><Style ss:ID="Default" ss:Name="Normal"><Font ss:FontName="Calibri" ss:Size="10"/></Style><Style ss:ID="hdr"><Font ss:Bold="1" ss:Color="#FFFFFF"/><Interior ss:Color="#173A58" ss:Pattern="Solid"/></Style><Style ss:ID="locked"><Font ss:Bold="1" ss:Color="#334155"/><Interior ss:Color="#E2E8F0" ss:Pattern="Solid"/><Protection ss:Protected="1"/></Style><Style ss:ID="edit"><Interior ss:Color="#FFFFFF" ss:Pattern="Solid"/><Protection ss:Protected="0"/></Style></Styles><Worksheet ss:Name="Call Verification"><Table>${xmlRows}</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><ProtectObjects>True</ProtectObjects><ProtectScenarios>True</ProtectScenarios><Protection><Protected>True</Protected><Password>9A6B</Password></Protection></WorksheetOptions></Worksheet></Workbook>`;
+            res.writeHead(200, {"Content-Type":"application/vnd.ms-excel; charset=utf-8","Content-Disposition":'attachment; filename="RAJA_ERP_Call_Verification.xls"',"Cache-Control":"no-store"});
+            res.end(xml); return true;
+        }
+
+        // Import call verification actions by Lead ID. Unknown IDs are rejected per row; no positional matching.
+        if (method === "POST" && urlPath === "/api/leads/call-verification/import") {
+            const body = await readBody(req, 8 * 1024 * 1024);
+            const rows = Array.isArray(body.rows) ? body.rows.slice(0, 5000) : [];
+            if (!rows.length) return deny(res, 400, "NO CALL VERIFICATION ROWS PROVIDED");
+            const results = [];
+            const validCalls = new Set(["Switch Off","Invalid","Call Cut","Received"]);
+            const validOutcomes = new Set(BUSINESS_CLASSIFICATIONS);
+            for (let i=0;i<rows.length;i++) {
+                const row=rows[i]||{}, leadCode=cleanStr(row.lead_id,60), action=cleanStr(row.action,20).toUpperCase();
+                if (!leadCode) { results.push({rowNo:i+2,status:"error",reason:"Lead ID is required."}); continue; }
+                const leadRes=await pool.query("SELECT lead_id,lead_code FROM public.leads WHERE company_id=$1 AND lead_code=$2 AND COALESCE(is_archived,FALSE)=FALSE",[companyId,leadCode]);
+                if (!leadRes.rows.length) { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Lead ID not found or already inactive. No action applied."}); continue; }
+                const leadId=leadRes.rows[0].lead_id;
+                if (action==="DELETE") {
+                    const delClient=await pool.connect();
+                    try {
+                        await delClient.query("BEGIN");
+                        const current=await delClient.query("SELECT lead_id,lead_code FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE",[companyId,leadId]);
+                        if(!current.rows.length){await delClient.query("ROLLBACK");results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Lead no longer active."});continue;}
+                        await delClient.query("UPDATE public.leads SET is_archived=TRUE,archived_at=NOW(),archived_by=$1,archived_reason='Archived by Call Verification Excel action',updated_by=$1,updated_at=NOW() WHERE company_id=$2 AND lead_id=$3",[actor,companyId,leadId]);
+                        await delClient.query("UPDATE public.lead_duplicate_reviews SET review_status='Archived',checker_remark='Lead archived by Call Verification Excel action',reviewed_by=$1,reviewed_by_user_id=$2,reviewed_at=NOW() WHERE company_id=$3 AND lead_id=$4 AND review_status='Pending'",[actor,actorId,companyId,leadId]);
+                        await delClient.query("COMMIT");
+                        results.push({rowNo:i+2,lead_id:leadCode,status:"deleted",reason:"Lead archived; linked history preserved."});
+                    } catch(err){try{await delClient.query("ROLLBACK");}catch{} results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:cleanStr(err.message,180)});}
+                    finally{delClient.release();}
+                    continue;
+                }
+                if (action!=="SAVE") { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Action must be SAVE or DELETE."}); continue; }
+                const callStatus=cleanStr(row.call_status,40), outcome=cleanStr(row.conversation_outcome,100);
+                const remarks=cleanText(row.remarks,4000), nextDate=String(row.next_followup_date||"").trim();
+                if(!validCalls.has(callStatus)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Invalid Call Status."});continue;}
+                if(callStatus==="Received"&&!validOutcomes.has(outcome)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Received requires a valid Conversation Outcome."});continue;}
+                if(callStatus!=="Received"&&outcome){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Conversation Outcome is only allowed for Received."});continue;}
+                if((callStatus==="Switch Off"||callStatus==="Call Cut"||outcome==="Requested Callback")&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Valid Next Follow-up Date is required."});continue;}
+                if(nextDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date must be YYYY-MM-DD."});continue;}
+                const callOutcome=callStatus==="Received"?"Contact Successful":callStatus==="Invalid"?"Invalid Number":callStatus;
+                const leadStatus=callStatus==="Invalid"||outcome==="Not Interested"?"Close":"Open";
+                const workBucket=callStatus==="Received"?(outcome||"Received"):callStatus==="Invalid"?"Invalid":callStatus;
+                const tx=await pool.connect();
+                try{
+                    await tx.query("BEGIN");
+                    await tx.query(`INSERT INTO public.lead_followups(company_id,lead_id,followup_date,next_followup_date,outcome,remarks,assigned_priority,recorded_by,recorded_by_user_id,call_outcome,business_classification,work_bucket)
+                        VALUES($1,$2,CURRENT_DATE,$3,$4,$5,$6,$7,$8,$4,$9,$6)`,[companyId,leadId,nextDate||null,callOutcome,remarks,workBucket,actor,actorId,outcome||null]);
+                    await tx.query(`UPDATE public.leads SET call_outcome=$1,business_classification=$2,work_bucket=$3,lead_status=$4,next_followup_date=$5,latest_outcome=$1,latest_remark=$6,last_followup_at=NOW(),followup_count=followup_count+1,updated_by=$7,updated_at=NOW() WHERE company_id=$8 AND lead_id=$9`,[callOutcome,outcome||null,workBucket,leadStatus,nextDate||null,remarks,actor,companyId,leadId]);
+                    await tx.query("COMMIT");results.push({rowNo:i+2,lead_id:leadCode,status:"saved"});
+                }catch(err){try{await tx.query("ROLLBACK");}catch{}results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:cleanStr(err.message,180)});}
+                finally{tx.release();}
+            }
+            return sendJson(res,200,{success:true,results,summary:{saved:results.filter(x=>x.status==="saved").length,deleted:results.filter(x=>x.status==="deleted").length,errors:results.filter(x=>x.status==="error").length}});
         }
 
         // GET call-verification buckets; Field Visit remains a separate activity.
