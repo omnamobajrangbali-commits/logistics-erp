@@ -769,7 +769,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const transportProblems = Array.isArray(rawProfileData["30"]) ? rawProfileData["30"].filter(v => typeof v === "string").slice(0, 40) : [];
             if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED");
 
-            const normalizeExact = value => String(value || "").toLowerCase().replace(/[^a-z0-9\\s]/g," ").replace(/\\s+/g," ").trim();
+            const normalizeExact = value => String(value || "").toLowerCase().replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
