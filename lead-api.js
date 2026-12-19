@@ -335,17 +335,20 @@ async function ensureSchema(pool) {
                 business_profile_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
                 lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
-                profile_code VARCHAR(40) NOT NULL,
                 profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+                current_transport_problems JSONB NOT NULL DEFAULT '[]'::jsonb,
                 recorded_by VARCHAR(120),
                 recorded_by_user_id BIGINT,
                 record_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 last_modified_by VARCHAR(120),
                 last_modified_by_user_id BIGINT,
                 last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-                UNIQUE(company_id, lead_id),
-                UNIQUE(company_id, profile_code)
+                UNIQUE(company_id, lead_id)
             )`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS profile_data JSONB NOT NULL DEFAULT '{}'::jsonb`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS current_transport_problems JSONB NOT NULL DEFAULT '[]'::jsonb`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS recorded_by_user_id BIGINT`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by_user_id BIGINT`,
             `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id, lead_id)`,
             `CREATE TABLE IF NOT EXISTS public.lead_priority_options (
                 priority_id SERIAL PRIMARY KEY,
@@ -582,73 +585,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         const actor = cleanStr(user?.full_name || user?.username || "SYSTEM", 120);
         const actorId = user?.user_id ? Number(user.user_id) : null;
         const activeBranchId = Number(session?.branchId || session?.active_branch_id || 0) || null;
-
-        // =============================================================
-        // LDM-01 OPEN LEAD BUSINESS PROFILE (separate from ENQ-01)
-        // =============================================================
-        if (method === "GET" && urlPath === "/api/leads/business-profiles") {
-            const result = await pool.query(
-                `SELECT lead_id, lead_code, source_id, lead_source, company_name, contact_person_name, contact_number, address, lead_status
-                 FROM public.leads WHERE company_id=$1 AND COALESCE(is_archived,FALSE)=FALSE AND lead_status='Open'
-                 ORDER BY updated_at DESC, lead_id DESC`, [companyId]
-            );
-            return sendJson(res, 200, { success:true, leads:result.rows });
-        }
-        const businessProfileMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
-        if (businessProfileMatch && method === "GET") {
-            const leadId = Number(businessProfileMatch[1]);
-            const leadResult = await pool.query(
-                `SELECT lead_id, lead_code, source_id, lead_source, company_name, contact_person_name, contact_number, address, lead_status
-                 FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND lead_status='Open' AND COALESCE(is_archived,FALSE)=FALSE`,
-                [companyId, leadId]
-            );
-            if (!leadResult.rowCount) return deny(res, 404, "OPEN LEAD NOT FOUND");
-            const profileResult = await pool.query(
-                `SELECT business_profile_id, profile_code, lead_id, profile_data, recorded_by, record_date, last_modified_by, last_modified_date
-                 FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2`, [companyId, leadId]
-            );
-            const p = profileResult.rows[0] || {};
-            return sendJson(res, 200, { success:true, lead:{...leadResult.rows[0], ...p, profile_data:p.profile_data||{}} });
-        }
-        if (businessProfileMatch && method === "POST") {
-            const leadId = Number(businessProfileMatch[1]);
-            const body = await readBody(req, 1024 * 1024);
-            const leadResult = await pool.query(
-                `SELECT * FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND lead_status='Open' AND COALESCE(is_archived,FALSE)=FALSE`,
-                [companyId, leadId]
-            );
-            if (!leadResult.rowCount) return deny(res, 404, "OPEN LEAD NOT FOUND");
-            const lead = leadResult.rows[0];
-            const leadSource = cleanStr(body.lead_source ?? lead.lead_source,120);
-            const companyName = cleanStr(body.company_name ?? lead.company_name,240);
-            const contactPerson = cleanStr(body.contact_person_name ?? lead.contact_person_name,180);
-            const address = cleanText(body.address ?? lead.address,2000);
-            if (!companyName) return deny(res,400,"COMPANY NAME IS REQUIRED");
-            const profileData = body.profile_data && typeof body.profile_data === "object" && !Array.isArray(body.profile_data) ? body.profile_data : {};
-            const existing = await pool.query(`SELECT business_profile_id, profile_code, recorded_by, record_date FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2`,[companyId,leadId]);
-            let profile;
-            if (existing.rowCount) {
-                const updated = await pool.query(
-                    `UPDATE public.lead_business_profiles SET profile_data=$1::jsonb,last_modified_by=$2,last_modified_by_user_id=$3,last_modified_date=NOW()
-                     WHERE company_id=$4 AND lead_id=$5 RETURNING business_profile_id,profile_code,lead_id,profile_data,recorded_by,record_date,last_modified_by,last_modified_date`,
-                    [JSON.stringify(profileData),actor,actorId,companyId,leadId]
-                ); profile=updated.rows[0];
-            } else {
-                const code = "BPF-"+String(leadId).padStart(8,"0");
-                const inserted = await pool.query(
-                    `INSERT INTO public.lead_business_profiles(company_id,lead_id,profile_code,profile_data,recorded_by,recorded_by_user_id,last_modified_by,last_modified_by_user_id)
-                     VALUES($1,$2,$3,$4::jsonb,$5,$6,$5,$6)
-                     RETURNING business_profile_id,profile_code,lead_id,profile_data,recorded_by,record_date,last_modified_by,last_modified_date`,
-                    [companyId,leadId,code,JSON.stringify(profileData),actor,actorId]
-                ); profile=inserted.rows[0];
-            }
-            const updatedLead = await pool.query(
-                `UPDATE public.leads SET lead_source=$1,company_name=$2,contact_person_name=$3,address=$4,updated_by=$5,updated_at=NOW()
-                 WHERE company_id=$6 AND lead_id=$7 AND lead_status='Open' RETURNING lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address,lead_status`,
-                [leadSource,companyName,contactPerson,address,actor,companyId,leadId]
-            );
-            return sendJson(res,200,{success:true,lead:updatedLead.rows[0],profile});
-        }
 
         // =============================================================
         // LEAD SOURCE MASTER ROUTES (/api/lead-sources*)
