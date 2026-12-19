@@ -965,7 +965,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const validCalls = new Set(["Switch Off","Invalid","Call Cut","Received"]);
             const validOutcomes = new Set(BUSINESS_CLASSIFICATIONS);
             const roleText = String(user?.role || user?.user_role || user?.designation || user?.access_level || "").toLowerCase();
-            const isSuperAdmin = user?.is_superadmin === true || /super[ _-]?admin/.test(roleText);
+            const isSuperAdmin = user?.is_super_admin === true || user?.is_superadmin === true || /super[ _-]?admin/.test(roleText);
             for (let i=0;i<rows.length;i++) {
                 const row=rows[i]||{}, leadCode=cleanStr(row.lead_id,60), action=cleanStr(row.action,20).toUpperCase() || "SAVE";
                 if (!leadCode) { results.push({rowNo:i+2,status:"error",reason:"Lead ID is required."}); continue; }
