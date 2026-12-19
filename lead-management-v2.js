@@ -188,7 +188,7 @@
                             <small>Supported: .xlsx, .xls (Excel XML) and .csv · Maximum 8 MB</small>
                             <input id="ldmV2File" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/xml">
                         </label>
-                        <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Upload Excel</button></div>
+                        <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Check File</button></div>
                         <p class="ldm-v2-note">Exact duplicate tabhi jab Company Name, Contact Person, Contact Number aur Address chaaron normalize karne ke baad match karein. Sirf phone match hua toh Possible Duplicate mein jayega.</p>
                     </div>
                     <div id="ldmV2ImportResult" class="ldm-v2-import-result" hidden>
@@ -201,7 +201,7 @@
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th><th>Cleanup</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
                     </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
-                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Process Upload</button></div></div>
+                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Upload Excel</button></div></div>
                         <div class="ldm-v2-preview-stats" id="ldmV2PreviewStats"></div>
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2PreviewSelectAll" aria-label="Select all preview rows"></th><th>Row</th><th>Result</th><th>Company</th><th>Contact</th><th>Number</th><th>Duplicate / Error Details</th></tr></thead><tbody id="ldmV2PreviewBody"></tbody></table></div>
                     </div>
@@ -523,7 +523,7 @@
                 message(error.message || "Unable to read or check this file.", "is-error");
             } finally {
                 button.disabled = !selectedFile;
-                button.textContent = "Upload Excel";
+                button.textContent = "Check File";
             }
         });
 
@@ -616,7 +616,7 @@
                 message(error.message || "Import failed. No success was reported.", "is-error");
                 button.disabled = false;
             } finally {
-                button.textContent = "Process Upload";
+                button.textContent = "Upload Excel";
             }
         });
 
