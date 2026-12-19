@@ -940,14 +940,11 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         if (method === "GET" && urlPath === "/api/leads/import-batches") {
             const r = await pool.query(
                 `SELECT b.batch_id, b.company_id, b.file_name, b.entry_method, b.total_rows,
+                    b.inserted_count AS inserted_count,
+                    b.duplicate_hold_count AS duplicate_hold_count,
+                    b.error_count AS error_count,
                     (SELECT COUNT(*)::int FROM public.leads l
-                     WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id) AS inserted_count,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
-                       AND (e.error_reason LIKE 'EXACT DUPLICATE:%' OR e.error_reason LIKE 'POSSIBLE DUPLICATE:%')) AS duplicate_hold_count,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
-                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
-                       AND e.error_reason LIKE 'ERROR:%') AS error_count,
+                     WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id) AS actual_saved_count,
                     b.uploaded_by, b.uploaded_by_user_id, b.uploaded_at, b.upload_code,
                     (SELECT COUNT(*)::int FROM public.lead_import_errors e
                      WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending') AS pending_rows,
