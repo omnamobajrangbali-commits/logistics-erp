@@ -52,6 +52,28 @@ function classifyImportErrorReason(reason) {
     return "errors";
 }
 
+function getImportErrorType(reason) {
+    const raw = String(reason || "").trim();
+    const cat = classifyImportErrorReason(raw);
+    if (cat === "ready") return "Ready to Send";
+    if (cat === "possible") return "Possible Duplicate";
+    if (cat === "exact") {
+        const body = raw.replace(/^EXACT DUPLICATE\s*:?\s*/i, "").trim();
+        const matchPart = body.split(/\s+matches\s+/i)[0]?.trim();
+        if (matchPart && /company|contact|phone|address/i.test(matchPart)) {
+            return `Duplicate: ${matchPart.slice(0, 40)}`;
+        }
+        return "Exact Duplicate";
+    }
+    const body = raw.replace(/^ERROR\s*:?\s*/i, "").trim();
+    if (/empty row/i.test(body)) return "Empty Row";
+    if (/company name is required/i.test(body)) return "Missing Company Name";
+    if (/invalid contact number/i.test(body)) return "Invalid Contact Number";
+    if (/lead source/i.test(body)) return "Unknown / Inactive Lead Source";
+    const firstSentence = body.split(".")[0].trim();
+    return (firstSentence || "Validation Error").slice(0, 44);
+}
+
 function formatUploadCode(batchId, uploadCode) {
     const clean = String(uploadCode || "").trim();
     if (clean) return clean;
@@ -237,7 +259,8 @@ async function ensureSchema(pool) {
                 uploaded_by_user_id BIGINT,
                 uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `ALTER TABLE public.lead_import_batches ADD COLUMN IF NOT EXISTS upload_code VARCHAR(32)`,
+            `ALTER TABLE public.lead_import_batches ADD COLUMN IF NOT EXISTS upload_code VARCHAR(64)`,
+            `ALTER TABLE public.lead_import_batches ALTER COLUMN upload_code TYPE VARCHAR(64)`,
             `CREATE TABLE IF NOT EXISTS public.lead_import_daily_counters (
                 company_id BIGINT NOT NULL,
                 upload_date DATE NOT NULL,
@@ -904,23 +927,32 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const rows = r.rows.map(item => ({
                     ...item,
                     batch_id: batchId,
-                    upload_code: uploadCode
+                    upload_code: uploadCode,
+                    error_type: getImportErrorType(item.error_reason)
                 }));
                 const counts = {
                     ready: 0, exact: 0, possible: 0, errors: 0,
                     ready_pending: 0, exact_pending: 0, possible_pending: 0, errors_pending: 0,
                     returned_rows: rows.length
                 };
+                const typeMap = new Map();
                 for (const item of rows) {
                     const cat = classifyImportErrorReason(item.error_reason);
                     counts[cat]++;
                     if (item.review_status === "Pending") counts[`${cat}_pending`]++;
+                    const tKey = `${cat}::${item.error_type}`;
+                    const entry = typeMap.get(tKey) || { category: cat, label: item.error_type, count: 0, pending_count: 0 };
+                    entry.count++;
+                    if (item.review_status === "Pending") entry.pending_count++;
+                    typeMap.set(tKey, entry);
                 }
+                const errorTypes = Array.from(typeMap.values()).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
                 return sendJson(res, 200, {
                     success: true,
                     batch: { ...batchRow, batch_id: batchId, upload_code: uploadCode },
                     errors: rows,
-                    counts
+                    counts,
+                    error_types: errorTypes
                 });
             }
             r = await pool.query(
@@ -994,16 +1026,17 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const leadCode = await generateNextLeadCode(client, companyId);
                 const sourceId = v.matchedSource ? v.matchedSource.source_id : null;
                 const sourceName = v.matchedSource ? v.matchedSource.source_name : "";
+                const note = cleanText(body.note || body.message || body.remark, 1000);
                 const ins = await client.query(
                     `INSERT INTO public.leads (
                         company_id, branch_id, lead_code, source_id, lead_source, company_name,
-                        contact_person_name, contact_number, address, additional_info,
+                        contact_person_name, contact_number, address, additional_info, latest_remark,
                         additional_info_verified, entry_method, verification_status, import_batch_id,
                         created_by, created_by_user_id, updated_by
-                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,'excel_upload','Unverified',$11,$12,$13,$12)
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),FALSE,'excel_upload','Unverified',$12,$13,$14,$13)
                      RETURNING *`,
                     [companyId, activeBranchId, leadCode, sourceId, sourceName, v.company_name,
-                     v.contact_person_name, v.contact_number, v.address, v.additional_info,
+                     v.contact_person_name, v.contact_number, v.address, v.additional_info, note,
                      original.batch_id, actor, actorId]
                 );
                 await client.query(
@@ -1171,6 +1204,47 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             } finally { client.release(); }
         }
 
+        // Delete an entire staged upload batch in one click; Lead Master rows are preserved (ON DELETE SET NULL).
+        const uploadBatchDeleteMatch = urlPath.match(/^\/api\/leads\/import-batches\/(\d+)\/delete$/);
+        if (method === "POST" && uploadBatchDeleteMatch) {
+            const batchId = Number(uploadBatchDeleteMatch[1]);
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const owned = await client.query(
+                    `SELECT batch_id, upload_code FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2 FOR UPDATE`,
+                    [companyId, batchId]
+                );
+                if (!owned.rows.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 404, "UPLOAD NOT FOUND");
+                }
+                const uploadCode = formatUploadCode(batchId, owned.rows[0].upload_code);
+                const delRows = await client.query(
+                    `DELETE FROM public.lead_import_errors WHERE company_id=$1 AND batch_id=$2`,
+                    [companyId, batchId]
+                );
+                await client.query(
+                    `DELETE FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,
+                    [companyId, batchId]
+                );
+                await client.query("COMMIT");
+                return sendJson(res, 200, {
+                    success: true,
+                    deleted_batch_id: batchId,
+                    upload_code: uploadCode,
+                    deleted_staging_rows: delRows.rowCount,
+                    leads_preserved: true,
+                    message: `${uploadCode} deleted (${delRows.rowCount} staged row(s) removed). Saved Lead Master records are preserved.`
+                });
+            } catch (err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally {
+                client.release();
+            }
+        }
+
         // Bulk accept selected staged rows from one upload. Exact duplicates are never force-approved.
         const uploadAcceptMatch = urlPath.match(/^\/api\/leads\/import-batches\/(\d+)\/rows\/accept$/);
         if (method === "POST" && uploadAcceptMatch) {
@@ -1229,14 +1303,15 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const leadCode = await generateNextLeadCode(client,companyId);
                     const sourceId = v.matchedSource ? v.matchedSource.source_id : null;
                     const sourceName = v.matchedSource ? v.matchedSource.source_name : "";
+                    const note = cleanText(body.note || body.message || body.remark, 1000);
                     const ins = await client.query(
                         `INSERT INTO public.leads(company_id,branch_id,lead_code,source_id,lead_source,company_name,
-                            contact_person_name,contact_number,address,additional_info,additional_info_verified,
+                            contact_person_name,contact_number,address,additional_info,latest_remark,additional_info_verified,
                             entry_method,verification_status,import_batch_id,created_by,created_by_user_id,updated_by)
-                         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,'excel_upload','Unverified',$11,$12,$13,$12)
+                         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,''),FALSE,'excel_upload','Unverified',$12,$13,$14,$13)
                          RETURNING lead_id,lead_code`,
                         [companyId,activeBranchId,leadCode,sourceId,sourceName,v.company_name,v.contact_person_name,
-                         v.contact_number,v.address,v.additional_info,batchId,actor,actorId]);
+                         v.contact_number,v.address,v.additional_info,note,batchId,actor,actorId]);
                     await client.query(
                         `UPDATE public.lead_import_errors SET review_status='Approved',reviewed_at=NOW(),reviewed_by=$1
                          WHERE company_id=$2 AND error_id=$3`,[actor,companyId,row.error_id]);
@@ -1949,13 +2024,21 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      VALUES ($1, (NOW() AT TIME ZONE 'Asia/Kolkata')::date, 1)
                      ON CONFLICT (company_id, upload_date)
                      DO UPDATE SET last_number = public.lead_import_daily_counters.last_number + 1
-                     RETURNING upload_date, last_number`,
+                     RETURNING upload_date, last_number, TO_CHAR(upload_date, 'YYYYMMDD') AS date_part`,
                     [companyId]
                 );
-                const uploadDate = dailyCounter.rows[0].upload_date;
-                const dailyNumber = Number(dailyCounter.rows[0].last_number);
-                const datePart = String(uploadDate).replace(/-/g, "");
-                const uploadCode = `UPLOAD-${datePart}-${String(dailyNumber).padStart(3, "0")}`;
+                const rowCounter = dailyCounter.rows[0] || {};
+                const dailyNumber = Number(rowCounter.last_number || 1);
+                let datePart = String(rowCounter.date_part || "").replace(/\D/g, "").slice(0, 8);
+                if (datePart.length !== 8) {
+                    const d = rowCounter.upload_date instanceof Date
+                        ? rowCounter.upload_date
+                        : new Date(rowCounter.upload_date || Date.now());
+                    datePart = Number.isNaN(d.getTime())
+                        ? new Date().toISOString().slice(0, 10).replace(/-/g, "")
+                        : d.toISOString().slice(0, 10).replace(/-/g, "");
+                }
+                const uploadCode = `UPLOAD-${datePart}-${String(dailyNumber).padStart(3, "0")}`.slice(0, 64);
                 const batchIns = await client.query(
                     `INSERT INTO public.lead_import_batches (company_id, file_name, entry_method, total_rows, uploaded_by, uploaded_by_user_id, upload_code)
                      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,

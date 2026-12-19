@@ -152,7 +152,7 @@
                 <nav class="ldm-v2-tabs" aria-label="Lead Management sections">
                     <button type="button" class="is-active" data-ldm-view="entry">01 · New Lead</button>
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
-                    <button type="button" data-ldm-view="history">03 · Upload History</button>
+                    <button type="button" data-ldm-view="history">03 · Upload Review</button>
                     <button type="button" data-ldm-view="duplicates">04 · Duplicate Review <span id="ldmV2DupCount">0</span></button>
                     <button type="button" data-ldm-view="calls">05 · Call Verification</button>
                 </nav>
@@ -180,7 +180,7 @@
 
                 <section class="ldm-v2-view" data-ldm-panel="upload" hidden>
                     <div class="ldm-v2-section-head">
-                        <div><span class="ldm-v2-step">STEP 02</span><h3>Upload Sales Team Excel</h3><p>Upload the downloaded ERP template after filling the six columns.</p></div>
+                        <div><span class="ldm-v2-step">STEP 02</span><h3>Excel Upload</h3><p>File select karein aur seedha Upload dabayein — saare rows 03 · Upload Review mein type-wise open honge.</p></div>
                     </div>
                     <div class="ldm-v2-upload-card">
                         <label class="ldm-v2-drop" for="ldmV2File">
@@ -189,38 +189,49 @@
                             <small>Supported: .xlsx, .xls (Excel XML) and .csv · Maximum 8 MB</small>
                             <input id="ldmV2File" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/xml">
                         </label>
-                        <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Check File</button></div>
-                        <p class="ldm-v2-note">Duplicate check exact 3 rules par hota hai: normalized Company Name, last 10 digits Contact Number, ya normalized Address match hone par. Contact Person akela duplicate nahi maana jaata.</p>
-                    </div>
-                    <div id="ldmV2ImportResult" class="ldm-v2-import-result" hidden>
-                        <div class="ldm-v2-section-head"><div><h3 id="ldmV2SelectedUploadTitle">UPLOAD REVIEW</h3><p id="ldmV2ImportResultSummary">Upload History mein kisi Upload ID ko select karein.</p></div><button type="button" id="ldmV2RefreshErrors" class="ldm-v2-secondary">↻ Refresh</button></div>
-                        <div id="ldmV2UploadCounts" class="ldm-v2-preview-stats"></div>
-                        <div id="ldmV2ImportReviewToolbar" class="ldm-v2-bulk" hidden>
-                            <button type="button" id="ldmV2ImportApproveSelected" class="ldm-v2-primary" disabled>Approve Selected</button>
-                            <button type="button" id="ldmV2ImportDeleteSelected" class="ldm-v2-danger" disabled>Delete Selected</button>
-                            <span id="ldmV2ImportSelectedHint" class="ldm-v2-note" style="margin:0;align-self:center;"></span>
+                        <div class="ldm-v2-file-row">
+                            <span id="ldmV2FileName">No file selected</span>
+                            <div class="ldm-v2-upload-btn-group">
+                                <button type="button" id="ldmV2UploadDeleteBatch" class="ldm-v2-danger" title="Delete selected or uploaded batch in one click">🗑 Delete</button>
+                                <button type="button" id="ldmV2UploadBtn" class="ldm-v2-primary" disabled>↑ Upload</button>
+                            </div>
                         </div>
-                        <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2ImportSelectAll" class="ldm-v2-import-select-all" aria-label="Select all rows"></th><th>Upload ID</th><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
-                    </div>
-
-                    <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
-                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Upload Excel</button></div></div>
-                        <div class="ldm-v2-preview-stats" id="ldmV2PreviewStats"></div>
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2PreviewSelectAll" aria-label="Select all preview rows"></th><th>Row</th><th>Result</th><th>Company</th><th>Contact</th><th>Number</th><th>Duplicate / Error Details</th></tr></thead><tbody id="ldmV2PreviewBody"></tbody></table></div>
+                        <p class="ldm-v2-note">Duplicate check exact 3 rules par hota hai: normalized Company Name, last 10 digits Contact Number, ya normalized Address. Contact Person akela duplicate nahi hota.</p>
                     </div>
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="history" hidden>
                     <div class="ldm-v2-section-head">
-                        <div><span class="ldm-v2-step">UPLOAD REGISTER</span><h3>Upload History</h3><p>Date-wise upload register. History clear karne se saved Lead Master data safe rahega.</p></div>
+                        <div><span class="ldm-v2-step">STEP 03</span><h3>Upload Review &amp; History</h3><p>READY, DUPLICATE, POSSIBLE ya error-type tab click karke rows select karein, message likhein aur push ya delete karein.</p></div>
                         <div class="ldm-v2-actions">
-                            <button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary">↻ Refresh</button>
-                            <button type="button" id="ldmV2ClearUploadHistory" class="ldm-v2-danger">Clear All Upload History</button>
+                            <button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary" title="Refresh upload history">↻ Refresh</button>
+                            <button type="button" id="ldmV2ClearUploadHistory" class="ldm-v2-danger" title="Clear all upload history">🗑 Clear All</button>
                         </div>
                     </div>
-                    <p class="ldm-v2-note">Clear History se Upload IDs, summaries aur pending review rows permanently remove hongi. Lead Master ke saved leads delete/archive nahi honge. Daily numbering counter safe rahega.</p>
                     <div class="ldm-v2-import-result">
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
+                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total</th><th>Ready</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th><th>Action</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
+                    </div>
+
+                    <div id="ldmV2ImportResult" class="ldm-v2-import-result" hidden>
+                        <div class="ldm-v2-section-head">
+                            <div><h3 id="ldmV2SelectedUploadTitle">UPLOAD REVIEW</h3><p id="ldmV2ImportResultSummary">Upar se kisi Upload ID ko select karein.</p></div>
+                            <div class="ldm-v2-upload-btn-group">
+                                <button type="button" id="ldmV2RefreshErrors" class="ldm-v2-secondary" title="Refresh current upload rows">↻ Refresh</button>
+                                <button type="button" id="ldmV2DeleteWholeBatch" class="ldm-v2-danger" title="Delete this entire upload batch">🗑 Delete Upload</button>
+                            </div>
+                        </div>
+                        <div id="ldmV2UploadCounts" class="ldm-v2-preview-stats"></div>
+                        <div id="ldmV2ErrorTypeTabs" class="ldm-v2-error-type-tabs" hidden></div>
+                        <div id="ldmV2ImportReviewToolbar" class="ldm-v2-import-toolbar" hidden>
+                            <input type="text" id="ldmV2ImportNote" class="ldm-v2-import-note" maxlength="500" placeholder="Message / remark likhein (Accept &amp; Push ke saath Call Verification mein jayega)...">
+                            <div class="ldm-v2-bulk">
+                                <button type="button" id="ldmV2ImportApproveSelected" class="ldm-v2-primary" disabled title="Accept selected rows &amp; push to Call Verification">✓ Accept &amp; Push</button>
+                                <button type="button" id="ldmV2ImportDeleteSelected" class="ldm-v2-danger" disabled title="Delete selected pending rows">🗑 Delete</button>
+                                <button type="button" id="ldmV2ImportRefreshTab" class="ldm-v2-secondary" title="Refresh rows">↻</button>
+                            </div>
+                            <span id="ldmV2ImportSelectedHint" class="ldm-v2-note" style="margin:0;"></span>
+                        </div>
+                        <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2ImportSelectAll" class="ldm-v2-import-select-all" aria-label="Select all rows"></th><th>Upload ID</th><th>Row</th><th>Type</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
                     </div>
                 </section>
 
@@ -272,6 +283,7 @@
         let duplicateRows = [];
         let savedImportErrors = [];
         let activeImportFilter = "ready";
+        let activeErrorTypeFilter = "ALL";
         let selectedImportBatchId = null;
         let selectedImportBatch = null;
 
@@ -284,11 +296,14 @@
             host.querySelectorAll("[data-ldm-panel]").forEach(panel => { panel.hidden = panel.dataset.ldmPanel !== name; });
             host.querySelectorAll("[data-ldm-view]").forEach(button => button.classList.toggle("is-active", button.dataset.ldmView === name));
             if (name === "upload") {
-                $("ldmV2ImportResult").hidden = !selectedImportBatchId;
-                loadImportErrors(selectedImportBatchId || null, true);
-                loadImportBatches();
+                const delBtn = $("ldmV2UploadDeleteBatch");
+                if (delBtn) delBtn.disabled = !selectedFile && !selectedImportBatchId;
             }
-            if (name === "history") loadImportBatches();
+            if (name === "history") {
+                $("ldmV2ImportResult").hidden = !selectedImportBatchId;
+                loadImportBatches();
+                if (selectedImportBatchId) loadImportErrors(selectedImportBatchId, true);
+            }
             if (name === "duplicates") loadDuplicates();
             if (name === "calls") loadCallQueue();
         };
@@ -313,6 +328,25 @@
         let selectedImportCounts = null;
         let loadedBatchIds = new Set();
 
+        const getErrorTypeLabel = item => {
+            if (item?.error_type) return String(item.error_type);
+            const raw = String(item?.error_reason || "").trim();
+            const cat = classifyErrorReason(raw);
+            if (cat === "ready") return "Ready to Send";
+            if (cat === "possible") return "Possible Duplicate";
+            if (cat === "exact") {
+                const body = raw.replace(/^EXACT DUPLICATE\s*:?\s*/i, "").trim();
+                const matchPart = body.split(/\s+matches\s+/i)[0]?.trim();
+                if (matchPart && /company|contact|phone|address/i.test(matchPart)) return "Duplicate: " + matchPart.slice(0, 40);
+                return "Exact Duplicate";
+            }
+            const body = raw.replace(/^ERROR\s*:?\s*/i, "").trim();
+            if (/empty row/i.test(body)) return "Empty Row";
+            if (/company name is required/i.test(body)) return "Missing Company Name";
+            if (/invalid contact number/i.test(body)) return "Invalid Contact Number";
+            if (/lead source/i.test(body)) return "Unknown / Inactive Lead Source";
+            return (body.split(".")[0].trim() || "Validation Error").slice(0, 44);
+        };
         const formatUploadCode = (batchId, uploadCode) => {
             const clean = String(uploadCode || "").trim();
             if (clean) return clean;
@@ -344,6 +378,38 @@
         const selectedImportErrorRows = () => Array.from(host.querySelectorAll(".ldm-v2-import-row-check:checked"))
             .map(input => savedImportErrors.find(row => String(row.error_id) === input.value)).filter(Boolean);
 
+        const updateUploadDeleteState = () => {
+            const delBtn = $("ldmV2UploadDeleteBatch");
+            if (delBtn) delBtn.disabled = !selectedFile && !selectedImportBatchId;
+        };
+
+        const deleteEntireBatch = async (batchId, uploadCodeLabel = "") => {
+            const idNum = Number(batchId || 0);
+            if (!idNum) return;
+            const code = formatUploadCode(idNum, uploadCodeLabel);
+            if (!window.confirm(`${code} ko poora DELETE karna hai? Saari pending review rows hat jayengi. Saved Lead Master data safe rahega.`)) return;
+            try {
+                const res = await api(`/api/leads/import-batches/${encodeURIComponent(idNum)}/delete`, {});
+                if (Number(selectedImportBatchId) === idNum) {
+                    selectedImportBatchId = null;
+                    selectedImportBatch = null;
+                    selectedImportCounts = null;
+                    activeErrorTypeFilter = "ALL";
+                    $("ldmV2ImportResult").hidden = true;
+                    $("ldmV2CategoryRows").hidden = true;
+                    $("ldmV2ErrorTypeTabs").hidden = true;
+                    $("ldmV2ImportReviewToolbar").hidden = true;
+                }
+                savedImportErrors = (savedImportErrors || []).filter(r => Number(r.batch_id) !== idNum);
+                loadedBatchIds.delete(idNum);
+                updateUploadDeleteState();
+                message(res?.message || `${code} deleted.`, "is-success");
+                await loadImportBatches();
+            } catch (error) {
+                message(error.message || `Could not delete ${code}.`, "is-error");
+            }
+        };
+
         const updateImportReviewActions = () => {
             const allChecks = Array.from(host.querySelectorAll(".ldm-v2-import-row-check:not(:disabled)"));
             const checkedChecks = allChecks.filter(input => input.checked);
@@ -352,18 +418,14 @@
                 allCheck.checked = allChecks.length > 0 && checkedChecks.length === allChecks.length;
                 allCheck.indeterminate = checkedChecks.length > 0 && checkedChecks.length < allChecks.length;
             }
-            const rows = selectedImportErrorRows();
-            const pendingRows = rows.filter(row => row.review_status === "Pending");
-            const approvableRows = pendingRows.filter(row => {
-                const cat = classifyErrorReason(row.error_reason);
-                return cat === "ready" || cat === "possible";
-            });
+            const rows = selectedImportErrorRows().filter(row => row.review_status === "Pending");
+            const approvableRows = rows.filter(row => classifyErrorReason(row.error_reason) !== "exact");
             const approve = $("ldmV2ImportApproveSelected");
             const del = $("ldmV2ImportDeleteSelected");
             const hint = $("ldmV2ImportSelectedHint");
             if (approve) approve.disabled = !approvableRows.length;
-            if (del) del.disabled = !pendingRows.length;
-            if (hint) hint.textContent = pendingRows.length ? `${pendingRows.length} selected (${approvableRows.length} approvable)` : "";
+            if (del) del.disabled = !rows.length;
+            if (hint) hint.textContent = rows.length ? `${rows.length} selected` : "";
         };
 
         const bindImportReviewToolbar = () => {
@@ -381,35 +443,42 @@
                 approve.addEventListener("click", async () => {
                     if (!selectedImportBatchId) return;
                     const rows = selectedImportErrorRows().filter(row => row.review_status === "Pending");
-                    const readyRows = rows.filter(row => classifyErrorReason(row.error_reason) === "ready");
+                    const exactRows = rows.filter(row => classifyErrorReason(row.error_reason) === "exact");
                     const possibleRows = rows.filter(row => classifyErrorReason(row.error_reason) === "possible");
-                    const targetRows = [...readyRows, ...possibleRows];
+                    const errorRows = rows.filter(row => classifyErrorReason(row.error_reason) === "errors");
+                    const targetRows = rows.filter(row => classifyErrorReason(row.error_reason) !== "exact");
                     if (!targetRows.length) {
-                        return message("Select pending READY (or POSSIBLE) rows to approve. Error rows ke liye Fix & Approve use karein.", "is-error");
+                        return message(exactRows.length ? "Exact Duplicate rows push nahi ho sakti. Unhe Delete karein." : "Select pending rows first.", "is-error");
                     }
                     let confirmPossible = false;
                     if (possibleRows.length) {
-                        confirmPossible = window.confirm(`${possibleRows.length} selected POSSIBLE match row(s) bhi included hain. Confirm karein ki yeh alag leads hain?`);
+                        confirmPossible = window.confirm(`${possibleRows.length} POSSIBLE duplicate row(s) included hain. Confirm karein ki yeh alag leads hain?`);
                         if (!confirmPossible) return;
                     }
+                    const note = String($("ldmV2ImportNote")?.value || "").trim();
                     approve.disabled = true;
-                    approve.textContent = "Approving...";
+                    approve.textContent = "Pushing...";
                     try {
                         const result = await api("/api/leads/import-batches/" + encodeURIComponent(selectedImportBatchId) + "/rows/accept", {
                             error_ids: targetRows.map(row => Number(row.error_id)),
-                            confirm_possible_unique: confirmPossible
+                            confirm_possible_unique: confirmPossible,
+                            note
                         });
-                        const parts = [`${Number(result.accepted_count || 0)} added to Lead Master`];
+                        const added = Number(result.accepted_count || 0);
+                        const parts = [`${added} lead(s) Call Verification mein push ho gaye`];
                         if (Number(result.blocked_exact || 0) > 0) parts.push(`${result.blocked_exact} exact duplicate blocked`);
                         if (Number(result.needs_confirmation || 0) > 0) parts.push(`${result.needs_confirmation} needs confirmation`);
-                        if (Number(result.still_invalid || 0) > 0) parts.push(`${result.still_invalid} still invalid`);
-                        message(parts.join(" · ") + ".", Number(result.accepted_count || 0) > 0 ? "is-success" : "is-warning");
+                        if (Number(result.still_invalid || 0) > 0) parts.push(`${result.still_invalid} error row(s) pehle Fix & Push karein`);
+                        else if (errorRows.length && added === 0) parts.push("Error rows ko pehle ✎ Fix & Push se sudharein");
+                        message(parts.join(" · ") + ".", added > 0 ? "is-success" : "is-warning");
+                        if (added > 0 && $("ldmV2ImportNote")) $("ldmV2ImportNote").value = "";
                         await loadImportErrors(selectedImportBatchId, true);
                         await loadImportBatches();
+                        if (added > 0 && typeof loadCallQueue === "function") loadCallQueue();
                     } catch (error) {
-                        message(error.message || "Selected rows could not be approved.", "is-error");
+                        message(error.message || "Selected rows could not be pushed.", "is-error");
                     } finally {
-                        approve.textContent = "Approve Selected";
+                        approve.textContent = "✓ Accept & Push";
                         updateImportReviewActions();
                     }
                 });
@@ -420,8 +489,8 @@
                 del.addEventListener("click", async () => {
                     if (!selectedImportBatchId) return;
                     const rows = selectedImportErrorRows().filter(row => row.review_status === "Pending");
-                    if (!rows.length) return message("Only pending review rows can be deleted.", "is-error");
-                    if (!window.confirm("Delete " + rows.length + " selected pending upload row(s)? Lead Master records will not be touched.")) return;
+                    if (!rows.length) return message("Select pending rows to delete.", "is-error");
+                    if (!window.confirm("Delete " + rows.length + " selected pending row(s)? Saved Lead Master records safe rahenge.")) return;
                     del.disabled = true;
                     del.textContent = "Deleting...";
                     try {
@@ -434,10 +503,20 @@
                     } catch (error) {
                         message(error.message || "Selected rows could not be deleted.", "is-error");
                     } finally {
-                        del.textContent = "Delete Selected";
+                        del.textContent = "🗑 Delete";
                         updateImportReviewActions();
                     }
                 });
+            }
+            const tabRefresh = $("ldmV2ImportRefreshTab");
+            if (tabRefresh && !tabRefresh.dataset.bound) {
+                tabRefresh.dataset.bound = "1";
+                tabRefresh.addEventListener("click", () => loadImportErrors(selectedImportBatchId, true));
+            }
+            const wholeDel = $("ldmV2DeleteWholeBatch");
+            if (wholeDel && !wholeDel.dataset.bound) {
+                wholeDel.dataset.bound = "1";
+                wholeDel.addEventListener("click", () => deleteEntireBatch(selectedImportBatchId, selectedImportBatch?.upload_code));
             }
         };
 
@@ -496,6 +575,7 @@
                 card.classList.toggle("is-active", activeImportFilter === key);
                 card.addEventListener("click", async () => {
                     activeImportFilter = key;
+                    activeErrorTypeFilter = "ALL";
                     const tableWrap = $("ldmV2CategoryRows");
                     const toolbar = $("ldmV2ImportReviewToolbar");
                     if (tableWrap) tableWrap.hidden = false;
@@ -510,11 +590,50 @@
                 counts.appendChild(card);
             });
 
-            const rows = activeImportFilter === "ready" ? ready
+            const categoryRows = activeImportFilter === "ready" ? ready
                 : activeImportFilter === "exact" ? exact
                 : activeImportFilter === "possible" ? possible
                 : activeImportFilter === "errors" ? errors
                 : [];
+
+            // Build dynamic sub-tabs grouped by exact error / duplicate type inside the active category.
+            const typeTabs = $("ldmV2ErrorTypeTabs");
+            typeTabs.replaceChildren();
+            const typeCounts = new Map();
+            categoryRows.forEach(item => {
+                const tLabel = getErrorTypeLabel(item);
+                typeCounts.set(tLabel, (typeCounts.get(tLabel) || 0) + 1);
+            });
+            const distinctTypes = Array.from(typeCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+            if (activeErrorTypeFilter !== "ALL" && !typeCounts.has(activeErrorTypeFilter)) {
+                activeErrorTypeFilter = "ALL";
+            }
+            if (distinctTypes.length > 0 && (activeImportFilter === "errors" || activeImportFilter === "exact" || distinctTypes.length > 1)) {
+                typeTabs.hidden = false;
+                const makeTypeTab = (label, key, count) => {
+                    const btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "ldm-v2-error-type-tab" + (activeErrorTypeFilter === key ? " is-active" : "");
+                    btn.textContent = label + " ";
+                    const badge = document.createElement("b");
+                    badge.textContent = String(count);
+                    btn.appendChild(badge);
+                    btn.addEventListener("click", () => {
+                        activeErrorTypeFilter = key;
+                        renderImportErrors();
+                    });
+                    return btn;
+                };
+                typeTabs.appendChild(makeTypeTab("All " + activeImportFilter.toUpperCase(), "ALL", categoryRows.length));
+                distinctTypes.forEach(([tLabel, tCount]) => typeTabs.appendChild(makeTypeTab(tLabel, tLabel, tCount)));
+            } else {
+                typeTabs.hidden = true;
+            }
+
+            const rows = activeErrorTypeFilter === "ALL"
+                ? categoryRows
+                : categoryRows.filter(item => getErrorTypeLabel(item) === activeErrorTypeFilter);
+
             const showTable = Boolean(batchIdNum > 0 && ["ready", "exact", "possible", "errors"].includes(activeImportFilter));
             $("ldmV2CategoryRows").hidden = !showTable;
             const toolbar = $("ldmV2ImportReviewToolbar");
@@ -524,17 +643,16 @@
             if (batchIdNum > 0 && rows.length === 0) {
                 const tr = document.createElement("tr");
                 const td = document.createElement("td");
-                td.colSpan = 10;
+                td.colSpan = 11;
                 td.className = "ldm-v2-empty";
-                td.textContent = activeImportFilter === "ready" && Number(batch.inserted_count || 0) > 0 && !ready.length
-                    ? Number(batch.inserted_count) + " READY count upload snapshot mein hai, lekin in rows ka original row_data database mein saved nahi hai. Original Excel dobara upload karke row details recover karo."
-                    : "Is category mein abhi koi matching review row API se available nahi hai.";
+                td.textContent = "Is tab mein abhi koi pending row nahi hai.";
                 tr.appendChild(td);
                 body.appendChild(tr);
             }
             rows.forEach(item => {
                 const data = parseRowData(item.row_data);
                 const category = classifyErrorReason(item.error_reason);
+                const errorType = getErrorTypeLabel(item);
                 const tr = document.createElement("tr");
                 const selectCell = document.createElement("td");
                 const check = document.createElement("input");
@@ -549,6 +667,7 @@
                 [
                     formatUploadCode(item.batch_id || batchIdNum, item.upload_code || displayUploadCode),
                     item.row_no,
+                    errorType,
                     data.company_name ?? data["Company Name"] ?? "",
                     data.contact_person_name ?? data["Contact Person Name"] ?? "",
                     data.contact_number ?? data["Contact Person Contact Number"] ?? "",
@@ -564,7 +683,7 @@
                 const button = document.createElement("button");
                 button.type = "button";
                 button.className = "ldm-v2-secondary";
-                button.textContent = "Fix & Approve";
+                button.textContent = "✎ Fix & Push";
                 button.disabled = category === "exact" || item.review_status === "Approved";
                 button.addEventListener("click", async () => {
                     const fields = [
@@ -592,15 +711,18 @@
                         confirmPossible = window.confirm("Possible match mila hai. Kya yeh alag lead hai?");
                         if (!confirmPossible) return;
                     }
+                    const note = String($("ldmV2ImportNote")?.value || "").trim();
                     button.disabled = true;
                     try {
                         const r = await api("/api/leads/import-errors/" + encodeURIComponent(item.error_id) + "/approve", {
                             row_data: corrected,
-                            confirm_possible_unique: confirmPossible
+                            confirm_possible_unique: confirmPossible,
+                            note
                         });
-                        message(formatUploadCode(item.batch_id || batchIdNum, item.upload_code || displayUploadCode) + " · " + (r?.lead?.lead_code || "Lead") + " added to Lead Master.", "is-success");
+                        message(formatUploadCode(item.batch_id || batchIdNum, item.upload_code || displayUploadCode) + " · " + (r?.lead?.lead_code || "Lead") + " Call Verification mein push ho gaya.", "is-success");
                         await loadImportErrors(selectedImportBatchId, true);
                         await loadImportBatches();
+                        if (typeof loadCallQueue === "function") loadCallQueue();
                     } catch (e) {
                         message(e.message || "This row is still invalid or matches an existing lead.", "is-error");
                     } finally {
@@ -614,10 +736,12 @@
             const allCheck = host.querySelector(".ldm-v2-import-select-all");
             if (allCheck) { allCheck.checked = false; allCheck.indeterminate = false; }
             updateImportReviewActions();
+            updateUploadDeleteState();
             if (batchIdNum > 0) {
                 $("ldmV2ImportResult").hidden = false;
                 $("ldmV2SelectedUploadTitle").textContent = displayUploadCode + " · REVIEW";
-                $("ldmV2ImportResultSummary").textContent = "Original upload snapshot · Lead Master mein actual saved: " + Number(batch.actual_saved_count ?? 0) + ". Showing " + activeImportFilter.toUpperCase() + " (" + rows.length + " row(s)).";
+                const typeTag = activeErrorTypeFilter === "ALL" ? activeImportFilter.toUpperCase() : activeErrorTypeFilter;
+                $("ldmV2ImportResultSummary").textContent = "Call Verification mein saved: " + Number(batch.actual_saved_count ?? 0) + " · Showing " + typeTag + " (" + rows.length + " row(s)).";
             }
         };
 
@@ -634,7 +758,7 @@
                 renderImportErrors();
                 return;
             }
-            body.innerHTML = '<tr><td colspan="10" class="ldm-v2-empty">Loading upload review rows...</td></tr>';
+            body.innerHTML = '<tr><td colspan="11" class="ldm-v2-empty">Loading upload review rows...</td></tr>';
             try {
                 const endpoint = targetBatchId
                     ? "/api/leads/import-errors?batch_id=" + encodeURIComponent(targetBatchId)
@@ -661,13 +785,13 @@
                 renderImportErrors();
             } catch (error) {
                 if (reqId !== importErrorsReqSeq) return;
-                body.innerHTML = '<tr><td colspan="10" class="ldm-v2-empty">Could not load upload review rows. ' + String(error.message || "") + '</td></tr>';
+                body.innerHTML = '<tr><td colspan="11" class="ldm-v2-empty">Could not load upload review rows. ' + String(error.message || "") + '</td></tr>';
             }
         };
 
         const loadImportBatches = async () => {
             const body = $("ldmV2BatchBody"); if (!body) return;
-            body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr>';
+            body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr>';
             try {
                 const result = await api("/api/leads/import-batches"), batches = Array.isArray(result?.batches) ? result.batches : [];
                 let shouldFetchSelected = false;
@@ -675,6 +799,7 @@
                     selectedImportBatchId = Number(batches[0].batch_id);
                     selectedImportBatch = batches[0];
                     activeImportFilter = "ready";
+                    activeErrorTypeFilter = "ALL";
                     $("ldmV2ImportResult").hidden = false;
                     shouldFetchSelected = true;
                 } else if (selectedImportBatchId) {
@@ -695,14 +820,28 @@
                     ].forEach(value => {
                         const td = document.createElement("td"); td.textContent = String(value ?? ""); tr.appendChild(td);
                     });
+                    const actTd = document.createElement("td");
+                    const delBtn = document.createElement("button");
+                    delBtn.type = "button";
+                    delBtn.className = "ldm-v2-danger";
+                    delBtn.textContent = "🗑";
+                    delBtn.title = "Delete " + displayCode;
+                    delBtn.setAttribute("aria-label", "Delete " + displayCode);
+                    delBtn.addEventListener("click", event => {
+                        event.stopPropagation();
+                        deleteEntireBatch(batch.batch_id, displayCode);
+                    });
+                    actTd.appendChild(delBtn);
+                    tr.appendChild(actTd);
                     tr.style.cursor = "pointer";
-                    tr.title = "Open this upload categories";
+                    tr.title = "Open " + displayCode + " review";
                     tr.addEventListener("click", async event => {
                         if (event.target.closest("button")) return;
                         selectedImportBatchId = Number(batch.batch_id);
                         selectedImportBatch = batch;
                         selectedImportCounts = null;
                         activeImportFilter = "ready";
+                        activeErrorTypeFilter = "ALL";
                         message("");
                         $("ldmV2ImportResult").hidden = false;
                         $("ldmV2CategoryRows").hidden = false;
@@ -714,13 +853,14 @@
                     });
                     body.appendChild(tr);
                 });
-                if (!batches.length) body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">No upload history yet.</td></tr>';
+                if (!batches.length) body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No upload history yet.</td></tr>';
+                updateUploadDeleteState();
                 if (shouldFetchSelected && selectedImportBatchId) {
                     await loadImportErrors(selectedImportBatchId, true);
                 } else if (selectedImportBatchId) {
                     renderImportErrors();
                 }
-            } catch { body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
+            } catch { body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
         };
         $("ldmV2RefreshErrors").addEventListener("click", () => loadImportErrors(selectedImportBatchId, true));
         $("ldmV2RefreshBatches").addEventListener("click", loadImportBatches);
@@ -732,14 +872,16 @@
             const button=$("ldmV2ClearUploadHistory");button.disabled=true;button.textContent="Clearing...";
             try {
                 const result=await api("/api/leads/import-batches/clear-history",{confirm:"CLEAR_UPLOAD_HISTORY"});
-                selectedImportBatchId=null;selectedImportBatch=null;selectedImportCounts=null;savedImportErrors=[];loadedBatchIds.clear();
+                selectedImportBatchId=null;selectedImportBatch=null;selectedImportCounts=null;savedImportErrors=[];loadedBatchIds.clear();activeErrorTypeFilter="ALL";
                 $("ldmV2ImportResult").hidden=true;
                 $("ldmV2CategoryRows").hidden=true;
+                $("ldmV2ErrorTypeTabs").hidden=true;
                 const toolbar=$("ldmV2ImportReviewToolbar");if(toolbar)toolbar.hidden=true;
+                updateUploadDeleteState();
                 message("Upload History cleared: "+Number(result.deleted_batches||0)+" upload IDs and "+Number(result.deleted_staging_rows||0)+" staging rows removed. Lead Master records preserved.","is-success");
                 await loadImportBatches();
             } catch(error) { message(error.message||"Upload History could not be cleared.","is-error"); }
-            finally {button.disabled=false;button.textContent="Clear All Upload History";}
+            finally {button.disabled=false;button.textContent="🗑 Clear All";}
         });
 
         const resetEntry = () => {
@@ -853,130 +995,72 @@
             selectedFile = $("ldmV2File").files?.[0] || null;
             importRows = [];
             $("ldmV2FileName").textContent = selectedFile ? `${selectedFile.name} · ${Math.ceil(selectedFile.size / 1024)} KB` : "No file selected";
-            $("ldmV2Check").disabled = !selectedFile;
-            $("ldmV2PreviewWrap").hidden = true;
-            previewRows = [];
+            $("ldmV2UploadBtn").disabled = !selectedFile;
+            updateUploadDeleteState();
         });
 
-        $("ldmV2Check").addEventListener("click", async () => {
+        $("ldmV2UploadDeleteBatch").addEventListener("click", async () => {
+            if (selectedFile) {
+                selectedFile = null;
+                importRows = [];
+                $("ldmV2File").value = "";
+                $("ldmV2FileName").textContent = "No file selected";
+                $("ldmV2UploadBtn").disabled = true;
+                updateUploadDeleteState();
+                message("Selected file cleared. Ab naya file select karke Upload kar sakte hain.", "is-success");
+                return;
+            }
+            if (selectedImportBatchId) {
+                await deleteEntireBatch(selectedImportBatchId, selectedImportBatch?.upload_code);
+            }
+        });
+
+        $("ldmV2UploadBtn").addEventListener("click", async () => {
             if (!selectedFile) return;
             if (selectedFile.size > 8 * 1024 * 1024) return message("File exceeds the 8 MB limit.", "is-error");
             const ext = selectedFile.name.toLowerCase().split(".").pop();
             if (!["xls", "xlsx", "csv"].includes(ext)) return message("Choose an .xlsx, .xls (Excel XML) or .csv file.", "is-error");
-            const button = $("ldmV2Check");
+            const button = $("ldmV2UploadBtn");
             button.disabled = true;
-            button.textContent = "Checking...";
+            button.textContent = "Uploading...";
             try {
                 const text = ext === "csv" || ext === "xls" ? await selectedFile.text() : "";
                 const matrix = ext === "csv" ? parseCsv(text) : ext === "xls" ? parseSpreadsheetXml(text) : await parseXlsxFile(selectedFile);
                 importRows = mapImportRows(matrix);
                 if (importRows.length > 1000) throw new Error("Maximum 1,000 leads per upload. Split the Excel file into smaller batches.");
-                const result = await api("/api/leads/import/check", { rows: importRows });
-                previewRows = Array.isArray(result?.preview) ? result.preview : [];
-                renderPreview();
-                $("ldmV2PreviewWrap").hidden = false;
-                message(previewRows.some(row => row.status === "ready")
-                    ? "Check complete. Only Ready / Unique rows can be added; duplicates and errors will stay in their own review tabs."
-                    : "No new unique leads found. Process this upload to save its duplicate/error report; no new Lead IDs will be created.", previewRows.some(row => row.status === "ready") ? "is-success" : "is-warning");
-            } catch (error) {
-                message(error.message || "Unable to read or check this file.", "is-error");
-            } finally {
-                button.disabled = !selectedFile;
-                button.textContent = "Check File";
-            }
-        });
-
-        const renderPreview = () => {
-            const body = $("ldmV2PreviewBody");
-            body.replaceChildren();
-            const counts = { ready: 0, duplicate: 0, possible_duplicate: 0, invalid: 0, empty: 0 };
-            previewRows.forEach(item => {
-                counts[item.status] = (counts[item.status] || 0) + 1;
-                const tr = document.createElement("tr");
-                const selectCell = document.createElement("td"), selectBox = document.createElement("input");
-                selectBox.type = "checkbox"; selectBox.className = "ldm-v2-preview-check"; selectBox.dataset.rowNo = String(item.rowNo);
-                selectBox.addEventListener("change", updatePreviewSelection); selectCell.appendChild(selectBox); tr.appendChild(selectCell);
-                makeCell(tr, item.rowNo);
-                makeCell(tr, item.status === "ready" ? "Ready / Unique" : item.status === "duplicate" ? "Exact Duplicate" : item.status === "possible_duplicate" ? "Possible Duplicate" : item.status === "invalid" ? "Invalid" : "Blank", item.status === "ready" ? "is-good" : (item.status === "duplicate" || item.status === "possible_duplicate") ? "is-warn" : "is-bad");
-                makeCell(tr, item.company_name);
-                makeCell(tr, item.contact_person_name);
-                makeCell(tr, item.contact_number);
-                makeCell(tr, item.duplicateReason || item.reason || (item.errors || []).join(" ") || "No matching lead found");
-                body.appendChild(tr);
-            });
-            $("ldmV2PreviewStats").innerHTML = `
-                <div><strong>${counts.ready}</strong><span>Ready / Unique</span></div>
-                <div><strong>${counts.duplicate}</strong><span>Exact Duplicates</span></div>
-                <div><strong>${counts.possible_duplicate}</strong><span>Possible Duplicates</span></div>
-                <div><strong>${counts.invalid + counts.empty}</strong><span>Errors / Blank</span></div>`;
-            $("ldmV2PreviewSummary").textContent = `${previewRows.length} rows checked · ${counts.ready} new unique row(s) can be added. Duplicates and errors stay outside Lead Master.`;
-            $("ldmV2Import").disabled = previewRows.length === 0;
-            $("ldmV2PreviewSelectAll").checked = false;
-            updatePreviewSelection();
-        };
-
-        const selectedPreviewRows=()=>Array.from(host.querySelectorAll(".ldm-v2-preview-check:checked")).map(input=>previewRows.find(row=>Number(row.rowNo)===Number(input.dataset.rowNo))).filter(Boolean);
-        const updatePreviewSelection=()=>{
-            const selected=selectedPreviewRows();
-            $("ldmV2PreviewDelete").disabled=selected.length===0;
-            $("ldmV2PreviewEdit").disabled=selected.length!==1;
-        };
-        $("ldmV2PreviewSelectAll").addEventListener("change",()=>{
-            host.querySelectorAll(".ldm-v2-preview-check").forEach(input=>input.checked=$("ldmV2PreviewSelectAll").checked);updatePreviewSelection();
-        });
-        $("ldmV2PreviewDelete").addEventListener("click",()=>{
-            const ids=new Set(selectedPreviewRows().map(row=>Number(row.rowNo)));
-            previewRows=previewRows.filter(row=>!ids.has(Number(row.rowNo)));
-            importRows=importRows.filter((row,index)=>!ids.has(index+1));
-            previewRows.forEach((row,index)=>row.rowNo=index+1);renderPreview();
-            message(ids.size+" selected row(s) removed from this upload preview.","is-success");
-        });
-        $("ldmV2PreviewEdit").addEventListener("click",async()=>{
-            const row=selectedPreviewRows()[0];if(!row)return;
-            const company=window.prompt("Company Name",row.company_name||"");if(company===null)return;
-            const person=window.prompt("Contact Person",row.contact_person_name||"");if(person===null)return;
-            const phone=window.prompt("Contact Number",row.contact_number||"");if(phone===null)return;
-            const address=window.prompt("Address",row.address||"");if(address===null)return;
-            const raw=importRows[Number(row.rowNo)-1];if(!raw)return;
-            Object.assign(raw,{company_name:company,contact_person_name:person,contact_number:phone,address});delete raw.approve_unique;
-            try{const checked=await api("/api/leads/import/check",{rows:importRows});previewRows=Array.isArray(checked?.preview)?checked.preview:[];renderPreview();message("Selected row updated and duplicate checks rerun.","is-success");}
-            catch(error){message(error.message||"Could not recheck the edited row.","is-error");}
-        });
-        $("ldmV2Import").addEventListener("click", async () => {
-            if (!importRows.length) return;
-            const button = $("ldmV2Import");
-            button.disabled = true;
-            button.textContent = "Importing...";
-            try {
                 const result = await api("/api/leads/import", {
                     rows: importRows,
-                    file_name: selectedFile?.name || "Lead Import",
+                    file_name: selectedFile.name || "Lead Import",
                     entry_method: "excel_upload"
                 });
                 const batch = result?.batch || {};
                 const counts = result?.summary || {};
-                message(`${batch.upload_code || "Upload"} staged: ${counts.ready || 0} ready · ${counts.duplicates_held || 0} duplicate review · ${counts.invalid_errors || 0} errors. Nothing has been added yet.`, "is-success");
-                $("ldmV2ImportResult").hidden = false;
+                const code = formatUploadCode(batch.batch_id, batch.upload_code);
                 selectedImportBatchId = Number(batch.batch_id);
-                selectedImportBatch = batch;
+                selectedImportBatch = { ...batch, upload_code: code };
                 selectedImportCounts = null;
-                activeImportFilter = "ready";
+                activeImportFilter = Number(counts.ready || 0) > 0 ? "ready" : Number(counts.duplicates_held || 0) > 0 ? "exact" : "errors";
+                activeErrorTypeFilter = "ALL";
+                $("ldmV2File").value = "";
+                selectedFile = null;
+                importRows = [];
+                previewRows = [];
+                $("ldmV2FileName").textContent = "No file selected";
+                button.disabled = true;
+                updateUploadDeleteState();
+                switchView("history");
                 $("ldmV2ImportResult").hidden = false;
                 $("ldmV2CategoryRows").hidden = false;
-                const toolbar = $("ldmV2ImportReviewToolbar");
-                if (toolbar) toolbar.hidden = false;
-                $("ldmV2PreviewWrap").hidden = true;
-                $("ldmV2File").value = ""; selectedFile = null; importRows = []; previewRows = [];
-                $("ldmV2FileName").textContent = "No file selected"; $("ldmV2Check").disabled = true;
+                $("ldmV2ImportReviewToolbar").hidden = false;
                 await loadImportErrors(selectedImportBatchId, true);
                 await loadImportBatches();
-                await loadDuplicates();
-                switchView("upload");
+                message(`${code} uploaded: ${counts.ready || 0} Ready · ${counts.duplicates_held || 0} Duplicate · ${counts.invalid_errors || 0} Errors. Tab click karke Accept & Push ya Delete karein.`, "is-success");
+                $("ldmV2ImportResult").scrollIntoView({ behavior: "smooth", block: "start" });
             } catch (error) {
-                message(error.message || "Import failed. No success was reported.", "is-error");
-                button.disabled = false;
+                message(error.message || "Upload failed.", "is-error");
+                button.disabled = !selectedFile;
             } finally {
-                button.textContent = "Upload Excel";
+                button.textContent = "↑ Upload";
             }
         });
 
