@@ -702,6 +702,30 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             });
         }
 
+        // GET permanently saved import errors (company-scoped)
+        if (method === "GET" && urlPath === "/api/leads/import-errors") {
+            await pool.query(`CREATE TABLE IF NOT EXISTS public.lead_import_errors AS
+                SELECT batch_id, company_id FROM public.lead_import_batches WHERE FALSE`);
+            await pool.query(`ALTER TABLE public.lead_import_errors
+                ADD COLUMN IF NOT EXISTS error_id BIGSERIAL,
+                ADD COLUMN IF NOT EXISTS row_no INTEGER,
+                ADD COLUMN IF NOT EXISTS row_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+                ADD COLUMN IF NOT EXISTS error_reason TEXT NOT NULL DEFAULT '',
+                ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'Pending',
+                ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
+                ADD COLUMN IF NOT EXISTS reviewed_by TEXT`);
+            await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS lead_import_errors_pk ON public.lead_import_errors(error_id)`);
+            const r = await pool.query(
+                `SELECT error_id, batch_id, row_no, row_data, error_reason, review_status, created_at
+                 FROM public.lead_import_errors
+                 WHERE company_id = $1 AND review_status = 'Pending'
+                 ORDER BY created_at DESC, error_id DESC LIMIT 1000`,
+                [companyId]
+            );
+            return sendJson(res, 200, { success: true, errors: r.rows });
+        }
+
         // GET import batches history
         if (method === "GET" && urlPath === "/api/leads/import-batches") {
             const r = await pool.query(
@@ -1405,6 +1429,18 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     [companyId, fileName, entryMethod, rows.length, actor, actorId]
                 );
                 const batch = batchIns.rows[0];
+                await client.query(`CREATE TABLE IF NOT EXISTS public.lead_import_errors AS
+                    SELECT batch_id, company_id FROM public.lead_import_batches WHERE FALSE`);
+                await client.query(`ALTER TABLE public.lead_import_errors
+                    ADD COLUMN IF NOT EXISTS error_id BIGSERIAL,
+                    ADD COLUMN IF NOT EXISTS row_no INTEGER,
+                    ADD COLUMN IF NOT EXISTS row_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    ADD COLUMN IF NOT EXISTS error_reason TEXT NOT NULL DEFAULT '',
+                    ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'Pending',
+                    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
+                    ADD COLUMN IF NOT EXISTS reviewed_by TEXT`);
+                await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS lead_import_errors_pk ON public.lead_import_errors(error_id)`);
 
                 const srcRes = await client.query(
                     `SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`,
@@ -1485,6 +1521,15 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     }
                 }
 
+                for (const rejected of rowErrors) {
+                    const { rowNo, reason, ...rowData } = rejected;
+                    await client.query(
+                        `INSERT INTO public.lead_import_errors
+                         (batch_id, company_id, row_no, row_data, error_reason, review_status)
+                         VALUES ($1,$2,$3,$4::jsonb,$5,'Pending')`,
+                        [batch.batch_id, companyId, rowNo, JSON.stringify(rowData), reason]
+                    );
+                }
                 await client.query(
                     `UPDATE public.lead_import_batches
                      SET inserted_count = $1, duplicate_hold_count = $2, error_count = $3
