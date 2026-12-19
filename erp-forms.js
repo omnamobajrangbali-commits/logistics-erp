@@ -1367,7 +1367,7 @@ function renderNewCrmWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>LEAD &amp; ENQUIRY CONTROL CENTER</strong><p>Capture new business, verify calls and move qualified requirements into Enquiry Management.</p></div>
+    <div><strong>LEAD BUSINESS DEVELOPMENT CONTROL CENTER</strong><p>Capture new business, verify calls and complete the Open Lead Business Profile.</p></div>
    </div>
    <div class="ef-ops-grid">
     <article class="ef-ops-card is-blue">
@@ -1385,7 +1385,6 @@ function renderNewCrmWorkspace(host){
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
  const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true});
- const q=$("efCrmOpenEnquiries");if(q)q.onclick=()=>enquiryWorkspace({forceReload:true});
  const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
 }
 
