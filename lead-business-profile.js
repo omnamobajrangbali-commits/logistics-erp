@@ -129,7 +129,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   }
   function profileData(){
     const data={};
-    sectionsHost.querySelectorAll("[data-field-no]").forEach(el=>{data[el.dataset.fieldNo]=el.multiple?Array.from(el.selectedOptions).map(o=>o.value):el.value.trim();});
+    sectionsHost.querySelectorAll("[data-field-no]").forEach(el=>{if(el.disabled)return;data[el.dataset.fieldNo]=el.multiple?Array.from(el.selectedOptions).map(o=>o.value):el.value.trim();});
     const other=sectionsHost.querySelector('[data-other-for="29"]');if(other)data["30_other"]=other.value.trim();
     return data;
   }
@@ -140,7 +140,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     message("Business Profile and Lead Master corrections saved. Previous Lead values are retained in audit history.","is-success");
     await load();const tr=list.querySelector('[data-id="'+selected.lead_id+'"]');if(tr)await select(selected,tr);
   }
-  $("ldmV2SaveLeadHeader").addEventListener("click",async()=>{if(!selected)return;const b=$("ldmV2SaveLeadHeader");b.disabled=true;try{await save();}catch(e){message(e.message||"Lead details were not saved.","is-error");}finally{b.disabled=false;}});
+  $("ldmV2SaveLeadHeader").addEventListener("click",async()=>{if(!selected)return;const b=$("ldmV2SaveLeadHeader");b.disabled=true;try{const r=await api("/api/leads/"+selected.lead_id+"/business-profile",{...headerData(),lead_only:true});selected={...selected,...r.lead};message("Lead Master details corrected. Previous values are available in audit history; no Business Profile was created.","is-success");await load();const tr=list.querySelector('[data-id="'+selected.lead_id+'"]');if(tr)await select(selected,tr);}catch(e){message(e.message||"Lead details were not saved.","is-error");}finally{b.disabled=false;}});
   $("ldmV2SaveBusinessProfile").addEventListener("click",async()=>{const b=$("ldmV2SaveBusinessProfile");b.disabled=true;try{await save();}catch(e){message(e.message||"Business Profile was not saved.","is-error");}finally{b.disabled=false;}});
   $("ldmV2OpenEnquiry").addEventListener("click",()=>{if(!selected)return;const h=headerData();if(window.erpForms?.openEnquiryWorkspace)window.erpForms.openEnquiryWorkspace({initialLead:{lead_id:selected.lead_id,lead_code:selected.lead_code,company_name:h.company_name,contact_person_name:h.contact_person_name,contact_number:h.contact_number,address:h.address,source_id:selected.source_id,lead_source:h.lead_source}});else message("Existing Enquiry Entry screen is unavailable.","is-error");});
   $("ldmV2RefreshBusiness").addEventListener("click",load);load();
