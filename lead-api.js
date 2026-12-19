@@ -948,8 +948,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 ["I","\"Transport Requirement Available,Requested Company Visit,Requested Callback,No Current Requirement,Not Interested,Wrong Contact Person,Existing Transporter\""],
                 ["L","\"Save,Delete\""]
             ];
-            for(const [col,formulae] of validations) for(let row=2;row<=Math.max(5000,r.rows.length+1);row++) sheet.getCell(col+row).dataValidation={type:"list",allowBlank:true,formulae:[formulae],showErrorMessage:true,errorTitle:"Invalid value",error:"Choose a value from the dropdown."};
-            for(let row=2;row<=Math.max(5000,r.rows.length+1);row++) sheet.getCell("K"+row).dataValidation={type:"date",operator:"between",formulae:[new Date("2020-01-01T00:00:00Z"),new Date("2099-12-31T00:00:00Z")],allowBlank:true,showErrorMessage:true,errorTitle:"Invalid date",error:"Enter a valid date (dd-mm-yyyy)."};
+            for(const [col,formulae] of validations) for(let row=2;row<=Math.max(5000,r.rows.length+1);row++){const cell=sheet.getCell(col+row);cell.protection={locked:false};cell.dataValidation={type:"list",allowBlank:true,formulae:[formulae],showErrorMessage:true,errorTitle:"Invalid value",error:"Choose a value from the dropdown."};}
+            for(let row=2;row<=Math.max(5000,r.rows.length+1);row++){const cell=sheet.getCell("K"+row);cell.protection={locked:false};cell.dataValidation={type:"date",operator:"between",formulae:[new Date("2020-01-01T00:00:00Z"),new Date("2099-12-31T00:00:00Z")],allowBlank:true,showErrorMessage:true,errorTitle:"Invalid date",error:"Enter a valid date (dd-mm-yyyy)."};}
             await sheet.protect("147258",{selectLockedCells:true,selectUnlockedCells:true,autoFilter:true,sort:true});
             const buffer=await workbook.xlsx.writeBuffer();
             res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":'attachment; filename="RAJA_ERP_Call_Verification.xlsx"',"Content-Length":buffer.length,"Cache-Control":"no-store"});
