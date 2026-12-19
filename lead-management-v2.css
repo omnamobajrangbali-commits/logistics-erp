@@ -94,3 +94,31 @@
 .ldm-v2-inline-call-table .ldm-v2-row-save:hover{transform:translateY(-2px);box-shadow:0 5px 12px #94a3b8}
 .ldm-v2 [hidden]{display:none!important}
 @media(max-width:760px){.ldm-v2-call-toolbar{align-items:stretch}.ldm-v2-call-toolbar label,.ldm-v2-call-toolbar input{width:100%}.ldm-v2-call-search{min-width:100%}}
+
+/* Open Lead Business Profile — slate-blue, elevated section cards */
+.ldm-v2-business-view{background:#e8eef6!important;color:#0f172a!important}
+.ldm-v2-business-list-card,.ldm-v2-business-selected{background:#fff;border:1px solid #cbd5e1;border-top:4px solid #1769d2;border-radius:15px;box-shadow:0 12px 26px rgba(15,23,42,.13),0 3px 8px rgba(15,23,42,.08);padding:14px;margin-bottom:16px}
+.ldm-v2-business-header-table{min-width:1250px}
+.ldm-v2-business-header-table th{background:#15345b;color:#fff}
+.ldm-v2-business-header-table td{background:#fff;color:#0f172a;vertical-align:middle}
+.ldm-v2-business-header-table tr.is-selected td{background:#e8f1ff}
+.ldm-v2-fixed-cell{font-weight:850;color:#0f172a!important;background:#f1f5f9!important}
+.ldm-v2-header-edit{box-sizing:border-box;width:100%;min-width:140px;border:1px solid #a9b9ca;border-radius:7px;padding:8px;color:#0f172a;background:#fff;font:inherit}
+.ldm-v2-business-header-actions,.ldm-v2-business-footer{display:flex;justify-content:flex-end;gap:10px;padding-top:12px;flex-wrap:wrap}
+.ldm-v2-business-selected{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#0f172a}
+.ldm-v2-business-selected strong{font-size:16px}.ldm-v2-business-selected span{font-size:11px;color:#475569}
+.ldm-v2-business-sections{display:grid;gap:18px}
+.ldm-v2-business-card{background:linear-gradient(145deg,#fff,#f8fbff);border:1px solid #cbd5e1;border-top:5px solid #2b6cb0;border-radius:16px;padding:20px;box-shadow:0 14px 28px rgba(15,23,42,.13),0 4px 8px rgba(15,23,42,.08);transition:transform .18s ease,box-shadow .18s ease}
+.ldm-v2-business-card:hover{transform:translateY(-3px);box-shadow:0 19px 34px rgba(15,23,42,.17),0 6px 12px rgba(15,23,42,.1)}
+.ldm-v2-business-card h4{margin:0 0 16px;color:#0f172a;font-size:16px;font-weight:900}
+.ldm-v2-business-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ldm-v2-business-field{display:flex;flex-direction:column;gap:7px;min-width:0;color:#0f172a;font-size:12px;font-weight:800}
+.ldm-v2-business-field span{line-height:1.35}
+.ldm-v2-business-input{box-sizing:border-box;width:100%;min-height:39px;border:1px solid #aebdce;border-radius:8px;background:#fff;color:#0f172a;padding:9px 10px;font:inherit;font-weight:500;outline:none}
+.ldm-v2-business-input:focus,.ldm-v2-header-edit:focus{border-color:#1769d2;box-shadow:0 0 0 3px rgba(23,105,210,.16)}
+.ldm-v2-business-input[readonly]{background:#e8eef6;color:#334155;font-weight:800}
+.ldm-v2-business-input[multiple]{min-height:125px}
+.ldm-v2-business-field:has(textarea){grid-column:span 1}
+.ldm-v2-business-footer{position:sticky;bottom:8px;background:rgba(232,238,246,.94);padding:12px;border-radius:12px;z-index:2}
+@media(max-width:900px){.ldm-v2-business-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.ldm-v2-business-grid{grid-template-columns:1fr}.ldm-v2-business-selected{align-items:flex-start;flex-direction:column}.ldm-v2-business-footer button{flex:1}}
