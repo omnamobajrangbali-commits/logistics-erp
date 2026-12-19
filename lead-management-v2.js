@@ -246,6 +246,7 @@
         $("ldmV2EntryForm").addEventListener("reset", () => {
             setTimeout(() => {
                 editingLeadId = null;
+                editingLeadSourceName = "";
                 $("ldmV2EntryTitle").textContent = "New Lead Entry";
                 $("ldmV2Save").textContent = "Save Lead";
             }, 0);
