@@ -19,14 +19,6 @@ const TEMPLATE_HEADERS = [
     "Address"
 ];
 
-const NOISE_WORDS = new Set([
-    "pvt", "ltd", "limited", "private", "llp", "inc", "co", "company", "corp", "corporation",
-    "ms", "m", "s", "india", "indian", "enterprises", "enterprise", "industries", "industry",
-    "traders", "trading", "logistics", "transport", "transports", "services", "service",
-    "solutions", "group", "and", "the", "of", "for", "shri", "shree", "sri", "new", "global",
-    "international", "associates", "agencies", "agency", "works", "brothers", "bros", "sons"
-]);
-
 let schemaEnsured = false;
 let schemaPromise = null;
 
@@ -54,57 +46,50 @@ function normName(val) {
         .trim();
 }
 
-function extractSignificantWords(name) {
-    return normName(name)
-        .split(" ")
-        .filter(w => w.length >= 3 && !NOISE_WORDS.has(w));
+function normAddress(val) {
+    return String(val || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
 }
 
+// Duplicate rules are deliberately exact after normalization:
+// company name OR contact number OR address. Contact person is not a key.
+// No partial-word/fuzzy company matching is performed.
 function detectDuplicateMatch(candidate, existingLeads) {
     const cNameNorm = normName(candidate.company_name);
     const cPhone = normPhone(candidate.contact_number);
-    const cWords = extractSignificantWords(candidate.company_name);
+    const cAddress = normAddress(candidate.address);
 
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-        const ePhone = normPhone(ex.contact_number);
-        if (cPhone && cPhone.length >= 7 && ePhone && cPhone === ePhone) {
-            return {
-                matched_lead_id: ex.lead_id,
-                matched_lead_code: ex.lead_code,
-                matched_company_name: ex.company_name,
-                match_type: "exact_phone",
-                match_reason: `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`
-            };
-        }
-        const eNameNorm = normName(ex.company_name);
-        if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
-            return {
-                matched_lead_id: ex.lead_id,
-                matched_lead_code: ex.lead_code,
-                matched_company_name: ex.company_name,
-                match_type: "exact_name",
-                match_reason: `Company name matches ${ex.lead_code} (${ex.company_name})`
-            };
-        }
-    }
 
-    if (cWords.length > 0) {
-        for (const ex of existingLeads) {
-            if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-            const eWords = extractSignificantWords(ex.company_name);
-            if (!eWords.length) continue;
-            const eSet = new Set(eWords);
-            const shared = cWords.filter(w => eSet.has(w));
-            if (shared.length > 0) {
-                return {
-                    matched_lead_id: ex.lead_id,
-                    matched_lead_code: ex.lead_code,
-                    matched_company_name: ex.company_name,
-                    match_type: "word_match",
-                    match_reason: `Matched word "${shared[0].toUpperCase()}" with ${ex.lead_code} (${ex.company_name})`
-                };
-            }
+        const eNameNorm = normName(ex.company_name);
+        const ePhone = normPhone(ex.contact_number);
+        const eAddress = normAddress(ex.address);
+
+        let matchType = "";
+        let matchReason = "";
+        if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
+            matchType = "exact_name";
+            matchReason = `Company name exactly matches ${ex.lead_code} (${ex.company_name})`;
+        } else if (cPhone && ePhone && cPhone === ePhone) {
+            matchType = "exact_phone";
+            matchReason = `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
+        } else if (cAddress && eAddress && cAddress === eAddress) {
+            matchType = "exact_address";
+            matchReason = `Address exactly matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
+        }
+
+        if (matchType) {
+            return {
+                matched_lead_id: ex.lead_id,
+                matched_lead_code: ex.lead_code,
+                matched_company_name: ex.company_name,
+                match_type: matchType,
+                match_reason: matchReason
+            };
         }
     }
 
@@ -1142,8 +1127,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const address = cleanText(body.address, 2000);
             const additionalInfo = cleanText(body.additional_info, 4000);
 
-            if (!companyName && !contactName && !contactNumber) {
-                return deny(res, 400, "ENTER AT LEAST COMPANY NAME, CONTACT PERSON NAME, OR CONTACT NUMBER");
+            if (!companyName) {
+                return deny(res, 400, "COMPANY NAME IS REQUIRED");
             }
             if (rawSourceId !== null && (!Number.isSafeInteger(rawSourceId) || rawSourceId < 1)) {
                 return deny(res, 400, "INVALID LEAD SOURCE SELECTION");
@@ -1230,12 +1215,12 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
-                    { company_name: companyName, contact_number: contactNumber },
+                    { company_name: companyName, contact_number: contactNumber, address },
                     existingRes.rows
                 );
                 const leadCode = await generateNextLeadCode(client, companyId);
@@ -1279,7 +1264,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const rows = Array.isArray(body.rows) ? body.rows : [];
             const [existingRes, srcRes] = await Promise.all([
                 pool.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
                      FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 ),
@@ -1316,12 +1301,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         additional_info: v.additional_info
                     };
                 }
-                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
+                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                 working.push({
                     lead_id: null,
                     lead_code: `ROW-${idx + 1}`,
                     company_name: v.company_name,
                     contact_number: v.contact_number,
+                    address: v.address,
                     verification_status: "Unverified"
                 });
                 return {
@@ -1373,7 +1359,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status, is_archived
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status, is_archived
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
@@ -1410,7 +1396,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
                     const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
 
-                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
+                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                     maxSeq += 1;
                     const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
                     const initStatus = dup ? "Duplicate Hold" : "Unverified";
@@ -1422,7 +1408,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             additional_info_verified, entry_method, verification_status,
                             import_batch_id, created_by, created_by_user_id, updated_by
                          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11,$12,$13,$14,$15,$14)
-                         RETURNING lead_id, lead_code, company_name, contact_number, verification_status`,
+                         RETURNING lead_id, lead_code, company_name, contact_number, address, verification_status`,
                         [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, v.company_name, v.contact_person_name, v.contact_number, v.address, v.additional_info, entryMethod, initStatus, batch.batch_id, actor, actorId]
                     );
                     const created = ins.rows[0];
