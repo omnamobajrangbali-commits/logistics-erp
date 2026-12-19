@@ -295,6 +295,10 @@ if (req.method === "GET" && urlPath === "/health") {
 
     }
 }
+    if (req.method === "GET" && urlPath === "/favicon.ico") {
+        res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=86400" });
+        return res.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#173a58"/><path d="M12 39h40v8H12zM17 20h30l5 15H12z" fill="#fff"/><circle cx="21" cy="49" r="5" fill="#f4b942"/><circle cx="44" cy="49" r="5" fill="#f4b942"/><path d="M24 25h16l3 8H21z" fill="#173a58"/></svg>');
+    }
     if (urlPath.startsWith("/api/")) {
         if (!["GET","HEAD"].includes(req.method)) {
             // Same-origin JSON requests only; no cross-site form submissions.
