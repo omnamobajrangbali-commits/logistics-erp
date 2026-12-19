@@ -1570,9 +1570,13 @@ module.exports = async function handleCstEnqApi({
         const q = cleanStr(params.get("q"), 120).toLowerCase();
         const statusFilter = cleanStr(params.get("status"), 30);
         const customerIdFilter = cleanNum(params.get("customer_id"), null);
+        const leadIdFilter = cleanNum(params.get("lead_id"), null);
         const r = await pool.query(
             `SELECT e.*,
                     c.customer_code AS linked_customer_code,
+                    COALESCE(l.lead_code, c.customer_code, e.customer_code) AS linked_source_code,
+                    l.lead_code AS linked_lead_code,
+                    ls.source_name AS linked_lead_source_name,
                     c.customer_status AS linked_customer_status,
                     c.payment_terms AS linked_payment_terms,
                     c.credit_days AS linked_credit_days,
@@ -1597,6 +1601,8 @@ module.exports = async function handleCstEnqApi({
                     ab.is_active AS assigned_branch_is_active
              FROM public.enquiries e
              LEFT JOIN public.customers c ON c.company_id = e.company_id AND c.customer_id = e.customer_id
+             LEFT JOIN public.leads l ON l.company_id = e.company_id AND l.lead_id = e.lead_id
+             LEFT JOIN public.lead_sources ls ON ls.company_id = e.company_id AND ls.source_id = e.lead_source_id
              LEFT JOIN public.lead_channels lc ON lc.company_id = e.company_id AND lc.channel_id = e.lead_channel_id
              LEFT JOIN public.employees rec_emp ON rec_emp.company_id = e.company_id AND rec_emp.employee_id = e.received_by_employee_id
              LEFT JOIN public.employees han_emp ON han_emp.company_id = e.company_id AND han_emp.employee_id = e.handled_by_employee_id
@@ -1608,12 +1614,13 @@ module.exports = async function handleCstEnqApi({
                   (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = e.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
               )
              WHERE e.company_id = $1
-               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'') || ' ' || coalesce(ab.branch_code,'')), $2) > 0)
+               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(e.lead_source,'') || ' ' || coalesce(l.lead_code,'') || ' ' || coalesce(l.company_name,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'') || ' ' || coalesce(ab.branch_code,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(e.enquiry_status,'')) = lower($3))
                AND ($4::bigint IS NULL OR e.customer_id = $4)
+               AND ($5::bigint IS NULL OR e.lead_id = $5)
              ORDER BY e.enquiry_id DESC
              LIMIT 200`,
-            [cid, q, statusFilter, customerIdFilter]
+            [cid, q, statusFilter, customerIdFilter, leadIdFilter]
         );
         const enquiries = r.rows.map(row => ({
             ...row,
@@ -1718,9 +1725,16 @@ module.exports = async function handleCstEnqApi({
             return deny(res, 403, "BRANCH ACCESS DENIED");
         }
 
-        const custId = Number(d.customer_id);
-        if (!Number.isSafeInteger(custId) || custId < 1) {
-            return deny(res, 400, "REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01) MUST BE SELECTED");
+        let custId = Number(d.customer_id || 0) || null;
+        let leadId = Number(d.lead_id || 0) || null;
+        let subjectType = cleanStr(d.subject_type || (leadId ? "lead" : "customer"), 20).toLowerCase();
+        if (!["lead", "customer"].includes(subjectType)) return deny(res, 400, "SELECT A LEAD OR CUSTOMER");
+        if (subjectType === "lead") {
+            if (!Number.isSafeInteger(leadId) || leadId < 1) return deny(res, 400, "SELECT A VALID LEAD");
+            custId = null;
+        } else {
+            if (!Number.isSafeInteger(custId) || custId < 1) return deny(res, 400, "REGISTERED CUSTOMER OR ACTIVE LEAD MUST BE SELECTED");
+            leadId = null;
         }
 
         const loadingPoints = sanitizePoints(d.loading_points, "loading");
@@ -1754,7 +1768,7 @@ module.exports = async function handleCstEnqApi({
         const leadChannelId = d.lead_channel_id === "" || d.lead_channel_id == null ? null : Number(d.lead_channel_id);
         const recEmpId = d.received_by_employee_id === "" || d.received_by_employee_id == null ? null : Number(d.received_by_employee_id);
         const hanEmpId = d.handled_by_employee_id === "" || d.handled_by_employee_id == null ? null : Number(d.handled_by_employee_id);
-        const assignedBranchId = d.assigned_branch_id === "" || d.assigned_branch_id == null ? null : Number(d.assigned_branch_id);
+        let assignedBranchId = d.assigned_branch_id === "" || d.assigned_branch_id == null ? null : Number(d.assigned_branch_id);
 
         for (const [val, label] of [
             [leadChannelId, "LEAD CHANNEL"],
@@ -1777,7 +1791,7 @@ module.exports = async function handleCstEnqApi({
                 const enqId = Number(d.enquiry_id);
                 if (!Number.isSafeInteger(enqId) || enqId < 1) throw Object.assign(new Error("INVALID ENQUIRY ID"), { statusCode: 400 });
                 const exRes = await db.query(
-                    "SELECT enquiry_id, lead_channel_id, received_by_employee_id, handled_by_employee_id, assigned_branch_id FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2",
+                    "SELECT enquiry_id, lead_channel_id, received_by_employee_id, handled_by_employee_id, assigned_branch_id, source_type, lead_id, customer_id FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2",
                     [cid, enqId]
                 );
                 if (!exRes.rowCount) {
@@ -1787,23 +1801,81 @@ module.exports = async function handleCstEnqApi({
                 existingEnq = exRes.rows[0];
             }
 
-            const custRes = await db.query(
-                `SELECT customer_id, customer_code, customer_name, customer_type,
-                        primary_contact_person, mobile_number, email_address,
-                        customer_status, payment_terms, credit_days, credit_limit,
-                        default_currency, overall_verification_status
-                 FROM public.customers
-                 WHERE company_id = $1 AND customer_id = $2`,
-                [cid, custId]
-            );
-            if (!custRes.rowCount) {
-                await db.query("ROLLBACK");
-                return deny(res, 404, "LINKED CUSTOMER NOT FOUND IN CUSTOMER MASTER (CST-01)");
+            if (isEdit && !d.subject_type) {
+                subjectType = existingEnq.source_type || (existingEnq.lead_id ? "lead" : "customer");
+                leadId = subjectType === "lead" ? Number(existingEnq.lead_id) : null;
+                custId = subjectType === "customer" ? Number(existingEnq.customer_id) : null;
             }
-            const c = custRes.rows[0];
-            if (String(c.customer_status || "").toLowerCase() === "blocked") {
-                await db.query("ROLLBACK");
-                return deny(res, 403, "CUSTOMER IS BLOCKED IN CUSTOMER MASTER");
+            let c = null;
+            let linkedLead = null;
+            let partyAddress = cleanStr(d.party_address, 1200);
+            if (subjectType === "lead") {
+                const leadRes = await db.query(
+                    `SELECT l.lead_id, l.company_id, l.branch_id, l.lead_code, l.source_id,
+                            l.lead_source, l.company_name, l.contact_person_name, l.contact_number,
+                            l.address, l.verification_status, l.is_archived
+                     FROM public.leads l
+                     WHERE l.company_id = $1 AND l.lead_id = $2`,
+                    [cid, leadId]
+                );
+                if (!leadRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "LINKED LEAD NOT FOUND IN LEAD MANAGEMENT");
+                }
+                linkedLead = leadRes.rows[0];
+                if (linkedLead.is_archived || ["Merged", "Duplicate Hold", "Duplicate Rejected"].includes(linkedLead.verification_status)) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 409, "ONLY AN ACTIVE LEAD CAN BE CONVERTED TO AN ENQUIRY");
+                }
+                c = {
+                    customer_id: null, customer_code: linkedLead.lead_code,
+                    customer_name: linkedLead.company_name || linkedLead.contact_person_name || linkedLead.lead_code,
+                    customer_type: "Lead", primary_contact_person: linkedLead.contact_person_name || "",
+                    mobile_number: linkedLead.contact_number || "", email_address: "",
+                    customer_status: "Lead", payment_terms: null, credit_days: null,
+                    credit_limit: null, default_currency: "INR",
+                    overall_verification_status: linkedLead.verification_status || "Unverified"
+                };
+                if (!partyAddress) partyAddress = linkedLead.address || "";
+                if (!assignedBranchId) assignedBranchId = linkedLead.branch_id || session.branchId || null;
+            } else {
+                const custRes = await db.query(
+                    `SELECT customer_id, customer_code, customer_name, customer_type,
+                            primary_contact_person, mobile_number, email_address, registered_address,
+                            customer_status, payment_terms, credit_days, credit_limit,
+                            default_currency, overall_verification_status
+                     FROM public.customers WHERE company_id = $1 AND customer_id = $2`,
+                    [cid, custId]
+                );
+                if (!custRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "LINKED CUSTOMER NOT FOUND IN CUSTOMER MASTER (CST-01)");
+                }
+                c = custRes.rows[0];
+                if (String(c.customer_status || "").toLowerCase() === "blocked") {
+                    await db.query("ROLLBACK");
+                    return deny(res, 403, "CUSTOMER IS BLOCKED IN CUSTOMER MASTER");
+                }
+                if (!partyAddress) partyAddress = c.registered_address || "";
+            }
+
+            let leadSourceId = linkedLead ? (Number(linkedLead.source_id || 0) || null) : (Number(d.lead_source_id || 0) || null);
+            let leadSourceName = linkedLead?.lead_source || "";
+            if (leadSourceId) {
+                const sourceRes = await db.query(
+                    `SELECT source_id, source_name, status FROM public.lead_sources
+                     WHERE company_id = $1 AND source_id = $2`,
+                    [cid, leadSourceId]
+                );
+                if (!sourceRes.rowCount) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 404, "LINKED LEAD SOURCE NOT FOUND IN LEAD SOURCE MASTER");
+                }
+                if (String(sourceRes.rows[0].status || "").toLowerCase() !== "active" && !isEdit && !linkedLead) {
+                    await db.query("ROLLBACK");
+                    return deny(res, 400, "INACTIVE LEAD SOURCE CANNOT BE LINKED TO A NEW ENQUIRY");
+                }
+                leadSourceName = sourceRes.rows[0].source_name;
             }
 
             // Resolve Lead Channel Master (if selected)
@@ -1824,6 +1896,8 @@ module.exports = async function handleCstEnqApi({
                 }
                 enquirySourceText = `${ch.channel_name} (${ch.lead_source_type} · ${ch.channel_code})`.slice(0, 120);
             }
+            // Preserve legacy channel text when no Lead Source Master record is linked.
+            leadSourceName = leadSourceName || enquirySourceText || "";
 
             // Resolve Received By & Handled By Employees + Auto Department
             let recEmp = null;
@@ -1892,9 +1966,9 @@ module.exports = async function handleCstEnqApi({
 
             const firstLoad = loadingPoints[0] || {};
             const firstUnload = unloadingPoints[0] || {};
-            const contactPerson = cleanStr(d.contact_person, 160) || c.primary_contact_person;
-            const mobile = cleanStr(d.mobile, 30) || c.mobile_number;
-            const email = cleanStr(d.email, 180) || c.email_address;
+            const contactPerson = cleanStr(d.contact_person, 160) || c.primary_contact_person || "";
+            const mobile = cleanStr(d.mobile, 30) || c.mobile_number || "";
+            const email = cleanStr(d.email, 180) || c.email_address || "";
 
             let saved;
             if (isEdit) {
@@ -2019,6 +2093,13 @@ module.exports = async function handleCstEnqApi({
                 saved = r.rows[0];
             }
 
+            await db.query(
+                `UPDATE public.enquiries
+                 SET source_type = $1, lead_id = $2, lead_source_id = $3,
+                     party_address = $4, lead_source = NULLIF($5, '')
+                 WHERE company_id = $6 AND enquiry_id = $7`,
+                [subjectType, leadId, leadSourceId, partyAddress, leadSourceName, cid, saved.enquiry_id]
+            );
             await db.query("COMMIT");
             return sendJson(res, isEdit ? 200 : 201, {
                 success: true,

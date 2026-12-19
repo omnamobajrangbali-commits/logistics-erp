@@ -410,7 +410,7 @@
        + Dedicated Lead Follow-up + Row-Level Excel / CSV Import Validation
        + Consistent 5-action Lead Register
        ========================================================================= */
-    window.erpLeadModule = function openLeadModule({ api, cid, status, onClose, initialView }) {
+    window.erpLeadModule = function openLeadModule({ api, cid, status, onClose, initialView, onConvertToEnquiry }) {
         const host = window.erpWinMount
             ? window.erpWinMount("LDM-01", { title: "CRM · LEAD MANAGEMENT", tcode: "LDM-01", module: "CRM", fresh: true, onClose })
             : document.getElementById("companyModuleContainer");
@@ -641,6 +641,7 @@
                                     <th>Remarks</th>
                                     <th>Next Follow-up</th>
                                     <th>Recorded By</th>
+                                    <th>Action</th>
                                 </tr>
                             </thead>
                             <tbody id="ldmFuRegRows"></tbody>
@@ -1056,6 +1057,9 @@
                 </div>
                 <div class="ldm-dialog-body">
                     <div class="ldm-fu-summary" id="ldmFuLeadSummary"></div>
+                    <div class="ldm-inline-actions ldm-source-actions">
+                        <button type="button" id="ldmFuConvertBtn" class="ldm-btn-primary">Convert to Enquiry</button>
+                    </div>
                     <div class="ldm-unverified-note" id="ldmFuAdditionalBox" hidden></div>
 
                     <form id="ldmFuForm" class="ldm-fu-form" novalidate>
@@ -1440,33 +1444,31 @@
                     fuTd.textContent = fuParts.length ? fuParts.join(" · ") : "No follow-up yet";
                     tr.append(fuTd);
 
-                    // Consistent 5 actions on EVERY row: View, Edit, Follow-up, Field Visit, Delete
-                    const actTd = document.createElement("td", "ldm-act-cell ldm-act-5");
-                    const viewBtn = el("button", "ldm-act-btn is-view", "View");
-                    viewBtn.type = "button";
-                    viewBtn.onclick = () => openViewLeadDialog(l.lead_id);
-
-                    const edBtn = el("button", "ldm-act-btn is-edit", "Edit");
-                    edBtn.type = "button";
-                    edBtn.onclick = () => openEditLead(l);
-
-                    const fuBtn = el("button", "ldm-act-btn is-followup", "Follow-up");
-                    fuBtn.type = "button";
-                    fuBtn.onclick = () => openFollowupModal(l.lead_id);
-
-                    const visBtn = el("button", "ldm-act-btn is-visit", "Field Visit");
-                    visBtn.type = "button";
-                    visBtn.onclick = async () => {
+                    // Compact icon actions with native hover tooltips; kept in one non-wrapping row.
+                    const actTd = document.createElement("td");
+                    actTd.className = "ldm-act-cell ldm-act-6";
+                    const makeIconAction = (iconKey, title, cls, handler, disabled = false) => {
+                        const button = el("button", `ldm-act-btn ldm-icon-action ${cls}`);
+                        button.type = "button";
+                        button.title = title;
+                        button.setAttribute("aria-label", title);
+                        button.innerHTML = ic(iconKey);
+                        button.disabled = disabled;
+                        button.onclick = handler;
+                        return button;
+                    };
+                    const viewBtn = makeIconAction("eye", "View Lead", "is-view", () => openViewLeadDialog(l.lead_id));
+                    const edBtn = makeIconAction("edit", "Edit Lead", "is-edit", () => openEditLead(l));
+                    const fuBtn = makeIconAction("phone", "Log Follow-up", "is-followup", () => openFollowupModal(l.lead_id));
+                    const visBtn = makeIconAction("mapPin", "Record Field Visit", "is-visit", async () => {
                         switchView("visits");
                         await selectLeadForVisit(l.lead_id);
-                    };
-
-                    const delBtn = el("button", "ldm-act-btn is-delete", l.is_archived ? "Archived" : "Delete");
-                    delBtn.type = "button";
-                    delBtn.disabled = Boolean(l.is_archived);
-                    delBtn.onclick = () => openDeleteLeadDialog(l);
-
-                    actTd.append(viewBtn, edBtn, fuBtn, visBtn, delBtn);
+                    });
+                    const delBtn = makeIconAction("trash", l.is_archived ? "Archived Lead" : "Delete / Archive Lead", "is-delete", () => openDeleteLeadDialog(l), Boolean(l.is_archived));
+                    const convertBtn = makeIconAction("doc", "Convert to Enquiry", "is-convert", () => {
+                        if (typeof onConvertToEnquiry === "function") onConvertToEnquiry(l);
+                    }, Boolean(l.is_archived) || ["Merged", "Duplicate Hold", "Duplicate Rejected"].includes(l.verification_status));
+                    actTd.append(viewBtn, edBtn, fuBtn, visBtn, convertBtn, delBtn);
                     tr.append(actTd);
                     tbody.append(tr);
                 }
@@ -1507,6 +1509,14 @@
                 document.getElementById("ldm_fu_remarks").value = "";
                 document.getElementById("ldm_fu_priority").value = l.priority_code || "";
                 document.getElementById("ldm_fu_verify_info").checked = Boolean(l.additional_info_verified);
+
+                const convertBtn = document.getElementById("ldmFuConvertBtn");
+                if (convertBtn) {
+                    convertBtn.disabled = Boolean(l.is_archived) || ["Merged", "Duplicate Hold", "Duplicate Rejected"].includes(l.verification_status);
+                    convertBtn.onclick = () => {
+                        if (!convertBtn.disabled && typeof onConvertToEnquiry === "function") onConvertToEnquiry(l);
+                    };
+                }
 
                 const histBody = document.getElementById("ldmFuHistoryRows");
                 histBody.replaceChildren();
@@ -1560,10 +1570,23 @@
                 if (!list.length) {
                     const tr = document.createElement("tr");
                     const td = el("td", "ldm-empty-cell", "No lead follow-ups recorded yet.");
-                    td.colSpan = 7; tr.append(td); tbody.append(tr); return;
+                    td.colSpan = 8; tr.append(td); tbody.append(tr); return;
                 }
                 list.forEach(f => {
                     const tr = document.createElement("tr");
+                    const convertTd = el("td", "ldm-act-cell");
+                    const convertBtn = el("button", "ldm-act-btn is-view", "Convert to Enquiry");
+                    convertBtn.type = "button";
+                    convertBtn.title = "Convert this Lead to an Enquiry";
+                    convertBtn.onclick = async () => {
+                        try {
+                            const leadRes = await api(`/api/leads/${f.lead_id}`);
+                            if (leadRes?.success && typeof onConvertToEnquiry === "function") onConvertToEnquiry(leadRes.lead);
+                        } catch (err) {
+                            setMsg(err.message || "Unable to open this Lead for Enquiry conversion.", "error");
+                        }
+                    };
+                    convertTd.append(convertBtn);
                     tr.append(
                         el("td", "ldm-mono", f.lead_code || `#${f.lead_id}`),
                         el("td", "ldm-strong", f.company_name || f.contact_person_name || "—"),
@@ -1571,7 +1594,8 @@
                         el("td", "", f.outcome || "—"),
                         el("td", "", f.remarks || "—"),
                         el("td", "ldm-mono", f.next_followup_date || "—"),
-                        el("td", "ldm-audit-cell", `${f.recorded_by || "—"}\n${fmtDateTime(f.created_at)}`)
+                        el("td", "ldm-audit-cell", `${f.recorded_by || "—"}\n${fmtDateTime(f.created_at)}`),
+                        convertTd
                     );
                     tbody.append(tr);
                 });
