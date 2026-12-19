@@ -1056,6 +1056,9 @@
                 </div>
                 <div class="ldm-dialog-body">
                     <div class="ldm-fu-summary" id="ldmFuLeadSummary"></div>
+                    <div class="ldm-inline-actions ldm-source-actions">
+                        <button type="button" id="ldmFuConvertBtn" class="ldm-btn-primary">Convert to Enquiry</button>
+                    </div>
                     <div class="ldm-unverified-note" id="ldmFuAdditionalBox" hidden></div>
 
                     <form id="ldmFuForm" class="ldm-fu-form" novalidate>
@@ -1440,33 +1443,31 @@
                     fuTd.textContent = fuParts.length ? fuParts.join(" · ") : "No follow-up yet";
                     tr.append(fuTd);
 
-                    // Consistent 5 actions on EVERY row: View, Edit, Follow-up, Field Visit, Delete
-                    const actTd = document.createElement("td", "ldm-act-cell ldm-act-5");
-                    const viewBtn = el("button", "ldm-act-btn is-view", "View");
-                    viewBtn.type = "button";
-                    viewBtn.onclick = () => openViewLeadDialog(l.lead_id);
-
-                    const edBtn = el("button", "ldm-act-btn is-edit", "Edit");
-                    edBtn.type = "button";
-                    edBtn.onclick = () => openEditLead(l);
-
-                    const fuBtn = el("button", "ldm-act-btn is-followup", "Follow-up");
-                    fuBtn.type = "button";
-                    fuBtn.onclick = () => openFollowupModal(l.lead_id);
-
-                    const visBtn = el("button", "ldm-act-btn is-visit", "Field Visit");
-                    visBtn.type = "button";
-                    visBtn.onclick = async () => {
+                    // Compact icon actions with native hover tooltips; kept in one non-wrapping row.
+                    const actTd = document.createElement("td");
+                    actTd.className = "ldm-act-cell ldm-act-6";
+                    const makeIconAction = (iconKey, title, cls, handler, disabled = false) => {
+                        const button = el("button", `ldm-act-btn ldm-icon-action ${cls}`);
+                        button.type = "button";
+                        button.title = title;
+                        button.setAttribute("aria-label", title);
+                        button.innerHTML = ic(iconKey);
+                        button.disabled = disabled;
+                        button.onclick = handler;
+                        return button;
+                    };
+                    const viewBtn = makeIconAction("eye", "View Lead", "is-view", () => openViewLeadDialog(l.lead_id));
+                    const edBtn = makeIconAction("edit", "Edit Lead", "is-edit", () => openEditLead(l));
+                    const fuBtn = makeIconAction("doc", "Log Follow-up", "is-followup", () => openFollowupModal(l.lead_id));
+                    const visBtn = makeIconAction("select", "Record Field Visit", "is-visit", async () => {
                         switchView("visits");
                         await selectLeadForVisit(l.lead_id);
-                    };
-
-                    const delBtn = el("button", "ldm-act-btn is-delete", l.is_archived ? "Archived" : "Delete");
-                    delBtn.type = "button";
-                    delBtn.disabled = Boolean(l.is_archived);
-                    delBtn.onclick = () => openDeleteLeadDialog(l);
-
-                    actTd.append(viewBtn, edBtn, fuBtn, visBtn, delBtn);
+                    });
+                    const delBtn = makeIconAction("trash", l.is_archived ? "Archived Lead" : "Delete / Archive Lead", "is-delete", () => openDeleteLeadDialog(l), Boolean(l.is_archived));
+                    const convertBtn = makeIconAction("doc", "Convert to Enquiry", "is-convert", () => {
+                        if (typeof onConvertToEnquiry === "function") onConvertToEnquiry(l);
+                    }, Boolean(l.is_archived) || ["Merged", "Duplicate Hold", "Duplicate Rejected"].includes(l.verification_status));
+                    actTd.append(viewBtn, edBtn, fuBtn, visBtn, convertBtn, delBtn);
                     tr.append(actTd);
                     tbody.append(tr);
                 }
@@ -1507,6 +1508,14 @@
                 document.getElementById("ldm_fu_remarks").value = "";
                 document.getElementById("ldm_fu_priority").value = l.priority_code || "";
                 document.getElementById("ldm_fu_verify_info").checked = Boolean(l.additional_info_verified);
+
+                const convertBtn = document.getElementById("ldmFuConvertBtn");
+                if (convertBtn) {
+                    convertBtn.disabled = Boolean(l.is_archived) || ["Merged", "Duplicate Hold", "Duplicate Rejected"].includes(l.verification_status);
+                    convertBtn.onclick = () => {
+                        if (!convertBtn.disabled && typeof onConvertToEnquiry === "function") onConvertToEnquiry(l);
+                    };
+                }
 
                 const histBody = document.getElementById("ldmFuHistoryRows");
                 histBody.replaceChildren();
