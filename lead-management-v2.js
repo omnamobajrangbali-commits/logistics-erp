@@ -186,6 +186,7 @@
 
         const $ = id => host.querySelector("#" + id);
         let editingLeadId = null;
+        let editingLeadSourceName = "";
         let selectedFile = null;
         let importRows = [];
         let previewRows = [];
@@ -220,12 +221,14 @@
         };
         const resetEntry = () => {
             editingLeadId = null;
+            editingLeadSourceName = "";
             $("ldmV2EntryForm").reset();
             $("ldmV2EntryTitle").textContent = "New Lead Entry";
             $("ldmV2Save").textContent = "Save Lead";
         };
         const editLead = row => {
             editingLeadId = Number(row.lead_id);
+            editingLeadSourceName = row.lead_source || "";
             $("ldmV2Source").value = row.source_id ? String(row.source_id) : "";
             $("ldmV2Company").value = row.company_name || "";
             $("ldmV2ContactPerson").value = row.contact_person_name || "";
@@ -263,7 +266,11 @@
                 address: $("ldmV2Address").value.trim(),
                 additional_info: ""
             };
-            if (editingLeadId) payload.lead_id = editingLeadId;
+            if (editingLeadId) {
+                payload.lead_id = editingLeadId;
+                payload.lead_source = editingLeadSourceName;
+            }
+            const wasEditing = Boolean(editingLeadId);
             const button = $("ldmV2Save");
             button.disabled = true;
             button.textContent = editingLeadId ? "Updating..." : "Saving...";
@@ -272,7 +279,11 @@
                 const leadCode = result?.lead?.lead_code || "Lead";
                 resetEntry();
                 message(`${leadCode} ${result?.lead?.verification_status === "Duplicate Hold" ? "saved for duplicate review" : "saved successfully"}.`, result?.duplicateMatch ? "is-warning" : "is-success");
-                if (editingLeadId) loadDuplicates();
+                if (wasEditing) {
+                    if (result?.duplicateMatch) message(`${leadCode} updated and still needs duplicate review.`, "is-warning");
+                    else message(`${leadCode} updated; duplicate check passed.`, "is-success");
+                    await loadDuplicates();
+                }
             } catch (error) {
                 message(error.message || "Unable to save lead.", "is-error");
             } finally {
