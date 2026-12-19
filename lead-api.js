@@ -1,7 +1,6 @@
 "use strict";
 
-const fs = require("fs");
-const path = require("path");
+const ExcelJS = require("exceljs");
 
 const FOLLOWUP_OUTCOMES = [
     "Contact successful",
@@ -21,14 +20,6 @@ const TEMPLATE_HEADERS = [
     "Contact Person Contact Number",
     "Address"
 ];
-
-const NOISE_WORDS = new Set([
-    "pvt", "ltd", "limited", "private", "llp", "inc", "co", "company", "corp", "corporation",
-    "ms", "m", "s", "india", "indian", "enterprises", "enterprise", "industries", "industry",
-    "traders", "trading", "logistics", "transport", "transports", "services", "service",
-    "solutions", "group", "and", "the", "of", "for", "shri", "shree", "sri", "new", "global",
-    "international", "associates", "agencies", "agency", "works", "brothers", "bros", "sons"
-]);
 
 let schemaEnsured = false;
 let schemaPromise = null;
@@ -57,126 +48,109 @@ function normName(val) {
         .trim();
 }
 
-function extractSignificantWords(name) {
-    return normName(name)
-        .split(" ")
-        .filter(w => w.length >= 3 && !NOISE_WORDS.has(w));
-}
-
 function detectDuplicateMatch(candidate, existingLeads) {
-    const cNameNorm = normName(candidate.company_name);
+    const cName = normName(candidate.company_name);
     const cPhone = normPhone(candidate.contact_number);
-    const cWords = extractSignificantWords(candidate.company_name);
+    const cAddress = normName(candidate.address);
 
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
         const ePhone = normPhone(ex.contact_number);
-        if (cPhone && cPhone.length >= 7 && ePhone && cPhone === ePhone) {
+        const eName = normName(ex.company_name);
+        const eAddress = normName(ex.address);
+
+        let matchType = "";
+        let matchReason = "";
+        if (cPhone.length === 10 && ePhone.length === 10 && cPhone === ePhone) {
+            matchType = "exact_phone";
+            matchReason = `Last 10 contact-number digits match ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
+        } else if (cName && eName && cName === eName) {
+            matchType = "exact_name";
+            matchReason = `Normalized company name matches ${ex.lead_code} (${ex.company_name})`;
+        } else if (cAddress && eAddress && cAddress === eAddress) {
+            matchType = "exact_address";
+            matchReason = `Normalized address matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
+        }
+        if (matchType) {
             return {
                 matched_lead_id: ex.lead_id,
                 matched_lead_code: ex.lead_code,
                 matched_company_name: ex.company_name,
-                match_type: "exact_phone",
-                match_reason: `Contact number matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`
-            };
-        }
-        const eNameNorm = normName(ex.company_name);
-        if (cNameNorm && eNameNorm && cNameNorm === eNameNorm) {
-            return {
-                matched_lead_id: ex.lead_id,
-                matched_lead_code: ex.lead_code,
-                matched_company_name: ex.company_name,
-                match_type: "exact_name",
-                match_reason: `Company name matches ${ex.lead_code} (${ex.company_name})`
+                match_type: matchType,
+                match_reason: matchReason
             };
         }
     }
-
-    if (cWords.length > 0) {
-        for (const ex of existingLeads) {
-            if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-            const eWords = extractSignificantWords(ex.company_name);
-            if (!eWords.length) continue;
-            const eSet = new Set(eWords);
-            const shared = cWords.filter(w => eSet.has(w));
-            if (shared.length > 0) {
-                return {
-                    matched_lead_id: ex.lead_id,
-                    matched_lead_code: ex.lead_code,
-                    matched_company_name: ex.company_name,
-                    match_type: "word_match",
-                    match_reason: `Matched word "${shared[0].toUpperCase()}" with ${ex.lead_code} (${ex.company_name})`
-                };
-            }
-        }
-    }
-
     return null;
 }
 
-function xmlEscape(val) {
-    return String(val ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&apos;");
-}
+async function buildXlsxTemplate() {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = "RAJA ERP";
+    workbook.subject = "Lead Import Template";
+    workbook.title = "RAJA ERP Lead Import Template";
+    workbook.created = new Date();
+    workbook.modified = new Date();
+    workbook.views = [{ x: 0, y: 0, width: 18000, height: 9000, firstSheet: 0, activeTab: 0 }];
 
-function buildSpreadsheetXml() {
-    const sampleRow = ["", "", "", "", "", ""];
-    const headerCells = TEMPLATE_HEADERS.map(h => `<Cell ss:StyleID="hdr"><Data ss:Type="String">${xmlEscape(h)}</Data></Cell>`).join("");
-    const sampleCells = sampleRow.map(v => `<Cell ss:StyleID="smp"><Data ss:Type="String">${xmlEscape(v)}</Data></Cell>`).join("");
-    const noteLines = [
-        "1. Do NOT rename, remove, or reorder the 6 header columns on the 'Leads_Template' sheet.",
-        "2. Leave Column 1 (Lead ID - Auto) blank; the ERP generates the Lead ID after a valid row is saved.",
-        "3. Enter a Source Name or Source Code from MASTER → Lead Source Master in Column 2; leave blank if not known.",
-        "4. Fill Company Name, Contact Person Name, Contact Number and Address in Columns 3–6. Leave unknown details blank; do not enter fake values.",
-        "5. Potential duplicates are NOT deleted; they are placed in Duplicate Review for a user decision.",
-        "6. Manual Entry, Excel Upload and Direct Copy-Paste all save to the same Lead Master database.",
-        "7. Start entering real lead rows below the header. The template contains no sample company or dummy lead."
+    const sheet = workbook.addWorksheet("Leads_Template", {
+        views: [{ state: "frozen", ySplit: 1, showGridLines: false }]
+    });
+    sheet.columns = [
+        { header: TEMPLATE_HEADERS[0], key: "lead_id", width: 18 },
+        { header: TEMPLATE_HEADERS[1], key: "lead_source", width: 24 },
+        { header: TEMPLATE_HEADERS[2], key: "company_name", width: 32 },
+        { header: TEMPLATE_HEADERS[3], key: "contact_person_name", width: 30 },
+        { header: TEMPLATE_HEADERS[4], key: "contact_number", width: 30 },
+        { header: TEMPLATE_HEADERS[5], key: "address", width: 46 }
     ];
-    const noteRows = noteLines.map(t => `<Row><Cell><Data ss:Type="String">${xmlEscape(t)}</Data></Cell></Row>`).join("");
+    sheet.getRow(1).height = 34;
+    sheet.getRow(1).eachCell(cell => {
+        cell.font = { name: "Aptos", size: 11, bold: true, color: { argb: "FFFFFFFF" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF173A58" } };
+        cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+        cell.border = {
+            top: { style: "thin", color: { argb: "FFCBD5E1" } },
+            left: { style: "thin", color: { argb: "FFCBD5E1" } },
+            bottom: { style: "medium", color: { argb: "FF0F2940" } },
+            right: { style: "thin", color: { argb: "FFCBD5E1" } }
+        };
+    });
+    sheet.addRow(["", "", "", "", "", ""]);
+    sheet.getRow(2).height = 22;
+    sheet.getRow(2).eachCell(cell => {
+        cell.font = { name: "Aptos", size: 10, color: { argb: "FF334155" } };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+        cell.alignment = { vertical: "top", wrapText: true };
+        cell.border = { bottom: { style: "hair", color: { argb: "FFE2E8F0" } } };
+    });
+    sheet.getColumn(5).numFmt = "@";
+    sheet.autoFilter = { from: "A1", to: "F1" };
+    sheet.properties.defaultRowHeight = 20;
 
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
- <Styles>
-  <Style ss:ID="Default" ss:Name="Normal"><Font ss:FontName="Calibri" ss:Size="11"/></Style>
-  <Style ss:ID="hdr">
-   <Font ss:FontName="Calibri" ss:Size="11" ss:Bold="1" ss:Color="#FFFFFF"/>
-   <Interior ss:Color="#173A58" ss:Pattern="Solid"/>
-   <Borders>
-    <Border ss:Position="Bottom" ss:LineStyle="Continuous" ss:Weight="1"/>
-    <Border ss:Position="Right" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#CBD5E1"/>
-   </Borders>
-  </Style>
-  <Style ss:ID="smp">
-   <Font ss:FontName="Calibri" ss:Size="10" ss:Italic="1" ss:Color="#475569"/>
-   <Interior ss:Color="#F1F5F9" ss:Pattern="Solid"/>
-  </Style>
- </Styles>
- <Worksheet ss:Name="Leads_Template">
-  <Table>
-   <Column ss:Width="150"/>
-   <Column ss:Width="220"/>
-   <Column ss:Width="170"/>
-   <Column ss:Width="190"/>
-   <Column ss:Width="280"/>
-   <Column ss:Width="260"/>
-   <Row ss:Height="22">${headerCells}</Row>
-   <Row>${sampleCells}</Row>
-  </Table>
- </Worksheet>
- <Worksheet ss:Name="Instructions">
-  <Table>
-   <Column ss:Width="680"/>
-   <Row><Cell ss:StyleID="hdr"><Data ss:Type="String">RAJA ERP — STANDARD LEAD IMPORT TEMPLATE INSTRUCTIONS</Data></Cell></Row>
-   ${noteRows}
-  </Table>
- </Worksheet>
-</Workbook>`;
+    const notes = workbook.addWorksheet("Instructions", { views: [{ showGridLines: false }] });
+    notes.columns = [{ width: 112 }];
+    notes.getCell("A1").value = "RAJA ERP  |  LEAD IMPORT GUIDE";
+    notes.getCell("A1").font = { name: "Aptos Display", size: 16, bold: true, color: { argb: "FFFFFFFF" } };
+    notes.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF173A58" } };
+    notes.getRow(1).height = 34;
+    [
+        "1. Keep the six column headers on Leads_Template unchanged and in the same order.",
+        "2. Leave Lead ID (Auto) blank. RAJA ERP creates the Lead ID after a valid row is imported.",
+        "3. Enter a Lead Source name or code from Lead Source Master. Leave it blank if not known.",
+        "4. Enter Company Name, Contact Person Name, Contact Person Contact Number and Address.",
+        "5. Contact Person Name alone is never treated as a duplicate.",
+        "6. The ERP checks exact normalized Company Name, last 10 Contact Number digits and exact normalized Address during upload.",
+        "7. Do not enter sample or dummy leads. Start entering real lead rows below the header."
+    ].forEach((value, index) => {
+        const cell = notes.getCell(index + 3, 1);
+        cell.value = value;
+        cell.font = { name: "Aptos", size: 11, color: { argb: "FF334155" } };
+        cell.alignment = { vertical: "middle", wrapText: true };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: index % 2 ? "FFFFFFFF" : "FFF1F5F9" } };
+        notes.getRow(index + 3).height = 30;
+    });
+    return workbook.xlsx.writeBuffer();
 }
 
 function buildCsvTemplate() {
@@ -526,42 +500,15 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
     const method = req.method;
 
     // Template downloads do not require DB mutation.
-    // Serve the pre-built macro-enabled .xlsm from static storage only; never build .xlsm at runtime.
-    if (method === "GET" && urlPath === "/api/leads/template.xlsm") {
-        const templatePath = path.join(__dirname, "public", "templates", "RAJA_ERP_Lead_Import_Template.xlsm");
-        if (!fs.existsSync(templatePath)) {
-            return sendJson(res, 503, {
-                success: false,
-                message: "Macro-enabled Lead Import template (.xlsm) is missing from server storage."
-            });
-        }
+    if (method === "GET" && urlPath === "/api/leads/template.xlsx") {
+        const buffer = await buildXlsxTemplate();
         res.writeHead(200, {
-            "Content-Type": "application/vnd.ms-excel.sheet.macroEnabled.12",
-            "Content-Disposition": 'attachment; filename="RAJA_ERP_Lead_Import_Template.xlsm"',
+            "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "Content-Disposition": 'attachment; filename="RAJA_ERP_Lead_Import_Template.xlsx"',
+            "Content-Length": buffer.length,
             "Cache-Control": "no-store"
         });
-        const stream = fs.createReadStream(templatePath);
-        stream.on("error", () => {
-            if (!res.headersSent) {
-                return sendJson(res, 503, {
-                    success: false,
-                    message: "Macro-enabled Lead Import template (.xlsm) could not be read from server storage."
-                });
-            }
-            if (!res.destroyed) res.destroy();
-        });
-        stream.pipe(res);
-        return true;
-    }
-
-    if (method === "GET" && urlPath === "/api/leads/template.xls") {
-        const xml = buildSpreadsheetXml();
-        res.writeHead(200, {
-            "Content-Type": "application/vnd.ms-excel; charset=utf-8",
-            "Content-Disposition": 'attachment; filename="RAJA_ERP_Lead_Import_Template.xls"',
-            "Cache-Control": "no-store"
-        });
-        res.end(xml);
+        res.end(buffer);
         return true;
     }
 
@@ -1261,12 +1208,12 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
-                    { company_name: companyName, contact_number: contactNumber },
+                    { company_name: companyName, contact_number: contactNumber, address },
                     existingRes.rows
                 );
                 const leadCode = await generateNextLeadCode(client, companyId);
@@ -1310,7 +1257,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const rows = Array.isArray(body.rows) ? body.rows : [];
             const [existingRes, srcRes] = await Promise.all([
                 pool.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
                      FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 ),
@@ -1347,12 +1294,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         additional_info: v.additional_info
                     };
                 }
-                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
+                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                 working.push({
                     lead_id: null,
                     lead_code: `ROW-${idx + 1}`,
                     company_name: v.company_name,
                     contact_number: v.contact_number,
+                    address: v.address,
                     verification_status: "Unverified"
                 });
                 return {
@@ -1404,7 +1352,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, verification_status, is_archived
+                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status, is_archived
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
@@ -1441,7 +1389,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
                     const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
 
-                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number }, working);
+                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
                     maxSeq += 1;
                     const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
                     const initStatus = dup ? "Duplicate Hold" : "Unverified";
@@ -1453,7 +1401,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             additional_info_verified, entry_method, verification_status,
                             import_batch_id, created_by, created_by_user_id, updated_by
                          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11,$12,$13,$14,$15,$14)
-                         RETURNING lead_id, lead_code, company_name, contact_number, verification_status`,
+                         RETURNING lead_id, lead_code, company_name, contact_number, address, verification_status`,
                         [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, v.company_name, v.contact_person_name, v.contact_number, v.address, v.additional_info, entryMethod, initStatus, batch.batch_id, actor, actorId]
                     );
                     const created = ins.rows[0];

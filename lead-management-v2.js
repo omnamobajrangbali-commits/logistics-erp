@@ -77,7 +77,7 @@
         async function parseXlsxFile(file) {
         const bytes = new Uint8Array(await file.arrayBuffer()), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         let eocd=-1; for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65558);i--){if(view.getUint32(i,true)===0x06054b50){eocd=i;break;}}
-        if(eocd<0)throw new Error("This is not a valid Excel .xlsx/.xlsm workbook.");
+        if(eocd<0)throw new Error("This is not a valid Excel .xlsx workbook.");
         const count=view.getUint16(eocd+10,true);let cursor=view.getUint32(eocd+16,true);const entries=new Map(),decoder=new TextDecoder();
         for(let n=0;n<count;n++){
             if(view.getUint32(cursor,true)!==0x02014b50)throw new Error("Excel workbook ZIP directory is invalid.");
@@ -146,7 +146,7 @@
                         <h2>Lead Management</h2>
                         <p>Capture new companies, import your team's Excel list and review possible duplicates.</p>
                     </div>
-                    <button type="button" id="ldmV2Template" class="ldm-v2-primary">↓ Download Macro-enabled .XLSM Template</button>
+                    <button type="button" id="ldmV2Template" class="ldm-v2-primary">↓ Download Excel Template (.xlsx)</button>
                 </div>
 
                 <nav class="ldm-v2-tabs" aria-label="Lead Management sections">
@@ -185,8 +185,8 @@
                         <label class="ldm-v2-drop" for="ldmV2File">
                             <span class="ldm-v2-upload-icon">↑</span>
                             <strong>Select completed Excel / CSV file</strong>
-                            <small>Supported: .xlsx, .xlsm, ERP .xls and .csv · Maximum 8 MB</small>
-                            <input id="ldmV2File" type="file" accept=".xlsx,.xlsm,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/xml">
+                            <small>Supported: .xlsx, .xls (Excel XML) and .csv · Maximum 8 MB</small>
+                            <input id="ldmV2File" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/xml">
                         </label>
                         <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Check Duplicates</button></div>
                         <p class="ldm-v2-note">Duplicate only when normalized Company Name, last 10 Contact Number digits, or normalized Address matches exactly. Contact Person alone is never a duplicate.</p>
@@ -298,7 +298,35 @@
         };
 
         $("ldmV2Close").addEventListener("click", () => { if (typeof onClose === "function") onClose(); else window.erpWindowManager?.close?.("LDM-01"); });
-        $("ldmV2Template").addEventListener("click", () => { window.location.assign("/api/leads/template.xlsm"); });
+        $("ldmV2Template").addEventListener("click", async () => {
+            const button = $("ldmV2Template");
+            const originalLabel = button.textContent;
+            button.disabled = true;
+            button.textContent = "Preparing template...";
+            try {
+                const response = await fetch("/api/leads/template.xlsx", { credentials: "same-origin" });
+                if (!response.ok) {
+                    let detail = null;
+                    try { detail = await response.json(); } catch {}
+                    throw new Error(detail?.message || detail?.error || `Template download failed (HTTP ${response.status}).`);
+                }
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = objectUrl;
+                link.download = "RAJA_ERP_Lead_Import_Template.xlsx";
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(objectUrl);
+                message("Lead Import Excel template downloaded.", "is-success");
+            } catch (error) {
+                message(error.message || "Unable to download the Excel template.", "is-error");
+            } finally {
+                button.disabled = false;
+                button.textContent = originalLabel;
+            }
+        });
         host.querySelectorAll("[data-ldm-view]").forEach(button => button.addEventListener("click", () => switchView(button.dataset.ldmView)));
         $("ldmV2EntryForm").addEventListener("reset", () => {
             setTimeout(() => {
@@ -365,7 +393,7 @@
             if (!selectedFile) return;
             if (selectedFile.size > 8 * 1024 * 1024) return message("File exceeds the 8 MB limit.", "is-error");
             const ext = selectedFile.name.toLowerCase().split(".").pop();
-            if (!["xls", "xlsx", "xlsm", "csv"].includes(ext)) return message("Choose an .xlsx, .xlsm, ERP .xls or .csv file.", "is-error");
+            if (!["xls", "xlsx", "csv"].includes(ext)) return message("Choose an .xlsx, .xls (Excel XML) or .csv file.", "is-error");
             const button = $("ldmV2Check");
             button.disabled = true;
             button.textContent = "Checking...";
