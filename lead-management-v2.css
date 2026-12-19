@@ -1,0 +1,23 @@
+/* Fresh Lead Management — Step 01 */
+.ldm-v2{background:#f5f8fc;color:#17324d;min-height:70vh;padding-bottom:24px}
+.ldm-v2-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:24px 26px 16px}
+.ldm-v2-eyebrow{font-size:11px;font-weight:800;letter-spacing:.13em;color:#2874a6}
+.ldm-v2-heading h2{margin:7px 0 5px;font-size:25px;color:#173a58}
+.ldm-v2-heading p{margin:0;color:#64748b;font-size:13px}
+.ldm-v2-form{margin:0 26px;padding:22px;background:#fff;border:1px solid #dbe5ef;border-radius:14px;box-shadow:0 8px 24px rgba(23,58,88,.06)}
+.ldm-v2-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:17px}
+.ldm-v2-grid label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700;color:#35536d}
+.ldm-v2-grid input,.ldm-v2-grid select,.ldm-v2-grid textarea{width:100%;box-sizing:border-box;border:1px solid #cbd8e5;border-radius:8px;background:#fff;padding:11px 12px;color:#17324d;font:inherit;font-weight:500;outline:none}
+.ldm-v2-grid input:focus,.ldm-v2-grid select:focus,.ldm-v2-grid textarea:focus{border-color:#2874a6;box-shadow:0 0 0 3px rgba(40,116,166,.12)}
+.ldm-v2-address{grid-column:1/-1}
+.ldm-v2-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.ldm-v2-primary,.ldm-v2-secondary{border:0;border-radius:8px;padding:11px 17px;font-weight:800;cursor:pointer}
+.ldm-v2-primary{background:#174a78;color:#fff}
+.ldm-v2-primary:disabled{opacity:.6;cursor:wait}
+.ldm-v2-secondary{background:#e8eff6;color:#244b6c}
+.ldm-v2-message{min-height:18px;margin:0 26px 12px;font-size:13px}
+.ldm-v2-message.is-error{color:#b42318}
+.ldm-v2-message.is-success{color:#167044}
+.ldm-v2-next{display:flex;gap:10px;align-items:center;margin:18px 26px 0;padding:13px 16px;border:1px dashed #b9c9d9;border-radius:10px;color:#64748b;font-size:12px}
+.ldm-v2-next strong{color:#244b6c}
+@media(max-width:700px){.ldm-v2-heading{align-items:flex-start;flex-direction:column}.ldm-v2-grid{grid-template-columns:1fr}.ldm-v2-address{grid-column:auto}.ldm-v2-form{margin:0 14px;padding:16px}.ldm-v2-heading{padding:18px 14px}.ldm-v2-message,.ldm-v2-next{margin-left:14px;margin-right:14px}}
