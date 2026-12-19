@@ -911,7 +911,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const callLabel = row => row.call_outcome === "Contact Successful" ? "Received" : row.call_outcome === "Invalid Number" ? "Invalid" : ["Switch Off","Call Cut"].includes(row.call_outcome) ? row.call_outcome : "";
             const leadStatus = row => row.call_outcome === "Invalid Number" || row.business_classification === "Not Interested" ? "Close" : "Open";
             const rows = [headers, ...r.rows.map(row => [row.lead_code,row.lead_source,row.company_name,row.contact_person_name,row.contact_number,row.address,callLabel(row),leadStatus(row),row.business_classification,row.latest_remark,row.next_followup_date ? String(row.next_followup_date).slice(0,10) : "","SAVE"])];
-            const xmlRows = rows.map((row,ri) => "<Row>" + row.map((value,ci) => { const isDate=ri>0 && ci===10 && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||"")); const style=ri===0?"hdr":ci<6?"locked":isDate||ci===10?"date":"edit"; const type=isDate?"DateTime":"String"; const data=isDate?String(value)+"T00:00:00.000":value; return `<Cell ss:StyleID="${style}"><Data ss:Type="${type}">${esc(data)}</Data></Cell>`; }).join("") + "</Row>").join("");
+            const xmlRows = rows.map((row,ri) => "<Row>" + row.map((value,ci) => { const isDate=ri>0 && ci===10 && /^\d{4}-\d{2}-\d{2}$/.test(String(value||"")); const style=ri===0?"hdr":ci<6?"locked":isDate||ci===10?"date":"edit"; const type=isDate?"DateTime":"String"; const data=isDate?String(value)+"T00:00:00.000":value; return `<Cell ss:StyleID="${style}"><Data ss:Type="${type}">${esc(data)}</Data></Cell>`; }).join("") + "</Row>").join("");
             const validations = [
                 [7, "List", '"Switch Off,Invalid,Call Cut,Received"'],
                 [8, "List", '"Open,Close"'],
@@ -958,8 +958,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 if(!validCalls.has(callStatus)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Invalid Call Status."});continue;}
                 if(callStatus==="Received"&&!validOutcomes.has(outcome)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Received requires a valid Conversation Outcome."});continue;}
                 if(callStatus!=="Received"&&outcome){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Conversation Outcome is only allowed for Received."});continue;}
-                if((callStatus==="Switch Off"||callStatus==="Call Cut"||outcome==="Requested Callback")&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Valid Next Follow-up Date is required."});continue;}
-                if(nextDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date must be YYYY-MM-DD."});continue;}
+                if((callStatus==="Switch Off"||callStatus==="Call Cut"||outcome==="Requested Callback")&&!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Valid Next Follow-up Date is required."});continue;}
+                if(nextDate&&!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date must be YYYY-MM-DD."});continue;}
                 const parsedDate = nextDate ? new Date(nextDate + "T00:00:00Z") : null;
                 const validCalendarDate = !nextDate || (parsedDate && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === nextDate);
                 if (!validCalendarDate) { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date is not a valid calendar date."}); continue; }
