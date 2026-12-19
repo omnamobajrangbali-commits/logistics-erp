@@ -195,7 +195,8 @@
                         <div class="ldm-v2-section-head"><div><h3>05 · IMPORT ERRORS / PENDING LEADS</h3><p id="ldmV2ImportResultSummary">Rejected rows are stored in ERP until reviewed.</p></div><button type="button" id="ldmV2RefreshErrors" class="ldm-v2-secondary">↻ Refresh</button></div>
                         <nav class="ldm-v2-result-tabs">
                             <button type="button" class="is-active" data-import-filter="all">ALL PENDING <span id="ldmV2ErrorCount">0</span></button>
-                            <button type="button" data-import-filter="duplicates">DUPLICATES <span id="ldmV2DupErrorCount">0</span></button>
+                            <button type="button" data-import-filter="exact">EXACT DUPLICATES <span id="ldmV2ExactErrorCount">0</span></button>
+                            <button type="button" data-import-filter="possible">POSSIBLE MATCHES <span id="ldmV2PossibleErrorCount">0</span></button>
                             <button type="button" data-import-filter="errors">ERRORS <span id="ldmV2OnlyErrorCount">0</span></button>
                         </nav>
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"><tr><td colspan="9" class="ldm-v2-empty">Loading saved pending rows...</td></tr></tbody></table></div>
@@ -291,14 +292,16 @@
         };
         const renderImportErrors = () => {
             const body = $("ldmV2ErrorBody");
-            const duplicates = savedImportErrors.filter(item => /^(EXACT DUPLICATE|POSSIBLE DUPLICATE):/.test(String(item.error_reason || "")));
+            const exactDuplicates = savedImportErrors.filter(item => String(item.error_reason || "").startsWith("EXACT DUPLICATE:"));
+            const possibleDuplicates = savedImportErrors.filter(item => String(item.error_reason || "").startsWith("POSSIBLE DUPLICATE:"));
             const errors = savedImportErrors.filter(item => !/^(EXACT DUPLICATE|POSSIBLE DUPLICATE):/.test(String(item.error_reason || "")));
             $("ldmV2ErrorCount").textContent = String(savedImportErrors.length);
-            $("ldmV2DupErrorCount").textContent = String(duplicates.length);
+            $("ldmV2ExactErrorCount").textContent = String(exactDuplicates.length);
+            $("ldmV2PossibleErrorCount").textContent = String(possibleDuplicates.length);
             $("ldmV2OnlyErrorCount").textContent = String(errors.length);
-            $("ldmV2ImportResultSummary").textContent = duplicates.length + " duplicate row(s) · " + errors.length + " error row(s). Correct and recheck before approval.";
+            $("ldmV2ImportResultSummary").textContent = exactDuplicates.length + " exact duplicate(s) · " + possibleDuplicates.length + " possible match(es) · " + errors.length + " error row(s). Correct and recheck before approval.";
             body.replaceChildren();
-            const rows = activeImportFilter === "duplicates" ? duplicates : activeImportFilter === "errors" ? errors : savedImportErrors;
+            const rows = activeImportFilter === "exact" ? exactDuplicates : activeImportFilter === "possible" ? possibleDuplicates : activeImportFilter === "errors" ? errors : savedImportErrors;
             rows.forEach(item => {
                 const data = item.row_data || {}, tr = document.createElement("tr");
                 [item.upload_code || ("UPLOAD-" + String(item.batch_id).padStart(3,"0")), item.row_no,
@@ -494,7 +497,9 @@
                 previewRows = Array.isArray(result?.preview) ? result.preview : [];
                 renderPreview();
                 $("ldmV2PreviewWrap").hidden = false;
-                message("Duplicate check completed. Review the flagged rows before importing.", "is-success");
+                message(previewRows.some(row => row.status === "ready")
+                    ? "Check complete. Only Ready / Unique rows can be added; duplicates and errors will stay in their own review tabs."
+                    : "No new unique leads found. Upload stopped; no new Lead IDs were created.", previewRows.some(row => row.status === "ready") ? "is-success" : "is-warning");
             } catch (error) {
                 message(error.message || "Unable to read or check this file.", "is-error");
             } finally {
