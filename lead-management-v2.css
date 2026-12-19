@@ -176,3 +176,15 @@
 .ldm-v2-stat-card span{font-size:11px;font-weight:800;letter-spacing:.03em}
 .ldm-v2-stat-card.is-active{border-color:#2d6da3;background:#edf6ff;box-shadow:inset 0 0 0 1px #2d6da3}
 #ldmV2BatchBody tr[title="Open this upload categories"]:hover{background:#f1f7fc}
+
+/* Compact single-line dimensional upload result tiles */
+#ldmV2UploadCounts.ldm-v2-preview-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:10px 0 12px}
+#ldmV2UploadCounts .ldm-v2-stat-card{min-width:0;min-height:46px;height:46px;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px;padding:6px 9px;border:1px solid #b9c8d8;border-radius:8px;background:linear-gradient(180deg,#ffffff 0%,#e8eef5 48%,#d6e0eb 100%);box-shadow:0 2px 0 #aab9c9,0 4px 8px rgba(24,52,78,.13);color:#193b58;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
+#ldmV2UploadCounts .ldm-v2-stat-card strong{font-size:17px;line-height:1;color:#153b5d}
+#ldmV2UploadCounts .ldm-v2-stat-card span{font-size:9px;line-height:1;font-weight:900;letter-spacing:.035em;white-space:nowrap;color:#36536e}
+#ldmV2UploadCounts .ldm-v2-stat-card:hover{transform:translateY(-2px);box-shadow:0 4px 0 #aab9c9,0 7px 12px rgba(24,52,78,.18)}
+#ldmV2UploadCounts .ldm-v2-stat-card.is-active{border-color:#245d91;box-shadow:inset 0 1px 3px rgba(16,45,70,.22),0 2px 0 #8ba9c4;background:linear-gradient(180deg,#d8ebfb,#b8d5ee)}
+#ldmV2UploadCounts .ldm-v2-stat-card-2{background:linear-gradient(180deg,#fff9e9,#f4e3b8)}
+#ldmV2UploadCounts .ldm-v2-stat-card-3{background:linear-gradient(180deg,#f5efff,#ddd0f4)}
+#ldmV2UploadCounts .ldm-v2-stat-card-4{background:linear-gradient(180deg,#fff0ef,#f2cfcc)}
+@media(max-width:560px){#ldmV2UploadCounts.ldm-v2-preview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
