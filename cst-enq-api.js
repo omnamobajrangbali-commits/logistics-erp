@@ -1614,7 +1614,7 @@ module.exports = async function handleCstEnqApi({
                   (SELECT bm.branch_id FROM public.branch_master bm WHERE bm.company_id = e.company_id AND bm.is_active = TRUE ORDER BY bm.is_default DESC, bm.branch_id ASC LIMIT 1)
               )
              WHERE e.company_id = $1
-               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'') || ' ' || coalesce(ab.branch_code,'')), $2) > 0)
+               AND ($2 = '' OR strpos(lower(coalesce(e.enquiry_number,'') || ' ' || coalesce(e.customer_name,'') || ' ' || coalesce(e.customer_code,'') || ' ' || coalesce(e.commodity_name,'') || ' ' || coalesce(e.load_type,'') || ' ' || coalesce(e.enquiry_source,'') || ' ' || coalesce(e.lead_source,'') || ' ' || coalesce(l.lead_code,'') || ' ' || coalesce(l.company_name,'') || ' ' || coalesce(lc.channel_name,'') || ' ' || coalesce(han_emp.employee_name,'') || ' ' || coalesce(ab.branch_name,'') || ' ' || coalesce(ab.branch_code,'')), $2) > 0)
                AND ($3 = '' OR lower(coalesce(e.enquiry_status,'')) = lower($3))
                AND ($4::bigint IS NULL OR e.customer_id = $4)
                AND ($5::bigint IS NULL OR e.lead_id = $5)
