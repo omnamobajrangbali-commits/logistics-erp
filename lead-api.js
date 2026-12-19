@@ -862,12 +862,28 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             if (body.confirm !== true) return deny(res,400,"EXPLICIT CLEANUP CONFIRMATION REQUIRED");
             const owned = await pool.query(`SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,[companyId,batchId]);
             if (!owned.rows.length) return deny(res,404,"UPLOAD NOT FOUND");
-            const deleted = await pool.query(
-                `UPDATE public.lead_import_errors SET review_status='Deleted', reviewed_at=NOW(), reviewed_by=$1
-                 WHERE company_id=$2 AND batch_id=$3 AND review_status='Pending' RETURNING error_id`,
-                [actor,companyId,batchId]);
-            return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,protected_leads:true,
-                message:"Pending rows for this upload were cleared. Existing Lead Master records were not changed."});
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const deleted = await client.query(
+                    `UPDATE public.lead_import_errors SET review_status='Deleted', reviewed_at=NOW(), reviewed_by=$1
+                     WHERE company_id=$2 AND batch_id=$3 AND review_status='Pending' RETURNING error_id`,
+                    [actor,companyId,batchId]);
+                // Soft-archive only leads created by this exact upload. Keep follow-ups and audit history intact.
+                const archived = await client.query(
+                    `UPDATE public.leads SET is_archived=TRUE, archived_at=NOW(), archived_by=$1,
+                        archived_reason=$2, updated_by=$1, updated_at=NOW()
+                     WHERE company_id=$3 AND import_batch_id=$4 AND COALESCE(is_archived,FALSE)=FALSE
+                     RETURNING lead_id`,
+                    [actor,`Upload cleanup: UPLOAD-${String(batchId).padStart(3,"0")}`,companyId,batchId]);
+                await client.query("COMMIT");
+                return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,archived_leads:archived.rowCount,
+                    upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`,
+                    message:"Pending upload rows cleared and linked leads archived. Follow-up and audit history preserved."});
+            } catch(err) {
+                try { await client.query("ROLLBACK"); } catch {}
+                throw err;
+            } finally { client.release(); }
         }
 
         // Bulk accept selected staged rows from one upload. Exact duplicates are never force-approved.
