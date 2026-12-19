@@ -24,20 +24,27 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     { key:"E", title:"E · Business Opportunity", fields:[[29,"Current Transportation Problems","multiselect",options.problems],[30,"Additional Transport Requirement","textarea"],[31,"Expected Business Start Date","date"],[32,"Estimated Monthly Business Value","number"],[33,"Estimated Annual Business Value","number"],[34,"Business Opportunity Remarks","textarea"],[35,"Salesperson Assessment","select",options.assessment],[36,"Next Business Discussion Date","date"]] },
     { key:"F", title:"F · Record Information", fields:[[37,"Business Profile ID – Auto Generated","readonly"],[38,"Lead ID – Auto Linked","readonly"],[39,"Recorded By","readonly"],[40,"Record Date","readonly"],[41,"Last Modified By","readonly"],[42,"Last Modified Date","readonly"]] }
   ];
-  let leads=[], selected=null, profile=null, routes=[], auditHistory=[], leadAuditHistory=[];
+  let leads=[], selected=null, profile=null, routes=[], auditHistory=[], leadAuditHistory=[], locationTimer=null;
   const list=$("ldmV2BusinessLeadRows"), wrap=$("ldmV2BusinessFormWrap"), sectionsHost=$("ldmV2BusinessSections");
   const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   const esc=v=>String(v??"");
-  async function locSearch(input){
+  function locSearch(input){
+    clearTimeout(locationTimer);
     const q=input.value.trim();if(q.length<2)return;
-    try{
-      const response=await fetch("https://lgd-json-api.vercel.app/api/search?q="+encodeURIComponent(q)+"&limit=15",{headers:{Accept:"application/json"}});
-      if(!response.ok)throw new Error("Indian geographical lookup is temporarily unavailable.");
-      const json=await response.json(), data=json.data||json.results||json;
-      const dl=$("ldmV2LocationSuggestions");if(!dl)return;dl.replaceChildren();
-      const add=x=>{const value=typeof x==="string"?x:(x?.name||x?.label||x?.city||x?.district||"");if(value&&!Array.from(dl.options).some(o=>o.value===value)){const o=mk("option");o.value=value;dl.appendChild(o);}};
-      if(Array.isArray(data))data.forEach(add);else if(data&&typeof data==="object")Object.values(data).forEach(v=>Array.isArray(v)?v.forEach(add):add(v));
-    }catch(e){message(e.message||"Indian location lookup unavailable.","is-warning");}
+    locationTimer=setTimeout(async()=>{
+      try{
+        const response=await fetch("https://lgd-json-api.vercel.app/api/search?q="+encodeURIComponent(q)+"&limit=15",{headers:{Accept:"application/json"}});
+        if(!response.ok)throw new Error("Indian geographical lookup is temporarily unavailable.");
+        const json=await response.json(), data=json.data||json.results||json;
+        const dl=$("ldmV2LocationSuggestions");if(!dl)return;dl.replaceChildren();
+        const add=x=>{
+          const part=v=>typeof v==="string"?v:(v&&typeof v==="object"?(v.name||v.label||""):"");
+          const value=typeof x==="string"?x:[part(x?.name||x?.label),part(x?.district_name||x?.district),part(x?.state_name||x?.state)].filter(Boolean).join(", ");
+          if(value&&!Array.from(dl.options).some(o=>o.value===value)){const o=mk("option");o.value=value;dl.appendChild(o);}
+        };
+        if(Array.isArray(data))data.forEach(add);else if(data&&typeof data==="object")Object.values(data).forEach(v=>Array.isArray(v)?v.forEach(add):add(v));
+      }catch(e){message(e.message||"Indian location lookup unavailable.","is-warning");}
+    },250);
   }
   function control(field,value){
     const [no,label,type,opts]=field;let el;
