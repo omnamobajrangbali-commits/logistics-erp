@@ -838,7 +838,34 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ,
                 ADD COLUMN IF NOT EXISTS reviewed_by TEXT`);
             await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS lead_import_errors_pk ON public.lead_import_errors(error_id)`);
-            const r = await pool.query(
+            const requestedBatchId = Number(new URL(req.url, "http://localhost").searchParams.get("batch_id") || 0);
+            let r;
+            if (Number.isSafeInteger(requestedBatchId) && requestedBatchId > 0) {
+                const owned = await pool.query(
+                    `SELECT batch_id, upload_code, inserted_count, duplicate_hold_count, error_count
+                     FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2`,
+                    [companyId, requestedBatchId]
+                );
+                if (!owned.rows.length) return deny(res, 404, "UPLOAD NOT FOUND");
+                r = await pool.query(
+                    `SELECT e.error_id, e.batch_id,
+                            COALESCE(b.upload_code, 'UPLOAD-' || LPAD(e.batch_id::text, 3, '0')) AS upload_code,
+                            e.row_no, e.row_data, e.error_reason, e.review_status, e.created_at
+                     FROM public.lead_import_errors e
+                     INNER JOIN public.lead_import_batches b ON b.batch_id=e.batch_id AND b.company_id=e.company_id
+                     WHERE e.company_id=$1 AND e.batch_id=$2
+                     ORDER BY e.row_no ASC, e.error_id ASC LIMIT 2000`,
+                    [companyId, requestedBatchId]
+                );
+                return sendJson(res, 200, { success: true, batch: owned.rows[0], errors: r.rows,
+                    counts: {
+                        ready: Number(owned.rows[0].inserted_count || 0),
+                        exact: Number(owned.rows[0].duplicate_hold_count || 0),
+                        errors: Number(owned.rows[0].error_count || 0),
+                        returned_rows: r.rows.length
+                    } });
+            }
+            r = await pool.query(
                 `SELECT e.error_id, e.batch_id, COALESCE(b.upload_code, 'UPLOAD-' || LPAD(e.batch_id::text, 3, '0')) AS upload_code,
                         e.row_no, e.row_data, e.error_reason, e.review_status, e.created_at
                  FROM public.lead_import_errors e
@@ -862,13 +889,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
                 const pending = await client.query(
                     `SELECT * FROM public.lead_import_errors
-                     WHERE company_id = $1 AND error_id = $2 AND review_status = 'Pending'
+                     WHERE company_id = $1 AND error_id = $2 AND review_status IN ('Pending','Deleted')
                      FOR UPDATE`,
                     [companyId, errorId]
                 );
                 if (!pending.rows.length) {
                     await client.query("ROLLBACK");
-                    return deny(res, 404, "PENDING IMPORT ROW NOT FOUND");
+                    return deny(res, 404, "IMPORT ROW NOT FOUND OR ALREADY APPROVED");
                 }
                 const original = pending.rows[0];
                 const raw = { ...(original.row_data || {}), ...(body.row_data || {}) };
