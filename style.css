@@ -4944,7 +4944,7 @@ body.erp-fullscreen-lock {
  flex-wrap:nowrap !important;
  white-space:nowrap !important;
  gap:5px !important;
- min-width:174px;
+ min-width:190px;
 }
 #companyModuleContainer #efLeadMaster .ldm-icon-action{
  display:inline-flex !important;
@@ -4979,5 +4979,5 @@ body.erp-fullscreen-lock {
  cursor:not-allowed !important;
 }
 @media(max-width:900px){
- #companyModuleContainer #efLeadMaster .ldm-act-6{min-width:174px}
+ #companyModuleContainer #efLeadMaster .ldm-act-6{min-width:190px}
 }
