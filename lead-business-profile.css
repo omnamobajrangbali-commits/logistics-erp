@@ -32,3 +32,21 @@
 .ldm-v2-business-footer{display:flex;justify-content:flex-end;gap:10px;padding:14px 0 4px}
 @media(max-width:900px){.ldm-v2-business-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){.ldm-v2-business-grid{grid-template-columns:1fr}.ldm-v2-business-selected{align-items:flex-start;flex-direction:column}.ldm-v2-business-footer{flex-direction:column}.ldm-v2-business-footer button{width:100%}}
+
+
+/* Six-tab Business Profile workspace and repeatable route editor */
+.ldm-v2-business-tabs{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 12px;padding:8px;background:#eef3f8;border:1px solid #d8e1eb;border-radius:10px}
+.ldm-v2-business-tabs button{border:1px solid #c8d4e1;background:#fff;color:#23415e;border-radius:7px;padding:9px 13px;font-weight:700;cursor:pointer}
+.ldm-v2-business-tabs button.is-active{background:#174a78;color:#fff;border-color:#174a78}
+.ldm-v2-business-tab-panel{padding:14px;background:#fff;border:1px solid #dce5ee;border-radius:10px}
+.ldm-v2-business-tab-panel[hidden]{display:none!important}
+.ldm-v2-route-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 10px;padding-top:12px;border-top:1px solid #dce5ee;color:#174a78}
+.ldm-v2-route-row{display:grid;grid-template-columns:1fr 1fr 1.2fr auto;gap:10px;align-items:end;padding:12px;margin:9px 0;background:#f7f9fc;border:1px solid #dce5ee;border-radius:9px}
+.ldm-v2-business-header-table th:last-child,.ldm-v2-business-header-table td:last-child{min-width:110px}
+.ldm-v2-business-header-table td{vertical-align:middle}
+.ldm-v2-business-header-table .ldm-v2-header-edit{width:100%;min-width:115px;box-sizing:border-box}
+.ldm-v2-business-header-table td:nth-child(6) .ldm-v2-header-edit{min-width:130px}
+.ldm-v2-business-header-table td:nth-child(8){text-align:center}
+.ldm-v2-business-header-table .ldm-v2-primary{white-space:nowrap}
+@media(max-width:900px){.ldm-v2-route-row{grid-template-columns:1fr 1fr}.ldm-v2-business-tabs{overflow-x:auto;flex-wrap:nowrap}.ldm-v2-business-tabs button{white-space:nowrap}}
+@media(max-width:560px){.ldm-v2-route-row{grid-template-columns:1fr}.ldm-v2-business-tab-panel{padding:9px}}
