@@ -786,7 +786,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const r = await pool.query(
                 `SELECT l.lead_id, l.lead_code, l.source_id, l.lead_source, l.company_name, l.contact_person_name,
                         l.contact_number, l.address, l.lead_status,
-                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('30', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
+                        bp.business_profile_id, (COALESCE(bp.profile_data, '{}'::jsonb) || jsonb_build_object('29', COALESCE(bp.current_transport_problems, '[]'::jsonb))) AS profile_data, bp.recorded_by, bp.record_date,
                         bp.last_modified_by, bp.last_modified_date
                  FROM public.leads l
                  LEFT JOIN public.lead_business_profiles bp
