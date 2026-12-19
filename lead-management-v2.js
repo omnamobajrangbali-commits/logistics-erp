@@ -345,7 +345,7 @@
         };
         const loadImportBatches = async () => {
             const body = $("ldmV2BatchBody"); if (!body) return;
-            body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr>';
+            body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading upload history...</td></tr>';
             try {
                 const result = await api("/api/leads/import-batches"), batches = Array.isArray(result?.batches) ? result.batches : [];
                 body.replaceChildren();
@@ -356,10 +356,49 @@
                      batch.uploaded_at ? new Date(batch.uploaded_at).toLocaleString() : ""].forEach(value => {
                         const td = document.createElement("td"); td.textContent = String(value ?? ""); tr.appendChild(td);
                     });
+                    const actionCell = document.createElement("td");
+                    const cleanButton = document.createElement("button");
+                    cleanButton.type = "button";
+                    cleanButton.className = "ldm-v2-secondary";
+                    cleanButton.textContent = "Clean This Upload";
+                    cleanButton.title = "Clear pending rows and archive only leads created by this upload";
+                    cleanButton.addEventListener("click", async () => {
+                        const batchLabel = batch.upload_code || ("UPLOAD-" + String(batch.batch_id).padStart(3,"0"));
+                        cleanButton.disabled = true;
+                        cleanButton.textContent = "Checking...";
+                        try {
+                            const preview = await api("/api/leads/import-batches/" + encodeURIComponent(batch.batch_id) + "/cleanup-preview");
+                            const counts = preview?.cleanup || {};
+                            const leads = Number(preview?.protected_leads || 0);
+                            const pending = Number(counts.pending_rows || 0);
+                            const ready = Number(counts.ready_rows || 0);
+                            const exact = Number(counts.exact_duplicates || 0);
+                            const possible = Number(counts.possible_matches || 0);
+                            const errors = Number(counts.error_rows || 0);
+                            const confirmText = "CLEAN " + batchLabel + " COMPLETELY?\n\nPending rows: " + pending +
+                                "\nReady: " + ready + "\nExact duplicates: " + exact + "\nPossible matches: " + possible +
+                                "\nErrors: " + errors + "\nLeads linked to this upload to archive: " + leads +
+                                "\n\nOnly this upload will be affected. Its imported leads will be ARCHIVED (not permanently deleted); follow-up and audit history will remain. Other uploads and ERP masters will not be touched.";
+                            if (!window.confirm(confirmText)) return;
+                            cleanButton.textContent = "Cleaning...";
+                            const done = await api("/api/leads/import-batches/" + encodeURIComponent(batch.batch_id) + "/cleanup", {confirm:true});
+                            message(batchLabel + " cleaned: " + Number(done?.deleted_count || 0) + " pending rows cleared, " +
+                                Number(done?.archived_leads || 0) + " linked leads archived.", "is-success");
+                            await loadImportErrors();
+                            await loadImportBatches();
+                        } catch (error) {
+                            message(error.message || "Upload cleanup failed. No other upload was targeted.", "is-error");
+                        } finally {
+                            cleanButton.disabled = false;
+                            cleanButton.textContent = "Clean This Upload";
+                        }
+                    });
+                    actionCell.appendChild(cleanButton);
+                    tr.appendChild(actionCell);
                     body.appendChild(tr);
                 });
-                if (!batches.length) body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">No upload history yet.</td></tr>';
-            } catch { body.innerHTML = '<tr><td colspan="7" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
+                if (!batches.length) body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No upload history yet.</td></tr>';
+            } catch { body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
         };
         host.querySelectorAll("[data-import-filter]").forEach(button => button.addEventListener("click", () => {
             activeImportFilter = button.dataset.importFilter;
