@@ -41,7 +41,7 @@ function normPhone(val) {
 }
 
 function normName(val) {
-    return String(val || "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    return String(val || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 function detectDuplicateMatch(candidate, existingLeads) {
