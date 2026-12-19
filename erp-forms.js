@@ -929,7 +929,7 @@ function renderCrmWorkspace(host){
  function renderCrmDeskRows(){
   const pill=$("crmSummaryPill");
   const records=[
-   ...leads.filter(l=>!l.is_archived).map(l=>({type:"lead",id:l.lead_id,code:l.lead_code,name:l.company_name||l.contact_person_name||l.lead_code,contact:l.contact_person_name,phone:l.contact_number,address:l.address,status:l.verification_status||"Unverified",record:l})),
+   ...leads.filter(l=>!l.is_archived&&!["Merged","Duplicate Hold","Duplicate Rejected"].includes(l.verification_status)).map(l=>({type:"lead",id:l.lead_id,code:l.lead_code,name:l.company_name||l.contact_person_name||l.lead_code,contact:l.contact_person_name,phone:l.contact_number,address:l.address,status:l.verification_status||"Unverified",record:l})),
    ...customers.filter(c=>!["inactive","blocked"].includes(String(c.customer_status||"").toLowerCase())).map(c=>({type:"customer",id:c.customer_id,code:c.customer_code,name:c.customer_name,contact:c.primary_contact_person,phone:c.mobile_number,address:c.registered_address||c.city,status:c.customer_status||"Active",record:c}))
   ];
   if(pill)pill.textContent=`${records.length} Active Records`;
