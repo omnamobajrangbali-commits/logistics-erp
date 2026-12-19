@@ -2093,13 +2093,15 @@ module.exports = async function handleCstEnqApi({
                 saved = r.rows[0];
             }
 
-            await db.query(
+            const linkedFields = await db.query(
                 `UPDATE public.enquiries
                  SET source_type = $1, lead_id = $2, lead_source_id = $3,
                      party_address = $4, lead_source = NULLIF($5, '')
-                 WHERE company_id = $6 AND enquiry_id = $7`,
+                 WHERE company_id = $6 AND enquiry_id = $7
+                 RETURNING source_type, lead_id, lead_source_id, party_address`,
                 [subjectType, leadId, leadSourceId, partyAddress, leadSourceName, cid, saved.enquiry_id]
             );
+            saved = { ...saved, ...(linkedFields.rows[0] || {}) };
             await db.query("COMMIT");
             return sendJson(res, isEdit ? 200 : 201, {
                 success: true,

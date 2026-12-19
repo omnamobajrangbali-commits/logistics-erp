@@ -4981,3 +4981,72 @@ body.erp-fullscreen-lock {
 @media(max-width:900px){
  #companyModuleContainer #efLeadMaster .ldm-act-6{min-width:190px}
 }
+
+
+/* SALES FUNNEL · robust searchable picker and compact lead action polish */
+#companyModuleContainer #efMstHub .ef-mst-open-btn,
+#companyModuleContainer #efMstHub .ef-mst-open-btn > span{
+ color:#ffffff !important;
+}
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select,
+#companyModuleContainer #efLeadMaster .ldm-source-select{
+ text-decoration:none !important;
+}
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-input{
+ width:100% !important;
+ min-height:38px !important;
+ border:1px solid #b8c9db !important;
+ border-radius:7px !important;
+ background:#ffffff !important;
+ color:#172b43 !important;
+ box-shadow:none !important;
+ text-decoration:none !important;
+}
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-input:focus{
+ border-color:#6d9fc7 !important;
+ box-shadow:0 0 0 2px rgba(37,99,168,.10) !important;
+}
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-options{
+ padding:4px !important;
+ border:1px solid #c5d3e0 !important;
+ border-radius:8px !important;
+ background:#ffffff !important;
+ box-shadow:0 12px 26px rgba(16,42,68,.15) !important;
+ text-decoration:none !important;
+}
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option,
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:hover,
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:focus{
+ width:100% !important;
+ min-height:34px !important;
+ margin:0 !important;
+ padding:8px 10px !important;
+ border:0 !important;
+ border-bottom:0 !important;
+ border-radius:5px !important;
+ background:transparent !important;
+ color:#1e344b !important;
+ box-shadow:none !important;
+ text-align:left !important;
+ text-decoration:none !important;
+ outline:0 !important;
+}
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:hover,
+#companyModuleContainer #efLeadMaster .ef-field .ef-searchable-select .ef-searchable-option:focus{
+ background:#eaf3fb !important;
+ color:#174a78 !important;
+}
+#companyModuleContainer #efCrmHub .ef-crm-table td.ef-branch-actions,
+#companyModuleContainer #efCrmHub .ef-crm-table td.ef-branch-actions{
+ white-space:nowrap;
+}
+#companyModuleContainer #efCrmHub .ef-crm-table td.ef-branch-actions .ldm-act-btn{
+ flex:0 0 auto;
+}
+#companyModuleContainer #efLeadMaster .ldm-act-6{
+ flex-flow:row nowrap !important;
+ white-space:nowrap !important;
+}
+#companyModuleContainer #efLeadMaster .ldm-icon-action{
+ flex-shrink:0 !important;
+}
