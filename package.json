@@ -8,7 +8,7 @@
     "lint": "node -e \"const fs=require('fs'),cp=require('child_process'); for (const f of fs.readdirSync('.').filter(x=>x.endsWith('.js'))) cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});\"",
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js",
-    "prestart": "if [ -n \"$RENDER_SERVICE_ID\" ]; then nohup bash scripts/build-vba-template.sh >/tmp/raja-vba-template-build.log 2>&1 & fi"
+    "prestart": "if [ -n \"$RENDER_SERVICE_ID\" ]; then nohup bash scripts/build-vba-template.sh >/dev/stdout 2>&1 & echo \"RAJA VBA XLSM generator launched\"; fi"
   },
   "keywords": [],
   "author": "",
