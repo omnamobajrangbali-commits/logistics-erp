@@ -926,7 +926,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const validCalls = new Set(["Switch Off","Invalid","Call Cut","Received"]);
             const validOutcomes = new Set(BUSINESS_CLASSIFICATIONS);
             for (let i=0;i<rows.length;i++) {
-                const row=rows[i]||{}, leadCode=cleanStr(row.lead_id,60), action=cleanStr(row.action,20).toUpperCase();
+                const row=rows[i]||{}, leadCode=cleanStr(row.lead_id,60), action=cleanStr(row.action,20).toUpperCase() || "SAVE";
                 if (!leadCode) { results.push({rowNo:i+2,status:"error",reason:"Lead ID is required."}); continue; }
                 const leadRes=await pool.query("SELECT lead_id,lead_code FROM public.leads WHERE company_id=$1 AND lead_code=$2 AND COALESCE(is_archived,FALSE)=FALSE",[companyId,leadCode]);
                 if (!leadRes.rows.length) { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Lead ID not found or already inactive. No action applied."}); continue; }
@@ -953,6 +953,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 if(callStatus!=="Received"&&outcome){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Conversation Outcome is only allowed for Received."});continue;}
                 if((callStatus==="Switch Off"||callStatus==="Call Cut"||outcome==="Requested Callback")&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Valid Next Follow-up Date is required."});continue;}
                 if(nextDate&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)){results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date must be YYYY-MM-DD."});continue;}
+                const parsedDate = nextDate ? new Date(nextDate + "T00:00:00Z") : null;
+                const validCalendarDate = !nextDate || (parsedDate && !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0,10) === nextDate);
+                if (!validCalendarDate) { results.push({rowNo:i+2,lead_id:leadCode,status:"error",reason:"Next Follow-up Date is not a valid calendar date."}); continue; }
                 const callOutcome=callStatus==="Received"?"Contact Successful":callStatus==="Invalid"?"Invalid Number":callStatus;
                 const leadStatus=callStatus==="Invalid"||outcome==="Not Interested"?"Close":"Open";
                 const workBucket=callStatus==="Received"?(outcome||"Received"):callStatus==="Invalid"?"Invalid":callStatus;
