@@ -5,7 +5,7 @@ import zipfile
 import xlsxwriter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-VBA_BIN = os.path.join(ROOT, "vbaProject.bin")
+VBA_BIN = os.path.join(os.path.dirname(__file__), "vbaProject.bin")
 OUTPUT_DIR = os.path.join(ROOT, "public", "templates")
 OUTPUT = os.path.join(OUTPUT_DIR, "RAJA_ERP_Lead_Import_Template.xlsm")
 HEADERS = [
