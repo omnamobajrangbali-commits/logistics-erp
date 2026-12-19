@@ -363,6 +363,20 @@ async function ensureSchema(pool) {
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_routes_profile ON public.lead_business_profile_routes(company_id, business_profile_id, display_order)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_business_profile_audit (
+                audit_id BIGSERIAL PRIMARY KEY,
+                company_id BIGINT NOT NULL,
+                business_profile_id BIGINT NOT NULL REFERENCES public.lead_business_profiles(business_profile_id) ON DELETE CASCADE,
+                lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
+                previous_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+                updated_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+                previous_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
+                updated_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
+                modified_by VARCHAR(120),
+                modified_by_user_id BIGINT,
+                modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_audit_profile ON public.lead_business_profile_audit(company_id, business_profile_id, modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_priority_options (
                 priority_id SERIAL PRIMARY KEY,
                 priority_code VARCHAR(40) NOT NULL UNIQUE,
@@ -863,6 +877,18 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     await client.query("COMMIT");
                     return sendJson(res, 200, { success: true, lead: leadUpdate.rows[0], profile: null, routes: [] });
                 }
+                const previousProfile = await client.query(
+                    `SELECT business_profile_id, profile_data FROM public.lead_business_profiles
+                     WHERE company_id=$1 AND lead_id=$2 FOR UPDATE`,
+                    [companyId, leadId]
+                );
+                const previousRoutes = previousProfile.rows.length
+                    ? await client.query(
+                        `SELECT origin_location, destination_location, route_remarks, display_order
+                         FROM public.lead_business_profile_routes WHERE company_id=$1 AND business_profile_id=$2 ORDER BY display_order, route_id`,
+                        [companyId, previousProfile.rows[0].business_profile_id]
+                      )
+                    : { rows: [] };
                 const saved = await client.query(
                     `INSERT INTO public.lead_business_profiles
                         (company_id, lead_id, profile_data, current_transport_problems, recorded_by, recorded_by_user_id, record_date, last_modified_by, last_modified_by_user_id, last_modified_date)
@@ -882,6 +908,15 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         [companyId, saved.rows[0].business_profile_id, leadId, route.origin_location, route.destination_location, route.route_remarks, route.display_order]
                     );
                 }
+                await client.query(
+                    `INSERT INTO public.lead_business_profile_audit
+                        (company_id, business_profile_id, lead_id, previous_profile_data, updated_profile_data,
+                         previous_routes, updated_routes, modified_by, modified_by_user_id)
+                     VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9)`,
+                    [companyId, saved.rows[0].business_profile_id, leadId,
+                     JSON.stringify(previousProfile.rows[0]?.profile_data || {}), JSON.stringify(profileData),
+                     JSON.stringify(previousRoutes.rows), JSON.stringify(routeRecords), actor, actorId]
+                );
                 await recordLeadAuditDiff(client, {
                     companyId, leadId, oldRow: old,
                     newValues: { lead_source: leadSource, company_name: companyName,
