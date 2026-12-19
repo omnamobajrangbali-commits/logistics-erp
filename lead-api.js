@@ -50,7 +50,7 @@ function detectDuplicateMatch(candidate, existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
         const e = { company: normName(ex.company_name), person: normName(ex.contact_person_name), phone: normPhone(ex.contact_number), address: normName(ex.address) };
         const phoneMatch = c.phone.length === 10 && e.phone.length === 10 && c.phone === e.phone;
-        const exact = Boolean(c.company && c.person && c.address && c.phone.length === 10)
+        const exact = Boolean(c.company && c.phone.length === 10)
             && c.company === e.company && c.person === e.person && c.phone === e.phone && c.address === e.address;
         if (exact) return { matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name, match_type: "exact_duplicate", match_class: "exact", match_reason: `All four identity fields match ${ex.lead_code} after removing spaces and special characters.` };
         const companyPersonMatch = Boolean(c.company && c.person) && c.company === e.company && c.person === e.person;
@@ -754,10 +754,15 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     company_name: v.company_name, contact_person_name: v.contact_person_name,
                     contact_number: v.contact_number, address: v.address
                 }, existing.rows);
-                if (dup) {
+                if (dup && dup.match_class === "exact") {
                     await client.query("ROLLBACK");
                     return sendJson(res, 409, { success: false, duplicate: true, duplicateMatch: dup,
-                        message: dup.match_class === "exact" ? "This row still exactly matches an existing lead. It cannot be added." : "Possible duplicate still exists. Review the matched lead before approving." });
+                        message: "This row still exactly matches an existing lead. It cannot be added." });
+                }
+                if (dup && dup.match_class === "possible" && body.confirm_possible_unique !== true) {
+                    await client.query("ROLLBACK");
+                    return sendJson(res, 409, { success: false, duplicate: true, duplicateMatch: dup,
+                        message: "Possible duplicate found. Confirm that this is a different lead before approving." });
                 }
                 const leadCode = await generateNextLeadCode(client, companyId);
                 const sourceId = v.matchedSource ? v.matchedSource.source_id : null;
