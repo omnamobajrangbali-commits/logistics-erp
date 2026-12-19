@@ -188,18 +188,13 @@
                             <small>Supported: .xlsx, .xls (Excel XML) and .csv · Maximum 8 MB</small>
                             <input id="ldmV2File" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/xml">
                         </label>
-                        <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Check Duplicates</button></div>
+                        <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Upload Excel</button></div>
                         <p class="ldm-v2-note">Exact duplicate tabhi jab Company Name, Contact Person, Contact Number aur Address chaaron normalize karne ke baad match karein. Sirf phone match hua toh Possible Duplicate mein jayega.</p>
                     </div>
                     <div id="ldmV2ImportResult" class="ldm-v2-import-result" hidden>
-                        <div class="ldm-v2-section-head"><div><h3>05 · IMPORT ERRORS / PENDING LEADS</h3><p id="ldmV2ImportResultSummary">Rejected rows are stored in ERP until reviewed.</p></div><button type="button" id="ldmV2RefreshErrors" class="ldm-v2-secondary">↻ Refresh</button></div>
-                        <nav class="ldm-v2-result-tabs">
-                            <button type="button" class="is-active" data-import-filter="all">ALL PENDING <span id="ldmV2ErrorCount">0</span></button>
-                            <button type="button" data-import-filter="exact">EXACT DUPLICATES <span id="ldmV2ExactErrorCount">0</span></button>
-                            <button type="button" data-import-filter="possible">POSSIBLE MATCHES <span id="ldmV2PossibleErrorCount">0</span></button>
-                            <button type="button" data-import-filter="errors">ERRORS <span id="ldmV2OnlyErrorCount">0</span></button>
-                        </nav>
-                        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"><tr><td colspan="9" class="ldm-v2-empty">Loading saved pending rows...</td></tr></tbody></table></div>
+                        <div class="ldm-v2-section-head"><div><h3 id="ldmV2SelectedUploadTitle">UPLOAD REVIEW</h3><p id="ldmV2ImportResultSummary">Upload History mein kisi Upload ID ko select karein.</p></div><button type="button" id="ldmV2RefreshErrors" class="ldm-v2-secondary">↻ Refresh</button></div>
+                        <div id="ldmV2UploadCounts" class="ldm-v2-preview-stats"></div>
+                        <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>Excel Row</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
                     </div>
                     <div class="ldm-v2-import-result">
                         <div class="ldm-v2-section-head"><div><h3>UPLOAD HISTORY</h3><p>Har upload ka alag ID aur uska result.</p></div><button type="button" id="ldmV2RefreshBatches" class="ldm-v2-secondary">↻ Refresh</button></div>
@@ -259,7 +254,8 @@
         let previewRows = [];
         let duplicateRows = [];
         let savedImportErrors = [];
-        let activeImportFilter = "all";
+        let activeImportFilter = "ready";
+        let selectedImportBatchId = null;
 
         const message = (text, kind = "") => {
             const node = $("ldmV2Message");
@@ -269,7 +265,7 @@
         const switchView = name => {
             host.querySelectorAll("[data-ldm-panel]").forEach(panel => { panel.hidden = panel.dataset.ldmPanel !== name; });
             host.querySelectorAll("[data-ldm-view]").forEach(button => button.classList.toggle("is-active", button.dataset.ldmView === name));
-            if (name === "upload") { $("ldmV2ImportResult").hidden = false; loadImportErrors(); loadImportBatches(); }
+            if (name === "upload") { $("ldmV2ImportResult").hidden = !selectedImportBatchId; loadImportErrors(); loadImportBatches(); }
             if (name === "duplicates") loadDuplicates();
             if (name === "calls") loadCallQueue();
         };
@@ -292,50 +288,31 @@
         };
         const renderImportErrors = () => {
             const body = $("ldmV2ErrorBody");
-            const exactDuplicates = savedImportErrors.filter(item => String(item.error_reason || "").startsWith("EXACT DUPLICATE:"));
-            const possibleDuplicates = savedImportErrors.filter(item => String(item.error_reason || "").startsWith("POSSIBLE DUPLICATE:"));
-            const errors = savedImportErrors.filter(item => !/^(EXACT DUPLICATE|POSSIBLE DUPLICATE):/.test(String(item.error_reason || "")));
-            $("ldmV2ErrorCount").textContent = String(savedImportErrors.length);
-            $("ldmV2ExactErrorCount").textContent = String(exactDuplicates.length);
-            $("ldmV2PossibleErrorCount").textContent = String(possibleDuplicates.length);
-            $("ldmV2OnlyErrorCount").textContent = String(errors.length);
-            $("ldmV2ImportResultSummary").textContent = exactDuplicates.length + " exact duplicate(s) · " + possibleDuplicates.length + " possible match(es) · " + errors.length + " error row(s). Correct and recheck before approval.";
-            body.replaceChildren();
-            const rows = activeImportFilter === "exact" ? exactDuplicates : activeImportFilter === "possible" ? possibleDuplicates : activeImportFilter === "errors" ? errors : savedImportErrors;
-            rows.forEach(item => {
-                const data = item.row_data || {}, tr = document.createElement("tr");
-                [item.upload_code || ("UPLOAD-" + String(item.batch_id).padStart(3,"0")), item.row_no,
-                 data.company_name || data["Company Name"] || "", data.contact_person_name || data["Contact Person Name"] || "",
-                 data.contact_number || data["Contact Person Contact Number"] || "", data.lead_source || data["Lead Source"] || "",
-                 data.address || data["Address"] || "", item.error_reason || "Needs review"].forEach(value => {
-                    const td = document.createElement("td"); td.textContent = String(value ?? ""); tr.appendChild(td);
-                });
-                const actionCell = document.createElement("td"), approve = document.createElement("button");
-                approve.type = "button"; approve.className = "ldm-v2-secondary"; approve.textContent = "Fix & Approve";
-                approve.addEventListener("click", async () => {
-                    const fields = [["lead_source","Lead Source"],["company_name","Company Name"],["contact_person_name","Contact Person"],["contact_number","Contact Number"],["address","Address"]];
-                    const corrected = {}, aliases = {lead_source:"Lead Source",company_name:"Company Name",contact_person_name:"Contact Person Name",contact_number:"Contact Person Contact Number",address:"Address"};
-                    for (const [key,label] of fields) {
-                        const value = window.prompt(label + " (correct if needed)", data[key] || data[aliases[key]] || "");
-                        if (value === null) return;
-                        corrected[key] = value;
-                    }
-                    let confirmPossibleUnique = false;
-                    if (String(item.error_reason || "").startsWith("POSSIBLE DUPLICATE:")) {
-                        confirmPossibleUnique = window.confirm("Possible match mila hai. Matched lead ko check kar liya hai aur yeh alag lead hai? Yes karne par hi add hoga.");
-                        if (!confirmPossibleUnique) return;
-                    }
-                    approve.disabled = true; approve.textContent = "Checking...";
-                    try {
-                        const result = await api("/api/leads/import-errors/" + encodeURIComponent(item.error_id) + "/approve", {row_data:corrected, confirm_possible_unique:confirmPossibleUnique});
-                        message((item.upload_code || "Upload") + " · " + (result?.lead?.lead_code || "Lead") + " added to Lead Master.", "is-success");
-                        await loadImportErrors(); await loadImportBatches();
-                    } catch (error) { message(error.message || "This row is still invalid or matches an existing lead.", "is-error"); }
-                    finally { approve.disabled = false; approve.textContent = "Fix & Approve"; }
-                });
-                actionCell.appendChild(approve); tr.appendChild(actionCell); body.appendChild(tr);
+            const batchRows = savedImportErrors.filter(item => Number(item.batch_id) === Number(selectedImportBatchId));
+            const exact = batchRows.filter(item => String(item.error_reason || "").startsWith("EXACT DUPLICATE:"));
+            const possible = batchRows.filter(item => String(item.error_reason || "").startsWith("POSSIBLE DUPLICATE:"));
+            const ready = batchRows.filter(item => String(item.error_reason || "").startsWith("READY TO SEND"));
+            const errors = batchRows.filter(item => String(item.error_reason || "").startsWith("ERROR:") || (!/^(READY TO SEND|EXACT DUPLICATE:|POSSIBLE DUPLICATE:)/.test(String(item.error_reason || ""))));
+            const counts = $("ldmV2UploadCounts"); counts.replaceChildren();
+            [["ready","READY TO SEND",ready.length],["exact","EXACT DUPLICATES",exact.length],["possible","POSSIBLE MATCHES",possible.length],["errors","ERRORS",errors.length]].forEach(([key,label,count]) => {
+                const card=document.createElement("button"); card.type="button"; card.className="ldm-v2-stat-card"; card.innerHTML="<strong>"+count+"</strong><span>"+label+"</span>";
+                card.classList.toggle("is-active",activeImportFilter===key); card.addEventListener("click",()=>{activeImportFilter=key;renderImportErrors();}); counts.appendChild(card);
             });
-            if (!rows.length) body.innerHTML = '<tr><td colspan="9" class="ldm-v2-empty">No rows in this tab.</td></tr>';
+            const rows = activeImportFilter==="ready"?ready:activeImportFilter==="exact"?exact:activeImportFilter==="possible"?possible:activeImportFilter==="errors"?errors:[];
+            $("ldmV2CategoryRows").hidden = !selectedImportBatchId || !["ready","exact","possible","errors"].includes(activeImportFilter);
+            body.replaceChildren();
+            rows.forEach(item=>{
+                const data=item.row_data||{},tr=document.createElement("tr");
+                [item.upload_code||("UPLOAD-"+String(item.batch_id).padStart(3,"0")),item.row_no,data.company_name||data["Company Name"]||"",data.contact_person_name||data["Contact Person Name"]||"",data.contact_number||data["Contact Person Contact Number"]||"",data.lead_source||data["Lead Source"]||"",data.address||data["Address"]||"",item.error_reason||"Needs review"].forEach(v=>{const td=document.createElement("td");td.textContent=String(v??"");tr.appendChild(td);});
+                const cell=document.createElement("td"),button=document.createElement("button");button.type="button";button.className="ldm-v2-secondary";button.textContent="Fix & Approve";button.disabled=String(item.error_reason||"").startsWith("EXACT DUPLICATE:");
+                button.addEventListener("click",async()=>{
+                    const fields=[["lead_source","Lead Source"],["company_name","Company Name"],["contact_person_name","Contact Person"],["contact_number","Contact Number"],["address","Address"]],corrected={},aliases={lead_source:"Lead Source",company_name:"Company Name",contact_person_name:"Contact Person Name",contact_number:"Contact Person Contact Number",address:"Address"};
+                    for(const [key,label] of fields){const v=window.prompt(label+" (correct if needed)",data[key]||data[aliases[key]]||"");if(v===null)return;corrected[key]=v;}
+                    let confirmPossible=false;if(String(item.error_reason||"").startsWith("POSSIBLE DUPLICATE:")){confirmPossible=window.confirm("Possible match mila hai. Kya yeh alag lead hai?");if(!confirmPossible)return;}
+                    button.disabled=true;try{const r=await api("/api/leads/import-errors/"+encodeURIComponent(item.error_id)+"/approve",{row_data:corrected,confirm_possible_unique:confirmPossible});message((item.upload_code||"Upload")+" · "+(r?.lead?.lead_code||"Lead")+" added to Lead Master.","is-success");await loadImportErrors();await loadImportBatches();}catch(e){message(e.message||"This row is still invalid or matches an existing lead.","is-error");}finally{button.disabled=false;}
+                });cell.appendChild(button);tr.appendChild(cell);body.appendChild(tr);
+            });
+            if(selectedImportBatchId){$("ldmV2ImportResult").hidden=false;$("ldmV2SelectedUploadTitle").textContent="UPLOAD-"+String(selectedImportBatchId).padStart(3,"0")+" · REVIEW";$("ldmV2ImportResultSummary").textContent="Count par click karein; us category ki rows yahin khulengi.";}
         };
         const loadImportErrors = async () => {
             const body = $("ldmV2ErrorBody");
@@ -356,6 +333,9 @@
                      batch.uploaded_at ? new Date(batch.uploaded_at).toLocaleString() : ""].forEach(value => {
                         const td = document.createElement("td"); td.textContent = String(value ?? ""); tr.appendChild(td);
                     });
+                    tr.style.cursor = "pointer";
+                    tr.title = "Open this upload categories";
+                    tr.addEventListener("click", event => { if (event.target.closest("button")) return; selectedImportBatchId=Number(batch.batch_id); activeImportFilter="ready"; $("ldmV2ImportResult").hidden=false; renderImportErrors(); $("ldmV2ImportResult").scrollIntoView({behavior:"smooth",block:"start"}); });
                     const actionCell = document.createElement("td");
                     const cleanButton = document.createElement("button");
                     cleanButton.type = "button";
@@ -400,11 +380,6 @@
                 if (!batches.length) body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No upload history yet.</td></tr>';
             } catch { body.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
         };
-        host.querySelectorAll("[data-import-filter]").forEach(button => button.addEventListener("click", () => {
-            activeImportFilter = button.dataset.importFilter;
-            host.querySelectorAll("[data-import-filter]").forEach(item => item.classList.toggle("is-active", item === button));
-            renderImportErrors();
-        }));
         $("ldmV2RefreshErrors").addEventListener("click", loadImportErrors);
         $("ldmV2RefreshBatches").addEventListener("click", loadImportBatches);
 
@@ -548,7 +523,7 @@
                 message(error.message || "Unable to read or check this file.", "is-error");
             } finally {
                 button.disabled = !selectedFile;
-                button.textContent = "Check Duplicates";
+                button.textContent = "Upload Excel";
             }
         });
 
@@ -626,6 +601,10 @@
                 $("ldmV2ImportResultSummary").textContent = `${batch.upload_code || "Upload"} · ${counts.total || importRows.length} rows staged · ${counts.ready || 0} ready · ${counts.duplicates_held || 0} duplicates · ${counts.invalid_errors || 0} errors · 0 added (awaiting approval)`;
                 await loadImportErrors();
                 await loadImportBatches();
+                selectedImportBatchId = Number(batch.batch_id);
+                activeImportFilter = "ready";
+                renderImportErrors();
+                $("ldmV2ImportResult").hidden = false;
                 $("ldmV2PreviewWrap").hidden = true;
                 $("ldmV2File").value = ""; selectedFile = null; importRows = []; previewRows = [];
                 $("ldmV2FileName").textContent = "No file selected"; $("ldmV2Check").disabled = true;
