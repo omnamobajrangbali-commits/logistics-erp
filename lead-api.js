@@ -418,6 +418,9 @@ function validateImportRow(raw, activeSourceMap) {
             lead_source, company_name, contact_person_name, contact_number, address, additional_info, matchedSource: null
         };
     }
+    if (!company_name) {
+        errors.push("Company Name is required.");
+    }
     if (contact_number) {
         const digits = contact_number.replace(/\D+/g, "");
         if (!/^[0-9+()\s-]+$/.test(contact_number) || digits.length < 7 || digits.length > 15) {
@@ -732,7 +735,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                  JOIN public.leads l ON l.lead_id = dr.lead_id
                  LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
                  LEFT JOIN public.leads ml ON ml.lead_id = dr.matched_lead_id
-                 WHERE dr.company_id = $1
+                 WHERE dr.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
                  ORDER BY (CASE WHEN dr.review_status = 'Pending' THEN 0 ELSE 1 END), dr.created_at DESC`,
                 [companyId]
             );
@@ -1083,6 +1086,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                          VALUES ($1,$2,'Record Status',$3,'Archived','Archive',$4,$5)`,
                         [companyId, leadId, existing.rows[0].verification_status || "Active", actor, actorId]
                     );
+                    await client.query(
+                        `UPDATE public.lead_duplicate_reviews
+                         SET review_status = 'Archived', checker_remark = 'Lead archived by user action',
+                             reviewed_by = $1, reviewed_by_user_id = $2, reviewed_at = NOW()
+                         WHERE company_id = $3 AND lead_id = $4 AND review_status = 'Pending'`,
+                        [actor, actorId, companyId, leadId]
+                    );
                     await client.query("COMMIT");
                     return sendJson(res, 200, {
                         success: true,
@@ -1179,6 +1189,17 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 if (existingLead) {
+                    const duplicateCandidates = await client.query(
+                        `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
+                         FROM public.leads
+                         WHERE company_id = $1 AND lead_id <> $2 AND COALESCE(is_archived, FALSE) = FALSE`,
+                        [companyId, existingLead.lead_id]
+                    );
+                    const editDuplicate = detectDuplicateMatch(
+                        { company_name: companyName, contact_number: contactNumber, address },
+                        duplicateCandidates.rows
+                    );
+
                     const changeSource = cleanStr(body.change_source, 60) || "Manual Edit";
                     const auditChanges = await recordLeadAuditDiff(client, {
                         companyId,
@@ -1205,18 +1226,63 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                          RETURNING *`,
                         [resolvedSourceId, resolvedSourceName, companyName, contactName, contactNumber, address, additionalInfo, actor, companyId, existingLead.lead_id]
                     );
+                    if (editDuplicate) {
+                        const pendingReview = await client.query(
+                            `UPDATE public.lead_duplicate_reviews
+                             SET matched_lead_id = $1, match_type = $2, match_reason = $3,
+                                 review_status = 'Pending', checker_remark = NULL,
+                                 reviewed_by = NULL, reviewed_by_user_id = NULL, reviewed_at = NULL
+                             WHERE review_id = (
+                                 SELECT review_id FROM public.lead_duplicate_reviews
+                                 WHERE company_id = $4 AND lead_id = $5 AND review_status = 'Pending'
+                                 ORDER BY created_at DESC LIMIT 1
+                             )
+                             RETURNING review_id`,
+                            [editDuplicate.matched_lead_id, editDuplicate.match_type, editDuplicate.match_reason, companyId, existingLead.lead_id]
+                        );
+                        if (!pendingReview.rows.length) {
+                            await client.query(
+                                `INSERT INTO public.lead_duplicate_reviews
+                                 (company_id, lead_id, matched_lead_id, match_type, match_reason, review_status)
+                                 VALUES ($1, $2, $3, $4, $5, 'Pending')`,
+                                [companyId, existingLead.lead_id, editDuplicate.matched_lead_id, editDuplicate.match_type, editDuplicate.match_reason]
+                            );
+                        }
+                        await client.query(
+                            `UPDATE public.leads SET verification_status = 'Duplicate Hold'
+                             WHERE company_id = $1 AND lead_id = $2`,
+                            [companyId, existingLead.lead_id]
+                        );
+                    } else {
+                        await client.query(
+                            `UPDATE public.lead_duplicate_reviews
+                             SET review_status = 'Approved Unique', checker_remark = 'Edited; exact duplicate check passed',
+                                 reviewed_by = $1, reviewed_by_user_id = $2, reviewed_at = NOW()
+                             WHERE company_id = $3 AND lead_id = $4 AND review_status = 'Pending'`,
+                            [actor, actorId, companyId, existingLead.lead_id]
+                        );
+                        await client.query(
+                            `UPDATE public.leads SET verification_status = 'Unverified'
+                             WHERE company_id = $1 AND lead_id = $2 AND verification_status = 'Duplicate Hold'`,
+                            [companyId, existingLead.lead_id]
+                        );
+                    }
+                    const finalLead = await client.query(
+                        `SELECT * FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
+                        [companyId, existingLead.lead_id]
+                    );
                     await client.query("COMMIT");
                     return sendJson(res, 200, {
                         success: true,
-                        lead: { ...upd.rows[0], source_code: resolvedSourceCode, source_name: resolvedSourceName },
+                        lead: { ...finalLead.rows[0], source_code: resolvedSourceCode, source_name: resolvedSourceName },
                         auditChanges,
-                        duplicateMatch: null
+                        duplicateMatch: editDuplicate
                     });
                 }
 
                 const existingRes = await client.query(
                     `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
-                     FROM public.leads WHERE company_id = $1`,
+                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
