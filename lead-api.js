@@ -392,6 +392,7 @@ function validateImportRow(raw, activeSourceMap) {
             lead_source, company_name, contact_person_name, contact_number, address, additional_info, matchedSource: null
         };
     }
+    if (!company_name) errors.push("Company Name is required.");
     if (contact_number) {
         const digits = contact_number.replace(/\D+/g, "");
         if (!/^[0-9+()\s-]+$/.test(contact_number) || digits.length < 7 || digits.length > 15) {
@@ -1705,15 +1706,37 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             try {
                 await client.query("BEGIN");
                 const selected = await client.query(
-                    `SELECT review_id, lead_id FROM public.lead_duplicate_reviews
-                     WHERE company_id = $1 AND review_id = ANY($2::bigint[])
-                       AND review_status = 'Pending'
-                     FOR UPDATE`,
+                    `SELECT dr.review_id, dr.lead_id, dr.matched_lead_id,
+                            l.company_name, l.contact_person_name, l.contact_number, l.address,
+                            ml.lead_code AS matched_lead_code, ml.company_name AS matched_company_name,
+                            ml.contact_person_name AS matched_contact_person_name,
+                            ml.contact_number AS matched_contact_number, ml.address AS matched_address
+                     FROM public.lead_duplicate_reviews dr
+                     JOIN public.leads l ON l.company_id = dr.company_id AND l.lead_id = dr.lead_id
+                     LEFT JOIN public.leads ml ON ml.lead_id = dr.matched_lead_id
+                     WHERE dr.company_id = $1 AND dr.review_id = ANY($2::bigint[])
+                       AND dr.review_status = 'Pending'
+                     FOR UPDATE OF dr`,
                     [companyId, ids]
                 );
                 if (selected.rows.length !== ids.length) {
                     await client.query("ROLLBACK");
                     return deny(res, 409, "ONE OR MORE REVIEWS ARE NO LONGER PENDING. REFRESH AND TRY AGAIN.");
+                }
+                const exactDuplicate = selected.rows.find(row => {
+                    const match = detectDuplicateMatch({
+                        company_name: row.company_name, contact_person_name: row.contact_person_name,
+                        contact_number: row.contact_number, address: row.address
+                    }, [{
+                        lead_id: row.matched_lead_id, lead_code: row.matched_lead_code,
+                        company_name: row.matched_company_name, contact_person_name: row.matched_contact_person_name,
+                        contact_number: row.matched_contact_number, address: row.matched_address
+                    }]);
+                    return match && match.match_class === "exact";
+                });
+                if (exactDuplicate) {
+                    await client.query("ROLLBACK");
+                    return deny(res, 409, "EXACT DUPLICATE CANNOT BE APPROVED AS UNIQUE. Keep it out of Lead Master.");
                 }
                 const leadIds = selected.rows.map(row => row.lead_id);
                 await client.query(
