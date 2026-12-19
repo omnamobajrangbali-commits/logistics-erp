@@ -190,7 +190,7 @@
                             <input id="ldmV2File" type="file" accept=".xlsx,.xlsm,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel.sheet.macroEnabled.12,application/xml">
                         </label>
                         <div class="ldm-v2-file-row"><span id="ldmV2FileName">No file selected</span><button type="button" id="ldmV2Check" class="ldm-v2-primary" disabled>Check Duplicates</button></div>
-                        <p class="ldm-v2-note">Only exact normalized Company Name or Address is a duplicate. Phone Number and Contact Person are not duplicate keys.</p>
+                        <p class="ldm-v2-note">Duplicate only when normalized Company Name, last 10 Contact Number digits, or normalized Address matches exactly. Contact Person alone is never a duplicate.</p>
                     </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
                         <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewApprove" class="ldm-v2-secondary" disabled>Approve Selected</button><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div></div>
