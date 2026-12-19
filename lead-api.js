@@ -1,7 +1,7 @@
 "use strict";
 
 const CALL_OUTCOMES = ["Switch Off", "Call Cut", "Not Reachable", "Invalid Number", "Wrong Contact Person", "Contact Successful"];
-const BUSINESS_CLASSIFICATIONS = ["Transport Requirement Available", "Requested Company Visit", "Requested Callback", "No Current Requirement", "Existing Transporter", "Not Interested"];
+const BUSINESS_CLASSIFICATIONS = ["Transport Requirement Available", "Requested Company Visit", "Requested Callback", "No Current Requirement", "Not Interested", "Wrong Contact Person", "Existing Transporter"];
 const FOLLOWUP_OUTCOMES = CALL_OUTCOMES;
 
 const TEMPLATE_HEADERS = [
@@ -272,6 +272,9 @@ async function ensureSchema(pool) {
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS business_classification VARCHAR(100)`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS work_bucket VARCHAR(40)`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS lead_status VARCHAR(10) NOT NULL DEFAULT 'Open'`,
+            `UPDATE public.leads SET lead_status = CASE WHEN call_outcome = 'Invalid Number' OR business_classification = 'Not Interested' THEN 'Close' ELSE 'Open' END`,
+            `UPDATE public.leads SET work_bucket = CASE WHEN call_outcome = 'Invalid Number' THEN 'Invalid' WHEN call_outcome IN ('Switch Off','Call Cut') THEN call_outcome WHEN call_outcome = 'Contact Successful' THEN COALESCE(NULLIF(business_classification,''),'Received') ELSE 'Uncalled' END WHERE COALESCE(work_bucket,'') IN ('Retry Queue','Hot / Priority','Field Visit Queue','Callback Queue','Hold / Future','Closed')`,
             `CREATE INDEX IF NOT EXISTS ix_leads_company_work_bucket ON public.leads (company_id, work_bucket, next_followup_date)`,
             `CREATE INDEX IF NOT EXISTS ix_lead_followups_lead ON public.lead_followups (company_id, lead_id, created_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_field_visits (
@@ -768,10 +771,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // GET call-verification buckets; Field Visit remains a separate activity.
         if (method === "GET" && urlPath === "/api/leads/call-queue") {
             const r = await pool.query(
-                `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address,
-                        call_outcome, business_classification, work_bucket, next_followup_date,
-                        latest_remark, last_followup_at, created_at
-                 FROM public.leads WHERE company_id=$1 AND COALESCE(is_archived,FALSE)=FALSE
+                `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                        COALESCE(ls.source_name,l.lead_source,'') AS source_name, l.lead_source, l.call_outcome, l.business_classification, l.work_bucket, l.lead_status, l.next_followup_date,
+                        l.latest_remark, l.last_followup_at, l.created_at
+                 FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE
                  ORDER BY CASE WHEN work_bucket IS NULL THEN 0 ELSE 1 END, next_followup_date NULLS FIRST, created_at DESC
                  LIMIT 1000`, [companyId]
             );
@@ -1536,21 +1539,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             if (!CALL_OUTCOMES.includes(callOutcome)) return deny(res, 400, "SELECT A VALID CALL OUTCOME");
             if (callOutcome === "Contact Successful" && !BUSINESS_CLASSIFICATIONS.includes(classification)) return deny(res, 400, "SELECT A BUSINESS CLASSIFICATION");
             if (callOutcome !== "Contact Successful" && classification) return deny(res, 400, "BUSINESS CLASSIFICATION IS ONLY ALLOWED AFTER CONTACT SUCCESSFUL");
-            const needsNextDate = ["Switch Off", "Call Cut", "Not Reachable"].includes(callOutcome) || ["Requested Callback", "No Current Requirement", "Existing Transporter"].includes(classification);
+            const needsNextDate = ["Switch Off", "Call Cut"].includes(callOutcome) || classification === "Requested Callback";
             if (needsNextDate && !nextFollowupDate) return deny(res, 400, "NEXT FOLLOW-UP DATE IS REQUIRED FOR THIS OUTCOME");
-            let workBucket = "Closed";
-            if (["Switch Off", "Call Cut", "Not Reachable"].includes(callOutcome)) workBucket = "Retry Queue";
-            else if (callOutcome === "Contact Successful") {
-                const bucketMap = {
-                    "Transport Requirement Available": "Hot / Priority",
-                    "Requested Company Visit": "Field Visit Queue",
-                    "Requested Callback": "Callback Queue",
-                    "No Current Requirement": "Hold / Future",
-                    "Existing Transporter": "Hold / Future",
-                    "Not Interested": "Closed"
-                };
-                workBucket = bucketMap[classification];
-            }
+            const leadStatus = callOutcome === "Invalid Number" || classification === "Not Interested" ? "Close" : "Open";
+            let workBucket = callOutcome === "Contact Successful" ? (classification || "Received") : callOutcome === "Invalid Number" ? "Invalid" : callOutcome;
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
@@ -1564,11 +1556,11 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     [companyId, leadId, followupDate, nextFollowupDate, callOutcome, remarks, workBucket, actor, actorId, classification || null]
                 );
                 const upd = await client.query(
-                    `UPDATE public.leads SET call_outcome=$1, business_classification=$2, work_bucket=$3,
-                        next_followup_date=$4, latest_outcome=$1, latest_remark=$5, last_followup_at=NOW(),
-                        followup_count=followup_count+1, updated_by=$6, updated_at=NOW()
-                     WHERE company_id=$7 AND lead_id=$8 RETURNING *`,
-                    [callOutcome, classification || null, workBucket, nextFollowupDate, remarks, actor, companyId, leadId]
+                    `UPDATE public.leads SET call_outcome=$1, business_classification=$2, work_bucket=$3, lead_status=$4,
+                        next_followup_date=$5, latest_outcome=$1, latest_remark=$6, last_followup_at=NOW(),
+                        followup_count=followup_count+1, updated_by=$7, updated_at=NOW()
+                     WHERE company_id=$8 AND lead_id=$9 RETURNING *`,
+                    [callOutcome, classification || null, workBucket, leadStatus, nextFollowupDate, remarks, actor, companyId, leadId]
                 );
                 await client.query("COMMIT");
                 return sendJson(res, 201, { success: true, followup: ins.rows[0], lead: upd.rows[0] });

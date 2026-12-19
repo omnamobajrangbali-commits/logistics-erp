@@ -215,16 +215,16 @@
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="calls" hidden>
-                    <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3><p>Level A records the call result. Level B opens only after Contact Successful. Field visits remain separate.</p></div><button type="button" id="ldmV2RefreshCalls" class="ldm-v2-secondary">↻ Refresh Queue</button></div>
-                    <form id="ldmV2CallForm" class="ldm-v2-form ldm-v2-call-form" novalidate><div class="ldm-v2-grid">
-                        <label><span>Lead <b>*</b></span><select id="ldmV2CallLead" required><option value="">Select lead to call</option></select></label>
-                        <label><span>Level A · Call Outcome <b>*</b></span><select id="ldmV2CallOutcome" required><option value="">Select call outcome</option><option>Switch Off</option><option>Call Cut</option><option>Not Reachable</option><option>Invalid Number</option><option>Wrong Contact Person</option><option>Contact Successful</option></select></label>
-                        <label id="ldmV2LevelBWrap" hidden><span>Level B · Business Classification <b>*</b></span><select id="ldmV2Classification"><option value="">Select classification</option><option>Transport Requirement Available</option><option>Requested Company Visit</option><option>Requested Callback</option><option>No Current Requirement</option><option>Existing Transporter</option><option>Not Interested</option></select></label>
-                        <label><span>Next Follow-up Date <small id="ldmV2DateHint">Optional for this outcome</small></span><input type="date" id="ldmV2NextDate"></label>
-                        <label class="ldm-v2-address"><span>Remarks</span><textarea id="ldmV2CallRemarks" rows="3" placeholder="Add call details or remarks (optional)"></textarea></label>
-                    </div><div class="ldm-v2-actions"><button type="reset" class="ldm-v2-secondary">Clear</button><button type="submit" id="ldmV2SaveCall" class="ldm-v2-primary">Save Call Verification</button></div></form>
-                    <div class="ldm-v2-call-filter"><label><span>Work Bucket</span><select id="ldmV2BucketFilter"><option value="">All Buckets</option><option>Retry Queue</option><option>Hot / Priority</option><option>Field Visit Queue</option><option>Callback Queue</option><option>Hold / Future</option><option>Closed</option></select></label></div>
-                    <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Lead ID</th><th>Company / Contact</th><th>Call Outcome</th><th>Classification</th><th>Work Bucket</th><th>Next Follow-up</th><th>Remarks</th><th>Action</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="8" class="ldm-v2-empty">Loading call queue...</td></tr></tbody></table></div>
+                    <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3><p>Level A records the call result. Level B opens only after Contact Successful. Field visits remain separate.</p></div></div>
+                    <div class="ldm-v2-call-toolbar">
+<label><span>From Date</span><input type="date" id="ldmV2FromDate"></label>
+<label><span>To Date</span><input type="date" id="ldmV2ToDate"></label>
+<label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2CallSearch" placeholder="Lead ID, company, person, phone, address"></label>
+<button type="button" id="ldmV2MissedToggle" class="ldm-v2-missed-tab">Missed / Overdue Leads <b id="ldmV2MissedCount">0</b></button>
+<button type="button" id="ldmV2RefreshCalls" class="ldm-v2-secondary">↻ Refresh</button></div>
+<nav class="ldm-v2-call-chips"><button type="button" class="is-active" data-call-filter="All">All</button><button type="button" data-call-filter="Uncalled">Uncalled</button><button type="button" data-call-filter="Missed / Overdue">Missed / Overdue</button><button type="button" data-call-filter="Switch Off">Switch Off</button><button type="button" data-call-filter="Call Cut">Call Cut</button><button type="button" data-call-filter="Invalid">Invalid</button><button type="button" data-call-filter="Received">Received</button></nav>
+<nav id="ldmV2OutcomeChips" class="ldm-v2-outcome-chips" hidden><button type="button" class="is-active" data-outcome-filter="All">All Received</button><button type="button" data-outcome-filter="Transport Requirement Available">Transport Requirement Available</button><button type="button" data-outcome-filter="Requested Company Visit">Requested Company Visit</button><button type="button" data-outcome-filter="Requested Callback">Requested Callback</button><button type="button" data-outcome-filter="No Current Requirement">No Current Requirement</button><button type="button" data-outcome-filter="Not Interested">Not Interested</button><button type="button" data-outcome-filter="Wrong Contact Person">Wrong Contact Person</button><button type="button" data-outcome-filter="Existing Transporter">Existing Transporter</button></nav>
+<div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head">Lead ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="12" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
                 </section>
             </section>`;
 
@@ -593,47 +593,40 @@
         });
         $("ldmV2RefreshDup").addEventListener("click", loadDuplicates);
 
-        let callQueueRows=[];
+        let callQueueRows=[],activeCallFilter="All",activeOutcomeFilter="All",missedOnly=false;
+        const callStatusOf=row=>row.call_outcome==="Contact Successful"?"Received":row.call_outcome==="Invalid Number"?"Invalid":row.call_outcome||"Uncalled";
+        const isMissedLead=row=>!row.last_followup_at||(row.next_followup_date&&String(row.next_followup_date).slice(0,10)<new Date().toISOString().slice(0,10));
+        const addOption=(select,label,value)=>{const o=document.createElement("option");o.value=value;o.textContent=label;select.appendChild(o);};
         const renderCallQueue=()=>{
-            const body=$("ldmV2CallQueueBody"),bucket=$("ldmV2BucketFilter").value,rows=callQueueRows.filter(row=>!bucket||row.work_bucket===bucket);
-            body.replaceChildren();if(!rows.length){body.innerHTML='<tr><td colspan="8" class="ldm-v2-empty">No leads in this bucket yet.</td></tr>';return;}
-            rows.forEach(item=>{
-                const tr=document.createElement("tr");makeCell(tr,item.lead_code);makeCell(tr,(item.company_name||"—")+" / "+(item.contact_person_name||"—"));
-                makeCell(tr,item.call_outcome);makeCell(tr,item.business_classification);makeCell(tr,item.work_bucket||"Awaiting First Call",item.work_bucket==="Closed"?"is-bad":"is-good");
-                makeCell(tr,item.next_followup_date);makeCell(tr,item.latest_remark);
-                const action=document.createElement("td"),button=document.createElement("button");button.type="button";button.textContent="Record Call";
-                button.addEventListener("click",()=>{$("ldmV2CallLead").value=String(item.lead_id);$("ldmV2CallOutcome").focus();$("ldmV2CallForm").scrollIntoView({behavior:"smooth",block:"start"});});
-                action.appendChild(button);tr.appendChild(action);body.appendChild(tr);
-            });
-        };
-        const loadCallQueue=async()=>{
-            try{const result=await api("/api/leads/call-queue");callQueueRows=Array.isArray(result?.leads)?result.leads:[];
-                const select=$("ldmV2CallLead"),previous=select.value;select.replaceChildren(new Option("Select lead to call",""));
-                callQueueRows.forEach(row=>select.add(new Option(row.lead_code+" · "+row.company_name+(row.contact_number?" · "+row.contact_number:""),String(row.lead_id))));
-                if(previous&&callQueueRows.some(row=>String(row.lead_id)===previous))select.value=previous;renderCallQueue();
-            }catch(error){$("ldmV2CallQueueBody").innerHTML='<tr><td colspan="8" class="ldm-v2-empty">Could not load call queue.</td></tr>';message(error.message||"Unable to load call queue.","is-error");}
-        };
-        const syncCallFields=()=>{
-            const outcome=$("ldmV2CallOutcome").value,showB=outcome==="Contact Successful";$("ldmV2LevelBWrap").hidden=!showB;$("ldmV2Classification").required=showB;
-            if(!showB)$("ldmV2Classification").value="";
-            const cls=$("ldmV2Classification").value,needsDate=["Switch Off","Call Cut","Not Reachable"].includes(outcome)||["Requested Callback","No Current Requirement","Existing Transporter"].includes(cls);
-            $("ldmV2NextDate").required=needsDate;$("ldmV2DateHint").textContent=needsDate?"Required for this outcome":"Optional for this outcome";
-        };
-        $("ldmV2CallOutcome").addEventListener("change",syncCallFields);$("ldmV2Classification").addEventListener("change",syncCallFields);
-        $("ldmV2BucketFilter").addEventListener("change",renderCallQueue);$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
-        $("ldmV2CallForm").addEventListener("reset",()=>setTimeout(syncCallFields,0));
-        $("ldmV2CallForm").addEventListener("submit",async event=>{
-            event.preventDefault();const leadId=$("ldmV2CallLead").value,callOutcome=$("ldmV2CallOutcome").value,classification=$("ldmV2Classification").value,nextDate=$("ldmV2NextDate").value;
-            if(!leadId||!callOutcome)return message("Select a lead and call outcome.","is-error");
-            if(callOutcome==="Contact Successful"&&!classification)return message("Select Level B business classification.","is-error");
-            const needsDate=["Switch Off","Call Cut","Not Reachable"].includes(callOutcome)||["Requested Callback","No Current Requirement","Existing Transporter"].includes(classification);
-            if(needsDate&&!nextDate)return message("Next Follow-up Date is mandatory for this outcome.","is-error");
-            const button=$("ldmV2SaveCall");button.disabled=true;button.textContent="Saving...";
-            try{const result=await api("/api/leads/"+encodeURIComponent(leadId)+"/followups",{call_outcome:callOutcome,business_classification:classification,next_followup_date:nextDate||null,remarks:$("ldmV2CallRemarks").value.trim()});
-                $("ldmV2CallForm").reset();message("Call verification saved. Lead moved to "+(result?.lead?.work_bucket||"its work bucket")+".","is-success");await loadCallQueue();
-            }catch(error){message(error.message||"Unable to save call verification.","is-error");}
-            finally{button.disabled=false;button.textContent="Save Call Verification";syncCallFields();}
-        });
+            const body=$("ldmV2CallQueueBody"),from=$("ldmV2FromDate").value,to=$("ldmV2ToDate").value,q=$("ldmV2CallSearch").value.trim().toLowerCase();
+            $("ldmV2MissedCount").textContent=String(callQueueRows.filter(isMissedLead).length);$("ldmV2MissedToggle").classList.toggle("is-active",missedOnly);
+            const rows=callQueueRows.filter(row=>{const status=callStatusOf(row),d=String(row.created_at||"").slice(0,10);
+                if(activeCallFilter!=="All"&&activeCallFilter!=="Missed / Overdue"&&status!==activeCallFilter)return false;
+                if((missedOnly||activeCallFilter==="Missed / Overdue")&&!isMissedLead(row))return false;
+                if(activeCallFilter==="Received"&&activeOutcomeFilter!=="All"&&row.business_classification!==activeOutcomeFilter)return false;
+                if(from&&d&&d<from)return false;if(to&&d&&d>to)return false;
+                if(q&&![row.lead_code,row.lead_source,row.source_name,row.company_name,row.contact_person_name,row.contact_number,row.address].some(v=>String(v||"").toLowerCase().includes(q)))return false;return true;});
+            $("ldmV2OutcomeChips").hidden=activeCallFilter!=="Received";body.replaceChildren();
+            if(!rows.length){body.innerHTML="<tr><td colspan=\"12\" class=\"ldm-v2-empty\">No leads match these filters.</td></tr>";return;}
+            const statuses=["Switch Off","Invalid","Call Cut","Received"],outcomes=["Transport Requirement Available","Requested Company Visit","Requested Callback","No Current Requirement","Not Interested","Wrong Contact Person","Existing Transporter"];
+            rows.forEach(item=>{const tr=document.createElement("tr");
+                [item.lead_code,item.source_name||item.lead_source,item.company_name,item.contact_person_name,item.contact_number,item.address].forEach(v=>{const td=makeCell(tr,v,"ldm-v2-readonly-cell");});
+                const callCell=document.createElement("td"),call=document.createElement("select");call.className="ldm-v2-row-call-status";addOption(call,"Select","");statuses.forEach(v=>addOption(call,v,v));call.value=callStatusOf(item)==="Uncalled"?"":callStatusOf(item);callCell.appendChild(call);tr.appendChild(callCell);
+                const statusCell=document.createElement("td"),leadStatus=document.createElement("select");addOption(leadStatus,"Open","Open");addOption(leadStatus,"Close","Close");leadStatus.value=item.lead_status||((call.value==="Invalid"||item.business_classification==="Not Interested")?"Close":"Open");leadStatus.disabled=true;statusCell.appendChild(leadStatus);tr.appendChild(statusCell);
+                const outcomeCell=document.createElement("td"),outcome=document.createElement("select");outcome.className="ldm-v2-row-outcome";addOption(outcome,"Select outcome","");outcomes.forEach(v=>addOption(outcome,v,v));outcome.value=item.business_classification||"";outcome.disabled=call.value!=="Received";outcomeCell.appendChild(outcome);tr.appendChild(outcomeCell);
+                const remarkCell=document.createElement("td"),remark=document.createElement("input");remark.type="text";remark.maxLength=4000;remark.placeholder="Remarks";remark.className="ldm-v2-row-remark";remark.value=item.latest_remark||"";remarkCell.appendChild(remark);tr.appendChild(remarkCell);
+                const dateCell=document.createElement("td"),date=document.createElement("input");date.type="date";date.className="ldm-v2-row-date";date.value=String(item.next_followup_date||"").slice(0,10);dateCell.appendChild(date);tr.appendChild(dateCell);
+                const saveCell=document.createElement("td"),save=document.createElement("button");save.type="button";save.className="ldm-v2-row-save";save.textContent="Save";saveCell.appendChild(save);tr.appendChild(saveCell);
+                call.addEventListener("change",()=>{outcome.disabled=call.value!=="Received";if(call.value!=="Received")outcome.value="";leadStatus.value=call.value==="Invalid"?"Close":"Open";});outcome.addEventListener("change",()=>{leadStatus.value=outcome.value==="Not Interested"?"Close":call.value==="Invalid"?"Close":"Open";});
+                save.addEventListener("click",async()=>{const s=call.value,c=outcome.value,nd=date.value;if(!s)return message("Select Call Status for "+item.lead_code+".","is-error");if(s==="Received"&&!c)return message("Select Conversation Outcome for "+item.lead_code+".","is-error");if((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!nd)return message("Next Follow-up Date is required for "+item.lead_code+".","is-error");save.disabled=true;save.textContent="Saving...";
+                    const co=s==="Received"?"Contact Successful":s==="Invalid"?"Invalid Number":s;
+                    try{await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/followups",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:nd||null,remarks:remark.value.trim()});message(item.lead_code+" saved successfully.","is-success");await loadCallQueue();}
+                    catch(e){message(e.message||"Unable to save "+item.lead_code+".","is-error");}finally{save.disabled=false;save.textContent="Save";}});body.appendChild(tr);});};
+        const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"12\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
+        host.querySelectorAll("[data-call-filter]").forEach(b=>b.addEventListener("click",()=>{activeCallFilter=b.dataset.callFilter;activeOutcomeFilter="All";missedOnly=false;host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x===b));host.querySelectorAll("[data-outcome-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.outcomeFilter==="All"));renderCallQueue();}));
+        host.querySelectorAll("[data-outcome-filter]").forEach(b=>b.addEventListener("click",()=>{activeOutcomeFilter=b.dataset.outcomeFilter;host.querySelectorAll("[data-outcome-filter]").forEach(x=>x.classList.toggle("is-active",x===b));renderCallQueue();}));
+        $("ldmV2MissedToggle").addEventListener("click",()=>{missedOnly=!missedOnly;activeCallFilter=missedOnly?"Missed / Overdue":"All";host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.callFilter===activeCallFilter));renderCallQueue();});
+        ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch"].forEach(id=>$(id).addEventListener("input",renderCallQueue));$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
         loadDuplicates();
     };

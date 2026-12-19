@@ -60,3 +60,37 @@
 .ldm-v2-call-form label small{display:block;font-size:10px;font-weight:500;color:#8293a5;margin-top:3px}
 .ldm-v2-call-form [hidden]{display:none!important}
 @media(max-width:760px){.ldm-v2-call-form{margin:12px;padding:14px}.ldm-v2-call-filter{padding:0 12px 10px}.ldm-v2-preview-actions{width:100%}.ldm-v2-preview-head{align-items:flex-start;flex-direction:column}}
+
+/* Compact Excel-like call verification, layered colour and high contrast */
+.ldm-v2{background:#e8eef6!important;color:#0f172a!important}
+.ldm-v2-heading,.ldm-v2-view,.ldm-v2-preview-wrap,.ldm-v2-upload-card{background:#fff;border-radius:16px;box-shadow:0 12px 28px rgba(15,23,42,.12),0 3px 7px rgba(15,23,42,.08);border-top:4px solid #2874d0}
+.ldm-v2-tabs button,.ldm-v2-call-chips button,.ldm-v2-outcome-chips button,.ldm-v2-primary,.ldm-v2-secondary,.ldm-v2-danger,.ldm-v2-missed-tab{transition:transform .18s ease,box-shadow .18s ease,filter .18s ease}
+.ldm-v2-tabs button:hover,.ldm-v2-call-chips button:hover,.ldm-v2-outcome-chips button:hover,.ldm-v2-primary:hover,.ldm-v2-secondary:hover,.ldm-v2-danger:hover,.ldm-v2-missed-tab:hover{transform:translateY(-2px);box-shadow:0 7px 15px rgba(15,23,42,.18);filter:saturate(1.15)}
+.ldm-v2-primary{background:linear-gradient(135deg,#1769d2,#5938d6)!important;color:#fff!important}
+.ldm-v2-secondary{background:linear-gradient(135deg,#e6efff,#d9e5fb)!important;color:#0f172a!important}
+.ldm-v2-danger{background:linear-gradient(135deg,#c62828,#991b1b)!important;color:#fff!important}
+.ldm-v2-call-toolbar{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:4px 0 12px;padding:14px;background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 8px 18px rgba(15,23,42,.1)}
+.ldm-v2-call-toolbar label{display:flex;flex-direction:column;gap:5px;color:#0f172a;font-size:11px;font-weight:900}
+.ldm-v2-call-toolbar input{min-width:140px;padding:9px 10px;border:1px solid #94a3b8;border-radius:8px;background:#fff;color:#0f172a;font:inherit}
+.ldm-v2-call-search{flex:1;min-width:220px}.ldm-v2-call-search input{width:100%}
+.ldm-v2-missed-tab{border:0;border-radius:9px;padding:10px 13px;background:linear-gradient(135deg,#f59e0b,#dc2626);color:#fff;font-size:11px;font-weight:900;cursor:pointer}
+.ldm-v2-missed-tab b{display:inline-grid;place-items:center;min-width:22px;height:22px;margin-left:6px;border-radius:20px;background:#fff;color:#991b1b}
+.ldm-v2-missed-tab.is-active{outline:3px solid #fbbf24}
+.ldm-v2-call-chips,.ldm-v2-outcome-chips{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0;padding:10px;background:#fff;border-radius:12px;box-shadow:0 5px 14px rgba(15,23,42,.08)}
+.ldm-v2-call-chips button,.ldm-v2-outcome-chips button{border:0;border-radius:20px;padding:8px 12px;background:#e2e8f0;color:#0f172a;font-size:10px;font-weight:900;cursor:pointer}
+.ldm-v2-call-chips button.is-active,.ldm-v2-outcome-chips button.is-active{background:linear-gradient(135deg,#075985,#1d4ed8);color:#fff}
+.ldm-v2-call-table-scroll{max-height:68vh;overflow:auto;box-shadow:0 12px 26px rgba(15,23,42,.12)}
+.ldm-v2-inline-call-table{min-width:1900px;font-size:10px}
+.ldm-v2-inline-call-table thead th{position:sticky;top:0;z-index:3;padding:12px 9px;color:#fff;white-space:nowrap}
+.ldm-v2-inline-call-table thead th.ldm-v2-lead-head{background:#fef3c7;color:#713f12}
+.ldm-v2-inline-call-table thead th.ldm-v2-control-head{background:#102a56;color:#fff}
+.ldm-v2-inline-call-table td{vertical-align:middle;max-width:260px}
+.ldm-v2-inline-call-table td.ldm-v2-readonly-cell{background:#fffdf3;color:#0f172a;font-weight:650}
+.ldm-v2-inline-call-table td:nth-child(n+7){background:#f8fbff}
+.ldm-v2-inline-call-table select,.ldm-v2-inline-call-table input{box-sizing:border-box;min-width:128px;max-width:210px;padding:8px 9px;border:1px solid #94a3b8;border-radius:7px;background:#fff;color:#0f172a;font:inherit;font-weight:650}
+.ldm-v2-inline-call-table select:disabled{background:#e2e8f0;color:#334155;opacity:1}
+.ldm-v2-inline-call-table .ldm-v2-row-remark{min-width:190px}.ldm-v2-inline-call-table .ldm-v2-row-date{min-width:145px}
+.ldm-v2-inline-call-table .ldm-v2-row-save{border:0;border-radius:8px;padding:9px 14px;background:linear-gradient(135deg,#1769d2,#5938d6);color:#fff;font-weight:900;cursor:pointer}
+.ldm-v2-inline-call-table .ldm-v2-row-save:hover{transform:translateY(-2px);box-shadow:0 5px 12px #94a3b8}
+.ldm-v2 [hidden]{display:none!important}
+@media(max-width:760px){.ldm-v2-call-toolbar{align-items:stretch}.ldm-v2-call-toolbar label,.ldm-v2-call-toolbar input{width:100%}.ldm-v2-call-search{min-width:100%}}
