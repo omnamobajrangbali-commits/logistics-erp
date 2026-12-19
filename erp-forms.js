@@ -2244,12 +2244,13 @@ function leadSourceMaster(opts={}){
    ======================================================== */
 function enquiryWorkspace(opts={}){
  if(!cid())return;
- if(erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
+ if(!opts.initialLead&&erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
   window.erpLaunchInNewTab?.("ENQ-01");
   return;
  }
  if(!opts.forceReload&&erpWindowManager.has("ENQ-01")){
   erpWindowManager.focus("ENQ-01");
+  if(opts.initialLead)window.erpEnquiryPrefill?.(opts.initialLead);
   return;
  }
  const ic=k=>window.erpIcons?.[k]||"";
@@ -2267,7 +2268,7 @@ function enquiryWorkspace(opts={}){
   </header>
   <div class="ef-company-context ldm-context-bar">
    <div class="ldm-company-meta">
-    <span>CRM &gt; ENQUIRY MANAGEMENT (SEPARATE FROM LEADS)</span>
+    <span>CRM &gt; ENQUIRY MANAGEMENT · LEADS &amp; CUSTOMERS</span>
     <strong>${document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY"}</strong>
    </div>
    <div class="cst-mode-switch" role="tablist">
@@ -2285,12 +2286,12 @@ function enquiryWorkspace(opts={}){
   <div id="enqRegisterView" class="ef-saas-register-view">
    <div class="ef-register-card">
     <div class="ef-register-card-head">
-     <div><h3>ENQUIRY REGISTER</h3><p>Linked strictly to registered customers in Customer Master (CST-01).</p></div>
+     <div><h3>ENQUIRY REGISTER</h3><p>Linked to either an active Lead or an existing Customer. Lead conversions retain their original Lead ID and source.</p></div>
      <div class="ldm-inline-actions"><span class="ef-section-pill" id="enqTotalPill">0 Enquiries</span><button type="button" id="enqRefreshBtn" class="ldm-btn-secondary">Refresh</button></div>
     </div>
     <div class="ef-table-wrap">
      <table class="ef-table ef-saas-table">
-      <thead><tr><th>Enquiry No.</th><th>Customer</th><th>Commodity</th><th>Route (Load → Unload)</th><th>Status</th><th>Action</th></tr></thead>
+      <thead><tr><th>Enquiry No.</th><th>Lead / Customer</th><th>Commodity</th><th>Route (Load → Unload)</th><th>Status</th><th>Action</th></tr></thead>
       <tbody id="enqRegRows"></tbody>
      </table>
     </div>
@@ -2301,14 +2302,21 @@ function enquiryWorkspace(opts={}){
    <form id="enqMiniForm" class="ldm-card-body" novalidate>
     <div class="ef-register-card ldm-section-card">
      <div class="ef-register-card-head">
-      <div><h3>NEW ENQUIRY ENTRY</h3><p>Select a Customer from Customer Master (CST-01). Use 6-digit PIN codes for loading and unloading points.</p></div>
+      <div><h3>NEW ENQUIRY ENTRY</h3><p>Select an active Lead or Customer. Contact details and Lead Source are prefilled from the selected record; use 6-digit PIN codes for loading and unloading points.</p></div>
       <div class="ldm-inline-actions">
        <button type="button" id="enqEntryCancelBtn" class="ldm-btn-secondary">Cancel</button>
        <button type="submit" id="enqEntrySaveBtn" class="ldm-btn-primary">Save Enquiry</button>
       </div>
      </div>
      <div class="ldm-grid-3">
-      <label class="ef-field"><span>CUSTOMER (CST-01) *</span><select id="enq_customer_id" data-search-api="/api/cst/customers" data-search-kind="customers" data-search-placeholder="Type customer code or name..."><option value="">Select Customer</option></select></label>
+      <label class="ef-field"><span>RECORD TYPE *</span><select id="enq_subject_type"><option value="customer">Existing Customer</option><option value="lead">Active Lead</option></select></label>
+      <label class="ef-field"><span>SEARCH LEAD / CUSTOMER *</span><select id="enq_party_id" data-searchable-combo="1"><option value="">Search by ID, company or contact...</option></select></label>
+      <label class="ef-field"><span>LEAD SOURCE (AUTO-LINKED)</span><select id="enq_lead_source_id"><option value="">No Lead Source linked</option></select></label>
+      <label class="ef-field"><span>COMPANY / CUSTOMER NAME</span><input id="enq_party_name" type="text" readonly></label>
+      <label class="ef-field"><span>CONTACT PERSON</span><input id="enq_contact_person" type="text" maxlength="160"></label>
+      <label class="ef-field"><span>MOBILE NUMBER</span><input id="enq_mobile" type="tel" maxlength="30"></label>
+      <label class="ef-field"><span>EMAIL ADDRESS</span><input id="enq_email" type="email" maxlength="180"></label>
+      <label class="ef-field ldm-span-full"><span>ADDRESS / LOCATION</span><textarea id="enq_party_address" rows="2" maxlength="1200"></textarea></label>
       <label class="ef-field"><span>COMMODITY / MATERIAL *</span><input id="enq_commodity" type="text" maxlength="200" placeholder="Enter material / commodity"></label>
       <label class="ef-field"><span>QTY (TONS)</span><input id="enq_qty" type="number" min="0" step="0.01" placeholder="Optional"></label>
       <label class="ef-field"><span>LOADING PIN CODE (6-DIGIT) *</span><input id="enq_lp_pin" type="text" maxlength="6" placeholder="e.g. 411001"></label>
@@ -2372,7 +2380,7 @@ function enquiryWorkspace(opts={}){
 
  const root=$("efEnqHub"),banner=$("enqStatusBanner");
  const views={register:$("enqRegisterView"),entry:$("enqEntryView"),followups:$("enqFollowupsView"),status:$("enqStatusView")};
- let enquiries=[],customers=[],enqActivities=[];
+ let enquiries=[],customers=[],leads=[],leadSources=[],enqActivities=[];
 
  function sw(name){
   Object.entries(views).forEach(([k,v])=>{if(v)v.hidden=k!==name;});
@@ -2434,58 +2442,96 @@ function enquiryWorkspace(opts={}){
   }catch(err){console.error("[ENQUIRY FOLLOW-UP LOAD]",err);setBanner(banner,"Enquiry follow-up history could not be loaded. Please refresh and try again.","error");}
  }
 
+ function populatePartyOptions(selectedId){
+  const type=$("enq_subject_type").value,sel=$("enq_party_id"),prev=selectedId!==undefined?String(selectedId||""):sel.value;
+  sel.replaceChildren(new Option(type==="lead"?"Select Active Lead":"Select Existing Customer",""));
+  const records=type==="lead"?leads.filter(l=>!l.is_archived&&!["Merged","Duplicate Hold","Duplicate Rejected"].includes(l.verification_status)):customers.filter(c=>!["inactive","blocked"].includes(String(c.customer_status||"").toLowerCase()));
+  records.forEach(r=>{
+   const id=type==="lead"?r.lead_id:r.customer_id,code=type==="lead"?r.lead_code:r.customer_code;
+   const name=type==="lead"?(r.company_name||r.contact_person_name):(r.customer_name);
+   const contact=type==="lead"?r.contact_person_name:r.primary_contact_person;
+   sel.append(new Option(`${code||""} · ${name||""}${contact?" · "+contact:""}`,String(id)));
+  });
+  sel.value=prev;
+  window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
+ }
+ function applySelectedParty(){
+  const type=$("enq_subject_type").value,id=Number($("enq_party_id").value||0);
+  const list=type==="lead"?leads:customers;
+  const r=list.find(x=>Number(type==="lead"?x.lead_id:x.customer_id)===id);
+  if(!r)return;
+  $("enq_party_name").value=type==="lead"?(r.company_name||r.contact_person_name||""):(r.customer_name||"");
+  $("enq_contact_person").value=type==="lead"?(r.contact_person_name||""):(r.primary_contact_person||"");
+  $("enq_mobile").value=type==="lead"?(r.contact_number||""):(r.mobile_number||"");
+  $("enq_email").value=type==="lead"?"":(r.email_address||"");
+  $("enq_party_address").value=type==="lead"?(r.address||""):(r.registered_address||"");
+  $("enq_lead_source_id").value=type==="lead"&&r.source_id?String(r.source_id):"";
+ }
+ $("enq_subject_type").addEventListener("change",()=>{populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";});
+ $("enq_party_id").addEventListener("change",applySelectedParty);
+
  async function loadEnqAll(){
   const errs=[];
-  const [eRes,cRes]=await Promise.allSettled([api("/api/enq/enquiries"),api("/api/cst/customers")]);
-  if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];
-  else errs.push("Enquiries: "+(eRes.reason?.message||"error"));
-  if(cRes.status==="fulfilled")customers=cRes.value.customers||[];
-  else errs.push("Customers: "+(cRes.reason?.message||"error"));
-
-  const cSel=$("enq_customer_id");
-  cSel.replaceChildren(new Option("Select Customer from CST-01",""));
-  customers.forEach(c=>cSel.append(new Option(`${c.customer_code||"CST"} · ${c.customer_name||""}`,String(c.customer_id))));
-
+  const [eRes,cRes,lRes,sRes]=await Promise.allSettled([api("/api/enq/enquiries"),api("/api/cst/customers"),api("/api/leads"),api("/api/lead-sources")]);
+  if(eRes.status==="fulfilled")enquiries=eRes.value.enquiries||[];else errs.push("Enquiries: "+(eRes.reason?.message||"error"));
+  if(cRes.status==="fulfilled")customers=cRes.value.customers||[];else errs.push("Customers: "+(cRes.reason?.message||"error"));
+  if(lRes.status==="fulfilled")leads=lRes.value.leads||[];else errs.push("Leads: "+(lRes.reason?.message||"error"));
+  if(sRes.status==="fulfilled")leadSources=sRes.value.sources||[];else errs.push("Lead Sources: "+(sRes.reason?.message||"error"));
+  const sourceSel=$("enq_lead_source_id"),oldSource=sourceSel.value;
+  sourceSel.replaceChildren(new Option("No Lead Source linked",""));
+  leadSources.filter(x=>String(x.status||"Active").toLowerCase()==="active").forEach(x=>sourceSel.append(new Option(`${x.source_name} · ${x.source_code}`,String(x.source_id))));
+  sourceSel.value=oldSource;
+  populatePartyOptions();
   $("enqTotalPill").textContent=`${enquiries.length} Enquir${enquiries.length===1?"y":"ies"}`;
   const tb=$("enqRegRows");tb.replaceChildren();
   if(!enquiries.length){const tr=el("tr"),td=el("td","ldm-empty-cell","No enquiries found.");td.colSpan=6;tr.append(td);tb.append(tr);}
-  else{
-   enquiries.forEach(e=>{
-    const tr=el("tr");
-    const lp=(e.loading_points&&e.loading_points[0])||{};
-    const up=(e.unloading_points&&e.unloading_points[0])||{};
-    const route=`${lp.city||lp.pinCode||"—"} → ${up.city||up.pinCode||"—"}`;
-    const stTd=el("td");stTd.append(el("span","ef-status-badge is-"+String(e.enquiry_status||"Open").toLowerCase().replace(/\s+/g,"-"),e.enquiry_status||"Open"));
-    const aTd=el("td");
-    const fBtn=el("button","ldm-act-btn is-followup","Follow-up");fBtn.type="button";
-    fBtn.onclick=()=>{sw("followups");setTimeout(()=>{const s=$("enq_fu_enquiry");if(s){s.value=String(e.enquiry_id);s.dispatchEvent(new Event("change",{bubbles:true}));}},120);};
-    aTd.append(fBtn);
-    tr.append(el("td","ldm-mono",e.enquiry_number||`ENQ-${e.enquiry_id}`),el("td","ldm-strong",e.customer_name||"—"),el("td","",e.commodity_name||"—"),el("td","",route),stTd,aTd);
-    tb.append(tr);
-   });
-  }
-  renderStatusGrid();
-  window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
-  if(errs.length){
-   console.error("[ENQUIRY DATA LOAD]",errs);
-   setBanner(banner,errs.join(" · ")+" could not load. Please refresh after the server issue is corrected.","error");
-  }else setBanner(banner,"");
+  else enquiries.forEach(e=>{
+   const tr=el("tr"),lp=(e.loading_points&&e.loading_points[0])||{},up=(e.unloading_points&&e.unloading_points[0])||{};
+   const route=`${lp.city||lp.pinCode||"—"} → ${up.city||up.pinCode||"—"}`;
+   const stTd=el("td");stTd.append(el("span","ef-status-badge is-"+String(e.enquiry_status||"Open").toLowerCase().replace(/\s+/g,"-"),e.enquiry_status||"Open"));
+   const aTd=el("td"),fBtn=el("button","ldm-act-btn is-followup","Follow-up");fBtn.type="button";
+   fBtn.onclick=()=>{sw("followups");setTimeout(()=>{const x=$("enq_fu_enquiry");if(x){x.value=String(e.enquiry_id);x.dispatchEvent(new Event("change",{bubbles:true}));}},120);};
+   aTd.append(fBtn);
+   tr.append(el("td","ldm-mono",e.enquiry_number||`ENQ-${e.enquiry_id}`),el("td","ldm-strong",`${e.source_type==="lead"?"LEAD · ":"CUSTOMER · "}${e.customer_name||"—"}`),el("td","",e.commodity_name||"—"),el("td","",route),stTd,aTd);tb.append(tr);
+  });
+  renderStatusGrid();window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
+  if(errs.length){console.error("[ENQUIRY DATA LOAD]",errs);setBanner(banner,errs.join(" · ")+" could not load. Please refresh after the server issue is corrected.","error");}
+  else setBanner(banner,"");
  }
+ window.erpEnquiryPrefill=async lead=>{
+  if(!lead)return;
+  if(!leads.length)await loadEnqAll();
+  sw("entry");$("enq_subject_type").value="lead";populatePartyOptions(String(lead.lead_id));
+  $("enq_party_id").value=String(lead.lead_id);applySelectedParty();
+  if(lead.source_id)$("enq_lead_source_id").value=String(lead.source_id);
+  if(lead.company_name)$("enq_party_name").value=lead.company_name;
+  if(lead.contact_person_name)$("enq_contact_person").value=lead.contact_person_name;
+  if(lead.contact_number)$("enq_mobile").value=lead.contact_number;
+  if(lead.address)$("enq_party_address").value=lead.address;
+  window.erpRefreshSearchableSelects?.(document.getElementById("efEnqHub"));
+  $("enq_commodity").focus();
+ };
 
  $("enqMiniForm").addEventListener("submit",ev=>{
   ev.preventDefault();
   const btn=$("enqEntrySaveBtn");
-  const customer_id=Number($("enq_customer_id").value||0);
+  const subject_type=$("enq_subject_type").value,party_id=Number($("enq_party_id").value||0);
   const commodity_name=$("enq_commodity").value.trim();
-  const lpPin=$("enq_lp_pin").value.trim();
-  const upPin=$("enq_up_pin").value.trim();
-  if(!customer_id){setBanner(banner,"Select a Customer from Customer Master (CST-01).","error");return;}
+  const lpPin=$("enq_lp_pin").value.trim(),upPin=$("enq_up_pin").value.trim();
+  if(!party_id){setBanner(banner,"Select an active Lead or an existing Customer.","error");return;}
   if(!commodity_name){setBanner(banner,"Commodity / Material name is required.","error");return;}
   if(!/^\d{6}$/.test(lpPin)||!/^\d{6}$/.test(upPin)){setBanner(banner,"Valid 6-digit PIN codes are required for both Loading and Unloading points.","error");return;}
   withBtnLock(btn,"Saving...",async()=>{
    try{
     const res=await api("/api/enq/enquiries/save",{
-     customer_id,
+     subject_type,
+     customer_id:subject_type==="customer"?party_id:null,
+     lead_id:subject_type==="lead"?party_id:null,
+     lead_source_id:$("enq_lead_source_id").value||null,
+     contact_person:$("enq_contact_person").value.trim(),
+     mobile:$("enq_mobile").value.trim(),
+     email:$("enq_email").value.trim(),
+     party_address:$("enq_party_address").value.trim(),
      commodity_name,
      total_quantity_tons:$("enq_qty").value||null,
      loading_points:[{pinCode:lpPin,city:$("enq_lp_city").value.trim(),state:$("enq_lp_state").value.trim()}],
@@ -2493,6 +2539,7 @@ function enquiryWorkspace(opts={}){
     });
     if(!res?.success)return;
     $("enqMiniForm").reset();
+    $("enq_subject_type").value="customer";populatePartyOptions("");$("enq_party_name").value="";$("enq_contact_person").value="";$("enq_mobile").value="";$("enq_email").value="";$("enq_party_address").value="";$("enq_lead_source_id").value="";
     setBanner(banner,`Enquiry ${res.enquiry?.enquiry_number||"saved"} created.`,"info");
     await loadEnqAll();
     sw("register");
@@ -2529,7 +2576,7 @@ function enquiryWorkspace(opts={}){
   });
  });
 
- loadEnqAll();
+ loadEnqAll().then(()=>{if(opts.initialLead)window.erpEnquiryPrefill?.(opts.initialLead);});
 }
 
 /* ========================================================
