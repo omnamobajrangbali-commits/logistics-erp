@@ -904,24 +904,22 @@ function renderCrmWorkspace(host){
    const mTd=el("td");
    mTd.append(el("div","ef-crm-sub",f.next_followup_date?`Due: ${f.next_followup_date}`:"No reminder"),el("small","ef-crm-sub",f.logged_by||""));
    const aTd=el("td","ef-branch-actions");
-   const tog=el("button","ldm-act-btn "+(f.is_done?"is-edit":"is-activate"),f.is_done?"Reopen":"Done");
-   tog.type="button";
-   tog.onclick=()=>withBtnLock(tog,"...",async()=>{
-    try{
-     await api(`/api/crm/customer-followups/${f.followup_id}/toggle`,{});
-     await loadAllCrm();
-    }catch(err){setBanner(statusBox,err.message||"Unable to update follow-up status.","error");}
-   });
-   const arch=el("button","ldm-act-btn is-delete","Archive");
-   arch.type="button";
-   arch.onclick=()=>withBtnLock(arch,"...",async()=>{
-    try{
-     await api(`/api/crm/customer-followups/${f.followup_id}/archive`,{});
-     setBanner(statusBox,"Customer follow-up archived (history retained).","info");
-     await loadAllCrm();
-    }catch(err){setBanner(statusBox,err.message||"Unable to archive follow-up.","error");}
-   });
-   aTd.append(tog,arch);
+   if(f.subject_type==="lead"){
+    aTd.append(el("small","ef-crm-sub","Lead history · retained"));
+   }else{
+    const tog=el("button","ldm-act-btn "+(f.is_done?"is-edit":"is-activate"),f.is_done?"Reopen":"Done");
+    tog.type="button";tog.title=f.is_done?"Reopen follow-up":"Mark follow-up done";
+    tog.onclick=()=>withBtnLock(tog,"...",async()=>{
+     try{await api(`/api/crm/customer-followups/${f.followup_id}/toggle`,{});await loadAllCrm();}
+     catch(err){setBanner(statusBox,err.message||"Unable to update follow-up status.","error");}
+    });
+    const arch=el("button","ldm-act-btn is-delete","Archive");arch.type="button";
+    arch.onclick=()=>withBtnLock(arch,"...",async()=>{
+     try{await api(`/api/crm/customer-followups/${f.followup_id}/archive`,{});setBanner(statusBox,"Customer follow-up archived (history retained).","info");await loadAllCrm();}
+     catch(err){setBanner(statusBox,err.message||"Unable to archive follow-up.","error");}
+    });
+    aTd.append(tog,arch);
+   }
    tr.append(cTd,rTd,mTd,aTd);
    tbody.append(tr);
   });
@@ -2219,7 +2217,11 @@ function leadMaster(opts={}){
   const paneBody=erpWindowManager.getBody("LDM-01");
   if(paneBody)status(paneBody,msg,isErr?"error":"success");
  };
- if(typeof window.erpLeadModule==="function") return window.erpLeadModule({api,cid,home,status:adaptStatus,...opts});
+ if(typeof window.erpLeadModule==="function") return window.erpLeadModule({
+  api,cid,home,status:adaptStatus,
+  onConvertToEnquiry:lead=>enquiryWorkspace({initialLead:lead}),
+  ...opts
+ });
 }
 
 function leadSourceMaster(opts={}){
