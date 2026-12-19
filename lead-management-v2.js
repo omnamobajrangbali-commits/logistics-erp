@@ -206,7 +206,7 @@
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th>Upload ID</th><th>File Name</th><th>Total Rows</th><th>Added</th><th>Duplicate</th><th>Errors</th><th>Uploaded At</th></tr></thead><tbody id="ldmV2BatchBody"><tr><td colspan="7" class="ldm-v2-empty">Loading upload history...</td></tr></tbody></table></div>
                     </div>
                     <div id="ldmV2PreviewWrap" class="ldm-v2-preview-wrap" hidden>
-                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Import Valid Rows</button></div></div>
+                        <div class="ldm-v2-section-head ldm-v2-preview-head"><div><h3>Upload Check Results</h3><p id="ldmV2PreviewSummary">Select multiple rows to approve or remove; Edit works on one row only.</p></div><div class="ldm-v2-preview-actions"><button type="button" id="ldmV2PreviewEdit" class="ldm-v2-secondary" disabled>Edit Selected</button><button type="button" id="ldmV2PreviewDelete" class="ldm-v2-danger" disabled>Delete Selected</button><button type="button" id="ldmV2Import" class="ldm-v2-primary" disabled>Process Upload</button></div></div>
                         <div class="ldm-v2-preview-stats" id="ldmV2PreviewStats"></div>
                         <div class="ldm-v2-table-scroll"><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2PreviewSelectAll" aria-label="Select all preview rows"></th><th>Row</th><th>Result</th><th>Company</th><th>Contact</th><th>Number</th><th>Duplicate / Error Details</th></tr></thead><tbody id="ldmV2PreviewBody"></tbody></table></div>
                     </div>
@@ -537,7 +537,7 @@
                 <div><strong>${counts.possible_duplicate}</strong><span>Possible Duplicates</span></div>
                 <div><strong>${counts.invalid + counts.empty}</strong><span>Errors / Blank</span></div>`;
             $("ldmV2PreviewSummary").textContent = `${previewRows.length} rows checked · ${counts.ready} new unique row(s) can be added. Duplicates and errors stay outside Lead Master.`;
-            $("ldmV2Import").disabled = counts.ready === 0;
+            $("ldmV2Import").disabled = previewRows.length === 0;
             $("ldmV2PreviewSelectAll").checked = false;
             updatePreviewSelection();
         };
@@ -606,7 +606,7 @@
                 message(error.message || "Import failed. No success was reported.", "is-error");
                 button.disabled = false;
             } finally {
-                button.textContent = "Import Valid Rows";
+                button.textContent = "Process Upload";
             }
         });
 
