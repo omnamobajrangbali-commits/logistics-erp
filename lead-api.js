@@ -153,6 +153,29 @@ function isDbConnectionError(err) {
 }
 
 // Run single-statement DDL queries so connection poolers (e.g., Supabase pgBouncer) execute every step cleanly.
+async function refreshImportBatchCounts(db, companyId, batchId) {
+    await db.query(
+        `UPDATE public.lead_import_batches b
+         SET inserted_count = (
+                 SELECT COUNT(*)::int FROM public.leads l
+                 WHERE l.company_id = b.company_id AND l.import_batch_id = b.batch_id
+             ),
+             duplicate_hold_count = (
+                 SELECT COUNT(*)::int FROM public.lead_import_errors e
+                 WHERE e.company_id = b.company_id AND e.batch_id = b.batch_id
+                   AND e.review_status = 'Pending'
+                   AND (e.error_reason LIKE 'EXACT DUPLICATE:%' OR e.error_reason LIKE 'POSSIBLE DUPLICATE:%')
+             ),
+             error_count = (
+                 SELECT COUNT(*)::int FROM public.lead_import_errors e
+                 WHERE e.company_id = b.company_id AND e.batch_id = b.batch_id
+                   AND e.review_status = 'Pending' AND e.error_reason LIKE 'ERROR:%'
+             )
+         WHERE b.company_id = $1 AND b.batch_id = $2`,
+        [companyId, batchId]
+    );
+}
+
 async function ensureSchema(pool) {
     if (schemaEnsured) return;
     if (schemaPromise) return schemaPromise;
@@ -902,16 +925,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      WHERE company_id = $2 AND error_id = $3`,
                     [actor, companyId, errorId]
                 );
-                await client.query(
-                    `UPDATE public.lead_import_batches
-                     SET inserted_count = inserted_count + 1,
-                         error_count = GREATEST(error_count - CASE WHEN $1 THEN 1 ELSE 0 END, 0),
-                         duplicate_hold_count = GREATEST(duplicate_hold_count - CASE WHEN $2 THEN 1 ELSE 0 END, 0)
-                     WHERE company_id = $3 AND batch_id = $4`,
-                    [!String(original.error_reason || "").startsWith("EXACT DUPLICATE: ") && !String(original.error_reason || "").startsWith("POSSIBLE DUPLICATE: "),
-                     String(original.error_reason || "").startsWith("EXACT DUPLICATE: ") || String(original.error_reason || "").startsWith("POSSIBLE DUPLICATE: "),
-                     companyId, original.batch_id]
-                );
+                await refreshImportBatchCounts(client, companyId, original.batch_id);
                 await client.query("COMMIT");
                 return sendJson(res, 201, { success: true, lead: ins.rows[0], upload_code: `UPLOAD-${String(original.batch_id).padStart(3, "0")}` });
             } catch (err) {
@@ -925,11 +939,29 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // GET import batches history
         if (method === "GET" && urlPath === "/api/leads/import-batches") {
             const r = await pool.query(
-                `SELECT b.*,
-                    (SELECT COUNT(*)::int FROM public.lead_import_errors e WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending') AS pending_rows,
-                    (SELECT COUNT(*)::int FROM public.leads l WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=FALSE) AS active_linked_leads,
-                    (SELECT COUNT(*)::int FROM public.leads l WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=TRUE) AS archived_linked_leads
-                 FROM public.lead_import_batches b WHERE b.company_id = $1 ORDER BY b.uploaded_at DESC LIMIT 50`,
+                `SELECT b.batch_id, b.company_id, b.file_name, b.entry_method, b.total_rows,
+                    (SELECT COUNT(*)::int FROM public.leads l
+                     WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id) AS inserted_count,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
+                       AND (e.error_reason LIKE 'EXACT DUPLICATE:%' OR e.error_reason LIKE 'POSSIBLE DUPLICATE:%')) AS duplicate_hold_count,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
+                       AND e.error_reason LIKE 'ERROR:%') AS error_count,
+                    b.uploaded_by, b.uploaded_by_user_id, b.uploaded_at, b.upload_code,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending') AS pending_rows,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Pending'
+                       AND e.error_reason LIKE 'READY TO SEND%') AS pending_ready_rows,
+                    (SELECT COUNT(*)::int FROM public.leads l
+                     WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=FALSE) AS active_linked_leads,
+                    (SELECT COUNT(*)::int FROM public.leads l
+                     WHERE l.company_id=b.company_id AND l.import_batch_id=b.batch_id AND COALESCE(l.is_archived,FALSE)=TRUE) AS archived_linked_leads,
+                    (SELECT COUNT(*)::int FROM public.lead_import_errors e
+                     WHERE e.company_id=b.company_id AND e.batch_id=b.batch_id AND e.review_status='Deleted') AS deleted_staging_rows
+                 FROM public.lead_import_batches b
+                 WHERE b.company_id = $1 ORDER BY b.uploaded_at DESC LIMIT 50`,
                 [companyId]
             );
             return sendJson(res, 200, { success: true, batches: r.rows });
@@ -966,6 +998,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                  WHERE company_id=$2 AND batch_id=$3 AND review_status='Pending'
                    AND ($4::boolean OR error_id=ANY($5::bigint[])) RETURNING error_id`,
                 [actor,companyId,batchId,body.all_pending===true,ids]);
+            await refreshImportBatchCounts(pool, companyId, batchId);
             return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`});
         }
 
@@ -991,6 +1024,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      WHERE company_id=$3 AND import_batch_id=$4 AND COALESCE(is_archived,FALSE)=FALSE
                      RETURNING lead_id`,
                     [actor,`Upload cleanup: UPLOAD-${String(batchId).padStart(3,"0")}`,companyId,batchId]);
+                await refreshImportBatchCounts(client, companyId, batchId);
                 await client.query("COMMIT");
                 return sendJson(res,200,{success:true,deleted_count:deleted.rowCount,archived_leads:archived.rowCount,
                     upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`,
@@ -1020,6 +1054,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      WHERE company_id=$1 AND batch_id=$2 AND error_id=ANY($3::bigint[]) AND review_status='Pending'
                      ORDER BY row_no FOR UPDATE`,[companyId,batchId,ids]);
                 if (!selected.rows.length) { await client.query("ROLLBACK"); return deny(res,404,"NO SELECTED PENDING ROWS FOUND"); }
+                if (selected.rows.length !== ids.length) {
+                    await client.query("ROLLBACK");
+                    return deny(res,409,"ONE OR MORE SELECTED ROWS ARE NO LONGER PENDING. REFRESH AND TRY AGAIN.");
+                }
                 const srcRes = await client.query(`SELECT source_id,source_code,source_name,status FROM public.lead_sources WHERE company_id=$1`,[companyId]);
                 const sourceMap = new Map();
                 for (const source of srcRes.rows) if (source.status === "Active") {
@@ -1072,14 +1110,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     accepted++;
                     outcomes.push({error_id:row.error_id,status:"accepted",lead:ins.rows[0]});
                 }
-                await client.query(
-                    `UPDATE public.lead_import_batches SET inserted_count=inserted_count+$1,
-                        duplicate_hold_count=GREATEST(duplicate_hold_count-$2,0),
-                        error_count=GREATEST(error_count-$3,0)
-                     WHERE company_id=$4 AND batch_id=$5`,
-                    [accepted,selected.rows.filter(r=>String(r.error_reason||"").startsWith("EXACT DUPLICATE:")||String(r.error_reason||"").startsWith("POSSIBLE DUPLICATE:")).filter(r=>outcomes.some(o=>o.error_id===r.error_id&&o.status==="accepted")).length,
-                     selected.rows.filter(r=>String(r.error_reason||"").startsWith("ERROR:")&&outcomes.some(o=>o.error_id===r.error_id&&o.status==="accepted")).length,
-                     companyId,batchId]);
+                await refreshImportBatchCounts(client, companyId, batchId);
                 await client.query("COMMIT");
                 return sendJson(res,200,{success:true,upload_code:`UPLOAD-${String(batchId).padStart(3,"0")}`,
                     accepted_count:accepted,blocked_exact:exact,needs_confirmation:possible,still_invalid:invalid,outcomes});
