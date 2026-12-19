@@ -24,7 +24,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     { key:"E", title:"E · Business Opportunity", fields:[[29,"Current Transportation Problems","multiselect",options.problems],[30,"Additional Transport Requirement","textarea"],[31,"Expected Business Start Date","date"],[32,"Estimated Monthly Business Value","number"],[33,"Estimated Annual Business Value","number"],[34,"Business Opportunity Remarks","textarea"],[35,"Salesperson Assessment","select",options.assessment],[36,"Next Business Discussion Date","date"]] },
     { key:"F", title:"F · Record Information", fields:[[37,"Business Profile ID – Auto Generated","readonly"],[38,"Lead ID – Auto Linked","readonly"],[39,"Recorded By","readonly"],[40,"Record Date","readonly"],[41,"Last Modified By","readonly"],[42,"Last Modified Date","readonly"]] }
   ];
-  let leads=[], selected=null, profile=null, routes=[];
+  let leads=[], selected=null, profile=null, routes=[], auditHistory=[], leadAuditHistory=[];
   const list=$("ldmV2BusinessLeadRows"), wrap=$("ldmV2BusinessFormWrap"), sectionsHost=$("ldmV2BusinessSections");
   const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   const esc=v=>String(v??"");
@@ -79,6 +79,30 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     host.querySelectorAll("[data-bp-tab]").forEach(b=>b.classList.toggle("is-active",b.dataset.bpTab===key));
     host.querySelectorAll("[data-bp-panel]").forEach(p=>p.hidden=p.dataset.bpPanel!==key);
   }
+  function renderAuditHistory(panel){
+    const wrap=mk("div","ldm-v2-audit-wrap");
+    wrap.appendChild(mk("h4",null,"Business Profile Change History"));
+    if(!auditHistory.length)wrap.appendChild(mk("p","ldm-v2-note","No Business Profile changes recorded yet."));
+    auditHistory.forEach(item=>{
+      const row=mk("div","ldm-v2-audit-entry");
+      const date=mk("strong",null,new Date(item.modified_at).toLocaleString("en-IN"));
+      row.appendChild(date);row.appendChild(mk("span",null,"Modified by "+(item.modified_by||"Unknown user")));
+      const before=item.previous_profile_data||{},after=item.updated_profile_data||{};
+      const changed=Array.from(new Set([...Object.keys(before),...Object.keys(after)])).filter(k=>JSON.stringify(before[k]??null)!==JSON.stringify(after[k]??null));
+      row.appendChild(mk("small",null,changed.length?"Changed field numbers: "+changed.join(", "):"Route / record information updated"));
+      wrap.appendChild(row);
+    });
+    wrap.appendChild(mk("h4",null,"Lead Master Correction History"));
+    if(!leadAuditHistory.length)wrap.appendChild(mk("p","ldm-v2-note","No Lead Master corrections recorded."));
+    leadAuditHistory.forEach(item=>{
+      const row=mk("div","ldm-v2-audit-entry");
+      row.appendChild(mk("strong",null,item.field_name||"Lead field"));
+      row.appendChild(mk("span",null,(item.old_value||"—")+"  →  "+(item.new_value||"—")));
+      row.appendChild(mk("small",null,(item.modified_by||"Unknown user")+" · "+new Date(item.modified_at).toLocaleString("en-IN")));
+      wrap.appendChild(row);
+    });
+    panel.appendChild(wrap);
+  }
   function renderProfile(p){
     sectionsHost.replaceChildren();
     const nav=mk("nav","ldm-v2-business-tabs");nav.setAttribute("aria-label","Business Profile sections");
@@ -94,6 +118,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         grid.appendChild(box);
       });
       panel.appendChild(grid);
+      if(section.key==="F")renderAuditHistory(panel);
       if(section.key==="C"){const routesHost=mk("div");routesHost.id="ldmV2BusinessRoutes";panel.appendChild(routesHost);}
       sectionsHost.appendChild(panel);
     });
@@ -117,7 +142,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   }
   async function select(lead,tr){
     selected=lead;host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x=>x.classList.toggle("is-selected",x===tr));
-    try{const r=await api("/api/leads/"+lead.lead_id+"/business-profile");profile=r.lead;routes=(r.routes||[]).map(x=>({origin_location:x.origin_location||"",destination_location:x.destination_location||"",route_remarks:x.route_remarks||""}));wrap.hidden=false;
+    try{const r=await api("/api/leads/"+lead.lead_id+"/business-profile");profile=r.lead;auditHistory=r.auditHistory||[];leadAuditHistory=r.leadAuditHistory||[];routes=(r.routes||[]).map(x=>({origin_location:x.origin_location||"",destination_location:x.destination_location||"",route_remarks:x.route_remarks||""}));wrap.hidden=false;
       $("ldmV2BusinessSelectedTitle").textContent=lead.lead_code+" · "+lead.company_name;
       $("ldmV2BusinessRecordMeta").textContent=profile.business_profile_id?"Business Profile ID "+profile.business_profile_id:"New Business Profile";
       renderProfile(profile);$("ldmV2SaveLeadHeader").disabled=false;
