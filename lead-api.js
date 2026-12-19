@@ -805,7 +805,21 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     [companyId, r.rows[0].business_profile_id]
                   )
                 : { rows: [] };
-            return sendJson(res, 200, { success: true, lead: r.rows[0], routes: routeRows.rows });
+            const auditHistory = r.rows[0].business_profile_id
+                ? await pool.query(
+                    `SELECT audit_id, previous_profile_data, updated_profile_data, previous_routes, updated_routes, modified_by, modified_at
+                     FROM public.lead_business_profile_audit
+                     WHERE company_id=$1 AND business_profile_id=$2 ORDER BY modified_at DESC LIMIT 50`,
+                    [companyId, r.rows[0].business_profile_id]
+                  )
+                : { rows: [] };
+            const leadAuditHistory = await pool.query(
+                `SELECT field_name, old_value, new_value, modified_by, modified_at
+                 FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2
+                 ORDER BY modified_at DESC LIMIT 50`,
+                [companyId, leadId]
+            );
+            return sendJson(res, 200, { success: true, lead: r.rows[0], routes: routeRows.rows, auditHistory: auditHistory.rows, leadAuditHistory: leadAuditHistory.rows });
         }
 
         if (method === "POST" && businessProfileMatch) {
