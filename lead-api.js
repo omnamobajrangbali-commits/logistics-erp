@@ -41,45 +41,24 @@ function normPhone(val) {
 }
 
 function normName(val) {
-    return String(val || "")
-        .toLowerCase()
-        .replace(/[^a-z0-9\s]/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
+    return String(val || "").normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 function detectDuplicateMatch(candidate, existingLeads) {
-    const cName = normName(candidate.company_name);
-    const cPhone = normPhone(candidate.contact_number);
-    const cAddress = normName(candidate.address);
-
+    const c = { company: normName(candidate.company_name), person: normName(candidate.contact_person_name), phone: normPhone(candidate.contact_number), address: normName(candidate.address) };
     for (const ex of existingLeads) {
         if (ex.verification_status === "Duplicate Rejected" || ex.verification_status === "Merged") continue;
-        const ePhone = normPhone(ex.contact_number);
-        const eName = normName(ex.company_name);
-        const eAddress = normName(ex.address);
-
-        let matchType = "";
-        let matchReason = "";
-        if (cPhone.length === 10 && ePhone.length === 10 && cPhone === ePhone) {
-            matchType = "exact_phone";
-            matchReason = `Last 10 contact-number digits match ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
-        } else if (cName && eName && cName === eName) {
-            matchType = "exact_name";
-            matchReason = `Normalized company name matches ${ex.lead_code} (${ex.company_name})`;
-        } else if (cAddress && eAddress && cAddress === eAddress) {
-            matchType = "exact_address";
-            matchReason = `Normalized address matches ${ex.lead_code} (${ex.company_name || "No Company Name"})`;
-        }
-        if (matchType) {
-            return {
-                matched_lead_id: ex.lead_id,
-                matched_lead_code: ex.lead_code,
-                matched_company_name: ex.company_name,
-                match_type: matchType,
-                match_reason: matchReason
-            };
-        }
+        const e = { company: normName(ex.company_name), person: normName(ex.contact_person_name), phone: normPhone(ex.contact_number), address: normName(ex.address) };
+        const phoneMatch = c.phone.length === 10 && e.phone.length === 10 && c.phone === e.phone;
+        const exact = Boolean(c.company && c.person && c.address && c.phone.length === 10)
+            && c.company === e.company && c.person === e.person && c.phone === e.phone && c.address === e.address;
+        if (exact) return { matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name, match_type: "exact_duplicate", match_class: "exact", match_reason: `All four identity fields match ${ex.lead_code} after removing spaces and special characters.` };
+        const companyPersonMatch = Boolean(c.company && c.person) && c.company === e.company && c.person === e.person;
+        if (phoneMatch || companyPersonMatch) return {
+            matched_lead_id: ex.lead_id, matched_lead_code: ex.lead_code, matched_company_name: ex.company_name,
+            match_type: phoneMatch ? "possible_phone_match" : "possible_identity_match", match_class: "possible",
+            match_reason: phoneMatch ? `Contact number matches ${ex.lead_code}; other identity fields differ or are incomplete. Please review.` : `Company and Contact Person match ${ex.lead_code}; please review the remaining fields.`
+        };
     }
     return null;
 }
@@ -202,6 +181,7 @@ async function ensureSchema(pool) {
                 uploaded_by_user_id BIGINT,
                 uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
+            `ALTER TABLE public.lead_import_batches ADD COLUMN IF NOT EXISTS upload_code VARCHAR(32)`,
             `CREATE TABLE IF NOT EXISTS public.leads (
                 lead_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -1299,14 +1279,19 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
-                     FROM public.leads WHERE company_id = $1`,
+                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
+                     FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 );
                 const dup = detectDuplicateMatch(
-                    { company_name: companyName, contact_number: contactNumber, address },
+                    { company_name: companyName, contact_person_name: contactName, contact_number: contactNumber, address },
                     existingRes.rows
                 );
+                if (dup) {
+                    await client.query("ROLLBACK");
+                    return sendJson(res, 409, { success: false, duplicate: true, duplicateMatch: dup,
+                        message: dup.match_class === "exact" ? "This lead already exists. It was not added to Lead Master." : "Possible duplicate found. Review the matching lead before adding this record." });
+                }
                 const leadCode = await generateNextLeadCode(client, companyId);
                 const initStatus = dup ? "Duplicate Hold" : "Unverified";
 
@@ -1348,7 +1333,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const rows = Array.isArray(body.rows) ? body.rows : [];
             const [existingRes, srcRes] = await Promise.all([
                 pool.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status
+                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status
                      FROM public.leads WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
                     [companyId]
                 ),
@@ -1385,22 +1370,16 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         additional_info: v.additional_info
                     };
                 }
-                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
-                working.push({
-                    lead_id: null,
-                    lead_code: `ROW-${idx + 1}`,
-                    company_name: v.company_name,
-                    contact_number: v.contact_number,
-                    address: v.address,
-                    verification_status: "Unverified"
-                });
+                const dup = detectDuplicateMatch({ company_name: v.company_name, contact_person_name: v.contact_person_name, contact_number: v.contact_number, address: v.address }, working);
+                if (!dup) working.push({ lead_id: null, lead_code: `ROW-${idx + 1}`, company_name: v.company_name, contact_person_name: v.contact_person_name, contact_number: v.contact_number, address: v.address, verification_status: "Unverified" });
                 return {
                     rowNo: idx + 1,
-                    status: dup ? "duplicate_hold" : "ready",
+                    status: dup ? (dup.match_class === "exact" ? "duplicate" : "possible_duplicate") : "ready",
                     errors: [],
                     warnings: v.warnings,
                     duplicateReason: dup ? dup.match_reason : "",
                     matchType: dup ? dup.match_type : "",
+                    matchClass: dup ? dup.match_class : "",
                     lead_source: v.matchedSource ? v.matchedSource.source_name : v.lead_source,
                     company_name: v.company_name,
                     contact_person_name: v.contact_person_name,
@@ -1428,7 +1407,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
                     [companyId, fileName, entryMethod, rows.length, actor, actorId]
                 );
-                const batch = batchIns.rows[0];
+                let batch = batchIns.rows[0];
+                const uploadCode = `UPLOAD-${String(batch.batch_id).padStart(3, "0")}`;
+                await client.query("UPDATE public.lead_import_batches SET upload_code = $1 WHERE batch_id = $2", [uploadCode, batch.batch_id]);
+                batch = { ...batch, upload_code: uploadCode };
                 await client.query(`CREATE TABLE IF NOT EXISTS public.lead_import_errors AS
                     SELECT batch_id, company_id FROM public.lead_import_batches WHERE FALSE`);
                 await client.query(`ALTER TABLE public.lead_import_errors
@@ -1455,7 +1437,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
 
                 const existingRes = await client.query(
-                    `SELECT lead_id, lead_code, company_name, contact_number, address, verification_status, is_archived
+                    `SELECT lead_id, lead_code, company_name, contact_person_name, contact_number, address, verification_status, is_archived
                      FROM public.leads WHERE company_id = $1`,
                     [companyId]
                 );
@@ -1492,10 +1474,19 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const resolvedSourceId = v.matchedSource ? v.matchedSource.source_id : null;
                     const resolvedSourceName = v.matchedSource ? v.matchedSource.source_name : "";
 
-                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_number: v.contact_number, address: v.address }, working);
+                    const dup = detectDuplicateMatch({ company_name: v.company_name, contact_person_name: v.contact_person_name, contact_number: v.contact_number, address: v.address }, working);
+                    if (dup) {
+                        duplicateHoldCount++;
+                        await client.query(
+                            `INSERT INTO public.lead_import_errors (batch_id, company_id, row_no, row_data, error_reason, review_status)
+                             VALUES ($1,$2,$3,$4::jsonb,$5,'Pending')`,
+                            [batch.batch_id, companyId, idx + 2, JSON.stringify(raw), (dup.match_class === "exact" ? "EXACT DUPLICATE: " : "POSSIBLE DUPLICATE: ") + dup.match_reason]
+                        );
+                        continue;
+                    }
                     maxSeq += 1;
                     const leadCode = `${prefix}${String(maxSeq).padStart(4, "0")}`;
-                    const initStatus = dup ? "Duplicate Hold" : "Unverified";
+                    const initStatus = "Unverified";
 
                     const ins = await client.query(
                         `INSERT INTO public.leads (
@@ -1510,15 +1501,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const created = ins.rows[0];
                     working.push(created);
                     insertedCount++;
-
-                    if (dup) {
-                        duplicateHoldCount++;
-                        await client.query(
-                            `INSERT INTO public.lead_duplicate_reviews (company_id, lead_id, matched_lead_id, match_type, match_reason, review_status)
-                             VALUES ($1, $2, $3, $4, $5, 'Pending')`,
-                            [companyId, created.lead_id, dup.matched_lead_id, dup.match_type, dup.match_reason]
-                        );
-                    }
                 }
 
                 for (const rejected of rowErrors) {
@@ -1539,8 +1521,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await client.query("COMMIT");
                 return sendJson(res, 201, {
                     success: true,
-                    batch: { ...batch, inserted_count: insertedCount, duplicate_hold_count: duplicateHoldCount, error_count: errorCount },
-                    rowErrors
+                    batch: { ...batch, upload_code: uploadCode, inserted_count: insertedCount, duplicate_hold_count: duplicateHoldCount, error_count: errorCount },
+                    rowErrors,
+                    summary: { total: rows.length, added: insertedCount, duplicates_held: duplicateHoldCount, invalid_errors: errorCount }
                 });
             } catch (err) {
                 try { await client.query("ROLLBACK"); } catch {}
