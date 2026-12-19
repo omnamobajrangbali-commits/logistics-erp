@@ -731,7 +731,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                  LEFT JOIN public.lead_business_profiles bp
                    ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
                  WHERE l.company_id = $1 AND COALESCE(l.is_archived,FALSE)=FALSE
-                   AND COALESCE(l.lead_status,'Open') = 'Open'
+                   AND l.lead_status = 'Open'
                  ORDER BY l.created_at DESC`,
                 [companyId]
             );
@@ -750,7 +750,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                  LEFT JOIN public.lead_business_profiles bp
                    ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
                  WHERE l.company_id = $1 AND l.lead_id = $2
-                   AND COALESCE(l.is_archived,FALSE)=FALSE AND COALESCE(l.lead_status,'Open')='Open'`,
+                   AND COALESCE(l.is_archived,FALSE)=FALSE AND l.lead_status='Open'`,
                 [companyId, leadId]
             );
             if (!r.rows.length) return deny(res, 404, "OPEN LEAD NOT FOUND");
@@ -775,7 +775,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await client.query("BEGIN");
                 const current = await client.query(
                     `SELECT * FROM public.leads WHERE company_id=$1 AND lead_id=$2
-                     AND COALESCE(is_archived,FALSE)=FALSE AND COALESCE(lead_status,'Open')='Open' FOR UPDATE`,
+                     AND COALESCE(is_archived,FALSE)=FALSE AND lead_status='Open' FOR UPDATE`,
                     [companyId, leadId]
                 );
                 if (!current.rows.length) {
