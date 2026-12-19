@@ -17,6 +17,8 @@ fi
 export GOTOOLCHAIN=auto
 export GOPATH="/tmp/raja-vba-gopath"
 export GOMODCACHE="$GOPATH/pkg/mod"
+export GOPROXY=direct
+export GOSUMDB=off
 mkdir -p "$TOOL_DIR" "$GOPATH"
 curl --fail --location --silent --show-error "https://raw.githubusercontent.com/jmcnamara/XlsxWriter/main/examples/vbaProject.bin" --output "$TOOL_DIR/vbaProject.bin"
 cd "$TOOL_DIR"
