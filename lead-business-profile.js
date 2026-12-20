@@ -545,6 +545,13 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         } else {
           const initial = route[key] || "";
           const select = window.AppSelect.create({
+            allowCreate: true,
+onCreate: async (typedValue) => {
+  if (typeof window.addIndustryToSupabase === "function") {
+    return await window.addIndustryToSupabase(typedValue);
+  }
+  return { ok: true, value: typedValue, label: typedValue };
+}
             mode: "single",
             options: initial ? [initial, ...FALLBACK_LOCATIONS.filter(x => x !== initial)] : FALLBACK_LOCATIONS,
             value: initial,
