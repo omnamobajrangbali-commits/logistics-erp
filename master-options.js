@@ -184,10 +184,14 @@
   };
 
   window.loadIndustryFromSupabase = async function (url, key) {
-    const res = await fetch(`${url}/rest/v1/industry_master?select=name&is_active=eq.true&order=name.asc`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` }
-    });
-    const rows = await res.json();
-    window.ERP_MASTER_OPTIONS.setIndustryList(rows.map(r => r.name));
+    try {
+      const res = await fetch(`${url}/rest/v1/industry_master?select=name&is_active=eq.true&order=name.asc`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` }
+      });
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return;
+      window.ERP_MASTER_OPTIONS.setIndustryList(rows.map(r => r.name));
+    } catch (e) {}
   };
 })();
