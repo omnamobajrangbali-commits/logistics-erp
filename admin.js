@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const api=async(url,body)=>{const r=await (window.erpPreviewDemo?.fetch||window.fetch)(url,body?{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store",credentials:"include"});const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||"REQUEST FAILED");return d;};
  let users=[],companies=[],roles=[],resources=[],actions=[],userPermissions=[],access=[];
  const allowedActions=["ENTRY","VIEW","EDIT"];
- function showView(v){document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="view-"+v);document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===v));$("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"Security Audit Log"})[v];}
+ function showView(v){document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="view-"+v);document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===v));$("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"Security Audit Log",twofa:"2FA Security Setup"})[v];}
  document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
  const companyLabel=x=>x.company_legal_name||x.trade_display_name||("COMPANY "+x.company_id);
  function fillCompanies(){
@@ -34,8 +34,15 @@ document.addEventListener("DOMContentLoaded",()=>{
   }
   $("permissionStatus").textContent=uid&&cid?"Permissions loaded. Save after making changes.":"Select a company and user.";
  }
+ async function loadTwoFaStatus(){
+  try{const d=await api("/api/admin/2fa/status");$("twofaStatus").textContent=d.totpEnabled?"TWO-FACTOR AUTHENTICATION IS ENABLED. Login requires a fresh 6-digit code.":"TWO-FACTOR AUTHENTICATION IS NOT ENABLED. Password login remains available.";$("twofaStart").hidden=!!d.totpEnabled;$("twofaEnrollment").hidden=true;$("twofaBackupPanel").hidden=true;}
+  catch(e){$("twofaStatus").textContent=e.message;msg(e.message,true);}
+ }
+ $("twofaStart").addEventListener("click",async()=>{const b=$("twofaStart");b.disabled=true;try{const d=await api("/api/admin/2fa/setup",{});$("twofaQr").src=d.qrCodeDataUrl;$("twofaSecret").textContent=d.secret;$("twofaEnrollment").hidden=false;$("twofaCode").value="";$("twofaStatus").textContent="Scan QR or enter the manual key in KeePassXC, then confirm with a current code.";}catch(e){msg(e.message,true);$("twofaStatus").textContent=e.message;}finally{b.disabled=false;}});
+ $("twofaConfirmForm").addEventListener("submit",async e=>{e.preventDefault();const code=$("twofaCode").value.replace(/\D/g,"").slice(0,6);if(!/^\d{6}$/.test(code)){msg("ENTER A VALID 6-DIGIT CODE.",true);return;}const b=$("twofaConfirmForm").querySelector("button");b.disabled=true;try{const d=await api("/api/admin/2fa/enable",{code});$("twofaBackupCodes").textContent=(d.backupCodes||[]).join("\n");$("twofaBackupPanel").hidden=false;$("twofaEnrollment").hidden=true;$("twofaStart").hidden=true;$("twofaStatus").textContent="2FA ENABLED SUCCESSFULLY. Save all 8 backup codes now.";msg("TOTP 2FA enabled. Save the one-time backup codes.");}catch(err){msg(err.message,true);}finally{b.disabled=false;}});
  async function load(){
   try{
+   await loadTwoFaStatus();
    const [u,r,c,a]=await Promise.all([api("/api/admin/users"),api("/api/admin/roles"),api("/api/admin/security/catalog"),api("/api/admin/audit")]);
    users=u.users||[];companies=u.companies||[];roles=r.roles||[];access=u.access||[];userPermissions=u.userPermissions||[];
    resources=c.resources||[];actions=c.actions||[];
