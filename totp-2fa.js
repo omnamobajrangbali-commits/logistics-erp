@@ -2,7 +2,7 @@
 
 const crypto = require("node:crypto");
 const { promisify } = require("node:util");
-const { generateSecret, generateURI, verifySync } = require("otplib");
+const { generateSecret, generateURI, verify } = require("otplib");
 const QRCode = require("qrcode");
 
 const scrypt = promisify(crypto.scrypt);
@@ -15,23 +15,13 @@ const BACKUP_CODE_COUNT = 8;
 const pendingChallenges = new Map();
 const failed2faAttempts = new Map();
 
-let cachedEncKey = null;
-let warnedMissingKey = false;
 let schemaEnsured = false;
 
 function getEncryptionKey() {
-    const raw = String(process.env.TOTP_ENCRYPTION_KEY || "").trim();
-    if (raw) {
-        return crypto.createHash("sha256").update(raw, "utf8").digest();
-    }
-    if (!cachedEncKey) {
-        cachedEncKey = crypto.randomBytes(32);
-        if (!warnedMissingKey) {
-            warnedMissingKey = true;
-            console.warn("TOTP_ENCRYPTION_KEY is not set; using ephemeral in-memory key for this process.");
-        }
-    }
-    return cachedEncKey;
+ const raw=String(process.env.TOTP_ENCRYPTION_KEY||process.env.SESSION_SECRET||process.env.JWT_SECRET||process.env.DATABASE_URL||process.env.DB_PASSWORD||"").trim();
+ if(!raw)throw new Error("TOTP_ENCRYPTION_KEY or a stable server session secret is required");
+ return crypto.createHash("sha256").update(raw,"utf8").digest();
+}
 }
 
 function encryptSecret(plainSecret) {
@@ -195,26 +185,22 @@ function pruneExpired() {
 
 setInterval(pruneExpired, 60000).unref();
 
-function verifyTotpWithWindow(plainSecret, code) {
-    const normalized = normalizeTotpCode(code);
-    if (!/^\d{6}$/.test(normalized)) {
-        return { valid: false };
-    }
-    try {
-        const res = verifySync({
-            secret: plainSecret,
-            token: normalized,
-            epochTolerance: 30
-        });
-        if (!res || res.valid !== true) return { valid: false };
-        return { valid: true, timeStep: Number(res.timeStep) };
-    } catch {
-        return { valid: false };
-    }
+async function verifyTotpWithWindow(plainSecret,code){
+ const normalized=normalizeTotpCode(code);if(!/^\d{6}$/.test(normalized))return{valid:false};
+ try{
+  const result=await verify({secret:plainSecret,token:normalized,epochTolerance:30});
+  if(!result||result.valid!==true)return{valid:false};
+  const currentStep=Math.floor(Date.now()/30000),delta=Number.isFinite(Number(result.delta))?Number(result.delta):0;
+  return{valid:true,timeStep:currentStep+delta};
+ }catch{return{valid:false};}
+}
 }
 
 async function setupForAdmin({ pool, user }) {
     await ensureSchema(pool);
+    const current=await pool.query("SELECT totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE AND is_super_admin=TRUE",[user.user_id]);
+    if(!current.rowCount)throw Object.assign(new Error("ACTIVE SUPER ADMIN NOT FOUND"),{statusCode:404});
+    if(current.rows[0].totp_enabled===true)throw Object.assign(new Error("TWO-FACTOR AUTHENTICATION IS ALREADY ENABLED"),{statusCode:409});
     const secret = generateSecret();
     const accountLabel = String(user.username || `admin-${user.user_id}`);
     const otpauthUrl = generateURI({
@@ -260,9 +246,10 @@ async function enableForAdmin({ pool, user, code, auditFn }) {
     } catch {
         return { ok: false, status: 500, message: "UNABLE TO DECRYPT 2FA SECRET. RE-RUN SETUP." };
     }
-    const verified = verifyTotpWithWindow(plainSecret, code);
-    if (!verified.valid) {
-        return { ok: false, status: 400, message: "INVALID 6-DIGIT AUTHENTICATOR CODE." };
+    const lock=checkLockout(user.user_id);
+    if(lock.locked)return{ok:false,status:429,message:"TOO MANY 2FA ATTEMPTS. LOCKED FOR 15 MINUTES."};
+    const verified=await verifyTotpWithWindow(plainSecret,code);
+    if(!verified.valid){const fail=recordFailedAttempt(user.user_id);return{ok:false,status:fail.lockedUntil>Date.now()?429:401,message:fail.lockedUntil>Date.now()?"TOO MANY 2FA ATTEMPTS. LOCKED FOR 15 MINUTES.":"INVALID 6-DIGIT AUTHENTICATOR CODE."};
     }
     const backupCodes = generateBackupCodes(BACKUP_CODE_COUNT);
     const backupHashesJson = await hashBackupCodeList(backupCodes);
@@ -272,7 +259,8 @@ async function enableForAdmin({ pool, user, code, auditFn }) {
             SET totp_enabled = TRUE,
                 totp_last_step = $1,
                 totp_backup_codes = $2
-          WHERE user_id = $3`,
+          WHERE user_id = $3 AND is_active=TRUE AND is_super_admin=TRUE AND COALESCE(totp_enabled,FALSE)=FALSE
+            AND (totp_last_step IS NULL OR totp_last_step < $1)`,
         [verified.timeStep, backupHashesJson, user.user_id]
     );
     clearFailedAttempts(user.user_id);
@@ -332,7 +320,7 @@ async function completeEnrollment({ pool, challengeToken, code }) {
     let secret;
     try { secret = decryptSecret(user.totp_secret); }
     catch { return { ok: false, status: 500, message: "2FA SECRET UNAVAILABLE. RESTART ENROLLMENT." }; }
-    const verified = verifyTotpWithWindow(secret, code);
+    const verified = await verifyTotpWithWindow(secret, code);
     if (!verified.valid) {
         const fail = recordFailedAttempt(user.user_id);
         return { ok: false, status: fail.lockedUntil > Date.now() ? 429 : 401,
@@ -441,7 +429,7 @@ async function verifySecondFactor({ pool, challengeToken, code, isBackupCode }) 
     } catch {
         return { ok: false, status: 500, message: "2FA SECRET UNAVAILABLE. CONTACT SYSTEM ADMIN." };
     }
-    const verified = verifyTotpWithWindow(plainSecret, rawCode);
+    const verified = await verifyTotpWithWindow(plainSecret, rawCode);
     if (!verified.valid) {
         const fail = recordFailedAttempt(u.user_id);
         const msg = fail.lockedUntil > Date.now()
@@ -494,6 +482,8 @@ module.exports = {
     createChallenge,
     setupForAdmin,
     enableForAdmin,
+    startEnrollment,
+    completeEnrollment,
     verifySecondFactor,
     verifyTotpWithWindow,
     encryptSecret,
