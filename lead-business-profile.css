@@ -897,3 +897,47 @@
   .obp-af-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .obp-af-btn { justify-content: flex-start; }
 }
+
+
+/* OBP readability pass — slightly larger A–F controls and entry fields */
+.obp-af-btn {
+  height: 40px;
+  gap: 7px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+.obp-af-icon svg { width: 15px; height: 15px; }
+
+.obp-sec-panel { padding: 13px 16px 16px; }
+.obp-sec-head { gap: 9px; padding-bottom: 8px; margin-bottom: 12px; }
+.obp-sec-head-icon { width: 26px; height: 26px; }
+.obp-sec-head-icon svg { width: 16px; height: 16px; }
+.obp-sec-head h4 { font-size: 14px; line-height: 1.3; }
+
+.obp-form-grid { gap: 13px 16px; }
+.obp-field { gap: 6px; }
+.obp-field > label,
+.obp-field > span,
+.obp-field-label { font-size: 11px; line-height: 1.35; }
+.obp-input {
+  min-height: 43px;
+  padding: 9px 12px;
+  font-size: 14px;
+}
+.obp-textarea { min-height: 76px; }
+
+.obp-field .app-select-trigger { min-height: 43px; padding: 7px 10px 7px 12px; }
+.obp-field .app-select-value { font-size: 14px; }
+
+.obp-btn-3d, .obp-btn-reset, .obp-btn-add-route, .obp-row-del-btn {
+  min-height: 40px;
+  font-size: 13px;
+}
+.obp-btn-3d { padding: 10px 22px; }
+
+@media (max-width: 560px) {
+  .obp-af-btn { height: 42px; font-size: 12px; }
+  .obp-sec-panel { padding: 12px 11px 14px; }
+  .obp-input { min-height: 42px; }
+}
