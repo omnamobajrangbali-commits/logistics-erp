@@ -53,6 +53,7 @@
     const showIcons = Boolean(cfg.showIcons);
     const maxVisibleTags = Math.max(1, Number(cfg.maxVisibleTags || 2));
     const allowCreate = Boolean(cfg.allowCreate);
+    const onCreate = typeof cfg.onCreate === "function" ? cfg.onCreate : null;
     const emptyText = cfg.emptyText || "No matching options";
     const onSearch = typeof cfg.onSearch === "function" ? cfg.onSearch : null;
     const onChange = typeof cfg.onChange === "function" ? cfg.onChange : () => {};
@@ -203,6 +204,48 @@
             selectedValues = selectedValues.filter(v => v !== val);
             renderTrigger();
             if (isOpen) renderList();
+            if (canCreate) {
+        const idx = filtered.length;
+        const cBtn = document.createElement("button");
+        cBtn.type = "button";
+        cBtn.className = "app-select-option app-select-option-create" + (idx === highlightIdx ? " is-highlighted" : "");
+        cBtn.textContent = `+ Add "${qTrim}"`;
+        cBtn.addEventListener("mousedown", e => e.preventDefault());
+        cBtn.addEventListener("click", async e => {
+          e.stopPropagation();
+          if (cBtn.disabled) return;
+          cBtn.disabled = true;
+          cBtn.textContent = `Adding "${qTrim}"...`;
+
+          let finalVal = qTrim;
+          let finalLabel = qTrim;
+
+          if (onCreate) {
+            try {
+              const res = await onCreate(qTrim);
+              if (res && typeof res === "object") {
+                if (res.ok === false) {
+                  cBtn.disabled = false;
+                  cBtn.textContent = `+ Retry "${qTrim}"`;
+                  return;
+                }
+                finalVal = String(res.value ?? res.name ?? qTrim);
+                finalLabel = String(res.label ?? res.name ?? finalVal);
+              } else if (typeof res === "string" && res.trim()) {
+                finalVal = res.trim();
+                finalLabel = res.trim();
+              }
+            } catch (_) {
+              cBtn.disabled = false;
+              cBtn.textContent = `+ Retry "${qTrim}"`;
+              return;
+            }
+          }
+
+          selectItem(finalVal, finalLabel);
+        });
+        listEl.appendChild(cBtn);
+      }
             emitChange();
           });
           tag.appendChild(rm);
