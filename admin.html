@@ -15,6 +15,7 @@
 <button class="nav" data-view="roles">ROLE MASTER</button>
 <button class="nav" data-view="company">COMPANY ACCESS</button>
 <button class="nav" data-view="audit">SECURITY AUDIT</button>
+<button class="nav" data-view="twofa">2FA SECURITY SETUP</button>
 <a href="/">← BACK TO ERP</a></aside>
 <main class="admin-content">
 <div class="page-head"><div><small>CONTROL PANEL</small><h1 id="pageTitle">User Master</h1><p>Manage user accounts and access to company workspaces.</p></div><span class="live">● SECURE ADMIN SESSION</span></div>
@@ -41,6 +42,14 @@
 </section>
 <section class="view" id="view-company" hidden><div class="panel"><h2>COMPANY ACCESS CONTROL</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>User</th><th>Access</th></tr></thead><tbody id="accessBody"></tbody></table></div></div></section>
 <section class="view" id="view-audit" hidden><div class="panel"><h2>SECURITY AUDIT LOG</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>User</th><th>Company</th></tr></thead><tbody id="auditBody"></tbody></table></div></div></section>
+<section class="view" id="view-twofa" hidden><div class="panel">
+<h2>2FA SECURITY SETUP</h2><p>Use any RFC 6238 compatible authenticator, including KeePassXC on your PC. Standard TOTP does not require a paid subscription.</p>
+<p id="twofaStatus" role="status">Checking current 2FA status...</p>
+<button class="primary" id="twofaStart" type="button">GENERATE QR &amp; SECRET KEY</button>
+<div id="twofaEnrollment" hidden><div class="twofa-setup-grid"><div><img id="twofaQr" alt="RAJA ERP TOTP setup QR code"></div><div><strong>MANUAL SECRET KEY</strong><p id="twofaSecret" class="twofa-secret"></p><small>KeePassXC: add a TOTP entry, paste the Base32 secret, and use 6 digits / 30 seconds.</small></div></div>
+<form id="twofaConfirmForm"><label>ENTER CURRENT 6-DIGIT CODE<input id="twofaCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label><button class="primary" type="submit">CONFIRM &amp; ENABLE 2FA</button></form></div>
+<div id="twofaBackupPanel" hidden><h3>YOUR 8 ONE-TIME BACKUP CODES</h3><p>Save these securely offline. Each code can be used once.</p><pre id="twofaBackupCodes" class="twofa-backup-codes"></pre></div>
+</div></section>
 <div class="panel"><small id="permissionSummary">Loading security catalogue...</small></div>
 </main></div>
 <script src="/preview-client.js"></script>
