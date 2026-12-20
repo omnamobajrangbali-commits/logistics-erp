@@ -194,7 +194,6 @@ async function verifyTotpWithWindow(plainSecret,code){
   return{valid:true,timeStep:currentStep+delta};
  }catch{return{valid:false};}
 }
-}
 
 async function setupForAdmin({ pool, user }) {
     await ensureSchema(pool);
@@ -214,14 +213,18 @@ async function setupForAdmin({ pool, user }) {
         width: 220
     });
     const encrypted = encryptSecret(secret);
-    await pool.query(
+    const saved = await pool.query(
         `UPDATE public.user_master
             SET totp_secret = $1,
                 totp_enabled = FALSE,
+                totp_backup_codes = NULL,
                 totp_last_step = NULL
-          WHERE user_id = $2`,
+          WHERE user_id = $2 AND is_active=TRUE AND is_super_admin=TRUE
+            AND COALESCE(totp_enabled,FALSE)=FALSE
+          RETURNING user_id`,
         [encrypted, user.user_id]
     );
+    if (!saved.rowCount) throw Object.assign(new Error("2FA SETUP STATE CHANGED. RELOAD ADMIN SECURITY SETTINGS."), { statusCode: 409 });
     return {
         success: true,
         secret,
@@ -240,6 +243,7 @@ async function enableForAdmin({ pool, user, code, auditFn }) {
     if (!r.rowCount || !r.rows[0].totp_secret) {
         return { ok: false, status: 400, message: "2FA SETUP NOT STARTED. RUN SETUP FIRST." };
     }
+    if (r.rows[0].totp_enabled === true) return { ok:false,status:409,message:"TWO-FACTOR AUTHENTICATION IS ALREADY ENABLED." };
     let plainSecret;
     try {
         plainSecret = decryptSecret(r.rows[0].totp_secret);
@@ -254,15 +258,17 @@ async function enableForAdmin({ pool, user, code, auditFn }) {
     const backupCodes = generateBackupCodes(BACKUP_CODE_COUNT);
     const backupHashesJson = await hashBackupCodeList(backupCodes);
 
-    await pool.query(
+    const updated = await pool.query(
         `UPDATE public.user_master
             SET totp_enabled = TRUE,
                 totp_last_step = $1,
                 totp_backup_codes = $2
           WHERE user_id = $3 AND is_active=TRUE AND is_super_admin=TRUE AND COALESCE(totp_enabled,FALSE)=FALSE
-            AND (totp_last_step IS NULL OR totp_last_step < $1)`,
+            AND (totp_last_step IS NULL OR totp_last_step < $1)
+          RETURNING user_id`,
         [verified.timeStep, backupHashesJson, user.user_id]
     );
+    if (!updated.rowCount) return { ok:false,status:409,message:"2FA SETUP EXPIRED OR CODE ALREADY USED. GENERATE A NEW QR CODE." };
     clearFailedAttempts(user.user_id);
     if (typeof auditFn === "function") {
         await auditFn(pool, null, user.user_id, "ADMIN_2FA_ENABLED", { totpEnabled: Boolean(r.rows[0].totp_enabled) }, { totpEnabled: true });
