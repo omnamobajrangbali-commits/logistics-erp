@@ -1075,7 +1075,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             e.row_no, e.row_data, e.error_reason, e.review_status, e.created_at
                      FROM public.lead_import_errors e
                      INNER JOIN public.lead_import_batches b ON b.batch_id = e.batch_id AND b.company_id = e.company_id
-                     WHERE e.company_id = $1 AND e.batch_id = $2 AND e.review_status = 'Pending'
+                     WHERE e.company_id = $1 AND e.batch_id = $2
+                       AND LOWER(COALESCE(NULLIF(TRIM(e.review_status), ''), 'Pending')) = 'pending'
                      ORDER BY e.row_no ASC, e.error_id ASC LIMIT 2000`,
                     [companyId, batchId, uploadCode]
                 );

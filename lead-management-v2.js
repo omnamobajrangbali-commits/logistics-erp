@@ -401,6 +401,7 @@
             }
             return {};
         };
+        const isPendingRow = item => String(item?.review_status ?? "Pending").trim().toLowerCase() === "pending";
         const rowMatchesSelectedBatch = (item, batchId, batchObj) => {
             const targetNum = Number(batchId || 0);
             const itemNum = Number(item?.batch_id || 0);
@@ -586,7 +587,7 @@
                 del.dataset.bound = "1";
                 del.addEventListener("click", async () => {
                     if (!selectedImportBatchId) return;
-                    const rows = selectedImportErrorRows().filter(row => row.review_status === "Pending");
+                    const rows = selectedImportErrorRows().filter(isPendingRow);
                     if (!rows.length) return message("Select pending rows to delete.", "is-error");
                     if (!window.confirm("Delete " + rows.length + " selected pending row(s)? Saved Lead Master records safe rahenge.")) return;
                     del.disabled = true;
@@ -625,7 +626,7 @@
             const batchIdNum = Number(selectedImportBatchId || 0);
             const displayUploadCode = formatUploadCode(batchIdNum, batch.upload_code);
             const batchRows = batchIdNum > 0
-                ? savedImportErrors.filter(item => rowMatchesSelectedBatch(item, batchIdNum, batch) && item.review_status === "Pending")
+                ? savedImportErrors.filter(item => rowMatchesSelectedBatch(item, batchIdNum, batch) && isPendingRow(item))
                 : [];
             const ready = [];
             const duplicate = [];
@@ -770,7 +771,7 @@
                 check.type = "checkbox";
                 check.className = "ldm-v2-import-row-check";
                 check.value = String(item.error_id);
-                check.disabled = hardBlock || item.review_status !== "Pending";
+                check.disabled = hardBlock || !isPendingRow(item);
                 check.title = hardBlock ? "Edit Company Name or Contact Number first" : "Select row";
                 check.setAttribute("aria-label", "Select row " + String(item.row_no || ""));
                 check.addEventListener("change", updateImportReviewActions);
