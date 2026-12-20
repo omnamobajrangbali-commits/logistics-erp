@@ -357,7 +357,7 @@ if (req.method === "GET" && urlPath === "/health") {
                 const { challengeToken, expiresInMs } = totp2fa.createChallenge({
                     userId: u.user_id,
                     username: u.username,
-                    mode: d.mode
+                    mode: "admin"
                 });
                 return sendJson(res, 200, {
                     success: true,
@@ -369,7 +369,7 @@ if (req.method === "GET" && urlPath === "/health") {
             }
             await revokeSession(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
-            await persistSession(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,branchId:null,mode:d.mode});
+            await persistSession(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,branchId:null,mode:"admin"});
             res.setHeader("Set-Cookie",cookie(token,req));
             delete u.password_hash;
             return sendJson(res,200,{success:true,user:u});
@@ -390,7 +390,7 @@ if (req.method === "GET" && urlPath === "/health") {
                 expires: Date.now() + sessionAge,
                 companyId: null,
                 branchId: null,
-                mode: result.mode || "admin"
+                mode: "admin"
             });
             res.setHeader("Set-Cookie", cookie(token, req));
             const payload = { success: true, user: result.user };
