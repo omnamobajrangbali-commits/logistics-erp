@@ -830,12 +830,22 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 `INSERT INTO public.lead_business_profile_options
                     (company_id, field_no, option_value, created_by, created_by_user_id)
                  VALUES ($1, $2, $3, $4, $5)
-                 ON CONFLICT (company_id, field_no, LOWER(TRIM(option_value))) DO UPDATE
-                    SET is_active = TRUE
+                 ON CONFLICT DO NOTHING
                  RETURNING option_id, field_no, option_value, is_active, created_at`,
                 [companyId, fieldNo, optionValue, actor, actorId]
             );
-            return sendJson(res, 200, { success: true, option: r.rows[0] });
+            let option = r.rows[0];
+            if (!option) {
+                const existing = await pool.query(
+                    `SELECT option_id, field_no, option_value, is_active, created_at
+                     FROM public.lead_business_profile_options
+                     WHERE company_id = $1 AND field_no = $2 AND LOWER(TRIM(option_value)) = LOWER(TRIM($3))
+                     LIMIT 1`,
+                    [companyId, fieldNo, optionValue]
+                );
+                option = existing.rows[0];
+            }
+            return sendJson(res, 200, { success: true, option });
         }
 
         // =============================================================
