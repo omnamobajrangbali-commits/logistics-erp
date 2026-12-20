@@ -18,7 +18,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       <div id="ldmV2BusinessFormWrap" hidden>
         <div class="ldm-v2-business-selected"><strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong><span id="ldmV2BusinessRecordMeta"></span></div>
         <div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div>
-        <div class="ldm-v2-business-footer"><button type="button" id="ldmV2OpenEnquiry" class="ldm-v2-secondary">+ CREATE ENQUIRY</button><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div>
+        <div class="ldm-v2-business-footer"><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div>
       </div>
     </section>`;
 
@@ -1344,28 +1344,6 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       message(e.message || "Business Profile was not saved.", "is-error");
     } finally {
       b.disabled = false;
-    }
-  });
-
-  // Clean future service enquiry hook — legacy ENQ-01 is completely unlinked
-  $("ldmV2OpenEnquiry").addEventListener("click", () => {
-    if (!selected) return;
-    const h = headerData();
-    const payload = {
-      initialLead: {
-        lead_id: selected.lead_id,
-        lead_code: selected.lead_code,
-        company_name: h.company_name,
-        contact_person_name: h.contact_person_name,
-        contact_number: h.contact_number,
-        address: h.address,
-        source_id: selected.source_id,
-        lead_source: h.lead_source
-      }
-    };
-    const opened = window.erpForms?.openServiceEnquiry?.(payload);
-    if (!opened) {
-      message("Dedicated Service Enquiry form hook ready hai (" + (selected.lead_code || "Lead") + "). Old ENQ-01 removed.", "is-warning");
     }
   });
 

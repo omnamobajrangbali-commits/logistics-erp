@@ -1983,7 +1983,6 @@ function leadMaster(opts={}){
  };
  if(typeof window.erpLeadModule==="function") return window.erpLeadModule({
   api,cid,home,status:adaptStatus,
-  onConvertToEnquiry:lead=>openServiceEnquiryHook({initialLead:lead}),
   ...opts
  });
 }
@@ -2026,18 +2025,6 @@ function leadSourceMaster(opts={}){
   if(paneBody)status(paneBody,msg,isErr?"error":"success");
  };
  if(typeof window.erpLeadSourceMaster==="function")return window.erpLeadSourceMaster({api,cid,home,status:adaptStatus,...opts});
-}
-
-/* ========================================================
-   DEDICATED SERVICE ENQUIRY HOOK (LEGACY ENQ-01 REMOVED)
-   ======================================================== */
-function openServiceEnquiryHook(opts={}){
- const payload=opts&&typeof opts==="object"?opts:{};
- if(typeof window.erpServiceEnquiryHook==="function"){
-  return window.erpServiceEnquiryHook(payload);
- }
- window.dispatchEvent(new CustomEvent("erp:open-service-enquiry",{detail:payload}));
- return false;
 }
 
 /* ========================================================
@@ -2407,7 +2394,6 @@ window.erpForms={
  openLeadMaster:leadMaster,
  openLeadBusinessProfile:leadBusinessProfile,
  openLeadSourceMaster:leadSourceMaster,
- openServiceEnquiry:openServiceEnquiryHook,
  openCustomerMaster:customerMaster,
  openEmployeeMaster:employeeMaster,
  openReportWorkspace:reportWorkspace,
