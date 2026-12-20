@@ -3,8 +3,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   host.innerHTML = `
     <section class="ldm-v2-business-view" id="ldmV2BusinessStandalone">
       <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
+      <div id="ldmV2BusinessRegisterView">
       <div class="ldm-v2-section-head">
-        <div><span class="ldm-v2-step">OPEN LEAD BUSINESS PROFILE</span><h3>Open Leads</h3></div>
+        <div><span class="ldm-v2-step">OPEN LEAD REGISTER</span><h3>Open Leads</h3><p>Leads ready for detailed business discussion and opportunity recording.</p></div>
         <input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Search Lead ID, source, company, contact, number or address">
         <button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button>
       </div>
@@ -15,8 +16,24 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         </table></div>
         <div class="ldm-v2-business-header-actions"><button type="button" id="ldmV2SaveLeadHeader" class="ldm-v2-primary" disabled>Save Lead Details</button></div>
       </div>
+      </div>
       <div id="ldmV2BusinessFormWrap" hidden>
+        <div class="ldm-v2-business-profile-toolbar">
+          <button type="button" id="ldmV2BackToOpenLeads" class="ldm-v2-secondary">← Back to Open Leads</button>
+          <span class="ldm-v2-step">BUSINESS OPPORTUNITY WORKSPACE</span>
+        </div>
         <div class="ldm-v2-business-selected"><strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong><span id="ldmV2BusinessRecordMeta"></span></div>
+        <div class="ldm-v2-lead-correction-card">
+          <div class="ldm-v2-lead-correction-head"><strong>Lead Information Verification</strong><span>Correct details received during call / visit. Lead ID and Contact Number remain fixed.</span></div>
+          <div class="ldm-v2-lead-correction-grid">
+            <label>Lead Source<input id="ldmV2EditLeadSource" class="ldm-v2-header-edit"></label>
+            <label>Company Name<input id="ldmV2EditCompanyName" class="ldm-v2-header-edit"></label>
+            <label>Contact Person<input id="ldmV2EditContactPerson" class="ldm-v2-header-edit"></label>
+            <label>Contact Number<input id="ldmV2EditContactNumber" class="ldm-v2-header-edit" readonly></label>
+            <label class="is-address">Address<textarea id="ldmV2EditAddress" class="ldm-v2-header-edit"></textarea></label>
+            <div class="ldm-v2-lead-correction-action"><button type="button" id="ldmV2SaveLeadHeaderProfile" class="ldm-v2-secondary">Save Lead Corrections</button></div>
+          </div>
+        </div>
         <div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div>
         <div class="ldm-v2-business-footer"><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div>
       </div>
@@ -1220,11 +1237,13 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       renderProfile(profile);
     }
 
-    try {
-      wrap.scrollIntoView({ behavior: "smooth", block: "start" });
-    } catch {
-      wrap.scrollIntoView();
-    }
+    $("ldmV2BusinessRegisterView").hidden = true;
+    wrap.hidden = false;
+    $("ldmV2EditLeadSource").value = lead.lead_source || "";
+    $("ldmV2EditCompanyName").value = lead.company_name || "";
+    $("ldmV2EditContactPerson").value = lead.contact_person_name || "";
+    $("ldmV2EditContactNumber").value = lead.contact_number || "";
+    $("ldmV2EditAddress").value = lead.address || "";
 
     try {
       const r = await api("/api/leads/" + encodeURIComponent(lead.lead_id) + "/business-profile");
@@ -1257,22 +1276,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   }
 
   function headerData() {
-    const row = selected ? list.querySelector('[data-id="' + selected.lead_id + '"]') : null;
-    if (!row) {
-      return {
-        lead_source: String(selected?.lead_source || "").trim(),
-        company_name: String(selected?.company_name || "").trim(),
-        contact_person_name: String(selected?.contact_person_name || "").trim(),
-        contact_number: String(selected?.contact_number || "").trim(),
-        address: String(selected?.address || "").trim()
-      };
-    }
     return {
-      lead_source: (row.querySelector('[data-header="lead_source"]')?.value || "").trim(),
-      company_name: (row.querySelector('[data-header="company_name"]')?.value || "").trim(),
-      contact_person_name: (row.querySelector('[data-header="contact_person_name"]')?.value || "").trim(),
-      contact_number: String(selected?.contact_number || row.querySelector('[data-header="contact_number"]')?.value || "").trim(),
-      address: (row.querySelector('[data-header="address"]')?.value || "").trim()
+      lead_source: ($("ldmV2EditLeadSource")?.value || selected?.lead_source || "").trim(),
+      company_name: ($("ldmV2EditCompanyName")?.value || selected?.company_name || "").trim(),
+      contact_person_name: ($("ldmV2EditContactPerson")?.value || selected?.contact_person_name || "").trim(),
+      contact_number: String(selected?.contact_number || $("ldmV2EditContactNumber")?.value || "").trim(),
+      address: ($("ldmV2EditAddress")?.value || selected?.address || "").trim()
     };
   }
 
@@ -1349,5 +1358,29 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
   $("ldmV2BusinessSearch").addEventListener("input", filterOpenLeads);
   $("ldmV2RefreshBusiness").addEventListener("click", load);
+  $("ldmV2BackToOpenLeads").addEventListener("click", () => {
+    wrap.hidden = true;
+    $("ldmV2BusinessRegisterView").hidden = false;
+    selected = null;
+    profile = null;
+  });
+  $("ldmV2SaveLeadHeaderProfile").addEventListener("click", async () => {
+    if (!selected) return;
+    const b = $("ldmV2SaveLeadHeaderProfile");
+    b.disabled = true;
+    try {
+      const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", { ...headerData(), lead_only: true });
+      selected = { ...selected, ...(r.lead || {}) };
+      message("Lead details corrected and saved. Business Profile remains unchanged.", "is-success");
+      $("ldmV2BusinessSelectedTitle").textContent = (selected.lead_code || "") + " · " + (selected.company_name || "");
+      await load();
+      $("ldmV2BusinessRegisterView").hidden = true;
+      wrap.hidden = false;
+    } catch (e) {
+      message(e.message || "Lead details were not saved.", "is-error");
+    } finally {
+      b.disabled = false;
+    }
+  });
   load();
 };
