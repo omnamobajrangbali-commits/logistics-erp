@@ -1071,3 +1071,24 @@
   .obp-ws-body { padding: 7px 8px 10px; }
   .obp-input, .obp-field .app-select-trigger { min-height: 36px; height: 36px; }
 }
+
+
+/* OBP A PROFILE — tighter tab-to-card spacing and subtle raised card */
+.obp-af-nav {
+  margin-bottom: 8px;
+}
+.obp-sec-panel {
+  margin-top: 0;
+  padding: 10px 14px 12px;
+  background: #ffffff;
+  border-top: 1px solid #e2e8f0;
+  border-left: 1px solid #cbd5e1;
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 3px solid #94a3b8;
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 6px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+.obp-sec-head h4 {
+  margin-top: 0;
+  margin-bottom: 8px;
+}
