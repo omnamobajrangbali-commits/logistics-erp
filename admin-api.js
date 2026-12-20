@@ -3,6 +3,10 @@ const totp2fa=require("./totp-2fa");
 module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny}){
  if(session.mode!=="admin"||!user.is_super_admin||!user.is_active)return deny(res,403,"ADMINISTRATION ACCESS DENIED");
  const audit=(db,cid,uid,type,before,after)=>db.query("INSERT INTO public.erp_security_audit(company_id,target_user_id,event_type,old_value,new_value,changed_by) VALUES($1,$2,$3,$4,$5,$6)",[cid||null,uid||null,type,before==null?null:JSON.stringify(before),after==null?null:JSON.stringify(after),user.user_id]);
+ if(req.method==="GET"&&urlPath==="/api/admin/2fa/status"){
+  const r=await pool.query("SELECT COALESCE(totp_enabled,FALSE) AS totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE",[user.user_id]);
+  return sendJson(res,200,{success:true,totpEnabled:r.rows[0]?.totp_enabled===true});
+ }
  if(req.method==="POST"&&urlPath==="/api/admin/2fa/setup"){
   const payload=await totp2fa.setupForAdmin({pool,user});
   return sendJson(res,200,payload);
