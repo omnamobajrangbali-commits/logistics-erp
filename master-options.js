@@ -173,6 +173,21 @@
       "Delayed POD": "Delayed POD (Proof of Delivery)",
       "Fortnightly": "Fortnightly (Every 15 Days)",
       "Transport Broker / Agent": "Transport Broker"
+    },
+    setIndustryList(names) {
+      this.industry = (names || []).map(name => ({
+        value: name,
+        label: name,
+        icon: ""
+      }));
     }
+  };
+
+  window.loadIndustryFromSupabase = async function (url, key) {
+    const res = await fetch(`${url}/rest/v1/industry_master?select=name&is_active=eq.true&order=name.asc`, {
+      headers: { apikey: key, Authorization: `Bearer ${key}` }
+    });
+    const rows = await res.json();
+    window.ERP_MASTER_OPTIONS.setIndustryList(rows.map(r => r.name));
   };
 })();
