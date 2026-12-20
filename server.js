@@ -200,7 +200,7 @@ async function getSession(req) {
     }
     if (session.expires <= Date.now()) { await revokeSession(token); return null; }
     if (session.isDemo && !hasDatabaseConfig) return { token, session, user: DEMO_USER };
-    const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company, is_active FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
+    const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company, is_active, COALESCE(totp_enabled,FALSE) AS totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
     if (!r.rowCount) { await revokeSession(token); return null; }
     return { token, session, user:r.rows[0] };
 }
@@ -437,6 +437,12 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!hasDatabaseConfig && session.isDemo) {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
+        }
+        // Reject legacy admin sessions created before mandatory 2FA enrollment.
+        if (hasDatabaseConfig && session.mode === "admin" && user?.is_super_admin === true && user?.totp_enabled !== true) {
+            await revokeSession(authToken);
+            res.setHeader("Set-Cookie", cookie("", req));
+            return deny(res, 401, "ADMIN 2FA ENROLLMENT REQUIRED. SIGN IN AGAIN.");
         }
                 if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         // ============================================
