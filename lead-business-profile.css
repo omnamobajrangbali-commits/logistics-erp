@@ -84,3 +84,17 @@
 .ldm-v2-business-view .ldm-v2-section-head>div:first-child{margin-right:auto}
 .ldm-v2-business-view .ldm-v2-section-head>input{flex:1 1 260px}
 .ldm-v2-business-lead-row[hidden]{display:none}
+
+/* Dedicated Open Lead -> Business Profile workspace */
+.ldm-v2-business-profile-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 12px}
+.ldm-v2-lead-correction-card{background:#fff;border:1px solid #cbd8e5;border-radius:12px;padding:14px;margin:0 0 16px;box-shadow:0 5px 18px #17324d0b}
+.ldm-v2-lead-correction-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;color:#244b6c}
+.ldm-v2-lead-correction-head span{font-size:11px;color:#647b90}
+.ldm-v2-lead-correction-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.ldm-v2-lead-correction-grid label{display:flex;flex-direction:column;gap:6px;color:#35536d;font-size:11px;font-weight:800}
+.ldm-v2-lead-correction-grid .is-address{grid-column:span 2}
+.ldm-v2-lead-correction-grid .ldm-v2-header-edit{width:100%;min-width:0;box-sizing:border-box}
+.ldm-v2-lead-correction-grid textarea{min-height:38px;resize:vertical}
+.ldm-v2-lead-correction-action{display:flex;align-items:end;justify-content:flex-end}
+@media(max-width:900px){.ldm-v2-lead-correction-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.ldm-v2-business-profile-toolbar,.ldm-v2-lead-correction-head{align-items:flex-start;flex-direction:column}.ldm-v2-lead-correction-grid{grid-template-columns:1fr}.ldm-v2-lead-correction-grid .is-address{grid-column:auto}}
