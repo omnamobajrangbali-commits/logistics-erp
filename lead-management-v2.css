@@ -151,7 +151,8 @@
 #efLeadManagementV2 .ldm-v2-inline-call-table th,#efLeadManagementV2 .ldm-v2-inline-call-table td{padding:6px 7px}
 #efLeadManagementV2 .ldm-v2-row-delete{border:0;border-radius:7px;padding:8px 10px;background:linear-gradient(135deg,#dc2626,#991b1b);color:#fff;font-size:10px;font-weight:900;cursor:pointer}
 #efLeadManagementV2 .ldm-v2-row-delete:hover{transform:translateY(-2px);box-shadow:0 5px 12px rgba(127,29,29,.25)}
-#efLeadManagementV2 .ldm-v2-call-row-check,#efLeadManagementV2 #ldmV2CallSelectAll{width:15px;height:15px;vertical-align:middle;accent-color:#1769d2}
+#efLeadManagementV2 .ldm-v2-call-row-check,#efLeadManagementV2 #ldmV2CallSelectAll{width:15px!important;min-width:15px!important;max-width:15px!important;height:15px!important;padding:0!important;margin:0 6px 0 0;vertical-align:middle;accent-color:#1769d2;flex:0 0 auto}
+#efLeadManagementV2 .ldm-v2-lead-id-cell{white-space:nowrap!important;min-width:128px;font-weight:800}
 #efLeadManagementV2 .ldm-v2-call-upload{display:flex;flex-direction:column;gap:4px}
 @media(max-width:760px){#efLeadManagementV2.ldm-v2{max-height:none;overflow:visible}#efLeadManagementV2 .ldm-v2-tabs{flex-wrap:nowrap;overflow-x:auto}#efLeadManagementV2 .ldm-v2-call-table-scroll{max-height:none}}
 

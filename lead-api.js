@@ -1661,54 +1661,95 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const results = [];
             let saved = 0, deleted = 0, errors = 0;
             const validStatuses = new Set(["Switch Off", "Invalid", "Call Cut", "Received", "Contact Successful", "Invalid Number"]);
-            const codes = [...new Set(rows.map(r => cleanStr(r?.lead_id, 40)).filter(Boolean))];
+            const normCode = val => cleanStr(String(val ?? "").replace(/\u00a0/g, " "), 40).toUpperCase();
+            const codes = [...new Set(rows.map(r => normCode(r?.lead_id)).filter(Boolean))];
+            let matchedByFallback = 0;
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
                 const foundRes = codes.length
                     ? await client.query(
                         `SELECT lead_id, lead_code FROM public.leads
-                         WHERE company_id = $1 AND lead_code = ANY($2::text[]) AND COALESCE(is_archived, FALSE) = FALSE`,
+                         WHERE company_id = $1 AND UPPER(TRIM(lead_code)) = ANY($2::text[]) AND COALESCE(is_archived, FALSE) = FALSE`,
                         [companyId, codes]
                     )
                     : { rows: [] };
                 const idByCode = new Map();
-                for (const r of foundRes.rows) idByCode.set(String(r.lead_code), Number(r.lead_id));
+                for (const r of foundRes.rows) idByCode.set(normCode(r.lead_code), Number(r.lead_id));
+
+                // Safe fallback: if any SAVE row's Lead ID is missing (e.g. re-uploaded batch with new Lead IDs),
+                // match uniquely by normalized Company Name + last-10-digit Contact Number.
+                const hasUnmatchedWithMeta = rows.some(item => {
+                    const c = normCode(item?.lead_id);
+                    const act = cleanStr(item?.action || "SAVE", 12).toUpperCase();
+                    return act === "SAVE" && !idByCode.get(c) && normCompanyName(item?.company_name) && normPhone(item?.contact_number);
+                });
+                const idByCompanyPhone = new Map();
+                const ambiguousKeys = new Set();
+                if (hasUnmatchedWithMeta) {
+                    const activeRes = await client.query(
+                        `SELECT lead_id, company_name, contact_number FROM public.leads
+                         WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                        [companyId]
+                    );
+                    for (const r of activeRes.rows) {
+                        const ck = normCompanyName(r.company_name);
+                        const pk = normPhone(r.contact_number);
+                        if (!ck || !pk) continue;
+                        const key = ck + "|" + pk;
+                        if (idByCompanyPhone.has(key)) ambiguousKeys.add(key);
+                        else idByCompanyPhone.set(key, Number(r.lead_id));
+                    }
+                }
 
                 const deleteIds = [];
                 const followups = []; // arrays for UNNEST
                 const latestLeadUpdates = new Map(); // lead_id -> { outcome, remark }
 
                 for (const item of rows) {
-                    const code = cleanStr(item?.lead_id, 40);
-                    const id = idByCode.get(code);
+                    const rawCode = cleanStr(String(item?.lead_id ?? "").replace(/\u00a0/g, " "), 40);
+                    const code = normCode(rawCode);
+                    const action = cleanStr(item?.action || "SAVE", 12).toUpperCase();
+                    let id = idByCode.get(code);
+                    if (!id && action === "SAVE") {
+                        const ck = normCompanyName(item?.company_name);
+                        const pk = normPhone(item?.contact_number);
+                        const key = ck && pk ? (ck + "|" + pk) : "";
+                        if (key && idByCompanyPhone.has(key) && !ambiguousKeys.has(key)) {
+                            id = idByCompanyPhone.get(key);
+                            matchedByFallback++;
+                        }
+                    }
                     if (!id) {
                         errors++;
-                        results.push({ lead_id: code, status: "error", reason: "Lead ID not found or archived." });
+                        results.push({
+                            lead_id: rawCode,
+                            status: "error",
+                            reason: (rawCode ? `Lead ID "${rawCode}"` : "Blank Lead ID") + " not found or archived. Export fresh .xlsx from Call Verification."
+                        });
                         continue;
                     }
-                    const action = cleanStr(item?.action || "SAVE", 12).toUpperCase();
                     if (action === "DELETE") {
                         deleteIds.push(id);
                         deleted++;
-                        results.push({ lead_id: code, status: "deleted" });
+                        results.push({ lead_id: rawCode, status: "deleted" });
                         continue;
                     }
                     if (action !== "SAVE") {
                         errors++;
-                        results.push({ lead_id: code, status: "error", reason: "Action must be SAVE or DELETE." });
+                        results.push({ lead_id: rawCode, status: "error", reason: "Action must be SAVE or DELETE." });
                         continue;
                     }
                     const status = cleanStr(item?.call_status, 40);
                     const classification = cleanStr(item?.conversation_outcome, 140);
                     if (!validStatuses.has(status)) {
                         errors++;
-                        results.push({ lead_id: code, status: "error", reason: "Invalid Call Status." });
+                        results.push({ lead_id: rawCode, status: "error", reason: "Invalid Call Status." });
                         continue;
                     }
                     if ((status === "Received" || status === "Contact Successful") && !classification) {
                         errors++;
-                        results.push({ lead_id: code, status: "error", reason: "Conversation Outcome is required for Received calls." });
+                        results.push({ lead_id: rawCode, status: "error", reason: "Conversation Outcome is required for Received calls." });
                         continue;
                     }
                     const callOutcome = status === "Received" ? "Contact Successful" : status === "Invalid" ? "Invalid Number" : status;
@@ -1723,7 +1764,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         remarks: remarks || prev.remarks
                     });
                     saved++;
-                    results.push({ lead_id: code, status: "saved" });
+                    results.push({ lead_id: rawCode, status: "saved" });
                 }
 
                 if (deleteIds.length) {
@@ -1783,7 +1824,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     );
                 }
                 await client.query("COMMIT");
-                return sendJson(res, 200, { success: true, summary: { saved, deleted, errors }, results });
+                return sendJson(res, 200, { success: true, summary: { saved, deleted, errors, matched_by_fallback: matchedByFallback }, results });
             } catch (err) {
                 try { await client.query("ROLLBACK"); } catch {}
                 throw err;
