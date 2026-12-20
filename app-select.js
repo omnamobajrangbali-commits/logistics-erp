@@ -8,6 +8,7 @@
  *   onChange: (nextValue) => void
  *   placeholder?, searchPlaceholder?, searchable?, clearable?,
  *   showIcons?, maxVisibleTags?, loading?, emptyText?, allowCreate?,
+ *   onCreate?(query): Promise<{ ok?, value?, label?, name? } | string | void>,
  *   disabled?, error?, onSearch?(query): Promise<options[]>
  */
 (() => {
@@ -179,7 +180,6 @@
         valueWrap.appendChild(span);
         return;
       }
-      // Multi mode: removable pills + "+N more" overflow badge
       const visible = selectedValues.slice(0, maxVisibleTags);
       visible.forEach(val => {
         const opt = findOption(val);
@@ -204,48 +204,6 @@
             selectedValues = selectedValues.filter(v => v !== val);
             renderTrigger();
             if (isOpen) renderList();
-            if (canCreate) {
-        const idx = filtered.length;
-        const cBtn = document.createElement("button");
-        cBtn.type = "button";
-        cBtn.className = "app-select-option app-select-option-create" + (idx === highlightIdx ? " is-highlighted" : "");
-        cBtn.textContent = `+ Add "${qTrim}"`;
-        cBtn.addEventListener("mousedown", e => e.preventDefault());
-        cBtn.addEventListener("click", async e => {
-          e.stopPropagation();
-          if (cBtn.disabled) return;
-          cBtn.disabled = true;
-          cBtn.textContent = `Adding "${qTrim}"...`;
-
-          let finalVal = qTrim;
-          let finalLabel = qTrim;
-
-          if (onCreate) {
-            try {
-              const res = await onCreate(qTrim);
-              if (res && typeof res === "object") {
-                if (res.ok === false) {
-                  cBtn.disabled = false;
-                  cBtn.textContent = `+ Retry "${qTrim}"`;
-                  return;
-                }
-                finalVal = String(res.value ?? res.name ?? qTrim);
-                finalLabel = String(res.label ?? res.name ?? finalVal);
-              } else if (typeof res === "string" && res.trim()) {
-                finalVal = res.trim();
-                finalLabel = res.trim();
-              }
-            } catch (_) {
-              cBtn.disabled = false;
-              cBtn.textContent = `+ Retry "${qTrim}"`;
-              return;
-            }
-          }
-
-          selectItem(finalVal, finalLabel);
-        });
-        listEl.appendChild(cBtn);
-      }
             emitChange();
           });
           tag.appendChild(rm);
@@ -383,9 +341,38 @@
         cBtn.className = "app-select-option app-select-option-create" + (idx === highlightIdx ? " is-highlighted" : "");
         cBtn.textContent = `+ Add "${qTrim}"`;
         cBtn.addEventListener("mousedown", e => e.preventDefault());
-        cBtn.addEventListener("click", e => {
+        cBtn.addEventListener("click", async e => {
           e.stopPropagation();
-          selectItem(qTrim, qTrim);
+          if (cBtn.disabled) return;
+          cBtn.disabled = true;
+          cBtn.textContent = `Adding "${qTrim}"...`;
+
+          let finalVal = qTrim;
+          let finalLabel = qTrim;
+
+          if (onCreate) {
+            try {
+              const res = await onCreate(qTrim);
+              if (res && typeof res === "object") {
+                if (res.ok === false) {
+                  cBtn.disabled = false;
+                  cBtn.textContent = `+ Retry "${qTrim}"`;
+                  return;
+                }
+                finalVal = String(res.value ?? res.name ?? qTrim);
+                finalLabel = String(res.label ?? res.name ?? finalVal);
+              } else if (typeof res === "string" && res.trim()) {
+                finalVal = res.trim();
+                finalLabel = res.trim();
+              }
+            } catch (_) {
+              cBtn.disabled = false;
+              cBtn.textContent = `+ Retry "${qTrim}"`;
+              return;
+            }
+          }
+
+          selectItem(finalVal, finalLabel);
         });
         listEl.appendChild(cBtn);
       }
