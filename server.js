@@ -353,26 +353,38 @@ if (req.method === "GET" && urlPath === "/health") {
                 return deny(res, 403, "SUPERADMIN ONLY: USER ACCESS IS TEMPORARILY DISABLED.");
             }
             attempts.delete(key);
+            const { challengeToken, expiresInMs } = totp2fa.createChallenge({
+                userId: u.user_id,
+                username: u.username,
+                mode: u.totp_enabled === true ? "admin" : "enroll"
+            });
             if (u.totp_enabled === true) {
-                const { challengeToken, expiresInMs } = totp2fa.createChallenge({
-                    userId: u.user_id,
-                    username: u.username,
-                    mode: "admin"
-                });
                 return sendJson(res, 200, {
-                    success: true,
-                    requires2FA: true,
-                    challengeToken,
-                    expiresInMs,
-                    username: u.username
+                    success: true, requires2FA: true, challengeToken, expiresInMs, username: u.username
                 });
             }
+            return sendJson(res, 200, {
+                success: true, requires2FASetup: true, challengeToken, expiresInMs, username: u.username
+            });
+        }
+        if (req.method === "POST" && urlPath === "/api/admin/2fa/setup") {
+            const d = await readBody(req);
+            const result = await totp2fa.startEnrollment({ pool, challengeToken: d.challengeToken });
+            if (!result.ok) return deny(res, result.status, result.message);
+            return sendJson(res, 200, result.body);
+        }
+        if (req.method === "POST" && urlPath === "/api/admin/2fa/enable") {
+            const d = await readBody(req);
+            const result = await totp2fa.completeEnrollment({ pool, challengeToken: d.challengeToken, code: d.code || "" });
+            if (!result.ok) return deny(res, result.status, result.message);
             await revokeSession(sessionToken(req));
-            const token=crypto.randomBytes(32).toString("hex");
-            await persistSession(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,branchId:null,mode:"admin"});
-            res.setHeader("Set-Cookie",cookie(token,req));
-            delete u.password_hash;
-            return sendJson(res,200,{success:true,user:u});
+            const token = crypto.randomBytes(32).toString("hex");
+            await persistSession(token, {
+                userId: result.body.user.user_id, expires: Date.now() + sessionAge,
+                companyId: null, branchId: null, mode: "admin"
+            });
+            res.setHeader("Set-Cookie", cookie(token, req));
+            return sendJson(res, 200, result.body);
         }
         if (req.method === "POST" && urlPath === "/api/admin/2fa/verify") {
             const d = await readBody(req);
