@@ -353,38 +353,15 @@ if (req.method === "GET" && urlPath === "/health") {
                 return deny(res, 403, "SUPERADMIN ONLY: USER ACCESS IS TEMPORARILY DISABLED.");
             }
             attempts.delete(key);
-            const { challengeToken, expiresInMs } = totp2fa.createChallenge({
-                userId: u.user_id,
-                username: u.username,
-                mode: u.totp_enabled === true ? "admin" : "enroll"
-            });
-            if (u.totp_enabled === true) {
-                return sendJson(res, 200, {
-                    success: true, requires2FA: true, challengeToken, expiresInMs, username: u.username
-                });
+            if(u.totp_enabled===true){
+                const {challengeToken,expiresInMs}=totp2fa.createChallenge({userId:u.user_id,username:u.username,mode:"admin"});
+                return sendJson(res,200,{success:true,requires2FA:true,challengeToken,expiresInMs,username:u.username});
             }
-            return sendJson(res, 200, {
-                success: true, requires2FASetup: true, challengeToken, expiresInMs, username: u.username
-            });
-        }
-        if (req.method === "POST" && urlPath === "/api/admin/2fa/setup") {
-            const d = await readBody(req);
-            const result = await totp2fa.startEnrollment({ pool, challengeToken: d.challengeToken });
-            if (!result.ok) return deny(res, result.status, result.message);
-            return sendJson(res, 200, result.body);
-        }
-        if (req.method === "POST" && urlPath === "/api/admin/2fa/enable") {
-            const d = await readBody(req);
-            const result = await totp2fa.completeEnrollment({ pool, challengeToken: d.challengeToken, code: d.code || "" });
-            if (!result.ok) return deny(res, result.status, result.message);
+            const token=crypto.randomBytes(32).toString("hex");
             await revokeSession(sessionToken(req));
-            const token = crypto.randomBytes(32).toString("hex");
-            await persistSession(token, {
-                userId: result.body.user.user_id, expires: Date.now() + sessionAge,
-                companyId: null, branchId: null, mode: "admin"
-            });
-            res.setHeader("Set-Cookie", cookie(token, req));
-            return sendJson(res, 200, result.body);
+            await persistSession(token,{userId:u.user_id,expires:Date.now()+sessionAge,companyId:null,branchId:null,mode:"admin"});
+            res.setHeader("Set-Cookie",cookie(token,req));
+            return sendJson(res,200,{success:true,user:{user_id:u.user_id,full_name:u.full_name,username:u.username,is_super_admin:u.is_super_admin,can_create_company:u.can_create_company}});
         }
         if (req.method === "POST" && urlPath === "/api/admin/2fa/verify") {
             const d = await readBody(req);
@@ -437,12 +414,6 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!hasDatabaseConfig && session.isDemo) {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
-        }
-        // Reject legacy admin sessions created before mandatory 2FA enrollment.
-        if (hasDatabaseConfig && session.mode === "admin" && user?.is_super_admin === true && user?.totp_enabled !== true) {
-            await revokeSession(authToken);
-            res.setHeader("Set-Cookie", cookie("", req));
-            return deny(res, 401, "ADMIN 2FA ENROLLMENT REQUIRED. SIGN IN AGAIN.");
         }
                 if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
         // ============================================
