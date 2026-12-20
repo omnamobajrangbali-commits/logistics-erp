@@ -157,3 +157,16 @@
 }
 .app-select-other-input:focus{outline:none;box-shadow:0 0 0 3px rgba(217,119,6,.18)}
 .app-select-other-input[hidden]{display:none !important}
+.app-select-add-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px dashed #1d4ed8;
+  border-radius: 6px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
