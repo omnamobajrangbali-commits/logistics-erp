@@ -170,3 +170,141 @@
   text-align: left;
   cursor: pointer;
 }
+
+
+/* ------------------------------------------------------------------
+   SAP FIORI PREMIUM — OBP A–F searchable dropdown experience
+   Scoped to the shared AppSelect component used by Business Profile.
+   ------------------------------------------------------------------ */
+.app-select {
+  --as-bg: #fff;
+  --as-border: #c8d5e3;
+  --as-border-hover: #8da9c4;
+  --as-focus: #0a6ed1;
+  --as-focus-ring: rgba(10, 110, 209, .14);
+  --as-text: #243648;
+  --as-muted: #687d91;
+  --as-hover-bg: #f3f8fc;
+  --as-selected-bg: #eaf4ff;
+  --as-selected-text: #075caf;
+  --as-radius: 8px;
+}
+.app-select-trigger {
+  min-height: 44px;
+  padding: 7px 11px 7px 13px;
+  border: 1px solid #c8d5e3;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(35, 59, 82, .035);
+}
+.app-select-trigger:hover:not(:disabled) {
+  border-color: #8da9c4;
+  background: #fcfdff;
+}
+.app-select.is-open .app-select-trigger,
+.app-select-trigger:focus-visible {
+  border-color: #0a6ed1;
+  box-shadow: 0 0 0 3px rgba(10, 110, 209, .13);
+}
+.app-select-value { font-size: 13px; font-weight: 600; color: #243648; }
+.app-select-placeholder { color: #8293a4; font-weight: 400; }
+.app-select-icons { gap: 5px; }
+.app-select-clear, .app-select-caret {
+  width: 25px; height: 25px; border-radius: 6px;
+}
+.app-select-caret { color: #55718b; }
+.app-select.is-open .app-select-caret { color: #0a6ed1; }
+.app-select-popover {
+  top: calc(100% + 6px);
+  border: 1px solid #cbd8e5;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(34, 58, 82, .16), 0 3px 8px rgba(34, 58, 82, .06);
+  animation: asFioriOpen .14s ease-out;
+}
+.app-select-popover::before {
+  height: 3px;
+  background: linear-gradient(90deg, #0a6ed1, #4b9be8);
+}
+@keyframes asFioriOpen {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.app-select-search-wrap {
+  gap: 10px;
+  padding: 11px 13px;
+  background: #fff;
+  border-bottom: 1px solid #e5edf4;
+}
+.app-select-search-icon { color: #66829c; }
+.app-select-search {
+  min-height: 22px;
+  font: inherit;
+  font-size: 13px;
+  color: #243648;
+}
+.app-select-list {
+  max-height: 260px;
+  padding: 6px;
+  scrollbar-color: #c5d4e2 transparent;
+}
+.app-select-option {
+  min-height: 38px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+  color: #31485d;
+}
+.app-select-option:hover,
+.app-select-option.is-highlighted {
+  background: #f2f7fb;
+}
+.app-select-option.is-selected {
+  background: #eaf4ff;
+  color: #075caf;
+  box-shadow: inset 3px 0 0 #0a6ed1;
+}
+.app-select-check-mark { color: #0a6ed1; }
+.app-select-option-create {
+  display: flex;
+  align-items: center;
+  min-height: 43px;
+  margin-top: 5px;
+  padding: 10px 12px;
+  border: 0;
+  border-top: 1px solid #e5edf4;
+  border-radius: 0 0 7px 7px;
+  background: #f8fbfe;
+  color: #0a6ed1;
+  font-weight: 700;
+  letter-spacing: .005em;
+}
+.app-select-option-create::before {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  margin-right: 9px;
+  border: 1px solid #b8d8f4;
+  border-radius: 50%;
+  background: #eaf4ff;
+  color: #0a6ed1;
+  font-size: 17px;
+  line-height: 1;
+}
+.app-select-option-create:hover,
+.app-select-option-create.is-highlighted {
+  background: #edf6ff;
+  color: #064f98;
+}
+.app-select-empty, .app-select-loading {
+  padding: 17px 12px;
+  color: #6b8094;
+  font-size: 12.5px;
+}
+.app-select-error { font-size: 11.5px; }
+@media (max-width: 600px) {
+  .app-select-popover { min-width: 0; }
+  .app-select-trigger { min-height: 42px; }
+}
