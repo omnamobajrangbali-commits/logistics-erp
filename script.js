@@ -56,6 +56,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (companyCreationPanel) { companyCreationPanel.classList.remove("company-form-fullscreen"); companyCreationPanel.hidden = true; }
         document.body.classList.remove("admin-security-login");
         loginPanel?.classList.remove("admin-security-mode");
+        loginPanel?.classList.remove("raja-security-panel--active");
         show(gateway,true); show(loginPanel,false); show(companyAccessPanel,false); show(erpWorkspace,false);
         loginForm.reset(); loginMessage.textContent="";
         document.getElementById("companyListContainer").replaceChildren();
@@ -129,6 +130,7 @@ document.addEventListener("DOMContentLoaded", function () {
         generation++;
         loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
         loginPanel.classList.toggle("admin-security-mode", intent === "administration");
+        loginPanel.classList.toggle("raja-security-panel--active", intent === "administration");
         document.body.classList.toggle("admin-security-login", intent === "administration");
         loginForm.reset(); loginMessage.textContent="";
         const failedCount=document.getElementById("adminLoginFailedCount");
