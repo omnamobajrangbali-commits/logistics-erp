@@ -1276,12 +1276,16 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   }
 
   function headerData() {
+    const val = (id, fallback) => {
+      const el = $(id);
+      return String(el ? el.value : (fallback || "")).trim();
+    };
     return {
-      lead_source: ($("ldmV2EditLeadSource")?.value || selected?.lead_source || "").trim(),
-      company_name: ($("ldmV2EditCompanyName")?.value || selected?.company_name || "").trim(),
-      contact_person_name: ($("ldmV2EditContactPerson")?.value || selected?.contact_person_name || "").trim(),
+      lead_source: val("ldmV2EditLeadSource", selected?.lead_source),
+      company_name: val("ldmV2EditCompanyName", selected?.company_name),
+      contact_person_name: val("ldmV2EditContactPerson", selected?.contact_person_name),
       contact_number: String(selected?.contact_number || $("ldmV2EditContactNumber")?.value || "").trim(),
-      address: ($("ldmV2EditAddress")?.value || selected?.address || "").trim()
+      address: val("ldmV2EditAddress", selected?.address)
     };
   }
 
