@@ -229,6 +229,9 @@ document.addEventListener("DOMContentLoaded", function () {
         function showStep1(clearToken = true) {
             if (clearToken) { pending2faChallengeToken = ""; pending2faEnrollment = false; }
             if (enrollmentBox) enrollmentBox.hidden = true;
+            if (totpToggleBtn) totpToggleBtn.hidden = false;
+            if (enrollmentQr) enrollmentQr.removeAttribute("src");
+            if (enrollmentSecret) enrollmentSecret.textContent = "";
             if (step1Box) step1Box.hidden = false;
             if (step2Box) step2Box.hidden = true;
             if (userField) userField.disabled = false;
@@ -241,6 +244,7 @@ document.addEventListener("DOMContentLoaded", function () {
             pending2faChallengeToken = String(challengeToken || "");
             pending2faEnrollment = Boolean(enrollment);
             if (enrollmentBox) enrollmentBox.hidden = !pending2faEnrollment;
+            if (totpToggleBtn) totpToggleBtn.hidden = pending2faEnrollment;
             if (step1Box) step1Box.hidden = true;
             if (step2Box) step2Box.hidden = false;
             if (userField) userField.disabled = true;
