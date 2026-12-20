@@ -941,3 +941,41 @@
   .obp-sec-panel { padding: 12px 11px 14px; }
   .obp-input { min-height: 42px; }
 }
+
+
+/* OBP FINAL BALANCE — tighter A–F navigation, larger data-entry workspace */
+.obp-af-nav { gap: 5px; margin-bottom: 10px; }
+.obp-af-btn {
+  height: 29px; min-height: 29px; gap: 4px; padding: 0 6px;
+  border-radius: 6px; font-size: 10.5px; line-height: 1;
+}
+.obp-af-icon svg { width: 12px; height: 12px; }
+.obp-af-btn.is-active { outline-width: 1px; outline-offset: 1px; }
+
+/* Larger, more comfortable form controls */
+.obp-sec-panel { padding: 17px 20px 20px; }
+.obp-sec-head { gap: 10px; padding-bottom: 10px; margin-bottom: 15px; }
+.obp-sec-head-icon { width: 29px; height: 29px; }
+.obp-sec-head-icon svg { width: 18px; height: 18px; }
+.obp-sec-head h4 { font-size: 15px; line-height: 1.35; }
+.obp-form-grid { gap: 16px 20px; }
+.obp-field { gap: 7px; }
+.obp-field > label, .obp-field > span, .obp-field-label {
+  font-size: 11.5px; line-height: 1.4;
+}
+.obp-input { min-height: 46px; padding: 10px 13px; font-size: 14.5px; }
+.obp-textarea { min-height: 86px; }
+.obp-field .app-select-trigger { min-height: 46px; }
+.obp-field .app-select-value { font-size: 14.5px; }
+
+@media (max-width: 900px) {
+  .obp-af-nav { gap: 5px; }
+  .obp-af-btn { height: 31px; min-height: 31px; }
+  .obp-sec-panel { padding: 15px 15px 18px; }
+}
+@media (max-width: 560px) {
+  .obp-af-nav { gap: 5px; }
+  .obp-af-btn { height: 32px; min-height: 32px; font-size: 10.5px; }
+  .obp-sec-panel { padding: 14px 12px 16px; }
+  .obp-input { min-height: 44px; }
+}
