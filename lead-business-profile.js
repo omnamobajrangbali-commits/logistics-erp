@@ -1,78 +1,245 @@
 "use strict";
 window.erpLeadBusinessProfile = function ({ host, api, message }) {
+  const M = window.ERP_MASTER_OPTIONS || {};
+  const ICONS = window.ERP_ICONS || {};
+  const OTHER_LABEL = "Other (Specify)";
+  const FALLBACK_LOCATIONS = Array.isArray(M.fallbackLocations) ? M.fallbackLocations : [];
+  const LEGACY_MAP = M.legacyMap || {};
+
+  const SVG_BACK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>';
+  const SVG_SAVE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
+  const SVG_EDIT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+  const SVG_TRASH = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
+  const SVG_LOCK = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+
   host.innerHTML = `
-    <section class="ldm-v2-business-view" id="ldmV2BusinessStandalone">
+    <section class="ldm-v2-business-view obp-root" id="ldmV2BusinessStandalone">
       <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
+
+      <!-- TOP OBP-01 MODULE TABS -->
+      <div id="obpMainTabsBar" class="obp-main-tabs" role="tablist" aria-label="Open Lead Business Profile Views">
+        <button type="button" class="obp-main-tab is-active" data-obp-view="open" role="tab" aria-selected="true">
+          <span>01 · Open Leads</span>
+          <strong class="obp-tab-count" id="obpTabOpenCount">0</strong>
+        </button>
+        <button type="button" class="obp-main-tab" data-obp-view="register" role="tab" aria-selected="false">
+          <span>02 · Entry Register</span>
+          <strong class="obp-tab-count is-done" id="obpTabRegisterCount">0</strong>
+        </button>
+      </div>
+
+      <!-- =========================================================
+           VIEW 01: OPEN LEADS REGISTER
+           ========================================================= -->
       <div id="ldmV2BusinessRegisterView">
-      <div class="ldm-bp-hero">
-        <div>
-          <span class="ldm-v2-step">OBP-01 · OPEN LEAD REGISTER</span>
-          <h3>Open Leads</h3>
-          <p>Exact sync with <strong>05 · Action Done</strong>. Select rows to delete or click <strong>Open Profile</strong> to record full business requirements.</p>
-        </div>
-        <div class="ldm-bp-stats" id="ldmBpStats">
-          <div class="ldm-bp-stat is-open"><span>OPEN LEADS</span><strong id="ldmBpStatOpen">0</strong></div>
-          <div class="ldm-bp-stat is-closed"><span>CLOSED</span><strong id="ldmBpStatClosed">0</strong></div>
-          <div class="ldm-bp-stat is-pending"><span>PENDING CALL</span><strong id="ldmBpStatPending">0</strong></div>
-        </div>
-      </div>
-      <div class="ldm-bp-toolbar">
-        <div class="ldm-bp-field-wrap is-search">
-          <span>Search</span>
-          <input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Upload ID, Lead ID, company, contact, phone, address...">
-        </div>
-        <div class="ldm-bp-field-wrap">
-          <span>Upload Batch</span>
-          <select id="ldmBpBatchFilter" class="ldm-bp-batch-select"><option value="ALL">All Uploads</option></select>
-        </div>
-        <div class="ldm-bp-toolbar-actions">
-          <button type="button" id="ldmBpExportBtn" class="ldm-v2-secondary">↓ Export .XLSX</button>
-          <button type="button" id="ldmBpDeleteSelected" class="ldm-v2-danger" disabled>🗑 Delete Selected</button>
-          <button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button>
-        </div>
-      </div>
-      <div class="ldm-v2-business-list-card ldm-bp-table-card">
-        <div class="ldm-bp-table-meta">
-          <span id="ldmBpShownCount">0 leads shown</span>
-          <span id="ldmBpSelectedCount" hidden>0 selected</span>
-        </div>
-        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-bp-table">
-          <thead><tr>
-            <th class="ldm-bp-col-check"><input type="checkbox" id="ldmBpSelectAll" aria-label="Select all open leads"></th>
-            <th>Status</th>
-            <th>Upload ID</th>
-            <th>Lead ID</th>
-            <th>Lead Source</th>
-            <th>Company Name</th>
-            <th>Contact Person</th>
-            <th>Contact Number</th>
-            <th>Address</th>
-            <th>Call Outcome</th>
-            <th class="ldm-bp-col-actions">Actions</th>
-          </tr></thead>
-          <tbody id="ldmV2BusinessLeadRows"><tr><td colspan="11" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody>
-        </table></div>
-      </div>
-      </div>
-      <div id="ldmV2BusinessFormWrap" hidden>
-        <div class="ldm-v2-business-profile-toolbar">
-          <button type="button" id="ldmV2BackToOpenLeads" class="ldm-v2-secondary">← Back to Open Leads</button>
-          <span class="ldm-v2-step">BUSINESS OPPORTUNITY WORKSPACE</span>
-        </div>
-        <div class="ldm-v2-business-selected"><strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong><span id="ldmV2BusinessRecordMeta"></span></div>
-        <div class="ldm-v2-lead-correction-card">
-          <div class="ldm-v2-lead-correction-head"><strong>Lead Information Verification</strong><span>Correct details received during call / visit. Lead ID and Contact Number remain fixed.</span></div>
-          <div class="ldm-v2-lead-correction-grid">
-            <label>Lead Source<input id="ldmV2EditLeadSource" class="ldm-v2-header-edit"></label>
-            <label>Company Name<input id="ldmV2EditCompanyName" class="ldm-v2-header-edit"></label>
-            <label>Contact Person<input id="ldmV2EditContactPerson" class="ldm-v2-header-edit"></label>
-            <label>Contact Number<input id="ldmV2EditContactNumber" class="ldm-v2-header-edit" readonly></label>
-            <label class="is-address">Address<textarea id="ldmV2EditAddress" class="ldm-v2-header-edit"></textarea></label>
-            <div class="ldm-v2-lead-correction-action"><button type="button" id="ldmV2SaveLeadHeaderProfile" class="ldm-v2-secondary">Save Lead Corrections</button></div>
+        <div class="ldm-bp-hero">
+          <div>
+            <span class="ldm-v2-step">OBP-01 · OPEN LEAD REGISTER</span>
+            <h3>Open Leads</h3>
+            <p>Synced with <strong>05 · Action Done</strong>. Saved profiles move to <strong>02 · Entry Register</strong> and stay marked as <strong>PROFILE DONE</strong> here.</p>
+          </div>
+          <div class="ldm-bp-stats" id="ldmBpStats">
+            <div class="ldm-bp-stat is-open"><span>OPEN LEADS</span><strong id="ldmBpStatOpen">0</strong></div>
+            <div class="ldm-bp-stat is-pending"><span>PENDING ENTRY</span><strong id="ldmBpStatPendingEntry">0</strong></div>
+            <div class="ldm-bp-stat is-done"><span>PROFILE DONE</span><strong id="ldmBpStatDone">0</strong></div>
+            <div class="ldm-bp-stat is-closed"><span>CLOSED</span><strong id="ldmBpStatClosed">0</strong></div>
           </div>
         </div>
-        <div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div>
-        <div class="ldm-v2-business-footer"><button type="button" id="ldmV2SaveBusinessProfile" class="ldm-v2-primary">Save / Update Business Profile</button></div>
+        <div class="ldm-bp-toolbar">
+          <div class="obp-filter-pills" role="group" aria-label="Profile entry filter">
+            <button type="button" class="obp-filter-pill is-active" data-open-filter="pending">Pending Entry</button>
+            <button type="button" class="obp-filter-pill" data-open-filter="all">All Open Leads</button>
+          </div>
+          <div class="ldm-bp-field-wrap is-search">
+            <span>Search</span>
+            <input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Upload ID, Lead ID, company, contact, phone, address...">
+          </div>
+          <div class="ldm-bp-field-wrap">
+            <span>Upload Batch</span>
+            <select id="ldmBpBatchFilter" class="ldm-bp-batch-select"><option value="ALL">All Uploads</option></select>
+          </div>
+          <div class="ldm-bp-toolbar-actions">
+            <button type="button" id="ldmBpExportBtn" class="ldm-v2-secondary">↓ Export .XLSX</button>
+            <button type="button" id="ldmBpDeleteSelected" class="ldm-v2-danger" disabled>Delete Selected</button>
+            <button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button>
+          </div>
+        </div>
+        <div class="ldm-v2-business-list-card ldm-bp-table-card">
+          <div class="ldm-bp-table-meta">
+            <span id="ldmBpShownCount">0 leads shown</span>
+            <span id="ldmBpSelectedCount" hidden>0 selected</span>
+          </div>
+          <div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-bp-table">
+            <thead><tr>
+              <th class="ldm-bp-col-check"><input type="checkbox" id="ldmBpSelectAll" aria-label="Select all pending open leads"></th>
+              <th>Status</th>
+              <th>Upload ID</th>
+              <th>Lead ID</th>
+              <th>Lead Source</th>
+              <th>Company Name</th>
+              <th>Contact Person</th>
+              <th>Contact Number</th>
+              <th>Address</th>
+              <th>Call Outcome</th>
+              <th class="ldm-bp-col-actions">Actions</th>
+            </tr></thead>
+            <tbody id="ldmV2BusinessLeadRows"><tr><td colspan="11" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           VIEW 02: ENTRY REGISTER (SAVED BUSINESS PROFILES)
+           ========================================================= -->
+      <div id="obpEntryRegisterView" hidden>
+        <div class="ldm-bp-hero obp-reg-hero">
+          <div>
+            <span class="ldm-v2-step">OBP-01 · BUSINESS PROFILE ENTRY REGISTER</span>
+            <h3>Entry Register</h3>
+            <p>All saved Business Profiles. Edit any record in the workspace or <strong>Delete Entry</strong> to return the lead back to Pending Open Leads.</p>
+          </div>
+          <div class="ldm-bp-stats">
+            <div class="ldm-bp-stat is-done"><span>SAVED PROFILES</span><strong id="obpRegStatTotal">0</strong></div>
+            <div class="ldm-bp-stat is-open"><span>HIGH POTENTIAL</span><strong id="obpRegStatHigh">0</strong></div>
+            <div class="ldm-bp-stat is-routes"><span>TOTAL ROUTES</span><strong id="obpRegStatRoutes">0</strong></div>
+            <div class="ldm-bp-stat is-pending"><span>PENDING LEADS</span><strong id="obpRegStatPending">0</strong></div>
+          </div>
+        </div>
+        <div class="ldm-bp-toolbar">
+          <div class="ldm-bp-field-wrap is-search">
+            <span>Search</span>
+            <input type="search" id="obpRegSearch" class="ldm-v2-business-search" placeholder="BP-ID, Upload ID, Lead ID, company, industry, lane, assessment...">
+          </div>
+          <div class="ldm-bp-field-wrap">
+            <span>Upload Batch</span>
+            <select id="obpRegBatchFilter" class="ldm-bp-batch-select"><option value="ALL">All Uploads</option></select>
+          </div>
+          <div class="ldm-bp-toolbar-actions">
+            <button type="button" id="obpRegExportBtn" class="ldm-v2-secondary">↓ Export .XLSX</button>
+            <button type="button" id="obpRegRefreshBtn" class="ldm-v2-secondary">↻ Refresh</button>
+          </div>
+        </div>
+        <div class="ldm-v2-business-list-card ldm-bp-table-card">
+          <div class="ldm-bp-table-meta">
+            <span id="obpRegShownCount">0 entries shown</span>
+          </div>
+          <div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-bp-table obp-reg-table">
+            <thead><tr>
+              <th>Profile ID</th>
+              <th>Upload ID</th>
+              <th>Lead ID</th>
+              <th>Company Name</th>
+              <th>Contact</th>
+              <th>Industry</th>
+              <th>Mode / Load</th>
+              <th>Key Lane / Routes</th>
+              <th>Monthly Value</th>
+              <th>Assessment</th>
+              <th>Updated</th>
+              <th class="ldm-bp-col-actions">Actions</th>
+            </tr></thead>
+            <tbody id="obpRegRows"><tr><td colspan="12" class="ldm-v2-empty">Loading Entry Register...</td></tr></tbody>
+          </table></div>
+        </div>
+      </div>
+
+      <!-- =========================================================
+           OPTION 3: BUSINESS OPPORTUNITY WORKSPACE FRAME
+           ========================================================= -->
+      <div id="ldmV2BusinessFormWrap" class="obp-ws-backdrop" hidden>
+        <div class="obp-ws-frame">
+          <!-- Slim Dark Navy Top Header Bar -->
+          <header class="obp-ws-header">
+            <div class="obp-ws-header-left">
+              <button type="button" id="ldmV2BackToOpenLeads" class="obp-ws-back-btn">
+                ${SVG_BACK}<span>Back to Register</span>
+              </button>
+            </div>
+            <div class="obp-ws-header-center">
+              <strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong>
+              <span id="ldmV2BusinessRecordMeta" class="obp-ws-mode-pill">NEW PROFILE</span>
+            </div>
+            <div class="obp-ws-header-right">
+              <div class="obp-ws-seg" role="tablist" aria-label="Workspace View Switch">
+                <button type="button" class="obp-ws-seg-btn" data-ws-mode="lead" role="tab" aria-selected="false">Lead Info Verification</button>
+                <button type="button" class="obp-ws-seg-btn is-active" data-ws-mode="profile" role="tab" aria-selected="true">Business Profile Form</button>
+              </div>
+            </div>
+          </header>
+
+          <!-- Workspace Body -->
+          <div class="obp-ws-body">
+            <!-- TAB 1: LEAD INFO VERIFICATION -->
+            <div id="obpLeadVerifyPane" class="obp-ws-pane" hidden>
+              <div class="obp-verify-card">
+                <div class="obp-verify-head">
+                  <div>
+                    <span class="obp-verify-kicker">LEAD MASTER RECORD</span>
+                    <h4>Lead Information Verification</h4>
+                  </div>
+                  <span>Correct details received during call / visit. Lead ID, Status and Contact Number remain locked.</span>
+                </div>
+                <div class="obp-verify-grid">
+                  <label class="obp-field">
+                    <span>Lead ID</span>
+                    <input id="ldmV2EditLeadCode" class="obp-input is-locked" readonly disabled>
+                  </label>
+                  <label class="obp-field">
+                    <span>Lead Status</span>
+                    <input id="ldmV2EditLeadStatus" class="obp-input is-locked" readonly disabled>
+                  </label>
+                  <label class="obp-field">
+                    <span>Contact Number</span>
+                    <input id="ldmV2EditContactNumber" class="obp-input is-locked" readonly disabled>
+                  </label>
+                  <label class="obp-field">
+                    <span>Lead Source</span>
+                    <input id="ldmV2EditLeadSource" class="obp-input" placeholder="Lead source">
+                  </label>
+                  <label class="obp-field">
+                    <span>Company Name *</span>
+                    <input id="ldmV2EditCompanyName" class="obp-input" placeholder="Company name">
+                  </label>
+                  <label class="obp-field">
+                    <span>Contact Person</span>
+                    <input id="ldmV2EditContactPerson" class="obp-input" placeholder="Contact person">
+                  </label>
+                  <label class="obp-field is-span-full">
+                    <span>Address</span>
+                    <textarea id="ldmV2EditAddress" class="obp-input obp-textarea" placeholder="Complete office / factory address"></textarea>
+                  </label>
+                </div>
+                <div class="obp-verify-actions">
+                  <button type="button" id="ldmV2SaveLeadHeaderProfile" class="obp-btn-3d is-navy">${SVG_SAVE}<span>Save Lead Corrections</span></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: BUSINESS PROFILE FORM (ACTIVE BY DEFAULT) -->
+            <div id="obpProfileFormPane" class="obp-ws-pane">
+              <!-- Compact 1-Line Context Summary Strip -->
+              <div class="obp-context-strip" id="obpContextStrip">
+                <div class="obp-ctx-item"><small>SOURCE</small><span id="obpCtxSource">—</span></div>
+                <div class="obp-ctx-item"><small>CONTACT</small><span id="obpCtxPerson">—</span></div>
+                <div class="obp-ctx-item"><small>PHONE</small><span id="obpCtxPhone">—</span></div>
+                <div class="obp-ctx-item is-addr"><small>ADDRESS</small><span id="obpCtxAddress">—</span></div>
+                <div class="obp-ctx-item is-batch"><small>UPLOAD ID</small><span id="obpCtxUpload">—</span></div>
+              </div>
+
+              <!-- A–F Single-Row Compact 3D Nav Bar + Form Panels -->
+              <div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div>
+            </div>
+          </div>
+
+          <!-- Sticky Bottom Action Bar -->
+          <footer class="obp-ws-footer">
+            <button type="button" id="obpWsCancelBtn" class="obp-btn-reset">Reset / Cancel</button>
+            <div class="obp-ws-footer-right">
+              <span class="obp-ws-footer-hint" id="obpWsFooterHint">All dropdowns use strict searchable master lists.</span>
+              <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save / Update Business Profile</span></button>
+            </div>
+          </footer>
+        </div>
       </div>
     </section>`;
 
@@ -84,359 +251,111 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return n;
   };
 
-  const OTHER_LABEL = "Other (Specify)";
-  const options = {
-    // Section A — exact required strict lists
-    industry: [
-      "Manufacturing",
-      "Construction & Infrastructure",
-      "FMCG",
-      "Food & Beverages",
-      "Agriculture & Agro Products",
-      "Pharmaceuticals",
-      "Chemicals & Petrochemicals",
-      "Iron & Steel",
-      "Cement",
-      "Mining & Minerals",
-      "Automobile & Auto Components",
-      "Electronics & Electricals",
-      "Textiles & Garments",
-      "Paper & Packaging",
-      "Plastic & Rubber",
-      "Retail & Wholesale Trading",
-      "E-commerce",
-      "Logistics & Transportation",
-      "Oil & Gas",
-      "Furniture & Wood Products",
-      "Hardware & Building Materials",
-      "Other (Specify)",
-      "Not Yet Confirmed"
-    ],
-    natureOfBusiness: [
-      "Manufacturer",
-      "Wholesaler",
-      "Distributor",
-      "Retailer",
-      "Importer",
-      "Exporter",
-      "Importer & Exporter",
-      "Trader",
-      "Supplier",
-      "Contractor",
-      "Dealer",
-      "Stockist",
-      "E-commerce Seller",
-      "Logistics Service Provider",
-      "Processing Unit",
-      "Assembler",
-      "Other (Specify)",
-      "Not Yet Confirmed"
-    ],
-    mainProducts: [
-      "Cement",
-      "Steel & Iron Products",
-      "Sand & Aggregates",
-      "Bricks & Blocks",
-      "Construction Materials",
-      "Food Grains",
-      "Rice & Pulses",
-      "Fruits & Vegetables",
-      "FMCG Products",
-      "Pharmaceuticals",
-      "Chemicals",
-      "Fertilizers",
-      "Coal",
-      "Minerals & Ores",
-      "Petroleum Products",
-      "Machinery & Equipment",
-      "Automobile Parts",
-      "Electrical Goods",
-      "Electronics",
-      "Textiles & Garments",
-      "Paper & Packaging Materials",
-      "Plastic Products",
-      "Rubber Products",
-      "Furniture",
-      "Consumer Goods",
-      "Other (Specify)",
-      "Not Yet Confirmed"
-    ],
-    natureOfGoods: [
-      "General Cargo",
-      "Bulk Cargo",
-      "Loose Materials",
-      "Bagged Goods",
-      "Boxed / Carton Goods",
-      "Palletized Goods",
-      "Fragile Goods",
-      "Perishable Goods",
-      "Temperature-Controlled Goods",
-      "Hazardous Goods",
-      "Liquid Cargo",
-      "Solid Cargo",
-      "Heavy / Over-Dimensional Cargo",
-      "High-Value Goods",
-      "Industrial Raw Materials",
-      "Finished Goods",
-      "Semi-Finished Goods",
-      "Agricultural Produce",
-      "Refrigerated Goods",
-      "Other (Specify)",
-      "Not Yet Confirmed"
-    ],
-    operatingLocations: [
-      "Local City",
-      "Within District",
-      "Within State",
-      "Multiple States",
-      "Eastern India",
-      "Northern India",
-      "Southern India",
-      "Western India",
-      "North-Eastern India",
-      "Across India",
-      "International",
-      "Other (Specify)",
-      "Not Yet Confirmed"
-    ],
-    // Sections B–E
-    movement: ["Inbound", "Outbound", "Both", "Not Yet Confirmed"],
-    frequency: ["Regular", "Seasonal", "Occasional", "Not Yet Confirmed"],
-    quantity: ["MT", "CFT", "KG", "CBM", "Other (Specify)", "Not Yet Confirmed"],
-    vehicle: [
-      "Mini Truck",
-      "Pickup (Tata Ace / Chhota Hathi)",
-      "3-Wheeler Cargo",
-      "407 / LCV",
-      "709 / Intermediate Commercial Vehicle",
-      "909 / 1109",
-      "14-Wheeler Truck",
-      "16-Wheeler Truck",
-      "18-Wheeler Truck",
-      "22-Wheeler Truck",
-      "Trailer",
-      "Container Truck",
-      "Open Body Truck",
-      "Closed Body Truck",
-      "Half Body Truck",
-      "Full Body Truck",
-      "Flatbed Truck",
-      "Tanker",
-      "Tipper / Dumper",
-      "Other (Specify)",
-      "Not Yet Confirmed"
-    ],
-    body: [
-      "Open Body",
-      "Closed Body",
-      "Container Body",
-      "High Side Body",
-      "Half Body",
-      "Full Body",
-      "Flatbed",
-      "Platform Body",
-      "Trailer",
-      "Semi-Trailer",
-      "Tipper / Dumper Body",
-      "Tanker Body",
-      "Refrigerated Body (Reefer)",
-      "Insulated Body",
-      "LCV Delivery Van",
-      "Special Purpose Body",
-      "Other (Specify)",
-      "Not Yet Confirmed"
-    ],
-    load: ["Full Truck Load (FTL)", "Part Truck Load (PTL)", "Both (FTL + PTL)", "Not Yet Confirmed"],
-    coverage: ["Single City", "Multiple Cities", "State", "Multiple States", "Region", "All India", "International", "Not Yet Confirmed"],
-    rate: ["Trip-wise", "Per KM", "Per MT", "Monthly Contract", "Other (Specify)", "Not Yet Confirmed"],
-    payment: [
-      "Advance Payment",
-      "Payment on Delivery (POD)",
-      "Immediate Payment",
-      "7 Days Credit",
-      "15 Days Credit",
-      "30 Days Credit",
-      "45 Days Credit",
-      "60 Days Credit",
-      "Weekly Settlement",
-      "Fortnightly Settlement",
-      "Monthly Settlement",
-      "Custom Terms",
-      "Not Yet Confirmed"
-    ],
-    billing: [
-      "Per Trip / Per Consignment",
-      "Daily",
-      "Weekly",
-      "Fortnightly (Every 15 Days)",
-      "Monthly",
-      "Milestone-Based",
-      "Custom Frequency",
-      "Not Yet Confirmed"
-    ],
-    arrangement: [
-      "Own Fleet",
-      "Dedicated Transporter",
-      "Multiple Transporters",
-      "Market-Based Booking",
-      "Transport Broker",
-      "Mixed Arrangement",
-      "Not Yet Confirmed"
-    ],
-    assessment: [
-      "High Business Potential",
-      "Medium Business Potential",
-      "Low Business Potential",
-      "Not Suitable for Our Services",
-      "Further Evaluation Required",
-      "Unable to Assess"
-    ],
-    problems: [
-      "Truck Not Available",
-      "Vehicle Shortage During Peak Season",
-      "Last-Minute Vehicle Cancellation",
-      "Preferred Vehicle Not Available",
-      "Late Delivery",
-      "Irregular Delivery Schedule",
-      "Transit Delay",
-      "Missed Delivery Commitment",
-      "High Transportation Cost",
-      "Frequent Rate Fluctuation",
-      "Unexpected Additional Charges",
-      "No Competitive Rates",
-      "Poor Transporter Coordination",
-      "Delayed Response",
-      "Lack of Tracking Information",
-      "Poor Customer Support",
-      "Unprofessional Driver Behaviour",
-      "Goods Damage",
-      "Goods Shortage",
-      "Improper Loading / Unloading",
-      "Packaging Damage",
-      "Theft / Loss Concern",
-      "Delayed POD (Proof of Delivery)",
-      "Missing Transport Documents",
-      "Invoice / Billing Disputes",
-      "GST / E-Way Bill Coordination Issues",
-      "Unclear Billing",
-      "Payment Disputes",
-      "Unfavourable Credit Terms",
-      "Advance Payment Pressure",
-      "No Major Problem",
-      "Other (Specify)"
-    ]
-  };
+  // Helper: map legacy values & coerce arrays/strings
+  function normalizeLegacy(v) {
+    const s = String(v ?? "").trim();
+    return LEGACY_MAP[s] || s;
+  }
+  function coerceSingle(raw) {
+    if (Array.isArray(raw)) return normalizeLegacy(raw[0] || "");
+    return normalizeLegacy(raw);
+  }
+  function coerceMulti(raw) {
+    if (Array.isArray(raw)) return raw.map(normalizeLegacy).filter(Boolean);
+    const s = normalizeLegacy(raw);
+    return s ? [s] : [];
+  }
 
-  const FALLBACK_LOCATIONS = [
-    "Siliguri, Darjeeling, West Bengal",
-    "Kolkata, Kolkata, West Bengal",
-    "Asansol, Paschim Bardhaman, West Bengal",
-    "Durgapur, Paschim Bardhaman, West Bengal",
-    "Jalpaiguri, Jalpaiguri, West Bengal",
-    "Cooch Behar, Cooch Behar, West Bengal",
-    "Alipurduar, Alipurduar, West Bengal",
-    "Malda, Malda, West Bengal",
-    "Haldia, Purba Medinipur, West Bengal",
-    "Dankuni, Hooghly, West Bengal",
-    "Guwahati, Kamrup Metropolitan, Assam",
-    "Gangtok, Gangtok, Sikkim",
-    "Patna, Patna, Bihar",
-    "Purnia, Purnia, Bihar",
-    "Ranchi, Ranchi, Jharkhand",
-    "Jamshedpur, East Singhbhum, Jharkhand",
-    "Bhubaneswar, Khordha, Odisha",
-    "Delhi, New Delhi, Delhi",
-    "Mumbai, Mumbai Suburban, Maharashtra",
-    "Pune, Pune, Maharashtra",
-    "Ahmedabad, Ahmedabad, Gujarat",
-    "Surat, Surat, Gujarat",
-    "Bengaluru, Bengaluru Urban, Karnataka",
-    "Chennai, Chennai, Tamil Nadu",
-    "Hyderabad, Hyderabad, Telangana",
-    "Jaipur, Jaipur, Rajasthan",
-    "Lucknow, Lucknow, Uttar Pradesh",
-    "Kanpur, Kanpur Nagar, Uttar Pradesh",
-    "Indore, Indore, Madhya Pradesh",
-    "Nagpur, Nagpur, Maharashtra"
-  ];
-
-  const LEGACY_VALUE_MAP = {
-    "Other": OTHER_LABEL,
-    "Delayed POD": "Delayed POD (Proof of Delivery)",
-    "Fortnightly": "Fortnightly (Every 15 Days)",
-    "Transport Broker / Agent": "Transport Broker"
-  };
-
+  // Exact A–F Module definitions (field #4 assigned to Mode of Transport; #38–43 read-only)
   const sections = [
     {
       key: "A",
+      shortTitle: "Company Profile",
       title: "A · Company Business Profile",
+      theme: "is-a",
+      icon: ICONS.building || "",
       fields: [
-        [1, "Industry / Sector", "combo", options.industry],
-        [2, "Nature of Business", "combo", options.natureOfBusiness],
-        [3, "Main Products / Goods Handled", "combo", options.mainProducts],
-        [5, "Nature of Goods", "combo", options.natureOfGoods],
-        [6, "Business Operating Locations", "combo", options.operatingLocations]
+        [1, "Industry / Sector", "select", M.industry || [], { showIcons: true }],
+        [2, "Nature of Business", "select", M.natureOfBusiness || []],
+        [3, "Main Products / Goods Handled", "multiselect", M.mainProducts || []],
+        [5, "Nature of Goods", "select", M.natureOfGoods || [], { showIcons: true }],
+        [6, "Business Operating Locations", "multiselect", M.operatingLocations || []]
       ]
     },
     {
       key: "B",
+      shortTitle: "Transport Req",
       title: "B · Transportation Requirement",
+      theme: "is-b",
+      icon: ICONS.truck || "",
       fields: [
-        [7, "Goods Movement Type", "combo", options.movement],
-        [8, "Requirement Frequency", "combo", options.frequency],
+        [4, "Mode of Transport", "select", M.modeOfTransport || [], { showIcons: true, placeholder: "Select road, rail, air or multimodal..." }],
+        [7, "Goods Movement Type", "select", M.movement || []],
+        [8, "Requirement Frequency", "select", M.frequency || []],
         [9, "Expected Monthly Trips", "number"],
         [10, "Expected Monthly Quantity", "number"],
-        [11, "Quantity Unit", "combo", options.quantity],
-        [12, "Preferred Vehicle Type", "combo", options.vehicle],
-        [13, "Preferred Vehicle Capacity", "text"],
-        [14, "Preferred Vehicle Body Type", "combo", options.body],
-        [15, "Load Type Preference", "combo", options.load]
+        [11, "Quantity Unit", "select", M.quantity || []],
+        [12, "Preferred Vehicle Type", "select", M.vehicle || []],
+        [13, "Preferred Vehicle Capacity", "text", null, { placeholder: "e.g., 20 MT / 32 FT MXL" }],
+        [14, "Preferred Vehicle Body Type", "select", M.body || []],
+        [15, "Load Type Preference", "select", M.load || []]
       ]
     },
     {
       key: "C",
+      shortTitle: "Route & Location",
       title: "C · Route & Location Information",
+      theme: "is-c",
+      icon: ICONS.route || "",
       fields: [
-        [16, "Movement Coverage", "combo", options.coverage],
+        [16, "Movement Coverage", "select", M.coverage || []],
         [17, "Origin Location", "location"],
         [18, "Destination Location", "location"],
-        [19, "Major Business Routes", "textarea"],
+        [19, "Preferred Lanes / Major Routes", "multiselect", M.preferredLanes || []],
         [20, "Other Operating Regions", "textarea"],
         [21, "Route Remarks", "textarea"]
       ]
     },
     {
       key: "D",
+      shortTitle: "Commercial Info",
       title: "D · Commercial Information",
+      theme: "is-d",
+      icon: ICONS.wallet || "",
       fields: [
-        [22, "Preferred Rate Basis", "combo", options.rate],
-        [23, "Existing Transport Rate", "text"],
-        [24, "Expected Transport Rate", "text"],
-        [25, "Payment Terms", "combo", options.payment],
-        [26, "Credit Period", "text"],
-        [27, "Billing Frequency", "combo", options.billing],
-        [28, "Existing Transporter", "text"],
-        [29, "Current Transport Arrangement", "combo", options.arrangement]
+        [22, "Preferred Rate Basis", "select", M.rate || []],
+        [23, "Existing Transport Rate", "text", null, { placeholder: "e.g., ₹42,000 / trip" }],
+        [24, "Expected Transport Rate", "text", null, { placeholder: "e.g., ₹39,500 / trip" }],
+        [25, "Payment Terms", "select", M.payment || []],
+        [26, "Credit Period", "text", null, { placeholder: "e.g., 30 days" }],
+        [27, "Billing Frequency", "select", M.billing || []],
+        [28, "Existing Transporter", "text", null, { placeholder: "Current vendor name" }],
+        [29, "Current Transport Arrangement", "select", M.arrangement || []]
       ]
     },
     {
       key: "E",
+      shortTitle: "Opportunity",
       title: "E · Business Opportunity",
+      theme: "is-e",
+      icon: ICONS.target || "",
       fields: [
-        [30, "Current Transportation Problems", "multicombo", options.problems],
+        [30, "Current Transportation Problems", "multiselect", M.problems || [], { spanFull: true }],
         [31, "Additional Transport Requirement", "textarea"],
         [32, "Expected Business Start Date", "date"],
-        [33, "Estimated Monthly Business Value", "number"],
-        [34, "Estimated Annual Business Value", "number"],
+        [33, "Estimated Monthly Business Value", "number", null, { placeholder: "₹ amount / month" }],
+        [34, "Estimated Annual Business Value", "number", null, { placeholder: "₹ amount / year" }],
         [35, "Business Opportunity Remarks", "textarea"],
-        [36, "Salesperson Assessment", "combo", options.assessment],
+        [36, "Salesperson Assessment", "select", M.assessment || []],
         [37, "Next Business Discussion Date", "date"]
       ]
     },
     {
       key: "F",
+      shortTitle: "Record Info",
       title: "F · Record Information",
+      theme: "is-f",
+      icon: ICONS.file || "",
       fields: [
         [38, "Business Profile ID – Auto Generated", "readonly"],
         [39, "Lead ID – Auto Linked", "readonly"],
@@ -448,386 +367,39 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     }
   ];
 
-  let leads = [], selected = null, profile = null, routes = [], auditHistory = [], leadAuditHistory = [];
+  // State
+  let leads = [];
+  let registerEntries = [];
+  let selected = null;
+  let profile = null;
+  let routes = [];
+  let auditHistory = [];
+  let leadAuditHistory = [];
   let fieldGetters = new Map();
-  let openDropdownCleanup = null;
   let activeSelectSeq = 0;
+  let activeMainView = "open"; // "open" | "register"
+  let openFilterMode = "pending"; // "pending" | "all"
+  let activeSectionKey = "A";
+  let workspaceOrigin = "open"; // tracks which register tab opened workspace
   const locationCache = new Map();
 
-  const list = $("ldmV2BusinessLeadRows"), wrap = $("ldmV2BusinessFormWrap"), sectionsHost = $("ldmV2BusinessSections");
+  // DOM refs
+  const openViewEl = $("ldmV2BusinessRegisterView");
+  const regViewEl = $("obpEntryRegisterView");
+  const mainTabsBar = $("obpMainTabsBar");
+  const wrap = $("ldmV2BusinessFormWrap");
+  const list = $("ldmV2BusinessLeadRows");
+  const regList = $("obpRegRows");
+  const sectionsHost = $("ldmV2BusinessSections");
 
-  function closeAnyDropdown() {
-    if (typeof openDropdownCleanup === "function") {
-      const fn = openDropdownCleanup;
-      openDropdownCleanup = null;
-      fn();
-    }
-  }
-
-  host.addEventListener("click", e => {
-    if (!e.target.closest(".ldm-ss")) closeAnyDropdown();
-  });
-
-  function normalizeSingleOption(raw, opts) {
-    const val = String(raw ?? "").trim();
-    if (!val) return { value: "", other: "" };
-    if (opts.includes(val)) return { value: val, other: "" };
-    const mapped = LEGACY_VALUE_MAP[val];
-    if (mapped && opts.includes(mapped)) return { value: mapped, other: "" };
-    const ci = opts.find(o => o.toLowerCase() === val.toLowerCase());
-    if (ci) return { value: ci, other: "" };
-    if (opts.includes(OTHER_LABEL)) return { value: OTHER_LABEL, other: val };
-    return { value: "", other: "" };
-  }
-
-  function normalizeMultiOptions(raw, opts) {
-    const arr = Array.isArray(raw) ? raw : (typeof raw === "string" && raw.trim() ? raw.split(",").map(s => s.trim()) : []);
-    const selectedSet = new Set();
-    const extras = [];
-    for (const item of arr) {
-      const val = String(item ?? "").trim();
-      if (!val) continue;
-      if (opts.includes(val)) { selectedSet.add(val); continue; }
-      const mapped = LEGACY_VALUE_MAP[val];
-      if (mapped && opts.includes(mapped)) { selectedSet.add(mapped); continue; }
-      const ci = opts.find(o => o.toLowerCase() === val.toLowerCase());
-      if (ci) { selectedSet.add(ci); continue; }
-      if (opts.includes(OTHER_LABEL)) { selectedSet.add(OTHER_LABEL); extras.push(val); }
-    }
-    return { values: Array.from(selectedSet), extraOther: extras.join("; ") };
-  }
-
-  // Strict Single-Select Searchable Combobox (blocks arbitrary free text; reveals Other (Specify) input)
-  function createSearchableSelect({ fieldNo, opts, initialValue, initialOther, placeholder = "Search and select option..." }) {
-    const container = mk("div", "ldm-ss");
-    const norm = normalizeSingleOption(initialValue, opts);
-    let currentValue = norm.value;
-    let activeIdx = -1;
-
-    const controlRow = mk("div", "ldm-ss-control");
-    const input = mk("input", "ldm-v2-business-input ldm-ss-input");
-    input.type = "text";
-    input.autocomplete = "off";
-    input.placeholder = placeholder;
-    input.dataset.fieldNo = String(fieldNo);
-    input.dataset.strictCombo = "true";
-    input.value = currentValue;
-    input.setAttribute("role", "combobox");
-    input.setAttribute("aria-autocomplete", "list");
-    input.setAttribute("aria-expanded", "false");
-
-    const clearBtn = mk("button", "ldm-ss-clear", "×");
-    clearBtn.type = "button";
-    clearBtn.title = "Clear selection";
-    clearBtn.hidden = !currentValue;
-
-    const caretBtn = mk("button", "ldm-ss-caret", "▾");
-    caretBtn.type = "button";
-    caretBtn.tabIndex = -1;
-    caretBtn.setAttribute("aria-label", "Toggle options");
-
-    const menu = mk("div", "ldm-ss-menu");
-    menu.setAttribute("role", "listbox");
-    menu.hidden = true;
-
-    const otherInput = mk("input", "ldm-v2-business-input ldm-ss-other");
-    otherInput.type = "text";
-    otherInput.placeholder = "Please specify Other details...";
-    otherInput.dataset.otherFor = String(fieldNo);
-    otherInput.value = String(initialOther || norm.other || "");
-    otherInput.hidden = currentValue !== OTHER_LABEL;
-
-    function syncOtherAndClear() {
-      clearBtn.hidden = !currentValue;
-      otherInput.hidden = currentValue !== OTHER_LABEL;
-      input.dataset.selectedValue = currentValue;
-    }
-
-    function selectOption(val) {
-      currentValue = opts.includes(val) ? val : "";
-      input.value = currentValue;
-      syncOtherAndClear();
-      closeMenu();
-      if (currentValue === OTHER_LABEL) {
-        setTimeout(() => otherInput.focus(), 0);
-      }
-    }
-
-    function renderMenu(filterText) {
-      const q = String(filterText || "").trim().toLowerCase();
-      const filtered = q ? opts.filter(o => o.toLowerCase().includes(q)) : opts;
-      menu.replaceChildren();
-      activeIdx = -1;
-      if (!filtered.length) {
-        menu.appendChild(mk("div", "ldm-ss-empty", "No matching option — select from list only"));
-        return;
-      }
-      filtered.forEach((opt, i) => {
-        const item = mk("button", "ldm-ss-option" + (opt === currentValue ? " is-selected" : ""), opt);
-        item.type = "button";
-        item.setAttribute("role", "option");
-        item.setAttribute("aria-selected", String(opt === currentValue));
-        item.dataset.idx = String(i);
-        item.addEventListener("mousedown", e => {
-          e.preventDefault();
-          selectOption(opt);
-        });
-        menu.appendChild(item);
-      });
-    }
-
-    function openMenu(showAll = false) {
-      closeAnyDropdown();
-      container.classList.add("is-open");
-      menu.hidden = false;
-      input.setAttribute("aria-expanded", "true");
-      renderMenu(showAll ? "" : input.value);
-      openDropdownCleanup = () => closeMenu();
-    }
-
-    function closeMenu() {
-      container.classList.remove("is-open");
-      menu.hidden = true;
-      input.setAttribute("aria-expanded", "false");
-      // Strictly reject arbitrary free text not in opts
-      if (input.value !== currentValue) {
-        input.value = currentValue;
-      }
-      if (openDropdownCleanup) openDropdownCleanup = null;
-    }
-
-    function moveActive(dir) {
-      const items = Array.from(menu.querySelectorAll(".ldm-ss-option"));
-      if (!items.length) return;
-      activeIdx = (activeIdx + dir + items.length) % items.length;
-      items.forEach((el, i) => el.classList.toggle("is-highlighted", i === activeIdx));
-      items[activeIdx].scrollIntoView({ block: "nearest" });
-    }
-
-    input.addEventListener("focus", () => {
-      openMenu(true);
-      input.select();
-    });
-    input.addEventListener("input", () => {
-      if (menu.hidden) openMenu(false);
-      else renderMenu(input.value);
-    });
-    input.addEventListener("keydown", e => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        if (menu.hidden) openMenu(true);
-        else moveActive(1);
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        if (!menu.hidden) moveActive(-1);
-      } else if (e.key === "Enter") {
-        if (!menu.hidden) {
-          e.preventDefault();
-          const items = Array.from(menu.querySelectorAll(".ldm-ss-option"));
-          if (activeIdx >= 0 && items[activeIdx]) {
-            selectOption(items[activeIdx].textContent);
-          } else if (items.length === 1) {
-            selectOption(items[0].textContent);
-          }
-        }
-      } else if (e.key === "Escape") {
-        closeMenu();
-      }
-    });
-    input.addEventListener("blur", () => {
-      setTimeout(() => {
-        if (!container.contains(document.activeElement)) closeMenu();
-      }, 120);
-    });
-
-    clearBtn.addEventListener("mousedown", e => {
-      e.preventDefault();
-      e.stopPropagation();
-      currentValue = "";
-      input.value = "";
-      otherInput.value = "";
-      syncOtherAndClear();
-      openMenu(true);
-      input.focus();
-    });
-
-    caretBtn.addEventListener("mousedown", e => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (menu.hidden) {
-        input.focus();
-        openMenu(true);
-      } else {
-        closeMenu();
-      }
-    });
-
-    controlRow.appendChild(input);
-    controlRow.appendChild(clearBtn);
-    controlRow.appendChild(caretBtn);
-    container.appendChild(controlRow);
-    container.appendChild(menu);
-    container.appendChild(otherInput);
-    syncOtherAndClear();
-
-    return {
-      el: container,
-      getValue: () => currentValue,
-      getOther: () => currentValue === OTHER_LABEL ? otherInput.value.trim() : ""
-    };
-  }
-
-  // Strict Multi-Select Searchable Combobox (with chips, checkboxes, Other (Specify) reveal)
-  function createSearchableMultiSelect({ fieldNo, opts, initialValues, initialOther, placeholder = "Search and select problems..." }) {
-    const container = mk("div", "ldm-ss ldm-ss-multi");
-    const norm = normalizeMultiOptions(initialValues, opts);
-    let selectedValues = norm.values.slice();
-
-    const chipsWrap = mk("div", "ldm-ss-chips");
-    const controlRow = mk("div", "ldm-ss-control");
-    const input = mk("input", "ldm-v2-business-input ldm-ss-input");
-    input.type = "text";
-    input.autocomplete = "off";
-    input.placeholder = placeholder;
-    input.dataset.strictMulti = String(fieldNo);
-
-    const caretBtn = mk("button", "ldm-ss-caret", "▾");
-    caretBtn.type = "button";
-    caretBtn.tabIndex = -1;
-    caretBtn.setAttribute("aria-label", "Toggle multi-select options");
-
-    const menu = mk("div", "ldm-ss-menu ldm-ss-menu-multi");
-    menu.hidden = true;
-
-    const otherInput = mk("input", "ldm-v2-business-input ldm-ss-other ldm-v2-problem-other");
-    otherInput.type = "text";
-    otherInput.placeholder = "Describe Other transportation problem...";
-    otherInput.dataset.otherFor = String(fieldNo);
-    otherInput.value = String(initialOther || norm.extraOther || "");
-    otherInput.hidden = !selectedValues.includes(OTHER_LABEL);
-
-    function renderChips() {
-      chipsWrap.replaceChildren();
-      if (!selectedValues.length) {
-        chipsWrap.hidden = true;
-      } else {
-        chipsWrap.hidden = false;
-        selectedValues.forEach(val => {
-          const chip = mk("span", "ldm-ss-chip");
-          chip.appendChild(mk("span", null, val));
-          const rm = mk("button", "ldm-ss-chip-rm", "×");
-          rm.type = "button";
-          rm.setAttribute("aria-label", "Remove " + val);
-          rm.addEventListener("click", e => {
-            e.preventDefault();
-            e.stopPropagation();
-            selectedValues = selectedValues.filter(v => v !== val);
-            renderChips();
-            renderMenu(input.value);
-          });
-          chip.appendChild(rm);
-          chipsWrap.appendChild(chip);
-        });
-      }
-      otherInput.hidden = !selectedValues.includes(OTHER_LABEL);
-    }
-
-    function toggleOption(val) {
-      if (!opts.includes(val)) return;
-      if (selectedValues.includes(val)) {
-        selectedValues = selectedValues.filter(v => v !== val);
-      } else {
-        selectedValues = [...selectedValues, val];
-      }
-      renderChips();
-      renderMenu(input.value);
-      if (val === OTHER_LABEL && selectedValues.includes(OTHER_LABEL)) {
-        setTimeout(() => otherInput.focus(), 0);
-      }
-    }
-
-    function renderMenu(filterText) {
-      const q = String(filterText || "").trim().toLowerCase();
-      const filtered = q ? opts.filter(o => o.toLowerCase().includes(q)) : opts;
-      menu.replaceChildren();
-      if (!filtered.length) {
-        menu.appendChild(mk("div", "ldm-ss-empty", "No matching option — select from list only"));
-        return;
-      }
-      filtered.forEach(opt => {
-        const checked = selectedValues.includes(opt);
-        const row = mk("label", "ldm-ss-option ldm-ss-check-option" + (checked ? " is-selected" : ""));
-        const cb = mk("input");
-        cb.type = "checkbox";
-        cb.checked = checked;
-        cb.addEventListener("change", e => {
-          e.stopPropagation();
-          toggleOption(opt);
-        });
-        row.appendChild(cb);
-        row.appendChild(mk("span", null, opt));
-        row.addEventListener("mousedown", e => {
-          if (e.target !== cb) {
-            e.preventDefault();
-            toggleOption(opt);
-          }
-        });
-        menu.appendChild(row);
-      });
-    }
-
-    function openMenu() {
-      closeAnyDropdown();
-      container.classList.add("is-open");
-      menu.hidden = false;
-      renderMenu(input.value);
-      openDropdownCleanup = () => closeMenu();
-    }
-
-    function closeMenu() {
-      container.classList.remove("is-open");
-      menu.hidden = true;
-      input.value = "";
-      if (openDropdownCleanup) openDropdownCleanup = null;
-    }
-
-    input.addEventListener("focus", openMenu);
-    input.addEventListener("input", () => {
-      if (menu.hidden) openMenu();
-      else renderMenu(input.value);
-    });
-    input.addEventListener("keydown", e => {
-      if (e.key === "Escape") closeMenu();
-      else if (e.key === "Enter") e.preventDefault();
-    });
-    caretBtn.addEventListener("mousedown", e => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (menu.hidden) { input.focus(); openMenu(); }
-      else closeMenu();
-    });
-
-    controlRow.appendChild(input);
-    controlRow.appendChild(caretBtn);
-    container.appendChild(chipsWrap);
-    container.appendChild(controlRow);
-    container.appendChild(menu);
-    container.appendChild(otherInput);
-    renderChips();
-
-    return {
-      el: container,
-      getValue: () => selectedValues.slice(),
-      getOther: () => selectedValues.includes(OTHER_LABEL) ? otherInput.value.trim() : ""
-    };
-  }
-
-  // Indian Cities Data API Searchable Combobox (strict list selection with offline fallback)
+  // Indian Cities Data API helper (used by AppSelect onSearch)
   async function fetchIndianLocations(q) {
-    const key = q.toLowerCase();
+    const clean = String(q || "").trim();
+    const key = clean.toLowerCase();
+    if (!key) return FALLBACK_LOCATIONS.slice(0, 20);
     if (locationCache.has(key)) return locationCache.get(key);
     try {
-      const response = await fetch("https://lgd-json-api.vercel.app/api/search?q=" + encodeURIComponent(q) + "&limit=15", {
+      const response = await fetch("https://lgd-json-api.vercel.app/api/search?q=" + encodeURIComponent(clean) + "&limit=15", {
         headers: { Accept: "application/json" }
       });
       if (!response.ok) throw new Error("API unavailable");
@@ -849,154 +421,92 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         return out;
       }
     } catch {
-      // Fallback to curated list below
+      // Offline / rate-limit fallback below
     }
     return FALLBACK_LOCATIONS.filter(x => x.toLowerCase().includes(key));
   }
 
-  function createLocationCombobox({ fieldNo, initialValue, onChange, placeholder = "Search Indian city, district or state..." }) {
-    const container = mk("div", "ldm-ss ldm-ss-location");
-    let currentValue = String(initialValue || "").trim();
-    let timer = null;
-    let reqId = 0;
-
-    const controlRow = mk("div", "ldm-ss-control");
-    const input = mk("input", "ldm-v2-business-input ldm-ss-input");
-    input.type = "text";
-    input.autocomplete = "off";
-    input.placeholder = placeholder;
-    input.value = currentValue;
-    if (fieldNo != null) input.dataset.fieldNo = String(fieldNo);
-
-    const clearBtn = mk("button", "ldm-ss-clear", "×");
-    clearBtn.type = "button";
-    clearBtn.hidden = !currentValue;
-
-    const caretBtn = mk("button", "ldm-ss-caret", "▾");
-    caretBtn.type = "button";
-    caretBtn.tabIndex = -1;
-
-    const menu = mk("div", "ldm-ss-menu");
-    menu.hidden = true;
-
-    function pick(val) {
-      currentValue = val;
-      input.value = val;
-      clearBtn.hidden = !currentValue;
-      closeMenu();
-      if (typeof onChange === "function") onChange(currentValue);
+  function closeAllDropdowns() {
+    if (window.AppSelect && typeof window.AppSelect.closeAll === "function") {
+      window.AppSelect.closeAll();
     }
+  }
 
-    function renderItems(items, emptyMsg = "Type 2+ characters to search Indian Cities...") {
-      menu.replaceChildren();
-      if (!items.length) {
-        menu.appendChild(mk("div", "ldm-ss-empty", emptyMsg));
-        return;
-      }
-      items.forEach(val => {
-        const btn = mk("button", "ldm-ss-option" + (val === currentValue ? " is-selected" : ""), val);
-        btn.type = "button";
-        btn.addEventListener("mousedown", e => {
-          e.preventDefault();
-          pick(val);
-        });
-        menu.appendChild(btn);
-      });
+  function fmtDate(val) {
+    if (!val) return "—";
+    try {
+      const d = new Date(val);
+      if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
+      return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    } catch {
+      return String(val).slice(0, 10);
     }
+  }
 
-    function openMenu() {
-      closeAnyDropdown();
-      container.classList.add("is-open");
-      menu.hidden = false;
-      const q = input.value.trim();
-      if (q.length >= 2) doSearch(q);
-      else renderItems(FALLBACK_LOCATIONS.slice(0, 15));
-      openDropdownCleanup = () => closeMenu();
-    }
+  function fmtCurrency(val) {
+    const n = Number(val);
+    if (!val || Number.isNaN(n) || n <= 0) return "—";
+    return "₹" + n.toLocaleString("en-IN");
+  }
 
-    function closeMenu() {
-      container.classList.remove("is-open");
-      menu.hidden = true;
-      if (input.value !== currentValue) {
-        input.value = currentValue;
-      }
-      if (openDropdownCleanup) openDropdownCleanup = null;
-    }
-
-    function doSearch(q) {
-      const myReq = ++reqId;
-      clearTimeout(timer);
-      if (q.length < 2) {
-        renderItems(FALLBACK_LOCATIONS.slice(0, 15));
-        return;
-      }
-      renderItems([], "Searching Indian Cities API...");
-      timer = setTimeout(async () => {
-        const results = await fetchIndianLocations(q);
-        if (myReq !== reqId || menu.hidden) return;
-        renderItems(results, "No matching Indian city/state found.");
-      }, 220);
-    }
-
-    input.addEventListener("focus", () => {
-      openMenu();
-      input.select();
-    });
-    input.addEventListener("input", () => {
-      if (menu.hidden) openMenu();
-      doSearch(input.value.trim());
-    });
-    input.addEventListener("keydown", e => {
-      if (e.key === "Escape") closeMenu();
-      else if (e.key === "Enter" && !menu.hidden) {
-        e.preventDefault();
-        const first = menu.querySelector(".ldm-ss-option");
-        if (first) pick(first.textContent);
-      }
-    });
-    input.addEventListener("blur", () => {
-      setTimeout(() => {
-        if (!container.contains(document.activeElement)) closeMenu();
-      }, 120);
-    });
-    clearBtn.addEventListener("mousedown", e => {
-      e.preventDefault();
-      e.stopPropagation();
-      currentValue = "";
-      input.value = "";
-      clearBtn.hidden = true;
-      if (typeof onChange === "function") onChange("");
-      openMenu();
-      input.focus();
-    });
-    caretBtn.addEventListener("mousedown", e => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (menu.hidden) { input.focus(); openMenu(); }
-      else closeMenu();
-    });
-
-    controlRow.appendChild(input);
-    controlRow.appendChild(clearBtn);
-    controlRow.appendChild(caretBtn);
-    container.appendChild(controlRow);
-    container.appendChild(menu);
-
+  // Fixed off-by-one: maps strictly to field numbers 38..43
+  function headerMeta(p) {
     return {
-      el: container,
-      getValue: () => currentValue
+      38: p?.business_profile_id ? "BP-" + p.business_profile_id : "Auto-generated on save",
+      39: selected?.lead_code || p?.lead_code || "",
+      40: p?.recorded_by || "—",
+      41: (p?.record_date || p?.created_at) ? fmtDate(p.record_date || p.created_at) : "—",
+      42: (p?.last_modified_by || p?.modified_by) || "—",
+      43: (p?.last_modified_date || p?.modified_at) ? fmtDate(p.last_modified_date || p.modified_at) : "—"
     };
   }
 
-  function headerMeta(p) {
-    return {
-      37: p?.business_profile_id || "",
-      38: selected?.lead_code || p?.lead_code || "",
-      39: p?.recorded_by || "",
-      40: p?.record_date || p?.created_at || "",
-      41: p?.last_modified_by || p?.modified_by || "",
-      42: p?.last_modified_date || p?.modified_at || ""
-    };
+  function switchMainView(view) {
+    activeMainView = view === "register" ? "register" : "open";
+    closeAllDropdowns();
+    host.querySelectorAll("[data-obp-view]").forEach(btn => {
+      const active = btn.dataset.obpView === activeMainView;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    if (wrap.hidden) {
+      openViewEl.hidden = activeMainView !== "open";
+      regViewEl.hidden = activeMainView !== "register";
+    }
+    if (activeMainView === "register") loadRegister();
+  }
+
+  function switchWorkspaceMode(mode) {
+    const isLead = mode === "lead";
+    closeAllDropdowns();
+    host.querySelectorAll("[data-ws-mode]").forEach(btn => {
+      const active = btn.dataset.wsMode === (isLead ? "lead" : "profile");
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    $("obpLeadVerifyPane").hidden = !isLead;
+    $("obpProfileFormPane").hidden = isLead;
+    $("ldmV2SaveBusinessProfile").hidden = isLead;
+    $("obpWsFooterHint").textContent = isLead
+      ? "Lead corrections update Lead Master directly. Contact Number & Lead ID stay locked."
+      : "All dropdowns use strict searchable master lists.";
+  }
+
+  function updateContextStrip(lead) {
+    if (!lead) return;
+    $("obpCtxSource").textContent = lead.lead_source || "—";
+    $("obpCtxPerson").textContent = lead.contact_person_name || "—";
+    $("obpCtxPhone").textContent = lead.contact_number || "—";
+    $("obpCtxAddress").textContent = lead.address || "—";
+    $("obpCtxAddress").title = lead.address || "";
+    $("obpCtxUpload").textContent = lead.upload_code || "MANUAL";
+  }
+
+  function activateSectionTab(key) {
+    activeSectionKey = key;
+    closeAllDropdowns();
+    sectionsHost.querySelectorAll("[data-bp-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.bpTab === key));
+    sectionsHost.querySelectorAll("[data-bp-panel]").forEach(p => { p.hidden = p.dataset.bpPanel !== key; });
   }
 
   function renderRoutes() {
@@ -1004,8 +514,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     if (!panel) return;
     panel.replaceChildren();
     const title = mk("div", "ldm-v2-route-head");
-    title.appendChild(mk("strong", null, "Multiple Business Routes"));
-    const add = mk("button", "ldm-v2-secondary", "+ Add Route");
+    const leftTitle = mk("div");
+    leftTitle.appendChild(mk("strong", null, "Specific Business Routes"));
+    leftTitle.appendChild(mk("span", "obp-route-sub", "Add origin → destination lanes with remarks for this customer."));
+    title.appendChild(leftTitle);
+    const add = mk("button", "obp-btn-add-route", "+ Add Route");
     add.type = "button";
     add.addEventListener("click", () => {
       routes.push({ origin_location: "", destination_location: "", route_remarks: "" });
@@ -1014,31 +527,38 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     title.appendChild(add);
     panel.appendChild(title);
     if (!routes.length) {
-      panel.appendChild(mk("p", "ldm-v2-note", "No individual route recorded. Broad coverage such as All India remains a broad statement."));
+      panel.appendChild(mk("p", "ldm-v2-note", "No specific route added yet. Click “+ Add Route” to log individual lanes."));
     }
     routes.forEach((route, index) => {
       const card = mk("div", "ldm-v2-route-row");
       [["Origin Location", "origin_location"], ["Destination Location", "destination_location"], ["Route Remarks", "route_remarks"]].forEach(([label, key]) => {
-        const box = mk("label", "ldm-v2-business-field");
+        const box = mk("label", "obp-field");
         box.appendChild(mk("span", null, label));
         if (key === "route_remarks") {
-          const input = mk("textarea");
-          input.className = "ldm-v2-business-input";
+          const input = mk("input", "obp-input");
+          input.type = "text";
+          input.placeholder = "Frequency, material, notes...";
           input.value = route[key] || "";
-          input.addEventListener("change", () => { routes[index][key] = input.value.trim(); });
+          input.addEventListener("input", () => { routes[index][key] = input.value; });
           input.addEventListener("blur", () => { routes[index][key] = input.value.trim(); });
           box.appendChild(input);
         } else {
-          const combo = createLocationCombobox({
-            fieldNo: null,
-            initialValue: route[key] || "",
-            onChange: val => { routes[index][key] = val; }
+          const initial = route[key] || "";
+          const select = window.AppSelect.create({
+            mode: "single",
+            options: initial ? [initial, ...FALLBACK_LOCATIONS.filter(x => x !== initial)] : FALLBACK_LOCATIONS,
+            value: initial,
+            placeholder: "Search Indian city, district or state...",
+            searchPlaceholder: "Type city / district / state...",
+            allowCreate: false,
+            onSearch: fetchIndianLocations,
+            onChange: val => { routes[index][key] = val || ""; }
           });
-          box.appendChild(combo.el);
+          box.appendChild(select.el);
         }
         card.appendChild(box);
       });
-      const remove = mk("button", "ldm-v2-danger", "Remove");
+      const remove = mk("button", "obp-row-del-btn", "Remove");
       remove.type = "button";
       remove.addEventListener("click", () => { routes.splice(index, 1); renderRoutes(); });
       card.appendChild(remove);
@@ -1046,221 +566,316 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     });
   }
 
-  function activateTab(key) {
-    closeAnyDropdown();
-    host.querySelectorAll("[data-bp-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.bpTab === key));
-    host.querySelectorAll("[data-bp-panel]").forEach(p => { p.hidden = p.dataset.bpPanel !== key; });
-  }
-
   function renderAuditHistory(panel) {
     const awrap = mk("div", "ldm-v2-audit-wrap");
     awrap.appendChild(mk("h4", null, "Business Profile Change History"));
-    if (!auditHistory.length) awrap.appendChild(mk("p", "ldm-v2-note", "No Business Profile changes recorded yet."));
+    if (!auditHistory.length) {
+      awrap.appendChild(mk("p", "ldm-v2-note", "No Business Profile changes recorded yet."));
+    }
     auditHistory.forEach(item => {
       const row = mk("div", "ldm-v2-audit-entry");
-      row.appendChild(mk("strong", null, new Date(item.modified_at).toLocaleString("en-IN")));
-      row.appendChild(mk("span", null, "Modified by " + (item.modified_by || "Unknown user")));
-      const before = item.previous_profile_data || {}, after = item.updated_profile_data || {};
-      const changed = Array.from(new Set([...Object.keys(before), ...Object.keys(after)])).filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
-      row.appendChild(mk("small", null, changed.length ? "Changed field numbers: " + changed.join(", ") : "Route / record information updated"));
+      const meta = mk("small", null, (item.modified_by || "SYSTEM") + " · " + (item.modified_at ? new Date(item.modified_at).toLocaleString("en-IN") : ""));
+      const diff = mk("div");
+      const prev = item.previous_profile_data || {};
+      const next = item.updated_profile_data || {};
+      const keys = [...new Set([...Object.keys(prev), ...Object.keys(next)])].filter(k => JSON.stringify(prev[k]) !== JSON.stringify(next[k]));
+      diff.textContent = keys.length ? ("Updated fields: " + keys.join(", ")) : "Profile saved";
+      row.append(meta, diff);
       awrap.appendChild(row);
     });
-    awrap.appendChild(mk("h4", null, "Lead Master Correction History"));
-    if (!leadAuditHistory.length) awrap.appendChild(mk("p", "ldm-v2-note", "No Lead Master corrections recorded."));
-    leadAuditHistory.forEach(item => {
-      const row = mk("div", "ldm-v2-audit-entry");
-      row.appendChild(mk("strong", null, item.field_name || "Lead field"));
-      row.appendChild(mk("span", null, (item.old_value || "—") + "  →  " + (item.new_value || "—")));
-      row.appendChild(mk("small", null, (item.modified_by || "Unknown user") + " · " + new Date(item.modified_at).toLocaleString("en-IN")));
-      awrap.appendChild(row);
-    });
+    if (leadAuditHistory.length) {
+      awrap.appendChild(mk("h4", null, "Lead Master Correction History"));
+      leadAuditHistory.forEach(item => {
+        const row = mk("div", "ldm-v2-audit-entry");
+        const meta = mk("small", null, (item.modified_by || "SYSTEM") + " · " + (item.modified_at ? new Date(item.modified_at).toLocaleString("en-IN") : ""));
+        row.append(
+          mk("strong", null, item.field_name || "Field"),
+          mk("div", null, (item.old_value || "—") + " → " + (item.new_value || "—")),
+          meta
+        );
+        awrap.appendChild(row);
+      });
+    }
     panel.appendChild(awrap);
   }
 
+  function buildFieldControl(fieldNo, label, type, opts, extra, pd, auto) {
+    const fieldWrap = mk("div", "obp-field" + (extra?.spanFull ? " is-span-full" : "") + (type === "textarea" ? " is-textarea" : ""));
+    const lbl = mk("label", "obp-field-label", label);
+    fieldWrap.appendChild(lbl);
+
+    const rawVal = pd[String(fieldNo)] ?? pd[fieldNo];
+    const otherSaved = String(pd[fieldNo + "_other"] || "").trim();
+
+    if (type === "readonly") {
+      const inp = mk("input", "obp-input is-locked");
+      inp.type = "text";
+      inp.readOnly = true;
+      inp.disabled = true;
+      inp.value = String(auto[fieldNo] || "");
+      fieldWrap.appendChild(inp);
+      return fieldWrap;
+    }
+
+    if (type === "select" || type === "multiselect") {
+      const isMulti = type === "multiselect";
+      const val = isMulti ? coerceMulti(rawVal) : coerceSingle(rawVal);
+
+      // Ensure existing saved value isn't lost visually even if legacy
+      const optionList = Array.isArray(opts) ? opts.slice() : [];
+      const hasVal = v => optionList.some(o => (typeof o === "object" ? o.value : o) === v);
+      (isMulti ? val : (val ? [val] : [])).forEach(v => {
+        if (v && !hasVal(v)) optionList.push(v);
+      });
+
+      const otherInput = mk("input", "obp-input obp-other-input");
+      otherInput.type = "text";
+      otherInput.placeholder = "Please specify " + label.toLowerCase() + "...";
+      otherInput.value = otherSaved;
+      const shouldShowOther = cur => isMulti
+        ? (Array.isArray(cur) && cur.includes(OTHER_LABEL))
+        : cur === OTHER_LABEL;
+      otherInput.hidden = !shouldShowOther(val);
+
+      const select = window.AppSelect.create({
+        mode: isMulti ? "multi" : "single",
+        options: optionList,
+        value: val,
+        showIcons: Boolean(extra?.showIcons),
+        maxVisibleTags: isMulti ? 3 : 1,
+        placeholder: extra?.placeholder || (isMulti ? "Select one or more..." : "Select option..."),
+        searchPlaceholder: "Type to filter...",
+        clearable: true,
+        searchable: true,
+        onChange: next => {
+          otherInput.hidden = !shouldShowOther(next);
+          if (shouldShowOther(next)) setTimeout(() => otherInput.focus(), 10);
+        }
+      });
+      fieldWrap.appendChild(select.el);
+      fieldWrap.appendChild(otherInput);
+      fieldGetters.set(fieldNo, {
+        getValue: () => select.getValue(),
+        getOther: () => shouldShowOther(select.getValue()) ? otherInput.value.trim() : ""
+      });
+      return fieldWrap;
+    }
+
+    if (type === "location") {
+      const initial = coerceSingle(rawVal);
+      const select = window.AppSelect.create({
+        mode: "single",
+        options: initial ? [initial, ...FALLBACK_LOCATIONS.filter(x => x !== initial)] : FALLBACK_LOCATIONS,
+        value: initial,
+        placeholder: "Search Indian city, district or state...",
+        searchPlaceholder: "Type city / district / state...",
+        clearable: true,
+        searchable: true,
+        onSearch: fetchIndianLocations
+      });
+      fieldWrap.appendChild(select.el);
+      fieldGetters.set(fieldNo, { getValue: () => select.getValue() || "" });
+      return fieldWrap;
+    }
+
+    if (type === "textarea") {
+      const ta = mk("textarea", "obp-input obp-textarea");
+      ta.placeholder = extra?.placeholder || "Enter details...";
+      ta.value = String(rawVal ?? "");
+      fieldWrap.appendChild(ta);
+      fieldGetters.set(fieldNo, { getValue: () => ta.value.trim() });
+      return fieldWrap;
+    }
+
+    const inp = mk("input", "obp-input");
+    inp.type = type === "number" ? "number" : type === "date" ? "date" : "text";
+    if (type === "number") inp.step = "any";
+    inp.placeholder = extra?.placeholder || "";
+    inp.value = String(rawVal ?? "");
+    fieldWrap.appendChild(inp);
+    fieldGetters.set(fieldNo, { getValue: () => inp.value.trim() });
+    return fieldWrap;
+  }
+
   function renderProfile(p) {
-    closeAnyDropdown();
+    closeAllDropdowns();
     fieldGetters = new Map();
     sectionsHost.replaceChildren();
-    const nav = mk("nav", "ldm-v2-business-tabs");
-    nav.setAttribute("aria-label", "Business Profile sections");
-    const data = p?.profile_data || {}, auto = headerMeta(p);
-    sections.forEach((section, index) => {
-      const btn = mk("button", index === 0 ? "is-active" : "", section.title);
+    const pd = (p && typeof p.profile_data === "object" && p.profile_data) ? p.profile_data : {};
+    const auto = headerMeta(p);
+
+    // Compact Single-Row 3D A–F Navigation Bar
+    const navBar = mk("div", "obp-af-nav");
+    navBar.setAttribute("role", "tablist");
+    sections.forEach(sec => {
+      const btn = mk("button", "obp-af-btn " + sec.theme);
       btn.type = "button";
-      btn.dataset.bpTab = section.key;
-      btn.addEventListener("click", () => activateTab(section.key));
-      nav.appendChild(btn);
+      btn.dataset.bpTab = sec.key;
+      btn.setAttribute("role", "tab");
+      btn.innerHTML = `<span class="obp-af-icon">${sec.icon}</span><span class="obp-af-text"><b>${sec.key}</b> · ${sec.shortTitle}</span>`;
+      btn.addEventListener("click", () => activateSectionTab(sec.key));
+      navBar.appendChild(btn);
+    });
+    sectionsHost.appendChild(navBar);
 
-      const panel = mk("section", "ldm-v2-business-tab-panel");
-      panel.dataset.bpPanel = section.key;
-      panel.hidden = index !== 0;
+    // Section Panels
+    sections.forEach(sec => {
+      const panel = mk("div", "obp-sec-panel " + sec.theme);
+      panel.dataset.bpPanel = sec.key;
+      const head = mk("div", "obp-sec-head");
+      head.innerHTML = `<span class="obp-sec-head-icon">${sec.icon}</span><h4>${sec.title}</h4>`;
+      panel.appendChild(head);
 
-      const grid = mk("div", "ldm-v2-business-grid");
-      section.fields.forEach(field => {
-        const [no, label, type, opts] = field;
-        const box = mk("div", "ldm-v2-business-field");
-        const lbl = mk("span", null, no + ". " + label);
-        box.appendChild(lbl);
-
-        const rawVal = no >= 37 ? auto[no] : data[String(no)];
-        const rawOther = data[String(no) + "_other"] || "";
-
-        if (type === "combo") {
-          const ctrl = createSearchableSelect({
-            fieldNo: no,
-            opts: opts || [],
-            initialValue: rawVal,
-            initialOther: rawOther,
-            placeholder: "Search & select " + label + "..."
-          });
-          box.appendChild(ctrl.el);
-          fieldGetters.set(String(no), ctrl);
-        } else if (type === "multicombo") {
-          const ctrl = createSearchableMultiSelect({
-            fieldNo: no,
-            opts: opts || [],
-            initialValues: rawVal,
-            initialOther: rawOther,
-            placeholder: "Search & select multiple problems..."
-          });
-          box.appendChild(ctrl.el);
-          fieldGetters.set(String(no), ctrl);
-        } else if (type === "location") {
-          const ctrl = createLocationCombobox({
-            fieldNo: no,
-            initialValue: rawVal
-          });
-          box.appendChild(ctrl.el);
-          fieldGetters.set(String(no), ctrl);
-        } else {
-          let el;
-          if (type === "textarea") { el = mk("textarea"); el.rows = 2; }
-          else { el = mk("input"); el.type = type === "readonly" ? "text" : type; }
-          el.className = "ldm-v2-business-input";
-          el.dataset.fieldNo = String(no);
-          el.value = rawVal == null ? "" : String(rawVal);
-          if (type === "readonly") { el.readOnly = true; el.disabled = true; }
-          box.appendChild(el);
-          if (type !== "readonly") {
-            fieldGetters.set(String(no), { getValue: () => el.value.trim(), getOther: () => "" });
-          }
-        }
-        grid.appendChild(box);
+      const grid = mk("div", "obp-form-grid");
+      sec.fields.forEach(([fieldNo, label, type, opts, extra]) => {
+        grid.appendChild(buildFieldControl(fieldNo, label, type, opts, extra, pd, auto));
       });
       panel.appendChild(grid);
-      if (section.key === "F") renderAuditHistory(panel);
-      if (section.key === "C") {
-        const routesHost = mk("div");
-        routesHost.id = "ldmV2BusinessRoutes";
-        panel.appendChild(routesHost);
+
+      if (sec.key === "C") {
+        const routeHost = mk("div");
+        routeHost.id = "ldmV2BusinessRoutes";
+        panel.appendChild(routeHost);
+      }
+      if (sec.key === "F") {
+        renderAuditHistory(panel);
       }
       sectionsHost.appendChild(panel);
     });
-    sectionsHost.prepend(nav);
+
     renderRoutes();
+    activateSectionTab(sections.some(s => s.key === activeSectionKey) ? activeSectionKey : "A");
   }
 
-  function makeFixedInput(val) {
-    const inp = mk("input", "ldm-v2-header-edit ldm-v2-fixed-input");
-    inp.type = "text";
-    inp.value = val == null ? "" : String(val);
-    inp.readOnly = true;
-    inp.disabled = true;
-    return inp;
+  // Batch dropdown helpers
+  function populateBatchSelect(selectEl, items) {
+    if (!selectEl) return;
+    const prev = selectEl.value || "ALL";
+    const codes = [...new Set(items.map(l => String(l.upload_code || "MANUAL").trim() || "MANUAL"))].sort((a, b) => {
+      if (a === "MANUAL") return 1;
+      if (b === "MANUAL") return -1;
+      return b.localeCompare(a, undefined, { numeric: true });
+    });
+    selectEl.replaceChildren();
+    const allOpt = document.createElement("option");
+    allOpt.value = "ALL";
+    allOpt.textContent = "All Uploads (" + items.length + ")";
+    selectEl.appendChild(allOpt);
+    codes.forEach(code => {
+      const count = items.filter(l => (String(l.upload_code || "MANUAL").trim() || "MANUAL") === code).length;
+      const opt = document.createElement("option");
+      opt.value = code;
+      opt.textContent = code + " (" + count + ")";
+      selectEl.appendChild(opt);
+    });
+    if ([...selectEl.options].some(o => o.value === prev)) selectEl.value = prev;
   }
 
   function updateBpSelectionUI() {
-    const checks = Array.from(list.querySelectorAll(".ldm-bp-row-check"));
-    const visibleChecks = checks.filter(ch => !ch.closest("tr")?.hidden);
-    const checkedCount = checks.filter(ch => ch.checked).length;
+    const checks = Array.from(list.querySelectorAll(".ldm-v2-business-lead-row:not([hidden]) .ldm-bp-row-check:not(:disabled)"));
+    const checked = Array.from(list.querySelectorAll(".ldm-bp-row-check:checked:not(:disabled)"));
     const delBtn = $("ldmBpDeleteSelected");
+    const countEl = $("ldmBpSelectedCount");
+    const allCb = $("ldmBpSelectAll");
     if (delBtn) {
-      delBtn.disabled = checkedCount === 0;
-      delBtn.textContent = checkedCount > 0 ? `🗑 Delete Selected (${checkedCount})` : "🗑 Delete Selected";
+      delBtn.disabled = !checked.length;
+      delBtn.textContent = checked.length ? ("Delete Selected (" + checked.length + ")") : "Delete Selected";
     }
-    const selBadge = $("ldmBpSelectedCount");
-    if (selBadge) {
-      selBadge.hidden = checkedCount === 0;
-      selBadge.textContent = checkedCount + " selected";
+    if (countEl) {
+      countEl.hidden = !checked.length;
+      countEl.textContent = checked.length + " selected";
     }
-    const allBox = $("ldmBpSelectAll");
-    if (allBox) {
-      const visChecked = visibleChecks.filter(ch => ch.checked).length;
-      allBox.checked = visibleChecks.length > 0 && visChecked === visibleChecks.length;
-      allBox.indeterminate = visChecked > 0 && visChecked < visibleChecks.length;
+    if (allCb) {
+      allCb.checked = checks.length > 0 && checks.every(c => c.checked);
+      allCb.indeterminate = checks.some(c => c.checked) && !checks.every(c => c.checked);
     }
-  }
-
-  function populateBpBatchSelect(rows) {
-    const sel = $("ldmBpBatchFilter");
-    if (!sel) return;
-    const prev = sel.value || "ALL";
-    const counts = new Map();
-    rows.forEach(r => {
-      const code = String(r.upload_code || "MANUAL").trim() || "MANUAL";
-      counts.set(code, (counts.get(code) || 0) + 1);
-    });
-    const sorted = Array.from(counts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
-    sel.replaceChildren();
-    const mkOpt = (label, val) => { const o = document.createElement("option"); o.value = val; o.textContent = label; return o; };
-    sel.appendChild(mkOpt(`All Uploads (${rows.length})`, "ALL"));
-    sorted.forEach(([code, cnt]) => sel.appendChild(mkOpt(`${code} (${cnt})`, code)));
-    sel.value = counts.has(prev) ? prev : "ALL";
   }
 
   function filterOpenLeads() {
-    const q = ($("ldmV2BusinessSearch")?.value || "").trim().toLowerCase();
-    const batch = $("ldmBpBatchFilter")?.value || "ALL";
+    const q = String($("ldmV2BusinessSearch")?.value || "").trim().toLowerCase();
+    const batch = String($("ldmBpBatchFilter")?.value || "ALL").trim().toUpperCase();
     let shown = 0;
-    list.querySelectorAll(".ldm-v2-business-lead-row").forEach(row => {
-      const matchQ = !q || row.dataset.search.includes(q);
-      const matchB = batch === "ALL" || row.dataset.upload === batch;
-      const hide = !(matchQ && matchB);
-      row.hidden = hide;
-      if (!hide) shown++;
+    list.querySelectorAll(".ldm-v2-business-lead-row").forEach(tr => {
+      const hasBp = tr.dataset.hasBp === "1";
+      const matchFilter = openFilterMode === "all" || !hasBp;
+      const matchQ = !q || String(tr.dataset.search || "").includes(q);
+      const matchBatch = batch === "ALL" || String(tr.dataset.upload || "").toUpperCase() === batch;
+      const visible = matchFilter && matchQ && matchBatch;
+      tr.hidden = !visible;
+      if (visible) shown += 1;
+      else {
+        const cb = tr.querySelector(".ldm-bp-row-check");
+        if (cb) cb.checked = false;
+      }
     });
-    const cntEl = $("ldmBpShownCount");
-    if (cntEl) cntEl.textContent = `${shown} of ${leads.length} open lead(s) shown`;
+    const shownEl = $("ldmBpShownCount");
+    if (shownEl) {
+      const suffix = openFilterMode === "pending" ? " pending leads shown" : " open leads shown";
+      shownEl.textContent = shown + " of " + leads.length + suffix;
+    }
+    // Show helpful empty notice if all open leads already have profiles
+    const existingHint = list.querySelector(".obp-empty-filter-row");
+    if (existingHint) existingHint.remove();
+    if (leads.length > 0 && shown === 0) {
+      const hintRow = mk("tr", "obp-empty-filter-row");
+      const td = mk("td", "ldm-v2-empty");
+      td.colSpan = 11;
+      td.textContent = openFilterMode === "pending"
+        ? "All Open Leads already have Business Profiles! Switch to “All Open Leads” or open “02 · Entry Register”."
+        : "No Open Leads match your search / upload filter.";
+      hintRow.appendChild(td);
+      list.appendChild(hintRow);
+    }
     updateBpSelectionUI();
   }
 
-  async function downloadOpenLeadsExcel() {
-    if (!leads.length) {
-      message("Open Leads list khali hai — export karne ke liye koi lead nahi hai.", "is-warning");
-      return;
-    }
-    const btn = $("ldmBpExportBtn");
+  function filterRegister() {
+    const q = String($("obpRegSearch")?.value || "").trim().toLowerCase();
+    const batch = String($("obpRegBatchFilter")?.value || "ALL").trim().toUpperCase();
+    let shown = 0;
+    regList.querySelectorAll(".obp-reg-row").forEach(tr => {
+      const matchQ = !q || String(tr.dataset.search || "").includes(q);
+      const matchBatch = batch === "ALL" || String(tr.dataset.upload || "").toUpperCase() === batch;
+      const visible = matchQ && matchBatch;
+      tr.hidden = !visible;
+      if (visible) shown += 1;
+    });
+    const el = $("obpRegShownCount");
+    if (el) el.textContent = shown + " of " + registerEntries.length + " saved profiles shown";
+  }
+
+  async function downloadExcel(scope, batchEl, btn, filename, emptyLabel) {
     const orig = btn.textContent;
     btn.disabled = true;
     btn.textContent = "Exporting...";
     try {
-      const batch = $("ldmBpBatchFilter")?.value || "ALL";
-      const url = "/api/leads/call-verification/export.xlsx?scope=open" + (batch !== "ALL" ? ("&batch_id=" + encodeURIComponent(batch)) : "");
+      const params = new URLSearchParams({ scope });
+      const bVal = batchEl?.value || "ALL";
+      if (bVal && bVal !== "ALL") params.set("batch_id", bVal);
+      const url = "/api/leads/call-verification/export.xlsx?" + params.toString();
+      const companyId = document.documentElement.dataset.activeCompanyId || window.erpActiveCompanyId || sessionStorage.getItem("activeCompanyId") || localStorage.getItem("activeCompanyId") || "";
       const headers = {};
-      const activeCid = String(document.documentElement.dataset.activeCompanyId || "").trim();
-      if (/^\d+$/.test(activeCid) && Number(activeCid) > 0) headers["x-company-id"] = activeCid;
-      const resp = await (window.erpPreviewDemo?.fetch || window.fetch)(url, {
-        method: "GET",
-        cache: "no-store",
-        credentials: "same-origin",
-        headers
-      });
-      const ct = (resp.headers.get("content-type") || "").toLowerCase();
-      if (!resp.ok || ct.includes("application/json")) {
-        const data = ct.includes("application/json") ? await resp.json().catch(() => ({})) : {};
-        message(data?.message || "Open Leads export failed.", data?.empty ? "is-warning" : "is-error");
+      if (companyId) headers["x-company-id"] = String(companyId);
+      const resp = await fetch(url, { credentials: "same-origin", headers });
+      if (!resp.ok) {
+        let msg = "No rows available to export in " + emptyLabel + ".";
+        try {
+          const j = await resp.json();
+          if (j?.message) msg = j.message;
+        } catch {}
+        message(msg, "is-warning");
         return;
       }
       const blob = await resp.blob();
-      const link = document.createElement("a");
       const objUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
       link.href = objUrl;
-      link.download = "RAJA_ERP_Open_Leads.xlsx";
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
-      message("Downloaded RAJA_ERP_Open_Leads.xlsx.", "is-success");
+      message("Downloaded " + filename + ".", "is-success");
     } catch (e) {
       message(e?.message || "Export failed.", "is-error");
     } finally {
@@ -1275,30 +890,39 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       const r = await api("/api/leads/business-profiles");
       leads = Array.isArray(r?.leads) ? r.leads : [];
       const sum = r?.summary || {};
+      const doneCount = Number(sum.profile_completed_count ?? leads.filter(x => x.has_business_profile).length);
+      const pendEntry = Number(sum.pending_profile_count ?? leads.filter(x => !x.has_business_profile).length);
       if ($("ldmBpStatOpen")) $("ldmBpStatOpen").textContent = String(sum.open_count ?? leads.length);
+      if ($("ldmBpStatPendingEntry")) $("ldmBpStatPendingEntry").textContent = String(pendEntry);
+      if ($("ldmBpStatDone")) $("ldmBpStatDone").textContent = String(doneCount);
       if ($("ldmBpStatClosed")) $("ldmBpStatClosed").textContent = String(sum.closed_count ?? 0);
-      if ($("ldmBpStatPending")) $("ldmBpStatPending").textContent = String(sum.pending_call_count ?? 0);
-      populateBpBatchSelect(leads);
+      if ($("obpTabOpenCount")) $("obpTabOpenCount").textContent = String(pendEntry);
+      if ($("obpTabRegisterCount")) $("obpTabRegisterCount").textContent = String(doneCount);
+
+      populateBatchSelect($("ldmBpBatchFilter"), leads);
       list.replaceChildren();
       if (!leads.length) {
         list.innerHTML = '<tr><td colspan="11" class="ldm-v2-empty">No Open leads found. Approve leads in LDM-01 → 04 · Call Verification first.</td></tr>';
-        wrap.hidden = true;
         filterOpenLeads();
         return;
       }
       leads.forEach(lead => {
+        const hasBp = Boolean(lead.has_business_profile);
         const upCode = String(lead.upload_code || "MANUAL").trim() || "MANUAL";
-        const tr = mk("tr", "ldm-v2-business-lead-row");
+        const tr = mk("tr", "ldm-v2-business-lead-row" + (hasBp ? " is-profile-done" : ""));
         tr.dataset.id = String(lead.lead_id);
         tr.dataset.upload = upCode;
-        tr.dataset.search = [upCode, lead.lead_code, lead.lead_source, lead.company_name, lead.contact_person_name, lead.contact_number, lead.address, lead.business_classification, lead.call_outcome].join(" ").toLowerCase();
+        tr.dataset.hasBp = hasBp ? "1" : "0";
+        tr.dataset.search = [upCode, lead.lead_code, lead.lead_source, lead.company_name, lead.contact_person_name, lead.contact_number, lead.address, lead.business_classification, lead.call_outcome, hasBp ? "profile done completed" : "pending"].join(" ").toLowerCase();
 
-        // Checkbox
+        // Checkbox (disabled if Profile Done to prevent accidental delete)
         const cbTd = mk("td", "ldm-bp-col-check");
         const cb = document.createElement("input");
         cb.type = "checkbox";
         cb.className = "ldm-bp-row-check";
         cb.value = String(lead.lead_id);
+        cb.disabled = hasBp;
+        if (hasBp) cb.title = "Profile saved — delete from 02 · Entry Register first";
         cb.addEventListener("click", e => e.stopPropagation());
         cb.addEventListener("change", updateBpSelectionUI);
         cbTd.appendChild(cb);
@@ -1306,16 +930,17 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
         // Status pill
         const stTd = mk("td");
-        stTd.appendChild(mk("span", "ldm-v2-open-badge", "OPEN"));
+        if (hasBp) {
+          const badge = mk("span", "obp-done-badge");
+          badge.innerHTML = `${SVG_LOCK}<span>PROFILE DONE</span>`;
+          stTd.appendChild(badge);
+        } else {
+          stTd.appendChild(mk("span", "ldm-v2-open-badge", "OPEN"));
+        }
         tr.appendChild(stTd);
 
-        // Upload ID
         tr.appendChild(mk("td", "ldm-bp-upload-cell", upCode));
-
-        // Lead ID
         tr.appendChild(mk("td", "ldm-bp-leadid-cell", lead.lead_code || "—"));
-
-        // Clean readable text cells (no cramped inputs/scrollbars!)
         tr.appendChild(mk("td", "ldm-bp-source-cell", lead.lead_source || "—"));
         tr.appendChild(mk("td", "ldm-bp-company-cell", lead.company_name || "—"));
         tr.appendChild(mk("td", "ldm-bp-person-cell", lead.contact_person_name || "—"));
@@ -1324,24 +949,25 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         const outcomeLabel = lead.business_classification || (lead.call_outcome === "Contact Successful" ? "Received" : lead.call_outcome === "Invalid Number" ? "Invalid" : lead.call_outcome) || "—";
         tr.appendChild(mk("td", "ldm-bp-outcome-cell", outcomeLabel));
 
-        // Actions
         const action = mk("td", "ldm-bp-col-actions");
         const actWrap = mk("div", "ldm-bp-row-actions");
-        const button = mk("button", "ldm-v2-primary ldm-bp-open-btn", "Open Profile");
+        const button = mk("button", hasBp ? "obp-open-edit-btn" : "ldm-v2-primary ldm-bp-open-btn", hasBp ? "Edit Profile" : "Open Profile");
         button.type = "button";
         button.dataset.openProfile = String(lead.lead_id);
         button.addEventListener("click", e => {
           e.preventDefault();
           e.stopPropagation();
-          select(lead, tr);
+          select(lead, "open");
         });
-        const delBtn = mk("button", "ldm-bp-del-btn", "🗑");
+        const delBtn = mk("button", "ldm-bp-del-btn");
         delBtn.type = "button";
-        delBtn.title = "Delete / Archive " + (lead.lead_code || "lead");
-        delBtn.setAttribute("aria-label", "Delete " + (lead.lead_code || "lead"));
+        delBtn.innerHTML = SVG_TRASH;
+        delBtn.disabled = hasBp;
+        delBtn.title = hasBp ? "Delete Entry from 02 · Entry Register first" : ("Delete / Archive " + (lead.lead_code || "lead"));
         delBtn.addEventListener("click", async e => {
           e.preventDefault();
           e.stopPropagation();
+          if (hasBp) return;
           if (!window.confirm("Remove " + (lead.lead_code || "this lead") + " (" + (lead.company_name || "") + ")? Unreferenced leads will be deleted; leads with linked history will be safely archived.")) return;
           delBtn.disabled = true;
           try {
@@ -1357,7 +983,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         action.appendChild(actWrap);
         tr.appendChild(action);
 
-        tr.addEventListener("click", () => select(lead, tr));
+        tr.addEventListener("click", () => select(lead, "open"));
         list.appendChild(tr);
       });
       filterOpenLeads();
@@ -1367,33 +993,155 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     }
   }
 
-  async function select(lead, tr) {
+  async function loadRegister() {
+    regList.innerHTML = '<tr><td colspan="12" class="ldm-v2-empty">Loading Entry Register...</td></tr>';
+    try {
+      const r = await api("/api/leads/business-profiles/register");
+      registerEntries = Array.isArray(r?.entries) ? r.entries : [];
+      const sum = r?.summary || {};
+      if ($("obpRegStatTotal")) $("obpRegStatTotal").textContent = String(sum.total_profiles ?? registerEntries.length);
+      if ($("obpRegStatHigh")) $("obpRegStatHigh").textContent = String(sum.high_potential ?? 0);
+      if ($("obpRegStatRoutes")) $("obpRegStatRoutes").textContent = String(sum.total_routes ?? 0);
+      if ($("obpRegStatPending")) $("obpRegStatPending").textContent = String(sum.pending_open_leads ?? 0);
+      if ($("obpTabRegisterCount")) $("obpTabRegisterCount").textContent = String(sum.total_profiles ?? registerEntries.length);
+      if ($("obpTabOpenCount") && sum.pending_open_leads !== undefined) $("obpTabOpenCount").textContent = String(sum.pending_open_leads);
+
+      populateBatchSelect($("obpRegBatchFilter"), registerEntries);
+      regList.replaceChildren();
+      if (!registerEntries.length) {
+        regList.innerHTML = '<tr><td colspan="12" class="ldm-v2-empty">No saved Business Profiles yet. Open a lead from <strong>01 · Open Leads</strong> and save its profile.</td></tr>';
+        filterRegister();
+        return;
+      }
+
+      registerEntries.forEach(entry => {
+        const upCode = String(entry.upload_code || "MANUAL").trim() || "MANUAL";
+        const pd = (entry.profile_data && typeof entry.profile_data === "object") ? entry.profile_data : {};
+        const lanesArr = Array.isArray(pd["19"]) ? pd["19"] : (pd["19"] ? [pd["19"]] : []);
+        const laneText = [entry.origin_location && entry.destination_location ? (entry.origin_location.split(",")[0] + " → " + entry.destination_location.split(",")[0]) : "", ...lanesArr.slice(0, 1)].filter(Boolean).join(" · ") || "—";
+        const routeBadge = entry.route_count > 0 ? (" +" + entry.route_count + " route" + (entry.route_count > 1 ? "s" : "")) : "";
+
+        const tr = mk("tr", "obp-reg-row");
+        tr.dataset.id = String(entry.lead_id);
+        tr.dataset.upload = upCode;
+        tr.dataset.search = ["bp-" + entry.business_profile_id, upCode, entry.lead_code, entry.company_name, entry.contact_person_name, entry.contact_number, entry.industry, entry.mode_of_transport, entry.load_type, entry.assessment, laneText].join(" ").toLowerCase();
+
+        tr.appendChild(mk("td", "obp-bpid-cell", "BP-" + entry.business_profile_id));
+        tr.appendChild(mk("td", "ldm-bp-upload-cell", upCode));
+        tr.appendChild(mk("td", "ldm-bp-leadid-cell", entry.lead_code || "—"));
+        tr.appendChild(mk("td", "ldm-bp-company-cell", entry.company_name || "—"));
+
+        const cTd = mk("td", "obp-contact-cell");
+        cTd.appendChild(mk("div", "obp-contact-name", entry.contact_person_name || "—"));
+        cTd.appendChild(mk("small", "obp-contact-phone", entry.contact_number || ""));
+        tr.appendChild(cTd);
+
+        tr.appendChild(mk("td", null, entry.industry || "—"));
+
+        const mTd = mk("td");
+        mTd.appendChild(mk("div", "obp-mode-main", entry.mode_of_transport || "—"));
+        if (entry.load_type) mTd.appendChild(mk("small", "obp-mode-sub", entry.load_type));
+        tr.appendChild(mTd);
+
+        const lTd = mk("td", "obp-lane-cell");
+        lTd.textContent = laneText + routeBadge;
+        tr.appendChild(lTd);
+
+        tr.appendChild(mk("td", "obp-val-cell", fmtCurrency(entry.monthly_value)));
+
+        const aTd = mk("td");
+        const ass = entry.assessment || "";
+        const assCls = ass.includes("High") ? "is-high" : ass.includes("Medium") ? "is-med" : ass.includes("Low") ? "is-low" : "";
+        aTd.appendChild(mk("span", "obp-ass-badge " + assCls, ass || "Pending"));
+        tr.appendChild(aTd);
+
+        const uTd = mk("td", "obp-upd-cell");
+        uTd.appendChild(mk("div", null, fmtDate(entry.bp_updated_at)));
+        uTd.appendChild(mk("small", null, entry.modified_by || ""));
+        tr.appendChild(uTd);
+
+        const action = mk("td", "ldm-bp-col-actions");
+        const actWrap = mk("div", "ldm-bp-row-actions");
+        const editBtn = mk("button", "obp-open-edit-btn");
+        editBtn.type = "button";
+        editBtn.innerHTML = `${SVG_EDIT}<span>Edit</span>`;
+        editBtn.addEventListener("click", e => {
+          e.preventDefault();
+          e.stopPropagation();
+          select(entry, "register");
+        });
+        const delBtn = mk("button", "ldm-bp-del-btn obp-del-entry-btn");
+        delBtn.type = "button";
+        delBtn.innerHTML = SVG_TRASH;
+        delBtn.title = "Delete Business Profile BP-" + entry.business_profile_id + " (Lead returns to Pending Open Leads)";
+        delBtn.addEventListener("click", async e => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!window.confirm("Delete Business Profile BP-" + entry.business_profile_id + " for " + (entry.company_name || entry.lead_code) + "?\n\nThe lead itself will be preserved and returned to Pending Open Leads.")) return;
+          delBtn.disabled = true;
+          try {
+            const res = await api("/api/leads/" + encodeURIComponent(entry.lead_id) + "/business-profile", undefined, "DELETE");
+            message(res?.message || "Business Profile deleted. Lead returned to Pending Open Leads.", "is-success");
+            await Promise.all([load(), loadRegister()]);
+          } catch (err) {
+            message(err?.message || "Unable to delete Business Profile entry.", "is-error");
+            delBtn.disabled = false;
+          }
+        });
+        actWrap.append(editBtn, delBtn);
+        action.appendChild(actWrap);
+        tr.appendChild(action);
+
+        tr.addEventListener("click", () => select(entry, "register"));
+        regList.appendChild(tr);
+      });
+      filterRegister();
+    } catch (e) {
+      regList.innerHTML = '<tr><td colspan="12" class="ldm-v2-empty">Could not load Entry Register.</td></tr>';
+      message(e?.message || "Could not load Entry Register.", "is-error");
+    }
+  }
+
+  async function select(lead, originTab = activeMainView) {
     if (!lead || !lead.lead_id) return;
     const seq = ++activeSelectSeq;
+    workspaceOrigin = originTab === "register" ? "register" : "open";
     selected = lead;
-    host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x => x.classList.toggle("is-selected", x === tr));
 
-    // Always open form immediately so button never fails silently
+    // Open Option 3 Workspace immediately so button never fails silently
+    openViewEl.hidden = true;
+    regViewEl.hidden = true;
+    mainTabsBar.hidden = true;
     wrap.hidden = false;
+    switchWorkspaceMode("profile"); // Business Profile Form active by default
+
     $("ldmV2BusinessSelectedTitle").textContent = (lead.lead_code || "LEAD") + " · " + (lead.company_name || "");
-    $("ldmV2BusinessRecordMeta").textContent = (lead.upload_code ? "Upload " + lead.upload_code + " · " : "") + "Loading Business Profile...";
+    const modePill = $("ldmV2BusinessRecordMeta");
+    modePill.textContent = lead.business_profile_id ? ("EDITING · BP-" + lead.business_profile_id) : "NEW PROFILE";
+    modePill.classList.toggle("is-editing", Boolean(lead.business_profile_id));
 
-    const blankProfile = { lead_id: lead.lead_id, lead_code: lead.lead_code, profile_data: {} };
-    if (!profile || String(profile.lead_id) !== String(lead.lead_id)) {
-      profile = blankProfile;
-      routes = [];
-      auditHistory = [];
-      leadAuditHistory = [];
-      renderProfile(profile);
-    }
+    updateContextStrip(lead);
 
-    $("ldmV2BusinessRegisterView").hidden = true;
-    wrap.hidden = false;
+    // Populate Lead Info Verification fields (Lead ID, Status, Contact Number strictly locked)
+    $("ldmV2EditLeadCode").value = lead.lead_code || "";
+    $("ldmV2EditLeadStatus").value = lead.lead_stage || "OPEN";
+    $("ldmV2EditContactNumber").value = lead.contact_number || "";
     $("ldmV2EditLeadSource").value = lead.lead_source || "";
     $("ldmV2EditCompanyName").value = lead.company_name || "";
     $("ldmV2EditContactPerson").value = lead.contact_person_name || "";
-    $("ldmV2EditContactNumber").value = lead.contact_number || "";
     $("ldmV2EditAddress").value = lead.address || "";
+
+    const blankProfile = { lead_id: lead.lead_id, lead_code: lead.lead_code, profile_data: lead.profile_data || {} };
+    profile = blankProfile;
+    routes = Array.isArray(lead.route_records) ? lead.route_records.map(x => ({
+      origin_location: x.origin_location || "",
+      destination_location: x.destination_location || "",
+      route_remarks: x.route_remarks || ""
+    })) : [];
+    auditHistory = [];
+    leadAuditHistory = [];
+    activeSectionKey = "A";
+    renderProfile(profile);
 
     try {
       const r = await api("/api/leads/" + encodeURIComponent(lead.lead_id) + "/business-profile");
@@ -1406,30 +1154,30 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         destination_location: x.destination_location || "",
         route_remarks: x.route_remarks || ""
       }));
-      wrap.hidden = false;
-      $("ldmV2BusinessSelectedTitle").textContent = (lead.lead_code || "") + " · " + (lead.company_name || "");
-      $("ldmV2BusinessRecordMeta").textContent = profile.business_profile_id ? "Business Profile ID " + profile.business_profile_id : "New Business Profile";
+      if (profile.lead_stage) $("ldmV2EditLeadStatus").value = profile.lead_stage;
+      modePill.textContent = profile.business_profile_id ? ("EDITING · BP-" + profile.business_profile_id) : "NEW PROFILE";
+      modePill.classList.toggle("is-editing", Boolean(profile.business_profile_id));
       renderProfile(profile);
       message("", "");
     } catch (e) {
       if (seq !== activeSelectSeq) return;
-      // Still keep blank editable form open for this Lead
-      profile = blankProfile;
-      auditHistory = [];
-      leadAuditHistory = [];
-      routes = [];
-      wrap.hidden = false;
-      $("ldmV2BusinessRecordMeta").textContent = "New Business Profile (could not fetch existing record)";
-      renderProfile(profile);
-      message((e.message || "Could not fetch existing Business Profile.") + " Blank form opened for this Lead.", "is-warning");
+      modePill.textContent = "NEW PROFILE";
+      modePill.classList.remove("is-editing");
+      message((e?.message || "Could not fetch existing Business Profile.") + " Blank form opened for this Lead.", "is-warning");
     }
   }
 
+  function closeWorkspace() {
+    closeAllDropdowns();
+    wrap.hidden = true;
+    mainTabsBar.hidden = false;
+    selected = null;
+    profile = null;
+    switchMainView(workspaceOrigin);
+  }
+
   function headerData() {
-    const val = (id, fallback) => {
-      const el = $(id);
-      return String(el ? el.value : (fallback || "")).trim();
-    };
+    const val = (id, fallback) => String($(id)?.value ?? fallback ?? "").trim();
     return {
       lead_source: val("ldmV2EditLeadSource", selected?.lead_source),
       company_name: val("ldmV2EditCompanyName", selected?.company_name),
@@ -1455,30 +1203,43 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   async function save() {
     if (!selected) return;
     const h = headerData();
-    if (!h.company_name) {
-      throw new Error("Company Name is required.");
-    }
+    if (!h.company_name) throw new Error("Company Name is required (check Lead Info Verification tab).");
     const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", {
       ...h,
       profile_data: profileData(),
       route_records: routes
     });
-    selected = { ...selected, ...(r.lead || {}) };
+    selected = { ...selected, ...(r.lead || {}), has_business_profile: true, business_profile_id: r.profile?.business_profile_id || selected.business_profile_id };
     profile = r.profile || { lead_id: selected.lead_id, lead_code: selected.lead_code, profile_data: profileData() };
     routes = Array.isArray(r.routes) ? r.routes : routes;
     auditHistory = Array.isArray(r.auditHistory) ? r.auditHistory : auditHistory;
     leadAuditHistory = Array.isArray(r.leadAuditHistory) ? r.leadAuditHistory : leadAuditHistory;
-    message("Business Profile and Lead Master corrections saved. Previous Lead values are retained in audit history.", "is-success");
-    await load();
-    const tr = list.querySelector('[data-id="' + selected.lead_id + '"]');
-    if (tr) {
-      host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x => x.classList.toggle("is-selected", x === tr));
-    }
-    wrap.hidden = false;
+    updateContextStrip(selected);
     $("ldmV2BusinessSelectedTitle").textContent = (selected.lead_code || "") + " · " + (selected.company_name || "");
-    $("ldmV2BusinessRecordMeta").textContent = profile.business_profile_id ? "Business Profile ID " + profile.business_profile_id : "New Business Profile";
+    const modePill = $("ldmV2BusinessRecordMeta");
+    modePill.textContent = profile.business_profile_id ? ("EDITING · BP-" + profile.business_profile_id) : "SAVED";
+    modePill.classList.add("is-editing");
+    message("Business Profile saved to Entry Register (BP-" + (profile.business_profile_id || "") + ") and marked PROFILE DONE in Open Leads.", "is-success");
     renderProfile(profile);
+    await Promise.all([load(), loadRegister()]);
   }
+
+  // Event bindings
+  host.querySelectorAll("[data-obp-view]").forEach(btn => {
+    btn.addEventListener("click", () => switchMainView(btn.dataset.obpView));
+  });
+
+  host.querySelectorAll("[data-open-filter]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      openFilterMode = btn.dataset.openFilter === "all" ? "all" : "pending";
+      host.querySelectorAll("[data-open-filter]").forEach(b => b.classList.toggle("is-active", b === btn));
+      filterOpenLeads();
+    });
+  });
+
+  host.querySelectorAll("[data-ws-mode]").forEach(btn => {
+    btn.addEventListener("click", () => switchWorkspaceMode(btn.dataset.wsMode));
+  });
 
   $("ldmV2SaveBusinessProfile").addEventListener("click", async () => {
     const b = $("ldmV2SaveBusinessProfile");
@@ -1492,16 +1253,43 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     }
   });
 
+  $("obpWsCancelBtn").addEventListener("click", () => {
+    if (!profile) { closeWorkspace(); return; }
+    if (window.confirm("Discard unsaved changes and go back to register?")) {
+      closeWorkspace();
+    }
+  });
+
+  $("ldmV2BackToOpenLeads").addEventListener("click", closeWorkspace);
+
+  $("ldmV2SaveLeadHeaderProfile").addEventListener("click", async () => {
+    if (!selected) return;
+    const b = $("ldmV2SaveLeadHeaderProfile");
+    b.disabled = true;
+    try {
+      const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", { ...headerData(), lead_only: true });
+      selected = { ...selected, ...(r.lead || {}) };
+      updateContextStrip(selected);
+      $("ldmV2BusinessSelectedTitle").textContent = (selected.lead_code || "") + " · " + (selected.company_name || "");
+      message("Lead details corrected and saved. Business Profile remains unchanged.", "is-success");
+      await load();
+    } catch (e) {
+      message(e.message || "Lead details were not saved.", "is-error");
+    } finally {
+      b.disabled = false;
+    }
+  });
+
   $("ldmBpSelectAll").addEventListener("change", () => {
     const checked = $("ldmBpSelectAll").checked;
-    list.querySelectorAll(".ldm-v2-business-lead-row:not([hidden]) .ldm-bp-row-check").forEach(cb => {
+    list.querySelectorAll(".ldm-v2-business-lead-row:not([hidden]) .ldm-bp-row-check:not(:disabled)").forEach(cb => {
       cb.checked = checked;
     });
     updateBpSelectionUI();
   });
 
   $("ldmBpDeleteSelected").addEventListener("click", async () => {
-    const ids = Array.from(list.querySelectorAll(".ldm-bp-row-check:checked")).map(x => Number(x.value)).filter(n => Number.isSafeInteger(n) && n > 0);
+    const ids = Array.from(list.querySelectorAll(".ldm-bp-row-check:checked:not(:disabled)")).map(x => Number(x.value)).filter(n => Number.isSafeInteger(n) && n > 0);
     if (!ids.length) return;
     if (!window.confirm("Remove " + ids.length + " selected Open lead(s)? Unreferenced leads will be deleted; leads with linked history will be safely archived.")) return;
     const btn = $("ldmBpDeleteSelected");
@@ -1519,7 +1307,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     }
   });
 
-  $("ldmBpExportBtn").addEventListener("click", downloadOpenLeadsExcel);
+  $("ldmBpExportBtn").addEventListener("click", () => downloadExcel("open", $("ldmBpBatchFilter"), $("ldmBpExportBtn"), "RAJA_ERP_Open_Leads.xlsx", "Open Leads"));
+  $("obpRegExportBtn").addEventListener("click", () => downloadExcel("bp_register", $("obpRegBatchFilter"), $("obpRegExportBtn"), "RAJA_ERP_BP_Entry_Register.xlsx", "Entry Register"));
+
   $("ldmBpBatchFilter").addEventListener("change", filterOpenLeads);
   $("ldmV2BusinessSearch").addEventListener("input", filterOpenLeads);
   $("ldmV2BusinessSearch").addEventListener("keydown", e => {
@@ -1529,33 +1319,16 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     const firstMatch = list.querySelector(".ldm-v2-business-lead-row:not([hidden])");
     if (firstMatch) {
       const lead = leads.find(item => String(item.lead_id) === firstMatch.dataset.id);
-      if (lead) select(lead, firstMatch);
+      if (lead) select(lead, "open");
     }
   });
+
+  $("obpRegBatchFilter").addEventListener("change", filterRegister);
+  $("obpRegSearch").addEventListener("input", filterRegister);
+
   $("ldmV2RefreshBusiness").addEventListener("click", load);
-  $("ldmV2BackToOpenLeads").addEventListener("click", () => {
-    wrap.hidden = true;
-    $("ldmV2BusinessRegisterView").hidden = false;
-    selected = null;
-    profile = null;
-  });
-  $("ldmV2SaveLeadHeaderProfile").addEventListener("click", async () => {
-    if (!selected) return;
-    const b = $("ldmV2SaveLeadHeaderProfile");
-    b.disabled = true;
-    try {
-      const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", { ...headerData(), lead_only: true });
-      selected = { ...selected, ...(r.lead || {}) };
-      message("Lead details corrected and saved. Business Profile remains unchanged.", "is-success");
-      $("ldmV2BusinessSelectedTitle").textContent = (selected.lead_code || "") + " · " + (selected.company_name || "");
-      await load();
-      $("ldmV2BusinessRegisterView").hidden = true;
-      wrap.hidden = false;
-    } catch (e) {
-      message(e.message || "Lead details were not saved.", "is-error");
-    } finally {
-      b.disabled = false;
-    }
-  });
+  $("obpRegRefreshBtn").addEventListener("click", loadRegister);
+
+  // Initial load
   load();
 };

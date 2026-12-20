@@ -813,10 +813,16 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             COALESCE(latest_followup.business_classification, '') AS business_classification,
                             COALESCE(latest_followup.remarks, l.latest_remark, '') AS latest_remark,
                             latest_followup.next_followup_date,
-                            l.last_followup_at, l.updated_at, l.created_at
+                            l.last_followup_at, l.updated_at, l.created_at,
+                            (bp.business_profile_id IS NOT NULL) AS has_business_profile,
+                            bp.business_profile_id,
+                            bp.modified_at AS bp_updated_at,
+                            COALESCE(bp.modified_by, bp.recorded_by, '') AS bp_recorded_by,
+                            CASE WHEN jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS bp_route_count
                      FROM public.leads l
                      LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
                      LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     LEFT JOIN public.lead_business_profiles bp ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
                      LEFT JOIN LATERAL (
                          SELECT call_outcome, business_classification, outcome, remarks, next_followup_date
                          FROM public.lead_followups f
@@ -824,23 +830,95 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                          ORDER BY f.created_at DESC, f.followup_id DESC LIMIT 1
                      ) latest_followup ON TRUE
                      WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN'
-                     ORDER BY l.updated_at DESC NULLS LAST, l.lead_id DESC LIMIT 5000`,
+                     ORDER BY (bp.business_profile_id IS NOT NULL) ASC, l.updated_at DESC NULLS LAST, l.lead_id DESC LIMIT 5000`,
                     [companyId]
                 ),
                 pool.query(
                     `SELECT
-                        COUNT(*) FILTER (WHERE COALESCE(lead_stage, 'CALL_VERIFICATION') = 'OPEN')::int AS open_count,
-                        COUNT(*) FILTER (WHERE COALESCE(lead_stage, 'CALL_VERIFICATION') = 'CLOSED')::int AS closed_count,
-                        COUNT(*) FILTER (WHERE COALESCE(lead_stage, 'CALL_VERIFICATION') = 'CALL_VERIFICATION')::int AS pending_call_count
-                     FROM public.leads
-                     WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN')::int AS open_count,
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CLOSED')::int AS closed_count,
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CALL_VERIFICATION')::int AS pending_call_count,
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN' AND bp.business_profile_id IS NOT NULL)::int AS profile_completed_count,
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN' AND bp.business_profile_id IS NULL)::int AS pending_profile_count
+                     FROM public.leads l
+                     LEFT JOIN public.lead_business_profiles bp ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
+                     WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
                     [companyId]
                 )
             ]);
+            const sum = sumRes.rows[0] || {
+                open_count: r.rows.length,
+                closed_count: 0,
+                pending_call_count: 0,
+                profile_completed_count: r.rows.filter(x => x.has_business_profile).length,
+                pending_profile_count: r.rows.filter(x => !x.has_business_profile).length
+            };
             return sendJson(res, 200, {
                 success: true,
                 leads: r.rows,
-                summary: sumRes.rows[0] || { open_count: r.rows.length, closed_count: 0, pending_call_count: 0 }
+                summary: sum
+            });
+        }
+        // Dedicated Entry Register endpoint for saved Business Profiles (OBP-01 → 02 · Entry Register).
+        if (method === "GET" && urlPath === "/api/leads/business-profiles/register") {
+            const [r, pendingRes] = await Promise.all([
+                pool.query(
+                    `SELECT bp.business_profile_id, bp.lead_id, bp.profile_data, bp.route_records,
+                            CASE WHEN jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS route_count,
+                            COALESCE(bp.recorded_by, '') AS recorded_by,
+                            COALESCE(bp.modified_by, bp.recorded_by, '') AS modified_by,
+                            bp.created_at AS bp_created_at,
+                            bp.modified_at AS bp_updated_at,
+                            l.lead_code, l.source_id,
+                            COALESCE(ls.source_name, l.lead_source, '') AS lead_source,
+                            l.company_name, l.contact_person_name, l.contact_number, l.address,
+                            COALESCE(l.lead_stage, 'OPEN') AS lead_stage,
+                            l.import_batch_id,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code
+                     FROM public.lead_business_profiles bp
+                     INNER JOIN public.leads l ON l.company_id = bp.company_id AND l.lead_id = bp.lead_id
+                     LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                     LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     WHERE bp.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
+                     ORDER BY bp.modified_at DESC NULLS LAST, bp.business_profile_id DESC LIMIT 5000`,
+                    [companyId]
+                ),
+                pool.query(
+                    `SELECT COUNT(*)::int AS pending_open_leads
+                     FROM public.leads l
+                     LEFT JOIN public.lead_business_profiles bp ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
+                     WHERE l.company_id = $1
+                       AND COALESCE(l.is_archived, FALSE) = FALSE
+                       AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN'
+                       AND bp.business_profile_id IS NULL`,
+                    [companyId]
+                )
+            ]);
+            const rows = r.rows.map(row => {
+                const pd = (row.profile_data && typeof row.profile_data === "object") ? row.profile_data : {};
+                return {
+                    ...row,
+                    industry: Array.isArray(pd["1"]) ? pd["1"].join(", ") : String(pd["1"] || ""),
+                    mode_of_transport: Array.isArray(pd["4"]) ? pd["4"].join(", ") : String(pd["4"] || ""),
+                    load_type: String(pd["15"] || ""),
+                    assessment: String(pd["36"] || ""),
+                    monthly_value: pd["33"] || "",
+                    annual_value: pd["34"] || "",
+                    origin_location: String(pd["17"] || ""),
+                    destination_location: String(pd["18"] || "")
+                };
+            });
+            const highPotential = rows.filter(x => x.assessment === "High Business Potential").length;
+            const totalRoutes = rows.reduce((sum, x) => sum + Number(x.route_count || 0), 0);
+            return sendJson(res, 200, {
+                success: true,
+                entries: rows,
+                summary: {
+                    total_profiles: rows.length,
+                    high_potential: highPotential,
+                    total_routes: totalRoutes,
+                    pending_open_leads: Number(pendingRes.rows[0]?.pending_open_leads || 0)
+                }
             });
         }
         const businessProfileMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
@@ -848,12 +926,12 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const leadId=Number(businessProfileMatch[1]);
             if(!Number.isSafeInteger(leadId)||leadId<1)return deny(res,400,"INVALID LEAD ID");
             if(method==="GET"){
-                const lr=await pool.query("SELECT lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE",[companyId,leadId]);
+                const lr=await pool.query("SELECT lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address,COALESCE(lead_stage,'CALL_VERIFICATION') AS lead_stage FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE",[companyId,leadId]);
                 if(!lr.rowCount)return deny(res,404,"OPEN LEAD NOT FOUND");
                 const bp=(await pool.query("SELECT * FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2",[companyId,leadId])).rows[0]||null;
                 const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
                 const leadAudit=(await pool.query("SELECT audit_id,field_name,old_value,new_value,modified_by,modified_at FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
-                return sendJson(res,200,{success:true,lead:{...(bp||{}),lead_id:leadId,lead_code:lr.rows[0].lead_code,profile_data:bp?.profile_data||{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
+                return sendJson(res,200,{success:true,lead:{...(bp||{}),lead_id:leadId,lead_code:lr.rows[0].lead_code,lead_stage:lr.rows[0].lead_stage,profile_data:bp?.profile_data||{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
             }
             if(method==="POST"){
                 const body=await readBody(req,2*1024*1024),client=await pool.connect();
@@ -881,6 +959,19 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
                     const leadAudit=(await pool.query("SELECT audit_id,field_name,old_value,new_value,modified_by,modified_at FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
                     return sendJson(res,200,{success:true,lead:updated.rows[0],profile:bp||{business_profile_id:null,profile_data:{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
+                }catch(err){try{await client.query("ROLLBACK");}catch{}throw err;}finally{client.release();}
+            }
+            if(method==="DELETE"){
+                const client=await pool.connect();
+                try{
+                    await client.query("BEGIN");
+                    const existing=await client.query("SELECT business_profile_id,lead_id FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2 FOR UPDATE",[companyId,leadId]);
+                    if(!existing.rowCount){await client.query("ROLLBACK");return deny(res,404,"BUSINESS PROFILE ENTRY NOT FOUND");}
+                    const bpId=existing.rows[0].business_profile_id;
+                    await client.query("DELETE FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2",[companyId,leadId]);
+                    await client.query("INSERT INTO public.lead_audit_log(company_id,lead_id,field_name,old_value,new_value,change_source,modified_by,modified_by_user_id) VALUES($1,$2,'business_profile_id',$3,'DELETED','Entry Register',$4,$5)",[companyId,leadId,String(bpId),actor,actorId]);
+                    await client.query("COMMIT");
+                    return sendJson(res,200,{success:true,deleted_profile_id:bpId,lead_id:leadId,lead_preserved:true,message:"Business Profile entry deleted. Lead is back in Pending Open Leads."});
                 }catch(err){try{await client.query("ROLLBACK");}catch{}throw err;}finally{client.release();}
             }
             return deny(res,405,"METHOD NOT ALLOWED");
@@ -1881,6 +1972,79 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         if (method === "GET" && urlPath === "/api/leads/call-verification/export.xlsx") {
             const scope = String(parsedUrl.searchParams.get("scope") || "call_verification").trim().toLowerCase();
             const batchFilter = String(parsedUrl.searchParams.get("batch_id") || "").trim();
+            if (scope === "bp_register") {
+                const bpParams = [companyId];
+                const bpWhere = [`bp.company_id = $1`, `COALESCE(l.is_archived, FALSE) = FALSE`];
+                if (batchFilter && batchFilter.toUpperCase() !== "ALL") {
+                    if (batchFilter.toUpperCase() === "MANUAL") {
+                        bpWhere.push(`l.import_batch_id IS NULL`);
+                    } else {
+                        bpParams.push(batchFilter.toUpperCase());
+                        bpWhere.push(`UPPER(COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END)) = $${bpParams.length}`);
+                    }
+                }
+                const bpRes = await pool.query(
+                    `SELECT bp.business_profile_id, bp.profile_data, bp.route_records,
+                            COALESCE(bp.modified_by, bp.recorded_by, '') AS modified_by,
+                            bp.modified_at,
+                            l.lead_code,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code,
+                            COALESCE(ls.source_name, l.lead_source, '') AS source_name,
+                            l.company_name, l.contact_person_name, l.contact_number, l.address
+                     FROM public.lead_business_profiles bp
+                     INNER JOIN public.leads l ON l.company_id = bp.company_id AND l.lead_id = bp.lead_id
+                     LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                     LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     WHERE ${bpWhere.join(" AND ")}
+                     ORDER BY bp.modified_at DESC NULLS LAST, bp.business_profile_id DESC`,
+                    bpParams
+                );
+                if (!bpRes.rows.length) {
+                    return sendJson(res, 404, { success: false, empty: true, message: "Entry Register mein abhi koi Business Profile saved nahi hai — export karne ke liye list khali hai." });
+                }
+                const fmtVal = v => Array.isArray(v) ? v.join(", ") : String(v ?? "");
+                const wb = new ExcelJS.Workbook();
+                const ws = wb.addWorksheet("BP Entry Register", { views: [{ state: "frozen", ySplit: 1 }] });
+                const headers = ["Profile ID", "Upload ID", "Lead ID", "Lead Source", "Company Name", "Contact Person", "Contact Number", "Industry", "Nature of Business", "Mode of Transport", "Load Type", "Origin", "Destination", "Preferred Lanes", "Routes Count", "Payment Terms", "Monthly Value", "Annual Value", "Assessment", "Problems", "Updated By", "Updated Date"];
+                ws.columns = headers.map((header, i) => ({ header, width: [14, 18, 16, 18, 30, 22, 16, 22, 22, 22, 18, 22, 22, 28, 12, 20, 16, 16, 24, 30, 18, 16][i] }));
+                ws.getRow(1).height = 30;
+                ws.getRow(1).eachCell(c => { c.font={name:"Aptos",size:10,bold:true,color:{argb:"FFFFFFFF"}}; c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF0F172A"}}; c.alignment={vertical:"middle",horizontal:"center",wrapText:true}; });
+                for (const row of bpRes.rows) {
+                    const pd = (row.profile_data && typeof row.profile_data === "object") ? row.profile_data : {};
+                    const rCount = Array.isArray(row.route_records) ? row.route_records.length : 0;
+                    const xRow = ws.addRow([
+                        "BP-" + row.business_profile_id,
+                        row.upload_code || "MANUAL",
+                        row.lead_code,
+                        row.source_name,
+                        row.company_name,
+                        row.contact_person_name,
+                        row.contact_number,
+                        fmtVal(pd["1"]),
+                        fmtVal(pd["2"]),
+                        fmtVal(pd["4"]),
+                        fmtVal(pd["15"]),
+                        fmtVal(pd["17"]),
+                        fmtVal(pd["18"]),
+                        fmtVal(pd["19"]),
+                        rCount,
+                        fmtVal(pd["25"]),
+                        fmtVal(pd["33"]),
+                        fmtVal(pd["34"]),
+                        fmtVal(pd["36"]),
+                        fmtVal(pd["30"]),
+                        row.modified_by || "",
+                        row.modified_at ? new Date(row.modified_at).toISOString().slice(0, 10) : ""
+                    ]);
+                    xRow.eachCell(c => { c.alignment = { vertical: "top", wrapText: true }; });
+                    xRow.getCell(7).numFmt = "@";
+                }
+                ws.autoFilter = { from: "A1", to: "V" + Math.max(2, ws.rowCount) };
+                const buffer = await wb.xlsx.writeBuffer();
+                res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":"attachment; filename=\"RAJA_ERP_BP_Entry_Register.xlsx\"","Content-Length":buffer.length,"Cache-Control":"no-store"});
+                res.end(Buffer.from(buffer));
+                return true;
+            }
             const params = [companyId];
             const where = [`l.company_id = $1`, `COALESCE(l.is_archived, FALSE) = FALSE`];
             if (scope === "action_done") {
