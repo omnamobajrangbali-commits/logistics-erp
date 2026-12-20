@@ -2059,3 +2059,35 @@
 @media(prefers-reduced-motion:reduce){
  #erpLoginPanel.raja-security-panel .grand-pendulum{animation:none}
 }
+
+
+/* Corrected security-gate composition: clock belongs above the left login heading. */
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock{
+  flex:0 0 auto;
+  width:100%;
+  min-height:238px;
+  margin:0 0 18px;
+  padding:8px 12px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-stage{height:150px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-case{transform:scale(.94);transform-origin:top center}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum{top:122px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__right .raja-security-panel__overview{gap:10px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__matrix{flex:1 1 auto;min-height:220px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__table-wrap{overflow:auto}
+#erpLoginPanel.raja-security-panel .erp-2fa-enrollment-note{
+  margin:8px 0;padding:9px 10px;border:1px solid #93c5fd;border-radius:7px;
+  background:#eff6ff;color:#1e40af;font-size:10px;font-weight:800;line-height:1.45;
+}
+#erpLoginPanel.raja-security-panel #erp2faQr{
+  display:block;width:190px;height:190px;max-width:100%;object-fit:contain;
+  margin:10px auto;padding:8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;
+}
+#erpLoginPanel.raja-security-panel .erp-2fa-manual-secret{
+  margin:6px 0 12px;padding:8px;border-radius:6px;background:#f8fafc;
+  color:#334155;font:10px/1.5 "Roboto Mono",monospace;overflow-wrap:anywhere;text-align:center;
+}
+@media(max-width:900px){
+  #erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock{min-height:230px}
+  #erpLoginPanel.raja-security-panel .raja-security-panel__right{min-height:560px}
+}
