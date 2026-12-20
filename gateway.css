@@ -1960,3 +1960,102 @@
   }
 }
 
+
+
+/* RAJA ERP neutral industry identity + classic live pendulum clock */
+#erpLoginPanel.raja-security-panel .raja-security-panel__overview{gap:10px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__grand-clock{
+  position:relative; flex:0 0 auto; min-height:250px; overflow:hidden;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  padding:10px 16px 9px; border:1px solid #b8c8d8; border-radius:11px;
+  background:radial-gradient(ellipse at 50% 18%,#fff 0%,#edf4fa 58%,#dce7f0 100%);
+  box-shadow:inset 0 1px 0 #fff,0 4px 12px rgba(15,41,66,.08);
+}
+#erpLoginPanel.raja-security-panel .grand-clock-caption{
+  width:100%; display:flex; justify-content:space-between; align-items:center;
+  color:#45647e; font-size:9px; font-weight:900; letter-spacing:.14em;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-caption b{
+  display:inline-flex; align-items:center; gap:5px; color:#08765d;
+  font-size:9px; letter-spacing:.1em;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-caption b i{
+  width:6px;height:6px;border-radius:50%;background:#10b981;box-shadow:0 0 0 3px #10b98122;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-stage{
+  position:relative; height:164px; width:100%; display:flex; justify-content:center; align-items:flex-start;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-case{
+  position:relative; z-index:2; width:128px; height:140px; margin-top:7px;
+  display:flex; flex-direction:column; align-items:center; padding:12px 9px 7px;
+  border:4px solid #8a5b2c; border-radius:58px 58px 13px 13px;
+  background:linear-gradient(90deg,#442817,#9b6936 17%,#5d351e 40%,#a97942 72%,#402416);
+  box-shadow:inset 0 0 0 2px #d8b477, inset 0 0 0 5px #5a351f,0 8px 13px #1e293b38;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-crown{
+  position:absolute; top:-12px; width:28px;height:14px;border:3px solid #9a6a35;
+  border-radius:12px 12px 3px 3px;background:linear-gradient(#e5c58a,#805025);
+}
+#erpLoginPanel.raja-security-panel .grand-clock-face{
+  position:relative; width:96px;height:96px; flex:0 0 96px; border-radius:50%;
+  border:4px solid #c89a50; background:radial-gradient(circle,#fffef4 0%,#f1e4c6 78%,#d9bd88 100%);
+  box-shadow:inset 0 0 0 2px #fff9e9,inset 0 2px 8px #78552b44,0 2px 4px #160d083d;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-numeral{
+  position:absolute; z-index:1; color:#57391e; font-family:Georgia,serif;
+  font-size:10px; font-weight:900; line-height:1;
+}
+#erpLoginPanel.raja-security-panel .numeral-xii{top:5px;left:50%;transform:translateX(-50%)}
+#erpLoginPanel.raja-security-panel .numeral-iii{right:5px;top:50%;transform:translateY(-50%)}
+#erpLoginPanel.raja-security-panel .numeral-vi{bottom:5px;left:50%;transform:translateX(-50%)}
+#erpLoginPanel.raja-security-panel .numeral-ix{left:5px;top:50%;transform:translateY(-50%)}
+#erpLoginPanel.raja-security-panel .grand-clock-tick{position:absolute;width:2px;height:6px;background:#8a6338;left:50%;top:2px;transform-origin:50% 44px}
+#erpLoginPanel.raja-security-panel .tick-a{transform:rotate(45deg)} 
+#erpLoginPanel.raja-security-panel .tick-b{transform:rotate(135deg)}
+#erpLoginPanel.raja-security-panel .tick-c{transform:rotate(225deg)}
+#erpLoginPanel.raja-security-panel .tick-d{transform:rotate(315deg)}
+#erpLoginPanel.raja-security-panel .grand-clock-hand{
+  position:absolute; left:50%; bottom:50%; z-index:3; display:block;
+  border-radius:8px 8px 2px 2px; transform-origin:50% 100%;
+}
+#erpLoginPanel.raja-security-panel .grand-hour-hand{width:4px;height:25px;margin-left:-2px;background:#4b321d}
+#erpLoginPanel.raja-security-panel .grand-minute-hand{width:3px;height:34px;margin-left:-1.5px;background:#795126}
+#erpLoginPanel.raja-security-panel .grand-second-hand{width:1.5px;height:38px;margin-left:-.75px;background:#b42318}
+#erpLoginPanel.raja-security-panel .grand-clock-pin{
+  position:absolute;z-index:4;left:50%;top:50%;width:7px;height:7px;margin:-3.5px;
+  border-radius:50%;background:#bd8a3e;border:1px solid #69451e;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-nameplate{
+  margin-top:3px;padding:2px 10px;border:1px solid #c89a50;border-radius:3px;
+  background:linear-gradient(#f3d99f,#bd8b49);color:#442a15;font:900 7px Georgia,serif;letter-spacing:.16em;
+}
+#erpLoginPanel.raja-security-panel .grand-pendulum{
+  position:absolute;z-index:1;top:127px;left:50%;width:40px;height:90px;
+  margin-left:-20px; transform-origin:50% 0; animation:rajaPendulumSwing 1.8s ease-in-out infinite alternate;
+}
+#erpLoginPanel.raja-security-panel .grand-pendulum-rod{
+  position:absolute;left:50%;top:0;width:2px;height:64px;margin-left:-1px;
+  background:linear-gradient(90deg,#8a5a26,#f3d38b,#75471e);box-shadow:0 0 2px #442a15;
+}
+#erpLoginPanel.raja-security-panel .grand-pendulum-bob{
+  position:absolute;left:50%;bottom:0;width:24px;height:24px;margin-left:-12px;
+  border:2px solid #d6ad63;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,#ffe8a7 0%,#b47a31 42%,#603718 100%);
+  box-shadow:0 3px 5px #1e293b66;
+}
+@keyframes rajaPendulumSwing{from{transform:rotate(-17deg)}to{transform:rotate(17deg)}}
+#erpLoginPanel.raja-security-panel .grand-clock-time{
+  margin-top:-1px;color:#122f4b;font:800 19px "Roboto Mono",monospace;
+  letter-spacing:.09em;font-variant-numeric:tabular-nums;
+}
+#erpLoginPanel.raja-security-panel .grand-clock-date{
+  margin-top:2px;color:#668098;font-size:8px;font-weight:900;letter-spacing:.17em;
+}
+#erpLoginPanel.raja-security-panel .admin-security-shield svg{width:21px;height:21px}
+@media(max-width:900px){
+ #erpLoginPanel.raja-security-panel .raja-security-panel__grand-clock{min-height:235px}
+ #erpLoginPanel.raja-security-panel .grand-clock-stage{height:155px}
+}
+@media(prefers-reduced-motion:reduce){
+ #erpLoginPanel.raja-security-panel .grand-pendulum{animation:none}
+}
