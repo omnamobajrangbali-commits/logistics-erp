@@ -2101,9 +2101,9 @@
 #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-caption{flex:0 0 auto;justify-content:center;gap:12px;margin:0 0 1px;background:transparent!important;border:0!important;box-shadow:none!important}
 #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-stage{flex:0 0 auto;height:clamp(78px,10vh,94px);min-height:0;overflow:visible;background:transparent!important;border:0!important;box-shadow:none!important}
 #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-case{transform:scale(.54);transform-origin:top center;margin-top:1px}
-#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum{top:69px;height:42px;width:28px;margin-left:-14px}
-#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-rod{height:29px}
-#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-bob{width:15px;height:15px;margin-left:-7.5px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum{top:64px;height:30px;width:24px;margin-left:-12px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-rod{height:18px}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-bob{width:12px;height:12px;margin-left:-6px}
 #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-time{flex:0 0 auto;margin-top:2px;padding:0;font-size:14px;line-height:1.15;background:transparent!important;border:0!important;box-shadow:none!important}
 #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-date{flex:0 0 auto;margin-top:2px;font-size:7px;line-height:1.2;text-align:center;background:transparent!important;border:0!important;box-shadow:none!important}
-@media(max-height:820px){#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-stage{height:72px}#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-case{transform:scale(.49)}#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum{top:63px;height:36px}#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-rod{height:25px}#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-time{font-size:13px}}
+@media(max-height:820px){#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-stage{height:94px}}
