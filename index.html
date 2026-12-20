@@ -8,13 +8,13 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css">
-    <link rel="stylesheet" href="/gateway.css?v=20261221-admin-security-layout-02">
+    <link rel="stylesheet" href="/gateway.css?v=20261221-admin-security-layout-04">
 
     <link rel="stylesheet" href="/erp-forms.css">
     <link rel="stylesheet" href="/branch.css">
     <link rel="stylesheet" href="/lead-management-v2.css?v=20261220-07">
     <link rel="stylesheet" href="/app-select.css?v=20261221-02">
-    <link rel="stylesheet" href="/lead-business-profile.css?v=20261221-05">
+    <link rel="stylesheet" href="/lead-business-profile.css?v=20261221-06">
 </head>
 <body> 
     
@@ -433,20 +433,29 @@
          hidden>
 
     <div class="gw-window-title">
-        <span id="gwLoginWindowTitle">
-            <span class="admin-security-shield" aria-hidden="true">⬟</span>
-            RAJA ERP · SECURITY PANEL
+        <span class="admin-security-header-left">
+            <span class="admin-security-shield" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </span>
+            <span id="gwLoginWindowTitle" class="admin-security-legacy-title">RAJA ERP · SECURITY PANEL</span>
+            <span class="admin-security-brand-title">RAJA ERP · SECURITY PANEL</span>
+            <span class="admin-security-breadcrumb" aria-label="Breadcrumb">Company Gateway &gt; Admin Login &gt; Security Panel</span>
         </span>
         <span class="admin-security-header-right">
             <span class="admin-security-protected"><i></i>SYSTEM PROTECTED</span>
             <span class="gw-version">ERP 1.0</span>
-            
         </span>
     </div>
 
     <div class="gw-login-layout raja-security-panel__grid">
 
         <div class="gw-login-form-card raja-security-panel__left">
+
+            <div class="raja-security-panel__card-head">
+                <span class="raja-security-panel__card-kicker">AUTHENTICATION</span>
+                <h2 class="raja-security-panel__card-title">Administrator Verification &amp; Login</h2>
+                <p class="raja-security-panel__card-sub">Enter your authorized administrator credentials to open the security console.</p>
+            </div>
 
             <form id="erpLoginForm">
 
@@ -575,9 +584,9 @@
     </div>
 
     <div class="raja-security-panel__footer">
-        <span><i></i>SUPER ADMINISTRATOR ACCESS ONLY</span>
-        <strong>SECURITY EVENTS ARE RECORDED IN THE ERP AUDIT TRAIL</strong>
-        <small>RAJA ERP | VERSION 1.0 | © 2026 RAJA SYSTEMS</small>
+        <span><i></i>Super Administrator Access Only</span>
+        <strong>ALL SECURITY EVENTS ARE CRYPTOGRAPHICALLY LOGGED</strong>
+        <small>RAJA ERP | Version 1.0</small>
     </div>
 
     <div class="gw-statusbar">
@@ -1102,7 +1111,7 @@
       };
     </script>
     <script src="/app-select.js?v=20261221-02"></script>
-    <script src="/lead-business-profile.js?v=20261221-01"></script>
+    <script src="/lead-business-profile.js?v=20261221-02"></script>
     <script src="/lead-management-v2.js?v=20261220-07"></script>
     <script src="/erp-forms.js?v=20261220-06"></script>
 </body>

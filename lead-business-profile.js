@@ -274,7 +274,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
             <button type="button" id="obpWsCancelBtn" class="obp-btn-reset">Reset / Cancel</button>
             <div class="obp-ws-footer-right">
               <span class="obp-ws-footer-hint" id="obpWsFooterHint">All dropdowns use strict searchable master lists.</span>
-              <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save / Update Business Profile</span></button>
+              <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Business Profile</span></button>
             </div>
           </footer>
         </div>
@@ -317,7 +317,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         [2, "Nature of Business", "select", M.natureOfBusiness || []],
         [3, "Main Products / Goods Handled", "multiselect", M.mainProducts || []],
         [5, "Nature of Goods", "select", M.natureOfGoods || [], { showIcons: true }],
-        [6, "Business Operating Locations", "multiselect", M.operatingLocations || []]
+        [6, "Business Operating Locations", "multiselect", M.operatingLocations || [], { span2: true }]
       ]
     },
     {
@@ -642,7 +642,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   }
 
   function buildFieldControl(fieldNo, label, type, opts, extra, pd, auto) {
-    const fieldWrap = mk("div", "obp-field" + (extra?.spanFull ? " is-span-full" : "") + (type === "textarea" ? " is-textarea" : ""));
+    const fieldWrap = mk("div", "obp-field" + (extra?.spanFull ? " is-span-full" : "") + (extra?.span2 ? " is-span-2" : "") + (type === "textarea" ? " is-textarea" : ""));
     const lbl = mk("label", "obp-field-label", label);
     fieldWrap.appendChild(lbl);
 
