@@ -3,11 +3,15 @@
  const $=id=>document.getElementById(id);
  const root=document.documentElement;
  let companyId=null,loading=false;
- async function request(url,body){
+ async function request(url,body,explicitCid){
+  const cid=String(explicitCid||root.dataset.activeCompanyId||"");
+  const headers={};
+  if(/^\d+$/.test(cid)&&Number(cid)>0)headers["x-company-id"]=cid;
   const options={cache:"no-store",credentials:"same-origin"};
-  if(body!==undefined){options.method="POST";options.headers={"Content-Type":"application/json"};options.body=JSON.stringify(body);}
+  if(body!==undefined){options.method="POST";headers["Content-Type"]="application/json";options.body=JSON.stringify(body);}
+  if(Object.keys(headers).length)options.headers=headers;
   const response=await (window.erpPreviewDemo?.fetch||window.fetch)(url,options),data=await response.json();
-  if(!response.ok||!data.success)throw Error(data.message||"BRANCH REQUEST FAILED");
+  if(!response.ok||!data.success)throw Object.assign(Error(data.message||"BRANCH REQUEST FAILED"),{status:response.status});
   return data;
  }
  function setBranch(branch){
@@ -36,7 +40,15 @@
   const select=$("activeBranchSelect");
   if(select){select.disabled=true;select.replaceChildren(new Option("LOADING BRANCHES...",""));}
   try{
-   const data=await request("/api/branch/context");
+   let data;
+   try{
+    data=await request("/api/branch/context?cid="+encodeURIComponent(cid),undefined,cid);
+   }catch(err){
+    if(err.status===403&&/^\d+$/.test(cid)){
+     await request("/api/auth/select-company",{companyId:Number(cid)},cid);
+     data=await request("/api/branch/context?cid="+encodeURIComponent(cid),undefined,cid);
+    }else throw err;
+   }
    if(root.dataset.activeCompanyId!==cid)return;
    if(select){
     select.replaceChildren();
@@ -46,14 +58,15 @@
    if(data.activeBranch)setBranch(data.activeBranch);
    else {clear();if(select)select.replaceChildren(new Option("NO BRANCH ACCESS",""));}
   }catch(error){
-   if(root.dataset.activeCompanyId===cid){clear();if($("activeBranchCode"))$("activeBranchCode").textContent=error.message;}
+   if(root.dataset.activeCompanyId===cid){companyId=null;clear();if($("activeBranchCode"))$("activeBranchCode").textContent=error.message;}
   }finally{loading=false;}
  }
  async function selectBranch(id){
   const select=$("activeBranchSelect");
+  const cid=root.dataset.activeCompanyId||"";
   if(!id)return;
   select.disabled=true;
-  try{const data=await request("/api/branch/select",{branchId:Number(id)});setBranch(data.branch);}
+  try{const data=await request("/api/branch/select",{branchId:Number(id),companyId:Number(cid||0)},cid);setBranch(data.branch);}
   catch(error){if($("activeBranchCode"))$("activeBranchCode").textContent=error.message||"BRANCH SWITCH FAILED";await refresh();}
   finally{if(root.dataset.activeCompanyId)select.disabled=false;}
  }

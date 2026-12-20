@@ -244,6 +244,24 @@ async function hasBranchAccess(user, cid, bid) {
     const r=await pool.query("SELECT 1 FROM public.user_branch_access WHERE company_id=$1 AND branch_id=$2 AND user_id=$3 AND is_active=TRUE",[cid,bid,user.user_id]);
     return r.rowCount>0;
 }
+async function resolveAuthorizedCompanyId(req, user, session, explicitCid = 0) {
+    const candidates = [];
+    const exp = Number(explicitCid || 0);
+    if (Number.isSafeInteger(exp) && exp > 0) candidates.push(exp);
+    const hdr = Number(req?.headers?.["x-company-id"] || 0);
+    if (Number.isSafeInteger(hdr) && hdr > 0) candidates.push(hdr);
+    try {
+        const parsed = new URL(req.url || "/", "http://localhost");
+        const qCid = Number(parsed.searchParams.get("cid") || parsed.searchParams.get("companyId") || 0);
+        if (Number.isSafeInteger(qCid) && qCid > 0) candidates.push(qCid);
+    } catch {}
+    const sCid = Number(session?.companyId || 0);
+    if (Number.isSafeInteger(sCid) && sCid > 0) candidates.push(sCid);
+    for (const cid of candidates) {
+        if (await hasCompanyAccess(user, cid)) return cid;
+    }
+    return 0;
+}
 function deny(res, status, message) { return sendJson(res,status,{success:false,message}); }
 setInterval(()=>{ const now=Date.now(); for(const [k,v] of sessions) if(v.expires<=now) sessions.delete(k); for(const [k,v] of attempts) if(v.until<=now) attempts.delete(k); },60000).unref();
 initializeSuperAdmin().catch(e=>console.error("SUPER ADMIN SETUP FAILED:",e.message));
@@ -251,17 +269,25 @@ initializeSuperAdmin().catch(e=>console.error("SUPER ADMIN SETUP FAILED:",e.mess
 const server = http.createServer(async (req, res) => {
     const urlPath = req.url.split("?")[0];
     try {
-        // A direct T-Code URL requires a valid server-side login and selected company + branch.
-        // If HRA (or another module) is already selected, its normal T-Code route is allowed.
+        // A direct T-Code URL requires a valid server-side login and authorized company.
+        // Multi-tab URLs with ?cid=... remain allowed whenever the signed-in user has access to that company.
         if (req.method === "GET" && urlPath === "/") {
             const requestedUrl = new URL(req.url, "http://localhost");
             if (requestedUrl.searchParams.has("tcode")) {
                 const routeSession = await getSession(req);
                 const requestedTcode = String(requestedUrl.searchParams.get("tcode") || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
                 const isSystemAdminRoute = requestedTcode === "CMP-00" || requestedTcode === "ADM-01";
-                const authorized = isSystemAdminRoute
-                    ? Boolean(routeSession?.user?.is_super_admin)
-                    : Boolean(routeSession?.session?.companyId && routeSession?.session?.branchId);
+                const paramCid = Number(requestedUrl.searchParams.get("cid") || 0);
+                let authorized = false;
+                if (isSystemAdminRoute) {
+                    authorized = Boolean(routeSession?.user?.is_super_admin);
+                } else if (routeSession?.user && routeSession?.session) {
+                    if (routeSession.session.companyId && routeSession.session.branchId) {
+                        authorized = true;
+                    } else if (Number.isSafeInteger(paramCid) && paramCid > 0 && await hasCompanyAccess(routeSession.user, paramCid)) {
+                        authorized = true;
+                    }
+                }
                 if (!authorized) {
                     res.writeHead(302, { Location: "/", "Cache-Control": "no-store" });
                     return res.end();
@@ -386,8 +412,8 @@ if (
 }
         // BRANCH CONTEXT AND BRANCH MASTER
         if (urlPath === "/api/branches" && req.method === "GET") {
-            const cid=session.companyId;
-            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session);
+            if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
             const branchViewFields=await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
             const canAssignBranches=user.is_super_admin || await securityEngine.checkPermission(pool,user.user_id,cid,"MST_BRANCH","ASSIGN");
             const branches=await pool.query(`
@@ -418,16 +444,16 @@ if (
             return sendJson(res,200,{success:true,branches:branches.rows.map(row=>guards.filterReadableFields(row,branchViewFields,["branch_id","branch_code"])),assignableUsers:users,userAccess});
         }
         if (req.method === "GET" && /^\/api\/branches\/\d+$/.test(urlPath)) {
-            const cid=session.companyId,bid=Number(urlPath.split("/")[3]);
-            if(session.mode!=="admin" || !await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session),bid=Number(urlPath.split("/")[3]);
+            if(session.mode!=="admin" || !cid || !await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
             const fp=await guards.authorize(pool,user,cid,"MST_BRANCH","VIEW");
             const result=await pool.query("SELECT branch_id,company_id,branch_code,branch_name,billing_name,address_line1,address_line2,pincode,city,state,country,contact_number,email,is_default,is_active,uses_company_address,uses_company_billing_name,uses_company_contact FROM public.branch_master WHERE company_id=$1 AND branch_id=$2",[cid,bid]);
             if(!result.rowCount) return deny(res,404,"BRANCH NOT FOUND");
             return sendJson(res,200,{success:true,branch:guards.filterReadableFields(result.rows[0],fp,["branch_id","company_id","branch_code","is_default","is_active"])});
         }
         if (urlPath === "/api/branches/update" && req.method === "POST") {
-            const cid=session.companyId;
-            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session);
+            if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
             const fp=await guards.authorize(pool,user,cid,"MST_BRANCH","EDIT");
             const d=await readBody(req),bid=Number(d.branchId);
             if(!Number.isSafeInteger(bid)||bid<1) return deny(res,400,"INVALID BRANCH");
@@ -464,8 +490,8 @@ if (
             finally{db.release()}
         }
         if (urlPath === "/api/branches/assign" && req.method === "POST") {
-            const cid=session.companyId;
-            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session);
+            if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
             await guards.authorize(pool,user,cid,"MST_BRANCH","ASSIGN");
             const d=await readBody(req),bid=Number(d.branchId);
             if(!Number.isSafeInteger(bid)||bid<1||!Array.isArray(d.userIds)||d.userIds.length>200) return deny(res,400,"INVALID BRANCH ASSIGNMENT");
@@ -492,8 +518,8 @@ if (
             } finally {db.release();}
         }
         if (urlPath === "/api/branch/context" && req.method === "GET") {
-            const cid=session.companyId;
-            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session);
+            if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
             const branches=await pool.query(`
                 SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default
                 FROM public.branch_master b
@@ -513,13 +539,17 @@ if (
                   AND u.is_super_admin=FALSE
                 ORDER BY u.full_name
             `,[cid])).rows : [];
-            const active=branches.rows.find(b=>String(b.branch_id)===String(session.branchId)) || branches.rows.find(b=>b.is_default) || null;
-            if(active) { session.branchId=active.branch_id; await persistSession(authToken,session); }
+            const active=branches.rows.find(b=>String(b.branch_id)===String(session.branchId)) || branches.rows.find(b=>b.is_default) || branches.rows[0] || null;
+            if(active && (!session.companyId || !session.branchId || String(session.companyId)===String(cid))) {
+                session.companyId=cid;
+                session.branchId=active.branch_id;
+                await persistSession(authToken,session);
+            }
             return sendJson(res,200,{success:true,companyId:cid,activeBranch:active,branches:branches.rows,assignableUsers:users});
         }
         if (urlPath === "/api/branch/print-context" && req.method === "GET") {
-            const cid=session.companyId,bid=session.branchId;
-            if(session.mode!=="admin" || !await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session),bid=Number(req.headers["x-branch-id"]||session.branchId||0);
+            if(session.mode!=="admin" || !cid || !await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
             const result=await pool.query(`
                 SELECT c.company_legal_name,c.trade_display_name,c.pan AS company_pan,c.gstin AS company_gstin,
                        c.registered_address_line1,c.registered_address_line2,c.registered_pin,c.registered_city,c.registered_state,c.registered_country,
@@ -547,16 +577,17 @@ if (
             }});
         }
         if (urlPath === "/api/branch/select" && req.method === "POST") {
-            const d=await readBody(req),bid=Number(d.branchId),cid=session.companyId;
-            if(!Number.isSafeInteger(bid)||!await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const d=await readBody(req),bid=Number(d.branchId),cid=await resolveAuthorizedCompanyId(req,user,session,Number(d.companyId||0));
+            if(!cid || !Number.isSafeInteger(bid)||!await hasBranchAccess(user,cid,bid)) return deny(res,403,"BRANCH ACCESS DENIED");
+            session.companyId=cid;
             session.branchId=bid;
             await persistSession(authToken,session);
             const r=await pool.query("SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.address_line1,b.address_line2,b.pincode,b.city,b.state,b.country,b.contact_number,b.email,b.uses_company_address,b.uses_company_billing_name,b.uses_company_contact,c.company_legal_name,c.trade_display_name,c.registered_address_line1 AS company_address_line1,c.registered_address_line2 AS company_address_line2,c.registered_pin AS company_pin,c.registered_city AS company_city,c.registered_state AS company_state,c.registered_country AS company_country,c.official_contact_number AS company_contact_number,c.official_email AS company_email FROM public.branch_master b JOIN public.company_master c ON c.company_id=b.company_id WHERE b.company_id=$1 AND b.branch_id=$2",[cid,bid]);
             return sendJson(res,200,{success:true,branch:r.rows[0]});
         }
         if (urlPath === "/api/branches/create" && req.method === "POST") {
-            const cid=session.companyId;
-            if(session.mode!=="admin" || !Number.isSafeInteger(cid) || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session);
+            if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
             const branchWriteFields=await guards.authorize(pool,user,cid,"MST_BRANCH","CREATE");
             const d=await readBody(req);
             const name=String(d.branchName||"").trim(),billingInput=String(d.billingName||"").trim();
@@ -607,8 +638,8 @@ if (
             } finally {db.release();}
         }
         if(req.method==="GET" && urlPath==="/api/security/me") {
-            const cid=session.companyId;
-            if(session.mode!=="admin" || !await hasCompanyAccess(user,cid))return deny(res,403,"COMPANY ACCESS DENIED");
+            const cid=await resolveAuthorizedCompanyId(req,user,session);
+            if(session.mode!=="admin" || !cid)return deny(res,403,"COMPANY ACCESS DENIED");
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
             const fields={};
             for(const resource of new Set(permissions.map(p=>p.resource_code)))fields[resource]=await securityEngine.getFieldPermissions(pool,user.user_id,cid,resource);
@@ -820,8 +851,9 @@ if (
             if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
         }
         if(req.method==="GET" && urlPath.startsWith("/api/financial-years/")) {
-            const cid=Number(urlPath.split("/")[3]);
-            if(session.companyId!==cid || !await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
+            const rawCid=Number(urlPath.split("/")[3]);
+            const cid=await resolveAuthorizedCompanyId(req,user,session,rawCid);
+            if(session.mode!=="admin" || !cid || cid!==rawCid) return deny(res,403,"COMPANY ACCESS DENIED");
             await pool.query(`WITH f AS (SELECT EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Kolkata') - INTERVAL '3 months')::int AS y) INSERT INTO public.financial_year_master(company_id,financial_year,start_date,end_date) SELECT $1,y::text||'-'||RIGHT((y+1)::text,2),MAKE_DATE(y,4,1),MAKE_DATE(y+1,3,31) FROM f ON CONFLICT(company_id,financial_year) DO NOTHING`,[cid]);
             const r=await pool.query(`SELECT id,financial_year,start_date::text,end_date::text,status,(NOW() AT TIME ZONE 'Asia/Kolkata')::date BETWEEN start_date AND end_date AS is_current FROM public.financial_year_master WHERE company_id=$1 ORDER BY start_date DESC`,[cid]);
             return sendJson(res,200,{success:true,years:r.rows});

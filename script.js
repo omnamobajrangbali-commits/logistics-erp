@@ -1294,7 +1294,16 @@ async function initializeFinancialPeriod(companyId, fyOpts = {}) {
         presetBar.querySelectorAll(".fy-preset-btn").forEach(b=>b.classList.toggle("active",b.dataset.fyPreset===key));
     };
     try {
-        const r=await (window.erpPreviewDemo?.fetch || window.fetch)("/api/financial-years/"+companyId,{cache:"no-store",signal}); const data=await r.json();
+        const fyFetch = window.erpPreviewDemo?.fetch || window.fetch;
+        const fyHeaders = { "x-company-id": String(companyId) };
+        let r = await fyFetch("/api/financial-years/" + companyId, { cache: "no-store", credentials: "same-origin", headers: fyHeaders, signal });
+        if (r.status === 403 && !signal.aborted) {
+            const syncRes = await fyFetch("/api/auth/select-company", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "x-company-id": String(companyId) }, body: JSON.stringify({ companyId: Number(companyId) }), signal });
+            if (syncRes.ok && !signal.aborted) {
+                r = await fyFetch("/api/financial-years/" + companyId, { cache: "no-store", credentials: "same-origin", headers: fyHeaders, signal });
+            }
+        }
+        const data = await r.json();
         if(!r.ok || !data.success) throw new Error(data.message || "FINANCIAL YEAR LOAD FAILED");
         if(signal.aborted || document.documentElement.dataset.activeCompanyId!==String(companyId)) return;
         const years=data.years;
