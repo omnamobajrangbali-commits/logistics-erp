@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const $=id=>document.getElementById(id);
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const msg=(s,bad=false)=>{ $("adminMessage").textContent=s; $("adminMessage").className=bad?"error":"success"; };
- const api=async(url,body)=>{const r=await (window.erpPreviewDemo?.fetch||window.fetch)(url,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||"REQUEST FAILED");return d;};
+ const api=async(url,body)=>{const r=await (window.erpPreviewDemo?.fetch||window.fetch)(url,body?{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store",credentials:"include"});const d=await r.json();if(!r.ok||!d.success)throw Error(d.message||"REQUEST FAILED");return d;};
  let users=[],companies=[],roles=[],resources=[],actions=[],userPermissions=[],access=[];
  const allowedActions=["ENTRY","VIEW","EDIT"];
  function showView(v){document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="view-"+v);document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===v));$("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"Security Audit Log"})[v];}
@@ -63,6 +63,6 @@ document.addEventListener("DOMContentLoaded",()=>{
   catch(e){$("permissionStatus").textContent=e.message;msg(e.message,true);}
   finally{button.disabled=false;}
  });
- $("adminLogout").addEventListener("click",async()=>{try{await (window.erpPreviewDemo?.fetch||window.fetch)("/api/auth/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.href="/";}});
+ $("adminLogout").addEventListener("click",async()=>{try{await (window.erpPreviewDemo?.fetch||window.fetch)("/api/auth/logout",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.href="/";}});
  load();
 });
