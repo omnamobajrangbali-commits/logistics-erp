@@ -446,6 +446,7 @@ async function ensureSchema(pool) {
             )`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_id BIGINT REFERENCES public.lead_sources(source_id) ON DELETE SET NULL`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS lead_stage VARCHAR(32) NOT NULL DEFAULT 'CALL_VERIFICATION'`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_by VARCHAR(120)`,
             `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_reason TEXT`,
@@ -801,7 +802,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     WHERE f.company_id=l.company_id AND f.lead_id=l.lead_id
                     ORDER BY f.created_at DESC, f.followup_id DESC LIMIT 1
                 ) latest_followup ON TRUE
-                WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE
+                WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE AND COALESCE(l.lead_stage,'CALL_VERIFICATION')='OPEN'
                   AND COALESCE(latest_followup.call_outcome,'') <> 'Invalid Number'
                   AND COALESCE(latest_followup.business_classification,'') <> 'Not Interested'
                   AND COALESCE(latest_followup.outcome,'') NOT IN ('Invalid Number','Not Interested')
@@ -1587,9 +1588,35 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             return sendJson(res, 200, { success: true, leads: matches });
         }
 
+        // Transfer approved leads without deleting lead or follow-up history.
+        const approveOpenMatch = urlPath.match(/^\/api\/leads\/(\d+)\/approve-stage$/);
+        if (method === "POST" && approveOpenMatch) {
+            const leadId = Number(approveOpenMatch[1]);
+            const body = await readBody(req, 1024 * 1024);
+            const callOutcome = cleanStr(body.call_outcome, 140);
+            const classification = cleanStr(body.business_classification, 140);
+            const remarks = cleanText(body.remarks, 4000);
+            const nextDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.next_followup_date || "")) ? String(body.next_followup_date) : null;
+            const leadStatus = String(body.lead_status || "Open").toLowerCase() === "close" ? "CLOSED" : "OPEN";
+            if (!callOutcome) return deny(res, 400, "SELECT CALL STATUS BEFORE APPROVING.");
+            if (callOutcome === "Contact Successful" && !classification) return deny(res, 400, "SELECT CONVERSATION OUTCOME.");
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const current = await client.query("SELECT lead_id, lead_stage FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE", [companyId, leadId]);
+                if (!current.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "LEAD NOT FOUND."); }
+                if (current.rows[0].lead_stage === "OPEN" || current.rows[0].lead_stage === "CLOSED") { await client.query("ROLLBACK"); return deny(res, 409, "LEAD HAS ALREADY LEFT CALL VERIFICATION."); }
+                await client.query("INSERT INTO public.lead_followups (company_id,lead_id,followup_date,next_followup_date,outcome,remarks,call_outcome,business_classification,recorded_by,recorded_by_user_id) VALUES ($1,$2,CURRENT_DATE,$3,$4,$5,$6,$7,$8,$9)", [companyId,leadId,nextDate,classification || callOutcome,remarks,callOutcome,classification,actor,actorId]);
+                await client.query("UPDATE public.leads SET lead_stage=$1, latest_outcome=$2, latest_remark=$3, last_followup_at=NOW(), followup_count=followup_count+1, updated_by=$4, updated_at=NOW() WHERE company_id=$5 AND lead_id=$6", [leadStatus,classification || callOutcome,remarks,actor,companyId,leadId]);
+                await client.query("INSERT INTO public.lead_audit_log (company_id,lead_id,field_name,old_value,new_value,change_source,modified_by,modified_by_user_id) VALUES ($1,$2,'lead_stage','CALL_VERIFICATION',$3,'Call Verification Approval',$4,$5)", [companyId,leadId,leadStatus,actor,actorId]);
+                await client.query("COMMIT");
+                return sendJson(res,200,{success:true,lead_id:leadId,lead_stage:leadStatus});
+            } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
+        }
+
         if (method === "GET" && urlPath === "/api/leads/call-queue") {
             const r = await pool.query(
-                "SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address, COALESCE(ls.source_name,l.lead_source,'') AS source_name, COALESCE(f.call_outcome,'') AS call_outcome, COALESCE(f.business_classification,'') AS business_classification, f.next_followup_date, COALESCE(f.remarks,l.latest_remark,'') AS latest_remark, l.last_followup_at, l.created_at FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id LEFT JOIN LATERAL (SELECT call_outcome,business_classification,next_followup_date,remarks FROM public.lead_followups WHERE company_id=l.company_id AND lead_id=l.lead_id ORDER BY created_at DESC,followup_id DESC LIMIT 1) f ON TRUE WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE ORDER BY l.created_at DESC",
+                "SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address, COALESCE(ls.source_name,l.lead_source,'') AS source_name, COALESCE(f.call_outcome,'') AS call_outcome, COALESCE(f.business_classification,'') AS business_classification, f.next_followup_date, COALESCE(f.remarks,l.latest_remark,'') AS latest_remark, l.last_followup_at, l.created_at FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id LEFT JOIN LATERAL (SELECT call_outcome,business_classification,next_followup_date,remarks FROM public.lead_followups WHERE company_id=l.company_id AND lead_id=l.lead_id ORDER BY created_at DESC,followup_id DESC LIMIT 1) f ON TRUE WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE AND COALESCE(l.lead_stage,'CALL_VERIFICATION')='CALL_VERIFICATION' ORDER BY l.created_at DESC",
                 [companyId]
             );
             return sendJson(res, 200, { success: true, leads: r.rows });
