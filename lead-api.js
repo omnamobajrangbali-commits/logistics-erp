@@ -121,6 +121,13 @@ function formatUploadCode(batchId, uploadCode) {
     return batchId ? `UPLOAD-${String(batchId).padStart(3, "0")}` : "MANUAL";
 }
 
+function formatStageLabel(stage) {
+    const s = String(stage || "CALL_VERIFICATION").trim().toUpperCase();
+    if (s === "OPEN") return "OPEN LEADS";
+    if (s === "CLOSED") return "CLOSED";
+    return "CALL VERIFICATION";
+}
+
 function formatMatchReference(ex, fallbackUploadCode = "") {
     const dateStr = formatDateDMY(ex.uploaded_at || ex.created_at);
     const upCode = ex.upload_code
@@ -129,7 +136,8 @@ function formatMatchReference(ex, fallbackUploadCode = "") {
     const leadLabel = ex.lead_code
         ? `Lead ID ${ex.lead_code}`
         : (ex.same_upload_row_no ? `Row #${ex.same_upload_row_no}` : "Existing Lead");
-    return `Dated ${dateStr} · Upload ID ${upCode} · ${leadLabel}`;
+    const stagePart = ex.lead_stage ? ` · Stage: ${formatStageLabel(ex.lead_stage)}` : "";
+    return `Dated ${dateStr} · Upload ID ${upCode} · ${leadLabel}${stagePart}`;
 }
 
 function detectDuplicateMatch(candidate, existingLeads, currentUploadCode = "") {
@@ -791,23 +799,49 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // LEAD SOURCE MASTER ROUTES (/api/lead-sources*)
         // =============================================================
 
-        // Open Lead Business Profile endpoints.
+        // Open Lead Business Profile endpoints — strictly reconciled to lead_stage = 'OPEN'.
         if (method === "GET" && urlPath === "/api/leads/business-profiles") {
-            const r=await pool.query(`SELECT l.lead_id,l.lead_code,l.source_id,COALESCE(ls.source_name,l.lead_source,'') AS lead_source,l.company_name,l.contact_person_name,l.contact_number,l.address,l.verification_status,l.created_at
-                FROM public.leads l
-                LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id
-                LEFT JOIN LATERAL (
-                    SELECT call_outcome, business_classification, outcome
-                    FROM public.lead_followups f
-                    WHERE f.company_id=l.company_id AND f.lead_id=l.lead_id
-                    ORDER BY f.created_at DESC, f.followup_id DESC LIMIT 1
-                ) latest_followup ON TRUE
-                WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE AND COALESCE(l.lead_stage,'CALL_VERIFICATION')='OPEN'
-                  AND COALESCE(latest_followup.call_outcome,'') <> 'Invalid Number'
-                  AND COALESCE(latest_followup.business_classification,'') <> 'Not Interested'
-                  AND COALESCE(latest_followup.outcome,'') NOT IN ('Invalid Number','Not Interested')
-                ORDER BY l.created_at DESC,l.lead_id DESC LIMIT 500`,[companyId]);
-            return sendJson(res,200,{success:true,leads:r.rows});
+            const [r, sumRes] = await Promise.all([
+                pool.query(
+                    `SELECT l.lead_id, l.lead_code, l.source_id,
+                            COALESCE(ls.source_name, l.lead_source, '') AS lead_source,
+                            l.company_name, l.contact_person_name, l.contact_number, l.address,
+                            l.verification_status, l.import_batch_id,
+                            COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code,
+                            COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage,
+                            COALESCE(latest_followup.call_outcome, '') AS call_outcome,
+                            COALESCE(latest_followup.business_classification, '') AS business_classification,
+                            COALESCE(latest_followup.remarks, l.latest_remark, '') AS latest_remark,
+                            latest_followup.next_followup_date,
+                            l.last_followup_at, l.updated_at, l.created_at
+                     FROM public.leads l
+                     LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                     LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                     LEFT JOIN LATERAL (
+                         SELECT call_outcome, business_classification, outcome, remarks, next_followup_date
+                         FROM public.lead_followups f
+                         WHERE f.company_id = l.company_id AND f.lead_id = l.lead_id
+                         ORDER BY f.created_at DESC, f.followup_id DESC LIMIT 1
+                     ) latest_followup ON TRUE
+                     WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN'
+                     ORDER BY l.updated_at DESC NULLS LAST, l.lead_id DESC LIMIT 5000`,
+                    [companyId]
+                ),
+                pool.query(
+                    `SELECT
+                        COUNT(*) FILTER (WHERE COALESCE(lead_stage, 'CALL_VERIFICATION') = 'OPEN')::int AS open_count,
+                        COUNT(*) FILTER (WHERE COALESCE(lead_stage, 'CALL_VERIFICATION') = 'CLOSED')::int AS closed_count,
+                        COUNT(*) FILTER (WHERE COALESCE(lead_stage, 'CALL_VERIFICATION') = 'CALL_VERIFICATION')::int AS pending_call_count
+                     FROM public.leads
+                     WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                    [companyId]
+                )
+            ]);
+            return sendJson(res, 200, {
+                success: true,
+                leads: r.rows,
+                summary: sumRes.rows[0] || { open_count: r.rows.length, closed_count: 0, pending_call_count: 0 }
+            });
         }
         const businessProfileMatch = urlPath.match(/^\/api\/leads\/(\d+)\/business-profile$/);
         if(businessProfileMatch){
@@ -1087,7 +1121,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         pool.query(`SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`, [companyId]),
                         pool.query(
                             `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
-                                    l.verification_status, l.import_batch_id, l.created_at,
+                                    l.verification_status, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage, l.import_batch_id, l.created_at,
                                     COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
                                     b.uploaded_at
                              FROM public.leads l
@@ -1214,7 +1248,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
                 const existing = await client.query(
                     `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
-                            l.verification_status, l.import_batch_id, l.created_at,
+                            l.verification_status, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage, l.import_batch_id, l.created_at,
                             COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
                             b.uploaded_at
                      FROM public.leads l
@@ -1479,7 +1513,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
                 const existing = await client.query(
                     `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
-                            l.verification_status, l.import_batch_id, l.created_at,
+                            l.verification_status, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage, l.import_batch_id, l.created_at,
                             COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
                             b.uploaded_at
                      FROM public.leads l
@@ -1779,18 +1813,155 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
 
         if (method === "GET" && urlPath === "/api/leads/call-queue") {
             const r = await pool.query(
-                "SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address, COALESCE(ls.source_name,l.lead_source,'') AS source_name, COALESCE(f.call_outcome,'') AS call_outcome, COALESCE(f.business_classification,'') AS business_classification, f.next_followup_date, COALESCE(f.remarks,l.latest_remark,'') AS latest_remark, l.last_followup_at, l.created_at FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id LEFT JOIN LATERAL (SELECT call_outcome,business_classification,next_followup_date,remarks FROM public.lead_followups WHERE company_id=l.company_id AND lead_id=l.lead_id ORDER BY created_at DESC,followup_id DESC LIMIT 1) f ON TRUE WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE AND COALESCE(l.lead_stage,'CALL_VERIFICATION')='CALL_VERIFICATION' ORDER BY l.created_at DESC",
+                `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                        l.import_batch_id,
+                        COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code,
+                        COALESCE(ls.source_name, l.lead_source, '') AS source_name,
+                        COALESCE(f.call_outcome, '') AS call_outcome,
+                        COALESCE(f.business_classification, '') AS business_classification,
+                        f.next_followup_date,
+                        COALESCE(f.remarks, l.latest_remark, '') AS latest_remark,
+                        l.last_followup_at, l.created_at
+                 FROM public.leads l
+                 LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                 LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                 LEFT JOIN LATERAL (
+                     SELECT call_outcome, business_classification, next_followup_date, remarks
+                     FROM public.lead_followups
+                     WHERE company_id = l.company_id AND lead_id = l.lead_id
+                     ORDER BY created_at DESC, followup_id DESC LIMIT 1
+                 ) f ON TRUE
+                 WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
+                   AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CALL_VERIFICATION'
+                 ORDER BY l.created_at DESC, l.lead_id DESC`,
                 [companyId]
             );
             return sendJson(res, 200, { success: true, leads: r.rows });
         }
 
-        if (method === "GET" && urlPath === "/api/leads/call-verification/export.xlsx") {
+        // Frozen Action Done history (all leads that left Call Verification into OPEN or CLOSED).
+        if (method === "GET" && urlPath === "/api/leads/action-done") {
             const r = await pool.query(
-                "SELECT l.lead_code, COALESCE(ls.source_name,l.lead_source,'') AS source_name, l.company_name,l.contact_person_name,l.contact_number,l.address, COALESCE(f.call_outcome,'') AS call_outcome, COALESCE(f.business_classification,'') AS business_classification, f.next_followup_date, COALESCE(f.remarks,'') AS remarks FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id LEFT JOIN LATERAL (SELECT call_outcome,business_classification,next_followup_date,remarks FROM public.lead_followups WHERE company_id=l.company_id AND lead_id=l.lead_id ORDER BY created_at DESC,followup_id DESC LIMIT 1) f ON TRUE WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE ORDER BY l.created_at DESC",
+                `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
+                        l.import_batch_id,
+                        COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code,
+                        COALESCE(ls.source_name, l.lead_source, '') AS source_name,
+                        COALESCE(l.lead_stage, 'OPEN') AS lead_stage,
+                        COALESCE(f.call_outcome, '') AS call_outcome,
+                        COALESCE(f.business_classification, '') AS business_classification,
+                        f.next_followup_date,
+                        COALESCE(f.remarks, l.latest_remark, '') AS latest_remark,
+                        COALESCE(f.recorded_by, l.updated_by, '') AS action_by,
+                        COALESCE(l.last_followup_at, l.updated_at, l.created_at) AS action_at,
+                        l.created_at
+                 FROM public.leads l
+                 LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                 LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                 LEFT JOIN LATERAL (
+                     SELECT call_outcome, business_classification, next_followup_date, remarks, recorded_by
+                     FROM public.lead_followups
+                     WHERE company_id = l.company_id AND lead_id = l.lead_id
+                     ORDER BY created_at DESC, followup_id DESC LIMIT 1
+                 ) f ON TRUE
+                 WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
+                   AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') IN ('OPEN', 'CLOSED')
+                 ORDER BY COALESCE(l.last_followup_at, l.updated_at, l.created_at) DESC, l.lead_id DESC
+                 LIMIT 5000`,
                 [companyId]
             );
+            const openCount = r.rows.filter(x => x.lead_stage === "OPEN").length;
+            const closedCount = r.rows.filter(x => x.lead_stage === "CLOSED").length;
+            return sendJson(res, 200, {
+                success: true,
+                leads: r.rows,
+                summary: { total: r.rows.length, open_count: openCount, closed_count: closedCount }
+            });
+        }
+
+        if (method === "GET" && urlPath === "/api/leads/call-verification/export.xlsx") {
+            const scope = String(parsedUrl.searchParams.get("scope") || "call_verification").trim().toLowerCase();
+            const batchFilter = String(parsedUrl.searchParams.get("batch_id") || "").trim();
+            const params = [companyId];
+            const where = [`l.company_id = $1`, `COALESCE(l.is_archived, FALSE) = FALSE`];
+            if (scope === "action_done") {
+                where.push(`COALESCE(l.lead_stage, 'CALL_VERIFICATION') IN ('OPEN', 'CLOSED')`);
+            } else if (scope === "open") {
+                where.push(`COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN'`);
+            } else if (scope !== "all") {
+                where.push(`COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CALL_VERIFICATION'`);
+            }
+            if (batchFilter && batchFilter.toUpperCase() !== "ALL") {
+                if (batchFilter.toUpperCase() === "MANUAL") {
+                    where.push(`l.import_batch_id IS NULL`);
+                } else {
+                    params.push(batchFilter.toUpperCase());
+                    where.push(`UPPER(COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END)) = $${params.length}`);
+                }
+            }
+            const r = await pool.query(
+                `SELECT l.lead_code,
+                        COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code,
+                        COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage,
+                        COALESCE(ls.source_name, l.lead_source, '') AS source_name,
+                        l.company_name, l.contact_person_name, l.contact_number, l.address,
+                        COALESCE(f.call_outcome, '') AS call_outcome,
+                        COALESCE(f.business_classification, '') AS business_classification,
+                        f.next_followup_date,
+                        COALESCE(f.remarks, l.latest_remark, '') AS remarks,
+                        COALESCE(f.recorded_by, l.updated_by, '') AS action_by,
+                        COALESCE(l.last_followup_at, l.updated_at, l.created_at) AS action_at
+                 FROM public.leads l
+                 LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
+                 LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                 LEFT JOIN LATERAL (
+                     SELECT call_outcome, business_classification, next_followup_date, remarks, recorded_by
+                     FROM public.lead_followups
+                     WHERE company_id = l.company_id AND lead_id = l.lead_id
+                     ORDER BY created_at DESC, followup_id DESC LIMIT 1
+                 ) f ON TRUE
+                 WHERE ${where.join(" AND ")}
+                 ORDER BY l.created_at DESC, l.lead_id DESC`,
+                params
+            );
+            if (!r.rows.length) {
+                const label = scope === "open" ? "Open Leads" : scope === "action_done" ? "Action Done" : "Call Verification";
+                return sendJson(res, 404, { success: false, empty: true, message: `${label} mein abhi koi data nahi hai — export karne ke liye list khali hai.` });
+            }
             const wb = new ExcelJS.Workbook();
+            if (scope === "action_done" || scope === "open") {
+                const isOpen = scope === "open";
+                const ws = wb.addWorksheet(isOpen ? "Open Leads" : "Action Done", { views: [{ state: "frozen", ySplit: 1 }] });
+                const headers = ["Upload ID", "Stage", "Lead ID", "Lead Source", "Company Name", "Contact Person", "Contact Number", "Address", "Call Status", "Conversation Outcome", "Remarks", "Next Follow-up Date", "Approved By", "Approved Date"];
+                ws.columns = headers.map((header, i) => ({ header, width: [22, 12, 16, 20, 30, 24, 18, 38, 16, 28, 34, 18, 20, 20][i] }));
+                ws.getRow(1).height = 30;
+                ws.getRow(1).eachCell(c => { c.font={name:"Aptos",size:10,bold:true,color:{argb:"FFFFFFFF"}}; c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF173A58"}}; c.alignment={vertical:"middle",horizontal:"center",wrapText:true}; });
+                for (const lead of r.rows) {
+                    const row = ws.addRow([
+                        lead.upload_code || "MANUAL",
+                        lead.lead_stage,
+                        lead.lead_code,
+                        lead.source_name,
+                        lead.company_name,
+                        lead.contact_person_name,
+                        lead.contact_number,
+                        lead.address,
+                        lead.call_outcome==="Contact Successful"?"Received":lead.call_outcome==="Invalid Number"?"Invalid":lead.call_outcome||"",
+                        lead.business_classification||"",
+                        lead.remarks||"",
+                        lead.next_followup_date?new Date(lead.next_followup_date).toISOString().slice(0,10):"",
+                        lead.action_by||"",
+                        lead.action_at?new Date(lead.action_at).toISOString().slice(0,10):""
+                    ]);
+                    row.eachCell(c => { c.alignment={vertical:"top",wrapText:true}; });
+                    row.getCell(7).numFmt="@";
+                }
+                ws.autoFilter = { from: "A1", to: "N" + Math.max(2, ws.rowCount) };
+                const fname = isOpen ? "RAJA_ERP_Open_Leads.xlsx" : "RAJA_ERP_Lead_Action_Done.xlsx";
+                const buffer = await wb.xlsx.writeBuffer();
+                res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":`attachment; filename="${fname}"`,"Content-Length":buffer.length,"Cache-Control":"no-store"});
+                res.end(Buffer.from(buffer));
+                return true;
+            }
             const ws = wb.addWorksheet("Call Verification", { views: [{ state: "frozen", ySplit: 1 }] });
             const headers = ["Lead ID","Lead Source","Company Name","Contact Person","Contact Number","Address","Call Status","Lead Status","Conversation Outcome","Remarks","Next Follow-up Date","Action"];
             ws.columns = headers.map((header,i) => ({ header, width: [18,22,30,25,20,38,18,15,30,36,20,14][i] }));
@@ -1821,7 +1992,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const rows = Array.isArray(body.rows) ? body.rows.slice(0, 5000) : [];
             if (!rows.length) return deny(res, 400, "NO CALL VERIFICATION ROWS RECEIVED");
             const results = [];
-            let saved = 0, deleted = 0, errors = 0;
+            let saved = 0, deleted = 0, errors = 0, alreadyActioned = 0;
             const validStatuses = new Set(["Switch Off", "Invalid", "Call Cut", "Received", "Contact Successful", "Invalid Number"]);
             const normCode = val => cleanStr(String(val ?? "").replace(/\u00a0/g, " "), 40).toUpperCase();
             const codes = [...new Set(rows.map(r => normCode(r?.lead_id)).filter(Boolean))];
@@ -1831,27 +2002,34 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 await client.query("BEGIN");
                 const foundRes = codes.length
                     ? await client.query(
-                        `SELECT lead_id, lead_code FROM public.leads
-                         WHERE company_id = $1 AND UPPER(TRIM(lead_code)) = ANY($2::text[]) AND COALESCE(is_archived, FALSE) = FALSE`,
+                        `SELECT l.lead_id, l.lead_code, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage,
+                                COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code
+                         FROM public.leads l
+                         LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                         WHERE l.company_id = $1 AND UPPER(TRIM(l.lead_code)) = ANY($2::text[]) AND COALESCE(l.is_archived, FALSE) = FALSE`,
                         [companyId, codes]
                     )
                     : { rows: [] };
-                const idByCode = new Map();
-                for (const r of foundRes.rows) idByCode.set(normCode(r.lead_code), Number(r.lead_id));
+                const leadByCode = new Map();
+                for (const r of foundRes.rows) leadByCode.set(normCode(r.lead_code), r);
 
                 // Safe fallback: if any SAVE row's Lead ID is missing (e.g. re-uploaded batch with new Lead IDs),
                 // match uniquely by normalized Company Name + last-10-digit Contact Number.
                 const hasUnmatchedWithMeta = rows.some(item => {
                     const c = normCode(item?.lead_id);
                     const act = cleanStr(item?.action || "SAVE", 12).toUpperCase();
-                    return act === "SAVE" && !idByCode.get(c) && normCompanyName(item?.company_name) && normPhone(item?.contact_number);
+                    return act === "SAVE" && !leadByCode.get(c) && normCompanyName(item?.company_name) && normPhone(item?.contact_number);
                 });
-                const idByCompanyPhone = new Map();
+                const leadByCompanyPhone = new Map();
                 const ambiguousKeys = new Set();
                 if (hasUnmatchedWithMeta) {
                     const activeRes = await client.query(
-                        `SELECT lead_id, company_name, contact_number FROM public.leads
-                         WHERE company_id = $1 AND COALESCE(is_archived, FALSE) = FALSE`,
+                        `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_number,
+                                COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage,
+                                COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END) AS upload_code
+                         FROM public.leads l
+                         LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
+                         WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
                         [companyId]
                     );
                     for (const r of activeRes.rows) {
@@ -1859,8 +2037,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         const pk = normPhone(r.contact_number);
                         if (!ck || !pk) continue;
                         const key = ck + "|" + pk;
-                        if (idByCompanyPhone.has(key)) ambiguousKeys.add(key);
-                        else idByCompanyPhone.set(key, Number(r.lead_id));
+                        if (leadByCompanyPhone.has(key)) ambiguousKeys.add(key);
+                        else leadByCompanyPhone.set(key, r);
                     }
                 }
 
@@ -1872,17 +2050,18 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     const rawCode = cleanStr(String(item?.lead_id ?? "").replace(/\u00a0/g, " "), 40);
                     const code = normCode(rawCode);
                     const action = cleanStr(item?.action || "SAVE", 12).toUpperCase();
-                    let id = idByCode.get(code);
-                    if (!id && action === "SAVE") {
+                    let matchedLead = leadByCode.get(code) || null;
+                    let usedFallback = false;
+                    if (!matchedLead && action === "SAVE") {
                         const ck = normCompanyName(item?.company_name);
                         const pk = normPhone(item?.contact_number);
                         const key = ck && pk ? (ck + "|" + pk) : "";
-                        if (key && idByCompanyPhone.has(key) && !ambiguousKeys.has(key)) {
-                            id = idByCompanyPhone.get(key);
-                            matchedByFallback++;
+                        if (key && leadByCompanyPhone.has(key) && !ambiguousKeys.has(key)) {
+                            matchedLead = leadByCompanyPhone.get(key);
+                            usedFallback = true;
                         }
                     }
-                    if (!id) {
+                    if (!matchedLead) {
                         errors++;
                         results.push({
                             lead_id: rawCode,
@@ -1891,6 +2070,20 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         });
                         continue;
                     }
+                    const stage = String(matchedLead.lead_stage || "CALL_VERIFICATION").toUpperCase();
+                    if (stage === "OPEN" || stage === "CLOSED") {
+                        alreadyActioned++;
+                        errors++;
+                        results.push({
+                            lead_id: matchedLead.lead_code || rawCode,
+                            status: "error",
+                            already_actioned: true,
+                            reason: `Already actioned (${formatStageLabel(stage)}) — ${matchedLead.lead_code || rawCode} (${matchedLead.upload_code || "MANUAL"}) is locked in 05 · Action Done. Duplicate update skipped.`
+                        });
+                        continue;
+                    }
+                    const id = Number(matchedLead.lead_id);
+                    if (usedFallback) matchedByFallback++;
                     if (action === "DELETE") {
                         deleteIds.push(id);
                         deleted++;
@@ -1986,7 +2179,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     );
                 }
                 await client.query("COMMIT");
-                return sendJson(res, 200, { success: true, summary: { saved, deleted, errors, matched_by_fallback: matchedByFallback }, results });
+                return sendJson(res, 200, { success: true, summary: { saved, deleted, errors, already_actioned: alreadyActioned, matched_by_fallback: matchedByFallback }, results });
             } catch (err) {
                 try { await client.query("ROLLBACK"); } catch {}
                 throw err;
@@ -2525,7 +2718,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
 
                 const existingRes = await client.query(
                     `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
-                            l.verification_status, l.import_batch_id, l.created_at,
+                            l.verification_status, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage, l.import_batch_id, l.created_at,
                             COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
                             b.uploaded_at
                      FROM public.leads l
@@ -2584,7 +2777,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const [existingRes, srcRes] = await Promise.all([
                 pool.query(
                     `SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
-                            l.verification_status, l.import_batch_id, l.created_at,
+                            l.verification_status, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage, l.import_batch_id, l.created_at,
                             COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
                             b.uploaded_at
                      FROM public.leads l
@@ -2699,7 +2892,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const [srcRes, existingRes] = await Promise.all([
                     client.query(`SELECT source_id, source_code, source_name, status FROM public.lead_sources WHERE company_id = $1`, [companyId]),
                     client.query(`SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address,
-                                         l.verification_status, l.import_batch_id, l.created_at,
+                                         l.verification_status, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage, l.import_batch_id, l.created_at,
                                          COALESCE(NULLIF(TRIM(b.upload_code), ''), CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE NULL END) AS upload_code,
                                          b.uploaded_at
                                   FROM public.leads l

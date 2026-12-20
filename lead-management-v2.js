@@ -154,6 +154,7 @@
                     <button type="button" data-ldm-view="upload">02 · Excel Upload</button>
                     <button type="button" data-ldm-view="history">03 · Upload Review</button>
                     <button type="button" data-ldm-view="calls">04 · Call Verification</button>
+                    <button type="button" data-ldm-view="done">05 · Action Done</button>
                 </nav>
 
                 <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
@@ -235,11 +236,12 @@
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="calls" hidden>
-                    <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3></div></div>
+                    <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3><p>Pending leads only — approve karte hi lead freeze hokar <strong>05 · Action Done</strong> (aur Open Leads) mein chali jaati hai.</p></div></div>
                     <div class="ldm-v2-call-toolbar">
+<label><span>Upload Batch</span><select id="ldmV2CallBatchFilter" class="ldm-v2-select-control"><option value="ALL">All Uploads</option></select></label>
 <label><span>From Date</span><input type="date" id="ldmV2FromDate"></label>
 <label><span>To Date</span><input type="date" id="ldmV2ToDate"></label>
-<label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2CallSearch" placeholder="Lead ID, company, person, phone, address"></label>
+<label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2CallSearch" placeholder="Upload ID, Lead ID, company, person, phone, address"></label>
 <button type="button" id="ldmV2MissedToggle" class="ldm-v2-missed-tab">Missed / Overdue Leads <b id="ldmV2MissedCount">0</b></button>
 <button type="button" id="ldmV2CallExport" class="ldm-v2-secondary">↓ Export .XLSX</button>
 <label class="ldm-v2-call-upload"><span>Upload .XLSX</span><input type="file" id="ldmV2CallImportFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
@@ -248,7 +250,34 @@
 <button type="button" id="ldmV2RefreshCalls" class="ldm-v2-secondary">↻ Refresh</button></div>
 <nav class="ldm-v2-call-chips"><button type="button" class="is-active" data-call-filter="All">All</button><button type="button" data-call-filter="Uncalled">Uncalled</button><button type="button" data-call-filter="Missed / Overdue">Missed / Overdue</button><button type="button" data-call-filter="Switch Off">Switch Off</button><button type="button" data-call-filter="Call Cut">Call Cut</button><button type="button" data-call-filter="Invalid">Invalid</button><button type="button" data-call-filter="Received">Received</button></nav>
 <nav id="ldmV2OutcomeChips" class="ldm-v2-outcome-chips" hidden><button type="button" class="is-active" data-outcome-filter="All">All Received</button><button type="button" data-outcome-filter="Transport Requirement Available">Transport Requirement Available</button><button type="button" data-outcome-filter="Requested Company Visit">Requested Company Visit</button><button type="button" data-outcome-filter="Requested Callback">Requested Callback</button><button type="button" data-outcome-filter="No Current Requirement">No Current Requirement</button><button type="button" data-outcome-filter="Not Interested">Not Interested</button><button type="button" data-outcome-filter="Wrong Contact Person">Wrong Contact Person</button><button type="button" data-outcome-filter="Existing Transporter">Existing Transporter</button></nav>
-<div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head"><input type="checkbox" id="ldmV2CallSelectAll" aria-label="Select all call leads"> Lead ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th><th class="ldm-v2-control-head">Delete</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="13" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
+<div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head"><input type="checkbox" id="ldmV2CallSelectAll" aria-label="Select all call leads"> Lead ID</th><th class="ldm-v2-lead-head">Upload ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th><th class="ldm-v2-control-head">Delete</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="14" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
+                </section>
+
+                <section class="ldm-v2-view" data-ldm-panel="done" hidden>
+                    <div class="ldm-v2-section-head">
+                        <div><span class="ldm-v2-step">STEP 05 · LOCKED / READ-ONLY</span><h3>Action Done History</h3><p>Approved leads yahan frozen record ke roop mein dikhti hain (dobara edit/save nahi ho sakti). Upload batch ya Lead ID se verify karein.</p></div>
+                        <div class="ldm-v2-actions">
+                            <button type="button" id="ldmV2DoneOpenOBP" class="ldm-v2-primary">Open Leads (OBP-01) →</button>
+                        </div>
+                    </div>
+                    <div class="ldm-v2-done-summary" id="ldmV2DoneSummary">
+                        <div class="ldm-v2-done-kpi"><span>TOTAL ACTION DONE</span><strong id="ldmV2DoneTotal">0</strong></div>
+                        <div class="ldm-v2-done-kpi is-open"><span>OPEN LEADS (OBP-01)</span><strong id="ldmV2DoneOpen">0</strong></div>
+                        <div class="ldm-v2-done-kpi is-closed"><span>CLOSED</span><strong id="ldmV2DoneClosed">0</strong></div>
+                        <div class="ldm-v2-done-kpi is-shown"><span>FILTERED SHOWN</span><strong id="ldmV2DoneShown">0</strong></div>
+                    </div>
+                    <div class="ldm-v2-call-toolbar">
+                        <label><span>Upload Batch</span><select id="ldmV2DoneBatchFilter" class="ldm-v2-select-control"><option value="ALL">All Uploads</option></select></label>
+                        <label><span>Stage</span><select id="ldmV2DoneStageFilter" class="ldm-v2-select-control"><option value="ALL">All Stages</option><option value="OPEN">Open Leads</option><option value="CLOSED">Closed</option></select></label>
+                        <label><span>From Date</span><input type="date" id="ldmV2DoneFromDate"></label>
+                        <label><span>To Date</span><input type="date" id="ldmV2DoneToDate"></label>
+                        <label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2DoneSearch" placeholder="Upload ID, Lead ID, company, person, phone, address"></label>
+                        <button type="button" id="ldmV2DoneExport" class="ldm-v2-secondary">↓ Export .XLSX</button>
+                        <button type="button" id="ldmV2RefreshDone" class="ldm-v2-secondary">↻ Refresh</button>
+                    </div>
+                    <nav class="ldm-v2-call-chips" id="ldmV2DoneStatusChips"><button type="button" class="is-active" data-done-filter="All">All</button><button type="button" data-done-filter="Missed / Overdue">Missed / Overdue</button><button type="button" data-done-filter="Switch Off">Switch Off</button><button type="button" data-done-filter="Call Cut">Call Cut</button><button type="button" data-done-filter="Invalid">Invalid</button><button type="button" data-done-filter="Received">Received</button></nav>
+                    <nav id="ldmV2DoneOutcomeChips" class="ldm-v2-outcome-chips" hidden><button type="button" class="is-active" data-done-outcome="All">All Received</button><button type="button" data-done-outcome="Transport Requirement Available">Transport Requirement Available</button><button type="button" data-done-outcome="Requested Company Visit">Requested Company Visit</button><button type="button" data-done-outcome="Requested Callback">Requested Callback</button><button type="button" data-done-outcome="No Current Requirement">No Current Requirement</button><button type="button" data-done-outcome="Not Interested">Not Interested</button><button type="button" data-done-outcome="Wrong Contact Person">Wrong Contact Person</button><button type="button" data-done-outcome="Existing Transporter">Existing Transporter</button></nav>
+                    <div class="ldm-v2-table-scroll ldm-v2-done-table-scroll"><table class="ldm-v2-table ldm-v2-done-table"><thead><tr><th>Stage</th><th>Upload ID</th><th>Lead ID</th><th>Lead Source</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Address</th><th>Call Status</th><th>Conversation Outcome</th><th>Remarks</th><th>Next Follow-up</th><th>Approved By</th><th>Approved Date</th></tr></thead><tbody id="ldmV2DoneBody"><tr><td colspan="14" class="ldm-v2-empty">Open this tab to load frozen actioned leads.</td></tr></tbody></table></div>
                 </section>
 
                 <div id="ldmV2FixBackdrop" class="ldm-v2-fix-backdrop" hidden>
@@ -313,6 +342,7 @@
                 if (selectedImportBatchId) loadImportErrors(selectedImportBatchId, true);
             }
             if (name === "calls") loadCallQueue();
+            if (name === "done") loadActionDone();
         };
         const makeCell = (row, text, className = "") => {
             const cell = document.createElement("td");
@@ -1137,27 +1167,84 @@
             }
         });
 
+        const downloadExcel = async (url, fallbackFilename, btn, origLabel) => {
+            if (btn) { btn.disabled = true; btn.textContent = "Exporting..."; }
+            try {
+                const headers = {};
+                const activeCid = String(cid() || document.documentElement.dataset.activeCompanyId || "").trim();
+                if (/^\d+$/.test(activeCid) && Number(activeCid) > 0) headers["x-company-id"] = activeCid;
+                const resp = await (window.erpPreviewDemo?.fetch || window.fetch)(url, {
+                    method: "GET",
+                    cache: "no-store",
+                    credentials: "same-origin",
+                    headers
+                });
+                const ct = (resp.headers.get("content-type") || "").toLowerCase();
+                if (!resp.ok || ct.includes("application/json")) {
+                    const data = ct.includes("application/json") ? await resp.json().catch(() => ({})) : {};
+                    const msg = data?.message || (resp.status === 401 ? "Session expired — please login again." : "Export karne ke liye data nahi mila.");
+                    message(msg, data?.empty ? "is-warning" : "is-error");
+                    return;
+                }
+                const blob = await resp.blob();
+                const cd = resp.headers.get("content-disposition") || "";
+                const m = cd.match(/filename="?([^"]+)"?/i);
+                const filename = m ? m[1] : fallbackFilename;
+                const link = document.createElement("a");
+                const objUrl = URL.createObjectURL(blob);
+                link.href = objUrl;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+                message("Downloaded " + filename + ".", "is-success");
+            } catch (e) {
+                message(e?.message || "Excel export failed.", "is-error");
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = origLabel; }
+            }
+        };
+
+        const populateBatchSelect = (selectEl, rows) => {
+            if (!selectEl) return;
+            const prev = selectEl.value || "ALL";
+            const counts = new Map();
+            rows.forEach(r => {
+                const code = String(r.upload_code || "MANUAL").trim() || "MANUAL";
+                counts.set(code, (counts.get(code) || 0) + 1);
+            });
+            const sorted = Array.from(counts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+            selectEl.replaceChildren();
+            addOption(selectEl, `All Uploads (${rows.length})`, "ALL");
+            sorted.forEach(([code, cnt]) => addOption(selectEl, `${code} (${cnt})`, code));
+            selectEl.value = counts.has(prev) ? prev : "ALL";
+        };
+
         let callQueueRows=[],activeCallFilter="All",activeOutcomeFilter="All",missedOnly=false;
+        let actionDoneRows=[],activeDoneFilter="All",activeDoneOutcome="All";
         const CALL_IMPORT_HEADERS=["Lead ID","Lead Source","Company Name","Contact Person","Contact Number","Address","Call Status","Lead Status","Conversation Outcome","Remarks","Next Follow-up Date","Action"];
         const callStatusOf=row=>row.call_outcome==="Contact Successful"?"Received":row.call_outcome==="Invalid Number"?"Invalid":row.call_outcome||"Uncalled";
         const isMissedLead=row=>!row.last_followup_at||(row.next_followup_date&&String(row.next_followup_date).slice(0,10)<new Date().toISOString().slice(0,10));
         const addOption=(select,label,value)=>{const o=document.createElement("option");o.value=value;o.textContent=label;select.appendChild(o);};
         const renderCallQueue=()=>{
-            const body=$("ldmV2CallQueueBody"),from=$("ldmV2FromDate").value,to=$("ldmV2ToDate").value,q=$("ldmV2CallSearch").value.trim().toLowerCase();
+            const body=$("ldmV2CallQueueBody"),from=$("ldmV2FromDate").value,to=$("ldmV2ToDate").value,q=$("ldmV2CallSearch").value.trim().toLowerCase(),batch=$("ldmV2CallBatchFilter")?.value||"ALL";
             $("ldmV2MissedCount").textContent=String(callQueueRows.filter(isMissedLead).length);$("ldmV2MissedToggle").classList.toggle("is-active",missedOnly);
-            const rows=callQueueRows.filter(row=>{const status=callStatusOf(row),d=String(row.created_at||"").slice(0,10);
+            const rows=callQueueRows.filter(row=>{const status=callStatusOf(row),d=String(row.created_at||"").slice(0,10),up=String(row.upload_code||"MANUAL");
+                if(batch!=="ALL"&&up!==batch)return false;
                 if(activeCallFilter!=="All"&&activeCallFilter!=="Missed / Overdue"&&status!==activeCallFilter)return false;
                 if((missedOnly||activeCallFilter==="Missed / Overdue")&&!isMissedLead(row))return false;
                 if(activeCallFilter==="Received"&&activeOutcomeFilter!=="All"&&row.business_classification!==activeOutcomeFilter)return false;
                 if(from&&d&&d<from)return false;if(to&&d&&d>to)return false;
-                if(q&&![row.lead_code,row.lead_source,row.source_name,row.company_name,row.contact_person_name,row.contact_number,row.address].some(v=>String(v||"").toLowerCase().includes(q)))return false;return true;});
+                if(q&&![up,row.lead_code,row.lead_source,row.source_name,row.company_name,row.contact_person_name,row.contact_number,row.address].some(v=>String(v||"").toLowerCase().includes(q)))return false;return true;});
             $("ldmV2OutcomeChips").hidden=activeCallFilter!=="Received";body.replaceChildren();
             const callAllCheck = $("ldmV2CallSelectAll");
             if (callAllCheck) { callAllCheck.checked = false; callAllCheck.indeterminate = false; }
-            if(!rows.length){body.innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">No leads match these filters.</td></tr>";updateCallDeleteButton();return;}
+            if(!rows.length){body.innerHTML="<tr><td colspan=\"14\" class=\"ldm-v2-empty\">No pending leads match these filters. Approved leads are in 05 · Action Done.</td></tr>";updateCallDeleteButton();return;}
             const statuses=["Switch Off","Invalid","Call Cut","Received"],outcomes=["Transport Requirement Available","Requested Company Visit","Requested Callback","No Current Requirement","Not Interested","Wrong Contact Person","Existing Transporter"];
             rows.forEach(item=>{const tr=document.createElement("tr");
                 const leadIdCell=makeCell(tr,"","ldm-v2-readonly-cell ldm-v2-lead-id-cell");leadIdCell.textContent="";const rowCheck=document.createElement("input");rowCheck.type="checkbox";rowCheck.className="ldm-v2-call-row-check";rowCheck.value=String(item.lead_id);rowCheck.addEventListener("change",updateCallDeleteButton);leadIdCell.append(rowCheck,document.createTextNode(" "+(item.lead_code||"—")));
+                makeCell(tr,item.upload_code||"MANUAL","ldm-v2-readonly-cell ldm-v2-upload-code-cell");
                 [item.source_name||item.lead_source,item.company_name,item.contact_person_name,item.contact_number,item.address].forEach(v=>makeCell(tr,v,"ldm-v2-readonly-cell"));
                 const callCell=document.createElement("td"),call=document.createElement("select");call.className="ldm-v2-row-call-status";addOption(call,"Select","");statuses.forEach(v=>addOption(call,v,v));call.value=callStatusOf(item)==="Uncalled"?"":callStatusOf(item);callCell.appendChild(call);tr.appendChild(callCell);
                 const statusCell=document.createElement("td"),leadStatus=document.createElement("select");addOption(leadStatus,"Open","Open");addOption(leadStatus,"Close","Close");leadStatus.value=item.lead_status||((call.value==="Invalid"||item.business_classification==="Not Interested")?"Close":"Open");leadStatus.disabled=true;statusCell.appendChild(leadStatus);tr.appendChild(statusCell);
@@ -1172,14 +1259,78 @@
                     try{await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/followups",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:nd||null,remarks:remark.value.trim()});message(item.lead_code+" saved successfully.","is-success");await loadCallQueue();}
                     catch(e){message(e.message||"Unable to save "+item.lead_code+".","is-error");}finally{save.disabled=false;save.textContent="✓";}});body.appendChild(tr);});$("ldmV2CallSelectAll").checked=false;updateCallDeleteButton();};
         const updateCallDeleteButton=()=>{const n=host.querySelectorAll(".ldm-v2-call-row-check:checked").length;$("ldmV2CallDeleteSelected").disabled=n===0;$("ldmV2CallApproveSelected").disabled=n===0;};
-        const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
+        const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];populateBatchSelect($("ldmV2CallBatchFilter"),callQueueRows);renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"14\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
+
+        const renderActionDone=()=>{
+            const body=$("ldmV2DoneBody");
+            const batch=$("ldmV2DoneBatchFilter")?.value||"ALL";
+            const stageFilter=$("ldmV2DoneStageFilter")?.value||"ALL";
+            const from=$("ldmV2DoneFromDate")?.value||"";
+            const to=$("ldmV2DoneToDate")?.value||"";
+            const q=($("ldmV2DoneSearch")?.value||"").trim().toLowerCase();
+            const openCnt=actionDoneRows.filter(x=>x.lead_stage==="OPEN").length;
+            const closedCnt=actionDoneRows.filter(x=>x.lead_stage==="CLOSED").length;
+            $("ldmV2DoneTotal").textContent=String(actionDoneRows.length);
+            $("ldmV2DoneOpen").textContent=String(openCnt);
+            $("ldmV2DoneClosed").textContent=String(closedCnt);
+            const rows=actionDoneRows.filter(row=>{
+                const status=callStatusOf(row),up=String(row.upload_code||"MANUAL"),d=String(row.action_at||row.created_at||"").slice(0,10);
+                if(batch!=="ALL"&&up!==batch)return false;
+                if(stageFilter!=="ALL"&&row.lead_stage!==stageFilter)return false;
+                if(activeDoneFilter==="Missed / Overdue"){if(!row.next_followup_date||String(row.next_followup_date).slice(0,10)>=new Date().toISOString().slice(0,10))return false;}
+                else if(activeDoneFilter!=="All"&&status!==activeDoneFilter)return false;
+                if(activeDoneFilter==="Received"&&activeDoneOutcome!=="All"&&row.business_classification!==activeDoneOutcome)return false;
+                if(from&&d&&d<from)return false;
+                if(to&&d&&d>to)return false;
+                if(q&&![up,row.lead_code,row.lead_source,row.source_name,row.company_name,row.contact_person_name,row.contact_number,row.address,row.business_classification,row.latest_remark].some(v=>String(v||"").toLowerCase().includes(q)))return false;
+                return true;
+            });
+            $("ldmV2DoneShown").textContent=String(rows.length);
+            $("ldmV2DoneOutcomeChips").hidden=activeDoneFilter!=="Received";
+            body.replaceChildren();
+            if(!rows.length){
+                body.innerHTML="<tr><td colspan=\"14\" class=\"ldm-v2-empty\">No actioned leads match these filters.</td></tr>";
+                return;
+            }
+            rows.forEach(item=>{
+                const tr=document.createElement("tr");
+                const stTd=document.createElement("td");
+                const badge=document.createElement("span");
+                badge.className="ldm-v2-stage-badge "+(item.lead_stage==="OPEN"?"is-open":"is-closed");
+                badge.textContent=item.lead_stage==="OPEN"?"OPEN":"CLOSED";
+                stTd.appendChild(badge);
+                tr.appendChild(stTd);
+                makeCell(tr,item.upload_code||"MANUAL","ldm-v2-upload-code-cell");
+                makeCell(tr,item.lead_code||"—","ldm-v2-lead-id-cell");
+                [item.source_name||item.lead_source,item.company_name,item.contact_person_name,item.contact_number,item.address].forEach(v=>makeCell(tr,v,"ldm-v2-readonly-cell"));
+                makeCell(tr,callStatusOf(item));
+                makeCell(tr,item.business_classification||"—");
+                makeCell(tr,item.latest_remark||"—");
+                makeCell(tr,item.next_followup_date?String(item.next_followup_date).slice(0,10):"—");
+                makeCell(tr,item.action_by||"—");
+                makeCell(tr,item.action_at?new Date(item.action_at).toLocaleDateString("en-IN"):"—");
+                body.appendChild(tr);
+            });
+        };
+        const loadActionDone=async()=>{
+            try{
+                const r=await api("/api/leads/action-done");
+                actionDoneRows=Array.isArray(r?.leads)?r.leads:[];
+                populateBatchSelect($("ldmV2DoneBatchFilter"),actionDoneRows);
+                renderActionDone();
+            }catch(e){
+                $("ldmV2DoneBody").innerHTML="<tr><td colspan=\"14\" class=\"ldm-v2-empty\">Could not load Action Done history.</td></tr>";
+                message(e.message||"Unable to load Action Done history.","is-error");
+            }
+        };
+
         $("ldmV2CallSelectAll").addEventListener("change",()=>{host.querySelectorAll(".ldm-v2-call-row-check").forEach(x=>x.checked=$("ldmV2CallSelectAll").checked);updateCallDeleteButton();});
         $("ldmV2CallApproveSelected").addEventListener("click",async()=>{
             const selected=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked"));if(!selected.length)return;
             const items=[],skipped=[];
             for(const check of selected){
                 const tr=check.closest("tr"),item=callQueueRows.find(x=>String(x.lead_id)===check.value);if(!item)continue;
-                const call=tr.querySelector(".ldm-v2-row-call-status"),outcome=tr.querySelector(".ldm-v2-row-outcome"),remark=tr.querySelector(".ldm-v2-row-remark"),date=tr.querySelector(".ldm-v2-row-date"),leadStatus=tr.querySelector("td:nth-child(8) select");
+                const call=tr.querySelector(".ldm-v2-row-call-status"),outcome=tr.querySelector(".ldm-v2-row-outcome"),remark=tr.querySelector(".ldm-v2-row-remark"),date=tr.querySelector(".ldm-v2-row-date"),leadStatus=tr.querySelector("td:nth-child(9) select");
                 const s=call.value,c=outcome.value,nd=date.value||"",code=item.lead_code||("Lead "+item.lead_id);
                 if(!s){skipped.push(code+": Select Call Status.");continue;}
                 if(s==="Received"&&!c){skipped.push(code+": Select Conversation Outcome.");continue;}
@@ -1202,7 +1353,7 @@
                 const serverErrs=Array.isArray(res?.errors)?res.errors:[];
                 const totalFailed=skipped.length+Number(sum.failed||serverErrs.length||0);
                 const firstErr=skipped[0]||(serverErrs[0]?((serverErrs[0].lead_code||("Lead "+serverErrs[0].lead_id))+": "+serverErrs[0].reason):"");
-                const msg=approved+" lead(s) approved ("+(sum.open||0)+" Open, "+(sum.closed||0)+" Closed)"+(totalFailed?("; "+totalFailed+" skipped."+(firstErr?" First error: "+firstErr:"")):".");
+                const msg=approved+" lead(s) moved to 05 · Action Done ("+(sum.open||0)+" Open, "+(sum.closed||0)+" Closed)"+(totalFailed?("; "+totalFailed+" skipped."+(firstErr?" First error: "+firstErr:"")):".");
                 message(msg,approved===0?"is-error":totalFailed?"is-warning":"is-success");
                 shouldReload=true;
             }catch(e){
@@ -1218,7 +1369,7 @@
                 btn.textContent="✓ Approve Selected";
                 updateCallDeleteButton();
             }
-            if(shouldReload)await loadCallQueue();
+            if(shouldReload){await loadCallQueue();if(!$("ldmV2DoneBody")?.closest("[hidden]"))await loadActionDone();}
         });
         $("ldmV2CallDeleteSelected").addEventListener("click",async()=>{
             const ids=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked")).map(x=>Number(x.value)).filter(n=>Number.isSafeInteger(n)&&n>0);
@@ -1240,13 +1391,32 @@
                 updateCallDeleteButton();
             }
         });
-        $("ldmV2CallExport").addEventListener("click",()=>window.location.assign("/api/leads/call-verification/export.xlsx"));
+        $("ldmV2CallExport").addEventListener("click",()=>{
+            const batch=$("ldmV2CallBatchFilter")?.value||"ALL";
+            if(!callQueueRows.length){message("Call Verification queue khali hai — export karne ke liye koi pending lead nahi hai.","is-warning");return;}
+            const url="/api/leads/call-verification/export.xlsx?scope=call_verification"+(batch&&batch!=="ALL"?("&batch_id="+encodeURIComponent(batch)):"");
+            downloadExcel(url,"RAJA_ERP_Lead_Call_Verification.xlsx",$("ldmV2CallExport"),"↓ Export .XLSX");
+        });
+        $("ldmV2DoneExport").addEventListener("click",()=>{
+            const batch=$("ldmV2DoneBatchFilter")?.value||"ALL";
+            if(!actionDoneRows.length){message("Action Done list khali hai — export karne ke liye koi lead nahi hai.","is-warning");return;}
+            const url="/api/leads/call-verification/export.xlsx?scope=action_done"+(batch&&batch!=="ALL"?("&batch_id="+encodeURIComponent(batch)):"");
+            downloadExcel(url,"RAJA_ERP_Lead_Action_Done.xlsx",$("ldmV2DoneExport"),"↓ Export .XLSX");
+        });
         $("ldmV2CallImportFile").addEventListener("change",()=>{const file=$("ldmV2CallImportFile").files?.[0];$("ldmV2CallImport").disabled=!file;if(file)message("Selected "+file.name+". Click Apply Excel to validate and upload.","");});
-        $("ldmV2CallImport").addEventListener("click",async()=>{const file=$("ldmV2CallImportFile").files?.[0];if(!file)return;const button=$("ldmV2CallImport");button.disabled=true;button.textContent="Reading...";try{const ext=file.name.toLowerCase().split(".").pop();let matrix;if(ext==="xlsx")matrix=await parseXlsxFile(file);else throw new Error("Upload the .xlsx file exported from Call Verification.");if(!matrix.length)throw new Error("No rows found.");const heads=matrix[0].map(normalizeHeader);if(!CALL_IMPORT_HEADERS.every((h,i)=>heads[i]===normalizeHeader(h)))throw new Error("Headers do not match the Call Verification export. Do not rename or reorder columns.");const rows=matrix.slice(1).filter(r=>r.some(v=>String(v||"").trim())).map(r=>{const rawDate=String(r[10]||"").trim();const dateValue=/^\d+(?:\.\d+)?$/.test(rawDate)?new Date(Date.UTC(1899,11,30)+Number(rawDate)*86400000).toISOString().slice(0,10):rawDate.slice(0,10);return {lead_id:String(r[0]||"").replace(/\u00a0/g," ").trim(),company_name:String(r[2]||"").replace(/\u00a0/g," ").trim(),contact_number:String(r[4]||"").replace(/\u00a0/g," ").trim(),call_status:String(r[6]||"").trim(),lead_status:String(r[7]||"").trim(),conversation_outcome:String(r[8]||"").trim(),remarks:String(r[9]||"").trim(),next_followup_date:dateValue,action:String(r[11]||"SAVE").trim()};});if(!rows.length)throw new Error("No data rows found.");if(!window.confirm("Apply "+rows.length+" Excel row(s) to Call Verification? SAVE updates call details (exact Lead ID, or unique Company + Phone match if Lead ID changed); DELETE archives by exact Lead ID only."))throw new Error("Excel upload cancelled.");button.textContent="Applying...";const result=await api("/api/leads/call-verification/import",{rows});const s=result.summary||{},failed=(result.results||[]).filter(x=>x.status==="error"),fb=Number(s.matched_by_fallback||0);message("Excel applied: "+(s.saved||0)+" saved"+(fb?" ("+fb+" matched by Company+Phone)":"")+" · "+(s.deleted||0)+" archived · "+(s.errors||0)+" errors."+(failed.length?" First error: "+failed[0].reason:""),failed.length?"is-warning":"is-success");$("ldmV2CallImportFile").value="";await loadCallQueue();}catch(e){message(e.message||"Excel upload failed.","is-error");}finally{button.textContent="↑ Apply Excel";button.disabled=!$("ldmV2CallImportFile").files?.length;}});
+        $("ldmV2CallImport").addEventListener("click",async()=>{const file=$("ldmV2CallImportFile").files?.[0];if(!file)return;const button=$("ldmV2CallImport");button.disabled=true;button.textContent="Reading...";try{const ext=file.name.toLowerCase().split(".").pop();let matrix;if(ext==="xlsx")matrix=await parseXlsxFile(file);else throw new Error("Upload the .xlsx file exported from Call Verification.");if(!matrix.length)throw new Error("No rows found.");const heads=matrix[0].map(normalizeHeader);if(!CALL_IMPORT_HEADERS.every((h,i)=>heads[i]===normalizeHeader(h)))throw new Error("Headers do not match the Call Verification export. Do not rename or reorder columns.");const rows=matrix.slice(1).filter(r=>r.some(v=>String(v||"").trim())).map(r=>{const rawDate=String(r[10]||"").trim();const dateValue=/^\d+(?:\.\d+)?$/.test(rawDate)?new Date(Date.UTC(1899,11,30)+Number(rawDate)*86400000).toISOString().slice(0,10):rawDate.slice(0,10);return {lead_id:String(r[0]||"").replace(/\u00a0/g," ").trim(),company_name:String(r[2]||"").replace(/\u00a0/g," ").trim(),contact_number:String(r[4]||"").replace(/\u00a0/g," ").trim(),call_status:String(r[6]||"").trim(),lead_status:String(r[7]||"").trim(),conversation_outcome:String(r[8]||"").trim(),remarks:String(r[9]||"").trim(),next_followup_date:dateValue,action:String(r[11]||"SAVE").trim()};});if(!rows.length)throw new Error("No data rows found.");if(!window.confirm("Apply "+rows.length+" Excel row(s) to Call Verification? SAVE updates pending Call Verification leads only (already-actioned leads are locked in 05 · Action Done)."))throw new Error("Excel upload cancelled.");button.textContent="Applying...";const result=await api("/api/leads/call-verification/import",{rows});const s=result.summary||{},failed=(result.results||[]).filter(x=>x.status==="error"),fb=Number(s.matched_by_fallback||0),aa=Number(s.already_actioned||0);message("Excel applied: "+(s.saved||0)+" saved"+(fb?" ("+fb+" matched by Company+Phone)":"")+" · "+(s.deleted||0)+" archived"+(aa?(" · "+aa+" already actioned (locked)"):"")+" · "+(s.errors||0)+" errors."+(failed.length?" First error: "+failed[0].reason:""),failed.length?"is-warning":"is-success");$("ldmV2CallImportFile").value="";await loadCallQueue();}catch(e){message(e.message||"Excel upload failed.","is-error");}finally{button.textContent="↑ Apply Excel";button.disabled=!$("ldmV2CallImportFile").files?.length;}});
         host.querySelectorAll("[data-call-filter]").forEach(b=>b.addEventListener("click",()=>{activeCallFilter=b.dataset.callFilter;activeOutcomeFilter="All";missedOnly=false;host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x===b));host.querySelectorAll("[data-outcome-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.outcomeFilter==="All"));renderCallQueue();}));
         host.querySelectorAll("[data-outcome-filter]").forEach(b=>b.addEventListener("click",()=>{activeOutcomeFilter=b.dataset.outcomeFilter;host.querySelectorAll("[data-outcome-filter]").forEach(x=>x.classList.toggle("is-active",x===b));renderCallQueue();}));
         $("ldmV2MissedToggle").addEventListener("click",()=>{missedOnly=!missedOnly;activeCallFilter=missedOnly?"Missed / Overdue":"All";host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.callFilter===activeCallFilter));renderCallQueue();});
-        ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch"].forEach(id=>$(id).addEventListener("input",renderCallQueue));$("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
+        ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch","ldmV2CallBatchFilter"].forEach(id=>$(id).addEventListener("input",renderCallQueue));
+        $("ldmV2CallBatchFilter").addEventListener("change",renderCallQueue);
+        $("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
+        host.querySelectorAll("[data-done-filter]").forEach(b=>b.addEventListener("click",()=>{activeDoneFilter=b.dataset.doneFilter;activeDoneOutcome="All";host.querySelectorAll("[data-done-filter]").forEach(x=>x.classList.toggle("is-active",x===b));host.querySelectorAll("[data-done-outcome]").forEach(x=>x.classList.toggle("is-active",x.dataset.doneOutcome==="All"));renderActionDone();}));
+        host.querySelectorAll("[data-done-outcome]").forEach(b=>b.addEventListener("click",()=>{activeDoneOutcome=b.dataset.doneOutcome;host.querySelectorAll("[data-done-outcome]").forEach(x=>x.classList.toggle("is-active",x===b));renderActionDone();}));
+        ["ldmV2DoneFromDate","ldmV2DoneToDate","ldmV2DoneSearch"].forEach(id=>$(id).addEventListener("input",renderActionDone));
+        ["ldmV2DoneBatchFilter","ldmV2DoneStageFilter"].forEach(id=>$(id).addEventListener("change",renderActionDone));
+        $("ldmV2RefreshDone").addEventListener("click",loadActionDone);
+        $("ldmV2DoneOpenOBP").addEventListener("click",()=>window.erpForms?.openLeadBusinessProfile?.({forceSameTab:true}));
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
     };
 })();

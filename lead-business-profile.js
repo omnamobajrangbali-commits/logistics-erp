@@ -4,17 +4,54 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     <section class="ldm-v2-business-view" id="ldmV2BusinessStandalone">
       <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
       <div id="ldmV2BusinessRegisterView">
-      <div class="ldm-v2-section-head">
-        <div><span class="ldm-v2-step">OPEN LEAD REGISTER</span><h3>Open Leads</h3><p>Leads ready for detailed business discussion and opportunity recording.</p></div>
-        <input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Search Lead ID, source, company, contact, number or address">
-        <button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button>
+      <div class="ldm-bp-hero">
+        <div>
+          <span class="ldm-v2-step">OBP-01 · OPEN LEAD REGISTER</span>
+          <h3>Open Leads</h3>
+          <p>Exact sync with <strong>05 · Action Done</strong>. Select rows to delete or click <strong>Open Profile</strong> to record full business requirements.</p>
+        </div>
+        <div class="ldm-bp-stats" id="ldmBpStats">
+          <div class="ldm-bp-stat is-open"><span>OPEN LEADS</span><strong id="ldmBpStatOpen">0</strong></div>
+          <div class="ldm-bp-stat is-closed"><span>CLOSED</span><strong id="ldmBpStatClosed">0</strong></div>
+          <div class="ldm-bp-stat is-pending"><span>PENDING CALL</span><strong id="ldmBpStatPending">0</strong></div>
+        </div>
       </div>
-      <div class="ldm-v2-business-list-card">
-        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-v2-business-header-table">
-          <thead><tr><th>Status</th><th>Lead ID</th><th>Lead Source</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Address</th><th>Actions</th></tr></thead>
-          <tbody id="ldmV2BusinessLeadRows"><tr><td colspan="8" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody>
+      <div class="ldm-bp-toolbar">
+        <div class="ldm-bp-field-wrap is-search">
+          <span>Search</span>
+          <input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Upload ID, Lead ID, company, contact, phone, address...">
+        </div>
+        <div class="ldm-bp-field-wrap">
+          <span>Upload Batch</span>
+          <select id="ldmBpBatchFilter" class="ldm-bp-batch-select"><option value="ALL">All Uploads</option></select>
+        </div>
+        <div class="ldm-bp-toolbar-actions">
+          <button type="button" id="ldmBpExportBtn" class="ldm-v2-secondary">↓ Export .XLSX</button>
+          <button type="button" id="ldmBpDeleteSelected" class="ldm-v2-danger" disabled>🗑 Delete Selected</button>
+          <button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button>
+        </div>
+      </div>
+      <div class="ldm-v2-business-list-card ldm-bp-table-card">
+        <div class="ldm-bp-table-meta">
+          <span id="ldmBpShownCount">0 leads shown</span>
+          <span id="ldmBpSelectedCount" hidden>0 selected</span>
+        </div>
+        <div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-bp-table">
+          <thead><tr>
+            <th class="ldm-bp-col-check"><input type="checkbox" id="ldmBpSelectAll" aria-label="Select all open leads"></th>
+            <th>Status</th>
+            <th>Upload ID</th>
+            <th>Lead ID</th>
+            <th>Lead Source</th>
+            <th>Company Name</th>
+            <th>Contact Person</th>
+            <th>Contact Number</th>
+            <th>Address</th>
+            <th>Call Outcome</th>
+            <th class="ldm-bp-col-actions">Actions</th>
+          </tr></thead>
+          <tbody id="ldmV2BusinessLeadRows"><tr><td colspan="11" class="ldm-v2-empty">Loading Open leads...</td></tr></tbody>
         </table></div>
-        <div class="ldm-v2-business-header-actions"><button type="button" id="ldmV2SaveLeadHeader" class="ldm-v2-primary" disabled>Save Lead Details</button></div>
       </div>
       </div>
       <div id="ldmV2BusinessFormWrap" hidden>
@@ -1132,70 +1169,165 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return inp;
   }
 
+  function updateBpSelectionUI() {
+    const checks = Array.from(list.querySelectorAll(".ldm-bp-row-check"));
+    const visibleChecks = checks.filter(ch => !ch.closest("tr")?.hidden);
+    const checkedCount = checks.filter(ch => ch.checked).length;
+    const delBtn = $("ldmBpDeleteSelected");
+    if (delBtn) {
+      delBtn.disabled = checkedCount === 0;
+      delBtn.textContent = checkedCount > 0 ? `🗑 Delete Selected (${checkedCount})` : "🗑 Delete Selected";
+    }
+    const selBadge = $("ldmBpSelectedCount");
+    if (selBadge) {
+      selBadge.hidden = checkedCount === 0;
+      selBadge.textContent = checkedCount + " selected";
+    }
+    const allBox = $("ldmBpSelectAll");
+    if (allBox) {
+      const visChecked = visibleChecks.filter(ch => ch.checked).length;
+      allBox.checked = visibleChecks.length > 0 && visChecked === visibleChecks.length;
+      allBox.indeterminate = visChecked > 0 && visChecked < visibleChecks.length;
+    }
+  }
+
+  function populateBpBatchSelect(rows) {
+    const sel = $("ldmBpBatchFilter");
+    if (!sel) return;
+    const prev = sel.value || "ALL";
+    const counts = new Map();
+    rows.forEach(r => {
+      const code = String(r.upload_code || "MANUAL").trim() || "MANUAL";
+      counts.set(code, (counts.get(code) || 0) + 1);
+    });
+    const sorted = Array.from(counts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+    sel.replaceChildren();
+    const mkOpt = (label, val) => { const o = document.createElement("option"); o.value = val; o.textContent = label; return o; };
+    sel.appendChild(mkOpt(`All Uploads (${rows.length})`, "ALL"));
+    sorted.forEach(([code, cnt]) => sel.appendChild(mkOpt(`${code} (${cnt})`, code)));
+    sel.value = counts.has(prev) ? prev : "ALL";
+  }
+
   function filterOpenLeads() {
     const q = ($("ldmV2BusinessSearch")?.value || "").trim().toLowerCase();
+    const batch = $("ldmBpBatchFilter")?.value || "ALL";
+    let shown = 0;
     list.querySelectorAll(".ldm-v2-business-lead-row").forEach(row => {
-      row.hidden = Boolean(q) && !row.dataset.search.includes(q);
+      const matchQ = !q || row.dataset.search.includes(q);
+      const matchB = batch === "ALL" || row.dataset.upload === batch;
+      const hide = !(matchQ && matchB);
+      row.hidden = hide;
+      if (!hide) shown++;
     });
+    const cntEl = $("ldmBpShownCount");
+    if (cntEl) cntEl.textContent = `${shown} of ${leads.length} open lead(s) shown`;
+    updateBpSelectionUI();
+  }
+
+  async function downloadOpenLeadsExcel() {
+    if (!leads.length) {
+      message("Open Leads list khali hai — export karne ke liye koi lead nahi hai.", "is-warning");
+      return;
+    }
+    const btn = $("ldmBpExportBtn");
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "Exporting...";
+    try {
+      const batch = $("ldmBpBatchFilter")?.value || "ALL";
+      const url = "/api/leads/call-verification/export.xlsx?scope=open" + (batch !== "ALL" ? ("&batch_id=" + encodeURIComponent(batch)) : "");
+      const headers = {};
+      const activeCid = String(document.documentElement.dataset.activeCompanyId || "").trim();
+      if (/^\d+$/.test(activeCid) && Number(activeCid) > 0) headers["x-company-id"] = activeCid;
+      const resp = await (window.erpPreviewDemo?.fetch || window.fetch)(url, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers
+      });
+      const ct = (resp.headers.get("content-type") || "").toLowerCase();
+      if (!resp.ok || ct.includes("application/json")) {
+        const data = ct.includes("application/json") ? await resp.json().catch(() => ({})) : {};
+        message(data?.message || "Open Leads export failed.", data?.empty ? "is-warning" : "is-error");
+        return;
+      }
+      const blob = await resp.blob();
+      const link = document.createElement("a");
+      const objUrl = URL.createObjectURL(blob);
+      link.href = objUrl;
+      link.download = "RAJA_ERP_Open_Leads.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+      message("Downloaded RAJA_ERP_Open_Leads.xlsx.", "is-success");
+    } catch (e) {
+      message(e?.message || "Export failed.", "is-error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
   }
 
   async function load() {
-    list.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Loading Open leads...</td></tr>';
+    list.innerHTML = '<tr><td colspan="11" class="ldm-v2-empty">Loading Open leads...</td></tr>';
     try {
       const r = await api("/api/leads/business-profiles");
       leads = Array.isArray(r?.leads) ? r.leads : [];
+      const sum = r?.summary || {};
+      if ($("ldmBpStatOpen")) $("ldmBpStatOpen").textContent = String(sum.open_count ?? leads.length);
+      if ($("ldmBpStatClosed")) $("ldmBpStatClosed").textContent = String(sum.closed_count ?? 0);
+      if ($("ldmBpStatPending")) $("ldmBpStatPending").textContent = String(sum.pending_call_count ?? 0);
+      populateBpBatchSelect(leads);
       list.replaceChildren();
       if (!leads.length) {
-        list.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">No Open leads.</td></tr>';
+        list.innerHTML = '<tr><td colspan="11" class="ldm-v2-empty">No Open leads found. Approve leads in LDM-01 → 04 · Call Verification first.</td></tr>';
         wrap.hidden = true;
+        filterOpenLeads();
         return;
       }
       leads.forEach(lead => {
+        const upCode = String(lead.upload_code || "MANUAL").trim() || "MANUAL";
         const tr = mk("tr", "ldm-v2-business-lead-row");
         tr.dataset.id = String(lead.lead_id);
-        tr.dataset.search = [lead.lead_code, lead.lead_source, lead.company_name, lead.contact_person_name, lead.contact_number, lead.address].join(" ").toLowerCase();
+        tr.dataset.upload = upCode;
+        tr.dataset.search = [upCode, lead.lead_code, lead.lead_source, lead.company_name, lead.contact_person_name, lead.contact_number, lead.address, lead.business_classification, lead.call_outcome].join(" ").toLowerCase();
 
-        // Fixed: Status
-        const stTd = mk("td", "ldm-v2-fixed-cell");
-        const stInp = makeFixedInput("Open");
-        stInp.dataset.header = "status";
-        stTd.appendChild(stInp);
+        // Checkbox
+        const cbTd = mk("td", "ldm-bp-col-check");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "ldm-bp-row-check";
+        cb.value = String(lead.lead_id);
+        cb.addEventListener("click", e => e.stopPropagation());
+        cb.addEventListener("change", updateBpSelectionUI);
+        cbTd.appendChild(cb);
+        tr.appendChild(cbTd);
+
+        // Status pill
+        const stTd = mk("td");
+        stTd.appendChild(mk("span", "ldm-v2-open-badge", "OPEN"));
         tr.appendChild(stTd);
 
-        // Fixed: Lead ID
-        const idTd = mk("td", "ldm-v2-fixed-cell");
-        const idInp = makeFixedInput(lead.lead_code);
-        idInp.dataset.header = "lead_code";
-        idTd.appendChild(idInp);
-        tr.appendChild(idTd);
+        // Upload ID
+        tr.appendChild(mk("td", "ldm-bp-upload-cell", upCode));
 
-        // Editable: Lead Source, Company Name, Contact Person; Fixed: Contact Number; Editable: Address
-        [
-          ["lead_source", lead.lead_source, false],
-          ["company_name", lead.company_name, false],
-          ["contact_person_name", lead.contact_person_name, false],
-          ["contact_number", lead.contact_number, true],
-          ["address", lead.address, false]
-        ].forEach(([key, val, isFixed]) => {
-          const td = mk("td", isFixed ? "ldm-v2-fixed-cell" : "");
-          if (isFixed) {
-            const inp = makeFixedInput(val);
-            inp.type = "tel";
-            inp.dataset.header = key;
-            td.appendChild(inp);
-          } else {
-            const el = key === "address" ? mk("textarea") : mk("input");
-            el.value = val || "";
-            el.dataset.header = key;
-            el.className = "ldm-v2-header-edit";
-            el.addEventListener("click", e => e.stopPropagation());
-            td.appendChild(el);
-          }
-          tr.appendChild(td);
-        });
+        // Lead ID
+        tr.appendChild(mk("td", "ldm-bp-leadid-cell", lead.lead_code || "—"));
 
-        const action = mk("td");
-        const button = mk("button", "ldm-v2-primary", "Open Profile");
+        // Clean readable text cells (no cramped inputs/scrollbars!)
+        tr.appendChild(mk("td", "ldm-bp-source-cell", lead.lead_source || "—"));
+        tr.appendChild(mk("td", "ldm-bp-company-cell", lead.company_name || "—"));
+        tr.appendChild(mk("td", "ldm-bp-person-cell", lead.contact_person_name || "—"));
+        tr.appendChild(mk("td", "ldm-bp-phone-cell", lead.contact_number || "—"));
+        tr.appendChild(mk("td", "ldm-bp-address-cell", lead.address || "—"));
+        const outcomeLabel = lead.business_classification || (lead.call_outcome === "Contact Successful" ? "Received" : lead.call_outcome === "Invalid Number" ? "Invalid" : lead.call_outcome) || "—";
+        tr.appendChild(mk("td", "ldm-bp-outcome-cell", outcomeLabel));
+
+        // Actions
+        const action = mk("td", "ldm-bp-col-actions");
+        const actWrap = mk("div", "ldm-bp-row-actions");
+        const button = mk("button", "ldm-v2-primary ldm-bp-open-btn", "Open Profile");
         button.type = "button";
         button.dataset.openProfile = String(lead.lead_id);
         button.addEventListener("click", e => {
@@ -1203,7 +1335,26 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           e.stopPropagation();
           select(lead, tr);
         });
-        action.appendChild(button);
+        const delBtn = mk("button", "ldm-bp-del-btn", "🗑");
+        delBtn.type = "button";
+        delBtn.title = "Delete / Archive " + (lead.lead_code || "lead");
+        delBtn.setAttribute("aria-label", "Delete " + (lead.lead_code || "lead"));
+        delBtn.addEventListener("click", async e => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!window.confirm("Remove " + (lead.lead_code || "this lead") + " (" + (lead.company_name || "") + ")? Unreferenced leads will be deleted; leads with linked history will be safely archived.")) return;
+          delBtn.disabled = true;
+          try {
+            const res = await api("/api/leads/" + encodeURIComponent(lead.lead_id) + "/delete", { confirm: true });
+            message(res?.message || "Lead removed.", "is-success");
+            await load();
+          } catch (err) {
+            message(err.message || "Unable to remove lead.", "is-error");
+            delBtn.disabled = false;
+          }
+        });
+        actWrap.append(button, delBtn);
+        action.appendChild(actWrap);
         tr.appendChild(action);
 
         tr.addEventListener("click", () => select(lead, tr));
@@ -1211,7 +1362,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       });
       filterOpenLeads();
     } catch (e) {
-      list.innerHTML = '<tr><td colspan="8" class="ldm-v2-empty">Could not load Open leads.</td></tr>';
+      list.innerHTML = '<tr><td colspan="11" class="ldm-v2-empty">Could not load Open leads.</td></tr>';
       message(e.message || "Could not load Open leads.", "is-error");
     }
   }
@@ -1224,9 +1375,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
     // Always open form immediately so button never fails silently
     wrap.hidden = false;
-    $("ldmV2SaveLeadHeader").disabled = false;
     $("ldmV2BusinessSelectedTitle").textContent = (lead.lead_code || "LEAD") + " · " + (lead.company_name || "");
-    $("ldmV2BusinessRecordMeta").textContent = "Loading Business Profile...";
+    $("ldmV2BusinessRecordMeta").textContent = (lead.upload_code ? "Upload " + lead.upload_code + " · " : "") + "Loading Business Profile...";
 
     const blankProfile = { lead_id: lead.lead_id, lead_code: lead.lead_code, profile_data: {} };
     if (!profile || String(profile.lead_id) !== String(lead.lead_id)) {
@@ -1330,24 +1480,6 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     renderProfile(profile);
   }
 
-  $("ldmV2SaveLeadHeader").addEventListener("click", async () => {
-    if (!selected) return;
-    const b = $("ldmV2SaveLeadHeader");
-    b.disabled = true;
-    try {
-      const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", { ...headerData(), lead_only: true });
-      selected = { ...selected, ...(r.lead || {}) };
-      message("Lead Master details corrected. Previous values are available in audit history; no Business Profile was created.", "is-success");
-      await load();
-      const tr = list.querySelector('[data-id="' + selected.lead_id + '"]');
-      if (tr) host.querySelectorAll(".ldm-v2-business-lead-row").forEach(x => x.classList.toggle("is-selected", x === tr));
-    } catch (e) {
-      message(e.message || "Lead details were not saved.", "is-error");
-    } finally {
-      b.disabled = false;
-    }
-  });
-
   $("ldmV2SaveBusinessProfile").addEventListener("click", async () => {
     const b = $("ldmV2SaveBusinessProfile");
     b.disabled = true;
@@ -1360,6 +1492,35 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     }
   });
 
+  $("ldmBpSelectAll").addEventListener("change", () => {
+    const checked = $("ldmBpSelectAll").checked;
+    list.querySelectorAll(".ldm-v2-business-lead-row:not([hidden]) .ldm-bp-row-check").forEach(cb => {
+      cb.checked = checked;
+    });
+    updateBpSelectionUI();
+  });
+
+  $("ldmBpDeleteSelected").addEventListener("click", async () => {
+    const ids = Array.from(list.querySelectorAll(".ldm-bp-row-check:checked")).map(x => Number(x.value)).filter(n => Number.isSafeInteger(n) && n > 0);
+    if (!ids.length) return;
+    if (!window.confirm("Remove " + ids.length + " selected Open lead(s)? Unreferenced leads will be deleted; leads with linked history will be safely archived.")) return;
+    const btn = $("ldmBpDeleteSelected");
+    btn.disabled = true;
+    btn.textContent = "Deleting...";
+    try {
+      const res = await api("/api/leads/bulk-delete", { lead_ids: ids });
+      message(res?.message || ((res?.total_processed || ids.length) + " selected lead(s) removed."), "is-success");
+      await load();
+    } catch (e) {
+      message(e.message || "Bulk delete failed.", "is-error");
+      await load();
+    } finally {
+      updateBpSelectionUI();
+    }
+  });
+
+  $("ldmBpExportBtn").addEventListener("click", downloadOpenLeadsExcel);
+  $("ldmBpBatchFilter").addEventListener("change", filterOpenLeads);
   $("ldmV2BusinessSearch").addEventListener("input", filterOpenLeads);
   $("ldmV2BusinessSearch").addEventListener("keydown", e => {
     if (e.key !== "Enter") return;
