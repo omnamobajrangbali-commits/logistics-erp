@@ -1968,6 +1968,23 @@ function updateErpWatch() {
     const y = now.getFullYear();
     dateEl.textContent = `${d} ${m} ${y}`;
   }
+
+  // Security Gate: live grandfather pendulum clock (separate IDs; no effect on ERP clocks).
+  const securityHour = document.getElementById('securityClockHour');
+  const securityMinute = document.getElementById('securityClockMinute');
+  const securitySecond = document.getElementById('securityClockSecond');
+  const securityTime = document.getElementById('securityClockTime');
+  const securityDate = document.getElementById('securityClockDate');
+  if (securityHour && securityMinute && securitySecond) {
+    const securitySec = now.getSeconds();
+    const securityMin = now.getMinutes();
+    const securityHr = now.getHours();
+    securityHour.style.transform = `rotate(${(securityHr % 12) * 30 + securityMin * 0.5}deg)`;
+    securityMinute.style.transform = `rotate(${securityMin * 6 + securitySec * 0.1}deg)`;
+    securitySecond.style.transform = `rotate(${securitySec * 6}deg)`;
+  }
+  if (securityTime) securityTime.textContent = now.toLocaleTimeString('en-IN', {hour12:true});
+  if (securityDate) securityDate.textContent = now.toLocaleDateString('en-IN', {weekday:'long', day:'2-digit', month:'long', year:'numeric'}).toUpperCase();
 }
 
 setInterval(updateErpWatch, 1000);
