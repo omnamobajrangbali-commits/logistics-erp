@@ -22,7 +22,6 @@ function getEncryptionKey() {
  if(!raw)throw new Error("TOTP_ENCRYPTION_KEY or a stable server session secret is required");
  return crypto.createHash("sha256").update(raw,"utf8").digest();
 }
-}
 
 function encryptSecret(plainSecret) {
     const key = getEncryptionKey();
