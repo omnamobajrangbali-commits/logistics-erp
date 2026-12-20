@@ -339,13 +339,14 @@
         const cBtn = document.createElement("button");
         cBtn.type = "button";
         cBtn.className = "app-select-option app-select-option-create" + (idx === highlightIdx ? " is-highlighted" : "");
-        cBtn.textContent = `+ Add "${qTrim}"`;
+        cBtn.textContent = "Add New Option";
+        cBtn.title = 'Add "' + qTrim + '" to this field';
         cBtn.addEventListener("mousedown", e => e.preventDefault());
         cBtn.addEventListener("click", async e => {
           e.stopPropagation();
           if (cBtn.disabled) return;
           cBtn.disabled = true;
-          cBtn.textContent = `Adding "${qTrim}"...`;
+          cBtn.textContent = "Saving New Option...";
 
           let finalVal = qTrim;
           let finalLabel = qTrim;
@@ -356,7 +357,7 @@
               if (res && typeof res === "object") {
                 if (res.ok === false) {
                   cBtn.disabled = false;
-                  cBtn.textContent = `+ Retry "${qTrim}"`;
+                  cBtn.textContent = "Retry Add New Option";
                   return;
                 }
                 finalVal = String(res.value ?? res.name ?? qTrim);
