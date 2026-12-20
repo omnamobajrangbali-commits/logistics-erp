@@ -3,15 +3,19 @@
 const $=id=>document.getElementById(id);
 const cid=()=>document.documentElement.dataset.activeCompanyId||"";
 async function api(url,body,methodOverride){
+ const headers={};
+ const activeCid=cid();
+ if(/^\d+$/.test(activeCid)&&Number(activeCid)>0)headers["x-company-id"]=activeCid;
  const options={cache:"no-store",credentials:"same-origin"};
  const m=methodOverride||(body!==undefined?"POST":"GET");
  if(m!=="GET"&&m!=="HEAD"){
   options.method=m;
   if(body!==undefined){
-   options.headers={"Content-Type":"application/json"};
+   headers["Content-Type"]="application/json";
    options.body=JSON.stringify(body);
   }
  }
+ if(Object.keys(headers).length)options.headers=headers;
  const response=await (window.erpPreviewDemo?.fetch||window.fetch)(url,options);
  const ct=(response.headers.get("content-type")||"").toLowerCase();
  if(!ct.includes("application/json")){

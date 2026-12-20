@@ -1176,16 +1176,49 @@
         $("ldmV2CallSelectAll").addEventListener("change",()=>{host.querySelectorAll(".ldm-v2-call-row-check").forEach(x=>x.checked=$("ldmV2CallSelectAll").checked);updateCallDeleteButton();});
         $("ldmV2CallApproveSelected").addEventListener("click",async()=>{
             const selected=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked"));if(!selected.length)return;
-            let done=0,failed=0;const btn=$("ldmV2CallApproveSelected");btn.disabled=true;btn.textContent="Approving...";
+            const items=[],skipped=[];
             for(const check of selected){
                 const tr=check.closest("tr"),item=callQueueRows.find(x=>String(x.lead_id)===check.value);if(!item)continue;
                 const call=tr.querySelector(".ldm-v2-row-call-status"),outcome=tr.querySelector(".ldm-v2-row-outcome"),remark=tr.querySelector(".ldm-v2-row-remark"),date=tr.querySelector(".ldm-v2-row-date"),leadStatus=tr.querySelector("td:nth-child(8) select");
-                const s=call.value,c=outcome.value;if(!s||(s==="Received"&&!c)||((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!date.value)){failed++;continue;}
+                const s=call.value,c=outcome.value,nd=date.value||"",code=item.lead_code||("Lead "+item.lead_id);
+                if(!s){skipped.push(code+": Select Call Status.");continue;}
+                if(s==="Received"&&!c){skipped.push(code+": Select Conversation Outcome.");continue;}
+                if((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!nd){skipped.push(code+": Next Follow-up Date is required.");continue;}
                 const co=s==="Received"?"Contact Successful":s==="Invalid"?"Invalid Number":s;
-                try{await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/approve-stage",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:date.value||null,remarks:remark.value.trim(),lead_status:leadStatus?.value||"Open"});done++;}
-                catch(e){failed++;message((item.lead_code||"Lead")+": "+(e.message||"Approval failed."),"is-error");}
+                items.push({lead_id:Number(item.lead_id),call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:nd||null,remarks:remark.value.trim(),lead_status:leadStatus?.value||"Open"});
             }
-            message(done+" lead(s) transferred out of Call Verification; "+failed+" not approved.","is-success");btn.textContent="✓ Approve Selected";await loadCallQueue();
+            if(!items.length){
+                message("0 lead(s) approved; "+skipped.length+" skipped."+(skipped.length?" First error: "+skipped[0]:""),"is-error");
+                return;
+            }
+            const btn=$("ldmV2CallApproveSelected");
+            btn.disabled=true;
+            btn.textContent="Approving "+items.length+"...";
+            let shouldReload=false;
+            try{
+                const res=await api("/api/leads/bulk-approve-stage",{items});
+                const sum=res?.summary||{};
+                const approved=Number(sum.approved||0);
+                const serverErrs=Array.isArray(res?.errors)?res.errors:[];
+                const totalFailed=skipped.length+Number(sum.failed||serverErrs.length||0);
+                const firstErr=skipped[0]||(serverErrs[0]?((serverErrs[0].lead_code||("Lead "+serverErrs[0].lead_id))+": "+serverErrs[0].reason):"");
+                const msg=approved+" lead(s) approved ("+(sum.open||0)+" Open, "+(sum.closed||0)+" Closed)"+(totalFailed?("; "+totalFailed+" skipped."+(firstErr?" First error: "+firstErr:"")):".");
+                message(msg,approved===0?"is-error":totalFailed?"is-warning":"is-success");
+                shouldReload=true;
+            }catch(e){
+                const errMsg=String(e?.message||"Bulk approval failed.");
+                if(/ERP LOGIN REQUIRED|HTTP 401/i.test(errMsg)){
+                    message("Session expired — please refresh page and login again, then re-select company.","is-error");
+                }else if(/SELECT AN ACTIVE COMPANY FIRST/i.test(errMsg)){
+                    message("No active company selected — please select company from top bar and try again.","is-error");
+                }else{
+                    message("Bulk approval failed: "+errMsg,"is-error");
+                }
+            }finally{
+                btn.textContent="✓ Approve Selected";
+                updateCallDeleteButton();
+            }
+            if(shouldReload)await loadCallQueue();
         });
         $("ldmV2CallDeleteSelected").addEventListener("click",async()=>{
             const ids=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked")).map(x=>Number(x.value)).filter(n=>Number.isSafeInteger(n)&&n>0);

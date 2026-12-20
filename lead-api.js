@@ -1615,6 +1615,168 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             } catch (err) { await client.query('ROLLBACK'); throw err; } finally { client.release(); }
         }
 
+        // Atomic BULK APPROVE from Call Verification (handles 100s of leads in 1 request / 1 transaction)
+        if (method === "POST" && urlPath === "/api/leads/bulk-approve-stage") {
+            const body = await readBody(req, 5 * 1024 * 1024);
+            const rawItems = Array.isArray(body.items) ? body.items : [];
+            if (!rawItems.length) return deny(res, 400, "SELECT AT LEAST ONE LEAD TO APPROVE.");
+            if (rawItems.length > 1000) return deny(res, 400, "BULK APPROVE LIMIT IS 1000 LEADS.");
+
+            const seenIds = new Set();
+            const candidates = [];
+            const rowErrors = [];
+            for (const raw of rawItems) {
+                const leadId = Number(raw?.lead_id);
+                if (!Number.isSafeInteger(leadId) || leadId <= 0) {
+                    rowErrors.push({ lead_id: raw?.lead_id ?? null, reason: "Invalid Lead ID." });
+                    continue;
+                }
+                if (seenIds.has(leadId)) continue;
+                seenIds.add(leadId);
+
+                const callOutcome = cleanStr(raw?.call_outcome, 140);
+                const classification = cleanStr(raw?.business_classification, 140);
+                const remarks = cleanText(raw?.remarks, 4000);
+                const nextDate = /^\d{4}-\d{2}-\d{2}$/.test(String(raw?.next_followup_date || "")) ? String(raw.next_followup_date) : null;
+                const leadStatus = String(raw?.lead_status || "Open").toLowerCase() === "close" ? "CLOSED" : "OPEN";
+
+                if (!callOutcome) {
+                    rowErrors.push({ lead_id: leadId, reason: "Select Call Status before approving." });
+                    continue;
+                }
+                if (callOutcome === "Contact Successful" && !classification) {
+                    rowErrors.push({ lead_id: leadId, reason: "Select Conversation Outcome." });
+                    continue;
+                }
+                if ((callOutcome === "Switch Off" || callOutcome === "Call Cut" || classification === "Requested Callback") && !nextDate) {
+                    rowErrors.push({ lead_id: leadId, reason: "Next Follow-up Date is required." });
+                    continue;
+                }
+                candidates.push({ leadId, callOutcome, classification, outcome: classification || callOutcome, remarks, nextDate, leadStatus });
+            }
+
+            if (!candidates.length) {
+                return sendJson(res, 200, {
+                    success: true,
+                    summary: { approved: 0, open: 0, closed: 0, failed: rowErrors.length, already_moved: 0 },
+                    errors: rowErrors.slice(0, 100),
+                    message: "0 lead(s) approved; " + rowErrors.length + " skipped."
+                });
+            }
+
+            const client = await pool.connect();
+            try {
+                await client.query("BEGIN");
+                const targetIds = candidates.map(c => c.leadId);
+                const currentRes = await client.query(
+                    `SELECT lead_id, lead_code, lead_stage
+                     FROM public.leads
+                     WHERE company_id = $1 AND lead_id = ANY($2::bigint[]) AND COALESCE(is_archived, FALSE) = FALSE
+                     FOR UPDATE`,
+                    [companyId, targetIds]
+                );
+                const leadById = new Map();
+                for (const row of currentRes.rows) leadById.set(Number(row.lead_id), row);
+
+                const toApprove = [];
+                let alreadyMoved = 0, openCount = 0, closedCount = 0;
+                for (const item of candidates) {
+                    const row = leadById.get(item.leadId);
+                    if (!row) {
+                        rowErrors.push({ lead_id: item.leadId, reason: "Lead not found or archived." });
+                        continue;
+                    }
+                    const stage = String(row.lead_stage || "CALL_VERIFICATION").toUpperCase();
+                    if (stage === "OPEN" || stage === "CLOSED") {
+                        alreadyMoved++;
+                        rowErrors.push({ lead_id: item.leadId, lead_code: row.lead_code, reason: "Lead has already left Call Verification." });
+                        continue;
+                    }
+                    toApprove.push({ ...item, leadCode: row.lead_code });
+                    if (item.leadStatus === "CLOSED") closedCount++;
+                    else openCount++;
+                }
+
+                if (toApprove.length) {
+                    await client.query(
+                        `INSERT INTO public.lead_followups (
+                            company_id, lead_id, followup_date, next_followup_date, outcome, remarks,
+                            call_outcome, business_classification, recorded_by, recorded_by_user_id
+                         )
+                         SELECT $1, t.lead_id, CURRENT_DATE, t.next_date, t.outcome, t.remarks,
+                                t.call_outcome, t.classification, $2, $3
+                         FROM UNNEST(
+                            $4::bigint[], $5::date[], $6::text[], $7::text[], $8::text[], $9::text[]
+                         ) AS t(lead_id, next_date, outcome, remarks, call_outcome, classification)`,
+                        [
+                            companyId,
+                            actor,
+                            actorId,
+                            toApprove.map(x => x.leadId),
+                            toApprove.map(x => x.nextDate),
+                            toApprove.map(x => x.outcome),
+                            toApprove.map(x => x.remarks),
+                            toApprove.map(x => x.callOutcome),
+                            toApprove.map(x => x.classification)
+                        ]
+                    );
+                    await client.query(
+                        `UPDATE public.leads l
+                         SET lead_stage = t.stage,
+                             latest_outcome = t.outcome,
+                             latest_remark = t.remarks,
+                             last_followup_at = NOW(),
+                             followup_count = COALESCE(l.followup_count, 0) + 1,
+                             updated_by = $2,
+                             updated_at = NOW()
+                         FROM UNNEST(
+                            $3::bigint[], $4::text[], $5::text[], $6::text[]
+                         ) AS t(lead_id, stage, outcome, remarks)
+                         WHERE l.company_id = $1 AND l.lead_id = t.lead_id`,
+                        [
+                            companyId,
+                            actor,
+                            toApprove.map(x => x.leadId),
+                            toApprove.map(x => x.leadStatus),
+                            toApprove.map(x => x.outcome),
+                            toApprove.map(x => x.remarks)
+                        ]
+                    );
+                    await client.query(
+                        `INSERT INTO public.lead_audit_log (
+                            company_id, lead_id, field_name, old_value, new_value,
+                            change_source, modified_by, modified_by_user_id
+                         )
+                         SELECT $1, t.lead_id, 'lead_stage', 'CALL_VERIFICATION', t.stage,
+                                'Call Verification Approval', $2, $3
+                         FROM UNNEST($4::bigint[], $5::text[]) AS t(lead_id, stage)`,
+                        [
+                            companyId,
+                            actor,
+                            actorId,
+                            toApprove.map(x => x.leadId),
+                            toApprove.map(x => x.leadStatus)
+                        ]
+                    );
+                }
+
+                await client.query("COMMIT");
+                const approved = toApprove.length;
+                const failed = rowErrors.length;
+                return sendJson(res, 200, {
+                    success: true,
+                    summary: { approved, open: openCount, closed: closedCount, failed, already_moved: alreadyMoved },
+                    errors: rowErrors.slice(0, 100),
+                    message: `${approved} lead(s) approved (${openCount} Open, ${closedCount} Closed)` + (failed ? `; ${failed} skipped.` : ".")
+                });
+            } catch (err) {
+                await client.query("ROLLBACK");
+                throw err;
+            } finally {
+                client.release();
+            }
+        }
+
         if (method === "GET" && urlPath === "/api/leads/call-queue") {
             const r = await pool.query(
                 "SELECT l.lead_id, l.lead_code, l.company_name, l.contact_person_name, l.contact_number, l.address, COALESCE(ls.source_name,l.lead_source,'') AS source_name, COALESCE(f.call_outcome,'') AS call_outcome, COALESCE(f.business_classification,'') AS business_classification, f.next_followup_date, COALESCE(f.remarks,l.latest_remark,'') AS latest_remark, l.last_followup_at, l.created_at FROM public.leads l LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id LEFT JOIN LATERAL (SELECT call_outcome,business_classification,next_followup_date,remarks FROM public.lead_followups WHERE company_id=l.company_id AND lead_id=l.lead_id ORDER BY created_at DESC,followup_id DESC LIMIT 1) f ON TRUE WHERE l.company_id=$1 AND COALESCE(l.is_archived,FALSE)=FALSE AND COALESCE(l.lead_stage,'CALL_VERIFICATION')='CALL_VERIFICATION' ORDER BY l.created_at DESC",
