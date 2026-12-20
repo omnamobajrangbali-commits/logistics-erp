@@ -660,7 +660,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       const val = isMulti ? coerceMulti(rawVal) : coerceSingle(rawVal);
 
       // Ensure existing saved value isn't lost visually even if legacy
-      const optionList = Array.isArray(opts) ? opts.slice() : [];
+      const optionList = mergedFieldOptions(fieldNo, opts);
       const hasVal = v => optionList.some(o => (typeof o === "object" ? o.value : o) === v);
       (isMulti ? val : (val ? [val] : [])).forEach(v => {
         if (v && !hasVal(v)) optionList.push(v);
@@ -685,6 +685,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         searchPlaceholder: "Type to filter...",
         clearable: true,
         searchable: true,
+        allowCreate: true,
+        onCreate: typedValue => createCustomDropdownOption(fieldNo, typedValue),
         onChange: next => {
           otherInput.hidden = !shouldShowOther(next);
           if (shouldShowOther(next)) setTimeout(() => otherInput.focus(), 10);
@@ -709,7 +711,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         searchPlaceholder: "Type city / district / state...",
         clearable: true,
         searchable: true,
-        onSearch: fetchIndianLocations
+        allowCreate: true,
+        onCreate: typedValue => createCustomDropdownOption(fieldNo, typedValue),
+        onSearch: async query => {
+          const remote = await fetchIndianLocations(query);
+          return mergedFieldOptions(fieldNo, remote);
+        }
       });
       fieldWrap.appendChild(select.el);
       fieldGetters.set(fieldNo, { getValue: () => select.getValue() || "" });
