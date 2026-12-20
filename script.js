@@ -316,15 +316,6 @@ document.addEventListener("DOMContentLoaded", function () {
                     await completeLogin(verifyResult, stamp);
                 } else {
                     const loginResult=await api("/api/auth/login",{username:userField.value,password:passField.value,mode});
-                    if (loginResult?.requires2FASetup === true && loginResult?.challengeToken) {
-                        loginMessage.className="is-loading";
-                        loginMessage.textContent="PREPARING FIRST-TIME AUTHENTICATOR ENROLLMENT...";
-                        const setup = await api("/api/admin/2fa/setup", { challengeToken: loginResult.challengeToken });
-                        if (enrollmentQr) enrollmentQr.src = setup.qrCodeDataUrl;
-                        if (enrollmentSecret) enrollmentSecret.textContent = "MANUAL SETUP KEY: " + setup.secret;
-                        showStep2(loginResult.challengeToken, true);
-                        return;
-                    }
                     if (loginResult?.requires2FA === true && loginResult?.challengeToken) {
                         showStep2(loginResult.challengeToken, false);
                         return;
