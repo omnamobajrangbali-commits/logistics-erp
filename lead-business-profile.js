@@ -338,75 +338,75 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         [1, "Industry / Sector", "combo", options.industry],
         [2, "Nature of Business", "combo", options.natureOfBusiness],
         [3, "Main Products / Goods Handled", "combo", options.mainProducts],
-        [4, "Nature of Goods", "combo", options.natureOfGoods],
-        [5, "Business Operating Locations", "combo", options.operatingLocations]
+        [5, "Nature of Goods", "combo", options.natureOfGoods],
+        [6, "Business Operating Locations", "combo", options.operatingLocations]
       ]
     },
     {
       key: "B",
       title: "B · Transportation Requirement",
       fields: [
-        [6, "Goods Movement Type", "combo", options.movement],
-        [7, "Requirement Frequency", "combo", options.frequency],
-        [8, "Expected Monthly Trips", "number"],
-        [9, "Expected Monthly Quantity", "number"],
-        [10, "Quantity Unit", "combo", options.quantity],
-        [11, "Preferred Vehicle Type", "combo", options.vehicle],
-        [12, "Preferred Vehicle Capacity", "text"],
-        [13, "Preferred Vehicle Body Type", "combo", options.body],
-        [14, "Load Type Preference", "combo", options.load]
+        [7, "Goods Movement Type", "combo", options.movement],
+        [8, "Requirement Frequency", "combo", options.frequency],
+        [9, "Expected Monthly Trips", "number"],
+        [10, "Expected Monthly Quantity", "number"],
+        [11, "Quantity Unit", "combo", options.quantity],
+        [12, "Preferred Vehicle Type", "combo", options.vehicle],
+        [13, "Preferred Vehicle Capacity", "text"],
+        [14, "Preferred Vehicle Body Type", "combo", options.body],
+        [15, "Load Type Preference", "combo", options.load]
       ]
     },
     {
       key: "C",
       title: "C · Route & Location Information",
       fields: [
-        [15, "Movement Coverage", "combo", options.coverage],
-        [16, "Origin Location", "location"],
-        [17, "Destination Location", "location"],
-        [18, "Major Business Routes", "textarea"],
-        [19, "Other Operating Regions", "textarea"],
-        [20, "Route Remarks", "textarea"]
+        [16, "Movement Coverage", "combo", options.coverage],
+        [17, "Origin Location", "location"],
+        [18, "Destination Location", "location"],
+        [19, "Major Business Routes", "textarea"],
+        [20, "Other Operating Regions", "textarea"],
+        [21, "Route Remarks", "textarea"]
       ]
     },
     {
       key: "D",
       title: "D · Commercial Information",
       fields: [
-        [21, "Preferred Rate Basis", "combo", options.rate],
-        [22, "Existing Transport Rate", "text"],
-        [23, "Expected Transport Rate", "text"],
-        [24, "Payment Terms", "combo", options.payment],
-        [25, "Credit Period", "text"],
-        [26, "Billing Frequency", "combo", options.billing],
-        [27, "Existing Transporter", "text"],
-        [28, "Current Transport Arrangement", "combo", options.arrangement]
+        [22, "Preferred Rate Basis", "combo", options.rate],
+        [23, "Existing Transport Rate", "text"],
+        [24, "Expected Transport Rate", "text"],
+        [25, "Payment Terms", "combo", options.payment],
+        [26, "Credit Period", "text"],
+        [27, "Billing Frequency", "combo", options.billing],
+        [28, "Existing Transporter", "text"],
+        [29, "Current Transport Arrangement", "combo", options.arrangement]
       ]
     },
     {
       key: "E",
       title: "E · Business Opportunity",
       fields: [
-        [29, "Current Transportation Problems", "multicombo", options.problems],
-        [30, "Additional Transport Requirement", "textarea"],
-        [31, "Expected Business Start Date", "date"],
-        [32, "Estimated Monthly Business Value", "number"],
-        [33, "Estimated Annual Business Value", "number"],
-        [34, "Business Opportunity Remarks", "textarea"],
-        [35, "Salesperson Assessment", "combo", options.assessment],
-        [36, "Next Business Discussion Date", "date"]
+        [30, "Current Transportation Problems", "multicombo", options.problems],
+        [31, "Additional Transport Requirement", "textarea"],
+        [32, "Expected Business Start Date", "date"],
+        [33, "Estimated Monthly Business Value", "number"],
+        [34, "Estimated Annual Business Value", "number"],
+        [35, "Business Opportunity Remarks", "textarea"],
+        [36, "Salesperson Assessment", "combo", options.assessment],
+        [37, "Next Business Discussion Date", "date"]
       ]
     },
     {
       key: "F",
       title: "F · Record Information",
       fields: [
-        [37, "Business Profile ID – Auto Generated", "readonly"],
-        [38, "Lead ID – Auto Linked", "readonly"],
-        [39, "Recorded By", "readonly"],
-        [40, "Record Date", "readonly"],
-        [41, "Last Modified By", "readonly"],
-        [42, "Last Modified Date", "readonly"]
+        [38, "Business Profile ID – Auto Generated", "readonly"],
+        [39, "Lead ID – Auto Linked", "readonly"],
+        [40, "Recorded By", "readonly"],
+        [41, "Record Date", "readonly"],
+        [42, "Last Modified By", "readonly"],
+        [43, "Last Modified Date", "readonly"]
       ]
     }
   ];
