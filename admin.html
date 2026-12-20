@@ -20,10 +20,10 @@
 <div class="page-head"><div><small>CONTROL PANEL</small><h1 id="pageTitle">User Master</h1><p>Manage user accounts and access to company workspaces.</p></div><span class="live">● SECURE ADMIN SESSION</span></div>
 <p id="adminMessage" role="status"></p>
 <section class="view" id="view-users">
-<div class="panel"><h2>CREATE / EDIT USER</h2><form id="userForm"><input id="userId" type="hidden"><div class="fields">
+<div class="panel"><h2>CREATE / EDIT USER</h2><form id="userForm" autocomplete="off"><input id="userId" type="hidden"><div class="fields">
 <label>FULL NAME<input id="fullName" required maxlength="150"></label>
 <label>USERNAME<input id="username" required maxlength="80"></label>
-<label>PASSWORD <small>(New user: required; edit: leave blank to keep current)</small><input id="password" type="password" minlength="12" maxlength="256"></label>
+<label>PASSWORD <small>(New user: required; edit: leave blank to keep current)</small><input id="password" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label>
 <label>COMPANY ACCESS <small>Use Ctrl / Command to select multiple companies</small><select id="companyIds" multiple size="4"></select></label>
 </div><div class="checks"><label><input id="canCreateCompany" type="checkbox"> CAN CREATE COMPANY</label><label><input id="isActive" type="checkbox" checked> ACTIVE USER</label></div><button class="primary" type="submit">SAVE USER</button><button class="secondary" id="resetUser" type="button">NEW / RESET</button></form></div>
 <div class="panel"><h2>REGISTERED USERS</h2><div class="table-wrap"><table><thead><tr><th>Name</th><th>Username</th><th>Type</th><th>Status</th><th>Action</th></tr></thead><tbody id="usersBody"></tbody></table></div></div>
