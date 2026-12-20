@@ -1173,7 +1173,19 @@
         const updateCallDeleteButton=()=>{const n=host.querySelectorAll(".ldm-v2-call-row-check:checked").length;$("ldmV2CallDeleteSelected").disabled=n===0;$("ldmV2CallApproveSelected").disabled=n===0;};
         const loadCallQueue=async()=>{try{const r=await api("/api/leads/call-queue");callQueueRows=Array.isArray(r?.leads)?r.leads:[];renderCallQueue();}catch(e){$("ldmV2CallQueueBody").innerHTML="<tr><td colspan=\"13\" class=\"ldm-v2-empty\">Could not load leads.</td></tr>";message(e.message||"Unable to load call list.","is-error");}};
         $("ldmV2CallSelectAll").addEventListener("change",()=>{host.querySelectorAll(".ldm-v2-call-row-check").forEach(x=>x.checked=$("ldmV2CallSelectAll").checked);updateCallDeleteButton();});
-        $("ldmV2CallApproveSelected").addEventListener("click",async()=>{const selected=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked"));if(!selected.length)return;let done=0;for(const check of selected){const tr=check.closest("tr"),item=callQueueRows.find(x=>String(x.lead_id)===check.value);if(!item)continue;const call=tr.querySelector(".ldm-v2-row-call-status"),outcome=tr.querySelector(".ldm-v2-row-outcome"),remark=tr.querySelector(".ldm-v2-row-remark"),date=tr.querySelector(".ldm-v2-row-date");const s=call.value,c=outcome.value;if(!s||(s==="Received"&&!c)||((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!date.value))continue;const co=s==="Received"?"Contact Successful":s==="Invalid"?"Invalid Number":s;await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/followups",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:date.value||null,remarks:remark.value.trim()});done++;}message(done+" selected lead(s) saved.","is-success");await loadCallQueue();});
+        $("ldmV2CallApproveSelected").addEventListener("click",async()=>{
+            const selected=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked"));if(!selected.length)return;
+            let done=0,failed=0;const btn=$("ldmV2CallApproveSelected");btn.disabled=true;btn.textContent="Approving...";
+            for(const check of selected){
+                const tr=check.closest("tr"),item=callQueueRows.find(x=>String(x.lead_id)===check.value);if(!item)continue;
+                const call=tr.querySelector(".ldm-v2-row-call-status"),outcome=tr.querySelector(".ldm-v2-row-outcome"),remark=tr.querySelector(".ldm-v2-row-remark"),date=tr.querySelector(".ldm-v2-row-date"),leadStatus=tr.querySelector("td:nth-child(8) select");
+                const s=call.value,c=outcome.value;if(!s||(s==="Received"&&!c)||((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!date.value)){failed++;continue;}
+                const co=s==="Received"?"Contact Successful":s==="Invalid"?"Invalid Number":s;
+                try{await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/approve-stage",{call_outcome:co,business_classification:s==="Received"?c:"",next_followup_date:date.value||null,remarks:remark.value.trim(),lead_status:leadStatus?.value||"Open"});done++;}
+                catch(e){failed++;message((item.lead_code||"Lead")+": "+(e.message||"Approval failed."),"is-error");}
+            }
+            message(done+" lead(s) transferred out of Call Verification; "+failed+" not approved.","is-success");btn.textContent="✓ Approve Selected";await loadCallQueue();
+        });
         $("ldmV2CallDeleteSelected").addEventListener("click",async()=>{
             const ids=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked")).map(x=>Number(x.value)).filter(n=>Number.isSafeInteger(n)&&n>0);
             if(!ids.length)return;
