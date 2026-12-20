@@ -2091,3 +2091,5 @@
   #erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock{min-height:230px}
   #erpLoginPanel.raja-security-panel .raja-security-panel__right{min-height:560px}
 }
+
+#erpLoginPanel.raja-security-panel .raja-security-panel__left{justify-content:flex-start}
