@@ -54,6 +54,8 @@ document.addEventListener("DOMContentLoaded", function () {
         const moduleHost = document.getElementById("companyModuleContainer");
         if (moduleHost) { moduleHost.classList.remove("ef-fullscreen-host"); moduleHost.replaceChildren(); }
         if (companyCreationPanel) { companyCreationPanel.classList.remove("company-form-fullscreen"); companyCreationPanel.hidden = true; }
+        document.body.classList.remove("admin-security-login");
+        loginPanel?.classList.remove("admin-security-mode");
         show(gateway,true); show(loginPanel,false); show(companyAccessPanel,false); show(erpWorkspace,false);
         loginForm.reset(); loginMessage.textContent="";
         document.getElementById("companyListContainer").replaceChildren();
@@ -126,7 +128,11 @@ document.addEventListener("DOMContentLoaded", function () {
         gatewayIntent = intent;
         generation++;
         loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
+        loginPanel.classList.toggle("admin-security-mode", intent === "administration");
+        document.body.classList.toggle("admin-security-login", intent === "administration");
         loginForm.reset(); loginMessage.textContent="";
+        const failedCount=document.getElementById("adminLoginFailedCount");
+        if(failedCount) failedCount.textContent="0";
         document.getElementById("loginTitle").textContent=intent==="select"?"USER / BRANCH LOGIN":"ADMIN LOGIN";
         document.getElementById("loginDescription").textContent=intent==="select"?"USE YOUR ASSIGNED COMPANY AND BRANCH ACCESS":"ADMINISTRATOR ACCESS ONLY";
         document.getElementById("loginCompanyName").textContent="";
@@ -156,16 +162,35 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
             });
         }
+        let loginSubmitting = false;
+        let adminLoginFailedAttempts = 0;
         loginForm.addEventListener("submit",async e=>{
-            e.preventDefault(); const btn=document.getElementById("erpLoginBtn");
+            e.preventDefault();
+            if(loginSubmitting) return;
+            const btn=document.getElementById("erpLoginBtn");
             const mode=loginMode, stamp=generation;
+            loginSubmitting = true;
             btn.disabled=true; document.getElementById("loginBackBtn").disabled=true; if(previewDemoBtn)previewDemoBtn.disabled=true;
             loginMessage.className="is-loading"; loginMessage.textContent="VERIFYING...";
             try {
                 const loginResult=await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
                 await completeLogin(loginResult, stamp);
-            } catch(err) { if(stamp===generation) { loginMessage.className="is-error"; loginMessage.textContent=err.message; } }
-            finally { btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; if(previewDemoBtn)previewDemoBtn.disabled=false; }
+            } catch(err) {
+                if(stamp===generation) {
+                    loginMessage.className="is-error";
+                    loginMessage.textContent=err.message;
+                    if(gatewayIntent==="administration") {
+                        adminLoginFailedAttempts++;
+                        const failedCount=document.getElementById("adminLoginFailedCount");
+                        if(failedCount) failedCount.textContent=String(adminLoginFailedAttempts);
+                        const passwordField=document.getElementById("erpLoginPassword");
+                        if(passwordField) { passwordField.focus(); passwordField.select(); }
+                    }
+                }
+            } finally {
+                loginSubmitting = false;
+                btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; if(previewDemoBtn)previewDemoBtn.disabled=false;
+            }
         });
         home();
     } else { console.error("GATEWAY HTML NOT FOUND"); show(companyAccessPanel,false); }
