@@ -1169,29 +1169,20 @@
 
 /* =========================================================
    RAJA ERP — ADMIN SECURITY PANEL (ISOLATED FULLSCREEN)
-   All selectors strictly prefixed with .raja-security-panel
+   Matches #erpLoginPanel.raja-security-panel directly so
+   header, cards, matrix table, summary strip, and footer
+   stay styled regardless of --active toggle state.
 ========================================================= */
-.raja-security-panel,
-.raja-security-panel * {
+#erpLoginPanel.raja-security-panel,
+#erpLoginPanel.raja-security-panel * {
   box-sizing: border-box;
 }
-.raja-security-panel .admin-security-header-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.raja-security-panel .admin-security-brand-title,
-.raja-security-panel .admin-security-breadcrumb,
-.raja-security-panel .raja-security-panel__card-head {
-  display: none;
-}
-.raja-security-panel.raja-security-panel--active {
+#erpLoginPanel.raja-security-panel {
   position: fixed !important;
   inset: 0 !important;
   width: 100vw !important;
-  height: 100vh !important;
   max-width: none !important;
+  height: 100vh !important;
   max-height: none !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -1199,7 +1190,6 @@
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
-  box-sizing: border-box !important;
   background: #f4f7fb !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -1208,40 +1198,40 @@
   font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
   text-transform: none;
 }
-.raja-security-panel.raja-security-panel--active[hidden] {
+#erpLoginPanel.raja-security-panel[hidden] {
   display: none !important;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active > .gw-window-title {
-  flex: 0 0 36px;
-  height: 36px;
-  min-height: 36px;
+
+/* Band 1: Top Header Bar */
+#erpLoginPanel.raja-security-panel > .gw-window-title {
+  flex: 0 0 40px;
+  height: 40px;
+  min-height: 40px;
   width: 100%;
+  margin: 0;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 16px;
-  margin: 0;
+  gap: 16px;
   background: #0f2942;
   border: 0;
   border-bottom: 1px solid #091b2e;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.35px;
 }
-.raja-security-panel.raja-security-panel--active .admin-security-legacy-title {
+#erpLoginPanel.raja-security-panel .admin-security-header-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+#erpLoginPanel.raja-security-panel .admin-security-legacy-title {
   display: none !important;
 }
-.raja-security-panel.raja-security-panel--active .admin-security-brand-title {
-  display: inline-block;
-  color: #ffffff;
-  font-size: 11.5px;
-  font-weight: 800;
-  letter-spacing: 0.45px;
-  white-space: nowrap;
-}
-.raja-security-panel.raja-security-panel--active .admin-security-shield {
+#erpLoginPanel.raja-security-panel .admin-security-shield {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
@@ -1249,46 +1239,53 @@
   height: 24px;
   flex: 0 0 24px;
   border-radius: 6px;
-  background: rgba(56, 181, 107, 0.16);
-  border: 1px solid rgba(56, 181, 107, 0.45);
+  background: rgba(56, 181, 107, 0.18);
+  border: 1px solid rgba(74, 222, 128, 0.45);
   color: #4ade80;
 }
-.raja-security-panel.raja-security-panel--active .admin-security-breadcrumb {
+#erpLoginPanel.raja-security-panel .admin-security-brand-title {
+  display: inline-block;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.45px;
+  white-space: nowrap;
+}
+#erpLoginPanel.raja-security-panel .admin-security-breadcrumb {
   display: inline-block;
   padding-left: 10px;
-  margin-left: 2px;
-  border-left: 1px solid rgba(255, 255, 255, 0.22);
+  border-left: 1px solid rgba(255, 255, 255, 0.24);
   color: #cbd5e1;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.1px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.raja-security-panel.raja-security-panel--active .admin-security-header-right {
+#erpLoginPanel.raja-security-panel .admin-security-header-right {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex: 0 0 auto;
 }
-.raja-security-panel.raja-security-panel--active .admin-security-protected {
+#erpLoginPanel.raja-security-panel .admin-security-protected {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
+  padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(56, 181, 107, 0.16);
-  border: 1px solid rgba(74, 222, 128, 0.42);
+  background: rgba(34, 197, 94, 0.18);
+  border: 1px solid rgba(74, 222, 128, 0.5);
   color: #bbf7d0;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.4px;
   white-space: nowrap;
 }
-.raja-security-panel .admin-security-protected i,
-.raja-security-panel .raja-security-panel__footer i,
-.raja-security-panel .raja-security-panel__green-dot {
+#erpLoginPanel.raja-security-panel .admin-security-protected i,
+#erpLoginPanel.raja-security-panel .raja-security-panel__footer i,
+#erpLoginPanel.raja-security-panel .raja-security-panel__green-dot {
   display: inline-block;
   width: 7px;
   height: 7px;
@@ -1296,30 +1293,37 @@
   border-radius: 50%;
   background: #22c55e;
 }
-.raja-security-panel.raja-security-panel--active .gw-version {
-  color: #e2e8f0;
-  font-size: 10.5px;
+#erpLoginPanel.raja-security-panel .gw-version {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+  font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
-.raja-security-panel.raja-security-panel--active > .raja-security-panel__grid {
+
+/* Band 2: Two-Column Workspace */
+#erpLoginPanel.raja-security-panel > .raja-security-panel__grid {
   flex: 1 1 auto;
   min-height: 0;
   width: 100%;
   max-width: none;
   margin: 0;
+  padding: 12px;
   display: grid;
   grid-template-columns: minmax(340px, 38%) minmax(0, 1fr);
   gap: 12px;
-  padding: 10px 12px;
   overflow: hidden;
   background: #f4f7fb;
 }
-.raja-security-panel.raja-security-panel--active .gw-login-visual {
+#erpLoginPanel.raja-security-panel .gw-login-visual {
   display: none !important;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__left,
-.raja-security-panel.raja-security-panel--active .raja-security-panel__right {
+#erpLoginPanel.raja-security-panel .raja-security-panel__left,
+#erpLoginPanel.raja-security-panel .raja-security-panel__right {
   min-width: 0;
   width: 100%;
   max-width: none;
@@ -1333,20 +1337,22 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px rgba(15, 41, 66, 0.08);
   overflow: hidden;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__left {
+
+/* Left Card: Admin Login & Security Gate */
+#erpLoginPanel.raja-security-panel .raja-security-panel__left {
   display: flex;
   flex-direction: column;
   justify-content: center;
   padding: clamp(20px, 2.8vw, 38px);
   overflow-y: auto;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__card-head {
+#erpLoginPanel.raja-security-panel .raja-security-panel__card-head {
   display: block;
   margin-bottom: 18px;
   padding-bottom: 14px;
   border-bottom: 1px solid #e2e8f0;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__card-kicker {
+#erpLoginPanel.raja-security-panel .raja-security-panel__card-kicker {
   display: inline-block;
   font-size: 10.5px;
   font-weight: 700;
@@ -1354,23 +1360,24 @@
   color: #1d4ed8;
   margin-bottom: 4px;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__card-title {
+#erpLoginPanel.raja-security-panel .raja-security-panel__card-title {
   margin: 0;
   color: #0f2942;
   font-size: 18px;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 1.25;
+  letter-spacing: 0.2px;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__card-sub {
+#erpLoginPanel.raja-security-panel .raja-security-panel__card-sub {
   margin: 6px 0 0;
   color: #475569;
   font-size: 12.5px;
   line-height: 1.45;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__login-meta {
+#erpLoginPanel.raja-security-panel .raja-security-panel__login-meta {
   display: none !important;
 }
-.raja-security-panel.raja-security-panel--active #erpLoginForm {
+#erpLoginPanel.raja-security-panel #erpLoginForm {
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -1378,10 +1385,10 @@
   margin: 0;
   padding: 0;
 }
-.raja-security-panel.raja-security-panel--active .gw-login-field {
+#erpLoginPanel.raja-security-panel .gw-login-field {
   margin: 10px 0;
 }
-.raja-security-panel.raja-security-panel--active .gw-login-field label {
+#erpLoginPanel.raja-security-panel .gw-login-field label {
   display: block;
   margin-bottom: 6px;
   color: #1e293b;
@@ -1389,7 +1396,7 @@
   font-weight: 600;
   letter-spacing: 0.2px;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active .gw-login-field input {
+#erpLoginPanel.raja-security-panel .gw-login-field input {
   width: 100%;
   height: 40px;
   min-height: 40px;
@@ -1403,24 +1410,24 @@
   font-size: 13.5px;
   text-transform: none;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active .gw-login-field input:focus {
+#erpLoginPanel.raja-security-panel .gw-login-field input:focus {
   outline: none;
   border-color: #1d4ed8;
   background: #ffffff;
   box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active .gw-password-group {
+#erpLoginPanel.raja-security-panel .gw-password-group {
   display: flex;
   gap: 0;
   min-width: 0;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active .gw-password-group input {
+#erpLoginPanel.raja-security-panel .gw-password-group input {
   flex: 1 1 auto;
   min-width: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active #gwTogglePassword {
+#erpLoginPanel.raja-security-panel #gwTogglePassword {
   flex: 0 0 68px;
   min-width: 68px;
   height: 40px;
@@ -1434,12 +1441,12 @@
   font-weight: 700;
   cursor: pointer;
 }
-.raja-security-panel.raja-security-panel--active .gw-login-actions {
+#erpLoginPanel.raja-security-panel .gw-login-actions {
   display: grid;
   gap: 10px;
   margin-top: 16px;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active #erpLoginBtn {
+#erpLoginPanel.raja-security-panel #erpLoginBtn {
   min-height: 42px;
   padding: 10px 14px;
   border: 1px solid #0f2942;
@@ -1453,14 +1460,14 @@
   letter-spacing: 0.4px;
   cursor: pointer;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active #previewDemoBtn {
+#erpLoginPanel.raja-security-panel #previewDemoBtn {
   min-height: 36px;
   border-radius: 6px;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
   font-size: 11.5px;
   font-weight: 700;
 }
-#erpLoginPanel.raja-security-panel.raja-security-panel--active #loginBackBtn {
+#erpLoginPanel.raja-security-panel #loginBackBtn {
   min-height: 38px;
   padding: 8px 14px;
   border-radius: 6px;
@@ -1473,19 +1480,21 @@
   font-weight: 700;
   cursor: pointer;
 }
-.raja-security-panel.raja-security-panel--active #erpLoginMessage {
+#erpLoginPanel.raja-security-panel #erpLoginMessage {
   margin-top: 12px;
   min-height: 18px;
   font-size: 12px;
   font-weight: 600;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__right {
+
+/* Right Card: Security & Access Overview */
+#erpLoginPanel.raja-security-panel .raja-security-panel__right {
   display: flex;
   flex-direction: column;
   padding: 14px;
   overflow: hidden;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__overview {
+#erpLoginPanel.raja-security-panel .raja-security-panel__overview {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -1495,7 +1504,9 @@
   gap: 12px;
   overflow: hidden;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__status-cards {
+
+/* 3 Status Cards Row */
+#erpLoginPanel.raja-security-panel .raja-security-panel__status-cards {
   flex: 0 0 auto;
   min-width: 0;
   width: 100%;
@@ -1503,52 +1514,70 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__status-card {
+#erpLoginPanel.raja-security-panel .raja-security-panel__status-card {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  border-bottom: 3px solid #94a3b8;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(15, 41, 66, 0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__status-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: #e0f2fe;
+  color: #0f2942;
+  font-size: 14px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__status-card > div {
   min-width: 0;
   width: 100%;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__status-card small {
+  display: block;
+  color: #334155;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.2px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__status-card strong {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 68px;
-  padding: 10px 12px;
-  border: 1px solid #cbd5e1;
-  border-bottom: 2px solid #94a3b8;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  box-shadow: 0 2px 4px rgba(15, 41, 66, 0.04);
-}
-.raja-security-panel.raja-security-panel--active .raja-security-panel__status-icon {
-  display: grid;
-  place-items: center;
-  flex: 0 0 34px;
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  background: #e0f2fe;
-  color: #0f2942;
-  font-size: 16px;
-}
-.raja-security-panel.raja-security-panel--active .raja-security-panel__status-card div {
-  min-width: 0;
-  display: grid;
-  gap: 3px;
-}
-.raja-security-panel.raja-security-panel--active .raja-security-panel__status-card small {
-  color: #475569;
+  align-self: flex-start;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #166534;
   font-size: 10px;
-  font-weight: 700;
-  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: 0.35px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__status-card strong {
-  color: #0f2942;
-  font-size: 12.5px;
-  font-weight: 700;
-  overflow-wrap: anywhere;
+#erpLoginPanel.raja-security-panel .raja-security-panel__green-dot {
+  position: absolute;
+  top: 12px;
+  right: 12px;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__green-dot {
-  margin-left: auto;
-}
-.raja-security-panel.raja-security-panel--active .raja-security-panel__matrix {
+
+/* Matrix Table */
+#erpLoginPanel.raja-security-panel .raja-security-panel__matrix {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -1560,72 +1589,86 @@
   overflow: hidden;
   background: #ffffff;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__section-heading {
+#erpLoginPanel.raja-security-panel .raja-security-panel__section-heading {
   flex: 0 0 auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 10px 14px;
   background: #f1f5f9;
   border-bottom: 1px solid #cbd5e1;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__section-heading small {
+#erpLoginPanel.raja-security-panel .raja-security-panel__section-heading small {
+  display: block;
   color: #475569;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.6px;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__section-heading h2 {
+#erpLoginPanel.raja-security-panel .raja-security-panel__section-heading h2 {
   margin: 2px 0 0;
   color: #0f2942;
   font-size: 13px;
   font-weight: 700;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__section-heading > span {
-  color: #475569;
+#erpLoginPanel.raja-security-panel .raja-security-panel__section-heading > span {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: #e2e8f0;
+  color: #334155;
   font-size: 10px;
   font-weight: 700;
   white-space: nowrap;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__table-wrap {
+#erpLoginPanel.raja-security-panel .raja-security-panel__table-wrap {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   width: 100%;
   overflow: auto;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__table-wrap table {
+#erpLoginPanel.raja-security-panel .raja-security-panel__table-wrap table {
   width: 100%;
   table-layout: auto;
   border-collapse: collapse;
   font-size: 12px;
   text-align: left;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__table-wrap th {
+#erpLoginPanel.raja-security-panel .raja-security-panel__table-wrap th {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 10px 12px;
-  background: #e2e8f0;
-  color: #0f2942;
+  padding: 8px 10px;
+  background: #1e293b;
+  color: #ffffff;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.4px;
   white-space: nowrap;
+  border-bottom: 1px solid #0f172a;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__table-wrap td {
-  padding: 11px 12px;
-  border-top: 1px solid #e2e8f0;
+#erpLoginPanel.raja-security-panel .raja-security-panel__table-wrap td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e2e8f0;
   color: #1e293b;
   white-space: nowrap;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__table-wrap td b {
+#erpLoginPanel.raja-security-panel .raja-security-panel__table-wrap tbody tr:hover {
+  background: #f8fafc;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__table-wrap td b {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
   color: #15803d;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__summary {
+
+/* Bottom 3 Summary Stats */
+#erpLoginPanel.raja-security-panel .raja-security-panel__summary {
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1633,113 +1676,117 @@
   min-width: 0;
   width: 100%;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__summary > div {
+#erpLoginPanel.raja-security-panel .raja-security-panel__summary > div {
   min-width: 0;
-  display: grid;
-  gap: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   padding: 10px 12px;
   border: 1px solid #cbd5e1;
+  border-bottom: 3px solid #94a3b8;
   border-radius: 8px;
-  background: #f8fafc;
+  background: #ffffff;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__summary small {
+#erpLoginPanel.raja-security-panel .raja-security-panel__summary small {
   color: #475569;
   font-size: 10px;
   font-weight: 700;
+  letter-spacing: 0.3px;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__summary strong {
+#erpLoginPanel.raja-security-panel .raja-security-panel__summary strong {
   color: #0f2942;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 800;
   line-height: 1.2;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__summary em {
+#erpLoginPanel.raja-security-panel .raja-security-panel__summary em {
   color: #64748b;
   font-size: 10px;
   font-style: normal;
 }
-.raja-security-panel.raja-security-panel--active > .raja-security-panel__footer {
-  flex: 0 0 26px;
-  height: 26px;
-  min-height: 26px;
+
+/* Band 3: Pinned Footer Bar */
+#erpLoginPanel.raja-security-panel > .raja-security-panel__footer {
+  flex: 0 0 30px;
+  height: 30px;
+  min-height: 30px;
   margin-top: auto;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
+  gap: 16px;
+  padding: 0 16px;
   background: #0f2942;
+  border-top: 1px solid #091b2e;
   color: #e2e8f0;
-  font-size: 10px;
+  font-size: 10.5px;
   letter-spacing: 0.25px;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__footer > span {
+#erpLoginPanel.raja-security-panel .raja-security-panel__footer > span {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-weight: 700;
   white-space: nowrap;
 }
-.raja-security-panel.raja-security-panel--active .raja-security-panel__footer strong {
-  color: #cbd5e1;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  text-align: center;
-}
-.raja-security-panel.raja-security-panel--active .raja-security-panel__footer small {
+#erpLoginPanel.raja-security-panel .raja-security-panel__footer strong {
   color: #cbd5e1;
   font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.45px;
+  text-align: center;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__footer small {
+  color: #cbd5e1;
+  font-size: 10.5px;
   font-weight: 600;
   white-space: nowrap;
 }
-.raja-security-panel.raja-security-panel--active > .gw-statusbar {
+#erpLoginPanel.raja-security-panel > .gw-statusbar {
   display: none !important;
 }
+
+/* Responsive Fallback */
 @media (max-width: 900px) {
-  .raja-security-panel.raja-security-panel--active {
+  #erpLoginPanel.raja-security-panel {
     overflow-y: auto !important;
     overflow-x: hidden !important;
   }
-  .raja-security-panel.raja-security-panel--active > .raja-security-panel__grid {
+  #erpLoginPanel.raja-security-panel > .raja-security-panel__grid {
     flex: 0 0 auto;
     grid-template-columns: 1fr;
     overflow: visible;
   }
-  .raja-security-panel.raja-security-panel--active .raja-security-panel__left {
+  #erpLoginPanel.raja-security-panel .raja-security-panel__left {
     min-height: 360px;
     overflow: visible;
   }
-  .raja-security-panel.raja-security-panel--active .raja-security-panel__right {
+  #erpLoginPanel.raja-security-panel .raja-security-panel__right,
+  #erpLoginPanel.raja-security-panel .raja-security-panel__overview {
     overflow: visible;
   }
-  .raja-security-panel.raja-security-panel--active .raja-security-panel__overview {
-    overflow: visible;
-  }
-  .raja-security-panel.raja-security-panel--active .admin-security-breadcrumb {
+  #erpLoginPanel.raja-security-panel .admin-security-breadcrumb {
     display: none;
   }
-  .raja-security-panel.raja-security-panel--active > .raja-security-panel__footer {
+  #erpLoginPanel.raja-security-panel > .raja-security-panel__footer {
     height: auto;
-    min-height: 32px;
+    min-height: 36px;
     flex-wrap: wrap;
     justify-content: center;
-    padding: 6px 10px;
+    padding: 6px 12px;
     text-align: center;
   }
 }
 @media (max-width: 560px) {
-  .raja-security-panel.raja-security-panel--active .raja-security-panel__status-cards {
+  #erpLoginPanel.raja-security-panel .raja-security-panel__status-cards,
+  #erpLoginPanel.raja-security-panel .raja-security-panel__summary {
     grid-template-columns: 1fr;
   }
-  .raja-security-panel.raja-security-panel--active .raja-security-panel__summary {
-    grid-template-columns: 1fr;
-  }
-  .raja-security-panel.raja-security-panel--active .raja-security-panel__footer strong {
+  #erpLoginPanel.raja-security-panel .raja-security-panel__footer strong {
     display: none;
   }
-  .raja-security-panel.raja-security-panel--active .raja-security-panel__section-heading {
+  #erpLoginPanel.raja-security-panel .raja-security-panel__section-heading {
     align-items: flex-start;
     flex-direction: column;
   }

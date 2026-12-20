@@ -157,7 +157,7 @@ document.addEventListener("DOMContentLoaded", function () {
         loginForm.reset(); loginMessage.textContent="";
         const failedCount=document.getElementById("adminLoginFailedCount");
         if(failedCount) failedCount.textContent="0";
-        document.getElementById("loginTitle").textContent=intent==="select"?"USER / BRANCH LOGIN":"ADMIN LOGIN";
+        document.getElementById("loginTitle").textContent="ADMIN LOGIN & SECURITY GATE";
         document.getElementById("loginDescription").textContent=intent==="select"?"USE YOUR ASSIGNED COMPANY AND BRANCH ACCESS":"ADMINISTRATOR ACCESS ONLY";
         document.getElementById("loginCompanyName").textContent="";
         if (previewDemoBtn) previewDemoBtn.hidden = !previewDemoAvailable;
