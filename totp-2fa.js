@@ -289,6 +289,73 @@ async function enableForAdmin({ pool, user, code, auditFn }) {
     };
 }
 
+
+async function startEnrollment({ pool, challengeToken }) {
+    await ensureSchema(pool);
+    const challenge = getChallenge(challengeToken);
+    if (!challenge || challenge.mode !== "enroll") {
+        return { ok: false, status: 401, message: "ENROLLMENT CHALLENGE EXPIRED. SIGN IN AGAIN." };
+    }
+    const r = await pool.query(
+        "SELECT user_id, full_name, username, is_super_admin FROM public.user_master WHERE user_id=$1 AND is_active=TRUE",
+        [challenge.userId]
+    );
+    const user = r.rows[0];
+    if (!user || user.is_super_admin !== true) {
+        consumeChallenge(challengeToken);
+        return { ok: false, status: 403, message: "SUPER ADMIN ACCESS REQUIRED." };
+    }
+    const setup = await setupForAdmin({ pool, user });
+    return { ok: true, body: { ...setup, challengeToken, expiresInMs: Math.max(0, challenge.expires - Date.now()) } };
+}
+
+async function completeEnrollment({ pool, challengeToken, code }) {
+    await ensureSchema(pool);
+    const challenge = getChallenge(challengeToken);
+    if (!challenge || challenge.mode !== "enroll") {
+        return { ok: false, status: 401, message: "ENROLLMENT CHALLENGE EXPIRED. SIGN IN AGAIN." };
+    }
+    const lock = checkLockout(challenge.userId);
+    if (lock.locked) {
+        const mins = Math.max(1, Math.ceil(lock.remainingMs / 60000));
+        return { ok: false, status: 429, message: `TOO MANY 2FA ATTEMPTS. LOCKED FOR ${mins} MIN.` };
+    }
+    const r = await pool.query(
+        "SELECT user_id, full_name, username, is_super_admin, can_create_company, totp_secret, totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE",
+        [challenge.userId]
+    );
+    const user = r.rows[0];
+    if (!user || user.is_super_admin !== true || user.totp_enabled === true || !user.totp_secret) {
+        consumeChallenge(challengeToken);
+        return { ok: false, status: 401, message: "2FA ENROLLMENT IS NOT AVAILABLE FOR THIS ACCOUNT." };
+    }
+    let secret;
+    try { secret = decryptSecret(user.totp_secret); }
+    catch { return { ok: false, status: 500, message: "2FA SECRET UNAVAILABLE. RESTART ENROLLMENT." }; }
+    const verified = verifyTotpWithWindow(secret, code);
+    if (!verified.valid) {
+        const fail = recordFailedAttempt(user.user_id);
+        return { ok: false, status: fail.lockedUntil > Date.now() ? 429 : 401,
+            message: fail.lockedUntil > Date.now() ? "TOO MANY 2FA ATTEMPTS. LOCKED FOR 15 MINUTES." : "INVALID 6-DIGIT AUTHENTICATOR CODE." };
+    }
+    const backupCodes = generateBackupCodes(BACKUP_CODE_COUNT);
+    const backupHashesJson = await hashBackupCodeList(backupCodes);
+    const updated = await pool.query(
+        `UPDATE public.user_master SET totp_enabled=TRUE, totp_last_step=$1, totp_backup_codes=$2
+          WHERE user_id=$3 AND is_active=TRUE AND is_super_admin=TRUE AND COALESCE(totp_enabled,FALSE)=FALSE
+          RETURNING user_id`,
+        [verified.timeStep, backupHashesJson, user.user_id]
+    );
+    if (!updated.rowCount) return { ok: false, status: 409, message: "2FA ENROLLMENT STATE CHANGED. SIGN IN AGAIN." };
+    consumeChallenge(challengeToken);
+    clearFailedAttempts(user.user_id);
+    return { ok: true, body: {
+        success: true, totpEnabled: true, backupCodes,
+        user: { user_id:user.user_id, full_name:user.full_name, username:user.username,
+            is_super_admin:user.is_super_admin, can_create_company:user.can_create_company }
+    }};
+}
+
 async function verifySecondFactor({ pool, challengeToken, code, isBackupCode }) {
     await ensureSchema(pool);
     const challenge = getChallenge(challengeToken);
