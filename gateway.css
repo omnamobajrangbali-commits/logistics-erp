@@ -1164,3 +1164,168 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+
+/* =========================================================
+   ADMIN SECURITY PANEL — STRICTLY SCOPED TO ADMIN LOGIN
+   Does not affect company create/select or ERP workspace.
+========================================================= */
+body.admin-security-login {
+    min-height: 100vh;
+    height: 100vh;
+    overflow: hidden;
+    background: #edf2f6;
+}
+body.admin-security-login .top-header { display: none !important; }
+body.admin-security-login .main-container {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+}
+#erpLoginPanel.admin-security-mode {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    min-height: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: #edf2f6;
+    overflow: hidden;
+    color: #17324a;
+    text-transform: none;
+    font-family: "Roboto Mono", monospace;
+}
+#erpLoginPanel.admin-security-mode[hidden] { display: none !important; }
+#erpLoginPanel.admin-security-mode .gw-window-title {
+    flex: 0 0 36px;
+    min-height: 36px;
+    padding: 0 17px;
+    display: flex;
+    align-items: center;
+    background: #0f2942;
+    border: 0;
+    box-shadow: inset 0 -1px #34516b;
+    color: #fff;
+    font-size: 12px;
+    letter-spacing: .5px;
+}
+.admin-security-shield { color: #8fc2e8; font-size: 18px; vertical-align: -2px; margin-right: 7px; }
+.admin-security-header-right { display: flex; align-items: center; gap: 15px; }
+.admin-security-protected { display: inline-flex; align-items: center; gap: 6px; color: #bce6c8; font-size: 9px; font-weight: 800; }
+.admin-security-protected i,.admin-security-footer i,.admin-security-green-dot { width: 7px; height: 7px; display: inline-block; border-radius: 50%; background: #38b56b; box-shadow: 0 0 0 3px #38b56b20; }
+.admin-security-user { color: #d9e7f2; font-size: 18px; }
+#erpLoginPanel.admin-security-mode .gw-toolbar {
+    flex: 0 0 28px;
+    min-height: 28px;
+    padding: 0 18px;
+    background: #e3eaf0;
+    border: 0;
+    border-bottom: 1px solid #cbd6df;
+    color: #526a7e;
+    font-size: 9px;
+    letter-spacing: .5px;
+}
+#erpLoginPanel.admin-security-mode .gw-login-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-columns: minmax(310px, 38fr) minmax(0, 62fr);
+    gap: 10px;
+    padding: 10px 12px;
+    background: #edf2f6;
+    overflow: hidden;
+}
+#erpLoginPanel.admin-security-mode .gw-login-visual { display: none !important; }
+#erpLoginPanel.admin-security-mode .gw-login-form-card,
+#erpLoginPanel.admin-security-mode .admin-security-overview {
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid #d1dbe4;
+    border-top: 1px solid #fff;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 3px 0 #c7d2dc, 0 5px 12px #17324a0d;
+    overflow: hidden;
+}
+#erpLoginPanel.admin-security-mode .gw-login-form-card { display: flex; flex-direction: column; justify-content: center; }
+#erpLoginPanel.admin-security-mode .gw-form-heading {
+    padding: 14px 20px;
+    background: #f5f8fb;
+    border-bottom: 1px solid #e2e9ef;
+    color: #183c59;
+    box-shadow: none;
+}
+#erpLoginPanel.admin-security-mode .gw-form-heading > span { color: #1c5b86; font-size: 20px; }
+#erpLoginPanel.admin-security-mode .gw-form-heading h2 { color: #173b58; font-size: 14px; letter-spacing: .8px; }
+#erpLoginPanel.admin-security-mode #erpLoginForm { width: 100%; max-width: 490px; margin: 0 auto; padding: 22px clamp(18px,4vw,48px); }
+#erpLoginPanel.admin-security-mode .gw-welcome { margin-bottom: 20px; text-align: left; }
+#erpLoginPanel.admin-security-mode .gw-user-emblem { width: 48px; height: 48px; margin: 0 0 12px; border-radius: 12px; background: linear-gradient(145deg,#e7f2fa,#cbddeb); border: 1px solid #aac5d9; box-shadow: inset 0 1px 2px #fff,0 3px 0 #9db4c6; }
+#erpLoginPanel.admin-security-mode .gw-user-emblem svg { width: 30px; height: 30px; }
+#erpLoginPanel.admin-security-mode .gw-user-emblem svg circle,
+#erpLoginPanel.admin-security-mode .gw-user-emblem svg path { fill: #245b82; }
+#erpLoginPanel.admin-security-mode .gw-welcome h3 { color: #163b59; font-size: 23px; margin: 0 0 5px; }
+#erpLoginPanel.admin-security-mode #loginDescription { color: #6a7d8e; font-size: 10px; }
+#erpLoginPanel.admin-security-mode .gw-login-field { margin: 13px 0; }
+#erpLoginPanel.admin-security-mode .gw-login-field label { color: #294b65; font-size: 10px; font-weight: 800; }
+#erpLoginPanel.admin-security-mode .gw-login-field input { min-height: 42px; border: 1px solid #bdcbd7; border-radius: 5px; background: #fbfdff; color: #17324a; font: 13px "Roboto Mono",monospace; text-transform: none; }
+#erpLoginPanel.admin-security-mode .gw-password-group { display: flex; }
+#erpLoginPanel.admin-security-mode .gw-password-group input { flex: 1; min-width: 0; }
+#erpLoginPanel.admin-security-mode #gwTogglePassword { min-width: 64px; border: 1px solid #bdcbd7; border-left: 0; border-radius: 0 5px 5px 0; background: #eaf0f5; color: #234b68; box-shadow: none; font-size: 10px; }
+.admin-security-2fa-note { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 12px 0 16px; color: #627789; font-size: 9px; font-weight: 700; }
+.admin-security-lock { color: #2b658d; font-size: 13px; }
+.admin-security-session { margin-left: auto; color: #48677f; }
+#erpLoginPanel.admin-security-mode .gw-login-actions { display: grid; gap: 9px; }
+#erpLoginPanel.admin-security-mode #erpLoginBtn { min-height: 43px; border-radius: 5px; background: linear-gradient(#28658e,#174568); box-shadow: 0 3px 0 #0f3451; font-size: 11px; letter-spacing: .5px; }
+#erpLoginPanel.admin-security-mode #loginBackBtn { min-height: 37px; border-radius: 5px; background: #f4f7fa; border: 1px solid #c7d3dd; color: #34536b; box-shadow: 0 2px 0 #c2ced8; font-size: 10px; }
+#erpLoginPanel.admin-security-mode #erpLoginMessage { margin-top: 12px; }
+#erpLoginPanel.admin-security-mode .admin-security-overview { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.admin-security-status-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.admin-security-status-card { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 62px; padding: 10px; border: 1px solid #d8e1e8; border-radius: 7px; background: linear-gradient(180deg,#fff,#f3f7fa); box-shadow: 0 2px 0 #d1dbe3; }
+.admin-security-status-icon { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; border-radius: 7px; background: #e7f0f7; color: #285e83; font-size: 17px; }
+.admin-security-status-card div { min-width: 0; display: grid; gap: 4px; }
+.admin-security-status-card small { color: #6b7e8d; font-size: 8px; font-weight: 700; line-height: 1.3; }
+.admin-security-status-card strong { color: #214b68; font-size: 10px; }
+.admin-security-green-dot { flex: 0 0 7px; margin-left: auto; }
+.admin-security-matrix { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; border: 1px solid #d8e1e8; border-radius: 7px; overflow: hidden; }
+.admin-security-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 13px; background: #f5f8fa; border-bottom: 1px solid #dce5ec; }
+.admin-security-section-heading small { color: #6b8090; font-size: 8px; font-weight: 800; letter-spacing: .8px; }
+.admin-security-section-heading h2 { margin: 3px 0 0; color: #1d425f; font-size: 11px; letter-spacing: .2px; }
+.admin-security-section-heading > span { color: #698092; font-size: 8px; font-weight: 700; white-space: nowrap; }
+.admin-security-table-wrap { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.admin-security-table-wrap table { width: 100%; border-collapse: collapse; font-size: 9px; text-align: left; }
+.admin-security-table-wrap th { position: sticky; top: 0; z-index: 1; background: #eaf0f5; color: #526c80; padding: 10px 9px; font-size: 8px; letter-spacing: .5px; }
+.admin-security-table-wrap td { padding: 11px 9px; border-top: 1px solid #edf1f4; color: #354f63; white-space: nowrap; }
+.admin-security-table-wrap td b { color: #28734a; font-size: 8px; }
+.admin-security-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.admin-security-summary > div { display: grid; gap: 4px; padding: 9px 11px; border: 1px solid #dce4eb; border-radius: 6px; background: #f8fafc; }
+.admin-security-summary small { color: #6b8090; font-size: 8px; font-weight: 800; }
+.admin-security-summary strong { color: #1d4c6b; font-size: 17px; }
+.admin-security-summary em { color: #8493a0; font-size: 7px; font-style: normal; }
+#erpLoginPanel.admin-security-mode .gw-statusbar { display: none; }
+.admin-security-footer { flex: 0 0 26px; min-height: 26px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 14px; background: #102b44; color: #d9e4ec; font-size: 8px; letter-spacing: .3px; }
+.admin-security-footer > span { display: flex; align-items: center; gap: 7px; font-weight: 800; }
+.admin-security-footer strong { color: #c5d6e2; font-size: 8px; }
+.admin-security-footer small { color: #aebfcd; font-size: 8px; }
+@media (max-width: 900px) {
+    body.admin-security-login { height: auto; min-height: 100vh; overflow: auto; }
+    body.admin-security-login .main-container { height: auto; min-height: 100vh; }
+    #erpLoginPanel.admin-security-mode { height: auto; min-height: 100vh; overflow: visible; }
+    #erpLoginPanel.admin-security-mode .gw-login-layout { grid-template-columns: minmax(0,1fr); overflow: visible; }
+    #erpLoginPanel.admin-security-mode .gw-login-form-card { min-height: 480px; }
+    #erpLoginPanel.admin-security-mode .admin-security-overview { min-height: 540px; }
+    .admin-security-footer { min-height: 40px; flex-wrap: wrap; justify-content: center; padding: 7px 10px; text-align: center; }
+}
+@media (max-width: 560px) {
+    .admin-security-status-cards { grid-template-columns: 1fr; }
+    .admin-security-status-card { min-height: 54px; }
+    .admin-security-summary { grid-template-columns: 1fr 1fr; }
+    .admin-security-footer strong { display: none; }
+    .admin-security-section-heading { align-items: flex-start; flex-direction: column; }
+    .admin-security-session { margin-left: 0; }
+    #erpLoginPanel.admin-security-mode .gw-login-form-card { min-height: 0; }
+}
