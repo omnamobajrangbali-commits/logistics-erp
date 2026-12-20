@@ -1361,6 +1361,16 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   });
 
   $("ldmV2BusinessSearch").addEventListener("input", filterOpenLeads);
+  $("ldmV2BusinessSearch").addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    filterOpenLeads();
+    const firstMatch = list.querySelector(".ldm-v2-business-lead-row:not([hidden])");
+    if (firstMatch) {
+      const lead = leads.find(item => String(item.lead_id) === firstMatch.dataset.id);
+      if (lead) select(lead, firstMatch);
+    }
+  });
   $("ldmV2RefreshBusiness").addEventListener("click", load);
   $("ldmV2BackToOpenLeads").addEventListener("click", () => {
     wrap.hidden = true;
