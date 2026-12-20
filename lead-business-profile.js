@@ -588,8 +588,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
             value: initial,
             placeholder: "Search Indian city, district or state...",
             searchPlaceholder: "Type city / district / state...",
-            allowCreate: false,
-            onSearch: fetchIndianLocations,
+            allowCreate: true,
+            onCreate: typedValue => createCustomDropdownOption(key === "origin_location" ? 17 : 18, typedValue),
+            onSearch: async query => {
+              const remote = await fetchIndianLocations(query);
+              return mergedFieldOptions(key === "origin_location" ? 17 : 18, remote);
+            },
             onChange: val => { routes[index][key] = val || ""; }
           });
           box.appendChild(select.el);
