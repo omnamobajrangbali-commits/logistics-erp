@@ -574,6 +574,18 @@ async function ensureSchema(pool) {
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
             `CREATE INDEX IF NOT EXISTS ix_lead_dup_reviews_company_status ON public.lead_duplicate_reviews (company_id, review_status, created_at DESC)`,
+            `CREATE TABLE IF NOT EXISTS public.lead_business_profile_options (
+                option_id BIGSERIAL PRIMARY KEY,
+                company_id BIGINT NOT NULL,
+                field_no SMALLINT NOT NULL CHECK (field_no BETWEEN 1 AND 37),
+                option_value VARCHAR(180) NOT NULL,
+                is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                created_by VARCHAR(120),
+                created_by_user_id BIGINT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )`,
+            `CREATE UNIQUE INDEX IF NOT EXISTS ux_obp_profile_option_value ON public.lead_business_profile_options (company_id, field_no, LOWER(TRIM(option_value)))`,
+            `CREATE INDEX IF NOT EXISTS ix_obp_profile_options_active ON public.lead_business_profile_options (company_id, field_no, is_active, option_value)`,
             `CREATE TABLE IF NOT EXISTS public.lead_priority_options (
                 priority_id SERIAL PRIMARY KEY,
                 priority_code VARCHAR(40) NOT NULL UNIQUE,
@@ -794,6 +806,37 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         const actor = cleanStr(user?.full_name || user?.username || "SYSTEM", 120);
         const actorId = user?.user_id ? Number(user.user_id) : null;
         const activeBranchId = Number(session?.branchId || session?.active_branch_id || 0) || null;
+
+        // =============================================================
+        // OPEN LEAD BUSINESS PROFILE — COMPANY-SCOPED DYNAMIC DROPDOWN MASTER
+        // =============================================================
+        if (urlPath === "/api/leads/business-profile-options" && method === "GET") {
+            const r = await pool.query(
+                `SELECT field_no, option_value FROM public.lead_business_profile_options
+                 WHERE company_id = $1 AND is_active = TRUE
+                 ORDER BY field_no ASC, LOWER(option_value) ASC`,
+                [companyId]
+            );
+            return sendJson(res, 200, { success: true, options: r.rows });
+        }
+
+        if (urlPath === "/api/leads/business-profile-options" && method === "POST") {
+            const body = await readBody(req, 64 * 1024);
+            const fieldNo = Number(body.field_no);
+            const optionValue = cleanStr(body.option_value, 180);
+            if (!Number.isInteger(fieldNo) || fieldNo < 1 || fieldNo > 37) return deny(res, 400, "INVALID BUSINESS PROFILE FIELD");
+            if (!optionValue) return deny(res, 400, "OPTION VALUE IS REQUIRED");
+            const r = await pool.query(
+                `INSERT INTO public.lead_business_profile_options
+                    (company_id, field_no, option_value, created_by, created_by_user_id)
+                 VALUES ($1, $2, $3, $4, $5)
+                 ON CONFLICT (company_id, field_no, LOWER(TRIM(option_value))) DO UPDATE
+                    SET is_active = TRUE
+                 RETURNING option_id, field_no, option_value, is_active, created_at`,
+                [companyId, fieldNo, optionValue, actor, actorId]
+            );
+            return sendJson(res, 200, { success: true, option: r.rows[0] });
+        }
 
         // =============================================================
         // LEAD SOURCE MASTER ROUTES (/api/lead-sources*)
