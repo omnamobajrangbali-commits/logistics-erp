@@ -448,6 +448,37 @@
     <div class="gw-login-layout raja-security-panel__grid">
 
         <div class="gw-login-form-card raja-security-panel__left">
+            <section class="raja-security-panel__grand-clock" aria-label="Live pendulum wall clock">
+                <div class="grand-clock-caption">
+                    <span>RAJA ERP · LIVE SYSTEM TIME</span>
+                    <b><i></i> LIVE</b>
+                </div>
+                <div class="grand-clock-stage">
+                    <div class="grand-clock-case">
+                        <div class="grand-clock-crown"></div>
+                        <div class="grand-clock-face">
+                            <span class="grand-clock-numeral numeral-xii">XII</span>
+                            <span class="grand-clock-numeral numeral-iii">III</span>
+                            <span class="grand-clock-numeral numeral-vi">VI</span>
+                            <span class="grand-clock-numeral numeral-ix">IX</span>
+                            <span class="grand-clock-tick tick-a"></span><span class="grand-clock-tick tick-b"></span>
+                            <span class="grand-clock-tick tick-c"></span><span class="grand-clock-tick tick-d"></span>
+                            <span class="grand-clock-hand grand-hour-hand" id="securityClockHour"></span>
+                            <span class="grand-clock-hand grand-minute-hand" id="securityClockMinute"></span>
+                            <span class="grand-clock-hand grand-second-hand" id="securityClockSecond"></span>
+                            <span class="grand-clock-pin"></span>
+                        </div>
+                        <div class="grand-clock-nameplate">RAJA ERP</div>
+                    </div>
+                    <div class="grand-pendulum">
+                        <div class="grand-pendulum-rod"></div>
+                        <div class="grand-pendulum-bob"></div>
+                    </div>
+                </div>
+                <div class="grand-clock-time" id="securityClockTime">--:--:--</div>
+                <div class="grand-clock-date" id="securityClockDate">LOADING LOCAL DATE</div>
+            </section>
+
 
             <div class="raja-security-panel__card-head">
                 <div class="raja-security-panel__brand-row">
@@ -531,6 +562,11 @@
                 </div>
 
                 <div id="erpLoginStep2" hidden>
+                <div id="erp2faEnrollment" hidden>
+                    <div class="erp-2fa-enrollment-note">FIRST-TIME SECURITY SETUP · SCAN THIS QR CODE IN YOUR AUTHENTICATOR APP</div>
+                    <img id="erp2faQr" alt="RAJA ERP authenticator enrollment QR code">
+                    <p id="erp2faManualSecret" class="erp-2fa-manual-secret"></p>
+                </div>
                     <div class="erp-2fa-badge">
                         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                         <span>Two-Factor Verification Required</span>
@@ -574,36 +610,7 @@
         <div class="raja-security-panel__right">
         <aside class="raja-security-panel__overview" aria-label="Security overview">
 
-            <section class="raja-security-panel__grand-clock" aria-label="Live pendulum wall clock">
-                <div class="grand-clock-caption">
-                    <span>RAJA ERP · LIVE SYSTEM TIME</span>
-                    <b><i></i> LIVE</b>
-                </div>
-                <div class="grand-clock-stage">
-                    <div class="grand-clock-case">
-                        <div class="grand-clock-crown"></div>
-                        <div class="grand-clock-face">
-                            <span class="grand-clock-numeral numeral-xii">XII</span>
-                            <span class="grand-clock-numeral numeral-iii">III</span>
-                            <span class="grand-clock-numeral numeral-vi">VI</span>
-                            <span class="grand-clock-numeral numeral-ix">IX</span>
-                            <span class="grand-clock-tick tick-a"></span><span class="grand-clock-tick tick-b"></span>
-                            <span class="grand-clock-tick tick-c"></span><span class="grand-clock-tick tick-d"></span>
-                            <span class="grand-clock-hand grand-hour-hand" id="securityClockHour"></span>
-                            <span class="grand-clock-hand grand-minute-hand" id="securityClockMinute"></span>
-                            <span class="grand-clock-hand grand-second-hand" id="securityClockSecond"></span>
-                            <span class="grand-clock-pin"></span>
-                        </div>
-                        <div class="grand-clock-nameplate">RAJA ERP</div>
-                    </div>
-                    <div class="grand-pendulum">
-                        <div class="grand-pendulum-rod"></div>
-                        <div class="grand-pendulum-bob"></div>
-                    </div>
-                </div>
-                <div class="grand-clock-time" id="securityClockTime">--:--:--</div>
-                <div class="grand-clock-date" id="securityClockDate">LOADING LOCAL DATE</div>
-            </section>
+
             <div class="raja-security-panel__status-cards">
                 <article class="raja-security-panel__status-card">
                     <span class="raja-security-panel__status-icon">♙</span>
