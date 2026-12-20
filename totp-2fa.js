@@ -189,8 +189,9 @@ async function verifyTotpWithWindow(plainSecret,code){
  try{
   const result=await verify({secret:plainSecret,token:normalized,epochTolerance:30});
   if(!result||result.valid!==true)return{valid:false};
-  const currentStep=Math.floor(Date.now()/30000),delta=Number.isFinite(Number(result.delta))?Number(result.delta):0;
-  return{valid:true,timeStep:currentStep+delta};
+  const matchedStep=Number(result.timeStep);
+  if(!Number.isSafeInteger(matchedStep)||matchedStep<0)return{valid:false};
+  return{valid:true,timeStep:matchedStep};
  }catch{return{valid:false};}
 }
 
