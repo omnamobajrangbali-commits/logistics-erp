@@ -98,3 +98,35 @@
 .ldm-v2-lead-correction-action{display:flex;align-items:end;justify-content:flex-end}
 @media(max-width:900px){.ldm-v2-lead-correction-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.ldm-v2-business-profile-toolbar,.ldm-v2-lead-correction-head{align-items:flex-start;flex-direction:column}.ldm-v2-lead-correction-grid{grid-template-columns:1fr}.ldm-v2-lead-correction-grid .is-address{grid-column:auto}}
+
+
+/* Open Profile is a dedicated full-screen workspace, not a page section below the register. */
+#ldmV2BusinessFormWrap:not([hidden]){
+  position:fixed;
+  inset:18px;
+  z-index:10050;
+  overflow:auto;
+  overscroll-behavior:contain;
+  box-sizing:border-box;
+  padding:18px 22px 28px;
+  background:#f1f5f9;
+  border:1px solid #9fb3c8;
+  border-radius:16px;
+  box-shadow:0 24px 80px rgba(15,23,42,.38);
+}
+#ldmV2BusinessFormWrap .ldm-v2-business-profile-toolbar{
+  position:sticky;
+  top:-18px;
+  z-index:5;
+  margin:-18px -22px 16px;
+  padding:14px 22px;
+  background:#15345b;
+  border-radius:15px 15px 0 0;
+  box-shadow:0 5px 16px rgba(15,23,42,.18);
+}
+#ldmV2BusinessFormWrap .ldm-v2-business-profile-toolbar .ldm-v2-step{color:#dbeafe}
+#ldmV2BusinessFormWrap .ldm-v2-business-selected{margin-top:0}
+@media(max-width:700px){
+  #ldmV2BusinessFormWrap:not([hidden]){inset:6px;padding:12px;border-radius:10px}
+  #ldmV2BusinessFormWrap .ldm-v2-business-profile-toolbar{top:-12px;margin:-12px -12px 12px;padding:12px}
+}
