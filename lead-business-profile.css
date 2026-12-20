@@ -817,3 +817,83 @@
   .obp-ws-footer-hint { text-align: center; }
   .obp-btn-3d, .obp-btn-reset { justify-content: center; width: 100%; }
 }
+
+
+/* ------------------------------------------------------------------
+   OBP WORKSPACE — COMPACT HEADER / MORE ROOM FOR ENTRY FIELDS
+   Visual-only sizing adjustments. No form fields or data logic changed.
+   ------------------------------------------------------------------ */
+.obp-ws-header {
+  gap: 9px;
+  padding: 6px 12px;
+  min-height: 42px;
+}
+.obp-ws-back-btn {
+  padding: 5px 9px;
+  font-size: 11px;
+}
+.obp-ws-header-center { gap: 7px; }
+.obp-ws-header-center strong { font-size: 13px; }
+.obp-ws-mode-pill { padding: 2px 7px; font-size: 9.5px; }
+.obp-ws-seg { padding: 2px; gap: 2px; }
+.obp-ws-seg-btn { padding: 5px 9px; font-size: 10.5px; }
+
+.obp-ws-body {
+  padding: 8px 12px 14px;
+}
+.obp-context-strip {
+  gap: 7px;
+  padding: 5px 10px;
+  margin-bottom: 7px;
+  border-radius: 7px;
+}
+.obp-ctx-item { gap: 0; }
+.obp-ctx-item small { font-size: 8px; line-height: 1.15; }
+.obp-ctx-item span { font-size: 11px; line-height: 1.25; }
+
+.obp-af-nav {
+  gap: 7px;
+  margin-bottom: 8px;
+}
+.obp-af-btn {
+  height: 32px;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 11px;
+}
+.obp-af-icon svg { width: 13px; height: 13px; }
+
+.obp-sec-panel {
+  padding: 9px 12px 13px;
+  border-radius: 8px;
+}
+.obp-sec-head {
+  gap: 7px;
+  padding-bottom: 5px;
+  margin-bottom: 8px;
+}
+.obp-sec-head-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.obp-sec-head-icon svg { width: 14px; height: 14px; }
+.obp-sec-head h4 {
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+.obp-form-grid { gap: 10px 13px; }
+
+@media (max-width: 900px) {
+  .obp-ws-header { grid-template-columns: auto minmax(0, 1fr); }
+  .obp-ws-header-right { grid-column: 1 / -1; justify-self: end; }
+  .obp-context-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .obp-af-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .obp-ws-body { padding: 7px 8px 12px; }
+  .obp-context-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .obp-af-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .obp-af-btn { justify-content: flex-start; }
+}
