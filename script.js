@@ -12,8 +12,17 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const gateway = document.getElementById("erpGateway");
     const loginPanel = document.getElementById("erpLoginPanel");
-    // Keep the admin security overlay outside the legacy main-container/modal layout.
-    if (loginPanel && loginPanel.parentElement !== document.body) document.body.appendChild(loginPanel);
+    const loginPanelHomeParent = loginPanel?.parentElement || null;
+    const loginPanelHomeNextSibling = loginPanel?.nextSibling || null;
+    function restoreLoginPanelToHome() {
+        if (!loginPanel || !loginPanelHomeParent) return;
+        if (loginPanel.parentElement !== loginPanelHomeParent) {
+            loginPanelHomeParent.insertBefore(
+                loginPanel,
+                loginPanelHomeNextSibling?.parentNode === loginPanelHomeParent ? loginPanelHomeNextSibling : null
+            );
+        }
+    }
     const toolbar = document.getElementById("companyGatewayToolbar");
     const welcome = companyAccessPanel.querySelector(".welcome-section");
     const listSection = companyAccessPanel.querySelector(".company-list-section");
@@ -57,6 +66,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (moduleHost) { moduleHost.classList.remove("ef-fullscreen-host"); moduleHost.replaceChildren(); }
         if (companyCreationPanel) { companyCreationPanel.classList.remove("company-form-fullscreen"); companyCreationPanel.hidden = true; }
         document.body.classList.remove("admin-security-login");
+        restoreLoginPanelToHome();
         loginPanel?.classList.remove("admin-security-mode");
         loginPanel?.classList.remove("raja-security-panel--active");
         show(gateway,true); show(loginPanel,false); show(companyAccessPanel,false); show(erpWorkspace,false);
@@ -112,6 +122,7 @@ document.addEventListener("DOMContentLoaded", function () {
             loginPanel.classList.remove("raja-security-panel--active");
             loginPanel.classList.remove("admin-security-mode");
             document.body.classList.remove("admin-security-login");
+            restoreLoginPanelToHome();
             window.location.assign("/admin.html");
             return;
         }
@@ -134,6 +145,11 @@ document.addEventListener("DOMContentLoaded", function () {
        updateGatewayLoginDesign(mode);
         gatewayIntent = intent;
         generation++;
+        if (intent === "administration") {
+            if (loginPanel && loginPanel.parentElement !== document.body) document.body.appendChild(loginPanel);
+        } else {
+            restoreLoginPanelToHome();
+        }
         loginMode=mode; show(gateway,false); show(companyAccessPanel,false); show(erpWorkspace,false); show(loginPanel,true);
         loginPanel.classList.toggle("admin-security-mode", intent === "administration");
         loginPanel.classList.toggle("raja-security-panel--active", intent === "administration");
