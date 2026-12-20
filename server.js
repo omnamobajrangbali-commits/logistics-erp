@@ -12,6 +12,7 @@ const leadApi = require("./lead-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
+const totp2fa = require("./totp-2fa");
 const { DEMO_USER, handleDemoRequest } = require("./preview-demo");
 
 const PORT = process.env.PORT || 3000;
@@ -199,7 +200,7 @@ async function getSession(req) {
     }
     if (session.expires <= Date.now()) { await revokeSession(token); return null; }
     if (session.isDemo && !hasDatabaseConfig) return { token, session, user: DEMO_USER };
-    const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
+    const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company, is_active FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
     if (!r.rowCount) { await revokeSession(token); return null; }
     return { token, session, user:r.rows[0] };
 }
@@ -341,7 +342,8 @@ if (req.method === "GET" && urlPath === "/health") {
             if (!limit || limit.until <= now) { limit={count:0,until:now+15*60000}; attempts.set(key,limit); }
             if (limit.count>=8 || attempts.size>10000) return deny(res,429,"TOO MANY ATTEMPTS. TRY AGAIN LATER.");
             limit.count++;
-            const r = await pool.query("SELECT user_id, full_name, username, password_hash, is_super_admin, can_create_company FROM public.user_master WHERE LOWER(TRIM(username))=$1 AND is_active=TRUE",[name]);
+            await totp2fa.ensureSchema(pool).catch(()=>{});
+            const r = await pool.query("SELECT user_id, full_name, username, password_hash, is_super_admin, can_create_company, COALESCE(totp_enabled, FALSE) AS totp_enabled FROM public.user_master WHERE LOWER(TRIM(username))=$1 AND is_active=TRUE",[name]);
             const u=r.rows[0];
             const valid=await verifyPassword(pw,u?.password_hash || "0".repeat(32)+":"+"0".repeat(128));
             if(!u || !valid) return deny(res,401,"INVALID USER ID OR PASSWORD");
@@ -350,12 +352,52 @@ if (req.method === "GET" && urlPath === "/health") {
             if (u.is_super_admin !== true) {
                 return deny(res, 403, "SUPERADMIN ONLY: USER ACCESS IS TEMPORARILY DISABLED.");
             }
-            attempts.delete(key); await revokeSession(sessionToken(req));
+            attempts.delete(key);
+            if (u.totp_enabled === true) {
+                const { challengeToken, expiresInMs } = totp2fa.createChallenge({
+                    userId: u.user_id,
+                    username: u.username,
+                    mode: d.mode
+                });
+                return sendJson(res, 200, {
+                    success: true,
+                    requires2FA: true,
+                    challengeToken,
+                    expiresInMs,
+                    username: u.username
+                });
+            }
+            await revokeSession(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
             await persistSession(token,{userId:u.user_id,expires:now+sessionAge,companyId:null,branchId:null,mode:d.mode});
             res.setHeader("Set-Cookie",cookie(token,req));
             delete u.password_hash;
             return sendJson(res,200,{success:true,user:u});
+        }
+        if (req.method === "POST" && urlPath === "/api/admin/2fa/verify") {
+            const d = await readBody(req);
+            const result = await totp2fa.verifySecondFactor({
+                pool,
+                challengeToken: d.challengeToken,
+                code: d.code || d.backupCode || "",
+                isBackupCode: Boolean(d.isBackupCode || (d.backupCode && !d.code))
+            });
+            if (!result.ok) return deny(res, result.status, result.message);
+            await revokeSession(sessionToken(req));
+            const token = crypto.randomBytes(32).toString("hex");
+            await persistSession(token, {
+                userId: result.user.user_id,
+                expires: Date.now() + sessionAge,
+                companyId: null,
+                branchId: null,
+                mode: result.mode || "admin"
+            });
+            res.setHeader("Set-Cookie", cookie(token, req));
+            const payload = { success: true, user: result.user };
+            if (typeof result.remainingBackupCodes === "number") {
+                payload.remainingBackupCodes = result.remainingBackupCodes;
+            }
+            return sendJson(res, 200, payload);
         }
         if(req.method==="GET" && urlPath==="/api/preview-status") {
             return sendJson(res,200,{success:true,previewDemoAvailable:!hasDatabaseConfig});
@@ -1155,5 +1197,6 @@ server.listen(PORT, "0.0.0.0", () => {
         crmEmpApi.ensureSchema(pool).catch(err => console.warn("CRM/EMP schema check warning:", err?.message || err));
         leadApi.ensureSchema(pool).catch(err => console.warn("LEAD schema check warning:", err?.message || err));
         crmFollowupApi.ensureSchema(pool).catch(err => console.warn("CRM Follow-up schema check warning:", err?.message || err));
+        totp2fa.ensureSchema(pool).catch(err => console.warn("TOTP 2FA schema check warning:", err?.message || err));
     }
 });

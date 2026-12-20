@@ -188,34 +188,150 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         let loginSubmitting = false;
         let adminLoginFailedAttempts = 0;
+        let pending2faChallengeToken = "";
+        let using2faBackupCode = false;
+        const step1Box = document.getElementById("erpLoginStep1");
+        const step2Box = document.getElementById("erpLoginStep2");
+        const userField = document.getElementById("erpLoginUsername");
+        const passField = document.getElementById("erpLoginPassword");
+        const totpField = document.getElementById("erp2faCode");
+        const totpLabel = document.getElementById("erp2faLabel");
+        const totpToggleBtn = document.getElementById("erp2faToggleBackup");
+        const totpBackBtn = document.getElementById("erp2faBackBtn");
+        const totpVerifyBtn = document.getElementById("erp2faVerifyBtn");
+        const subtitleEl = document.getElementById("erpLoginSubtitle");
+
+        function set2faMode(isBackup) {
+            using2faBackupCode = Boolean(isBackup);
+            if (!totpField) return;
+            totpField.value = "";
+            if (using2faBackupCode) {
+                totpField.classList.add("is-backup");
+                totpField.maxLength = 16;
+                totpField.inputMode = "text";
+                totpField.placeholder = "XXXXX-XXXXX";
+                if (totpLabel) totpLabel.textContent = "ONE-TIME BACKUP RECOVERY CODE";
+                if (totpToggleBtn) totpToggleBtn.textContent = "Use Authenticator Code";
+            } else {
+                totpField.classList.remove("is-backup");
+                totpField.maxLength = 6;
+                totpField.inputMode = "numeric";
+                totpField.placeholder = "000000";
+                if (totpLabel) totpLabel.textContent = "6-DIGIT AUTHENTICATOR CODE";
+                if (totpToggleBtn) totpToggleBtn.textContent = "Use Backup Code";
+            }
+            if (step2Box && !step2Box.hidden) totpField.focus();
+        }
+        function showStep1(clearToken = true) {
+            if (clearToken) pending2faChallengeToken = "";
+            if (step1Box) step1Box.hidden = false;
+            if (step2Box) step2Box.hidden = true;
+            if (userField) userField.disabled = false;
+            if (passField) passField.disabled = false;
+            if (totpField) { totpField.disabled = true; totpField.value = ""; }
+            if (subtitleEl) subtitleEl.textContent = "Enter your authorized administrator credentials to open the security console.";
+            set2faMode(false);
+        }
+        function showStep2(challengeToken) {
+            pending2faChallengeToken = String(challengeToken || "");
+            if (step1Box) step1Box.hidden = true;
+            if (step2Box) step2Box.hidden = false;
+            if (userField) userField.disabled = true;
+            if (passField) passField.disabled = true;
+            if (totpField) totpField.disabled = false;
+            if (subtitleEl) subtitleEl.textContent = "Enter the 6-digit code from your authenticator app or KeePassXC.";
+            loginMessage.className = "";
+            loginMessage.textContent = "";
+            set2faMode(false);
+        }
+        if (totpToggleBtn) {
+            totpToggleBtn.addEventListener("click", () => {
+                loginMessage.className = "";
+                loginMessage.textContent = "";
+                set2faMode(!using2faBackupCode);
+            });
+        }
+        if (totpBackBtn) {
+            totpBackBtn.addEventListener("click", () => {
+                showStep1(true);
+                loginMessage.className = "";
+                loginMessage.textContent = "";
+                if (passField) passField.focus();
+            });
+        }
+        if (totpField) {
+            totpField.addEventListener("input", () => {
+                if (!using2faBackupCode) {
+                    totpField.value = totpField.value.replace(/\D+/g, "").slice(0, 6);
+                }
+            });
+        }
+        const origHome = home;
+        document.getElementById("loginBackBtn").onclick = () => { showStep1(true); logoutHome(); };
+        document.getElementById("gatewayCreateBtn").onclick = () => { showStep1(true); openLogin("admin", "create"); };
+        document.getElementById("gatewaySelectBtn").onclick = () => { showStep1(true); openLogin("admin", "select"); };
+        document.getElementById("gatewayAdminBtn").onclick = () => { showStep1(true); openLogin("admin", "administration"); };
+        void origHome;
+
         loginForm.addEventListener("submit",async e=>{
             e.preventDefault();
             if(loginSubmitting) return;
             const btn=document.getElementById("erpLoginBtn");
             const mode=loginMode, stamp=generation;
+            const inStep2 = Boolean(pending2faChallengeToken && step2Box && !step2Box.hidden);
             loginSubmitting = true;
-            btn.disabled=true; document.getElementById("loginBackBtn").disabled=true; if(previewDemoBtn)previewDemoBtn.disabled=true;
-            loginMessage.className="is-loading"; loginMessage.textContent="VERIFYING...";
+            if (btn) btn.disabled=true;
+            if (totpVerifyBtn) totpVerifyBtn.disabled=true;
+            if (totpBackBtn) totpBackBtn.disabled=true;
+            document.getElementById("loginBackBtn").disabled=true;
+            if(previewDemoBtn)previewDemoBtn.disabled=true;
+            loginMessage.className="is-loading";
+            loginMessage.textContent=inStep2?"VERIFYING 2FA CODE...":"VERIFYING...";
             try {
-                const loginResult=await api("/api/auth/login",{username:document.getElementById("erpLoginUsername").value,password:document.getElementById("erpLoginPassword").value,mode});
-                await completeLogin(loginResult, stamp);
+                if (inStep2) {
+                    const codeVal = String(totpField?.value || "").trim();
+                    if (!codeVal) throw new Error(using2faBackupCode ? "ENTER A BACKUP RECOVERY CODE" : "ENTER THE 6-DIGIT AUTHENTICATOR CODE");
+                    const verifyResult = await api("/api/admin/2fa/verify", {
+                        challengeToken: pending2faChallengeToken,
+                        code: codeVal,
+                        isBackupCode: using2faBackupCode
+                    });
+                    showStep1(true);
+                    await completeLogin(verifyResult, stamp);
+                } else {
+                    const loginResult=await api("/api/auth/login",{username:userField.value,password:passField.value,mode});
+                    if (loginResult?.requires2FA === true && loginResult?.challengeToken) {
+                        showStep2(loginResult.challengeToken);
+                        return;
+                    }
+                    await completeLogin(loginResult, stamp);
+                }
             } catch(err) {
                 if(stamp===generation) {
                     loginMessage.className="is-error";
                     loginMessage.textContent=err.message;
-                    if(gatewayIntent==="administration") {
-                        adminLoginFailedAttempts++;
-                        const failedCount=document.getElementById("adminLoginFailedCount");
-                        if(failedCount) failedCount.textContent=String(adminLoginFailedAttempts);
-                        const passwordField=document.getElementById("erpLoginPassword");
-                        if(passwordField) { passwordField.focus(); passwordField.select(); }
+                    if (inStep2 && /EXPIRED/i.test(err.message || "")) {
+                        showStep1(true);
+                    }
+                    adminLoginFailedAttempts++;
+                    const failedCount=document.getElementById("adminLoginFailedCount");
+                    if(failedCount) failedCount.textContent=String(adminLoginFailedAttempts);
+                    if (inStep2 && totpField && !step2Box.hidden) {
+                        totpField.focus(); totpField.select();
+                    } else if(passField) {
+                        passField.focus(); passField.select();
                     }
                 }
             } finally {
                 loginSubmitting = false;
-                btn.disabled=false; document.getElementById("loginBackBtn").disabled=false; if(previewDemoBtn)previewDemoBtn.disabled=false;
+                if (btn) btn.disabled=false;
+                if (totpVerifyBtn) totpVerifyBtn.disabled=false;
+                if (totpBackBtn) totpBackBtn.disabled=false;
+                document.getElementById("loginBackBtn").disabled=false;
+                if(previewDemoBtn)previewDemoBtn.disabled=false;
             }
         });
+        showStep1(true);
         home();
     } else { console.error("GATEWAY HTML NOT FOUND"); show(companyAccessPanel,false); }
 

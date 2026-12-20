@@ -1,7 +1,18 @@
 "use strict";
+const totp2fa=require("./totp-2fa");
 module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny}){
  if(session.mode!=="admin"||!user.is_super_admin||!user.is_active)return deny(res,403,"ADMINISTRATION ACCESS DENIED");
  const audit=(db,cid,uid,type,before,after)=>db.query("INSERT INTO public.erp_security_audit(company_id,target_user_id,event_type,old_value,new_value,changed_by) VALUES($1,$2,$3,$4,$5,$6)",[cid||null,uid||null,type,before==null?null:JSON.stringify(before),after==null?null:JSON.stringify(after),user.user_id]);
+ if(req.method==="POST"&&urlPath==="/api/admin/2fa/setup"){
+  const payload=await totp2fa.setupForAdmin({pool,user});
+  return sendJson(res,200,payload);
+ }
+ if(req.method==="POST"&&urlPath==="/api/admin/2fa/enable"){
+  let d;try{d=await readBody(req)}catch{return deny(res,400,"INVALID REQUEST")}
+  const result=await totp2fa.enableForAdmin({pool,user,code:d.code,auditFn:audit});
+  if(!result.ok)return deny(res,result.status,result.message);
+  return sendJson(res,200,result.body);
+ }
  if(req.method==="GET"&&urlPath==="/api/admin/users"){
   const [u,c,a,p]=await Promise.all([pool.query("SELECT user_id::text,full_name,username,is_super_admin,can_create_company,is_active,created_at FROM public.user_master ORDER BY full_name"),pool.query("SELECT company_id,company_legal_name,trade_display_name FROM public.company_master ORDER BY company_legal_name"),pool.query("SELECT user_id::text,company_id,is_active FROM public.user_company_access"),pool.query("SELECT company_id,user_id::text,resource_code,action_code,is_allowed FROM public.erp_user_permissions")]);
   return sendJson(res,200,{success:true,currentUserId:String(user.user_id),users:u.rows,companies:c.rows,access:a.rows,userPermissions:p.rows});
