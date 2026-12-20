@@ -12,6 +12,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const gateway = document.getElementById("erpGateway");
     const loginPanel = document.getElementById("erpLoginPanel");
+    // Keep the admin security overlay outside the legacy main-container/modal layout.
+    if (loginPanel && loginPanel.parentElement !== document.body) document.body.appendChild(loginPanel);
     const toolbar = document.getElementById("companyGatewayToolbar");
     const welcome = companyAccessPanel.querySelector(".welcome-section");
     const listSection = companyAccessPanel.querySelector(".company-list-section");
@@ -106,6 +108,10 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         if (gatewayIntent === "administration") {
             if(!loginResult.user?.is_super_admin) throw new Error("ADMINISTRATION ACCESS DENIED");
+            show(loginPanel,false);
+            loginPanel.classList.remove("raja-security-panel--active");
+            loginPanel.classList.remove("admin-security-mode");
+            document.body.classList.remove("admin-security-login");
             window.location.assign("/admin.html");
             return;
         }
