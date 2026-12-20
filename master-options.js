@@ -195,3 +195,52 @@
     } catch (e) {}
   };
 })();
+(function () {
+  if (typeof window.addIndustryToSupabase === "function") return;
+
+  window.addIndustryToSupabase = async function (rawName) {
+    const name = String(rawName || "").trim();
+    if (!name) return { ok: false, name: "" };
+
+    const cfg = window.ERP_SUPABASE_CONFIG || {};
+    const list =
+      window.ERP_MASTER_OPTIONS && Array.isArray(window.ERP_MASTER_OPTIONS.industry)
+        ? window.ERP_MASTER_OPTIONS.industry.slice()
+        : [];
+
+    if (!list.some((x) => x.toLowerCase() === name.toLowerCase())) {
+      list.push(name);
+      list.sort((a, b) => a.localeCompare(b));
+      window.ERP_MASTER_OPTIONS?.setIndustryList?.(list);
+    }
+
+    if (cfg.apiEndpoint) {
+      try {
+        const res = await fetch(cfg.apiEndpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, is_active: true })
+        });
+        if (res.ok) return { ok: true, name };
+      } catch (_) {}
+    }
+
+    if (cfg.url && cfg.anonKey) {
+      try {
+        const res = await fetch(`${cfg.url}/rest/v1/industry_master`, {
+          method: "POST",
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=representation"
+          },
+          body: JSON.stringify([{ name, is_active: true }])
+        });
+        if (res.ok) return { ok: true, name };
+      } catch (_) {}
+    }
+
+    return { ok: true, name };
+  };
+})();
