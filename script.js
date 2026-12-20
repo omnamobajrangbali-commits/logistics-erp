@@ -189,6 +189,7 @@ document.addEventListener("DOMContentLoaded", function () {
         let loginSubmitting = false;
         let adminLoginFailedAttempts = 0;
         let pending2faChallengeToken = "";
+        let pending2faEnrollment = false;
         let using2faBackupCode = false;
         const step1Box = document.getElementById("erpLoginStep1");
         const step2Box = document.getElementById("erpLoginStep2");
@@ -199,6 +200,9 @@ document.addEventListener("DOMContentLoaded", function () {
         const totpToggleBtn = document.getElementById("erp2faToggleBackup");
         const totpBackBtn = document.getElementById("erp2faBackBtn");
         const totpVerifyBtn = document.getElementById("erp2faVerifyBtn");
+        const enrollmentBox = document.getElementById("erp2faEnrollment");
+        const enrollmentQr = document.getElementById("erp2faQr");
+        const enrollmentSecret = document.getElementById("erp2faManualSecret");
         const subtitleEl = document.getElementById("erpLoginSubtitle");
 
         function set2faMode(isBackup) {
@@ -223,7 +227,8 @@ document.addEventListener("DOMContentLoaded", function () {
             if (step2Box && !step2Box.hidden) totpField.focus();
         }
         function showStep1(clearToken = true) {
-            if (clearToken) pending2faChallengeToken = "";
+            if (clearToken) { pending2faChallengeToken = ""; pending2faEnrollment = false; }
+            if (enrollmentBox) enrollmentBox.hidden = true;
             if (step1Box) step1Box.hidden = false;
             if (step2Box) step2Box.hidden = true;
             if (userField) userField.disabled = false;
@@ -232,14 +237,16 @@ document.addEventListener("DOMContentLoaded", function () {
             if (subtitleEl) subtitleEl.textContent = "Enter your authorized administrator credentials to open the security console.";
             set2faMode(false);
         }
-        function showStep2(challengeToken) {
+        function showStep2(challengeToken, enrollment = false) {
             pending2faChallengeToken = String(challengeToken || "");
+            pending2faEnrollment = Boolean(enrollment);
+            if (enrollmentBox) enrollmentBox.hidden = !pending2faEnrollment;
             if (step1Box) step1Box.hidden = true;
             if (step2Box) step2Box.hidden = false;
             if (userField) userField.disabled = true;
             if (passField) passField.disabled = true;
             if (totpField) totpField.disabled = false;
-            if (subtitleEl) subtitleEl.textContent = "Enter the 6-digit code from your authenticator app or KeePassXC.";
+            if (subtitleEl) subtitleEl.textContent = pending2faEnrollment ? "Scan the QR code with your authenticator app, then enter the generated 6-digit code to activate mandatory 2FA." : "Enter the 6-digit code from your authenticator app or KeePassXC.";
             loginMessage.className = "";
             loginMessage.textContent = "";
             set2faMode(false);
@@ -291,17 +298,31 @@ document.addEventListener("DOMContentLoaded", function () {
                 if (inStep2) {
                     const codeVal = String(totpField?.value || "").trim();
                     if (!codeVal) throw new Error(using2faBackupCode ? "ENTER A BACKUP RECOVERY CODE" : "ENTER THE 6-DIGIT AUTHENTICATOR CODE");
-                    const verifyResult = await api("/api/admin/2fa/verify", {
-                        challengeToken: pending2faChallengeToken,
-                        code: codeVal,
-                        isBackupCode: using2faBackupCode
-                    });
+                    const verifyResult = pending2faEnrollment
+                        ? await api("/api/admin/2fa/enable", { challengeToken: pending2faChallengeToken, code: codeVal })
+                        : await api("/api/admin/2fa/verify", {
+                            challengeToken: pending2faChallengeToken,
+                            code: codeVal,
+                            isBackupCode: using2faBackupCode
+                        });
+                    if (pending2faEnrollment && Array.isArray(verifyResult.backupCodes)) {
+                        window.alert("RAJA ERP 2FA ENABLED. SAVE THESE ONE-TIME BACKUP CODES SAFELY. EACH CODE CAN BE USED ONCE:\n\n" + verifyResult.backupCodes.join("\n"));
+                    }
                     showStep1(true);
                     await completeLogin(verifyResult, stamp);
                 } else {
                     const loginResult=await api("/api/auth/login",{username:userField.value,password:passField.value,mode});
+                    if (loginResult?.requires2FASetup === true && loginResult?.challengeToken) {
+                        loginMessage.className="is-loading";
+                        loginMessage.textContent="PREPARING FIRST-TIME AUTHENTICATOR ENROLLMENT...";
+                        const setup = await api("/api/admin/2fa/setup", { challengeToken: loginResult.challengeToken });
+                        if (enrollmentQr) enrollmentQr.src = setup.qrCodeDataUrl;
+                        if (enrollmentSecret) enrollmentSecret.textContent = "MANUAL SETUP KEY: " + setup.secret;
+                        showStep2(loginResult.challengeToken, true);
+                        return;
+                    }
                     if (loginResult?.requires2FA === true && loginResult?.challengeToken) {
-                        showStep2(loginResult.challengeToken);
+                        showStep2(loginResult.challengeToken, false);
                         return;
                     }
                     await completeLogin(loginResult, stamp);
