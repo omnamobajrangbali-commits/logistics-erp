@@ -406,6 +406,57 @@
             <span>MULTI-COMPANY</span>
         </div>
 
+        <aside class="admin-security-overview" aria-label="Security overview">
+            <div class="admin-security-status-cards">
+                <article class="admin-security-status-card">
+                    <span class="admin-security-status-icon">♙</span>
+                    <div><small>USER &amp; COMPANY MANAGEMENT</small><strong>ACTIVE</strong></div>
+                    <i class="admin-security-green-dot"></i>
+                </article>
+                <article class="admin-security-status-card">
+                    <span class="admin-security-status-icon">▣</span>
+                    <div><small>COMPANY SELECTION &amp; ERP ACCESS</small><strong>ROLE-LOCKED</strong></div>
+                    <i class="admin-security-green-dot"></i>
+                </article>
+                <article class="admin-security-status-card">
+                    <span class="admin-security-status-icon">⬟</span>
+                    <div><small>ADMINISTRATIVE PERMISSIONS</small><strong>SUPER ADMIN</strong></div>
+                    <i class="admin-security-green-dot"></i>
+                </article>
+            </div>
+
+            <section class="admin-security-matrix">
+                <div class="admin-security-section-heading">
+                    <div><small>ACCESS CONTROL</small><h2>PERMISSIONS &amp; ACTIVE SESSION MATRIX</h2></div>
+                    <span>READ-ONLY OVERVIEW</span>
+                </div>
+                <div class="admin-security-table-wrap">
+                    <table>
+                        <thead><tr><th>MODULE</th><th>ACCESS LEVEL</th><th>AUTH MODE</th><th>STATUS</th></tr></thead>
+                        <tbody>
+                            <tr><td>Company Master Data</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
+                            <tr><td>Financial Administration</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
+                            <tr><td>Security Policy Manager</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
+                            <tr><td>User &amp; Role Provisioning</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
+                            <tr><td>Audit Trail &amp; Logs</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <div class="admin-security-summary">
+                <div><small>ACTIVE ADMINISTRATORS</small><strong>—</strong><em>LIVE COUNT UNAVAILABLE</em></div>
+                <div><small>FAILED ATTEMPTS</small><strong id="adminLoginFailedCount">0</strong><em>THIS LOGIN SCREEN</em></div>
+                <div><small>LAST SYNC</small><strong>—</strong><em>NOT CONNECTED</em></div>
+            </div>
+        </aside>
+
+    </div>
+
+    <div class="admin-security-footer">
+        <span><i></i>SUPER ADMINISTRATOR ACCESS ONLY</span>
+        <strong>ALL SECURITY EVENTS ARE CRYPTOGRAPHICALLY LOGGED</strong>
+        <small>RAJA ERP | VERSION 1.0 | © 2026 RAJA SYSTEMS</small>
     </div>
 
     <div class="gw-statusbar">
@@ -430,15 +481,19 @@
 
     <div class="gw-window-title">
         <span id="gwLoginWindowTitle">
-            ADMIN LOGIN
+            <span class="admin-security-shield" aria-hidden="true">⬟</span>
+            RAJA ERP · SECURITY PANEL
         </span>
-        <span class="gw-version">ERP 1.0</span>
+        <span class="admin-security-header-right">
+            <span class="admin-security-protected"><i></i>SYSTEM PROTECTED</span>
+            <span class="gw-version">ERP 1.0</span>
+            <span class="admin-security-user" aria-hidden="true">♙</span>
+        </span>
     </div>
 
-    <div class="gw-toolbar">
-        <span>⌂ Company Gateway</span>
-        <span>›</span>
-        <span id="gwLoginBreadcrumb">Administrator</span>
+    <div class="gw-toolbar admin-security-breadcrumb">
+        <span>⌂ GATEWAY</span><span>›</span>
+        <span id="gwLoginBreadcrumb">ADMINISTRATION</span>
     </div>
 
     <div class="gw-login-layout">
@@ -696,6 +751,12 @@
 
                     </div>
 
+                </div>
+
+                <div class="admin-security-2fa-note">
+                    <span class="admin-security-lock">▣</span>
+                    <span>AUTHENTICATOR 2FA · OFFLINE OTP · SETUP PENDING</span>
+                    <span class="admin-security-session">SESSION POLICY: 15M IDLE</span>
                 </div>
 
                 <div class="gw-login-actions">
