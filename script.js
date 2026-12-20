@@ -34,7 +34,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const show = (el, visible) => { if(el) el.hidden = !visible; };
     const erpFetch = (url, opts) => (window.erpPreviewDemo?.fetch || window.fetch)(url, opts);
     async function api(url, body) {
-        const r = await erpFetch(url, body === undefined ? {cache:"no-store"} : {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+        const r = await erpFetch(url, body === undefined ? {cache:"no-store",credentials:"include"} : {method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
         const ct = (r.headers.get("content-type") || "").toLowerCase();
         if (!ct.includes("application/json")) {
             throw new Error("API RESPONSE UNAVAILABLE IN PREVIEW");
