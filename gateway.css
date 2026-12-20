@@ -2093,3 +2093,88 @@
 }
 
 #erpLoginPanel.raja-security-panel .raja-security-panel__left{justify-content:flex-start}
+
+
+/* Clock-only adjustment: transparent wrapper, below the complete login form. */
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock{
+  order:2;
+  flex:1 1 0;
+  min-height:0;
+  width:100%;
+  margin:8px 0 0;
+  padding:0 !important;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  overflow:visible;
+  background:transparent !important;
+  border:none !important;
+  box-shadow:none !important;
+  border-radius:0 !important;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > #erpLoginForm{
+  order:1;
+  flex:0 0 auto;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock,
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock .grand-clock-caption,
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock .grand-clock-stage,
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock .grand-clock-time,
+#erpLoginPanel.raja-security-panel .raja-security-panel__left > .raja-security-panel__grand-clock .grand-clock-date{
+  background:transparent !important;
+  border:none !important;
+  box-shadow:none !important;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-caption{
+  flex:0 0 auto;
+  justify-content:center;
+  gap:14px;
+  margin:0 0 2px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-stage{
+  flex:0 0 auto;
+  height:clamp(132px,17vh,158px);
+  min-height:0;
+  overflow:visible;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-case{
+  transform:scale(.76);
+  transform-origin:top center;
+  margin-top:2px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum{
+  top:94px;
+  height:64px;
+  width:32px;
+  margin-left:-16px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-rod{
+  height:46px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-bob{
+  width:18px;
+  height:18px;
+  margin-left:-9px;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-time{
+  flex:0 0 auto;
+  margin-top:9px;
+  padding-top:0;
+  font-size:clamp(14px,1.5vw,17px);
+  line-height:1.25;
+}
+#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-date{
+  flex:0 0 auto;
+  margin-top:4px;
+  font-size:7px;
+  line-height:1.35;
+  text-align:center;
+}
+@media(max-height:820px){
+  #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-stage{height:128px}
+  #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-case{transform:scale(.68)}
+  #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum{top:84px;height:55px}
+  #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-pendulum-rod{height:39px}
+  #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-time{margin-top:7px}
+}
