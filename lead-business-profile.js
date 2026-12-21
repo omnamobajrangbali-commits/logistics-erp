@@ -415,6 +415,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   let leadAuditHistory = [];
   let fieldGetters = new Map();
   let activeSelectSeq = 0;
+  let activeProfileFetch = null;
+  let activeProfileFetchLeadId = "";
   let activeMainView = "open"; // "open" | "register"
   let openFilterMode = "pending"; // "pending" | "all"
   let activeSectionKey = "A";
@@ -1154,6 +1156,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
   async function select(lead, originTab = activeMainView) {
     if (!lead || !lead.lead_id) return;
+    const requestedLeadId = String(lead.lead_id);
+    if (activeProfileFetch && activeProfileFetchLeadId === requestedLeadId) return activeProfileFetch;
     const seq = ++activeSelectSeq;
     workspaceOrigin = originTab === "register" ? "register" : "open";
     selected = lead;
@@ -1193,8 +1197,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     activeSectionKey = "A";
     renderProfile(profile);
 
+    let profileFetch = null;
     try {
-      const r = await api("/api/leads/" + encodeURIComponent(lead.lead_id) + "/business-profile");
+      profileFetch = api("/api/leads/" + encodeURIComponent(lead.lead_id) + "/business-profile");
+      activeProfileFetch = profileFetch;
+      activeProfileFetchLeadId = requestedLeadId;
+      const r = await profileFetch;
       if (seq !== activeSelectSeq) return;
       profile = (r && r.lead && typeof r.lead === "object") ? r.lead : blankProfile;
       auditHistory = Array.isArray(r?.auditHistory) ? r.auditHistory : [];
@@ -1208,12 +1216,18 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       modePill.textContent = profile.business_profile_id ? ("EDITING · BP-" + profile.business_profile_id) : "NEW PROFILE";
       modePill.classList.toggle("is-editing", Boolean(profile.business_profile_id));
       renderProfile(profile);
-      message("", "");
+      message(profile.business_profile_id ? "" : "No saved Business Profile yet. Complete the form and save when ready.", profile.business_profile_id ? "" : "is-warning");
     } catch (e) {
       if (seq !== activeSelectSeq) return;
       modePill.textContent = "NEW PROFILE";
       modePill.classList.remove("is-editing");
-      message((e?.message || "Could not fetch existing Business Profile.") + " Blank form opened for this Lead.", "is-warning");
+      const detail = e?.message || "Could not fetch existing Business Profile.";
+      message(detail + " The form remains available; verify the active company and retry.", "is-warning");
+    } finally {
+      if (activeProfileFetch === profileFetch) {
+        activeProfileFetch = null;
+        activeProfileFetchLeadId = "";
+      }
     }
   }
 
