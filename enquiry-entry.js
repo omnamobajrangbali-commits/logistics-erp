@@ -153,7 +153,7 @@
       channels: [],
       employees: [],
       branches: [],
-      openSections: new Set(SECTIONS.map(([k]) => k)),
+      activeGroup: "01",
       resetPending: false,
       form: defaultForm()
     };
@@ -236,14 +236,16 @@
               <p>Complete normalized enquiry entry connected to reusable Masters, multi-point locations, physical-form cargo rules, and independent hazardous assessments.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="enq-btn" id="enqExpandAllBtn">Expand All</button>
-              <button type="button" class="enq-btn" id="enqCollapseAllBtn">Collapse All</button>
               <button type="button" class="enq-btn" id="enqBackToRegBtn">← Register</button>
             </div>
           </div>
 
-          <nav class="enq-sec-nav" id="enqSecNav" aria-label="Enquiry Form Sections A to L">
-            ${SECTIONS.map(([k, lbl]) => `<button type="button" class="enq-sec-pill" data-enq-jump="${k}"><b>${k}</b> ${esc(lbl)}</button>`).join("")}
+          <nav class="enq-group-tabs" id="enqGroupTabs" role="tablist" aria-label="Enquiry Entry Groups">
+            <button type="button" class="enq-group-tab is-active" data-enq-group="01" role="tab" aria-selected="true">01 · Party &amp; Cargo</button>
+            <button type="button" class="enq-group-tab" data-enq-group="02" role="tab" aria-selected="false">02 · Vehicle &amp; Route</button>
+            <button type="button" class="enq-group-tab" data-enq-group="03" role="tab" aria-selected="false">03 · Ops &amp; Docs</button>
+            <button type="button" class="enq-group-tab" data-enq-group="04" role="tab" aria-selected="false">04 · Commercial</button>
+            <button type="button" class="enq-group-tab" data-enq-group="05" role="tab" aria-selected="false">05 · Follow-up &amp; System</button>
           </nav>
 
           <form id="enqEntryForm" autocomplete="off" novalidate></form>
@@ -378,8 +380,26 @@
         <div class="enq-sec-body">${innerHtml}</div>
       </details>`;
 
+    function syncEnquiryGroupTabs() {
+      host.querySelectorAll("[data-enq-group]").forEach(b => {
+        const active = b.dataset.enqGroup === state.activeGroup;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      host.querySelectorAll("[data-enq-panel]").forEach(p => { p.hidden = p.dataset.enqPanel !== state.activeGroup; });
+    }
+
+    function switchEnquiryGroup(group) {
+      if (!["01", "02", "03", "04", "05"].includes(group)) return;
+      state.activeGroup = group;
+      syncEnquiryGroupTabs();
+      const active = host.querySelector(`[data-enq-panel="${group}"]`);
+      if (active) active.scrollTop = 0;
+    }
+
     function switchMainTab(tab) {
       state.mainTab = tab;
+      host.querySelector(".enq-root")?.classList.toggle("is-form-active", tab === "form");
       host.querySelectorAll("[data-enq-main]").forEach(b => {
         const on = b.dataset.enqMain === tab;
         b.classList.toggle("is-active", on);
@@ -516,7 +536,7 @@
         $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · EDITING " + (e.enquiry_number || ("#" + e.enquiry_id));
         $("enqFormTitle").textContent = `${e.customer_name || e.company_name || "Enquiry"} · ${e.enquiry_number || ("#" + e.enquiry_id)}`;
         $("enqSaveBtn").textContent = "Update Enquiry";
-        state.openSections = new Set(SECTIONS.map(([k]) => k));
+        state.activeGroup = "01";
         switchMainTab("form");
       } catch (err) {
         showMsg(err.message || "Could not open enquiry.", "error");
@@ -910,18 +930,21 @@
           <div class="enq-table-wrap"><table class="enq-table is-compact"><thead><tr><th>When</th><th>Action</th><th>By</th><th>Field</th></tr></thead>
           <tbody>${f.audit_history.slice(0, 20).map(a => `<tr><td>${esc(String(a.changed_at || "").slice(0, 19).replace("T", " "))}</td><td>${esc(a.action_type)}</td><td>${esc(a.changed_by)}</td><td>${esc(a.field_name)}</td></tr>`).join("")}</tbody></table></div>` : `<span class="enq-help">Change history populates automatically after saving or updating this enquiry.</span>`}`);
 
-      formEl.innerHTML = secA + secB + secC + secD + secE + secF + secG + secH + secI + secJ + secK + secL;
+      const groups = [
+        ["01", secA + secB],
+        ["02", secC + secD],
+        ["03", secE + secF + secG],
+        ["04", secH + secI],
+        ["05", secJ + secK + secL]
+      ];
+      formEl.innerHTML = groups.map(([id, html]) => `<div class="enq-tab-panel" data-enq-panel="${id}" role="tabpanel"${state.activeGroup === id ? "" : " hidden"}>${html}</div>`).join("");
+      syncEnquiryGroupTabs();
       bindFormEvents();
     }
 
     function bindFormEvents() {
       const formEl = $("enqEntryForm");
-      formEl.querySelectorAll("details[data-sec]").forEach(det => {
-        det.addEventListener("toggle", () => {
-          if (det.open) state.openSections.add(det.dataset.sec);
-          else state.openSections.delete(det.dataset.sec);
-        });
-      });
+      // Section cards are always visible within the selected group; no accordion state.
 
       formEl.querySelectorAll("[data-f]").forEach(el => {
         const update = () => { state.form[el.dataset.f] = el.value; };
@@ -1160,21 +1183,7 @@
 
     // Wire shell listeners
     host.querySelectorAll("[data-enq-main]").forEach(b => b.addEventListener("click", () => switchMainTab(b.dataset.enqMain)));
-    host.querySelectorAll("[data-enq-jump]").forEach(b => b.addEventListener("click", () => {
-      const k = b.dataset.enqJump;
-      state.openSections.add(k);
-      const el = host.querySelector("#enqSec" + k);
-      if (el) { el.open = true; el.scrollIntoView({ behavior: "smooth", block: "start" }); }
-      host.querySelectorAll("[data-enq-jump]").forEach(x => x.classList.toggle("is-active", x === b));
-    }));
-    $("enqExpandAllBtn").addEventListener("click", () => {
-      SECTIONS.forEach(([k]) => state.openSections.add(k));
-      host.querySelectorAll("details[data-sec]").forEach(d => { d.open = true; });
-    });
-    $("enqCollapseAllBtn").addEventListener("click", () => {
-      state.openSections.clear();
-      host.querySelectorAll("details[data-sec]").forEach(d => { d.open = false; });
-    });
+    host.querySelectorAll("[data-enq-group]").forEach(b => b.addEventListener("click", () => switchEnquiryGroup(b.dataset.enqGroup)));
     $("enqNewBtn").addEventListener("click", async () => {
       state.form = defaultForm();
       state.openSections = new Set(SECTIONS.map(([k]) => k));
@@ -1261,13 +1270,13 @@
       switchTab: (tab) => {
         const next = validTabs.has(String(tab || "").toLowerCase()) ? String(tab).toLowerCase() : "register";
         if (next === "form") {
-          state.openSections = new Set(SECTIONS.map(([k]) => k));
+          state.activeGroup = "01";
         }
         switchMainTab(next);
       },
       openNewForm: () => {
         state.form = defaultForm();
-        state.openSections = new Set(SECTIONS.map(([k]) => k));
+        state.activeGroup = "01";
         $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · NEW ENQUIRY";
         $("enqFormTitle").textContent = "Enquiry Entry Form (Sections A–L)";
         $("enqSaveBtn").textContent = "Save Enquiry";
