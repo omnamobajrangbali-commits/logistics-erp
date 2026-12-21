@@ -553,11 +553,17 @@ async function ensureSchema(pool) {
             `UPDATE public.lead_business_profiles SET modified_at=COALESCE(last_modified_date,record_date,modified_at), modified_by=COALESCE(last_modified_by,recorded_by,modified_by), modified_by_user_id=COALESCE(last_modified_by_user_id,recorded_by_user_id,modified_by_user_id)`,
             `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id,modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_business_profile_audit (
-                audit_id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL,
+                audit_id BIGSERIAL PRIMARY KEY, business_profile_id BIGINT NOT NULL,
+                company_id BIGINT NOT NULL,
                 lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
                 previous_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb, updated_profile_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+                previous_routes JSONB NOT NULL DEFAULT '[]'::jsonb, updated_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
                 modified_by VARCHAR(120), modified_by_user_id BIGINT, modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
+            // Additive compatibility for earlier audit-table layouts.
+            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS business_profile_id BIGINT`,
+            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS previous_routes JSONB NOT NULL DEFAULT '[]'::jsonb`,
+            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS updated_routes JSONB NOT NULL DEFAULT '[]'::jsonb`,
             `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_audit_lead ON public.lead_business_profile_audit(company_id,lead_id,modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_duplicate_reviews (
                 review_id BIGSERIAL PRIMARY KEY,
