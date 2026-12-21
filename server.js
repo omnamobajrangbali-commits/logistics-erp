@@ -7,6 +7,7 @@ const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
 const budgetApi = require("./budget-api");
 const cstEnqApi = require("./cst-enq-api");
+const enquiryDbApi = require("./enquiry-db-api");
 const crmEmpApi = require("./crm-emp-api");
 const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
@@ -732,6 +733,22 @@ if (
 
 }
 
+if (urlPath === "/api/enq/masters" || urlPath.startsWith("/api/enq/masters/")) {
+    const handled = await enquiryDbApi.handleMasterRequest({
+        req,
+        res,
+        urlPath,
+        user,
+        session,
+        pool,
+        readBody,
+        sendJson,
+        deny,
+        hasCompanyAccess
+    });
+    if (handled !== false) return handled;
+}
+
 if (urlPath.startsWith("/api/cst/") || urlPath.startsWith("/api/enq/")) {
     const handled = await cstEnqApi({
         req,
@@ -1226,6 +1243,7 @@ async function runStartupSchemas() {
     if (!hasDatabaseConfig) return;
     const tasks = [
         ["CRM/EMP", () => crmEmpApi.ensureSchema(pool)],
+        ["ENQUIRY DB", () => enquiryDbApi.ensureSchema(pool)],
         ["LEAD", () => leadApi.ensureSchema(pool)],
         ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
         ["TOTP 2FA", () => totp2fa.ensureSchema(pool)]

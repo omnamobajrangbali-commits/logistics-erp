@@ -1,6 +1,7 @@
 "use strict";
 
 const crmEmpApi = require("./crm-emp-api");
+const enquiryDbApi = require("./enquiry-db-api");
 
 const KYC_KEYS = [
     "pan",
@@ -1690,10 +1691,13 @@ module.exports = async function handleCstEnqApi({
         );
         if (!r.rowCount) return deny(res, 404, "ENQUIRY NOT FOUND");
         const row = r.rows[0];
+        await enquiryDbApi.ensureSchema(pool);
+        const relations = await enquiryDbApi.hydrateEnquiryRelations(pool, cid, id);
         return sendJson(res, 200, {
             success: true,
             enquiry: {
                 ...row,
+                ...(relations || {}),
                 assigned_branch_label: (row.assigned_branch_id || row.assigned_branch_code || row.assigned_branch_name)
                     ? crmEmpApi.formatBranchLabel({
                         branch_id: row.assigned_branch_id || row.branch_id,
@@ -1714,6 +1718,7 @@ module.exports = async function handleCstEnqApi({
     // -----------------------------------------
     if (req.method === "POST" && urlPath === "/api/enq/enquiries/save") {
         await crmEmpApi.ensureSchema(pool);
+        await enquiryDbApi.ensureSchema(pool);
         const d = await readBody(req, 512 * 1024);
         if (!d || typeof d !== "object" || Array.isArray(d)) return deny(res, 400, "INVALID REQUEST BODY");
 
@@ -1791,7 +1796,7 @@ module.exports = async function handleCstEnqApi({
                 const enqId = Number(d.enquiry_id);
                 if (!Number.isSafeInteger(enqId) || enqId < 1) throw Object.assign(new Error("INVALID ENQUIRY ID"), { statusCode: 400 });
                 const exRes = await db.query(
-                    "SELECT enquiry_id, lead_channel_id, received_by_employee_id, handled_by_employee_id, assigned_branch_id, source_type, lead_id, customer_id FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2",
+                    "SELECT * FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2",
                     [cid, enqId]
                 );
                 if (!exRes.rowCount) {
@@ -2102,11 +2107,30 @@ module.exports = async function handleCstEnqApi({
                 [subjectType, leadId, leadSourceId, partyAddress, leadSourceName, cid, saved.enquiry_id]
             );
             saved = { ...saved, ...(linkedFields.rows[0] || {}) };
+            await enquiryDbApi.syncEnquiryRelations(db, {
+                cid,
+                enqId: saved.enquiry_id,
+                d,
+                existingEnq,
+                actorName,
+                actorUserId: user.user_id,
+                loadingPoints,
+                unloadingPoints
+            });
+            const normHeader = await db.query(
+                "SELECT * FROM public.enquiries WHERE company_id = $1 AND enquiry_id = $2",
+                [cid, saved.enquiry_id]
+            );
+            if (normHeader.rowCount) {
+                saved = { ...saved, ...normHeader.rows[0] };
+            }
             await db.query("COMMIT");
+            const relations = await enquiryDbApi.hydrateEnquiryRelations(pool, cid, saved.enquiry_id);
             return sendJson(res, isEdit ? 200 : 201, {
                 success: true,
                 enquiry: {
                     ...saved,
+                    ...(relations || {}),
                     assigned_branch_code: brObj?.branch_code || null,
                     assigned_branch_name: brObj?.branch_name || null,
                     assigned_branch_label: brObj ? crmEmpApi.formatBranchLabel(brObj) : (saved.assigned_branch || "")
