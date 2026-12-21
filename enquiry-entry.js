@@ -372,13 +372,13 @@
     };
 
     const secWrap = (key, title, sub, toneClass, innerHtml) => `
-      <details class="enq-section ${toneClass}" id="enqSec${key}" data-sec="${key}"${state.openSections.has(key) ? " open" : ""}>
-        <summary>
+      <section class="enq-section ${toneClass}" id="enqSec${key}" data-sec="${key}">
+        <div class="enq-section-head">
           <span class="enq-sec-title"><span class="enq-sec-badge">${key}</span> ${esc(title)}</span>
           <span class="enq-sec-sub">${esc(sub)}</span>
-        </summary>
+        </div>
         <div class="enq-sec-body">${innerHtml}</div>
-      </details>`;
+      </section>`;
 
     function syncEnquiryGroupTabs() {
       host.querySelectorAll("[data-enq-group]").forEach(b => {
