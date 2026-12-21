@@ -167,6 +167,31 @@
       "No Major Problem",
       "Other"
     ],
+    yesNo: ["Yes", "No", "Not Yet Confirmed"],
+    biddingMode: ["Online Only", "Offline Only", "Both (Online & Offline)"],
+    dangerousGoodsClasses: withIcon([
+      "Class 1 · Explosives",
+      "Class 2 · Gases (Compressed / Flammable / LPG)",
+      "Class 3 · Flammable Liquids (Fuel / Solvents / Paints)",
+      "Class 4 · Flammable Solids",
+      "Class 5 · Oxidizing Substances / Peroxides",
+      "Class 6 · Toxic / Poisonous / Infectious",
+      "Class 7 · Radioactive Material",
+      "Class 8 · Corrosive Substances (Acids / Alkalis)",
+      "Class 9 · Misc / Lithium Batteries / Dry Ice",
+      "Industrial Chemicals & Solvents",
+      "Petroleum & Oil Products",
+      "Bio-Medical / Hazardous Waste",
+      "Other"
+    ], {
+      "Class 1 · Explosives": "alert",
+      "Class 2 · Gases (Compressed / Flammable / LPG)": "alert",
+      "Class 3 · Flammable Liquids (Fuel / Solvents / Paints)": "alert",
+      "Class 6 · Toxic / Poisonous / Infectious": "alert",
+      "Class 7 · Radioactive Material": "alert",
+      "Class 8 · Corrosive Substances (Acids / Alkalis)": "alert",
+      "Bio-Medical / Hazardous Waste": "alert"
+    }),
     fallbackLocations: [
       "Siliguri, Darjeeling, West Bengal", "Kolkata, Kolkata, West Bengal",
       "Asansol, Paschim Bardhaman, West Bengal", "Durgapur, Paschim Bardhaman, West Bengal",

@@ -292,7 +292,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           <footer class="obp-ws-footer">
             <button type="button" id="obpWsCancelBtn" class="obp-btn-reset">Reset / Cancel</button>
             <div class="obp-ws-footer-right">
-              <span class="obp-ws-footer-hint" id="obpWsFooterHint">Quick single-page form · Dropdowns save new options automatically.</span>
+              <span class="obp-ws-footer-hint" id="obpWsFooterHint">Tabbed quick entry · Alt+←/→ switches tabs · Ctrl+S saves.</span>
               <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Business Profile</span></button>
             </div>
           </footer>
@@ -323,12 +323,28 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return s ? [s] : [];
   }
 
-  // Streamlined 14-field single-page form organized into 4 colorful toggle sections.
-  // Keeps existing field IDs so saved profiles & custom DB dropdown options stay compatible.
+  // Compact 5-tab Business Profile form.
+  // Keeps existing field IDs (1..43) intact and adds Bidding/Tendering (44-46) & Dangerous Goods (47-49).
+  const isSafeHttpUrl = raw => {
+    const s = String(raw || "").trim();
+    return /^https?:\/\/\S+$/i.test(s);
+  };
+  const normalizeSafeUrl = raw => {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^https?:\/\//i.test(s)) return s;
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(s)) return "https://" + s;
+    return s;
+  };
+  const SVG_EXT_LINK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>';
+  const SVG_PREV_TAB = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
+  const SVG_NEXT_TAB = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+
   const sections = [
     {
       key: "BASICS",
       step: "01",
+      tabLabel: "Business Basics",
       title: "Business Basics",
       subtitle: "Company industry, business nature and goods overview",
       theme: "is-blue",
@@ -345,6 +361,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     {
       key: "ROUTE",
       step: "02",
+      tabLabel: "Routes & Vehicle",
       title: "Route & Vehicle Requirement",
       subtitle: "Primary origin, destination, extra routes and fleet vehicle type",
       theme: "is-teal",
@@ -360,6 +377,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     {
       key: "OPS",
       step: "03",
+      tabLabel: "Load & Follow-up",
       title: "Requirement, Problems & Next Date",
       subtitle: "Frequency, current arrangement, monthly load and follow-up date",
       theme: "is-green",
@@ -376,10 +394,54 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       ]
     },
     {
-      key: "OBS",
+      key: "COMPLIANCE",
       step: "04",
+      tabLabel: "Bidding & DG",
+      title: "Bidding / Tendering & Dangerous Goods",
+      subtitle: "Tender participation, online portal link and hazardous cargo classification",
+      theme: "is-purple",
+      selectTheme: "purple",
+      icon: ICONS.alert || "",
+      isGroupedCompliance: true,
+      groups: [
+        {
+          key: "BIDDING",
+          title: "Bidding / Tendering",
+          subtitle: "Does this customer participate in freight bidding or tendering?",
+          tone: "is-bid",
+          fields: [
+            [44, "Customer Bidding / Tendering?", "select", M.yesNo || ["Yes", "No", "Not Yet Confirmed"], { placeholder: "Select Yes / No..." }],
+            [45, "Online or Offline Bidding?", "select", M.biddingMode || ["Online Only", "Offline Only", "Both (Online & Offline)"], { placeholder: "Select Online / Offline / Both..." }],
+            [46, "Bidding / Tender Portal Link", "url", null, { placeholder: "https://eprocure.gov.in/... or portal URL", note: "Paste the online tendering / e-auction portal URL" }]
+          ]
+        },
+        {
+          key: "DG",
+          title: "Dangerous Goods (Hazmat / DG)",
+          subtitle: "Flag hazardous, flammable, chemical or regulated cargo for fleet compliance.",
+          tone: "is-dg",
+          fields: [
+            [47, "Handles Dangerous Goods (DG)?", "select", M.yesNo || ["Yes", "No", "Not Yet Confirmed"], { placeholder: "Select Yes / No..." }],
+            [48, "Dangerous Goods Class / Category", "multiselect", M.dangerousGoodsClasses || [], { showIcons: true, placeholder: "Select applicable DG / hazard classes..." }],
+            [49, "DG / Compliance Remarks", "text", null, { placeholder: "e.g., UN No., MSDS required, PESO permit, special tanker..." }]
+          ]
+        }
+      ],
+      fields: [
+        [44, "Customer Bidding / Tendering?", "select", M.yesNo || ["Yes", "No", "Not Yet Confirmed"]],
+        [45, "Online or Offline Bidding?", "select", M.biddingMode || ["Online Only", "Offline Only", "Both (Online & Offline)"]],
+        [46, "Bidding / Tender Portal Link", "url"],
+        [47, "Handles Dangerous Goods (DG)?", "select", M.yesNo || ["Yes", "No", "Not Yet Confirmed"]],
+        [48, "Dangerous Goods Class / Category", "multiselect", M.dangerousGoodsClasses || []],
+        [49, "DG / Compliance Remarks", "text"]
+      ]
+    },
+    {
+      key: "OBS",
+      step: "05",
+      tabLabel: "Observation",
       title: "Observation / Remarks",
-      subtitle: "Call or visit observations, negotiation notes and special instructions",
+      subtitle: "Call or visit observations, negotiation notes and record history",
       theme: "is-amber",
       selectTheme: "amber",
       icon: ICONS.file || "",
@@ -389,8 +451,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       ]
     }
   ];
-  const collapsedSections = new Set();
-  const CHEVRON_TOGGLE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  let activeFormTab = "BASICS";
+  let switchFormTabFn = () => {};
   let firstFieldFocusFn = null;
   let updateSectionBadges = () => {};
 
@@ -765,6 +827,42 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       return fieldWrap;
     }
 
+    if (type === "url") {
+      const urlWrap = mk("div", "obp-url-wrap");
+      const inp = mk("input", "obp-input");
+      inp.type = "url";
+      inp.id = controlId;
+      inp.name = fieldName;
+      inp.placeholder = extra?.placeholder || "https://...";
+      inp.value = String(rawVal ?? "");
+      const openLink = mk("a", "obp-url-open");
+      openLink.innerHTML = `${SVG_EXT_LINK}<span>Open</span>`;
+      openLink.target = "_blank";
+      openLink.rel = "noopener noreferrer";
+      openLink.setAttribute("aria-label", "Open " + label + " in new tab");
+      const syncLink = () => {
+        const safe = normalizeSafeUrl(inp.value);
+        const valid = isSafeHttpUrl(safe);
+        openLink.hidden = !valid;
+        if (valid) openLink.href = safe;
+        else openLink.removeAttribute("href");
+      };
+      syncLink();
+      inp.addEventListener("input", () => {
+        syncLink();
+        if (typeof extra?.onValueChange === "function") extra.onValueChange(inp.value.trim());
+        updateSectionBadges();
+      });
+      lbl.htmlFor = controlId;
+      urlWrap.append(inp, openLink);
+      fieldWrap.appendChild(urlWrap);
+      if (extra?.note) {
+        fieldWrap.appendChild(mk("small", "obp-field-note", extra.note));
+      }
+      fieldGetters.set(fieldNo, { getValue: () => normalizeSafeUrl(inp.value) });
+      return fieldWrap;
+    }
+
     const inp = mk("input", "obp-input");
     inp.type = type === "number" ? "number" : type === "date" ? "date" : "text";
     inp.id = controlId;
@@ -772,9 +870,15 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     if (type === "number") inp.step = "any";
     inp.placeholder = extra?.placeholder || "";
     inp.value = String(rawVal ?? "");
-    inp.addEventListener("input", () => updateSectionBadges());
+    inp.addEventListener("input", () => {
+      if (typeof extra?.onValueChange === "function") extra.onValueChange(inp.value.trim());
+      updateSectionBadges();
+    });
     lbl.htmlFor = controlId;
     fieldWrap.appendChild(inp);
+    if (extra?.note) {
+      fieldWrap.appendChild(mk("small", "obp-field-note", extra.note));
+    }
     fieldGetters.set(fieldNo, { getValue: () => inp.value.trim() });
     return fieldWrap;
   }
@@ -787,132 +891,232 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     const pd = (p && typeof p.profile_data === "object" && p.profile_data) ? p.profile_data : {};
     const auto = headerMeta(p);
 
-    // Compact keyboard shortcut + Expand/Collapse All toggle bar
-    const toolRow = mk("div", "obp-kb-toolbar");
-    const kbHint = mk("div", "obp-kb-hint");
-    kbHint.innerHTML = '<span><kbd>Tab</kbd> Next Field</span><span><kbd>Type</kbd> Direct Search</span><span><kbd>Enter</kbd> Select</span><span><kbd>Ctrl+S</kbd> Save</span>';
-    const toggleAllWrap = mk("div", "obp-toggle-all-wrap");
-    const expandAllBtn = mk("button", "obp-mini-toggle-btn", "Expand All");
-    expandAllBtn.type = "button";
-    const collapseAllBtn = mk("button", "obp-mini-toggle-btn", "Collapse All");
-    collapseAllBtn.type = "button";
-    toggleAllWrap.append(expandAllBtn, collapseAllBtn);
-    toolRow.append(kbHint, toggleAllWrap);
-    sectionsHost.appendChild(toolRow);
+    if (!sections.some(s => s.key === activeFormTab)) activeFormTab = sections[0].key;
 
+    // Compact horizontal 5-tab navigation bar (replaces tall stacked accordions)
+    const tabBar = mk("div", "obp-form-tabs");
+    tabBar.setAttribute("role", "tablist");
+    tabBar.setAttribute("aria-label", "Business Profile Sections");
+
+    const tabButtons = [];
+    const tabPanels = [];
     const badgeRefs = [];
-    const applySectionOpenState = (panel, body, toggleBtn, isCollapsed) => {
-      panel.classList.toggle("is-collapsed", isCollapsed);
-      body.hidden = isCollapsed;
-      toggleBtn.setAttribute("aria-expanded", String(!isCollapsed));
+    const fieldWrapMap = new Map();
+
+    const showFormTab = (key, shouldFocus) => {
+      const target = sections.find(s => s.key === key) || sections[0];
+      activeFormTab = target.key;
+      closeAllDropdowns();
+      tabButtons.forEach(item => {
+        const active = item.key === activeFormTab;
+        item.btn.classList.toggle("is-active", active);
+        item.btn.setAttribute("aria-selected", String(active));
+        item.btn.tabIndex = active ? 0 : -1;
+      });
+      tabPanels.forEach(item => {
+        item.panel.hidden = item.key !== activeFormTab;
+      });
+      if (shouldFocus) {
+        const activeBtn = tabButtons.find(item => item.key === activeFormTab)?.btn;
+        if (activeBtn) activeBtn.focus();
+      }
+    };
+    switchFormTabFn = showFormTab;
+
+    const complianceVisibilityState = () => {
+      const bidVal = String(fieldGetters.get(44)?.getValue() || "").trim().toLowerCase();
+      const onlineVal = String(fieldGetters.get(45)?.getValue() || "").trim().toLowerCase();
+      const dgVal = String(fieldGetters.get(47)?.getValue() || "").trim().toLowerCase();
+      const showBidOnline = bidVal === "yes";
+      const showBidLink = bidVal === "yes" && (onlineVal.includes("online") || onlineVal.includes("both"));
+      const showDgDetails = dgVal === "yes";
+      return { showBidOnline, showBidLink, showDgDetails };
     };
 
-    const panelControls = [];
+    const syncComplianceFields = () => {
+      const { showBidOnline, showBidLink, showDgDetails } = complianceVisibilityState();
+      const w45 = fieldWrapMap.get(45);
+      const w46 = fieldWrapMap.get(46);
+      const w48 = fieldWrapMap.get(48);
+      const w49 = fieldWrapMap.get(49);
+      if (w45) w45.hidden = !showBidOnline;
+      if (w46) w46.hidden = !showBidLink;
+      if (w48) w48.hidden = !showDgDetails;
+      if (w49) w49.hidden = !showDgDetails;
+    };
 
-    sections.forEach(sec => {
-      const panel = mk("section", "obp-sec-panel obp-simple-panel obp-colored-card " + sec.theme);
-      panel.dataset.secKey = sec.key;
+    // Keep compliance visibility live whenever AppSelect updates fields 44, 45 or 47
+    const isFieldVisible = fieldNo => {
+      const { showBidOnline, showBidLink, showDgDetails } = complianceVisibilityState();
+      if (fieldNo === 45) return showBidOnline;
+      if (fieldNo === 46) return showBidLink;
+      if (fieldNo === 48 || fieldNo === 49) return showDgDetails;
+      return true;
+    };
 
-      const toggleBtn = mk("button", "obp-sec-toggle");
-      toggleBtn.type = "button";
+    // Compact Record Info & Change History collapsible (placed cleanly inside Observation tab)
+    const buildRecordMetaDetails = () => {
+      const metaDetails = mk("details", "obp-record-details");
+      const summary = mk("summary", "obp-record-summary");
+      summary.textContent = p?.business_profile_id
+        ? `Record Info & Change History · BP-${p.business_profile_id} · Updated ${auto[43]}`
+        : "Record Info (Auto-generated on Save)";
+      metaDetails.appendChild(summary);
+      const metaBody = mk("div", "obp-record-body");
+      const metaGrid = mk("div", "obp-record-grid");
+      [
+        ["Profile ID", auto[38]],
+        ["Lead ID", auto[39]],
+        ["Recorded By", auto[40]],
+        ["Record Date", auto[41]],
+        ["Last Modified By", auto[42]],
+        ["Last Modified Date", auto[43]]
+      ].forEach(([k, v]) => {
+        const cell = mk("div", "obp-record-item");
+        cell.append(mk("small", null, k), mk("strong", null, String(v || "—")));
+        metaGrid.appendChild(cell);
+      });
+      metaBody.appendChild(metaGrid);
+      renderAuditHistory(metaBody);
+      metaDetails.appendChild(metaBody);
+      return metaDetails;
+    };
 
-      const leftHead = mk("div", "obp-sec-head-left");
+    const panelStack = mk("div", "obp-tab-panels");
+
+    sections.forEach((sec, secIdx) => {
+      const tabId = "obp-tab-" + sec.key.toLowerCase();
+      const panelId = "obp-panel-" + sec.key.toLowerCase();
+
+      const tabBtn = mk("button", "obp-form-tab " + sec.theme);
+      tabBtn.type = "button";
+      tabBtn.id = tabId;
+      tabBtn.setAttribute("role", "tab");
+      tabBtn.setAttribute("aria-controls", panelId);
+      tabBtn.setAttribute("aria-selected", String(sec.key === activeFormTab));
+      tabBtn.tabIndex = sec.key === activeFormTab ? 0 : -1;
+
       const stepPill = mk("span", "obp-step-pill", sec.step);
+      const tabText = mk("span", "obp-form-tab-label", sec.tabLabel || sec.title);
+      const countBadge = mk("span", "obp-sec-count", "0/" + sec.fields.length);
+      tabBtn.append(stepPill, tabText, countBadge);
+      tabBtn.addEventListener("click", () => showFormTab(sec.key, false));
+      tabBar.appendChild(tabBtn);
+      tabButtons.push({ key: sec.key, btn: tabBtn });
+
+      const panel = mk("section", "obp-sec-panel obp-tab-panel obp-colored-card " + sec.theme);
+      panel.id = panelId;
+      panel.dataset.secKey = sec.key;
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tabId);
+      panel.hidden = sec.key !== activeFormTab;
+
+      const head = mk("div", "obp-tab-panel-head");
+      const leftHead = mk("div", "obp-sec-head-left");
       const iconSpan = mk("span", "obp-sec-head-icon");
       iconSpan.innerHTML = sec.icon;
       const headCopy = mk("div", "obp-sec-head-copy");
-      headCopy.appendChild(mk("h4", null, sec.title));
+      headCopy.appendChild(mk("h4", null, sec.step + " · " + sec.title));
       if (sec.subtitle) headCopy.appendChild(mk("small", "obp-sec-head-sub", sec.subtitle));
-      leftHead.append(stepPill, iconSpan, headCopy);
-
-      const rightHead = mk("div", "obp-sec-head-right");
-      const countBadge = mk("span", "obp-sec-count", "0 / " + sec.fields.length);
-      const chev = mk("span", "obp-sec-chevron");
-      chev.innerHTML = CHEVRON_TOGGLE_SVG;
-      rightHead.append(countBadge, chev);
-
-      toggleBtn.append(leftHead, rightHead);
-      panel.appendChild(toggleBtn);
+      leftHead.append(iconSpan, headCopy);
+      const panelBadge = mk("span", "obp-sec-count obp-panel-count", "0 / " + sec.fields.length + " filled");
+      head.append(leftHead, panelBadge);
+      panel.appendChild(head);
 
       const body = mk("div", "obp-sec-body");
-      const grid = mk("div", "obp-form-grid" + (sec.cols === 2 ? " is-cols-2" : sec.cols === 1 ? " is-cols-1" : ""));
-      sec.fields.forEach(([fieldNo, label, type, opts, extra]) => {
-        grid.appendChild(buildFieldControl(fieldNo, label, type, opts, extra, pd, auto, sec.selectTheme));
-      });
-      body.appendChild(grid);
+      if (sec.isGroupedCompliance && Array.isArray(sec.groups)) {
+        const groupGrid = mk("div", "obp-compliance-grid");
+        sec.groups.forEach(group => {
+          const card = mk("div", "obp-sub-card " + group.tone);
+          const gHead = mk("div", "obp-sub-card-head");
+          gHead.append(mk("h5", null, group.title), mk("small", null, group.subtitle));
+          card.appendChild(gHead);
+          const gFields = mk("div", "obp-sub-card-fields");
+          group.fields.forEach(([fieldNo, label, type, opts, extra]) => {
+            const ctrlEl = buildFieldControl(fieldNo, label, type, opts, extra, pd, auto, sec.selectTheme);
+            ctrlEl.dataset.fieldNo = String(fieldNo);
+            fieldWrapMap.set(fieldNo, ctrlEl);
+            gFields.appendChild(ctrlEl);
+          });
+          card.appendChild(gFields);
+          groupGrid.appendChild(card);
+        });
+        body.appendChild(groupGrid);
+      } else {
+        const grid = mk("div", "obp-form-grid" + (sec.cols === 2 ? " is-cols-2" : sec.cols === 1 ? " is-cols-1" : ""));
+        sec.fields.forEach(([fieldNo, label, type, opts, extra]) => {
+          const ctrlEl = buildFieldControl(fieldNo, label, type, opts, extra, pd, auto, sec.selectTheme);
+          ctrlEl.dataset.fieldNo = String(fieldNo);
+          fieldWrapMap.set(fieldNo, ctrlEl);
+          grid.appendChild(ctrlEl);
+        });
+        body.appendChild(grid);
+      }
 
       if (sec.key === "ROUTE") {
         const routeHost = mk("div");
         routeHost.id = "ldmV2BusinessRoutes";
         body.appendChild(routeHost);
       }
+      if (sec.key === "OBS") {
+        body.appendChild(buildRecordMetaDetails());
+      }
       panel.appendChild(body);
 
-      applySectionOpenState(panel, body, toggleBtn, collapsedSections.has(sec.key));
-      toggleBtn.addEventListener("click", () => {
-        const nextCollapsed = !panel.classList.contains("is-collapsed");
-        if (nextCollapsed) collapsedSections.add(sec.key);
-        else collapsedSections.delete(sec.key);
-        applySectionOpenState(panel, body, toggleBtn, nextCollapsed);
-      });
+      // Compact Prev / Next tab bar inside panel footer
+      const navFooter = mk("div", "obp-tab-nav-footer");
+      const prevSec = sections[secIdx - 1];
+      const nextSec = sections[secIdx + 1];
+      const prevBtn = mk("button", "obp-tab-step-btn");
+      prevBtn.type = "button";
+      if (prevSec) {
+        prevBtn.innerHTML = `${SVG_PREV_TAB}<span>${prevSec.step} · ${prevSec.tabLabel}</span>`;
+        prevBtn.addEventListener("click", () => showFormTab(prevSec.key, false));
+      } else {
+        prevBtn.hidden = true;
+      }
+      const nextBtn = mk("button", "obp-tab-step-btn is-next");
+      nextBtn.type = "button";
+      if (nextSec) {
+        nextBtn.innerHTML = `<span>${nextSec.step} · ${nextSec.tabLabel}</span>${SVG_NEXT_TAB}`;
+        nextBtn.addEventListener("click", () => showFormTab(nextSec.key, false));
+      } else {
+        nextBtn.hidden = true;
+      }
+      const kbInline = mk("span", "obp-kb-inline");
+      kbInline.innerHTML = '<kbd>Tab</kbd> Next · <kbd>Type</kbd> Search · <kbd>Alt+←/→</kbd> Tab · <kbd>Ctrl+S</kbd> Save';
+      navFooter.append(prevBtn, kbInline, nextBtn);
+      panel.appendChild(navFooter);
 
-      badgeRefs.push({ sec, countBadge });
-      panelControls.push({ key: sec.key, panel, body, toggleBtn });
-      sectionsHost.appendChild(panel);
-    });
-
-    expandAllBtn.addEventListener("click", () => {
-      collapsedSections.clear();
-      panelControls.forEach(c => applySectionOpenState(c.panel, c.body, c.toggleBtn, false));
-    });
-    collapseAllBtn.addEventListener("click", () => {
-      panelControls.forEach(c => {
-        collapsedSections.add(c.key);
-        applySectionOpenState(c.panel, c.body, c.toggleBtn, true);
-      });
+      badgeRefs.push({ sec, countBadge, panelBadge });
+      tabPanels.push({ key: sec.key, panel });
+      panelStack.appendChild(panel);
     });
 
     updateSectionBadges = () => {
-      badgeRefs.forEach(({ sec, countBadge }) => {
-        const total = sec.fields.length;
+      syncComplianceFields();
+      badgeRefs.forEach(({ sec, countBadge, panelBadge }) => {
+        const activeFields = sec.fields.filter(([fieldNo]) => isFieldVisible(fieldNo));
+        const total = activeFields.length;
         let filled = 0;
-        sec.fields.forEach(([fieldNo]) => {
+        activeFields.forEach(([fieldNo]) => {
           const ctrl = fieldGetters.get(fieldNo);
           const v = ctrl ? ctrl.getValue() : "";
           if (Array.isArray(v) ? v.length > 0 : String(v || "").trim() !== "") filled += 1;
         });
-        countBadge.textContent = filled + " / " + total + " filled";
+        countBadge.textContent = filled + "/" + total;
         countBadge.classList.toggle("is-complete", filled === total && total > 0);
         countBadge.classList.toggle("is-partial", filled > 0 && filled < total);
+        if (panelBadge) {
+          panelBadge.textContent = filled + " / " + total + " filled";
+          panelBadge.classList.toggle("is-complete", filled === total && total > 0);
+          panelBadge.classList.toggle("is-partial", filled > 0 && filled < total);
+        }
       });
     };
 
-    // Compact collapsible Record Info & Change History strip at the bottom.
-    const metaDetails = mk("details", "obp-record-details");
-    const summary = mk("summary", "obp-record-summary");
-    summary.textContent = p?.business_profile_id
-      ? `Record Info & Change History · BP-${p.business_profile_id} · Updated ${auto[43]}`
-      : "Record Info (Auto-generated on Save)";
-    metaDetails.appendChild(summary);
-    const metaBody = mk("div", "obp-record-body");
-    const metaGrid = mk("div", "obp-record-grid");
-    [
-      ["Profile ID", auto[38]],
-      ["Lead ID", auto[39]],
-      ["Recorded By", auto[40]],
-      ["Record Date", auto[41]],
-      ["Last Modified By", auto[42]],
-      ["Last Modified Date", auto[43]]
-    ].forEach(([k, v]) => {
-      const cell = mk("div", "obp-record-item");
-      cell.append(mk("small", null, k), mk("strong", null, String(v || "—")));
-      metaGrid.appendChild(cell);
-    });
-    metaBody.appendChild(metaGrid);
-    renderAuditHistory(metaBody);
-    metaDetails.appendChild(metaBody);
-    sectionsHost.appendChild(metaDetails);
-
+    sectionsHost.append(tabBar, panelStack);
+    showFormTab(activeFormTab, false);
     renderRoutes();
     updateSectionBadges();
   }
@@ -1206,10 +1410,16 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         const qty = String(entry.expected_monthly_quantity || pd["10"] || "").trim();
         const nextDate = String(entry.next_date || pd["37"] || "").trim();
 
+        const biddingFlag = String(entry.bidding_tendering || pd["44"] || "").trim();
+        const biddingMode = String(entry.bidding_online || pd["45"] || "").trim();
+        const biddingLink = normalizeSafeUrl(entry.bidding_portal_link || pd["46"] || "");
+        const dgFlag = String(entry.dangerous_goods || pd["47"] || "").trim();
+        const dgClass = Array.isArray(pd["48"]) ? pd["48"].join(", ") : String(entry.dangerous_goods_class || pd["48"] || "");
+
         const tr = mk("tr", "obp-reg-row");
         tr.dataset.id = String(entry.lead_id);
         tr.dataset.upload = upCode;
-        tr.dataset.search = ["bp-" + entry.business_profile_id, upCode, entry.lead_code, entry.company_name, entry.contact_person_name, entry.contact_number, entry.industry, natureOfBiz, natureOfGoods, movement, vehicleType, laneText].join(" ").toLowerCase();
+        tr.dataset.search = ["bp-" + entry.business_profile_id, upCode, entry.lead_code, entry.company_name, entry.contact_person_name, entry.contact_number, entry.industry, natureOfBiz, natureOfGoods, movement, vehicleType, laneText, biddingFlag === "Yes" ? ("bidding tender " + biddingMode) : "", dgFlag === "Yes" ? ("dangerous goods dg hazmat " + dgClass) : ""].join(" ").toLowerCase();
 
         tr.appendChild(mk("td", "obp-bpid-cell", "BP-" + entry.business_profile_id));
         tr.appendChild(mk("td", "ldm-bp-upload-cell", upCode));
@@ -1224,11 +1434,32 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         const indTd = mk("td");
         indTd.appendChild(mk("div", "obp-mode-main", entry.industry || "—"));
         if (natureOfBiz) indTd.appendChild(mk("small", "obp-mode-sub", natureOfBiz));
+        if (biddingFlag === "Yes") {
+          const bWrap = mk("div", "obp-reg-flags");
+          if (isSafeHttpUrl(biddingLink)) {
+            const bLink = mk("a", "obp-tag-bid", "BIDDING · LINK ↗");
+            bLink.href = biddingLink;
+            bLink.target = "_blank";
+            bLink.rel = "noopener noreferrer";
+            bLink.addEventListener("click", e => e.stopPropagation());
+            bWrap.appendChild(bLink);
+          } else {
+            bWrap.appendChild(mk("span", "obp-tag-bid", "BIDDING" + (biddingMode ? (" · " + biddingMode.replace(" (Online & Offline)", "")) : "")));
+          }
+          indTd.appendChild(bWrap);
+        }
         tr.appendChild(indTd);
 
         const gTd = mk("td");
         gTd.appendChild(mk("div", "obp-mode-main", natureOfGoods || "—"));
         if (movement) gTd.appendChild(mk("small", "obp-mode-sub", movement));
+        if (dgFlag === "Yes") {
+          const dgWrap = mk("div", "obp-reg-flags");
+          const dgTag = mk("span", "obp-tag-dg", "DG / HAZMAT");
+          if (dgClass) dgTag.title = dgClass;
+          dgWrap.appendChild(dgTag);
+          gTd.appendChild(dgWrap);
+        }
         tr.appendChild(gTd);
 
         const lTd = mk("td", "obp-lane-cell");
@@ -1332,7 +1563,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     })) : [];
     auditHistory = [];
     leadAuditHistory = [];
-    collapsedSections.clear();
+    activeFormTab = "BASICS";
     renderProfile(profile);
     if (firstFieldFocusFn) setTimeout(() => { try { firstFieldFocusFn(); } catch {} }, 40);
 
@@ -1400,6 +1631,21 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         data[fieldNo + "_other"] = other;
       }
     });
+    // Keep conditional fields consistent when parent answers are changed to No
+    if (String(data[44] || "").trim().toLowerCase() !== "yes") {
+      data[45] = "";
+      data[46] = "";
+    } else {
+      const onlineMode = String(data[45] || "").trim().toLowerCase();
+      if (!onlineMode.includes("online") && !onlineMode.includes("both")) {
+        data[46] = "";
+      }
+    }
+    if (String(data[47] || "").trim().toLowerCase() !== "yes") {
+      data[48] = [];
+      data[49] = "";
+      delete data["48_other"];
+    }
     return data;
   }
 
@@ -1529,12 +1775,22 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   $("obpRegBatchFilter").addEventListener("change", filterRegister);
   $("obpRegSearch").addEventListener("input", filterRegister);
 
-  // Keyboard shortcut: Ctrl+S / Cmd+S saves Business Profile when workspace is open
+  // Keyboard shortcuts: Ctrl+S / Cmd+S saves; Alt+ArrowLeft/Right switches form tabs
   wrap.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
       e.preventDefault();
       const saveBtn = $("ldmV2SaveBusinessProfile");
       if (saveBtn && !saveBtn.hidden && !saveBtn.disabled) saveBtn.click();
+      return;
+    }
+    if (e.altKey && (e.key === "ArrowRight" || e.key === "ArrowLeft") && !$("obpProfileFormPane").hidden) {
+      e.preventDefault();
+      const idx = sections.findIndex(s => s.key === activeFormTab);
+      if (idx < 0) return;
+      const nextIdx = e.key === "ArrowRight"
+        ? (idx + 1) % sections.length
+        : (idx - 1 + sections.length) % sections.length;
+      switchFormTabFn(sections[nextIdx].key, false);
     }
   });
 
