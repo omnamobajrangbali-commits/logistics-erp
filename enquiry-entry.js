@@ -1186,7 +1186,7 @@
     host.querySelectorAll("[data-enq-group]").forEach(b => b.addEventListener("click", () => switchEnquiryGroup(b.dataset.enqGroup)));
     $("enqNewBtn").addEventListener("click", async () => {
       state.form = defaultForm();
-      state.openSections = new Set(SECTIONS.map(([k]) => k));
+      state.activeGroup = "01";
       $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · NEW ENQUIRY";
       $("enqFormTitle").textContent = "New Enquiry Entry (Sections A–L)";
       $("enqSaveBtn").textContent = "Save Enquiry";
