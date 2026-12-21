@@ -415,7 +415,7 @@ if (req.method === "GET" && urlPath === "/health") {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
         }
-                if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny});
+                if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny});
         // ============================================
 // CENTRAL TRANSACTION CODE API
 // ============================================
