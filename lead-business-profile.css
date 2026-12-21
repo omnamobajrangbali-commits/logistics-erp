@@ -1150,3 +1150,158 @@ a.obp-tag-bid:hover { background: #7c3aed; color: #fff; }
   .obp-ws-footer-hint { text-align: center; }
   .obp-btn-3d, .obp-btn-reset { justify-content: center; width: 100%; }
 }
+
+/* ==================================================================
+   HIGH-CONTRAST VISIBILITY UPGRADE — ALL 5 BUSINESS PROFILE TABS
+   Preserves layout structure, tab buttons, IDs, dropdown behavior.
+   ================================================================== */
+
+/* 1. Separate outer tab panel surface (#f8fafc) from white controls */
+.obp-tab-panels .obp-tab-panel.obp-colored-card {
+  background: #f8fafc;
+}
+.obp-tab-panels .obp-sec-body {
+  background: #f8fafc;
+  border-top-color: #cbd5e1;
+}
+.obp-tab-panels .obp-tab-panel-head {
+  background: #f1f5f9;
+}
+.obp-tab-panels .obp-tab-nav-footer {
+  background: #f1f5f9;
+  border-top-color: #cbd5e1;
+}
+.obp-tab-panels .obp-sub-card {
+  background: #f8fafc;
+}
+
+/* 2. Crisp high-contrast styling for input, select, textarea & AppSelect */
+.obp-tab-panels input:not([type="checkbox"]):not([type="radio"]),
+.obp-tab-panels select,
+.obp-tab-panels textarea,
+.obp-tab-panels .obp-input,
+.obp-tab-panels .obp-textarea,
+.obp-tab-panels .obp-other-input,
+.obp-tab-panels .app-select-trigger,
+.obp-tab-panels .app-select-other-input {
+  background-color: #ffffff;
+  border: 1.5px solid #64748b;
+  border-radius: 6px;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.obp-tab-panels .app-select-value {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.obp-tab-panels .app-select-search {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.obp-tab-panels input:not([type="checkbox"]):not([type="radio"]):hover:not(:disabled):not([readonly]),
+.obp-tab-panels select:hover:not(:disabled),
+.obp-tab-panels textarea:hover:not(:disabled):not([readonly]),
+.obp-tab-panels .obp-input:hover:not(:disabled):not([readonly]),
+.obp-tab-panels .app-select-trigger:hover:not(:disabled) {
+  border-color: #334155;
+}
+
+.obp-tab-panels input:not([type="checkbox"]):not([type="radio"]):focus,
+.obp-tab-panels select:focus,
+.obp-tab-panels textarea:focus,
+.obp-tab-panels .obp-input:focus,
+.obp-tab-panels .obp-colored-card .obp-input:focus,
+.obp-tab-panels .obp-sub-card.is-dg .obp-input:focus,
+.obp-tab-panels .app-select.is-open .app-select-trigger,
+.obp-tab-panels .app-select-trigger:focus,
+.obp-tab-panels .app-select-trigger:focus-visible,
+.obp-tab-panels .app-select-other-input:focus {
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.16);
+  outline: none;
+}
+
+.obp-tab-panels .app-select-caret,
+.obp-tab-panels .app-select-clear {
+  color: #334155;
+}
+
+/* 3. Sharp sans-serif field labels & darkened placeholders / helper text */
+.obp-tab-panels .obp-field > label,
+.obp-tab-panels .obp-field > span,
+.obp-tab-panels .obp-field-label,
+.obp-tab-panels .obp-colored-card .obp-field-label,
+.obp-tab-panels .obp-sub-card.is-dg .obp-field-label {
+  font-family: Inter, "Segoe UI", sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1e293b;
+  letter-spacing: 0.02em;
+}
+
+.obp-tab-panels input::placeholder,
+.obp-tab-panels textarea::placeholder,
+.obp-tab-panels .app-select-placeholder,
+.obp-tab-panels .app-select-search::placeholder,
+.obp-tab-panels .obp-field-note,
+.obp-tab-panels .obp-sub-card-head small,
+.obp-tab-panels .obp-route-sub,
+.obp-tab-panels .ldm-v2-note,
+.obp-tab-panels .obp-kb-inline,
+.obp-tab-panels .obp-sec-head-sub {
+  color: #475569;
+}
+
+/* 4. Tab 05 Observation — tighten RECORD INFO & history padding so bottom row never clips */
+.obp-tab-panels .obp-tab-panel.is-amber .obp-sec-body,
+.obp-tab-panels .obp-tab-panel:last-child .obp-sec-body {
+  padding: 12px 16px 14px;
+}
+.obp-tab-panels .obp-record-details {
+  margin-top: 10px;
+}
+.obp-tab-panels .obp-record-summary {
+  padding: 7px 12px;
+  color: #1e293b;
+}
+.obp-tab-panels .obp-record-body {
+  padding: 8px 12px 10px;
+}
+.obp-tab-panels .obp-record-grid {
+  gap: 7px;
+}
+.obp-tab-panels .obp-record-item {
+  padding: 5px 8px;
+}
+.obp-tab-panels .obp-record-item small {
+  color: #475569;
+}
+.obp-tab-panels .ldm-v2-audit-wrap {
+  margin-top: 10px;
+  padding-top: 10px;
+  padding-bottom: 6px;
+}
+.obp-tab-panels .ldm-v2-audit-wrap h4 {
+  margin: 6px 0 6px;
+  font-size: 12px;
+  color: #1e293b;
+}
+.obp-tab-panels .ldm-v2-audit-entry {
+  padding: 7px 10px;
+  margin: 4px 0;
+  gap: 2px 10px;
+}
+.obp-tab-panels .ldm-v2-audit-entry small {
+  color: #475569;
+}
+.obp-ws-body {
+  padding-bottom: 28px;
+}
+

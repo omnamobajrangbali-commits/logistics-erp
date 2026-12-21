@@ -2127,6 +2127,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CRM", group: "CRM", title: "CRM Workspace", module: "CRM", desc: "Lead Management & Open Lead Business Profile", aliases: "crm customer relationship follow up feedback" },
     { code: "LDM-01", group: "CRM", title: "Lead Management", module: "CRM", desc: "Lead Entry, Lead Register, Follow-up, Field Visit, Status & Duplicate Review", aliases: "lead leads lead master excel import duplicate review field visit follow up" },
     { code: "OBP-01", group: "CRM", title: "Open Lead Business Profile", module: "CRM", desc: "Open leads, business profile, transportation problems and multiple routes", aliases: "open lead business profile transportation problem route routes" },
+    { code: "ENQ-01", group: "OPERATIONS", title: "Enquiry Entry Form", module: "OPS", desc: "Normalized Enquiry Entry Form, cargo rules, hazardous assessment & 12 Masters", aliases: "enquiry entry form inquiry cargo hazardous masters enq" },
     { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Central Customer, Lead Source, Employee, Branch & Supplier Masters", aliases: "master masters hub central" },
     { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Customer Master (maintained separately)", aliases: "customer customers client master kyc pan gst" },
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
@@ -2148,6 +2149,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "LDM01" || compact === "LDM" || compact === "LEAD" || compact === "LEADS") return "LDM-01";
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
     if (compact === "OBP01" || compact === "OBP") return "OBP-01";
+    if (compact === "ENQ01" || compact === "ENQ" || compact === "ENQUIRY" || compact === "ENQUIRIES" || compact === "INQUIRY") return "ENQ-01";
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
@@ -2570,7 +2572,14 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (code === "ENQ-01") {
-      setTcodeStatus("LEGACY ENQ-01 REMOVED · USE LDM-01 OR OBP-01", "error");
+      if (!window.erpForms?.openEnquiryEntry) {
+        setTcodeStatus("ENQUIRY ENTRY FORM IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("OPS · ENQUIRY ENTRY FORM", "ENQ-01");
+      window.erpForms.openEnquiryEntry({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED OPS · ENQ-01 ENQUIRY ENTRY FORM", "success");
+      if (input) input.value = "ENQ-01";
       return;
     }
 

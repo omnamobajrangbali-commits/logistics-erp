@@ -1202,6 +1202,8 @@ const allowedFiles = [
     "master-options.js",
     "lead-business-profile.js",
     "lead-business-profile.css",
+    "enquiry-entry.js",
+    "enquiry-entry.css",
     "lead-management-v2.css",
     "branch-context.js",
     "branch.css",

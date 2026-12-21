@@ -115,6 +115,7 @@ const erpWindowManager=(()=>{
  const SPLIT_CATALOG=[
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"OBP-01",label:"Open Lead Business Profile",mod:"CRM",tone:"sky"},
+  {code:"ENQ-01",label:"Enquiry Entry Form",mod:"OPS",tone:"sky"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
@@ -2041,6 +2042,25 @@ function leadBusinessProfile(opts={}){
  window.erpLeadBusinessProfile({host,api,message:adaptMessage});
 }
 
+function enquiryEntry(opts={}){
+ if(!cid())return;
+ if(erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
+  window.erpLaunchInNewTab?.("ENQ-01");
+  return;
+ }
+ if(!opts.forceReload&&erpWindowManager.has("ENQ-01")){
+  erpWindowManager.focus("ENQ-01");
+  return;
+ }
+ const host=erpWindowManager.mount("ENQ-01",{title:"OPS · ENQUIRY ENTRY FORM",tcode:"ENQ-01",module:"OPS",fresh:true,onClose:opts.onClose});
+ if(!host)return;
+ if(typeof window.erpEnquiryModule!=="function"){
+  host.textContent="Enquiry Entry module is unavailable. Reload the ERP page.";
+  return;
+ }
+ window.erpEnquiryModule({host,api});
+}
+
 function leadSourceMaster(opts={}){
  if(!cid())return;
  if(erpWindowManager.shouldAutoNewTab("LSM-01",opts)){
@@ -2424,6 +2444,7 @@ window.erpForms={
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadBusinessProfile:leadBusinessProfile,
+ openEnquiryEntry:enquiryEntry,
  openLeadSourceMaster:leadSourceMaster,
  openCustomerMaster:customerMaster,
  openEmployeeMaster:employeeMaster,
