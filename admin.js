@@ -37,35 +37,38 @@ document.addEventListener("DOMContentLoaded",()=>{
  async function loadTwoFaStatus(){
   try{
    const d=await api("/api/admin/2fa/status");
-   $("twofaStatus").textContent=d.totpEnabled?"Two-factor authentication is enabled. Admin login requires a fresh 6-digit code.":d.totpConfigured?"2FA is paused. Password-only login is active; your existing authenticator key is retained.":"2FA is not configured. Password login is active until setup is completed.";
-   $("twofaBadge").hidden=!d.totpEnabled&&!d.totpConfigured;
-   $("twofaBadge").textContent=d.totpEnabled?"ENABLED":d.totpConfigured?"PAUSED (PASSWORD-ONLY LOGIN)":"";
-   $("twofaBadge").className="twofa-badge "+(d.totpEnabled?"is-enabled":"is-paused");
-   $("twofaManage").hidden=!d.totpConfigured;
-   $("twofaPause").hidden=!d.totpEnabled;
-   $("twofaResume").hidden=!d.totpConfigured||d.totpEnabled;
-   $("twofaReset").hidden=!d.totpConfigured||d.totpEnabled;
-   $("twofaStart").hidden=d.totpConfigured;
+   const active=d.totpEnabled===true,configured=d.totpConfigured===true;
+   $("twofaStatus").textContent=active?"Two-factor authentication is active. Admin login requires your current 6-digit code.":configured?"2FA is deactivated. Your existing authenticator key and backup codes are retained.":"2FA is not configured yet. Generate a QR/key to complete first-time setup."; 
+   $("twofaBadge").hidden=false;
+   $("twofaBadge").textContent=active?"ACTIVE":"DEACTIVE";
+   $("twofaBadge").className="twofa-badge "+(active?"is-enabled":"is-paused");
+   $("twofaManage").hidden=!configured;
+   $("twofaDeactivate").hidden=!active;
+   $("twofaActivate").hidden=active||!configured;
+   $("twofaReset").hidden=!configured||active;
+   $("twofaActionForm").hidden=true;
+   $("twofaCurrentPassword").value="";
+   $("twofaStart").hidden=configured;
    $("twofaEnrollment").hidden=true;
    $("twofaBackupPanel").hidden=true;
-   $("twofaCurrentPassword").value="";
-  }catch(e){$("twofaStatus").textContent=e.message;msg(e.message,true);}
+   return d;
+  }catch(e){$("twofaStatus").textContent=e.message;msg(e.message,true);throw e;}
  }
+ $("twofaDeactivate").addEventListener("click",()=>{$("twofaActionForm").hidden=false;$("twofaCurrentPassword").focus();});
+ $("twofaCancelDeactivate").addEventListener("click",()=>{$("twofaActionForm").hidden=true;$("twofaCurrentPassword").value="";});
+ $("twofaActivate").addEventListener("click",async()=>{
+  const b=$("twofaActivate");b.disabled=true;
+  try{const d=await api("/api/admin/2fa/status",{enabled:true});await loadTwoFaStatus();msg(d.message||"2FA ACTIVATED.");}
+  catch(e){msg(e.message,true);if(e.message.includes("FIRST-TIME QR")||e.message.includes("NO SAVED AUTHENTICATOR")){$("twofaStart").hidden=false;$("twofaStatus").textContent=e.message;}}
+  finally{b.disabled=false;}
+ });
  $("twofaActionForm").addEventListener("submit",async e=>{
-  e.preventDefault();
-  const submitter=e.submitter||document.activeElement;
-  const enabled=submitter?.dataset?.enabled==="true";
-  if(submitter!==$("twofaPause")&&submitter!==$("twofaResume"))return;
-  const password=$("twofaCurrentPassword").value;
+  e.preventDefault();const password=$("twofaCurrentPassword").value;
   if(!password){msg("ENTER YOUR CURRENT ADMIN PASSWORD.",true);$("twofaCurrentPassword").focus();return;}
-  const button=submitter;button.disabled=true;
-  try{
-   const d=await api("/api/admin/2fa/status",{enabled,currentPassword:password});
-   $("twofaCurrentPassword").value="";
-   await loadTwoFaStatus();
-   msg(d.message||"2FA STATUS UPDATED.");
-  }catch(err){msg(err.message,true);}
-  finally{button.disabled=false;}
+  const b=$("twofaConfirmDeactivate");b.disabled=true;
+  try{const d=await api("/api/admin/2fa/status",{enabled:false,currentPassword:password});$("twofaCurrentPassword").value="";await loadTwoFaStatus();msg(d.message||"2FA DEACTIVATED. SAVED KEY RETAINED.");}
+  catch(err){msg(err.message,true);}
+  finally{b.disabled=false;}
  });
  $("twofaReset").addEventListener("click",async()=>{
   if(!window.confirm("Generate a brand-new 2FA secret? Your existing authenticator key will stop working and existing backup codes will be replaced after setup."))return;
