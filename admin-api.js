@@ -32,6 +32,7 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
   }catch(e){
    try{await db.query("ROLLBACK")}catch{}
    console.error("[ADMIN 2FA STATUS CHANGE FAILED]",{adminId:user.user_id,enabled:d.enabled,code:e.code||null,message:e.message,stack:e.stack});
+   if(e.setupRequired)return sendJson(res,409,{success:false,setupRequired:true,code:"TOTP_SETUP_REQUIRED",message:e.message});
    return deny(res,e.statusCode||500,e.statusCode?e.message:"2FA STATUS CHANGE FAILED");
   }finally{db.release()}
  }
