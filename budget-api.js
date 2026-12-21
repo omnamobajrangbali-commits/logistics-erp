@@ -28,9 +28,9 @@ module.exports=async function budgetApi({req,res,urlPath,user,session,pool,readB
   }
   if(req.method==="POST"&&urlPath==="/api/budget/plan"){
    const d=await readBody(req),fy=String(d.financialYear||"").trim();
-   if(!/^20\\d{2}-\\d{2}$/.test(fy))return deny(res,400,"INVALID FINANCIAL YEAR");
+   if(!/^20\d{2}-\d{2}$/.test(fy))return deny(res,400,"INVALID FINANCIAL YEAR");
    const from=String(d.periodFrom||""),to=String(d.periodTo||"");
-   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(from)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(to)||from>=to)return deny(res,400,"INVALID FINANCIAL YEAR DATES");
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(to)||from>=to)return deny(res,400,"INVALID FINANCIAL YEAR DATES");
    if(!Array.isArray(d.lines)||d.lines.length>300)return deny(res,400,"INVALID BUDGET LINES");
    const lines=d.lines.map((x,i)=>({
     lineId:String(x.lineId||i+1),department:String(x.department||"").trim().slice(0,100),
