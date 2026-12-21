@@ -1378,7 +1378,6 @@ function initializeERPMainNavigation() {
         }
         const code = card.dataset.moduleCode;
         const screen = card.dataset.screenCode;
-        if (code === "BUD") { window.location.assign("/budget.html" + window.location.search); return; }
         const item = info[code];
         if (!item || !detail || !explorer) return;
         const launchMode = window.erpWindowManager?.getLaunchMode?.() || "newtab";
