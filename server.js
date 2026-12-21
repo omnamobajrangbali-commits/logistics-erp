@@ -51,10 +51,13 @@ if (hasDatabaseConfig) {
         const poolConfig = process.env.DATABASE_URL
             ? {
                 connectionString: process.env.DATABASE_URL,
-                connectionTimeoutMillis: 10000,
+                connectionTimeoutMillis: 15000,
                 idleTimeoutMillis: 30000,
-                query_timeout: 15000,
-                max: 5
+                query_timeout: 20000,
+                statement_timeout: 20000,
+                keepAlive: true,
+                keepAliveInitialDelayMillis: 10000,
+                max: 10
             }
             : {
                 host: process.env.DB_HOST.trim(),
@@ -68,10 +71,13 @@ if (hasDatabaseConfig) {
                         ca: fs.readFileSync(sslCertPath, "utf8")
                     }
                     : undefined,
-                connectionTimeoutMillis: 10000,
+                connectionTimeoutMillis: 15000,
                 idleTimeoutMillis: 30000,
-                query_timeout: 15000,
-                max: 5
+                query_timeout: 20000,
+                statement_timeout: 20000,
+                keepAlive: true,
+                keepAliveInitialDelayMillis: 10000,
+                max: 10
             };
         pool = new Pool(poolConfig);
         console.log("DATABASE HOST:", process.env.DB_HOST || "(DATABASE_URL)");
@@ -330,7 +336,15 @@ if (req.method === "GET" && urlPath === "/health") {
     if (urlPath.startsWith("/api/")) {
         if (!["GET","HEAD"].includes(req.method)) {
             // Same-origin JSON requests only; no cross-site form submissions.
-            if (req.headers["sec-fetch-site"] === "cross-site" || (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host)) return deny(res,403,"INVALID REQUEST ORIGIN");
+            let originMismatch = false;
+            if (req.headers.origin) {
+                try {
+                    originMismatch = new URL(req.headers.origin).host !== req.headers.host;
+                } catch {
+                    originMismatch = true;
+                }
+            }
+            if (req.headers["sec-fetch-site"] === "cross-site" || originMismatch) return deny(res,403,"INVALID REQUEST ORIGIN");
             if (req.method === "POST" && !/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return deny(res,415,"JSON REQUIRED");
         }
         if (req.method === "POST" && urlPath === "/api/auth/login") {
@@ -1196,15 +1210,36 @@ if (!allowedFiles.includes(file)) {
 });
 
 process.on("unhandledRejection", (reason) => {
-    console.error("UNHANDLED PROMISE REJECTION:", reason?.message || reason);
+    console.error("UNHANDLED PROMISE REJECTION:", reason?.stack || reason?.message || reason);
 });
+
+process.on("uncaughtException", (err) => {
+    console.error("UNCAUGHT EXCEPTION:", err?.stack || err?.message || err);
+});
+
+// Keep HTTP connections alive longer than reverse proxies (Render/ALB/Cloudflare ~60s)
+// to prevent intermittent 502 Bad Gateway responses from reused closed sockets.
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+
+async function runStartupSchemas() {
+    if (!hasDatabaseConfig) return;
+    const tasks = [
+        ["CRM/EMP", () => crmEmpApi.ensureSchema(pool)],
+        ["LEAD", () => leadApi.ensureSchema(pool)],
+        ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
+        ["TOTP 2FA", () => totp2fa.ensureSchema(pool)]
+    ];
+    for (const [label, fn] of tasks) {
+        try {
+            await fn();
+        } catch (err) {
+            console.warn(`${label} schema check warning:`, err?.code || "", err?.message || err);
+        }
+    }
+}
 
 server.listen(PORT, "0.0.0.0", () => {
     console.log("LOGISTICS ERP RUNNING ON http://127.0.0.1:" + PORT);
-    if (hasDatabaseConfig) {
-        crmEmpApi.ensureSchema(pool).catch(err => console.warn("CRM/EMP schema check warning:", err?.message || err));
-        leadApi.ensureSchema(pool).catch(err => console.warn("LEAD schema check warning:", err?.message || err));
-        crmFollowupApi.ensureSchema(pool).catch(err => console.warn("CRM Follow-up schema check warning:", err?.message || err));
-        totp2fa.ensureSchema(pool).catch(err => console.warn("TOTP 2FA schema check warning:", err?.message || err));
-    }
+    runStartupSchemas();
 });

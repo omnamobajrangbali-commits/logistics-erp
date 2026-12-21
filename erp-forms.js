@@ -7,7 +7,7 @@ async function api(url,body,methodOverride){
  const activeCid=cid();
  if(/^\d+$/.test(activeCid)&&Number(activeCid)>0)headers["x-company-id"]=activeCid;
  const options={cache:"no-store",credentials:"same-origin"};
- const m=methodOverride||(body!==undefined?"POST":"GET");
+ const m=(methodOverride||(body!==undefined?"POST":"GET")).toUpperCase();
  if(m!=="GET"&&m!=="HEAD"){
   options.method=m;
   if(body!==undefined){
@@ -16,20 +16,45 @@ async function api(url,body,methodOverride){
   }
  }
  if(Object.keys(headers).length)options.headers=headers;
- const response=await (window.erpPreviewDemo?.fetch||window.fetch)(url,options);
- const ct=(response.headers.get("content-type")||"").toLowerCase();
- if(!ct.includes("application/json")){
-  const snippet=await response.text().catch(()=>"");
-  const isHtml=/^\s*<!doctype|^\s*<html/i.test(snippet);
-  throw Error(
-   isHtml
-    ? `Server returned an unexpected HTML response (HTTP ${response.status}) for ${url}. Please check backend logs and database connectivity.`
-    : (snippet.slice(0,180)||`Invalid non-JSON response (HTTP ${response.status})`)
-  );
+ const canRetry=m==="GET"||m==="HEAD";
+ const retryDelays=canRetry?[800,1600]:[];
+ const fetchFn=window.erpPreviewDemo?.fetch||window.fetch;
+ let response=null;
+ let lastErr=null;
+ for(let attempt=0;attempt<=retryDelays.length;attempt++){
+  try{
+   response=await fetchFn(url,options);
+  }catch(netErr){
+   lastErr=netErr;
+   if(attempt<retryDelays.length){
+    await new Promise(resolve=>setTimeout(resolve,retryDelays[attempt]));
+    continue;
+   }
+   throw Error(netErr?.message||`Network error while loading ${url}. Please try again.`);
+  }
+  const isTransientGateway=response.status===502||response.status===503||response.status===504;
+  const ct=(response.headers.get("content-type")||"").toLowerCase();
+  if(isTransientGateway&&attempt<retryDelays.length){
+   await new Promise(resolve=>setTimeout(resolve,retryDelays[attempt]));
+   continue;
+  }
+  if(!ct.includes("application/json")){
+   const snippet=await response.text().catch(()=>"");
+   const isHtml=/^\s*<!doctype|^\s*<html/i.test(snippet);
+   if(isTransientGateway){
+    throw Error(`Server is temporarily busy or restarting (HTTP ${response.status}) for ${url}. Please click Refresh in a few seconds.`);
+   }
+   throw Error(
+    isHtml
+     ? `Server returned an unexpected HTML response (HTTP ${response.status}) for ${url}. Please check backend logs and database connectivity.`
+     : (snippet.slice(0,180)||`Invalid non-JSON response (HTTP ${response.status})`)
+   );
+  }
+  const data=await response.json();
+  if(!response.ok||!data.success)throw Error(data.message||`REQUEST FAILED (HTTP ${response.status})`);
+  return data;
  }
- const data=await response.json();
- if(!response.ok||!data.success)throw Error(data.message||`REQUEST FAILED (HTTP ${response.status})`);
- return data;
+ throw lastErr||Error(`REQUEST FAILED FOR ${url}`);
 }
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 function status(root,text,type){if(!root)return;root.querySelectorAll("[data-status]").forEach(node=>{node.textContent=text||"";node.className="ef-status "+(type||"");});}

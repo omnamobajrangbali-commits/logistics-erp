@@ -23,6 +23,8 @@ const TEMPLATE_HEADERS = [
 
 let schemaEnsured = false;
 let schemaPromise = null;
+let schemaLastFailedAt = 0;
+const SCHEMA_RETRY_COOLDOWN_MS = 30000;
 
 function cleanStr(val, maxLen = 250) {
     if (val === undefined || val === null) return "";
@@ -384,8 +386,88 @@ async function refreshImportBatchCounts(db, companyId, batchId) {
 async function ensureSchema(pool) {
     if (schemaEnsured) return;
     if (schemaPromise) return schemaPromise;
+    if (schemaLastFailedAt && (Date.now() - schemaLastFailedAt < SCHEMA_RETRY_COOLDOWN_MS)) {
+        return;
+    }
     schemaPromise = (async () => {
-        const statements = [
+        // Fast path: skip heavy ALTER TABLE locks if core tables & columns already exist.
+        let needsFullMigration = true;
+        try {
+            const check = await pool.query(`
+                SELECT
+                    to_regclass('public.lead_sources') IS NOT NULL AS has_sources,
+                    to_regclass('public.lead_import_batches') IS NOT NULL AS has_batches,
+                    to_regclass('public.lead_import_daily_counters') IS NOT NULL AS has_counters,
+                    to_regclass('public.leads') IS NOT NULL AS has_leads,
+                    to_regclass('public.lead_audit_log') IS NOT NULL AS has_audit,
+                    to_regclass('public.lead_followups') IS NOT NULL AS has_followups,
+                    to_regclass('public.lead_field_visits') IS NOT NULL AS has_visits,
+                    to_regclass('public.lead_field_visit_routes') IS NOT NULL AS has_routes,
+                    to_regclass('public.lead_business_profiles') IS NOT NULL AS has_bp,
+                    to_regclass('public.lead_business_profile_audit') IS NOT NULL AS has_bp_audit,
+                    to_regclass('public.lead_duplicate_reviews') IS NOT NULL AS has_dup,
+                    to_regclass('public.lead_business_profile_options') IS NOT NULL AS has_bpo,
+                    to_regclass('public.lead_priority_options') IS NOT NULL AS has_prio,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = 'lead_stage'
+                    ) AS has_lead_stage,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'leads' AND column_name = 'is_archived'
+                    ) AS has_is_archived,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_import_batches' AND column_name = 'upload_code'
+                    ) AS has_upload_code,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_followups' AND column_name = 'call_outcome'
+                    ) AS has_call_outcome,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'route_records'
+                    ) AS has_route_records,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'modified_at'
+                    ) AS has_bp_modified_at,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'modified_by'
+                    ) AS has_bp_modified_by
+            `);
+            const c = check.rows[0] || {};
+            if (
+                c.has_sources && c.has_batches && c.has_counters && c.has_leads &&
+                c.has_audit && c.has_followups && c.has_visits && c.has_routes &&
+                c.has_bp && c.has_bp_audit && c.has_dup && c.has_bpo && c.has_prio &&
+                c.has_lead_stage && c.has_is_archived && c.has_upload_code &&
+                c.has_call_outcome && c.has_route_records && c.has_bp_modified_at && c.has_bp_modified_by
+            ) {
+                needsFullMigration = false;
+            }
+        } catch (checkErr) {
+            console.warn("[LEAD SCHEMA FAST-CHECK WARN]", checkErr?.message || checkErr);
+        }
+
+        const performanceIndexes = [
+            `CREATE INDEX IF NOT EXISTS ix_leads_company_stage_active ON public.leads (company_id, lead_stage) WHERE COALESCE(is_archived, FALSE) = FALSE`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_followups_latest ON public.lead_followups (company_id, lead_id, created_at DESC, followup_id DESC)`
+        ];
+
+        if (!needsFullMigration) {
+            for (const idxSql of performanceIndexes) {
+                try { await pool.query(idxSql); } catch (idxErr) {
+                    console.warn("[LEAD SCHEMA INDEX WARN]", idxErr?.message || idxErr);
+                }
+            }
+            schemaEnsured = true;
+            schemaLastFailedAt = 0;
+            return;
+        }
+
+        const criticalStatements = [
             `CREATE TABLE IF NOT EXISTS public.lead_sources (
                 source_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -416,8 +498,6 @@ async function ensureSchema(pool) {
                 uploaded_by_user_id BIGINT,
                 uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `ALTER TABLE public.lead_import_batches ADD COLUMN IF NOT EXISTS upload_code VARCHAR(64)`,
-            `ALTER TABLE public.lead_import_batches ALTER COLUMN upload_code TYPE VARCHAR(64)`,
             `CREATE TABLE IF NOT EXISTS public.lead_import_daily_counters (
                 company_id BIGINT NOT NULL,
                 upload_date DATE NOT NULL,
@@ -452,16 +532,6 @@ async function ensureSchema(pool) {
                 updated_by VARCHAR(120),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_id BIGINT REFERENCES public.lead_sources(source_id) ON DELETE SET NULL`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS lead_stage VARCHAR(32) NOT NULL DEFAULT 'CALL_VERIFICATION'`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_by VARCHAR(120)`,
-            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_reason TEXT`,
-            `CREATE UNIQUE INDEX IF NOT EXISTS ux_leads_company_code ON public.leads (company_id, lead_code)`,
-            `CREATE INDEX IF NOT EXISTS ix_leads_company_status ON public.leads (company_id, verification_status, created_at DESC)`,
-            `CREATE INDEX IF NOT EXISTS ix_leads_company_batch ON public.leads (company_id, import_batch_id)`,
-            `CREATE INDEX IF NOT EXISTS ix_leads_company_source ON public.leads (company_id, source_id)`,
             `CREATE TABLE IF NOT EXISTS public.lead_audit_log (
                 audit_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -474,7 +544,6 @@ async function ensureSchema(pool) {
                 modified_by_user_id BIGINT,
                 modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_audit_lead ON public.lead_audit_log (company_id, lead_id, modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_followups (
                 followup_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -488,10 +557,6 @@ async function ensureSchema(pool) {
                 recorded_by_user_id BIGINT,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
-            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS call_outcome VARCHAR(140) DEFAULT ''`,
-            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS business_classification VARCHAR(140) DEFAULT ''`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_followups_lead ON public.lead_followups (company_id, lead_id, created_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_field_visits (
                 visit_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -516,8 +581,6 @@ async function ensureSchema(pool) {
                 created_by_user_id BIGINT,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `CREATE UNIQUE INDEX IF NOT EXISTS ux_lead_field_visits_code ON public.lead_field_visits (company_id, visit_code)`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_field_visits_lead ON public.lead_field_visits (company_id, lead_id, visit_date DESC, created_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_field_visit_routes (
                 route_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -531,7 +594,6 @@ async function ensureSchema(pool) {
                 reliability VARCHAR(30) DEFAULT '',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_visit_routes_visit ON public.lead_field_visit_routes (company_id, visit_id)`,
             `CREATE TABLE IF NOT EXISTS public.lead_business_profiles (
                 business_profile_id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL,
                 lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
@@ -540,18 +602,6 @@ async function ensureSchema(pool) {
                 modified_by VARCHAR(120), modified_by_user_id BIGINT, modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 UNIQUE(company_id,lead_id)
             )`,
-            // Additive compatibility migration for older Business Profile table versions.
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS route_records JSONB NOT NULL DEFAULT '[]'::jsonb`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by VARCHAR(120)`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by_user_id BIGINT`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS record_date TIMESTAMPTZ`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by VARCHAR(120)`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by_user_id BIGINT`,
-            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_date TIMESTAMPTZ`,
-            `UPDATE public.lead_business_profiles SET modified_at=COALESCE(last_modified_date,record_date,modified_at), modified_by=COALESCE(last_modified_by,recorded_by,modified_by), modified_by_user_id=COALESCE(last_modified_by_user_id,recorded_by_user_id,modified_by_user_id)`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id,modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_business_profile_audit (
                 audit_id BIGSERIAL PRIMARY KEY, business_profile_id BIGINT NOT NULL,
                 company_id BIGINT NOT NULL,
@@ -560,11 +610,6 @@ async function ensureSchema(pool) {
                 previous_routes JSONB NOT NULL DEFAULT '[]'::jsonb, updated_routes JSONB NOT NULL DEFAULT '[]'::jsonb,
                 modified_by VARCHAR(120), modified_by_user_id BIGINT, modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            // Additive compatibility for earlier audit-table layouts.
-            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS business_profile_id BIGINT`,
-            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS previous_routes JSONB NOT NULL DEFAULT '[]'::jsonb`,
-            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS updated_routes JSONB NOT NULL DEFAULT '[]'::jsonb`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_audit_lead ON public.lead_business_profile_audit(company_id,lead_id,modified_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_duplicate_reviews (
                 review_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -579,7 +624,6 @@ async function ensureSchema(pool) {
                 reviewed_at TIMESTAMPTZ,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `CREATE INDEX IF NOT EXISTS ix_lead_dup_reviews_company_status ON public.lead_duplicate_reviews (company_id, review_status, created_at DESC)`,
             `CREATE TABLE IF NOT EXISTS public.lead_business_profile_options (
                 option_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
@@ -590,24 +634,84 @@ async function ensureSchema(pool) {
                 created_by_user_id BIGINT,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )`,
-            `CREATE UNIQUE INDEX IF NOT EXISTS ux_obp_profile_option_value ON public.lead_business_profile_options (company_id, field_no, LOWER(TRIM(option_value)))`,
-            `CREATE INDEX IF NOT EXISTS ix_obp_profile_options_active ON public.lead_business_profile_options (company_id, field_no, is_active, option_value)`,
             `CREATE TABLE IF NOT EXISTS public.lead_priority_options (
                 priority_id SERIAL PRIMARY KEY,
                 priority_code VARCHAR(40) NOT NULL UNIQUE,
                 priority_label VARCHAR(120) NOT NULL,
                 display_order INTEGER NOT NULL DEFAULT 1,
                 is_active BOOLEAN NOT NULL DEFAULT TRUE
-            )`,
+            )`
+        ];
+
+        const optionalMigrations = [
+            `ALTER TABLE public.lead_import_batches ADD COLUMN IF NOT EXISTS upload_code VARCHAR(64)`,
+            `ALTER TABLE public.lead_import_batches ALTER COLUMN upload_code TYPE VARCHAR(64)`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_id BIGINT REFERENCES public.lead_sources(source_id) ON DELETE SET NULL`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS lead_stage VARCHAR(32) NOT NULL DEFAULT 'CALL_VERIFICATION'`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_by VARCHAR(120)`,
+            `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS archived_reason TEXT`,
+            `CREATE UNIQUE INDEX IF NOT EXISTS ux_leads_company_code ON public.leads (company_id, lead_code)`,
+            `CREATE INDEX IF NOT EXISTS ix_leads_company_status ON public.leads (company_id, verification_status, created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS ix_leads_company_batch ON public.leads (company_id, import_batch_id)`,
+            `CREATE INDEX IF NOT EXISTS ix_leads_company_source ON public.leads (company_id, source_id)`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_audit_lead ON public.lead_audit_log (company_id, lead_id, modified_at DESC)`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS next_followup_date DATE`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS call_outcome VARCHAR(140) DEFAULT ''`,
+            `ALTER TABLE public.lead_followups ADD COLUMN IF NOT EXISTS business_classification VARCHAR(140) DEFAULT ''`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_followups_lead ON public.lead_followups (company_id, lead_id, created_at DESC)`,
+            `CREATE UNIQUE INDEX IF NOT EXISTS ux_lead_field_visits_code ON public.lead_field_visits (company_id, visit_code)`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_field_visits_lead ON public.lead_field_visits (company_id, lead_id, visit_date DESC, created_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_visit_routes_visit ON public.lead_field_visit_routes (company_id, visit_id)`,
+            // Additive compatibility migration for older Business Profile table versions.
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS route_records JSONB NOT NULL DEFAULT '[]'::jsonb`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by VARCHAR(120)`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_by_user_id BIGINT`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS record_date TIMESTAMPTZ`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by VARCHAR(120)`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_by_user_id BIGINT`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS last_modified_date TIMESTAMPTZ`,
+            `UPDATE public.lead_business_profiles
+             SET modified_at = COALESCE(last_modified_date, record_date, modified_at),
+                 modified_by = COALESCE(last_modified_by, recorded_by, modified_by),
+                 modified_by_user_id = COALESCE(last_modified_by_user_id, recorded_by_user_id, modified_by_user_id)
+             WHERE (
+                 (modified_at IS NULL AND (last_modified_date IS NOT NULL OR record_date IS NOT NULL))
+                 OR (modified_by IS NULL AND (last_modified_by IS NOT NULL OR recorded_by IS NOT NULL))
+                 OR (modified_by_user_id IS NULL AND (last_modified_by_user_id IS NOT NULL OR recorded_by_user_id IS NOT NULL))
+             )`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_business_profiles_company ON public.lead_business_profiles(company_id,modified_at DESC)`,
+            // Additive compatibility for earlier audit-table layouts.
+            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS business_profile_id BIGINT`,
+            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS previous_routes JSONB NOT NULL DEFAULT '[]'::jsonb`,
+            `ALTER TABLE public.lead_business_profile_audit ADD COLUMN IF NOT EXISTS updated_routes JSONB NOT NULL DEFAULT '[]'::jsonb`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_business_profile_audit_lead ON public.lead_business_profile_audit(company_id,lead_id,modified_at DESC)`,
+            `CREATE INDEX IF NOT EXISTS ix_lead_dup_reviews_company_status ON public.lead_duplicate_reviews (company_id, review_status, created_at DESC)`,
+            `CREATE UNIQUE INDEX IF NOT EXISTS ux_obp_profile_option_value ON public.lead_business_profile_options (company_id, field_no, LOWER(TRIM(option_value)))`,
+            `CREATE INDEX IF NOT EXISTS ix_obp_profile_options_active ON public.lead_business_profile_options (company_id, field_no, is_active, option_value)`,
+            ...performanceIndexes,
             // Remove meaningless P-01..P-18 placeholder priority options; keep priority unassigned until finalized.
             `DELETE FROM public.lead_priority_options WHERE priority_label ILIKE '%Unassigned Final Label%' OR priority_label ILIKE '%To be finalized%'`
         ];
-        for (const sql of statements) {
+
+        for (const sql of criticalStatements) {
             await pool.query(sql);
         }
+        for (const sql of optionalMigrations) {
+            try {
+                await pool.query(sql);
+            } catch (migErr) {
+                console.warn("[LEAD SCHEMA MIGRATION WARN]", migErr?.code || "", migErr?.message || migErr);
+            }
+        }
         schemaEnsured = true;
+        schemaLastFailedAt = 0;
     })().catch(err => {
         schemaPromise = null;
+        schemaLastFailedAt = Date.now();
         throw err;
     });
     return schemaPromise;
@@ -808,7 +912,13 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             return deny(res, 403, "NO ACCESS TO SELECTED COMPANY");
         }
 
-        await ensureSchema(pool);
+        if (method === "GET") {
+            await ensureSchema(pool).catch(err => {
+                console.warn("[LEAD SCHEMA READ WARN]", err?.code || "", err?.message || err);
+            });
+        } else {
+            await ensureSchema(pool);
+        }
         const actor = cleanStr(user?.full_name || user?.username || "SYSTEM", 120);
         const actorId = user?.user_id ? Number(user.user_id) : null;
         const activeBranchId = Number(session?.branchId || session?.active_branch_id || 0) || null;
@@ -860,8 +970,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
 
         // Open Lead Business Profile endpoints — strictly reconciled to lead_stage = 'OPEN'.
         if (method === "GET" && urlPath === "/api/leads/business-profiles") {
-            const [r, sumRes] = await Promise.all([
-                pool.query(
+            let r;
+            try {
+                r = await pool.query(
                     `SELECT l.lead_id, l.lead_code, l.source_id,
                             COALESCE(ls.source_name, l.lead_source, '') AS lead_source,
                             l.company_name, l.contact_person_name, l.contact_number, l.address,
@@ -877,41 +988,85 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             bp.business_profile_id,
                             bp.modified_at AS bp_updated_at,
                             COALESCE(bp.modified_by, bp.recorded_by, '') AS bp_recorded_by,
-                            CASE WHEN jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS bp_route_count
+                            CASE WHEN bp.route_records IS NOT NULL AND jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS bp_route_count
                      FROM public.leads l
                      LEFT JOIN public.lead_sources ls ON ls.company_id = l.company_id AND ls.source_id = l.source_id
                      LEFT JOIN public.lead_import_batches b ON b.company_id = l.company_id AND b.batch_id = l.import_batch_id
                      LEFT JOIN public.lead_business_profiles bp ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
-                     LEFT JOIN LATERAL (
-                         SELECT call_outcome, business_classification, outcome, remarks, next_followup_date
+                     LEFT JOIN (
+                         SELECT DISTINCT ON (f.company_id, f.lead_id)
+                                f.company_id, f.lead_id, f.call_outcome, f.business_classification, f.outcome, f.remarks, f.next_followup_date
                          FROM public.lead_followups f
-                         WHERE f.company_id = l.company_id AND f.lead_id = l.lead_id
-                         ORDER BY f.created_at DESC, f.followup_id DESC LIMIT 1
-                     ) latest_followup ON TRUE
+                         WHERE f.company_id = $1
+                         ORDER BY f.company_id, f.lead_id, f.created_at DESC, f.followup_id DESC
+                     ) latest_followup ON latest_followup.company_id = l.company_id AND latest_followup.lead_id = l.lead_id
                      WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN'
                      ORDER BY (bp.business_profile_id IS NOT NULL) ASC, l.updated_at DESC NULLS LAST, l.lead_id DESC LIMIT 5000`,
                     [companyId]
-                ),
-                pool.query(
-                    `SELECT
-                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN')::int AS open_count,
-                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CLOSED')::int AS closed_count,
-                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CALL_VERIFICATION')::int AS pending_call_count,
-                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN' AND bp.business_profile_id IS NOT NULL)::int AS profile_completed_count,
-                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN' AND bp.business_profile_id IS NULL)::int AS pending_profile_count
-                     FROM public.leads l
-                     LEFT JOIN public.lead_business_profiles bp ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
-                     WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
-                    [companyId]
-                )
-            ]);
-            const sum = sumRes.rows[0] || {
+                );
+            } catch (primaryErr) {
+                const pgCode = String(primaryErr?.code || "");
+                console.error("[OBP OPEN LEADS PRIMARY QUERY ERROR]", {
+                    companyId, code: pgCode, table: primaryErr?.table || null,
+                    column: primaryErr?.column || null, message: primaryErr?.message || String(primaryErr)
+                });
+                if (pgCode === "42P01" || pgCode === "42703") {
+                    r = await pool.query(
+                        `SELECT l.lead_id, l.lead_code, l.source_id,
+                                COALESCE(l.lead_source, '') AS lead_source,
+                                l.company_name, l.contact_person_name, l.contact_number, l.address,
+                                l.verification_status, l.import_batch_id,
+                                CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-' || LPAD(l.import_batch_id::text, 3, '0') ELSE 'MANUAL' END AS upload_code,
+                                COALESCE(l.lead_stage, 'OPEN') AS lead_stage,
+                                '' AS call_outcome, '' AS business_classification,
+                                COALESCE(l.latest_remark, '') AS latest_remark,
+                                NULL::date AS next_followup_date,
+                                l.last_followup_at, l.updated_at, l.created_at,
+                                FALSE AS has_business_profile,
+                                NULL::bigint AS business_profile_id,
+                                NULL::timestamptz AS bp_updated_at,
+                                '' AS bp_recorded_by,
+                                0 AS bp_route_count
+                         FROM public.leads l
+                         WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN'
+                         ORDER BY l.updated_at DESC NULLS LAST, l.lead_id DESC LIMIT 5000`,
+                        [companyId]
+                    );
+                } else {
+                    throw primaryErr;
+                }
+            }
+
+            const profileDoneCount = r.rows.filter(x => x.has_business_profile).length;
+            const pendingProfileCount = r.rows.length - profileDoneCount;
+            let sum = {
                 open_count: r.rows.length,
                 closed_count: 0,
                 pending_call_count: 0,
-                profile_completed_count: r.rows.filter(x => x.has_business_profile).length,
-                pending_profile_count: r.rows.filter(x => !x.has_business_profile).length
+                profile_completed_count: profileDoneCount,
+                pending_profile_count: pendingProfileCount
             };
+            try {
+                const sumRes = await pool.query(
+                    `SELECT
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN')::int AS open_count,
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CLOSED')::int AS closed_count,
+                        COUNT(*) FILTER (WHERE COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'CALL_VERIFICATION')::int AS pending_call_count
+                     FROM public.leads l
+                     WHERE l.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE`,
+                    [companyId]
+                );
+                if (sumRes.rows[0]) {
+                    sum = {
+                        ...sum,
+                        open_count: Number(sumRes.rows[0].open_count ?? r.rows.length),
+                        closed_count: Number(sumRes.rows[0].closed_count ?? 0),
+                        pending_call_count: Number(sumRes.rows[0].pending_call_count ?? 0)
+                    };
+                }
+            } catch (sumErr) {
+                console.warn("[OBP OPEN LEADS SUMMARY WARN]", sumErr?.code || "", sumErr?.message || sumErr);
+            }
             return sendJson(res, 200, {
                 success: true,
                 leads: r.rows,
@@ -920,10 +1075,11 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         }
         // Dedicated Entry Register endpoint for saved Business Profiles (OBP-01 → 02 · Entry Register).
         if (method === "GET" && urlPath === "/api/leads/business-profiles/register") {
-            const [r, pendingRes] = await Promise.all([
-                pool.query(
+            let r;
+            try {
+                r = await pool.query(
                     `SELECT bp.business_profile_id, bp.lead_id, bp.profile_data, bp.route_records,
-                            CASE WHEN jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS route_count,
+                            CASE WHEN bp.route_records IS NOT NULL AND jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS route_count,
                             COALESCE(bp.recorded_by, '') AS recorded_by,
                             COALESCE(bp.modified_by, bp.recorded_by, '') AS modified_by,
                             bp.created_at AS bp_created_at,
@@ -941,8 +1097,22 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                      WHERE bp.company_id = $1 AND COALESCE(l.is_archived, FALSE) = FALSE
                      ORDER BY bp.modified_at DESC NULLS LAST, bp.business_profile_id DESC LIMIT 5000`,
                     [companyId]
-                ),
-                pool.query(
+                );
+            } catch (regErr) {
+                const pgCode = String(regErr?.code || "");
+                console.error("[OBP REGISTER QUERY ERROR]", {
+                    companyId, code: pgCode, table: regErr?.table || null,
+                    column: regErr?.column || null, message: regErr?.message || String(regErr)
+                });
+                if (pgCode === "42P01") {
+                    r = { rows: [] };
+                } else {
+                    throw regErr;
+                }
+            }
+            let pendingOpenLeads = 0;
+            try {
+                const pendingRes = await pool.query(
                     `SELECT COUNT(*)::int AS pending_open_leads
                      FROM public.leads l
                      LEFT JOIN public.lead_business_profiles bp ON bp.company_id = l.company_id AND bp.lead_id = l.lead_id
@@ -951,8 +1121,11 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                        AND COALESCE(l.lead_stage, 'CALL_VERIFICATION') = 'OPEN'
                        AND bp.business_profile_id IS NULL`,
                     [companyId]
-                )
-            ]);
+                );
+                pendingOpenLeads = Number(pendingRes.rows[0]?.pending_open_leads || 0);
+            } catch (pendErr) {
+                console.warn("[OBP REGISTER PENDING COUNT WARN]", pendErr?.code || "", pendErr?.message || pendErr);
+            }
             const rows = r.rows.map(row => {
                 const pd = (row.profile_data && typeof row.profile_data === "object") ? row.profile_data : {};
                 return {
@@ -976,7 +1149,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     total_profiles: rows.length,
                     high_potential: highPotential,
                     total_routes: totalRoutes,
-                    pending_open_leads: Number(pendingRes.rows[0]?.pending_open_leads || 0)
+                    pending_open_leads: pendingOpenLeads
                 }
             });
         }
