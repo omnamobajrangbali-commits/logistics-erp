@@ -1378,7 +1378,6 @@ function initializeERPMainNavigation() {
         }
         const code = card.dataset.moduleCode;
         const screen = card.dataset.screenCode;
-        if (code === "BUD") { window.location.assign("/budget.html" + window.location.search); return; }
         const item = info[code];
         if (!item || !detail || !explorer) return;
         const launchMode = window.erpWindowManager?.getLaunchMode?.() || "newtab";
@@ -2591,7 +2590,13 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    if (code === "BUD-01") { window.location.assign("/budget.html" + window.location.search); return; }
+    if (code === "BUD-01") {
+      prepareWorkspaceModuleScreen("BUDGET & PERFORMANCE", "BUD-01");
+      window.erpForms?.openModuleHome?.("BUD", { forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED BUD-01 · BUDGET & PERFORMANCE", "success");
+      if (input) input.value = "BUD-01";
+      return;
+    }
 
     if (code === "RPT-01") {
       if (!window.erpForms?.openReportWorkspace) {
