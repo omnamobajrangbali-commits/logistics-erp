@@ -115,7 +115,7 @@ const erpWindowManager=(()=>{
  const SPLIT_CATALOG=[
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"OBP-01",label:"Open Lead Business Profile",mod:"CRM",tone:"sky"},
-  {code:"ENQ-01",label:"Enquiry Entry Form",mod:"OPS",tone:"sky"},
+  {code:"ENQ-01",label:"Enquiry Management (ENQ-01)",mod:"CRM",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
@@ -1116,17 +1116,10 @@ function renderOpsWorkspace(host){
    <div class="ef-ops-notice">
     <div>
      <strong>OPERATIONS EXECUTION WORKSPACE</strong>
-     <p>Open ENQ-01 for Freight Enquiries &amp; Masters, or manage vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution.</p>
+     <p>Operation handles vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution for confirmed orders.</p>
     </div>
-    <button type="button" class="erp-btn erp-btn-primary" id="efOpsOpenEnq01Btn" data-tcode="ENQ-01">OPEN ENQ-01 · ENQUIRY FORM</button>
    </div>
    <div class="ef-ops-grid">
-    <button type="button" class="ef-ops-card is-blue" id="efOpsEnq01Card" data-tcode="ENQ-01" style="text-align:left;cursor:pointer;font:inherit;">
-     <span>00 · ENQUIRY (ENQ-01)</span>
-     <h3>Enquiry Register, Entry Form &amp; Masters</h3>
-     <p>Create &amp; edit Sections A–L freight enquiries with conditional B1–B7 cargo classification, Hazmat checks &amp; 13 reusable Masters.</p>
-     <strong>Click to Open ENQ-01 &rarr;</strong>
-    </button>
     <div class="ef-ops-card is-blue">
      <span>01 · DISPATCH</span>
      <h3>Vehicle Placement &amp; Indent</h3>
@@ -1156,9 +1149,6 @@ function renderOpsWorkspace(host){
  </section>`;
 
  $("efOpsTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- const launchEnq01=()=>enquiryEntry({ forceSameTab: true });
- $("efOpsOpenEnq01Btn").onclick=launchEnq01;
- $("efOpsEnq01Card").onclick=launchEnq01;
 }
 
 /* ========================================================
@@ -1240,7 +1230,7 @@ function renderDashboardWorkspace(host){
     <button type="button" id="efDbOpenReportBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill" data-tip="Open Summary Calculations &amp; KPIs (RPT-01)">${ic("doc")}<span>OPEN REPORTS (RPT-01)</span></button>
    </div>
    <div class="ef-ops-grid">
-    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management and Open Lead Business Profile.</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
+    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (Register, Entry, Business Profile) and Enquiry Management (Register, ENQ-01 Entry Form, Masters).</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
     <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>Customer Master, Lead Source Master, Employee Master, Branch Master &amp; Supplier status.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
     <div class="ef-ops-card is-amber"><span>MODULE · REPORT</span><h3>Reports</h3><p>Summary calculations and company-level reporting workspace.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickRpt">OPEN REPORTS →</button></div>
    </div>
@@ -1402,31 +1392,77 @@ function renderNewCrmWorkspace(host){
  host.innerHTML=`
  <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
   <header class="ef-title">
-   <span>CRM · BUSINESS DEVELOPMENT WORKSPACE</span>
+   <span>CRM · BUSINESS DEVELOPMENT &amp; ENQUIRY WORKSPACE</span>
    <span class="erp-form-id-badge">CRM</span>
    <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>LEAD BUSINESS DEVELOPMENT CONTROL CENTER</strong><p>Capture new business, verify calls and complete the Open Lead Business Profile.</p></div>
+    <div><strong>CRM CONTROL CENTER · LEAD &amp; ENQUIRY MANAGEMENT</strong><p>Manage Lead capture, verification and Business Profiles alongside Enquiry Register, ENQ-01 Entry Form (A–L) and 13 reusable Enquiry Masters.</p></div>
    </div>
-   <div class="ef-ops-grid">
-    <article class="ef-ops-card is-blue">
-     <span>01 · LEAD MANAGEMENT</span><h3>Lead Management</h3>
-     <p>New lead entry, Excel import, exact duplicate review, call verification and lead history.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD WORKSPACE →</button>
-    </article>
-    <article class="ef-ops-card is-amber">
-     <span>02 · OPEN LEAD BUSINESS PROFILE</span><h3>Open Lead Business Profile</h3>
-     <p>Review open leads, capture business requirements, transportation problems and multiple routes.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN BUSINESS PROFILE →</button>
-    </article>
+
+   <div style="margin-bottom:18px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Management</strong>
+     <span class="ef-section-pill">LDM-01 · OBP-01</span>
+    </div>
+    <div class="ef-ops-grid">
+     <article class="ef-ops-card is-blue">
+      <span>LEAD MANAGEMENT · 01</span><h3>Lead Register</h3>
+      <p>Review imported batches, call verification queue and approved lead history inside Lead Management.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeadRegister">OPEN LEAD REGISTER →</button>
+     </article>
+     <article class="ef-ops-card is-blue">
+      <span>LEAD MANAGEMENT · 02</span><h3>Lead Entry</h3>
+      <p>Capture new leads manually, upload Excel templates and review exact duplicates.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD ENTRY →</button>
+     </article>
+     <article class="ef-ops-card is-amber">
+      <span>LEAD MANAGEMENT · 03</span><h3>Business Profile</h3>
+      <p>Review open leads, capture business requirements, transportation problems and multiple routes.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN BUSINESS PROFILE →</button>
+     </article>
+    </div>
+   </div>
+
+   <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">02 · Enquiry Management</strong>
+     <span class="ef-section-pill">ENQ-01</span>
+    </div>
+    <div class="ef-ops-grid">
+     <article class="ef-ops-card is-teal">
+      <span>ENQUIRY MANAGEMENT · 01</span><h3>Enquiry Register</h3>
+      <p>Browse, search, filter, sort, view and edit saved enquiries with full DB history and status tracking.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqRegister">OPEN ENQUIRY REGISTER →</button>
+     </article>
+     <article class="ef-ops-card is-teal">
+      <span>ENQUIRY MANAGEMENT · 02</span><h3>Enquiry Entry Form (ENQ-01)</h3>
+      <p>Open the complete A–L Enquiry Entry Form with conditional B1–B7 cargo logic, Hazmat assessment and multi-point routes.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqForm">OPEN ENQUIRY ENTRY FORM →</button>
+     </article>
+     <article class="ef-ops-card is-purple">
+      <span>ENQUIRY MANAGEMENT · 03</span><h3>Enquiry Masters</h3>
+      <p>Manage all 13 dedicated reusable Enquiry Masters connected directly to ENQ-01 dropdowns and validations.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqMasters">OPEN ENQUIRY MASTERS →</button>
+     </article>
+    </div>
    </div>
   </div>
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
- const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true});
+ const lr=$("efCrmOpenLeadRegister");if(lr)lr.onclick=()=>{
+  leadMaster({forceReload:true,forceSameTab:true});
+  setTimeout(()=>{const tab=document.querySelector('#efLeadManagementV2 [data-ldm-view="calls"]');if(tab)tab.click();},0);
+ };
+ const l=$("efCrmOpenLeads");if(l)l.onclick=()=>{
+  leadMaster({forceReload:true,forceSameTab:true});
+  setTimeout(()=>{const tab=document.querySelector('#efLeadManagementV2 [data-ldm-view="entry"]');if(tab)tab.click();},0);
+ };
  const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
+ const er=$("efCrmOpenEnqRegister");if(er)er.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"register"});
+ const ef=$("efCrmOpenEnqForm");if(ef)ef.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"form"});
+ const em=$("efCrmOpenEnqMasters");if(em)em.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"masters"});
 }
 
 function home(code,opts={}){
@@ -2052,23 +2088,31 @@ function leadBusinessProfile(opts={}){
  window.erpLeadBusinessProfile({host,api,message:adaptMessage});
 }
 
+let activeEnquiryController=null;
 function enquiryEntry(opts={}){
  if(!cid())return;
+ const targetTab=opts.initialTab||"register";
  if(erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
   window.erpLaunchInNewTab?.("ENQ-01");
   return;
  }
  if(!opts.forceReload&&erpWindowManager.has("ENQ-01")){
   erpWindowManager.focus("ENQ-01");
+  if(activeEnquiryController&&typeof activeEnquiryController.switchTab==="function"){
+   activeEnquiryController.switchTab(targetTab);
+  }
   return;
  }
- const host=erpWindowManager.mount("ENQ-01",{title:"OPS · ENQUIRY ENTRY FORM",tcode:"ENQ-01",module:"OPS",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("ENQ-01",{title:"CRM · ENQUIRY MANAGEMENT (ENQ-01)",tcode:"ENQ-01",module:"CRM",fresh:true,onClose:()=>{
+  activeEnquiryController=null;
+  if(typeof opts.onClose==="function")opts.onClose();
+ }});
  if(!host)return;
  if(typeof window.erpEnquiryModule!=="function"){
-  host.textContent="Enquiry Entry module is unavailable. Reload the ERP page.";
+  host.textContent="Enquiry Management module is unavailable. Reload the ERP page.";
   return;
  }
- window.erpEnquiryModule({host,api});
+ activeEnquiryController=window.erpEnquiryModule({host,api,initialTab:targetTab});
 }
 
 function leadSourceMaster(opts={}){

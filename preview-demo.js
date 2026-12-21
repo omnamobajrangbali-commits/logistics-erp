@@ -2015,12 +2015,17 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         if (isLeadSubject && d.lead_id && !lead && !isDraft) {
             return deny(res, 404, "SELECTED LEAD NOT FOUND");
         }
-        if (!isDraft && !String(d.commodity_name || "").trim() && !(Array.isArray(d.cargo_items) && d.cargo_items.length && String(d.cargo_items[0].commodity_name || "").trim())) {
+        if (!isDraft && !String(d.commodity_name || "").trim() && !(Array.isArray(d.cargo_items) && d.cargo_items.length && String(d.cargo_items[0].commodity_name || d.cargo_items[0].item_name || "").trim())) {
             return deny(res, 400, "COMMODITY / MATERIAL NAME IS REQUIRED");
         }
         const pinRe = /^\d{6}$/;
-        for (const loc of [...(Array.isArray(d.pickup_locations) ? d.pickup_locations : []), ...(Array.isArray(d.delivery_locations) ? d.delivery_locations : [])]) {
-            const p = String(loc.pincode || loc.pin_code || "").trim();
+        for (const loc of [
+            ...(Array.isArray(d.pickup_locations) ? d.pickup_locations : []),
+            ...(Array.isArray(d.delivery_locations) ? d.delivery_locations : []),
+            ...(Array.isArray(d.loading_points) ? d.loading_points : []),
+            ...(Array.isArray(d.unloading_points) ? d.unloading_points : [])
+        ]) {
+            const p = String(loc.pincode || loc.pin_code || loc.pinCode || "").trim();
             if (p && !pinRe.test(p)) return deny(res, 400, "PIN CODE MUST BE 6 DIGITS");
         }
 

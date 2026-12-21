@@ -131,11 +131,13 @@
     };
   }
 
-  window.erpEnquiryModule = function erpEnquiryModule({ host, api }) {
-    if (!host || typeof api !== "function") return;
+  window.erpEnquiryModule = function erpEnquiryModule({ host, api, initialTab = "register" }) {
+    if (!host || typeof api !== "function") return null;
+    const validTabs = new Set(["register", "form", "masters"]);
+    const startTab = validTabs.has(String(initialTab || "").toLowerCase()) ? String(initialTab).toLowerCase() : "register";
 
     const state = {
-      mainTab: "register",
+      mainTab: startTab,
       enquiries: [],
       sortKey: "enquiry_id",
       sortDir: "desc",
@@ -151,7 +153,7 @@
       channels: [],
       employees: [],
       branches: [],
-      openSections: new Set(["A", "B"]),
+      openSections: new Set(SECTIONS.map(([k]) => k)),
       resetPending: false,
       form: defaultForm()
     };
@@ -160,14 +162,14 @@
       <div class="enq-root" id="enqRoot">
         <div class="enq-msg" id="enqMsg" role="status" aria-live="polite"></div>
 
-        <div class="enq-main-tabs" role="tablist" aria-label="ENQ-01 Screens">
-          <button type="button" class="enq-main-tab is-active" data-enq-main="register" role="tab" aria-selected="true">
+        <div class="enq-main-tabs" role="tablist" aria-label="CRM Enquiry Management Screens">
+          <button type="button" class="enq-main-tab${startTab === "register" ? " is-active" : ""}" data-enq-main="register" role="tab" aria-selected="${startTab === "register"}">
             01 · Enquiry Register <span class="enq-count-pill" id="enqRegCount">0</span>
           </button>
-          <button type="button" class="enq-main-tab" data-enq-main="form" role="tab" aria-selected="false">
-            02 · Enquiry Entry Form (A–L)
+          <button type="button" class="enq-main-tab${startTab === "form" ? " is-active" : ""}" data-enq-main="form" role="tab" aria-selected="${startTab === "form"}">
+            02 · Enquiry Entry Form (ENQ-01)
           </button>
-          <button type="button" class="enq-main-tab" data-enq-main="masters" role="tab" aria-selected="false">
+          <button type="button" class="enq-main-tab${startTab === "masters" ? " is-active" : ""}" data-enq-main="masters" role="tab" aria-selected="${startTab === "masters"}">
             03 · Enquiry Masters (13)
           </button>
         </div>
@@ -498,7 +500,7 @@
         state.form = {
           ...defaultForm(),
           ...e,
-          subject_type: e.source_type || (e.lead_id ? "lead" : "customer"),
+          subject_type: e.subject_type || e.source_type || (e.lead_id ? "lead" : "customer"),
           pickup_locations: Array.isArray(e.pickup_locations) && e.pickup_locations.length ? e.pickup_locations : [emptyPickup()],
           delivery_locations: Array.isArray(e.delivery_locations) && e.delivery_locations.length ? e.delivery_locations : [emptyDelivery()],
           cargo_items: Array.isArray(e.cargo_items) && e.cargo_items.length ? e.cargo_items : [emptyCargo()],
@@ -512,9 +514,9 @@
           return;
         }
         $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · EDITING " + (e.enquiry_number || ("#" + e.enquiry_id));
-        $("enqFormTitle").textContent = `${e.customer_name || "Enquiry"} · ${e.enquiry_number || ("#" + e.enquiry_id)}`;
+        $("enqFormTitle").textContent = `${e.customer_name || e.company_name || "Enquiry"} · ${e.enquiry_number || ("#" + e.enquiry_id)}`;
         $("enqSaveBtn").textContent = "Update Enquiry";
-        state.openSections = new Set(["A", "B", "D"]);
+        state.openSections = new Set(SECTIONS.map(([k]) => k));
         switchMainTab("form");
       } catch (err) {
         showMsg(err.message || "Could not open enquiry.", "error");
@@ -1084,6 +1086,7 @@
         $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · SAVED " + (state.form.enquiry_number || "");
         $("enqSaveBtn").textContent = "Update Enquiry";
         showMsg(`${isDraft ? "Draft" : "Enquiry"} ${state.form.enquiry_number || ""} saved successfully (v${state.form.enquiry_version || 1}).`, "success");
+        renderEntryForm();
         await loadRegister();
       } catch (err) {
         showMsg(err.message || "Save failed.", "error");
@@ -1174,12 +1177,13 @@
     });
     $("enqNewBtn").addEventListener("click", async () => {
       state.form = defaultForm();
-      state.openSections = new Set(["A", "B", "D"]);
+      state.openSections = new Set(SECTIONS.map(([k]) => k));
       $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · NEW ENQUIRY";
       $("enqFormTitle").textContent = "New Enquiry Entry (Sections A–L)";
       $("enqSaveBtn").textContent = "Save Enquiry";
-      await loadReferenceData();
       switchMainTab("form");
+      await loadReferenceData();
+      if (state.mainTab === "form") renderEntryForm();
     });
     $("enqBackToRegBtn").addEventListener("click", () => switchMainTab("register"));
     $("enqCancelBtn").addEventListener("click", () => switchMainTab("register"));
@@ -1234,6 +1238,42 @@
       }
     });
 
-    loadReferenceData().then(() => loadRegister());
+    // Immediately display the requested screen (so A–L Entry Form appears right away), then hydrate Masters & reference lists.
+    if (startTab === "form") {
+      switchMainTab("form");
+    } else if (startTab === "masters") {
+      switchMainTab("masters");
+    } else {
+      switchMainTab("register");
+    }
+    loadReferenceData().then(() => {
+      if (state.mainTab === "form") {
+        renderEntryForm();
+      } else if (state.mainTab === "masters") {
+        renderMasterForm();
+        loadMasterAdmin();
+      } else {
+        loadRegister();
+      }
+    });
+
+    return {
+      switchTab: (tab) => {
+        const next = validTabs.has(String(tab || "").toLowerCase()) ? String(tab).toLowerCase() : "register";
+        if (next === "form") {
+          state.openSections = new Set(SECTIONS.map(([k]) => k));
+        }
+        switchMainTab(next);
+      },
+      openNewForm: () => {
+        state.form = defaultForm();
+        state.openSections = new Set(SECTIONS.map(([k]) => k));
+        $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · NEW ENQUIRY";
+        $("enqFormTitle").textContent = "Enquiry Entry Form (Sections A–L)";
+        $("enqSaveBtn").textContent = "Save Enquiry";
+        switchMainTab("form");
+      },
+      refreshRegister: () => loadRegister()
+    };
   };
 })();
