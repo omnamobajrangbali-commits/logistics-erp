@@ -8,8 +8,23 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
   return sendJson(res,200,{success:true,totpEnabled:r.rows[0]?.totp_enabled===true});
  }
  if(req.method==="POST"&&urlPath==="/api/admin/2fa/setup"){
-  const payload=await totp2fa.setupForAdmin({pool,user});
-  return sendJson(res,200,payload);
+  try {
+   const payload=await totp2fa.setupForAdmin({pool,user});
+   return sendJson(res,200,payload);
+  } catch(err) {
+   const status=Number.isInteger(err.statusCode)&&err.statusCode>=400&&err.statusCode<=599?err.statusCode:500;
+   console.error("[ADMIN 2FA SETUP FAILED]", {
+    message:err.message||"Unknown setup error",
+    code:err.code||"NO_ERROR_CODE",
+    status,
+    stack:err.stack
+   });
+   return sendJson(res,status,{
+    success:false,
+    message:err.message||"ADMIN 2FA SETUP FAILED",
+    error:{message:err.message||"Unknown setup error",code:err.code||null}
+   });
+  }
  }
  if(req.method==="POST"&&urlPath==="/api/admin/2fa/enable"){
   let d;try{d=await readBody(req)}catch{return deny(res,400,"INVALID REQUEST")}
