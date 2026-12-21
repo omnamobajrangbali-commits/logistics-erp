@@ -99,6 +99,7 @@ const erpWindowManager=(()=>{
   {code:"OPS",label:"Operations",mod:"OPS",tone:"sky"},
   {code:"FIN",label:"Finance",mod:"FIN",tone:"violet"},
   {code:"HRA",label:"HRA Desk",mod:"HRA",tone:"purple"},
+  {code:"BUD-01",label:"Budget & Performance",mod:"BUD",tone:"emerald"},
   {code:"DB",label:"Dashboard",mod:"DB",tone:"slate"}
  ];
 
