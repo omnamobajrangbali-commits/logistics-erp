@@ -4,7 +4,7 @@
   const byId = (root, id) => root.querySelector("#" + id);
   function activeFinancialYear() {
     const from = document.documentElement.dataset.periodFrom || "";
-    const date = /^\\d{4}-\\d{2}-\\d{2}$/.test(from) ? new Date(from + "T12:00:00") : new Date();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(from) ? new Date(from + "T12:00:00") : new Date();
     const year = date.getFullYear() - (date.getMonth() < 3 ? 1 : 0);
     return year + "-" + String((year + 1) % 100).padStart(2, "0");
   }
