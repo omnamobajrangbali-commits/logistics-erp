@@ -27,7 +27,7 @@ module.exports=async function budgetApi({req,res,urlPath,user,session,pool,readB
   if(req.method==="GET"&&urlPath==="/api/budget/lead-sources"){
    const r=await pool.query(`SELECT source_id,source_code,source_name,status
     FROM public.lead_sources WHERE company_id=$1 AND status='Active'
-    ORDER BY source_code ASC,source_id ASC`,[cid]);
+    ORDER BY LOWER(source_name) ASC,source_id ASC`,[cid]);
    return sendJson(res,200,{success:true,sources:r.rows});
   }
 
