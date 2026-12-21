@@ -1,6 +1,6 @@
 "use strict";
 const totp2fa=require("./totp-2fa");
-module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,sendJson,deny}){
+module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny}){
  if(session.mode!=="admin"||!user.is_super_admin||!user.is_active)return deny(res,403,"ADMINISTRATION ACCESS DENIED");
  const audit=(db,cid,uid,type,before,after)=>db.query("INSERT INTO public.erp_security_audit(company_id,target_user_id,event_type,old_value,new_value,changed_by) VALUES($1,$2,$3,$4,$5,$6)",[cid||null,uid||null,type,before==null?null:JSON.stringify(before),after==null?null:JSON.stringify(after),user.user_id]);
  if(req.method==="GET"&&urlPath==="/api/admin/2fa/status"){
