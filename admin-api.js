@@ -4,8 +4,33 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
  if(session.mode!=="admin"||!user.is_super_admin||!user.is_active)return deny(res,403,"ADMINISTRATION ACCESS DENIED");
  const audit=(db,cid,uid,type,before,after)=>db.query("INSERT INTO public.erp_security_audit(company_id,target_user_id,event_type,old_value,new_value,changed_by) VALUES($1,$2,$3,$4,$5,$6)",[cid||null,uid||null,type,before==null?null:JSON.stringify(before),after==null?null:JSON.stringify(after),user.user_id]);
  if(req.method==="GET"&&urlPath==="/api/admin/2fa/status"){
-  const r=await pool.query("SELECT COALESCE(totp_enabled,FALSE) AS totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE",[user.user_id]);
-  return sendJson(res,200,{success:true,totpEnabled:r.rows[0]?.totp_enabled===true});
+  const r=await pool.query("SELECT COALESCE(totp_enabled,FALSE) AS totp_enabled,(totp_secret IS NOT NULL AND totp_secret<>'' ) AS totp_configured FROM public.user_master WHERE user_id=$1 AND is_active=TRUE AND is_super_admin=TRUE",[user.user_id]);
+  if(!r.rowCount)return deny(res,404,"ACTIVE ADMIN ACCOUNT NOT FOUND");
+  return sendJson(res,200,{success:true,totpEnabled:r.rows[0].totp_enabled===true,totpConfigured:r.rows[0].totp_configured===true});
+ }
+ if(req.method==="POST"&&urlPath==="/api/admin/2fa/status"){
+  let d;try{d=await readBody(req)}catch{return deny(res,400,"INVALID REQUEST")}
+  if(typeof d.enabled!=="boolean"||typeof d.currentPassword!=="string"||!d.currentPassword||d.currentPassword.length>256)return deny(res,400,"CURRENT ADMIN PASSWORD AND VALID 2FA ACTION REQUIRED");
+  const db=await pool.connect();
+  try{
+   await totp2fa.ensureSchema(pool);
+   await db.query("BEGIN");
+   const current=await db.query("SELECT user_id,password_hash,totp_secret,COALESCE(totp_enabled,FALSE) AS totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE AND is_super_admin=TRUE FOR UPDATE",[user.user_id]);
+   if(!current.rowCount)throw Object.assign(Error("ACTIVE ADMIN ACCOUNT NOT FOUND"),{statusCode:404});
+   if(!await verifyPassword(d.currentPassword,current.rows[0].password_hash))throw Object.assign(Error("CURRENT ADMIN PASSWORD IS INCORRECT"),{statusCode:401});
+   if(d.enabled===true&&!current.rows[0].totp_secret)throw Object.assign(Error("NO SAVED AUTHENTICATOR KEY. GENERATE A NEW QR KEY FIRST."),{statusCode:409});
+   const wasEnabled=current.rows[0].totp_enabled===true;
+   if(wasEnabled!==d.enabled){
+    await db.query("UPDATE public.user_master SET totp_enabled=$1 WHERE user_id=$2 AND is_active=TRUE AND is_super_admin=TRUE",[d.enabled,user.user_id]);
+    await audit(db,null,user.user_id,d.enabled?"2FA_RESUMED":"2FA_PAUSED",{totpEnabled:wasEnabled},{totpEnabled:d.enabled});
+   }
+   await db.query("COMMIT");
+   return sendJson(res,200,{success:true,totpEnabled:d.enabled,totpConfigured:!!current.rows[0].totp_secret,message:d.enabled?"TWO-FACTOR AUTHENTICATION RESUMED.":"TWO-FACTOR AUTHENTICATION PAUSED. PASSWORD-ONLY LOGIN IS ACTIVE."});
+  }catch(e){
+   try{await db.query("ROLLBACK")}catch{}
+   console.error("[ADMIN 2FA STATUS CHANGE FAILED]",{adminId:user.user_id,enabled:d.enabled,code:e.code||null,message:e.message,stack:e.stack});
+   return deny(res,e.statusCode||500,e.statusCode?e.message:"2FA STATUS CHANGE FAILED");
+  }finally{db.release()}
  }
  if(req.method==="POST"&&urlPath==="/api/admin/2fa/setup"){
   try {
