@@ -5,6 +5,7 @@ const path = require("path");
 const { Pool } = require("pg");
 const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
+const budgetApi = require("./budget-api");
 const cstEnqApi = require("./cst-enq-api");
 const crmEmpApi = require("./crm-emp-api");
 const crmFollowupApi = require("./crm-followup-api");
@@ -687,6 +688,11 @@ if (
             return sendJson(res,200,{success:true,companyId:cid,isSuperAdmin:user.is_super_admin,permissions,fields});
         }
         // ============================================
+// BUDGET & PERFORMANCE API
+if (urlPath.startsWith("/api/budget/")) {
+    return await budgetApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
+}
+
 // CUSTOMER MASTER API
 // ============================================
 
