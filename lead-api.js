@@ -1144,6 +1144,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     destination_location: String(pd["18"] || ""),
                     current_arrangement: String(pd["29"] || ""),
                     problems: Array.isArray(pd["30"]) ? pd["30"].join(", ") : String(pd["30"] || ""),
+                    observation_remarks: String(pd["35"] || ""),
                     next_date: String(pd["37"] || ""),
                     assessment: String(pd["36"] || ""),
                     monthly_value: pd["33"] || "",
@@ -2256,8 +2257,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const fmtVal = v => Array.isArray(v) ? v.join(", ") : String(v ?? "");
                 const wb = new ExcelJS.Workbook();
                 const ws = wb.addWorksheet("BP Entry Register", { views: [{ state: "frozen", ySplit: 1 }] });
-                const headers = ["Profile ID", "Upload ID", "Lead ID", "Lead Source", "Company Name", "Contact Person", "Contact Number", "Industry Sector", "Nature of Business", "Nature of Goods", "Goods Movement Type", "Origin Location", "Destination Location", "Extra Routes", "Vehicle Type Requirement", "Requirement Frequency", "Current Transport Arrangement", "Expected Monthly Trips", "Expected Monthly Quantity", "Current Transportation Problems", "Next Date", "Updated By", "Updated Date"];
-                ws.columns = headers.map((header, i) => ({ header, width: [14, 18, 16, 18, 28, 20, 16, 22, 22, 22, 20, 22, 22, 12, 24, 22, 24, 14, 18, 32, 14, 18, 16][i] }));
+                const headers = ["Profile ID", "Upload ID", "Lead ID", "Lead Source", "Company Name", "Contact Person", "Contact Number", "Industry Sector", "Nature of Business", "Nature of Goods", "Goods Movement Type", "Origin Location", "Destination Location", "Extra Routes", "Vehicle Type Requirement", "Requirement Frequency", "Current Transport Arrangement", "Expected Monthly Trips", "Expected Monthly Quantity", "Current Transportation Problems", "Observation / Remarks", "Next Date", "Updated By", "Updated Date"];
+                ws.columns = headers.map((header, i) => ({ header, width: [14, 18, 16, 18, 28, 20, 16, 22, 22, 22, 20, 22, 22, 12, 24, 22, 24, 14, 18, 32, 34, 14, 18, 16][i] }));
                 ws.getRow(1).height = 30;
                 ws.getRow(1).eachCell(c => { c.font={name:"Aptos",size:10,bold:true,color:{argb:"FFFFFFFF"}}; c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF0F172A"}}; c.alignment={vertical:"middle",horizontal:"center",wrapText:true}; });
                 for (const row of bpRes.rows) {
@@ -2284,6 +2285,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         fmtVal(pd["9"]),
                         fmtVal(pd["10"]),
                         fmtVal(pd["30"]),
+                        fmtVal(pd["35"]),
                         fmtVal(pd["37"]),
                         row.modified_by || "",
                         row.modified_at ? new Date(row.modified_at).toISOString().slice(0, 10) : ""
@@ -2291,7 +2293,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     xRow.eachCell(c => { c.alignment = { vertical: "top", wrapText: true }; });
                     xRow.getCell(7).numFmt = "@";
                 }
-                ws.autoFilter = { from: "A1", to: "W" + Math.max(2, ws.rowCount) };
+                ws.autoFilter = { from: "A1", to: "X" + Math.max(2, ws.rowCount) };
                 const buffer = await wb.xlsx.writeBuffer();
                 res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":"attachment; filename=\"RAJA_ERP_BP_Entry_Register.xlsx\"","Content-Length":buffer.length,"Cache-Control":"no-store"});
                 res.end(Buffer.from(buffer));

@@ -323,28 +323,32 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return s ? [s] : [];
   }
 
-  // Streamlined 13-field single-page form matching the user's specification exactly.
+  // Streamlined 14-field single-page form organized into 4 colorful toggle sections.
   // Keeps existing field IDs so saved profiles & custom DB dropdown options stay compatible.
   const sections = [
     {
       key: "BASICS",
-      title: "01 · Business Basics",
+      step: "01",
+      title: "Business Basics",
       subtitle: "Company industry, business nature and goods overview",
-      theme: "is-a",
+      theme: "is-blue",
+      selectTheme: "blue",
       icon: ICONS.building || "",
       cols: 2,
       fields: [
-        [1, "Industry Sector", "select", M.industry || [], { showIcons: true, placeholder: "Select industry sector..." }],
-        [2, "Nature of Business", "select", M.natureOfBusiness || [], { placeholder: "Select nature of business..." }],
-        [5, "Nature of Goods", "select", M.natureOfGoods || [], { showIcons: true, placeholder: "Select nature of goods..." }],
-        [7, "Goods Movement Type", "select", M.movement || [], { placeholder: "Select movement type..." }]
+        [1, "Industry Sector", "select", M.industry || [], { showIcons: true, placeholder: "Tab here & type to search industry..." }],
+        [2, "Nature of Business", "select", M.natureOfBusiness || [], { placeholder: "Tab here & type nature of business..." }],
+        [5, "Nature of Goods", "select", M.natureOfGoods || [], { showIcons: true, placeholder: "Tab here & type nature of goods..." }],
+        [7, "Goods Movement Type", "select", M.movement || [], { placeholder: "Inbound, Outbound or Both..." }]
       ]
     },
     {
       key: "ROUTE",
-      title: "02 · Route & Vehicle Requirement",
+      step: "02",
+      title: "Route & Vehicle Requirement",
       subtitle: "Primary origin, destination, extra routes and fleet vehicle type",
-      theme: "is-c",
+      theme: "is-teal",
+      selectTheme: "teal",
       icon: ICONS.route || "",
       cols: 3,
       fields: [
@@ -355,9 +359,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     },
     {
       key: "OPS",
-      title: "03 · Requirement, Problems & Next Date",
+      step: "03",
+      title: "Requirement, Problems & Next Date",
       subtitle: "Frequency, current arrangement, monthly load and follow-up date",
-      theme: "is-b",
+      theme: "is-green",
+      selectTheme: "green",
       icon: ICONS.truck || "",
       cols: 3,
       fields: [
@@ -366,10 +372,27 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         [37, "Next Date", "date"],
         [9, "Expected Monthly Trips", "number", null, { placeholder: "e.g., 12" }],
         [10, "Expected Monthly Quantity", "text", null, { span2: true, placeholder: "e.g., 120 MT / 500 Cartons" }],
-        [30, "Current Transportation Problems", "multiselect", M.problems || [], { spanFull: true, placeholder: "Select one or more current problems..." }]
+        [30, "Current Transportation Problems", "multiselect", M.problems || [], { spanFull: true, placeholder: "Type to filter & select one or more problems..." }]
+      ]
+    },
+    {
+      key: "OBS",
+      step: "04",
+      title: "Observation / Remarks",
+      subtitle: "Call or visit observations, negotiation notes and special instructions",
+      theme: "is-amber",
+      selectTheme: "amber",
+      icon: ICONS.file || "",
+      cols: 1,
+      fields: [
+        [35, "Observation / Remarks", "textarea", null, { spanFull: true, placeholder: "Write key observations, client feedback, special requirements or next action notes..." }]
       ]
     }
   ];
+  const collapsedSections = new Set();
+  const CHEVRON_TOGGLE_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+  let firstFieldFocusFn = null;
+  let updateSectionBadges = () => {};
 
   // State
   let leads = [];
@@ -544,9 +567,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           const initial = route[key] || "";
           const select = window.AppSelect.create({
             mode: "single",
+            theme: "teal",
+            showDots: true,
             options: initial ? [initial, ...FALLBACK_LOCATIONS.filter(x => x !== initial)] : FALLBACK_LOCATIONS,
             value: initial,
-            placeholder: "Search Indian city, district or state...",
+            placeholder: "Tab & type city, district or state...",
             searchPlaceholder: "Type city / district / state...",
             allowCreate: true,
             onCreate: typedValue => createCustomDropdownOption(key === "origin_location" ? 17 : 18, typedValue),
@@ -601,7 +626,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     panel.appendChild(awrap);
   }
 
-  function buildFieldControl(fieldNo, label, type, opts, extra, pd, auto) {
+  function buildFieldControl(fieldNo, label, type, opts, extra, pd, auto, selectTheme) {
     const fieldWrap = mk("div", "obp-field" + (extra?.spanFull ? " is-span-full" : "") + (extra?.span2 ? " is-span-2" : "") + (type === "textarea" ? " is-textarea" : ""));
     const lbl = mk("label", "obp-field-label", label);
     fieldWrap.appendChild(lbl);
@@ -641,11 +666,13 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
       const select = window.AppSelect.create({
         mode: isMulti ? "multi" : "single",
+        theme: selectTheme || "blue",
+        showDots: true,
         options: optionList,
         value: val,
         showIcons: Boolean(extra?.showIcons),
         maxVisibleTags: isMulti ? 4 : 1,
-        placeholder: extra?.placeholder || (isMulti ? "Select one or more..." : "Select option..."),
+        placeholder: extra?.placeholder || (isMulti ? "Tab & type to select multiple..." : "Tab & type to search..."),
         searchPlaceholder: "Type to filter or add new...",
         clearable: true,
         searchable: true,
@@ -654,6 +681,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         onChange: next => {
           otherInput.hidden = !shouldShowOther(next);
           if (shouldShowOther(next)) setTimeout(() => otherInput.focus(), 10);
+          updateSectionBadges();
         }
       });
       fieldWrap.appendChild(select.el);
@@ -661,6 +689,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         fieldWrap.appendChild(mk("small", "obp-field-note", extra.note));
       }
       fieldWrap.appendChild(otherInput);
+      if (fieldNo === 1) firstFieldFocusFn = () => select.focus();
       fieldGetters.set(fieldNo, {
         getValue: () => select.getValue(),
         getOther: () => shouldShowOther(select.getValue()) ? otherInput.value.trim() : ""
@@ -672,9 +701,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       const initial = coerceSingle(rawVal);
       const select = window.AppSelect.create({
         mode: "single",
+        theme: selectTheme || "teal",
+        showDots: true,
         options: initial ? [initial, ...FALLBACK_LOCATIONS.filter(x => x !== initial)] : FALLBACK_LOCATIONS,
         value: initial,
-        placeholder: "Search Indian city, district or state...",
+        placeholder: "Tab & type city, district or state...",
         searchPlaceholder: "Type city / district / state...",
         clearable: true,
         searchable: true,
@@ -683,7 +714,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         onSearch: async query => {
           const remote = await fetchIndianLocations(query);
           return mergedFieldOptions(fieldNo, remote);
-        }
+        },
+        onChange: () => updateSectionBadges()
       });
       fieldWrap.appendChild(select.el);
       fieldGetters.set(fieldNo, { getValue: () => select.getValue() || "" });
@@ -694,6 +726,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       const ta = mk("textarea", "obp-input obp-textarea");
       ta.placeholder = extra?.placeholder || "Enter details...";
       ta.value = String(rawVal ?? "");
+      ta.addEventListener("input", () => updateSectionBadges());
       fieldWrap.appendChild(ta);
       fieldGetters.set(fieldNo, { getValue: () => ta.value.trim() });
       return fieldWrap;
@@ -704,6 +737,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     if (type === "number") inp.step = "any";
     inp.placeholder = extra?.placeholder || "";
     inp.value = String(rawVal ?? "");
+    inp.addEventListener("input", () => updateSectionBadges());
     fieldWrap.appendChild(inp);
     fieldGetters.set(fieldNo, { getValue: () => inp.value.trim() });
     return fieldWrap;
@@ -712,35 +746,110 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   function renderProfile(p) {
     closeAllDropdowns();
     fieldGetters = new Map();
+    firstFieldFocusFn = null;
     sectionsHost.replaceChildren();
     const pd = (p && typeof p.profile_data === "object" && p.profile_data) ? p.profile_data : {};
     const auto = headerMeta(p);
 
-    // Render all 3 streamlined groups together on one clean page (no multi-tab friction).
+    // Compact keyboard shortcut + Expand/Collapse All toggle bar
+    const toolRow = mk("div", "obp-kb-toolbar");
+    const kbHint = mk("div", "obp-kb-hint");
+    kbHint.innerHTML = '<span><kbd>Tab</kbd> Next Field</span><span><kbd>Type</kbd> Direct Search</span><span><kbd>Enter</kbd> Select</span><span><kbd>Ctrl+S</kbd> Save</span>';
+    const toggleAllWrap = mk("div", "obp-toggle-all-wrap");
+    const expandAllBtn = mk("button", "obp-mini-toggle-btn", "Expand All");
+    expandAllBtn.type = "button";
+    const collapseAllBtn = mk("button", "obp-mini-toggle-btn", "Collapse All");
+    collapseAllBtn.type = "button";
+    toggleAllWrap.append(expandAllBtn, collapseAllBtn);
+    toolRow.append(kbHint, toggleAllWrap);
+    sectionsHost.appendChild(toolRow);
+
+    const badgeRefs = [];
+    const applySectionOpenState = (panel, body, toggleBtn, isCollapsed) => {
+      panel.classList.toggle("is-collapsed", isCollapsed);
+      body.hidden = isCollapsed;
+      toggleBtn.setAttribute("aria-expanded", String(!isCollapsed));
+    };
+
+    const panelControls = [];
+
     sections.forEach(sec => {
-      const panel = mk("div", "obp-sec-panel obp-simple-panel " + sec.theme);
-      const head = mk("div", "obp-sec-head");
+      const panel = mk("section", "obp-sec-panel obp-simple-panel obp-colored-card " + sec.theme);
+      panel.dataset.secKey = sec.key;
+
+      const toggleBtn = mk("button", "obp-sec-toggle");
+      toggleBtn.type = "button";
+
+      const leftHead = mk("div", "obp-sec-head-left");
+      const stepPill = mk("span", "obp-step-pill", sec.step);
+      const iconSpan = mk("span", "obp-sec-head-icon");
+      iconSpan.innerHTML = sec.icon;
       const headCopy = mk("div", "obp-sec-head-copy");
       headCopy.appendChild(mk("h4", null, sec.title));
       if (sec.subtitle) headCopy.appendChild(mk("small", "obp-sec-head-sub", sec.subtitle));
-      const iconSpan = mk("span", "obp-sec-head-icon");
-      iconSpan.innerHTML = sec.icon;
-      head.append(iconSpan, headCopy);
-      panel.appendChild(head);
+      leftHead.append(stepPill, iconSpan, headCopy);
 
-      const grid = mk("div", "obp-form-grid" + (sec.cols === 2 ? " is-cols-2" : ""));
+      const rightHead = mk("div", "obp-sec-head-right");
+      const countBadge = mk("span", "obp-sec-count", "0 / " + sec.fields.length);
+      const chev = mk("span", "obp-sec-chevron");
+      chev.innerHTML = CHEVRON_TOGGLE_SVG;
+      rightHead.append(countBadge, chev);
+
+      toggleBtn.append(leftHead, rightHead);
+      panel.appendChild(toggleBtn);
+
+      const body = mk("div", "obp-sec-body");
+      const grid = mk("div", "obp-form-grid" + (sec.cols === 2 ? " is-cols-2" : sec.cols === 1 ? " is-cols-1" : ""));
       sec.fields.forEach(([fieldNo, label, type, opts, extra]) => {
-        grid.appendChild(buildFieldControl(fieldNo, label, type, opts, extra, pd, auto));
+        grid.appendChild(buildFieldControl(fieldNo, label, type, opts, extra, pd, auto, sec.selectTheme));
       });
-      panel.appendChild(grid);
+      body.appendChild(grid);
 
       if (sec.key === "ROUTE") {
         const routeHost = mk("div");
         routeHost.id = "ldmV2BusinessRoutes";
-        panel.appendChild(routeHost);
+        body.appendChild(routeHost);
       }
+      panel.appendChild(body);
+
+      applySectionOpenState(panel, body, toggleBtn, collapsedSections.has(sec.key));
+      toggleBtn.addEventListener("click", () => {
+        const nextCollapsed = !panel.classList.contains("is-collapsed");
+        if (nextCollapsed) collapsedSections.add(sec.key);
+        else collapsedSections.delete(sec.key);
+        applySectionOpenState(panel, body, toggleBtn, nextCollapsed);
+      });
+
+      badgeRefs.push({ sec, countBadge });
+      panelControls.push({ key: sec.key, panel, body, toggleBtn });
       sectionsHost.appendChild(panel);
     });
+
+    expandAllBtn.addEventListener("click", () => {
+      collapsedSections.clear();
+      panelControls.forEach(c => applySectionOpenState(c.panel, c.body, c.toggleBtn, false));
+    });
+    collapseAllBtn.addEventListener("click", () => {
+      panelControls.forEach(c => {
+        collapsedSections.add(c.key);
+        applySectionOpenState(c.panel, c.body, c.toggleBtn, true);
+      });
+    });
+
+    updateSectionBadges = () => {
+      badgeRefs.forEach(({ sec, countBadge }) => {
+        const total = sec.fields.length;
+        let filled = 0;
+        sec.fields.forEach(([fieldNo]) => {
+          const ctrl = fieldGetters.get(fieldNo);
+          const v = ctrl ? ctrl.getValue() : "";
+          if (Array.isArray(v) ? v.length > 0 : String(v || "").trim() !== "") filled += 1;
+        });
+        countBadge.textContent = filled + " / " + total + " filled";
+        countBadge.classList.toggle("is-complete", filled === total && total > 0);
+        countBadge.classList.toggle("is-partial", filled > 0 && filled < total);
+      });
+    };
 
     // Compact collapsible Record Info & Change History strip at the bottom.
     const metaDetails = mk("details", "obp-record-details");
@@ -769,6 +878,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     sectionsHost.appendChild(metaDetails);
 
     renderRoutes();
+    updateSectionBadges();
   }
 
   // Batch dropdown helpers
@@ -1182,7 +1292,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     })) : [];
     auditHistory = [];
     leadAuditHistory = [];
+    collapsedSections.clear();
     renderProfile(profile);
+    if (firstFieldFocusFn) setTimeout(() => { try { firstFieldFocusFn(); } catch {} }, 40);
 
     let profileFetch = null;
     try {
@@ -1376,6 +1488,15 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
   $("obpRegBatchFilter").addEventListener("change", filterRegister);
   $("obpRegSearch").addEventListener("input", filterRegister);
+
+  // Keyboard shortcut: Ctrl+S / Cmd+S saves Business Profile when workspace is open
+  wrap.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      const saveBtn = $("ldmV2SaveBusinessProfile");
+      if (saveBtn && !saveBtn.hidden && !saveBtn.disabled) saveBtn.click();
+    }
+  });
 
   $("ldmV2RefreshBusiness").addEventListener("click", load);
   $("obpRegRefreshBtn").addEventListener("click", loadRegister);

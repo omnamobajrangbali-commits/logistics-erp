@@ -58,6 +58,9 @@
     const emptyText = cfg.emptyText || "No matching options";
     const onSearch = typeof cfg.onSearch === "function" ? cfg.onSearch : null;
     const onChange = typeof cfg.onChange === "function" ? cfg.onChange : () => {};
+    const theme = cfg.theme ? String(cfg.theme) : "";
+    const showDots = Boolean(cfg.showDots);
+    const DOT_COLORS = ["#2563eb", "#0891b2", "#059669", "#d97706", "#7c3aed", "#e11d48", "#0d9488", "#4f46e5"];
 
     let options = normalizeOptions(cfg.options);
     let loading = Boolean(cfg.loading);
@@ -75,6 +78,7 @@
 
     const root = document.createElement("div");
     root.className = "app-select" + (mode === "multi" ? " is-multi" : " is-single");
+    if (theme) root.dataset.theme = theme;
     if (disabled) root.classList.add("is-disabled");
     if (error) root.classList.add("has-error");
 
@@ -297,6 +301,11 @@
           ic.className = "app-select-opt-icon";
           ic.innerHTML = renderIconHtml(opt.icon);
           if (ic.innerHTML) main.appendChild(ic);
+        } else if (showDots && mode === "single") {
+          const dot = document.createElement("span");
+          dot.className = "app-select-opt-dot";
+          dot.style.background = DOT_COLORS[idx % DOT_COLORS.length];
+          main.appendChild(dot);
         }
 
         const txtWrap = document.createElement("span");
@@ -384,25 +393,36 @@
       }
     }
 
-    function open() {
-      if (disabled || isOpen) return;
+    function open(initialQuery = "") {
+      if (disabled) return;
+      const seed = typeof initialQuery === "string" ? initialQuery : "";
+      if (isOpen) {
+        if (seed && searchInput) {
+          searchInput.value = query + seed;
+          query = searchInput.value;
+          searchInput.focus();
+          renderList();
+        }
+        return;
+      }
       closeAll();
       isOpen = true;
       root.classList.add("is-open");
       trigger.setAttribute("aria-expanded", "true");
       popover.hidden = false;
-      query = "";
+      query = seed;
       highlightIdx = 0;
       if (searchInput) {
-        searchInput.value = "";
-        setTimeout(() => { if (isOpen) searchInput.focus(); }, 10);
+        searchInput.value = seed;
+        searchInput.focus();
+        try { searchInput.setSelectionRange(seed.length, seed.length); } catch {}
       }
       activeCloser = close;
       if (onSearch) {
         loading = true;
         renderList();
         const mySeq = ++searchSeq;
-        Promise.resolve(onSearch("")).then(res => {
+        Promise.resolve(onSearch(seed.trim())).then(res => {
           if (mySeq !== searchSeq) return;
           options = normalizeOptions(res);
           loading = false;
@@ -433,12 +453,29 @@
         if (isOpen) { e.preventDefault(); close(); trigger.focus(); }
         return;
       }
-      if (!isOpen && (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp")) {
-        e.preventDefault();
-        open();
+      if (e.key === "Tab") {
+        if (isOpen) close();
         return;
       }
-      if (!isOpen) return;
+      if (!isOpen) {
+        if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          open("");
+          return;
+        }
+        // Instant type-to-search: start typing right after pressing Tab with zero clicks!
+        if (searchable && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          open(e.key);
+          return;
+        }
+        if (searchable && e.key === "Backspace") {
+          e.preventDefault();
+          open("");
+          return;
+        }
+        return;
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
         if (items.length) { highlightIdx = (highlightIdx + 1) % items.length; renderList(); }
@@ -454,7 +491,7 @@
 
     trigger.addEventListener("click", e => {
       if (e.target.closest(".app-select-tag-rm") || e.target.closest(".app-select-clear")) return;
-      if (isOpen) close(); else open();
+      if (isOpen) close(); else open("");
     });
     trigger.addEventListener("keydown", handleKey);
 
