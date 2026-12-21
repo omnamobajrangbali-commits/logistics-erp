@@ -133,7 +133,7 @@
     function message(value,error=false){$("message").textContent=value;$("message").classList.toggle("is-error",error);}
     function setPeriodDates(type, preserveStart=false) {
       const bounds=fyBounds(fy.value);
-      let start=preserveStart&&$("periodFrom").value? $("periodFrom").value:bounds.start;
+      let start=type==="ANNUAL"?bounds.start:(preserveStart&&$("periodFrom").value? $("periodFrom").value:bounds.start);
       if(start<bounds.start||start>bounds.end)start=bounds.start;
       $("periodFrom").value=start;
       const end=periodEnd(start,type,bounds.end);
