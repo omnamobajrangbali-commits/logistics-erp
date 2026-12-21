@@ -87,8 +87,22 @@ document.addEventListener("DOMContentLoaded", function () {
         } catch {}
     }
     async function logoutHome() {
+        // Clear the ERP workspace immediately, then retry server-side session revocation
+        // in case Render or the database is briefly unavailable during logout.
         home();
-        try { await api("/api/auth/logout",{}); } catch(e) { console.error("Logout request failed",e); }
+        let lastError = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            try {
+                await api("/api/auth/logout", {});
+                return;
+            } catch (e) {
+                lastError = e;
+                if (attempt < 2) {
+                    await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+                }
+            }
+        }
+        console.error("Logout request failed after 3 attempts", lastError);
     }
     let gatewayIntent = "admin";
     let previewDemoAvailable = false;
