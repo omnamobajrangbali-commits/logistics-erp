@@ -109,12 +109,22 @@
       tbody.replaceChildren();
       const savedById=new Map(savedLines.filter(x=>x.sourceId||x.source_id).map(x=>[Number(x.sourceId||x.source_id),x]));
       const activeIds=new Set(sources.map(x=>Number(x.source_id)));
-      const merged=[...sources];
-      // Keep previously budgeted sources visible if they have since been deactivated in Master.
-      savedLines.forEach(line=>{
-        const id=Number(line.sourceId||line.source_id);
-        if(id&&!activeIds.has(id))merged.push({source_id:id,source_code:line.sourceCode||line.source_code||"",source_name:line.sourceName||line.source_name||line.channel||"Inactive source",status:"Inactive"});
-      });
+      let merged;
+      if(isLocked&&savedLines.length){
+        // An approved plan is a historical snapshot: do not add new Master rows or rename its sources.
+        merged=savedLines.map(line=>{
+          const id=Number(line.sourceId||line.source_id);
+          const live=sources.find(x=>Number(x.source_id)===id);
+          return {source_id:id,source_code:line.sourceCode||line.source_code||live?.source_code||"",source_name:line.sourceName||line.source_name||line.channel||live?.source_name||"Lead Source",status:live?.status||"Inactive"};
+        });
+      }else{
+        merged=[...sources];
+        // Keep previously budgeted sources visible if they have since been deactivated in Master.
+        savedLines.forEach(line=>{
+          const id=Number(line.sourceId||line.source_id);
+          if(id&&!activeIds.has(id))merged.push({source_id:id,source_code:line.sourceCode||line.source_code||"",source_name:line.sourceName||line.source_name||line.channel||"Inactive source",status:"Inactive"});
+        });
+      }
       if(!merged.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty-cell";td.textContent="No active Lead Sources found. Add sources in MASTER → Lead Source Master first.";tr.append(td);tbody.append(tr);}
       merged.forEach(source=>makeRow(source,savedById.get(Number(source.source_id))));
       $("sourceStatus").textContent=merged.length+" source(s) loaded from Lead Source Master";
