@@ -400,7 +400,17 @@ if (req.method === "GET" && urlPath === "/health") {
             return sendJson(res,200,{success:true,user:DEMO_USER});
         }
         if(req.method==="POST" && urlPath==="/api/auth/logout") {
-            await revokeSession(sessionToken(req)); res.setHeader("Set-Cookie",cookie("",req)); return sendJson(res,200,{success:true});
+            const token = sessionToken(req);
+            // Expire the browser cookie immediately, even if the database is temporarily unavailable.
+            res.setHeader("Set-Cookie", cookie("", req));
+            try {
+                await revokeSession(token);
+                return sendJson(res, 200, { success: true });
+            } catch (err) {
+                console.error("LOGOUT SESSION REVOCATION FAILED:", err?.message || err);
+                // The browser is already signed out locally; allow a retry to finish DB revocation.
+                return sendJson(res, 503, { success: false, message: "SESSION REVOCATION TEMPORARILY UNAVAILABLE" });
+            }
         }
         const authSession=await getSession(req);
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
