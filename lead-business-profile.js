@@ -2,10 +2,12 @@
 window.erpLeadBusinessProfile = function ({ host, api, message }) {
   const M = window.ERP_MASTER_OPTIONS || {};
   const ICONS = window.ERP_ICONS || {};
-  const OTHER_LABEL = "Other (Specify)";
+  const OTHER_LABEL = "Other";
+  const isOtherValue = v => v === "Other" || v === "Other (Specify)";
   const FALLBACK_LOCATIONS = Array.isArray(M.fallbackLocations) ? M.fallbackLocations : [];
   const LEGACY_MAP = M.legacyMap || {};
   const customDropdownOptions = new Map();
+  let fleetVehicleOptions = [];
 
   async function loadCustomDropdownOptions() {
     try {
@@ -21,26 +23,43 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     } catch (err) {
       console.warn("OBP custom dropdown options could not be loaded:", err);
     }
+    try {
+      const fleetRes = await api("/api/lookup-master?type=TRUCK_TYPE");
+      const rows = Array.isArray(fleetRes?.values) ? fleetRes.values : [];
+      fleetVehicleOptions = rows.map(r => String(r?.lookup_value || "").trim()).filter(Boolean);
+    } catch {
+      fleetVehicleOptions = [];
+    }
   }
 
   function mergedFieldOptions(fieldNo, baseOptions) {
+    const num = Number(fieldNo);
     const out = Array.isArray(baseOptions) ? baseOptions.slice() : [];
     const seen = new Set(out.map(item => String(item && typeof item === "object" ? (item.value ?? item.label ?? "") : item).trim().toLowerCase()));
-    (customDropdownOptions.get(Number(fieldNo)) || []).forEach(value => {
-      const key = value.toLowerCase();
-      if (value && !seen.has(key)) { seen.add(key); out.push(value); }
-    });
+    const append = value => {
+      const clean = String(value || "").trim();
+      const key = clean.toLowerCase();
+      if (clean && !seen.has(key)) { seen.add(key); out.push(clean); }
+    };
+    if (num === 12 && fleetVehicleOptions.length) {
+      fleetVehicleOptions.forEach(append);
+    }
+    (customDropdownOptions.get(num) || []).forEach(append);
     return out;
   }
 
   async function createCustomDropdownOption(fieldNo, rawValue) {
-    const value = String(rawValue || "").replace(/\\s+/g, " ").trim();
+    const value = String(rawValue || "").replace(/\s+/g, " ").trim();
     if (!value) throw new Error("Option cannot be empty.");
     const result = await api("/api/leads/business-profile-options", { field_no: Number(fieldNo), option_value: value });
     const saved = String(result?.option?.option_value || result?.option_value || value).trim();
     if (!customDropdownOptions.has(Number(fieldNo))) customDropdownOptions.set(Number(fieldNo), []);
     const values = customDropdownOptions.get(Number(fieldNo));
     if (!values.some(item => item.toLowerCase() === saved.toLowerCase())) values.push(saved);
+    if (Number(fieldNo) === 12) {
+      if (!fleetVehicleOptions.some(item => item.toLowerCase() === saved.toLowerCase())) fleetVehicleOptions.push(saved);
+      api("/api/lookup-master", { type: "TRUCK_TYPE", value: saved }).catch(() => {});
+    }
     return { ok: true, value: saved, label: saved };
   }
 
@@ -138,7 +157,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           </div>
           <div class="ldm-bp-stats">
             <div class="ldm-bp-stat is-done"><span>SAVED PROFILES</span><strong id="obpRegStatTotal">0</strong></div>
-            <div class="ldm-bp-stat is-open"><span>HIGH POTENTIAL</span><strong id="obpRegStatHigh">0</strong></div>
+            <div class="ldm-bp-stat is-open"><span>NEXT DATE SET</span><strong id="obpRegStatHigh">0</strong></div>
             <div class="ldm-bp-stat is-routes"><span>TOTAL ROUTES</span><strong id="obpRegStatRoutes">0</strong></div>
             <div class="ldm-bp-stat is-pending"><span>PENDING LEADS</span><strong id="obpRegStatPending">0</strong></div>
           </div>
@@ -146,7 +165,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         <div class="ldm-bp-toolbar">
           <div class="ldm-bp-field-wrap is-search">
             <span>Search</span>
-            <input type="search" id="obpRegSearch" class="ldm-v2-business-search" placeholder="BP-ID, Upload ID, Lead ID, company, industry, lane, assessment...">
+            <input type="search" id="obpRegSearch" class="ldm-v2-business-search" placeholder="BP-ID, Upload ID, Lead ID, company, industry, route, vehicle...">
           </div>
           <div class="ldm-bp-field-wrap">
             <span>Upload Batch</span>
@@ -168,11 +187,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
               <th>Lead ID</th>
               <th>Company Name</th>
               <th>Contact</th>
-              <th>Industry</th>
-              <th>Mode / Load</th>
-              <th>Key Lane / Routes</th>
-              <th>Monthly Value</th>
-              <th>Assessment</th>
+              <th>Industry / Business</th>
+              <th>Goods / Movement</th>
+              <th>Route / Vehicle</th>
+              <th>Trips / Qty</th>
+              <th>Next Date</th>
               <th>Updated</th>
               <th class="ldm-bp-col-actions">Actions</th>
             </tr></thead>
@@ -264,8 +283,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
                 <div class="obp-ctx-item is-batch"><small>UPLOAD ID</small><span id="obpCtxUpload">—</span></div>
               </div>
 
-              <!-- A–F Single-Row Compact 3D Nav Bar + Form Panels -->
-              <div id="ldmV2BusinessSections" class="ldm-v2-business-sections"></div>
+              <!-- Streamlined Single-Page Business Profile Form -->
+              <div id="ldmV2BusinessSections" class="ldm-v2-business-sections obp-simple-sections"></div>
             </div>
           </div>
 
@@ -273,7 +292,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           <footer class="obp-ws-footer">
             <button type="button" id="obpWsCancelBtn" class="obp-btn-reset">Reset / Cancel</button>
             <div class="obp-ws-footer-right">
-              <span class="obp-ws-footer-hint" id="obpWsFooterHint">All dropdowns use strict searchable master lists.</span>
+              <span class="obp-ws-footer-hint" id="obpWsFooterHint">Quick single-page form · Dropdowns save new options automatically.</span>
               <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Business Profile</span></button>
             </div>
           </footer>
@@ -304,103 +323,50 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return s ? [s] : [];
   }
 
-  // Exact A–F Module definitions (field #4 assigned to Mode of Transport; #38–43 read-only)
+  // Streamlined 13-field single-page form matching the user's specification exactly.
+  // Keeps existing field IDs so saved profiles & custom DB dropdown options stay compatible.
   const sections = [
     {
-      key: "A",
-      shortTitle: "Company Profile",
-      title: "A · Company Business Profile",
+      key: "BASICS",
+      title: "01 · Business Basics",
+      subtitle: "Company industry, business nature and goods overview",
       theme: "is-a",
       icon: ICONS.building || "",
+      cols: 2,
       fields: [
-        [1, "Industry / Sector", "select", M.industry || [], { showIcons: true }],
-        [2, "Nature of Business", "select", M.natureOfBusiness || []],
-        [3, "Main Products / Goods Handled", "multiselect", M.mainProducts || []],
-        [5, "Nature of Goods", "select", M.natureOfGoods || [], { showIcons: true }],
-        [6, "Business Operating Locations", "multiselect", M.operatingLocations || [], { span2: true }]
+        [1, "Industry Sector", "select", M.industry || [], { showIcons: true, placeholder: "Select industry sector..." }],
+        [2, "Nature of Business", "select", M.natureOfBusiness || [], { placeholder: "Select nature of business..." }],
+        [5, "Nature of Goods", "select", M.natureOfGoods || [], { showIcons: true, placeholder: "Select nature of goods..." }],
+        [7, "Goods Movement Type", "select", M.movement || [], { placeholder: "Select movement type..." }]
       ]
     },
     {
-      key: "B",
-      shortTitle: "Transport Req",
-      title: "B · Transportation Requirement",
-      theme: "is-b",
-      icon: ICONS.truck || "",
-      fields: [
-        [4, "Mode of Transport", "select", M.modeOfTransport || [], { showIcons: true, placeholder: "Select road, rail, air or multimodal..." }],
-        [7, "Goods Movement Type", "select", M.movement || []],
-        [8, "Requirement Frequency", "select", M.frequency || []],
-        [9, "Expected Monthly Trips", "number"],
-        [10, "Expected Monthly Quantity", "number"],
-        [11, "Quantity Unit", "select", M.quantity || []],
-        [12, "Preferred Vehicle Type", "select", M.vehicle || []],
-        [13, "Preferred Vehicle Capacity", "text", null, { placeholder: "e.g., 20 MT / 32 FT MXL" }],
-        [14, "Preferred Vehicle Body Type", "select", M.body || []],
-        [15, "Load Type Preference", "select", M.load || []]
-      ]
-    },
-    {
-      key: "C",
-      shortTitle: "Route & Location",
-      title: "C · Route & Location Information",
+      key: "ROUTE",
+      title: "02 · Route & Vehicle Requirement",
+      subtitle: "Primary origin, destination, extra routes and fleet vehicle type",
       theme: "is-c",
       icon: ICONS.route || "",
+      cols: 3,
       fields: [
-        [16, "Movement Coverage", "select", M.coverage || []],
         [17, "Origin Location", "location"],
         [18, "Destination Location", "location"],
-        [19, "Preferred Lanes / Major Routes", "multiselect", M.preferredLanes || []],
-        [20, "Other Operating Regions", "textarea"],
-        [21, "Route Remarks", "textarea"]
+        [12, "Vehicle Type Requirement", "select", M.vehicle || [], { placeholder: "Select vehicle type (Fleet Master)...", note: "Connected to Truck / Fleet Master" }]
       ]
     },
     {
-      key: "D",
-      shortTitle: "Commercial Info",
-      title: "D · Commercial Information",
-      theme: "is-d",
-      icon: ICONS.wallet || "",
+      key: "OPS",
+      title: "03 · Requirement, Problems & Next Date",
+      subtitle: "Frequency, current arrangement, monthly load and follow-up date",
+      theme: "is-b",
+      icon: ICONS.truck || "",
+      cols: 3,
       fields: [
-        [22, "Preferred Rate Basis", "select", M.rate || []],
-        [23, "Existing Transport Rate", "text", null, { placeholder: "e.g., ₹42,000 / trip" }],
-        [24, "Expected Transport Rate", "text", null, { placeholder: "e.g., ₹39,500 / trip" }],
-        [25, "Payment Terms", "select", M.payment || []],
-        [26, "Credit Period", "text", null, { placeholder: "e.g., 30 days" }],
-        [27, "Billing Frequency", "select", M.billing || []],
-        [28, "Existing Transporter", "text", null, { placeholder: "Current vendor name" }],
-        [29, "Current Transport Arrangement", "select", M.arrangement || []]
-      ]
-    },
-    {
-      key: "E",
-      shortTitle: "Opportunity",
-      title: "E · Business Opportunity",
-      theme: "is-e",
-      icon: ICONS.target || "",
-      fields: [
-        [30, "Current Transportation Problems", "multiselect", M.problems || [], { spanFull: true }],
-        [31, "Additional Transport Requirement", "textarea"],
-        [32, "Expected Business Start Date", "date"],
-        [33, "Estimated Monthly Business Value", "number", null, { placeholder: "₹ amount / month" }],
-        [34, "Estimated Annual Business Value", "number", null, { placeholder: "₹ amount / year" }],
-        [35, "Business Opportunity Remarks", "textarea"],
-        [36, "Salesperson Assessment", "select", M.assessment || []],
-        [37, "Next Business Discussion Date", "date"]
-      ]
-    },
-    {
-      key: "F",
-      shortTitle: "Record Info",
-      title: "F · Record Information",
-      theme: "is-f",
-      icon: ICONS.file || "",
-      fields: [
-        [38, "Business Profile ID – Auto Generated", "readonly"],
-        [39, "Lead ID – Auto Linked", "readonly"],
-        [40, "Recorded By", "readonly"],
-        [41, "Record Date", "readonly"],
-        [42, "Last Modified By", "readonly"],
-        [43, "Last Modified Date", "readonly"]
+        [8, "Requirement Frequency", "select", M.frequency || [], { placeholder: "Select requirement frequency..." }],
+        [29, "Current Transport Arrangement", "select", M.arrangement || [], { placeholder: "Select current arrangement..." }],
+        [37, "Next Date", "date"],
+        [9, "Expected Monthly Trips", "number", null, { placeholder: "e.g., 12" }],
+        [10, "Expected Monthly Quantity", "text", null, { span2: true, placeholder: "e.g., 120 MT / 500 Cartons" }],
+        [30, "Current Transportation Problems", "multiselect", M.problems || [], { spanFull: true, placeholder: "Select one or more current problems..." }]
       ]
     }
   ];
@@ -419,7 +385,6 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   let activeProfileFetchLeadId = "";
   let activeMainView = "open"; // "open" | "register"
   let openFilterMode = "pending"; // "pending" | "all"
-  let activeSectionKey = "A";
   let workspaceOrigin = "open"; // tracks which register tab opened workspace
   const locationCache = new Map();
 
@@ -529,7 +494,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     $("ldmV2SaveBusinessProfile").hidden = isLead;
     $("obpWsFooterHint").textContent = isLead
       ? "Lead corrections update Lead Master directly. Contact Number & Lead ID stay locked."
-      : "All dropdowns use strict searchable master lists.";
+      : "Quick single-page form · Dropdowns save new options automatically.";
   }
 
   function updateContextStrip(lead) {
@@ -540,13 +505,6 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     $("obpCtxAddress").textContent = lead.address || "—";
     $("obpCtxAddress").title = lead.address || "";
     $("obpCtxUpload").textContent = lead.upload_code || "MANUAL";
-  }
-
-  function activateSectionTab(key) {
-    activeSectionKey = key;
-    closeAllDropdowns();
-    sectionsHost.querySelectorAll("[data-bp-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.bpTab === key));
-    sectionsHost.querySelectorAll("[data-bp-panel]").forEach(p => { p.hidden = p.dataset.bpPanel !== key; });
   }
 
   function renderRoutes() {
@@ -677,8 +635,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       otherInput.placeholder = "Please specify " + label.toLowerCase() + "...";
       otherInput.value = otherSaved;
       const shouldShowOther = cur => isMulti
-        ? (Array.isArray(cur) && cur.includes(OTHER_LABEL))
-        : cur === OTHER_LABEL;
+        ? (Array.isArray(cur) && cur.some(isOtherValue))
+        : isOtherValue(cur);
       otherInput.hidden = !shouldShowOther(val);
 
       const select = window.AppSelect.create({
@@ -686,9 +644,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         options: optionList,
         value: val,
         showIcons: Boolean(extra?.showIcons),
-        maxVisibleTags: isMulti ? 3 : 1,
+        maxVisibleTags: isMulti ? 4 : 1,
         placeholder: extra?.placeholder || (isMulti ? "Select one or more..." : "Select option..."),
-        searchPlaceholder: "Type to filter...",
+        searchPlaceholder: "Type to filter or add new...",
         clearable: true,
         searchable: true,
         allowCreate: true,
@@ -699,6 +657,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         }
       });
       fieldWrap.appendChild(select.el);
+      if (extra?.note) {
+        fieldWrap.appendChild(mk("small", "obp-field-note", extra.note));
+      }
       fieldWrap.appendChild(otherInput);
       fieldGetters.set(fieldNo, {
         getValue: () => select.getValue(),
@@ -755,47 +716,59 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     const pd = (p && typeof p.profile_data === "object" && p.profile_data) ? p.profile_data : {};
     const auto = headerMeta(p);
 
-    // Compact Single-Row 3D A–F Navigation Bar
-    const navBar = mk("div", "obp-af-nav");
-    navBar.setAttribute("role", "tablist");
+    // Render all 3 streamlined groups together on one clean page (no multi-tab friction).
     sections.forEach(sec => {
-      const btn = mk("button", "obp-af-btn " + sec.theme);
-      btn.type = "button";
-      btn.dataset.bpTab = sec.key;
-      btn.setAttribute("role", "tab");
-      btn.innerHTML = `<span class="obp-af-icon">${sec.icon}</span><span class="obp-af-text"><b>${sec.key}</b> · ${sec.shortTitle}</span>`;
-      btn.addEventListener("click", () => activateSectionTab(sec.key));
-      navBar.appendChild(btn);
-    });
-    sectionsHost.appendChild(navBar);
-
-    // Section Panels
-    sections.forEach(sec => {
-      const panel = mk("div", "obp-sec-panel " + sec.theme);
-      panel.dataset.bpPanel = sec.key;
+      const panel = mk("div", "obp-sec-panel obp-simple-panel " + sec.theme);
       const head = mk("div", "obp-sec-head");
-      head.innerHTML = `<span class="obp-sec-head-icon">${sec.icon}</span><h4>${sec.title}</h4>`;
+      const headCopy = mk("div", "obp-sec-head-copy");
+      headCopy.appendChild(mk("h4", null, sec.title));
+      if (sec.subtitle) headCopy.appendChild(mk("small", "obp-sec-head-sub", sec.subtitle));
+      const iconSpan = mk("span", "obp-sec-head-icon");
+      iconSpan.innerHTML = sec.icon;
+      head.append(iconSpan, headCopy);
       panel.appendChild(head);
 
-      const grid = mk("div", "obp-form-grid");
+      const grid = mk("div", "obp-form-grid" + (sec.cols === 2 ? " is-cols-2" : ""));
       sec.fields.forEach(([fieldNo, label, type, opts, extra]) => {
         grid.appendChild(buildFieldControl(fieldNo, label, type, opts, extra, pd, auto));
       });
       panel.appendChild(grid);
 
-      if (sec.key === "C") {
+      if (sec.key === "ROUTE") {
         const routeHost = mk("div");
         routeHost.id = "ldmV2BusinessRoutes";
         panel.appendChild(routeHost);
       }
-      if (sec.key === "F") {
-        renderAuditHistory(panel);
-      }
       sectionsHost.appendChild(panel);
     });
 
+    // Compact collapsible Record Info & Change History strip at the bottom.
+    const metaDetails = mk("details", "obp-record-details");
+    const summary = mk("summary", "obp-record-summary");
+    summary.textContent = p?.business_profile_id
+      ? `Record Info & Change History · BP-${p.business_profile_id} · Updated ${auto[43]}`
+      : "Record Info (Auto-generated on Save)";
+    metaDetails.appendChild(summary);
+    const metaBody = mk("div", "obp-record-body");
+    const metaGrid = mk("div", "obp-record-grid");
+    [
+      ["Profile ID", auto[38]],
+      ["Lead ID", auto[39]],
+      ["Recorded By", auto[40]],
+      ["Record Date", auto[41]],
+      ["Last Modified By", auto[42]],
+      ["Last Modified Date", auto[43]]
+    ].forEach(([k, v]) => {
+      const cell = mk("div", "obp-record-item");
+      cell.append(mk("small", null, k), mk("strong", null, String(v || "—")));
+      metaGrid.appendChild(cell);
+    });
+    metaBody.appendChild(metaGrid);
+    renderAuditHistory(metaBody);
+    metaDetails.appendChild(metaBody);
+    sectionsHost.appendChild(metaDetails);
+
     renderRoutes();
-    activateSectionTab(sections.some(s => s.key === activeSectionKey) ? activeSectionKey : "A");
   }
 
   // Batch dropdown helpers
@@ -1052,7 +1025,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       registerEntries = Array.isArray(r?.entries) ? r.entries : [];
       const sum = r?.summary || {};
       if ($("obpRegStatTotal")) $("obpRegStatTotal").textContent = String(sum.total_profiles ?? registerEntries.length);
-      if ($("obpRegStatHigh")) $("obpRegStatHigh").textContent = String(sum.high_potential ?? 0);
+      if ($("obpRegStatHigh")) $("obpRegStatHigh").textContent = String(sum.with_next_date ?? registerEntries.filter(x => Boolean(x.next_date)).length);
       if ($("obpRegStatRoutes")) $("obpRegStatRoutes").textContent = String(sum.total_routes ?? 0);
       if ($("obpRegStatPending")) $("obpRegStatPending").textContent = String(sum.pending_open_leads ?? 0);
       if ($("obpTabRegisterCount")) $("obpTabRegisterCount").textContent = String(sum.total_profiles ?? registerEntries.length);
@@ -1069,14 +1042,24 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       registerEntries.forEach(entry => {
         const upCode = String(entry.upload_code || "MANUAL").trim() || "MANUAL";
         const pd = (entry.profile_data && typeof entry.profile_data === "object") ? entry.profile_data : {};
-        const lanesArr = Array.isArray(pd["19"]) ? pd["19"] : (pd["19"] ? [pd["19"]] : []);
-        const laneText = [entry.origin_location && entry.destination_location ? (entry.origin_location.split(",")[0] + " → " + entry.destination_location.split(",")[0]) : "", ...lanesArr.slice(0, 1)].filter(Boolean).join(" · ") || "—";
-        const routeBadge = entry.route_count > 0 ? (" +" + entry.route_count + " route" + (entry.route_count > 1 ? "s" : "")) : "";
+        const originLoc = String(entry.origin_location || pd["17"] || "");
+        const destLoc = String(entry.destination_location || pd["18"] || "");
+        const laneText = (originLoc && destLoc)
+          ? (originLoc.split(",")[0] + " → " + destLoc.split(",")[0])
+          : (originLoc.split(",")[0] || destLoc.split(",")[0] || "—");
+        const routeBadge = entry.route_count > 0 ? (" (+" + entry.route_count + ")") : "";
+        const natureOfBiz = String(entry.nature_of_business || pd["2"] || "");
+        const natureOfGoods = String(entry.nature_of_goods || pd["5"] || "");
+        const movement = String(entry.goods_movement_type || pd["7"] || "");
+        const vehicleType = String(entry.vehicle_type || pd["12"] || "");
+        const trips = String(entry.expected_monthly_trips || pd["9"] || "").trim();
+        const qty = String(entry.expected_monthly_quantity || pd["10"] || "").trim();
+        const nextDate = String(entry.next_date || pd["37"] || "").trim();
 
         const tr = mk("tr", "obp-reg-row");
         tr.dataset.id = String(entry.lead_id);
         tr.dataset.upload = upCode;
-        tr.dataset.search = ["bp-" + entry.business_profile_id, upCode, entry.lead_code, entry.company_name, entry.contact_person_name, entry.contact_number, entry.industry, entry.mode_of_transport, entry.load_type, entry.assessment, laneText].join(" ").toLowerCase();
+        tr.dataset.search = ["bp-" + entry.business_profile_id, upCode, entry.lead_code, entry.company_name, entry.contact_person_name, entry.contact_number, entry.industry, natureOfBiz, natureOfGoods, movement, vehicleType, laneText].join(" ").toLowerCase();
 
         tr.appendChild(mk("td", "obp-bpid-cell", "BP-" + entry.business_profile_id));
         tr.appendChild(mk("td", "ldm-bp-upload-cell", upCode));
@@ -1088,24 +1071,29 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         cTd.appendChild(mk("small", "obp-contact-phone", entry.contact_number || ""));
         tr.appendChild(cTd);
 
-        tr.appendChild(mk("td", null, entry.industry || "—"));
+        const indTd = mk("td");
+        indTd.appendChild(mk("div", "obp-mode-main", entry.industry || "—"));
+        if (natureOfBiz) indTd.appendChild(mk("small", "obp-mode-sub", natureOfBiz));
+        tr.appendChild(indTd);
 
-        const mTd = mk("td");
-        mTd.appendChild(mk("div", "obp-mode-main", entry.mode_of_transport || "—"));
-        if (entry.load_type) mTd.appendChild(mk("small", "obp-mode-sub", entry.load_type));
-        tr.appendChild(mTd);
+        const gTd = mk("td");
+        gTd.appendChild(mk("div", "obp-mode-main", natureOfGoods || "—"));
+        if (movement) gTd.appendChild(mk("small", "obp-mode-sub", movement));
+        tr.appendChild(gTd);
 
         const lTd = mk("td", "obp-lane-cell");
-        lTd.textContent = laneText + routeBadge;
+        lTd.appendChild(mk("div", "obp-mode-main", laneText + routeBadge));
+        if (vehicleType) lTd.appendChild(mk("small", "obp-mode-sub", vehicleType));
         tr.appendChild(lTd);
 
-        tr.appendChild(mk("td", "obp-val-cell", fmtCurrency(entry.monthly_value)));
+        const tqTd = mk("td", "obp-val-cell");
+        tqTd.appendChild(mk("div", "obp-mode-main", trips ? (trips + " trips/mo") : "—"));
+        if (qty) tqTd.appendChild(mk("small", "obp-mode-sub", qty));
+        tr.appendChild(tqTd);
 
-        const aTd = mk("td");
-        const ass = entry.assessment || "";
-        const assCls = ass.includes("High") ? "is-high" : ass.includes("Medium") ? "is-med" : ass.includes("Low") ? "is-low" : "";
-        aTd.appendChild(mk("span", "obp-ass-badge " + assCls, ass || "Pending"));
-        tr.appendChild(aTd);
+        const ndTd = mk("td");
+        ndTd.appendChild(mk("span", "obp-ass-badge " + (nextDate ? "is-high" : ""), nextDate ? fmtDate(nextDate) : "Not set"));
+        tr.appendChild(ndTd);
 
         const uTd = mk("td", "obp-upd-cell");
         uTd.appendChild(mk("div", null, fmtDate(entry.bp_updated_at)));
@@ -1194,7 +1182,6 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     })) : [];
     auditHistory = [];
     leadAuditHistory = [];
-    activeSectionKey = "A";
     renderProfile(profile);
 
     let profileFetch = null;
@@ -1257,7 +1244,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       const val = ctrl.getValue();
       data[fieldNo] = val;
       const other = ctrl.getOther ? ctrl.getOther() : "";
-      if (other || val === OTHER_LABEL || (Array.isArray(val) && val.includes(OTHER_LABEL))) {
+      if (other || isOtherValue(val) || (Array.isArray(val) && val.some(isOtherValue))) {
         data[fieldNo + "_other"] = other;
       }
     });

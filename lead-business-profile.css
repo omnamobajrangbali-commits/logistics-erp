@@ -603,6 +603,11 @@
   color: #1e293b;
 }
 .obp-sec-head h4 { margin: 0; font-size: 14.5px; font-weight: 800; letter-spacing: -.01em; }
+.obp-sec-head-copy { display: flex; flex-direction: column; gap: 1px; }
+.obp-sec-head-sub { font-size: 11.5px; color: #64748b; font-weight: 500; }
+
+.obp-simple-sections { display: flex; flex-direction: column; gap: 14px; }
+.obp-simple-panel { padding: 15px 18px 17px; }
 
 .obp-form-grid {
   display: grid;
@@ -610,6 +615,7 @@
   gap: 14px 16px;
   overflow: visible;
 }
+.obp-form-grid.is-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .obp-field {
   display: flex;
   flex-direction: column;
@@ -617,7 +623,49 @@
   min-width: 0;
   position: relative;
 }
+.obp-field.is-span-2 { grid-column: span 2; }
 .obp-field.is-span-full { grid-column: 1 / -1; }
+.obp-field-note { font-size: 10.5px; font-weight: 600; color: #0e7490; margin-top: 2px; }
+
+.obp-record-details {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.obp-record-summary {
+  padding: 10px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.obp-record-summary:hover { background: #eff6ff; color: #0f172a; }
+.obp-record-body { padding: 12px 14px 14px; border-top: 1px solid #e2e8f0; background: #fff; }
+.obp-record-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+.obp-record-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+}
+.obp-record-item small { font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #64748b; }
+.obp-record-item strong { font-size: 12px; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1120px) { .obp-record-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .obp-form-grid.is-cols-2 { grid-template-columns: 1fr; }
+  .obp-field.is-span-2 { grid-column: auto; }
+  .obp-record-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .obp-field > label,
 .obp-field > span,
 .obp-field-label {

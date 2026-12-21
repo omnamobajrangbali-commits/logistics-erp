@@ -1131,16 +1131,27 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 return {
                     ...row,
                     industry: Array.isArray(pd["1"]) ? pd["1"].join(", ") : String(pd["1"] || ""),
+                    nature_of_business: Array.isArray(pd["2"]) ? pd["2"].join(", ") : String(pd["2"] || ""),
+                    nature_of_goods: Array.isArray(pd["5"]) ? pd["5"].join(", ") : String(pd["5"] || ""),
+                    goods_movement_type: String(pd["7"] || ""),
+                    requirement_frequency: String(pd["8"] || ""),
+                    expected_monthly_trips: pd["9"] ?? "",
+                    expected_monthly_quantity: pd["10"] ?? "",
+                    vehicle_type: Array.isArray(pd["12"]) ? pd["12"].join(", ") : String(pd["12"] || ""),
                     mode_of_transport: Array.isArray(pd["4"]) ? pd["4"].join(", ") : String(pd["4"] || ""),
                     load_type: String(pd["15"] || ""),
+                    origin_location: String(pd["17"] || ""),
+                    destination_location: String(pd["18"] || ""),
+                    current_arrangement: String(pd["29"] || ""),
+                    problems: Array.isArray(pd["30"]) ? pd["30"].join(", ") : String(pd["30"] || ""),
+                    next_date: String(pd["37"] || ""),
                     assessment: String(pd["36"] || ""),
                     monthly_value: pd["33"] || "",
-                    annual_value: pd["34"] || "",
-                    origin_location: String(pd["17"] || ""),
-                    destination_location: String(pd["18"] || "")
+                    annual_value: pd["34"] || ""
                 };
             });
             const highPotential = rows.filter(x => x.assessment === "High Business Potential").length;
+            const withNextDate = rows.filter(x => Boolean(String(x.next_date || "").trim())).length;
             const totalRoutes = rows.reduce((sum, x) => sum + Number(x.route_count || 0), 0);
             return sendJson(res, 200, {
                 success: true,
@@ -1148,6 +1159,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 summary: {
                     total_profiles: rows.length,
                     high_potential: highPotential,
+                    with_next_date: withNextDate,
                     total_routes: totalRoutes,
                     pending_open_leads: pendingOpenLeads
                 }
@@ -2244,8 +2256,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const fmtVal = v => Array.isArray(v) ? v.join(", ") : String(v ?? "");
                 const wb = new ExcelJS.Workbook();
                 const ws = wb.addWorksheet("BP Entry Register", { views: [{ state: "frozen", ySplit: 1 }] });
-                const headers = ["Profile ID", "Upload ID", "Lead ID", "Lead Source", "Company Name", "Contact Person", "Contact Number", "Industry", "Nature of Business", "Mode of Transport", "Load Type", "Origin", "Destination", "Preferred Lanes", "Routes Count", "Payment Terms", "Monthly Value", "Annual Value", "Assessment", "Problems", "Updated By", "Updated Date"];
-                ws.columns = headers.map((header, i) => ({ header, width: [14, 18, 16, 18, 30, 22, 16, 22, 22, 22, 18, 22, 22, 28, 12, 20, 16, 16, 24, 30, 18, 16][i] }));
+                const headers = ["Profile ID", "Upload ID", "Lead ID", "Lead Source", "Company Name", "Contact Person", "Contact Number", "Industry Sector", "Nature of Business", "Nature of Goods", "Goods Movement Type", "Origin Location", "Destination Location", "Extra Routes", "Vehicle Type Requirement", "Requirement Frequency", "Current Transport Arrangement", "Expected Monthly Trips", "Expected Monthly Quantity", "Current Transportation Problems", "Next Date", "Updated By", "Updated Date"];
+                ws.columns = headers.map((header, i) => ({ header, width: [14, 18, 16, 18, 28, 20, 16, 22, 22, 22, 20, 22, 22, 12, 24, 22, 24, 14, 18, 32, 14, 18, 16][i] }));
                 ws.getRow(1).height = 30;
                 ws.getRow(1).eachCell(c => { c.font={name:"Aptos",size:10,bold:true,color:{argb:"FFFFFFFF"}}; c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF0F172A"}}; c.alignment={vertical:"middle",horizontal:"center",wrapText:true}; });
                 for (const row of bpRes.rows) {
@@ -2261,24 +2273,25 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         row.contact_number,
                         fmtVal(pd["1"]),
                         fmtVal(pd["2"]),
-                        fmtVal(pd["4"]),
-                        fmtVal(pd["15"]),
+                        fmtVal(pd["5"]),
+                        fmtVal(pd["7"]),
                         fmtVal(pd["17"]),
                         fmtVal(pd["18"]),
-                        fmtVal(pd["19"]),
                         rCount,
-                        fmtVal(pd["25"]),
-                        fmtVal(pd["33"]),
-                        fmtVal(pd["34"]),
-                        fmtVal(pd["36"]),
+                        fmtVal(pd["12"]),
+                        fmtVal(pd["8"]),
+                        fmtVal(pd["29"]),
+                        fmtVal(pd["9"]),
+                        fmtVal(pd["10"]),
                         fmtVal(pd["30"]),
+                        fmtVal(pd["37"]),
                         row.modified_by || "",
                         row.modified_at ? new Date(row.modified_at).toISOString().slice(0, 10) : ""
                     ]);
                     xRow.eachCell(c => { c.alignment = { vertical: "top", wrapText: true }; });
                     xRow.getCell(7).numFmt = "@";
                 }
-                ws.autoFilter = { from: "A1", to: "V" + Math.max(2, ws.rowCount) };
+                ws.autoFilter = { from: "A1", to: "W" + Math.max(2, ws.rowCount) };
                 const buffer = await wb.xlsx.writeBuffer();
                 res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":"attachment; filename=\"RAJA_ERP_BP_Entry_Register.xlsx\"","Content-Length":buffer.length,"Cache-Control":"no-store"});
                 res.end(Buffer.from(buffer));

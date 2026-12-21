@@ -33,12 +33,12 @@
   window.ERP_MASTER_OPTIONS = {
     industry: withIcon([
       "Manufacturing", "Construction & Infrastructure", "FMCG", "Food & Beverages",
-      "Agriculture & Agro Products", "Pharmaceuticals", "Chemicals & Petrochemicals",
+      "Agriculture & Agro Products", "Pharmaceuticals & Healthcare", "Chemicals & Petrochemicals",
       "Iron & Steel", "Cement", "Mining & Minerals", "Automobile & Auto Components",
       "Electronics & Electricals", "Textiles & Garments", "Paper & Packaging",
-      "Plastic & Rubber", "Retail & Wholesale Trading", "E-commerce",
-      "Logistics & Transportation", "Oil & Gas", "Furniture & Wood Products",
-      "Hardware & Building Materials", "Other (Specify)", "Not Yet Confirmed"
+      "Plastic & Rubber", "Oil & Gas", "Furniture & Wood Products",
+      "Hardware & Building Materials", "Retail & Wholesale Trading", "E-commerce",
+      "Logistics & Transportation", "Other", "Not Yet Confirmed"
     ], {
       "Manufacturing": "factory",
       "Chemicals & Petrochemicals": "alert",
@@ -47,10 +47,10 @@
       "Not Yet Confirmed": "help"
     }),
     natureOfBusiness: [
-      "Manufacturer", "Wholesaler", "Distributor", "Retailer", "Importer", "Exporter",
-      "Importer & Exporter", "Trader", "Supplier", "Contractor", "Dealer", "Stockist",
-      "E-commerce Seller", "Logistics Service Provider", "Processing Unit", "Assembler",
-      "Other (Specify)", "Not Yet Confirmed"
+      "Manufacturer", "Wholesaler", "Distributor", "Retailer", "Trader", "Supplier",
+      "Importer", "Exporter", "Importer & Exporter", "Dealer", "Stockist", "Contractor",
+      "Processor / Processing Unit", "Assembler", "E-commerce Seller",
+      "Logistics Service Provider", "Service Provider", "Other", "Not Yet Confirmed"
     ],
     mainProducts: [
       "Cement", "Steel & Iron Products", "Sand & Aggregates", "Bricks & Blocks",
@@ -59,18 +59,17 @@
       "Minerals & Ores", "Petroleum Products", "Machinery & Equipment",
       "Automobile Parts", "Electrical Goods", "Electronics", "Textiles & Garments",
       "Paper & Packaging Materials", "Plastic Products", "Rubber Products",
-      "Furniture", "Consumer Goods", "Other (Specify)", "Not Yet Confirmed"
+      "Furniture", "Consumer Goods", "Other", "Not Yet Confirmed"
     ],
     natureOfGoods: withIcon([
       "General Cargo", "Bulk Cargo", "Loose Materials", "Bagged Goods",
       "Boxed / Carton Goods", "Palletized Goods", "Fragile Goods", "Perishable Goods",
       "Temperature-Controlled Goods", "Hazardous Goods", "Liquid Cargo", "Solid Cargo",
-      "Heavy / Over-Dimensional Cargo", "High-Value Goods", "Industrial Raw Materials",
-      "Finished Goods", "Semi-Finished Goods", "Agricultural Produce",
-      "Refrigerated Goods", "Other (Specify)", "Not Yet Confirmed"
+      "Heavy / Over-Dimensional Cargo", "High-Value Goods", "Agricultural Produce",
+      "Industrial Raw Materials", "Semi-Finished Goods", "Finished Goods",
+      "Other", "Not Yet Confirmed"
     ], {
       "Temperature-Controlled Goods": "snowflake",
-      "Refrigerated Goods": "snowflake",
       "Perishable Goods": "snowflake",
       "Hazardous Goods": "alert",
       "Fragile Goods": "alert",
@@ -80,7 +79,7 @@
       "Local City", "Within District", "Within State", "Multiple States",
       "Eastern India", "Northern India", "Southern India", "Western India",
       "North-Eastern India", "Across India", "International",
-      "Other (Specify)", "Not Yet Confirmed"
+      "Other", "Not Yet Confirmed"
     ],
     modeOfTransport: [
       { value: "Road", label: "Road", meta: "FTL / PTL / Highway fleet", icon: "truck" },
@@ -89,23 +88,29 @@
       { value: "Road + Rail (Multimodal)", label: "Road + Rail (Multimodal)", meta: "Combined intermodal movement", icon: "layers" },
       { value: "Not Yet Confirmed", label: "Not Yet Confirmed", icon: "help" }
     ],
-    movement: ["Inbound", "Outbound", "Both", "Not Yet Confirmed"],
-    frequency: ["Regular", "Seasonal", "Occasional", "Not Yet Confirmed"],
-    quantity: ["MT", "CFT", "KG", "CBM", "Other (Specify)", "Not Yet Confirmed"],
+    movement: [
+      "Inbound", "Outbound", "Both Inbound & Outbound", "Internal Transfer", "Not Yet Confirmed"
+    ],
+    frequency: [
+      "Daily", "Multiple Times a Week", "Weekly", "Fortnightly (15 Days)",
+      "Monthly", "Seasonal", "Occasional / As & When Required",
+      "One-Time Requirement", "Not Yet Confirmed"
+    ],
+    quantity: ["MT", "CFT", "KG", "CBM", "Other", "Not Yet Confirmed"],
     vehicle: [
       "Mini Truck", "Pickup (Tata Ace / Chhota Hathi)", "3-Wheeler Cargo", "407 / LCV",
       "709 / Intermediate Commercial Vehicle", "909 / 1109", "14-Wheeler Truck",
       "16-Wheeler Truck", "18-Wheeler Truck", "22-Wheeler Truck", "Trailer",
-      "Container Truck", "Open Body Truck", "Closed Body Truck", "Half Body Truck",
-      "Full Body Truck", "Flatbed Truck", "Tanker", "Tipper / Dumper",
-      "Other (Specify)", "Not Yet Confirmed"
+      "Container Truck", "32 FT SXL", "32 FT MXL", "Open Body Truck",
+      "Closed Body Truck", "Half Body Truck", "Full Body Truck", "Flatbed Truck",
+      "Tanker", "Tipper / Dumper", "Other", "Not Yet Confirmed"
     ],
     body: [
       "Open Body", "Closed Body", "Container Body", "High Side Body", "Half Body",
       "Full Body", "Flatbed", "Platform Body", "Trailer", "Semi-Trailer",
       "Tipper / Dumper Body", "Tanker Body", "Refrigerated Body (Reefer)",
       "Insulated Body", "LCV Delivery Van", "Special Purpose Body",
-      "Other (Specify)", "Not Yet Confirmed"
+      "Other", "Not Yet Confirmed"
     ],
     load: ["Full Truck Load (FTL)", "Part Truck Load (PTL)", "Both (FTL + PTL)", "Not Yet Confirmed"],
     coverage: ["Single City", "Multiple Cities", "State", "Multiple States", "Region", "All India", "International", "Not Yet Confirmed"],
@@ -114,9 +119,9 @@
       "Siliguri ↔ Patna / Purnia", "Kolkata ↔ Delhi NCR", "Kolkata ↔ Mumbai",
       "Kolkata ↔ Chennai", "Kolkata ↔ Bengaluru", "Dankuni ↔ North Bengal",
       "Haldia ↔ Bihar / Jharkhand", "Guwahati ↔ North-East Hubs",
-      "Pan India Express", "Other (Specify)"
+      "Pan India Express", "Other"
     ],
-    rate: ["Trip-wise", "Per KM", "Per MT", "Monthly Contract", "Other (Specify)", "Not Yet Confirmed"],
+    rate: ["Trip-wise", "Per KM", "Per MT", "Monthly Contract", "Other", "Not Yet Confirmed"],
     payment: [
       "Advance Payment", "Payment on Delivery (POD)", "Immediate Payment",
       "7 Days Credit", "15 Days Credit", "30 Days Credit", "45 Days Credit",
@@ -129,27 +134,38 @@
     ],
     arrangement: [
       "Own Fleet", "Dedicated Transporter", "Multiple Transporters",
-      "Market-Based Booking", "Transport Broker", "Mixed Arrangement",
-      "Not Yet Confirmed"
+      "Transport Broker / Agent", "Open Market Booking", "Mixed Arrangement",
+      "Customer Pickup", "Supplier / Buyer Arranged Transport",
+      "No Current Arrangement", "Not Yet Confirmed"
     ],
     assessment: [
       "High Business Potential", "Medium Business Potential", "Low Business Potential",
       "Not Suitable for Our Services", "Further Evaluation Required", "Unable to Assess"
     ],
     problems: [
-      "Truck Not Available", "Vehicle Shortage During Peak Season",
-      "Last-Minute Vehicle Cancellation", "Preferred Vehicle Not Available",
-      "Late Delivery", "Irregular Delivery Schedule", "Transit Delay",
-      "Missed Delivery Commitment", "High Transportation Cost",
-      "Frequent Rate Fluctuation", "Unexpected Additional Charges",
-      "No Competitive Rates", "Poor Transporter Coordination", "Delayed Response",
-      "Lack of Tracking Information", "Poor Customer Support",
-      "Unprofessional Driver Behaviour", "Goods Damage", "Goods Shortage",
-      "Improper Loading / Unloading", "Packaging Damage", "Theft / Loss Concern",
-      "Delayed POD (Proof of Delivery)", "Missing Transport Documents",
-      "Invoice / Billing Disputes", "GST / E-Way Bill Coordination Issues",
-      "Unclear Billing", "Payment Disputes", "Unfavourable Credit Terms",
-      "Advance Payment Pressure", "No Major Problem", "Other (Specify)"
+      "Vehicle Not Available",
+      "Vehicle Shortage During Peak Season",
+      "Last-Minute Vehicle Cancellation",
+      "Required Vehicle Type Not Available",
+      "High Transportation Cost",
+      "Frequent Freight Rate Fluctuation",
+      "Delayed Delivery",
+      "Irregular Delivery Schedule",
+      "Transit Delay",
+      "Poor Transporter Coordination",
+      "Delayed Response from Transporter",
+      "Lack of Vehicle Tracking",
+      "Goods Damage During Transit",
+      "Goods Shortage / Loss",
+      "Loading / Unloading Issues",
+      "Driver Availability Issues",
+      "Delayed POD Submission",
+      "Missing Transport Documents",
+      "Billing / Freight Disputes",
+      "GST / E-Way Bill Coordination Issues",
+      "Unfavourable Credit / Payment Terms",
+      "No Major Problem",
+      "Other"
     ],
     fallbackLocations: [
       "Siliguri, Darjeeling, West Bengal", "Kolkata, Kolkata, West Bengal",
@@ -169,10 +185,26 @@
       "Indore, Indore, Madhya Pradesh", "Nagpur, Nagpur, Maharashtra"
     ],
     legacyMap: {
-      "Other": "Other (Specify)",
-      "Delayed POD": "Delayed POD (Proof of Delivery)",
-      "Fortnightly": "Fortnightly (Every 15 Days)",
-      "Transport Broker / Agent": "Transport Broker"
+      "Other (Specify)": "Other",
+      "Pharmaceuticals": "Pharmaceuticals & Healthcare",
+      "Processing Unit": "Processor / Processing Unit",
+      "Both": "Both Inbound & Outbound",
+      "Market-Based Booking": "Open Market Booking",
+      "Transport Broker": "Transport Broker / Agent",
+      "Truck Not Available": "Vehicle Not Available",
+      "Preferred Vehicle Not Available": "Required Vehicle Type Not Available",
+      "Late Delivery": "Delayed Delivery",
+      "Delayed Response": "Delayed Response from Transporter",
+      "Lack of Tracking Information": "Lack of Vehicle Tracking",
+      "Goods Damage": "Goods Damage During Transit",
+      "Goods Shortage": "Goods Shortage / Loss",
+      "Improper Loading / Unloading": "Loading / Unloading Issues",
+      "Delayed POD": "Delayed POD Submission",
+      "Delayed POD (Proof of Delivery)": "Delayed POD Submission",
+      "Invoice / Billing Disputes": "Billing / Freight Disputes",
+      "Unfavourable Credit Terms": "Unfavourable Credit / Payment Terms",
+      "Fortnightly": "Fortnightly (15 Days)",
+      "Fortnightly (Every 15 Days)": "Fortnightly (15 Days)"
     },
     setIndustryList(names) {
       this.industry = (names || []).map(name => ({
