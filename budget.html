@@ -1,9 +1,75 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RAJA ERP · Budget & Performance</title><link rel="stylesheet" href="/budget.css?v=1"></head>
-<body><header class="top"><button type="button" id="budgetCloseBtn" aria-label="Close Budget & Performance">← BACK TO ERP</button><div><b>RAJA ERP</b><span>BUDGET & PERFORMANCE · BUD-01</span></div></header>
-<main class="shell"><section class="intro"><div><small>MODULE 08</small><h1>BUDGET & PERFORMANCE</h1><p>Annual budget, targets, responsibility and forecasting.</p></div><span id="planStatus" class="status draft">DRAFT</span></section>
-<section class="panel context"><label>FINANCIAL YEAR<select id="fy"><option value="2026-27">FY 2026–27</option><option value="2027-28">FY 2027–28</option><option value="2028-29">FY 2028–29</option></select></label><label>FROM<input id="periodFrom" type="date" value="2026-04-01"></label><label>TO<input id="periodTo" type="date" value="2027-03-31"></label><label>PLAN NAME<input id="planName" value="Annual Budget"></label></section>
-<section class="kpis"><article><small>TOTAL APPROVED / PLANNED BUDGET</small><strong id="budgetTotal">₹0</strong></article><article><small>FULL-YEAR FORECAST</small><strong id="forecastTotal">₹0</strong></article><article><small>EXPECTED OUTPUT</small><strong id="targetTotal">0</strong></article><article><small>ACTUAL DATA</small><strong>NOT CONNECTED</strong><small>Will connect from CRM / HRA / Finance / Operation</small></article></section>
-<section class="panel"><div class="section-head"><div><h2>Budget & Target Lines</h2><p>Har department, channel ya activity ka alag target aur budget.</p></div><button id="addLine" type="button">+ ADD LINE</button></div><div class="table-wrap"><table><thead><tr><th>Department</th><th>Channel / Area</th><th>Activity / Responsibility</th><th>Expected Target</th><th>Unit</th><th>Annual Budget (₹)</th><th>Forecast (₹)</th><th></th></tr></thead><tbody id="lines"></tbody></table></div><p class="hint">Example: Marketing · Google Ads · Generate Leads · 1,500 · Leads · ₹1,50,000.</p></section>
-<section class="panel"><label class="notes-label">MANAGEMENT NOTES<textarea id="notes" rows="3" placeholder="Assumptions, reasons, expected changes..."></textarea></label><div class="actions"><span id="message" role="status"></span><button class="secondary" id="reload" type="button">RELOAD</button><button id="save" type="button">SAVE DRAFT</button><button class="approve" id="approve" type="button">APPROVE BUDGET</button></div></section>
-<section class="panel explainer"><h2>How this foundation works</h2><p><b>Budget:</b> approved money limit. <b>Target:</b> expected output. <b>Forecast:</b> latest estimate for year-end. <b>Actual:</b> real records from connected modules (connection is the next stage).</p><p>Approved plans are locked. Changes will require a revised budget workflow; they will not overwrite the original approved plan.</p></section></main><script src="/budget.js?v=1"></script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAJA ERP · Budget & Performance</title>
+<link rel="stylesheet" href="/budget.css?v=lead-source-foundation-01">
+</head>
+<body>
+<header class="top">
+  <button type="button" id="budgetCloseBtn" aria-label="Close Budget & Performance">← BACK TO ERP</button>
+  <div><b>RAJA ERP</b><span>BUDGET & PERFORMANCE · BUD-01</span></div>
+</header>
+<main class="shell">
+  <section class="intro">
+    <div><small>MODULE 08 · FOUNDATION PHASE 1</small><h1>LEAD SOURCE BUDGET</h1><p>Master-linked expected leads and conversion planning.</p></div>
+    <span id="planStatus" class="status draft">DRAFT</span>
+  </section>
+
+  <section class="panel context">
+    <label>FINANCIAL YEAR<select id="fy"></select></label>
+    <label>BUDGET PERIOD
+      <select id="budgetType">
+        <option value="DAILY">Daily · 1 day</option>
+        <option value="WEEKLY">Weekly · 7 days</option>
+        <option value="MONTHLY">Monthly · 1 month</option>
+        <option value="QUARTERLY">Quarterly · 3 months</option>
+        <option value="HALF_YEARLY">Half-yearly · 6 months</option>
+        <option value="ANNUAL" selected>Annual · Full financial year</option>
+        <option value="CUSTOM">Custom date range</option>
+      </select>
+    </label>
+    <label>FROM DATE<input id="periodFrom" type="date"></label>
+    <label>TO DATE<input id="periodTo" type="date"></label>
+    <label class="plan-name">BUDGET PLAN NAME<input id="planName" maxlength="160" value="Sales Lead Budget"></label>
+  </section>
+
+  <section class="kpis">
+    <article><small>EXPECTED LEADS</small><strong id="leadTotal">0</strong><small>Sum of all selected lead sources</small></article>
+    <article><small>EXPECTED CONVERSIONS</small><strong id="conversionTotal">0</strong><small>Calculated from source-wise targets</small></article>
+    <article><small>OVERALL CONVERSION</small><strong id="conversionRate">0%</strong><small>Weighted conversion rate</small></article>
+    <article><small>LINKED LEAD SOURCES</small><strong id="sourceTotal">0</strong><small id="sourceStatus">Loading from Lead Source Master…</small></article>
+  </section>
+
+  <section class="panel">
+    <div class="section-head">
+      <div><h2>Lead Source Targets</h2><p>Rows are loaded from MASTER → Lead Source Master. No manual channel entry.</p></div>
+      <button class="secondary" id="reloadSources" type="button">↻ RELOAD MASTER SOURCES</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>TC / SOURCE CODE</th><th>LEAD SOURCE NAME</th><th>EXPECTED LEADS</th><th>EXPECTED CONVERSION (%)</th><th>EXPECTED BUSINESS</th><th>MASTER STATUS</th></tr></thead>
+        <tbody id="sourceLines"><tr><td colspan="6" class="empty-cell">Loading Lead Source Master…</td></tr></tbody>
+        <tfoot><tr><th colspan="2">TOTAL</th><th id="totalLeadsCell">0</th><th id="weightedRateCell">0%</th><th id="totalConversionsCell">0</th><th></th></tr></tfoot>
+      </table>
+    </div>
+    <p class="hint">Expected Business = Expected Leads × Expected Conversion %. Actual calls, enquiries, quotations and business conversion will be connected in the next funnel stages.</p>
+  </section>
+
+  <section class="panel">
+    <label class="notes-label">MANAGEMENT NOTES<textarea id="notes" rows="3" maxlength="4000" placeholder="Target assumptions, campaign plans or management instructions…"></textarea></label>
+    <div class="actions"><span id="message" role="status"></span><button class="secondary" id="reload" type="button">RELOAD PLAN</button><button id="save" type="button">SAVE DRAFT</button><button class="approve" id="approve" type="button">APPROVE & LOCK</button></div>
+  </section>
+
+  <section class="panel explainer">
+    <h2>Foundation workflow</h2>
+    <p><b>Now:</b> Lead Source Master → Expected Leads → Expected Conversion.</p>
+    <p><b>Next:</b> Open Leads → Calls → Follow-ups → Visits → Enquiries → Quotations → Negotiation → Business Won.</p>
+    <p><b>Later:</b> Employee accountability, actual performance, cost and ROI. Actual figures will come from their original ERP modules, not duplicate entries here.</p>
+    <p>Approved plans are locked. Master changes will not silently rewrite an approved budget snapshot.</p>
+  </section>
+</main>
+<script src="/budget.js?v=lead-source-foundation-01"></script>
+</body>
+</html>
