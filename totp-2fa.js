@@ -92,13 +92,46 @@ async function hashBackupCodeList(plainCodes) {
 
 async function ensureSchema(pool) {
     if (schemaEnsured) return;
-    await pool.query(`
-        ALTER TABLE public.user_master
-            ADD COLUMN IF NOT EXISTS totp_secret TEXT,
-            ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-            ADD COLUMN IF NOT EXISTS totp_backup_codes TEXT,
-            ADD COLUMN IF NOT EXISTS totp_last_step BIGINT
-    `);
+    const required = {
+        totp_secret: "text",
+        totp_enabled: "boolean",
+        totp_backup_codes: "text",
+        totp_last_step: "bigint"
+    };
+    const inspect = async () => {
+        const result = await pool.query(
+            "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='user_master' AND column_name = ANY($1::text[])",
+            [Object.keys(required)]
+        );
+        return new Map(result.rows.map(row => [row.column_name, row.data_type]));
+    };
+    let found = await inspect();
+    let missing = Object.keys(required).filter(name => !found.has(name));
+    if (missing.length) {
+        try {
+            await pool.query(`
+                ALTER TABLE public.user_master
+                    ADD COLUMN IF NOT EXISTS totp_secret TEXT,
+                    ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+                    ADD COLUMN IF NOT EXISTS totp_backup_codes TEXT,
+                    ADD COLUMN IF NOT EXISTS totp_last_step BIGINT
+            `);
+        } catch (err) {
+            err.message = `TOTP DATABASE MIGRATION REQUIRED. Missing columns: ${missing.join(", ")}. ${err.message}`;
+            throw err;
+        }
+        found = await inspect();
+        missing = Object.keys(required).filter(name => !found.has(name));
+    }
+    const wrongTypes = Object.entries(required)
+        .filter(([name, type]) => found.has(name) && found.get(name) !== type)
+        .map(([name, type]) => `${name} expected ${type}, found ${found.get(name)}`);
+    if (missing.length || wrongTypes.length) {
+        const err = new Error(`TOTP DATABASE SCHEMA INVALID. Missing: ${missing.join(", ") || "none"}. Type mismatches: ${wrongTypes.join("; ") || "none"}.`);
+        err.code = "TOTP_SCHEMA_INVALID";
+        err.statusCode = 503;
+        throw err;
+    }
     schemaEnsured = true;
 }
 
