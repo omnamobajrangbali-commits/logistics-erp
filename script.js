@@ -1351,6 +1351,7 @@ function initializeERPMainNavigation() {
         FIN: { title: "FINANCE", description: "FINANCE AND ACCOUNTS WORKSPACE" },
         RPT: { title: "REPORT", description: "SUMMARY CALCULATIONS, KPIS & ANALYTICS" },
         HRA: { title: "HRA", description: "HUMAN RESOURCES AND ADMINISTRATION WORKSPACE" },
+        BUD: { title: "BUDGET & PERFORMANCE", description: "ANNUAL BUDGET, TARGETS, RESPONSIBILITY & FORECASTING" },
         LDM: { title: "LEAD MANAGEMENT", description: "STANDALONE LEAD REGISTER, FOLLOW-UPS, EXCEL IMPORT & DUPLICATE REVIEW" }
     };
 
@@ -1377,6 +1378,7 @@ function initializeERPMainNavigation() {
         }
         const code = card.dataset.moduleCode;
         const screen = card.dataset.screenCode;
+        if (code === "BUD") { window.location.assign("/budget.html" + window.location.search); return; }
         const item = info[code];
         if (!item || !detail || !explorer) return;
         const launchMode = window.erpWindowManager?.getLaunchMode?.() || "newtab";
@@ -2131,9 +2133,10 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
-    { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" }
+    { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
+    { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
-  const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "RPT", "HRA"]);
+  const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "RPT", "HRA", "BUD"]);
 
   function normalizeTcode(raw) {
     let s = String(raw || "").trim().toUpperCase();
@@ -2149,6 +2152,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
+    if (compact === "BUD01" || compact === "BUD" || compact === "BUDGET" || compact === "BUDGETING") return "BUD-01";
     if (MODULE_CODES.has(compact)) return compact;
     return s;
   }
@@ -2586,6 +2590,8 @@ document.addEventListener("DOMContentLoaded", function () {
       if (input) input.value = "EMP-01";
       return;
     }
+
+    if (code === "BUD-01") { window.location.assign("/budget.html" + window.location.search); return; }
 
     if (code === "RPT-01") {
       if (!window.erpForms?.openReportWorkspace) {
