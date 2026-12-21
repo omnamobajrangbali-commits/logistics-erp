@@ -799,6 +799,11 @@
 
 /* Responsive Adjustments */
 @media (max-width: 1120px) {
+  .obp-af-nav { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+  .obp-af-btn { padding: 0 5px; gap: 4px; font-size: 10.5px; }
+  .obp-context-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 7px 10px; }
+}
+@media (max-width: 760px) {
   .obp-af-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .obp-context-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
