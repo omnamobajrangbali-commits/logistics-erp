@@ -467,6 +467,218 @@ const cstEnquiries = [
     }
 ];
 let nextCstEnquiryId = 2;
+const demoLeads = [];
+let nextDemoLeadId = 1;
+const ENQ_MASTER_DEFS = {
+    nature_of_goods: { pk: "nature_of_goods_id", label: "Nature of Goods Master", extra: [] },
+    goods_categories: { pk: "goods_category_id", label: "Goods Category Master", extra: [] },
+    physical_forms: { pk: "physical_form_id", label: "Physical Form Master", extra: [] },
+    packaging_types: { pk: "packaging_type_id", label: "Packaging Type Master", extra: ["applicable_form_code"] },
+    quantity_units: { pk: "quantity_unit_id", label: "Quantity Unit Master", extra: ["unit_symbol", "unit_dimension"] },
+    vehicle_types: { pk: "vehicle_type_id", label: "Vehicle Type Master", extra: ["capacity_tons", "length_ft"] },
+    vehicle_body_types: { pk: "vehicle_body_type_id", label: "Vehicle Body Type Master", extra: [] },
+    equipment_types: { pk: "equipment_type_id", label: "Equipment Type Master", extra: [] },
+    document_types: { pk: "document_type_id", label: "Document Type Master", extra: ["doc_category"] },
+    payment_terms: { pk: "payment_term_id", label: "Payment Terms Master", extra: ["credit_days_default"] },
+    rate_basis: { pk: "rate_basis_id", label: "Rate Basis Master", extra: [] },
+    hazard_classifications: { pk: "hazard_class_id", label: "Cargo Hazard Classification Master", extra: ["un_class_code", "placard_label", "risk_level"] },
+    enquiry_types: { pk: "enquiry_type_id", label: "Enquiry Type Master", extra: [] }
+};
+function seedEnqMasters() {
+    const mk = (pk, rows) => rows.map((r, i) => ({
+        [pk]: i + 1,
+        company_id: null,
+        status: "Active",
+        created_by: "SYSTEM",
+        created_at: "2026-01-01T00:00:00Z",
+        modified_by: "SYSTEM",
+        modified_at: "2026-01-01T00:00:00Z",
+        ...r
+    }));
+    return {
+        nature_of_goods: mk("nature_of_goods_id", [
+            { master_code: "NOG-GEN", master_name: "General Cargo", description: "Standard non-specialized dry freight" },
+            { master_code: "NOG-BLK", master_name: "Bulk Cargo", description: "Unpackaged loose or bulk commodities" },
+            { master_code: "NOG-LIQ", master_name: "Liquid Cargo", description: "Packaged or bulk liquid commodities" },
+            { master_code: "NOG-FRG", master_name: "Fragile Goods", description: "Breakable or impact-sensitive goods" },
+            { master_code: "NOG-PER", master_name: "Perishable Goods", description: "Short shelf-life or agro-perishable goods" },
+            { master_code: "NOG-TMP", master_name: "Temperature-Controlled Goods", description: "Reefer / insulated cold-chain cargo" },
+            { master_code: "NOG-HAZ", master_name: "Hazardous Goods", description: "Dangerous or regulated hazmat cargo" },
+            { master_code: "NOG-ODC", master_name: "Over-Dimensional Cargo (ODC)", description: "Heavy or oversized project cargo" },
+            { master_code: "NOG-HVL", master_name: "High-Value Goods", description: "High-value insured cargo requiring escort/GPS" },
+            { master_code: "NOG-BOX", master_name: "Boxed / Carton Goods", description: "Standard boxed commercial goods" },
+            { master_code: "NOG-PLT", master_name: "Palletized Goods", description: "Unitized cargo on pallets" },
+            { master_code: "NOG-BAG", master_name: "Bagged Goods", description: "Cargo packed in PP/jute/kraft bags" }
+        ]),
+        goods_categories: mk("goods_category_id", [
+            { master_code: "CAT-RAW", master_name: "Industrial Raw Material", description: "Manufacturing inputs and raw feedstocks" },
+            { master_code: "CAT-FIN", master_name: "Finished Goods", description: "Ready-for-sale manufactured goods" },
+            { master_code: "CAT-FMCG", master_name: "FMCG & Consumer Goods", description: "Fast-moving consumer products" },
+            { master_code: "CAT-STL", master_name: "Iron & Steel Products", description: "Coils, TMT bars, sheets, pipes, structural steel" },
+            { master_code: "CAT-CEM", master_name: "Cement & Building Materials", description: "Cement, tiles, bricks, aggregates, sanitaryware" },
+            { master_code: "CAT-CHM", master_name: "Chemicals & Solvents", description: "Industrial and specialty chemicals" },
+            { master_code: "CAT-PET", master_name: "Petroleum & Lubricants", description: "Fuel, diesel, bitumen, lube oils" },
+            { master_code: "CAT-PHR", master_name: "Pharmaceuticals & Healthcare", description: "Medicines, medical devices, lab supplies" },
+            { master_code: "CAT-AGR", master_name: "Agriculture & Agro Products", description: "Grains, pulses, fertilizers, seeds" },
+            { master_code: "CAT-ELC", master_name: "Electronics & Electricals", description: "Panels, appliances, cables, components" },
+            { master_code: "CAT-AUT", master_name: "Automobile & Auto Parts", description: "OEM components, tyres, spares" },
+            { master_code: "CAT-GAS", master_name: "Industrial Gases", description: "Compressed, liquefied, or cryogenic gases" },
+            { master_code: "CAT-TXT", master_name: "Textiles & Garments", description: "Yarn, fabric, apparel bales" }
+        ]),
+        physical_forms: mk("physical_form_id", [
+            { master_code: "SOLID", master_name: "Solid Goods", description: "Dry, discrete, bagged, boxed, palletized or bulk solid cargo" },
+            { master_code: "PACKAGED_LIQUID", master_name: "Packaged Liquid Cargo", description: "Liquids packed in drums, jerrycans, barrels, bottles or IBC tanks" },
+            { master_code: "BULK_LIQUID", master_name: "Bulk Liquid Cargo", description: "Unpackaged liquid transported in tank trucks / ISO tanks" },
+            { master_code: "GASEOUS", master_name: "Gaseous Cargo", description: "Compressed, liquefied, cryogenic or dissolved gases" },
+            { master_code: "SEMI_SOLID", master_name: "Semi-Solid Cargo", description: "Pastes, grease, resin, bitumen, slurry, gels or viscous cargo" }
+        ]),
+        packaging_types: mk("packaging_type_id", [
+            { master_code: "PKG-LOOSE", master_name: "Loose / Unpackaged", applicable_form_code: "SOLID", description: "No outer packaging" },
+            { master_code: "PKG-BAG", master_name: "PP / Jute / Kraft Bags", applicable_form_code: "SOLID", description: "Standard 25kg/50kg sacks or jumbo FIBC bags" },
+            { master_code: "PKG-BOX", master_name: "Carton / Corrugated Boxes", applicable_form_code: "SOLID", description: "Standard cardboard/corrugated cartons" },
+            { master_code: "PKG-CRT", master_name: "Wooden Crates / Cases", applicable_form_code: "SOLID", description: "Heavy-duty crated industrial goods" },
+            { master_code: "PKG-PLT", master_name: "Palletized", applicable_form_code: "SOLID", description: "Wooden/plastic pallets with stretch wrap" },
+            { master_code: "PKG-COIL", master_name: "Rolls / Coils / Bundles", applicable_form_code: "SOLID", description: "Strapped steel coils, paper reels or bundles" },
+            { master_code: "PKG-SDRM", master_name: "Steel Drums (200L/210L)", applicable_form_code: "PACKAGED_LIQUID", description: "MS/SS drums for liquids or pastes" },
+            { master_code: "PKG-PDRM", master_name: "Plastic Drums / Carboys", applicable_form_code: "PACKAGED_LIQUID", description: "HDPE drums, jerrycans and carboys" },
+            { master_code: "PKG-IBC", master_name: "IBC Tank (1000L)", applicable_form_code: "PACKAGED_LIQUID", description: "Intermediate Bulk Container tote tanks" },
+            { master_code: "PKG-TNK", master_name: "Bulk Tanker", applicable_form_code: "BULK_LIQUID", description: "Road tanker (SS316 / MS / lined)" },
+            { master_code: "PKG-ISO", master_name: "ISO Tank Container", applicable_form_code: "BULK_LIQUID", description: "Intermodal ISO tank container" },
+            { master_code: "PKG-CYL", master_name: "Pressurized Gas Cylinders", applicable_form_code: "GASEOUS", description: "High-pressure gas cylinders / cascades" },
+            { master_code: "PKG-BUL", master_name: "Cryogenic / Gas Bullet Tank", applicable_form_code: "GASEOUS", description: "Bulk pressurized or vacuum-insulated bullet" },
+            { master_code: "PKG-BKT", master_name: "Pails / Buckets / Tins", applicable_form_code: "SEMI_SOLID", description: "Industrial grease/paste/paint containers" }
+        ]),
+        quantity_units: mk("quantity_unit_id", [
+            { master_code: "UOM-MT", master_name: "Metric Ton", unit_symbol: "MT", unit_dimension: "WEIGHT", description: "1000 kilograms" },
+            { master_code: "UOM-KG", master_name: "Kilogram", unit_symbol: "KG", unit_dimension: "WEIGHT", description: "Standard SI mass unit" },
+            { master_code: "UOM-QTL", master_name: "Quintal", unit_symbol: "QTL", unit_dimension: "WEIGHT", description: "100 kilograms" },
+            { master_code: "UOM-KL", master_name: "Kilolitre", unit_symbol: "KL", unit_dimension: "VOLUME", description: "1000 litres" },
+            { master_code: "UOM-LTR", master_name: "Litre", unit_symbol: "LTR", unit_dimension: "VOLUME", description: "Standard liquid volume unit" },
+            { master_code: "UOM-CBM", master_name: "Cubic Meter", unit_symbol: "CBM", unit_dimension: "VOLUME", description: "Volumetric measurement in cubic meters" },
+            { master_code: "UOM-CFT", master_name: "Cubic Feet", unit_symbol: "CFT", unit_dimension: "VOLUME", description: "Volumetric measurement in cubic feet" },
+            { master_code: "UOM-NOS", master_name: "Pieces / Numbers", unit_symbol: "NOS", unit_dimension: "COUNT", description: "Discrete item count" },
+            { master_code: "UOM-CTN", master_name: "Cartons / Boxes", unit_symbol: "CTN", unit_dimension: "COUNT", description: "Box/carton count" },
+            { master_code: "UOM-BAG", master_name: "Bags", unit_symbol: "BAG", unit_dimension: "COUNT", description: "Bag/sack count" },
+            { master_code: "UOM-DRM", master_name: "Drums / Barrels", unit_symbol: "DRM", unit_dimension: "COUNT", description: "Drum/barrel count" },
+            { master_code: "UOM-CYL", master_name: "Cylinders", unit_symbol: "CYL", unit_dimension: "COUNT", description: "Gas cylinder count" },
+            { master_code: "UOM-PLT", master_name: "Pallets", unit_symbol: "PLT", unit_dimension: "COUNT", description: "Pallet count" }
+        ]),
+        vehicle_types: mk("vehicle_type_id", [
+            { master_code: "VEH-ACE", master_name: "Pickup / Tata Ace", capacity_tons: 1, length_ft: 7, description: "Light intra-city delivery pickup" },
+            { master_code: "VEH-407", master_name: "407 / LCV", capacity_tons: 2.5, length_ft: 10, description: "Light commercial vehicle" },
+            { master_code: "VEH-709", master_name: "709 / ICV", capacity_tons: 4.5, length_ft: 14, description: "Intermediate commercial vehicle" },
+            { master_code: "VEH-17FT", master_name: "17 FT Truck", capacity_tons: 5, length_ft: 17, description: "Standard 17-foot carrier" },
+            { master_code: "VEH-19FT", master_name: "19 FT Truck", capacity_tons: 7, length_ft: 19, description: "Standard 19-foot carrier" },
+            { master_code: "VEH-20FT", master_name: "20 FT Container / Truck", capacity_tons: 9, length_ft: 20, description: "20-foot closed/open truck" },
+            { master_code: "VEH-22FT", master_name: "22 FT Truck", capacity_tons: 10, length_ft: 22, description: "22-foot carrier" },
+            { master_code: "VEH-32SXL", master_name: "32 FT SXL Container", capacity_tons: 7.5, length_ft: 32, description: "Single-axle 32-foot container" },
+            { master_code: "VEH-32MXL", master_name: "32 FT MXL Container", capacity_tons: 15, length_ft: 32, description: "Multi-axle 32-foot container" },
+            { master_code: "VEH-12W", master_name: "12-Wheeler Truck", capacity_tons: 21, length_ft: 22, description: "Heavy 12-wheel rigid truck" },
+            { master_code: "VEH-14W", master_name: "14-Wheeler Truck", capacity_tons: 25, length_ft: 24, description: "Heavy 14-wheel rigid truck" },
+            { master_code: "VEH-16W", master_name: "16-Wheeler Truck", capacity_tons: 28, length_ft: 26, description: "Heavy 16-wheel rigid truck" },
+            { master_code: "VEH-18W", master_name: "18-Wheeler Trailer", capacity_tons: 35, length_ft: 40, description: "40-foot heavy trailer" },
+            { master_code: "VEH-22W", master_name: "22-Wheeler Trailer", capacity_tons: 40, length_ft: 40, description: "High-capacity heavy trailer" },
+            { master_code: "VEH-TNK", master_name: "Liquid Tanker", capacity_tons: 24, length_ft: null, description: "Dedicated bulk liquid tanker" },
+            { master_code: "VEH-GTH", master_name: "Gas Bullet Tanker", capacity_tons: 18, length_ft: null, description: "Pressurized/cryogenic gas tanker" },
+            { master_code: "VEH-RFR", master_name: "Reefer Truck", capacity_tons: 10, length_ft: 20, description: "Refrigerated cold-chain truck" },
+            { master_code: "VEH-TIP", master_name: "Tipper / Dumper", capacity_tons: 18, length_ft: null, description: "Bulk tipping carrier" }
+        ]),
+        vehicle_body_types: mk("vehicle_body_type_id", [
+            { master_code: "BDY-OPEN", master_name: "Open Body", description: "Standard open-top carrier" },
+            { master_code: "BDY-CLOS", master_name: "Closed Body", description: "Weather-protected rigid enclosed body" },
+            { master_code: "BDY-CONT", master_name: "Container Body", description: "Sealed metal container box" },
+            { master_code: "BDY-HIGH", master_name: "High-Side Body", description: "Elevated side rails for bulky dry cargo" },
+            { master_code: "BDY-FLAT", master_name: "Flatbed Trailer", description: "Open deck flatbed for coils/machinery/ODC" },
+            { master_code: "BDY-LOWB", master_name: "Low-Bed / Semi-Low-Bed", description: "Low-clearance trailer for tall ODC" },
+            { master_code: "BDY-TANK-MS", master_name: "MS Tanker Body", description: "Mild steel liquid tanker" },
+            { master_code: "BDY-TANK-SS", master_name: "SS316 / Lined Tanker", description: "Stainless steel / food / chemical-grade tanker" },
+            { master_code: "BDY-GAS", master_name: "Pressurized Gas Bullet", description: "UN-certified pressurized/cryogenic vessel" },
+            { master_code: "BDY-RFR", master_name: "Refrigerated (Reefer)", description: "Active temperature-controlled body" },
+            { master_code: "BDY-INS", master_name: "Insulated Body", description: "Passive thermal-insulated carrier" },
+            { master_code: "BDY-TIP", master_name: "Tipper / Dumper Body", description: "Hydraulic rear-tipping bulk body" },
+            { master_code: "BDY-CURT", master_name: "Curtain-Sider", description: "Side-loading curtain-walled body" }
+        ]),
+        equipment_types: mk("equipment_type_id", [
+            { master_code: "EQP-FLK", master_name: "Forklift", description: "Diesel/electric pallet forklift" },
+            { master_code: "EQP-HYD", master_name: "Hydra Crane", description: "Mobile pick-and-carry crane" },
+            { master_code: "EQP-CRN", master_name: "Mobile / Tower Crane", description: "Heavy lift crane for ODC/coils" },
+            { master_code: "EQP-PLT", master_name: "Pallet Jack / Stacker", description: "Manual or battery pallet mover" },
+            { master_code: "EQP-RMP", master_name: "Loading Ramp / Dock Leveler", description: "Truck-bed dock transition ramp" },
+            { master_code: "EQP-TLF", master_name: "Tail Lift", description: "Hydraulic vehicle tailgate lift" },
+            { master_code: "EQP-PMP", master_name: "Chemical / Liquid Transfer Pump", description: "Bulk tanker loading/unloading pump" },
+            { master_code: "EQP-CMP", master_name: "Gas Compressor / Manifold", description: "Pressurized gas unloading manifold" },
+            { master_code: "EQP-CNV", master_name: "Conveyor Belt", description: "Bag/carton loading conveyor" },
+            { master_code: "EQP-CHP", master_name: "Chain Pulley / Hoist", description: "Overhead manual/electric hoist" }
+        ]),
+        document_types: mk("document_type_id", [
+            { master_code: "DOC-INV", master_name: "Tax Invoice", doc_category: "COMMERCIAL", description: "GST sales/dispatch invoice" },
+            { master_code: "DOC-EWB", master_name: "E-Way Bill", doc_category: "REGULATORY", description: "GST electronic way bill" },
+            { master_code: "DOC-DC", master_name: "Delivery Challan", doc_category: "COMMERCIAL", description: "Non-billing dispatch challan" },
+            { master_code: "DOC-PKL", master_name: "Packing List", doc_category: "COMMERCIAL", description: "Itemized package and weight manifest" },
+            { master_code: "DOC-PO", master_name: "Purchase Order / Work Order", doc_category: "COMMERCIAL", description: "Customer PO / contract authorization" },
+            { master_code: "DOC-LR", master_name: "LR / Consignment Note", doc_category: "OPERATIONAL", description: "Lorry receipt / transport contract" },
+            { master_code: "DOC-WB", master_name: "Weighbridge Slip", doc_category: "OPERATIONAL", description: "Gross/tare/net weight ticket" },
+            { master_code: "DOC-INS", master_name: "Transit Insurance Policy", doc_category: "COMMERCIAL", description: "Marine/transit cargo insurance cover note" },
+            { master_code: "DOC-MSDS", master_name: "MSDS / SDS Sheet", doc_category: "HAZMAT", description: "Material Safety Data Sheet for hazardous goods" },
+            { master_code: "DOC-PESO", master_name: "PESO / Explosive License", doc_category: "HAZMAT", description: "Petroleum & Explosives Safety Org permit" },
+            { master_code: "DOC-TRMC", master_name: "TREMCARD (Emergency Card)", doc_category: "HAZMAT", description: "Transport Emergency Card for hazmat driver" },
+            { master_code: "DOC-CYLC", master_name: "Gas Cylinder / Tank Test Cert", doc_category: "HAZMAT", description: "Hydrotest & pressure vessel certification" },
+            { master_code: "DOC-PRM", master_name: "ODC / Special Route Permit", doc_category: "REGULATORY", description: "State RTO / highway special movement permit" },
+            { master_code: "DOC-FIT", master_name: "Vehicle Fitness / Hazmat Endorsement", doc_category: "REGULATORY", description: "Tanker calibration and driver endorsement" }
+        ]),
+        payment_terms: mk("payment_term_id", [
+            { master_code: "PAY-ADV", master_name: "100% Advance", credit_days_default: 0, description: "Full freight payable before dispatch" },
+            { master_code: "PAY-PADV", master_name: "Part Advance + Balance on POD", credit_days_default: 0, description: "Advance at loading, balance on proof of delivery" },
+            { master_code: "PAY-TOPAY", master_name: "To Pay / On Delivery", credit_days_default: 0, description: "Collectible from consignee on delivery" },
+            { master_code: "PAY-POD", master_name: "On POD Submission", credit_days_default: 0, description: "Payable upon verified POD handover" },
+            { master_code: "PAY-C07", master_name: "7 Days Credit", credit_days_default: 7, description: "Net 7 days from invoice/POD" },
+            { master_code: "PAY-C15", master_name: "15 Days Credit", credit_days_default: 15, description: "Net 15 days from invoice/POD" },
+            { master_code: "PAY-C30", master_name: "30 Days Credit", credit_days_default: 30, description: "Net 30 days from invoice/POD" },
+            { master_code: "PAY-C45", master_name: "45 Days Credit", credit_days_default: 45, description: "Net 45 days from invoice/POD" },
+            { master_code: "PAY-C60", master_name: "60 Days Credit", credit_days_default: 60, description: "Net 60 days from invoice/POD" },
+            { master_code: "PAY-MON", master_name: "Monthly Consolidated Billing", credit_days_default: 30, description: "Monthly settlement cycle" }
+        ]),
+        rate_basis: mk("rate_basis_id", [
+            { master_code: "RB-TRIP", master_name: "Per Trip / FTL", description: "Fixed rate per full vehicle trip" },
+            { master_code: "RB-MT", master_name: "Per Metric Ton (MT)", description: "Rate multiplied by actual/charged MT" },
+            { master_code: "RB-KG", master_name: "Per Kilogram (KG)", description: "Rate multiplied by chargeable KG" },
+            { master_code: "RB-KM", master_name: "Per Kilometer (KM)", description: "Distance-based freight rate" },
+            { master_code: "RB-KL", master_name: "Per Kilolitre (KL)", description: "Bulk liquid volume freight rate" },
+            { master_code: "RB-LTR", master_name: "Per Litre", description: "Liquid litre-based freight rate" },
+            { master_code: "RB-CBM", master_name: "Per Cubic Meter (CBM)", description: "Volumetric freight basis" },
+            { master_code: "RB-CFT", master_name: "Per Cubic Feet (CFT)", description: "CFT volume freight basis" },
+            { master_code: "RB-CYL", master_name: "Per Cylinder", description: "Rate per gas cylinder moved" },
+            { master_code: "RB-MON", master_name: "Monthly Fixed Contract", description: "Dedicated vehicle monthly retainer" },
+            { master_code: "RB-LUMP", master_name: "Lump Sum", description: "Single negotiated project freight" }
+        ]),
+        hazard_classifications: mk("hazard_class_id", [
+            { master_code: "HZ-1", master_name: "Class 1 · Explosives", un_class_code: "1", placard_label: "EXPLOSIVE", risk_level: "CRITICAL", description: "Mass explosion, projection or fire hazard substances" },
+            { master_code: "HZ-2.1", master_name: "Class 2.1 · Flammable Gas", un_class_code: "2.1", placard_label: "FLAMMABLE GAS", risk_level: "CRITICAL", description: "LPG, propane, hydrogen, acetylene" },
+            { master_code: "HZ-2.2", master_name: "Class 2.2 · Non-Flammable Compressed Gas", un_class_code: "2.2", placard_label: "NON-FLAMMABLE GAS", risk_level: "MEDIUM", description: "Nitrogen, oxygen, CO2, argon" },
+            { master_code: "HZ-2.3", master_name: "Class 2.3 · Toxic Gas", un_class_code: "2.3", placard_label: "TOXIC GAS", risk_level: "CRITICAL", description: "Chlorine, ammonia, toxic compressed gases" },
+            { master_code: "HZ-3", master_name: "Class 3 · Flammable Liquids", un_class_code: "3", placard_label: "FLAMMABLE LIQUID", risk_level: "HIGH", description: "Petrol, diesel, solvents, paints, ethanol" },
+            { master_code: "HZ-4.1", master_name: "Class 4.1 · Flammable Solids", un_class_code: "4.1", placard_label: "FLAMMABLE SOLID", risk_level: "HIGH", description: "Self-reactive solids and desensitized explosives" },
+            { master_code: "HZ-4.2", master_name: "Class 4.2 · Spontaneously Combustible", un_class_code: "4.2", placard_label: "SPONTANEOUSLY COMBUSTIBLE", risk_level: "CRITICAL", description: "Pyrophoric or self-heating materials" },
+            { master_code: "HZ-4.3", master_name: "Class 4.3 · Dangerous When Wet", un_class_code: "4.3", placard_label: "DANGEROUS WHEN WET", risk_level: "CRITICAL", description: "Materials emitting flammable gas in contact with water" },
+            { master_code: "HZ-5.1", master_name: "Class 5.1 · Oxidizing Substances", un_class_code: "5.1", placard_label: "OXIDIZER", risk_level: "HIGH", description: "Nitrates, peroxides, oxygen-releasing agents" },
+            { master_code: "HZ-5.2", master_name: "Class 5.2 · Organic Peroxides", un_class_code: "5.2", placard_label: "ORGANIC PEROXIDE", risk_level: "CRITICAL", description: "Thermally unstable oxidizing compounds" },
+            { master_code: "HZ-6.1", master_name: "Class 6.1 · Toxic / Poisonous Substances", un_class_code: "6.1", placard_label: "TOXIC", risk_level: "CRITICAL", description: "Pesticides, industrial poisons, cyanides" },
+            { master_code: "HZ-6.2", master_name: "Class 6.2 · Infectious Substances", un_class_code: "6.2", placard_label: "INFECTIOUS SUBSTANCE", risk_level: "HIGH", description: "Bio-medical or pathogen-containing materials" },
+            { master_code: "HZ-7", master_name: "Class 7 · Radioactive Material", un_class_code: "7", placard_label: "RADIOACTIVE", risk_level: "CRITICAL", description: "Ionizing radiation sources requiring AERB permits" },
+            { master_code: "HZ-8", master_name: "Class 8 · Corrosive Substances", un_class_code: "8", placard_label: "CORROSIVE", risk_level: "HIGH", description: "Acids, alkalis, batteries, caustic soda" },
+            { master_code: "HZ-9", master_name: "Class 9 · Miscellaneous Dangerous Goods", un_class_code: "9", placard_label: "MISCELLANEOUS DG", risk_level: "MEDIUM", description: "Lithium batteries, dry ice, environmentally hazardous goods" }
+        ]),
+        enquiry_types: mk("enquiry_type_id", [
+            { master_code: "ENQ-SPOT", master_name: "Spot", description: "One-time ad-hoc shipment enquiry" },
+            { master_code: "ENQ-REG", master_name: "Regular", description: "Recurring scheduled dispatch requirement" },
+            { master_code: "ENQ-CONT", master_name: "Contract", description: "Annual or fixed-term freight contract" },
+            { master_code: "ENQ-PROJ", master_name: "Project", description: "Multi-trip project / ODC movement" },
+            { master_code: "ENQ-TRIAL", master_name: "Trial", description: "Pilot or trial lane evaluation" },
+            { master_code: "ENQ-TEND", master_name: "Tender", description: "Formal RFQ / bidding / tender submission" }
+        ])
+    };
+}
+const demoEnqMasters = seedEnqMasters();
 
 const demoEmployees = [
     {
@@ -1350,8 +1562,20 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         const recEmp = e.received_by_employee_id ? demoEmployees.find(x => x.employee_id === Number(e.received_by_employee_id)) : null;
         const hanEmp = e.handled_by_employee_id ? demoEmployees.find(x => x.employee_id === Number(e.handled_by_employee_id)) : null;
         const br = e.assigned_branch_id ? branches.find(x => x.branch_id === Number(e.assigned_branch_id)) : null;
+        const lead = e.lead_id ? demoLeads.find(x => Number(x.lead_id) === Number(e.lead_id)) : null;
+        const eqType = e.enquiry_type_id ? (demoEnqMasters.enquiry_types || []).find(x => Number(x.enquiry_type_id) === Number(e.enquiry_type_id)) : null;
+        const cat = e.primary_goods_category_id ? (demoEnqMasters.goods_categories || []).find(x => Number(x.goods_category_id) === Number(e.primary_goods_category_id)) : null;
+        const p0 = (Array.isArray(e.pickup_locations) && e.pickup_locations[0]) || (Array.isArray(e.loading_points) && e.loading_points[0]) || null;
+        const d0 = (Array.isArray(e.delivery_locations) && e.delivery_locations[0]) || (Array.isArray(e.unloading_points) && e.unloading_points[0]) || null;
+        const originDisplay = e.origin_display || (p0 ? [p0.city || p0.pickup_city, p0.state || p0.pickup_state].filter(Boolean).join(", ") : "");
+        const destDisplay = e.destination_display || (d0 ? [d0.city || d0.delivery_city, d0.state || d0.delivery_state].filter(Boolean).join(", ") : "");
         return {
             ...e,
+            enquiry_type_name: eqType?.master_name || e.enquiry_type_name || null,
+            cargo_category_name: cat?.master_name || e.cargo_category_name || e.cargo_category || null,
+            linked_lead_code: lead?.lead_code || e.linked_lead_code || null,
+            origin_display: originDisplay || null,
+            destination_display: destDisplay || null,
             linked_channel_code: ch?.channel_code || null,
             linked_channel_name: ch?.channel_name || null,
             linked_channel_source_type: ch?.lead_source_type || null,
@@ -1625,6 +1849,135 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         return sendJson(res, 201, { success: true, planningRecord: rec });
     }
 
+    // --- ENQ-01: 13 Dedicated Masters CRUD ---
+    if (req.method === "GET" && urlPath === "/api/enq/masters") {
+        const masters = Object.entries(ENQ_MASTER_DEFS).map(([key, def]) => ({
+            key, pk: def.pk, label: def.label, extraCols: def.extra,
+            active_count: (demoEnqMasters[key] || []).filter(r => (r.company_id == null || r.company_id === session.companyId) && r.status === "Active").length
+        }));
+        return sendJson(res, 200, { success: true, masters });
+    }
+
+    const enqMstListMatch = urlPath.match(/^\/api\/enq\/masters\/([a-z_]+)$/);
+    if (enqMstListMatch && ENQ_MASTER_DEFS[enqMstListMatch[1]]) {
+        const cid = session.companyId;
+        const key = enqMstListMatch[1];
+        const def = ENQ_MASTER_DEFS[key];
+        const rows = demoEnqMasters[key] || (demoEnqMasters[key] = []);
+        if (req.method === "GET") {
+            const params = new URL(req.url, "http://localhost").searchParams;
+            const includeInactive = params.get("include_inactive") === "true";
+            const q = (params.get("q") || "").trim().toLowerCase();
+            const records = rows.filter(r =>
+                (r.company_id == null || r.company_id === cid) &&
+                (includeInactive || r.status === "Active") &&
+                (!q || [r.master_code, r.master_name, r.description].some(v => String(v || "").toLowerCase().includes(q)))
+            );
+            return sendJson(res, 200, { success: true, master: { key, pk: def.pk, label: def.label, extraCols: def.extra }, records });
+        }
+        if (req.method === "POST") {
+            const d = await readBody(req);
+            const code = String(d.master_code || "").trim().toUpperCase();
+            const name = String(d.master_name || "").trim();
+            if (!code || !name) return deny(res, 400, "MASTER CODE AND NAME ARE REQUIRED");
+            if (key === "quantity_units" && !String(d.unit_symbol || "").trim()) return deny(res, 400, "UNIT SYMBOL IS REQUIRED");
+            const dup = rows.find(r => (r.company_id == null || r.company_id === cid) && (String(r.master_code).toUpperCase() === code || String(r.master_name).toLowerCase() === name.toLowerCase()));
+            if (dup) return deny(res, 409, "DUPLICATE MASTER CODE OR NAME ALREADY EXISTS");
+            const nextId = rows.reduce((m, r) => Math.max(m, Number(r[def.pk]) || 0), 0) + 1;
+            const now = new Date().toISOString();
+            const actor = DEMO_USER.username.toUpperCase();
+            const rec = {
+                [def.pk]: nextId,
+                company_id: cid,
+                master_code: code,
+                master_name: name,
+                description: d.description ? String(d.description).trim() : null,
+                status: d.status === "Inactive" ? "Inactive" : "Active",
+                created_by: actor,
+                created_at: now,
+                modified_by: actor,
+                modified_at: now
+            };
+            for (const c of def.extra) if (d[c] !== undefined) rec[c] = d[c] === "" ? null : d[c];
+            rows.push(rec);
+            return sendJson(res, 201, { success: true, record: rec });
+        }
+    }
+
+    const enqMstOneMatch = urlPath.match(/^\/api\/enq\/masters\/([a-z_]+)\/(\d+)$/);
+    if (enqMstOneMatch && ENQ_MASTER_DEFS[enqMstOneMatch[1]] && (req.method === "PATCH" || req.method === "PUT")) {
+        const cid = session.companyId;
+        const key = enqMstOneMatch[1];
+        const id = Number(enqMstOneMatch[2]);
+        const def = ENQ_MASTER_DEFS[key];
+        const rows = demoEnqMasters[key] || [];
+        const rec = rows.find(r => Number(r[def.pk]) === id);
+        if (!rec) return deny(res, 404, "MASTER RECORD NOT FOUND");
+        if (rec.company_id == null) return deny(res, 403, "SYSTEM DEFAULT MASTER RECORDS ARE READ-ONLY");
+        if (rec.company_id !== cid) return deny(res, 404, "MASTER RECORD NOT FOUND");
+        const d = await readBody(req);
+        if (d.master_code !== undefined) {
+            const code = String(d.master_code || "").trim().toUpperCase();
+            if (!code) return deny(res, 400, "MASTER CODE CANNOT BE EMPTY");
+            if (rows.some(r => r !== rec && (r.company_id == null || r.company_id === cid) && String(r.master_code).toUpperCase() === code)) {
+                return deny(res, 409, "DUPLICATE MASTER CODE ALREADY EXISTS");
+            }
+            rec.master_code = code;
+        }
+        if (d.master_name !== undefined) {
+            const name = String(d.master_name || "").trim();
+            if (!name) return deny(res, 400, "MASTER NAME CANNOT BE EMPTY");
+            if (rows.some(r => r !== rec && (r.company_id == null || r.company_id === cid) && String(r.master_name).toLowerCase() === name.toLowerCase())) {
+                return deny(res, 409, "DUPLICATE MASTER NAME ALREADY EXISTS");
+            }
+            rec.master_name = name;
+        }
+        if (d.description !== undefined) rec.description = d.description ? String(d.description).trim() : null;
+        if (d.status === "Active" || d.status === "Inactive") rec.status = d.status;
+        for (const c of def.extra) if (d[c] !== undefined) rec[c] = d[c] === "" ? null : d[c];
+        rec.modified_by = DEMO_USER.username.toUpperCase();
+        rec.modified_at = new Date().toISOString();
+        return sendJson(res, 200, { success: true, record: rec });
+    }
+
+    if (req.method === "GET" && urlPath === "/api/leads/search") {
+        const cid = session.companyId;
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const q = (params.get("q") || "").trim().toLowerCase();
+        const leads = demoLeads.filter(l => l.company_id === cid && (!q || [l.lead_code, l.company_name, l.contact_person_name, l.contact_number].some(v => String(v || "").toLowerCase().includes(q))));
+        return sendJson(res, 200, { success: true, leads });
+    }
+
+    if (req.method === "POST" && urlPath === "/api/enq/enquiries/create-lead") {
+        const cid = session.companyId;
+        const d = await readBody(req);
+        const company_name = String(d.company_name || "").trim();
+        const contact_person_name = String(d.contact_person_name || "").trim();
+        const contact_number = String(d.contact_number || "").trim();
+        if (!company_name || !contact_person_name || !contact_number) {
+            return deny(res, 400, "COMPANY NAME, CONTACT PERSON AND CONTACT NUMBER ARE REQUIRED");
+        }
+        const id = nextDemoLeadId++;
+        const now = new Date();
+        const lead = {
+            lead_id: id,
+            company_id: cid,
+            branch_id: session.branchId || 1,
+            lead_code: `LD-${now.getFullYear()}-${String(id).padStart(4, "0")}`,
+            source_id: d.source_id ? Number(d.source_id) : null,
+            company_name,
+            contact_person_name,
+            contact_number,
+            address: String(d.address || "").trim(),
+            entry_method: "enquiry_quick_add",
+            verification_status: "Unverified",
+            created_by: DEMO_USER.username.toUpperCase(),
+            created_at: now.toISOString()
+        };
+        demoLeads.unshift(lead);
+        return sendJson(res, 201, { success: true, lead });
+    }
+
     if (req.method === "GET" && urlPath === "/api/enq/enquiries") {
         const cid = session.companyId;
         const params = new URL(req.url, "http://localhost").searchParams;
@@ -1636,7 +1989,7 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                 (!statusFilter || String(e.enquiry_status || "").toLowerCase() === statusFilter)
             )
             .map(enrichEnquiry)
-            .filter(e => !q || [e.enquiry_number, e.customer_name, e.customer_code, e.commodity_name, e.load_type, e.enquiry_source, e.linked_channel_name, e.handled_by_name, e.assigned_branch_name].some(v => String(v || "").toLowerCase().includes(q)));
+            .filter(e => !q || [e.enquiry_number, e.customer_name, e.company_name, e.customer_code, e.linked_lead_code, e.commodity_name, e.load_type, e.enquiry_source, e.linked_channel_name, e.handled_by_name, e.assigned_branch_name, e.origin_display, e.destination_display].some(v => String(v || "").toLowerCase().includes(q)));
         return sendJson(res, 200, { success: true, enquiries: list });
     }
 
@@ -1652,9 +2005,24 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
     if (req.method === "POST" && urlPath === "/api/enq/enquiries/save") {
         const cid = session.companyId;
         const d = await readBody(req, 512 * 1024);
-        const cust = cstCustomers.find(c => c.company_id === cid && c.customer_id === Number(d.customer_id));
-        if (!cust) return deny(res, 400, "REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01) MUST BE SELECTED");
-        if (!String(d.commodity_name || "").trim()) return deny(res, 400, "COMMODITY / MATERIAL NAME IS REQUIRED");
+        const isDraft = Boolean(d.is_draft);
+        const isLeadSubject = String(d.subject_type || "").toLowerCase() === "lead" || (!d.customer_id && Boolean(d.lead_id));
+        const cust = !isLeadSubject && d.customer_id ? cstCustomers.find(c => c.company_id === cid && c.customer_id === Number(d.customer_id)) : null;
+        const lead = isLeadSubject && d.lead_id ? demoLeads.find(l => l.company_id === cid && l.lead_id === Number(d.lead_id)) : null;
+        if (!isLeadSubject && !cust && !isDraft) {
+            return deny(res, 400, "REGISTERED CUSTOMER FROM CUSTOMER MASTER (CST-01) OR LEAD MUST BE SELECTED");
+        }
+        if (isLeadSubject && d.lead_id && !lead && !isDraft) {
+            return deny(res, 404, "SELECTED LEAD NOT FOUND");
+        }
+        if (!isDraft && !String(d.commodity_name || "").trim() && !(Array.isArray(d.cargo_items) && d.cargo_items.length && String(d.cargo_items[0].commodity_name || "").trim())) {
+            return deny(res, 400, "COMMODITY / MATERIAL NAME IS REQUIRED");
+        }
+        const pinRe = /^\d{6}$/;
+        for (const loc of [...(Array.isArray(d.pickup_locations) ? d.pickup_locations : []), ...(Array.isArray(d.delivery_locations) ? d.delivery_locations : [])]) {
+            const p = String(loc.pincode || loc.pin_code || "").trim();
+            if (p && !pinRe.test(p)) return deny(res, 400, "PIN CODE MUST BE 6 DIGITS");
+        }
 
         const existing = d.enquiry_id ? cstEnquiries.find(x => x.company_id === cid && x.enquiry_id === Number(d.enquiry_id)) : null;
         if (d.enquiry_id && !existing) return deny(res, 404, "ENQUIRY NOT FOUND");
@@ -1689,15 +2057,25 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
 
         const now = new Date();
         const actor = DEMO_USER.username.toUpperCase();
-        const creditSnapshot = {
+        const creditSnapshot = cust ? {
             customer_status: cust.customer_status,
             payment_terms: cust.payment_terms,
             credit_days: cust.credit_days,
             credit_limit: cust.credit_limit,
             default_currency: cust.default_currency,
             overall_verification_status: cust.overall_verification_status
-        };
+        } : null;
         const resolvedFields = {
+            subject_type: isLeadSubject ? "lead" : "customer",
+            lead_id: lead ? lead.lead_id : (d.lead_id ? Number(d.lead_id) : null),
+            customer_id: cust ? cust.customer_id : null,
+            customer_code: cust ? cust.customer_code : null,
+            customer_name: cust ? cust.customer_name : (lead ? lead.company_name : (d.company_name || "")),
+            company_name: cust ? cust.customer_name : (lead ? lead.company_name : (d.company_name || "")),
+            customer_type: cust ? cust.customer_type : (isLeadSubject ? "LEAD" : (d.customer_type || null)),
+            contact_person: d.contact_person || lead?.contact_person_name || cust?.contact_person || "",
+            mobile: d.mobile || lead?.contact_number || cust?.mobile || "",
+            is_draft: isDraft,
             lead_channel_id: leadChannelId,
             enquiry_source: ch ? `${ch.channel_name} (${ch.lead_source_type} · ${ch.channel_code})` : (d.enquiry_source || null),
             received_by_employee_id: recEmpId,
@@ -1706,16 +2084,23 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             handled_by_emp_id: hanEmp ? `${hanEmp.employee_code} | ${hanEmp.employee_name}` : (hanEmpId === null ? null : d.handled_by_emp_id),
             assigned_department: hanEmp?.department || recEmp?.department || (recEmpId === null && hanEmpId === null ? null : d.assigned_department),
             assigned_branch_id: brId,
-            assigned_branch: br ? formatBranchAssignmentLabel(br) : (d.assigned_branch || null)
+            assigned_branch: br ? formatBranchAssignmentLabel(br) : (d.assigned_branch || null),
+            pickup_locations: Array.isArray(d.pickup_locations) ? d.pickup_locations : [],
+            delivery_locations: Array.isArray(d.delivery_locations) ? d.delivery_locations : [],
+            cargo_items: Array.isArray(d.cargo_items) ? d.cargo_items : [],
+            hazardous_assessments: Array.isArray(d.hazardous_assessments) ? d.hazardous_assessments : [],
+            equipment_requirements: Array.isArray(d.equipment_requirements) ? d.equipment_requirements : [],
+            documents: Array.isArray(d.documents) ? d.documents : []
         };
         let saved;
         if (existing) {
+            const nextVer = (Number(existing.enquiry_version) || 1) + 1;
+            const hist = Array.isArray(existing.audit_history) ? [...existing.audit_history] : [];
+            hist.unshift({ audit_id: hist.length + 1, action: isDraft ? "DRAFT_UPDATED" : "UPDATED", version: nextVer, changed_by: actor, changed_at: now.toISOString(), summary: `Updated to v${nextVer}` });
             Object.assign(existing, d, resolvedFields, {
-                customer_id: cust.customer_id,
-                customer_code: cust.customer_code,
-                customer_name: cust.customer_name,
-                customer_type: cust.customer_type,
                 credit_status_snapshot: creditSnapshot,
+                enquiry_version: nextVer,
+                audit_history: hist,
                 modified_by: actor,
                 modified_at: now.toISOString()
             });
@@ -1732,11 +2117,9 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                 enquiry_date: now.toISOString().slice(0, 10),
                 enquiry_time: now.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true }),
                 enquiry_datetime: now.toISOString(),
-                enquiry_status: d.enquiry_status || "Open",
-                customer_id: cust.customer_id,
-                customer_code: cust.customer_code,
-                customer_name: cust.customer_name,
-                customer_type: cust.customer_type,
+                enquiry_status: d.enquiry_status || (isDraft ? "Draft" : "Open"),
+                enquiry_version: 1,
+                audit_history: [{ audit_id: 1, action: isDraft ? "DRAFT_CREATED" : "CREATED", version: 1, changed_by: actor, changed_at: now.toISOString(), summary: isDraft ? "Initial draft saved" : "Enquiry created" }],
                 credit_status_snapshot: creditSnapshot,
                 created_by: actor,
                 modified_by: actor,

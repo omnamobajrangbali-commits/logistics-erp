@@ -1567,6 +1567,7 @@ module.exports = async function handleCstEnqApi({
             return deny(res, 403, "BRANCH ACCESS DENIED");
         }
         await crmEmpApi.ensureSchema(pool);
+        await enquiryDbApi.ensureSchema(pool);
         const params = new URL(req.url, "http://localhost").searchParams;
         const q = cleanStr(params.get("q"), 120).toLowerCase();
         const statusFilter = cleanStr(params.get("status"), 30);
@@ -1599,7 +1600,11 @@ module.exports = async function handleCstEnqApi({
                     ab.city AS assigned_branch_city,
                     ab.state AS assigned_branch_state,
                     ab.is_default AS assigned_branch_is_default,
-                    ab.is_active AS assigned_branch_is_active
+                    ab.is_active AS assigned_branch_is_active,
+                    et.master_name AS enquiry_type_name,
+                    gc.master_name AS cargo_category_name,
+                    COALESCE(NULLIF(e.from_city,''), e.from_pincode) AS origin_display,
+                    COALESCE(NULLIF(e.to_city,''), e.to_pincode) AS destination_display
              FROM public.enquiries e
              LEFT JOIN public.customers c ON c.company_id = e.company_id AND c.customer_id = e.customer_id
              LEFT JOIN public.leads l ON l.company_id = e.company_id AND l.lead_id = e.lead_id
@@ -1607,6 +1612,8 @@ module.exports = async function handleCstEnqApi({
              LEFT JOIN public.lead_channels lc ON lc.company_id = e.company_id AND lc.channel_id = e.lead_channel_id
              LEFT JOIN public.employees rec_emp ON rec_emp.company_id = e.company_id AND rec_emp.employee_id = e.received_by_employee_id
              LEFT JOIN public.employees han_emp ON han_emp.company_id = e.company_id AND han_emp.employee_id = e.handled_by_employee_id
+             LEFT JOIN public.mst_enquiry_types et ON et.enquiry_type_id = e.enquiry_type_id
+             LEFT JOIN public.mst_goods_categories gc ON gc.goods_category_id = e.primary_goods_category_id
              LEFT JOIN public.branch_master ab
                ON ab.company_id = e.company_id
               AND ab.branch_id = COALESCE(
@@ -1714,6 +1721,42 @@ module.exports = async function handleCstEnqApi({
     }
 
     // -----------------------------------------
+    // ENQ-01: QUICK-CREATE MINIMUM LEAD RECORD
+    // -----------------------------------------
+    if (req.method === "POST" && urlPath === "/api/enq/enquiries/create-lead") {
+        if (!await canDo("OPS_ENQUIRY", "ENTRY")) return deny(res, 403, "ENQUIRY CREATE ACCESS DENIED");
+        const d = await readBody(req, 64 * 1024);
+        const companyName = cleanStr(d?.company_name, 240);
+        const contactPerson = cleanStr(d?.contact_person_name, 180);
+        const contactNumber = cleanStr(d?.contact_number, 60);
+        const address = cleanStr(d?.address, 1000);
+        const sourceId = d?.source_id ? Number(d.source_id) : null;
+        if (!companyName) return deny(res, 400, "COMPANY NAME IS REQUIRED TO CREATE LEAD");
+        if (!contactPerson) return deny(res, 400, "CONTACT PERSON IS REQUIRED TO CREATE LEAD");
+        if (!contactNumber) return deny(res, 400, "CONTACT NUMBER IS REQUIRED TO CREATE LEAD");
+        let sourceName = "";
+        if (sourceId) {
+            const sr = await pool.query("SELECT source_id, source_name FROM public.lead_sources WHERE company_id=$1 AND source_id=$2", [cid, sourceId]);
+            if (!sr.rowCount) return deny(res, 404, "SELECTED ENQUIRY SOURCE NOT FOUND");
+            sourceName = sr.rows[0].source_name || "";
+        }
+        const yr = new Date().getFullYear();
+        const seqR = await pool.query("SELECT COALESCE(MAX(lead_id),0)+1 AS seq FROM public.leads WHERE company_id=$1", [cid]);
+        const leadCode = `LD-${yr}-${String(Number(seqR.rows[0]?.seq || 1)).padStart(4, "0")}`;
+        const actorName = cleanStr(user.full_name || user.username || "SYSTEM", 120);
+        const ins = await pool.query(
+            `INSERT INTO public.leads (
+                company_id, branch_id, lead_code, source_id, lead_source,
+                company_name, contact_person_name, contact_number, address,
+                entry_method, verification_status, created_by, created_by_user_id, updated_by
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'enquiry_quick_add','Unverified',$10,$11,$10)
+             RETURNING lead_id, lead_code, source_id, lead_source, company_name, contact_person_name, contact_number, address, verification_status`,
+            [cid, session.branchId || null, leadCode, sourceId, sourceName, companyName, contactPerson, contactNumber, address, actorName, user.user_id || null]
+        );
+        return sendJson(res, 201, { success: true, lead: ins.rows[0] });
+    }
+
+    // -----------------------------------------
     // ENQ-01: SAVE ENQUIRY (STRICT CUSTOMER, CHANNEL, EMPLOYEE & BRANCH LINKS)
     // -----------------------------------------
     if (req.method === "POST" && urlPath === "/api/enq/enquiries/save") {
@@ -1742,19 +1785,22 @@ module.exports = async function handleCstEnqApi({
             leadId = null;
         }
 
+        const isDraft = Boolean(d.is_draft);
         const loadingPoints = sanitizePoints(d.loading_points, "loading");
         const unloadingPoints = sanitizePoints(d.unloading_points, "unloading");
-        if (!loadingPoints.length) return deny(res, 400, "AT LEAST ONE LOADING POINT IS REQUIRED");
-        if (!unloadingPoints.length) return deny(res, 400, "AT LEAST ONE UNLOADING POINT IS REQUIRED");
+        if (!isDraft) {
+            if (!loadingPoints.length) return deny(res, 400, "AT LEAST ONE PICKUP LOCATION IS REQUIRED");
+            if (!unloadingPoints.length) return deny(res, 400, "AT LEAST ONE DELIVERY LOCATION IS REQUIRED");
+        }
         for (const lp of loadingPoints) {
-            if (!/^\d{6}$/.test(lp.pinCode)) return deny(res, 400, "VALID 6-DIGIT PIN CODE REQUIRED FOR ALL LOADING POINTS");
+            if ((!isDraft || lp.pinCode) && !/^\d{6}$/.test(lp.pinCode)) return deny(res, 400, "VALID 6-DIGIT PIN CODE REQUIRED FOR ALL PICKUP LOCATIONS");
         }
         for (const up of unloadingPoints) {
-            if (!/^\d{6}$/.test(up.pinCode)) return deny(res, 400, "VALID 6-DIGIT PIN CODE REQUIRED FOR ALL UNLOADING POINTS");
+            if ((!isDraft || up.pinCode) && !/^\d{6}$/.test(up.pinCode)) return deny(res, 400, "VALID 6-DIGIT PIN CODE REQUIRED FOR ALL DELIVERY LOCATIONS");
         }
 
-        const commodityName = cleanStr(d.commodity_name, 200);
-        if (!commodityName) return deny(res, 400, "COMMODITY / MATERIAL NAME IS REQUIRED");
+        const commodityName = cleanStr(d.commodity_name, 200) || (isDraft ? "Draft Cargo" : "");
+        if (!commodityName) return deny(res, 400, "GOODS / COMMODITY NAME IS REQUIRED");
 
         const isLiquid = Boolean(d.is_liquid);
         const returnLoadAllowed = Boolean(d.return_load_allowed);

@@ -78,6 +78,12 @@ const MASTER_REGISTRY = Object.freeze({
         pk: "hazard_class_id",
         label: "Cargo Hazard Classification Master",
         extraCols: ["un_class_code", "placard_label", "risk_level"]
+    },
+    enquiry_types: {
+        table: "public.mst_enquiry_types",
+        pk: "enquiry_type_id",
+        label: "Enquiry Type Master",
+        extraCols: []
     }
 });
 
@@ -168,12 +174,17 @@ async function ensureSchema(pool) {
                 SELECT
                     to_regclass('public.mst_nature_of_goods') AS m1,
                     to_regclass('public.mst_hazard_classifications') AS m2,
+                    to_regclass('public.mst_enquiry_types') AS m3,
                     to_regclass('public.enquiry_cargo_items') AS c1,
                     to_regclass('public.enquiry_hazardous_assessments') AS c2,
-                    to_regclass('public.enquiry_audit_log') AS c3
+                    to_regclass('public.enquiry_audit_log') AS c3,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema='public' AND table_name='enquiries' AND column_name='enquiry_version'
+                    ) AS has_al
             `);
             const row = check.rows[0] || {};
-            if (row.m1 && row.m2 && row.c1 && row.c2 && row.c3) {
+            if (row.m1 && row.m2 && row.m3 && row.c1 && row.c2 && row.c3 && row.has_al) {
                 schemaReady = true;
                 return;
             }
@@ -229,7 +240,10 @@ async function syncEnquiryRelations(db, { cid, enqId, d, existingEnq, actorName,
         ["vehicle_type_id", "vehicle_types"],
         ["vehicle_body_type_id", "vehicle_body_types"],
         ["payment_term_id", "payment_terms"],
-        ["rate_basis_id", "rate_basis"]
+        ["rate_basis_id", "rate_basis"],
+        ["enquiry_type_id", "enquiry_types"],
+        ["payload_unit_id", "quantity_units"],
+        ["monthly_quantity_unit_id", "quantity_units"]
     ];
     const resolvedHeaderMasters = {};
     for (const [col, key] of masterChecks) {
@@ -362,6 +376,103 @@ async function syncEnquiryRelations(db, { cid, enqId, d, existingEnq, actorName,
             apptReq ? nullableStr(d.delivery_appointment_notes !== undefined ? d.delivery_appointment_notes : prev.delivery_appointment_notes, 1000) : null,
             insuranceReq, insVal, hazardousGoods, biddingFlag, biddingMode, biddingPortalUrl
         ]
+    );
+
+    // Save extended A–L fields cleanly via static whitelist (parameterized values only)
+    const extStrCols = [
+        ["customer_reference_no", 100], ["vehicle_category", 80], ["axle_configuration", 60],
+        ["special_body_requirement", 1000], ["vehicle_equipment_requirement", 1000], ["vehicle_remarks", 1000],
+        ["preferred_route", 1000], ["route_restrictions", 1000],
+        ["loading_responsibility", 60], ["unloading_responsibility", 60],
+        ["loading_labour_arrangement_by", 60], ["unloading_labour_arrangement_by", 60],
+        ["loading_charges_responsibility", 60], ["unloading_charges_responsibility", 60],
+        ["loading_time_requirement", 80], ["unloading_time_requirement", 80],
+        ["waiting_detention_conditions", 1000], ["loading_unloading_remarks", 1000],
+        ["delivery_schedule", 120], ["transportation_frequency", 80],
+        ["vehicle_reporting_time", 40], ["transit_time_requirement", 80],
+        ["delivery_time_window", 80], ["special_delivery_instructions", 1000],
+        ["eway_bill_generated_by", 60], ["other_documents_required", 1000],
+        ["document_responsibility", 60], ["documentation_remarks", 1000],
+        ["insurance_arranged_by", 60], ["insurance_coverage_requirement", 160],
+        ["liability_terms", 1000], ["damage_loss_responsibility", 120], ["insurance_remarks", 1000],
+        ["freight_payment_responsibility", 60], ["billing_frequency", 60],
+        ["detention_charges_text", 160], ["other_additional_charges", 240],
+        ["gst_requirement", 80], ["commercial_remarks", 1000],
+        ["contract_duration_unit", 30], ["business_potential", 60],
+        ["other_business_opportunities", 1000], ["opportunity_remarks", 1000],
+        ["fleet_availability_status", 60], ["vehicle_req_assessment", 60],
+        ["route_feasibility", 60], ["cargo_handling_feasibility", 60],
+        ["compliance_assessment", 60], ["internal_costing_status", 60],
+        ["expected_profitability", 120], ["quotation_prep_status", 60],
+        ["lost_reason", 200], ["internal_remarks", 1500]
+    ];
+    const extNumCols = [
+        "body_length_ft", "body_width_ft", "body_height_ft", "required_payload_capacity",
+        "loading_charges_amount", "unloading_charges_amount", "expected_monthly_quantity",
+        "expected_monthly_value", "expected_annual_value", "expected_cost"
+    ];
+    const extIntCols = ["credit_period_days", "expected_monthly_trips", "expected_contract_duration"];
+    const extDateCols = ["required_pickup_date", "expected_business_start_date", "next_followup_date"];
+    const extBoolCols = [
+        "tax_invoice_required", "eway_bill_required", "einvoice_available",
+        "delivery_challan_required", "lr_gr_required", "weighment_slip_required",
+        "permit_required", "insurance_policy_available", "is_draft"
+    ];
+    const extSet = [
+        "enquiry_type_id = $3",
+        "payload_unit_id = $4",
+        "monthly_quantity_unit_id = $5",
+        "business_profile_id = $6",
+        "enquiry_version = COALESCE(enquiry_version, 1) + $7"
+    ];
+    const bpId = d.business_profile_id === undefined
+        ? (isEdit ? (prev.business_profile_id ?? null) : null)
+        : (d.business_profile_id === "" || d.business_profile_id === null ? null : cleanId(d.business_profile_id));
+    const extVals = [
+        cid, enqId,
+        resolvedHeaderMasters.enquiry_type_id,
+        resolvedHeaderMasters.payload_unit_id,
+        resolvedHeaderMasters.monthly_quantity_unit_id,
+        bpId,
+        isEdit ? 1 : 0
+    ];
+    for (const [col, maxLen] of extStrCols) {
+        if (d[col] !== undefined) {
+            extVals.push(nullableStr(d[col], maxLen));
+            extSet.push(`${col} = $${extVals.length}`);
+        }
+    }
+    for (const col of extNumCols) {
+        if (d[col] !== undefined) {
+            const n = cleanNum(d[col], null);
+            if (n !== null && n < 0) throw Object.assign(new Error(`${col.toUpperCase()} CANNOT BE NEGATIVE`), { statusCode: 400 });
+            extVals.push(n);
+            extSet.push(`${col} = $${extVals.length}`);
+        }
+    }
+    for (const col of extIntCols) {
+        if (d[col] !== undefined) {
+            const n = cleanInt(d[col], null);
+            if (n !== null && n < 0) throw Object.assign(new Error(`${col.toUpperCase()} CANNOT BE NEGATIVE`), { statusCode: 400 });
+            extVals.push(n);
+            extSet.push(`${col} = $${extVals.length}`);
+        }
+    }
+    for (const col of extDateCols) {
+        if (d[col] !== undefined) {
+            extVals.push(nullableDate(d[col]));
+            extSet.push(`${col} = $${extVals.length}`);
+        }
+    }
+    for (const col of extBoolCols) {
+        if (d[col] !== undefined) {
+            extVals.push(cleanBool(d[col], col === "lr_gr_required"));
+            extSet.push(`${col} = $${extVals.length}`);
+        }
+    }
+    await db.query(
+        `UPDATE public.enquiries SET ${extSet.join(", ")} WHERE company_id = $1 AND enquiry_id = $2`,
+        extVals
     );
 
     // Sync pickup locations (prefer explicit pickup_locations, else mirror loading_points JSONB)
@@ -541,7 +652,56 @@ async function syncEnquiryRelations(db, { cid, enqId, d, existingEnq, actorName,
                     actorName
                 ]
             );
-            cargoIdMap.push(ins.rows[0].cargo_item_id);
+            const newCargoId = ins.rows[0].cargo_item_id;
+            const cylUnitId = (isGas && item.cylinder_capacity_unit_id) ? (await assertMasterReference(db, "quantity_units", item.cylinder_capacity_unit_id, cid)).id : null;
+            await db.query(
+                `UPDATE public.enquiry_cargo_items SET
+                    cargo_description = $3,
+                    cargo_classification = $4,
+                    cargo_handling_type = $5,
+                    special_handling_required = $6,
+                    goods_value = $7,
+                    container_material = $8,
+                    leakage_sensitive = $9,
+                    liquid_category = $10,
+                    tanker_material_requirement = $11,
+                    loading_facility_available = $12,
+                    unloading_facility_available = $13,
+                    pumping_requirement = $14,
+                    hose_connection_requirement = $15,
+                    temperature_control_required = $16,
+                    gas_category = $17,
+                    cylinder_capacity = $18,
+                    cylinder_capacity_unit_id = $19,
+                    special_vehicle_requirement = $20,
+                    loading_method = $21,
+                    unloading_method = $22
+                 WHERE company_id = $1 AND cargo_item_id = $2`,
+                [
+                    cid, newCargoId,
+                    nullableStr(item.cargo_description, 1000),
+                    ["ORDINARY", "SPECIAL", "HAZARDOUS"].includes(String(item.cargo_classification || "").toUpperCase()) ? String(item.cargo_classification).toUpperCase() : "ORDINARY",
+                    ["PACKAGED", "LOOSE", "BULK", "SPECIAL_CONTAINER"].includes(String(item.cargo_handling_type || "").toUpperCase()) ? String(item.cargo_handling_type).toUpperCase() : "PACKAGED",
+                    cleanBool(item.special_handling_required, false),
+                    cleanNum(item.goods_value, null),
+                    isPkgLiq ? nullableStr(item.container_material, 120) : null,
+                    isPkgLiq ? cleanBool(item.leakage_sensitive, false) : false,
+                    (isPkgLiq || isBulkLiq) ? nullableStr(item.liquid_category, 120) : null,
+                    isBulkLiq ? nullableStr(item.tanker_material_requirement, 120) : null,
+                    isBulkLiq ? cleanBool(item.loading_facility_available, false) : false,
+                    isBulkLiq ? cleanBool(item.unloading_facility_available, false) : false,
+                    isBulkLiq ? cleanBool(item.pumping_requirement, false) : false,
+                    isBulkLiq ? nullableStr(item.hose_connection_requirement, 160) : null,
+                    (isBulkLiq || isSemi) ? cleanBool(item.temperature_control_required, false) : false,
+                    isGas ? nullableStr(item.gas_category, 120) : null,
+                    isGas ? cleanNum(item.cylinder_capacity, null) : null,
+                    cylUnitId,
+                    isGas ? nullableStr(item.special_vehicle_requirement, 200) : null,
+                    isSemi ? nullableStr(item.loading_method, 120) : null,
+                    isSemi ? nullableStr(item.unloading_method, 120) : null
+                ]
+            );
+            cargoIdMap.push(newCargoId);
         }
     }
 
@@ -585,6 +745,29 @@ async function syncEnquiryRelations(db, { cid, enqId, d, existingEnq, actorName,
                     nullableStr(h.emergency_contact_name, 160), nullableStr(h.emergency_contact_phone, 30),
                     nullableStr(h.ppe_equipment_notes, 500), nullableStr(h.spill_containment_notes, 500),
                     actorName
+                ]
+            );
+            const msdsUrl = h.msds_file_url ? safeHttpUrlOrNull(h.msds_file_url) : null;
+            await db.query(
+                `UPDATE public.enquiry_hazardous_assessments SET
+                    hazardous_product_name = $3,
+                    subsidiary_risk = $4,
+                    physical_state = $5,
+                    msds_file_url = $6,
+                    special_transport_requirements = $7,
+                    verification_status = $8,
+                    verification_remarks = $9
+                 WHERE company_id = $1 AND enquiry_id = $2
+                   AND hazard_assessment_id = (SELECT MAX(hazard_assessment_id) FROM public.enquiry_hazardous_assessments WHERE company_id = $1 AND enquiry_id = $2)`,
+                [
+                    cid, enqId,
+                    nullableStr(h.hazardous_product_name, 200),
+                    nullableStr(h.subsidiary_risk, 120),
+                    nullableStr(h.physical_state, 60),
+                    msdsUrl,
+                    nullableStr(h.special_transport_requirements, 1000),
+                    nullableStr(h.verification_status, 40) || "Pending Verification",
+                    nullableStr(h.verification_remarks, 1000)
                 ]
             );
         }

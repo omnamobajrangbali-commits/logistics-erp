@@ -856,3 +856,164 @@ LEFT JOIN public.mst_vehicle_types vt ON vt.vehicle_type_id = e.vehicle_type_id
 LEFT JOIN public.mst_vehicle_body_types vbt ON vbt.vehicle_body_type_id = e.vehicle_body_type_id
 LEFT JOIN public.mst_payment_terms pt ON pt.payment_term_id = e.payment_term_id
 LEFT JOIN public.mst_rate_basis rb ON rb.rate_basis_id = e.rate_basis_id;
+
+-- ============================================================================
+-- PART 7: ENQUIRY TYPE MASTER (13TH MASTER) & COMPLETE A–L FIELD COLUMNS
+-- ============================================================================
+
+-- 13. Enquiry Type Master (Spot / Regular / Contract / Project / Trial / Tender)
+CREATE TABLE IF NOT EXISTS public.mst_enquiry_types (
+    enquiry_type_id BIGSERIAL PRIMARY KEY,
+    company_id BIGINT REFERENCES public.company_master(company_id) ON DELETE RESTRICT,
+    master_code VARCHAR(40) NOT NULL,
+    master_name VARCHAR(160) NOT NULL,
+    description TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
+    created_by VARCHAR(120) NOT NULL DEFAULT 'SYSTEM',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    modified_by VARCHAR(120) NOT NULL DEFAULT 'SYSTEM',
+    modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mst_enquiry_types_code ON public.mst_enquiry_types (COALESCE(company_id, 0), UPPER(master_code));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mst_enquiry_types_name ON public.mst_enquiry_types (COALESCE(company_id, 0), LOWER(master_name));
+
+INSERT INTO public.mst_enquiry_types (company_id, master_code, master_name, description) VALUES
+    (NULL, 'ENQ-SPOT', 'Spot', 'One-time ad-hoc shipment enquiry'),
+    (NULL, 'ENQ-REG', 'Regular', 'Recurring scheduled dispatch requirement'),
+    (NULL, 'ENQ-CONT', 'Contract', 'Annual or fixed-term freight contract'),
+    (NULL, 'ENQ-PROJ', 'Project', 'Multi-trip project / ODC movement'),
+    (NULL, 'ENQ-TRIAL', 'Trial', 'Pilot or trial lane evaluation'),
+    (NULL, 'ENQ-TEND', 'Tender', 'Formal RFQ / bidding / tender submission')
+ON CONFLICT DO NOTHING;
+
+-- Complete A–L additive columns on public.enquiries
+ALTER TABLE public.enquiries
+    -- A. Identification
+    ADD COLUMN IF NOT EXISTS enquiry_type_id BIGINT REFERENCES public.mst_enquiry_types(enquiry_type_id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS business_profile_id BIGINT,
+    ADD COLUMN IF NOT EXISTS customer_reference_no VARCHAR(100),
+    -- C. Vehicle Requirement
+    ADD COLUMN IF NOT EXISTS vehicle_category VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS body_length_ft NUMERIC(8,2),
+    ADD COLUMN IF NOT EXISTS body_width_ft NUMERIC(8,2),
+    ADD COLUMN IF NOT EXISTS body_height_ft NUMERIC(8,2),
+    ADD COLUMN IF NOT EXISTS required_payload_capacity NUMERIC(12,3),
+    ADD COLUMN IF NOT EXISTS payload_unit_id BIGINT REFERENCES public.mst_quantity_units(quantity_unit_id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS axle_configuration VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS special_body_requirement TEXT,
+    ADD COLUMN IF NOT EXISTS vehicle_equipment_requirement TEXT,
+    ADD COLUMN IF NOT EXISTS vehicle_remarks TEXT,
+    -- D. Route summary
+    ADD COLUMN IF NOT EXISTS preferred_route TEXT,
+    ADD COLUMN IF NOT EXISTS route_restrictions TEXT,
+    -- E. Loading & Unloading
+    ADD COLUMN IF NOT EXISTS loading_responsibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS unloading_responsibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS loading_labour_arrangement_by VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS unloading_labour_arrangement_by VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS loading_charges_responsibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS unloading_charges_responsibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS loading_time_requirement VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS unloading_time_requirement VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS waiting_detention_conditions TEXT,
+    ADD COLUMN IF NOT EXISTS loading_unloading_remarks TEXT,
+    -- F. Transportation & Delivery
+    ADD COLUMN IF NOT EXISTS required_pickup_date DATE,
+    ADD COLUMN IF NOT EXISTS delivery_schedule VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS transportation_frequency VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS vehicle_reporting_time VARCHAR(40),
+    ADD COLUMN IF NOT EXISTS transit_time_requirement VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS delivery_time_window VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS special_delivery_instructions TEXT,
+    -- G. Documentation & Compliance (native BOOLEANs)
+    ADD COLUMN IF NOT EXISTS tax_invoice_required BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS eway_bill_required BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS eway_bill_generated_by VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS einvoice_available BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS delivery_challan_required BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS lr_gr_required BOOLEAN NOT NULL DEFAULT TRUE,
+    ADD COLUMN IF NOT EXISTS weighment_slip_required BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS permit_required BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS other_documents_required TEXT,
+    ADD COLUMN IF NOT EXISTS document_responsibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS documentation_remarks TEXT,
+    -- H. Insurance & Liability
+    ADD COLUMN IF NOT EXISTS insurance_arranged_by VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS insurance_coverage_requirement VARCHAR(160),
+    ADD COLUMN IF NOT EXISTS insurance_policy_available BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS liability_terms TEXT,
+    ADD COLUMN IF NOT EXISTS damage_loss_responsibility VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS insurance_remarks TEXT,
+    -- I. Commercial Requirements
+    ADD COLUMN IF NOT EXISTS freight_payment_responsibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS credit_period_days INTEGER,
+    ADD COLUMN IF NOT EXISTS billing_frequency VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS loading_charges_amount NUMERIC(14,2),
+    ADD COLUMN IF NOT EXISTS unloading_charges_amount NUMERIC(14,2),
+    ADD COLUMN IF NOT EXISTS detention_charges_text VARCHAR(160),
+    ADD COLUMN IF NOT EXISTS other_additional_charges VARCHAR(240),
+    ADD COLUMN IF NOT EXISTS gst_requirement VARCHAR(80),
+    ADD COLUMN IF NOT EXISTS commercial_remarks TEXT,
+    -- J. Expected Business / Opportunity Details
+    ADD COLUMN IF NOT EXISTS expected_monthly_trips INTEGER,
+    ADD COLUMN IF NOT EXISTS expected_monthly_quantity NUMERIC(14,3),
+    ADD COLUMN IF NOT EXISTS monthly_quantity_unit_id BIGINT REFERENCES public.mst_quantity_units(quantity_unit_id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS expected_monthly_value NUMERIC(16,2),
+    ADD COLUMN IF NOT EXISTS expected_annual_value NUMERIC(16,2),
+    ADD COLUMN IF NOT EXISTS expected_business_start_date DATE,
+    ADD COLUMN IF NOT EXISTS expected_contract_duration INTEGER,
+    ADD COLUMN IF NOT EXISTS contract_duration_unit VARCHAR(30),
+    ADD COLUMN IF NOT EXISTS business_potential VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS other_business_opportunities TEXT,
+    ADD COLUMN IF NOT EXISTS opportunity_remarks TEXT,
+    -- K. Follow-up & Internal Assessment
+    ADD COLUMN IF NOT EXISTS fleet_availability_status VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS vehicle_req_assessment VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS route_feasibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS cargo_handling_feasibility VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS compliance_assessment VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS internal_costing_status VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS expected_cost NUMERIC(16,2),
+    ADD COLUMN IF NOT EXISTS expected_profitability VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS quotation_prep_status VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS next_followup_date DATE,
+    ADD COLUMN IF NOT EXISTS lost_reason VARCHAR(200),
+    ADD COLUMN IF NOT EXISTS internal_remarks TEXT,
+    -- L. System Information
+    ADD COLUMN IF NOT EXISTS enquiry_version INTEGER NOT NULL DEFAULT 1,
+    ADD COLUMN IF NOT EXISTS linked_quotation_id BIGINT,
+    ADD COLUMN IF NOT EXISTS is_draft BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Complete B1–B6 additive columns on public.enquiry_cargo_items
+ALTER TABLE public.enquiry_cargo_items
+    ADD COLUMN IF NOT EXISTS cargo_description TEXT,
+    ADD COLUMN IF NOT EXISTS cargo_classification VARCHAR(30) DEFAULT 'ORDINARY',
+    ADD COLUMN IF NOT EXISTS cargo_handling_type VARCHAR(30) DEFAULT 'PACKAGED',
+    ADD COLUMN IF NOT EXISTS special_handling_required BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS goods_value NUMERIC(16,2),
+    ADD COLUMN IF NOT EXISTS container_material VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS leakage_sensitive BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS liquid_category VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS tanker_material_requirement VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS loading_facility_available BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS unloading_facility_available BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS pumping_requirement BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS hose_connection_requirement VARCHAR(160),
+    ADD COLUMN IF NOT EXISTS temperature_control_required BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS gas_category VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS cylinder_capacity NUMERIC(14,3),
+    ADD COLUMN IF NOT EXISTS cylinder_capacity_unit_id BIGINT REFERENCES public.mst_quantity_units(quantity_unit_id) ON DELETE RESTRICT,
+    ADD COLUMN IF NOT EXISTS special_vehicle_requirement VARCHAR(200),
+    ADD COLUMN IF NOT EXISTS loading_method VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS unloading_method VARCHAR(120);
+
+-- Complete B7 additive columns on public.enquiry_hazardous_assessments
+ALTER TABLE public.enquiry_hazardous_assessments
+    ADD COLUMN IF NOT EXISTS hazardous_product_name VARCHAR(200),
+    ADD COLUMN IF NOT EXISTS subsidiary_risk VARCHAR(120),
+    ADD COLUMN IF NOT EXISTS physical_state VARCHAR(60),
+    ADD COLUMN IF NOT EXISTS msds_file_url TEXT,
+    ADD COLUMN IF NOT EXISTS special_transport_requirements TEXT,
+    ADD COLUMN IF NOT EXISTS verification_status VARCHAR(40) NOT NULL DEFAULT 'Pending Verification',
+    ADD COLUMN IF NOT EXISTS verification_remarks TEXT;
+

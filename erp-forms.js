@@ -1116,10 +1116,17 @@ function renderOpsWorkspace(host){
    <div class="ef-ops-notice">
     <div>
      <strong>OPERATIONS EXECUTION WORKSPACE</strong>
-     <p>Operation handles vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution for confirmed orders.</p>
+     <p>Open ENQ-01 for Freight Enquiries &amp; Masters, or manage vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution.</p>
     </div>
+    <button type="button" class="erp-btn erp-btn-primary" id="efOpsOpenEnq01Btn" data-tcode="ENQ-01">OPEN ENQ-01 · ENQUIRY FORM</button>
    </div>
    <div class="ef-ops-grid">
+    <button type="button" class="ef-ops-card is-blue" id="efOpsEnq01Card" data-tcode="ENQ-01" style="text-align:left;cursor:pointer;font:inherit;">
+     <span>00 · ENQUIRY (ENQ-01)</span>
+     <h3>Enquiry Register, Entry Form &amp; Masters</h3>
+     <p>Create &amp; edit Sections A–L freight enquiries with conditional B1–B7 cargo classification, Hazmat checks &amp; 13 reusable Masters.</p>
+     <strong>Click to Open ENQ-01 &rarr;</strong>
+    </button>
     <div class="ef-ops-card is-blue">
      <span>01 · DISPATCH</span>
      <h3>Vehicle Placement &amp; Indent</h3>
@@ -1149,6 +1156,9 @@ function renderOpsWorkspace(host){
  </section>`;
 
  $("efOpsTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ const launchEnq01=()=>enquiryEntry({ forceSameTab: true });
+ $("efOpsOpenEnq01Btn").onclick=launchEnq01;
+ $("efOpsEnq01Card").onclick=launchEnq01;
 }
 
 /* ========================================================

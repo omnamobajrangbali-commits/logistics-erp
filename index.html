@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/lead-management-v2.css?v=20261220-07">
     <link rel="stylesheet" href="/app-select.css?v=20261221-tabs-bid-dg-01">
     <link rel="stylesheet" href="/lead-business-profile.css?v=20261221-contrast-01">
-    <link rel="stylesheet" href="/enquiry-entry.css?v=20261221-enq01-01">
+    <link rel="stylesheet" href="/enquiry-entry.css?v=20261221-enq01-al-02">
 </head>
 <body> 
     
@@ -31,7 +31,7 @@
     <form id="globalTcodeBar" class="global-tcode-bar" autocomplete="off" novalidate>
         <label for="globalTcodeInput" class="tcode-label">T-CODE</label>
         <div class="tcode-input-wrap">
-            <input id="globalTcodeInput" type="text" list="globalTcodeList" placeholder="/n CRM · Ctrl+K" maxlength="30" aria-label="Enter T-Code command">
+            <input id="globalTcodeInput" name="tcode_command" autocomplete="off" type="text" list="globalTcodeList" placeholder="/n CRM · Ctrl+K" maxlength="30" aria-label="Enter T-Code command">
             <datalist id="globalTcodeList">
                 <option value="CMP-00">Create Company</option>
                 <option value="CMP-01">Company Master</option>
@@ -63,7 +63,7 @@
 
     <div class="active-branch-control" id="activeBranchControl" hidden>
         <label for="activeBranchSelect">ACTIVE BRANCH</label>
-        <select id="activeBranchSelect" disabled>
+        <select id="activeBranchSelect" name="active_branch_id" autocomplete="off" disabled>
             <option value="">SELECT COMPANY FIRST</option>
         </select>
         <span id="activeBranchCode">NO ACTIVE BRANCH</span>
@@ -517,6 +517,7 @@
 
                         <input type="text"
                                id="erpLoginUsername"
+                               name="username"
                                autocomplete="username"
                                placeholder="Enter User ID"
                                required>
@@ -533,6 +534,7 @@
 
                             <input type="password"
                                    id="erpLoginPassword"
+                                   name="password"
                                    autocomplete="current-password"
                                    placeholder="Enter Password"
                                    required>
@@ -586,6 +588,7 @@
                         </label>
                         <input type="text"
                                id="erp2faCode"
+                               name="totp_code"
                                class="erp-2fa-input"
                                inputmode="numeric"
                                maxlength="6"
@@ -727,17 +730,17 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="companyLegalName">Company Legal Name *</label>
-                            <input type="text" id="companyLegalName" data-field-code="MST_COMPANY_COMPANY_LEGAL_NAME" placeholder="Enter registered legal name" required>
+                            <input type="text" id="companyLegalName" name="company_legal_name" autocomplete="organization" data-field-code="MST_COMPANY_COMPANY_LEGAL_NAME" placeholder="Enter registered legal name" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyDisplayName">Trade / Display Name</label>
-                            <input type="text" id="companyDisplayName" data-field-code="MST_COMPANY_TRADE_DISPLAY_NAME" placeholder="Enter display name">
+                            <input type="text" id="companyDisplayName" name="trade_display_name" autocomplete="organization" data-field-code="MST_COMPANY_TRADE_DISPLAY_NAME" placeholder="Enter display name">
                         </div>
 
                         <div class="form-group">
                             <label for="companyConstitution">Business Constitution *</label>
-                            <select id="companyConstitution" data-field-code="MST_COMPANY_BUSINESS_CONSTITUTION" required>
+                            <select id="companyConstitution" name="business_constitution" autocomplete="off" data-field-code="MST_COMPANY_BUSINESS_CONSTITUTION" required>
                                 <option value="">Select Constitution</option>
                                 <option>Proprietorship</option>
                                 <option>Partnership</option>
@@ -750,24 +753,24 @@
 
                         <div class="form-group">
                             <label for="companyBusinessType">Business Type *</label>
-                            <select id="companyBusinessType" data-field-code="MST_COMPANY_BUSINESS_TYPE" required>
+                            <select id="companyBusinessType" name="business_type" autocomplete="off" data-field-code="MST_COMPANY_BUSINESS_TYPE" required>
                                 <option value="">Select Business Type</option>
                             </select>
                         </div>
 
                         <div class="form-group">
                             <label for="companyStartDate">Date of Incorporation / Commencement</label>
-                            <input type="date" id="companyStartDate" data-field-code="MST_COMPANY_COMMENCEMENT_DATE">
+                            <input type="date" id="companyStartDate" name="commencement_date" autocomplete="off" data-field-code="MST_COMPANY_COMMENCEMENT_DATE">
                         </div>
 
                         <div class="form-group">
                             <label for="companyCIN">CIN / LLPIN</label>
-                            <input type="text" id="companyCIN" data-field-code="MST_COMPANY_CIN_LLPIN" placeholder="Enter CIN / LLPIN, if applicable">
+                            <input type="text" id="companyCIN" name="cin_llpin" autocomplete="off" data-field-code="MST_COMPANY_CIN_LLPIN" placeholder="Enter CIN / LLPIN, if applicable">
                         </div>
 
                         <div class="form-group">
                             <label for="companyLogo">Company Logo</label>
-                            <input type="file" id="companyLogo" data-field-code="MST_COMPANY_COMPANY_LOGO" accept=".jpg,.jpeg,.png">
+                            <input type="file" id="companyLogo" name="company_logo" autocomplete="off" data-field-code="MST_COMPANY_COMPANY_LOGO" accept=".jpg,.jpeg,.png">
                         </div>
                     </div>
                 </section>
@@ -782,22 +785,22 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="companyPAN">PAN *</label>
-                            <input type="text" id="companyPAN" data-field-code="MST_COMPANY_PAN" placeholder="Enter PAN" maxlength="10" required>
+                            <input type="text" id="companyPAN" name="pan" autocomplete="off" data-field-code="MST_COMPANY_PAN" placeholder="Enter PAN" maxlength="10" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyTAN">TAN</label>
-                            <input type="text" id="companyTAN" data-field-code="MST_COMPANY_TAN" placeholder="Enter TAN" maxlength="10">
+                            <input type="text" id="companyTAN" name="tan" autocomplete="off" data-field-code="MST_COMPANY_TAN" placeholder="Enter TAN" maxlength="10">
                         </div>
 
                         <div class="form-group">
                             <label for="companyGSTIN">GSTIN</label>
-                            <input type="text" id="companyGSTIN" data-field-code="MST_COMPANY_GSTIN" placeholder="Enter GSTIN" maxlength="15">
+                            <input type="text" id="companyGSTIN" name="gstin" autocomplete="off" data-field-code="MST_COMPANY_GSTIN" placeholder="Enter GSTIN" maxlength="15">
                         </div>
 
                         <div class="form-group">
                             <label for="companyGSTType">GST Registration Type</label>
-                            <select id="companyGSTType" data-field-code="MST_COMPANY_GST_REGISTRATION_TYPE">
+                            <select id="companyGSTType" name="gst_registration_type" autocomplete="off" data-field-code="MST_COMPANY_GST_REGISTRATION_TYPE">
                                 <option value="">Select Registration Type</option>
                                 <option>Regular</option>
                                 <option>Composition</option>
@@ -808,17 +811,17 @@
 
                         <div class="form-group">
                             <label for="companyGSTDate">GST Registration Date</label>
-                            <input type="date" id="companyGSTDate" data-field-code="MST_COMPANY_GST_REGISTRATION_DATE">
+                            <input type="date" id="companyGSTDate" name="gst_registration_date" autocomplete="off" data-field-code="MST_COMPANY_GST_REGISTRATION_DATE">
                         </div>
 
                         <div class="form-group">
                             <label for="companyMSME">MSME / Udyam Registration Number</label>
-                            <input type="text" id="companyMSME" data-field-code="MST_COMPANY_MSME_UDYAM_NUMBER" placeholder="Enter Udyam Registration Number">
+                            <input type="text" id="companyMSME" name="msme_udyam_number" autocomplete="off" data-field-code="MST_COMPANY_MSME_UDYAM_NUMBER" placeholder="Enter Udyam Registration Number">
                         </div>
 
                         <div class="form-group">
                             <label for="companyIEC">IEC (Import Export Code)</label>
-                            <input type="text" id="companyIEC" data-field-code="MST_COMPANY_IEC_CODE" placeholder="Enter IEC, if applicable" maxlength="10">
+                            <input type="text" id="companyIEC" name="iec_code" autocomplete="off" data-field-code="MST_COMPANY_IEC_CODE" placeholder="Enter IEC, if applicable" maxlength="10">
                         </div>
                     </div>
                 </section>
@@ -834,33 +837,33 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="registeredAddress1">Address Line 1 *</label>
-                            <input type="text" id="registeredAddress1" data-field-code="MST_COMPANY_REGISTERED_ADDRESS_LINE1" placeholder="Building / House / Office" required>
+                            <input type="text" id="registeredAddress1" name="registered_address_line1" autocomplete="address-line1" data-field-code="MST_COMPANY_REGISTERED_ADDRESS_LINE1" placeholder="Building / House / Office" required>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredAddress2">Address Line 2</label>
-                            <input type="text" id="registeredAddress2" data-field-code="MST_COMPANY_REGISTERED_ADDRESS_LINE2" placeholder="Street / Area / Locality">
+                            <input type="text" id="registeredAddress2" name="registered_address_line2" autocomplete="address-line2" data-field-code="MST_COMPANY_REGISTERED_ADDRESS_LINE2" placeholder="Street / Area / Locality">
                         </div>
 
                         <div class="form-group">
                             <label for="registeredPIN">PIN Code *</label>
-                            <input type="text" id="registeredPIN" data-field-code="MST_COMPANY_REGISTERED_PIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric" required>
+                            <input type="text" id="registeredPIN" name="registered_pin" autocomplete="postal-code" data-field-code="MST_COMPANY_REGISTERED_PIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric" required>
                             <small class="pin-status" id="registeredPINStatus"></small>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredCity">City *</label>
-                            <input type="text" id="registeredCity" data-field-code="MST_COMPANY_REGISTERED_CITY" placeholder="Enter City" required>
+                            <input type="text" id="registeredCity" name="registered_city" autocomplete="address-level2" data-field-code="MST_COMPANY_REGISTERED_CITY" placeholder="Enter City" required>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredState">State *</label>
-                            <input type="text" id="registeredState" data-field-code="MST_COMPANY_REGISTERED_STATE" placeholder="Enter State" required>
+                            <input type="text" id="registeredState" name="registered_state" autocomplete="address-level1" data-field-code="MST_COMPANY_REGISTERED_STATE" placeholder="Enter State" required>
                         </div>
 
                         <div class="form-group">
                             <label for="registeredCountry">Country</label>
-                            <input type="text" id="registeredCountry" data-field-code="MST_COMPANY_REGISTERED_COUNTRY" value="India">
+                            <input type="text" id="registeredCountry" name="registered_country" autocomplete="country-name" data-field-code="MST_COMPANY_REGISTERED_COUNTRY" value="India">
                         </div>
                     </div>
 
@@ -868,33 +871,33 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="communicationAddress1">Address Line 1</label>
-                            <input type="text" id="communicationAddress1" data-field-code="MST_COMPANY_COMMUNICATION_ADDRESS_LINE1" placeholder="Building / House / Office">
+                            <input type="text" id="communicationAddress1" name="communication_address_line1" autocomplete="address-line1" data-field-code="MST_COMPANY_COMMUNICATION_ADDRESS_LINE1" placeholder="Building / House / Office">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationAddress2">Address Line 2</label>
-                            <input type="text" id="communicationAddress2" data-field-code="MST_COMPANY_COMMUNICATION_ADDRESS_LINE2" placeholder="Street / Area / Locality">
+                            <input type="text" id="communicationAddress2" name="communication_address_line2" autocomplete="address-line2" data-field-code="MST_COMPANY_COMMUNICATION_ADDRESS_LINE2" placeholder="Street / Area / Locality">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationPIN">PIN Code</label>
-                            <input type="text" id="communicationPIN" data-field-code="MST_COMPANY_COMMUNICATION_PIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric">
+                            <input type="text" id="communicationPIN" name="communication_pin" autocomplete="postal-code" data-field-code="MST_COMPANY_COMMUNICATION_PIN" placeholder="Enter 6-digit PIN Code" maxlength="6" inputmode="numeric">
                             <small class="pin-status" id="communicationPINStatus"></small>
                         </div>
 
                         <div class="form-group">
                             <label for="communicationCity">City</label>
-                            <input type="text" id="communicationCity" data-field-code="MST_COMPANY_COMMUNICATION_CITY" placeholder="Enter City">
+                            <input type="text" id="communicationCity" name="communication_city" autocomplete="address-level2" data-field-code="MST_COMPANY_COMMUNICATION_CITY" placeholder="Enter City">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationState">State</label>
-                            <input type="text" id="communicationState" data-field-code="MST_COMPANY_COMMUNICATION_STATE" placeholder="Enter State">
+                            <input type="text" id="communicationState" name="communication_state" autocomplete="address-level1" data-field-code="MST_COMPANY_COMMUNICATION_STATE" placeholder="Enter State">
                         </div>
 
                         <div class="form-group">
                             <label for="communicationCountry">Country</label>
-                            <input type="text" id="communicationCountry" data-field-code="MST_COMPANY_COMMUNICATION_COUNTRY" value="India">
+                            <input type="text" id="communicationCountry" name="communication_country" autocomplete="country-name" data-field-code="MST_COMPANY_COMMUNICATION_COUNTRY" value="India">
                         </div>
                     </div>
 
@@ -902,17 +905,17 @@
                     <div class="form-grid">
                         <div class="form-group">
                             <label for="companyContact">Official Contact Number *</label>
-                            <input type="tel" id="companyContact" data-field-code="MST_COMPANY_OFFICIAL_CONTACT_NUMBER" placeholder="Enter contact number" required>
+                            <input type="tel" id="companyContact" name="official_contact_number" autocomplete="tel" data-field-code="MST_COMPANY_OFFICIAL_CONTACT_NUMBER" placeholder="Enter contact number" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyEmail">Official Email Address *</label>
-                            <input type="email" id="companyEmail" data-field-code="MST_COMPANY_OFFICIAL_EMAIL" placeholder="Enter official email" required>
+                            <input type="email" id="companyEmail" name="official_email" autocomplete="email" data-field-code="MST_COMPANY_OFFICIAL_EMAIL" placeholder="Enter official email" required>
                         </div>
 
                         <div class="form-group">
                             <label for="companyWebsite">Company Website</label>
-                            <input type="url" id="companyWebsite" data-field-code="MST_COMPANY_COMPANY_WEBSITE" placeholder="https://www.example.com">
+                            <input type="url" id="companyWebsite" name="company_website" autocomplete="url" data-field-code="MST_COMPANY_COMPANY_WEBSITE" placeholder="https://www.example.com">
                         </div>
                     </div>
                 </section>
@@ -1014,7 +1017,7 @@
         <!-- FINANCIAL YEAR -->
         <div class="period-field">
             <label for="financialYear">FINANCIAL YEAR</label>
-            <select id="financialYear">
+            <select id="financialYear" name="financial_year" autocomplete="off">
                 <option value="">SELECT FY</option>
             </select>
         </div>
@@ -1022,7 +1025,7 @@
         <!-- PERIOD TYPE -->
         <div class="period-field">
             <label for="periodType">PERIOD TYPE</label>
-            <select id="periodType">
+            <select id="periodType" name="period_type" autocomplete="off">
                 <option value="">SELECT PERIOD</option>
             </select>
         </div>
@@ -1032,7 +1035,7 @@
             <label for="periodValue" id="periodValueLabel">
                 SELECT PERIOD
             </label>
-            <select id="periodValue">
+            <select id="periodValue" name="period_value" autocomplete="off">
                 <option value="">SELECT</option>
             </select>
         </div>
@@ -1040,13 +1043,13 @@
         <!-- FROM DATE -->
         <div class="period-field">
             <label for="periodFromDate">FROM DATE</label>
-            <input type="date" id="periodFromDate">
+            <input type="date" id="periodFromDate" name="period_from_date" autocomplete="off">
         </div>
 
         <!-- TO DATE -->
         <div class="period-field">
             <label for="periodToDate">TO DATE</label>
-            <input type="date" id="periodToDate">
+            <input type="date" id="periodToDate" name="period_to_date" autocomplete="off">
         </div>
 
         <!-- APPLY AND RESET BUTTONS -->
@@ -1201,7 +1204,7 @@
     <script src="/lead-business-profile.js?v=20261221-tabs-bid-dg-01"></script>
     <script src="/lead-management-v2.js?v=20261220-07"></script>
     <script src="/budget.js?v=lead-source-foundation-01"></script>
-    <script src="/enquiry-entry.js?v=20261221-enq01-01"></script>
-    <script src="/erp-forms.js?v=20261221-enq01-01"></script>
+    <script src="/enquiry-entry.js?v=20261221-enq01-al-02"></script>
+    <script src="/erp-forms.js?v=20261221-enq01-al-02"></script>
 </body>
 </html>
