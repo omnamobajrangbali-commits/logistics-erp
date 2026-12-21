@@ -1401,7 +1401,7 @@ function home(code,opts={}){
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
   RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
-  HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace}
+  HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace},\n  BUD:{title:"BUDGET & PERFORMANCE (BUD-01)",tcode:"BUD-01",module:"BUD",render:host=>window.erpBudgetModule?.render(host)}
  };
  if(code==="LDM"){leadMaster(opts);return;}
  const cfg=map[code];
