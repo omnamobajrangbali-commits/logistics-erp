@@ -109,11 +109,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           </div>
           <div class="ldm-bp-field-wrap is-search">
             <span>Search</span>
-            <input type="search" id="ldmV2BusinessSearch" class="ldm-v2-business-search" placeholder="Upload ID, Lead ID, company, contact, phone, address...">
+            <input type="search" id="ldmV2BusinessSearch" name="open_leads_search" class="ldm-v2-business-search" aria-label="Search open leads" placeholder="Upload ID, Lead ID, company, contact, phone, address...">
           </div>
           <div class="ldm-bp-field-wrap">
             <span>Upload Batch</span>
-            <select id="ldmBpBatchFilter" class="ldm-bp-batch-select"><option value="ALL">All Uploads</option></select>
+            <select id="ldmBpBatchFilter" name="open_leads_batch_filter" class="ldm-bp-batch-select" aria-label="Filter open leads by upload batch"><option value="ALL">All Uploads</option></select>
           </div>
           <div class="ldm-bp-toolbar-actions">
             <button type="button" id="ldmBpExportBtn" class="ldm-v2-secondary">↓ Export .XLSX</button>
@@ -128,7 +128,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           </div>
           <div class="ldm-v2-table-scroll"><table class="ldm-v2-table ldm-bp-table">
             <thead><tr>
-              <th class="ldm-bp-col-check"><input type="checkbox" id="ldmBpSelectAll" aria-label="Select all pending open leads"></th>
+              <th class="ldm-bp-col-check"><input type="checkbox" id="ldmBpSelectAll" name="open_leads_select_all" aria-label="Select all pending open leads"></th>
               <th>Status</th>
               <th>Upload ID</th>
               <th>Lead ID</th>
@@ -165,11 +165,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         <div class="ldm-bp-toolbar">
           <div class="ldm-bp-field-wrap is-search">
             <span>Search</span>
-            <input type="search" id="obpRegSearch" class="ldm-v2-business-search" placeholder="BP-ID, Upload ID, Lead ID, company, industry, route, vehicle...">
+            <input type="search" id="obpRegSearch" name="bp_register_search" class="ldm-v2-business-search" aria-label="Search entry register" placeholder="BP-ID, Upload ID, Lead ID, company, industry, route, vehicle...">
           </div>
           <div class="ldm-bp-field-wrap">
             <span>Upload Batch</span>
-            <select id="obpRegBatchFilter" class="ldm-bp-batch-select"><option value="ALL">All Uploads</option></select>
+            <select id="obpRegBatchFilter" name="bp_register_batch_filter" class="ldm-bp-batch-select" aria-label="Filter entry register by upload batch"><option value="ALL">All Uploads</option></select>
           </div>
           <div class="ldm-bp-toolbar-actions">
             <button type="button" id="obpRegExportBtn" class="ldm-v2-secondary">↓ Export .XLSX</button>
@@ -237,33 +237,33 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
                   <span>Correct details received during call / visit. Lead ID, Status and Contact Number remain locked.</span>
                 </div>
                 <div class="obp-verify-grid">
-                  <label class="obp-field">
+                  <label class="obp-field" for="ldmV2EditLeadCode">
                     <span>Lead ID</span>
-                    <input id="ldmV2EditLeadCode" class="obp-input is-locked" readonly disabled>
+                    <input id="ldmV2EditLeadCode" name="lead_code" class="obp-input is-locked" readonly disabled>
                   </label>
-                  <label class="obp-field">
+                  <label class="obp-field" for="ldmV2EditLeadStatus">
                     <span>Lead Status</span>
-                    <input id="ldmV2EditLeadStatus" class="obp-input is-locked" readonly disabled>
+                    <input id="ldmV2EditLeadStatus" name="lead_status" class="obp-input is-locked" readonly disabled>
                   </label>
-                  <label class="obp-field">
+                  <label class="obp-field" for="ldmV2EditContactNumber">
                     <span>Contact Number</span>
-                    <input id="ldmV2EditContactNumber" class="obp-input is-locked" readonly disabled>
+                    <input id="ldmV2EditContactNumber" name="contact_number" class="obp-input is-locked" readonly disabled>
                   </label>
-                  <label class="obp-field">
+                  <label class="obp-field" for="ldmV2EditLeadSource">
                     <span>Lead Source</span>
-                    <input id="ldmV2EditLeadSource" class="obp-input" placeholder="Lead source">
+                    <input id="ldmV2EditLeadSource" name="lead_source" class="obp-input" placeholder="Lead source">
                   </label>
-                  <label class="obp-field">
+                  <label class="obp-field" for="ldmV2EditCompanyName">
                     <span>Company Name *</span>
-                    <input id="ldmV2EditCompanyName" class="obp-input" placeholder="Company name">
+                    <input id="ldmV2EditCompanyName" name="company_name" class="obp-input" placeholder="Company name">
                   </label>
-                  <label class="obp-field">
+                  <label class="obp-field" for="ldmV2EditContactPerson">
                     <span>Contact Person</span>
-                    <input id="ldmV2EditContactPerson" class="obp-input" placeholder="Contact person">
+                    <input id="ldmV2EditContactPerson" name="contact_person_name" class="obp-input" placeholder="Contact person">
                   </label>
-                  <label class="obp-field is-span-full">
+                  <label class="obp-field is-span-full" for="ldmV2EditAddress">
                     <span>Address</span>
-                    <textarea id="ldmV2EditAddress" class="obp-input obp-textarea" placeholder="Complete office / factory address"></textarea>
+                    <textarea id="ldmV2EditAddress" name="address" class="obp-input obp-textarea" placeholder="Complete office / factory address"></textarea>
                   </label>
                 </div>
                 <div class="obp-verify-actions">
@@ -553,11 +553,19 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     routes.forEach((route, index) => {
       const card = mk("div", "ldm-v2-route-row");
       [["Origin Location", "origin_location"], ["Destination Location", "destination_location"], ["Route Remarks", "route_remarks"]].forEach(([label, key]) => {
+        const routeFieldId = "obp-route-" + key + "-" + index;
+        const routeFieldName = "route_" + key + "_" + index;
+        const routeLabelId = routeFieldId + "-label";
         const box = mk("label", "obp-field");
-        box.appendChild(mk("span", null, label));
+        const lblSpan = mk("span", null, label);
+        lblSpan.id = routeLabelId;
+        box.appendChild(lblSpan);
         if (key === "route_remarks") {
           const input = mk("input", "obp-input");
           input.type = "text";
+          input.id = routeFieldId;
+          input.name = routeFieldName;
+          box.htmlFor = input.id;
           input.placeholder = "Frequency, material, notes...";
           input.value = route[key] || "";
           input.addEventListener("input", () => { routes[index][key] = input.value; });
@@ -566,6 +574,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         } else {
           const initial = route[key] || "";
           const select = window.AppSelect.create({
+            id: routeFieldId,
+            name: routeFieldName,
+            labelId: routeLabelId,
             mode: "single",
             theme: "teal",
             showDots: true,
@@ -581,6 +592,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
             },
             onChange: val => { routes[index][key] = val || ""; }
           });
+          if (select.searchInputId) box.htmlFor = select.searchInputId;
           box.appendChild(select.el);
         }
         card.appendChild(box);
@@ -627,8 +639,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   }
 
   function buildFieldControl(fieldNo, label, type, opts, extra, pd, auto, selectTheme) {
+    const controlId = "obp-field-" + fieldNo;
+    const fieldName = "obp_field_" + fieldNo;
+    const labelId = "obp-label-" + fieldNo;
     const fieldWrap = mk("div", "obp-field" + (extra?.spanFull ? " is-span-full" : "") + (extra?.span2 ? " is-span-2" : "") + (type === "textarea" ? " is-textarea" : ""));
     const lbl = mk("label", "obp-field-label", label);
+    lbl.id = labelId;
     fieldWrap.appendChild(lbl);
 
     const rawVal = pd[String(fieldNo)] ?? pd[fieldNo];
@@ -637,9 +653,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     if (type === "readonly") {
       const inp = mk("input", "obp-input is-locked");
       inp.type = "text";
+      inp.id = controlId;
+      inp.name = fieldName;
       inp.readOnly = true;
       inp.disabled = true;
       inp.value = String(auto[fieldNo] || "");
+      lbl.htmlFor = controlId;
       fieldWrap.appendChild(inp);
       return fieldWrap;
     }
@@ -657,6 +676,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
       const otherInput = mk("input", "obp-input obp-other-input");
       otherInput.type = "text";
+      otherInput.id = controlId + "-other";
+      otherInput.name = fieldName + "_other";
+      otherInput.setAttribute("aria-label", "Specify other " + label);
       otherInput.placeholder = "Please specify " + label.toLowerCase() + "...";
       otherInput.value = otherSaved;
       const shouldShowOther = cur => isMulti
@@ -665,6 +687,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       otherInput.hidden = !shouldShowOther(val);
 
       const select = window.AppSelect.create({
+        id: controlId,
+        name: fieldName,
+        labelId,
         mode: isMulti ? "multi" : "single",
         theme: selectTheme || "blue",
         showDots: true,
@@ -684,6 +709,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
           updateSectionBadges();
         }
       });
+      if (select.searchInputId) lbl.htmlFor = select.searchInputId;
       fieldWrap.appendChild(select.el);
       if (extra?.note) {
         fieldWrap.appendChild(mk("small", "obp-field-note", extra.note));
@@ -700,6 +726,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     if (type === "location") {
       const initial = coerceSingle(rawVal);
       const select = window.AppSelect.create({
+        id: controlId,
+        name: fieldName,
+        labelId,
         mode: "single",
         theme: selectTheme || "teal",
         showDots: true,
@@ -717,6 +746,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         },
         onChange: () => updateSectionBadges()
       });
+      if (select.searchInputId) lbl.htmlFor = select.searchInputId;
       fieldWrap.appendChild(select.el);
       fieldGetters.set(fieldNo, { getValue: () => select.getValue() || "" });
       return fieldWrap;
@@ -724,9 +754,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
     if (type === "textarea") {
       const ta = mk("textarea", "obp-input obp-textarea");
+      ta.id = controlId;
+      ta.name = fieldName;
       ta.placeholder = extra?.placeholder || "Enter details...";
       ta.value = String(rawVal ?? "");
       ta.addEventListener("input", () => updateSectionBadges());
+      lbl.htmlFor = controlId;
       fieldWrap.appendChild(ta);
       fieldGetters.set(fieldNo, { getValue: () => ta.value.trim() });
       return fieldWrap;
@@ -734,10 +767,13 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
     const inp = mk("input", "obp-input");
     inp.type = type === "number" ? "number" : type === "date" ? "date" : "text";
+    inp.id = controlId;
+    inp.name = fieldName;
     if (type === "number") inp.step = "any";
     inp.placeholder = extra?.placeholder || "";
     inp.value = String(rawVal ?? "");
     inp.addEventListener("input", () => updateSectionBadges());
+    lbl.htmlFor = controlId;
     fieldWrap.appendChild(inp);
     fieldGetters.set(fieldNo, { getValue: () => inp.value.trim() });
     return fieldWrap;
@@ -1053,9 +1089,13 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         // Checkbox (disabled if Profile Done to prevent accidental delete)
         const cbTd = mk("td", "ldm-bp-col-check");
         const cb = document.createElement("input");
+        const leadKey = lead.lead_code ? String(lead.lead_code).replace(/[^a-zA-Z0-9_-]/g, "") : String(lead.lead_id);
         cb.type = "checkbox";
+        cb.id = "lead-select-" + leadKey;
+        cb.name = "lead_select";
         cb.className = "ldm-bp-row-check";
         cb.value = String(lead.lead_id);
+        cb.setAttribute("aria-label", "Select " + (lead.lead_code || ("lead " + lead.lead_id)));
         cb.disabled = hasBp;
         if (hasBp) cb.title = "Profile saved — delete from 02 · Entry Register first";
         cb.addEventListener("click", e => e.stopPropagation());

@@ -18,6 +18,7 @@
   const CLEAR_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
   let activeCloser = null;
+  let instanceSeq = 0;
   function closeAll() {
     if (typeof activeCloser === "function") {
       const fn = activeCloser;
@@ -60,6 +61,9 @@
     const onChange = typeof cfg.onChange === "function" ? cfg.onChange : () => {};
     const theme = cfg.theme ? String(cfg.theme) : "";
     const showDots = Boolean(cfg.showDots);
+    const baseId = cfg.id ? String(cfg.id) : ("app-select-" + (++instanceSeq));
+    const baseName = cfg.name ? String(cfg.name) : baseId.replace(/-/g, "_");
+    const labelId = cfg.labelId ? String(cfg.labelId) : "";
     const DOT_COLORS = ["#2563eb", "#0891b2", "#059669", "#d97706", "#7c3aed", "#e11d48", "#0d9488", "#4f46e5"];
 
     let options = normalizeOptions(cfg.options);
@@ -87,6 +91,7 @@
     trigger.setAttribute("role", "combobox");
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
+    if (labelId) trigger.setAttribute("aria-labelledby", labelId);
     trigger.tabIndex = disabled ? -1 : 0;
 
     const valueWrap = document.createElement("div");
@@ -123,8 +128,11 @@
       sIcon.innerHTML = SEARCH_SVG;
       searchInput = document.createElement("input");
       searchInput.type = "text";
+      searchInput.id = baseId + "-search";
+      searchInput.name = baseName + "_search";
       searchInput.className = "app-select-search";
       searchInput.placeholder = cfg.searchPlaceholder || "Type to search...";
+      searchInput.setAttribute("aria-label", cfg.searchPlaceholder || "Search options");
       searchInput.autocomplete = "off";
       searchWrap.append(sIcon, searchInput);
       popover.appendChild(searchWrap);
@@ -290,7 +298,10 @@
         if (mode === "multi") {
           const cb = document.createElement("input");
           cb.type = "checkbox";
+          cb.id = baseId + "-opt-" + idx;
+          cb.name = baseName + "_opt";
           cb.className = "app-select-checkbox";
+          cb.setAttribute("aria-label", opt.label);
           cb.checked = isSel;
           cb.tabIndex = -1;
           main.appendChild(cb);
@@ -536,6 +547,7 @@
 
     return {
       el: root,
+      searchInputId: searchInput ? searchInput.id : "",
       getValue: () => mode === "multi" ? [...selectedValues] : (selectedValues[0] ?? ""),
       setValue(next) {
         selectedValues = mode === "multi"

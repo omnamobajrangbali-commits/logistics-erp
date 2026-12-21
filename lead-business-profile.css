@@ -249,6 +249,7 @@
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: .04em;
+  white-space: nowrap;
 }
 .obp-done-badge {
   display: inline-flex;
