@@ -35,9 +35,50 @@ document.addEventListener("DOMContentLoaded",()=>{
   $("permissionStatus").textContent=uid&&cid?"Permissions loaded. Save after making changes.":"Select a company and user.";
  }
  async function loadTwoFaStatus(){
-  try{const d=await api("/api/admin/2fa/status");$("twofaStatus").textContent=d.totpEnabled?"TWO-FACTOR AUTHENTICATION IS ENABLED. Login requires a fresh 6-digit code.":"TWO-FACTOR AUTHENTICATION IS NOT ENABLED. Password login remains available.";$("twofaStart").hidden=!!d.totpEnabled;$("twofaEnrollment").hidden=true;$("twofaBackupPanel").hidden=true;}
-  catch(e){$("twofaStatus").textContent=e.message;msg(e.message,true);}
+  try{
+   const d=await api("/api/admin/2fa/status");
+   $("twofaStatus").textContent=d.totpEnabled?"Two-factor authentication is enabled. Admin login requires a fresh 6-digit code.":d.totpConfigured?"2FA is paused. Password-only login is active; your existing authenticator key is retained.":"2FA is not configured. Password login is active until setup is completed.";
+   $("twofaBadge").hidden=!d.totpEnabled&&!d.totpConfigured;
+   $("twofaBadge").textContent=d.totpEnabled?"ENABLED":d.totpConfigured?"PAUSED (PASSWORD-ONLY LOGIN)":"";
+   $("twofaBadge").className="twofa-badge "+(d.totpEnabled?"is-enabled":"is-paused");
+   $("twofaManage").hidden=!d.totpConfigured;
+   $("twofaPause").hidden=!d.totpEnabled;
+   $("twofaResume").hidden=!d.totpConfigured||d.totpEnabled;
+   $("twofaReset").hidden=!d.totpConfigured||d.totpEnabled;
+   $("twofaStart").hidden=d.totpConfigured;
+   $("twofaEnrollment").hidden=true;
+   $("twofaBackupPanel").hidden=true;
+   $("twofaCurrentPassword").value="";
+  }catch(e){$("twofaStatus").textContent=e.message;msg(e.message,true);}
  }
+ $("twofaActionForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const submitter=e.submitter||document.activeElement;
+  const enabled=submitter?.dataset?.enabled==="true";
+  if(submitter!==$("twofaPause")&&submitter!==$("twofaResume"))return;
+  const password=$("twofaCurrentPassword").value;
+  if(!password){msg("ENTER YOUR CURRENT ADMIN PASSWORD.",true);$("twofaCurrentPassword").focus();return;}
+  const button=submitter;button.disabled=true;
+  try{
+   const d=await api("/api/admin/2fa/status",{enabled,currentPassword:password});
+   $("twofaCurrentPassword").value="";
+   await loadTwoFaStatus();
+   msg(d.message||"2FA STATUS UPDATED.");
+  }catch(err){msg(err.message,true);}
+  finally{button.disabled=false;}
+ });
+ $("twofaReset").addEventListener("click",async()=>{
+  if(!window.confirm("Generate a brand-new 2FA secret? Your existing authenticator key will stop working and existing backup codes will be replaced after setup."))return;
+  const b=$("twofaReset");b.disabled=true;
+  try{
+   const d=await api("/api/admin/2fa/setup",{});
+   $("twofaQr").src=d.qrCodeDataUrl;$("twofaSecret").textContent=d.secret;
+   $("twofaEnrollment").hidden=false;$("twofaCode").value="";$("twofaManage").hidden=true;
+   $("twofaStatus").textContent="New key generated. Scan this QR code and confirm a current 6-digit code to enable 2FA again.";
+   $("twofaBadge").hidden=true;
+  }catch(err){msg(err.message,true);$("twofaStatus").textContent=err.message;}
+  finally{b.disabled=false;}
+ });
  $("twofaStart").addEventListener("click",async()=>{const b=$("twofaStart");b.disabled=true;try{const d=await api("/api/admin/2fa/setup",{});$("twofaQr").src=d.qrCodeDataUrl;$("twofaSecret").textContent=d.secret;$("twofaEnrollment").hidden=false;$("twofaCode").value="";$("twofaStatus").textContent="Scan QR or enter the manual key in KeePassXC, then confirm with a current code.";}catch(e){msg(e.message,true);$("twofaStatus").textContent=e.message;}finally{b.disabled=false;}});
  $("twofaConfirmForm").addEventListener("submit",async e=>{e.preventDefault();const code=$("twofaCode").value.replace(/\D/g,"").slice(0,6);if(!/^\d{6}$/.test(code)){msg("ENTER A VALID 6-DIGIT CODE.",true);return;}const b=$("twofaConfirmForm").querySelector("button");b.disabled=true;try{const d=await api("/api/admin/2fa/enable",{code});$("twofaBackupCodes").textContent=(d.backupCodes||[]).join("\n");$("twofaBackupPanel").hidden=false;$("twofaEnrollment").hidden=true;$("twofaStart").hidden=true;$("twofaStatus").textContent="2FA ENABLED SUCCESSFULLY. Save all 8 backup codes now.";msg("TOTP 2FA enabled. Save the one-time backup codes.");}catch(err){msg(err.message,true);}finally{b.disabled=false;}});
  async function load(){
