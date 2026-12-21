@@ -1056,7 +1056,8 @@ function renderReportWorkspace(host){
     ["Branches",String(dataset.branches.length)]
    ];
   }
-  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\n");
+  const csv=rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("
+");
   const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
   const url=URL.createObjectURL(blob);
   const a=document.createElement("a");
@@ -1401,7 +1402,8 @@ function home(code,opts={}){
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"FINANCE",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
   RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
-  HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace},\n  BUD:{title:"BUDGET & PERFORMANCE (BUD-01)",tcode:"BUD-01",module:"BUD",render:host=>window.erpBudgetModule?.render(host)}
+  HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace},
+  BUD:{title:"BUDGET & PERFORMANCE (BUD-01)",tcode:"BUD-01",module:"BUD",render:host=>window.erpBudgetModule?.render(host)}
  };
  if(code==="LDM"){leadMaster(opts);return;}
  const cfg=map[code];
