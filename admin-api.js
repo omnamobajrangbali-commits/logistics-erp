@@ -10,22 +10,25 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
  }
  if(req.method==="POST"&&urlPath==="/api/admin/2fa/status"){
   let d;try{d=await readBody(req)}catch{return deny(res,400,"INVALID REQUEST")}
-  if(typeof d.enabled!=="boolean"||typeof d.currentPassword!=="string"||!d.currentPassword||d.currentPassword.length>256)return deny(res,400,"CURRENT ADMIN PASSWORD AND VALID 2FA ACTION REQUIRED");
+  if(typeof d.enabled!=="boolean")return deny(res,400,"VALID 2FA ACTION REQUIRED");
+  if(d.enabled===false&&(typeof d.currentPassword!=="string"||!d.currentPassword||d.currentPassword.length>256))return deny(res,400,"CURRENT ADMIN PASSWORD REQUIRED TO DEACTIVATE 2FA");
   const db=await pool.connect();
   try{
    await totp2fa.ensureSchema(pool);
    await db.query("BEGIN");
    const current=await db.query("SELECT user_id,password_hash,totp_secret,COALESCE(totp_enabled,FALSE) AS totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE AND is_super_admin=TRUE FOR UPDATE",[user.user_id]);
    if(!current.rowCount)throw Object.assign(Error("ACTIVE ADMIN ACCOUNT NOT FOUND"),{statusCode:404});
-   if(!await verifyPassword(d.currentPassword,current.rows[0].password_hash))throw Object.assign(Error("CURRENT ADMIN PASSWORD IS INCORRECT"),{statusCode:401});
-   if(d.enabled===true&&!current.rows[0].totp_secret)throw Object.assign(Error("NO SAVED AUTHENTICATOR KEY. GENERATE A NEW QR KEY FIRST."),{statusCode:409});
+   const savedSecret=String(current.rows[0].totp_secret||"").trim();
+   if(d.enabled===true&&!savedSecret)throw Object.assign(Error("NO SAVED AUTHENTICATOR KEY. OPEN FIRST-TIME QR / KEY SETUP."),{statusCode:409,code:"TOTP_SETUP_REQUIRED",setupRequired:true});
+   if(d.enabled===false&&!await verifyPassword(d.currentPassword,current.rows[0].password_hash))throw Object.assign(Error("CURRENT ADMIN PASSWORD IS INCORRECT"),{statusCode:401});
    const wasEnabled=current.rows[0].totp_enabled===true;
    if(wasEnabled!==d.enabled){
+    // Deliberately change only the enabled flag. Keep the saved secret, backup codes and replay-protection step intact.
     await db.query("UPDATE public.user_master SET totp_enabled=$1 WHERE user_id=$2 AND is_active=TRUE AND is_super_admin=TRUE",[d.enabled,user.user_id]);
-    await audit(db,null,user.user_id,d.enabled?"2FA_RESUMED":"2FA_PAUSED",{totpEnabled:wasEnabled},{totpEnabled:d.enabled});
+    await audit(db,null,user.user_id,d.enabled?"2FA_ACTIVATED":"2FA_DEACTIVATED",{totpEnabled:wasEnabled},{totpEnabled:d.enabled});
    }
    await db.query("COMMIT");
-   return sendJson(res,200,{success:true,totpEnabled:d.enabled,totpConfigured:!!current.rows[0].totp_secret,message:d.enabled?"TWO-FACTOR AUTHENTICATION RESUMED.":"TWO-FACTOR AUTHENTICATION PAUSED. PASSWORD-ONLY LOGIN IS ACTIVE."});
+   return sendJson(res,200,{success:true,totpEnabled:d.enabled,totpConfigured:!!savedSecret,message:d.enabled?"TWO-FACTOR AUTHENTICATION ACTIVATED.":"TWO-FACTOR AUTHENTICATION DEACTIVATED. YOUR AUTHENTICATOR KEY AND BACKUP CODES ARE RETAINED."});
   }catch(e){
    try{await db.query("ROLLBACK")}catch{}
    console.error("[ADMIN 2FA STATUS CHANGE FAILED]",{adminId:user.user_id,enabled:d.enabled,code:e.code||null,message:e.message,stack:e.stack});
