@@ -1173,7 +1173,10 @@ const allowedFiles = [
     "lead-business-profile.css",
     "lead-management-v2.css",
     "branch-context.js",
-    "branch.css"
+    "branch.css",
+    "budget.html",
+    "budget.css",
+    "budget.js"
 
 ];
 if (!allowedFiles.includes(file)) {
