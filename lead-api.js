@@ -986,7 +986,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const leadAudit=(await pool.query("SELECT audit_id,field_name,old_value,new_value,modified_by,modified_at FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
                 return sendJson(res,200,{success:true,lead:{...(bp||{}),lead_id:leadId,lead_code:lr.rows[0].lead_code,lead_stage:lr.rows[0].lead_stage,profile_data:bp?.profile_data||{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
             }
-            if(method==="POST"){
+            if(method==="POST"||method==="PUT"){
                 const body=await readBody(req,2*1024*1024),client=await pool.connect();
                 try{
                     await client.query("BEGIN");
@@ -1001,12 +1001,19 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         const pd=body.profile_data&&typeof body.profile_data==="object"&&!Array.isArray(body.profile_data)?body.profile_data:{};
                         const rr=Array.isArray(body.route_records)?body.route_records.slice(0,100).map(x=>({origin_location:cleanStr(x.origin_location,240),destination_location:cleanStr(x.destination_location,240),route_remarks:cleanText(x.route_remarks,1000)})):[];
                         const previousProfileData=bp?.profile_data||{};
+                        const previousRoutes=Array.isArray(bp?.route_records)?bp.route_records:[];
                         const saved=await client.query(`INSERT INTO public.lead_business_profiles(company_id,lead_id,profile_data,route_records,recorded_by,recorded_by_user_id,modified_by,modified_by_user_id,modified_at)
                             VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6,$5,$6,NOW())
                             ON CONFLICT(company_id,lead_id) DO UPDATE SET profile_data=EXCLUDED.profile_data,route_records=EXCLUDED.route_records,modified_by=EXCLUDED.modified_by,modified_by_user_id=EXCLUDED.modified_by_user_id,modified_at=NOW() RETURNING *`,
                             [companyId,leadId,JSON.stringify(pd),JSON.stringify(rr),actor,actorId]);
                         bp=saved.rows[0];
-                        await client.query("INSERT INTO public.lead_business_profile_audit(company_id,lead_id,previous_profile_data,updated_profile_data,modified_by,modified_by_user_id) VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6)",[companyId,leadId,JSON.stringify(previousProfileData),JSON.stringify(pd),actor,actorId]);
+                        // Match the live audit-table schema: profile id and both route snapshots are required.
+                        await client.query(`INSERT INTO public.lead_business_profile_audit(
+                            business_profile_id,company_id,lead_id,previous_profile_data,updated_profile_data,
+                            previous_routes,updated_routes,modified_by,modified_by_user_id
+                        ) VALUES($1,$2,$3,$4::jsonb,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9)`,
+                        [bp.business_profile_id,companyId,leadId,JSON.stringify(previousProfileData),JSON.stringify(pd),
+                         JSON.stringify(previousRoutes),JSON.stringify(rr),actor,actorId]);
                     }
                     await client.query("COMMIT");
                     const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
@@ -3433,7 +3440,17 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
 
         return deny(res, 404, "LEAD API ROUTE NOT FOUND");
     } catch (err) {
-        console.error("[LEAD API ERROR]", method, urlPath, err?.code || "", err?.message || err);
+        console.error("[LEAD API ERROR]", {
+            method, urlPath,
+            code: err?.code || null,
+            detail: err?.detail || null,
+            constraint: err?.constraint || null,
+            table: err?.table || null,
+            column: err?.column || null,
+            schema: err?.schema || null,
+            message: err?.message || String(err),
+            stack: err?.stack || null
+        });
         if (err?.statusCode) {
             return deny(res, err.statusCode, err.message);
         }
