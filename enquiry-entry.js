@@ -12,27 +12,40 @@
     return /^https?:\/\/\S+$/i.test(s) ? s : "";
   };
 
+  const GROUP_ORDER = ["01", "02", "03", "04", "05"];
+  const GROUP_LABELS = {
+    "01": "Party & Cargo",
+    "02": "Vehicle & Route",
+    "03": "Ops & Docs",
+    "04": "Commercial",
+    "05": "Follow-up & System"
+  };
+
   const MASTER_DEFS = [
-    { key: "enquiry_types", label: "Enquiry Type Master", pk: "enquiry_type_id", extra: [] },
-    { key: "nature_of_goods", label: "Nature of Goods Master", pk: "nature_of_goods_id", extra: [] },
-    { key: "goods_categories", label: "Goods Category Master", pk: "goods_category_id", extra: [] },
-    { key: "physical_forms", label: "Physical Form Master", pk: "physical_form_id", extra: [] },
-    { key: "packaging_types", label: "Packaging Type Master", pk: "packaging_type_id", extra: ["applicable_form_code"] },
-    { key: "quantity_units", label: "Quantity Unit Master", pk: "quantity_unit_id", extra: ["unit_symbol", "unit_dimension"] },
-    { key: "vehicle_types", label: "Vehicle Type Master", pk: "vehicle_type_id", extra: ["capacity_tons", "length_ft"] },
-    { key: "vehicle_body_types", label: "Vehicle Body Type Master", pk: "vehicle_body_type_id", extra: [] },
-    { key: "equipment_types", label: "Equipment Type Master", pk: "equipment_type_id", extra: [] },
-    { key: "document_types", label: "Document Type Master", pk: "document_type_id", extra: ["doc_category"] },
-    { key: "payment_terms", label: "Payment Terms Master", pk: "payment_term_id", extra: ["credit_days_default"] },
-    { key: "rate_basis", label: "Rate Basis Master", pk: "rate_basis_id", extra: [] },
-    { key: "hazard_classifications", label: "Hazard Classification Master (UN)", pk: "hazard_class_id", extra: ["un_class_code", "placard_label", "risk_level"] }
+    { key: "enquiry_types", label: "Enquiry Types", pk: "enquiry_type_id", prefix: "ENQ", allowCreate: true, extra: [] },
+    { key: "nature_of_goods", label: "Nature of Goods", pk: "nature_of_goods_id", prefix: "NOG", allowCreate: true, extra: [] },
+    { key: "goods_categories", label: "Goods / Commodities", pk: "goods_category_id", prefix: "GC", allowCreate: true, extra: [] },
+    { key: "physical_forms", label: "Physical Forms", pk: "physical_form_id", prefix: "PF", allowCreate: false, extra: [] },
+    { key: "packaging_types", label: "Packaging Types", pk: "packaging_type_id", prefix: "PKG", allowCreate: true, extra: ["applicable_form_code"] },
+    { key: "quantity_units", label: "Quantity Units", pk: "quantity_unit_id", prefix: "UNIT", allowCreate: true, extra: ["unit_symbol", "unit_dimension"] },
+    { key: "vehicle_types", label: "Vehicle Types", pk: "vehicle_type_id", prefix: "VEH", allowCreate: true, extra: ["capacity_tons", "length_ft"] },
+    { key: "vehicle_body_types", label: "Vehicle Body Types", pk: "vehicle_body_type_id", prefix: "BODY", allowCreate: true, extra: [] },
+    { key: "equipment_types", label: "Equipment Types", pk: "equipment_type_id", prefix: "EQP", allowCreate: true, extra: [] },
+    { key: "document_types", label: "Document Types", pk: "document_type_id", prefix: "DOC", allowCreate: true, extra: ["doc_category"] },
+    { key: "payment_terms", label: "Payment Terms", pk: "payment_term_id", prefix: "PAY", allowCreate: true, extra: ["credit_days_default"] },
+    { key: "rate_basis", label: "Rate Basis", pk: "rate_basis_id", prefix: "RATE", allowCreate: true, extra: [] },
+    { key: "hazard_classifications", label: "Hazard Classes (UN)", pk: "hazard_class_id", prefix: "HAZ", allowCreate: true, extra: ["un_class_code", "placard_label", "risk_level"] }
   ];
 
-  const SECTIONS = [
-    ["A", "Party & ID"], ["B", "Cargo & Hazmat"], ["C", "Vehicle"], ["D", "Pickup/Delivery"],
-    ["E", "Load/Unload"], ["F", "Transport"], ["G", "Docs"], ["H", "Insurance"],
-    ["I", "Commercial"], ["J", "Opportunity"], ["K", "Follow-up"], ["L", "System"]
-  ];
+  const makeMasterCode = (prefix, name) => {
+    const slug = String(name || "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 18) || "ITEM";
+    const suffix = String(Math.floor(100 + Math.random() * 899));
+    return `${prefix || "MST"}-${slug}-${suffix}`.slice(0, 32);
+  };
 
   const emptyPickup = () => ({ pin_code: "", city: "", state: "", address_line: "", landmark: "", contact_person: "", contact_phone: "", loading_responsibility: "", accessibility_notes: "", approx_loading_hours: "" });
   const emptyDelivery = () => ({ pin_code: "", city: "", state: "", address_line: "", landmark: "", contact_person: "", contact_phone: "", unloading_responsibility: "", eway_bill_responsibility: "", approx_unloading_hours: "" });
@@ -41,21 +54,16 @@
     cargo_classification: "ORDINARY", physical_form_id: "", cargo_handling_type: "PACKAGED",
     special_handling_required: false, goods_value: "", packaging_type_id: "", quantity: "", quantity_unit_id: "",
     gross_weight_kg: "", is_hazardous: false, remarks: "",
-    // B2 Solid
     package_count: "", length_val: "", width_val: "", height_val: "", dimension_unit: "ft",
     is_stackable: false, is_fragile: false, fragile_handling_notes: "",
-    // B3 Packaged Liquid
     liquid_category: "", container_count: "", container_capacity: "", container_capacity_unit_id: "",
     total_liquid_quantity: "", container_material: "", leakage_sensitive: false,
-    // B4 Bulk Liquid
     tanker_capacity_kl: "", tanker_count: "", compartment_required: false, compartment_count: "",
     tanker_material_requirement: "", loading_facility_available: false, unloading_facility_available: false,
     pumping_requirement: false, hose_connection_requirement: "", product_compatibility_notes: "",
     temperature_control_required: false,
-    // B5 Gaseous
     gas_category: "", gas_storage_form: "", cylinder_tank_type: "", cylinder_count: "",
     cylinder_capacity: "", cylinder_capacity_unit_id: "", pressure_rating_bar: "", special_vehicle_requirement: "",
-    // B6 Semi-Solid
     loading_method: "", unloading_method: "", storage_temperature_c: "", viscosity_grade: "", handling_instructions: ""
   });
   const emptyHazard = () => ({
@@ -74,9 +82,9 @@
       enquiry_status: "Open", enquiry_version: 1, is_draft: false, linked_quotation_id: null,
       // A
       subject_type: "lead", lead_id: "", customer_id: "", business_profile_id: "",
-      lead_source_id: "", lead_channel_id: "", company_name: "", contact_person: "", mobile: "", email: "", party_address: "",
+      lead_source_id: "", lead_source_label: "", company_name: "", contact_person: "", mobile: "", email: "", party_address: "",
       handled_by_employee_id: "", received_by_employee_id: "", assigned_branch_id: "",
-      enquiry_type_id: "", customer_reference_no: "", commodity_name: "",
+      enquiry_type_id: "", customer_reference_no: "", commodity_name: "", primary_goods_category_id: "",
       // C
       vehicle_type_id: "", vehicle_category: "", vehicle_body_type_id: "",
       body_length_ft: "", body_width_ft: "", body_height_ft: "",
@@ -139,10 +147,11 @@
     const state = {
       mainTab: startTab,
       enquiries: [],
-      sortKey: "enquiry_id",
-      sortDir: "desc",
       page: 1,
       pageSize: 10,
+      statusFilter: "",
+      typeFilter: "",
+      sortBy: "enquiry_id:desc",
       masters: {},
       masterAdminKey: "enquiry_types",
       masterAdminRows: [],
@@ -150,13 +159,15 @@
       leads: [],
       customers: [],
       leadSources: [],
-      channels: [],
       employees: [],
-      branches: [],
+      linkedProfileHint: "",
       activeGroup: "01",
       resetPending: false,
       form: defaultForm()
     };
+
+    const toolbarSelects = {};
+    let pendingFormSelects = [];
 
     host.innerHTML = `
       <div class="enq-root" id="enqRoot">
@@ -170,7 +181,7 @@
             02 · Enquiry Entry Form (ENQ-01)
           </button>
           <button type="button" class="enq-main-tab${startTab === "masters" ? " is-active" : ""}" data-enq-main="masters" role="tab" aria-selected="${startTab === "masters"}">
-            03 · Enquiry Masters (13)
+            03 · Dropdown Lists Setup (13)
           </button>
         </div>
 
@@ -180,7 +191,7 @@
             <div>
               <span class="enq-kicker">ENQ-01 · SCREEN 01 · ENQUIRY REGISTER</span>
               <h3>All Enquiries Register</h3>
-              <p>Live records from the database. Click New Enquiry to open Screen 02, or click any Enquiry ID to open/edit.</p>
+              <p>Live records from the database. Click New Enquiry to open the tab-wise Entry Form, or click any Enquiry ID to edit.</p>
             </div>
             <button type="button" class="enq-btn is-success" id="enqNewBtn">+ New Enquiry</button>
           </div>
@@ -189,26 +200,17 @@
               <label for="enqSearchInput">Search Enquiries</label>
               <input id="enqSearchInput" name="enqSearchInput" autocomplete="off" class="enq-input" type="search" placeholder="Enquiry ID, Lead ID, company, contact, origin...">
             </div>
-            <div class="enq-field" style="min-width:150px;">
-              <label for="enqFilterStatus">Status</label>
-              <select id="enqFilterStatus" name="enqFilterStatus" autocomplete="off" class="enq-select">
-                <option value="">All Statuses</option>
-                ${["Draft", "Open", "Quoted", "In Negotiation", "Confirmed", "Lost", "Closed"].map(s => `<option value="${s}">${s}</option>`).join("")}
-              </select>
+            <div class="enq-field" style="min-width:170px;">
+              <label id="enqFilterStatus-lbl" for="enqFilterStatus-search">Status</label>
+              <div id="enqFilterStatusSlot"></div>
             </div>
-            <div class="enq-field" style="min-width:160px;">
-              <label for="enqFilterType">Enquiry Type</label>
-              <select id="enqFilterType" name="enqFilterType" autocomplete="off" class="enq-select"><option value="">All Types</option></select>
+            <div class="enq-field" style="min-width:190px;">
+              <label id="enqFilterType-lbl" for="enqFilterType-search">Enquiry Type</label>
+              <div id="enqFilterTypeSlot"></div>
             </div>
-            <div class="enq-field" style="min-width:150px;">
-              <label for="enqSortBy">Sort By</label>
-              <select id="enqSortBy" name="enqSortBy" autocomplete="off" class="enq-select">
-                <option value="enquiry_id:desc">Newest First</option>
-                <option value="enquiry_id:asc">Oldest First</option>
-                <option value="customer_name:asc">Company A–Z</option>
-                <option value="enquiry_status:asc">Status</option>
-                <option value="modified_at:desc">Recently Modified</option>
-              </select>
+            <div class="enq-field" style="min-width:180px;">
+              <label id="enqSortBy-lbl" for="enqSortBy-search">Sort By</label>
+              <div id="enqSortBySlot"></div>
             </div>
             <button type="button" class="enq-btn is-primary" id="enqRefreshBtn">Refresh</button>
           </form>
@@ -216,7 +218,7 @@
             <table class="enq-table">
               <thead>
                 <tr>
-                  <th>Enquiry ID</th><th>Date</th><th>Lead ID</th><th>Company Name</th>
+                  <th>Enquiry ID</th><th>Date</th><th>Lead / Cust ID</th><th>Company Name</th>
                   <th>Contact Person</th><th>Contact No.</th><th>Enquiry Type</th><th>Cargo Category</th>
                   <th>Origin</th><th>Destination</th><th>Handled By</th><th>Status</th><th>Last Modified</th><th>Action</th>
                 </tr>
@@ -227,20 +229,20 @@
           </div>
         </section>
 
-        <!-- SCREEN 02: ENQUIRY ENTRY FORM (A–L) -->
+        <!-- SCREEN 02: ENQUIRY ENTRY FORM (TAB-WISE A–L) -->
         <section class="enq-view" id="enqViewForm" hidden>
           <div class="enq-hero">
             <div>
               <span class="enq-kicker" id="enqFormKicker">ENQ-01 · SCREEN 02 · NEW ENQUIRY</span>
               <h3 id="enqFormTitle">Enquiry Entry Form (Sections A–L)</h3>
-              <p>Complete normalized enquiry entry connected to reusable Masters, multi-point locations, physical-form cargo rules, and independent hazardous assessments.</p>
+              <p>Step through Tabs 01–05 with Next/Previous. Every dropdown is searchable — and reusable lists let you add new options directly to the database.</p>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="enq-btn" id="enqBackToRegBtn">← Register</button>
             </div>
           </div>
 
-          <nav class="enq-group-tabs" id="enqGroupTabs" role="tablist" aria-label="Enquiry Entry Groups">
+          <nav class="enq-group-tabs" id="enqGroupTabs" role="tablist" aria-label="Enquiry Entry Tabs">
             <button type="button" class="enq-group-tab is-active" data-enq-group="01" role="tab" aria-selected="true">01 · Party &amp; Cargo</button>
             <button type="button" class="enq-group-tab" data-enq-group="02" role="tab" aria-selected="false">02 · Vehicle &amp; Route</button>
             <button type="button" class="enq-group-tab" data-enq-group="03" role="tab" aria-selected="false">03 · Ops &amp; Docs</button>
@@ -252,9 +254,14 @@
 
           <div class="enq-footer-bar">
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-              <button type="button" class="enq-btn is-danger" id="enqResetBtn">Reset</button>
-              <button type="button" class="enq-btn" id="enqCancelBtn">Cancel</button>
-              <button type="button" class="enq-btn" id="enqViewSavedBtn">View Summary</button>
+              <div class="enq-step-nav">
+                <button type="button" class="enq-btn is-sm" id="enqStepPrevBtn">← Previous</button>
+                <span class="enq-step-label" id="enqStepLabel">Step 1 of 5</span>
+                <button type="button" class="enq-btn is-sm is-primary" id="enqStepNextBtn">Next →</button>
+              </div>
+              <button type="button" class="enq-btn is-danger is-sm" id="enqResetBtn">Reset</button>
+              <button type="button" class="enq-btn is-sm" id="enqCancelBtn">Cancel</button>
+              <button type="button" class="enq-btn is-sm" id="enqViewSavedBtn">View Summary</button>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="enq-btn is-warning" id="enqSaveDraftBtn">Save Draft</button>
@@ -263,42 +270,43 @@
           </div>
         </section>
 
-        <!-- SCREEN 03: ENQUIRY MASTERS (13) -->
+        <!-- SCREEN 03: DROPDOWN LISTS SETUP (13 MASTERS) -->
         <section class="enq-view" id="enqViewMasters" hidden>
           <div class="enq-hero">
             <div>
-              <span class="enq-kicker">ENQ-01 · SCREEN 03 · ENQUIRY MASTERS</span>
-              <h3>Reusable Enquiry Masters (13)</h3>
-              <p>All operations update the database directly. Duplicates are prevented; inactive Masters preserve historical enquiries.</p>
+              <span class="enq-kicker">ENQ-01 · SCREEN 03 · DROPDOWN LISTS SETUP</span>
+              <h3>Dropdown Lists Setup (13 Reusable Lists)</h3>
+              <p>Add, edit, or deactivate the reusable options shown inside Enquiry Form dropdowns (like Goods, Vehicles, Packaging, Payment Terms, and Hazard Classes).</p>
             </div>
+          </div>
+          <div class="enq-setup-note">
+            <strong>Tip:</strong> You do not have to come here just to add a missing item while filling an Enquiry — type the new name inside any searchable dropdown on Screen 02 and click <em>Add New Option</em> to save it directly into the database.
           </div>
           <form class="enq-toolbar" id="enqMasterFilterForm" autocomplete="off" novalidate>
             <div class="enq-field" style="min-width:260px;">
-              <label for="enqMasterSelect">Select Master</label>
-              <select id="enqMasterSelect" name="enqMasterSelect" autocomplete="off" class="enq-select">
-                ${MASTER_DEFS.map(m => `<option value="${m.key}">${esc(m.label)}</option>`).join("")}
-              </select>
+              <label id="enqMasterSelect-lbl" for="enqMasterSelect-search">Select Dropdown List</label>
+              <div id="enqMasterSelectSlot"></div>
             </div>
             <div class="enq-field" style="flex:1 1 200px;">
-              <label for="enqMasterSearch">Search Master Records</label>
+              <label for="enqMasterSearch">Search Options</label>
               <input id="enqMasterSearch" name="enqMasterSearch" autocomplete="off" class="enq-input" type="search" placeholder="Code, name, or description...">
             </div>
             <button type="button" class="enq-btn is-primary" id="enqMasterRefreshBtn">Reload</button>
           </form>
           <form class="enq-section" id="enqMasterEditForm" autocomplete="off" novalidate style="padding:14px 16px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <strong id="enqMasterFormTitle">Add New Master Record</strong>
+              <strong id="enqMasterFormTitle">Add New Option</strong>
               <button type="button" class="enq-btn is-sm" id="enqMasterCancelEdit" hidden>Cancel Edit</button>
             </div>
             <div class="enq-grid is-cols-4" id="enqMasterAddGrid"></div>
             <div style="margin-top:10px;display:flex;justify-content:flex-end;">
-              <button type="submit" class="enq-btn is-success" id="enqMasterSaveBtn">+ Add Master Record</button>
+              <button type="submit" class="enq-btn is-success" id="enqMasterSaveBtn">+ Add Option</button>
             </div>
           </form>
           <div class="enq-table-wrap">
             <table class="enq-table is-compact">
-              <thead><tr><th>Master Code</th><th>Master Name</th><th>Description / Attributes</th><th>Scope</th><th>Status</th><th>Action</th></tr></thead>
-              <tbody id="enqMasterBody"><tr><td colspan="6" class="enq-empty">Select a Master to load records.</td></tr></tbody>
+              <thead><tr><th>Code</th><th>Option Name</th><th>Description / Attributes</th><th>Scope</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody id="enqMasterBody"><tr><td colspan="6" class="enq-empty">Select a dropdown list to load options.</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -324,19 +332,65 @@
       box.className = "enq-msg" + (kind ? " is-" + kind : "");
     };
 
-    const optHtml = (list, valKey, labelFn, selectedVal, placeholder = "Select...") => {
-      const sel = String(selectedVal ?? "");
-      return `<option value="">${esc(placeholder)}</option>` + (list || []).map((row) => {
-        const v = String(row[valKey] ?? "");
-        return `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(labelFn(row))}</option>`;
-      }).join("");
+    const masterOptionsList = (key, selectedVal) => {
+      const def = MASTER_DEFS.find(m => m.key === key);
+      if (!def) return [];
+      const list = (state.masters[key] || []).filter(r => r.status === "Active" || String(r[def.pk]) === String(selectedVal ?? ""));
+      return list.map(r => ({
+        value: String(r[def.pk]),
+        label: String(r.master_name || r.master_code || "") + (r.status !== "Active" ? " (Inactive)" : ""),
+        meta: [r.master_code, r.unit_symbol, r.description].filter(Boolean).join(" · ")
+      }));
     };
 
-    const masterOpts = (key, selectedVal, placeholder = "Select...") => {
-      const def = MASTER_DEFS.find(m => m.key === key);
-      if (!def) return `<option value="">${esc(placeholder)}</option>`;
-      const list = (state.masters[key] || []).filter(r => r.status === "Active" || String(r[def.pk]) === String(selectedVal ?? ""));
-      return optHtml(list, def.pk, r => r.master_name + (r.status !== "Active" ? " (Inactive)" : ""), selectedVal, placeholder);
+    const leadOptionsList = () => (state.leads || []).map(l => ({
+      value: String(l.lead_id),
+      label: `${l.lead_code || ("LD-" + l.lead_id)} · ${l.company_name || l.contact_person_name || "Unnamed Lead"}`,
+      meta: [
+        l.contact_person_name && `Contact: ${l.contact_person_name}`,
+        l.contact_number && `Ph: ${l.contact_number}`,
+        l.address && l.address,
+        (l.source_name || l.lead_source) && `Source: ${l.source_name || l.lead_source}`
+      ].filter(Boolean).join(" · ")
+    }));
+
+    const customerOptionsList = () => (state.customers || []).map(c => ({
+      value: String(c.customer_id),
+      label: `${c.customer_code || ("CST-" + c.customer_id)} · ${c.customer_name || "Unnamed Customer"}`,
+      meta: [
+        c.mobile_number && `Ph: ${c.mobile_number}`,
+        (c.gstin || c.gst_number) && `GSTIN: ${c.gstin || c.gst_number}`,
+        (c.pan || c.pan_number) && `PAN: ${c.pan || c.pan_number}`,
+        c.primary_contact_person && `Contact: ${c.primary_contact_person}`,
+        c.email_address && c.email_address
+      ].filter(Boolean).join(" · ")
+    }));
+
+    const employeeOptionsList = () => (state.employees || []).map(e => ({
+      value: String(e.employee_id),
+      label: `${e.employee_name || ""}${e.employee_code ? " (" + e.employee_code + ")" : ""}`,
+      meta: [e.department, e.designation, e.mobile_number || e.phone].filter(Boolean).join(" · ")
+    }));
+
+    const commodityOptionsList = () => {
+      const seen = new Set();
+      const opts = [];
+      (state.masters.goods_categories || []).forEach(r => {
+        if (r.status !== "Active" && String(r.goods_category_id) !== String(state.form.primary_goods_category_id || "")) return;
+        const name = String(r.master_name || "").trim();
+        if (!name || seen.has(name.toLowerCase())) return;
+        seen.add(name.toLowerCase());
+        opts.push({
+          value: name,
+          label: name,
+          meta: r.master_code ? `Saved list · ${r.master_code}` : "Saved commodity"
+        });
+      });
+      const cur = String(state.form.commodity_name || "").trim();
+      if (cur && !seen.has(cur.toLowerCase())) {
+        opts.unshift({ value: cur, label: cur, meta: "Current value" });
+      }
+      return opts;
     };
 
     const formCodeOf = (id) => {
@@ -344,21 +398,210 @@
       return String(row?.master_code || "").toUpperCase();
     };
 
+    const resolveLeadSourceLabel = (f) => {
+      if (f.lead_source_label) return f.lead_source_label;
+      if (f.lead_source_id) {
+        const src = state.leadSources.find(s => String(s.source_id) === String(f.lead_source_id));
+        if (src?.source_name) return src.source_name;
+      }
+      if (f.lead_id) {
+        const lead = state.leads.find(l => String(l.lead_id) === String(f.lead_id));
+        if (lead?.source_name || lead?.lead_source) return lead.source_name || lead.lead_source;
+      }
+      return "";
+    };
+
+    async function createMasterOption(key, rawName) {
+      const def = MASTER_DEFS.find(m => m.key === key);
+      const cleanName = String(rawName || "").trim().replace(/\s+/g, " ");
+      if (!def || !cleanName) return { ok: false };
+      const existing = (state.masters[key] || []).find(r => String(r.master_name || "").toLowerCase() === cleanName.toLowerCase());
+      if (existing) {
+        return { ok: true, value: String(existing[def.pk]), label: existing.master_name };
+      }
+      const body = {
+        master_code: makeMasterCode(def.prefix, cleanName),
+        master_name: cleanName,
+        description: "Added from ENQ-01 searchable dropdown"
+      };
+      if (key === "quantity_units") {
+        body.unit_symbol = cleanName.replace(/[^A-Za-z0-9]/g, "").slice(0, 8).toUpperCase() || "UNIT";
+        body.unit_dimension = "OTHER";
+      }
+      try {
+        const res = await api(`/api/enq/masters/${key}`, body, "POST");
+        const rec = res?.record;
+        if (!rec) throw new Error("Server did not return created record.");
+        state.masters[key] = [...(state.masters[key] || []), rec];
+        showMsg(`Added "${rec.master_name}" to ${def.label} in the database.`, "success");
+        syncFilterTypeSelect();
+        return { ok: true, value: String(rec[def.pk]), label: rec.master_name };
+      } catch (err) {
+        if (err && (err.status === 409 || /duplicate|already exists/i.test(err.message || ""))) {
+          try {
+            const listRes = await api(`/api/enq/masters/${key}?include_inactive=true`);
+            state.masters[key] = listRes?.records || state.masters[key] || [];
+            const match = state.masters[key].find(r => String(r.master_name || "").toLowerCase() === cleanName.toLowerCase());
+            if (match) return { ok: true, value: String(match[def.pk]), label: match.master_name };
+          } catch (_) { /* fall through */ }
+        }
+        showMsg(err?.message || `Could not save "${cleanName}" to ${def.label}.`, "error");
+        return { ok: false };
+      }
+    }
+
+    function createAppSelectWidget(mountEl, cfg) {
+      if (!mountEl) return null;
+      mountEl.replaceChildren();
+      if (!window.AppSelect || typeof window.AppSelect.create !== "function") {
+        const fallback = document.createElement("select");
+        fallback.id = cfg.id;
+        fallback.name = cfg.name || cfg.id;
+        fallback.className = "enq-select";
+        const blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = cfg.placeholder || "Select...";
+        fallback.appendChild(blank);
+        (cfg.options || []).forEach(o => {
+          const opt = document.createElement("option");
+          opt.value = o.value;
+          opt.textContent = o.label;
+          if (String(cfg.value ?? "") === String(o.value)) opt.selected = true;
+          fallback.appendChild(opt);
+        });
+        fallback.addEventListener("change", () => cfg.onChange?.(fallback.value));
+        mountEl.appendChild(fallback);
+        return {
+          setValue: (v) => { fallback.value = v ?? ""; },
+          setOptions: (opts) => {
+            fallback.replaceChildren(blank);
+            (opts || []).forEach(o => {
+              const opt = document.createElement("option");
+              opt.value = o.value;
+              opt.textContent = o.label;
+              fallback.appendChild(opt);
+            });
+          }
+        };
+      }
+      const inst = window.AppSelect.create({
+        id: cfg.id,
+        name: cfg.name || cfg.id,
+        labelId: cfg.labelId || (cfg.id + "-lbl"),
+        options: cfg.options || [],
+        value: cfg.value ?? "",
+        placeholder: cfg.placeholder || "Select or search...",
+        searchPlaceholder: cfg.searchPlaceholder || "Type to search...",
+        searchable: true,
+        clearable: cfg.clearable !== false,
+        emptyText: cfg.emptyText || "No matching options",
+        allowCreate: Boolean(cfg.allowCreate),
+        onCreate: cfg.onCreate || null,
+        onChange: cfg.onChange || (() => {})
+      });
+      mountEl.appendChild(inst.el);
+      return inst;
+    }
+
+    function syncFilterTypeSelect() {
+      toolbarSelects.filterType?.setOptions([
+        { value: "", label: "All Types", meta: "Show every enquiry type" },
+        ...masterOptionsList("enquiry_types", state.typeFilter)
+      ]);
+    }
+
+    function initToolbarSelects() {
+      toolbarSelects.filterStatus = createAppSelectWidget($("enqFilterStatusSlot"), {
+        id: "enqFilterStatus",
+        name: "enqFilterStatus",
+        placeholder: "All Statuses",
+        searchPlaceholder: "Search status...",
+        clearable: true,
+        options: [
+          { value: "", label: "All Statuses" },
+          ...["Draft", "Open", "Quoted", "In Negotiation", "Confirmed", "Lost", "Closed"].map(s => ({ value: s, label: s }))
+        ],
+        value: state.statusFilter,
+        onChange: (val) => { state.statusFilter = val || ""; loadRegister(); }
+      });
+      toolbarSelects.filterType = createAppSelectWidget($("enqFilterTypeSlot"), {
+        id: "enqFilterType",
+        name: "enqFilterType",
+        placeholder: "All Types",
+        searchPlaceholder: "Search enquiry type...",
+        clearable: true,
+        options: masterOptionsList("enquiry_types", state.typeFilter),
+        value: state.typeFilter,
+        onChange: (val) => { state.typeFilter = val || ""; renderRegisterTable(); }
+      });
+      toolbarSelects.sortBy = createAppSelectWidget($("enqSortBySlot"), {
+        id: "enqSortBy",
+        name: "enqSortBy",
+        placeholder: "Newest First",
+        searchPlaceholder: "Search sort order...",
+        clearable: false,
+        options: [
+          { value: "enquiry_id:desc", label: "Newest First" },
+          { value: "enquiry_id:asc", label: "Oldest First" },
+          { value: "customer_name:asc", label: "Company A–Z" },
+          { value: "enquiry_status:asc", label: "Status" },
+          { value: "modified_at:desc", label: "Recently Modified" }
+        ],
+        value: state.sortBy,
+        onChange: (val) => { state.sortBy = val || "enquiry_id:desc"; renderRegisterTable(); }
+      });
+      toolbarSelects.masterSelect = createAppSelectWidget($("enqMasterSelectSlot"), {
+        id: "enqMasterSelect",
+        name: "enqMasterSelect",
+        placeholder: "Select Dropdown List...",
+        searchPlaceholder: "Search 13 lists...",
+        clearable: false,
+        options: MASTER_DEFS.map(m => ({ value: m.key, label: m.label, meta: `Prefix: ${m.prefix}` })),
+        value: state.masterAdminKey,
+        onChange: (val) => {
+          if (!val) return;
+          state.masterAdminKey = val;
+          renderMasterForm();
+          loadMasterAdmin();
+        }
+      });
+    }
+
     const ctrl = (id, label, inputHtml, spanClass = "") => `
       <div class="enq-field${spanClass ? " " + spanClass : ""}">
         <label for="${id}">${label}</label>
         ${inputHtml}
       </div>`;
 
+    const asCtrl = (id, label, cfg, spanClass = "") => {
+      pendingFormSelects.push({ ...cfg, id, name: cfg.name || id, labelId: id + "-lbl" });
+      return `
+        <div class="enq-field${spanClass ? " " + spanClass : ""}">
+          <label id="${id}-lbl" for="${id}-search">${label}</label>
+          <div class="enq-as-slot" data-as-slot="${id}"></div>
+        </div>`;
+    };
+
+    const masterAsCtrl = (id, label, key, value, onChange, opts = {}) => {
+      const def = MASTER_DEFS.find(m => m.key === key);
+      const canCreate = def ? def.allowCreate !== false && opts.allowCreate !== false : false;
+      return asCtrl(id, label, {
+        name: opts.name || id,
+        value: value ?? "",
+        options: masterOptionsList(key, value),
+        placeholder: opts.placeholder || (canCreate ? "Search or type to add..." : "Search..."),
+        searchPlaceholder: canCreate ? `Search or add ${def?.label || "option"}...` : `Search ${def?.label || "option"}...`,
+        emptyText: canCreate ? "No match — keep typing and click Add New Option" : "No matching options",
+        allowCreate: canCreate,
+        onCreate: canCreate ? (q) => createMasterOption(key, q) : null,
+        onChange
+      }, opts.span || "");
+    };
+
     const txt = (id, name, val, opts = {}) => {
       const ac = opts.ac || "off";
       const attr = opts.arr ? `data-arr="${opts.arr}" data-i="${opts.i}" data-k="${opts.k}"` : `data-f="${opts.f || name}"`;
       return `<input id="${id}" name="${name}" type="${opts.type || "text"}" autocomplete="${ac}" class="enq-input" ${attr} value="${esc(val ?? "")}"${opts.ph ? ` placeholder="${esc(opts.ph)}"` : ""}${opts.min !== undefined ? ` min="${opts.min}"` : ""}${opts.step !== undefined ? ` step="${opts.step}"` : ""}${opts.maxlength ? ` maxlength="${opts.maxlength}"` : ""}${opts.ro ? " readonly" : ""}${opts.rerender ? ' data-rerender="1"' : ""}>`;
-    };
-
-    const sel = (id, name, optionsHtml, opts = {}) => {
-      const attr = opts.arr ? `data-arr="${opts.arr}" data-i="${opts.i}" data-k="${opts.k}"` : `data-f="${opts.f || name}"`;
-      return `<select id="${id}" name="${name}" autocomplete="off" class="enq-select" ${attr}${opts.rerender ? ' data-rerender="1"' : ""}>${optionsHtml}</select>`;
     };
 
     const area = (id, name, val, opts = {}) => {
@@ -380,17 +623,33 @@
         <div class="enq-sec-body">${innerHtml}</div>
       </section>`;
 
+    function mountFormSelects(container) {
+      const list = pendingFormSelects;
+      pendingFormSelects = [];
+      list.forEach(cfg => {
+        const slot = container.querySelector(`[data-as-slot="${cfg.id}"]`);
+        if (slot) createAppSelectWidget(slot, cfg);
+      });
+    }
+
     function syncEnquiryGroupTabs() {
+      const idx = Math.max(0, GROUP_ORDER.indexOf(state.activeGroup));
       host.querySelectorAll("[data-enq-group]").forEach(b => {
         const active = b.dataset.enqGroup === state.activeGroup;
         b.classList.toggle("is-active", active);
         b.setAttribute("aria-selected", String(active));
       });
       host.querySelectorAll("[data-enq-panel]").forEach(p => { p.hidden = p.dataset.enqPanel !== state.activeGroup; });
+      const prevBtn = $("enqStepPrevBtn");
+      const nextBtn = $("enqStepNextBtn");
+      const stepLbl = $("enqStepLabel");
+      if (stepLbl) stepLbl.textContent = `Tab ${idx + 1} of ${GROUP_ORDER.length} · ${GROUP_LABELS[state.activeGroup] || ""}`;
+      if (prevBtn) prevBtn.disabled = idx <= 0;
+      if (nextBtn) nextBtn.disabled = idx >= GROUP_ORDER.length - 1;
     }
 
     function switchEnquiryGroup(group) {
-      if (!["01", "02", "03", "04", "05"].includes(group)) return;
+      if (!GROUP_ORDER.includes(group)) return;
       state.activeGroup = group;
       syncEnquiryGroupTabs();
       const active = host.querySelector(`[data-enq-panel="${group}"]`);
@@ -424,19 +683,78 @@
         api("/api/leads/search?q=").then(r => { state.leads = r?.leads || []; }).catch(() => { state.leads = []; }),
         api("/api/cst/customers").then(r => { state.customers = r?.customers || []; }).catch(() => { state.customers = []; }),
         api("/api/lead-sources").then(r => { state.leadSources = r?.sources || r?.leadSources || []; }).catch(() => { state.leadSources = []; }),
-        api("/api/lead-channels").then(r => { state.channels = r?.channels || []; }).catch(() => { state.channels = []; }),
-        api("/api/employees").then(r => { state.employees = r?.employees || []; }).catch(() => { state.employees = []; }),
-        api("/api/crm/assignment-branches").then(r => { state.branches = r?.branches || []; }).catch(() => { state.branches = []; })
+        api("/api/employees").then(r => { state.employees = r?.employees || []; }).catch(() => { state.employees = []; })
       );
       await Promise.all(jobs);
-      const ft = $("enqFilterType");
-      if (ft) ft.innerHTML = masterOpts("enquiry_types", ft.value, "All Types");
+      syncFilterTypeSelect();
+    }
+
+    async function handleLeadSelected(leadId) {
+      state.form.lead_id = leadId || "";
+      state.linkedProfileHint = "";
+      if (!leadId) {
+        state.form.business_profile_id = "";
+        state.form.lead_source_label = "";
+        renderEntryForm();
+        return;
+      }
+      const lead = state.leads.find(l => String(l.lead_id) === String(leadId));
+      if (lead) {
+        state.form.company_name = lead.company_name || lead.contact_person_name || "";
+        state.form.contact_person = lead.contact_person_name || "";
+        state.form.mobile = lead.contact_number || "";
+        state.form.party_address = lead.address || "";
+        if (lead.source_id) state.form.lead_source_id = String(lead.source_id);
+        state.form.lead_source_label = lead.source_name || lead.lead_source || resolveLeadSourceLabel(state.form);
+      }
+      renderEntryForm();
+      try {
+        const res = await api(`/api/leads/${encodeURIComponent(leadId)}/business-profile`);
+        if (String(state.form.lead_id) !== String(leadId)) return;
+        const lObj = res?.lead || {};
+        const pd = lObj.profile_data || {};
+        const hints = [];
+        if (lObj.lead_source) {
+          state.form.lead_source_label = lObj.lead_source;
+          hints.push(`Source: ${lObj.lead_source}`);
+        }
+        if (lObj.source_id) state.form.lead_source_id = String(lObj.source_id);
+        if (lObj.business_profile_id) {
+          state.form.business_profile_id = String(lObj.business_profile_id);
+          hints.push(`Qualification Profile: BP-${lObj.business_profile_id}`);
+        } else {
+          state.form.business_profile_id = "";
+        }
+        const bidFlag = String(lObj.bidding_tendering || pd["44"] || "").trim().toLowerCase();
+        if (bidFlag === "yes") {
+          state.form.customer_bidding_tendering = true;
+          const modeRaw = String(lObj.bidding_online || pd["45"] || "").toUpperCase();
+          if (modeRaw.includes("OFFLINE") && !modeRaw.includes("BOTH")) state.form.bidding_mode = "OFFLINE";
+          else if (modeRaw.includes("BOTH")) state.form.bidding_mode = "BOTH";
+          else state.form.bidding_mode = "ONLINE";
+          const url = String(lObj.bidding_portal_link || pd["46"] || "").trim();
+          if (safeHttpUrl(url)) state.form.bidding_portal_url = url;
+          const tenderOpt = (state.masters.enquiry_types || []).find(t => /tender|bid/i.test(String(t.master_name || "") + " " + String(t.master_code || "")));
+          if (tenderOpt && !state.form.enquiry_type_id) {
+            state.form.enquiry_type_id = String(tenderOpt.enquiry_type_id);
+          }
+          hints.push("Bidding/Tender detected → Enquiry Type suggested as Tender");
+        }
+        const dgFlag = String(lObj.dangerous_goods || pd["47"] || "").trim().toLowerCase();
+        if (dgFlag === "yes") {
+          hints.push("Dangerous Goods noted in OBP-01 (review Hazmat B7)");
+        }
+        state.linkedProfileHint = hints.join(" · ");
+        renderEntryForm();
+      } catch {
+        // Non-blocking: lead fields already populated from /api/leads/search
+      }
     }
 
     // ---------- SCREEN 01: REGISTER ----------
     async function loadRegister() {
       const q = ($("enqSearchInput")?.value || "").trim();
-      const status = ($("enqFilterStatus")?.value || "").trim();
+      const status = (state.statusFilter || "").trim();
       const params = new URLSearchParams();
       if (q) params.set("q", q);
       if (status) params.set("status", status);
@@ -454,9 +772,9 @@
 
     function renderRegisterTable() {
       const tbody = $("enqRegBody");
-      const typeFilter = $("enqFilterType")?.value || "";
+      const typeFilter = state.typeFilter || "";
       let list = state.enquiries.filter(r => !typeFilter || String(r.enquiry_type_id || "") === String(typeFilter));
-      const [sk, sd] = ($("enqSortBy")?.value || "enquiry_id:desc").split(":");
+      const [sk, sd] = (state.sortBy || "enquiry_id:desc").split(":");
       list = [...list].sort((a, b) => {
         const av = a[sk] ?? "";
         const bv = b[sk] ?? "";
@@ -517,6 +835,7 @@
         const res = await api(`/api/enq/enquiries/${encodeURIComponent(id)}`);
         const e = res?.enquiry;
         if (!e) throw new Error("Enquiry not found.");
+        state.linkedProfileHint = "";
         state.form = {
           ...defaultForm(),
           ...e,
@@ -553,6 +872,7 @@
         ["Company Name", f.company_name || f.customer_name || "—"],
         ["Contact Person", f.contact_person || "—"],
         ["Contact Number", f.mobile || "—"],
+        ["Enquiry Source", resolveLeadSourceLabel(f) || "—"],
         ["Commodity", f.commodity_name || "—"],
         ["Cargo Items", String((f.cargo_items || []).length)],
         ["Hazardous Assessments", String((f.hazardous_assessments || []).length)],
@@ -564,47 +884,130 @@
       m.hidden = false;
     }
 
-    // ---------- SCREEN 02: COMPLETE A–L ENTRY FORM ----------
+    // ---------- SCREEN 02: TAB-WISE A–L ENTRY FORM ----------
     function renderEntryForm() {
       const f = state.form;
       const formEl = $("enqEntryForm");
       if (!formEl) return;
+      pendingFormSelects = [];
 
-      const secA = secWrap("A", "Enquiry Identification & Customer Information", "Auto-fetches Lead details; optional Business Profile ID", "", `
+      const partyType = ["lead", "customer", "new"].includes(f.subject_type) ? f.subject_type : "lead";
+      const autoSourceLabel = resolveLeadSourceLabel(f);
+
+      const partySelectorHtml = `
+        <div class="enq-party-bar" role="radiogroup" aria-label="Enquiry Party Category">
+          <button type="button" class="enq-party-pill${partyType === "lead" ? " is-active" : ""}" data-party-type="lead" role="radio" aria-checked="${partyType === "lead"}">
+            <strong>1 · From Lead (Qualified)</strong>
+            <span>Search by Lead ID, Company, Contact, Mobile or City</span>
+          </button>
+          <button type="button" class="enq-party-pill${partyType === "customer" ? " is-active" : ""}" data-party-type="customer" role="radio" aria-checked="${partyType === "customer"}">
+            <strong>2 · Existing Customer</strong>
+            <span>Search Customer Master (CST-01) by Code, Name, Mobile, GSTIN, PAN</span>
+          </button>
+          <button type="button" class="enq-party-pill${partyType === "new" ? " is-active" : ""}" data-party-type="new" role="radio" aria-checked="${partyType === "new"}">
+            <strong>3 · Brand New (Direct)</strong>
+            <span>First record in Lead Discovery &amp; Qualification (OBP-01)</span>
+          </button>
+        </div>`;
+
+      const brandNewBox = partyType === "new" ? `
+        <div class="enq-new-party-box">
+          <div>
+            <strong>Brand New Party — Record in Lead Discovery &amp; Qualification (OBP-01) First</strong>
+            <p>To keep Lead and Customer records clean, create new companies in Lead Management / OBP-01 first. Once added, click Refresh Leads to pick them right back here with auto-fetched details.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="enq-btn is-primary" id="enqOpenObpBtn">Open Lead Discovery &amp; Qualification (OBP-01) →</button>
+            <button type="button" class="enq-btn" id="enqRefreshLeadsBtn">↻ Refresh Leads &amp; Select</button>
+          </div>
+        </div>` : "";
+
+      const partySearchHtml = partyType === "lead"
+        ? asCtrl("enqLeadId", 'Select Lead (Multi-field Search) <span class="enq-req">*</span>', {
+            name: "lead_id",
+            value: f.lead_id,
+            options: leadOptionsList(),
+            placeholder: "Search Lead ID, Company, Contact, Mobile...",
+            searchPlaceholder: "Lead ID, name, mobile, city, source...",
+            emptyText: "No matching leads found",
+            onChange: (val) => handleLeadSelected(val)
+          }, "is-span-2")
+        : partyType === "customer"
+          ? asCtrl("enqCustomerId", 'Select Customer (CST-01) <span class="enq-req">*</span>', {
+              name: "customer_id",
+              value: f.customer_id,
+              options: customerOptionsList(),
+              placeholder: "Search Customer ID, Name, Mobile, GSTIN, PAN...",
+              searchPlaceholder: "Code, name, mobile, GSTIN, PAN, email...",
+              emptyText: "No customers in Customer Master (CST-01) yet — switch to From Lead or add in Master Data.",
+              onChange: (val) => {
+                state.form.customer_id = val || "";
+                state.linkedProfileHint = "";
+                const c = state.customers.find(x => String(x.customer_id) === String(val));
+                if (c) {
+                  state.form.company_name = c.customer_name || "";
+                  state.form.contact_person = c.primary_contact_person || "";
+                  state.form.mobile = c.mobile_number || "";
+                  state.form.email = c.email_address || "";
+                  state.form.party_address = c.registered_address || c.address || "";
+                }
+                renderEntryForm();
+              }
+            }, "is-span-2")
+          : "";
+
+      const secA = secWrap("A", "Enquiry Identification & Party Information", "Choose category, search Lead/Customer, and auto-fill party details", "", `
+        ${partySelectorHtml}
+        ${brandNewBox}
+        ${state.linkedProfileHint ? `<div class="enq-bp-hint">${esc(state.linkedProfileHint)}</div>` : ""}
         <div class="enq-grid is-cols-4">
-          ${ctrl("enqSubjectType", "Party Type", sel("enqSubjectType", "subject_type", `<option value="lead"${f.subject_type === "lead" ? " selected" : ""}>Lead (Recommended)</option><option value="customer"${f.subject_type === "customer" ? " selected" : ""}>Existing Customer</option>`, { rerender: true }))}
-          ${f.subject_type === "lead"
-            ? ctrl("enqLeadId", 'Lead ID (Search Existing) <span class="enq-req">*</span>', sel("enqLeadId", "lead_id", optHtml(state.leads, "lead_id", l => `${l.lead_code || l.lead_id} · ${l.company_name || l.contact_person_name || ""}`, f.lead_id, "Select Existing Lead"), { rerender: false }))
-            : ctrl("enqCustomerId", 'Customer (CST-01) <span class="enq-req">*</span>', sel("enqCustomerId", "customer_id", optHtml(state.customers, "customer_id", c => `${c.customer_code || c.customer_id} · ${c.customer_name}`, f.customer_id, "Select Customer"), { rerender: false }))}
+          ${partySearchHtml}
           ${ctrl("enqEnquiryNumber", "Enquiry ID (Auto)", txt("enqEnquiryNumber", "enquiry_number", f.enquiry_number || "Auto-generated on Save", { ro: true }))}
           ${ctrl("enqEnquiryDate", "Enquiry Date (Auto)", txt("enqEnquiryDate", "enquiry_date", String(f.enquiry_date || "").slice(0, 10), { type: "date", ro: true }))}
-          ${ctrl("enqLeadSourceId", "Enquiry Source (Master)", sel("enqLeadSourceId", "lead_source_id", optHtml(state.leadSources, "source_id", s => s.source_name, f.lead_source_id, "Select Source")))}
-          ${ctrl("enqChannelId", "Lead Channel", sel("enqChannelId", "lead_channel_id", optHtml(state.channels, "channel_id", c => c.channel_name, f.lead_channel_id, "Select Channel")))}
-          ${ctrl("enqTypeId", "Enquiry Type (Master)", sel("enqTypeId", "enquiry_type_id", masterOpts("enquiry_types", f.enquiry_type_id)))}
-          ${ctrl("enqBusinessProfileId", "Business Profile ID (Optional)", txt("enqBusinessProfileId", "business_profile_id", f.business_profile_id, { ph: "Optional — leave blank if none" }))}
-          ${ctrl("enqCompanyName", "Company Name (Auto-fetch)", txt("enqCompanyName", "company_name", f.company_name || f.customer_name, { ac: "organization", ph: "Auto-filled from Lead/Customer" }), "is-span-2")}
+          ${partyType === "lead" || autoSourceLabel
+            ? ctrl("enqLeadSourceAuto", "Enquiry Source (Auto from Lead)", txt("enqLeadSourceAuto", "lead_source_label", autoSourceLabel || "Auto-captured when Lead is selected", { ro: true }))
+            : asCtrl("enqLeadSourceId", "Enquiry Source (Optional)", {
+                name: "lead_source_id",
+                value: f.lead_source_id,
+                options: (state.leadSources || []).map(s => ({ value: String(s.source_id), label: s.source_name, meta: s.source_code || "" })),
+                placeholder: "Select source...",
+                onChange: (val) => { state.form.lead_source_id = val || ""; }
+              })}
+          ${masterAsCtrl("enqTypeId", "Enquiry Type", "enquiry_types", f.enquiry_type_id, (val) => { state.form.enquiry_type_id = val || ""; }, { name: "enquiry_type_id" })}
+          ${ctrl("enqCompanyName", "Company Name", txt("enqCompanyName", "company_name", f.company_name || f.customer_name, { ac: "organization", ph: "Auto-filled from Lead / Customer" }), "is-span-2")}
           ${ctrl("enqContactPerson", "Contact Person", txt("enqContactPerson", "contact_person", f.contact_person, { ac: "name" }))}
           ${ctrl("enqContactNumber", "Contact Number", txt("enqContactNumber", "mobile", f.mobile, { type: "tel", ac: "tel" }))}
-          ${ctrl("enqHandledByEmp", "Enquiry Handled By (Employee Master)", sel("enqHandledByEmp", "handled_by_employee_id", optHtml(state.employees, "employee_id", e => `${e.employee_name} (${e.employee_code || ""})`, f.handled_by_employee_id)))}
-          ${ctrl("enqAssignedBranch", "Assigned Branch", sel("enqAssignedBranch", "assigned_branch_id", optHtml(state.branches, "branch_id", b => `${b.branch_name} (${b.branch_code || ""})`, f.assigned_branch_id)))}
+          ${asCtrl("enqHandledByEmp", "Enquiry Handled By (Employee)", {
+            name: "handled_by_employee_id",
+            value: f.handled_by_employee_id,
+            options: employeeOptionsList(),
+            placeholder: "Search employee name, code, dept...",
+            emptyText: "No employees found in Employee Master",
+            onChange: (val) => { state.form.handled_by_employee_id = val || ""; }
+          })}
           ${ctrl("enqCustRefNo", "Customer Reference Number", txt("enqCustRefNo", "customer_reference_no", f.customer_reference_no, { ph: "RFQ / PO / Mail ref" }))}
-          ${ctrl("enqCommodityName", 'Primary Goods / Commodity <span class="enq-req">*</span>', txt("enqCommodityName", "commodity_name", f.commodity_name, { ph: "e.g., Steel Coils, Paint Drums" }))}
-        </div>
-        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <button type="button" class="enq-btn is-sm is-primary" id="enqToggleQuickLead">+ New Lead (Quick Create)</button>
-          <span class="enq-help">Creates a minimum Lead record only and links its ID to this Enquiry. Never auto-creates Customer Master or Business Profile.</span>
-        </div>
-        <div class="enq-quick-lead-box" id="enqQuickLeadBox" hidden>
-          <div class="enq-grid is-cols-4">
-            ${ctrl("enqQLCompany", 'New Lead Company <span class="enq-req">*</span>', `<input id="enqQLCompany" name="quickLeadCompany" type="text" autocomplete="organization" class="enq-input" placeholder="Company Name">`)}
-            ${ctrl("enqQLPerson", 'Contact Person <span class="enq-req">*</span>', `<input id="enqQLPerson" name="quickLeadPerson" type="text" autocomplete="name" class="enq-input" placeholder="Full Name">`)}
-            ${ctrl("enqQLPhone", 'Contact Number <span class="enq-req">*</span>', `<input id="enqQLPhone" name="quickLeadPhone" type="tel" autocomplete="tel" class="enq-input" placeholder="Phone Number">`)}
-            ${ctrl("enqQLAddress", "Address (Optional)", `<input id="enqQLAddress" name="quickLeadAddress" type="text" autocomplete="street-address" class="enq-input" placeholder="City / Address">`)}
-          </div>
-          <div style="margin-top:10px;display:flex;gap:8px;">
-            <button type="button" class="enq-btn is-sm is-success" id="enqQLSaveBtn">Create &amp; Link Lead</button>
-            <button type="button" class="enq-btn is-sm" id="enqQLCancelBtn">Close</button>
-          </div>
+          ${asCtrl("enqCommodityName", 'Primary Goods / Commodity <span class="enq-req">*</span>', {
+            name: "commodity_name",
+            value: f.commodity_name,
+            options: commodityOptionsList(),
+            placeholder: "Search or type to add commodity...",
+            searchPlaceholder: "Type commodity (e.g. Steel Coils)...",
+            emptyText: "No match — keep typing and click Add New Option",
+            allowCreate: true,
+            onCreate: async (q) => {
+              const res = await createMasterOption("goods_categories", q);
+              if (res && res.ok) {
+                state.form.primary_goods_category_id = res.value;
+                return { ok: true, value: res.label, label: res.label };
+              }
+              return { ok: false };
+            },
+            onChange: (val) => {
+              state.form.commodity_name = val || "";
+              const found = (state.masters.goods_categories || []).find(r => String(r.master_name || "").toLowerCase() === String(val || "").toLowerCase());
+              state.form.primary_goods_category_id = found ? String(found.goods_category_id) : "";
+            }
+          }, "is-span-2")}
         </div>`);
 
       const secB = secWrap("B", "Goods / Cargo Details & Independent Hazardous Assessment", "Conditional B2–B6 sections by Physical Form + B7 Hazmat", "is-teal", `
@@ -621,12 +1024,20 @@
               ${f.cargo_items.length > 1 ? `<button type="button" class="enq-btn is-sm is-danger" data-rm-cargo="${i}">Remove</button>` : ""}
             </div>
             <div class="enq-grid is-cols-4">
-              ${ctrl(`enqCiNog${i}`, "Nature of Goods", sel(`enqCiNog${i}`, `cargo_nog_${i}`, masterOpts("nature_of_goods", c.nature_of_goods_id), { arr: "cargo_items", i, k: "nature_of_goods_id" }))}
+              ${masterAsCtrl(`enqCiNog${i}`, "Nature of Goods", "nature_of_goods", c.nature_of_goods_id, v => { c.nature_of_goods_id = v || ""; }, { name: `cargo_nog_${i}` })}
               ${ctrl(`enqCiName${i}`, 'Goods Name <span class="enq-req">*</span>', txt(`enqCiName${i}`, `cargo_name_${i}`, c.item_name, { arr: "cargo_items", i, k: "item_name" }))}
-              ${ctrl(`enqCiCat${i}`, "Goods Category", sel(`enqCiCat${i}`, `cargo_cat_${i}`, masterOpts("goods_categories", c.goods_category_id), { arr: "cargo_items", i, k: "goods_category_id" }))}
-              ${ctrl(`enqCiCls${i}`, "Cargo Classification", sel(`enqCiCls${i}`, `cargo_cls_${i}`, optHtml([{ v: "ORDINARY", l: "Ordinary Cargo" }, { v: "SPECIAL", l: "Special Cargo" }, { v: "HAZARDOUS", l: "Hazardous Cargo" }], "v", r => r.l, c.cargo_classification), { arr: "cargo_items", i, k: "cargo_classification", rerender: true }))}
-              ${ctrl(`enqCiForm${i}`, "Physical Form", sel(`enqCiForm${i}`, `cargo_form_${i}`, masterOpts("physical_forms", c.physical_form_id), { arr: "cargo_items", i, k: "physical_form_id", rerender: true }))}
-              ${ctrl(`enqCiHand${i}`, "Cargo Handling Type", sel(`enqCiHand${i}`, `cargo_hand_${i}`, optHtml(["PACKAGED", "LOOSE", "BULK", "SPECIAL_CONTAINER"].map(x => ({ v: x })), "v", r => r.v.replace(/_/g, " "), c.cargo_handling_type), { arr: "cargo_items", i, k: "cargo_handling_type", rerender: true }))}
+              ${masterAsCtrl(`enqCiCat${i}`, "Goods Category", "goods_categories", c.goods_category_id, v => { c.goods_category_id = v || ""; }, { name: `cargo_cat_${i}` })}
+              ${asCtrl(`enqCiCls${i}`, "Cargo Classification", {
+                name: `cargo_cls_${i}`, value: c.cargo_classification || "ORDINARY", clearable: false,
+                options: [{ value: "ORDINARY", label: "Ordinary Cargo" }, { value: "SPECIAL", label: "Special Cargo" }, { value: "HAZARDOUS", label: "Hazardous Cargo" }],
+                onChange: v => { c.cargo_classification = v || "ORDINARY"; renderEntryForm(); }
+              })}
+              ${masterAsCtrl(`enqCiForm${i}`, "Physical Form", "physical_forms", c.physical_form_id, v => { c.physical_form_id = v || ""; renderEntryForm(); }, { name: `cargo_form_${i}`, allowCreate: false })}
+              ${asCtrl(`enqCiHand${i}`, "Cargo Handling Type", {
+                name: `cargo_hand_${i}`, value: c.cargo_handling_type || "PACKAGED", clearable: false,
+                options: ["PACKAGED", "LOOSE", "BULK", "SPECIAL_CONTAINER"].map(x => ({ value: x, label: x.replace(/_/g, " ") })),
+                onChange: v => { c.cargo_handling_type = v || "PACKAGED"; renderEntryForm(); }
+              })}
               ${ctrl(`enqCiVal${i}`, "Goods Value", txt(`enqCiVal${i}`, `cargo_val_${i}`, c.goods_value, { type: "number", min: 0, step: "0.01", arr: "cargo_items", i, k: "goods_value" }))}
               ${ctrl(`enqCiDesc${i}`, "Goods Description", txt(`enqCiDesc${i}`, `cargo_desc_${i}`, c.cargo_description, { arr: "cargo_items", i, k: "cargo_description" }))}
               <div class="enq-field">${chk(`enqCiSpc${i}`, `cargo_spc_${i}`, "Special Handling Required", c.special_handling_required, { arr: "cargo_items", i, k: "special_handling_required" })}</div>
@@ -634,25 +1045,29 @@
               ${ctrl(`enqCiRem${i}`, "Cargo Remarks", txt(`enqCiRem${i}`, `cargo_rem_${i}`, c.remarks, { arr: "cargo_items", i, k: "remarks" }), "is-span-2")}
             </div>
             ${fc === "SOLID" ? `<div class="enq-cond-box"><p class="enq-cond-title">B2 · Solid Goods Details</p><div class="enq-grid is-cols-4">
-              ${ctrl(`enqSldPkg${i}`, "Packaging Type", sel(`enqSldPkg${i}`, `sld_pkg_${i}`, masterOpts("packaging_types", c.packaging_type_id), { arr: "cargo_items", i, k: "packaging_type_id" }))}
+              ${masterAsCtrl(`enqSldPkg${i}`, "Packaging Type", "packaging_types", c.packaging_type_id, v => { c.packaging_type_id = v || ""; }, { name: `sld_pkg_${i}` })}
               ${ctrl(`enqSldCnt${i}`, "Number of Packages", txt(`enqSldCnt${i}`, `sld_cnt_${i}`, c.package_count, { type: "number", min: 0, arr: "cargo_items", i, k: "package_count" }))}
               ${ctrl(`enqSldQty${i}`, "Total Cargo Quantity", txt(`enqSldQty${i}`, `sld_qty_${i}`, c.quantity, { type: "number", min: 0, step: "0.001", arr: "cargo_items", i, k: "quantity" }))}
-              ${ctrl(`enqSldUnit${i}`, "Quantity Unit", sel(`enqSldUnit${i}`, `sld_unit_${i}`, masterOpts("quantity_units", c.quantity_unit_id), { arr: "cargo_items", i, k: "quantity_unit_id" }))}
+              ${masterAsCtrl(`enqSldUnit${i}`, "Quantity Unit", "quantity_units", c.quantity_unit_id, v => { c.quantity_unit_id = v || ""; }, { name: `sld_unit_${i}` })}
               ${ctrl(`enqSldWt${i}`, "Approx Gross Weight (KG)", txt(`enqSldWt${i}`, `sld_wt_${i}`, c.gross_weight_kg, { type: "number", min: 0, step: "0.001", arr: "cargo_items", i, k: "gross_weight_kg" }))}
               ${ctrl(`enqSldL${i}`, "Length", txt(`enqSldL${i}`, `sld_l_${i}`, c.length_val, { type: "number", min: 0, step: "0.01", arr: "cargo_items", i, k: "length_val" }))}
               ${ctrl(`enqSldW${i}`, "Width", txt(`enqSldW${i}`, `sld_w_${i}`, c.width_val, { type: "number", min: 0, step: "0.01", arr: "cargo_items", i, k: "width_val" }))}
               ${ctrl(`enqSldH${i}`, "Height", txt(`enqSldH${i}`, `sld_h_${i}`, c.height_val, { type: "number", min: 0, step: "0.01", arr: "cargo_items", i, k: "height_val" }))}
-              ${ctrl(`enqSldDu${i}`, "Dimension Unit", sel(`enqSldDu${i}`, `sld_du_${i}`, optHtml(["ft", "in", "cm", "m"].map(x => ({ v: x })), "v", r => r.v, c.dimension_unit || "ft"), { arr: "cargo_items", i, k: "dimension_unit" }))}
+              ${asCtrl(`enqSldDu${i}`, "Dimension Unit", {
+                name: `sld_du_${i}`, value: c.dimension_unit || "ft", clearable: false,
+                options: ["ft", "in", "cm", "m"].map(x => ({ value: x, label: x })),
+                onChange: v => { c.dimension_unit = v || "ft"; }
+              })}
               <div class="enq-field">${chk(`enqSldStk${i}`, `sld_stk_${i}`, "Stackable Cargo", c.is_stackable, { arr: "cargo_items", i, k: "is_stackable" })}</div>
               <div class="enq-field">${chk(`enqSldFrg${i}`, `sld_frg_${i}`, "Fragile Cargo", c.is_fragile, { arr: "cargo_items", i, k: "is_fragile" })}</div>
               ${ctrl(`enqSldIns${i}`, "Loading Instructions", txt(`enqSldIns${i}`, `sld_ins_${i}`, c.handling_instructions, { arr: "cargo_items", i, k: "handling_instructions" }))}
             </div></div>` : ""}
             ${fc === "PACKAGED_LIQUID" ? `<div class="enq-cond-box"><p class="enq-cond-title">B3 · Packaged Liquid Cargo Details</p><div class="enq-grid is-cols-4">
               ${ctrl(`enqPlCat${i}`, "Liquid Category", txt(`enqPlCat${i}`, `pl_cat_${i}`, c.liquid_category, { arr: "cargo_items", i, k: "liquid_category" }))}
-              ${ctrl(`enqPlPkg${i}`, "Packaging Type", sel(`enqPlPkg${i}`, `pl_pkg_${i}`, masterOpts("packaging_types", c.packaging_type_id), { arr: "cargo_items", i, k: "packaging_type_id" }))}
+              ${masterAsCtrl(`enqPlPkg${i}`, "Packaging Type", "packaging_types", c.packaging_type_id, v => { c.packaging_type_id = v || ""; }, { name: `pl_pkg_${i}` })}
               ${ctrl(`enqPlCnt${i}`, "Number of Containers", txt(`enqPlCnt${i}`, `pl_cnt_${i}`, c.container_count, { type: "number", min: 0, arr: "cargo_items", i, k: "container_count" }))}
               ${ctrl(`enqPlCap${i}`, "Capacity Per Container", txt(`enqPlCap${i}`, `pl_cap_${i}`, c.container_capacity, { type: "number", min: 0, step: "0.01", arr: "cargo_items", i, k: "container_capacity" }))}
-              ${ctrl(`enqPlCapU${i}`, "Capacity Unit", sel(`enqPlCapU${i}`, `pl_capu_${i}`, masterOpts("quantity_units", c.container_capacity_unit_id), { arr: "cargo_items", i, k: "container_capacity_unit_id" }))}
+              ${masterAsCtrl(`enqPlCapU${i}`, "Capacity Unit", "quantity_units", c.container_capacity_unit_id, v => { c.container_capacity_unit_id = v || ""; }, { name: `pl_capu_${i}` })}
               ${ctrl(`enqPlTot${i}`, "Total Liquid Quantity", txt(`enqPlTot${i}`, `pl_tot_${i}`, c.total_liquid_quantity, { type: "number", min: 0, step: "0.01", arr: "cargo_items", i, k: "total_liquid_quantity" }))}
               ${ctrl(`enqPlMat${i}`, "Container Material", txt(`enqPlMat${i}`, `pl_mat_${i}`, c.container_material, { arr: "cargo_items", i, k: "container_material", ph: "HDPE / MS / Tin" }))}
               ${ctrl(`enqPlWt${i}`, "Approx Gross Weight (KG)", txt(`enqPlWt${i}`, `pl_wt_${i}`, c.gross_weight_kg, { type: "number", min: 0, step: "0.001", arr: "cargo_items", i, k: "gross_weight_kg" }))}
@@ -675,15 +1090,19 @@
             </div></div>` : ""}
             ${fc === "GASEOUS" ? `<div class="enq-cond-box"><p class="enq-cond-title">B5 · Gaseous Cargo Details</p><div class="enq-grid is-cols-4">
               ${ctrl(`enqGsCat${i}`, "Gas Category", txt(`enqGsCat${i}`, `gs_cat_${i}`, c.gas_category, { arr: "cargo_items", i, k: "gas_category" }))}
-              ${ctrl(`enqGsFrm${i}`, "Storage Form", sel(`enqGsFrm${i}`, `gs_frm_${i}`, optHtml(["COMPRESSED", "LIQUEFIED", "CRYOGENIC", "DISSOLVED"].map(x => ({ v: x })), "v", r => r.v, c.gas_storage_form), { arr: "cargo_items", i, k: "gas_storage_form" }))}
+              ${asCtrl(`enqGsFrm${i}`, "Storage Form", {
+                name: `gs_frm_${i}`, value: c.gas_storage_form || "",
+                options: ["COMPRESSED", "LIQUEFIED", "CRYOGENIC", "DISSOLVED"].map(x => ({ value: x, label: x })),
+                onChange: v => { c.gas_storage_form = v || ""; }
+              })}
               ${ctrl(`enqGsCnt${i}`, "Number of Cylinders", txt(`enqGsCnt${i}`, `gs_cnt_${i}`, c.cylinder_count, { type: "number", min: 0, arr: "cargo_items", i, k: "cylinder_count" }))}
               ${ctrl(`enqGsCap${i}`, "Cylinder Capacity", txt(`enqGsCap${i}`, `gs_cap_${i}`, c.cylinder_capacity, { type: "number", min: 0, step: "0.01", arr: "cargo_items", i, k: "cylinder_capacity" }))}
-              ${ctrl(`enqGsCapU${i}`, "Capacity Unit", sel(`enqGsCapU${i}`, `gs_capu_${i}`, masterOpts("quantity_units", c.cylinder_capacity_unit_id), { arr: "cargo_items", i, k: "cylinder_capacity_unit_id" }))}
+              ${masterAsCtrl(`enqGsCapU${i}`, "Capacity Unit", "quantity_units", c.cylinder_capacity_unit_id, v => { c.cylinder_capacity_unit_id = v || ""; }, { name: `gs_capu_${i}` })}
               ${ctrl(`enqGsPrs${i}`, "Pressure Rating (Bar)", txt(`enqGsPrs${i}`, `gs_prs_${i}`, c.pressure_rating_bar, { type: "number", min: 0, step: "0.1", arr: "cargo_items", i, k: "pressure_rating_bar" }))}
               ${ctrl(`enqGsVeh${i}`, "Special Vehicle Req.", txt(`enqGsVeh${i}`, `gs_veh_${i}`, c.special_vehicle_requirement, { arr: "cargo_items", i, k: "special_vehicle_requirement" }), "is-span-2")}
             </div></div>` : ""}
             ${fc === "SEMI_SOLID" ? `<div class="enq-cond-box"><p class="enq-cond-title">B6 · Semi-Solid Cargo Details</p><div class="enq-grid is-cols-4">
-              ${ctrl(`enqSsPkg${i}`, "Packaging / Storage Type", sel(`enqSsPkg${i}`, `ss_pkg_${i}`, masterOpts("packaging_types", c.packaging_type_id), { arr: "cargo_items", i, k: "packaging_type_id" }))}
+              ${masterAsCtrl(`enqSsPkg${i}`, "Packaging / Storage Type", "packaging_types", c.packaging_type_id, v => { c.packaging_type_id = v || ""; }, { name: `ss_pkg_${i}` })}
               ${ctrl(`enqSsLm${i}`, "Loading Method", txt(`enqSsLm${i}`, `ss_lm_${i}`, c.loading_method, { arr: "cargo_items", i, k: "loading_method" }))}
               ${ctrl(`enqSsUm${i}`, "Unloading Method", txt(`enqSsUm${i}`, `ss_um_${i}`, c.unloading_method, { arr: "cargo_items", i, k: "unloading_method" }))}
               ${ctrl(`enqSsVis${i}`, "Viscosity Grade", txt(`enqSsVis${i}`, `ss_vis_${i}`, c.viscosity_grade, { arr: "cargo_items", i, k: "viscosity_grade" }))}
@@ -703,13 +1122,21 @@
               <div class="enq-item-head"><strong>Hazard Assessment #${i + 1}</strong><button type="button" class="enq-btn is-sm is-danger" data-rm-hazard="${i}">Remove</button></div>
               <div class="enq-grid is-cols-4">
                 ${ctrl(`enqHzProd${i}`, "Hazardous Product Name", txt(`enqHzProd${i}`, `hz_prod_${i}`, h.hazardous_product_name, { arr: "hazardous_assessments", i, k: "hazardous_product_name" }))}
-                ${ctrl(`enqHzCls${i}`, 'Hazard Class (UN) <span class="enq-req">*</span>', sel(`enqHzCls${i}`, `hz_cls_${i}`, masterOpts("hazard_classifications", h.hazard_class_id), { arr: "hazardous_assessments", i, k: "hazard_class_id" }))}
+                ${masterAsCtrl(`enqHzCls${i}`, 'Hazard Class (UN) <span class="enq-req">*</span>', "hazard_classifications", h.hazard_class_id, v => { h.hazard_class_id = v || ""; }, { name: `hz_cls_${i}` })}
                 ${ctrl(`enqHzUn${i}`, "UN Number", txt(`enqHzUn${i}`, `hz_un_${i}`, h.un_number, { arr: "hazardous_assessments", i, k: "un_number", ph: "e.g., UN1263" }))}
                 ${ctrl(`enqHzPsn${i}`, "Proper Shipping Name", txt(`enqHzPsn${i}`, `hz_psn_${i}`, h.proper_shipping_name, { arr: "hazardous_assessments", i, k: "proper_shipping_name" }))}
                 ${ctrl(`enqHzSub${i}`, "Subsidiary Risk", txt(`enqHzSub${i}`, `hz_sub_${i}`, h.subsidiary_risk, { arr: "hazardous_assessments", i, k: "subsidiary_risk" }))}
-                ${ctrl(`enqHzPg${i}`, "Packing Group", sel(`enqHzPg${i}`, `hz_pg_${i}`, optHtml(["I", "II", "III", "NA"].map(x => ({ v: x })), "v", r => r.v, h.packing_group || "NA"), { arr: "hazardous_assessments", i, k: "packing_group" }))}
+                ${asCtrl(`enqHzPg${i}`, "Packing Group", {
+                  name: `hz_pg_${i}`, value: h.packing_group || "NA", clearable: false,
+                  options: ["I", "II", "III", "NA"].map(x => ({ value: x, label: x })),
+                  onChange: v => { h.packing_group = v || "NA"; }
+                })}
                 ${ctrl(`enqHzFp${i}`, "Flash Point (°C)", txt(`enqHzFp${i}`, `hz_fp_${i}`, h.flash_point_celsius, { type: "number", step: "0.1", arr: "hazardous_assessments", i, k: "flash_point_celsius" }))}
-                ${ctrl(`enqHzVs${i}`, "Verification Status", sel(`enqHzVs${i}`, `hz_vs_${i}`, optHtml(["Pending Verification", "Verified", "Rejected"].map(x => ({ v: x })), "v", r => r.v, h.verification_status || "Pending Verification"), { arr: "hazardous_assessments", i, k: "verification_status" }))}
+                ${asCtrl(`enqHzVs${i}`, "Verification Status", {
+                  name: `hz_vs_${i}`, value: h.verification_status || "Pending Verification", clearable: false,
+                  options: ["Pending Verification", "Verified", "Rejected"].map(x => ({ value: x, label: x })),
+                  onChange: v => { h.verification_status = v || "Pending Verification"; }
+                })}
                 ${ctrl(`enqHzMsds${i}`, "SDS / MSDS Document URL", txt(`enqHzMsds${i}`, `hz_msds_${i}`, h.msds_file_url, { type: "url", arr: "hazardous_assessments", i, k: "msds_file_url", ph: "https://..." }))}
                 ${ctrl(`enqHzEcn${i}`, "Emergency Contact", txt(`enqHzEcn${i}`, `hz_ecn_${i}`, h.emergency_contact_name, { ac: "name", arr: "hazardous_assessments", i, k: "emergency_contact_name" }))}
                 ${ctrl(`enqHzEcp${i}`, "Emergency Phone", txt(`enqHzEcp${i}`, `hz_ecp_${i}`, h.emergency_contact_phone, { type: "tel", ac: "tel", arr: "hazardous_assessments", i, k: "emergency_contact_phone" }))}
@@ -720,15 +1147,15 @@
 
       const secC = secWrap("C", "Vehicle Requirement", "Customer requirement only (separate from actual fleet allocation)", "", `
         <div class="enq-grid is-cols-4">
-          ${ctrl("enqVehType", "Required Vehicle Type", sel("enqVehType", "vehicle_type_id", masterOpts("vehicle_types", f.vehicle_type_id)))}
+          ${masterAsCtrl("enqVehType", "Required Vehicle Type", "vehicle_types", f.vehicle_type_id, v => { state.form.vehicle_type_id = v || ""; }, { name: "vehicle_type_id" })}
           ${ctrl("enqVehCat", "Vehicle Category", txt("enqVehCat", "vehicle_category", f.vehicle_category, { ph: "HCV / MCV / LCV / Trailer" }))}
-          ${ctrl("enqVehBody", "Body Type", sel("enqVehBody", "vehicle_body_type_id", masterOpts("vehicle_body_types", f.vehicle_body_type_id)))}
+          ${masterAsCtrl("enqVehBody", "Body Type", "vehicle_body_types", f.vehicle_body_type_id, v => { state.form.vehicle_body_type_id = v || ""; }, { name: "vehicle_body_type_id" })}
           ${ctrl("enqVehCnt", "Number of Vehicles", txt("enqVehCnt", "expected_vehicle_count", f.expected_vehicle_count, { type: "number", min: 1 }))}
           ${ctrl("enqBodyL", "Body Length (ft)", txt("enqBodyL", "body_length_ft", f.body_length_ft, { type: "number", min: 0, step: "0.1" }))}
           ${ctrl("enqBodyW", "Body Width (ft)", txt("enqBodyW", "body_width_ft", f.body_width_ft, { type: "number", min: 0, step: "0.1" }))}
           ${ctrl("enqBodyH", "Body Height (ft)", txt("enqBodyH", "body_height_ft", f.body_height_ft, { type: "number", min: 0, step: "0.1" }))}
           ${ctrl("enqPayload", "Required Payload Capacity", txt("enqPayload", "required_payload_capacity", f.required_payload_capacity, { type: "number", min: 0, step: "0.01" }))}
-          ${ctrl("enqPayloadUnit", "Payload Unit", sel("enqPayloadUnit", "payload_unit_id", masterOpts("quantity_units", f.payload_unit_id)))}
+          ${masterAsCtrl("enqPayloadUnit", "Payload Unit", "quantity_units", f.payload_unit_id, v => { state.form.payload_unit_id = v || ""; }, { name: "payload_unit_id" })}
           ${ctrl("enqAxle", "Axle Configuration", txt("enqAxle", "axle_configuration", f.axle_configuration, { ph: "6 / 10 / 12 / 14 / 18 Wheeler" }))}
           ${ctrl("enqSpcBody", "Special Body Requirement", txt("enqSpcBody", "special_body_requirement", f.special_body_requirement), "is-span-2")}
           ${ctrl("enqVehEquip", "Equipment Requirement", txt("enqVehEquip", "vehicle_equipment_requirement", f.vehicle_equipment_requirement), "is-span-2")}
@@ -800,10 +1227,18 @@
               <div class="enq-item-card">
                 <div class="enq-item-head"><strong>Equipment #${i + 1}</strong><button type="button" class="enq-btn is-sm is-danger" data-rm-equip="${i}">Remove</button></div>
                 <div class="enq-grid is-cols-4">
-                  ${ctrl(`enqEqStg${i}`, "Stage", sel(`enqEqStg${i}`, `eq_stg_${i}`, optHtml(["LOADING", "UNLOADING", "BOTH"].map(x => ({ v: x })), "v", r => r.v, eq.stage), { arr: "equipment_requirements", i, k: "stage" }))}
-                  ${ctrl(`enqEqTyp${i}`, "Equipment Type", sel(`enqEqTyp${i}`, `eq_typ_${i}`, masterOpts("equipment_types", eq.equipment_type_id), { arr: "equipment_requirements", i, k: "equipment_type_id" }))}
+                  ${asCtrl(`enqEqStg${i}`, "Stage", {
+                    name: `eq_stg_${i}`, value: eq.stage || "LOADING", clearable: false,
+                    options: ["LOADING", "UNLOADING", "BOTH"].map(x => ({ value: x, label: x })),
+                    onChange: v => { eq.stage = v || "LOADING"; }
+                  })}
+                  ${masterAsCtrl(`enqEqTyp${i}`, "Equipment Type", "equipment_types", eq.equipment_type_id, v => { eq.equipment_type_id = v || ""; }, { name: `eq_typ_${i}` })}
                   ${ctrl(`enqEqQty${i}`, "Quantity", txt(`enqEqQty${i}`, `eq_qty_${i}`, eq.quantity_required, { type: "number", min: 1, arr: "equipment_requirements", i, k: "quantity_required" }))}
-                  ${ctrl(`enqEqPrv${i}`, "Provided By", sel(`enqEqPrv${i}`, `eq_prv_${i}`, optHtml(["CUSTOMER", "TRANSPORTER", "THIRD_PARTY"].map(x => ({ v: x })), "v", r => r.v, eq.provided_by), { arr: "equipment_requirements", i, k: "provided_by" }))}
+                  ${asCtrl(`enqEqPrv${i}`, "Provided By", {
+                    name: `eq_prv_${i}`, value: eq.provided_by || "CUSTOMER", clearable: false,
+                    options: ["CUSTOMER", "TRANSPORTER", "THIRD_PARTY"].map(x => ({ value: x, label: x.replace(/_/g, " ") })),
+                    onChange: v => { eq.provided_by = v || "CUSTOMER"; }
+                  })}
                 </div>
               </div>`).join("")}
           </div>` : ""}`);
@@ -846,7 +1281,7 @@
             <div class="enq-item-card is-delivery">
               <div class="enq-item-head"><strong>Document #${i + 1}</strong><button type="button" class="enq-btn is-sm is-danger" data-rm-doc="${i}">Remove</button></div>
               <div class="enq-grid is-cols-4">
-                ${ctrl(`enqDcTyp${i}`, "Document Type", sel(`enqDcTyp${i}`, `doc_typ_${i}`, masterOpts("document_types", doc.document_type_id), { arr: "documents", i, k: "document_type_id" }))}
+                ${masterAsCtrl(`enqDcTyp${i}`, "Document Type", "document_types", doc.document_type_id, v => { doc.document_type_id = v || ""; }, { name: `doc_typ_${i}` })}
                 ${ctrl(`enqDcName${i}`, "Document Name", txt(`enqDcName${i}`, `doc_name_${i}`, doc.document_name, { arr: "documents", i, k: "document_name" }))}
                 ${ctrl(`enqDcNo${i}`, "Document Number", txt(`enqDcNo${i}`, `doc_no_${i}`, doc.document_number, { arr: "documents", i, k: "document_number" }))}
                 ${ctrl(`enqDcUrl${i}`, "Document URL (https://)", txt(`enqDcUrl${i}`, `doc_url_${i}`, doc.file_url, { type: "url", arr: "documents", i, k: "file_url", ph: "https://..." }))}
@@ -869,9 +1304,9 @@
       const secI = secWrap("I", "Commercial Requirements", "Rate Basis, Payment Terms & Bidding / Tendering", "is-teal", `
         <div class="enq-grid is-cols-4">
           ${ctrl("enqExpRate", "Expected Freight Rate", txt("enqExpRate", "expected_rate_amount", f.expected_rate_amount, { type: "number", min: 0, step: "0.01" }))}
-          ${ctrl("enqRateBasis", "Rate Basis (Master)", sel("enqRateBasis", "rate_basis_id", masterOpts("rate_basis", f.rate_basis_id)))}
+          ${masterAsCtrl("enqRateBasis", "Rate Basis", "rate_basis", f.rate_basis_id, v => { state.form.rate_basis_id = v || ""; }, { name: "rate_basis_id" })}
           ${ctrl("enqFrtResp", "Freight Payment Resp.", txt("enqFrtResp", "freight_payment_responsibility", f.freight_payment_responsibility, { ph: "Paid / To-Pay / TBB" }))}
-          ${ctrl("enqPayTerm", "Payment Terms (Master)", sel("enqPayTerm", "payment_term_id", masterOpts("payment_terms", f.payment_term_id)))}
+          ${masterAsCtrl("enqPayTerm", "Payment Terms", "payment_terms", f.payment_term_id, v => { state.form.payment_term_id = v || ""; }, { name: "payment_term_id" })}
           ${ctrl("enqCredDays", "Credit Period (Days)", txt("enqCredDays", "credit_period_days", f.credit_period_days, { type: "number", min: 0 }))}
           ${ctrl("enqBillFreq", "Billing Frequency", txt("enqBillFreq", "billing_frequency", f.billing_frequency, { ph: "Per Trip / Weekly / Monthly" }))}
           ${ctrl("enqLdChgAmt", "Loading Charges", txt("enqLdChgAmt", "loading_charges_amount", f.loading_charges_amount, { type: "number", min: 0, step: "0.01" }))}
@@ -880,7 +1315,11 @@
           ${ctrl("enqOthChg", "Other Additional Charges", txt("enqOthChg", "other_additional_charges", f.other_additional_charges))}
           ${ctrl("enqGstReq", "GST Requirement", txt("enqGstReq", "gst_requirement", f.gst_requirement, { ph: "FCM / RCM" }))}
           <div class="enq-flag-card">${chk("enqBidFlag", "customer_bidding_tendering", "Bidding / Tendering?", f.customer_bidding_tendering)}</div>
-          ${f.customer_bidding_tendering ? ctrl("enqBidMode", "Bidding Mode", sel("enqBidMode", "bidding_mode", optHtml(["ONLINE", "OFFLINE", "BOTH"].map(x => ({ v: x })), "v", r => r.v, f.bidding_mode || "ONLINE"), { rerender: true })) : ""}
+          ${f.customer_bidding_tendering ? asCtrl("enqBidMode", "Bidding Mode", {
+            name: "bidding_mode", value: f.bidding_mode || "ONLINE", clearable: false,
+            options: ["ONLINE", "OFFLINE", "BOTH"].map(x => ({ value: x, label: x })),
+            onChange: v => { state.form.bidding_mode = v || "ONLINE"; renderEntryForm(); }
+          }) : ""}
           ${(f.customer_bidding_tendering && f.bidding_mode !== "OFFLINE") ? ctrl("enqBidUrl", "Bidding Portal URL", txt("enqBidUrl", "bidding_portal_url", f.bidding_portal_url, { type: "url", ph: "https://..." }), "is-span-2") : ""}
           ${ctrl("enqComRem", "Commercial Remarks", area("enqComRem", "commercial_remarks", f.commercial_remarks), "is-span-full")}
         </div>`);
@@ -889,13 +1328,21 @@
         <div class="enq-grid is-cols-4">
           ${ctrl("enqMonTrips", "Expected Monthly Trips", txt("enqMonTrips", "expected_monthly_trips", f.expected_monthly_trips, { type: "number", min: 0 }))}
           ${ctrl("enqMonQty", "Expected Monthly Quantity", txt("enqMonQty", "expected_monthly_quantity", f.expected_monthly_quantity, { type: "number", min: 0, step: "0.001" }))}
-          ${ctrl("enqMonUnit", "Quantity Unit", sel("enqMonUnit", "monthly_quantity_unit_id", masterOpts("quantity_units", f.monthly_quantity_unit_id)))}
+          ${masterAsCtrl("enqMonUnit", "Quantity Unit", "quantity_units", f.monthly_quantity_unit_id, v => { state.form.monthly_quantity_unit_id = v || ""; }, { name: "monthly_quantity_unit_id" })}
           ${ctrl("enqMonVal", "Expected Monthly Value", txt("enqMonVal", "expected_monthly_value", f.expected_monthly_value, { type: "number", min: 0, step: "0.01" }))}
           ${ctrl("enqAnnVal", "Expected Annual Value", txt("enqAnnVal", "expected_annual_value", f.expected_annual_value, { type: "number", min: 0, step: "0.01" }))}
           ${ctrl("enqStartDt", "Expected Business Start Date", txt("enqStartDt", "expected_business_start_date", String(f.expected_business_start_date || "").slice(0, 10), { type: "date" }))}
           ${ctrl("enqContDur", "Expected Contract Duration", txt("enqContDur", "expected_contract_duration", f.expected_contract_duration, { type: "number", min: 0 }))}
-          ${ctrl("enqContUnit", "Contract Duration Unit", sel("enqContUnit", "contract_duration_unit", optHtml(["Days", "Months", "Years"].map(x => ({ v: x })), "v", r => r.v, f.contract_duration_unit || "Months")))}
-          ${ctrl("enqBizPot", "Business Potential", sel("enqBizPot", "business_potential", optHtml(["High", "Medium", "Low"].map(x => ({ v: x })), "v", r => r.v, f.business_potential)))}
+          ${asCtrl("enqContUnit", "Contract Duration Unit", {
+            name: "contract_duration_unit", value: f.contract_duration_unit || "Months", clearable: false,
+            options: ["Days", "Months", "Years"].map(x => ({ value: x, label: x })),
+            onChange: v => { state.form.contract_duration_unit = v || "Months"; }
+          })}
+          ${asCtrl("enqBizPot", "Business Potential", {
+            name: "business_potential", value: f.business_potential || "",
+            options: ["High", "Medium", "Low"].map(x => ({ value: x, label: x })),
+            onChange: v => { state.form.business_potential = v || ""; }
+          })}
           ${ctrl("enqOthOpp", "Other Business Opportunities", txt("enqOthOpp", "other_business_opportunities", f.other_business_opportunities), "is-span-2")}
           ${ctrl("enqOppRem", "Opportunity Remarks", txt("enqOppRem", "opportunity_remarks", f.opportunity_remarks))}
         </div>`);
@@ -912,7 +1359,11 @@
           ${ctrl("enqExpProf", "Expected Profitability", txt("enqExpProf", "expected_profitability", f.expected_profitability))}
           ${ctrl("enqQtPrep", "Quotation Prep Status", txt("enqQtPrep", "quotation_prep_status", f.quotation_prep_status))}
           ${ctrl("enqNextFu", "Next Follow-up Date", txt("enqNextFu", "next_followup_date", String(f.next_followup_date || "").slice(0, 10), { type: "date" }))}
-          ${ctrl("enqStatus", "Enquiry Status", sel("enqStatus", "enquiry_status", optHtml(["Open", "Quoted", "In Negotiation", "Confirmed", "Lost", "Closed"].map(x => ({ v: x })), "v", r => r.v, f.enquiry_status || "Open", "Select Status")))}
+          ${asCtrl("enqStatus", "Enquiry Status", {
+            name: "enquiry_status", value: f.enquiry_status || "Open", clearable: false,
+            options: ["Open", "Quoted", "In Negotiation", "Confirmed", "Lost", "Closed"].map(x => ({ value: x, label: x })),
+            onChange: v => { state.form.enquiry_status = v || "Open"; }
+          })}
           ${ctrl("enqLostRsn", "Lost Reason", txt("enqLostRsn", "lost_reason", f.lost_reason))}
           ${ctrl("enqIntRem", "Internal Remarks", area("enqIntRem", "internal_remarks", f.internal_remarks), "is-span-full")}
         </div>`);
@@ -939,41 +1390,60 @@
       ];
       formEl.innerHTML = groups.map(([id, html]) => `<div class="enq-tab-panel" data-enq-panel="${id}" role="tabpanel"${state.activeGroup === id ? "" : " hidden"}>${html}</div>`).join("");
       syncEnquiryGroupTabs();
+      mountFormSelects(formEl);
       bindFormEvents();
     }
 
     function bindFormEvents() {
       const formEl = $("enqEntryForm");
-      // Section cards are always visible within the selected group; no accordion state.
+
+      formEl.querySelectorAll("[data-party-type]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const next = btn.dataset.partyType;
+          if (state.form.subject_type === next) return;
+          state.form.subject_type = next;
+          state.linkedProfileHint = "";
+          if (next === "lead") {
+            state.form.customer_id = "";
+          } else if (next === "customer") {
+            state.form.lead_id = "";
+            state.form.business_profile_id = "";
+            state.form.lead_source_label = "";
+          } else {
+            state.form.lead_id = "";
+            state.form.customer_id = "";
+            state.form.business_profile_id = "";
+            state.form.lead_source_label = "";
+          }
+          renderEntryForm();
+        });
+      });
+
+      $("enqOpenObpBtn")?.addEventListener("click", () => {
+        if (typeof window.erpForms?.openLeadBusinessProfile === "function") {
+          window.erpForms.openLeadBusinessProfile({ forceSameTab: true });
+        } else {
+          showMsg("Lead Discovery & Qualification (OBP-01) is unavailable. Open it from CRM Workspace.", "error");
+        }
+      });
+
+      $("enqRefreshLeadsBtn")?.addEventListener("click", async () => {
+        try {
+          const r = await api("/api/leads/search?q=");
+          state.leads = r?.leads || [];
+          state.form.subject_type = "lead";
+          showMsg(`Refreshed ${state.leads.length} leads. Search & select the newly created lead below.`, "success");
+          renderEntryForm();
+        } catch (err) {
+          showMsg(err?.message || "Could not refresh leads.", "error");
+        }
+      });
 
       formEl.querySelectorAll("[data-f]").forEach(el => {
         const update = () => { state.form[el.dataset.f] = el.value; };
         el.addEventListener("input", update);
         el.addEventListener("change", () => {
           update();
-          if (el.dataset.f === "lead_id") {
-            const lead = state.leads.find(l => String(l.lead_id) === String(el.value));
-            if (lead) {
-              state.form.company_name = lead.company_name || lead.contact_person_name || "";
-              state.form.contact_person = lead.contact_person_name || "";
-              state.form.mobile = lead.contact_number || "";
-              state.form.party_address = lead.address || "";
-              if (lead.source_id) state.form.lead_source_id = String(lead.source_id);
-              renderEntryForm();
-            }
-            return;
-          }
-          if (el.dataset.f === "customer_id") {
-            const c = state.customers.find(x => String(x.customer_id) === String(el.value));
-            if (c) {
-              state.form.company_name = c.customer_name || "";
-              state.form.contact_person = c.primary_contact_person || "";
-              state.form.mobile = c.mobile_number || "";
-              state.form.email = c.email_address || "";
-              renderEntryForm();
-            }
-            return;
-          }
           if (el.dataset.rerender) renderEntryForm();
         });
       });
@@ -1008,40 +1478,6 @@
         });
       });
 
-      $("enqToggleQuickLead")?.addEventListener("click", () => {
-        const box = $("enqQuickLeadBox");
-        if (box) box.hidden = !box.hidden;
-      });
-      $("enqQLCancelBtn")?.addEventListener("click", () => { $("enqQuickLeadBox").hidden = true; });
-      $("enqQLSaveBtn")?.addEventListener("click", async () => {
-        const company_name = ($("enqQLCompany")?.value || "").trim();
-        const contact_person_name = ($("enqQLPerson")?.value || "").trim();
-        const contact_number = ($("enqQLPhone")?.value || "").trim();
-        const address = ($("enqQLAddress")?.value || "").trim();
-        if (!company_name || !contact_person_name || !contact_number) {
-          return showMsg("Company Name, Contact Person, and Contact Number are required to create a Lead.", "error");
-        }
-        try {
-          const r = await api("/api/enq/enquiries/create-lead", {
-            company_name, contact_person_name, contact_number, address,
-            source_id: state.form.lead_source_id || null
-          }, "POST");
-          const lead = r?.lead;
-          if (!lead) throw new Error("Failed to create Lead.");
-          state.leads.unshift(lead);
-          state.form.subject_type = "lead";
-          state.form.lead_id = String(lead.lead_id);
-          state.form.company_name = lead.company_name;
-          state.form.contact_person = lead.contact_person_name;
-          state.form.mobile = lead.contact_number;
-          state.form.party_address = lead.address || "";
-          showMsg(`Lead ${lead.lead_code} created & linked to this Enquiry.`, "success");
-          renderEntryForm();
-        } catch (err) {
-          showMsg(err.message || "Could not create Lead.", "error");
-        }
-      });
-
       $("enqAddCargo")?.addEventListener("click", () => { state.form.cargo_items.push(emptyCargo()); renderEntryForm(); });
       $("enqAddHazard")?.addEventListener("click", () => { state.form.hazardous_assessments.push(emptyHazard()); renderEntryForm(); });
       $("enqAddPickup")?.addEventListener("click", () => { state.form.pickup_locations.push(emptyPickup()); renderEntryForm(); });
@@ -1058,12 +1494,24 @@
 
     async function saveEnquiry(isDraft) {
       const f = state.form;
-      if (f.subject_type === "lead" && !f.lead_id) return showMsg("Please select an existing Lead or click + New Lead.", "error");
-      if (f.subject_type === "customer" && !f.customer_id) return showMsg("Please select a Customer.", "error");
+      if (f.subject_type === "new") {
+        switchEnquiryGroup("01");
+        return showMsg("Please record this Brand New party in Lead Discovery & Qualification (OBP-01) first, then click Refresh Leads & Select.", "error");
+      }
+      if (f.subject_type === "lead" && !f.lead_id) {
+        switchEnquiryGroup("01");
+        return showMsg("Please search and select a Lead in Tab 01.", "error");
+      }
+      if (f.subject_type === "customer" && !f.customer_id) {
+        switchEnquiryGroup("01");
+        return showMsg("Please search and select an Existing Customer in Tab 01.", "error");
+      }
       if (!isDraft && !String(f.commodity_name || "").trim()) {
-        return showMsg("Primary Goods / Commodity Name is required in Section A.", "error");
+        switchEnquiryGroup("01");
+        return showMsg("Primary Goods / Commodity is required in Section A.", "error");
       }
       if (f.customer_bidding_tendering && f.bidding_mode !== "OFFLINE" && f.bidding_portal_url && !safeHttpUrl(f.bidding_portal_url)) {
+        switchEnquiryGroup("04");
         return showMsg("Bidding Portal URL must start with http:// or https://", "error");
       }
       const loading_points = f.pickup_locations.map(p => ({
@@ -1078,17 +1526,25 @@
         ewayBillResponsibility: p.eway_bill_responsibility || ""
       }));
       if (!isDraft) {
-        for (const lp of loading_points) if (!/^\d{6}$/.test(lp.pinCode)) return showMsg("Valid 6-digit PIN code is required for all Pickup Points (Section D).", "error");
-        for (const up of unloading_points) if (!/^\d{6}$/.test(up.pinCode)) return showMsg("Valid 6-digit PIN code is required for all Delivery Points (Section D).", "error");
+        for (const lp of loading_points) if (!/^\d{6}$/.test(lp.pinCode)) {
+          switchEnquiryGroup("02");
+          return showMsg("Valid 6-digit PIN code is required for all Pickup Points (Section D).", "error");
+        }
+        for (const up of unloading_points) if (!/^\d{6}$/.test(up.pinCode)) {
+          switchEnquiryGroup("02");
+          return showMsg("Valid 6-digit PIN code is required for all Delivery Points (Section D).", "error");
+        }
       }
 
       const firstCargo = f.cargo_items[0] || {};
+      const activeBranchId = f.assigned_branch_id || (window.erpBranch?.activeId?.() || null);
       const payload = {
         ...f,
+        assigned_branch_id: activeBranchId,
         is_draft: Boolean(isDraft),
         enquiry_status: isDraft ? "Draft" : (f.enquiry_status === "Draft" ? "Open" : (f.enquiry_status || "Open")),
         primary_nature_of_goods_id: firstCargo.nature_of_goods_id || null,
-        primary_goods_category_id: firstCargo.goods_category_id || null,
+        primary_goods_category_id: f.primary_goods_category_id || firstCargo.goods_category_id || null,
         primary_physical_form_id: firstCargo.physical_form_id || null,
         primary_packaging_type_id: firstCargo.packaging_type_id || null,
         primary_quantity_unit_id: firstCargo.quantity_unit_id || null,
@@ -1118,16 +1574,16 @@
       }
     }
 
-    // ---------- SCREEN 03: MASTERS ----------
+    // ---------- SCREEN 03: DROPDOWN LISTS SETUP ----------
     function renderMasterForm(editRow = null) {
       const def = MASTER_DEFS.find(m => m.key === state.masterAdminKey) || MASTER_DEFS[0];
       state.editingMasterId = editRow ? editRow[def.pk] : null;
-      $("enqMasterFormTitle").textContent = editRow ? `Edit ${def.label}: ${editRow.master_code}` : `Add New ${def.label} Record`;
-      $("enqMasterSaveBtn").textContent = editRow ? "Update Master Record" : "+ Add Master Record";
+      $("enqMasterFormTitle").textContent = editRow ? `Edit ${def.label}: ${editRow.master_code}` : `Add New ${def.label} Option`;
+      $("enqMasterSaveBtn").textContent = editRow ? "Update Option" : "+ Add Option";
       $("enqMasterCancelEdit").hidden = !editRow;
       $("enqMasterAddGrid").innerHTML = `
-        ${ctrl("enqMstCode", 'Master Code <span class="enq-req">*</span>', `<input id="enqMstCode" name="master_code" autocomplete="off" class="enq-input" value="${esc(editRow?.master_code || "")}"${editRow ? " readonly" : ""} placeholder="e.g., CUST-01">`)}
-        ${ctrl("enqMstName", 'Master Name <span class="enq-req">*</span>', `<input id="enqMstName" name="master_name" autocomplete="off" class="enq-input" value="${esc(editRow?.master_name || "")}" placeholder="Unique name">`)}
+        ${ctrl("enqMstCode", 'Option Code <span class="enq-req">*</span>', `<input id="enqMstCode" name="master_code" autocomplete="off" class="enq-input" value="${esc(editRow?.master_code || "")}"${editRow ? " readonly" : ""} placeholder="e.g., ${def.prefix}-01">`)}
+        ${ctrl("enqMstName", 'Option Name <span class="enq-req">*</span>', `<input id="enqMstName" name="master_name" autocomplete="off" class="enq-input" value="${esc(editRow?.master_name || "")}" placeholder="Unique display name">`)}
         ${ctrl("enqMstDesc", "Description", `<input id="enqMstDesc" name="description" autocomplete="off" class="enq-input" value="${esc(editRow?.description || "")}" placeholder="Optional description">`)}
         ${def.extra.map(col => ctrl(`enqMstExtra_${col}`, esc(col.replace(/_/g, " ").toUpperCase()) + (col === "unit_symbol" ? ' <span class="enq-req">*</span>' : ""), `<input id="enqMstExtra_${col}" name="${col}" autocomplete="off" class="enq-input" data-mst-extra="${col}" value="${esc(editRow?.[col] ?? "")}">`)).join("")}`;
     }
@@ -1142,8 +1598,9 @@
         const res = await api(`/api/enq/masters/${key}?include_inactive=true` + (q ? `&q=${encodeURIComponent(q)}` : ""));
         state.masterAdminRows = res?.records || [];
         state.masters[key] = state.masterAdminRows;
+        syncFilterTypeSelect();
         if (!state.masterAdminRows.length) {
-          tbody.innerHTML = `<tr><td colspan="6" class="enq-empty">No records found.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="6" class="enq-empty">No options found.</td></tr>`;
           return;
         }
         tbody.innerHTML = state.masterAdminRows.map(row => {
@@ -1177,15 +1634,25 @@
           });
         });
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" class="enq-empty">${esc(err.message || "Failed to load Master.")}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" class="enq-empty">${esc(err.message || "Failed to load list.")}</td></tr>`;
       }
     }
 
     // Wire shell listeners
+    initToolbarSelects();
     host.querySelectorAll("[data-enq-main]").forEach(b => b.addEventListener("click", () => switchMainTab(b.dataset.enqMain)));
     host.querySelectorAll("[data-enq-group]").forEach(b => b.addEventListener("click", () => switchEnquiryGroup(b.dataset.enqGroup)));
+    $("enqStepPrevBtn").addEventListener("click", () => {
+      const idx = GROUP_ORDER.indexOf(state.activeGroup);
+      if (idx > 0) switchEnquiryGroup(GROUP_ORDER[idx - 1]);
+    });
+    $("enqStepNextBtn").addEventListener("click", () => {
+      const idx = GROUP_ORDER.indexOf(state.activeGroup);
+      if (idx >= 0 && idx < GROUP_ORDER.length - 1) switchEnquiryGroup(GROUP_ORDER[idx + 1]);
+    });
     $("enqNewBtn").addEventListener("click", async () => {
       state.form = defaultForm();
+      state.linkedProfileHint = "";
       state.activeGroup = "01";
       $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · NEW ENQUIRY";
       $("enqFormTitle").textContent = "New Enquiry Entry (Sections A–L)";
@@ -1200,9 +1667,6 @@
     $("enqModalClose").addEventListener("click", () => { $("enqViewModal").hidden = true; });
     $("enqRefreshBtn").addEventListener("click", loadRegister);
     $("enqSearchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); loadRegister(); } });
-    $("enqFilterStatus").addEventListener("change", loadRegister);
-    $("enqFilterType").addEventListener("change", renderRegisterTable);
-    $("enqSortBy").addEventListener("change", renderRegisterTable);
     $("enqSaveBtn").addEventListener("click", () => saveEnquiry(false));
     $("enqSaveDraftBtn").addEventListener("click", () => saveEnquiry(true));
     $("enqResetBtn").addEventListener("click", () => {
@@ -1214,11 +1678,12 @@
       }
       state.resetPending = false;
       $("enqResetBtn").textContent = "Reset";
+      state.linkedProfileHint = "";
       state.form = defaultForm();
+      state.activeGroup = "01";
       renderEntryForm();
       showMsg("Form reset.", "info");
     });
-    $("enqMasterSelect").addEventListener("change", (e) => { state.masterAdminKey = e.target.value; renderMasterForm(); loadMasterAdmin(); });
     $("enqMasterRefreshBtn").addEventListener("click", loadMasterAdmin);
     $("enqMasterSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); loadMasterAdmin(); } });
     $("enqMasterCancelEdit").addEventListener("click", () => renderMasterForm());
@@ -1231,23 +1696,22 @@
         description: ($("enqMstDesc")?.value || "").trim()
       };
       host.querySelectorAll("[data-mst-extra]").forEach(el => { if (el.value.trim() !== "") body[el.dataset.mstExtra] = el.value.trim(); });
-      if (!body.master_code || !body.master_name) return showMsg("Master Code and Name are required.", "error");
+      if (!body.master_code || !body.master_name) return showMsg("Option Code and Name are required.", "error");
       try {
         if (state.editingMasterId) {
           await api(`/api/enq/masters/${key}/${state.editingMasterId}`, body, "PATCH");
-          showMsg("Master record updated.", "success");
+          showMsg("Option updated.", "success");
         } else {
           await api(`/api/enq/masters/${key}`, body, "POST");
-          showMsg("Master record added.", "success");
+          showMsg("Option added to database.", "success");
         }
         renderMasterForm();
         await loadMasterAdmin();
       } catch (err) {
-        showMsg(err.message || "Master save failed.", "error");
+        showMsg(err.message || "Save failed.", "error");
       }
     });
 
-    // Immediately display the requested screen (so A–L Entry Form appears right away), then hydrate Masters & reference lists.
     if (startTab === "form") {
       switchMainTab("form");
     } else if (startTab === "masters") {
@@ -1276,6 +1740,7 @@
       },
       openNewForm: () => {
         state.form = defaultForm();
+        state.linkedProfileHint = "";
         state.activeGroup = "01";
         $("enqFormKicker").textContent = "ENQ-01 · SCREEN 02 · NEW ENQUIRY";
         $("enqFormTitle").textContent = "Enquiry Entry Form (Sections A–L)";

@@ -1230,7 +1230,7 @@ function renderDashboardWorkspace(host){
     <button type="button" id="efDbOpenReportBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill" data-tip="Open Summary Calculations &amp; KPIs (RPT-01)">${ic("doc")}<span>OPEN REPORTS (RPT-01)</span></button>
    </div>
    <div class="ef-ops-grid">
-    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (Register, Entry, Business Profile) and Enquiry Management (Register, ENQ-01 Entry Form, Masters).</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
+    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (LDM-01), Lead Discovery &amp; Qualification (OBP-01), and Enquiry Management (ENQ-01).</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
     <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>Customer Master, Lead Source Master, Employee Master, Branch Master &amp; Supplier status.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
     <div class="ef-ops-card is-amber"><span>MODULE · REPORT</span><h3>Reports</h3><p>Summary calculations and company-level reporting workspace.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickRpt">OPEN REPORTS →</button></div>
    </div>
@@ -1392,35 +1392,30 @@ function renderNewCrmWorkspace(host){
  host.innerHTML=`
  <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
   <header class="ef-title">
-   <span>CRM · BUSINESS DEVELOPMENT &amp; ENQUIRY WORKSPACE</span>
+   <span>CRM · LEAD, QUALIFICATION &amp; ENQUIRY WORKSPACE</span>
    <span class="erp-form-id-badge">CRM</span>
    <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>CRM CONTROL CENTER · LEAD &amp; ENQUIRY MANAGEMENT</strong><p>Manage Lead capture, verification and Business Profiles alongside Enquiry Register, ENQ-01 Entry Form (A–L) and 13 reusable Enquiry Masters.</p></div>
+    <div><strong>CRM WORKSPACE · SINGLE HUB FOR LEADS, DISCOVERY &amp; ENQUIRIES</strong><p>One clean card per module: capture &amp; verify leads in LDM-01, qualify requirements in OBP-01, and manage Enquiries &amp; dropdown lists inside ENQ-01.</p></div>
    </div>
 
    <div style="margin-bottom:18px;">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Management</strong>
+     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Management &amp; Discovery</strong>
      <span class="ef-section-pill">LDM-01 · OBP-01</span>
     </div>
     <div class="ef-ops-grid">
      <article class="ef-ops-card is-blue">
-      <span>LEAD MANAGEMENT · 01</span><h3>Lead Register</h3>
-      <p>Review imported batches, call verification queue and approved lead history inside Lead Management.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeadRegister">OPEN LEAD REGISTER →</button>
-     </article>
-     <article class="ef-ops-card is-blue">
-      <span>LEAD MANAGEMENT · 02</span><h3>Lead Entry</h3>
-      <p>Capture new leads manually, upload Excel templates and review exact duplicates.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD ENTRY →</button>
+      <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
+      <p>Lead Entry, Excel upload, duplicate review, call verification queue and full Lead Register in one place.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
      </article>
      <article class="ef-ops-card is-amber">
-      <span>LEAD MANAGEMENT · 03</span><h3>Business Profile</h3>
-      <p>Review open leads, capture business requirements, transportation problems and multiple routes.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN BUSINESS PROFILE →</button>
+      <span>OBP-01 · QUALIFICATION</span><h3>Lead Discovery &amp; Qualification</h3>
+      <p>Capture verified company basics, routes, fleet requirements, bidding/tendering links and dangerous goods details.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN QUALIFICATION (OBP-01) →</button>
      </article>
     </div>
    </div>
@@ -1432,37 +1427,18 @@ function renderNewCrmWorkspace(host){
     </div>
     <div class="ef-ops-grid">
      <article class="ef-ops-card is-teal">
-      <span>ENQUIRY MANAGEMENT · 01</span><h3>Enquiry Register</h3>
-      <p>Browse, search, filter, sort, view and edit saved enquiries with full DB history and status tracking.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqRegister">OPEN ENQUIRY REGISTER →</button>
-     </article>
-     <article class="ef-ops-card is-teal">
-      <span>ENQUIRY MANAGEMENT · 02</span><h3>Enquiry Entry Form (ENQ-01)</h3>
-      <p>Open the complete A–L Enquiry Entry Form with conditional B1–B7 cargo logic, Hazmat assessment and multi-point routes.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqForm">OPEN ENQUIRY ENTRY FORM →</button>
-     </article>
-     <article class="ef-ops-card is-purple">
-      <span>ENQUIRY MANAGEMENT · 03</span><h3>Enquiry Masters</h3>
-      <p>Manage all 13 dedicated reusable Enquiry Masters connected directly to ENQ-01 dropdowns and validations.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqMasters">OPEN ENQUIRY MASTERS →</button>
+      <span>ENQ-01 · ENQUIRIES</span><h3>Enquiry Management (ENQ-01)</h3>
+      <p>Includes Enquiry Register, tab-wise Entry Form (Sections A–L) with searchable dropdowns, and Dropdown Lists Setup.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqModule">OPEN ENQUIRY MANAGEMENT →</button>
      </article>
     </div>
    </div>
   </div>
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
- const lr=$("efCrmOpenLeadRegister");if(lr)lr.onclick=()=>{
-  leadMaster({forceReload:true,forceSameTab:true});
-  setTimeout(()=>{const tab=document.querySelector('#efLeadManagementV2 [data-ldm-view="calls"]');if(tab)tab.click();},0);
- };
- const l=$("efCrmOpenLeads");if(l)l.onclick=()=>{
-  leadMaster({forceReload:true,forceSameTab:true});
-  setTimeout(()=>{const tab=document.querySelector('#efLeadManagementV2 [data-ldm-view="entry"]');if(tab)tab.click();},0);
- };
+ const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true,forceSameTab:true});
  const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
- const er=$("efCrmOpenEnqRegister");if(er)er.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"register"});
- const ef=$("efCrmOpenEnqForm");if(ef)ef.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"form"});
- const em=$("efCrmOpenEnqMasters");if(em)em.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"masters"});
+ const enq=$("efCrmOpenEnqModule");if(enq)enq.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"register"});
 }
 
 function home(code,opts={}){
