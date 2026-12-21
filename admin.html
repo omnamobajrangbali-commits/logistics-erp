@@ -43,11 +43,15 @@
 <section class="view" id="view-company" hidden><div class="panel"><h2>COMPANY ACCESS CONTROL</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>User</th><th>Access</th></tr></thead><tbody id="accessBody"></tbody></table></div></div></section>
 <section class="view" id="view-audit" hidden><div class="panel"><h2>SECURITY AUDIT LOG</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>User</th><th>Company</th></tr></thead><tbody id="auditBody"></tbody></table></div></div></section>
 <section class="view" id="view-twofa" hidden><div class="panel">
-<h2>2FA SECURITY SETUP</h2><p>Use any RFC 6238 compatible authenticator, including KeePassXC on your PC. Standard TOTP does not require a paid subscription.</p>
-<div class="twofa-status-line"><p id="twofaStatus" role="status">Checking current 2FA status...</p><span id="twofaBadge" class="twofa-badge" hidden></span></div>
+<div class="twofa-card-heading"><h2>2FA SECURITY SETUP</h2><span id="twofaBadge" class="twofa-badge is-paused">DEACTIVE</span></div>
+<p>Manage administrator two-factor authentication. Your saved KeePassXC / Authenticator key is retained when 2FA is deactivated.</p>
+<div class="twofa-status-line"><p id="twofaStatus" role="status">Checking current 2FA status...</p></div>
 <div id="twofaManage" class="twofa-manage" hidden>
- <form id="twofaActionForm" autocomplete="off"><label>CONFIRM WITH CURRENT ADMIN PASSWORD<input id="twofaCurrentPassword" type="password" autocomplete="current-password" required maxlength="256"></label>
- <div class="twofa-actions"><button class="primary" id="twofaPause" type="submit" data-enabled="false" hidden>PAUSE 2FA TEMPORARILY</button><button class="primary" id="twofaResume" type="submit" data-enabled="true" hidden>RESUME 2FA</button><button class="secondary" id="twofaReset" type="button" hidden>RESET / NEW QR KEY</button></div></form>
+ <button class="primary" id="twofaDeactivate" type="button" hidden>Deactivate 2FA</button>
+ <button class="primary" id="twofaActivate" type="button" hidden>Activate 2FA</button>
+ <button class="twofa-link" id="twofaReset" type="button" hidden>Generate New Key / QR (replace device or app)</button>
+ <form id="twofaActionForm" autocomplete="off" hidden><label>CONFIRM WITH CURRENT ADMIN PASSWORD<input id="twofaCurrentPassword" type="password" autocomplete="current-password" maxlength="256"></label>
+ <div class="twofa-actions"><button class="primary" id="twofaConfirmDeactivate" type="submit">Confirm Deactivate</button><button class="secondary" id="twofaCancelDeactivate" type="button">Cancel</button></div></form>
 </div>
 <button class="primary" id="twofaStart" type="button" hidden>GENERATE QR &amp; SECRET KEY</button>
 <div id="twofaEnrollment" hidden><div class="twofa-setup-grid"><div><img id="twofaQr" alt="RAJA ERP TOTP setup QR code"></div><div><strong>MANUAL SECRET KEY</strong><p id="twofaSecret" class="twofa-secret"></p><small>KeePassXC: add a TOTP entry, paste the Base32 secret, and use 6 digits / 30 seconds.</small></div></div>
