@@ -2590,7 +2590,13 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    if (code === "BUD-01") {\n      prepareWorkspaceModuleScreen("BUDGET & PERFORMANCE", "BUD-01");\n      window.erpForms?.openModuleHome?.("BUD", { forceSameTab: true, inSplit: Boolean(opts.inSplit) });\n      setTcodeStatus("OPENED BUD-01 · BUDGET & PERFORMANCE", "success");\n      if (input) input.value = "BUD-01";\n      return;\n    }
+    if (code === "BUD-01") {
+      prepareWorkspaceModuleScreen("BUDGET & PERFORMANCE", "BUD-01");
+      window.erpForms?.openModuleHome?.("BUD", { forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED BUD-01 · BUDGET & PERFORMANCE", "success");
+      if (input) input.value = "BUD-01";
+      return;
+    }
 
     if (code === "RPT-01") {
       if (!window.erpForms?.openReportWorkspace) {
