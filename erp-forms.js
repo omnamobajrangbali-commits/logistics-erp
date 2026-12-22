@@ -2085,7 +2085,7 @@ function vehicleMaster(opts={}){
    host.textContent="Vehicle Identity Master module is unavailable. Reload the ERP page.";
    return;
   }
-  window.erpVehicleMaster({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),...opts});
+  window.erpVehicleMaster({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),onClose:opts.onClose||(()=>erpWindowManager.close("GEN-001")),...opts});
 }
 
 function customerMaster(opts={}){
