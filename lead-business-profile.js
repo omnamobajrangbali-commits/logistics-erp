@@ -68,9 +68,15 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     if (!root) return;
     root.querySelectorAll("label[for]").forEach(label => {
       const targetId = label.getAttribute("for");
-      if (targetId && document.getElementById(targetId)) return;
+      const target = targetId
+        ? Array.from(root.querySelectorAll("[id]")).find(node => node.id === targetId)
+        : null;
+      const targetIsLabelable = target &&
+        /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) &&
+        !(target.tagName === "INPUT" && target.type === "hidden");
+      if (targetIsLabelable) return;
       const scope = label.closest(".obp-field, .obp-route-row, .obp-field-wrap") || label.parentElement;
-      const control = label.querySelector("input, select, textarea") ||
+      const control = label.querySelector("input:not([type='hidden']), select, textarea") ||
         scope?.querySelector("input:not([type='hidden']), select, textarea");
       if (control) {
         if (!control.id) control.id = "obp-a11y-" + (++accessibilityIdSeq);
@@ -737,6 +743,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       card.appendChild(remove);
       panel.appendChild(card);
     });
+    ensureFieldAccessibility(host);
   }
 
   function renderAuditHistory(panel) {
