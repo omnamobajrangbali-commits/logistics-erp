@@ -2448,6 +2448,7 @@ function employeeMaster(opts={}){
 }
 
 window.erpForms={
+ openVehicleMaster:vehicleMaster,
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadBusinessProfile:leadBusinessProfile,
