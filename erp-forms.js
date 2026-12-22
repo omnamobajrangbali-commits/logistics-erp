@@ -114,7 +114,7 @@ const erpWindowManager=(()=>{
 
  const SPLIT_CATALOG=[
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
-  {code:"OBP-01",label:"Open Lead Business Profile",mod:"CRM",tone:"sky"},
+  {code:"OBP-01",label:"Customer Business Foundation",mod:"MST",tone:"emerald"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"GEN-001",label:"Vehicle Core Identity Register",mod:"MST",tone:"blue"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
@@ -1289,6 +1289,11 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:false,open:()=>customerMaster()
   },
   {
+   code:"OBP-01",title:"Customer Business Foundation",
+   description:"Verified CRM lead identity, business activities, operating routes, fleet needs, tendering and dangerous-goods foundation.",
+   tone:"emerald",enabled:true,open:()=>leadBusinessProfile({forceSameTab:true})
+  },
+  {
    code:"GEN-001",title:"Vehicle Core Identity Register",
    description:"Permanent factory identity, original technical specifications and legal reference register.",
    tone:"blue",enabled:true,open:()=>window.erpForms.openVehicleMaster()
@@ -1403,24 +1408,19 @@ function renderNewCrmWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT &amp; DISCOVERY</strong><p>Capture &amp; verify leads in LDM-01 and qualify requirements in OBP-01.</p></div>
+    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>Generate, verify and manage prospect leads here. Use Open Profile on a lead to record its business activity; the resulting Customer Business Foundation is maintained under Master.</p></div>
    </div>
 
    <div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Management &amp; Discovery</strong>
-     <span class="ef-section-pill">LDM-01 · OBP-01</span>
+     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Generation &amp; Verification</strong>
+     <span class="ef-section-pill">LDM-01 · CRM</span>
     </div>
     <div class="ef-ops-grid">
      <article class="ef-ops-card is-blue">
       <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
-      <p>Lead Entry, Excel upload, duplicate review, call verification queue and full Lead Register in one place.</p>
+      <p>Generate leads, verify company and contact details, manage call outcomes, and open a lead profile to record business activities for the Customer Foundation in Master.</p>
       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
-     </article>
-     <article class="ef-ops-card is-amber">
-      <span>OBP-01 · QUALIFICATION</span><h3>Lead Discovery &amp; Qualification</h3>
-      <p>Capture verified company basics, routes, fleet requirements, bidding/tendering links and dangerous goods details.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenBusinessProfiles">OPEN QUALIFICATION (OBP-01) →</button>
      </article>
     </div>
    </div>
@@ -1428,7 +1428,6 @@ function renderNewCrmWorkspace(host){
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
  const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true,forceSameTab:true});
- const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
 }
 
 function home(code,opts={}){
@@ -2041,10 +2040,10 @@ function leadBusinessProfile(opts={}){
   erpWindowManager.focus("OBP-01");
   return;
  }
- const host=erpWindowManager.mount("OBP-01",{title:"CRM · OPEN LEAD BUSINESS PROFILE",tcode:"OBP-01",module:"CRM",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("OBP-01",{title:"MASTER · CUSTOMER BUSINESS FOUNDATION",tcode:"OBP-01",module:"MST",fresh:true,onClose:opts.onClose});
  if(!host)return;
  if(typeof window.erpLeadBusinessProfile!=="function"){
-  host.textContent="Open Lead Business Profile module is unavailable. Reload the ERP page.";
+  host.textContent="Customer Business Foundation module is unavailable. Reload the ERP page.";
   return;
  }
  const adaptMessage=(msg,kind="")=>{

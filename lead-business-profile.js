@@ -63,6 +63,26 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return { ok: true, value: saved, label: saved };
   }
 
+  let accessibilityIdSeq = 0;
+  function ensureFieldAccessibility(root) {
+    if (!root) return;
+    root.querySelectorAll("label[for]").forEach(label => {
+      const targetId = label.getAttribute("for");
+      if (targetId && document.getElementById(targetId)) return;
+      const scope = label.closest(".obp-field, .obp-route-row, .obp-field-wrap") || label.parentElement;
+      const control = label.querySelector("input, select, textarea") ||
+        scope?.querySelector("input:not([type='hidden']), select, textarea");
+      if (control) {
+        if (!control.id) control.id = "obp-a11y-" + (++accessibilityIdSeq);
+        label.htmlFor = control.id;
+      } else label.removeAttribute("for");
+    });
+    root.querySelectorAll("input, textarea, select").forEach(control => {
+      if (!control.hasAttribute("autocomplete")) control.setAttribute("autocomplete", "off");
+      if (!control.name && control.id) control.name = control.id;
+    });
+  }
+
   const SVG_BACK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>';
   const SVG_SAVE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>';
   const SVG_EDIT = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
@@ -74,7 +94,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       <div id="ldmV2Message" class="ldm-v2-message" role="status" aria-live="polite"></div>
 
       <!-- TOP OBP-01 MODULE TABS -->
-      <div id="obpMainTabsBar" class="obp-main-tabs" role="tablist" aria-label="Open Lead Business Profile Views">
+      <div id="obpMainTabsBar" class="obp-main-tabs" role="tablist" aria-label="Customer Business Foundation Views">
         <button type="button" class="obp-main-tab is-active" data-obp-view="open" role="tab" aria-selected="true">
           <span>01 · Open Leads</span>
           <strong class="obp-tab-count" id="obpTabOpenCount">0</strong>
@@ -91,9 +111,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       <div id="ldmV2BusinessRegisterView">
         <div class="ldm-bp-hero">
           <div>
-            <span class="ldm-v2-step">OBP-01 · OPEN LEAD REGISTER</span>
-            <h3>Open Leads</h3>
-            <p>Synced with <strong>05 · Action Done</strong>. Saved profiles move to <strong>02 · Entry Register</strong> and stay marked as <strong>PROFILE DONE</strong> here.</p>
+            <span class="ldm-v2-step">OBP-01 · CUSTOMER FOUNDATION QUEUE</span>
+            <h3>Open Lead Foundation Queue</h3>
+            <p>Verified leads arrive here from CRM. Complete their business foundation and save the verified profile into the Master register.</p>
           </div>
           <div class="ldm-bp-stats" id="ldmBpStats">
             <div class="ldm-bp-stat is-open"><span>OPEN LEADS</span><strong id="ldmBpStatOpen">0</strong></div>
@@ -152,9 +172,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       <div id="obpEntryRegisterView" hidden>
         <div class="ldm-bp-hero obp-reg-hero">
           <div>
-            <span class="ldm-v2-step">OBP-01 · BUSINESS PROFILE ENTRY REGISTER</span>
-            <h3>Entry Register</h3>
-            <p>All saved Business Profiles. Edit any record in the workspace or <strong>Delete Entry</strong> to return the lead back to Pending Open Leads.</p>
+            <span class="ldm-v2-step">MASTER · CUSTOMER FOUNDATION REGISTER</span>
+            <h3>Customer Foundation Register</h3>
+            <p>Verified company identity, operating routes, fleet requirements, tendering and dangerous-goods details linked to their originating CRM lead.</p>
           </div>
           <div class="ldm-bp-stats">
             <div class="ldm-bp-stat is-done"><span>SAVED PROFILES</span><strong id="obpRegStatTotal">0</strong></div>
@@ -214,13 +234,13 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
               </button>
             </div>
             <div class="obp-ws-header-center">
-              <strong id="ldmV2BusinessSelectedTitle">Lead Business Profile</strong>
+              <strong id="ldmV2BusinessSelectedTitle">Customer Business Foundation</strong>
               <span id="ldmV2BusinessRecordMeta" class="obp-ws-mode-pill">NEW PROFILE</span>
             </div>
             <div class="obp-ws-header-right">
               <div class="obp-ws-seg" role="tablist" aria-label="Workspace View Switch">
                 <button type="button" class="obp-ws-seg-btn" data-ws-mode="lead" role="tab" aria-selected="false">Lead Info Verification</button>
-                <button type="button" class="obp-ws-seg-btn is-active" data-ws-mode="profile" role="tab" aria-selected="true">Business Profile Form</button>
+                <button type="button" class="obp-ws-seg-btn is-active" data-ws-mode="profile" role="tab" aria-selected="true">Customer Foundation</button>
               </div>
             </div>
           </header>
@@ -284,7 +304,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
                 <div class="obp-ctx-item is-batch"><small>UPLOAD ID</small><span id="obpCtxUpload">—</span></div>
               </div>
 
-              <!-- Streamlined Single-Page Business Profile Form -->
+              <!-- Streamlined Single-Page Customer Foundation Form -->
               <div id="ldmV2BusinessSections" class="ldm-v2-business-sections obp-simple-sections"></div>
             </div>
           </div>
@@ -294,7 +314,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
             <button type="button" id="obpWsCancelBtn" class="obp-btn-reset">Reset / Cancel</button>
             <div class="obp-ws-footer-right">
               <span class="obp-ws-footer-hint" id="obpWsFooterHint">Tabbed quick entry · Alt+←/→ switches tabs · Ctrl+S saves.</span>
-              <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Business Profile</span></button>
+              <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Foundation Profile</span></button>
             </div>
           </footer>
         </div>
@@ -375,7 +395,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return s ? [s] : [];
   }
 
-  // Compact 5-tab Business Profile form.
+  // Compact 5-tab Customer Foundation form.
   // Keeps existing field IDs (1..43) intact and adds Bidding/Tendering (44-46) & Dangerous Goods (47-49).
   const isSafeHttpUrl = raw => {
     const s = String(raw || "").trim();
@@ -721,9 +741,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
   function renderAuditHistory(panel) {
     const awrap = mk("div", "ldm-v2-audit-wrap");
-    awrap.appendChild(mk("h4", null, "Business Profile Change History"));
+    awrap.appendChild(mk("h4", null, "Customer Foundation Change History"));
     if (!auditHistory.length) {
-      awrap.appendChild(mk("p", "ldm-v2-note", "No Business Profile changes recorded yet."));
+      awrap.appendChild(mk("p", "ldm-v2-note", "No Customer Foundation changes recorded yet."));
     }
     auditHistory.forEach(item => {
       const row = mk("div", "ldm-v2-audit-entry");
@@ -948,7 +968,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     // Compact horizontal 5-tab navigation bar (replaces tall stacked accordions)
     const tabBar = mk("div", "obp-form-tabs");
     tabBar.setAttribute("role", "tablist");
-    tabBar.setAttribute("aria-label", "Business Profile Sections");
+    tabBar.setAttribute("aria-label", "Customer Foundation Sections");
 
     const tabButtons = [];
     const tabPanels = [];
@@ -1171,6 +1191,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     showFormTab(activeFormTab, false);
     renderRoutes();
     updateSectionBadges();
+    ensureFieldAccessibility(host);
   }
 
   // Batch dropdown helpers
@@ -1247,7 +1268,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       const td = mk("td", "ldm-v2-empty");
       td.colSpan = 11;
       td.textContent = openFilterMode === "pending"
-        ? "All Open Leads already have Business Profiles! Switch to “All Open Leads” or open “02 · Entry Register”."
+        ? "All Open Leads already have Customer Foundations! Switch to “All Open Leads” or open “02 · Entry Register”."
         : "No Open Leads match your search / upload filter.";
       hintRow.appendChild(td);
       list.appendChild(hintRow);
@@ -1440,7 +1461,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       populateBatchSelect($("obpRegBatchFilter"), registerEntries);
       regList.replaceChildren();
       if (!registerEntries.length) {
-        regList.innerHTML = '<tr><td colspan="12" class="ldm-v2-empty">No saved Business Profiles yet. Open a lead from <strong>01 · Open Leads</strong> and save its profile.</td></tr>';
+        regList.innerHTML = '<tr><td colspan="12" class="ldm-v2-empty">No saved Customer Foundations yet. Open a lead from <strong>01 · Open Leads</strong> and save its profile.</td></tr>';
         filterRegister();
         return;
       }
@@ -1546,18 +1567,18 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
         const delBtn = mk("button", "ldm-bp-del-btn obp-del-entry-btn");
         delBtn.type = "button";
         delBtn.innerHTML = SVG_TRASH;
-        delBtn.title = "Delete Business Profile BP-" + entry.business_profile_id + " (Lead returns to Pending Open Leads)";
+        delBtn.title = "Delete Customer Foundation BP-" + entry.business_profile_id + " (Lead returns to Pending Open Leads)";
         delBtn.addEventListener("click", async e => {
           e.preventDefault();
           e.stopPropagation();
-          if (!window.confirm("Delete Business Profile BP-" + entry.business_profile_id + " for " + (entry.company_name || entry.lead_code) + "?\n\nThe lead itself will be preserved and returned to Pending Open Leads.")) return;
+          if (!window.confirm("Delete Customer Foundation BP-" + entry.business_profile_id + " for " + (entry.company_name || entry.lead_code) + "?\n\nThe lead itself will be preserved and returned to Pending Open Leads.")) return;
           delBtn.disabled = true;
           try {
             const res = await api("/api/leads/" + encodeURIComponent(entry.lead_id) + "/business-profile", undefined, "DELETE");
-            message(res?.message || "Business Profile deleted. Lead returned to Pending Open Leads.", "is-success");
+            message(res?.message || "Customer Foundation deleted. Lead returned to Pending Open Leads.", "is-success");
             await Promise.all([load(), loadRegister()]);
           } catch (err) {
-            message(err?.message || "Unable to delete Business Profile entry.", "is-error");
+            message(err?.message || "Unable to delete Customer Foundation entry.", "is-error");
             delBtn.disabled = false;
           }
         });
@@ -1588,7 +1609,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     regViewEl.hidden = true;
     mainTabsBar.hidden = true;
     wrap.hidden = false;
-    switchWorkspaceMode("profile"); // Business Profile Form active by default
+    switchWorkspaceMode("profile"); // Customer Foundation Form active by default
 
     $("ldmV2BusinessSelectedTitle").textContent = (lead.lead_code || "LEAD") + " · " + (lead.company_name || "");
     const modePill = $("ldmV2BusinessRecordMeta");
@@ -1638,12 +1659,12 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       modePill.textContent = profile.business_profile_id ? ("EDITING · BP-" + profile.business_profile_id) : "NEW PROFILE";
       modePill.classList.toggle("is-editing", Boolean(profile.business_profile_id));
       renderProfile(profile);
-      message(profile.business_profile_id ? "" : "No saved Business Profile yet. Complete the form and save when ready.", profile.business_profile_id ? "" : "is-warning");
+      message(profile.business_profile_id ? "" : "New Customer Foundation record. This lead has no saved foundation profile yet; complete the sections and save when ready.", "");
     } catch (e) {
       if (seq !== activeSelectSeq) return;
       modePill.textContent = "NEW PROFILE";
       modePill.classList.remove("is-editing");
-      const detail = e?.message || "Could not fetch existing Business Profile.";
+      const detail = e?.message || "Could not fetch existing Customer Foundation.";
       message(detail + " The form remains available; verify the active company and retry.", "is-warning");
     } finally {
       if (activeProfileFetch === profileFetch) {
@@ -1720,7 +1741,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     const modePill = $("ldmV2BusinessRecordMeta");
     modePill.textContent = profile.business_profile_id ? ("EDITING · BP-" + profile.business_profile_id) : "SAVED";
     modePill.classList.add("is-editing");
-    message("Business Profile saved to Entry Register (BP-" + (profile.business_profile_id || "") + ") and marked PROFILE DONE in Open Leads.", "is-success");
+    message("Customer Foundation saved to the Master register (BP-" + (profile.business_profile_id || "") + ") and linked to its CRM lead.", "is-success");
     renderProfile(profile);
     await Promise.all([load(), loadRegister()]);
   }
@@ -1748,7 +1769,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     try {
       await save();
     } catch (e) {
-      message(e.message || "Business Profile was not saved.", "is-error");
+      message(e.message || "Customer Foundation was not saved.", "is-error");
     } finally {
       b.disabled = false;
     }
@@ -1772,7 +1793,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
       selected = { ...selected, ...(r.lead || {}) };
       updateContextStrip(selected);
       $("ldmV2BusinessSelectedTitle").textContent = (selected.lead_code || "") + " · " + (selected.company_name || "");
-      message("Lead details corrected and saved. Business Profile remains unchanged.", "is-success");
+      message("Lead details corrected and saved. Customer Foundation remains unchanged.", "is-success");
       await load();
     } catch (e) {
       message(e.message || "Lead details were not saved.", "is-error");
@@ -1931,6 +1952,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     if ($("obpNlInfo")) $("obpNlInfo").value = "";
     if (newLeadModal) newLeadModal.hidden = false;
     await initNewLeadSourceDropdown();
+    ensureFieldAccessibility(host);
     try { $("obpNlCompany")?.focus(); } catch {}
   }
 
