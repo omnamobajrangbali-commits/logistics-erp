@@ -144,3 +144,44 @@
 #companyModuleContainer .vf-pill.active{background:#e5f5ef;color:#21835c}
 #companyModuleContainer .vf-pill.inactive{background:#eef1f4;color:#728291}
 @media(max-width:760px){#companyModuleContainer .vf-grid{grid-template-columns:1fr}#companyModuleContainer .vf-work-head,#companyModuleContainer .vf-work-toolbar,#companyModuleContainer .vf-approval{align-items:flex-start;flex-direction:column}#companyModuleContainer .vf-check-row{grid-template-columns:1fr}#companyModuleContainer .vf-wide{grid-column:auto}#companyModuleContainer .vf-panel{padding:16px}#companyModuleContainer .vf-workspace{margin:0 10px 20px}#companyModuleContainer .vf-doc-row{align-items:flex-start;flex-direction:column}}
+
+/* GEN-001 compact technical-only presentation */
+#companyModuleContainer .vf-compact-top{padding:10px 16px;min-height:54px;border-bottom-width:2px}
+#companyModuleContainer .vf-compact-top h1{font-size:16px;margin:2px 0}
+#companyModuleContainer .vf-compact-top>div:first-child>span{font-size:8px}
+#companyModuleContainer .vf-compact-top-actions button{padding:6px 10px}
+#companyModuleContainer .gen001-company{display:none}
+#companyModuleContainer .vf-compact-intro{padding:10px 16px 8px;min-height:0}
+#companyModuleContainer .vf-compact-intro h2{font-size:15px;margin:0}
+#companyModuleContainer .vf-compact-toolbar{margin:0 16px 10px;padding:8px}
+#companyModuleContainer .vf-compact-table{margin:0 16px 16px}
+#companyModuleContainer .vf-workspace{margin:0 12px 16px}
+#companyModuleContainer .vf-work-head{padding:10px 14px}
+#companyModuleContainer .vf-work-head h2{font-size:16px;margin:2px 0}
+#companyModuleContainer .vf-work-head p{font-size:10px}
+#companyModuleContainer .vf-work-toolbar{padding:8px 14px}
+#companyModuleContainer .vf-tabs{padding:7px 10px;gap:5px}
+#companyModuleContainer .vf-tabs button{padding:8px 10px;font-size:10px}
+#companyModuleContainer .vf-tabs button[data-tab="acquisition"],
+#companyModuleContainer .vf-tabs button[data-tab="ownership"],
+#companyModuleContainer .vf-tabs button[data-tab="registration"],
+#companyModuleContainer .vf-tabs button[data-tab="documents"],
+#companyModuleContainer .vf-tabs button[data-tab="verification"],
+#companyModuleContainer .vf-panel[data-panel="acquisition"],
+#companyModuleContainer .vf-panel[data-panel="ownership"],
+#companyModuleContainer .vf-panel[data-panel="registration"],
+#companyModuleContainer .vf-panel[data-panel="documents"],
+#companyModuleContainer .vf-panel[data-panel="verification"]{display:none!important}
+#companyModuleContainer .vf-work-toolbar [data-a="submit"],
+#companyModuleContainer .vf-footer [data-a="submit"]{display:none!important}
+#companyModuleContainer .vf-panel{padding:14px 16px}
+#companyModuleContainer .vf-section-title{margin-bottom:12px}
+#companyModuleContainer .vf-section-title h3{font-size:14px;margin:3px 0}
+#companyModuleContainer .vf-grid{gap:11px 14px}
+#companyModuleContainer .vf-field>span{font-size:10px}
+#companyModuleContainer .vf-field input,#companyModuleContainer .vf-field select{padding:8px 9px}
+#companyModuleContainer .vf-footer{padding:9px 14px}
+#companyModuleContainer .vf-record-control{padding-top:5px}
+#companyModuleContainer .vf-work-head .gen001-eyebrow{display:inline-block;background:#e1f2f2;color:#145f70;padding:5px 8px;border-radius:5px;font-weight:900}
+#companyModuleContainer .vf-tabs button.active{background:#155f79;border-color:#155f79;color:#fff;box-shadow:0 2px 7px #155f7933}
+#companyModuleContainer .vf-head-actions>b{background:#e3f4ef;color:#14734f}
