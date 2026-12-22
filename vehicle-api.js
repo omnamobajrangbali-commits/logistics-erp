@@ -1,6 +1,6 @@
 "use strict";
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const REF_TYPES=["FUEL_TYPE","ENGINE_TYPE","AXLE_CONFIGURATION","TRANSMISSION_TYPE","VEHICLE_CLASS","VEHICLE_CATEGORY"];
+const REF_TYPES=["FUEL_TYPE","ENGINE_TYPE","AXLE_CONFIGURATION","TRANSMISSION_TYPE","VEHICLE_CLASS","VEHICLE_CATEGORY","VEHICLE_MODEL","VEHICLE_VARIANT","MANUFACTURING_PLANT","REGISTRATION_STATE","RTO"];
 function clean(v,n=120){return String(v??"").trim().replace(/\s+/g," ").slice(0,n);}
 function validUuid(v){const x=String(v||"").trim();if(!UUID_RE.test(x))throw Object.assign(new Error("INVALID RECORD ID"),{statusCode:400});return x;}
 function fail(res,s,m){return res.writeHead(s,{"Content-Type":"application/json; charset=utf-8"}).end(JSON.stringify({success:false,message:m}));}
