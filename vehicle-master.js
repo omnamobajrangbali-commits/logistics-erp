@@ -1,244 +1,55 @@
 "use strict";
-
 (() => {
-  const esc = value => String(value ?? "");
-  const dateTime = value => value ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
-  const actor = (name, id) => name || (id ? "User " + id : "—");
-
-  window.erpVehicleMaster = function ({ host, api, home, ...opts } = {}) {
-    if (!host || typeof api !== "function") return;
-    const state = { vehicles: [], manufacturers: [], editingVehicle: null, editingManufacturer: null, vehicleMode: "edit", manufacturerMode: "edit" };
-    host.innerHTML = `
-      <section class="ef-window gen001-window" id="gen001VehicleMaster" data-form-code="GEN-001" data-resource-code="MST_VEHICLE">
-        <header class="ef-title gen001-title">
-          <div><span class="gen001-kicker">MASTER DATA / FLEET FOUNDATION</span><strong>VEHICLE IDENTITY MASTER</strong></div>
-          <span class="gen001-code">GEN-001</span>
-          <div class="gen001-header-actions"><button type="button" class="gen001-btn gen001-btn-light" data-gen-action="refresh">REFRESH</button><button type="button" class="gen001-btn gen001-btn-light" data-gen-action="close">CLOSE</button></div>
-        </header>
-        <div class="gen001-context"><span>ACTIVE COMPANY</span><strong id="gen001CompanyName"></strong><small>Permanent identity register · Company-wide master data</small></div>
-        <nav class="gen001-main-tabs" role="tablist" aria-label="Vehicle master sections">
-          <button type="button" class="is-active" role="tab" aria-selected="true" data-gen-tab="vehicles">01 · VEHICLE REGISTER</button>
-          <button type="button" role="tab" aria-selected="false" data-gen-tab="manufacturers">02 · REFERENCE MASTERS</button>
-        </nav>
-        <div class="gen001-status" id="gen001Status" role="status" aria-live="polite"></div>
-        <section class="gen001-panel" data-gen-panel="vehicles">
-          <div class="gen001-section-heading"><div><span class="gen001-eyebrow">GEN-001 / VEHICLE REGISTER</span><h2>Registered Vehicles</h2><p>Search, inspect and maintain permanent vehicle identity records.</p></div><button type="button" class="gen001-btn gen001-btn-primary" data-gen-action="new-vehicle">+ ADD NEW VEHICLE</button></div>
-          <div class="gen001-filterbar"><label class="gen001-search"><span>Search</span><input id="gen001VehicleSearch" type="search" placeholder="Vehicle code, registration, chassis, engine, manufacturer or model"></label><label class="gen001-filter"><span>Record status</span><select id="gen001VehicleStatus"><option value="">All records</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select></label><span class="gen001-count" id="gen001VehicleCount">0 RECORDS</span></div>
-          <div class="gen001-table-wrap"><table class="gen001-table"><thead><tr><th>VEHICLE CODE</th><th>REGISTRATION NUMBER</th><th>MANUFACTURER / MODEL</th><th>YEAR</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody id="gen001VehicleRows"><tr><td colspan="6" class="gen001-empty">Loading vehicle register…</td></tr></tbody></table></div>
-          <section class="gen001-form-shell" id="gen001VehicleFormShell" hidden>
-            <div class="gen001-form-heading"><div><span class="gen001-eyebrow">GEN-001 · VEHICLE IDENTITY</span><h3 id="gen001VehicleFormTitle">Add New Vehicle</h3><p>Enter only permanent identity and manufacturer details in this master.</p></div><span class="gen001-code-chip">GEN-001</span></div>
-            <form id="gen001VehicleForm" novalidate>
-              <section class="gen001-group"><div class="gen001-group-head"><span class="gen001-group-number">01</span><div><h4>Vehicle Identification</h4><p>Permanent identifiers used to recognise this vehicle.</p></div></div><div class="gen001-grid">
-                <label class="gen001-field"><span>Vehicle Code</span><input id="gen001VehicleCode" readonly placeholder="Generated on save"><small>System generated · Permanent · Read only</small></label>
-                <label class="gen001-field"><span>Registration Number <b>*</b></span><input id="gen001Registration" maxlength="40" required placeholder="e.g. WB73A1234"><small>Enter the official registration number.</small></label>
-                <label class="gen001-field"><span>Chassis Number <b>*</b></span><input id="gen001Chassis" maxlength="80" required placeholder="Enter chassis number"></label>
-                <label class="gen001-field"><span>Engine Number <b>*</b></span><input id="gen001Engine" maxlength="80" required placeholder="Enter engine number"></label>
-              </div></section>
-              <section class="gen001-group"><div class="gen001-group-head"><span class="gen001-group-number">02</span><div><h4>Manufacturer &amp; Model Details</h4><p>Select a saved manufacturer reference and enter model identity.</p></div></div><div class="gen001-grid">
-                <label class="gen001-field"><span>Manufacturer <b>*</b></span><div class="gen001-inline-field"><select id="gen001Manufacturer" required><option value="">Loading manufacturers…</option></select><button type="button" class="gen001-btn gen001-btn-outline" data-gen-action="quick-manufacturer">+ ADD NEW</button></div><small>Database-driven reference; stored by Manufacturer ID.</small></label>
-                <label class="gen001-field"><span>Model Name <b>*</b></span><input id="gen001Model" maxlength="120" required placeholder="Enter model name"></label>
-                <label class="gen001-field"><span>Variant</span><input id="gen001Variant" maxlength="120" placeholder="Optional variant"></label>
-                <label class="gen001-field"><span>Manufacturing Year <b>*</b></span><input id="gen001Year" type="number" min="1900" max="${new Date().getFullYear()+1}" step="1" required placeholder="YYYY"></label>
-                <label class="gen001-field"><span>Colour</span><input id="gen001Colour" maxlength="60" placeholder="Optional colour"></label>
-              </div></section>
-              <section class="gen001-group gen001-audit-group"><div class="gen001-group-head"><span class="gen001-group-number">03</span><div><h4>Record Control &amp; Audit</h4><p>System-controlled record history. Audit fields cannot be edited manually.</p></div></div><div class="gen001-grid">
-                <label class="gen001-field"><span>Record Status</span><select id="gen001VehicleRecordStatus"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></label>
-                <label class="gen001-field"><span>Created At</span><input id="gen001CreatedAt" readonly value="Assigned by system"></label>
-                <label class="gen001-field"><span>Created By</span><input id="gen001CreatedBy" readonly value="Assigned by system"></label>
-                <label class="gen001-field"><span>Modified At</span><input id="gen001ModifiedAt" readonly value="Assigned by system"></label>
-                <label class="gen001-field"><span>Modified By</span><input id="gen001ModifiedBy" readonly value="Assigned by system"></label>
-              </div></section>
-              <div class="gen001-form-actions"><span class="gen001-required-note">* Required fields</span><div><button type="button" class="gen001-btn gen001-btn-outline" data-gen-action="cancel-vehicle">CANCEL</button><button type="submit" class="gen001-btn gen001-btn-primary" id="gen001VehicleSave">SAVE VEHICLE</button></div></div>
-            </form>
-          </section>
-        </section>
-        <section class="gen001-panel" data-gen-panel="manufacturers" hidden>
-          <div class="gen001-section-heading"><div><span class="gen001-eyebrow">GEN-001 / REFERENCE MASTERS</span><h2>Manufacturer Register</h2><p>Maintain the company manufacturer reference list separately from vehicle records.</p></div><button type="button" class="gen001-btn gen001-btn-primary" data-gen-action="new-manufacturer">+ ADD MANUFACTURER</button></div>
-          <div class="gen001-filterbar"><label class="gen001-search"><span>Search manufacturer</span><input id="gen001ManufacturerSearch" type="search" placeholder="Manufacturer code or name"></label><label class="gen001-filter"><span>Record status</span><select id="gen001ManufacturerStatus"><option value="">All records</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select></label><span class="gen001-count" id="gen001ManufacturerCount">0 RECORDS</span></div>
-          <div class="gen001-table-wrap"><table class="gen001-table"><thead><tr><th>MANUFACTURER CODE</th><th>MANUFACTURER NAME</th><th>STATUS</th><th>CREATED AT</th><th>ACTIONS</th></tr></thead><tbody id="gen001ManufacturerRows"><tr><td colspan="5" class="gen001-empty">Loading manufacturer register…</td></tr></tbody></table></div>
-          <section class="gen001-form-shell" id="gen001ManufacturerFormShell" hidden>
-            <div class="gen001-form-heading"><div><span class="gen001-eyebrow">GEN-001 · REFERENCE MASTER</span><h3 id="gen001ManufacturerFormTitle">Add New Manufacturer</h3><p>Manufacturer codes are generated permanently by the database.</p></div><span class="gen001-code-chip">REFERENCE MASTER</span></div>
-            <form id="gen001ManufacturerForm" novalidate><div class="gen001-grid gen001-maker-grid">
-              <label class="gen001-field"><span>Manufacturer Code</span><input id="gen001ManufacturerCode" readonly placeholder="Generated on save"><small>System generated · Read only</small></label>
-              <label class="gen001-field"><span>Manufacturer Name <b>*</b></span><input id="gen001ManufacturerName" maxlength="120" required placeholder="Enter manufacturer name"></label>
-              <label class="gen001-field"><span>Record Status</span><select id="gen001ManufacturerRecordStatus"><option value="Active">Active</option><option value="Inactive">Inactive</option></select></label>
-            </div><div class="gen001-form-actions"><span class="gen001-required-note">* Required fields</span><div><button type="button" class="gen001-btn gen001-btn-outline" data-gen-action="cancel-manufacturer">CANCEL</button><button type="submit" class="gen001-btn gen001-btn-primary" id="gen001ManufacturerSave">SAVE MANUFACTURER</button></div></div></form>
-          </section>
-        </section>
-      </section>`;
-    const $ = id => host.querySelector("#" + id);
-    const status = (message, kind = "") => { const el = $("gen001Status"); el.textContent = message || ""; el.className = "gen001-status" + (kind ? " is-" + kind : ""); };
-    $("gen001CompanyName").textContent = document.documentElement.dataset.activeCompanyName || "ACTIVE COMPANY";
-    const setTab = name => {
-      host.querySelectorAll("[data-gen-tab]").forEach(btn => { const active = btn.dataset.genTab === name; btn.classList.toggle("is-active", active); btn.setAttribute("aria-selected", String(active)); });
-      host.querySelectorAll("[data-gen-panel]").forEach(panel => { panel.hidden = panel.dataset.genPanel !== name; });
-      if (name === "manufacturers") loadManufacturers();
-    };
-    const setReadOnly = (form, yes) => form.querySelectorAll("input:not([readonly]),select").forEach(field => { field.disabled = yes; });
-    function resetVehicleForm() {
-      state.editingVehicle = null; state.vehicleMode = "edit";
-      $("gen001VehicleForm").reset();
-      $("gen001VehicleCode").value = "";
-      ["gen001CreatedAt","gen001CreatedBy","gen001ModifiedAt","gen001ModifiedBy"].forEach(id => $(id).value = "Assigned by system");
-      $("gen001VehicleFormTitle").textContent = "Add New Vehicle";
-      $("gen001VehicleSave").hidden = false;
-      setReadOnly($("gen001VehicleForm"), false);
-      $("gen001VehicleFormShell").hidden = true;
-    }
-    function openVehicleForm(vehicle, mode = "edit") {
-      state.editingVehicle = vehicle || null; state.vehicleMode = mode;
-      const form = $("gen001VehicleForm");
-      form.reset();
-      $("gen001VehicleFormShell").hidden = false;
-      $("gen001VehicleFormTitle").textContent = mode === "view" ? "Vehicle Details" : vehicle ? "Edit Vehicle · " + vehicle.vehicle_code : "Add New Vehicle";
-      $("gen001VehicleCode").value = vehicle?.vehicle_code || "Generated on save";
-      $("gen001Registration").value = vehicle?.registration_no || "";
-      $("gen001Chassis").value = vehicle?.chassis_no || "";
-      $("gen001Engine").value = vehicle?.engine_no || "";
-      $("gen001Model").value = vehicle?.model_name || "";
-      $("gen001Variant").value = vehicle?.variant || "";
-      $("gen001Year").value = vehicle?.manufacturing_year || "";
-      $("gen001Colour").value = vehicle?.vehicle_colour || "";
-      $("gen001VehicleRecordStatus").value = vehicle?.status || "Active";
-      $("gen001CreatedAt").value = vehicle ? dateTime(vehicle.created_at) : "Assigned on save";
-      $("gen001CreatedBy").value = vehicle ? actor(vehicle.created_by_name, vehicle.created_by) : "Assigned on save";
-      $("gen001ModifiedAt").value = vehicle ? dateTime(vehicle.modified_at) : "Assigned on save";
-      $("gen001ModifiedBy").value = vehicle ? actor(vehicle.modified_by_name, vehicle.modified_by) : "Assigned on save";
-      $("gen001VehicleSave").hidden = mode === "view";
-      setReadOnly(form, mode === "view");
-      loadManufacturers(vehicle?.manufacturer_id || "");
-      $("gen001VehicleFormShell").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    function resetManufacturerForm() {
-      state.editingManufacturer = null; state.manufacturerMode = "edit";
-      $("gen001ManufacturerForm").reset();
-      $("gen001ManufacturerCode").value = "";
-      $("gen001ManufacturerFormTitle").textContent = "Add New Manufacturer";
-      $("gen001ManufacturerSave").hidden = false;
-      setReadOnly($("gen001ManufacturerForm"), false);
-      $("gen001ManufacturerFormShell").hidden = true;
-    }
-    function openManufacturerForm(item, mode = "edit") {
-      state.editingManufacturer = item || null; state.manufacturerMode = mode;
-      $("gen001ManufacturerForm").reset();
-      $("gen001ManufacturerFormShell").hidden = false;
-      $("gen001ManufacturerCode").value = item?.manufacturer_code || "Generated on save";
-      $("gen001ManufacturerName").value = item?.manufacturer_name || "";
-      $("gen001ManufacturerRecordStatus").value = item?.status || "Active";
-      $("gen001ManufacturerFormTitle").textContent = mode === "view" ? "Manufacturer Details" : item ? "Edit Manufacturer · " + item.manufacturer_code : "Add New Manufacturer";
-      $("gen001ManufacturerSave").hidden = mode === "view";
-      setReadOnly($("gen001ManufacturerForm"), mode === "view");
-      $("gen001ManufacturerFormShell").scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    async function loadManufacturers(selectedId = "") {
-      try {
-        const result = await api("/api/vehicle-manufacturers?includeInactive=true");
-        state.manufacturers = result.manufacturers || [];
-        const select = $("gen001Manufacturer");
-        if (select) {
-          const current = selectedId || select.value;
-          select.replaceChildren(new Option("Select manufacturer", ""));
-          state.manufacturers.forEach(item => {
-            const option = new Option(item.manufacturer_name + (item.status === "Inactive" ? " · INACTIVE" : ""), item.manufacturer_id);
-            option.disabled = item.status !== "Active" && item.manufacturer_id !== current;
-            select.add(option);
-          });
-          if (current) select.value = current;
-        }
-        renderManufacturers();
-      } catch (err) { status(err.message || "Unable to load manufacturers.", "error"); }
-    }
-    function renderVehicles() {
-      const query = $("gen001VehicleSearch").value.trim().toLowerCase();
-      const selectedStatus = $("gen001VehicleStatus").value;
-      const list = state.vehicles.filter(item => (!selectedStatus || item.status === selectedStatus) && (!query || [item.vehicle_code,item.registration_no,item.chassis_no,item.engine_no,item.manufacturer_name,item.model_name].some(v => String(v || "").toLowerCase().includes(query))));
-      $("gen001VehicleCount").textContent = list.length + " RECORD" + (list.length === 1 ? "" : "S");
-      const body = $("gen001VehicleRows"); body.replaceChildren();
-      if (!list.length) { const tr = document.createElement("tr"), td = document.createElement("td"); td.colSpan = 6; td.className = "gen001-empty"; td.textContent = "No matching vehicle records."; tr.append(td); body.append(tr); return; }
-      list.forEach(item => {
-        const tr = document.createElement("tr");
-        const cell = value => { const td = document.createElement("td"); td.textContent = esc(value) || "—"; return td; };
-        const code = cell(item.vehicle_code); code.className = "gen001-mono gen001-vehicle-code";
-        const reg = cell(item.registration_no); reg.className = "gen001-reg-number";
-        const model = document.createElement("td"); const strong = document.createElement("strong"); strong.textContent = item.manufacturer_name || "—"; const small = document.createElement("small"); small.textContent = item.model_name || "—"; model.append(strong,small);
-        const badge = document.createElement("span"); badge.className = "gen001-status-badge " + (item.status === "Active" ? "is-active" : "is-inactive"); badge.textContent = item.status; const st = document.createElement("td"); st.append(badge);
-        const actions = document.createElement("td"); actions.className = "gen001-actions";
-        [["View","view"],["Edit","edit"],[item.status === "Active" ? "Deactivate" : "Activate","toggle"]].forEach(([label,action]) => { const b=document.createElement("button"); b.type="button"; b.className="gen001-link-btn"; b.textContent=label; b.addEventListener("click",()=>action==="view"?openVehicleForm(item,"view"):action==="edit"?openVehicleForm(item,"edit"):toggleVehicle(item)); actions.append(b); });
-        tr.append(code,reg,model,cell(item.manufacturing_year),st,actions); body.append(tr);
-      });
-    }
-    function renderManufacturers() {
-      const query = $("gen001ManufacturerSearch").value.trim().toLowerCase();
-      const selectedStatus = $("gen001ManufacturerStatus").value;
-      const list = state.manufacturers.filter(item => (!selectedStatus || item.status === selectedStatus) && (!query || [item.manufacturer_code,item.manufacturer_name].some(v => String(v || "").toLowerCase().includes(query))));
-      $("gen001ManufacturerCount").textContent = list.length + " RECORD" + (list.length === 1 ? "" : "S");
-      const body = $("gen001ManufacturerRows"); body.replaceChildren();
-      if (!list.length) { const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.className="gen001-empty";td.textContent="No matching manufacturers.";tr.append(td);body.append(tr);return; }
-      list.forEach(item => {
-        const tr=document.createElement("tr");
-        const cell=value=>{const td=document.createElement("td");td.textContent=esc(value)||"—";return td;};
-        const code=cell(item.manufacturer_code);code.className="gen001-mono";
-        const name=cell(item.manufacturer_name);name.className="gen001-strong";
-        const badge=document.createElement("span");badge.className="gen001-status-badge "+(item.status==="Active"?"is-active":"is-inactive");badge.textContent=item.status;const st=document.createElement("td");st.append(badge);
-        const actions=document.createElement("td");actions.className="gen001-actions";
-        [["Edit","edit"],[item.status==="Active"?"Deactivate":"Activate","toggle"]].forEach(([label,action])=>{const b=document.createElement("button");b.type="button";b.className="gen001-link-btn";b.textContent=label;b.addEventListener("click",()=>action==="edit"?openManufacturerForm(item):toggleManufacturer(item));actions.append(b);});
-        tr.append(code,name,st,cell(dateTime(item.created_at)),actions);body.append(tr);
-      });
-    }
-    async function loadVehicles() {
-      try { const result=await api("/api/vehicles");state.vehicles=result.vehicles||[];renderVehicles(); }
-      catch(err){status(err.message||"Unable to load Vehicle Register.","error");}
-    }
-    async function toggleVehicle(item) {
-      const next=item.status==="Active"?"Inactive":"Active";
-      try { await api("/api/vehicles/"+item.vehicle_id+"/status",{status:next},"PATCH");status("Vehicle "+item.vehicle_code+" marked "+next+".","success");await loadVehicles(); }
-      catch(err){status(err.message||"Unable to update vehicle status.","error");}
-    }
-    async function toggleManufacturer(item) {
-      const next=item.status==="Active"?"Inactive":"Active";
-      try { await api("/api/vehicle-manufacturers/"+item.manufacturer_id+"/status",{status:next},"PATCH");status("Manufacturer "+item.manufacturer_code+" marked "+next+".","success");await loadManufacturers(); }
-      catch(err){status(err.message||"Unable to update manufacturer status.","error");}
-    }
-    host.addEventListener("click", async event => {
-      const tab=event.target.closest("[data-gen-tab]");
-      if(tab){setTab(tab.dataset.genTab);return;}
-      const button=event.target.closest("[data-gen-action]");
-      if(!button)return;
-      const action=button.dataset.genAction;
-      if(action==="new-vehicle"){resetVehicleForm();openVehicleForm(null);}
-      if(action==="cancel-vehicle")resetVehicleForm();
-      if(action==="new-manufacturer"||action==="quick-manufacturer"){if(action==="quick-manufacturer")setTab("manufacturers");resetManufacturerForm();openManufacturerForm(null);}
-      if(action==="cancel-manufacturer")resetManufacturerForm();
-      if(action==="refresh"){await loadVehicles();await loadManufacturers();}
-      if(action==="close"){if(typeof opts.onClose==="function")opts.onClose();else home?.("MST");}
-    });
-    $("gen001VehicleSearch").addEventListener("input",renderVehicles);
-    $("gen001VehicleStatus").addEventListener("change",renderVehicles);
-    $("gen001ManufacturerSearch").addEventListener("input",renderManufacturers);
-    $("gen001ManufacturerStatus").addEventListener("change",renderManufacturers);
-    $("gen001VehicleForm").addEventListener("submit",async event=>{
-      event.preventDefault();
-      if(state.vehicleMode==="view")return;
-      const payload={registration_no:$("gen001Registration").value,chassis_no:$("gen001Chassis").value,engine_no:$("gen001Engine").value,manufacturer_id:$("gen001Manufacturer").value,model_name:$("gen001Model").value,variant:$("gen001Variant").value,manufacturing_year:$("gen001Year").value,vehicle_colour:$("gen001Colour").value,status:$("gen001VehicleRecordStatus").value};
-      const save=$("gen001VehicleSave");save.disabled=true;save.textContent="SAVING…";
-      try {
-        const result=state.editingVehicle?await api("/api/vehicles/"+state.editingVehicle.vehicle_id,payload,"PUT"):await api("/api/vehicles",payload);
-        status("Vehicle "+(result.vehicle?.vehicle_code||"")+" saved successfully.","success");resetVehicleForm();await loadVehicles();
-      } catch(err){status(err.message||"Vehicle could not be saved.","error");}
-      finally{save.disabled=false;save.textContent="SAVE VEHICLE";}
-    });
-    $("gen001ManufacturerForm").addEventListener("submit",async event=>{
-      event.preventDefault();
-      if(state.manufacturerMode==="view")return;
-      const payload={manufacturer_name:$("gen001ManufacturerName").value,status:$("gen001ManufacturerRecordStatus").value};
-      const save=$("gen001ManufacturerSave");save.disabled=true;save.textContent="SAVING…";
-      try {
-        const result=state.editingManufacturer?await api("/api/vehicle-manufacturers/"+state.editingManufacturer.manufacturer_id,payload,"PUT"):await api("/api/vehicle-manufacturers",payload);
-        status("Manufacturer "+(result.manufacturer?.manufacturer_code||"")+" saved successfully.","success");resetManufacturerForm();await loadManufacturers(result.manufacturer?.manufacturer_id||"");await loadVehicles();
-      } catch(err){status(err.message||"Manufacturer could not be saved.","error");}
-      finally{save.disabled=false;save.textContent="SAVE MANUFACTURER";}
-    });
-    loadVehicles();
-    loadManufacturers();
-  };
+ const TYPES={manufacturer:{url:"/api/vehicle-manufacturers",name:"manufacturer_name",id:"manufacturer_id"},fuel:{url:"/api/vehicle-reference-options?type=FUEL_TYPE",type:"FUEL_TYPE"},engine:{url:"/api/vehicle-reference-options?type=ENGINE_TYPE",type:"ENGINE_TYPE"},axle:{url:"/api/vehicle-reference-options?type=AXLE_CONFIGURATION",type:"AXLE_CONFIGURATION"},transmission:{url:"/api/vehicle-reference-options?type=TRANSMISSION_TYPE",type:"TRANSMISSION_TYPE"},vclass:{url:"/api/vehicle-reference-options?type=VEHICLE_CLASS",type:"VEHICLE_CLASS"},category:{url:"/api/vehicle-reference-options?type=VEHICLE_CATEGORY",type:"VEHICLE_CATEGORY"}};
+ window.erpVehicleMaster=function({host,api,home,...opts}={}){
+  if(!host||typeof api!=="function")return;
+  const $=id=>host.querySelector("#"+id), state={vehicles:[],editing:null,step:1};
+  host.innerHTML=[
+  '<section class="ef-window gen001-window" id="gen001VehicleMaster" data-form-code="GEN-001" data-resource-code="MST_VEHICLE">',
+  '<header class="gen001-top"><div><span>FLEET FOUNDATION / MASTER DATA</span><h1>Vehicle Core Identity Register</h1><p>One permanent identity. Connected to every department.</p></div><div class="gen001-top-actions"><b>GEN-001</b><button type="button" data-a="refresh">Refresh</button><button type="button" data-a="close">Close</button></div></header>',
+  '<div class="gen001-company"><span>ACTIVE COMPANY</span><strong id="gCompany"></strong><small>Factory identity is separate from changeable body and operating configuration.</small></div>',
+  '<div class="gen001-intro"><div><span class="gen001-eyebrow">FOUNDATION REGISTER</span><h2>Vehicle identity records</h2><p>Factory identity and legal references are maintained here. Body type and operating purpose belong in a separate module.</p></div><button class="gen001-primary" type="button" data-a="new">＋ Create vehicle identity</button></div>',
+  '<div class="gen001-status" id="gStatus" role="status" aria-live="polite"></div>',
+  '<div class="gen001-toolbar"><input id="gSearch" type="search" placeholder="Search core ID, registration, chassis, engine, manufacturer or model"><select id="gFilter"><option value="">All statuses</option><option>Active</option><option>Inactive</option></select><span id="gCount">0 RECORDS</span></div>',
+  '<div class="gen001-tablebox"><table><thead><tr><th>CORE ID</th><th>REGISTRATION</th><th>FACTORY IDENTITY</th><th>CHASSIS / ENGINE</th><th>YEAR</th><th>STATUS</th><th></th></tr></thead><tbody id="gRows"><tr><td colspan="7">Loading register…</td></tr></tbody></table></div>',
+  '<section class="gen001-editor" id="gEditor" hidden><div class="gen001-editor-head"><div><span class="gen001-eyebrow">GEN-001 / CONTROLLED RECORD</span><h2 id="gTitle">New vehicle identity</h2><p>Complete the four sections in sequence. Core ID is generated by the system.</p></div><b id="gChip">NEW RECORD</b></div>',
+  '<div class="gen001-progress"><i id="gBar"></i><span id="gStepLabel">STEP 1 OF 4</span></div><nav class="gen001-steps"><button type="button" data-step="1">01&nbsp; Permanent identity</button><button type="button" data-step="2">02&nbsp; Technical DNA</button><button type="button" data-step="3">03&nbsp; Legal identity</button><button type="button" data-step="4">04&nbsp; Record control</button></nav>',
+  '<form id="gForm" novalidate>',
+  '<section class="gen001-step" data-panel="1"><div class="gen001-section-title"><span>01 / ORIGINAL FACTORY IDENTITY</span><h3>Permanent vehicle identity</h3><p>Factory identity values. Chassis and original factory details are protected from casual overwriting.</p></div><div class="gen001-fields">',
+  '<label class="gen001-field"><span>System Vehicle Core ID</span><input id="gCode" readonly placeholder="Generated after save"><small>Permanent key for Operations, Fuel, Tyre, Maintenance, Compliance and Finance.</small></label>',
+  '<div class="gen001-field gen001-ref"><span>Original manufacturer <em>*</em></span><div><input id="gManufacturerText" autocomplete="off" placeholder="Search manufacturer…" required><input id="gManufacturerId" type="hidden"><button type="button" data-add-ref="manufacturer">＋ Add New</button></div><aside id="gManufacturerList" hidden></aside></div>',
+  '<div class="gen001-field gen001-ref"><span>Original vehicle category</span><div><input id="gCategoryText" autocomplete="off" placeholder="Search category"><input id="gCategoryId" type="hidden"><button type="button" data-add-ref="category">＋ Add New</button></div><aside id="gCategoryList" hidden></aside></div><label class="gen001-field"><span>Original model <em>*</em></span><input id="gModel" required maxlength="120" placeholder="Factory model name"></label><label class="gen001-field"><span>Original variant</span><input id="gVariant" maxlength="120"></label><label class="gen001-field"><span>Manufacturing year <em>*</em></span><input id="gYear" type="number" min="1900" max="2027" required placeholder="YYYY"></label><label class="gen001-field"><span>Manufacturing plant</span><input id="gPlant" maxlength="160" placeholder="Factory / plant location"></label><label class="gen001-field"><span>Chassis number / VIN <em>*</em></span><input id="gChassis" required maxlength="80"></label><label class="gen001-field"><span>Original engine number <em>*</em></span><input id="gEngine" required maxlength="80"></label></div><div class="gen001-note"><b>Identity boundary</b><span>Container, tanker, trailer, refrigerated body and operating purpose are changeable configurations—not factory identity.</span></div></section>',
+  '<section class="gen001-step" data-panel="2" hidden><div class="gen001-section-title"><span>02 / ORIGINAL TECHNICAL DNA</span><h3>Factory technical specifications</h3><p>Capture the original specifications supplied by the manufacturer.</p></div><div class="gen001-fields">',
+  '<div class="gen001-field gen001-ref"><span>Original fuel type</span><div><input id="gFuelText" autocomplete="off" placeholder="Search fuel type"><input id="gFuelId" type="hidden"><button type="button" data-add-ref="fuel">＋ Add New</button></div><aside id="gFuelList" hidden></aside></div>',
+  '<div class="gen001-field gen001-ref"><span>Original engine type</span><div><input id="gEngineTypeText" autocomplete="off" placeholder="Search engine type"><input id="gEngineTypeId" type="hidden"><button type="button" data-add-ref="engine">＋ Add New</button></div><aside id="gEngineTypeList" hidden></aside></div>',
+  '<label class="gen001-field"><span>Engine capacity (CC)</span><input id="gCapacity" type="number" min="0"></label><div class="gen001-field"><span>Engine power</span><div class="gen001-inline"><input id="gPower" type="number" min="0" step=".01"><select id="gPowerUnit"><option value="">Unit</option><option>HP</option><option>kW</option></select></div></div>',
+  '<div class="gen001-field gen001-ref"><span>Original axle configuration</span><div><input id="gAxleText" autocomplete="off" placeholder="Search axle layout"><input id="gAxleId" type="hidden"><button type="button" data-add-ref="axle">＋ Add New</button></div><aside id="gAxleList" hidden></aside></div>',
+  '<label class="gen001-field"><span>Original axle count</span><input id="gAxles" type="number" min="1" max="20"></label><label class="gen001-field"><span>Original wheel count</span><input id="gWheels" type="number" min="2" max="40"></label>',
+  '<div class="gen001-field gen001-ref"><span>Original transmission type</span><div><input id="gTransmissionText" autocomplete="off" placeholder="Search transmission"><input id="gTransmissionId" type="hidden"><button type="button" data-add-ref="transmission">＋ Add New</button></div><aside id="gTransmissionList" hidden></aside></div>',
+  '<label class="gen001-field"><span>Original GVW (kg)</span><input id="gGvw" type="number" min="0" step=".01"></label><label class="gen001-field"><span>Original payload capacity (kg)</span><input id="gPayload" type="number" min="0" step=".01"></label>',
+  '<div class="gen001-field gen001-ref"><span>Original vehicle class</span><div><input id="gClassText" autocomplete="off" placeholder="Search vehicle class"><input id="gClassId" type="hidden"><button type="button" data-add-ref="vclass">＋ Add New</button></div><aside id="gClassList" hidden></aside></div></div></section>',
+  '<section class="gen001-step" data-panel="3" hidden><div class="gen001-section-title"><span>03 / STATUTORY REFERENCE</span><h3>Legal identity reference</h3><p>Registration may change during the vehicle life. Keep changes traceable to supporting documents.</p></div><div class="gen001-fields">',
+  '<label class="gen001-field"><span>Current registration number <em>*</em></span><input id="gRegistration" required maxlength="40" placeholder="e.g. WB73A1234"></label><label class="gen001-field"><span>Registration date</span><input id="gRegDate" type="date"></label><label class="gen001-field"><span>Registering authority / RTO</span><input id="gRto" maxlength="160"></label><label class="gen001-field"><span>Registration state</span><input id="gRegState" maxlength="100"></label><label class="gen001-field"><span>RC reference</span><input id="gRc" maxlength="120"></label><label class="gen001-field"><span>Homologation / type approval reference</span><input id="gHomologation" maxlength="120"></label></div></section>',
+  '<section class="gen001-step" data-panel="4" hidden><div class="gen001-section-title"><span>04 / RECORD GOVERNANCE</span><h3>Verification & audit control</h3><p>System audit details are assigned automatically. Explain any correction to an existing record.</p></div><div class="gen001-fields"><label class="gen001-field"><span>Record status</span><select id="gStatusValue"><option>Active</option><option>Inactive</option></select></label><label class="gen001-field"><span>Verification status</span><select id="gVerification"><option>Pending</option><option>Verified</option><option>Rejected</option></select></label><label class="gen001-field gen001-wide"><span>Change / verification reason</span><textarea id="gReason" rows="3" maxlength="500" placeholder="Explain the reason for a correction or verification decision."></textarea></label><div class="gen001-audit"><span>CREATED AT</span><b id="gCreatedAt">System assigned</b><span>CREATED BY</span><b id="gCreatedBy">System assigned</b><span>MODIFIED AT</span><b id="gModifiedAt">System assigned</b><span>MODIFIED BY</span><b id="gModifiedBy">System assigned</b></div><div class="gen001-history" id="gHistory" hidden></div></div><div class="gen001-note warn"><b>Final check</b><span>Verify VIN/chassis, original engine number and factory manufacturer against source documents before saving.</span></div></section>',
+  '<footer class="gen001-footer"><button type="button" class="gen001-secondary" data-a="cancel">Cancel</button><div><button type="button" class="gen001-secondary" id="gBack" data-a="back" hidden>Previous</button><button type="button" class="gen001-primary" id="gNext" data-a="next">Continue →</button><button type="submit" class="gen001-primary" id="gSave" hidden>Save core identity</button></div></footer></form></section></section>'
+  ].join("");
+  $("gCompany").textContent=document.documentElement.dataset.activeCompanyName||"ACTIVE COMPANY";
+  const msg=(s,t)=>{$("gStatus").textContent=s||"";$("gStatus").className="gen001-status"+(t?" is-"+t:"");};
+  const val=id=>$(id).value, put=(id,v)=>{if($(id))$(id).value=v??"";};
+  const fields={manufacturer:["gManufacturerText","gManufacturerId","gManufacturerList","manufacturer_name","manufacturer_id"],fuel:["gFuelText","gFuelId","gFuelList","option_name","option_id"],engine:["gEngineTypeText","gEngineTypeId","gEngineTypeList","option_name","option_id"],axle:["gAxleText","gAxleId","gAxleList","option_name","option_id"],transmission:["gTransmissionText","gTransmissionId","gTransmissionList","option_name","option_id"],vclass:["gClassText","gClassId","gClassList","option_name","option_id"],category:["gCategoryText","gCategoryId","gCategoryList","option_name","option_id"]};
+  function step(n){state.step=n;host.querySelectorAll("[data-panel]").forEach(x=>x.hidden=Number(x.dataset.panel)!==n);host.querySelectorAll("[data-step]").forEach(x=>x.classList.toggle("current",Number(x.dataset.step)===n));$("gBar").style.width=(n*25)+"%";$("gStepLabel").textContent="STEP "+n+" OF 4";$("gBack").hidden=n===1;$("gNext").hidden=n===4;$("gSave").hidden=n!==4;}
+  async function searchRef(k){const a=fields[k],cfg=TYPES[k],url=cfg.url+(cfg.url.includes("?")?"&":"?")+"q="+encodeURIComponent(val(a[0]));try{const r=await api(url),items=k==="manufacturer"?(r.manufacturers||[]):(r.options||[]),box=$(a[2]);box.replaceChildren();items.forEach(item=>{const b=document.createElement("button");b.type="button";b.textContent=item[a[3]];b.addEventListener("click",()=>{put(a[0],item[a[3]]);put(a[1],item[a[4]]);box.hidden=true;});box.append(b);});box.hidden=!items.length;}catch(e){msg(e.message||"Reference search failed","error");}}
+  async function addRef(k){const a=fields[k],cfg=TYPES[k],name=val(a[0]).trim();if(!name){msg("Enter a value before using Add New.","error");return;}try{const r=k==="manufacturer"?await api(cfg.url,{manufacturer_name:name}):await api("/api/vehicle-reference-options",{option_type:cfg.type,option_name:name});const item=k==="manufacturer"?r.manufacturer:r.option;put(a[0],item[k==="manufacturer"?"manufacturer_name":"option_name"]);put(a[1],item[k==="manufacturer"?"manufacturer_id":"option_id"]);$(a[2]).hidden=true;msg(cfg.type? "Reference value added.":"Manufacturer added.","success");}catch(e){await searchRef(k);msg(e.message||"Could not add value. Search and select an existing option if it is already present.","error");}}
+  async function load(){try{const r=await api("/api/vehicles");state.vehicles=r.vehicles||[];render();}catch(e){msg(e.message||"Unable to load register","error");}}
+  function render(){const q=val("gSearch").toLowerCase().trim(),s=val("gFilter"),list=state.vehicles.filter(v=>(!s||v.status===s)&&(!q||[v.vehicle_code,v.registration_no,v.chassis_no,v.engine_no,v.manufacturer_name,v.model_name].some(x=>String(x||"").toLowerCase().includes(q))));$("gCount").textContent=list.length+" RECORDS";const body=$("gRows");body.replaceChildren();if(!list.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="No vehicle identities yet. Create the first core identity.";tr.append(td);body.append(tr);return;}list.forEach(v=>{const tr=document.createElement("tr");[v.vehicle_code,v.registration_no,(v.manufacturer_name||"")+" / "+(v.model_name||""),(v.chassis_no||"")+" / "+(v.engine_no||""),v.manufacturing_year,v.status].forEach((x,i)=>{const td=document.createElement("td");td.textContent=x||"—";if(i===0)td.className="core-id";if(i===5){td.textContent="";const b=document.createElement("span");b.className="pill "+(x==="Active"?"active":"inactive");b.textContent=x;td.append(b);}tr.append(td);});const td=document.createElement("td"),b=document.createElement("button");b.type="button";b.className="gen001-row-open";b.textContent="Open";b.addEventListener("click",()=>open(v));td.append(b);tr.append(td);body.append(tr);});}
+  function open(v){state.editing=v||null;$("gEditor").hidden=false;$("gHistory").hidden=!v;$("gTitle").textContent=v?"Vehicle Core Identity · "+v.vehicle_code:"Create vehicle core identity";$("gChip").textContent=v?.vehicle_code||"NEW RECORD";$("gForm").reset();const map={gCode:"vehicle_code",gModel:"model_name",gVariant:"variant",gYear:"manufacturing_year",gPlant:"manufacturing_plant",gChassis:"chassis_no",gEngine:"engine_no",gCapacity:"engine_capacity_cc",gPower:"engine_power_value",gPowerUnit:"engine_power_unit",gAxles:"original_axle_count",gWheels:"original_wheel_count",gGvw:"original_gvw_kg",gPayload:"original_payload_kg",gRegistration:"registration_no",gRegDate:"registration_date",gRto:"registering_authority",gRegState:"registration_state",gRc:"rc_reference",gHomologation:"homologation_reference",gStatusValue:"status",gVerification:"verification_status"};Object.entries(map).forEach(([id,k])=>put(id,v?.[k]));const refMap={manufacturer:["gManufacturerText","gManufacturerId","manufacturer_name","manufacturer_id"],fuel:["gFuelText","gFuelId","original_fuel_type_name","original_fuel_type_id"],engine:["gEngineTypeText","gEngineTypeId","original_engine_type_name","original_engine_type_id"],axle:["gAxleText","gAxleId","original_axle_configuration_name","original_axle_configuration_id"],transmission:["gTransmissionText","gTransmissionId","original_transmission_type_name","original_transmission_type_id"],vclass:["gClassText","gClassId","original_vehicle_class_name","original_vehicle_class_id"],category:["gCategoryText","gCategoryId","original_vehicle_category_name","original_vehicle_category_id"]};Object.entries(refMap).forEach(([k,a])=>{put(a[0],v?.[a[2]]);put(a[1],v?.[a[3]]);});put("gCreatedAt",v?.created_at||"System assigned");put("gCreatedBy",v?.created_by_name||v?.created_by||"System assigned");put("gModifiedAt",v?.modified_at||"System assigned");put("gModifiedBy",v?.modified_by_name||v?.modified_by||"System assigned");step(1);if(v)loadHistory(v.vehicle_id);$("gEditor").scrollIntoView({behavior:"smooth",block:"start"});}
+  async function loadHistory(id){const box=$("gHistory");box.hidden=false;box.textContent="Loading change history…";try{const r=await api("/api/vehicles/"+id+"/history");const rows=r.history||[];box.replaceChildren();const title=document.createElement("h4");title.textContent="Controlled change history";box.append(title);if(!rows.length){const p=document.createElement("p");p.textContent="No changes recorded for this identity.";box.append(p);return;}rows.forEach(item=>{const article=document.createElement("article"),head=document.createElement("b"),values=document.createElement("p"),reason=document.createElement("small");head.textContent=item.field_name+" · "+new Date(item.changed_at).toLocaleString("en-IN");values.textContent=(item.old_value||"—")+" → "+(item.new_value||"—");reason.textContent="Reason: "+item.change_reason+" · By "+(item.changed_by_name||("User "+item.changed_by));article.append(head,values,reason);box.append(article);});}catch(e){box.textContent=e.message||"Unable to load change history.";}}
+  function close(){state.editing=null;$("gEditor").hidden=true;host.querySelectorAll("aside").forEach(x=>x.hidden=true);}
+  host.addEventListener("input",e=>{const k=Object.keys(fields).find(x=>fields[x][0]===e.target.id);if(k){put(fields[k][1],"");searchRef(k);}});
+  host.addEventListener("focusin",e=>{const k=Object.keys(fields).find(x=>fields[x][0]===e.target.id);if(k)searchRef(k);});
+  host.addEventListener("click",async e=>{const add=e.target.closest("[data-add-ref]");if(add){await addRef(add.dataset.addRef);return;}const st=e.target.closest("[data-step]");if(st){step(Number(st.dataset.step));return;}const a=e.target.closest("[data-a]");if(!a)return;switch(a.dataset.a){case"new":open(null);break;case"cancel":close();break;case"refresh":load();break;case"next":if(!$("gForm").reportValidity())return;step(Math.min(4,state.step+1));break;case"back":step(Math.max(1,state.step-1));break;case"close":if(opts.onClose)opts.onClose();else home?.("MST");break;}});
+  $("gSearch").addEventListener("input",render);$("gFilter").addEventListener("change",render);
+  $("gForm").addEventListener("submit",async e=>{e.preventDefault();if(!$("gForm").reportValidity())return;const payload={registration_no:val("gRegistration"),chassis_no:val("gChassis"),engine_no:val("gEngine"),manufacturer_id:val("gManufacturerId"),model_name:val("gModel"),variant:val("gVariant"),manufacturing_year:val("gYear"),manufacturing_plant:val("gPlant"),original_fuel_type_id:val("gFuelId")||null,original_engine_type_id:val("gEngineTypeId")||null,engine_capacity_cc:val("gCapacity")||null,engine_power_value:val("gPower")||null,engine_power_unit:val("gPowerUnit")||null,original_axle_configuration_id:val("gAxleId")||null,original_axle_count:val("gAxles")||null,original_wheel_count:val("gWheels")||null,original_transmission_type_id:val("gTransmissionId")||null,original_gvw_kg:val("gGvw")||null,original_payload_kg:val("gPayload")||null,original_vehicle_class_id:val("gClassId")||null,original_vehicle_category_id:val("gCategoryId")||null,registration_date:val("gRegDate")||null,registering_authority:val("gRto"),registration_state:val("gRegState"),rc_reference:val("gRc"),homologation_reference:val("gHomologation"),status:val("gStatusValue"),verification_status:val("gVerification"),change_reason:val("gReason")};const b=$("gSave");b.disabled=true;try{const r=state.editing?await api("/api/vehicles/"+state.editing.vehicle_id,payload,"PUT"):await api("/api/vehicles",payload);msg("Saved vehicle identity "+(r.vehicle?.vehicle_code||"")+" successfully.","success");close();await load();}catch(err){msg(err.message||"Unable to save vehicle identity","error");}finally{b.disabled=false;}});
+  load();
+ };
 })();

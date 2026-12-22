@@ -712,7 +712,8 @@ if (urlPath.startsWith("/api/budget/")) {
 // GEN-001 VEHICLE IDENTITY MASTER API
 if (
     urlPath === "/api/vehicles" || urlPath.startsWith("/api/vehicles/") ||
-    urlPath === "/api/vehicle-manufacturers" || urlPath.startsWith("/api/vehicle-manufacturers/")
+    urlPath === "/api/vehicle-manufacturers" || urlPath.startsWith("/api/vehicle-manufacturers/") ||
+    urlPath === "/api/vehicle-reference-options"
 ) {
     return await vehicleApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
 }
