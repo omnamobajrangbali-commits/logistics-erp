@@ -2,6 +2,7 @@
 const crypto = require("node:crypto");
 const { registerResource } = require("./security-registry");
 const securityEngine = require("./security-engine");
+const { buildTemplateWorkbook, parseAndValidateExcel, buildExportWorkbook, calcRect } = require("./vhc002-excel");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const VHC002_RESOURCE = "MST_VEHICLE_CONFIG";
@@ -44,7 +45,10 @@ const VHC002_ACTIONS = [
   { code: "UPLOAD_DOC", name: "Upload Vehicle Documents", order: 4 },
   { code: "VERIFY", name: "Verify Documents / Hazmat", order: 5 },
   { code: "APPROVE", name: "Final Approve / Reject VHC-002", order: 6 },
-  { code: "MANAGE_MASTERS", name: "Add Body / Hazmat Reference Values", order: 7 }
+  { code: "MANAGE_MASTERS", name: "Add Body / Hazmat Reference Values", order: 7 },
+  { code: "TEMPLATE_DOWNLOAD", name: "Download VHC-002 Excel Template", order: 8 },
+  { code: "IMPORT_EXCEL", name: "Bulk Import VHC-002 via Excel", order: 9 },
+  { code: "EXPORT_EXCEL", name: "Export VHC-002 Register to Excel", order: 10 }
 ];
 
 const clean = (v, n = 180) => String(v ?? "").trim().replace(/\s+/g, " ").slice(0, n);
@@ -568,6 +572,303 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
         ORDER BY v.vehicle_code ASC
       `, [cid]);
       return sendJson(res, 200, { success: true, vehicles: r.rows });
+    }
+
+    // -----------------------------------------------------------------
+    // GET /api/vhc002/excel-template (Protected header + live dropdowns)
+    // -----------------------------------------------------------------
+    if (urlPath === "/api/vhc002/excel-template" && req.method === "GET") {
+      if (!await canAction(pool, user, cid, "TEMPLATE_DOWNLOAD")) return deny(res, 403, "ACCESS DENIED: TEMPLATE DOWNLOAD NOT PERMITTED");
+      await seedCompanyRefs(pool, cid, actor);
+      const [vehR, refR] = await Promise.all([
+        pool.query("SELECT vehicle_code FROM public.mst_vehicles WHERE company_id=$1 ORDER BY vehicle_code ASC", [cid]),
+        pool.query("SELECT option_type, option_name FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type = ANY($2::text[]) AND status='Active' ORDER BY option_name ASC", [cid, REF_TYPES])
+      ]);
+      const refOptionsByType = {};
+      for (const row of refR.rows) {
+        if (!refOptionsByType[row.option_type]) refOptionsByType[row.option_type] = [];
+        refOptionsByType[row.option_type].push(row.option_name);
+      }
+      const base64 = await buildTemplateWorkbook({
+        vehicleCodes: vehR.rows.map(r => r.vehicle_code),
+        refOptionsByType,
+        protectKey: process.env.VEHICLE_EXCEL_PROTECT_KEY || ""
+      });
+      return sendJson(res, 200, {
+        success: true,
+        filename: `VHC-002_Template_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        file_base64: base64
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // POST /api/vhc002/excel-preview (Step 1: ZERO DB writes!)
+    // -----------------------------------------------------------------
+    if (urlPath === "/api/vhc002/excel-preview" && req.method === "POST") {
+      if (!await canAction(pool, user, cid, "IMPORT_EXCEL")) return deny(res, 403, "ACCESS DENIED: EXCEL IMPORT NOT PERMITTED");
+      await seedCompanyRefs(pool, cid, actor);
+      const b = await readBody(req, 12 * 1024 * 1024);
+      const [vehR, refR] = await Promise.all([
+        pool.query("SELECT v.vehicle_id, v.vehicle_code, v.model_name, m.manufacturer_name FROM public.mst_vehicles v JOIN public.mst_vehicle_manufacturers m ON m.company_id=v.company_id AND m.manufacturer_id=v.manufacturer_id WHERE v.company_id=$1", [cid]),
+        pool.query("SELECT option_type, option_name FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type = ANY($2::text[]) AND status='Active'", [cid, REF_TYPES])
+      ]);
+      const existingVehicleMap = new Map(vehR.rows.map(r => [String(r.vehicle_code || "").toUpperCase(), r]));
+      const existingRefSets = {};
+      for (const row of refR.rows) {
+        if (!existingRefSets[row.option_type]) existingRefSets[row.option_type] = new Set();
+        existingRefSets[row.option_type].add(String(row.option_name || "").trim().toLowerCase());
+      }
+      const analysis = await parseAndValidateExcel({ base64: b.file_base64, existingVehicleMap, existingRefSets });
+      return sendJson(res, 200, { success: true, analysis });
+    }
+
+    // -----------------------------------------------------------------
+    // POST /api/vhc002/excel-import (Step 2: Explicit commit button!)
+    // -----------------------------------------------------------------
+    if (urlPath === "/api/vhc002/excel-import" && req.method === "POST") {
+      if (!await canAction(pool, user, cid, "IMPORT_EXCEL")) return deny(res, 403, "ACCESS DENIED: EXCEL IMPORT NOT PERMITTED");
+      await seedCompanyRefs(pool, cid, actor);
+      const b = await readBody(req, 12 * 1024 * 1024);
+      const selectedSet = Array.isArray(b.selected_rows) && b.selected_rows.length ? new Set(b.selected_rows.map(Number)) : null;
+      const bodySaveMode = b.body_save_mode === "update_current" ? "update_current" : "new_revision";
+
+      const [vehR, refR] = await Promise.all([
+        pool.query("SELECT v.vehicle_id, v.vehicle_code, v.model_name, m.manufacturer_name FROM public.mst_vehicles v JOIN public.mst_vehicle_manufacturers m ON m.company_id=v.company_id AND m.manufacturer_id=v.manufacturer_id WHERE v.company_id=$1", [cid]),
+        pool.query("SELECT option_type, option_name FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type = ANY($2::text[]) AND status='Active'", [cid, REF_TYPES])
+      ]);
+      const existingVehicleMap = new Map(vehR.rows.map(r => [String(r.vehicle_code || "").toUpperCase(), r]));
+      const existingRefSets = {};
+      for (const row of refR.rows) {
+        if (!existingRefSets[row.option_type]) existingRefSets[row.option_type] = new Set();
+        existingRefSets[row.option_type].add(String(row.option_name || "").trim().toLowerCase());
+      }
+      const analysis = await parseAndValidateExcel({ base64: b.file_base64, existingVehicleMap, existingRefSets });
+      if (analysis.missing_required_headers.length) {
+        return deny(res, 400, `Missing required column(s): ${analysis.missing_required_headers.join(", ")}`);
+      }
+
+      const toImport = analysis.rows.filter(r => r.status === "READY" && (!selectedSet || selectedSet.has(r.row)));
+      if (!toImport.length) return deny(res, 400, "No valid selected rows to import.");
+
+      const results = [];
+      let imported = 0;
+      const errors = [];
+
+      for (const item of toImport) {
+        const d = item.data;
+        const vid = item.vehicle_id;
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const parts = [];
+
+          // 01. Registration & Owner History
+          if (item.hasReg) {
+            const regNo = clean(d.registration_number, 40).toUpperCase();
+            const ownerName = clean(d.registered_owner_name, 180);
+            const regType = d.registration_type === "TEMPORARY" ? "TEMPORARY" : "PERMANENT";
+            const regDate = optDate(d.registration_date);
+            const auth = clean(d.registering_authority, 160) || null;
+            const st = clean(d.registration_state, 100) || null;
+            const rcNo = clean(d.rc_reference, 120) || null;
+            if (st) await ensureRefOption(client, cid, "REGISTRATION_STATE", st, actor);
+            if (auth) await ensureRefOption(client, cid, "RTO", auth, actor);
+            await client.query("UPDATE public.mst_vehicle_registrations SET is_current=FALSE WHERE company_id=$1 AND vehicle_id=$2 AND registration_type=$3 AND is_current=TRUE", [cid, vid, regType]);
+            await client.query("INSERT INTO public.mst_vehicle_registrations(company_id, vehicle_id, registration_type, registration_number, issue_date, registration_state, registering_authority, rc_reference, is_current, change_reason, created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,TRUE,'VHC-002 Excel Import',$9)",
+              [cid, vid, regType, regNo, regDate, st, auth, rcNo, actor]
+            );
+            await client.query("UPDATE public.mst_vehicles SET registration_no=$3, registration_date=$4, registration_state=$5, registering_authority=$6, rc_reference=$7, modified_at=NOW(), modified_by=$8 WHERE company_id=$1 AND vehicle_id=$2",
+              [cid, vid, regNo, regDate, st, auth, rcNo, actor]
+            );
+            const curOwner = await client.query("SELECT owner_name FROM public.mst_vehicle_ownership_history WHERE company_id=$1 AND vehicle_id=$2 AND is_current=TRUE LIMIT 1", [cid, vid]);
+            if (!curOwner.rowCount || String(curOwner.rows[0].owner_name || "").toLowerCase() !== ownerName.toLowerCase()) {
+              await client.query("UPDATE public.mst_vehicle_ownership_history SET is_current=FALSE, effective_to=COALESCE($3::date,CURRENT_DATE) WHERE company_id=$1 AND vehicle_id=$2 AND is_current=TRUE", [cid, vid, regDate]);
+              await client.query("INSERT INTO public.mst_vehicle_ownership_history(company_id, vehicle_id, owner_name, owner_type, effective_from, is_current, change_reason, created_by) VALUES($1,$2,$3,'REGISTERED',COALESCE($4::date,CURRENT_DATE),TRUE,'VHC-002 Excel Import',$5)",
+                [cid, vid, ownerName, regDate, actor]
+              );
+            }
+            await logAudit(client, cid, vid, "vhc002_excel_registration", "", `${regNo} / ${ownerName}`, "Imported via Excel", actor);
+            parts.push("Reg");
+          }
+
+          // 02. Acquisition Document (ZERO monetary/GST columns!)
+          if (item.hasAcq) {
+            await client.query(`
+              INSERT INTO public.mst_vehicle_acquisitions(
+                company_id, vehicle_id, acquisition_type, acquisition_date,
+                invoice_number, invoice_date, seller_supplier_name, seller_gstin,
+                purchase_order_reference, remarks, created_by, modified_by
+              ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11)
+            `, [
+              cid, vid, d.acquisition_type, optDate(d.acquisition_date),
+              clean(d.invoice_number, 100) || null, optDate(d.invoice_date),
+              clean(d.seller_supplier_name, 180) || null, clean(d.seller_gstin, 15).toUpperCase() || null,
+              clean(d.purchase_order_reference, 100) || null, clean(d.acquisition_remarks, 2000) || null, actor
+            ]);
+            await logAudit(client, cid, vid, "vhc002_excel_acquisition", "", `${d.acquisition_type} · ${d.invoice_number || d.acquisition_date}`, "Imported via Excel", actor);
+            parts.push("Acq");
+          }
+
+          // 03–06. Body Config, Auto CFT/CBM & Hazmat (NEVER auto-approved!)
+          if (item.hasBody) {
+            const bodyTypeId = await resolveBodyRefId(client, cid, null, d.body_type_name, "BODY_TYPE", actor);
+            const bodyMfrId = await resolveBodyRefId(client, cid, null, d.body_manufacturer_name, "BODY_MANUFACTURER", actor);
+            const bodyConstId = await resolveBodyRefId(client, cid, null, d.body_construction_type_name, "BODY_CONSTRUCTION_TYPE", actor);
+            const bodyMatId = await resolveBodyRefId(client, cid, null, d.body_material_name, "BODY_MATERIAL", actor);
+            const loadArrId = await resolveBodyRefId(client, cid, null, d.loading_arrangement_name, "LOADING_ARRANGEMENT", actor);
+            const unloadArrId = await resolveBodyRefId(client, cid, null, d.unloading_arrangement_name, "UNLOADING_ARRANGEMENT", actor);
+            const doorCfgId = await resolveBodyRefId(client, cid, null, d.door_configuration_name, "DOOR_CONFIGURATION", actor);
+            const hazClassId = await resolveBodyRefId(client, cid, null, d.hazard_class_name, "HAZARD_CLASS", actor);
+            const hazGoodsId = await resolveBodyRefId(client, cid, null, d.permitted_hazmat_name, "HAZMAT_GOODS", actor);
+
+            const intL = optNum(d.internal_length), intW = optNum(d.internal_width), intH = optNum(d.internal_height);
+            const extL = optNum(d.external_length), extW = optNum(d.external_width), extH = optNum(d.external_height);
+            const vol = calcRect(intL, intW, intH, d.dimension_unit);
+            const bodyYear = d.body_manufacturing_year ? Number(d.body_manufacturing_year) : null;
+            const hydraulic = ["Yes", "No", "Not Applicable"].includes(d.hydraulic_system) ? d.hydraulic_system : "Not Applicable";
+            const refrig = ["Yes", "No", "Not Applicable"].includes(d.refrigeration_system) ? d.refrigeration_system : "Not Applicable";
+            const tempCtrl = ["Applicable", "Not Applicable"].includes(d.temperature_control) ? d.temperature_control : "Not Applicable";
+            const hazCompat = ["No", "Yes", "Subject to Approval"].includes(d.hazmat_compatibility) ? d.hazmat_compatibility : "No";
+            const reason = clean(d.change_reason, 500) || "VHC-002 Excel Import";
+
+            const curRes = await client.query("SELECT body_config_id, body_config_code, revision_no FROM public.mst_vhc002_body_configs WHERE company_id=$1 AND vehicle_id=$2 AND is_current=TRUE FOR UPDATE", [cid, vid]);
+            const cur = curRes.rows[0] || null;
+
+            const payloadVals = [
+              bodyTypeId, bodyMfrId, clean(d.body_model, 120) || null, clean(d.body_serial_number, 120) || null,
+              bodyYear, optDate(d.body_installation_date), bodyConstId, bodyMatId,
+              clean(d.body_certificate_number, 120) || null, optDate(d.certificate_issue_date),
+              clean(d.certificate_issuing_authority, 180) || null, clean(d.form_22a_reference, 160) || null,
+              clean(d.type_approval_reference, 160) || null, d.dimension_unit, "RECTANGULAR",
+              intL, intW, intH, extL, extW, extH, vol.cft, vol.cbm,
+              loadArrId, unloadArrId, doorCfgId,
+              d.compartment_count ? Math.max(1, parseInt(d.compartment_count, 10) || 1) : null,
+              hydraulic, refrig, tempCtrl,
+              clean(d.special_body_equipment, 1500) || null, clean(d.body_configuration_remarks, 2000) || null,
+              hazCompat, clean(d.un_number, 24) || null, clean(d.un_proper_shipping_name, 200) || null,
+              hazClassId, clean(d.subsidiary_risk, 120) || null, clean(d.packing_group, 24) || null,
+              hazGoodsId, clean(d.tank_material_lining, 160) || null, clean(d.tank_design_reference, 160) || null,
+              clean(d.hazmat_approval_number, 120) || null, clean(d.hazmat_issuing_authority, 160) || null,
+              optDate(d.hazmat_certificate_validity), "Pending", clean(d.hazmat_remarks, 1500) || null,
+              reason, actor
+            ];
+
+            let savedCode = "";
+            if (cur && bodySaveMode === "update_current") {
+              const upd = await client.query(`
+                UPDATE public.mst_vhc002_body_configs SET
+                  body_type_id=$3, body_manufacturer_id=$4, body_model=$5, body_serial_number=$6,
+                  body_manufacturing_year=$7, body_installation_date=$8, body_construction_type_id=$9, body_material_id=$10,
+                  body_certificate_number=$11, certificate_issue_date=$12, certificate_issuing_authority=$13,
+                  form_22a_reference=$14, type_approval_reference=$15, dimension_unit=$16, capacity_mode=$17,
+                  internal_length=$18, internal_width=$19, internal_height=$20, external_length=$21, external_width=$22, external_height=$23,
+                  internal_capacity_cft=$24, internal_capacity_cbm=$25,
+                  loading_arrangement_id=$26, unloading_arrangement_id=$27, door_configuration_id=$28,
+                  compartment_count=$29, hydraulic_system=$30, refrigeration_system=$31, temperature_control=$32,
+                  special_body_equipment=$33, body_configuration_remarks=$34,
+                  hazmat_compatibility=$35, un_number=$36, un_proper_shipping_name=$37, hazard_class_id=$38,
+                  subsidiary_risk=$39, packing_group=$40, permitted_hazmat_id=$41, tank_material_lining=$42,
+                  tank_design_reference=$43, hazmat_approval_number=$44, hazmat_issuing_authority=$45,
+                  hazmat_certificate_validity=$46, hazmat_verification_status=$47, hazmat_remarks=$48,
+                  change_reason=$49, modified_at=NOW(), modified_by=$50
+                WHERE company_id=$1 AND body_config_id=$2
+                RETURNING body_config_code, revision_no
+              `, [cid, cur.body_config_id, ...payloadVals]);
+              savedCode = `${upd.rows[0].body_config_code} (v${upd.rows[0].revision_no})`;
+            } else {
+              const nextRev = cur ? (Number(cur.revision_no) || 1) + 1 : 1;
+              if (cur) {
+                await client.query("UPDATE public.mst_vhc002_body_configs SET is_current=FALSE, superseded_at=NOW(), modified_at=NOW(), modified_by=$3 WHERE company_id=$1 AND body_config_id=$2", [cid, cur.body_config_id, actor]);
+              }
+              const ins = await client.query(`
+                INSERT INTO public.mst_vhc002_body_configs(
+                  company_id, vehicle_id, revision_no, is_current, status,
+                  body_type_id, body_manufacturer_id, body_model, body_serial_number,
+                  body_manufacturing_year, body_installation_date, body_construction_type_id, body_material_id,
+                  body_certificate_number, certificate_issue_date, certificate_issuing_authority,
+                  form_22a_reference, type_approval_reference, dimension_unit, capacity_mode,
+                  internal_length, internal_width, internal_height, external_length, external_width, external_height,
+                  internal_capacity_cft, internal_capacity_cbm,
+                  loading_arrangement_id, unloading_arrangement_id, door_configuration_id,
+                  compartment_count, hydraulic_system, refrigeration_system, temperature_control,
+                  special_body_equipment, body_configuration_remarks,
+                  hazmat_compatibility, un_number, un_proper_shipping_name, hazard_class_id,
+                  subsidiary_risk, packing_group, permitted_hazmat_id, tank_material_lining,
+                  tank_design_reference, hazmat_approval_number, hazmat_issuing_authority,
+                  hazmat_certificate_validity, hazmat_verification_status, hazmat_remarks,
+                  change_reason, created_by, modified_by
+                ) VALUES(
+                  $1,$2,$3,TRUE,'Active',
+                  $4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,
+                  $27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$51
+                ) RETURNING body_config_code, revision_no
+              `, [cid, vid, nextRev, ...payloadVals]);
+              savedCode = `${ins.rows[0].body_config_code} (v${ins.rows[0].revision_no})`;
+            }
+            await logAudit(client, cid, vid, "vhc002_excel_body", cur ? `${cur.body_config_code} (v${cur.revision_no})` : "", `${savedCode} · ${vol.cft} CFT / ${vol.cbm} CBM`, reason, actor);
+            parts.push(`Body ${vol.cft} CFT`);
+          }
+
+          await syncGovernanceStatus(client, cid, vid, actor);
+          await client.query("COMMIT");
+          imported++;
+          results.push({ row: item.row, vehicle_code: d.vehicle_code, updated: parts.join(", ") });
+        } catch (err) {
+          try { await client.query("ROLLBACK"); } catch (_) {}
+          errors.push({ row: item.row, vehicle_code: d.vehicle_code, message: dbMsg(err) });
+        } finally {
+          client.release();
+        }
+      }
+
+      return sendJson(res, 200, {
+        success: true,
+        imported,
+        failed: errors.length,
+        results,
+        errors,
+        message: `Imported ${imported} row${imported === 1 ? "" : "s"}${errors.length ? ` (${errors.length} failed)` : ""}.`
+      });
+    }
+
+    // -----------------------------------------------------------------
+    // POST /api/vhc002/excel-export (Download Register Excel)
+    // -----------------------------------------------------------------
+    if (urlPath === "/api/vhc002/excel-export" && req.method === "POST") {
+      if (!await canAction(pool, user, cid, "EXPORT_EXCEL")) return deny(res, 403, "ACCESS DENIED: EXPORT NOT PERMITTED");
+      const b = await readBody(req).catch(() => ({}));
+      const ids = Array.isArray(b?.selected_ids) ? b.selected_ids.filter(x => UUID_RE.test(String(x || ""))) : [];
+      const r = await pool.query(`
+        SELECT
+          v.vehicle_id, v.vehicle_code, v.chassis_no, v.engine_no, v.model_name,
+          m.manufacturer_name, cat.option_name AS original_vehicle_category_name,
+          reg.registration_number AS current_registration_no, reg.registration_state AS current_registration_state,
+          own.owner_name AS current_owner_name,
+          b.body_config_code, b.revision_no, b.internal_capacity_cft, b.internal_capacity_cbm,
+          b.capacity_mode, b.hazmat_compatibility, b.hazmat_verification_status,
+          bt.option_name AS body_type_name,
+          g.physical_inspection_status, g.document_verification_status,
+          g.approval_status, g.record_status,
+          (SELECT COUNT(*)::int FROM public.mst_vehicle_documents d WHERE d.company_id=v.company_id AND d.vehicle_id=v.vehicle_id) AS doc_total,
+          (SELECT COUNT(*)::int FROM public.mst_vehicle_documents d WHERE d.company_id=v.company_id AND d.vehicle_id=v.vehicle_id AND d.verification_status='VERIFIED') AS doc_verified
+        FROM public.mst_vehicles v
+        JOIN public.mst_vehicle_manufacturers m ON m.company_id=v.company_id AND m.manufacturer_id=v.manufacturer_id
+        LEFT JOIN public.mst_vehicle_reference_options cat ON cat.company_id=v.company_id AND cat.option_id=v.original_vehicle_category_id
+        LEFT JOIN public.mst_vehicle_registrations reg ON reg.company_id=v.company_id AND reg.vehicle_id=v.vehicle_id AND reg.is_current=TRUE AND reg.registration_type='PERMANENT'
+        LEFT JOIN public.mst_vehicle_ownership_history own ON own.company_id=v.company_id AND own.vehicle_id=v.vehicle_id AND own.is_current=TRUE
+        LEFT JOIN public.mst_vhc002_body_configs b ON b.company_id=v.company_id AND b.vehicle_id=v.vehicle_id AND b.is_current=TRUE
+        LEFT JOIN public.mst_vehicle_reference_options bt ON bt.company_id=v.company_id AND bt.option_id=b.body_type_id
+        LEFT JOIN public.mst_vhc002_governance g ON g.company_id=v.company_id AND g.vehicle_id=v.vehicle_id
+        WHERE v.company_id=$1 ${ids.length ? "AND v.vehicle_id = ANY($2::uuid[])" : ""}
+        ORDER BY v.vehicle_code ASC
+      `, ids.length ? [cid, ids] : [cid]);
+      const base64 = await buildExportWorkbook(r.rows);
+      return sendJson(res, 200, {
+        success: true,
+        filename: `VHC-002_Register_${new Date().toISOString().slice(0, 10)}.xlsx`,
+        file_base64: base64,
+        count: r.rows.length
+      });
     }
 
     // Match /api/vhc002/:vehicleId[/action]

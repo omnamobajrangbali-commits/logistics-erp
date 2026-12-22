@@ -180,9 +180,13 @@
     const state = {
       mainTab: "form",
       subTab: "reg",
-      perms: { actions: { VIEW: true, ENTRY: true, EDIT: true, UPLOAD_DOC: true, VERIFY: true, APPROVE: true, MANAGE_MASTERS: true } },
+      perms: { actions: { VIEW: true, ENTRY: true, EDIT: true, UPLOAD_DOC: true, VERIFY: true, APPROVE: true, MANAGE_MASTERS: true, TEMPLATE_DOWNLOAD: true, IMPORT_EXCEL: true, EXPORT_EXCEL: true } },
       vehicles: [],
       selectedVehicleId: initialVehicleId || "",
+      selectedRegIds: new Set(),
+      preview: null,
+      previewSelectedRows: new Set(),
+      previewBodyMode: "new_revision",
       bundle: null,
       loading: false,
       saving: false,
@@ -525,6 +529,12 @@
             <div class="vhc2-top-actions">
               <span class="vhc2-code-badge">VHC-002</span>
               <span class="vhc2-link-badge">LINKED: GEN-001</span>
+              <button type="button" class="vhc2-ghost-btn" id="vhc2HdrTemplateBtn" ${can("TEMPLATE_DOWNLOAD") ? "" : "disabled"}>↓ Template</button>
+              <label class="vhc2-ghost-btn" for="vhc2ExcelFile" style="cursor:pointer;${can("IMPORT_EXCEL") ? "" : "opacity:.5;pointer-events:none;"}">
+                ↑ Upload Excel
+                <input type="file" id="vhc2ExcelFile" name="vhc2_excel_file" accept=".xlsx" hidden>
+              </label>
+              <button type="button" class="vhc2-ghost-btn" id="vhc2HdrExportBtn" ${can("EXPORT_EXCEL") ? "" : "disabled"}>↓ Export</button>
               <button type="button" class="vhc2-ghost-btn" id="vhc2RefreshBtn">↻ Refresh</button>
               <button type="button" class="vhc2-ghost-btn" id="vhc2BackBtn">← Back</button>
             </div>
@@ -572,6 +582,14 @@
         if (state.selectedVehicleId) await loadVehicleBundle(state.selectedVehicleId);
         else renderActivePane();
         notify("VHC-002 data refreshed.", "info");
+      });
+      $("vhc2HdrTemplateBtn")?.addEventListener("click", () => downloadTemplate());
+      $("vhc2HdrExportBtn")?.addEventListener("click", () => exportExcel(false));
+      $("vhc2ExcelFile")?.addEventListener("change", async e => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        await handleExcelUpload(file);
       });
 
       host.querySelectorAll("[data-main-tab]").forEach(btn => {
@@ -1961,6 +1979,171 @@
     }
 
     // ------------------------------------------------------------------
+    // Excel Template / 2-Step Preview / Import / Export
+    // ------------------------------------------------------------------
+    function downloadBase64Xlsx(base64, filename) {
+      const raw = atob(base64 || "");
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = filename || "VHC-002.xlsx";
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function downloadTemplate() {
+      try {
+        notify("Generating protected VHC-002 Excel template…", "info");
+        const r = await api("/api/vhc002/excel-template");
+        downloadBase64Xlsx(r.file_base64, r.filename);
+        notify("VHC-002 Excel template downloaded (protected header + live dropdowns).", "success");
+      } catch (e) {
+        notify(e.message || "Template download failed.", "error");
+      }
+    }
+
+    async function exportExcel(onlySelected = false) {
+      const ids = onlySelected ? [...state.selectedRegIds] : [];
+      if (onlySelected && !ids.length) { notify("Select at least one vehicle checkbox first.", "warn"); return; }
+      try {
+        notify("Preparing VHC-002 Excel export…", "info");
+        const r = await api("/api/vhc002/excel-export", "POST", { selected_ids: ids });
+        downloadBase64Xlsx(r.file_base64, r.filename);
+        notify(`Exported ${r.count} vehicle record${r.count === 1 ? "" : "s"} to Excel.`, "success");
+      } catch (e) {
+        notify(e.message || "Excel export failed.", "error");
+      }
+    }
+
+    async function handleExcelUpload(file) {
+      if (!/\.xlsx$/i.test(file.name)) { notify("Only .xlsx Excel files are allowed.", "warn"); return; }
+      if (file.size > 8 * 1024 * 1024) { notify("Excel file exceeds the 8 MB limit.", "warn"); return; }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          notify(`Validating "${file.name}" (no data saved yet)…`, "info");
+          const b64 = String(reader.result || "");
+          const r = await api("/api/vhc002/excel-preview", "POST", { file_base64: b64 });
+          state.preview = { file_name: file.name, file_base64: b64, analysis: r.analysis };
+          state.previewSelectedRows = new Set((r.analysis?.rows || []).filter(x => x.status === "READY").map(x => x.row));
+          state.mainTab = "register";
+          host.querySelectorAll("[data-main-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.mainTab === "register"));
+          $("vhc2FormView").hidden = true;
+          $("vhc2RegisterView").hidden = false;
+          renderRegisterView();
+          notify(`Preview ready: ${r.analysis.ready_count} valid row(s), ${r.analysis.error_count} error(s). Review & click "Import Selected Rows".`, r.analysis.ready_count ? "warn" : "error");
+        } catch (e) {
+          notify(e.message || "Could not parse Excel file.", "error");
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function commitExcelImport() {
+      if (!state.preview) return;
+      const rows = [...state.previewSelectedRows];
+      if (!rows.length) { notify("Select at least one valid row to import.", "warn"); return; }
+      try {
+        notify(`Importing ${rows.length} selected row(s)…`, "info");
+        const r = await api("/api/vhc002/excel-import", "POST", {
+          file_base64: state.preview.file_base64,
+          selected_rows: rows,
+          body_save_mode: state.previewBodyMode
+        });
+        state.preview = null;
+        state.previewSelectedRows.clear();
+        await refreshVehiclesList();
+        if (state.selectedVehicleId) await loadVehicleBundle(state.selectedVehicleId);
+        renderRegisterView();
+        notify(r.message || `Imported ${r.imported} row(s).`, r.failed ? "warn" : "success");
+      } catch (e) {
+        notify(e.message || "Excel import failed.", "error");
+      }
+    }
+
+    function renderPreviewHtml() {
+      if (!state.preview) return "";
+      const a = state.preview.analysis;
+      const newMasterCount = (a.new_masters || []).reduce((s, m) => s + m.values.length, 0);
+      const missingReq = a.missing_required_headers?.length > 0;
+      return `
+        <div class="vhc2-preview-card" id="vhc2PreviewCard">
+          <div class="vhc2-preview-head">
+            <div>
+              <h3>Excel Import Preview — ${esc(state.preview.file_name)}</h3>
+              <p>Review validated rows below. <strong>Nothing has been saved to the database yet.</strong></p>
+            </div>
+            <button type="button" class="vhc2-btn is-sm" id="vhc2PrevCancelTop">✕ Discard Upload</button>
+          </div>
+
+          <div class="vhc2-preview-kpis">
+            <div class="vhc2-pkpi"><span>Total Rows</span><strong>${a.total_rows}</strong></div>
+            <div class="vhc2-pkpi is-ok"><span>Ready to Import</span><strong>${a.ready_count}</strong></div>
+            <div class="vhc2-pkpi ${a.error_count ? "is-err" : ""}"><span>Rows with Errors</span><strong>${a.error_count}</strong></div>
+            <div class="vhc2-pkpi ${newMasterCount ? "is-warn" : ""}"><span>New Dropdown Values</span><strong>${newMasterCount}</strong></div>
+          </div>
+
+          ${missingReq ? `<div class="vhc2-note is-danger">Missing required column(s): <strong>${esc(a.missing_required_headers.join(", "))}</strong>. Download the official template and do not rename Row 1 headers.</div>` : ""}
+          ${a.extra_headers?.length ? `<div class="vhc2-note is-warn">Ignored extra column(s): ${esc(a.extra_headers.join(", "))}</div>` : ""}
+          ${newMasterCount ? `<div class="vhc2-note is-info">New master values will be auto-saved into dropdowns on import: ${a.new_masters.map(m => `<strong>${esc(m.type)}</strong>: ${esc(m.values.join(", "))}`).join(" · ")}</div>` : ""}
+
+          <div class="vhc2-table-wrap" style="max-height:340px;overflow:auto;">
+            <table class="vhc2-table">
+              <thead>
+                <tr>
+                  <th style="width:38px;"><input type="checkbox" class="vhc2-cb" id="vhc2PrevChkAll" name="vhc2_prev_chk_all" autocomplete="off" aria-label="Select all valid preview rows"></th>
+                  <th>Row</th>
+                  <th>Vehicle Core ID</th>
+                  <th>Sections</th>
+                  <th>Auto CFT / CBM</th>
+                  <th>Hazmat</th>
+                  <th>Status &amp; Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${a.rows.length ? a.rows.map(r => {
+                  const ok = r.status === "READY";
+                  const checked = ok && state.previewSelectedRows.has(r.row);
+                  const secs = [r.hasReg ? "Reg" : "", r.hasAcq ? "Acq" : "", r.hasBody ? "Body" : ""].filter(Boolean).join(" · ") || "—";
+                  return `
+                    <tr class="${checked ? "is-selected" : ""}">
+                      <td><input type="checkbox" class="vhc2-cb" id="vhc2PrevRow_${r.row}" name="vhc2_prev_row_${r.row}" autocomplete="off" data-prev-row="${r.row}" ${ok ? "" : "disabled"} ${checked ? "checked" : ""} aria-label="Select Excel row ${r.row}"></td>
+                      <td class="vhc2-mono">${r.row}</td>
+                      <td><strong class="vhc2-mono">${esc(r.data.vehicle_code || "—")}</strong>${r.vehicle_label ? `<br><small style="color:var(--v-soft);">${esc(r.vehicle_label)}</small>` : ""}</td>
+                      <td>${esc(secs)}</td>
+                      <td class="vhc2-mono">${r.hasBody ? `${fmtNum(r.calc_cft)} CFT / ${fmtNum(r.calc_cbm)} CBM` : "—"}</td>
+                      <td>${r.hasBody && r.data.hazmat_compatibility !== "No" ? `<span class="vhc2-pill is-warn">${esc(r.data.hazmat_compatibility)} (Pending)</span>` : "No"}</td>
+                      <td>
+                        <span class="vhc2-pill ${ok ? "is-ok" : "is-danger"}">${esc(r.status)}</span>
+                        ${r.errors?.length ? `<div style="color:var(--v-danger);font-size:11.5px;margin-top:3px;">${esc(r.errors.join(" | "))}</div>` : ""}
+                        ${r.warnings?.length ? `<div style="color:var(--v-warn);font-size:11.5px;margin-top:3px;">${esc(r.warnings.join(" | "))}</div>` : ""}
+                      </td>
+                    </tr>`;
+                }).join("") : `<tr><td colspan="7">No data rows found in the uploaded sheet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="vhc2-preview-foot">
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+              <strong id="vhc2PrevSelTxt" style="font-size:12.5px;">${state.previewSelectedRows.size} valid row${state.previewSelectedRows.size === 1 ? "" : "s"} selected</strong>
+              <label for="vhc2PrevBodyMode" style="font-size:12px;font-weight:700;color:var(--v-muted);">Body Import Mode:</label>
+              <select class="vhc2-select" style="width:230px;" id="vhc2PrevBodyMode" name="vhc2_prev_body_mode" autocomplete="off">
+                <option value="new_revision" ${state.previewBodyMode === "new_revision" ? "selected" : ""}>Save as New Body Revision</option>
+                <option value="update_current" ${state.previewBodyMode === "update_current" ? "selected" : ""}>Update Current Revision</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="vhc2-btn" id="vhc2PrevCancelBot">Cancel / Discard</button>
+              <button type="button" class="vhc2-btn is-primary" id="vhc2PrevCommitBtn" ${missingReq || !state.previewSelectedRows.size ? "disabled" : ""}>Import Selected Rows</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ------------------------------------------------------------------
     // 02 · VHC-002 REGISTER
     // ------------------------------------------------------------------
     function renderRegisterView() {
@@ -1978,13 +2161,23 @@
       });
 
       box.innerHTML = `
+        ${renderPreviewHtml()}
         <div class="vhc2-card">
           <div class="vhc2-card-head">
             <div>
               <h2 class="vhc2-card-title">VHC-002 Vehicle Configuration Register</h2>
-              <p class="vhc2-card-sub">All permanent GEN-001 vehicles with live registration, body capacity, inspection, document, and approval status.</p>
+              <p class="vhc2-card-sub">Search, bulk import via Excel (2-step preview), export selected or all records, and open any vehicle to configure.</p>
             </div>
-            <span class="vhc2-pill is-blue">${rows.length} of ${state.vehicles.length} Vehicles</span>
+            <div class="vhc2-excel-bar">
+              <span class="vhc2-pill is-blue">${rows.length} of ${state.vehicles.length} Vehicles</span>
+              <button type="button" class="vhc2-btn is-sm" id="vhc2RegTemplateBtn" ${can("TEMPLATE_DOWNLOAD") ? "" : "disabled"}>↓ Excel Template</button>
+              <label class="vhc2-btn is-sm is-blue" for="vhc2RegExcelFile" style="cursor:pointer;${can("IMPORT_EXCEL") ? "" : "opacity:.5;pointer-events:none;"}">
+                ↑ Upload Excel
+                <input type="file" id="vhc2RegExcelFile" name="vhc2_reg_excel_file" accept=".xlsx" hidden>
+              </label>
+              <button type="button" class="vhc2-btn is-sm" id="vhc2RegExportBtn" ${can("EXPORT_EXCEL") ? "" : "disabled"}>↓ Export All</button>
+              <button type="button" class="vhc2-btn is-sm" id="vhc2RegExportSelBtn" ${can("EXPORT_EXCEL") && state.selectedRegIds.size ? "" : "disabled"}>↓ Export Selected (${state.selectedRegIds.size})</button>
+            </div>
           </div>
           <div class="vhc2-reg-toolbar">
             <input class="vhc2-input vhc2-reg-search" id="vhc2RegSearch" name="vhc2_reg_search" autocomplete="off" placeholder="Search by Vehicle ID, Reg No., Chassis, Owner, Manufacturer, Body Type…" value="${esc(state.regSearch)}">
@@ -2003,11 +2196,17 @@
           <div class="vhc2-table-wrap">
             <table class="vhc2-table">
               <thead>
-                <tr><th>Vehicle ID</th><th>Vehicle / Chassis</th><th>Reg No. &amp; Owner</th><th>Body &amp; Capacity</th><th>Inspection</th><th>Docs</th><th>Approval</th><th>Action</th></tr>
+                <tr>
+                  <th style="width:38px;"><input type="checkbox" class="vhc2-cb" id="vhc2RegChkAll" name="vhc2_reg_chk_all" autocomplete="off" aria-label="Select all visible vehicles"></th>
+                  <th>Vehicle ID</th><th>Vehicle / Chassis</th><th>Reg No. &amp; Owner</th><th>Body &amp; Capacity</th><th>Inspection</th><th>Docs</th><th>Approval</th><th>Action</th>
+                </tr>
               </thead>
               <tbody>
-                ${rows.length ? rows.map(v => `
-                  <tr>
+                ${rows.length ? rows.map((v, idx) => {
+                  const sel = state.selectedRegIds.has(v.vehicle_id);
+                  return `
+                  <tr class="${sel ? "is-selected" : ""}">
+                    <td><input type="checkbox" class="vhc2-cb" id="vhc2RegRow_${idx}" name="vhc2_reg_row_${idx}" autocomplete="off" data-reg-chk="${esc(v.vehicle_id)}" ${sel ? "checked" : ""} aria-label="Select ${esc(v.vehicle_code)}"></td>
                     <td class="vhc2-mono"><strong>${esc(v.vehicle_code)}</strong></td>
                     <td>
                       <strong>${esc(v.manufacturer_name)} ${esc(v.model_name)}</strong><br>
@@ -2024,12 +2223,67 @@
                     <td class="vhc2-mono">${v.doc_verified || 0}/${v.doc_total || 0}</td>
                     <td><span class="vhc2-pill ${pillClass(v.approval_status || "Pending")}">${esc(v.approval_status || "Pending")}</span></td>
                     <td><button type="button" class="vhc2-btn is-sm is-primary" data-open-veh="${esc(v.vehicle_id)}">Open / Configure</button></td>
-                  </tr>`).join("") : `<tr><td colspan="8">No matching vehicles found.</td></tr>`}
+                  </tr>`;
+                }).join("") : `<tr><td colspan="9">No matching vehicles found.</td></tr>`}
               </tbody>
             </table>
           </div>
         </div>
       `;
+
+      // Preview card listeners
+      const cancelPrev = () => { state.preview = null; state.previewSelectedRows.clear(); renderRegisterView(); notify("Excel upload discarded. Nothing was saved.", "info"); };
+      $("vhc2PrevCancelTop")?.addEventListener("click", cancelPrev);
+      $("vhc2PrevCancelBot")?.addEventListener("click", cancelPrev);
+      $("vhc2PrevBodyMode")?.addEventListener("change", e => { state.previewBodyMode = e.target.value; });
+      $("vhc2PrevCommitBtn")?.addEventListener("click", commitExcelImport);
+      const prevReadyRows = (state.preview?.analysis?.rows || []).filter(r => r.status === "READY").map(r => r.row);
+      const prevAll = $("vhc2PrevChkAll");
+      if (prevAll && prevReadyRows.length) {
+        prevAll.checked = prevReadyRows.every(rn => state.previewSelectedRows.has(rn));
+        prevAll.addEventListener("change", () => {
+          if (prevAll.checked) prevReadyRows.forEach(rn => state.previewSelectedRows.add(rn));
+          else state.previewSelectedRows.clear();
+          renderRegisterView();
+        });
+      }
+      box.querySelectorAll("[data-prev-row]").forEach(cb => {
+        cb.addEventListener("change", () => {
+          const rn = Number(cb.dataset.prevRow);
+          if (cb.checked) state.previewSelectedRows.add(rn);
+          else state.previewSelectedRows.delete(rn);
+          renderRegisterView();
+        });
+      });
+
+      // Register Excel toolbar listeners
+      $("vhc2RegTemplateBtn")?.addEventListener("click", () => downloadTemplate());
+      $("vhc2RegExportBtn")?.addEventListener("click", () => exportExcel(false));
+      $("vhc2RegExportSelBtn")?.addEventListener("click", () => exportExcel(true));
+      $("vhc2RegExcelFile")?.addEventListener("change", async e => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        await handleExcelUpload(file);
+      });
+
+      // Register row selection
+      const regAll = $("vhc2RegChkAll");
+      if (regAll && rows.length) {
+        regAll.checked = rows.every(v => state.selectedRegIds.has(v.vehicle_id));
+        regAll.addEventListener("change", () => {
+          if (regAll.checked) rows.forEach(v => state.selectedRegIds.add(v.vehicle_id));
+          else rows.forEach(v => state.selectedRegIds.delete(v.vehicle_id));
+          renderRegisterView();
+        });
+      }
+      box.querySelectorAll("[data-reg-chk]").forEach(cb => {
+        cb.addEventListener("change", () => {
+          if (cb.checked) state.selectedRegIds.add(cb.dataset.regChk);
+          else state.selectedRegIds.delete(cb.dataset.regChk);
+          renderRegisterView();
+        });
+      });
 
       $("vhc2RegSearch")?.addEventListener("input", e => {
         state.regSearch = e.target.value;
