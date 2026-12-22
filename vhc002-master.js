@@ -173,8 +173,17 @@
   }
 
   window.erpVehicleConfig = function erpVehicleConfig(opts = {}) {
-    const { host, api, home, onClose, initialVehicleId } = opts;
-    if (!host || !api) return;
+    const { host, api: rawApi, home, onClose, initialVehicleId } = opts;
+    if (!host || !rawApi) return;
+    // erp-forms.js api(url, body, methodOverride) expects body as arg 2 and method as arg 3!
+    const api = (url, method = "GET", body = undefined) => {
+      if (typeof method === "string") {
+        const m = method.toUpperCase();
+        return m === "GET" ? rawApi(url) : rawApi(url, body ?? {}, m);
+      }
+      // Also accept rawApi-style (url, body, methodOverride) defensively
+      return rawApi(url, method, body);
+    };
     ensureToast();
 
     const state = {
@@ -415,17 +424,27 @@
     }
 
     async function loadInitial() {
+      // Paint UI shell immediately so user never stares at a blank screen
+      renderShell();
+      notify("Loading GEN-001 vehicles…", "info");
       try {
-        const pR = await api("/api/vhc002/permissions").catch(() => null);
+        const [pR, vR] = await Promise.all([
+          api("/api/vhc002/permissions").catch(() => null),
+          api("/api/vhc002/vehicles")
+        ]);
         if (pR?.actions) state.perms = pR;
-        const vR = await api("/api/vhc002/vehicles");
         state.vehicles = vR?.vehicles || [];
-        renderShell();
+        const cnt = $("vhc2RegCount");
+        if (cnt) cnt.textContent = String(state.vehicles.length);
+        updateVehiclePickerOptions();
+        renderIdentityStrip();
+        if (state.mainTab === "register") renderRegisterView();
+        else renderActivePane();
+        notify("", "info");
         if (state.selectedVehicleId) {
           await loadVehicleBundle(state.selectedVehicleId);
         }
       } catch (e) {
-        renderShell();
         notify(e.message || "Failed to load VHC-002 data.", "error");
       }
     }

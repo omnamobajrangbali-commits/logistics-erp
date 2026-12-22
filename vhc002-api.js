@@ -361,20 +361,24 @@ async function ensureSchema(pool) {
   return schemaPromise;
 }
 
+const seededCompanies = new Set();
 const seedPromises = new Map();
 async function seedCompanyRefs(pool, cid, actor) {
+  if (seededCompanies.has(cid)) return;
   if (seedPromises.has(cid)) return seedPromises.get(cid);
   const p = (async () => {
-    for (const [type, values] of Object.entries(SEED_REFS)) {
-      const existing = await pool.query(
-        "SELECT COUNT(*)::int AS n FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2",
-        [cid, type]
-      );
-      if ((existing.rows[0]?.n || 0) > 0) continue;
-      for (const val of values) {
-        await ensureRefOption(pool, cid, type, val, actor).catch(() => {});
+    const existingR = await pool.query(
+      "SELECT DISTINCT option_type FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type = ANY($2::text[])",
+      [cid, Object.keys(SEED_REFS)]
+    );
+    const present = new Set(existingR.rows.map(r => r.option_type));
+    const missingTypes = Object.keys(SEED_REFS).filter(t => !present.has(t));
+    if (missingTypes.length) {
+      for (const type of missingTypes) {
+        await Promise.all(SEED_REFS[type].map(val => ensureRefOption(pool, cid, type, val, actor).catch(() => {})));
       }
     }
+    seededCompanies.add(cid);
   })().finally(() => { seedPromises.delete(cid); });
   seedPromises.set(cid, p);
   return p;
@@ -441,8 +445,11 @@ async function syncGovernanceStatus(db, cid, vid, actor) {
   `, [cid, vid, overall, inspStatus, docStatus, actor]);
 }
 
+const rbacEnforcedCache = new Map();
 async function isRbacEnforced(pool, cid) {
   if (process.env.ENFORCE_VHC002_RBAC === "true") return true;
+  const cached = rbacEnforcedCache.get(cid);
+  if (cached && cached.exp > Date.now()) return cached.val;
   try {
     const r = await pool.query(`
       SELECT (
@@ -450,15 +457,18 @@ async function isRbacEnforced(pool, cid) {
         OR EXISTS (SELECT 1 FROM public.erp_role_permissions WHERE company_id=$1 AND resource_code=$2)
       ) AS configured
     `, [cid, VHC002_RESOURCE]);
-    return r.rows[0]?.configured === true;
+    const val = r.rows[0]?.configured === true;
+    rbacEnforcedCache.set(cid, { val, exp: Date.now() + 60000 });
+    return val;
   } catch (_) {
     return false;
   }
 }
 
-async function canAction(pool, user, cid, actionCode) {
+async function canAction(pool, user, cid, actionCode, enforcedOverride) {
   if (user?.is_super_admin === true) return true;
-  if (!await isRbacEnforced(pool, cid)) return true;
+  const enforced = enforcedOverride !== undefined ? enforcedOverride : await isRbacEnforced(pool, cid);
+  if (!enforced) return true;
   return securityEngine.checkPermission(pool, user.user_id, cid, VHC002_RESOURCE, actionCode);
 }
 
@@ -511,8 +521,11 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
     if (urlPath === "/api/vhc002/permissions" && req.method === "GET") {
       const enforced = await isRbacEnforced(pool, cid);
       const actions = {};
-      for (const a of VHC002_ACTIONS) {
-        actions[a.code] = await canAction(pool, user, cid, a.code);
+      if (user?.is_super_admin === true || !enforced) {
+        for (const a of VHC002_ACTIONS) actions[a.code] = true;
+      } else {
+        const entries = await Promise.all(VHC002_ACTIONS.map(async a => [a.code, await canAction(pool, user, cid, a.code, enforced)]));
+        for (const [k, v] of entries) actions[k] = v;
       }
       return sendJson(res, 200, { success: true, resource: VHC002_RESOURCE, enforced, actions });
     }
@@ -1467,3 +1480,4 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
       .end(JSON.stringify({ success: false, message: dbMsg(e) }));
   }
 };
+module.exports.ensureSchema = ensureSchema;

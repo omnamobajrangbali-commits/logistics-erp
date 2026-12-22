@@ -2455,6 +2455,70 @@
 #companyModuleContainer .ef-mst-hub .ef-ops-card button{
  margin-top:4px;
 }
+#companyModuleContainer .ef-mst-groups-stack{
+ display:flex;
+ flex-direction:column;
+ gap:18px;
+}
+#companyModuleContainer .ef-mst-group-block{
+ background:#ffffff;
+ border:1px solid #cbd5e1;
+ border-radius:14px;
+ padding:16px 18px 18px;
+ box-shadow:0 4px 16px rgba(15,23,42,0.04);
+}
+#companyModuleContainer .ef-mst-group-block.is-customer{
+ border-left:4px solid #059669;
+}
+#companyModuleContainer .ef-mst-group-block.is-vehicle{
+ border-left:4px solid #1d4ed8;
+}
+#companyModuleContainer .ef-mst-group-head{
+ display:flex;
+ align-items:flex-start;
+ justify-content:space-between;
+ gap:12px;
+ flex-wrap:wrap;
+ margin-bottom:14px;
+ padding-bottom:10px;
+ border-bottom:1px solid #e2e8f0;
+}
+#companyModuleContainer .ef-mst-group-head h3{
+ margin:2px 0;
+ font-size:17px;
+ font-weight:800;
+ color:#0f172a;
+ letter-spacing:-0.01em;
+}
+#companyModuleContainer .ef-mst-group-head p{
+ margin:0;
+ font-size:12.5px;
+ color:#475569;
+}
+#companyModuleContainer .ef-mst-group-pill{
+ display:inline-flex;
+ align-items:center;
+ gap:6px;
+ padding:5px 11px;
+ border-radius:999px;
+ background:#f1f5f9;
+ border:1px solid #cbd5e1;
+ font-size:11px;
+ font-weight:800;
+ color:#0f172a;
+ letter-spacing:0.04em;
+ white-space:nowrap;
+}
+#companyModuleContainer .ef-mst-group-block.is-customer .ef-mst-group-pill{
+ background:#ecfdf5;
+ border-color:#86efac;
+ color:#065f46;
+}
+#companyModuleContainer .ef-mst-group-block.is-vehicle .ef-mst-group-pill{
+ background:#eff6ff;
+ border-color:#93c5fd;
+ color:#1e40af;
+}
 
 /* ========================================================
    CST-01 TAB 04 MATRIX & VERIFICATION DESK (COMPACT ENTERPRISE)

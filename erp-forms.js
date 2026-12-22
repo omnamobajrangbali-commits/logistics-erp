@@ -1288,48 +1288,70 @@ function renderCentralizedMasterWorkspace(host){
 
  const masterModuleRegistry=[
   {
-   code:"CST-01",title:"Customer Master",
-   description:"Central customer register and statutory customer records.",
-   tone:"teal",enabled:false,open:()=>customerMaster()
-  },
-  {
-   code:"OBP-01",title:"Customer Business Foundation",
+   code:"OBP-01",group:"CUSTOMER",title:"Customer Business Foundation",
    description:"Verified CRM lead identity, business activities, operating routes, fleet needs, tendering and dangerous-goods foundation.",
    tone:"emerald",enabled:true,open:()=>leadBusinessProfile({forceSameTab:true})
   },
   {
-   code:"GEN-001",title:"Vehicle Core Identity Register",
+   code:"LSM-01",group:"CUSTOMER",title:"Lead Source Master",
+   description:"Maintain the approved active and inactive lead sources linked to CRM Lead & Customer Foundation.",
+   tone:"blue",enabled:true,open:()=>leadSourceMaster()
+  },
+  {
+   code:"LDM-01",group:"CUSTOMER",title:"Lead Management (Leads → Customer)",
+   description:"Generate, qualify, follow up and convert prospect leads directly into Customer Business Foundation.",
+   tone:"teal",enabled:true,open:()=>leadMaster({forceSameTab:true})
+  },
+  {
+   code:"CST-01",group:"CUSTOMER",title:"Customer Master",
+   description:"Central customer register and statutory customer records.",
+   tone:"teal",enabled:false,open:()=>customerMaster()
+  },
+  {
+   code:"GEN-001",group:"VEHICLE",title:"Vehicle Core Identity Register",
    description:"Permanent factory identity, original technical specifications and legal reference register.",
    tone:"blue",enabled:true,open:()=>window.erpForms.openVehicleMaster()
   },
   {
-   code:"VHC-002",title:"Vehicle Reg, Acquisition & Body Config",
+   code:"VHC-002",group:"VEHICLE",title:"Vehicle Reg, Acquisition & Body Config",
    description:"Registration & owner history, documentary acquisition, versioned body config, auto CFT/CBM, hazmat, physical inspection & approval.",
    tone:"teal",enabled:true,open:()=>window.erpForms.openVehicleConfig()
   },
   {
-   code:"LSM-01",title:"Lead Source Master",
-   description:"Maintain the approved active and inactive lead sources used by CRM Lead Management.",
-   tone:"blue",enabled:true,open:()=>leadSourceMaster()
-  },
-  {
-   code:"EMP-01",title:"Employee Master",
+   code:"EMP-01",group:"ORG",title:"Employee Master",
    description:"Company employee, department, designation and branch assignment records.",
    tone:"purple",enabled:false,open:()=>employeeMaster()
   },
   {
-   code:"BRN-01",title:"Branch Master",
+   code:"BRN-01",group:"ORG",title:"Branch Master",
    description:"Company branch offices, addresses and branch access records.",
    tone:"teal",enabled:false,open:()=>branchMaster()
   },
   {
-   code:"SUP-01",title:"Supplier Master",
+   code:"SUP-01",group:"ORG",title:"Supplier Master",
    description:"Supplier requirements and data structure are awaiting final approval.",
    tone:"slate",enabled:false,open:null
   }
  ];
 
- const moduleCards=masterModuleRegistry.filter(module=>module.enabled).map(module=>`
+ const masterGroups=[
+  {
+   id:"CUSTOMER",
+   kicker:"GROUP 01 · CUSTOMER & LEAD FOUNDATION",
+   title:"Customer Group",
+   subtitle:"Leads, Lead Sources, and Customer Business Foundation grouped together because every customer originates from a lead.",
+   badge:"CUSTOMERS & LEADS"
+  },
+  {
+   id:"VEHICLE",
+   kicker:"GROUP 02 · FLEET & VEHICLE FOUNDATION",
+   title:"Vehicle Group",
+   subtitle:"Permanent GEN-001 Vehicle Core Identity linked to VHC-002 Registration, Acquisition & Body Configuration.",
+   badge:"FLEET MASTERS"
+  }
+ ];
+
+ const renderCard=module=>`
   <article class="ef-ops-card ef-mst-module-card is-${module.tone}" data-master-code="${module.code}">
    <div class="ef-mst-card-topline">
     <span class="ef-mst-module-code">${module.code}</span>
@@ -1343,7 +1365,27 @@ function renderCentralizedMasterWorkspace(host){
     <span>OPEN ${module.title.toUpperCase()}</span><span class="ef-mst-open-arrow" aria-hidden="true">↗</span>
    </button>
   </article>
- `).join("");
+ `;
+
+ const groupedHtml=masterGroups.map(grp=>{
+  const items=masterModuleRegistry.filter(m=>m.enabled&&m.group===grp.id);
+  if(!items.length)return "";
+  return `
+   <section class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}">
+    <div class="ef-mst-group-head">
+     <div>
+      <span class="ef-mst-section-kicker">${grp.kicker}</span>
+      <h3>${grp.title}</h3>
+      <p>${grp.subtitle}</p>
+     </div>
+     <span class="ef-mst-group-pill"><b>${String(items.length).padStart(2,"0")}</b> ${grp.badge}</span>
+    </div>
+    <div class="ef-ops-grid ef-mst-grid">
+     ${items.map(renderCard).join("")}
+    </div>
+   </section>
+  `;
+ }).join("");
 
  host.innerHTML=`
   <section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
@@ -1372,7 +1414,7 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-mst-banner-copy">
        <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
        <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>One controlled register layer for approved company master data, referenced consistently across ERP functions.</p>
+       <p>Organized by business domain: Customer &amp; Lead masters together, Vehicle &amp; Body masters together.</p>
       </div>
      </div>
      <div class="ef-mst-banner-context">
@@ -1385,14 +1427,14 @@ function renderCentralizedMasterWorkspace(host){
     <div class="ef-mst-section-head">
      <div>
       <span class="ef-mst-section-kicker">MASTER REGISTER DIRECTORY</span>
-      <h2>Available Master Modules</h2>
+      <h2>Available Master Groups</h2>
       <p>Only finalized and operational master registers are displayed.</p>
      </div>
      <span class="ef-mst-count-pill"><b>${masterModuleRegistry.filter(module=>module.enabled).length.toString().padStart(2,"0")}</b> ACTIVE REGISTERS</span>
     </div>
 
-    <div class="ef-ops-grid ef-mst-grid">
-     ${moduleCards}
+    <div class="ef-mst-groups-stack">
+     ${groupedHtml}
     </div>
    </div>
   </section>`;

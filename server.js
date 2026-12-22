@@ -215,8 +215,12 @@ async function getSession(req) {
     if (!r.rowCount) { await revokeSession(token); return null; }
     return { token, session, user:r.rows[0] };
 }
+const companyAccessCache = new Map();
 async function hasCompanyAccess(user, cid) {
     if (!Number.isSafeInteger(cid) || cid < 1 || cid > 2147483647) return false;
+    const cacheKey = `${user?.user_id || 0}:${user?.is_super_admin === true ? 1 : 0}:${cid}`;
+    const hit = companyAccessCache.get(cacheKey);
+    if (hit && hit.exp > Date.now()) return true;
 
     // SUPERADMIN is a system-wide role. Do not require a user_company_access
     // mapping for this account; confirm the requested company actually exists.
@@ -225,7 +229,9 @@ async function hasCompanyAccess(user, cid) {
             "SELECT 1 FROM public.company_master WHERE company_id=$1",
             [cid]
         );
-        return company.rowCount > 0;
+        const ok = company.rowCount > 0;
+        if (ok) companyAccessCache.set(cacheKey, { exp: Date.now() + 15000 });
+        return ok;
     }
 
     // Standard users must have an active company assignment.
@@ -242,7 +248,9 @@ async function hasCompanyAccess(user, cid) {
            )`,
         [cid, user.user_id]
     );
-    return r.rowCount > 0;
+    const ok = r.rowCount > 0;
+    if (ok) companyAccessCache.set(cacheKey, { exp: Date.now() + 15000 });
+    return ok;
 }
 
 async function hasBranchAccess(user, cid, bid) {
@@ -1276,7 +1284,8 @@ async function runStartupSchemas() {
         ["ENQUIRY DB", () => enquiryDbApi.ensureSchema(pool)],
         ["LEAD", () => leadApi.ensureSchema(pool)],
         ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
-        ["TOTP 2FA", () => totp2fa.ensureSchema(pool)]
+        ["TOTP 2FA", () => totp2fa.ensureSchema(pool)],
+        ["VHC-002", () => vhc002Api.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {
         try {
