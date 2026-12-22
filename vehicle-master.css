@@ -190,3 +190,12 @@
 .erp-module-card .module-card-copy small{display:none!important}
 #companyModuleContainer .gen001-note{display:none!important}
 #erpModuleDescription{display:none!important}
+
+/* Register shows only the technical master fields */
+#companyModuleContainer .gen001-tablebox th:nth-child(2),
+#companyModuleContainer .gen001-tablebox td:nth-child(2),
+#companyModuleContainer .gen001-tablebox th:nth-child(6),
+#companyModuleContainer .gen001-tablebox td:nth-child(6),
+#companyModuleContainer .gen001-tablebox th:nth-child(7),
+#companyModuleContainer .gen001-tablebox td:nth-child(7){display:none}
+#companyModuleContainer .gen001-tablebox table{min-width:720px}
