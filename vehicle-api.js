@@ -64,6 +64,39 @@ module.exports = async function vehicleApi({ req, res, urlPath, user, session, p
         const actorId = Number(user?.user_id);
         if (!Number.isSafeInteger(actorId) || actorId < 1) return deny(res, 401, "VALID ERP USER SESSION REQUIRED");
 
+        // Searchable, company-scoped reference options used by Vehicle Core Identity.
+        if (urlPath === "/api/vehicle-reference-options" && req.method === "GET") {
+            const params = new URL(req.url, "http://localhost").searchParams;
+            const type = clean(params.get("type"), 40).toUpperCase();
+            const q = clean(params.get("q"), 100);
+            const allowed = ["FUEL_TYPE","ENGINE_TYPE","AXLE_CONFIGURATION","TRANSMISSION_TYPE","VEHICLE_CLASS"];
+            if (!allowed.includes(type)) return deny(res, 400, "INVALID REFERENCE TYPE");
+            const result = await pool.query(
+                `SELECT option_id, option_type, option_code, option_name, status
+                 FROM public.mst_vehicle_reference_options
+                 WHERE company_id=$1 AND option_type=$2 AND status='Active'
+                   AND ($3='' OR option_name ILIKE '%' || $3 || '%')
+                 ORDER BY option_name LIMIT 200`, [companyId, type, q]
+            );
+            return sendJson(res, 200, { success:true, options:result.rows });
+        }
+        if (urlPath === "/api/vehicle-reference-options" && req.method === "POST") {
+            const d = await readBody(req);
+            const type = clean(d.option_type, 40).toUpperCase();
+            const name = clean(d.option_name, 120);
+            const allowed = ["FUEL_TYPE","ENGINE_TYPE","AXLE_CONFIGURATION","TRANSMISSION_TYPE","VEHICLE_CLASS"];
+            if (!allowed.includes(type) || !name) return deny(res, 400, "VALID REFERENCE TYPE AND NAME REQUIRED");
+            const code = type.slice(0,3) + "-" + name.toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,16);
+            const result = await pool.query(
+                `INSERT INTO public.mst_vehicle_reference_options
+                    (company_id, option_type, option_code, option_name, created_by, modified_by)
+                 VALUES ($1,$2,$3,$4,$5,$5)
+                 RETURNING option_id, option_type, option_code, option_name, status`,
+                [companyId,type,code,name,actorId]
+            );
+            return sendJson(res, 201, {success:true, option:result.rows[0]});
+        }
+
         // Manufacturer Register
         if (urlPath === "/api/vehicle-manufacturers" && req.method === "GET") {
             const params = new URL(req.url, "http://localhost").searchParams;
