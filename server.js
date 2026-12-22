@@ -1218,7 +1218,9 @@ const allowedFiles = [
     "branch.css",
     "budget.html",
     "budget.css",
-    "budget.js"
+    "budget.js",
+    "vehicle-master.js",
+    "vehicle-master.css"
 
 ];
 if (!allowedFiles.includes(file)) {
