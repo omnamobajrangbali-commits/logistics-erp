@@ -116,6 +116,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
             <select id="ldmBpBatchFilter" name="open_leads_batch_filter" class="ldm-bp-batch-select" aria-label="Filter open leads by upload batch"><option value="ALL">All Uploads</option></select>
           </div>
           <div class="ldm-bp-toolbar-actions">
+            <button type="button" id="obpNewLeadBtn" class="obp-new-lead-btn">+ New Lead Entry</button>
             <button type="button" id="ldmBpExportBtn" class="ldm-v2-secondary">↓ Export .XLSX</button>
             <button type="button" id="ldmBpDeleteSelected" class="ldm-v2-danger" disabled>Delete Selected</button>
             <button type="button" id="ldmV2RefreshBusiness" class="ldm-v2-secondary">↻ Refresh</button>
@@ -296,6 +297,57 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
               <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Business Profile</span></button>
             </div>
           </footer>
+        </div>
+      </div>
+      <!-- DIRECT NEW LEAD ENTRY MODAL (GENERATES LD-YYYY-XXXX DIRECTLY IN OBP-01) -->
+      <div id="obpNewLeadModal" class="obp-new-lead-modal" hidden role="dialog" aria-modal="true" aria-labelledby="obpNewLeadTitle">
+        <div class="obp-new-lead-card">
+          <div class="obp-new-lead-head">
+            <div>
+              <small>OBP-01 · DIRECT CALL / WALK-IN LEAD</small>
+              <h4 id="obpNewLeadTitle">New Lead Entry</h4>
+            </div>
+            <button type="button" id="obpNewLeadClose" class="obp-new-lead-close">Close</button>
+          </div>
+          <form id="obpNewLeadForm" autocomplete="off" novalidate>
+            <div class="obp-new-lead-body">
+              <p class="obp-new-lead-note">Creates a new Lead with an auto-generated <strong>Lead ID (LD-YYYY-XXXX)</strong> directly in <strong>Open Leads</strong> so you can qualify it immediately or link it later to an Enquiry.</p>
+              <div id="obpNewLeadError" class="obp-new-lead-err" role="alert" hidden></div>
+              <div class="obp-new-lead-grid">
+                <div class="obp-field">
+                  <label id="obpNlSource-lbl" for="obpNlSource-search">Lead Source (Optional)</label>
+                  <div id="obpNlSourceSlot"></div>
+                </div>
+                <label class="obp-field" for="obpNlCompany">
+                  <span>Company Name *</span>
+                  <input id="obpNlCompany" name="company_name" type="text" autocomplete="organization" class="obp-input" placeholder="e.g., Shree Ganesh Logistics">
+                </label>
+                <label class="obp-field" for="obpNlPerson">
+                  <span>Contact Person *</span>
+                  <input id="obpNlPerson" name="contact_person_name" type="text" autocomplete="name" class="obp-input" placeholder="Full Name">
+                </label>
+                <label class="obp-field" for="obpNlPhone">
+                  <span>Contact Number *</span>
+                  <input id="obpNlPhone" name="contact_number" type="tel" autocomplete="tel" class="obp-input" placeholder="10-digit mobile / phone">
+                </label>
+                <label class="obp-field is-span-full" for="obpNlAddress">
+                  <span>Address / City (Optional)</span>
+                  <input id="obpNlAddress" name="address" type="text" autocomplete="street-address" class="obp-input" placeholder="Office / factory address or city">
+                </label>
+                <label class="obp-field is-span-full" for="obpNlInfo">
+                  <span>Initial Call / Enquiry Note (Optional)</span>
+                  <textarea id="obpNlInfo" name="additional_info" class="obp-input obp-textarea" rows="2" placeholder="Route, material, urgency or customer request..."></textarea>
+                </label>
+              </div>
+            </div>
+            <div class="obp-new-lead-foot">
+              <button type="button" id="obpNewLeadCancel" class="ldm-v2-secondary">Cancel</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="button" id="obpNewLeadSaveOnly" class="obp-btn-3d is-navy"><span>Save &amp; Generate Lead ID</span></button>
+                <button type="button" id="obpNewLeadSaveOpen" class="obp-btn-3d is-primary"><span>Save &amp; Open Qualification →</span></button>
+              </div>
+            </div>
+          </form>
         </div>
       </div>
     </section>`;
@@ -1796,6 +1848,145 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
   $("ldmV2RefreshBusiness").addEventListener("click", load);
   $("obpRegRefreshBtn").addEventListener("click", loadRegister);
+
+  // ---------- DIRECT NEW LEAD ENTRY MODAL ----------
+  const newLeadModal = $("obpNewLeadModal");
+  const newLeadErr = $("obpNewLeadError");
+  let newLeadSourceVal = "";
+  let newLeadSourceWidget = null;
+
+  function showNewLeadError(msg) {
+    if (!newLeadErr) return;
+    newLeadErr.textContent = msg || "";
+    newLeadErr.hidden = !msg;
+  }
+
+  async function initNewLeadSourceDropdown() {
+    const slot = $("obpNlSourceSlot");
+    if (!slot) return;
+    let sourceOpts = [];
+    try {
+      const r = await api("/api/lead-sources?status=Active");
+      const list = Array.isArray(r?.sources) ? r.sources : (Array.isArray(r?.leadSources) ? r.leadSources : []);
+      sourceOpts = list.map(s => ({
+        value: String(s.source_id),
+        label: String(s.source_name || s.source_code || ""),
+        meta: s.source_code || ""
+      }));
+    } catch {
+      sourceOpts = [];
+    }
+    if (window.AppSelect && typeof window.AppSelect.create === "function") {
+      if (!newLeadSourceWidget) {
+        newLeadSourceWidget = window.AppSelect.create({
+          id: "obpNlSource",
+          name: "source_id",
+          labelId: "obpNlSource-lbl",
+          options: sourceOpts,
+          value: newLeadSourceVal,
+          placeholder: "Search source (Direct Call, Walk-in...)",
+          searchPlaceholder: "Search lead source...",
+          searchable: true,
+          clearable: true,
+          emptyText: "No active lead sources found",
+          onChange: (val) => { newLeadSourceVal = val || ""; }
+        });
+        slot.replaceChildren(newLeadSourceWidget.el);
+      } else {
+        newLeadSourceWidget.setOptions(sourceOpts);
+        newLeadSourceWidget.setValue(newLeadSourceVal);
+      }
+    } else if (!slot.querySelector("select")) {
+      const selEl = document.createElement("select");
+      selEl.id = "obpNlSource";
+      selEl.name = "source_id";
+      selEl.className = "obp-input";
+      const blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "Select Source (Optional)";
+      selEl.appendChild(blank);
+      sourceOpts.forEach(o => {
+        const opt = document.createElement("option");
+        opt.value = o.value;
+        opt.textContent = o.label;
+        selEl.appendChild(opt);
+      });
+      selEl.addEventListener("change", () => { newLeadSourceVal = selEl.value || ""; });
+      slot.replaceChildren(selEl);
+    }
+  }
+
+  function closeNewLeadModal() {
+    if (newLeadModal) newLeadModal.hidden = true;
+    showNewLeadError("");
+  }
+
+  async function openNewLeadModal() {
+    showNewLeadError("");
+    newLeadSourceVal = "";
+    if ($("obpNlCompany")) $("obpNlCompany").value = "";
+    if ($("obpNlPerson")) $("obpNlPerson").value = "";
+    if ($("obpNlPhone")) $("obpNlPhone").value = "";
+    if ($("obpNlAddress")) $("obpNlAddress").value = "";
+    if ($("obpNlInfo")) $("obpNlInfo").value = "";
+    if (newLeadModal) newLeadModal.hidden = false;
+    await initNewLeadSourceDropdown();
+    try { $("obpNlCompany")?.focus(); } catch {}
+  }
+
+  async function submitNewLead(openAfterSave) {
+    showNewLeadError("");
+    const company_name = ($("obpNlCompany")?.value || "").trim();
+    const contact_person_name = ($("obpNlPerson")?.value || "").trim();
+    const contact_number = ($("obpNlPhone")?.value || "").trim();
+    const address = ($("obpNlAddress")?.value || "").trim();
+    const additional_info = ($("obpNlInfo")?.value || "").trim();
+    if (!company_name || !contact_person_name || !contact_number) {
+      showNewLeadError("Company Name, Contact Person, and Contact Number are required.");
+      return;
+    }
+    const saveOnlyBtn = $("obpNewLeadSaveOnly");
+    const saveOpenBtn = $("obpNewLeadSaveOpen");
+    if (saveOnlyBtn) saveOnlyBtn.disabled = true;
+    if (saveOpenBtn) saveOpenBtn.disabled = true;
+    try {
+      const payload = {
+        company_name,
+        contact_person_name,
+        contact_number,
+        address,
+        additional_info,
+        source_id: newLeadSourceVal || null,
+        open_directly: true
+      };
+      const res = await api("/api/leads/save", payload);
+      const created = res?.lead;
+      if (!created) throw new Error(res?.message || "Lead ID could not be generated.");
+      if (!created.lead_stage) created.lead_stage = "OPEN";
+      if (!created.lead_source && created.source_name) created.lead_source = created.source_name;
+      closeNewLeadModal();
+      message(`Lead ${created.lead_code || ("LD-" + created.lead_id)} generated directly in Open Leads.`, "is-success");
+      await load();
+      if (openAfterSave) {
+        const fresh = leads.find(x => String(x.lead_id) === String(created.lead_id)) || created;
+        select(fresh, "open");
+      }
+    } catch (e) {
+      showNewLeadError(e?.message || "Could not create lead. Check for duplicate mobile/company.");
+    } finally {
+      if (saveOnlyBtn) saveOnlyBtn.disabled = false;
+      if (saveOpenBtn) saveOpenBtn.disabled = false;
+    }
+  }
+
+  $("obpNewLeadBtn")?.addEventListener("click", openNewLeadModal);
+  $("obpNewLeadClose")?.addEventListener("click", closeNewLeadModal);
+  $("obpNewLeadCancel")?.addEventListener("click", closeNewLeadModal);
+  $("obpNewLeadSaveOnly")?.addEventListener("click", () => submitNewLead(false));
+  $("obpNewLeadSaveOpen")?.addEventListener("click", () => submitNewLead(true));
+  newLeadModal?.addEventListener("click", (e) => {
+    if (e.target === newLeadModal) closeNewLeadModal();
+  });
 
   // Initial load
   load();

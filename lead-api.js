@@ -3170,17 +3170,20 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                         message: dup.match_reason });
                 }
                 const leadCode = await generateNextLeadCode(client, companyId);
-                const initStatus = dup ? "Duplicate Hold" : "Unverified";
+                const openDirectly = Boolean(body.open_directly);
+                const initStatus = dup ? "Duplicate Hold" : (openDirectly ? "Verified" : "Unverified");
+                const initStage = openDirectly ? "OPEN" : "CALL_VERIFICATION";
+                const entryMethod = openDirectly ? "qualification_direct" : "manual";
 
                 const ins = await client.query(
                     `INSERT INTO public.leads (
                         company_id, branch_id, lead_code, source_id, lead_source, company_name,
                         contact_person_name, contact_number, address, additional_info,
-                        additional_info_verified, entry_method, verification_status,
+                        additional_info_verified, entry_method, verification_status, lead_stage,
                         created_by, created_by_user_id, updated_by
-                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,'manual',$11,$12,$13,$12)
+                     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,FALSE,$11,$12,$13,$14,$15,$14)
                      RETURNING *`,
-                    [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, companyName, contactName, contactNumber, address, additionalInfo, initStatus, actor, actorId]
+                    [companyId, activeBranchId, leadCode, resolvedSourceId, resolvedSourceName, companyName, contactName, contactNumber, address, additionalInfo, entryMethod, initStatus, initStage, actor, actorId]
                 );
                 const saved = ins.rows[0];
                 if (dup) {

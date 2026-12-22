@@ -2217,12 +2217,15 @@
                     return jsonResponse(200, { success: true, lead: enrichLead(existingLead), auditChanges, duplicateMatch: null });
                 }
                 const dup = matchDup({ company_name, contact_number, address }, store.leads.filter(x => x.company_id === currentCid && !x.is_archived));
+                const openDirectly = Boolean(d.open_directly);
                 const lead = {
                     lead_id: store.nextLeadId++, company_id: currentCid, branch_id: store.activeBranchId || 1,
                     lead_code: nextYearSeqCode(store.leads, currentCid, "lead_code", "LD"),
                     source_id, lead_source, company_name, contact_person_name, contact_number, address, additional_info,
-                    additional_info_verified: false, entry_method: "manual",
-                    verification_status: dup ? "Duplicate Hold" : "Unverified",
+                    additional_info_verified: false, entry_method: openDirectly ? "qualification_direct" : "manual",
+                    verification_status: dup ? "Duplicate Hold" : (openDirectly ? "Verified" : "Unverified"),
+                    lead_stage: openDirectly ? "OPEN" : "CALL_VERIFICATION",
+                    lead_status: openDirectly ? "Open" : "Open",
                     priority_code: null, latest_outcome: null, latest_remark: null, last_followup_at: null, followup_count: 0,
                     import_batch_id: null, merged_into_lead_id: null, is_archived: false,
                     created_by: actor, created_at: now, updated_by: actor, updated_at: now
