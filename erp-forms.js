@@ -115,7 +115,6 @@ const erpWindowManager=(()=>{
  const SPLIT_CATALOG=[
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"OBP-01",label:"Open Lead Business Profile",mod:"CRM",tone:"sky"},
-  {code:"ENQ-01",label:"Enquiry Management (ENQ-01)",mod:"CRM",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
@@ -1230,7 +1229,7 @@ function renderDashboardWorkspace(host){
     <button type="button" id="efDbOpenReportBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill" data-tip="Open Summary Calculations &amp; KPIs (RPT-01)">${ic("doc")}<span>OPEN REPORTS (RPT-01)</span></button>
    </div>
    <div class="ef-ops-grid">
-    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (LDM-01), Lead Discovery &amp; Qualification (OBP-01), and Enquiry Management (ENQ-01).</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
+    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (LDM-01) and Lead Discovery &amp; Qualification (OBP-01).</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
     <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>Customer Master, Lead Source Master, Employee Master, Branch Master &amp; Supplier status.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
     <div class="ef-ops-card is-amber"><span>MODULE · REPORT</span><h3>Reports</h3><p>Summary calculations and company-level reporting workspace.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickRpt">OPEN REPORTS →</button></div>
    </div>
@@ -1392,16 +1391,16 @@ function renderNewCrmWorkspace(host){
  host.innerHTML=`
  <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
   <header class="ef-title">
-   <span>CRM · LEAD, QUALIFICATION &amp; ENQUIRY WORKSPACE</span>
+   <span>CRM · LEAD &amp; QUALIFICATION WORKSPACE</span>
    <span class="erp-form-id-badge">CRM</span>
    <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>CRM WORKSPACE · SINGLE HUB FOR LEADS, DISCOVERY &amp; ENQUIRIES</strong><p>One clean card per module: capture &amp; verify leads in LDM-01, qualify requirements in OBP-01, and manage Enquiries &amp; dropdown lists inside ENQ-01.</p></div>
+    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT &amp; DISCOVERY</strong><p>Capture &amp; verify leads in LDM-01 and qualify requirements in OBP-01.</p></div>
    </div>
 
-   <div style="margin-bottom:18px;">
+   <div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
      <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Management &amp; Discovery</strong>
      <span class="ef-section-pill">LDM-01 · OBP-01</span>
@@ -1419,26 +1418,11 @@ function renderNewCrmWorkspace(host){
      </article>
     </div>
    </div>
-
-   <div>
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">02 · Enquiry Management</strong>
-     <span class="ef-section-pill">ENQ-01</span>
-    </div>
-    <div class="ef-ops-grid">
-     <article class="ef-ops-card is-teal">
-      <span>ENQ-01 · ENQUIRIES</span><h3>Enquiry Management (ENQ-01)</h3>
-      <p>Includes Enquiry Register, tab-wise Entry Form (Sections A–L) with searchable dropdowns, and Dropdown Lists Setup.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenEnqModule">OPEN ENQUIRY MANAGEMENT →</button>
-     </article>
-    </div>
-   </div>
   </div>
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
  const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true,forceSameTab:true});
  const bp=$("efCrmOpenBusinessProfiles");if(bp)bp.onclick=()=>leadBusinessProfile({forceSameTab:true});
- const enq=$("efCrmOpenEnqModule");if(enq)enq.onclick=()=>enquiryEntry({forceSameTab:true,initialTab:"register"});
 }
 
 function home(code,opts={}){
@@ -2064,33 +2048,6 @@ function leadBusinessProfile(opts={}){
  window.erpLeadBusinessProfile({host,api,message:adaptMessage});
 }
 
-let activeEnquiryController=null;
-function enquiryEntry(opts={}){
- if(!cid())return;
- const targetTab=opts.initialTab||"register";
- if(erpWindowManager.shouldAutoNewTab("ENQ-01",opts)){
-  window.erpLaunchInNewTab?.("ENQ-01");
-  return;
- }
- if(!opts.forceReload&&erpWindowManager.has("ENQ-01")){
-  erpWindowManager.focus("ENQ-01");
-  if(activeEnquiryController&&typeof activeEnquiryController.switchTab==="function"){
-   activeEnquiryController.switchTab(targetTab);
-  }
-  return;
- }
- const host=erpWindowManager.mount("ENQ-01",{title:"CRM · ENQUIRY MANAGEMENT (ENQ-01)",tcode:"ENQ-01",module:"CRM",fresh:true,onClose:()=>{
-  activeEnquiryController=null;
-  if(typeof opts.onClose==="function")opts.onClose();
- }});
- if(!host)return;
- if(typeof window.erpEnquiryModule!=="function"){
-  host.textContent="Enquiry Management module is unavailable. Reload the ERP page.";
-  return;
- }
- activeEnquiryController=window.erpEnquiryModule({host,api,initialTab:targetTab});
-}
-
 function leadSourceMaster(opts={}){
  if(!cid())return;
  if(erpWindowManager.shouldAutoNewTab("LSM-01",opts)){
@@ -2474,7 +2431,6 @@ window.erpForms={
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadBusinessProfile:leadBusinessProfile,
- openEnquiryEntry:enquiryEntry,
  openLeadSourceMaster:leadSourceMaster,
  openCustomerMaster:customerMaster,
  openEmployeeMaster:employeeMaster,
