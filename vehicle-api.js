@@ -72,7 +72,7 @@ module.exports=async function vehicleApi({req,res,urlPath,user,session,pool,read
    const vals=[companyId,d.registration_no,d.chassis_no,d.engine_no,d.manufacturer_id,d.model_name,d.variant,d.manufacturing_year,d.manufacturing_plant,d.original_fuel_type_id,d.original_engine_type_id,d.engine_capacity_cc,d.engine_power_value,d.engine_power_unit,d.original_axle_configuration_id,d.original_axle_count,d.original_wheel_count,d.original_transmission_type_id,d.original_gvw_kg,d.original_payload_kg,d.original_vehicle_class_id,d.registration_date,d.registering_authority,d.registration_state,d.rc_reference,d.homologation_reference,d.status,d.verification_status,actorId];
    const r=await pool.query(sql,vals);return sendJson(res,201,{success:true,vehicle:r.rows[0]});
   }
-  const vm=urlPath.match(/^\/api\/vehicles\/([0-9a-f-]+)(?:\/(status))?$/i);
+  const vm=urlPath.match(/^\/api\/vehicles\/([0-9a-f-]+)(?:\/(status|history))?$/i);
   if(vm&&req.method==="GET"&&vm[2]==="history"){
    const id=validUuid(vm[1]);
    const r=await pool.query("SELECT a.audit_id,a.field_name,a.old_value,a.new_value,a.change_reason,a.changed_at,a.changed_by,u.full_name AS changed_by_name FROM public.mst_vehicle_identity_audit a LEFT JOIN public.user_master u ON u.user_id=a.changed_by WHERE a.company_id=$1 AND a.vehicle_id=$2 ORDER BY a.changed_at DESC LIMIT 100",[companyId,id]);
