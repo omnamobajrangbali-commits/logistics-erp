@@ -1,6 +1,6 @@
 "use strict";
 (() => {
- const REF={manufacturer:{type:"MANUFACTURER",label:"manufacturer_name"},category:{type:"VEHICLE_CATEGORY",label:"option_name"},fuel:{type:"FUEL_TYPE",label:"option_name"},engine:{type:"ENGINE_TYPE",label:"option_name"},axle:{type:"AXLE_CONFIGURATION",label:"option_name"},transmission:{type:"TRANSMISSION_TYPE",label:"option_name"},vclass:{type:"VEHICLE_CLASS",label:"option_name"},model:{type:"VEHICLE_MODEL"},variant:{type:"VEHICLE_VARIANT"},plant:{type:"MANUFACTURING_PLANT",label:"option_name"},state:{type:"REGISTRATION_STATE",label:"option_name"},rto:{type:"RTO",label:"option_name"}};
+ const REF={manufacturer:{type:"MANUFACTURER",label:"manufacturer_name"},category:{type:"VEHICLE_CATEGORY",label:"option_name"},fuel:{type:"FUEL_TYPE",label:"option_name"},engine:{type:"ENGINE_TYPE",label:"option_name"},axle:{type:"AXLE_CONFIGURATION",label:"option_name"},transmission:{type:"TRANSMISSION_TYPE",label:"option_name"},vclass:{type:"VEHICLE_CLASS",label:"option_name"},model:{type:"VEHICLE_MODEL",label:"option_name"},variant:{type:"VEHICLE_VARIANT",label:"option_name"},plant:{type:"MANUFACTURING_PLANT",label:"option_name"},state:{type:"REGISTRATION_STATE",label:"option_name"},rto:{type:"RTO",label:"option_name"}};
  window.erpVehicleMaster=function({host,api,home,...opts}={}){
   if(!host||typeof api!=="function")return;
   const $=id=>host.querySelector("#"+id),state={rows:[],vehicle:null,record:null,refs:{}};
