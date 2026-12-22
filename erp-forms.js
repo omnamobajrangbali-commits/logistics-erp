@@ -1230,8 +1230,8 @@ function renderDashboardWorkspace(host){
     <button type="button" id="efDbOpenReportBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill" data-tip="Open Summary Calculations &amp; KPIs (RPT-01)">${ic("doc")}<span>OPEN REPORTS (RPT-01)</span></button>
    </div>
    <div class="ef-ops-grid">
-    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (LDM-01) and Lead Discovery &amp; Qualification (OBP-01).</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
-    <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>Customer Master, Lead Source Master, Employee Master, Branch Master &amp; Supplier status.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
+    <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (LDM-01), verification and prospect activity capture.</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
+    <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>Customer Business Foundation, Customer Master, Vehicle Core Identity, Lead Source, Employee, Branch &amp; Supplier registers.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
     <div class="ef-ops-card is-amber"><span>MODULE · REPORT</span><h3>Reports</h3><p>Summary calculations and company-level reporting workspace.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickRpt">OPEN REPORTS →</button></div>
    </div>
   </div>
@@ -1402,7 +1402,7 @@ function renderNewCrmWorkspace(host){
  host.innerHTML=`
  <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
   <header class="ef-title">
-   <span>CRM · LEAD &amp; QUALIFICATION WORKSPACE</span>
+   <span>CRM · LEAD MANAGEMENT WORKSPACE</span>
    <span class="erp-form-id-badge">CRM</span>
    <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
   </header>
