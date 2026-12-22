@@ -1738,5 +1738,175 @@ a.obp-tag-bid:hover { background: #7c3aed; color: #fff; }
   .obp-id-row-top, .obp-id-row-grid { grid-template-columns: 1fr; }
 }
 
+/* ============================================================
+   ENHANCED FEEDBACK, MANDATORY VALIDATION & FLOATING TOASTS
+   ============================================================ */
+.obp-master-shell .ldm-v2-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 0;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-transform: none;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+.obp-master-shell .ldm-v2-message:empty,
+.obp-master-shell .ldm-v2-message[hidden] {
+  display: none !important;
+}
+.obp-master-shell .ldm-v2-message.is-success {
+  background: #f0fdf4;
+  border-color: #86efac;
+  color: #166534;
+}
+.obp-master-shell .ldm-v2-message.is-error {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.obp-master-shell .ldm-v2-message.is-warning {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.obp-field.is-invalid .obp-input,
+.obp-field.is-invalid .app-select-trigger,
+.obp-field.is-invalid textarea {
+  border-color: #dc2626 !important;
+  background: #fef2f2 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14) !important;
+}
+.obp-field.is-invalid .obp-field-label {
+  color: #b91c1c !important;
+}
+.obp-field-error {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #dc2626;
+  line-height: 1.3;
+  text-transform: none;
+}
+
+.obp-footer-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+}
+.obp-footer-feedback.is-success {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+.obp-footer-feedback.is-error {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+.obp-footer-feedback.is-warning {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+/* Shared ERP Floating Toast Stack (always visible regardless of scroll) */
+.erp-toast-stack {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(410px, calc(100vw - 28px));
+  pointer-events: none;
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  text-transform: none;
+}
+.erp-toast {
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: 28px 1fr 24px;
+  align-items: start;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.34);
+  animation: erpToastIn 0.18s ease-out;
+}
+.erp-toast.is-success {
+  background: #14532d;
+  border-color: #22c55e;
+}
+.erp-toast.is-error {
+  background: #7f1d1d;
+  border-color: #f87171;
+}
+.erp-toast.is-warning {
+  background: #78350f;
+  border-color: #fbbf24;
+}
+.erp-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 14px;
+  font-weight: 800;
+  color: #fff;
+}
+.erp-toast-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  margin: 0 0 2px;
+  line-height: 1.25;
+}
+.erp-toast-body {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: rgba(248, 250, 252, 0.92);
+  line-height: 1.4;
+  word-break: break-word;
+}
+.erp-toast-close {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+.erp-toast-close:hover { color: #fff; }
+@keyframes erpToastIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+
 
 

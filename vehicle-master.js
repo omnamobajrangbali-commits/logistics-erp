@@ -48,12 +48,91 @@
     const val = id => ($(id)?.value ?? "").trim();
     const put = (id, v) => { const el = $(id); if (el) el.value = v ?? ""; };
 
-    const msg = (text, kind = "") => {
+    if (!window.erpToast) {
+      window.erpToast = function (text, kind = "info", titleOverride = "") {
+        if (!text) return;
+        let stack = document.getElementById("erpToastStack");
+        if (!stack) {
+          stack = document.createElement("div");
+          stack.id = "erpToastStack";
+          stack.className = "erp-toast-stack";
+          stack.setAttribute("aria-live", "polite");
+          document.body.appendChild(stack);
+        }
+        const norm = String(kind || "").toLowerCase();
+        const cls = norm.includes("err") ? "is-error"
+          : norm.includes("suc") ? "is-success"
+          : norm.includes("warn") ? "is-warning" : "is-info";
+        const icon = cls === "is-success" ? "✓" : cls === "is-error" ? "✕" : cls === "is-warning" ? "!" : "i";
+        const title = titleOverride || (
+          cls === "is-success" ? "Saved Successfully"
+          : cls === "is-error" ? "Action Required"
+          : cls === "is-warning" ? "Please Check" : "Notice"
+        );
+        const card = document.createElement("div");
+        card.className = "erp-toast " + cls;
+        card.setAttribute("role", cls === "is-error" ? "alert" : "status");
+        const icEl = document.createElement("span"); icEl.className = "erp-toast-icon"; icEl.textContent = icon;
+        const mid = document.createElement("div");
+        const tEl = document.createElement("div"); tEl.className = "erp-toast-title"; tEl.textContent = title;
+        const bEl = document.createElement("div"); bEl.className = "erp-toast-body"; bEl.textContent = text;
+        mid.append(tEl, bEl);
+        const xBtn = document.createElement("button"); xBtn.type = "button"; xBtn.className = "erp-toast-close"; xBtn.setAttribute("aria-label", "Dismiss notification"); xBtn.textContent = "×";
+        xBtn.addEventListener("click", () => card.remove());
+        card.append(icEl, mid, xBtn);
+        stack.appendChild(card);
+        const ttl = cls === "is-error" ? 9000 : cls === "is-warning" ? 7000 : 5000;
+        setTimeout(() => { card.remove(); }, ttl);
+      };
+    }
+
+    let msgClearTimer = null;
+    const msg = (text, kind = "", opts = {}) => {
+      clearTimeout(msgClearTimer);
       const el = $("vfStatus");
-      if (!el) return;
-      el.textContent = text || "";
-      el.className = "gen001-status" + (kind ? " is-" + kind : "");
+      if (el) {
+        el.textContent = text || "";
+        el.className = "gen001-status" + (kind ? " is-" + kind : "");
+      }
+      const chip = $("vfFooterChip");
+      if (chip) {
+        if (!text) {
+          chip.hidden = true;
+          chip.textContent = "";
+        } else {
+          chip.hidden = false;
+          chip.className = "gen001-footer-chip" + (kind ? " is-" + kind : "");
+          chip.textContent = text.length > 68 ? text.slice(0, 66) + "…" : text;
+        }
+      }
+      if (text && !opts.silentToast && (kind === "success" || kind === "error" || kind === "warn")) {
+        window.erpToast(text, kind, opts.title || "");
+      }
+      if (text && kind === "success") {
+        msgClearTimer = setTimeout(() => {
+          if (el && el.textContent === text) el.textContent = "";
+          if (chip && chip.classList.contains("is-success")) { chip.hidden = true; chip.textContent = ""; }
+        }, 6500);
+      }
     };
+
+    function clearVfFieldErrors() {
+      host.querySelectorAll(".vf-field.is-invalid").forEach(f => f.classList.remove("is-invalid"));
+      host.querySelectorAll(".vf-field-err").forEach(el => el.remove());
+    }
+
+    function setVfFieldError(targetEl, errorText) {
+      const field = targetEl?.closest?.(".vf-field") || targetEl;
+      if (!field) return;
+      field.classList.add("is-invalid");
+      let err = field.querySelector(".vf-field-err");
+      if (!err) {
+        err = document.createElement("small");
+        err.className = "vf-field-err";
+        field.appendChild(err);
+      }
+      err.textContent = errorText;
+    }
 
     const downloadBase64Xlsx = (base64, filename) => {
       const raw = atob(base64);
@@ -227,6 +306,7 @@
             <div class="gen001-save-bar">
               <span class="gen001-save-state" id="vfSaveState">New vehicle · Not yet saved</span>
               <div class="gen001-save-actions">
+                <span class="gen001-footer-chip" id="vfFooterChip" hidden></span>
                 <button type="button" class="g-btn g-btn-secondary" data-a="new-clear">Reset Form</button>
                 <button type="button" class="g-btn g-btn-dark" data-tab="register">View Register →</button>
                 <button type="submit" class="g-btn g-btn-primary" id="vfSaveBtn" data-action="ENTRY">Save Vehicle</button>
@@ -462,6 +542,11 @@
           onSearch: q => fetchRefOptions(key, q),
           onCreate: q => createRefOption(key, q),
           onChange: nextVal => {
+            const fld = mount.closest(".vf-field");
+            if (fld?.classList.contains("is-invalid") && nextVal) {
+              fld.classList.remove("is-invalid");
+              fld.querySelector(".vf-field-err")?.remove();
+            }
             if (!nextVal) {
               state.refState[key] = { id: null, label: "" };
               return;
@@ -706,6 +791,7 @@
     function clearForm() {
       state.editingVehicleId = null;
       state.editingRecord = null;
+      clearVfFieldErrors();
       ["vfCode", "vfYear", "vfCountry", "vfColour", "vfChassis", "vfEngineNo", "vfCC", "vfPower", "vfAxleCount", "vfWheelCount", "vfGVW", "vfPayload", "vfChangeReason"].forEach(id => put(id, ""));
       put("vfPowerUnit", "");
       put("vfStatusSelect", "Active");
@@ -811,17 +897,52 @@
 
     async function saveVehicle(e) {
       if (e) e.preventDefault();
+      clearVfFieldErrors();
       const d = buildPayload();
+      const missing = [];
+      let firstInvalid = null;
+      const mark = (label, el, errTxt) => {
+        missing.push(label);
+        setVfFieldError(el, errTxt);
+        firstInvalid = firstInvalid || el;
+      };
+
       if (!d.manufacturer_id && !d.manufacturer_name) {
-        return msg("Manufacturer is required.", "error");
+        mark("Manufacturer", $("vfSelMount-manufacturer"), "Mandatory: Select or type a Manufacturer.");
       }
-      if (!d.model_name) return msg("Model is required.", "error");
-      if (!d.manufacturing_year) return msg("Manufacturing Year is required.", "error");
-      if (!d.chassis_no) return msg("Chassis Number / VIN is required.", "error");
-      if (!d.engine_no) return msg("Engine Number is required.", "error");
+      if (!d.model_name) {
+        mark("Model", $("vfSelMount-model"), "Mandatory: Select or type a Model.");
+      }
+      const maxYear = new Date().getFullYear() + 1;
+      const yrNum = Number(d.manufacturing_year);
+      if (!d.manufacturing_year) {
+        mark("Manufacturing Year", $("vfYear"), "Mandatory: Enter 4-digit manufacturing year.");
+      } else if (!Number.isInteger(yrNum) || yrNum < 1900 || yrNum > maxYear) {
+        mark("Valid Manufacturing Year", $("vfYear"), `Enter a valid year between 1900 and ${maxYear}.`);
+      }
+      if (!d.chassis_no) {
+        mark("Chassis Number / VIN", $("vfChassis"), "Mandatory: Enter unique Chassis / VIN.");
+      }
+      if (!d.engine_no) {
+        mark("Engine Number", $("vfEngineNo"), "Mandatory: Enter unique original Engine Number.");
+      }
+
+      if (missing.length) {
+        switchTab("entry");
+        if (firstInvalid) {
+          try {
+            firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+            const focusable = firstInvalid.matches?.("input,select,textarea") ? firstInvalid : firstInvalid.querySelector?.("input,select,textarea,[tabindex]");
+            focusable?.focus?.();
+          } catch {}
+        }
+        return msg("Mandatory field(s) missing: " + missing.join(", ") + ". Please fill them before saving.", "error", { title: "Mandatory Fields Missing" });
+      }
 
       const btn = $("vfSaveBtn");
       btn.disabled = true;
+      const origTxt = btn.textContent;
+      btn.textContent = "Saving…";
       try {
         const isEdit = Boolean(state.editingVehicleId);
         const r = isEdit
@@ -834,11 +955,20 @@
         const autoCreated = Array.isArray(r.created_masters) && r.created_masters.length
           ? ` Auto-added to master suggestions: ${r.created_masters.join(", ")}.`
           : "";
-        msg(`${fresh.vehicle.vehicle_code} ${isEdit ? "updated" : "created"} successfully.${autoCreated}`, "success");
+        msg(`${fresh.vehicle.vehicle_code} ${isEdit ? "updated" : "created"} successfully.${autoCreated}`, "success", {
+          title: isEdit ? "Vehicle Updated" : "Vehicle Saved Successfully"
+        });
         await loadRegister();
       } catch (err) {
-        msg(err.message || "Vehicle could not be saved.", "error");
+        const errMsg = err.message || "Vehicle could not be saved.";
+        if (/change reason/i.test(errMsg)) {
+          $("vfReasonCard").hidden = false;
+          setVfFieldError($("vfChangeReason"), errMsg);
+          try { $("vfChangeReason").scrollIntoView({ behavior: "smooth", block: "center" }); $("vfChangeReason").focus(); } catch {}
+        }
+        msg(errMsg, "error", { title: "Could Not Save Vehicle" });
       } finally {
+        btn.textContent = origTxt;
         btn.disabled = false;
         applyPermissionsToUI();
       }
@@ -1149,6 +1279,13 @@
     // EVENTS
     // =================================================================
     $("vfEntryForm").addEventListener("submit", saveVehicle);
+    $("vfEntryForm").addEventListener("input", e => {
+      const f = e.target?.closest?.(".vf-field");
+      if (f?.classList.contains("is-invalid")) {
+        f.classList.remove("is-invalid");
+        f.querySelector(".vf-field-err")?.remove();
+      }
+    });
     $("vfSearch").addEventListener("input", renderRegister);
     $("vfFilter").addEventListener("change", renderRegister);
     $("vfExcelFile").addEventListener("change", e => handleExcelPicked(e.target.files[0]));

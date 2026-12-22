@@ -1,5 +1,81 @@
 "use strict";
-window.erpLeadBusinessProfile = function ({ host, api, message }) {
+window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
+  // Shared Floating Toast (always visible regardless of scroll position)
+  if (!window.erpToast) {
+    window.erpToast = function (text, kind = "info", titleOverride = "") {
+      if (!text) return;
+      let stack = document.getElementById("erpToastStack");
+      if (!stack) {
+        stack = document.createElement("div");
+        stack.id = "erpToastStack";
+        stack.className = "erp-toast-stack";
+        stack.setAttribute("aria-live", "polite");
+        document.body.appendChild(stack);
+      }
+      const norm = String(kind || "").toLowerCase();
+      const cls = norm.includes("err") ? "is-error"
+        : norm.includes("suc") ? "is-success"
+        : norm.includes("warn") ? "is-warning" : "is-info";
+      const icon = cls === "is-success" ? "✓" : cls === "is-error" ? "✕" : cls === "is-warning" ? "!" : "i";
+      const title = titleOverride || (
+        cls === "is-success" ? "Saved Successfully"
+        : cls === "is-error" ? "Action Required"
+        : cls === "is-warning" ? "Please Check" : "Notice"
+      );
+      const card = document.createElement("div");
+      card.className = "erp-toast " + cls;
+      card.setAttribute("role", cls === "is-error" ? "alert" : "status");
+      const icEl = document.createElement("span"); icEl.className = "erp-toast-icon"; icEl.textContent = icon;
+      const mid = document.createElement("div");
+      const tEl = document.createElement("div"); tEl.className = "erp-toast-title"; tEl.textContent = title;
+      const bEl = document.createElement("div"); bEl.className = "erp-toast-body"; bEl.textContent = text;
+      mid.append(tEl, bEl);
+      const xBtn = document.createElement("button"); xBtn.type = "button"; xBtn.className = "erp-toast-close"; xBtn.setAttribute("aria-label", "Dismiss notification"); xBtn.textContent = "×";
+      xBtn.addEventListener("click", () => card.remove());
+      card.append(icEl, mid, xBtn);
+      stack.appendChild(card);
+      const ttl = cls === "is-error" ? 9000 : cls === "is-warning" ? 7000 : 5000;
+      setTimeout(() => { card.remove(); }, ttl);
+    };
+  }
+
+  let msgAutoClearTimer = null;
+  function message(text, kind = "", opts = {}) {
+    clearTimeout(msgAutoClearTimer);
+    if (typeof rawMessage === "function") rawMessage(text, kind);
+    const banner = host.querySelector("#ldmV2Message");
+    if (banner) {
+      banner.hidden = !text;
+      banner.className = "ldm-v2-message" + (kind ? " " + kind : "");
+    }
+    const chip = host.querySelector("#obpFooterFeedback");
+    if (chip) {
+      if (!text) {
+        chip.hidden = true;
+        chip.textContent = "";
+      } else {
+        chip.hidden = false;
+        chip.className = "obp-footer-feedback" + (kind ? " " + kind : "");
+        chip.textContent = text.length > 72 ? text.slice(0, 70) + "…" : text;
+      }
+    }
+    if (text && !opts.silentToast && (kind === "is-success" || kind === "is-error" || kind === "is-warning")) {
+      window.erpToast(text, kind, opts.title || "");
+    }
+    if (text && kind === "is-success") {
+      msgAutoClearTimer = setTimeout(() => {
+        if (banner && banner.textContent === text) {
+          banner.textContent = "";
+          banner.hidden = true;
+        }
+        if (chip && chip.classList.contains("is-success")) {
+          chip.hidden = true;
+          chip.textContent = "";
+        }
+      }, 6500);
+    }
+  }
+
   const M = window.ERP_MASTER_OPTIONS || {};
   const ICONS = window.ERP_ICONS || {};
   const OTHER_LABEL = "Other";
@@ -295,8 +371,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
             <button type="button" id="obpGoToRegisterBtn" class="ldm-v2-secondary">View Customer Register →</button>
           </div>
           <div class="obp-ws-footer-right">
-            <span class="obp-ws-footer-hint" id="obpWsFooterHint">Tabbed quick entry · Alt+←/→ switches tabs · Ctrl+S saves.</span>
-            <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary" disabled>${SVG_SAVE}<span>Save Customer Foundation</span></button>
+            <span id="obpFooterFeedback" class="obp-footer-feedback" hidden></span>
+            <span class="obp-ws-footer-hint" id="obpWsFooterHint">Alt+←/→ switches tabs · Ctrl+S saves.</span>
+            <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Customer Foundation</span></button>
           </div>
         </footer>
       </div>
@@ -887,10 +964,17 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     }
 
     const hasLead = Boolean(leadObj && leadObj.lead_id);
+    if (hasLead) {
+      const lsField = $("obpLeadSearchSlot")?.closest(".obp-field");
+      if (lsField?.classList.contains("is-invalid")) {
+        lsField.classList.remove("is-invalid");
+        lsField.querySelector(".obp-field-error")?.remove();
+      }
+    }
     if (noLeadBanner) noLeadBanner.hidden = hasLead;
     if (sectionsWrap) sectionsWrap.classList.toggle("is-awaiting-lead", !hasLead);
     const saveBtn = $("ldmV2SaveBusinessProfile");
-    if (saveBtn) saveBtn.disabled = !hasLead;
+    if (saveBtn) saveBtn.disabled = false;
 
     const titleEl = $("ldmV2BusinessSelectedTitle");
     const modePill = $("ldmV2BusinessRecordMeta");
@@ -921,9 +1005,11 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     auditHistory = [];
     leadAuditHistory = [];
     activeFormTab = "BASICS";
+    clearObpFieldErrors();
     syncIdentityInputs(null, null);
     renderProfile(profile);
-    if (showMsg) message("Entry form cleared. Search an existing Lead or click + New Lead Entry.", "");
+    if (showMsg) message("Entry form cleared. Search an existing Lead or click + New Lead Entry.", "", { silentToast: true });
+    else message("", "", { silentToast: true });
   }
 
   function switchMainView(view) {
@@ -2028,15 +2114,65 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
     return data;
   }
 
+  function clearObpFieldErrors(scope = entryViewEl || host) {
+    if (!scope) return;
+    scope.querySelectorAll(".obp-field.is-invalid").forEach(f => f.classList.remove("is-invalid"));
+    scope.querySelectorAll(".obp-field-error").forEach(el => el.remove());
+  }
+
+  function setObpFieldError(targetEl, errorText) {
+    const field = targetEl?.closest?.(".obp-field") || targetEl;
+    if (!field) return;
+    field.classList.add("is-invalid");
+    let err = field.querySelector(".obp-field-error");
+    if (!err) {
+      err = document.createElement("small");
+      err.className = "obp-field-error";
+      field.appendChild(err);
+    }
+    err.textContent = errorText;
+  }
+
   async function save() {
+    clearObpFieldErrors(entryViewEl);
+    const missing = [];
+    let firstInvalid = null;
+
     if (!selected || !selected.lead_id) {
-      throw new Error("Search & select an existing Lead first (or click + New Lead Entry).");
+      missing.push("Search Existing Lead");
+      const slot = $("obpLeadSearchSlot");
+      setObpFieldError(slot, "Mandatory: Please search & select an existing Lead (or click + New Lead Entry).");
+      firstInvalid = firstInvalid || slot;
     }
+
     const h = headerData();
-    if (!h.company_name) throw new Error("Company Name is required.");
-    if (h.email_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(h.email_id)) {
-      throw new Error("Please enter a valid Email ID.");
+    if (!h.company_name) {
+      missing.push("Company Name");
+      const cmpEl = $("ldmV2EditCompanyName");
+      setObpFieldError(cmpEl, "Mandatory: Please enter Company Name.");
+      firstInvalid = firstInvalid || cmpEl;
     }
+
+    if (h.email_id && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(h.email_id)) {
+      missing.push("Valid Email ID");
+      const emailEl = $("obpEditEmail");
+      setObpFieldError(emailEl, "Please enter a valid Email ID (e.g. name@company.com).");
+      firstInvalid = firstInvalid || emailEl;
+    }
+
+    if (missing.length) {
+      if (firstInvalid) {
+        try {
+          firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+          const focusable = firstInvalid.matches?.("input,select,textarea") ? firstInvalid : firstInvalid.querySelector?.("input,select,textarea,[tabindex]");
+          focusable?.focus?.();
+        } catch {}
+      }
+      const err = new Error("Mandatory field(s) missing: " + missing.join(", ") + ". Please fill them before saving.");
+      err.isValidation = true;
+      throw err;
+    }
+
     const r = await api("/api/leads/" + encodeURIComponent(selected.lead_id) + "/business-profile", {
       ...h,
       profile_data: profileData(),
@@ -2091,13 +2227,29 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
   $("ldmV2SaveBusinessProfile")?.addEventListener("click", async () => {
     const b = $("ldmV2SaveBusinessProfile");
     b.disabled = true;
+    const origHtml = b.innerHTML;
+    b.textContent = "Saving...";
     try {
       await save();
     } catch (e) {
-      message(e.message || "Customer Foundation was not saved.", "is-error");
+      message(e.message || "Customer Foundation was not saved.", "is-error", {
+        title: e.isValidation ? "Mandatory Fields Missing" : "Save Failed"
+      });
     } finally {
-      b.disabled = !selected;
+      b.innerHTML = origHtml;
+      b.disabled = false;
     }
+  });
+
+  // Clear inline red error immediately as user types in mandatory/validated fields
+  ["ldmV2EditCompanyName", "obpEditEmail", "obpNlCompany", "obpNlPerson", "obpNlPhone"].forEach(id => {
+    $(id)?.addEventListener("input", () => {
+      const f = $(id)?.closest(".obp-field");
+      if (f?.classList.contains("is-invalid")) {
+        f.classList.remove("is-invalid");
+        f.querySelector(".obp-field-error")?.remove();
+      }
+    });
   });
 
   $("obpClearEntryBtn")?.addEventListener("click", () => clearEntryForm(true));
@@ -2240,13 +2392,22 @@ window.erpLeadBusinessProfile = function ({ host, api, message }) {
 
   async function submitNewLead(openAfterSave) {
     showNewLeadError("");
+    clearObpFieldErrors(newLeadModal);
     const company_name = ($("obpNlCompany")?.value || "").trim();
     const contact_person_name = ($("obpNlPerson")?.value || "").trim();
     const contact_number = ($("obpNlPhone")?.value || "").trim();
     const address = ($("obpNlAddress")?.value || "").trim();
     const additional_info = ($("obpNlInfo")?.value || "").trim();
-    if (!company_name || !contact_person_name || !contact_number) {
-      showNewLeadError("Company Name, Contact Person, and Contact Number are required.");
+    const missing = [];
+    let firstEl = null;
+    if (!company_name) { missing.push("Company Name"); setObpFieldError($("obpNlCompany"), "Company Name is mandatory."); firstEl = firstEl || $("obpNlCompany"); }
+    if (!contact_person_name) { missing.push("Contact Person"); setObpFieldError($("obpNlPerson"), "Contact Person is mandatory."); firstEl = firstEl || $("obpNlPerson"); }
+    if (!contact_number) { missing.push("Contact Number"); setObpFieldError($("obpNlPhone"), "Contact Number is mandatory."); firstEl = firstEl || $("obpNlPhone"); }
+    if (missing.length) {
+      const text = "Mandatory field(s) missing: " + missing.join(", ") + ".";
+      showNewLeadError(text);
+      window.erpToast(text, "is-error", "Mandatory Fields Missing");
+      try { firstEl?.focus?.(); } catch {}
       return;
     }
     const saveOnlyBtn = $("obpNewLeadSaveOnly");
