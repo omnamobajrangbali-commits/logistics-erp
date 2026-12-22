@@ -2127,11 +2127,12 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CRM", group: "CRM", title: "CRM Workspace", module: "CRM", desc: "Lead Management & Open Lead Business Profile", aliases: "crm customer relationship follow up feedback" },
     { code: "LDM-01", group: "CRM", title: "Lead Management", module: "CRM", desc: "Lead Entry, Lead Register, Follow-up, Field Visit, Status & Duplicate Review", aliases: "lead leads lead master excel import duplicate review field visit follow up" },
     { code: "OBP-01", group: "CRM", title: "Open Lead Business Profile", module: "CRM", desc: "Open leads, business profile, transportation problems and multiple routes", aliases: "open lead business profile transportation problem route routes" },
-    { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Central Customer, Lead Source, Employee, Branch & Supplier Masters", aliases: "master masters hub central" },
+    { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Central Vehicle, Customer, Lead Source, Employee, Branch & Supplier Masters", aliases: "master masters hub central" },
     { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Customer Master (maintained separately)", aliases: "customer customers client master kyc pan gst" },
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
+    { code: "GEN-001", group: "MASTER", title: "Vehicle Identity Master", module: "MST", desc: "Permanent vehicle identity and manufacturer reference register", aliases: "vehicle fleet vehicle master registration chassis engine manufacturer model" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
     { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
@@ -2394,7 +2395,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const valid = TCODE_DIRECTORY.find(t => t.code === code) || MODULE_CODES.has(code);
     if (!valid) {
-      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-00, CMP-01, ADM-01, BRN-01, LDM-01, RPT-01)", "error");
+      setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-00, CMP-01, ADM-01, BRN-01, GEN-001, LDM-01, RPT-01)", "error");
       return;
     }
 
