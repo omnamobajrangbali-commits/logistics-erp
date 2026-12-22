@@ -185,3 +185,8 @@
 #companyModuleContainer .vf-work-head .gen001-eyebrow{display:inline-block;background:#e1f2f2;color:#145f70;padding:5px 8px;border-radius:5px;font-weight:900}
 #companyModuleContainer .vf-tabs button.active{background:#155f79;border-color:#155f79;color:#fff;box-shadow:0 2px 7px #155f7933}
 #companyModuleContainer .vf-head-actions>b{background:#e3f4ef;color:#14734f}
+
+/* Keep module launcher cards to their module names only */
+.erp-module-card .module-card-copy small{display:none!important}
+#companyModuleContainer .gen001-note{display:none!important}
+#erpModuleDescription{display:none!important}
