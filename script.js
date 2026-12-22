@@ -2145,6 +2145,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "ADM01" || compact === "ADMIN" || compact === "ADMINISTRATION") return "ADM-01";
     if (compact === "CMP01" || compact === "CMP") return "CMP-01";
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
+    if (compact === "GEN001" || compact === "GEN" || compact === "VEHICLE" || compact === "VEHICLEMASTER") return "GEN-001";
     if (compact === "LDM01" || compact === "LDM" || compact === "LEAD" || compact === "LEADS") return "LDM-01";
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
     if (compact === "OBP01" || compact === "OBP") return "OBP-01";
@@ -2530,6 +2531,18 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms.openBranchMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED BRN-01 · BRANCH MASTER", "success");
       if (input) input.value = "BRN-01";
+      return;
+    }
+
+    if (code === "GEN-001") {
+      if (!window.erpForms?.openVehicleMaster) {
+        setTcodeStatus("VEHICLE IDENTITY MASTER IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("MASTER · VEHICLE IDENTITY MASTER", "GEN-001");
+      window.erpForms.openVehicleMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED MASTER · GEN-001 VEHICLE IDENTITY MASTER", "success");
+      if (input) input.value = "GEN-001";
       return;
     }
 

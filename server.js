@@ -11,6 +11,7 @@ const enquiryDbApi = require("./enquiry-db-api");
 const crmEmpApi = require("./crm-emp-api");
 const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
+const vehicleApi = require("./vehicle-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
@@ -706,6 +707,14 @@ if (
 // BUDGET & PERFORMANCE API
 if (urlPath.startsWith("/api/budget/")) {
     return await budgetApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
+}
+
+// GEN-001 VEHICLE IDENTITY MASTER API
+if (
+    urlPath === "/api/vehicles" || urlPath.startsWith("/api/vehicles/") ||
+    urlPath === "/api/vehicle-manufacturers" || urlPath.startsWith("/api/vehicle-manufacturers/")
+) {
+    return await vehicleApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
 }
 
 // CUSTOMER MASTER API
