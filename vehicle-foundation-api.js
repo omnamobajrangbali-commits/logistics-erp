@@ -103,6 +103,17 @@ module.exports=async function vehicleFoundationApi({req,res,urlPath,user,session
     return sendJson(res,201,{success:true,vehicle:v});
    }catch(e){try{await client.query("ROLLBACK");}catch(_){}throw e;}finally{client.release();}
   }
+  if(urlPath==="/api/vehicle-document-types"&&req.method==="GET"){
+   const p=new URL(req.url,"http://localhost").searchParams,category=clean(p.get("category"),40).toUpperCase();
+   const r=await pool.query("SELECT document_type_id,document_category,document_type_name,is_mandatory,requires_validity,status FROM public.mst_vehicle_document_types WHERE company_id=$1 AND status='Active' AND ($2='' OR document_category=$2) ORDER BY document_category,document_type_name",[cid,category]);
+   return sendJson(res,200,{success:true,types:r.rows});
+  }
+  if(urlPath==="/api/vehicle-document-types"&&req.method==="POST"){
+   const b=await readBody(req),category=clean(b.document_category||"OTHER",40).toUpperCase(),name=clean(b.document_type_name,120);
+   if(!name)return deny(res,400,"DOCUMENT TYPE NAME IS REQUIRED");
+   const r=await pool.query("INSERT INTO public.mst_vehicle_document_types(company_id,document_category,document_type_name,is_mandatory,requires_validity,created_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING document_type_id,document_category,document_type_name,is_mandatory,requires_validity,status",[cid,category,name,b.is_mandatory===true,b.requires_validity===true,actor]);
+   return sendJson(res,201,{success:true,type:r.rows[0]});
+  }
   const m=urlPath.match(/^\/api\/vehicle-foundation\/([0-9a-f-]+)(?:\/(registrations|acquisition|ownership|asset-owner|documents|verification|approval|history|documents\/([0-9a-f-]+)\/file|documents\/([0-9a-f-]+)\/verify))?$/i);
   if(!m)return false;
   const vid=uuid(m[1]),action=m[2]||"record";
@@ -157,7 +168,7 @@ module.exports=async function vehicleFoundationApi({req,res,urlPath,user,session
    const b=await readBody(req),client=await pool.connect();try{await client.query("BEGIN");const row=await setOwner(client,cid,vid,b,actor,action==="asset-owner");await client.query("COMMIT");return sendJson(res,201,{success:true,record:row});}catch(e){try{await client.query("ROLLBACK");}catch(_){}throw e;}finally{client.release();}
   }
   if(req.method==="POST"&&action==="documents"){
-   const b=await readBody(req),name=clean(b.document_name,180),base64=String(b.file_base64||"").replace(/^data:[^,]*,/,"");
+   const b=await readBody(req,8000000),name=clean(b.document_name,180),base64=String(b.file_base64||"").replace(/^data:[^,]*,/,"");
    if(!name||!base64)throw Object.assign(new Error("DOCUMENT NAME AND ATTACHMENT ARE REQUIRED"),{statusCode:400});
    if(base64.length>7_000_000)throw Object.assign(new Error("FILE IS TOO LARGE. MAXIMUM SIZE IS 5 MB."),{statusCode:413});
    const bytes=Buffer.from(base64,"base64");if(!bytes.length||bytes.length>5*1024*1024)throw Object.assign(new Error("INVALID FILE OR FILE EXCEEDS 5 MB"),{statusCode:400});
