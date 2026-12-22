@@ -1,5 +1,6 @@
 "use strict";
 const crypto = require("node:crypto");
+const ExcelJS = require("exceljs");
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CHECKS=[
  ["FACTORY_IDENTITY","Factory identity"],["CHASSIS","Chassis / VIN"],["ENGINE","Original engine number"],
@@ -15,7 +16,7 @@ const dbMessage=e=>e?.code==="23505"?"A duplicate value already exists.":e?.code
 function coreInput(b){
  const d={
   registration_no:clean(b.registration_no,40).toUpperCase()||null,
-  chassis_no:clean(b.chassis_no,80).toUpperCase(),engine_no:clean(b.engine_no,80).toUpperCase(),
+  chassis_no:clean(b.chassis_no,80).toUpperCase(),engine_no:clean(b.engine_no,80).toUpperCase(),vehicle_colour:clean(b.vehicle_colour,60)||null,
   manufacturer_id:uuid(b.manufacturer_id),model_name:clean(b.model_name,120),variant:clean(b.variant,120)||null,
   manufacturing_year:num(b.manufacturing_year),manufacturing_plant:clean(b.manufacturing_plant,160)||null,
   original_fuel_type_id:b.original_fuel_type_id?uuid(b.original_fuel_type_id):null,
@@ -81,6 +82,44 @@ module.exports=async function vehicleFoundationApi({req,res,urlPath,user,session
   if(session?.mode!=="admin"||!Number.isSafeInteger(cid)||cid<1||!await hasCompanyAccess(user,cid))return deny(res,403,"COMPANY ACCESS DENIED");
   if(!Number.isSafeInteger(actor)||actor<1)return deny(res,401,"VALID ERP USER SESSION REQUIRED");
   const isApprover=user?.is_super_admin===true;
+  if(urlPath==="/api/vehicle-foundation/excel-template"&&req.method==="GET"){
+   const wb=new ExcelJS.Workbook();wb.creator="RAJA ERP";wb.subject="Vehicle technical master import";wb.created=new Date();
+   const ws=wb.addWorksheet("Vehicle Technical Data");ws.columns=[
+    {header:"Manufacturer",key:"manufacturer",width:24},{header:"Vehicle Category",key:"category",width:22},{header:"Model",key:"model",width:24},{header:"Variant",key:"variant",width:22},{header:"Manufacturing Year",key:"year",width:18},{header:"Manufacturing Plant",key:"plant",width:24},{header:"Manufacturing Country",key:"country",width:22},{header:"Chassis Number",key:"chassis",width:28},{header:"Engine Number",key:"engineNo",width:24},{header:"Vehicle Class",key:"vclass",width:20},{header:"Fuel Type",key:"fuel",width:18},{header:"Engine Type",key:"engine",width:20},{header:"Engine Capacity CC",key:"cc",width:18},{header:"Engine Power",key:"power",width:16},{header:"Power Unit",key:"powerUnit",width:14},{header:"Axle Configuration",key:"axle",width:22},{header:"Axle Count",key:"axleCount",width:13},{header:"Wheel Count",key:"wheelCount",width:13},{header:"Transmission Type",key:"transmission",width:22},{header:"GVW KG",key:"gvw",width:14},{header:"Payload KG",key:"payload",width:14},{header:"Vehicle Colour",key:"colour",width:18},{header:"Status",key:"status",width:14}
+   ];
+   ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF174A78"}};ws.views=[{state:"frozen",ySplit:1}];ws.autoFilter={from:"A1",to:"W1"};
+   const guide=wb.addWorksheet("Instructions");guide.addRows([["RAJA ERP · GEN-001 Vehicle Technical Master"],["Fill one vehicle per row in the first sheet."],["Manufacturer must already exist in Manufacturer master. Use Add New in GEN-001 before importing a new manufacturer."],["Reference values such as category, fuel, engine, axle, transmission and class must already exist in their masters."],["Required: Manufacturer, Model, Manufacturing Year, Chassis Number and Engine Number."],["Do not change column headings. Blank optional cells are allowed."],["Upload this workbook in GEN-001. Valid rows are saved; invalid rows are reported with Excel row numbers."]]);guide.getColumn(1).width=120;
+   const buffer=await wb.xlsx.writeBuffer();return sendJson(res,200,{success:true,file_name:"RAJA_ERP_Vehicle_Technical_Template.xlsx",file_base64:Buffer.from(buffer).toString("base64")});
+  }
+  if(urlPath==="/api/vehicle-foundation/excel-import"&&req.method==="POST"){
+   const b=await readBody(req,12*1024*1024),base64=String(b.file_base64||"").replace(/^data:[^,]*,/,"");
+   if(!base64||base64.length>11_000_000) return deny(res,400,"VALID EXCEL FILE REQUIRED (MAXIMUM 8 MB)");
+   const bytes=Buffer.from(base64,"base64"),wb=new ExcelJS.Workbook();await wb.xlsx.load(bytes);
+   const ws=wb.getWorksheet("Vehicle Technical Data")||wb.worksheets[0];if(!ws||ws.rowCount<2)return deny(res,400,"NO VEHICLE ROWS FOUND IN THE WORKBOOK");
+   const headers={};ws.getRow(1).eachCell((c,n)=>headers[String(c.value||"").trim().toLowerCase()]=n);
+   const col=name=>headers[name.toLowerCase()]||0,cell=(row,name)=>{const n=col(name);if(!n)return "";const v=row.getCell(n).value;return v&&typeof v==="object"&&v.text!==undefined?String(v.text).trim():String(v??"").trim();};
+   const refCache=new Map(),getRef=async(type,name)=>{if(!name)return null;const key=type+"|"+name.toLowerCase();if(refCache.has(key))return refCache.get(key);const q=await pool.query("SELECT option_id FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2 AND status='Active' AND LOWER(option_name)=LOWER($3) LIMIT 1",[cid,type,name]);const id=q.rows[0]?.option_id||null;refCache.set(key,id);return id;};
+   const imported=[],errors=[];
+   for(let n=2;n<=ws.rowCount;n++){
+    const row=ws.getRow(n);if(!row.hasValues)continue;
+    const client=await pool.connect();
+    try{
+     await client.query("BEGIN");
+     const makerName=cell(row,"Manufacturer"),maker=await client.query("SELECT manufacturer_id FROM public.mst_vehicle_manufacturers WHERE company_id=$1 AND status='Active' AND LOWER(manufacturer_name)=LOWER($2) LIMIT 1",[cid,makerName]);
+     if(!maker.rowCount)throw new Error("Manufacturer not found in Manufacturer Master: "+(makerName||"(blank)"));
+     const d=coreInput({manufacturer_id:maker.rows[0].manufacturer_id,model_name:cell(row,"Model"),variant:cell(row,"Variant"),manufacturing_year:cell(row,"Manufacturing Year"),manufacturing_plant:cell(row,"Manufacturing Plant"),original_manufacturing_country:cell(row,"Manufacturing Country"),chassis_no:cell(row,"Chassis Number"),engine_no:cell(row,"Engine Number"),original_factory_variant:cell(row,"Variant"),original_factory_class:cell(row,"Vehicle Class"),original_vehicle_class_id:await getRef("VEHICLE_CLASS",cell(row,"Vehicle Class")),vehicle_colour:cell(row,"Vehicle Colour"),original_vehicle_category_id:await getRef("VEHICLE_CATEGORY",cell(row,"Vehicle Category")),original_fuel_type_id:await getRef("FUEL_TYPE",cell(row,"Fuel Type")),original_engine_type_id:await getRef("ENGINE_TYPE",cell(row,"Engine Type")),engine_capacity_cc:cell(row,"Engine Capacity CC"),engine_power_value:cell(row,"Engine Power"),engine_power_unit:cell(row,"Power Unit"),original_axle_configuration_id:await getRef("AXLE_CONFIGURATION",cell(row,"Axle Configuration")),original_axle_count:cell(row,"Axle Count"),original_wheel_count:cell(row,"Wheel Count"),original_transmission_type_id:await getRef("TRANSMISSION_TYPE",cell(row,"Transmission Type")),original_gvw_kg:cell(row,"GVW KG"),original_payload_kg:cell(row,"Payload KG"),status:cell(row,"Status")||"Active"});
+     const missing=[];for(const [label,type,name] of [["Vehicle Category","VEHICLE_CATEGORY",cell(row,"Vehicle Category")],["Fuel Type","FUEL_TYPE",cell(row,"Fuel Type")],["Engine Type","ENGINE_TYPE",cell(row,"Engine Type")],["Axle Configuration","AXLE_CONFIGURATION",cell(row,"Axle Configuration")],["Transmission Type","TRANSMISSION_TYPE",cell(row,"Transmission Type")],["Vehicle Class","VEHICLE_CLASS",cell(row,"Vehicle Class")]])if(name&&!await getRef(type,name))missing.push(label+" not found: "+name);
+     if(missing.length)throw new Error(missing.join("; "));
+     const cols=["company_id","registration_no","chassis_no","engine_no","manufacturer_id","model_name","variant","manufacturing_year","manufacturing_plant","original_fuel_type_id","original_engine_type_id","engine_capacity_cc","engine_power_value","engine_power_unit","original_axle_configuration_id","original_axle_count","original_wheel_count","original_transmission_type_id","original_gvw_kg","original_payload_kg","original_vehicle_class_id","original_vehicle_category_id","original_factory_class","original_factory_variant","original_manufacturing_country","vehicle_colour","status","verification_status","record_stage","approval_status","created_by","modified_by"];
+     const vals=[cid,null,d.chassis_no,d.engine_no,d.manufacturer_id,d.model_name,d.variant,d.manufacturing_year,d.manufacturing_plant,d.original_fuel_type_id,d.original_engine_type_id,d.engine_capacity_cc,d.engine_power_value,d.engine_power_unit,d.original_axle_configuration_id,d.original_axle_count,d.original_wheel_count,d.original_transmission_type_id,d.original_gvw_kg,d.original_payload_kg,d.original_vehicle_class_id,d.original_vehicle_category_id,d.original_factory_class,d.original_factory_variant,d.original_manufacturing_country,cell(row,"Vehicle Colour")||null,d.status,"Pending","DRAFT","DRAFT",actor,actor];
+     const params=vals.map((_,i)=>"$"+(i+1)).join(",");
+     const saved=await client.query("INSERT INTO public.mst_vehicles("+cols.join(",")+") VALUES("+params+") RETURNING vehicle_id,vehicle_code",vals);
+     await client.query("COMMIT");imported.push({row:n,vehicle_code:saved.rows[0].vehicle_code,vehicle_id:saved.rows[0].vehicle_id});
+    }catch(e){try{await client.query("ROLLBACK");}catch(_){}errors.push({row:n,message:e.message||"Import failed"});}
+    finally{client.release();}
+   }
+   return sendJson(res,200,{success:true,imported:imported.length,skipped:errors.length,vehicles:imported,errors});
+  }
   if(urlPath==="/api/vehicle-foundation"&&req.method==="POST"){
    const b=await readBody(req),d=coreInput(b),client=await pool.connect();
    try{
@@ -89,16 +128,14 @@ module.exports=async function vehicleFoundationApi({req,res,urlPath,user,session
     if(!maker.rowCount)throw Object.assign(new Error("SELECT AN ACTIVE MANUFACTURER"),{statusCode:400});
     const refs=[["FUEL_TYPE",d.original_fuel_type_id],["ENGINE_TYPE",d.original_engine_type_id],["AXLE_CONFIGURATION",d.original_axle_configuration_id],["TRANSMISSION_TYPE",d.original_transmission_type_id],["VEHICLE_CLASS",d.original_vehicle_class_id],["VEHICLE_CATEGORY",d.original_vehicle_category_id]];
     for(const [t,id] of refs)if(id){const q=await client.query("SELECT option_id FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2 AND option_id=$3 AND status='Active'",[cid,t,id]);if(!q.rowCount)throw Object.assign(new Error("SELECT AN ACTIVE "+t.replace(/_/g," ")),{statusCode:400});}
-    const cols=["company_id","registration_no","chassis_no","engine_no","manufacturer_id","model_name","variant","manufacturing_year","manufacturing_plant","original_fuel_type_id","original_engine_type_id","engine_capacity_cc","engine_power_value","engine_power_unit","original_axle_configuration_id","original_axle_count","original_wheel_count","original_transmission_type_id","original_gvw_kg","original_payload_kg","original_vehicle_class_id","original_vehicle_category_id","original_factory_class","original_factory_variant","original_manufacturing_country","status","verification_status","record_stage","approval_status","created_by","modified_by"];
-    const vals=[cid,d.registration_no,d.chassis_no,d.engine_no,d.manufacturer_id,d.model_name,d.variant,d.manufacturing_year,d.manufacturing_plant,d.original_fuel_type_id,d.original_engine_type_id,d.engine_capacity_cc,d.engine_power_value,d.engine_power_unit,d.original_axle_configuration_id,d.original_axle_count,d.original_wheel_count,d.original_transmission_type_id,d.original_gvw_kg,d.original_payload_kg,d.original_vehicle_class_id,d.original_vehicle_category_id,d.original_factory_class,d.original_factory_variant,d.original_manufacturing_country,d.status,"Pending","DRAFT","DRAFT",actor,actor];
+    const cols=["company_id","registration_no","chassis_no","engine_no","manufacturer_id","model_name","variant","manufacturing_year","manufacturing_plant","original_fuel_type_id","original_engine_type_id","engine_capacity_cc","engine_power_value","engine_power_unit","original_axle_configuration_id","original_axle_count","original_wheel_count","original_transmission_type_id","original_gvw_kg","original_payload_kg","original_vehicle_class_id","original_vehicle_category_id","original_factory_class","original_factory_variant","original_manufacturing_country","vehicle_colour","status","verification_status","record_stage","approval_status","created_by","modified_by"];
+    const vals=[cid,d.registration_no,d.chassis_no,d.engine_no,d.manufacturer_id,d.model_name,d.variant,d.manufacturing_year,d.manufacturing_plant,d.original_fuel_type_id,d.original_engine_type_id,d.engine_capacity_cc,d.engine_power_value,d.engine_power_unit,d.original_axle_configuration_id,d.original_axle_count,d.original_wheel_count,d.original_transmission_type_id,d.original_gvw_kg,d.original_payload_kg,d.original_vehicle_class_id,d.original_vehicle_category_id,d.original_factory_class,d.original_factory_variant,d.original_manufacturing_country,d.vehicle_colour,d.status,"Pending","DRAFT","DRAFT",actor,actor];
     const params=vals.map((_,i)=>"$"+(i+1)).join(",");
     const v=(await client.query("INSERT INTO public.mst_vehicles("+cols.join(",")+") VALUES("+params+") RETURNING *",vals)).rows[0];
     for(const reg of (Array.isArray(b.registrations)?b.registrations:[]))await addRegistration(client,cid,v.vehicle_id,reg,actor,"Initial registration record");
     if(b.acquisition)await addAcquisition(client,cid,v.vehicle_id,b.acquisition,actor);
     if(b.owner)await setOwner(client,cid,v.vehicle_id,b.owner,actor,false);
     if(b.asset_owner)await setOwner(client,cid,v.vehicle_id,b.asset_owner,actor,true);
-    for(const [code,label] of CHECKS)await client.query("INSERT INTO public.mst_vehicle_verification_checks(company_id,vehicle_id,check_code,check_label,modified_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT(company_id,vehicle_id,check_code) DO NOTHING",[cid,v.vehicle_id,code,label,actor]);
-    await client.query("INSERT INTO public.mst_vehicle_approval_history(company_id,vehicle_id,event_type,to_status,remarks,event_by) VALUES($1,$2,'DRAFT_SAVED','DRAFT','Initial vehicle foundation record created',$3)",[cid,v.vehicle_id,actor]);
     await client.query("COMMIT");
     return sendJson(res,201,{success:true,vehicle:v});
    }catch(e){try{await client.query("ROLLBACK");}catch(_){}throw e;}finally{client.release();}
@@ -143,7 +180,7 @@ module.exports=async function vehicleFoundationApi({req,res,urlPath,user,session
     const maker=await client.query("SELECT manufacturer_id FROM public.mst_vehicle_manufacturers WHERE company_id=$1 AND manufacturer_id=$2 AND status='Active'",[cid,d.manufacturer_id]);
     if(!maker.rowCount)throw Object.assign(new Error("SELECT AN ACTIVE MANUFACTURER"),{statusCode:400});
     const refs=[["FUEL_TYPE",d.original_fuel_type_id],["ENGINE_TYPE",d.original_engine_type_id],["AXLE_CONFIGURATION",d.original_axle_configuration_id],["TRANSMISSION_TYPE",d.original_transmission_type_id],["VEHICLE_CLASS",d.original_vehicle_class_id],["VEHICLE_CATEGORY",d.original_vehicle_category_id]];for(const [t,rid] of refs)if(rid){const q=await client.query("SELECT option_id FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2 AND option_id=$3 AND status='Active'",[cid,t,rid]);if(!q.rowCount)throw Object.assign(new Error("SELECT AN ACTIVE "+t.replace(/_/g," ")),{statusCode:400});}
-    const tracked=["chassis_no","engine_no","manufacturer_id","model_name","variant","manufacturing_year","manufacturing_plant","original_fuel_type_id","original_engine_type_id","engine_capacity_cc","engine_power_value","engine_power_unit","original_axle_configuration_id","original_axle_count","original_wheel_count","original_transmission_type_id","original_gvw_kg","original_payload_kg","original_vehicle_class_id","original_vehicle_category_id","original_factory_class","original_factory_variant","original_manufacturing_country"];
+    const tracked=["chassis_no","engine_no","manufacturer_id","model_name","variant","manufacturing_year","manufacturing_plant","original_fuel_type_id","original_engine_type_id","engine_capacity_cc","engine_power_value","engine_power_unit","original_axle_configuration_id","original_axle_count","original_wheel_count","original_transmission_type_id","original_gvw_kg","original_payload_kg","original_vehicle_class_id","original_vehicle_category_id","original_factory_class","original_factory_variant","original_manufacturing_country","vehicle_colour"];
     const changes=tracked.filter(k=>String(old[k]??"")!==String(d[k]??""));
     const reason=clean(b.change_reason,500);
     if(changes.length&&!reason)throw Object.assign(new Error("CHANGE REASON IS REQUIRED FOR FACTORY IDENTITY / TECHNICAL CHANGES"),{statusCode:400});
