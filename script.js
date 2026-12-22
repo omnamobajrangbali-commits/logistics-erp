@@ -1344,15 +1344,15 @@ function initializeERPMainNavigation() {
     const description = document.getElementById("erpModuleDescription");
     const screenCode = document.getElementById("erpActiveScreenCode");
     const info = {
-        DB:  { title: "DASHBOARD", description: "COMPANY DASHBOARD WORKSPACE" },
-        CRM: { title: "CRM", description: "CUSTOMER RELATIONSHIP, ENQUIRY, FOLLOW-UP & SALES PIPELINE" },
-        MST: { title: "MASTER", description: "CUSTOMER & EMPLOYEE MASTER WORKSPACE" },
-        OPS: { title: "OPERATION", description: "FLEET DISPATCH, TRIP EXECUTION, LR & POD OPERATIONS" },
-        FIN: { title: "FINANCE", description: "FINANCE AND ACCOUNTS WORKSPACE" },
-        RPT: { title: "REPORT", description: "SUMMARY CALCULATIONS, KPIS & ANALYTICS" },
-        HRA: { title: "HRA", description: "HUMAN RESOURCES AND ADMINISTRATION WORKSPACE" },
-        BUD: { title: "BUDGET & PERFORMANCE", description: "ANNUAL BUDGET, TARGETS, RESPONSIBILITY & FORECASTING" },
-        LDM: { title: "LEAD MANAGEMENT", description: "STANDALONE LEAD REGISTER, FOLLOW-UPS, EXCEL IMPORT & DUPLICATE REVIEW" }
+        DB:  { title: "DASHBOARD", description: "" },
+        CRM: { title: "CRM", description: "" },
+        MST: { title: "MASTER", description: "" },
+        OPS: { title: "OPERATION", description: "" },
+        FIN: { title: "FINANCE", description: "" },
+        RPT: { title: "REPORT", description: "" },
+        HRA: { title: "HRA", description: "" },
+        BUD: { title: "BUDGET & PERFORMANCE", description: "" },
+        LDM: { title: "LEAD MANAGEMENT", description: "" }
     };
 
     function syncExplorerPills() {
