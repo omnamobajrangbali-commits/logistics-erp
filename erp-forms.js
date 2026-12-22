@@ -1289,6 +1289,11 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:false,open:()=>customerMaster()
   },
   {
+   code:"GEN-001",title:"Vehicle Identity Master",
+   description:"Permanent vehicle identity register with manufacturer and model reference details.",
+   tone:"blue",enabled:true,open:()=>window.erpForms.openVehicleMaster()
+  },
+  {
    code:"LSM-01",title:"Lead Source Master",
    description:"Maintain the approved active and inactive lead sources used by CRM Lead Management.",
    tone:"blue",enabled:true,open:()=>leadSourceMaster()
@@ -1369,7 +1374,7 @@ function renderCentralizedMasterWorkspace(host){
       <h2>Available Master Modules</h2>
       <p>Only finalized and operational master registers are displayed.</p>
      </div>
-     <span class="ef-mst-count-pill"><b>${masterModuleRegistry.filter(module=>module.enabled).length.toString().padStart(2,"0")}</b> ACTIVE REGISTER</span>
+     <span class="ef-mst-count-pill"><b>${masterModuleRegistry.filter(module=>module.enabled).length.toString().padStart(2,"0")}</b> ACTIVE REGISTERS</span>
     </div>
 
     <div class="ef-ops-grid ef-mst-grid">
