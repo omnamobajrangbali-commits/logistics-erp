@@ -116,7 +116,7 @@ const erpWindowManager=(()=>{
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"OBP-01",label:"Open Lead Business Profile",mod:"CRM",tone:"sky"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
-  {code:"GEN-001",label:"Vehicle Identity Master",mod:"MST",tone:"blue"},
+  {code:"GEN-001",label:"Vehicle Core Identity Register",mod:"MST",tone:"blue"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -1289,8 +1289,8 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:false,open:()=>customerMaster()
   },
   {
-   code:"GEN-001",title:"Vehicle Identity Master",
-   description:"Permanent vehicle identity register with manufacturer and model reference details.",
+   code:"GEN-001",title:"Vehicle Core Identity Register",
+   description:"Permanent factory identity, original technical specifications and legal reference register.",
    tone:"blue",enabled:true,open:()=>window.erpForms.openVehicleMaster()
   },
   {
@@ -2087,7 +2087,7 @@ function vehicleMaster(opts={}){
   const host=erpWindowManager.mount("GEN-001",{title:"MASTER · VEHICLE IDENTITY MASTER",tcode:"GEN-001",module:"MST",fresh:true,onClose:opts.onClose});
   if(!host)return;
   if(typeof window.erpVehicleMaster!=="function"){
-   host.textContent="Vehicle Identity Master module is unavailable. Reload the ERP page.";
+   host.textContent="Vehicle Core Identity Register module is unavailable. Reload the ERP page.";
    return;
   }
   window.erpVehicleMaster({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),onClose:opts.onClose||(()=>erpWindowManager.close("GEN-001")),...opts});
