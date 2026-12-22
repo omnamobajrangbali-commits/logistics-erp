@@ -27,22 +27,60 @@ module.exports=async function vehicleApi({req,res,urlPath,user,session,pool,read
    const p=new URL(req.url,"http://localhost").searchParams,type=clean(p.get("type"),40).toUpperCase(),q=clean(p.get("q"),100);
    if(!REF_TYPES.includes(type))return deny(res,400,"INVALID REFERENCE TYPE");
    const r=await pool.query("SELECT option_id,option_type,option_code,option_name,status FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2 AND status='Active' AND ($3='' OR option_name ILIKE '%'||$3||'%') ORDER BY option_name LIMIT 200",[companyId,type,q]);
-   return sendJson(res,200,{success:true,options:r.rows});
+   const merged=[...r.rows];
+   const seen=new Set(merged.map(x=>String(x.option_name||"").trim().toLowerCase()));
+   const textColMap={VEHICLE_MODEL:"model_name",VEHICLE_VARIANT:"variant",MANUFACTURING_PLANT:"manufacturing_plant"};
+   const col=textColMap[type];
+   if(col){
+    const extra=await pool.query(`SELECT DISTINCT BTRIM(${col}) AS option_name FROM public.mst_vehicles WHERE company_id=$1 AND NULLIF(BTRIM(${col}),'') IS NOT NULL AND ($2='' OR ${col} ILIKE '%'||$2||'%') ORDER BY option_name LIMIT 200`,[companyId,q]);
+    for(const row of extra.rows){
+     const name=String(row.option_name||"").trim();
+     const key=name.toLowerCase();
+     if(name&&!seen.has(key)){
+      seen.add(key);
+      merged.push({option_id:null,option_type:type,option_code:null,option_name:name,status:"Active",from_history:true});
+     }
+    }
+    merged.sort((a,b)=>String(a.option_name||"").localeCompare(String(b.option_name||"")));
+   }
+   return sendJson(res,200,{success:true,options:merged.slice(0,250)});
   }
   if(urlPath==="/api/vehicle-reference-options"&&req.method==="POST"){
    const b=await readBody(req),type=clean(b.option_type,40).toUpperCase(),name=clean(b.option_name,120);
    if(!REF_TYPES.includes(type)||!name)return deny(res,400,"VALID REFERENCE TYPE AND NAME REQUIRED");
-   const code=type.slice(0,3)+"-"+name.toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,16);
+   const existing=await pool.query("SELECT option_id,option_type,option_code,option_name,status FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2 AND LOWER(BTRIM(option_name))=LOWER(BTRIM($3)) LIMIT 1",[companyId,type,name]);
+   if(existing.rowCount){
+    if(existing.rows[0].status!=="Active"){
+     const react=await pool.query("UPDATE public.mst_vehicle_reference_options SET status='Active',modified_at=NOW(),modified_by=$3 WHERE company_id=$1 AND option_id=$2 RETURNING option_id,option_type,option_code,option_name,status",[companyId,existing.rows[0].option_id,actorId]);
+     return sendJson(res,200,{success:true,option:react.rows[0],existing:true});
+    }
+    return sendJson(res,200,{success:true,option:existing.rows[0],existing:true});
+   }
+   const slug=name.toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,14)||"VAL";
+   let code=(type.slice(0,3)+"-"+slug).slice(0,24);
+   const clash=await pool.query("SELECT 1 FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2 AND option_code=$3 LIMIT 1",[companyId,type,code]);
+   if(clash.rowCount){
+    const suf="-"+Math.floor(1000+Math.random()*9000);
+    code=(type.slice(0,3)+"-"+slug.slice(0,24-4-suf.length)+suf).slice(0,24);
+   }
    const r=await pool.query("INSERT INTO public.mst_vehicle_reference_options(company_id,option_type,option_code,option_name,created_by,modified_by) VALUES($1,$2,$3,$4,$5,$5) RETURNING option_id,option_type,option_code,option_name,status",[companyId,type,code,name,actorId]);
    return sendJson(res,201,{success:true,option:r.rows[0]});
   }
   if(urlPath==="/api/vehicle-manufacturers"&&req.method==="GET"){
    const p=new URL(req.url,"http://localhost").searchParams,q=clean(p.get("q"),100),inactive=p.get("includeInactive")==="true";
-   const r=await pool.query("SELECT manufacturer_id,manufacturer_code,manufacturer_name,status,created_at,created_by,modified_at,modified_by FROM public.mst_vehicle_manufacturers WHERE company_id=$1 AND ($2::boolean OR status='Active') AND ($3='' OR manufacturer_name ILIKE '%'||$3||'%') ORDER BY manufacturer_code DESC LIMIT 500",[companyId,inactive,q]);
+   const r=await pool.query("SELECT manufacturer_id,manufacturer_code,manufacturer_name,status,created_at,created_by,modified_at,modified_by FROM public.mst_vehicle_manufacturers WHERE company_id=$1 AND ($2::boolean OR status='Active') AND ($3='' OR manufacturer_name ILIKE '%'||$3||'%') ORDER BY manufacturer_name ASC LIMIT 500",[companyId,inactive,q]);
    return sendJson(res,200,{success:true,manufacturers:r.rows});
   }
   if(urlPath==="/api/vehicle-manufacturers"&&req.method==="POST"){
    const d=manufacturerInput(await readBody(req));
+   const existing=await pool.query("SELECT manufacturer_id,manufacturer_code,manufacturer_name,status,created_at,created_by,modified_at,modified_by FROM public.mst_vehicle_manufacturers WHERE company_id=$1 AND LOWER(BTRIM(manufacturer_name))=LOWER(BTRIM($2)) LIMIT 1",[companyId,d.manufacturer_name]);
+   if(existing.rowCount){
+    if(existing.rows[0].status!=="Active"&&d.status==="Active"){
+     const react=await pool.query("UPDATE public.mst_vehicle_manufacturers SET status='Active',modified_at=NOW(),modified_by=$3 WHERE company_id=$1 AND manufacturer_id=$2 RETURNING manufacturer_id,manufacturer_code,manufacturer_name,status,created_at,created_by,modified_at,modified_by",[companyId,existing.rows[0].manufacturer_id,actorId]);
+     return sendJson(res,200,{success:true,manufacturer:react.rows[0],existing:true});
+    }
+    return sendJson(res,200,{success:true,manufacturer:existing.rows[0],existing:true});
+   }
    const r=await pool.query("INSERT INTO public.mst_vehicle_manufacturers(company_id,manufacturer_name,status,created_by,modified_by) VALUES($1,$2,$3,$4,$4) RETURNING manufacturer_id,manufacturer_code,manufacturer_name,status,created_at,created_by,modified_at,modified_by",[companyId,d.manufacturer_name,d.status,actorId]);
    return sendJson(res,201,{success:true,manufacturer:r.rows[0]});
   }
