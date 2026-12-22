@@ -2254,7 +2254,7 @@ document.addEventListener("DOMContentLoaded", function () {
           <span><kbd>ESC</kbd> CLOSE</span>
         </div>
         <form class="erp-tcode-palette-form" id="erpTcodePaletteForm" autocomplete="off">
-          <input id="erpTcodePaletteInput" type="search" placeholder="Search anything: customer, staff, branch, enquiry, report..." maxlength="80" aria-label="Search ERP screens">
+          <input id="erpTcodePaletteInput" name="erp_tcode_palette_search" type="search" autocomplete="off" placeholder="Search anything: customer, staff, branch, enquiry, report..." maxlength="80" aria-label="Search ERP screens">
           <button type="submit" class="erp-btn erp-btn-primary">OPEN</button>
         </form>
         <div class="erp-tcode-palette-hint">Search by screen name, T-Code, module, or related words.</div>

@@ -209,6 +209,18 @@
       "Lucknow, Lucknow, Uttar Pradesh", "Kanpur, Kanpur Nagar, Uttar Pradesh",
       "Indore, Indore, Madhya Pradesh", "Nagpur, Nagpur, Maharashtra"
     ],
+    designations: [
+      "Owner", "Proprietor", "Managing Director", "Director", "Partner",
+      "CEO / Founder", "Vice President", "General Manager",
+      "Operations Manager", "Logistics Manager", "Supply Chain Manager",
+      "Dispatch Manager", "Transport Manager", "Fleet Manager",
+      "Purchase Manager", "Procurement Head", "Plant Head",
+      "Warehouse Manager", "Branch Manager", "Accounts Manager",
+      "Finance Manager", "Sales Manager", "Business Development Manager",
+      "Commercial Manager", "Logistics Executive", "Dispatch Executive",
+      "Admin Executive", "Coordinator", "Supervisor", "Executive",
+      "Authorized Representative", "Other"
+    ],
     legacyMap: {
       "Other (Specify)": "Other",
       "Pharmaceuticals": "Pharmaceuticals & Healthcare",

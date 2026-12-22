@@ -435,7 +435,23 @@ async function ensureSchema(pool) {
                     EXISTS (
                         SELECT 1 FROM information_schema.columns
                         WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'modified_by'
-                    ) AS has_bp_modified_by
+                    ) AS has_bp_modified_by,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'customer_code'
+                    ) AS has_bp_customer_code,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'email_id'
+                    ) AS has_bp_email_id,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'additional_contact'
+                    ) AS has_bp_additional_contact,
+                    EXISTS (
+                        SELECT 1 FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'lead_business_profiles' AND column_name = 'designation'
+                    ) AS has_bp_designation
             `);
             const c = check.rows[0] || {};
             if (
@@ -443,7 +459,8 @@ async function ensureSchema(pool) {
                 c.has_audit && c.has_followups && c.has_visits && c.has_routes &&
                 c.has_bp && c.has_bp_audit && c.has_dup && c.has_bpo && c.has_prio &&
                 c.has_lead_stage && c.has_is_archived && c.has_upload_code &&
-                c.has_call_outcome && c.has_route_records && c.has_bp_modified_at && c.has_bp_modified_by
+                c.has_call_outcome && c.has_route_records && c.has_bp_modified_at && c.has_bp_modified_by &&
+                c.has_bp_customer_code && c.has_bp_email_id && c.has_bp_additional_contact && c.has_bp_designation
             ) {
                 needsFullMigration = false;
             }
@@ -627,7 +644,7 @@ async function ensureSchema(pool) {
             `CREATE TABLE IF NOT EXISTS public.lead_business_profile_options (
                 option_id BIGSERIAL PRIMARY KEY,
                 company_id BIGINT NOT NULL,
-                field_no SMALLINT NOT NULL CHECK (field_no BETWEEN 1 AND 37),
+                field_no SMALLINT NOT NULL CHECK (field_no BETWEEN 1 AND 60),
                 option_value VARCHAR(180) NOT NULL,
                 is_active BOOLEAN NOT NULL DEFAULT TRUE,
                 created_by VARCHAR(120),
@@ -692,6 +709,25 @@ async function ensureSchema(pool) {
             `CREATE INDEX IF NOT EXISTS ix_lead_dup_reviews_company_status ON public.lead_duplicate_reviews (company_id, review_status, created_at DESC)`,
             `CREATE UNIQUE INDEX IF NOT EXISTS ux_obp_profile_option_value ON public.lead_business_profile_options (company_id, field_no, LOWER(TRIM(option_value)))`,
             `CREATE INDEX IF NOT EXISTS ix_obp_profile_options_active ON public.lead_business_profile_options (company_id, field_no, is_active, option_value)`,
+            // Customer Business Foundation identity extensions (permanent Customer ID + additional contact details).
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS customer_code VARCHAR(40)`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS email_id VARCHAR(180) NOT NULL DEFAULT ''`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS additional_contact VARCHAR(120) NOT NULL DEFAULT ''`,
+            `ALTER TABLE public.lead_business_profiles ADD COLUMN IF NOT EXISTS designation VARCHAR(120) NOT NULL DEFAULT ''`,
+            `UPDATE public.lead_business_profiles SET customer_code = 'CUST-' || LPAD(business_profile_id::text, 4, '0') WHERE customer_code IS NULL OR TRIM(customer_code) = ''`,
+            `CREATE UNIQUE INDEX IF NOT EXISTS ux_lbp_company_customer_code ON public.lead_business_profiles (company_id, customer_code) WHERE customer_code IS NOT NULL`,
+            `DO $$ DECLARE cname text; BEGIN
+                FOR cname IN
+                    SELECT con.conname FROM pg_constraint con
+                    JOIN pg_class rel ON rel.oid = con.conrelid
+                    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+                    WHERE nsp.nspname = 'public' AND rel.relname = 'lead_business_profile_options'
+                      AND con.contype = 'c' AND pg_get_constraintdef(con.oid) ILIKE '%field_no%'
+                LOOP
+                    EXECUTE format('ALTER TABLE public.lead_business_profile_options DROP CONSTRAINT IF EXISTS %I', cname);
+                END LOOP;
+                ALTER TABLE public.lead_business_profile_options ADD CONSTRAINT chk_obp_option_field_no CHECK (field_no BETWEEN 1 AND 60);
+             END $$`,
             ...performanceIndexes,
             // Remove meaningless P-01..P-18 placeholder priority options; keep priority unassigned until finalized.
             `DELETE FROM public.lead_priority_options WHERE priority_label ILIKE '%Unassigned Final Label%' OR priority_label ILIKE '%To be finalized%'`
@@ -742,6 +778,21 @@ async function generateNextSourceCode(client, companyId) {
     let maxSeq = 0;
     for (const row of r.rows) {
         const tail = String(row.source_code || "").slice(prefix.length);
+        const n = parseInt(tail, 10);
+        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+    }
+    return `${prefix}${String(maxSeq + 1).padStart(4, "0")}`;
+}
+
+async function generateNextCustomerCode(client, companyId) {
+    const prefix = "CUST-";
+    const r = await client.query(
+        `SELECT customer_code FROM public.lead_business_profiles WHERE company_id = $1 AND customer_code LIKE $2`,
+        [companyId, `${prefix}%`]
+    );
+    let maxSeq = 0;
+    for (const row of r.rows) {
+        const tail = String(row.customer_code || "").slice(prefix.length);
         const n = parseInt(tail, 10);
         if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
     }
@@ -940,7 +991,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const body = await readBody(req, 64 * 1024);
             const fieldNo = Number(body.field_no);
             const optionValue = cleanStr(body.option_value, 180);
-            if (!Number.isInteger(fieldNo) || fieldNo < 1 || fieldNo > 37) return deny(res, 400, "INVALID BUSINESS PROFILE FIELD");
+            if (!Number.isInteger(fieldNo) || fieldNo < 1 || fieldNo > 60) return deny(res, 400, "INVALID BUSINESS PROFILE FIELD");
             if (!optionValue) return deny(res, 400, "OPTION VALUE IS REQUIRED");
             const r = await pool.query(
                 `INSERT INTO public.lead_business_profile_options
@@ -986,6 +1037,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                             l.last_followup_at, l.updated_at, l.created_at,
                             (bp.business_profile_id IS NOT NULL) AS has_business_profile,
                             bp.business_profile_id,
+                            COALESCE(NULLIF(TRIM(bp.customer_code), ''), CASE WHEN bp.business_profile_id IS NOT NULL THEN 'CUST-' || LPAD(bp.business_profile_id::text, 4, '0') ELSE NULL END) AS customer_code,
+                            COALESCE(bp.email_id, '') AS email_id,
+                            COALESCE(bp.additional_contact, '') AS additional_contact,
+                            COALESCE(bp.designation, '') AS designation,
                             bp.modified_at AS bp_updated_at,
                             COALESCE(bp.modified_by, bp.recorded_by, '') AS bp_recorded_by,
                             CASE WHEN bp.route_records IS NOT NULL AND jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS bp_route_count
@@ -1024,6 +1079,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                                 l.last_followup_at, l.updated_at, l.created_at,
                                 FALSE AS has_business_profile,
                                 NULL::bigint AS business_profile_id,
+                                NULL::varchar AS customer_code,
+                                '' AS email_id,
+                                '' AS additional_contact,
+                                '' AS designation,
                                 NULL::timestamptz AS bp_updated_at,
                                 '' AS bp_recorded_by,
                                 0 AS bp_route_count
@@ -1079,6 +1138,10 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             try {
                 r = await pool.query(
                     `SELECT bp.business_profile_id, bp.lead_id, bp.profile_data, bp.route_records,
+                            COALESCE(NULLIF(TRIM(bp.customer_code), ''), 'CUST-' || LPAD(bp.business_profile_id::text, 4, '0')) AS customer_code,
+                            COALESCE(bp.email_id, '') AS email_id,
+                            COALESCE(bp.additional_contact, '') AS additional_contact,
+                            COALESCE(bp.designation, '') AS designation,
                             CASE WHEN bp.route_records IS NOT NULL AND jsonb_typeof(bp.route_records) = 'array' THEN jsonb_array_length(bp.route_records) ELSE 0 END AS route_count,
                             COALESCE(bp.recorded_by, '') AS recorded_by,
                             COALESCE(bp.modified_by, bp.recorded_by, '') AS modified_by,
@@ -1181,33 +1244,78 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const leadId=Number(businessProfileMatch[1]);
             if(!Number.isSafeInteger(leadId)||leadId<1)return deny(res,400,"INVALID LEAD ID");
             if(method==="GET"){
-                const lr=await pool.query("SELECT lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address,COALESCE(lead_stage,'CALL_VERIFICATION') AS lead_stage FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE",[companyId,leadId]);
+                const lr=await pool.query(
+                    `SELECT l.lead_id,l.lead_code,l.source_id,COALESCE(ls.source_name,l.lead_source,'') AS lead_source,
+                            l.company_name,l.contact_person_name,l.contact_number,l.address,
+                            COALESCE(l.lead_stage,'CALL_VERIFICATION') AS lead_stage,
+                            COALESCE(NULLIF(TRIM(b.upload_code),''),CASE WHEN l.import_batch_id IS NOT NULL THEN 'UPLOAD-'||LPAD(l.import_batch_id::text,3,'0') ELSE 'MANUAL' END) AS upload_code
+                     FROM public.leads l
+                     LEFT JOIN public.lead_sources ls ON ls.company_id=l.company_id AND ls.source_id=l.source_id
+                     LEFT JOIN public.lead_import_batches b ON b.company_id=l.company_id AND b.batch_id=l.import_batch_id
+                     WHERE l.company_id=$1 AND l.lead_id=$2 AND COALESCE(l.is_archived,FALSE)=FALSE`,
+                    [companyId,leadId]
+                );
                 if(!lr.rowCount)return deny(res,404,"OPEN LEAD NOT FOUND");
                 const bp=(await pool.query("SELECT * FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2",[companyId,leadId])).rows[0]||null;
                 const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
                 const leadAudit=(await pool.query("SELECT audit_id,field_name,old_value,new_value,modified_by,modified_at FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
-                return sendJson(res,200,{success:true,lead:{...(bp||{}),lead_id:leadId,lead_code:lr.rows[0].lead_code,lead_stage:lr.rows[0].lead_stage,profile_data:bp?.profile_data||{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
+                const leadRow=lr.rows[0];
+                const custCode=bp?(String(bp.customer_code||"").trim()||("CUST-"+String(bp.business_profile_id).padStart(4,"0"))):null;
+                return sendJson(res,200,{
+                    success:true,
+                    lead:{
+                        ...(bp||{}),
+                        ...leadRow,
+                        lead_id:leadId,
+                        customer_code:custCode,
+                        email_id:bp?.email_id||"",
+                        additional_contact:bp?.additional_contact||"",
+                        designation:bp?.designation||"",
+                        profile_data:bp?.profile_data||{}
+                    },
+                    routes:bp?.route_records||[],
+                    auditHistory:audit,
+                    leadAuditHistory:leadAudit
+                });
             }
             if(method==="POST"||method==="PUT"){
                 const body=await readBody(req,2*1024*1024),client=await pool.connect();
                 try{
                     await client.query("BEGIN");
-                    const oldRes=await client.query("SELECT lead_id,lead_code,lead_source,company_name,contact_person_name,contact_number,address FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE",[companyId,leadId]);
+                    await client.query("SELECT pg_advisory_xact_lock(hashtext('cust_foundation:' || $1::text))",[companyId]);
+                    const oldRes=await client.query("SELECT lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address,COALESCE(lead_stage,'OPEN') AS lead_stage FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE",[companyId,leadId]);
                     if(!oldRes.rowCount){await client.query("ROLLBACK");return deny(res,404,"OPEN LEAD NOT FOUND");}
-                    const old=oldRes.rows[0],data={lead_source:cleanStr(body.lead_source,120),company_name:cleanStr(body.company_name,240),contact_person_name:cleanStr(body.contact_person_name,180),contact_number:String(old.contact_number||""),address:cleanText(body.address,1000)};
+                    const old=oldRes.rows[0];
+                    const rawSourceId=(body.source_id!==undefined&&body.source_id!==null&&body.source_id!=="")?Number(body.source_id):null;
+                    let resolvedSourceId=old.source_id||null;
+                    let resolvedSourceName=cleanStr(body.lead_source,120)||String(old.lead_source||"");
+                    if(rawSourceId!==null){
+                        if(!Number.isSafeInteger(rawSourceId)||rawSourceId<1){await client.query("ROLLBACK");return deny(res,400,"INVALID LEAD SOURCE SELECTION");}
+                        const srcRes=await client.query("SELECT source_id,source_name,status FROM public.lead_sources WHERE company_id=$1 AND source_id=$2",[companyId,rawSourceId]);
+                        if(!srcRes.rows.length){await client.query("ROLLBACK");return deny(res,400,"SELECTED LEAD SOURCE NOT FOUND");}
+                        const srcRow=srcRes.rows[0];
+                        if(srcRow.status!=="Active"&&Number(old.source_id)!==Number(srcRow.source_id)){await client.query("ROLLBACK");return deny(res,400,"SELECTED LEAD SOURCE IS INACTIVE. SELECT AN ACTIVE SOURCE.");}
+                        resolvedSourceId=srcRow.source_id;
+                        resolvedSourceName=srcRow.source_name;
+                    }
+                    const data={lead_source:resolvedSourceName,company_name:cleanStr(body.company_name,240),contact_person_name:cleanStr(body.contact_person_name,180),contact_number:String(old.contact_number||""),address:cleanText(body.address,1000)};
                     if(!data.company_name){await client.query("ROLLBACK");return deny(res,400,"COMPANY NAME IS REQUIRED");}
-                    for(const key of Object.keys(data))if(String(old[key]||"")!==data[key])await client.query("INSERT INTO public.lead_audit_log(company_id,lead_id,field_name,old_value,new_value,change_source,modified_by,modified_by_user_id) VALUES($1,$2,$3,$4,$5,'Business Profile',$6,$7)",[companyId,leadId,key,String(old[key]||""),data[key],actor,actorId]);
-                    const updated=await client.query("UPDATE public.leads SET lead_source=$3,company_name=$4,contact_person_name=$5,contact_number=$6,address=$7,updated_by=$8,updated_at=NOW() WHERE company_id=$1 AND lead_id=$2 RETURNING lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address",[companyId,leadId,data.lead_source,data.company_name,data.contact_person_name,data.contact_number,data.address,actor]);
+                    for(const key of Object.keys(data))if(String(old[key]||"")!==data[key])await client.query("INSERT INTO public.lead_audit_log(company_id,lead_id,field_name,old_value,new_value,change_source,modified_by,modified_by_user_id) VALUES($1,$2,$3,$4,$5,'Customer Business Foundation',$6,$7)",[companyId,leadId,key,String(old[key]||""),data[key],actor,actorId]);
+                    const updated=await client.query("UPDATE public.leads SET source_id=$3,lead_source=$4,company_name=$5,contact_person_name=$6,contact_number=$7,address=$8,updated_by=$9,updated_at=NOW() WHERE company_id=$1 AND lead_id=$2 RETURNING lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address,COALESCE(lead_stage,'OPEN') AS lead_stage",[companyId,leadId,resolvedSourceId,data.lead_source,data.company_name,data.contact_person_name,data.contact_number,data.address,actor]);
                     let bp=(await client.query("SELECT * FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2 FOR UPDATE",[companyId,leadId])).rows[0]||null;
                     if(body.lead_only!==true){
+                        const emailId=cleanStr(body.email_id,180);
+                        const additionalContact=cleanStr(body.additional_contact,120);
+                        const designation=cleanStr(body.designation,120);
                         const pd=body.profile_data&&typeof body.profile_data==="object"&&!Array.isArray(body.profile_data)?body.profile_data:{};
                         const rr=Array.isArray(body.route_records)?body.route_records.slice(0,100).map(x=>({origin_location:cleanStr(x.origin_location,240),destination_location:cleanStr(x.destination_location,240),route_remarks:cleanText(x.route_remarks,1000)})):[];
                         const previousProfileData=bp?.profile_data||{};
                         const previousRoutes=Array.isArray(bp?.route_records)?bp.route_records:[];
-                        const saved=await client.query(`INSERT INTO public.lead_business_profiles(company_id,lead_id,profile_data,route_records,recorded_by,recorded_by_user_id,modified_by,modified_by_user_id,modified_at)
-                            VALUES($1,$2,$3::jsonb,$4::jsonb,$5,$6,$5,$6,NOW())
-                            ON CONFLICT(company_id,lead_id) DO UPDATE SET profile_data=EXCLUDED.profile_data,route_records=EXCLUDED.route_records,modified_by=EXCLUDED.modified_by,modified_by_user_id=EXCLUDED.modified_by_user_id,modified_at=NOW() RETURNING *`,
-                            [companyId,leadId,JSON.stringify(pd),JSON.stringify(rr),actor,actorId]);
+                        const custCode=(bp?.customer_code&&String(bp.customer_code).trim())?String(bp.customer_code).trim():(await generateNextCustomerCode(client,companyId));
+                        const saved=await client.query(`INSERT INTO public.lead_business_profiles(company_id,lead_id,customer_code,email_id,additional_contact,designation,profile_data,route_records,recorded_by,recorded_by_user_id,modified_by,modified_by_user_id,modified_at)
+                            VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$9,$10,NOW())
+                            ON CONFLICT(company_id,lead_id) DO UPDATE SET customer_code=COALESCE(NULLIF(TRIM(public.lead_business_profiles.customer_code),''),EXCLUDED.customer_code),email_id=EXCLUDED.email_id,additional_contact=EXCLUDED.additional_contact,designation=EXCLUDED.designation,profile_data=EXCLUDED.profile_data,route_records=EXCLUDED.route_records,modified_by=EXCLUDED.modified_by,modified_by_user_id=EXCLUDED.modified_by_user_id,modified_at=NOW() RETURNING *`,
+                            [companyId,leadId,custCode,emailId,additionalContact,designation,JSON.stringify(pd),JSON.stringify(rr),actor,actorId]);
                         bp=saved.rows[0];
                         // Match the live audit-table schema: profile id and both route snapshots are required.
                         await client.query(`INSERT INTO public.lead_business_profile_audit(
@@ -1220,7 +1328,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                     await client.query("COMMIT");
                     const audit=(await pool.query("SELECT audit_id,previous_profile_data,updated_profile_data,modified_by,modified_at FROM public.lead_business_profile_audit WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
                     const leadAudit=(await pool.query("SELECT audit_id,field_name,old_value,new_value,modified_by,modified_at FROM public.lead_audit_log WHERE company_id=$1 AND lead_id=$2 ORDER BY modified_at DESC LIMIT 100",[companyId,leadId])).rows;
-                    return sendJson(res,200,{success:true,lead:updated.rows[0],profile:bp||{business_profile_id:null,profile_data:{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
+                    return sendJson(res,200,{success:true,lead:updated.rows[0],profile:bp||{business_profile_id:null,customer_code:null,email_id:"",additional_contact:"",designation:"",profile_data:{}},routes:bp?.route_records||[],auditHistory:audit,leadAuditHistory:leadAudit});
                 }catch(err){try{await client.query("ROLLBACK");}catch{}throw err;}finally{client.release();}
             }
             if(method==="DELETE"){

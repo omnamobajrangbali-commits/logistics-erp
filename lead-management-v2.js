@@ -165,11 +165,11 @@
                     </div>
                     <form id="ldmV2EntryForm" class="ldm-v2-form" novalidate>
                         <div class="ldm-v2-grid">
-                            <label><span>Lead Source</span><select id="ldmV2Source"><option value="">Select Lead Source</option></select></label>
-                            <label><span>Company Name <b>*</b></span><input id="ldmV2Company" maxlength="240" required placeholder="Enter company name"></label>
-                            <label><span>Contact Person</span><input id="ldmV2ContactPerson" maxlength="180" placeholder="Enter contact person"></label>
-                            <label><span>Contact Number</span><input id="ldmV2Phone" maxlength="60" inputmode="tel" placeholder="Enter contact number"></label>
-                            <label class="ldm-v2-address"><span>Full Address</span><textarea id="ldmV2Address" rows="3" placeholder="Enter complete business address"></textarea></label>
+                            <label><span>Lead Source</span><select id="ldmV2Source" name="source_id" autocomplete="off"><option value="">Select Lead Source</option></select></label>
+                            <label><span>Company Name <b>*</b></span><input id="ldmV2Company" name="company_name" autocomplete="organization" maxlength="240" required placeholder="Enter company name"></label>
+                            <label><span>Contact Person</span><input id="ldmV2ContactPerson" name="contact_person_name" autocomplete="name" maxlength="180" placeholder="Enter contact person"></label>
+                            <label><span>Contact Number</span><input id="ldmV2Phone" name="contact_number" autocomplete="tel" maxlength="60" inputmode="tel" placeholder="Enter contact number"></label>
+                            <label class="ldm-v2-address"><span>Full Address</span><textarea id="ldmV2Address" name="address" autocomplete="street-address" rows="3" placeholder="Enter complete business address"></textarea></label>
                         </div>
                         <div class="ldm-v2-actions">
                             <button type="reset" class="ldm-v2-secondary">Clear Form</button>
@@ -187,7 +187,7 @@
                             <span class="ldm-v2-upload-icon">↑</span>
                             <strong>Select completed Excel / CSV file</strong>
                             <small>Supported: .xlsx, .xls (Excel XML) and .csv · Maximum 8 MB</small>
-                            <input id="ldmV2File" type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/xml">
+                            <input id="ldmV2File" name="lead_import_file" type="file" autocomplete="off" accept=".xlsx,.xls,.csv,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/xml">
                         </label>
                         <div class="ldm-v2-file-row">
                             <span id="ldmV2FileName">No file selected</span>
@@ -223,7 +223,7 @@
                         <div id="ldmV2UploadCounts" class="ldm-v2-preview-stats"></div>
                         <div id="ldmV2ErrorTypeTabs" class="ldm-v2-error-type-tabs" hidden></div>
                         <div id="ldmV2ImportReviewToolbar" class="ldm-v2-import-toolbar" hidden>
-                            <input type="text" id="ldmV2ImportNote" class="ldm-v2-import-note" maxlength="500" placeholder="Message / remark likhein (Accept &amp; Push ke saath Call Verification mein jayega)...">
+                            <input type="text" id="ldmV2ImportNote" name="import_note" autocomplete="off" class="ldm-v2-import-note" maxlength="500" placeholder="Message / remark likhein (Accept &amp; Push ke saath Call Verification mein jayega)...">
                             <div class="ldm-v2-bulk">
                                 <button type="button" id="ldmV2ImportApproveSelected" class="ldm-v2-primary" disabled title="Accept selected rows &amp; push to Call Verification">✓ Accept &amp; Push</button>
                                 <button type="button" id="ldmV2ImportDeleteSelected" class="ldm-v2-danger" disabled title="Delete selected pending rows">🗑 Delete</button>
@@ -231,26 +231,26 @@
                             </div>
                             <span id="ldmV2ImportSelectedHint" class="ldm-v2-note" style="margin:0;"></span>
                         </div>
-                        <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2ImportSelectAll" class="ldm-v2-import-select-all" aria-label="Select all rows"></th><th>Upload ID</th><th>Row</th><th>Type</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason (Date · Upload ID · Lead ID)</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
+                        <div id="ldmV2CategoryRows" class="ldm-v2-table-scroll" hidden><table class="ldm-v2-table"><thead><tr><th><input type="checkbox" id="ldmV2ImportSelectAll" name="import_select_all" autocomplete="off" class="ldm-v2-import-select-all" aria-label="Select all rows"></th><th>Upload ID</th><th>Row</th><th>Type</th><th>Company Name</th><th>Contact Person</th><th>Contact Number</th><th>Lead Source</th><th>Address</th><th>Reason (Date · Upload ID · Lead ID)</th><th>Action</th></tr></thead><tbody id="ldmV2ErrorBody"></tbody></table></div>
                     </div>
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="calls" hidden>
                     <div class="ldm-v2-section-head"><div><span class="ldm-v2-step">STEP 04</span><h3>Lead Call Verification</h3><p>Pending leads only — approve karte hi lead freeze hokar <strong>05 · Action Done</strong> (aur Open Leads) mein chali jaati hai.</p></div></div>
                     <div class="ldm-v2-call-toolbar">
-<label><span>Upload Batch</span><select id="ldmV2CallBatchFilter" class="ldm-v2-select-control"><option value="ALL">All Uploads</option></select></label>
-<label><span>From Date</span><input type="date" id="ldmV2FromDate"></label>
-<label><span>To Date</span><input type="date" id="ldmV2ToDate"></label>
-<label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2CallSearch" placeholder="Upload ID, Lead ID, company, person, phone, address"></label>
+<label><span>Upload Batch</span><select id="ldmV2CallBatchFilter" name="call_batch_filter" autocomplete="off" class="ldm-v2-select-control"><option value="ALL">All Uploads</option></select></label>
+<label><span>From Date</span><input type="date" id="ldmV2FromDate" name="call_from_date" autocomplete="off"></label>
+<label><span>To Date</span><input type="date" id="ldmV2ToDate" name="call_to_date" autocomplete="off"></label>
+<label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2CallSearch" name="call_search" autocomplete="off" placeholder="Upload ID, Lead ID, company, person, phone, address"></label>
 <button type="button" id="ldmV2MissedToggle" class="ldm-v2-missed-tab">Missed / Overdue Leads <b id="ldmV2MissedCount">0</b></button>
 <button type="button" id="ldmV2CallExport" class="ldm-v2-secondary">↓ Export .XLSX</button>
-<label class="ldm-v2-call-upload"><span>Upload .XLSX</span><input type="file" id="ldmV2CallImportFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+<label class="ldm-v2-call-upload"><span>Upload .XLSX</span><input type="file" id="ldmV2CallImportFile" name="call_import_file" autocomplete="off" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
 <button type="button" id="ldmV2CallImport" class="ldm-v2-primary" disabled>↑ Apply Excel</button>
 <button type="button" id="ldmV2CallApproveSelected" class="ldm-v2-primary" disabled>✓ Approve Selected</button><button type="button" id="ldmV2CallDeleteSelected" class="ldm-v2-danger" disabled>✕ Delete Selected</button>
 <button type="button" id="ldmV2RefreshCalls" class="ldm-v2-secondary">↻ Refresh</button></div>
 <nav class="ldm-v2-call-chips"><button type="button" class="is-active" data-call-filter="All">All</button><button type="button" data-call-filter="Uncalled">Uncalled</button><button type="button" data-call-filter="Missed / Overdue">Missed / Overdue</button><button type="button" data-call-filter="Switch Off">Switch Off</button><button type="button" data-call-filter="Call Cut">Call Cut</button><button type="button" data-call-filter="Invalid">Invalid</button><button type="button" data-call-filter="Received">Received</button></nav>
 <nav id="ldmV2OutcomeChips" class="ldm-v2-outcome-chips" hidden><button type="button" class="is-active" data-outcome-filter="All">All Received</button><button type="button" data-outcome-filter="Transport Requirement Available">Transport Requirement Available</button><button type="button" data-outcome-filter="Requested Company Visit">Requested Company Visit</button><button type="button" data-outcome-filter="Requested Callback">Requested Callback</button><button type="button" data-outcome-filter="No Current Requirement">No Current Requirement</button><button type="button" data-outcome-filter="Not Interested">Not Interested</button><button type="button" data-outcome-filter="Wrong Contact Person">Wrong Contact Person</button><button type="button" data-outcome-filter="Existing Transporter">Existing Transporter</button></nav>
-<div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head"><input type="checkbox" id="ldmV2CallSelectAll" aria-label="Select all call leads"> Lead ID</th><th class="ldm-v2-lead-head">Upload ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th><th class="ldm-v2-control-head">Delete</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="14" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
+<div class="ldm-v2-table-scroll ldm-v2-call-table-scroll"><table class="ldm-v2-table ldm-v2-inline-call-table"><thead><tr><th class="ldm-v2-lead-head"><input type="checkbox" id="ldmV2CallSelectAll" name="call_select_all" autocomplete="off" aria-label="Select all call leads"> Lead ID</th><th class="ldm-v2-lead-head">Upload ID</th><th class="ldm-v2-lead-head">Lead Source</th><th class="ldm-v2-lead-head">Company Name</th><th class="ldm-v2-lead-head">Contact Person</th><th class="ldm-v2-lead-head">Contact Number</th><th class="ldm-v2-lead-head">Address</th><th class="ldm-v2-control-head">Call Status</th><th class="ldm-v2-control-head">Lead Status</th><th class="ldm-v2-control-head">Conversation Outcome</th><th class="ldm-v2-control-head">Remarks</th><th class="ldm-v2-control-head">Next Follow-up Date</th><th class="ldm-v2-control-head">Save</th><th class="ldm-v2-control-head">Delete</th></tr></thead><tbody id="ldmV2CallQueueBody"><tr><td colspan="14" class="ldm-v2-empty">Loading leads...</td></tr></tbody></table></div>
                 </section>
 
                 <section class="ldm-v2-view" data-ldm-panel="done" hidden>
@@ -267,11 +267,11 @@
                         <div class="ldm-v2-done-kpi is-shown"><span>FILTERED SHOWN</span><strong id="ldmV2DoneShown">0</strong></div>
                     </div>
                     <div class="ldm-v2-call-toolbar">
-                        <label><span>Upload Batch</span><select id="ldmV2DoneBatchFilter" class="ldm-v2-select-control"><option value="ALL">All Uploads</option></select></label>
-                        <label><span>Stage</span><select id="ldmV2DoneStageFilter" class="ldm-v2-select-control"><option value="ALL">All Stages</option><option value="OPEN">Open Leads</option><option value="CLOSED">Closed</option></select></label>
-                        <label><span>From Date</span><input type="date" id="ldmV2DoneFromDate"></label>
-                        <label><span>To Date</span><input type="date" id="ldmV2DoneToDate"></label>
-                        <label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2DoneSearch" placeholder="Upload ID, Lead ID, company, person, phone, address"></label>
+                        <label><span>Upload Batch</span><select id="ldmV2DoneBatchFilter" name="done_batch_filter" autocomplete="off" class="ldm-v2-select-control"><option value="ALL">All Uploads</option></select></label>
+                        <label><span>Stage</span><select id="ldmV2DoneStageFilter" name="done_stage_filter" autocomplete="off" class="ldm-v2-select-control"><option value="ALL">All Stages</option><option value="OPEN">Open Leads</option><option value="CLOSED">Closed</option></select></label>
+                        <label><span>From Date</span><input type="date" id="ldmV2DoneFromDate" name="done_from_date" autocomplete="off"></label>
+                        <label><span>To Date</span><input type="date" id="ldmV2DoneToDate" name="done_to_date" autocomplete="off"></label>
+                        <label class="ldm-v2-call-search"><span>Search</span><input type="search" id="ldmV2DoneSearch" name="done_search" autocomplete="off" placeholder="Upload ID, Lead ID, company, person, phone, address"></label>
                         <button type="button" id="ldmV2DoneExport" class="ldm-v2-secondary">↓ Export .XLSX</button>
                         <button type="button" id="ldmV2RefreshDone" class="ldm-v2-secondary">↻ Refresh</button>
                     </div>
@@ -290,12 +290,12 @@
                             <div class="ldm-v2-fix-body">
                                 <p id="ldmV2FixReason" class="ldm-v2-fix-reason"></p>
                                 <div class="ldm-v2-fix-grid">
-                                    <label><span>Company Name *</span><input type="text" id="ldmV2FixCompany" maxlength="240" required></label>
-                                    <label><span>Contact Number</span><input type="text" id="ldmV2FixPhone" maxlength="60"></label>
-                                    <label><span>Contact Person</span><input type="text" id="ldmV2FixPerson" maxlength="180"></label>
-                                    <label><span>Lead Source</span><input type="text" id="ldmV2FixSource" maxlength="120" list="ldmV2FixSourceList"><datalist id="ldmV2FixSourceList"></datalist></label>
-                                    <label class="full"><span>Address</span><textarea id="ldmV2FixAddress" rows="2"></textarea></label>
-                                    <label class="full"><span>Remark / Note (Call Verification mein jayega)</span><input type="text" id="ldmV2FixNote" maxlength="500"></label>
+                                    <label><span>Company Name *</span><input type="text" id="ldmV2FixCompany" name="fix_company_name" autocomplete="organization" maxlength="240" required></label>
+                                    <label><span>Contact Number</span><input type="text" id="ldmV2FixPhone" name="fix_contact_number" autocomplete="tel" maxlength="60"></label>
+                                    <label><span>Contact Person</span><input type="text" id="ldmV2FixPerson" name="fix_contact_person" autocomplete="name" maxlength="180"></label>
+                                    <label><span>Lead Source</span><input type="text" id="ldmV2FixSource" name="fix_lead_source" autocomplete="off" maxlength="120" list="ldmV2FixSourceList"><datalist id="ldmV2FixSourceList"></datalist></label>
+                                    <label class="full"><span>Address</span><textarea id="ldmV2FixAddress" name="fix_address" autocomplete="street-address" rows="2"></textarea></label>
+                                    <label class="full"><span>Remark / Note (Call Verification mein jayega)</span><input type="text" id="ldmV2FixNote" name="fix_note" autocomplete="off" maxlength="500"></label>
                                 </div>
                             </div>
                             <div class="ldm-v2-fix-foot">
@@ -1242,15 +1242,15 @@
             if (callAllCheck) { callAllCheck.checked = false; callAllCheck.indeterminate = false; }
             if(!rows.length){body.innerHTML="<tr><td colspan=\"14\" class=\"ldm-v2-empty\">No pending leads match these filters. Approved leads are in 05 · Action Done.</td></tr>";updateCallDeleteButton();return;}
             const statuses=["Switch Off","Invalid","Call Cut","Received"],outcomes=["Transport Requirement Available","Requested Company Visit","Requested Callback","No Current Requirement","Not Interested","Wrong Contact Person","Existing Transporter"];
-            rows.forEach(item=>{const tr=document.createElement("tr");
-                const leadIdCell=makeCell(tr,"","ldm-v2-readonly-cell ldm-v2-lead-id-cell");leadIdCell.textContent="";const rowCheck=document.createElement("input");rowCheck.type="checkbox";rowCheck.className="ldm-v2-call-row-check";rowCheck.value=String(item.lead_id);rowCheck.addEventListener("change",updateCallDeleteButton);leadIdCell.append(rowCheck,document.createTextNode(" "+(item.lead_code||"—")));
+            rows.forEach(item=>{const tr=document.createElement("tr"),rk=String(item.lead_id||"").replace(/[^a-zA-Z0-9_-]/g,"");
+                const leadIdCell=makeCell(tr,"","ldm-v2-readonly-cell ldm-v2-lead-id-cell");leadIdCell.textContent="";const rowCheck=document.createElement("input");rowCheck.type="checkbox";rowCheck.id="ldmCallCheck-"+rk;rowCheck.name="call_select_"+rk;rowCheck.setAttribute("autocomplete","off");rowCheck.setAttribute("aria-label","Select "+(item.lead_code||("lead "+rk)));rowCheck.className="ldm-v2-call-row-check";rowCheck.value=String(item.lead_id);rowCheck.addEventListener("change",updateCallDeleteButton);leadIdCell.append(rowCheck,document.createTextNode(" "+(item.lead_code||"—")));
                 makeCell(tr,item.upload_code||"MANUAL","ldm-v2-readonly-cell ldm-v2-upload-code-cell");
                 [item.source_name||item.lead_source,item.company_name,item.contact_person_name,item.contact_number,item.address].forEach(v=>makeCell(tr,v,"ldm-v2-readonly-cell"));
-                const callCell=document.createElement("td"),call=document.createElement("select");call.className="ldm-v2-row-call-status";addOption(call,"Select","");statuses.forEach(v=>addOption(call,v,v));call.value=callStatusOf(item)==="Uncalled"?"":callStatusOf(item);callCell.appendChild(call);tr.appendChild(callCell);
-                const statusCell=document.createElement("td"),leadStatus=document.createElement("select");addOption(leadStatus,"Open","Open");addOption(leadStatus,"Close","Close");leadStatus.value=item.lead_status||((call.value==="Invalid"||item.business_classification==="Not Interested")?"Close":"Open");leadStatus.disabled=true;statusCell.appendChild(leadStatus);tr.appendChild(statusCell);
-                const outcomeCell=document.createElement("td"),outcome=document.createElement("select");outcome.className="ldm-v2-row-outcome";addOption(outcome,"Select outcome","");outcomes.forEach(v=>addOption(outcome,v,v));outcome.value=item.business_classification||"";outcome.disabled=call.value!=="Received";outcomeCell.appendChild(outcome);tr.appendChild(outcomeCell);
-                const remarkCell=document.createElement("td"),remark=document.createElement("input");remark.type="text";remark.maxLength=4000;remark.placeholder="Remarks";remark.className="ldm-v2-row-remark";remark.value=item.latest_remark||"";remarkCell.appendChild(remark);tr.appendChild(remarkCell);
-                const dateCell=document.createElement("td"),date=document.createElement("input");date.type="date";date.className="ldm-v2-row-date";date.value=String(item.next_followup_date||"").slice(0,10);dateCell.appendChild(date);tr.appendChild(dateCell);
+                const callCell=document.createElement("td"),call=document.createElement("select");call.id="ldmCallStatus-"+rk;call.name="call_status_"+rk;call.setAttribute("autocomplete","off");call.setAttribute("aria-label","Call status for "+(item.lead_code||rk));call.className="ldm-v2-row-call-status";addOption(call,"Select","");statuses.forEach(v=>addOption(call,v,v));call.value=callStatusOf(item)==="Uncalled"?"":callStatusOf(item);callCell.appendChild(call);tr.appendChild(callCell);
+                const statusCell=document.createElement("td"),leadStatus=document.createElement("select");leadStatus.id="ldmLeadStatus-"+rk;leadStatus.name="lead_status_"+rk;leadStatus.setAttribute("autocomplete","off");leadStatus.setAttribute("aria-label","Lead status for "+(item.lead_code||rk));addOption(leadStatus,"Open","Open");addOption(leadStatus,"Close","Close");leadStatus.value=item.lead_status||((call.value==="Invalid"||item.business_classification==="Not Interested")?"Close":"Open");leadStatus.disabled=true;statusCell.appendChild(leadStatus);tr.appendChild(statusCell);
+                const outcomeCell=document.createElement("td"),outcome=document.createElement("select");outcome.id="ldmCallOutcome-"+rk;outcome.name="call_outcome_"+rk;outcome.setAttribute("autocomplete","off");outcome.setAttribute("aria-label","Outcome for "+(item.lead_code||rk));outcome.className="ldm-v2-row-outcome";addOption(outcome,"Select outcome","");outcomes.forEach(v=>addOption(outcome,v,v));outcome.value=item.business_classification||"";outcome.disabled=call.value!=="Received";outcomeCell.appendChild(outcome);tr.appendChild(outcomeCell);
+                const remarkCell=document.createElement("td"),remark=document.createElement("input");remark.type="text";remark.id="ldmCallRemark-"+rk;remark.name="call_remark_"+rk;remark.setAttribute("autocomplete","off");remark.setAttribute("aria-label","Remarks for "+(item.lead_code||rk));remark.maxLength=4000;remark.placeholder="Remarks";remark.className="ldm-v2-row-remark";remark.value=item.latest_remark||"";remarkCell.appendChild(remark);tr.appendChild(remarkCell);
+                const dateCell=document.createElement("td"),date=document.createElement("input");date.type="date";date.id="ldmCallDate-"+rk;date.name="call_date_"+rk;date.setAttribute("autocomplete","off");date.setAttribute("aria-label","Next follow-up date for "+(item.lead_code||rk));date.className="ldm-v2-row-date";date.value=String(item.next_followup_date||"").slice(0,10);dateCell.appendChild(date);tr.appendChild(dateCell);
                 const saveCell=document.createElement("td"),save=document.createElement("button");save.type="button";save.className="ldm-v2-row-save";save.textContent="✓";save.title="Save row";save.setAttribute("aria-label","Save row");saveCell.appendChild(save);tr.appendChild(saveCell);
                 const deleteCell=document.createElement("td"),del=document.createElement("button");del.type="button";del.className="ldm-v2-row-delete";del.textContent="🗑";del.title="Delete lead";del.setAttribute("aria-label","Delete lead");deleteCell.appendChild(del);tr.appendChild(deleteCell);del.addEventListener("click",async()=>{if(!window.confirm("Archive lead "+item.lead_code+"? Linked history will be preserved."))return;del.disabled=true;try{const r=await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/delete",{confirm:true});message(r?.message||"Lead archived.","is-success");await loadCallQueue();}catch(e){message(e.message||"Unable to delete lead.","is-error");}finally{del.disabled=false;}});
                 call.addEventListener("change",()=>{outcome.disabled=call.value!=="Received";if(call.value!=="Received")outcome.value="";leadStatus.value=call.value==="Invalid"?"Close":"Open";});outcome.addEventListener("change",()=>{leadStatus.value=outcome.value==="Not Interested"?"Close":call.value==="Invalid"?"Close":"Open";});
