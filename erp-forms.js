@@ -596,7 +596,10 @@ function enhanceSearchableSelect(select){
  const wrapper=document.createElement("div");
  wrapper.className="ef-searchable-select";
  const input=document.createElement("input");
+ const baseSelId=select.id||select.name||("erpSelect_"+Math.random().toString(36).slice(2,8));
  input.type="search";
+ input.id=baseSelId+"SearchInput";
+ input.name=baseSelId+"_search";
  input.className="ef-searchable-input";
  input.autocomplete="off";
  input.placeholder=select.dataset.searchPlaceholder||select.options[0]?.textContent||"Type to search...";

@@ -412,11 +412,9 @@
 
     async function loadInitial() {
       try {
-        const [pR, vR] = await Promise.all([
-          api("/api/vhc002/permissions").catch(() => null),
-          api("/api/vhc002/vehicles")
-        ]);
+        const pR = await api("/api/vhc002/permissions").catch(() => null);
         if (pR?.actions) state.perms = pR;
+        const vR = await api("/api/vhc002/vehicles");
         state.vehicles = vR?.vehicles || [];
         renderShell();
         if (state.selectedVehicleId) {

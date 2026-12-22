@@ -1667,10 +1667,15 @@
             const tbody = document.getElementById("ldmRouteRows");
             if (!tbody) return;
             const tr = document.createElement("tr");
+            const rtKey = tbody.children.length + "_" + Date.now().toString(36);
             const makeInp = (cls, ph, val) => {
                 const td = document.createElement("td");
                 const inp = document.createElement("input");
                 inp.type = "text";
+                const cKey = String(cls || "field").replace(/[^a-zA-Z0-9_-]/g, "_");
+                inp.id = `ldmRt_${cKey}_${rtKey}`;
+                inp.name = `ldm_rt_${cKey}_${rtKey}`;
+                inp.autocomplete = "off";
                 inp.className = cls;
                 inp.placeholder = ph;
                 inp.value = val || "";
@@ -1679,6 +1684,9 @@
             };
             const relTd = document.createElement("td");
             const relSel = document.createElement("select");
+            relSel.id = `ldmRtRel_${rtKey}`;
+            relSel.name = `ldm_rt_rel_${rtKey}`;
+            relSel.autocomplete = "off";
             relSel.className = "ldm-rt-rel";
             relSel.append(
                 new Option("—", ""),
@@ -2020,6 +2028,9 @@
                         const actions = el("div", "ldm-dup-actions");
                         const remInp = document.createElement("input");
                         remInp.type = "text";
+                        remInp.id = "ldmDupRem_" + String(r.review_id);
+                        remInp.name = "ldm_dup_remark_" + String(r.review_id);
+                        remInp.autocomplete = "off";
                         remInp.placeholder = "Checker remark (required for Approve Unique / Reject Duplicate)";
                         const resolve = (btn, action) => withButtonLock(btn, "Saving...", async () => {
                             try {

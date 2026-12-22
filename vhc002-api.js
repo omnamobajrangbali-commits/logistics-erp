@@ -137,33 +137,48 @@ function calcCompartmentVolume(comp) {
 // SCHEMA & SECURITY BOOTSTRAP (Idempotent & Safe)
 // =====================================================================
 let schemaReady = false;
+let schemaPromise = null;
 async function ensureSchema(pool) {
   if (schemaReady) return;
-  const client = await pool.connect();
-  try {
-    await client.query(`
-      CREATE SEQUENCE IF NOT EXISTS public.mst_vhc002_body_code_seq START WITH 1 INCREMENT BY 1 NO CYCLE;
-      CREATE SEQUENCE IF NOT EXISTS public.mst_vhc002_insp_code_seq START WITH 1 INCREMENT BY 1 NO CYCLE;
-      ALTER TABLE public.mst_vehicle_documents ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
-    `);
-    await client.query(`
-      DO $$
-      DECLARE c RECORD;
-      BEGIN
-        FOR c IN
-          SELECT conname FROM pg_constraint
-          WHERE conrelid = 'public.mst_vehicle_documents'::regclass
-            AND contype = 'c'
-            AND pg_get_constraintdef(oid) ILIKE '%copy_type%'
-        LOOP
-          EXECUTE format('ALTER TABLE public.mst_vehicle_documents DROP CONSTRAINT %I', c.conname);
-        END LOOP;
-        ALTER TABLE public.mst_vehicle_documents
-          ADD CONSTRAINT mst_vehicle_documents_copy_type_chk
-          CHECK (copy_type IN ('ORIGINAL','DUPLICATE','CERTIFIED_COPY','ATTESTED_COPY','SCANNED_COPY'));
-      EXCEPTION WHEN duplicate_object THEN NULL;
-      END $$;
-    `);
+  if (schemaPromise) return schemaPromise;
+  schemaPromise = (async () => {
+    const client = await pool.connect();
+    let locked = false;
+    try {
+      await client.query("SELECT pg_advisory_lock(8802002)");
+      locked = true;
+      await client.query(`
+        CREATE SEQUENCE IF NOT EXISTS public.mst_vhc002_body_code_seq START WITH 1 INCREMENT BY 1 NO CYCLE;
+        CREATE SEQUENCE IF NOT EXISTS public.mst_vhc002_insp_code_seq START WITH 1 INCREMENT BY 1 NO CYCLE;
+        ALTER TABLE public.mst_vehicle_documents ADD COLUMN IF NOT EXISTS rejection_reason TEXT;
+      `);
+      await client.query(`
+        DO $$
+        DECLARE c RECORD;
+        BEGIN
+          FOR c IN
+            SELECT conname FROM pg_constraint
+            WHERE conrelid = 'public.mst_vehicle_documents'::regclass
+              AND contype = 'c'
+              AND pg_get_constraintdef(oid) ILIKE '%copy_type%'
+              AND conname <> 'mst_vehicle_documents_copy_type_chk'
+          LOOP
+            EXECUTE format('ALTER TABLE public.mst_vehicle_documents DROP CONSTRAINT %I', c.conname);
+          END LOOP;
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = 'public.mst_vehicle_documents'::regclass
+              AND conname = 'mst_vehicle_documents_copy_type_chk'
+              AND pg_get_constraintdef(oid) ILIKE '%ATTESTED_COPY%'
+          ) THEN
+            ALTER TABLE public.mst_vehicle_documents DROP CONSTRAINT IF EXISTS mst_vehicle_documents_copy_type_chk;
+            ALTER TABLE public.mst_vehicle_documents
+              ADD CONSTRAINT mst_vehicle_documents_copy_type_chk
+              CHECK (copy_type IN ('ORIGINAL','DUPLICATE','CERTIFIED_COPY','ATTESTED_COPY','SCANNED_COPY'));
+          END IF;
+        EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+        END $$;
+      `);
     await client.query(`
       CREATE TABLE IF NOT EXISTS public.mst_vhc002_body_configs (
         body_config_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -329,22 +344,36 @@ async function ensureSchema(pool) {
       });
     } catch (_) {}
     schemaReady = true;
-  } finally {
-    client.release();
-  }
+    } finally {
+      if (locked) {
+        try { await client.query("SELECT pg_advisory_unlock(8802002)"); } catch (_) {}
+      }
+      client.release();
+    }
+  })().catch(err => {
+    schemaPromise = null;
+    throw err;
+  });
+  return schemaPromise;
 }
 
+const seedPromises = new Map();
 async function seedCompanyRefs(pool, cid, actor) {
-  for (const [type, values] of Object.entries(SEED_REFS)) {
-    const existing = await pool.query(
-      "SELECT COUNT(*)::int AS n FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2",
-      [cid, type]
-    );
-    if ((existing.rows[0]?.n || 0) > 0) continue;
-    for (const val of values) {
-      await ensureRefOption(pool, cid, type, val, actor).catch(() => {});
+  if (seedPromises.has(cid)) return seedPromises.get(cid);
+  const p = (async () => {
+    for (const [type, values] of Object.entries(SEED_REFS)) {
+      const existing = await pool.query(
+        "SELECT COUNT(*)::int AS n FROM public.mst_vehicle_reference_options WHERE company_id=$1 AND option_type=$2",
+        [cid, type]
+      );
+      if ((existing.rows[0]?.n || 0) > 0) continue;
+      for (const val of values) {
+        await ensureRefOption(pool, cid, type, val, actor).catch(() => {});
+      }
     }
-  }
+  })().finally(() => { seedPromises.delete(cid); });
+  seedPromises.set(cid, p);
+  return p;
 }
 
 function makeCode(type, name, salt = "") {
@@ -447,6 +476,9 @@ function dbMsg(e) {
   if (e?.code === "23505") {
     const c = String(e.constraint || "");
     if (c.includes("registration")) return "This Registration Number is already assigned to another vehicle.";
+    if (c.includes("pg_type") || c.includes("pg_class") || c.includes("pg_constraint")) {
+      return "VHC-002 schema initialization conflicted. Please retry once.";
+    }
     return "A duplicate record already exists.";
   }
   if (e?.code === "23503") return "One of the selected reference IDs does not exist.";
@@ -1128,8 +1160,9 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
 
     return false;
   } catch (e) {
-    console.error("[VHC-002 API]", req.method, urlPath, "code=" + (e?.code || "N/A"), e?.message || e);
-    return res.writeHead(Number(e?.statusCode) || (e?.code === "23505" ? 409 : 500), { "Content-Type": "application/json; charset=utf-8" })
+    console.error("[VHC-002 API]", req.method, urlPath, "code=" + (e?.code || "N/A"), "constraint=" + (e?.constraint || "N/A"), e?.message || e);
+    const isCatalogRace = e?.code === "23505" && /pg_type|pg_class|pg_constraint/.test(String(e?.constraint || ""));
+    return res.writeHead(Number(e?.statusCode) || (isCatalogRace ? 503 : e?.code === "23505" ? 409 : 500), { "Content-Type": "application/json; charset=utf-8" })
       .end(JSON.stringify({ success: false, message: dbMsg(e) }));
   }
 };

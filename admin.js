@@ -27,7 +27,7 @@ document.addEventListener("DOMContentLoaded",()=>{
    const code=document.createElement("td");code.textContent=r.resource_code;code.className="resource-code";tr.append(code);
    for(const action of allowedActions){
     const td=document.createElement("td"),label=document.createElement("label");label.className="permission-check";
-    const input=document.createElement("input");input.type="checkbox";input.dataset.resource=r.resource_code;input.dataset.action=action;input.checked=current.get(r.resource_code+"|"+action)===true;
+    const input=document.createElement("input");input.type="checkbox";const permKey=String(r.resource_code+"_"+action).toLowerCase().replace(/[^a-z0-9_]+/g,"_");input.id="permChk_"+permKey;input.name="perm_"+permKey;input.autocomplete="off";input.dataset.resource=r.resource_code;input.dataset.action=action;input.checked=current.get(r.resource_code+"|"+action)===true;
     label.append(input);td.append(label);tr.append(td);
    }
    body.append(tr);

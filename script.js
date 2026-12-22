@@ -818,6 +818,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 const search = document.createElement("input");
                 search.type = "search";
+                search.id = "companyRegisterSearch";
+                search.name = "company_register_search";
+                search.autocomplete = "off";
                 search.className = "company-register-search";
                 search.placeholder = "Search by Company Name, Trade Name, Company Code, Company ID, PAN or GSTIN...";
 

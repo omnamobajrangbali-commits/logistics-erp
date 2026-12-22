@@ -95,10 +95,11 @@
       tr.dataset.sourceName=String(source.source_name??source.sourceName??"");
       const code=document.createElement("td");code.className="source-code";code.textContent=tr.dataset.sourceCode;
       const name=document.createElement("td");name.className="source-name";name.textContent=tr.dataset.sourceName;
+      const srcKey=String(source.source_id??source.sourceId??Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_-]/g,"");
       const leadCell=document.createElement("td"),leadInput=document.createElement("input");
-      leadInput.type="number";leadInput.min="0";leadInput.step="1";leadInput.className="expected-leads";leadInput.value=saved.expectedLeads??saved.expected_leads??0;leadInput.disabled=isLocked;leadCell.append(leadInput);
+      leadInput.type="number";leadInput.id="budLead_"+srcKey;leadInput.name="expected_leads_"+srcKey;leadInput.autocomplete="off";leadInput.min="0";leadInput.step="1";leadInput.className="expected-leads";leadInput.value=saved.expectedLeads??saved.expected_leads??0;leadInput.disabled=isLocked;leadCell.append(leadInput);
       const rateCell=document.createElement("td"),rateInput=document.createElement("input");
-      rateInput.type="number";rateInput.min="0";rateInput.max="100";rateInput.step="0.01";rateInput.className="expected-conversion";rateInput.value=saved.expectedConversion??saved.expected_conversion??0;rateInput.disabled=isLocked;rateCell.append(rateInput);
+      rateInput.type="number";rateInput.id="budRate_"+srcKey;rateInput.name="expected_conversion_"+srcKey;rateInput.autocomplete="off";rateInput.min="0";rateInput.max="100";rateInput.step="0.01";rateInput.className="expected-conversion";rateInput.value=saved.expectedConversion??saved.expected_conversion??0;rateInput.disabled=isLocked;rateCell.append(rateInput);
       const converted=document.createElement("td");converted.className="expected-business";converted.textContent=money(number(leadInput.value)*number(rateInput.value)/100);
       const status=document.createElement("td");const active=source.status!=="Inactive";status.append(Object.assign(document.createElement("span"),{className:"source-state "+(active?"active":"inactive"),textContent:active?"ACTIVE":"INACTIVE"}));
       const update=()=>{converted.textContent=money(number(leadInput.value)*number(rateInput.value)/100);totals();};

@@ -799,6 +799,10 @@
                 const selectCell = document.createElement("td");
                 const check = document.createElement("input");
                 check.type = "checkbox";
+                const errKey = String(item.error_id ?? item.row_no ?? "row").replace(/[^a-zA-Z0-9_-]/g, "");
+                check.id = "ldmImpRowChk_" + errKey;
+                check.name = "ldm_import_row_" + errKey;
+                check.autocomplete = "off";
                 check.className = "ldm-v2-import-row-check";
                 check.value = String(item.error_id);
                 check.disabled = hardBlock || !isPendingRow(item);
