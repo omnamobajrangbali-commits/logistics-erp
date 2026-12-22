@@ -16,6 +16,7 @@ ALTER TABLE public.mst_vehicles
     ADD COLUMN IF NOT EXISTS original_gvw_kg NUMERIC(12,2),
     ADD COLUMN IF NOT EXISTS original_payload_kg NUMERIC(12,2),
     ADD COLUMN IF NOT EXISTS original_vehicle_class_id UUID,
+    ADD COLUMN IF NOT EXISTS original_vehicle_category_id UUID,
     ADD COLUMN IF NOT EXISTS manufacturing_plant VARCHAR(160),
     ADD COLUMN IF NOT EXISTS registration_date DATE,
     ADD COLUMN IF NOT EXISTS registering_authority VARCHAR(160),
@@ -61,6 +62,9 @@ BEGIN
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='mst_vehicles_original_vehicle_class_fk') THEN
         ALTER TABLE public.mst_vehicles ADD CONSTRAINT mst_vehicles_original_vehicle_class_fk FOREIGN KEY(original_vehicle_class_id) REFERENCES public.mst_vehicle_reference_options(option_id);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='mst_vehicles_original_vehicle_category_fk') THEN
+        ALTER TABLE public.mst_vehicles ADD CONSTRAINT mst_vehicles_original_vehicle_category_fk FOREIGN KEY(original_vehicle_category_id) REFERENCES public.mst_vehicle_reference_options(option_id);
     END IF;
 END $$;
 
