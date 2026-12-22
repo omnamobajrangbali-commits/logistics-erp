@@ -116,6 +116,7 @@ const erpWindowManager=(()=>{
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"OBP-01",label:"Open Lead Business Profile",mod:"CRM",tone:"sky"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
+  {code:"GEN-001",label:"Vehicle Identity Master",mod:"MST",tone:"blue"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -2068,6 +2069,25 @@ function leadSourceMaster(opts={}){
 /* ========================================================
    MASTER -> CUSTOMER MASTER (CST-01, CENTRALIZED, CLEAN TAB 04 TABLE)
    ======================================================== */
+function vehicleMaster(opts={}){
+  if(!cid())return;
+  if(erpWindowManager.shouldAutoNewTab("GEN-001",opts)){
+   window.erpLaunchInNewTab?.("GEN-001");
+   return;
+  }
+  if(!opts.forceReload&&erpWindowManager.has("GEN-001")){
+   erpWindowManager.focus("GEN-001");
+   return;
+  }
+  const host=erpWindowManager.mount("GEN-001",{title:"MASTER · VEHICLE IDENTITY MASTER",tcode:"GEN-001",module:"MST",fresh:true,onClose:opts.onClose});
+  if(!host)return;
+  if(typeof window.erpVehicleMaster!=="function"){
+   host.textContent="Vehicle Identity Master module is unavailable. Reload the ERP page.";
+   return;
+  }
+  window.erpVehicleMaster({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),...opts});
+}
+
 function customerMaster(opts={}){
  if(!cid())return;
  if(erpWindowManager.shouldAutoNewTab("CST-01",opts)){
