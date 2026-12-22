@@ -13,6 +13,7 @@ const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
 const vehicleApi = require("./vehicle-api");
 const vehicleFoundationApi = require("./vehicle-foundation-api");
+const vhc002Api = require("./vhc002-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
@@ -718,6 +719,11 @@ if (
     const handled = await vehicleFoundationApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
     if (handled !== false) return handled;
 }
+// VHC-002 VEHICLE REGISTRATION, ACQUISITION & BODY CONFIG MASTER API
+if (urlPath === "/api/vhc002" || urlPath.startsWith("/api/vhc002/")) {
+    const handled = await vhc002Api({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
+    if (handled !== false) return handled;
+}
 if (
     urlPath === "/api/vehicles" || urlPath.startsWith("/api/vehicles/") ||
     urlPath === "/api/vehicle-manufacturers" || urlPath.startsWith("/api/vehicle-manufacturers/") ||
@@ -1229,7 +1235,9 @@ const allowedFiles = [
     "budget.css",
     "budget.js",
     "vehicle-master.js",
-    "vehicle-master.css"
+    "vehicle-master.css",
+    "vhc002-master.js",
+    "vhc002-master.css"
 
 ];
 if (!allowedFiles.includes(file)) {

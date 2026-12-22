@@ -2133,6 +2133,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
     { code: "GEN-001", group: "MASTER", title: "Vehicle Identity Master", module: "MST", desc: "Permanent vehicle identity and manufacturer reference register", aliases: "vehicle fleet vehicle master registration chassis engine manufacturer model" },
+    { code: "VHC-002", group: "MASTER", title: "Vehicle Reg, Acquisition & Body Config", module: "MST", desc: "Registration, acquisition docs, versioned body config, CFT/CBM, hazmat, inspection & approval", aliases: "vhc002 vhc 002 vehicle body config registration rc acquisition cft cbm hazmat inspection" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
     { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
@@ -2147,6 +2148,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "CMP01" || compact === "CMP") return "CMP-01";
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
     if (compact === "GEN001" || compact === "GEN" || compact === "VEHICLE" || compact === "VEHICLEMASTER") return "GEN-001";
+    if (compact === "VHC002" || compact === "VHC2" || compact === "VEHICLECONFIG" || compact === "BODYCONFIG") return "VHC-002";
     if (compact === "LDM01" || compact === "LDM" || compact === "LEAD" || compact === "LEADS") return "LDM-01";
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
     if (compact === "OBP01" || compact === "OBP") return "OBP-01";
@@ -2544,6 +2546,18 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms.openVehicleMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED MASTER · GEN-001 VEHICLE IDENTITY MASTER", "success");
       if (input) input.value = "GEN-001";
+      return;
+    }
+
+    if (code === "VHC-002") {
+      if (!window.erpForms?.openVehicleConfig) {
+        setTcodeStatus("VHC-002 VEHICLE CONFIGURATION IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("MASTER · VHC-002 VEHICLE REG & BODY CONFIG", "VHC-002");
+      window.erpForms.openVehicleConfig({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED MASTER · VHC-002 VEHICLE REG & BODY CONFIG", "success");
+      if (input) input.value = "VHC-002";
       return;
     }
 

@@ -117,6 +117,7 @@ const erpWindowManager=(()=>{
   {code:"OBP-01",label:"Customer Business Foundation",mod:"MST",tone:"emerald"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"GEN-001",label:"Vehicle Core Identity Register",mod:"MST",tone:"blue"},
+  {code:"VHC-002",label:"Vehicle Reg, Acquisition & Body Config",mod:"MST",tone:"teal"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -1299,6 +1300,11 @@ function renderCentralizedMasterWorkspace(host){
    tone:"blue",enabled:true,open:()=>window.erpForms.openVehicleMaster()
   },
   {
+   code:"VHC-002",title:"Vehicle Reg, Acquisition & Body Config",
+   description:"Registration & owner history, documentary acquisition, versioned body config, auto CFT/CBM, hazmat, physical inspection & approval.",
+   tone:"teal",enabled:true,open:()=>window.erpForms.openVehicleConfig()
+  },
+  {
    code:"LSM-01",title:"Lead Source Master",
    description:"Maintain the approved active and inactive lead sources used by CRM Lead Management.",
    tone:"blue",enabled:true,open:()=>leadSourceMaster()
@@ -2092,6 +2098,25 @@ function vehicleMaster(opts={}){
   window.erpVehicleMaster({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),onClose:opts.onClose||(()=>erpWindowManager.close("GEN-001")),...opts});
 }
 
+function vehicleConfig(opts={}){
+  if(!cid())return;
+  if(erpWindowManager.shouldAutoNewTab("VHC-002",opts)){
+   window.erpLaunchInNewTab?.("VHC-002");
+   return;
+  }
+  if(!opts.forceReload&&erpWindowManager.has("VHC-002")){
+   erpWindowManager.focus("VHC-002");
+   return;
+  }
+  const host=erpWindowManager.mount("VHC-002",{title:"MASTER · VHC-002 VEHICLE REG & BODY CONFIG",tcode:"VHC-002",module:"MST",fresh:true,onClose:opts.onClose});
+  if(!host)return;
+  if(typeof window.erpVehicleConfig!=="function"){
+   host.textContent="VHC-002 Vehicle Configuration module is unavailable. Reload the ERP page.";
+   return;
+  }
+  window.erpVehicleConfig({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),onClose:opts.onClose||(()=>erpWindowManager.close("VHC-002")),...opts});
+}
+
 function customerMaster(opts={}){
  if(!cid())return;
  if(erpWindowManager.shouldAutoNewTab("CST-01",opts)){
@@ -2453,6 +2478,7 @@ function employeeMaster(opts={}){
 
 window.erpForms={
  openVehicleMaster:vehicleMaster,
+ openVehicleConfig:vehicleConfig,
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadBusinessProfile:leadBusinessProfile,
