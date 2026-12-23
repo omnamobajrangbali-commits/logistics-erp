@@ -2129,8 +2129,9 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "ADM-01", group: "SYSTEM ADMINISTRATION", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
     { code: "CRM", group: "CRM", title: "CRM Workspace", module: "CRM", desc: "Lead Management and prospect verification", aliases: "crm customer relationship follow up feedback leads" },
     { code: "LDM-01", group: "CRM", title: "Lead Management", module: "CRM", desc: "Lead Entry, Lead Register, Follow-up, Field Visit, Status & Duplicate Review", aliases: "lead leads lead master excel import duplicate review field visit follow up" },
-    { code: "OBP-01", group: "MASTER", title: "Customer Business Foundation", module: "MST", desc: "Verified company identity, business activities, routes, fleet requirements, bidding and dangerous-goods foundation", aliases: "customer business foundation customer foundation customer master lead qualification verified company routes fleet tender dangerous goods" },
-    { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Customer Business Foundation, Vehicle, Customer, Lead Source, Employee, Branch & Supplier Masters", aliases: "master masters hub central" },
+    { code: "OBP-01", group: "MASTER", title: "CUS – Lead Master", module: "MST", desc: "Lead qualification, company identity, operating routes, fleet needs, tendering and dangerous-goods profile", aliases: "cus lead master lead qualification business profile customer foundation verified company routes fleet tender dangerous goods" },
+    { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Customer Master Group, Party Master Group, Vehicle, Employee and Branch registers", aliases: "master masters hub central" },
+    { code: "PRT-01", group: "MASTER", title: "Party Master", module: "MST", desc: "Reusable business party identity with Customer, Supplier, Transporter, Consignor and Consignee roles", aliases: "party parties vendor supplier transporter consignor consignee customer register" },
     { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Customer Master (maintained separately)", aliases: "customer customers client master kyc pan gst" },
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
@@ -2590,13 +2591,25 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (code === "OBP-01") {
       if (!window.erpForms?.openLeadBusinessProfile) {
-        setTcodeStatus("CUSTOMER BUSINESS FOUNDATION IS LOADING...", "error");
+        setTcodeStatus("CUS – LEAD MASTER IS LOADING...", "error");
         return;
       }
-      prepareWorkspaceModuleScreen("MASTER · CUSTOMER BUSINESS FOUNDATION", "OBP-01");
+      prepareWorkspaceModuleScreen("MASTER · CUS – LEAD MASTER", "OBP-01");
       window.erpForms.openLeadBusinessProfile({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED MASTER · OBP-01 CUSTOMER BUSINESS FOUNDATION", "success");
+      setTcodeStatus("OPENED MASTER · OBP-01 CUS – LEAD MASTER", "success");
       if (input) input.value = "OBP-01";
+      return;
+    }
+
+    if (code === "PRT-01") {
+      if (!window.erpForms?.openPartyMaster) {
+        setTcodeStatus("PARTY MASTER IS LOADING...", "error");
+        return;
+      }
+      prepareWorkspaceModuleScreen("MASTER · PARTY MASTER", "PRT-01");
+      window.erpForms.openPartyMaster({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED MASTER · PRT-01 PARTY MASTER", "success");
+      if (input) input.value = "PRT-01";
       return;
     }
 
