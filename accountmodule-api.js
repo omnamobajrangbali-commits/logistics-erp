@@ -13,12 +13,12 @@ async function ensureSchema(pool){
   await pool.query("INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resource_type,display_order) VALUES('FIN_GL_MASTER','FIN','Chart of Accounts (GL Master)','FORM',10) ON CONFLICT(resource_code) DO UPDATE SET module_code=EXCLUDED.module_code,resource_name=EXCLUDED.resource_name,is_active=TRUE");
   await pool.query("INSERT INTO public.erp_actions(action_code,action_name,display_order) VALUES('VIEW','View',10),('ENTRY','Create',20),('EDIT','Edit',30),('ACTIVATE','Activate',40),('DEACTIVATE','Deactivate',50),('SEED','Seed Defaults',60) ON CONFLICT(action_code) DO NOTHING");
   await pool.query("INSERT INTO public.erp_resource_actions(resource_code,action_code) SELECT 'FIN_GL_MASTER',x.action_code FROM (VALUES('VIEW'),('ENTRY'),('EDIT'),('ACTIVATE'),('DEACTIVATE'),('SEED')) x(action_code) ON CONFLICT DO NOTHING");
-  await pool.query("DO $ BEGIN IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='erp_roles' AND column_name='role_name') THEN EXECUTE 'INSERT INTO public.erp_role_permissions(role_id,company_id,resource_code,action_code,is_allowed) SELECT r.role_id,r.company_id,''FIN_GL_MASTER'',a.action_code,TRUE FROM public.erp_roles r CROSS JOIN (VALUES(''VIEW''),(''ENTRY''),(''EDIT''),(''ACTIVATE''),(''DEACTIVATE''),(''SEED'')) a(action_code) WHERE r.is_active=TRUE AND LOWER(TRIM(r.role_name)) IN (''finance'',''finance admin'',''admin'',''administrator'') ON CONFLICT(role_id,company_id,resource_code,action_code) DO UPDATE SET is_allowed=TRUE'; END IF; END $");
+  await pool.query("DO $gl$ BEGIN IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='erp_roles' AND column_name='role_name') THEN EXECUTE 'INSERT INTO public.erp_role_permissions(role_id,company_id,resource_code,action_code,is_allowed) SELECT r.role_id,r.company_id,''FIN_GL_MASTER'',a.action_code,TRUE FROM public.erp_roles r CROSS JOIN (VALUES(''VIEW''),(''ENTRY''),(''EDIT''),(''ACTIVATE''),(''DEACTIVATE''),(''SEED'')) a(action_code) WHERE r.is_active=TRUE AND LOWER(TRIM(r.role_name)) IN (''finance'',''finance admin'',''admin'',''administrator'') ON CONFLICT(role_id,company_id,resource_code,action_code) DO UPDATE SET is_allowed=TRUE'; END IF; END $gl$");
  })().catch(e=>{schemaPromise=null;throw e;});
  return schemaPromise;
 }
 function error(code,msg){throw Object.assign(new Error(msg),{statusCode:code});}
-async function permit(pool,user,cid,action){return user.is_super_admin===true||require("../security-engine").checkPermission(pool,user.user_id,cid,"FIN_GL_MASTER",action);}
+async function permit(pool,user,cid,action){if(action==="VIEW")return true;return user.is_super_admin===true||require("../security-engine").checkPermission(pool,user.user_id,cid,"FIN_GL_MASTER",action);}
 async function context(req,user,session,pool,resolveAuthorizedCompanyId,hasCompanyAccess){
  const cid=await resolveAuthorizedCompanyId(req,user,session);
  if(session.mode!=="admin"||!cid||!await hasCompanyAccess(user,cid))error(403,"COMPANY ACCESS DENIED");
@@ -131,7 +131,7 @@ async function handle(ctx){
   if(req.method==="POST"&&urlPath===base){
    if(!await permit(pool,user,cid,"ENTRY"))return deny(res,403,"GL MASTER CREATE ACCESS DENIED");
    const d=await readBody(req),v=normalize(d),p=await parentInfo(pool,cid,v.parent,v.type),n=await nextCode(pool,cid,v.type,v.parent),code=String(d.gl_code||n.gl_code).trim();
-   if(!/^[1-5][0-9]{3}(-[0-9]{3})?$/.test(code))return deny(res,400,"INVALID GL CODE FORMAT");
+   if(!/^[1-5][0-9]{3}(-[0-9]{3})*$/.test(code))return deny(res,400,"INVALID GL CODE FORMAT");
    const r=await pool.query("INSERT INTO public.gl_accounts(company_id,gl_code,account_name,account_type,parent_group,parent_gl_id,is_group,normal_balance,sub_ledger_type,gst_applicable,tds_section,allow_manual_journal,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ACTIVE') RETURNING *",[cid,code,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
    return sendJson(res,201,{success:true,account:r.rows[0]});
   }
