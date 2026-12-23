@@ -35,11 +35,14 @@ INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resourc
 INSERT INTO public.erp_actions(action_code,action_name,display_order) VALUES('VIEW','View',10),('ENTRY','Create',20),('EDIT','Edit',30),('ACTIVATE','Activate',40),('DEACTIVATE','Deactivate',50),('SEED','Seed Defaults',60) ON CONFLICT(action_code) DO NOTHING;
 INSERT INTO public.erp_resource_actions(resource_code,action_code) SELECT 'FIN_GL_MASTER',x.action_code FROM (VALUES('VIEW'),('ENTRY'),('EDIT'),('ACTIVATE'),('DEACTIVATE'),('SEED')) x(action_code) ON CONFLICT DO NOTHING;
 
--- Grant GL maintenance permissions to existing Finance/Admin roles if role_name is present.
-DO $gl$
-BEGIN
- IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='erp_roles' AND column_name='role_name') THEN
-  EXECUTE 'INSERT INTO public.erp_role_permissions(company_id,role_id,resource_code,action_code,is_allowed,updated_by) SELECT r.company_id,r.role_id,''FIN_GL_MASTER'',a.action_code,TRUE,COALESCE((SELECT MIN(user_id) FROM public.user_master WHERE is_super_admin=TRUE),1) FROM public.erp_roles r CROSS JOIN (VALUES(''VIEW''),(''ENTRY''),(''EDIT''),(''ACTIVATE''),(''DEACTIVATE''),(''SEED'')) a(action_code) WHERE r.is_active=TRUE AND LOWER(TRIM(r.role_name)) IN (''finance'',''finance admin'',''admin'',''administrator'') ON CONFLICT(role_id,company_id,resource_code,action_code) DO UPDATE SET is_allowed=TRUE';
- END IF;
-END
-$gl$;
+
+-- Grant GL maintenance permissions to existing Finance/Admin roles.
+INSERT INTO public.erp_role_permissions(company_id,role_id,resource_code,action_code,is_allowed,updated_by)
+SELECT r.company_id,r.role_id,'FIN_GL_MASTER',a.action_code,TRUE,
+       COALESCE((SELECT MIN(user_id) FROM public.user_master WHERE is_super_admin=TRUE),1)
+FROM public.erp_roles r
+CROSS JOIN (VALUES('VIEW'),('ENTRY'),('EDIT'),('ACTIVATE'),('DEACTIVATE'),('SEED')) a(action_code)
+WHERE r.is_active=TRUE
+  AND LOWER(TRIM(r.role_name)) IN ('finance','finance admin','admin','administrator')
+ON CONFLICT(company_id,role_id,resource_code,action_code)
+DO UPDATE SET is_allowed=TRUE,updated_by=EXCLUDED.updated_by,updated_at=now();
