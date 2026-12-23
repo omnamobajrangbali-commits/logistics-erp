@@ -14,6 +14,7 @@ const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
 const vhcBasicApi = require("./vhc-basic-api");
 const transactionApi = require("./transaction-api");
+const accountModuleApi = require("./accountmodule-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
@@ -442,6 +443,8 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {token:authToken,user,session}=authSession;
         req.erpUser=user;
+        // GL Master has its own Finance/Admin RBAC checks; keep this exception scoped to this API only.
+        if(urlPath.startsWith("/api/finance/gl-accounts")) return await accountModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
         if (user?.is_super_admin !== true) {
