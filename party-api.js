@@ -88,19 +88,21 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
   let patch;try{patch=fieldMap(d.identity,identity,fp)}catch(e){return deny(res,e.statusCode||400,e.message)}
   for(const [k,v] of Object.entries(patch)){if(v!==null&&typeof v!=="string")return deny(res,400,"INVALID FIELD: "+k);patch[k]=clean(v,k==="nature_of_business"||k==="remarks"?4000:500)}
   if(patch.pan){patch.pan=patch.pan.toUpperCase();if(!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(patch.pan))return deny(res,400,"INVALID PAN FORMAT")}
+  for(const k of ["cin_llpin","udyam_number","tan_number"])if(patch[k])patch[k]=patch[k].toUpperCase();
   if(patch.party_status&&!statusSet.has(patch.party_status))return deny(res,400,"INVALID PARTY STATUS");
   if(d.roles!==undefined&&(!Array.isArray(d.roles)||d.roles.length>6||d.roles.some(x=>!roleSet.has(x))))return deny(res,400,"INVALID PARTY ROLES");
   if(d.roles!==undefined&&fp.roles?.can_edit!==true)return deny(res,403,"FIELD ACCESS DENIED: roles");
   for(const key of Object.keys(specs))if(d[key]!==undefined&&(!Array.isArray(d[key])||d[key].length>100))return deny(res,400,"INVALID "+key.toUpperCase());
   for(const key of Object.keys(profileFields))if(d[key]!==undefined&&(!d[key]||typeof d[key]!=="object"||Array.isArray(d[key])))return deny(res,400,"INVALID "+key.toUpperCase());
-  if(d.documents!==undefined&&(!Array.isArray(d.documents)||d.documents.length>100))return deny(res,400,"INVALID DOCUMENTS");
+  if(d.documents!==undefined&&(!Array.isArray(d.documents)||d.documents.length>100||d.documents.some(x=>!x||typeof x!=="object"||Array.isArray(x))))return deny(res,400,"INVALID DOCUMENTS");
+  for(const group of Object.keys(specs))if(d[group]?.some(x=>!x||typeof x!=="object"||Array.isArray(x)))return deny(res,400,"INVALID "+group.toUpperCase());
   const db=await pool.connect();
   try{
    await db.query("BEGIN");await db.query("SELECT pg_advisory_xact_lock($1::int,$2::int)",[62105,cid]);
    const old=id===null?null:(await db.query("SELECT * FROM public.party_master WHERE company_id=$1 AND party_id=$2 FOR UPDATE",[cid,id])).rows[0];
    if(id!==null&&!old)throw Object.assign(Error("PARTY NOT FOUND"),{statusCode:404});
    const next={...old,...patch};if(!clean(next.legal_name,240))throw Object.assign(Error("LEGAL NAME REQUIRED"),{statusCode:400});
-   const dup=await db.query("SELECT party_id FROM public.party_master WHERE company_id=$1 AND ($2::bigint IS NULL OR party_id<>$2) AND (lower(trim(legal_name))=lower(trim($3)) OR ($4::text IS NOT NULL AND upper(trim(pan))=$4)) LIMIT 1",[cid,id,next.legal_name,next.pan||null]);
+   const dup=await db.query("SELECT party_id FROM public.party_master WHERE company_id=$1 AND ($2::bigint IS NULL OR party_id<>$2) AND (lower(trim(legal_name))=lower(trim($3)) OR ($4::text IS NOT NULL AND upper(trim(pan))=$4) OR ($5::text IS NOT NULL AND upper(trim(cin_llpin))=$5) OR ($6::text IS NOT NULL AND upper(trim(udyam_number))=$6)) LIMIT 1",[cid,id,next.legal_name,next.pan||null,next.cin_llpin||null,next.udyam_number||null]);
    if(dup.rowCount)throw Object.assign(Error("POSSIBLE DUPLICATE PARTY NAME OR PAN"),{statusCode:409});
    const keys=Object.values(identity),vals=keys.map(k=>next[k]??null);let saved;
    if(id===null){
@@ -138,7 +140,9 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
     for(const doc of d.documents){
      const m=fieldMap(doc,documentColumns,fp,"documents.");
      if(!clean(m.document_type,80))throw Object.assign(Error("DOCUMENT TYPE REQUIRED"),{statusCode:400});
-     if(m.storage_path!==undefined)throw Object.assign(Error("STORAGE PATH IS SERVER-MANAGED"),{statusCode:400});
+     if(m.availability_status&&!["Available","Not Available","Will Submit Later","Pending"].includes(m.availability_status))throw Object.assign(Error("INVALID DOCUMENT AVAILABILITY"),{statusCode:400});
+     if(m.verification_status&&!["Pending","Verified","Rejected","Expired"].includes(m.verification_status))throw Object.assign(Error("INVALID DOCUMENT VERIFICATION STATUS"),{statusCode:400});
+     if(m.verification_status&&m.verification_status!=="Pending"&&!user.is_super_admin)throw Object.assign(Error("ONLY SUPERADMIN MAY VERIFY DOCUMENTS"),{statusCode:403});
      if(m.file_size!==undefined&&m.file_size!==null&&(!Number.isSafeInteger(Number(m.file_size))||Number(m.file_size)<0))throw Object.assign(Error("INVALID FILE SIZE"),{statusCode:400});
      const cols=Object.keys(m),vals=cols.map(k=>k==="file_size"?(m[k]==null?null:Number(m[k])):clean(m[k],k==="remarks"||k==="reason"?2000:500));
      await db.query("INSERT INTO public.party_documents(company_id,party_id,"+cols.join(",")+",uploaded_by_user_id) VALUES($1,$2,"+cols.map((_,i)=>"$"+(i+3)).join(",")+",$"+(cols.length+3)+")",[cid,saved.party_id,...vals,user.user_id]);
