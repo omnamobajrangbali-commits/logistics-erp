@@ -2584,6 +2584,7 @@ window.erpForms={
  openLeadBusinessProfile:leadBusinessProfile,
  openLeadSourceMaster:leadSourceMaster,
  openCustomerMaster:customerMaster,
+ openPartyMaster:partyMaster,
  openEmployeeMaster:employeeMaster,
  openReportWorkspace:reportWorkspace,
  openModuleHome:home
