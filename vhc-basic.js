@@ -76,26 +76,118 @@
     return Number(Math.max(0, Math.min(100, slmRate)).toFixed(2));
   }
 
-  function buildDepSchedule(method, cost, residual, usefulLife, ratePct) {
+  function isLeapYear(y) {
+    return (y % 4 === 0 && y % 100 !== 0) || (y % 400 === 0);
+  }
+
+  function getFyInfo(putToUseIso) {
+    if (!putToUseIso || !/^\d{4}-\d{2}-\d{2}$/.test(String(putToUseIso))) return null;
+    const [yStr, mStr, dStr] = String(putToUseIso).split("-");
+    const y = Number(yStr), m = Number(mStr), d = Number(dStr);
+    const startUtc = Date.UTC(y, m - 1, d);
+    const fyStartYr = m >= 4 ? y : y - 1;
+    const fyEndYr = fyStartYr + 1;
+    const fyEndUtc = Date.UTC(fyEndYr, 2, 31); // 31-Mar inclusive
+    const daysInFy = isLeapYear(fyEndYr) ? 366 : 365;
+    const daysRemaining = Math.max(1, Math.min(daysInFy, Math.floor((fyEndUtc - startUtc) / 86400000) + 1));
+    const fyLabel = `FY ${String(fyStartYr).slice(-2)}-${String(fyEndYr).slice(-2)}`;
+    return {
+      fyStartYr, fyEndYr, fyLabel,
+      daysRemaining, daysInFy,
+      isHalfYearIT: daysRemaining < 180
+    };
+  }
+
+  function buildDepSchedule(method, cost, residual, usefulLife, ratePct, putToUseIso = "") {
     const c = Number(cost);
     const n = Math.ceil(Number(usefulLife));
     const rate = Number(ratePct);
     if (!Number.isFinite(c) || c <= 0 || !Number.isFinite(n) || n < 1 || !Number.isFinite(rate) || rate <= 0) return [];
     const safeR = Math.max(0, Math.min(Number(residual ?? 0), c));
+    const fyInfo = getFyInfo(putToUseIso);
     const rows = [];
     let wdv = c;
-    const maxYears = Math.min(n, 20);
+    const maxYears = Math.min(n + (fyInfo && fyInfo.daysRemaining < fyInfo.daysInFy ? 1 : 0), 22);
     const isWdv = String(method || "SLM").toUpperCase() === "WDV";
     for (let yr = 1; yr <= maxYears; yr++) {
-      if (wdv <= safeR) break;
+      if (wdv <= safeR + 0.005) break;
       const opening = wdv;
-      let dep = isWdv ? (opening * rate) / 100 : (c * rate) / 100;
-      if (opening - dep < safeR || yr === n) dep = Math.max(0, opening - safeR);
+      let days = 365;
+      let fyLabel = `Yr ${yr}`;
+      let factor = 1;
+      if (fyInfo) {
+        const sYr = fyInfo.fyStartYr + (yr - 1);
+        const eYr = sYr + 1;
+        fyLabel = `FY ${String(sYr).slice(-2)}-${String(eYr).slice(-2)}`;
+        const fullDays = isLeapYear(eYr) ? 366 : 365;
+        if (yr === 1) {
+          days = fyInfo.daysRemaining;
+          factor = days / fyInfo.daysInFy;
+        } else {
+          days = fullDays;
+          factor = 1;
+        }
+      }
+      let dep = (isWdv ? (opening * rate) / 100 : (c * rate) / 100) * factor;
+      if (opening - dep < safeR || yr === maxYears) dep = Math.max(0, opening - safeR);
       const closing = Math.max(safeR, opening - dep);
-      rows.push({ year: yr, opening, annual: dep, monthly: dep / 12, closing });
+      const months = yr === 1 && fyInfo ? Math.max(1, (days / (fyInfo.daysInFy / 12))) : 12;
+      rows.push({ year: yr, fyLabel, days, opening, annual: dep, monthly: dep / months, closing });
       wdv = closing;
     }
     return rows;
+  }
+
+  function mergeDepSchedules(schedList) {
+    const valid = schedList.filter(s => Array.isArray(s) && s.length > 0);
+    if (!valid.length) return [];
+    const maxLen = Math.max(...valid.map(s => s.length));
+    const merged = [];
+    for (let i = 0; i < maxLen; i++) {
+      let opening = 0, annual = 0, monthly = 0, closing = 0, days = 0;
+      let fyLabel = `Yr ${i + 1}`;
+      for (const s of valid) {
+        const r = s[i];
+        if (r) {
+          opening += r.opening;
+          annual += r.annual;
+          monthly += r.monthly;
+          closing += r.closing;
+          if (r.days > days) days = r.days;
+          if (r.fyLabel && fyLabel.startsWith("Yr ")) fyLabel = r.fyLabel;
+        } else if (s.length) {
+          const last = s[s.length - 1];
+          opening += last.closing;
+          closing += last.closing;
+        }
+      }
+      merged.push({ year: i + 1, fyLabel, days: days || 365, opening, annual, monthly, closing });
+    }
+    return merged;
+  }
+
+  function computeLoanEmi(principal, annualRatePct, tenureMonths) {
+    const P = Number(principal);
+    const n = Math.floor(Number(tenureMonths));
+    const annual = Number(annualRatePct || 0);
+    if (!Number.isFinite(P) || P <= 0 || !Number.isFinite(n) || n <= 0) return null;
+    const r = annual / 12 / 100;
+    const emi = r > 0 ? (P * r * Math.pow(1 + r, n)) / (Math.pow(1 + r, n) - 1) : P / n;
+    const totalPayable = emi * n;
+    const totalInterest = Math.max(0, totalPayable - P);
+    return { emi, totalInterest, totalPayable };
+  }
+
+  function getExpiryBadgeHtml(validUptoIso) {
+    if (!validUptoIso || !/^\d{4}-\d{2}-\d{2}$/.test(String(validUptoIso))) return "";
+    const [y, m, d] = String(validUptoIso).split("-").map(Number);
+    const now = new Date();
+    const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    const targetUtc = Date.UTC(y, m - 1, d);
+    const diffDays = Math.round((targetUtc - todayUtc) / 86400000);
+    if (diffDays < 0) return `<span class="vx-exp-badge is-bad">EXPIRED (${Math.abs(diffDays)}d)</span>`;
+    if (diffDays <= 30) return `<span class="vx-exp-badge is-soon">EXPIRING (${diffDays}d)</span>`;
+    return `<span class="vx-exp-badge is-ok">ACTIVE (${diffDays}d)</span>`;
   }
 
   function fileToBase64(file) {
@@ -334,17 +426,27 @@
 
   function makeAttachmentController({ root, uid, formCode, api, cidFn, banner, confirmModal, getVehicleId }) {
     let items = [];
+    let pendingQueue = [];
 
     function renderAll() {
       root.querySelectorAll("[data-att-list]").forEach(el => {
         const key = el.dataset.attList;
-        const list = items.filter(a => a.section_key === key);
-        el.innerHTML = list.map(a => `
+        const savedList = items.filter(a => a.section_key === key);
+        const queuedList = pendingQueue.filter(q => q.section_key === key);
+        const savedHtml = savedList.map(a => `
           <span class="vx-att-chip" title="${esc(a.file_name)} (${fmtBytes(a.file_size)})">
             <button type="button" class="vx-att-open" data-att-dl="${esc(a.attachment_id)}" data-att-name="${esc(a.file_name)}">${esc(a.file_name)}</button>
             <small>${fmtBytes(a.file_size)}</small>
             <button type="button" class="vx-att-del" data-att-del="${esc(a.attachment_id)}" data-att-name="${esc(a.file_name)}" aria-label="Remove attachment">&times;</button>
           </span>`).join("");
+        const queuedHtml = queuedList.map(q => `
+          <span class="vx-att-chip is-pending" title="Queued — will auto-upload on Save (${fmtBytes(q.file_size)})">
+            <span class="vx-att-pending-tag">PENDING</span>
+            <span class="vx-att-pending-name">${esc(q.file_name)}</span>
+            <small>${fmtBytes(q.file_size)}</small>
+            <button type="button" class="vx-att-del" data-att-qdel="${esc(q.localId)}" aria-label="Remove queued file">&times;</button>
+          </span>`).join("");
+        el.innerHTML = savedHtml + queuedHtml;
       });
       bindChipEvents();
     }
@@ -373,6 +475,12 @@
           }
         };
       });
+      root.querySelectorAll("[data-att-qdel]").forEach(btn => {
+        btn.onclick = () => {
+          pendingQueue = pendingQueue.filter(q => q.localId !== btn.dataset.attQdel);
+          renderAll();
+        };
+      });
     }
 
     function bindPickers() {
@@ -380,11 +488,6 @@
         if (btn.dataset.attBound) return;
         btn.dataset.attBound = "1";
         btn.onclick = () => {
-          const vid = getVehicleId();
-          if (!vid) {
-            banner.show("Please save or select a Vehicle first before uploading attachments.", "error");
-            return;
-          }
           const key = btn.dataset.attPick;
           const inp = document.getElementById(`${uid}_attf_${key}`);
           if (inp) { inp.value = ""; inp.click(); }
@@ -395,14 +498,27 @@
         inp.dataset.attBound = "1";
         inp.addEventListener("change", async () => {
           const file = inp.files?.[0];
-          const vid = getVehicleId();
-          if (!file || !vid) return;
+          if (!file) return;
           if (file.size > 5 * 1024 * 1024) {
             return banner.show("File too large. Maximum size is 5 MB.", "error");
           }
           const section_key = inp.id.replace(`${uid}_attf_`, "");
+          const vid = getVehicleId();
           try {
             const data_base64 = await fileToBase64(file);
+            if (!vid) {
+              pendingQueue.push({
+                localId: uidGen("qatt"),
+                section_key,
+                file_name: file.name,
+                mime_type: file.type || "",
+                file_size: file.size,
+                data_base64
+              });
+              renderAll();
+              banner.show(`Queued "${file.name}" (PENDING) — it will auto-upload as soon as you save/select the vehicle.`, "info");
+              return;
+            }
             const res = await api(`/api/vhc-basic/attachments/${vid}`, {
               form_code: formCode,
               section_key,
@@ -422,6 +538,39 @@
       });
     }
 
+    async function flushPending(vehicleId) {
+      if (!vehicleId || !pendingQueue.length) return { uploaded: 0, failed: 0 };
+      const toUpload = [...pendingQueue];
+      pendingQueue = [];
+      let uploaded = 0;
+      let failed = 0;
+      const keep = [];
+      for (const q of toUpload) {
+        try {
+          const res = await api(`/api/vhc-basic/attachments/${vehicleId}`, {
+            form_code: formCode,
+            section_key: q.section_key,
+            file_name: q.file_name,
+            mime_type: q.mime_type,
+            data_base64: q.data_base64
+          }, "POST");
+          if (res?.attachment) {
+            items.unshift(res.attachment);
+            uploaded++;
+          } else {
+            keep.push(q);
+            failed++;
+          }
+        } catch {
+          keep.push(q);
+          failed++;
+        }
+      }
+      if (keep.length) pendingQueue = [...keep, ...pendingQueue];
+      renderAll();
+      return { uploaded, failed };
+    }
+
     async function loadForVehicle(vehicleId) {
       if (!vehicleId) { items = []; renderAll(); return; }
       try {
@@ -434,7 +583,14 @@
       }
     }
 
-    return { bindPickers, renderAll, loadForVehicle, clear() { items = []; renderAll(); } };
+    return {
+      bindPickers,
+      renderAll,
+      loadForVehicle,
+      flushPending,
+      getPendingCount: () => pendingQueue.length,
+      clear() { items = []; pendingQueue = []; renderAll(); }
+    };
   }
 
   /* =========================================================
@@ -1226,7 +1382,13 @@
           ? await api(`/api/vhc-basic/vehicles/${state.editingId}`, payload, "PUT")
           : await api("/api/vhc-basic/vehicles", payload, "POST");
         if (res?.options) state.options = res.options;
-        banner.show(res?.message || "Vehicle saved.", "success");
+        let msg = res?.message || "Vehicle saved.";
+        if (res?.vehicle?.vehicle_id && att.getPendingCount() > 0) {
+          const fl = await att.flushPending(res.vehicle.vehicle_id);
+          if (fl.uploaded) msg += ` Uploaded ${fl.uploaded} queued attachment(s).`;
+          if (fl.failed) msg += ` (${fl.failed} file(s) stayed pending — retry.)`;
+        }
+        banner.show(msg, "success");
         await refresh();
         if (res?.vehicle) {
           fillBasicForm(res.vehicle);
@@ -1265,7 +1427,12 @@
       try {
         const res = await api(`/api/vhc-basic/body/${state.bodyVehicleId}`, payload, "PUT");
         if (res?.options) state.options = res.options;
-        banner.show(res?.message || "Body details saved.", "success");
+        let msg = res?.message || "Body details saved.";
+        if (att.getPendingCount() > 0) {
+          const fl = await att.flushPending(state.bodyVehicleId);
+          if (fl.uploaded) msg += ` Uploaded ${fl.uploaded} queued attachment(s).`;
+        }
+        banner.show(msg, "success");
         await refresh();
         const v = state.vehicles.find(x => String(x.vehicle_id) === String(state.bodyVehicleId));
         if (v) picker.setSelected(v, state.bodyGoodsTier);
@@ -1309,7 +1476,7 @@
   };
 
   /* =========================================================
-     VHC-02 · VEHICLE COMPLIANCE MASTER (Law-Driven + Attachments + Excel)
+     VHC-02 · VEHICLE COMPLIANCE MASTER (Dynamic Catalog + GL/Costing + From/To Dates + Owner/RTO Combos)
      ========================================================= */
   window.erpVehicleComplianceForm = function erpVehicleComplianceForm(opts = {}) {
     const host = opts.host;
@@ -1329,6 +1496,7 @@
       lawKeys: [],
       isRegistered: null,
       hasHypothecation: null,
+      newItemTier: "GENERAL",
       items: {}
     };
 
@@ -1359,7 +1527,7 @@
         </div>
 
         <div id="${uid}_paneForm">
-          ${excelBarHtml(uid, "compliance", "VHC-02 Master Compliance Checklist Excel")}
+          ${excelBarHtml(uid, "compliance", "VHC-02 Dynamic Compliance Excel (Owner/RTO + From/To Dates + GL/Costing)")}
           <div class="vx-picker" style="margin-top:8px;">
             <div class="vx-picker-row">
               <label for="${uid}_vsearch">Select Vehicle</label>
@@ -1376,14 +1544,14 @@
               <table class="vx-excel-table">
                 <thead><tr><th style="width:42px;text-align:center;">#</th><th style="width:270px;">Registration Field</th><th>Entry</th></tr></thead>
                 <tbody>
-                  <tr class="vx-sec-row"><td colspan="3">01 · ONE-TIME VEHICLE REGISTRATION MASTER</td></tr>
+                  <tr class="vx-sec-row"><td colspan="3">01 · ONE-TIME VEHICLE REGISTRATION MASTER (OWNER &amp; RTO SEARCHABLE / ADDABLE)</td></tr>
                   <tr><td class="vx-sn">Q1</td><td class="vx-lbl">Kya gadi ka Registration hua hai?</td><td>${ynCell(`${uid}_reg`, null, "data-reg", true)}</td></tr>
                 </tbody>
                 <tbody id="${uid}_regDetailsBody" hidden>
                   <tr><td class="vx-sn">01</td><td class="vx-lbl">Vehicle Registration No.</td><td><input type="text" id="${uid}_regNo" name="reg_no" class="vx-cell-input vx-upper" autocomplete="off" placeholder="e.g. MH12AB1234"></td></tr>
                   <tr class="vx-row-zebra"><td class="vx-sn">02</td><td class="vx-lbl">Original Registration Date</td><td><input type="date" id="${uid}_regDate" name="reg_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_regDateHint"></span></td></tr>
-                  <tr><td class="vx-sn">03</td><td class="vx-lbl">Registered Owner Name</td><td><input type="text" id="${uid}_ownerName" name="owner_name" class="vx-cell-input" autocomplete="off" placeholder="As printed on RC"></td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">04</td><td class="vx-lbl">Registering Authority (RTO)</td><td><input type="text" id="${uid}_rto" name="rto_authority" class="vx-cell-input" autocomplete="off" placeholder="e.g. RTO Pune"></td></tr>
+                  <tr><td class="vx-sn">03</td><td class="vx-lbl">Registered Owner Name</td><td>${comboCell(`${uid}_ownerName`, "owner_name", "OWNER_NAME", "", "Search or add owner name...")}</td></tr>
+                  <tr class="vx-row-zebra"><td class="vx-sn">04</td><td class="vx-lbl">Registering Authority (RTO)</td><td>${comboCell(`${uid}_rto`, "rto_authority", "RTO_AUTHORITY", "", "Search or add RTO office...")}</td></tr>
                   <tr><td class="vx-sn">05</td><td class="vx-lbl">Hypothecation? (Syncs to VHC-04)</td><td>${ynCell(`${uid}_hyp`, null, "data-hyp", true)}</td></tr>
                   <tr class="vx-row-zebra"><td class="vx-sn">A1</td><td class="vx-lbl">RC Copy Attachment</td><td>${attachSlotHtml(uid, "comp_rc", "+ Upload RC Copy")}</td></tr>
                   <tr><td class="vx-sn">A2</td><td class="vx-lbl">Hypothecation / Form 34 Copy</td><td>${attachSlotHtml(uid, "comp_hyp", "+ Upload Hyp. Doc")}</td></tr>
@@ -1393,28 +1561,72 @@
 
             <div class="vx-sheet-wrap" style="margin-top:8px;">
               <div class="vx-reg-bar" style="border:0;border-bottom:1px solid #cbd5e1;">
-                <span style="font-size:11.5px;font-weight:800;color:#0f172a;">STATUTORY COMPLIANCE CHECKLIST (MASTER ONLY — NO RENEWAL DATES)</span>
-                <button type="button" class="vx-btn is-sm is-primary" id="${uid}_autoLawBtn" hidden>Auto-Mark Law Required = YES</button>
+                <span style="font-size:11.5px;font-weight:800;color:#0f172a;">STATUTORY &amp; CUSTOM COMPLIANCE CHECKLIST (ID · TIER · DATES · GL &amp; COSTING LINKS)</span>
+                <div class="vx-actions">
+                  <button type="button" class="vx-btn is-sm is-xls" id="${uid}_toggleAddCompBtn">+ Add Compliance Item</button>
+                  <button type="button" class="vx-btn is-sm is-primary" id="${uid}_autoLawBtn" hidden>Auto-Mark Law Required = YES</button>
+                </div>
               </div>
-              <table class="vx-excel-table">
+
+              <!-- INLINE DYNAMIC ADD COMPLIANCE ITEM BAR -->
+              <div class="vx-add-comp-bar" id="${uid}_addCompBar" hidden>
+                <div style="font-size:10.5px;font-weight:800;color:#1e3a8a;margin-bottom:6px;">ADD CUSTOM COMPLIANCE ITEM (AUTO-GENERATES CMP-xxxx ID &amp; LINKS TO EXPENSE GL / COST CENTER)</div>
+                <div class="vx-add-comp-grid">
+                  <div class="vx-mini-field">
+                    <label for="${uid}_ncLabel">Compliance Item Name <span class="vx-req">*</span></label>
+                    <input type="text" id="${uid}_ncLabel" name="new_comp_label" class="vx-cell-input" autocomplete="off" placeholder="e.g. Weighbridge Calibration">
+                  </div>
+                  <div class="vx-mini-field">
+                    <label>Tier</label>
+                    <div class="vx-inline-flex" style="padding:2px 0;">
+                      <button type="button" class="vx-chip-btn is-on" data-nc-tier="GENERAL">GENERAL</button>
+                      <button type="button" class="vx-chip-btn" data-nc-tier="SPECIAL">SPECIAL</button>
+                      <button type="button" class="vx-chip-btn" data-nc-tier="HAZARDOUS">HAZARDOUS</button>
+                    </div>
+                  </div>
+                  <div class="vx-mini-field">
+                    <label for="${uid}_ncGl">Default Expense GL ID</label>
+                    ${comboCell(`${uid}_ncGl`, "new_comp_gl", "EXPENSE_GL", "", "e.g. 5104 · Permit Fee")}
+                  </div>
+                  <div class="vx-mini-field">
+                    <label for="${uid}_ncCc">Default Costing / Cost Center</label>
+                    ${comboCell(`${uid}_ncCc`, "new_comp_cc", "COST_CENTER", "", "e.g. Fleet Ops — West")}
+                  </div>
+                  <div class="vx-mini-field">
+                    <label for="${uid}_ncLaw">Law / Section Ref</label>
+                    <input type="text" id="${uid}_ncLaw" name="new_comp_law" class="vx-cell-input" autocomplete="off" placeholder="Optional reference">
+                  </div>
+                  <div class="vx-actions" style="padding-bottom:1px;">
+                    <button type="button" class="vx-btn is-sm is-primary" id="${uid}_ncSaveBtn">Add Item</button>
+                    <button type="button" class="vx-btn is-sm" id="${uid}_ncCancelBtn">Cancel</button>
+                  </div>
+                </div>
+              </div>
+
+              <table class="vx-excel-table" style="min-width:1180px;">
                 <thead>
                   <tr>
-                    <th style="width:42px;text-align:center;">#</th>
-                    <th style="width:36%;">Compliance Requirement &amp; Law Ref</th>
-                    <th style="width:150px;">Applicable?</th>
-                    <th style="width:21%;">Master Category / Basis</th>
-                    <th>Master Attachment</th>
+                    <th style="width:94px;text-align:center;">ID (CMP)</th>
+                    <th style="width:98px;">Tier</th>
+                    <th style="min-width:210px;">Compliance Requirement &amp; Law Ref</th>
+                    <th style="width:132px;">Applicable?</th>
+                    <th style="width:138px;">From Date</th>
+                    <th style="width:152px;">Valid Upto (To Date)</th>
+                    <th style="min-width:162px;">Expense GL ID</th>
+                    <th style="min-width:156px;">Costing Ledger ID</th>
+                    <th style="width:135px;">Category / Basis</th>
+                    <th style="min-width:120px;">Doc</th>
                   </tr>
                 </thead>
                 <tbody id="${uid}_checkBody"></tbody>
               </table>
               <div class="vx-info-strip" id="${uid}_tierHint">
-                Master setup only — policy numbers, certificate numbers, validity &amp; renewal dates belong in future Compliance Entry forms.
+                Every item carries a stable CMP-xxxx ID, Tier badge, From/To dates with expiry alerts, Expense GL &amp; Cost Center link for future ledger integration.
               </div>
             </div>
 
             <div class="vx-foot">
-              <small>Extra rows &amp; <strong>LAW REQUIRED</strong> tags auto-sync from <strong>VHC-01 Body Details</strong>.</small>
+              <small>Extra rows &amp; <strong>LAW REQUIRED</strong> tags auto-sync from <strong>VHC-01 Body Details</strong>. Custom items sync to Excel templates.</small>
               <button type="submit" class="vx-btn is-primary" id="${uid}_saveBtn">Save Compliance Master</button>
             </div>
           </form>
@@ -1460,6 +1672,50 @@
     }
     root.querySelectorAll(".vx-sheet-tab").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
+    // Inline Add Custom Compliance Item handlers
+    const addCompBar = document.getElementById(`${uid}_addCompBar`);
+    document.getElementById(`${uid}_toggleAddCompBtn`).onclick = () => {
+      addCompBar.hidden = !addCompBar.hidden;
+      if (!addCompBar.hidden) {
+        combo.bindAll();
+        document.getElementById(`${uid}_ncLabel`).focus();
+      }
+    };
+    document.getElementById(`${uid}_ncCancelBtn`).onclick = () => { addCompBar.hidden = true; };
+    root.querySelectorAll("[data-nc-tier]").forEach(btn => {
+      btn.onclick = () => {
+        state.newItemTier = btn.dataset.ncTier;
+        root.querySelectorAll("[data-nc-tier]").forEach(b => b.classList.toggle("is-on", b === btn));
+      };
+    });
+    document.getElementById(`${uid}_ncSaveBtn`).onclick = async () => {
+      const labelEl = document.getElementById(`${uid}_ncLabel`);
+      const label = labelEl.value.trim();
+      if (!label) { labelEl.focus(); return banner.show("Enter a Compliance Item Name.", "error"); }
+      const saveBtn = document.getElementById(`${uid}_ncSaveBtn`);
+      saveBtn.disabled = true;
+      try {
+        const res = await api("/api/vhc-basic/compliance-catalog", {
+          item_label: label,
+          tier: state.newItemTier,
+          expense_gl_code: document.getElementById(`${uid}_ncGl`).value.trim() || null,
+          cost_center: document.getElementById(`${uid}_ncCc`).value.trim() || null,
+          law_ref: document.getElementById(`${uid}_ncLaw`).value.trim() || null
+        }, "POST");
+        if (Array.isArray(res?.items)) state.complianceItems = res.items;
+        if (res?.options) state.options = res.options;
+        labelEl.value = "";
+        document.getElementById(`${uid}_ncGl`).value = "";
+        document.getElementById(`${uid}_ncCc`).value = "";
+        document.getElementById(`${uid}_ncLaw`).value = "";
+        addCompBar.hidden = true;
+        banner.show(res?.message || "Added custom compliance item.", "success");
+        renderChecklist();
+      } catch (err) {
+        banner.show(err.message || "Could not add compliance item.", "error");
+      } finally { saveBtn.disabled = false; }
+    };
+
     function updateRegUI() {
       document.getElementById(`${uid}_reg_grp`).querySelectorAll("[data-reg]").forEach(btn => {
         const val = btn.dataset.reg === "YES" ? true : btn.dataset.reg === "NO" ? false : null;
@@ -1483,9 +1739,10 @@
     function getVisibleItems() {
       const t = normalizeTier(state.goodsTier);
       return state.complianceItems.filter(it => {
-        if (it.tier === "GENERAL") return true;
-        if (it.tier === "SPECIAL" && t === "SPECIAL") return true;
-        if (it.tier === "HAZARDOUS" && t === "HAZARDOUS") return true;
+        const tier = normalizeTier(it.tier);
+        if (tier === "GENERAL") return true;
+        if (tier === "SPECIAL" && t === "SPECIAL") return true;
+        if (tier === "HAZARDOUS" && t === "HAZARDOUS") return true;
         return false;
       });
     }
@@ -1497,48 +1754,78 @@
       autoBtn.hidden = !(state.selectedVehicle && state.lawKeys.length);
 
       const visible = getVisibleItems();
-      const general = visible.filter(x => x.tier === "GENERAL");
-      const extra = visible.filter(x => x.tier !== "GENERAL");
+      const general = visible.filter(x => normalizeTier(x.tier) === "GENERAL");
+      const extra = visible.filter(x => normalizeTier(x.tier) !== "GENERAL");
       const lawSet = new Set(state.lawKeys);
 
-      const buildRow = (it, sn, extraCls = "") => {
-        const cur = state.items[it.key] || {};
+      const tierChipHtml = tVal => {
+        const nt = normalizeTier(tVal);
+        if (nt === "HAZARDOUS") return `<span class="vx-tier-badge is-hazardous">HAZARDOUS</span>`;
+        if (nt === "SPECIAL") return `<span class="vx-tier-badge is-special">SPECIAL</span>`;
+        return `<span class="vx-tier-badge is-general">REGULAR</span>`;
+      };
+
+      const buildRow = (it, idx, extraCls = "") => {
+        const key = it.key || it.item_key;
+        const label = it.label || it.item_label;
+        const code = it.comp_code || ("CMP-" + String(idx + 1).padStart(4, "0"));
+        const isSys = it.is_system !== false;
+        const cur = state.items[key] || {};
         const ap = cur.applicable || "";
-        const isLawReq = lawSet.has(it.key);
+        const isLawReq = lawSet.has(key);
+        const glVal = cur.expense_gl_code !== undefined && cur.expense_gl_code !== "" ? cur.expense_gl_code : (it.expense_gl_code || "");
+        const ccVal = cur.cost_center !== undefined && cur.cost_center !== "" ? cur.cost_center : (it.cost_center || "");
+        const hasType = Boolean(it.hasType || it.has_type || key === "insurance");
         return `
           <tr class="${extraCls}">
-            <td class="vx-sn">${esc(sn)}</td>
+            <td class="vx-sn" style="white-space:nowrap;">
+              <span class="vx-comp-code ${isSys ? "" : "is-custom"}">${esc(code)}</span>
+              ${!isSys && it.catalog_id ? `<button type="button" class="vx-comp-del-btn" data-cat-del="${esc(it.catalog_id)}" data-cat-name="${esc(code + ' ' + label)}" title="Remove custom item">&times;</button>` : ""}
+            </td>
+            <td class="vx-pad">${tierChipHtml(it.tier)}</td>
             <td class="vx-lbl" style="white-space:normal;">
-              ${esc(it.label)}
-              ${isLawReq ? `<span class="vx-law-req-badge ${it.tier === "SPECIAL" ? "is-special" : ""}">LAW REQUIRED</span>` : ""}
-              ${it.lawRef ? `<span class="vx-law-note">${esc(it.lawRef)}${it.lawNote ? " — " + esc(it.lawNote) : ""}</span>` : ""}
+              ${esc(label)}
+              ${isLawReq ? `<span class="vx-law-req-badge ${normalizeTier(it.tier) === "SPECIAL" ? "is-special" : ""}">LAW REQUIRED</span>` : ""}
+              ${(it.lawRef || it.law_ref) ? `<span class="vx-law-note">${esc(it.lawRef || it.law_ref)}${(it.lawNote || it.law_note) ? " — " + esc(it.lawNote || it.law_note) : ""}</span>` : ""}
             </td>
             <td>
               <div class="vx-yn" role="group">
-                <button type="button" class="vx-yn-btn is-yes ${ap === "YES" ? "is-on" : ""}" data-ap-key="${esc(it.key)}" data-ap-val="YES">YES</button>
-                <button type="button" class="vx-yn-btn is-no ${ap === "NO" ? "is-on" : ""}" data-ap-key="${esc(it.key)}" data-ap-val="NO">NO</button>
-                <button type="button" class="vx-yn-btn is-na ${ap === "" ? "is-on" : ""}" data-ap-key="${esc(it.key)}" data-ap-val="">—</button>
+                <button type="button" class="vx-yn-btn is-yes ${ap === "YES" ? "is-on" : ""}" data-ap-key="${esc(key)}" data-ap-val="YES">YES</button>
+                <button type="button" class="vx-yn-btn is-no ${ap === "NO" ? "is-on" : ""}" data-ap-key="${esc(key)}" data-ap-val="NO">NO</button>
+                <button type="button" class="vx-yn-btn is-na ${ap === "" ? "is-on" : ""}" data-ap-key="${esc(key)}" data-ap-val="">—</button>
               </div>
             </td>
-            <td>
-              ${it.hasType
-                ? comboCell(`${uid}_it_type_${it.key}`, `comp_type_${it.key}`, "INSURANCE_TYPE", cur.option_type || "", "3rd Party / Comprehensive")
-                : `<input type="text" id="${uid}_it_basis_${it.key}" name="comp_basis_${it.key}" class="vx-cell-input" autocomplete="off" data-basis-key="${esc(it.key)}" value="${esc(cur.basis || "")}" placeholder="Annual / State-wise...">`}
+            <td class="vx-comp-dates-cell">
+              <input type="date" id="${uid}_it_from_${esc(key)}" name="comp_from_${esc(key)}" class="vx-cell-input" style="font-size:11px;min-height:28px;" autocomplete="off" data-from-key="${esc(key)}" value="${esc(cur.from_date || "")}">
+              <span class="vx-date-hint" id="${uid}_it_fromH_${esc(key)}">${esc(fmtDate(cur.from_date))}</span>
             </td>
-            <td>${attachSlotHtml(uid, `comp_doc_${it.key}`, "+ Doc")}</td>
+            <td class="vx-comp-dates-cell">
+              <input type="date" id="${uid}_it_to_${esc(key)}" name="comp_to_${esc(key)}" class="vx-cell-input" style="font-size:11px;min-height:28px;" autocomplete="off" data-to-key="${esc(key)}" value="${esc(cur.valid_upto || "")}">
+              <span class="vx-date-hint" id="${uid}_it_toH_${esc(key)}">${esc(fmtDate(cur.valid_upto))}</span>
+              <span id="${uid}_it_exp_${esc(key)}">${getExpiryBadgeHtml(cur.valid_upto)}</span>
+            </td>
+            <td class="vx-comp-gl-cell">${comboCell(`${uid}_it_gl_${key}`, `comp_gl_${key}`, "EXPENSE_GL", glVal, "Expense GL ID...")}</td>
+            <td class="vx-comp-gl-cell">${comboCell(`${uid}_it_cc_${key}`, `comp_cc_${key}`, "COST_CENTER", ccVal, "Cost Center...")}</td>
+            <td>
+              ${hasType
+                ? comboCell(`${uid}_it_type_${key}`, `comp_type_${key}`, "INSURANCE_TYPE", cur.option_type || "", "3rd Party / Comp.")
+                : `<input type="text" id="${uid}_it_basis_${esc(key)}" name="comp_basis_${esc(key)}" class="vx-cell-input" autocomplete="off" data-basis-key="${esc(key)}" value="${esc(cur.basis || "")}" placeholder="Annual / State...">`}
+            </td>
+            <td>${attachSlotHtml(uid, `comp_doc_${key}`, "+ Doc")}</td>
           </tr>`;
       };
 
-      let html = `<tr class="vx-sec-row is-green"><td colspan="5">02 · STANDARD STATUTORY COMPLIANCE (${general.length} ITEMS)</td></tr>`;
-      html += general.map((it, i) => buildRow(it, String(i + 1).padStart(2, "0"), i % 2 === 1 ? "vx-row-zebra" : "")).join("");
+      let html = `<tr class="vx-sec-row is-green"><td colspan="10">02 · REGULAR / GENERAL STATUTORY COMPLIANCE (${general.length} ITEMS)</td></tr>`;
+      html += general.map((it, i) => buildRow(it, i, i % 2 === 1 ? "vx-row-zebra" : "")).join("");
       if (extra.length) {
         const isHaz = tier === "HAZARDOUS";
-        html += `<tr class="vx-sec-row ${isHaz ? "is-red" : "is-amber"}"><td colspan="5">03 · EXTRA ${isHaz ? "HAZARDOUS / DANGEROUS GOODS" : "SPECIAL HANDLING GOODS"} COMPLIANCE (${extra.length} AUTO-ADDED)</td></tr>`;
-        html += extra.map((it, i) => buildRow(it, (isHaz ? "H" : "S") + (i + 1), isHaz ? "vx-row-hazmat" : "vx-row-special")).join("");
+        html += `<tr class="vx-sec-row ${isHaz ? "is-red" : "is-amber"}"><td colspan="10">03 · SPECIAL / ${isHaz ? "HAZARDOUS / DANGEROUS GOODS" : "SPECIAL HANDLING GOODS"} COMPLIANCE (${extra.length} EXTRA ITEMS)</td></tr>`;
+        html += extra.map((it, i) => buildRow(it, i, isHaz ? "vx-row-hazmat" : "vx-row-special")).join("");
       }
 
       const tb = document.getElementById(`${uid}_checkBody`);
       tb.innerHTML = html;
+
       tb.querySelectorAll("[data-ap-key]").forEach(btn => {
         btn.onclick = () => {
           const k = btn.dataset.apKey;
@@ -1552,17 +1839,69 @@
           state.items[k] = { ...(state.items[k] || {}), basis: inp.value };
         });
       });
+      tb.querySelectorAll("[data-from-key]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const k = inp.dataset.fromKey;
+          state.items[k] = { ...(state.items[k] || {}), from_date: inp.value };
+          const h = document.getElementById(`${uid}_it_fromH_${k}`);
+          if (h) h.textContent = fmtDate(inp.value);
+        });
+      });
+      tb.querySelectorAll("[data-to-key]").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const k = inp.dataset.toKey;
+          state.items[k] = { ...(state.items[k] || {}), valid_upto: inp.value };
+          const h = document.getElementById(`${uid}_it_toH_${k}`);
+          if (h) h.textContent = fmtDate(inp.value);
+          const exp = document.getElementById(`${uid}_it_exp_${k}`);
+          if (exp) exp.innerHTML = getExpiryBadgeHtml(inp.value);
+        });
+      });
+      tb.querySelectorAll("input[id^='" + uid + "_it_gl_']").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const k = inp.id.replace(`${uid}_it_gl_`, "");
+          state.items[k] = { ...(state.items[k] || {}), expense_gl_code: inp.value };
+        });
+        inp.addEventListener("input", () => {
+          const k = inp.id.replace(`${uid}_it_gl_`, "");
+          state.items[k] = { ...(state.items[k] || {}), expense_gl_code: inp.value };
+        });
+      });
+      tb.querySelectorAll("input[id^='" + uid + "_it_cc_']").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const k = inp.id.replace(`${uid}_it_cc_`, "");
+          state.items[k] = { ...(state.items[k] || {}), cost_center: inp.value };
+        });
+        inp.addEventListener("input", () => {
+          const k = inp.id.replace(`${uid}_it_cc_`, "");
+          state.items[k] = { ...(state.items[k] || {}), cost_center: inp.value };
+        });
+      });
+      tb.querySelectorAll("[data-cat-del]").forEach(btn => {
+        btn.onclick = async () => {
+          const ok = await confirmModal("Remove Custom Item", `Remove ${btn.dataset.catName} from the compliance checklist?`, "Remove");
+          if (!ok) return;
+          try {
+            const res = await api(`/api/vhc-basic/compliance-catalog/${btn.dataset.catDel}`, undefined, "DELETE");
+            if (Array.isArray(res?.items)) state.complianceItems = res.items;
+            banner.show(res?.message || "Removed custom compliance item.", "success");
+            renderChecklist();
+          } catch (err) {
+            banner.show(err.message || "Could not remove item.", "error");
+          }
+        };
+      });
 
       const hint = document.getElementById(`${uid}_tierHint`);
       if (tier === "HAZARDOUS") {
         hint.className = "vx-info-strip is-danger";
-        hint.textContent = `Hazardous / Dangerous Goods detected from VHC-01 — ${extra.length} CMVR/PESO safety compliance rows unlocked (${state.lawKeys.length} marked LAW REQUIRED).`;
+        hint.textContent = `Hazardous / Dangerous Goods from VHC-01 — ${extra.length} extra CMVR/PESO safety rows active (${state.lawKeys.length} LAW REQUIRED). All rows track From/To Dates, Expense GL & Cost Center.`;
       } else if (tier === "SPECIAL") {
         hint.className = "vx-info-strip is-warn";
-        hint.textContent = `Special Handling Goods detected from VHC-01 — ${extra.length} FSSAI/GDP/Cold-Chain compliance rows unlocked (${state.lawKeys.length} marked LAW REQUIRED).`;
+        hint.textContent = `Special Handling Goods from VHC-01 — ${extra.length} extra FSSAI/GDP/Cold-Chain rows active (${state.lawKeys.length} LAW REQUIRED). All rows track From/To Dates, Expense GL & Cost Center.`;
       } else {
         hint.className = "vx-info-strip";
-        hint.textContent = "Master setup only — policy numbers, certificate numbers, validity & renewal dates belong in future Compliance Entry forms.";
+        hint.textContent = "Showing REGULAR / GENERAL compliance items. Use '+ Add Compliance Item' above anytime to add new items with auto CMP-xxxx ID & GL/Costing link.";
       }
 
       combo.bindAll();
@@ -1590,6 +1929,7 @@
       try {
         const res = await api(`/api/vhc-basic/compliance/${v.vehicle_id}`);
         const c = res?.compliance || {};
+        if (Array.isArray(res?.catalog) && res.catalog.length) state.complianceItems = res.catalog;
         state.goodsTier = normalizeTier(res?.goods_tier || v.goods_tier || "GENERAL");
         state.lawKeys = Array.isArray(res?.law_compliance_keys) ? res.law_compliance_keys : [];
         state.isRegistered = (c.is_registered === true || c.is_registered === false) ? c.is_registered : null;
@@ -1606,6 +1946,10 @@
         picker.setSelected(v, state.goodsTier);
         updateRegUI();
         renderChecklist();
+        if (att.getPendingCount() > 0) {
+          const fl = await att.flushPending(v.vehicle_id);
+          if (fl.uploaded) banner.show(`Auto-uploaded ${fl.uploaded} queued attachment(s) to ${v.vehicle_code}.`, "success");
+        }
         await att.loadForVehicle(v.vehicle_id);
       } catch (err) {
         banner.show(err.message || "Could not load compliance master.", "error");
@@ -1640,6 +1984,21 @@
       e.preventDefault();
       banner.clear();
       if (!state.selectedVehicle) return banner.show("Please search and select a Vehicle first.", "error");
+      // Pull latest combo/date values directly from DOM before saving
+      for (const it of getVisibleItems()) {
+        const k = it.key || it.item_key;
+        const glEl = document.getElementById(`${uid}_it_gl_${k}`);
+        const ccEl = document.getElementById(`${uid}_it_cc_${k}`);
+        const frEl = document.getElementById(`${uid}_it_from_${k}`);
+        const toEl = document.getElementById(`${uid}_it_to_${k}`);
+        state.items[k] = {
+          ...(state.items[k] || {}),
+          expense_gl_code: glEl ? glEl.value.trim() : (state.items[k]?.expense_gl_code || ""),
+          cost_center: ccEl ? ccEl.value.trim() : (state.items[k]?.cost_center || ""),
+          from_date: frEl ? frEl.value : (state.items[k]?.from_date || ""),
+          valid_upto: toEl ? toEl.value : (state.items[k]?.valid_upto || "")
+        };
+      }
       const insTypeEl = document.getElementById(`${uid}_it_type_insurance`);
       const insTypeVal = insTypeEl ? insTypeEl.value.trim() : "";
       if (state.items.insurance) state.items.insurance.option_type = insTypeVal;
@@ -1658,7 +2017,12 @@
       try {
         const res = await api(`/api/vhc-basic/compliance/${state.selectedVehicle.vehicle_id}`, payload, "PUT");
         if (res?.options) state.options = res.options;
-        banner.show(res?.message || "Compliance master saved.", "success");
+        let msg = res?.message || "Compliance master saved.";
+        if (att.getPendingCount() > 0) {
+          const fl = await att.flushPending(state.selectedVehicle.vehicle_id);
+          if (fl.uploaded) msg += ` Uploaded ${fl.uploaded} queued attachment(s).`;
+        }
+        banner.show(msg, "success");
         await refresh();
       } catch (err) {
         banner.show(err.message || "Could not save compliance master.", "error");
@@ -1690,6 +2054,7 @@
     }
 
     updateRegUI();
+    combo.bindAll();
     refresh();
   };
 
@@ -1820,7 +2185,8 @@
   };
 
   /* =========================================================
-     VHC-04 · VEHICLE ACCOUNTING MASTER (+ Attachments + Excel)
+     VHC-04 · VEHICLE ACCOUNTING MASTER
+     (Horizontal Chassis + Swappable Body Assets + GL/Costing + EMI + Live Co. Act Sch. II FY Pro-Rata)
      ========================================================= */
   window.erpVehicleAccountingForm = function erpVehicleAccountingForm(opts = {}) {
     const host = opts.host;
@@ -1831,6 +2197,7 @@
     const uid = uidGen("vhc04");
     let state = {
       tab: "form",
+      depTab: "COMBINED",
       vehicles: [],
       options: {},
       suppliers: [],
@@ -1841,7 +2208,8 @@
       hasHypothecation: null,
       hypSyncedFromComp: false,
       salvageManual: false,
-      rateManual: false
+      rateManual: false,
+      bodyAssets: []
     };
 
     host.innerHTML = `
@@ -1849,7 +2217,7 @@
         <div class="vx-topbar">
           <div class="vx-title">
             <span class="vx-code is-purple">VHC-04</span>
-            <h2>Vehicle Accounting Form</h2>
+            <h2>Vehicle Accounting Master</h2>
             <span class="vx-id-chip" id="${uid}_idChip">SELECT VEHICLE</span>
             <span id="${uid}_tierBadge"></span>
           </div>
@@ -1868,7 +2236,7 @@
         </div>
 
         <div id="${uid}_paneForm">
-          ${excelBarHtml(uid, "accounting", "VHC-04 Accounting & Depreciation Excel")}
+          ${excelBarHtml(uid, "accounting", "VHC-04 Chassis + Body Accounting & Depreciation Excel")}
           <div class="vx-picker" style="margin-top:8px;">
             <div class="vx-picker-row">
               <label for="${uid}_vsearch">Select Vehicle</label>
@@ -1882,93 +2250,207 @@
 
           <form id="${uid}_acctForm" autocomplete="off" novalidate style="margin-top:8px;">
             <div class="vx-sheet-wrap">
-              <table class="vx-excel-table">
-                <thead><tr><th style="width:42px;text-align:center;">#</th><th style="width:270px;">Accounting Field</th><th>Entry</th></tr></thead>
+              <!-- SECTION 01: HORIZONTAL SINGLE-LINE CHASSIS ACQUISITION -->
+              <div class="vx-reg-bar" style="border:0;border-bottom:1px solid #cbd5e1;background:#ede9fe;">
+                <span style="font-size:11px;font-weight:800;color:#4c1d95;text-transform:uppercase;letter-spacing:0.04em;">01 · CHASSIS / VEHICLE ACQUISITION (SINGLE-LINE EXCEL ROW)</span>
+                <small style="color:#5b21b6;font-weight:700;">Total Chassis Cap.: <b id="${uid}_chassisTotalLbl" class="vx-mono">₹0.00</b></small>
+              </div>
+              <div class="vx-h-scroll">
+                <table class="vx-h-table">
+                  <thead>
+                    <tr>
+                      <th style="width:92px;">PO No.</th>
+                      <th style="width:118px;">PO Date</th>
+                      <th style="width:92px;">Quot. No.</th>
+                      <th style="width:118px;">Quot. Date</th>
+                      <th style="width:98px;">Invoice No.</th>
+                      <th style="width:118px;">Invoice Date</th>
+                      <th style="min-width:170px;">Dealer / Supplier (Party Master)</th>
+                      <th class="is-num" style="width:105px;">Basic Cost (₹)</th>
+                      <th class="is-num" style="width:100px;">GST/Tax (₹)</th>
+                      <th class="is-num" style="width:100px;">Other Cap. (₹)</th>
+                      <th class="is-num" style="width:115px;">Total Cap. (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><input type="text" id="${uid}_poNo" name="po_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="PO-001"></td>
+                      <td><input type="date" id="${uid}_poDate" name="po_date" class="vx-cell-input" autocomplete="off"></td>
+                      <td><input type="text" id="${uid}_quotNo" name="quotation_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="QT-001"></td>
+                      <td><input type="date" id="${uid}_quotDate" name="quotation_date" class="vx-cell-input" autocomplete="off"></td>
+                      <td><input type="text" id="${uid}_invNo" name="invoice_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="INV-001"></td>
+                      <td><input type="date" id="${uid}_invDate" name="invoice_date" class="vx-cell-input" autocomplete="off"></td>
+                      <td>
+                        <div class="vx-combo">
+                          <input type="text" id="${uid}_dealerSearch" name="dealer_supplier_search" class="vx-cell-input" autocomplete="off" placeholder="Search supplier...">
+                          <span class="vx-combo-caret" aria-hidden="true">&#9662;</span>
+                          <div class="vx-combo-menu" id="${uid}_dealerMenu" hidden></div>
+                        </div>
+                        <input type="hidden" id="${uid}_dealerName" name="dealer_name" autocomplete="off">
+                      </td>
+                      <td><input type="number" id="${uid}_cost" name="asset_cost" class="vx-cell-input" step="0.01" min="0" autocomplete="off" placeholder="0.00"></td>
+                      <td><input type="number" id="${uid}_chassisGst" name="chassis_gst_cap" class="vx-cell-input" step="0.01" min="0" autocomplete="off" placeholder="0.00"></td>
+                      <td><input type="number" id="${uid}_otherCap" name="other_cap_cost" class="vx-cell-input" step="0.01" min="0" autocomplete="off" placeholder="0.00"></td>
+                      <td class="vx-h-total" id="${uid}_chassisTotalCell">₹0.00</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="vx-h-substrip">
+                <span class="vx-subnote" id="${uid}_dealerMeta" style="padding:0;"></span>
+                ${attachSlotHtml(uid, "acct_po", "+ PO Copy")}
+                ${attachSlotHtml(uid, "acct_quotation", "+ Quotation")}
+                ${attachSlotHtml(uid, "acct_invoice", "+ Tax Invoice")}
+              </div>
+
+              <!-- SECTION 02: SWAPPABLE BODY ASSETS (MULTI-ROW HORIZONTAL EXCEL TABLE) -->
+              <div class="vx-reg-bar" style="border:0;border-bottom:1px solid #cbd5e1;background:#fef3c7;">
+                <span style="font-size:11px;font-weight:800;color:#78350f;text-transform:uppercase;letter-spacing:0.04em;">02 · SWAPPABLE BODY ASSETS (BODY CAN BE REPLACED INDEPENDENTLY OF CHASSIS)</span>
+                <div class="vx-actions">
+                  <small style="color:#78350f;font-weight:700;">Active Body Total: <b id="${uid}_bodyTotalLbl" class="vx-mono">₹0.00</b></small>
+                  <button type="button" class="vx-btn is-sm is-primary" id="${uid}_addBodyBtn">+ Add / Replace Body</button>
+                </div>
+              </div>
+              <div class="vx-h-scroll">
+                <table class="vx-h-table is-body">
+                  <thead>
+                    <tr>
+                      <th style="width:66px;text-align:center;">Active?</th>
+                      <th style="min-width:125px;">Body Tag / Desc</th>
+                      <th style="width:82px;">PO No.</th>
+                      <th style="width:112px;">PO Date</th>
+                      <th style="width:86px;">Inv No.</th>
+                      <th style="width:112px;">Inv Date</th>
+                      <th style="min-width:130px;">Fabricator / Supplier</th>
+                      <th class="is-num" style="width:92px;">Base (₹)</th>
+                      <th class="is-num" style="width:82px;">GST/Tax (₹)</th>
+                      <th class="is-num" style="width:82px;">Other (₹)</th>
+                      <th class="is-num" style="width:100px;">Total (₹)</th>
+                      <th style="width:112px;">Put-to-Use</th>
+                      <th class="is-num" style="width:62px;">Life(Y)</th>
+                      <th style="width:74px;">Method</th>
+                      <th class="is-num" style="width:68px;">Rate %</th>
+                      <th style="width:46px;text-align:center;">Del</th>
+                    </tr>
+                  </thead>
+                  <tbody id="${uid}_bodyAssetsTbody"></tbody>
+                </table>
+              </div>
+              <div class="vx-h-substrip">
+                <small style="color:#64748b;">Tip: Toggle old bodies to <b>NO</b> to archive them without deleting history. Only <b>YES</b> (active) bodies count in Combined Asset Cost &amp; Depreciation.</small>
+                ${attachSlotHtml(uid, "acct_body", "+ Body Invoice / PO Copy")}
+              </div>
+
+              <!-- SECTION 03: ASSET CLASSIFICATION & GL / COST CENTER LINKS -->
+              <table class="vx-excel-table" style="border-top:0;">
                 <tbody>
-                  <tr class="vx-sec-row is-purple"><td colspan="3">01 · ACQUISITION &amp; SUPPLIER / DEALER LINK</td></tr>
-                  <tr><td class="vx-sn">01</td><td class="vx-lbl">Quotation Number</td><td><input type="text" id="${uid}_quotNo" name="quotation_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Enter quotation reference"></td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">02</td><td class="vx-lbl">Quotation Date</td><td><input type="date" id="${uid}_quotDate" name="quotation_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_quotDateHint"></span></td></tr>
-                  <tr><td class="vx-sn">A1</td><td class="vx-lbl">Quotation Copy Attachment</td><td>${attachSlotHtml(uid, "acct_quotation", "+ Upload Quotation")}</td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">03</td><td class="vx-lbl">Purchase Invoice Number</td><td><input type="text" id="${uid}_invNo" name="invoice_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Enter tax invoice number"></td></tr>
-                  <tr><td class="vx-sn">04</td><td class="vx-lbl">Purchase Invoice Date</td><td><input type="date" id="${uid}_invDate" name="invoice_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_invDateHint"></span></td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">A2</td><td class="vx-lbl">Purchase Invoice Attachment</td><td>${attachSlotHtml(uid, "acct_invoice", "+ Upload Invoice")}</td></tr>
+                  <tr class="vx-sec-row"><td colspan="3">03 · ASSET CLASSIFICATION, BALANCE SHEET GL &amp; COST CENTER LINKS (ALL SEARCHABLE &amp; ADDABLE)</td></tr>
+                  <tr><td class="vx-sn">01</td><td class="vx-lbl">Asset Classification (Accounting)</td><td>${comboCell(`${uid}_acctClass`, "acct_classification", "ACCT_CLASSIFICATION", "", "Search or add class...")}</td></tr>
+                  <tr class="vx-row-zebra"><td class="vx-sn">02</td><td class="vx-lbl">Asset Classification (Income Tax Act)</td><td>${comboCell(`${uid}_itClass`, "it_classification", "IT_CLASSIFICATION", "", "Search or add IT block...")}</td></tr>
+                  <tr><td class="vx-sn">03</td><td class="vx-lbl">Asset Nature</td><td>${comboCell(`${uid}_assetNature`, "asset_nature", "ASSET_NATURE", "", "Owned / Leased / Attached")}</td></tr>
+                  <tr class="vx-row-zebra">
+                    <td class="vx-sn">04</td><td class="vx-lbl">Asset GL / Ledger Code</td>
+                    <td>${comboCell(`${uid}_glCode`, "asset_gl_code", "ASSET_GL", "", "e.g. 1501 · Commercial Vehicles — Heavy")}<span class="vx-field-hint">Balance Sheet Fixed Asset Ledger — posts capitalised value &amp; accumulated depreciation.</span></td>
+                  </tr>
                   <tr>
-                    <td class="vx-sn">05</td><td class="vx-lbl">Dealer / Supplier ID (Party Master)</td>
+                    <td class="vx-sn">05</td><td class="vx-lbl">Cost Center / Department</td>
+                    <td>${comboCell(`${uid}_costCenter`, "cost_center", "COST_CENTER", "", "e.g. Fleet Ops — West")}<span class="vx-field-hint">Tracks vehicle profitability, depreciation expense &amp; department-wise costing.</span></td>
+                  </tr>
+                  <tr class="vx-row-zebra">
+                    <td class="vx-sn">06</td><td class="vx-lbl">Put-to-Use / Capitalisation Date</td>
+                    <td><input type="date" id="${uid}_ptuDate" name="put_to_use_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_ptuDateHint"></span></td>
+                  </tr>
+                  <tr>
+                    <td class="vx-sn">07</td><td class="vx-lbl">Salvage / Residual Value (₹ &amp; %)</td>
                     <td>
-                      <div class="vx-combo">
-                        <input type="text" id="${uid}_dealerSearch" name="dealer_supplier_search" class="vx-cell-input" autocomplete="off" placeholder="Search Supplier / Party Master by Code or Name...">
-                        <span class="vx-combo-caret" aria-hidden="true">&#9662;</span>
-                        <div class="vx-combo-menu" id="${uid}_dealerMenu" hidden></div>
+                      <div class="vx-inline-flex" style="padding:0;gap:6px;">
+                        <input type="number" id="${uid}_salvagePct" name="salvage_pct" class="vx-cell-input vx-mono" style="width:82px;text-align:right;border-right:1px solid #cbd5e1;" step="0.1" min="0" max="100" value="5" autocomplete="off" title="Salvage %">
+                        <span style="font-size:11px;font-weight:700;color:#475569;">%</span>
+                        <input type="number" id="${uid}_salvage" name="salvage_value" class="vx-cell-input vx-mono" style="flex:1;min-width:130px;" step="0.01" min="0" autocomplete="off" placeholder="Auto 5% of total chassis cost">
+                        <button type="button" class="vx-chip-btn" id="${uid}_salvage5Btn" style="margin-right:6px;">Reset 5%</button>
                       </div>
-                      <span class="vx-subnote" id="${uid}_dealerMeta"></span>
+                      <span class="vx-warn-inline" id="${uid}_salvageWarn" hidden>Companies Act Sch. II: Salvage normally capped at 5% — disclose reason in notes if higher.</span>
                     </td>
                   </tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">06</td><td class="vx-lbl">Dealer / Supplier Name</td><td><input type="text" id="${uid}_dealerName" name="dealer_name" class="vx-cell-input" autocomplete="off" placeholder="Auto-filled from Party Master or enter manually"></td></tr>
+                  <tr class="vx-row-zebra"><td class="vx-sn">A3</td><td class="vx-lbl">Capitalisation / Asset Schedule Doc</td><td>${attachSlotHtml(uid, "acct_asset", "+ Upload Asset Doc")}</td></tr>
 
-                  <tr class="vx-sec-row"><td colspan="3">02 · ASSET CLASSIFICATION &amp; VALUE (ALL DROPDOWNS SEARCHABLE &amp; ADDABLE)</td></tr>
-                  <tr><td class="vx-sn">07</td><td class="vx-lbl">Asset Classification (Accounting)</td><td>${comboCell(`${uid}_acctClass`, "acct_classification", "ACCT_CLASSIFICATION", "", "Search or add class...")}</td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">08</td><td class="vx-lbl">Asset Classification (Income Tax Act)</td><td>${comboCell(`${uid}_itClass`, "it_classification", "IT_CLASSIFICATION", "", "Search or add IT block...")}</td></tr>
-                  <tr><td class="vx-sn">09</td><td class="vx-lbl">Asset Nature</td><td>${comboCell(`${uid}_assetNature`, "asset_nature", "ASSET_NATURE", "", "Owned / Leased / Attached")}</td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">10</td><td class="vx-lbl">Put-to-Use / Capitalisation Date</td><td><input type="date" id="${uid}_ptuDate" name="put_to_use_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_ptuDateHint"></span></td></tr>
-                  <tr><td class="vx-sn">11</td><td class="vx-lbl">Asset Cost / Capitalised Value (₹)</td><td><input type="number" id="${uid}_cost" name="asset_cost" class="vx-cell-input vx-mono" step="0.01" min="0" autocomplete="off" placeholder="0.00"></td></tr>
-                  <tr class="vx-row-zebra">
-                    <td class="vx-sn">12</td><td class="vx-lbl">Salvage / Residual Value (₹)</td>
-                    <td><div class="vx-inline-flex" style="padding:0;"><input type="number" id="${uid}_salvage" name="salvage_value" class="vx-cell-input vx-mono" style="flex:1;" step="0.01" min="0" autocomplete="off" placeholder="Auto 5% of cost"><button type="button" class="vx-chip-btn" id="${uid}_salvage5Btn" style="margin-right:6px;">Auto 5%</button></div></td>
-                  </tr>
-                  <tr><td class="vx-sn">13</td><td class="vx-lbl">Asset GL / Ledger Code</td><td><input type="text" id="${uid}_glCode" name="asset_gl_code" class="vx-cell-input vx-mono" autocomplete="off" placeholder="e.g. FA-VEH-1001"></td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">14</td><td class="vx-lbl">Cost Center / Department</td><td><input type="text" id="${uid}_costCenter" name="cost_center" class="vx-cell-input" autocomplete="off" placeholder="e.g. Fleet Operations — West"></td></tr>
-                  <tr><td class="vx-sn">A3</td><td class="vx-lbl">Capitalisation / Asset Schedule Doc</td><td>${attachSlotHtml(uid, "acct_asset", "+ Upload Asset Doc")}</td></tr>
-
-                  <tr class="vx-sec-row is-amber"><td colspan="3">03 · HYPOTHECATION &amp; LOAN MASTER</td></tr>
-                  <tr><td class="vx-sn">15</td><td class="vx-lbl">Hypothecation / On Loan? <span class="vx-sync-tag" id="${uid}_hypSyncTag" hidden>Synced from VHC-02</span></td><td>${ynCell(`${uid}_hyp`, null, "data-hyp", true)}</td></tr>
+                  <!-- SECTION 04: HYPOTHECATION, LOAN & EMI ESTIMATOR -->
+                  <tr class="vx-sec-row is-amber"><td colspan="3">04 · HYPOTHECATION, LOAN &amp; LIVE EMI ESTIMATOR</td></tr>
+                  <tr><td class="vx-sn">08</td><td class="vx-lbl">Hypothecation / On Loan? <span class="vx-sync-tag" id="${uid}_hypSyncTag" hidden>Synced from VHC-02</span></td><td>${ynCell(`${uid}_hyp`, null, "data-hyp", true)}</td></tr>
                 </tbody>
                 <tbody id="${uid}_loanBody" hidden>
-                  <tr><td class="vx-sn">16</td><td class="vx-lbl">Loan Giver / Financier Name</td><td><input type="text" id="${uid}_lender" name="lender_name" class="vx-cell-input" autocomplete="off" placeholder="Bank / NBFC name"></td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">17</td><td class="vx-lbl">Loan Agreement Number</td><td><input type="text" id="${uid}_loanAgrNo" name="loan_agreement_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Enter loan agreement number"></td></tr>
-                  <tr><td class="vx-sn">18</td><td class="vx-lbl">Loan Agreement Date</td><td><input type="date" id="${uid}_loanAgrDate" name="loan_agreement_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_loanAgrDateHint"></span></td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">19</td><td class="vx-lbl">Loan Account Link / Ref</td><td><input type="text" id="${uid}_loanRef" name="loan_account_ref" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Future Loan Account reference"></td></tr>
-                  <tr><td class="vx-sn">20</td><td class="vx-lbl">Sanctioned / Principal Loan Amount (₹)</td><td><input type="number" id="${uid}_loanAmt" name="loan_amount" class="vx-cell-input vx-mono" step="0.01" min="0" autocomplete="off" placeholder="0.00"></td></tr>
+                  <tr><td class="vx-sn">09</td><td class="vx-lbl">Loan Giver / Financier Name</td><td><input type="text" id="${uid}_lender" name="lender_name" class="vx-cell-input" autocomplete="off" placeholder="Bank / NBFC name"></td></tr>
+                  <tr class="vx-row-zebra"><td class="vx-sn">10</td><td class="vx-lbl">Loan Agreement Number</td><td><input type="text" id="${uid}_loanAgrNo" name="loan_agreement_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Enter loan agreement number"></td></tr>
+                  <tr><td class="vx-sn">11</td><td class="vx-lbl">Loan Agreement Date</td><td><input type="date" id="${uid}_loanAgrDate" name="loan_agreement_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_loanAgrDateHint"></span></td></tr>
+                  <tr class="vx-row-zebra"><td class="vx-sn">12</td><td class="vx-lbl">Loan Account Link / Ref</td><td><input type="text" id="${uid}_loanRef" name="loan_account_ref" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Future Loan Account reference"></td></tr>
+                  <tr>
+                    <td class="vx-sn">13</td><td class="vx-lbl">Loan Amount / Rate % / Tenure (M)</td>
+                    <td>
+                      <div class="vx-inline-flex" style="padding:2px 6px;">
+                        <input type="number" id="${uid}_loanAmt" name="loan_amount" class="vx-cell-input vx-mono" style="width:155px;border:1px solid #cbd5e1;border-radius:3px;" step="0.01" min="0" autocomplete="off" placeholder="Principal ₹">
+                        <input type="number" id="${uid}_loanRate" name="loan_interest_rate" class="vx-cell-input vx-mono" style="width:105px;border:1px solid #cbd5e1;border-radius:3px;" step="0.05" min="0" max="60" autocomplete="off" placeholder="Int % p.a.">
+                        <input type="number" id="${uid}_loanTenure" name="loan_tenure_months" class="vx-cell-input vx-mono" style="width:105px;border:1px solid #cbd5e1;border-radius:3px;" step="1" min="1" max="360" autocomplete="off" placeholder="Months">
+                      </div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td colspan="3" style="padding:0;">
+                      <div class="vx-emi-strip">
+                        <div class="vx-emi-box"><small>Estimated Monthly EMI</small><strong id="${uid}_emiMonthly">—</strong></div>
+                        <div class="vx-emi-box"><small>Total Interest Payable</small><strong id="${uid}_emiInterest">—</strong></div>
+                        <div class="vx-emi-box"><small>Total Loan Payable</small><strong id="${uid}_emiTotal">—</strong></div>
+                      </div>
+                    </td>
+                  </tr>
                   <tr class="vx-row-zebra"><td class="vx-sn">A4</td><td class="vx-lbl">Loan Agreement Attachment</td><td>${attachSlotHtml(uid, "acct_loan", "+ Upload Loan Doc")}</td></tr>
                 </tbody>
+
+                <!-- SECTION 05: DEPRECIATION SETUP -->
                 <tbody>
-                  <tr class="vx-sec-row is-green"><td colspan="3">04 · DEPRECIATION SETUP (COMPANIES ACT 2013 SCH. II &amp; INCOME TAX ACT)</td></tr>
+                  <tr class="vx-sec-row is-green"><td colspan="3">05 · COMPANIES ACT 2013 SCHEDULE II &amp; INCOME TAX ACT DEPRECIATION ENGINE</td></tr>
                   <tr>
-                    <td class="vx-sn">21</td><td class="vx-lbl">Depreciation Method</td>
+                    <td class="vx-sn">14</td><td class="vx-lbl">Chassis Depreciation Method</td>
                     <td><div class="vx-inline-flex"><button type="button" class="vx-chip-btn is-on" data-method="SLM">SLM (Straight Line)</button><button type="button" class="vx-chip-btn" data-method="WDV">WDV (Written Down Value)</button></div><input type="hidden" id="${uid}_depMethod" name="dep_method" value="SLM" autocomplete="off"></td>
                   </tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">22</td><td class="vx-lbl">Useful Life (Years)</td><td><input type="number" id="${uid}_life" name="useful_life_years" class="vx-cell-input vx-mono" step="0.5" min="0.5" max="100" value="8" autocomplete="off"></td></tr>
+                  <tr class="vx-row-zebra"><td class="vx-sn">15</td><td class="vx-lbl">Chassis Useful Life (Years)</td><td><input type="number" id="${uid}_life" name="useful_life_years" class="vx-cell-input vx-mono" step="0.5" min="0.5" max="100" value="8" autocomplete="off"></td></tr>
                   <tr>
-                    <td class="vx-sn">23</td><td class="vx-lbl">Companies Act Dep. Rate (% p.a.)</td>
+                    <td class="vx-sn">16</td><td class="vx-lbl">Companies Act Dep. Rate (% p.a.)</td>
                     <td><div class="vx-inline-flex" style="padding:0;"><input type="number" id="${uid}_caRate" name="companies_act_dep_rate" class="vx-cell-input vx-mono" style="flex:1;" step="0.01" min="0" max="100" autocomplete="off" placeholder="Auto-calculated"><button type="button" class="vx-chip-btn" id="${uid}_caAutoBtn" style="margin-right:6px;">Auto Calc</button></div></td>
                   </tr>
                   <tr class="vx-row-zebra">
-                    <td class="vx-sn">24</td><td class="vx-lbl">Income Tax Dep. Rate (% p.a.)</td>
-                    <td><div class="vx-inline-flex" style="padding:0;"><input type="number" id="${uid}_itRate" name="it_dep_rate" class="vx-cell-input vx-mono" style="width:120px;" step="0.01" min="0" max="100" value="30" autocomplete="off"><button type="button" class="vx-chip-btn" data-it-rate="30">30% Hiring</button><button type="button" class="vx-chip-btn" data-it-rate="15">15% General</button><button type="button" class="vx-chip-btn" data-it-rate="40">40% EV</button></div><span class="vx-subnote">Note: Under Income Tax Act, Put-to-Use &lt; 180 days in FY → 50% rate in Year 1.</span></td>
+                    <td class="vx-sn">17</td><td class="vx-lbl">Income Tax Dep. Rate (% p.a.)</td>
+                    <td><div class="vx-inline-flex" style="padding:0;"><input type="number" id="${uid}_itRate" name="it_dep_rate" class="vx-cell-input vx-mono" style="width:120px;" step="0.01" min="0" max="100" value="30" autocomplete="off"><button type="button" class="vx-chip-btn" data-it-rate="30">30% Hiring</button><button type="button" class="vx-chip-btn" data-it-rate="15">15% General</button><button type="button" class="vx-chip-btn" data-it-rate="40">40% EV</button></div><span class="vx-subnote" id="${uid}_itRuleNote">Put-to-Use &lt; 180 days in FY → 50% rate in Year 1 (auto-detected from Put-to-Use Date).</span></td>
                   </tr>
                 </tbody>
               </table>
 
-              <div class="vx-kpi-strip" id="${uid}_kpiStrip">
-                <div class="vx-kpi-box"><small>Depreciable Base</small><strong id="${uid}_kpiBase">—</strong><span>Cost − Salvage</span></div>
-                <div class="vx-kpi-box"><small>Year 1 Dep. (Co. Act)</small><strong id="${uid}_kpiYr1">—</strong><span id="${uid}_kpiMethodLbl">SLM · 8 yrs</span></div>
-                <div class="vx-kpi-box"><small>Monthly Dep. (Co. Act)</small><strong id="${uid}_kpiMon">—</strong><span>Year 1 ÷ 12</span></div>
-                <div class="vx-kpi-box"><small>Year 1 IT Dep.</small><strong id="${uid}_kpiIt">—</strong><span id="${uid}_kpiItLbl">Half-Yr: —</span></div>
+              <div class="vx-kpi-strip is-5" id="${uid}_kpiStrip">
+                <div class="vx-kpi-box"><small>Total Combined Cap.</small><strong id="${uid}_kpiCombined">—</strong><span id="${uid}_kpiSplitLbl">Chassis + Body</span></div>
+                <div class="vx-kpi-box"><small>FY Yr-1 Pro-Rata Days</small><strong id="${uid}_kpiDays">—</strong><span id="${uid}_kpiFyLbl">Full 365d</span></div>
+                <div class="vx-kpi-box"><small>FY Yr-1 Co. Act Dep.</small><strong id="${uid}_kpiYr1">—</strong><span id="${uid}_kpiMethodLbl">SLM · 8 yrs</span></div>
+                <div class="vx-kpi-box"><small>Monthly Dep. (Yr-1)</small><strong id="${uid}_kpiMon">—</strong><span>Pro-rata monthly</span></div>
+                <div class="vx-kpi-box"><small>FY Yr-1 IT Act Dep.</small><strong id="${uid}_kpiIt">—</strong><span id="${uid}_kpiItLbl">100% / 50% rule</span></div>
               </div>
 
+              <div class="vx-dep-tabs" role="tablist">
+                <button type="button" class="vx-dep-tab" data-dep-tab="CHASSIS">CHASSIS</button>
+                <button type="button" class="vx-dep-tab" data-dep-tab="BODY">ACTIVE BODY</button>
+                <button type="button" class="vx-dep-tab is-active" data-dep-tab="COMBINED">COMBINED TOTAL</button>
+              </div>
               <div class="vx-dep-wrap">
                 <table class="vx-dep-table">
-                  <thead><tr><th>Year</th><th>Opening WDV (₹)</th><th>Annual Dep. (₹)</th><th>Monthly Dep. (₹)</th><th>Closing WDV (₹)</th></tr></thead>
-                  <tbody id="${uid}_depBody"><tr class="vx-dep-empty"><td colspan="5">Enter Asset Cost &amp; Useful Life to preview live year-by-year depreciation schedule.</td></tr></tbody>
+                  <thead><tr><th style="width:92px;">FY / Year</th><th style="width:66px;">Days</th><th>Opening WDV (₹)</th><th>Annual Dep. (₹)</th><th>Monthly Dep. (₹)</th><th>Closing WDV (₹)</th></tr></thead>
+                  <tbody id="${uid}_depBody"><tr class="vx-dep-empty"><td colspan="6">Enter Chassis Cost (and optional Body Assets) to preview live Companies Act Sch. II pro-rata depreciation schedule.</td></tr></tbody>
                 </table>
               </div>
 
               <table class="vx-excel-table" style="border-top:0;">
-                <tbody><tr><td class="vx-sn">25</td><td class="vx-lbl">Accounting Notes</td><td><textarea id="${uid}_notes" name="accounting_notes" class="vx-cell-textarea" autocomplete="off" placeholder="Additional accounting / audit remarks..."></textarea></td></tr></tbody>
+                <tbody><tr><td class="vx-sn">18</td><td class="vx-lbl">Accounting Notes</td><td><textarea id="${uid}_notes" name="accounting_notes" class="vx-cell-textarea" autocomplete="off" placeholder="Additional accounting / audit / salvage remarks..."></textarea></td></tr></tbody>
               </table>
             </div>
 
             <div class="vx-foot">
-              <small>Dealer dropdown reads active <strong>Party Master (PRT-01)</strong> records. Hypothecation syncs from <strong>VHC-02</strong>.</small>
+              <small>Dealer dropdown reads active <strong>Party Master (PRT-01)</strong>. Hypothecation syncs from <strong>VHC-02</strong>. Swappable body history preserved.</small>
               <button type="submit" class="vx-btn is-primary" id="${uid}_saveBtn">Save Accounting Master</button>
             </div>
           </form>
@@ -1977,7 +2459,7 @@
         <div id="${uid}_paneRegister" hidden>
           <div class="vx-sheet-wrap vx-reg-scroll">
             <table class="vx-excel-table">
-              <thead><tr><th>Vehicle ID</th><th>Invoice No / Date</th><th>Dealer / Supplier</th><th>Cost (₹)</th><th>Method / Life</th><th>Co. Act %</th><th>IT %</th><th>Loan</th><th style="width:80px;">Open</th></tr></thead>
+              <thead><tr><th>Vehicle ID</th><th>PO / Invoice</th><th>Dealer / Supplier</th><th>Chassis + Body (₹)</th><th>Method / Life</th><th>Co. Act %</th><th>IT %</th><th>Loan</th><th style="width:80px;">Open</th></tr></thead>
               <tbody id="${uid}_regBody"></tbody>
             </table>
           </div>
@@ -2012,9 +2494,25 @@
     }
     root.querySelectorAll(".vx-sheet-tab").forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
-    [["quotDate", "quotDateHint"], ["invDate", "invDateHint"], ["ptuDate", "ptuDateHint"], ["loanAgrDate", "loanAgrDateHint"]].forEach(([i, h]) => {
-      const el = document.getElementById(`${uid}_${i}`);
-      el.addEventListener("change", () => { document.getElementById(`${uid}_${h}`).textContent = fmtDate(el.value); });
+    root.querySelectorAll("[data-dep-tab]").forEach(btn => {
+      btn.onclick = () => {
+        state.depTab = btn.dataset.depTab;
+        root.querySelectorAll("[data-dep-tab]").forEach(b => b.classList.toggle("is-active", b === btn));
+        recalcDepreciation(false, false);
+      };
+    });
+
+    const ptuDateEl = document.getElementById(`${uid}_ptuDate`);
+    const loanAgrDateEl = document.getElementById(`${uid}_loanAgrDate`);
+    ptuDateEl.addEventListener("change", () => {
+      const info = getFyInfo(ptuDateEl.value);
+      document.getElementById(`${uid}_ptuDateHint`).textContent = ptuDateEl.value
+        ? `${fmtDate(ptuDateEl.value)}${info ? ` · ${info.fyLabel} (${info.daysRemaining}/${info.daysInFy} days remaining${info.isHalfYearIT ? " · IT <180d Half-Yr Rule" : ""})` : ""}`
+        : "";
+      recalcDepreciation(false, false);
+    });
+    loanAgrDateEl.addEventListener("change", () => {
+      document.getElementById(`${uid}_loanAgrDateHint`).textContent = fmtDate(loanAgrDateEl.value);
     });
 
     function updateHypUI() {
@@ -2029,6 +2527,20 @@
       btn.onclick = () => { state.hasHypothecation = btn.dataset.hyp === "YES" ? true : btn.dataset.hyp === "NO" ? false : null; state.hypSyncedFromComp = false; updateHypUI(); };
     });
 
+    function updateEmi() {
+      const res = computeLoanEmi(
+        document.getElementById(`${uid}_loanAmt`).value,
+        document.getElementById(`${uid}_loanRate`).value,
+        document.getElementById(`${uid}_loanTenure`).value
+      );
+      document.getElementById(`${uid}_emiMonthly`).textContent = res ? fmtMoney(res.emi) : "—";
+      document.getElementById(`${uid}_emiInterest`).textContent = res ? fmtMoney(res.totalInterest) : "—";
+      document.getElementById(`${uid}_emiTotal`).textContent = res ? fmtMoney(res.totalPayable) : "—";
+    }
+    ["loanAmt", "loanRate", "loanTenure"].forEach(id => {
+      document.getElementById(`${uid}_${id}`).addEventListener("input", updateEmi);
+    });
+
     const dealerInput = document.getElementById(`${uid}_dealerSearch`);
     const dealerMenu = document.getElementById(`${uid}_dealerMenu`);
     const dealerMeta = document.getElementById(`${uid}_dealerMeta`);
@@ -2039,7 +2551,7 @@
       const list = ql ? state.suppliers.filter(s => [s.party_code, s.legal_name, s.trade_name].some(x => String(x || "").toLowerCase().includes(ql))) : state.suppliers;
       dealerMenu.innerHTML = list.length
         ? list.slice(0, 60).map(s => `<button type="button" class="vx-combo-opt" data-pid="${esc(s.party_id)}"><span><b>${esc(s.party_code)}</b> · ${esc(s.legal_name)}</span>${Array.isArray(s.roles) && s.roles.includes("SUPPLIER") ? `<span class="vx-combo-meta">SUPPLIER</span>` : ""}</button>`).join("")
-        : `<div style="padding:7px 9px;font-size:11px;color:#64748b;">No matching parties. Type Dealer Name manually below.</div>`;
+        : `<div style="padding:7px 9px;font-size:11px;color:#64748b;">No matching parties — type dealer name manually.</div>`;
       dealerMenu.hidden = false;
       dealerMenu.querySelectorAll("[data-pid]").forEach(btn => {
         btn.addEventListener("mousedown", e => {
@@ -2057,52 +2569,212 @@
     }
     dealerInput.addEventListener("focus", () => { combo.closeAll(); renderDealerMenu(dealerInput.value.includes("—") ? "" : dealerInput.value); });
     dealerInput.addEventListener("input", () => {
+      dealerNameEl.value = dealerInput.value.includes("—") ? dealerInput.value.split("—").slice(1).join("—").trim() : dealerInput.value;
       if (!dealerInput.value.trim()) { state.dealerPartyId = null; state.dealerPartyCode = ""; dealerMeta.textContent = ""; }
       renderDealerMenu(dealerInput.value);
     });
     dealerInput.addEventListener("blur", () => { setTimeout(() => { dealerMenu.hidden = true; }, 170); });
 
+    // Swappable Body Assets Table Renderer
+    function calcBodyTotal(b) {
+      return Number(((Number(b.base_cost) || 0) + (Number(b.gst_cap) || 0) + (Number(b.other_cost) || 0)).toFixed(2));
+    }
+
+    function renderBodyAssets() {
+      const tb = document.getElementById(`${uid}_bodyAssetsTbody`);
+      if (!state.bodyAssets.length) {
+        tb.innerHTML = `<tr><td colspan="16" class="vx-empty" style="padding:12px !important;">No body asset added yet. Click <strong>+ Add / Replace Body</strong> to record a separate body purchase &amp; useful life.</td></tr>`;
+        document.getElementById(`${uid}_bodyTotalLbl`).textContent = "₹0.00";
+        return;
+      }
+      tb.innerHTML = state.bodyAssets.map((b, i) => {
+        const tot = calcBodyTotal(b);
+        const autoRate = tot > 0 ? computeCompaniesActRate(b.dep_method || "SLM", tot, tot * 0.05, b.useful_life_years || 8) : null;
+        const rateDisp = (b.dep_rate !== null && b.dep_rate !== undefined && b.dep_rate !== "") ? b.dep_rate : (autoRate ?? "");
+        const active = b.is_active !== false;
+        return `
+          <tr class="${active ? "" : "vx-body-archived"}" data-bidx="${i}">
+            <td class="vx-h-act">
+              <button type="button" class="vx-yn-btn ${active ? "is-yes is-on" : "is-no is-on"}" data-btoggle="${i}" style="padding:2px 7px;font-size:9.5px;">${active ? "YES" : "OLD"}</button>
+            </td>
+            <td><input type="text" id="${uid}_ba_lbl_${i}" name="ba_label_${i}" class="vx-cell-input" autocomplete="off" data-bf="${i}:body_label" value="${esc(b.body_label || "")}" placeholder="Body #${i + 1}"></td>
+            <td><input type="text" id="${uid}_ba_po_${i}" name="ba_po_no_${i}" class="vx-cell-input vx-mono" autocomplete="off" data-bf="${i}:po_no" value="${esc(b.po_no || "")}" placeholder="PO"></td>
+            <td><input type="date" id="${uid}_ba_pod_${i}" name="ba_po_date_${i}" class="vx-cell-input" autocomplete="off" data-bf="${i}:po_date" value="${esc(b.po_date || "")}"></td>
+            <td><input type="text" id="${uid}_ba_inv_${i}" name="ba_inv_no_${i}" class="vx-cell-input vx-mono" autocomplete="off" data-bf="${i}:invoice_no" value="${esc(b.invoice_no || "")}" placeholder="INV"></td>
+            <td><input type="date" id="${uid}_ba_invd_${i}" name="ba_inv_date_${i}" class="vx-cell-input" autocomplete="off" data-bf="${i}:invoice_date" value="${esc(b.invoice_date || "")}"></td>
+            <td><input type="text" id="${uid}_ba_sup_${i}" name="ba_dealer_${i}" class="vx-cell-input" autocomplete="off" data-bf="${i}:dealer_name" value="${esc(b.dealer_name || "")}" placeholder="Fabricator name"></td>
+            <td><input type="number" id="${uid}_ba_base_${i}" name="ba_base_${i}" class="vx-cell-input" step="0.01" min="0" autocomplete="off" data-bf="${i}:base_cost" value="${esc(b.base_cost ?? "")}" placeholder="0"></td>
+            <td><input type="number" id="${uid}_ba_gst_${i}" name="ba_gst_${i}" class="vx-cell-input" step="0.01" min="0" autocomplete="off" data-bf="${i}:gst_cap" value="${esc(b.gst_cap ?? "")}" placeholder="0"></td>
+            <td><input type="number" id="${uid}_ba_oth_${i}" name="ba_oth_${i}" class="vx-cell-input" step="0.01" min="0" autocomplete="off" data-bf="${i}:other_cost" value="${esc(b.other_cost ?? "")}" placeholder="0"></td>
+            <td class="vx-h-total" id="${uid}_ba_tot_${i}">${fmtMoney(tot)}</td>
+            <td><input type="date" id="${uid}_ba_ptu_${i}" name="ba_ptu_${i}" class="vx-cell-input" autocomplete="off" data-bf="${i}:put_to_use_date" value="${esc(b.put_to_use_date || "")}"></td>
+            <td><input type="number" id="${uid}_ba_life_${i}" name="ba_life_${i}" class="vx-cell-input" step="0.5" min="0.5" max="100" autocomplete="off" data-bf="${i}:useful_life_years" value="${esc(b.useful_life_years ?? 8)}"></td>
+            <td class="vx-h-act">
+              <button type="button" class="vx-chip-btn" data-bmeth="${i}" style="font-size:9.5px;">${b.dep_method === "WDV" ? "WDV" : "SLM"}</button>
+            </td>
+            <td><input type="number" id="${uid}_ba_rate_${i}" name="ba_rate_${i}" class="vx-cell-input" step="0.01" min="0" max="100" autocomplete="off" data-bf="${i}:dep_rate" value="${esc(rateDisp)}" placeholder="Auto"></td>
+            <td class="vx-h-act"><button type="button" class="vx-comp-del-btn" data-bdel="${i}" title="Delete row">&times;</button></td>
+          </tr>`;
+      }).join("");
+
+      tb.querySelectorAll("[data-btoggle]").forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.btoggle);
+          state.bodyAssets[i].is_active = state.bodyAssets[i].is_active === false;
+          renderBodyAssets();
+          recalcDepreciation(false, false);
+        };
+      });
+      tb.querySelectorAll("[data-bmeth]").forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.bmeth);
+          const b = state.bodyAssets[i];
+          b.dep_method = b.dep_method === "WDV" ? "SLM" : "WDV";
+          const tot = calcBodyTotal(b);
+          b.dep_rate = tot > 0 ? computeCompaniesActRate(b.dep_method, tot, tot * 0.05, b.useful_life_years || 8) : null;
+          renderBodyAssets();
+          recalcDepreciation(false, false);
+        };
+      });
+      tb.querySelectorAll("[data-bdel]").forEach(btn => {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.bdel);
+          state.bodyAssets.splice(i, 1);
+          renderBodyAssets();
+          recalcDepreciation(false, false);
+        };
+      });
+      tb.querySelectorAll("[data-bf]").forEach(inp => {
+        const [iStr, field] = inp.dataset.bf.split(":");
+        const i = Number(iStr);
+        const ev = inp.type === "date" ? "change" : "input";
+        inp.addEventListener(ev, () => {
+          state.bodyAssets[i][field] = inp.value;
+          if (["base_cost", "gst_cap", "other_cost", "useful_life_years"].includes(field)) {
+            const tot = calcBodyTotal(state.bodyAssets[i]);
+            const cell = document.getElementById(`${uid}_ba_tot_${i}`);
+            if (cell) cell.textContent = fmtMoney(tot);
+            if (tot > 0 && (field === "useful_life_years" || state.bodyAssets[i].dep_rate === null || state.bodyAssets[i].dep_rate === "")) {
+              const r = computeCompaniesActRate(state.bodyAssets[i].dep_method || "SLM", tot, tot * 0.05, state.bodyAssets[i].useful_life_years || 8);
+              state.bodyAssets[i].dep_rate = r;
+              const rEl = document.getElementById(`${uid}_ba_rate_${i}`);
+              if (rEl && field === "useful_life_years") rEl.value = r ?? "";
+            }
+          }
+          recalcDepreciation(false, false);
+        });
+      });
+
+      const activeTotal = state.bodyAssets.filter(b => b.is_active !== false).reduce((s, b) => s + calcBodyTotal(b), 0);
+      document.getElementById(`${uid}_bodyTotalLbl`).textContent = fmtMoney(activeTotal);
+    }
+
+    document.getElementById(`${uid}_addBodyBtn`).onclick = () => {
+      state.bodyAssets.push({
+        id: `BODY-${state.bodyAssets.length + 1}`,
+        is_active: true,
+        body_label: state.bodyAssets.length === 0 ? "Original Body" : `Replacement Body #${state.bodyAssets.length + 1}`,
+        po_no: "", po_date: "", invoice_no: "", invoice_date: "", dealer_name: "",
+        base_cost: "", gst_cap: "", other_cost: "",
+        put_to_use_date: ptuDateEl.value || "",
+        useful_life_years: 8, dep_method: "SLM", dep_rate: ""
+      });
+      renderBodyAssets();
+      recalcDepreciation(false, false);
+    };
+
     const costEl = document.getElementById(`${uid}_cost`);
+    const gstEl = document.getElementById(`${uid}_chassisGst`);
+    const othEl = document.getElementById(`${uid}_otherCap`);
     const salvageEl = document.getElementById(`${uid}_salvage`);
+    const salvagePctEl = document.getElementById(`${uid}_salvagePct`);
     const lifeEl = document.getElementById(`${uid}_life`);
     const caRateEl = document.getElementById(`${uid}_caRate`);
     const itRateEl = document.getElementById(`${uid}_itRate`);
     const methodEl = document.getElementById(`${uid}_depMethod`);
 
     function recalcDepreciation(forceAutoSalvage = false, forceAutoRate = false) {
-      const cost = Number(costEl.value);
-      const hasCost = Number.isFinite(cost) && cost > 0;
-      if (hasCost && (forceAutoSalvage || (!state.salvageManual && salvageEl.value === ""))) {
-        salvageEl.value = (cost * 0.05).toFixed(2);
+      const chassisTotal = Number(((Number(costEl.value) || 0) + (Number(gstEl.value) || 0) + (Number(othEl.value) || 0)).toFixed(2));
+      const hasChassis = chassisTotal > 0;
+      document.getElementById(`${uid}_chassisTotalCell`).textContent = fmtMoney(chassisTotal);
+      document.getElementById(`${uid}_chassisTotalLbl`).textContent = fmtMoney(chassisTotal);
+
+      if (hasChassis && (forceAutoSalvage || (!state.salvageManual && salvageEl.value === ""))) {
+        const pct = Number(salvagePctEl.value || 5);
+        salvageEl.value = ((chassisTotal * pct) / 100).toFixed(2);
       }
       const salvage = Number(salvageEl.value || 0);
+      const effSalvPct = hasChassis ? (salvage / chassisTotal) * 100 : Number(salvagePctEl.value || 5);
+      document.getElementById(`${uid}_salvageWarn`).hidden = !(hasChassis && effSalvPct > 5.05);
+
       const life = Number(lifeEl.value || 0);
       const method = methodEl.value || "SLM";
-      const autoRate = computeCompaniesActRate(method, cost, salvage, life);
+      const autoRate = computeCompaniesActRate(method, chassisTotal, salvage, life);
       if ((forceAutoRate || !state.rateManual) && autoRate !== null) caRateEl.value = autoRate.toFixed(2);
       const caRate = Number(caRateEl.value || 0);
       const itRate = Number(itRateEl.value || 0);
 
-      document.getElementById(`${uid}_kpiBase`).textContent = hasCost ? fmtMoney(Math.max(0, cost - salvage)) : "—";
-      document.getElementById(`${uid}_kpiMethodLbl`).textContent = `${method} · ${life || 0} yrs @ ${caRate || 0}%`;
+      const chassisSched = buildDepSchedule(method, chassisTotal, salvage, life, caRate, ptuDateEl.value);
+      const activeBodies = state.bodyAssets.filter(b => b.is_active !== false);
+      const activeBodyTotal = activeBodies.reduce((s, b) => s + calcBodyTotal(b), 0);
+      document.getElementById(`${uid}_bodyTotalLbl`).textContent = fmtMoney(activeBodyTotal);
 
-      const sched = buildDepSchedule(method, cost, salvage, life, caRate);
-      if (sched.length) {
-        document.getElementById(`${uid}_kpiYr1`).textContent = fmtMoney(sched[0].annual);
-        document.getElementById(`${uid}_kpiMon`).textContent = fmtMoney(sched[0].monthly);
-        document.getElementById(`${uid}_depBody`).innerHTML = sched.map(r => `<tr><td>Yr ${r.year}</td><td>${fmtMoney(r.opening)}</td><td>${fmtMoney(r.annual)}</td><td>${fmtMoney(r.monthly)}</td><td>${fmtMoney(r.closing)}</td></tr>`).join("");
+      const bodyScheds = activeBodies.map(b => {
+        const tot = calcBodyTotal(b);
+        if (tot <= 0) return [];
+        const bSalv = tot * 0.05;
+        const bLife = Number(b.useful_life_years || 8);
+        const bMeth = b.dep_method === "WDV" ? "WDV" : "SLM";
+        const bRate = (b.dep_rate !== "" && b.dep_rate !== null && b.dep_rate !== undefined)
+          ? Number(b.dep_rate)
+          : (computeCompaniesActRate(bMeth, tot, bSalv, bLife) || 0);
+        return buildDepSchedule(bMeth, tot, bSalv, bLife, bRate, b.put_to_use_date || ptuDateEl.value);
+      });
+
+      const bodyMerged = mergeDepSchedules(bodyScheds);
+      const combinedSched = mergeDepSchedules([chassisSched, ...bodyScheds]);
+      const combinedTotal = chassisTotal + activeBodyTotal;
+
+      document.getElementById(`${uid}_kpiCombined`).textContent = combinedTotal > 0 ? fmtMoney(combinedTotal) : "—";
+      document.getElementById(`${uid}_kpiSplitLbl`).textContent = `C: ₹${Math.round(chassisTotal).toLocaleString("en-IN")} + B: ₹${Math.round(activeBodyTotal).toLocaleString("en-IN")}`;
+
+      const fyInfo = getFyInfo(ptuDateEl.value);
+      document.getElementById(`${uid}_kpiDays`).textContent = fyInfo ? `${fyInfo.daysRemaining}d` : "365d";
+      document.getElementById(`${uid}_kpiFyLbl`).textContent = fyInfo ? `${fyInfo.fyLabel} (of ${fyInfo.daysInFy}d)` : "Enter Put-to-Use Date";
+
+      const displaySched = state.depTab === "CHASSIS" ? chassisSched : state.depTab === "BODY" ? bodyMerged : combinedSched;
+      document.getElementById(`${uid}_kpiMethodLbl`).textContent = `${state.depTab} · ${method} ${caRate || 0}%`;
+
+      if (displaySched.length) {
+        document.getElementById(`${uid}_kpiYr1`).textContent = fmtMoney(displaySched[0].annual);
+        document.getElementById(`${uid}_kpiMon`).textContent = fmtMoney(displaySched[0].monthly);
+        document.getElementById(`${uid}_depBody`).innerHTML = displaySched.map(r => `
+          <tr>
+            <td>${esc(r.fyLabel)}</td>
+            <td>${esc(r.days)}</td>
+            <td>${fmtMoney(r.opening)}</td>
+            <td>${fmtMoney(r.annual)}</td>
+            <td>${fmtMoney(r.monthly)}</td>
+            <td>${fmtMoney(r.closing)}</td>
+          </tr>`).join("");
       } else {
         document.getElementById(`${uid}_kpiYr1`).textContent = "—";
         document.getElementById(`${uid}_kpiMon`).textContent = "—";
-        document.getElementById(`${uid}_depBody`).innerHTML = `<tr class="vx-dep-empty"><td colspan="5">Enter Asset Cost &amp; Useful Life to preview live year-by-year depreciation schedule.</td></tr>`;
+        document.getElementById(`${uid}_depBody`).innerHTML = `<tr class="vx-dep-empty"><td colspan="6">Enter ${state.depTab === "BODY" ? "Active Body Cost" : "Chassis Cost"} &amp; Useful Life to preview live schedule.</td></tr>`;
       }
-      if (hasCost && itRate > 0) {
-        const itFull = (cost * itRate) / 100;
-        document.getElementById(`${uid}_kpiIt`).textContent = fmtMoney(itFull);
-        document.getElementById(`${uid}_kpiItLbl`).textContent = `Half-Yr (<180d): ${fmtMoney(itFull / 2)}`;
+
+      if (combinedTotal > 0 && itRate > 0) {
+        const isHalf = Boolean(fyInfo && fyInfo.isHalfYearIT);
+        const itFull = (combinedTotal * itRate) / 100;
+        const itYr1 = isHalf ? itFull / 2 : itFull;
+        document.getElementById(`${uid}_kpiIt`).textContent = fmtMoney(itYr1);
+        document.getElementById(`${uid}_kpiItLbl`).textContent = isHalf ? `50% Half-Yr (<180d)` : `100% Full Yr (≥180d)`;
+        document.getElementById(`${uid}_itRuleNote`).textContent = isHalf
+          ? `Detected ${fyInfo.daysRemaining} days in ${fyInfo.fyLabel} (< 180 days) → 50% Income Tax depreciation applied automatically.`
+          : `Income Tax Act: Put-to-Use < 180 days in FY → 50% rate in Year 1; ≥ 180 days → 100% rate.`;
       } else {
         document.getElementById(`${uid}_kpiIt`).textContent = "—";
-        document.getElementById(`${uid}_kpiItLbl`).textContent = "Half-Yr: —";
+        document.getElementById(`${uid}_kpiItLbl`).textContent = "100% / 50% rule";
       }
     }
 
@@ -2112,12 +2784,18 @@
     }
     root.querySelectorAll("[data-method]").forEach(b => { b.onclick = () => { setMethodUI(b.dataset.method); state.rateManual = false; recalcDepreciation(false, true); }; });
     root.querySelectorAll("[data-it-rate]").forEach(b => { b.onclick = () => { itRateEl.value = b.dataset.itRate; recalcDepreciation(false, false); }; });
-    costEl.addEventListener("input", () => recalcDepreciation(false, false));
-    salvageEl.addEventListener("input", () => { state.salvageManual = true; recalcDepreciation(false, false); });
+    [costEl, gstEl, othEl].forEach(el => el.addEventListener("input", () => recalcDepreciation(false, false)));
+    salvagePctEl.addEventListener("input", () => { state.salvageManual = false; recalcDepreciation(true, false); });
+    salvageEl.addEventListener("input", () => {
+      state.salvageManual = true;
+      const tot = (Number(costEl.value) || 0) + (Number(gstEl.value) || 0) + (Number(othEl.value) || 0);
+      if (tot > 0 && salvageEl.value !== "") salvagePctEl.value = ((Number(salvageEl.value) / tot) * 100).toFixed(2);
+      recalcDepreciation(false, false);
+    });
     lifeEl.addEventListener("input", () => { state.rateManual = false; recalcDepreciation(false, true); });
     caRateEl.addEventListener("input", () => { state.rateManual = true; recalcDepreciation(false, false); });
     itRateEl.addEventListener("input", () => recalcDepreciation(false, false));
-    document.getElementById(`${uid}_salvage5Btn`).onclick = () => { state.salvageManual = false; recalcDepreciation(true, false); };
+    document.getElementById(`${uid}_salvage5Btn`).onclick = () => { salvagePctEl.value = "5"; state.salvageManual = false; recalcDepreciation(true, false); };
     document.getElementById(`${uid}_caAutoBtn`).onclick = () => { state.rateManual = false; recalcDepreciation(false, true); };
 
     const picker = makeVehiclePicker({
@@ -2135,23 +2813,29 @@
         const res = await api(`/api/vhc-basic/accounting/${v.vehicle_id}`);
         const a = res?.record || null;
         const compHyp = res?.compliance_hypothecation;
+        document.getElementById(`${uid}_poNo`).value = a?.po_no || "";
+        document.getElementById(`${uid}_poDate`).value = a?.po_date || "";
         document.getElementById(`${uid}_quotNo`).value = a?.quotation_no || "";
         document.getElementById(`${uid}_quotDate`).value = a?.quotation_date || "";
-        document.getElementById(`${uid}_quotDateHint`).textContent = fmtDate(a?.quotation_date);
         document.getElementById(`${uid}_invNo`).value = a?.invoice_no || "";
         document.getElementById(`${uid}_invDate`).value = a?.invoice_date || "";
-        document.getElementById(`${uid}_invDateHint`).textContent = fmtDate(a?.invoice_date);
         state.dealerPartyId = a?.dealer_party_id || null;
         state.dealerPartyCode = a?.dealer_party_code || "";
-        dealerInput.value = a?.dealer_party_code ? `${a.dealer_party_code} — ${a.dealer_name || ""}` : "";
+        dealerInput.value = a?.dealer_party_code ? `${a.dealer_party_code} — ${a.dealer_name || ""}` : (a?.dealer_name || "");
         dealerMeta.textContent = a?.dealer_party_id ? `Linked Party ID #${a.dealer_party_id} (${a.dealer_party_code || ""})` : "";
         dealerNameEl.value = a?.dealer_name || "";
         document.getElementById(`${uid}_acctClass`).value = a?.acct_classification || "";
         document.getElementById(`${uid}_itClass`).value = a?.it_classification || "";
         document.getElementById(`${uid}_assetNature`).value = a?.asset_nature || "";
-        document.getElementById(`${uid}_ptuDate`).value = a?.put_to_use_date || "";
-        document.getElementById(`${uid}_ptuDateHint`).textContent = fmtDate(a?.put_to_use_date);
+        ptuDateEl.value = a?.put_to_use_date || "";
+        const fyInfo = getFyInfo(ptuDateEl.value);
+        document.getElementById(`${uid}_ptuDateHint`).textContent = ptuDateEl.value
+          ? `${fmtDate(ptuDateEl.value)}${fyInfo ? ` · ${fyInfo.fyLabel} (${fyInfo.daysRemaining}/${fyInfo.daysInFy} days)` : ""}`
+          : "";
         costEl.value = a?.asset_cost ?? "";
+        gstEl.value = a?.chassis_gst_cap ?? "";
+        othEl.value = a?.other_cap_cost ?? "";
+        salvagePctEl.value = a?.salvage_pct ?? "5";
         salvageEl.value = a?.salvage_value ?? "";
         state.salvageManual = Boolean(a && a.salvage_value !== null && a.salvage_value !== undefined);
         document.getElementById(`${uid}_glCode`).value = a?.asset_gl_code || "";
@@ -2165,18 +2849,27 @@
         }
         document.getElementById(`${uid}_lender`).value = a?.lender_name || "";
         document.getElementById(`${uid}_loanAgrNo`).value = a?.loan_agreement_no || "";
-        document.getElementById(`${uid}_loanAgrDate`).value = a?.loan_agreement_date || "";
+        loanAgrDateEl.value = a?.loan_agreement_date || "";
         document.getElementById(`${uid}_loanAgrDateHint`).textContent = fmtDate(a?.loan_agreement_date);
         document.getElementById(`${uid}_loanRef`).value = a?.loan_account_ref || "";
         document.getElementById(`${uid}_loanAmt`).value = a?.loan_amount ?? "";
+        document.getElementById(`${uid}_loanRate`).value = a?.loan_interest_rate ?? "";
+        document.getElementById(`${uid}_loanTenure`).value = a?.loan_tenure_months ?? "";
         setMethodUI(a?.dep_method === "WDV" ? "WDV" : "SLM");
         lifeEl.value = a?.useful_life_years ?? "8";
         caRateEl.value = a?.companies_act_dep_rate ?? "";
         state.rateManual = Boolean(a && a.companies_act_dep_rate !== null && a.companies_act_dep_rate !== undefined);
         itRateEl.value = a?.it_dep_rate ?? "30";
+        state.bodyAssets = Array.isArray(a?.body_assets) ? JSON.parse(JSON.stringify(a.body_assets)) : [];
         document.getElementById(`${uid}_notes`).value = a?.notes || "";
         updateHypUI();
+        updateEmi();
+        renderBodyAssets();
         recalcDepreciation(false, false);
+        if (att.getPendingCount() > 0) {
+          const fl = await att.flushPending(v.vehicle_id);
+          if (fl.uploaded) banner.show(`Auto-uploaded ${fl.uploaded} queued attachment(s) to ${v.vehicle_code}.`, "success");
+        }
         await att.loadForVehicle(v.vehicle_id);
       } catch (err) {
         banner.show(err.message || "Could not load accounting master.", "error");
@@ -2190,18 +2883,21 @@
         tb.innerHTML = `<tr><td colspan="9" class="vx-empty">No accounting masters saved yet.</td></tr>`;
         return;
       }
-      tb.innerHTML = state.records.map((r, i) => `
-        <tr class="${i % 2 === 1 ? "vx-row-zebra" : ""}">
-          <td class="vx-pad vx-mono">${esc(r.vehicle_code)}</td>
-          <td class="vx-pad vx-mono">${esc(r.invoice_no || "—")}${r.invoice_date ? `<br><small style="color:#64748b;">${esc(fmtDate(r.invoice_date))}</small>` : ""}</td>
-          <td class="vx-pad">${r.dealer_party_code ? `<b class="vx-mono">${esc(r.dealer_party_code)}</b> · ` : ""}${esc(r.dealer_name || "—")}</td>
-          <td class="vx-pad vx-mono">${r.asset_cost !== null && r.asset_cost !== undefined ? esc(fmtMoney(r.asset_cost)) : "—"}</td>
-          <td class="vx-pad vx-mono">${esc(r.dep_method || "SLM")} / ${esc(r.useful_life_years ?? "—")}y</td>
-          <td class="vx-pad vx-mono">${r.companies_act_dep_rate !== null && r.companies_act_dep_rate !== undefined ? esc(r.companies_act_dep_rate) + "%" : "—"}</td>
-          <td class="vx-pad vx-mono">${r.it_dep_rate !== null && r.it_dep_rate !== undefined ? esc(r.it_dep_rate) + "%" : "—"}</td>
-          <td class="vx-pad">${r.has_hypothecation === true ? `<span class="vx-badge is-no">YES</span>` : r.has_hypothecation === false ? `<span class="vx-badge is-yes">NO</span>` : "—"}</td>
-          <td class="vx-pad"><button type="button" class="vx-btn is-sm" data-open="${esc(r.vehicle_id)}">Open</button></td>
-        </tr>`).join("");
+      tb.innerHTML = state.records.map((r, i) => {
+        const tot = (Number(r.asset_cost || 0) + Number(r.chassis_gst_cap || 0) + Number(r.other_cap_cost || 0) + Number(r.body_cost || 0));
+        return `
+          <tr class="${i % 2 === 1 ? "vx-row-zebra" : ""}">
+            <td class="vx-pad vx-mono">${esc(r.vehicle_code)}</td>
+            <td class="vx-pad vx-mono" style="font-size:10.5px;">${r.po_no ? `PO: ${esc(r.po_no)}<br>` : ""}${esc(r.invoice_no || "—")}${r.invoice_date ? `<br><small style="color:#64748b;">${esc(fmtDate(r.invoice_date))}</small>` : ""}</td>
+            <td class="vx-pad">${r.dealer_party_code ? `<b class="vx-mono">${esc(r.dealer_party_code)}</b> · ` : ""}${esc(r.dealer_name || "—")}</td>
+            <td class="vx-pad vx-mono">${tot > 0 ? esc(fmtMoney(tot)) : "—"}${Number(r.body_cost) > 0 ? `<br><small style="color:#64748b;">incl. Body ${esc(fmtMoney(r.body_cost))}</small>` : ""}</td>
+            <td class="vx-pad vx-mono">${esc(r.dep_method || "SLM")} / ${esc(r.useful_life_years ?? "—")}y</td>
+            <td class="vx-pad vx-mono">${r.companies_act_dep_rate !== null && r.companies_act_dep_rate !== undefined ? esc(r.companies_act_dep_rate) + "%" : "—"}</td>
+            <td class="vx-pad vx-mono">${r.it_dep_rate !== null && r.it_dep_rate !== undefined ? esc(r.it_dep_rate) + "%" : "—"}</td>
+            <td class="vx-pad">${r.has_hypothecation === true ? `<span class="vx-badge is-no">YES</span>` : r.has_hypothecation === false ? `<span class="vx-badge is-yes">NO</span>` : "—"}</td>
+            <td class="vx-pad"><button type="button" class="vx-btn is-sm" data-open="${esc(r.vehicle_id)}">Open</button></td>
+          </tr>`;
+      }).join("");
       tb.querySelectorAll("[data-open]").forEach(btn => {
         btn.onclick = () => { const v = state.vehicles.find(x => String(x.vehicle_id) === String(btn.dataset.open)); if (v) { switchTab("form"); loadFor(v); } };
       });
@@ -2212,6 +2908,8 @@
       banner.clear();
       if (!state.selectedVehicle) return banner.show("Please search and select a Vehicle first.", "error");
       const payload = {
+        po_no: document.getElementById(`${uid}_poNo`).value || null,
+        po_date: document.getElementById(`${uid}_poDate`).value || null,
         quotation_no: document.getElementById(`${uid}_quotNo`).value || null,
         quotation_date: document.getElementById(`${uid}_quotDate`).value || null,
         invoice_no: document.getElementById(`${uid}_invNo`).value || null,
@@ -2222,21 +2920,27 @@
         acct_classification: document.getElementById(`${uid}_acctClass`).value || null,
         it_classification: document.getElementById(`${uid}_itClass`).value || null,
         asset_nature: document.getElementById(`${uid}_assetNature`).value || null,
-        put_to_use_date: document.getElementById(`${uid}_ptuDate`).value || null,
+        put_to_use_date: ptuDateEl.value || null,
         asset_cost: costEl.value || null,
+        chassis_gst_cap: gstEl.value || null,
+        other_cap_cost: othEl.value || null,
         salvage_value: salvageEl.value || null,
+        salvage_pct: salvagePctEl.value || 5,
         asset_gl_code: document.getElementById(`${uid}_glCode`).value || null,
         cost_center: document.getElementById(`${uid}_costCenter`).value || null,
         has_hypothecation: state.hasHypothecation,
         lender_name: state.hasHypothecation ? (document.getElementById(`${uid}_lender`).value || null) : null,
         loan_agreement_no: state.hasHypothecation ? (document.getElementById(`${uid}_loanAgrNo`).value || null) : null,
-        loan_agreement_date: state.hasHypothecation ? (document.getElementById(`${uid}_loanAgrDate`).value || null) : null,
+        loan_agreement_date: state.hasHypothecation ? (loanAgrDateEl.value || null) : null,
         loan_account_ref: state.hasHypothecation ? (document.getElementById(`${uid}_loanRef`).value || null) : null,
         loan_amount: state.hasHypothecation ? (document.getElementById(`${uid}_loanAmt`).value || null) : null,
+        loan_interest_rate: state.hasHypothecation ? (document.getElementById(`${uid}_loanRate`).value || null) : null,
+        loan_tenure_months: state.hasHypothecation ? (document.getElementById(`${uid}_loanTenure`).value || null) : null,
         dep_method: methodEl.value || "SLM",
         useful_life_years: lifeEl.value || null,
         companies_act_dep_rate: caRateEl.value || null,
         it_dep_rate: itRateEl.value || null,
+        body_assets: state.bodyAssets,
         notes: document.getElementById(`${uid}_notes`).value || null
       };
       const btn = document.getElementById(`${uid}_saveBtn`);
@@ -2244,7 +2948,12 @@
       try {
         const res = await api(`/api/vhc-basic/accounting/${state.selectedVehicle.vehicle_id}`, payload, "PUT");
         if (res?.options) state.options = res.options;
-        banner.show(res?.message || "Accounting master saved.", "success");
+        let msg = res?.message || "Accounting master saved.";
+        if (att.getPendingCount() > 0) {
+          const fl = await att.flushPending(state.selectedVehicle.vehicle_id);
+          if (fl.uploaded) msg += ` Uploaded ${fl.uploaded} queued attachment(s).`;
+        }
+        banner.show(msg, "success");
         await refresh();
       } catch (err) {
         banner.show(err.message || "Could not save accounting master.", "error");
@@ -2278,6 +2987,8 @@
     }
 
     updateHypUI();
+    updateEmi();
+    renderBodyAssets();
     combo.bindAll();
     att.bindPickers();
     recalcDepreciation(false, false);
@@ -2388,7 +3099,7 @@
       const att = all.length - own;
       const sp = all.filter(x => x.goods_tier === "SPECIAL").length;
       const hz = all.filter(x => x.goods_tier === "HAZARDOUS").length;
-      const cost = all.reduce((s, x) => s + (Number(x.asset_cost) || 0), 0);
+      const cost = all.reduce((s, x) => s + (Number(x.total_cap_cost ?? x.asset_cost) || 0), 0);
       const files = all.reduce((s, x) => s + (Number(x.attachment_count) || 0), 0);
       const avgPct = all.length ? Math.round(all.reduce((s, x) => s + (Number(x.completion_pct) || 0), 0) / all.length) : 0;
       document.getElementById(`${uid}_totalChip`).textContent = `${all.length} VEHICLE${all.length === 1 ? "" : "S"}`;
@@ -2421,7 +3132,7 @@
             <span class="${r.has_body ? "vx-dot-ok" : "vx-dot-no"}">B</span>·<span class="${r.has_compliance ? "vx-dot-ok" : "vx-dot-no"}">C</span>·<span class="${r.has_maintenance ? "vx-dot-ok" : "vx-dot-no"}">M</span>·<span class="${r.has_accounting ? "vx-dot-ok" : "vx-dot-no"}">A</span>
           </td>
           <td class="vx-pad" style="font-size:10.5px;">${esc(r.invoice_no || "—")}${r.dealer_name ? `<br><span style="color:#64748b;">${esc(r.dealer_name)}</span>` : ""}</td>
-          <td class="vx-pad vx-mono">${r.asset_cost !== null && r.asset_cost !== undefined ? esc(fmtMoney(r.asset_cost)) : "—"}</td>
+          <td class="vx-pad vx-mono">${(r.total_cap_cost ?? r.asset_cost) !== null && (r.total_cap_cost ?? r.asset_cost) !== undefined ? esc(fmtMoney(r.total_cap_cost ?? r.asset_cost)) : "—"}${Number(r.body_cost) > 0 ? `<br><small style="color:#64748b;">+Body ${esc(fmtMoney(r.body_cost))}</small>` : ""}</td>
           <td class="vx-pad vx-mono" style="font-size:10.5px;">${r.companies_act_dep_rate != null ? esc(r.companies_act_dep_rate) + "%" : "—"} / ${r.it_dep_rate != null ? esc(r.it_dep_rate) + "%" : "—"}</td>
           <td class="vx-pad">${r.has_hypothecation === true ? `<span class="vx-badge is-no">YES</span>` : r.has_hypothecation === false ? `<span class="vx-badge is-yes">NO</span>` : "—"}</td>
           <td class="vx-pad vx-mono" style="text-align:center;">${Number(r.attachment_count || 0)}</td>

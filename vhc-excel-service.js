@@ -10,30 +10,81 @@ const {
 
 const SHEET_LOCK_PASS = "RAJA-VHC-SEC-2026";
 
-function buildComplianceColumns() {
+function normalizeCatalog(catalogItems) {
+  if (Array.isArray(catalogItems) && catalogItems.length) {
+    return catalogItems.map(it => ({
+      comp_code: it.comp_code || "",
+      key: it.item_key || it.key,
+      label: it.item_label || it.label,
+      tier: it.tier || "GENERAL",
+      hasType: Boolean(it.has_type || it.hasType || (it.item_key || it.key) === "insurance"),
+      expense_gl_code: it.expense_gl_code || "",
+      cost_center: it.cost_center || ""
+    }));
+  }
+  return COMPLIANCE_ITEMS.map((it, i) => ({
+    comp_code: "CMP-" + String(i + 1).padStart(4, "0"),
+    key: it.key,
+    label: it.label,
+    tier: it.tier,
+    hasType: Boolean(it.hasType),
+    expense_gl_code: "",
+    cost_center: ""
+  }));
+}
+
+function buildComplianceColumns(catalogItems) {
+  const catalog = normalizeCatalog(catalogItems);
   const cols = [
     { key: "vehicle_code", header: "Vehicle ID / Engine No *", hint: "Existing VHC-0001 or Engine No", width: 24, required: true },
     { key: "is_registered", header: "Registered? (YES/NO)", hint: "YES or NO", width: 18, list: ["YES", "NO"] },
     { key: "reg_no", header: "Registration No", hint: "e.g. MH12AB1234", width: 18 },
     { key: "reg_date", header: "Registration Date", hint: "YYYY-MM-DD", width: 16 },
-    { key: "owner_name", header: "Registered Owner Name", hint: "As on RC", width: 24 },
-    { key: "rto_authority", header: "RTO Authority", hint: "e.g. RTO Pune", width: 20 },
+    { key: "owner_name", header: "Registered Owner Name", hint: "Searchable/Addable", width: 24, optionType: "OWNER_NAME" },
+    { key: "rto_authority", header: "Registering Authority (RTO)", hint: "Searchable/Addable", width: 24, optionType: "RTO_AUTHORITY" },
     { key: "has_hypothecation", header: "Hypothecation? (YES/NO)", hint: "YES or NO", width: 20, list: ["YES", "NO"] },
-    { key: "insurance_type", header: "Insurance Type", hint: "3rd Party / Comprehensive", width: 20, optionType: "INSURANCE_TYPE" }
+    { key: "insurance_type", header: "Insurance Type", hint: "3rd Party / Comprehensive", width: 22, optionType: "INSURANCE_TYPE" }
   ];
-  for (const it of COMPLIANCE_ITEMS) {
+  for (const it of catalog) {
+    const tag = `${it.comp_code ? it.comp_code + " " : ""}[${it.tier}]`;
     cols.push({
-      key: `item__${it.key}`,
-      header: `${it.label} (YES/NO)`,
-      hint: it.tier === "GENERAL" ? "YES / NO" : `${it.tier} · YES / NO`,
+      key: `item__${it.key}__applicable`,
+      header: `${tag} ${it.label} (YES/NO)`,
+      hint: `${it.tier} · YES / NO`,
       width: 24,
       list: ["YES", "NO"]
+    });
+    cols.push({
+      key: `item__${it.key}__from_date`,
+      header: `${tag} ${it.label} From Date`,
+      hint: "YYYY-MM-DD",
+      width: 18
+    });
+    cols.push({
+      key: `item__${it.key}__valid_upto`,
+      header: `${tag} ${it.label} To Date`,
+      hint: "YYYY-MM-DD",
+      width: 18
+    });
+    cols.push({
+      key: `item__${it.key}__expense_gl_code`,
+      header: `${tag} ${it.label} Expense GL ID`,
+      hint: "Expense Ledger Code",
+      width: 20,
+      optionType: "EXPENSE_GL"
+    });
+    cols.push({
+      key: `item__${it.key}__cost_center`,
+      header: `${tag} ${it.label} Costing ID`,
+      hint: "Cost Center / Ledger",
+      width: 20,
+      optionType: "COST_CENTER"
     });
   }
   return cols;
 }
 
-const EXCEL_SCHEMAS = {
+const STATIC_SCHEMAS = {
   basic: {
     tcode: "VHC-01",
     title: "VHC-01 · VEHICLE BASIC DETAILS (SECURED TEMPLATE)",
@@ -84,13 +135,6 @@ const EXCEL_SCHEMAS = {
       { key: "capacity_unit", header: "Capacity Unit", hint: "CFT / CBM / KL / MT", width: 15, optionType: "CAPACITY_UNIT" }
     ]
   },
-  compliance: {
-    tcode: "VHC-02",
-    title: "VHC-02 · VEHICLE COMPLIANCE MASTER (SECURED TEMPLATE — NO RENEWAL DATES)",
-    sheetName: "VHC-02 Compliance",
-    color: "FF1D4ED8",
-    columns: buildComplianceColumns()
-  },
   maintenance: {
     tcode: "VHC-03",
     title: "VHC-03 · VEHICLE MAINTENANCE MASTER (SECURED TEMPLATE)",
@@ -103,39 +147,73 @@ const EXCEL_SCHEMAS = {
   },
   accounting: {
     tcode: "VHC-04",
-    title: "VHC-04 · VEHICLE ACCOUNTING & DEPRECIATION MASTER (SECURED TEMPLATE)",
+    title: "VHC-04 · VEHICLE ACCOUNTING (CHASSIS + BODY + LOAN + DEP.)",
     sheetName: "VHC-04 Accounting",
     color: "FF6D28D9",
     columns: [
       { key: "vehicle_code", header: "Vehicle ID / Engine No *", hint: "Existing VHC-0001 or Engine No", width: 24, required: true },
-      { key: "quotation_no", header: "Quotation No", hint: "Reference", width: 18 },
-      { key: "quotation_date", header: "Quotation Date", hint: "YYYY-MM-DD", width: 16 },
-      { key: "invoice_no", header: "Purchase Invoice No", hint: "Tax invoice ref", width: 20 },
-      { key: "invoice_date", header: "Purchase Invoice Date", hint: "YYYY-MM-DD", width: 18 },
-      { key: "dealer_party_code", header: "Dealer / Supplier Code", hint: "From Party Master PRT-xxxx", width: 20 },
-      { key: "dealer_name", header: "Dealer / Supplier Name", hint: "Legal / trade name", width: 26 },
-      { key: "acct_classification", header: "Accounting Asset Class", hint: "Searchable/Addable", width: 28, optionType: "ACCT_CLASSIFICATION" },
-      { key: "it_classification", header: "Income Tax Asset Class", hint: "Searchable/Addable", width: 28, optionType: "IT_CLASSIFICATION" },
+      { key: "po_no", header: "Chassis PO No", hint: "PO ref", width: 16 },
+      { key: "po_date", header: "Chassis PO Date", hint: "YYYY-MM-DD", width: 16 },
+      { key: "quotation_no", header: "Chassis Quotation No", hint: "Reference", width: 18 },
+      { key: "quotation_date", header: "Chassis Quotation Date", hint: "YYYY-MM-DD", width: 16 },
+      { key: "invoice_no", header: "Chassis Invoice No", hint: "Tax invoice ref", width: 18 },
+      { key: "invoice_date", header: "Chassis Invoice Date", hint: "YYYY-MM-DD", width: 18 },
+      { key: "dealer_party_code", header: "Chassis Supplier Code", hint: "Party Master PRT-xxxx", width: 20 },
+      { key: "dealer_name", header: "Chassis Supplier Name", hint: "Legal / trade name", width: 24 },
+      { key: "asset_cost", header: "Chassis Basic Cost (INR)", hint: "Numeric", width: 18 },
+      { key: "chassis_gst_cap", header: "Chassis GST/Cap Tax (INR)", hint: "Non-creditable tax", width: 18 },
+      { key: "other_cap_cost", header: "Other Cap. Cost (INR)", hint: "Freight/RTO/Reg", width: 18 },
+      { key: "body_label", header: "Active Body Desc", hint: "e.g. Reefer 20ft", width: 20 },
+      { key: "body_po_no", header: "Body PO No", hint: "PO ref", width: 15 },
+      { key: "body_po_date", header: "Body PO Date", hint: "YYYY-MM-DD", width: 15 },
+      { key: "body_invoice_no", header: "Body Invoice No", hint: "Tax invoice ref", width: 17 },
+      { key: "body_invoice_date", header: "Body Invoice Date", hint: "YYYY-MM-DD", width: 16 },
+      { key: "body_dealer_name", header: "Body Supplier Name", hint: "Fabricator name", width: 22 },
+      { key: "body_cost", header: "Active Body Cost (INR)", hint: "Numeric", width: 17 },
+      { key: "body_life", header: "Body Useful Life (Yrs)", hint: "Default 8", width: 16 },
+      { key: "acct_classification", header: "Accounting Asset Class", hint: "Searchable/Addable", width: 26, optionType: "ACCT_CLASSIFICATION" },
+      { key: "it_classification", header: "Income Tax Asset Class", hint: "Searchable/Addable", width: 26, optionType: "IT_CLASSIFICATION" },
       { key: "asset_nature", header: "Asset Nature", hint: "Owned / Leased / Attached", width: 20, optionType: "ASSET_NATURE" },
       { key: "put_to_use_date", header: "Put-to-Use Date", hint: "YYYY-MM-DD", width: 16 },
-      { key: "asset_cost", header: "Asset Cost (INR)", hint: "Numeric", width: 16 },
-      { key: "salvage_value", header: "Salvage Value (INR)", hint: "Blank = 5% auto", width: 16 },
-      { key: "asset_gl_code", header: "Asset GL Code", hint: "Ledger code", width: 16 },
-      { key: "cost_center", header: "Cost Center", hint: "Department / Fleet", width: 20 },
+      { key: "salvage_value", header: "Chassis Salvage (INR)", hint: "Blank = 5% auto", width: 17 },
+      { key: "asset_gl_code", header: "Asset GL / Ledger Code", hint: "Balance Sheet GL", width: 20, optionType: "ASSET_GL" },
+      { key: "cost_center", header: "Cost Center / Ledger", hint: "Fleet / Branch / Dept", width: 20, optionType: "COST_CENTER" },
       { key: "has_hypothecation", header: "Hypothecation / Loan? (YES/NO)", hint: "YES or NO", width: 22, list: ["YES", "NO"] },
       { key: "lender_name", header: "Lender / Financier Name", hint: "Bank / NBFC", width: 22 },
-      { key: "loan_agreement_no", header: "Loan Agreement No", hint: "Reference", width: 20 },
-      { key: "loan_agreement_date", header: "Loan Agreement Date", hint: "YYYY-MM-DD", width: 18 },
-      { key: "loan_account_ref", header: "Loan Account Ref", hint: "Future loan link", width: 20 },
+      { key: "loan_agreement_no", header: "Loan Agreement No", hint: "Reference", width: 18 },
+      { key: "loan_agreement_date", header: "Loan Agreement Date", hint: "YYYY-MM-DD", width: 17 },
+      { key: "loan_account_ref", header: "Loan Account Ref", hint: "Future loan link", width: 18 },
       { key: "loan_amount", header: "Loan Amount (INR)", hint: "Numeric", width: 16 },
-      { key: "dep_method", header: "Depreciation Method", hint: "SLM or WDV", width: 18, list: ["SLM", "WDV"] },
+      { key: "loan_interest_rate", header: "Loan Interest (% p.a.)", hint: "For EMI calc", width: 17 },
+      { key: "loan_tenure_months", header: "Loan Tenure (Months)", hint: "e.g. 60", width: 17 },
+      { key: "dep_method", header: "Depreciation Method", hint: "SLM or WDV", width: 17, list: ["SLM", "WDV"] },
       { key: "useful_life_years", header: "Useful Life (Years)", hint: "Default 8 for trucks", width: 16 },
       { key: "companies_act_dep_rate", header: "Co. Act Dep. Rate (%)", hint: "Blank = auto calc", width: 18 },
-      { key: "it_dep_rate", header: "Income Tax Dep. Rate (%)", hint: "30 / 15 / 40", width: 20 },
-      { key: "notes", header: "Accounting Notes", hint: "Remarks", width: 32 }
+      { key: "it_dep_rate", header: "Income Tax Dep. Rate (%)", hint: "30 / 15 / 40", width: 19 },
+      { key: "notes", header: "Accounting Notes", hint: "Remarks", width: 30 }
     ]
   }
 };
+
+function getSchema(moduleKey, catalogItems = null) {
+  if (moduleKey === "compliance") {
+    return {
+      tcode: "VHC-02",
+      title: "VHC-02 · VEHICLE COMPLIANCE MASTER (WITH TIER, GL, COSTING & FROM/TO DATES)",
+      sheetName: "VHC-02 Compliance",
+      color: "FF1D4ED8",
+      columns: buildComplianceColumns(catalogItems)
+    };
+  }
+  return STATIC_SCHEMAS[moduleKey] || null;
+}
+
+const EXCEL_SCHEMAS = new Proxy(STATIC_SCHEMAS, {
+  get(target, prop) {
+    if (prop === "compliance") return getSchema("compliance");
+    return target[prop];
+  }
+});
 
 function computeHeaderSig(moduleKey, schema) {
   const payload = `${moduleKey}|${schema.tcode}|${schema.columns.map(c => c.header).join("||")}`;
@@ -148,7 +226,6 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
   });
   const colCount = schema.columns.length;
 
-  // Row 1: Locked branded title
   ws.mergeCells(1, 1, 1, colCount);
   const titleCell = ws.getCell(1, 1);
   titleCell.value = schema.title;
@@ -158,7 +235,6 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
   titleCell.protection = { locked: true };
   ws.getRow(1).height = 24;
 
-  // Row 2: Locked field hint row
   ws.getRow(2).height = 18;
   schema.columns.forEach((col, i) => {
     const cell = ws.getCell(2, i + 1);
@@ -174,18 +250,18 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
     cell.protection = { locked: true };
   });
 
-  // Row 3: Locked EXACT secured header row
-  ws.getRow(3).height = 26;
+  ws.getRow(3).height = 30;
   schema.columns.forEach((col, i) => {
-    const wsCol = ws.getColumn(i + 1);
-    wsCol.width = col.width || 18;
+    ws.getColumn(i + 1).width = col.width || 18;
     const cell = ws.getCell(3, i + 1);
     cell.value = col.header;
-    cell.font = { name: "Calibri", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.font = { name: "Calibri", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+    const isSpec = String(col.header).includes("[SPECIAL]");
+    const isHaz = String(col.header).includes("[HAZARDOUS]");
     cell.fill = {
       type: "pattern",
       pattern: "solid",
-      fgColor: { argb: col.required ? "FF0F172A" : "FF334155" }
+      fgColor: { argb: col.required ? "FF0F172A" : isHaz ? "FF991B1B" : isSpec ? "FF92400E" : "FF334155" }
     };
     cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
     cell.border = {
@@ -197,7 +273,6 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
     cell.protection = { locked: true };
   });
 
-  // Populate data rows (if exporting)
   const startRow = 4;
   rows.forEach((r, idx) => {
     const excelRow = ws.getRow(startRow + idx);
@@ -219,8 +294,7 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
     });
   });
 
-  // Unlock blank entry rows + attach Excel data validations
-  const totalEntryRows = Math.max(200, rows.length + 50);
+  const totalEntryRows = Math.max(150, rows.length + 50);
   for (let r = startRow + rows.length; r < startRow + totalEntryRows; r++) {
     const rowObj = ws.getRow(r);
     for (let c = 1; c <= colCount; c++) {
@@ -228,28 +302,35 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
     }
   }
 
-  // Put dynamic option lists into a hidden lookups sheet so long lists never break Excel validation limits
   let lookupWs = wb.getWorksheet("_LISTS");
   if (!lookupWs) {
     lookupWs = wb.addWorksheet("_LISTS");
     lookupWs.state = "veryHidden";
   }
+  const cacheCols = new Map();
   let nextLookupCol = (lookupWs.columnCount || 0) + 1;
 
   schema.columns.forEach((col, ci) => {
     const colLetter = ws.getColumn(ci + 1).letter;
+    let cacheKey = null;
     let vals = null;
     if (Array.isArray(col.list) && col.list.length) {
       vals = col.list;
+      cacheKey = "LIST:" + vals.join("|");
     } else if (col.optionType && Array.isArray(options[col.optionType]) && options[col.optionType].length) {
       vals = options[col.optionType].map(o => o.option_value).slice(0, 120);
+      cacheKey = "OPT:" + col.optionType;
     }
     if (!vals || !vals.length) return;
 
-    const listLetter = lookupWs.getColumn(nextLookupCol).letter;
-    vals.forEach((v, vi) => { lookupWs.getCell(vi + 1, nextLookupCol).value = v; });
-    nextLookupCol++;
-    const formula = `'_LISTS'!$${listLetter}$1:$${listLetter}$${vals.length}`;
+    let formula = cacheCols.get(cacheKey);
+    if (!formula) {
+      const listLetter = lookupWs.getColumn(nextLookupCol).letter;
+      vals.forEach((v, vi) => { lookupWs.getCell(vi + 1, nextLookupCol).value = v; });
+      nextLookupCol++;
+      formula = `'_LISTS'!$${listLetter}$1:$${listLetter}$${vals.length}`;
+      cacheCols.set(cacheKey, formula);
+    }
     for (let r = startRow; r < startRow + totalEntryRows; r++) {
       ws.getCell(`${colLetter}${r}`).dataValidation = {
         type: "list",
@@ -257,7 +338,7 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
         formulae: [formula],
         showErrorMessage: !col.optionType,
         errorTitle: col.optionType ? "Custom value allowed" : "Invalid Selection",
-        error: col.optionType ? "You may select from list or type a new value." : `Please select one of: ${vals.join(", ")}`
+        error: col.optionType ? "Select from list or type a new value." : `Please select one of: ${vals.join(", ")}`
       };
     }
   });
@@ -275,17 +356,13 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
     });
   }
 
-  ws.autoFilter = {
-    from: { row: 3, column: 1 },
-    to: { row: 3, column: colCount }
-  };
-
+  ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: colCount } };
   return ws;
 }
 
 function addInstructionsSheet(wb, moduleKey, schema) {
   const ws = wb.addWorksheet("INSTRUCTIONS");
-  ws.columns = [{ width: 26 }, { width: 78 }];
+  ws.columns = [{ width: 28 }, { width: 82 }];
   const addLine = (a, b, bold = false, bg = null) => {
     const row = ws.addRow([a, b]);
     row.getCell(1).font = { bold: true, size: 10, color: { argb: "FF0F172A" } };
@@ -297,20 +374,22 @@ function addInstructionsSheet(wb, moduleKey, schema) {
     row.getCell(2).alignment = { wrapText: true };
   };
   addLine("RAJA ERP MODULE", `${schema.tcode} — ${schema.sheetName}`, true, "FFDCFCE7");
-  addLine("SECURED HEADERS", "Row 3 column headers are LOCKED & signature-verified. DO NOT rename, delete, or reorder Row 3 columns.");
+  addLine("SECURED HEADERS", "Row 3 column headers are LOCKED & SHA-256 verified. DO NOT rename, delete, or reorder Row 3 columns.");
   addLine("DATE FORMAT", "Enter dates strictly as YYYY-MM-DD (example: 2026-04-15).");
   addLine("YES / NO FIELDS", "Use exact YES or NO values (dropdown provided in unlocked cells).");
-  addLine("NEW DROPDOWN VALUES", "For searchable/addable fields (Manufacturer, Model, Body Type, Asset Class, etc.), you may type new values — ERP adds them automatically on import.");
+  addLine("SEARCHABLE / ADDABLE", "Owner Name, RTO, Manufacturer, Model, Body Type, Asset GL, Expense GL & Cost Center allow new custom values — ERP auto-saves them on import.");
   if (moduleKey === "body") {
-    addLine("GOODS TIERS", "GENERAL | SPECIAL | HAZARDOUS — drives statutory Body specs and VHC-02 Compliance rows automatically.");
-    addLine("SPECIAL HANDLING VALUES", SPECIAL_HANDLING_TYPES.join(", "));
-    addLine("HAZARDOUS CLASS VALUES", HAZMAT_TYPES.join(", "));
+    addLine("GOODS TIERS", "GENERAL | SPECIAL | HAZARDOUS — drives statutory Body specs & VHC-02 rows.");
+    addLine("SPECIAL HANDLING", SPECIAL_HANDLING_TYPES.join(", "));
+    addLine("HAZARDOUS CLASSES", HAZMAT_TYPES.join(", "));
   }
   if (moduleKey === "compliance") {
-    addLine("MASTER ONLY", "Do NOT enter renewal/expiry dates or policy numbers here. This template stores master applicability (YES/NO) only.");
+    addLine("COLOR CODING", "Dark Slate = General/Common | Amber = Special Handling | Red = Hazardous / Dangerous Goods.");
+    addLine("CUSTOM ITEMS", "Add custom compliance items (with CMP-xxxx ID & GL/Costing link) in VHC-02 first, then re-download this template.");
   }
   if (moduleKey === "accounting") {
-    addLine("DEPRECIATION DEFAULTS", "Leave Salvage blank for 5% auto-default. Leave Co. Act Rate blank for auto-calculation (SLM/WDV). Income Tax defaults: 30% Hiring / 15% General / 40% EV.");
+    addLine("CHASSIS & BODY SPLIT", "Enter Chassis/Vehicle acquisition and Active Body acquisition separately so Body can be replaced later independently.");
+    addLine("COMPANIES ACT DEP.", "Leave Salvage blank for 5% auto-default. Leave Co. Act Rate blank for Schedule II SLM/WDV auto-calc.");
   }
   ws.protect(SHEET_LOCK_PASS, { selectLockedCells: true, selectUnlockedCells: true });
 }
@@ -328,8 +407,8 @@ function addMetaSheet(wb, moduleKey, schema) {
   meta.getCell("B4").value = new Date().toISOString();
 }
 
-async function buildTemplateWorkbook(moduleKey, options = {}) {
-  const schema = EXCEL_SCHEMAS[moduleKey];
+async function buildTemplateWorkbook(moduleKey, options = {}, catalogItems = null) {
+  const schema = getSchema(moduleKey, catalogItems);
   if (!schema) throw Object.assign(new Error("Invalid Excel template module."), { statusCode: 400 });
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA ERP";
@@ -340,7 +419,7 @@ async function buildTemplateWorkbook(moduleKey, options = {}) {
   return await wb.xlsx.writeBuffer();
 }
 
-async function buildExportWorkbook(moduleKey, rowsByModule, options = {}) {
+async function buildExportWorkbook(moduleKey, rowsByModule, options = {}, catalogItems = null) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA ERP";
   wb.created = new Date();
@@ -356,16 +435,18 @@ async function buildExportWorkbook(moduleKey, rowsByModule, options = {}) {
       { key: "chassis_no", header: "Chassis No", width: 18 },
       { key: "manufacturer", header: "Manufacturer", width: 18 },
       { key: "variant_model", header: "Model", width: 18 },
-      { key: "manufacturing_year", header: "Mfg Year", width: 11 },
       { key: "goods_tier", header: "Goods Tier", width: 14 },
       { key: "body_type", header: "Body Type", width: 22 },
       { key: "reg_no", header: "Reg No", width: 16 },
       { key: "owner_name", header: "Owner Name", width: 22 },
       { key: "rto_authority", header: "RTO", width: 18 },
       { key: "has_hypothecation", header: "Loan/Hyp?", width: 12 },
-      { key: "invoice_no", header: "Invoice No", width: 18 },
-      { key: "dealer_name", header: "Dealer / Supplier", width: 24 },
-      { key: "asset_cost", header: "Asset Cost (INR)", width: 16 },
+      { key: "po_no", header: "Chassis PO No", width: 16 },
+      { key: "invoice_no", header: "Chassis Inv No", width: 18 },
+      { key: "dealer_name", header: "Chassis Supplier", width: 22 },
+      { key: "asset_cost", header: "Chassis Cost (INR)", width: 17 },
+      { key: "body_cost", header: "Active Body Cost (INR)", width: 18 },
+      { key: "total_cap_cost", header: "Total Cap. Cost (INR)", width: 18 },
       { key: "dep_method", header: "Dep Method", width: 12 },
       { key: "companies_act_dep_rate", header: "Co. Act %", width: 12 },
       { key: "it_dep_rate", header: "IT %", width: 10 },
@@ -403,12 +484,12 @@ async function buildExportWorkbook(moduleKey, rowsByModule, options = {}) {
     sumWs.protect(SHEET_LOCK_PASS, { selectLockedCells: true, selectUnlockedCells: true, autoFilter: true, sort: true });
 
     for (const mk of ["basic", "body", "compliance", "maintenance", "accounting"]) {
-      addFormattedSheet(wb, mk, EXCEL_SCHEMAS[mk], rowsByModule[mk] || [], options, { protect: true });
+      addFormattedSheet(wb, mk, getSchema(mk, catalogItems), rowsByModule[mk] || [], options, { protect: true });
     }
     return await wb.xlsx.writeBuffer();
   }
 
-  const schema = EXCEL_SCHEMAS[moduleKey];
+  const schema = getSchema(moduleKey, catalogItems);
   if (!schema) throw Object.assign(new Error("Invalid Excel export module."), { statusCode: 400 });
   addFormattedSheet(wb, moduleKey, schema, rowsByModule[moduleKey] || [], options, { protect: true });
   addInstructionsSheet(wb, moduleKey, schema);
@@ -418,9 +499,7 @@ async function buildExportWorkbook(moduleKey, rowsByModule, options = {}) {
 
 function cellToString(val) {
   if (val === undefined || val === null) return "";
-  if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    return val.toISOString().slice(0, 10);
-  }
+  if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString().slice(0, 10);
   if (typeof val === "object") {
     if (val.text !== undefined) return String(val.text).trim();
     if (Array.isArray(val.richText)) return val.richText.map(t => t.text || "").join("").trim();
@@ -430,8 +509,8 @@ function cellToString(val) {
   return String(val).trim();
 }
 
-async function parseAndValidateExcel(moduleKey, buffer) {
-  const schema = EXCEL_SCHEMAS[moduleKey];
+async function parseAndValidateExcel(moduleKey, buffer, catalogItems = null) {
+  const schema = getSchema(moduleKey, catalogItems);
   if (!schema) throw Object.assign(new Error("Invalid Excel upload module."), { statusCode: 400 });
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
@@ -445,14 +524,13 @@ async function parseAndValidateExcel(moduleKey, buffer) {
       throw Object.assign(new Error(`Wrong template uploaded! Expected ${schema.sheetName} template, got "${metaMod}".`), { statusCode: 400 });
     }
     if (metaSig && metaSig !== expectedSig) {
-      throw Object.assign(new Error("Template header signature mismatch. Please download the latest secured Excel template."), { statusCode: 400 });
+      throw Object.assign(new Error("Template header signature mismatch. Please download the latest secured Excel template (custom compliance items or new columns were added)."), { statusCode: 400 });
     }
   }
 
   const ws = wb.getWorksheet(schema.sheetName) || wb.worksheets.find(s => !s.name.startsWith("_") && s.name !== "INSTRUCTIONS");
   if (!ws) throw Object.assign(new Error(`Worksheet "${schema.sheetName}" not found in uploaded file.`), { statusCode: 400 });
 
-  // Strictly validate secured Row 3 headers
   const expectedHeaders = schema.columns.map(c => c.header);
   const actualHeaders = expectedHeaders.map((_, i) => cellToString(ws.getCell(3, i + 1).value));
   const mismatches = [];
@@ -462,12 +540,11 @@ async function parseAndValidateExcel(moduleKey, buffer) {
     }
   }
   if (mismatches.length) {
-    throw Object.assign(new Error(`Secured column headers were modified or mismatched! ${mismatches.slice(0, 3).join("; ")}. Please download the official template and do not edit Row 3.`), { statusCode: 400 });
+    throw Object.assign(new Error(`Secured column headers were modified or mismatched! ${mismatches.slice(0, 3).join("; ")}. Please download the latest official template and do not edit Row 3.`), { statusCode: 400 });
   }
 
   const records = [];
-  const lastRow = ws.rowCount;
-  for (let r = 4; r <= lastRow; r++) {
+  for (let r = 4; r <= ws.rowCount; r++) {
     const obj = {};
     let hasData = false;
     schema.columns.forEach((col, ci) => {
@@ -482,6 +559,7 @@ async function parseAndValidateExcel(moduleKey, buffer) {
 
 module.exports = {
   EXCEL_SCHEMAS,
+  getSchema,
   computeHeaderSig,
   buildTemplateWorkbook,
   buildExportWorkbook,
