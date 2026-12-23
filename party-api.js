@@ -14,13 +14,9 @@ async function ensureSchema(pool){
 }
 async function getProfile(db,cid,id,fp){
  const party=(await db.query("SELECT * FROM public.party_master WHERE company_id=$1 AND party_id=$2",[cid,id])).rows[0];if(!party)return null;
- const [r,c,a,t]=await Promise.all([
-  db.query("SELECT role_code,is_primary,is_active,effective_from,effective_to FROM public.party_roles WHERE company_id=$1 AND party_id=$2 ORDER BY role_code",[cid,id]),
-  db.query("SELECT contact_id,contact_name,designation,department,phone,alternate_phone,email,is_primary,remarks FROM public.party_contacts WHERE company_id=$1 AND party_id=$2 AND is_active=TRUE ORDER BY contact_id",[cid,id]),
-  db.query("SELECT address_id,address_type,address_label,address_line1,address_line2,landmark,city,district,state,state_code,pincode,country,is_primary FROM public.party_addresses WHERE company_id=$1 AND party_id=$2 AND is_active=TRUE ORDER BY address_id",[cid,id]),
-  db.query("SELECT tax_registration_id,registration_type,registration_number,state_code,effective_from,effective_to,is_primary FROM public.party_tax_registrations WHERE company_id=$1 AND party_id=$2 AND is_active=TRUE ORDER BY tax_registration_id",[cid,id])
- ]);
- return {party:filterReadableFields(party,fp,["party_id"]),roles:fp.roles?.can_view?r.rows:[],contacts:c.rows,addresses:a.rows,taxRegistrations:t.rows};
+ const r=await db.query("SELECT role_code,is_primary,is_active,effective_from,effective_to FROM public.party_roles WHERE company_id=$1 AND party_id=$2 ORDER BY role_code",[cid,id]);
+ // Related contacts, addresses and tax registrations stay out of API responses until their own field-level permissions are registered.
+ return {party:filterReadableFields(party,fp,["party_id"]),roles:fp.roles?.can_view?r.rows:[]};
 }
 module.exports.ensureSchema=ensureSchema;
 module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,readBody,sendJson,deny,hasCompanyAccess}){
