@@ -137,10 +137,14 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
      if(["tds_applicable","tcs_applicable"].includes(k)){if(typeof v!=="boolean")throw Object.assign(Error("INVALID BOOLEAN"),{statusCode:400});return v;}
      if(k==="supply_categories"){if(!Array.isArray(v)||v.length>50||v.some(x=>typeof x!=="string"))throw Object.assign(Error("INVALID SUPPLY CATEGORIES"),{statusCode:400});return JSON.stringify(v.map(x=>x.trim().slice(0,100)).filter(Boolean));}
      if(k==="verification_status"&&!["Pending","In Review","Verified","Rejected","On Hold"].includes(v))throw Object.assign(Error("INVALID VERIFICATION STATUS"),{statusCode:400});
-     if(k==="bank_ifsc"&&!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(v).toUpperCase()))throw Object.assign(Error("INVALID IFSC"),{statusCode:400});
+     if(k==="bank_ifsc"){const ifsc=String(v).toUpperCase();if(!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc))throw Object.assign(Error("INVALID IFSC"),{statusCode:400});return ifsc;}
      return clean(String(v),k==="goods_or_services_description"||k==="verification_remarks"?4000:500);
     });
-    if(group==="supplierProfile"&&mapped.verification_status&&mapped.verification_status!=="Pending"&&!user.is_super_admin)throw Object.assign(Error("ONLY SUPERADMIN MAY CHANGE SUPPLIER VERIFICATION STATUS"),{statusCode:403});
+    if(group==="supplierProfile"&&mapped.verification_status){
+     if(mapped.verification_status!=="Pending"&&!user.is_super_admin)throw Object.assign(Error("ONLY SUPERADMIN MAY CHANGE SUPPLIER VERIFICATION STATUS"),{statusCode:403});
+     cols.push("verified_by_user_id","verified_at");
+     vals.push(mapped.verification_status==="Verified"?user.user_id:null,mapped.verification_status==="Verified"?new Date():null);
+    }
     if(cols.length){await db.query("INSERT INTO public."+spec.table+"(company_id,party_id,"+cols.join(",")+") VALUES($1,$2,"+cols.map((_,i)=>"$"+(i+3)).join(",")+") ON CONFLICT(company_id,party_id) DO UPDATE SET "+cols.map(k=>k+"=EXCLUDED."+k).join(",")+",updated_at=NOW()",[cid,saved.party_id,...vals]);}
    }
    if(d.documents!==undefined){
@@ -153,7 +157,10 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
      if(m.verification_status&&m.verification_status!=="Pending"&&!user.is_super_admin)throw Object.assign(Error("ONLY SUPERADMIN MAY VERIFY DOCUMENTS"),{statusCode:403});
      if(m.file_size!==undefined&&m.file_size!==null&&(!Number.isSafeInteger(Number(m.file_size))||Number(m.file_size)<0))throw Object.assign(Error("INVALID FILE SIZE"),{statusCode:400});
      const cols=Object.keys(m),vals=cols.map(k=>k==="file_size"?(m[k]==null?null:Number(m[k])):clean(m[k],k==="remarks"||k==="reason"?2000:500));
-     await db.query("INSERT INTO public.party_documents(company_id,party_id,"+cols.join(",")+",uploaded_by_user_id) VALUES($1,$2,"+cols.map((_,i)=>"$"+(i+3)).join(",")+",$"+(cols.length+3)+")",[cid,saved.party_id,...vals,user.user_id]);
+     const verificationColumns=["verified_by_user_id","verified_at"];
+     const verified=m.verification_status==="Verified";
+     if(m.verification_status&&m.verification_status!=="Pending"&&!user.is_super_admin)throw Object.assign(Error("ONLY SUPERADMIN MAY VERIFY DOCUMENTS"),{statusCode:403});
+     await db.query("INSERT INTO public.party_documents(company_id,party_id,"+cols.concat(verificationColumns).join(",")+",uploaded_by_user_id) VALUES($1,$2,"+cols.concat(verificationColumns).map((_,i)=>"$"+(i+3)).join(",")+",$"+(cols.length+5)+")",[cid,saved.party_id,...vals,verified?user.user_id:null,verified?new Date():null,user.user_id]);
     }
    }
    const p=await getProfile(db,cid,saved.party_id,fp);await db.query("COMMIT");return sendJson(res,id===null?201:200,{success:true,...p});
