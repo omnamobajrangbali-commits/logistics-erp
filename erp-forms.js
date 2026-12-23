@@ -116,6 +116,7 @@ const erpWindowManager=(()=>{
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"PRT-01",label:"Party Master",mod:"MST",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
+  {code:"VHC-01",label:"Vehicle Master",mod:"MST",tone:"blue"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -1301,6 +1302,11 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
   },
   {
+   code:"VHC-01",group:"VEHICLE",title:"Vehicle Master",
+   description:"Simple basic vehicle identity with Own / Hired conditional fields and reusable dropdowns.",
+   tone:"blue",enabled:true,open:()=>vehicleBasicMaster({forceSameTab:true})
+  },
+  {
    code:"EMP-01",group:"ORG",title:"Employee Master",
    description:"Company employee, department, designation and branch assignment records.",
    tone:"purple",enabled:false,open:()=>employeeMaster()
@@ -1331,6 +1337,13 @@ function renderCentralizedMasterWorkspace(host){
    title:"Lead Source Master",
    subtitle:"Independent reference list for approved CRM lead sources.",
    badge:"LEAD SOURCES"
+  },
+  {
+   id:"VEHICLE",
+   kicker:"GROUP 04 · FLEET & VEHICLE BASIC MASTER",
+   title:"Vehicle Master",
+   subtitle:"Basic vehicle fields (Own vs Hired/Attached) with Compliance, Maintenance and Accounting tabs ready for next phase.",
+   badge:"VEHICLE MASTER"
   }
  ];
 
@@ -1354,7 +1367,7 @@ function renderCentralizedMasterWorkspace(host){
   const items=masterModuleRegistry.filter(m=>m.enabled&&m.group===grp.id);
   if(!items.length)return "";
   return `
-   <details class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}" ${grp.id==="CUSTOMER"?"open":""}>
+   <details class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}" ${grp.id==="CUSTOMER"||grp.id==="VEHICLE"?"open":""}>
     <summary class="ef-mst-group-head" style="list-style:none;cursor:pointer;">
      <div>
       <span class="ef-mst-section-kicker">${grp.kicker}</span>
@@ -1397,7 +1410,7 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-mst-banner-copy">
        <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
        <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>Organized by business domain: reusable Party and Lead Source masters.</p>
+       <p>Organized by business domain: reusable Party, Lead Source and Vehicle masters.</p>
       </div>
      </div>
      <div class="ef-mst-banner-context">
@@ -2498,7 +2511,27 @@ function employeeMaster(opts={}){
  loadEmp();
 }
 
+function vehicleBasicMaster(opts={}){
+ if(!cid())return;
+ if(erpWindowManager.shouldAutoNewTab("VHC-01",opts)){
+  window.erpLaunchInNewTab?.("VHC-01");
+  return;
+ }
+ if(!opts.forceReload&&erpWindowManager.has("VHC-01")){
+  erpWindowManager.focus("VHC-01");
+  return;
+ }
+ const host=erpWindowManager.mount("VHC-01",{title:"MASTER · VHC-01 VEHICLE MASTER",tcode:"VHC-01",module:"MST",fresh:true,onClose:opts.onClose});
+ if(!host)return;
+ if(typeof window.erpVehicleBasicMaster!=="function"){
+  host.textContent="Vehicle Master module is unavailable. Reload the ERP page.";
+  return;
+ }
+ window.erpVehicleBasicMaster({host,api,cid,home,onClose:opts.onClose||(()=>erpWindowManager.close("VHC-01")),...opts});
+}
+
 window.erpForms={
+ openVehicleMaster:vehicleBasicMaster,
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadSourceMaster:leadSourceMaster,

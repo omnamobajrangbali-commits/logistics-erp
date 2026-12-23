@@ -12,6 +12,7 @@ const enquiryDbApi = require("./enquiry-db-api");
 const crmEmpApi = require("./crm-emp-api");
 const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
+const vhcBasicApi = require("./vhc-basic-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
@@ -722,6 +723,11 @@ if (urlPath === "/api/party-master" || urlPath.startsWith("/api/party-master/"))
     return await partyApi.handleRequest({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
 }
 
+// VHC-01 VEHICLE MASTER API (Simple basic fields + conditional Own/Hired)
+if (urlPath === "/api/vhc-basic" || urlPath.startsWith("/api/vhc-basic/")) {
+    return await vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
+}
+
 // CUSTOMER MASTER API
 // ============================================
 
@@ -1221,7 +1227,9 @@ const allowedFiles = [
     "branch.css",
     "budget.html",
     "budget.css",
-    "budget.js"
+    "budget.js",
+    "vhc-basic.js",
+    "vhc-basic.css"
 
 ];
 if (!allowedFiles.includes(file)) {
@@ -1261,7 +1269,8 @@ async function runStartupSchemas() {
         ["LEAD", () => leadApi.ensureSchema(pool)],
         ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
         ["TOTP 2FA", () => totp2fa.ensureSchema(pool)],
-        ["PARTY MASTER", () => partyApi.ensureSchema(pool)]
+        ["PARTY MASTER", () => partyApi.ensureSchema(pool)],
+        ["VHC-01", () => vhcBasicApi.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {
         try {

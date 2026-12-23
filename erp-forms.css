@@ -2529,6 +2529,9 @@
 #companyModuleContainer .ef-mst-group-block.is-customer{
  border-left:4px solid #059669;
 }
+#companyModuleContainer .ef-mst-group-block.is-vehicle{
+ border-left:4px solid #1d4ed8;
+}
 #companyModuleContainer .ef-mst-group-head{
  display:flex;
  align-items:flex-start;
@@ -2569,6 +2572,11 @@
  background:#ecfdf5;
  border-color:#86efac;
  color:#065f46;
+}
+#companyModuleContainer .ef-mst-group-block.is-vehicle .ef-mst-group-pill{
+ background:#eff6ff;
+ border-color:#93c5fd;
+ color:#1e40af;
 }
 
 /* ========================================================
