@@ -1305,23 +1305,23 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
   },
   {
-   code:"VHC-01",group:"VEHICLE",title:"01 · Vehicle Physical Form",
-   description:"Auto Vehicle ID, Basic Details & Body Details (2 tabs).",
+   code:"VHC-01",group:"VEHICLE",title:"Physical",shortDesc:"Basic + Body (2 tabs)",icon:"truck",
+   description:"Auto Vehicle ID, Basic Details & Body Details.",
    tone:"emerald",enabled:true,open:()=>openVehicleSubForm("VHC-01","MASTER · VHC-01 PHYSICAL FORM","erpVehiclePhysicalForm")
   },
   {
-   code:"VHC-02",group:"VEHICLE",title:"02 · Vehicle Compliance Form",
-   description:"Registration, RTO, Hypothecation, Insurance & 15 statutory checks.",
+   code:"VHC-02",group:"VEHICLE",title:"Compliance",shortDesc:"Master checklist",icon:"shield",
+   description:"Registration, RTO, Hypothecation & master compliance requirements.",
    tone:"blue",enabled:true,open:()=>openVehicleSubForm("VHC-02","MASTER · VHC-02 COMPLIANCE FORM","erpVehicleComplianceForm")
   },
   {
-   code:"VHC-03",group:"VEHICLE",title:"03 · Vehicle Maintenance Form",
-   description:"Linked to Vehicle ID — ready for maintenance schedule & repair logs.",
+   code:"VHC-03",group:"VEHICLE",title:"Maintenance",shortDesc:"Linked to Vehicle ID",icon:"wrench",
+   description:"Vehicle maintenance master setup.",
    tone:"amber",enabled:true,open:()=>openVehicleSubForm("VHC-03","MASTER · VHC-03 MAINTENANCE FORM","erpVehicleMaintenanceForm")
   },
   {
-   code:"VHC-04",group:"VEHICLE",title:"04 · Vehicle Accounting Form",
-   description:"Linked to Vehicle ID — ready for asset & cost accounting details.",
+   code:"VHC-04",group:"VEHICLE",title:"Accounting",shortDesc:"Asset, Loan & Dep.",icon:"calc",
+   description:"Invoice, Supplier, Tax class, Loan & Companies Act Depreciation.",
    tone:"purple",enabled:true,open:()=>openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm")
   },
   {
@@ -1381,12 +1381,30 @@ function renderCentralizedMasterWorkspace(host){
   </article>
  `;
 
+ const vhcSvg=k=>({
+  truck:'<svg viewBox="0 0 24 24"><path d="M1 4h14v11H1zM15 8h4l3 3v4h-7z"/><circle cx="5.5" cy="17.5" r="2.2"/><circle cx="17.5" cy="17.5" r="2.2"/></svg>',
+  shield:'<svg viewBox="0 0 24 24"><path d="M12 2l8 3.5v6c0 5-3.4 9-8 10.5-4.6-1.5-8-5.5-8-10.5v-6z"/><path d="M9 12l2 2 4-4"/></svg>',
+  wrench:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2-2z"/></svg>',
+  calc:'<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>'
+ }[k]||'');
+
+ const renderCompactIconTile=module=>`
+  <button type="button" class="ef-vhc-icon-tile is-${module.tone}" data-master-open="${module.code}" title="${module.title} — ${module.description}">
+   <span class="ef-vhc-tile-ico" aria-hidden="true">${vhcSvg(module.icon)}</span>
+   <span class="ef-vhc-tile-meta">
+    <span class="ef-vhc-tile-code">${module.code}</span>
+    <strong>${module.title}</strong>
+    <small>${module.shortDesc||""}</small>
+   </span>
+  </button>
+ `;
+
  const groupedHtml=masterGroups.map(grp=>{
   const items=masterModuleRegistry.filter(m=>m.enabled&&m.group===grp.id);
   if(!items.length)return "";
   const isCompact=grp.id==="VEHICLE";
   return `
-   <details class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}" ${grp.id==="CUSTOMER"||grp.id==="VEHICLE"?"open":""}>
+   <details class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}">
     <summary class="ef-mst-group-head" style="list-style:none;cursor:pointer;">
      <div>
       <span class="ef-mst-section-kicker">${grp.kicker}</span>
@@ -1395,8 +1413,8 @@ function renderCentralizedMasterWorkspace(host){
      </div>
      <span class="ef-mst-group-pill"><b>${String(items.length).padStart(2,"0")}</b> ${grp.badge}</span>
     </summary>
-    <div class="ef-ops-grid ef-mst-grid ${isCompact?"is-compact-vhc-grid":""}">
-     ${items.map(renderCard).join("")}
+    <div class="${isCompact?"ef-vhc-icon-grid":"ef-ops-grid ef-mst-grid"}">
+     ${items.map(isCompact?renderCompactIconTile:renderCard).join("")}
     </div>
    </details>
   `;
