@@ -114,7 +114,7 @@ const erpWindowManager=(()=>{
 
  const SPLIT_CATALOG=[
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
-  {code:"OBP-01",label:"Customer Business Foundation",mod:"MST",tone:"emerald"},
+  {code:"OBP-01",label:"CUS – Lead Master",mod:"MST",tone:"emerald"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"GEN-001",label:"Vehicle Core Identity Register",mod:"MST",tone:"blue"},
   {code:"VHC-002",label:"Vehicle Reg, Acquisition & Body Config",mod:"MST",tone:"teal"},
@@ -1235,7 +1235,7 @@ function renderDashboardWorkspace(host){
    </div>
    <div class="ef-ops-grid">
     <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (LDM-01), verification and prospect activity capture.</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
-    <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>Customer Business Foundation, Customer Master, Vehicle Core Identity, Lead Source, Employee, Branch &amp; Supplier registers.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
+    <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>CUS – Lead Master, Party Master, Customer Master, Vehicle Core Identity, Lead Source, Employee &amp; Branch registers.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
     <div class="ef-ops-card is-amber"><span>MODULE · REPORT</span><h3>Reports</h3><p>Summary calculations and company-level reporting workspace.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickRpt">OPEN REPORTS →</button></div>
    </div>
   </div>
@@ -1466,7 +1466,7 @@ function renderNewCrmWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>Generate, verify and manage prospect leads here. Use Open Profile on a lead to record its business activity; the resulting Customer Business Foundation is maintained under Master.</p></div>
+    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>Generate, verify and manage prospect leads here. Use Open Profile on a lead to record its business activity; the resulting CUS – Lead Master profile is maintained under the Customer Master Group in Master.</p></div>
    </div>
 
    <div>
@@ -2098,10 +2098,10 @@ function leadBusinessProfile(opts={}){
   erpWindowManager.focus("OBP-01");
   return;
  }
- const host=erpWindowManager.mount("OBP-01",{title:"MASTER · CUSTOMER BUSINESS FOUNDATION",tcode:"OBP-01",module:"MST",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("OBP-01",{title:"MASTER · CUS – LEAD MASTER",tcode:"OBP-01",module:"MST",fresh:true,onClose:opts.onClose});
  if(!host)return;
  if(typeof window.erpLeadBusinessProfile!=="function"){
-  host.textContent="Customer Business Foundation module is unavailable. Reload the ERP page.";
+  host.textContent="CUS – Lead Master module is unavailable. Reload the ERP page.";
   return;
  }
  const adaptMessage=(msg,kind="")=>{
