@@ -1575,6 +1575,11 @@
       wireBodySaveBar();
 
       const sendHazVer = async status => {
+        const verifyBtn = status === "Verified" ? $("vhc2HazVerifyBtn") : $("vhc2HazRejectBtn");
+        if (!verifyBtn || verifyBtn.disabled) return;
+        verifyBtn.disabled = true;
+        const oldLabel = verifyBtn.textContent;
+        verifyBtn.textContent = "Saving…";
         try {
           const res = await api(`/api/vhc002/${encodeURIComponent(state.selectedVehicleId)}/hazmat-verify`, "POST", {
             status,
@@ -1582,7 +1587,14 @@
           });
           notify(res.message || `Hazmat marked ${status}.`, status === "Verified" ? "success" : "warn");
           await Promise.all([refreshVehiclesList(), loadVehicleBundle(state.selectedVehicleId)]);
-        } catch (e) { notify(e.message || "Could not update hazmat verification.", "error"); }
+        } catch (e) {
+          notify(e.message || "Could not update hazmat verification.", "error");
+        } finally {
+          if (verifyBtn.isConnected) {
+            verifyBtn.disabled = false;
+            verifyBtn.textContent = oldLabel;
+          }
+        }
       };
       $("vhc2HazVerifyBtn")?.addEventListener("click", () => sendHazVer("Verified"));
       $("vhc2HazRejectBtn")?.addEventListener("click", () => sendHazVer("Rejected"));
@@ -1917,6 +1929,10 @@
 
       pane.querySelectorAll("[data-ver-doc]").forEach(btn => {
         btn.addEventListener("click", async () => {
+          if (btn.disabled) return;
+          btn.disabled = true;
+          const oldLabel = btn.textContent;
+          btn.textContent = "Verifying…";
           try {
             const r = await api(`/api/vhc002/${encodeURIComponent(state.selectedVehicleId)}/documents/${encodeURIComponent(btn.dataset.verDoc)}/verify`, "POST", {
               verification_status: "VERIFIED",
@@ -1924,7 +1940,14 @@
             });
             notify(r.message || "Document verified.", "success");
             await Promise.all([refreshVehiclesList(), loadVehicleBundle(state.selectedVehicleId)]);
-          } catch (e) { notify(e.message || "Verification failed.", "error"); }
+          } catch (e) {
+            notify(e.message || "Verification failed.", "error");
+          } finally {
+            if (btn.isConnected) {
+              btn.disabled = false;
+              btn.textContent = oldLabel;
+            }
+          }
         });
       });
 
@@ -2328,6 +2351,7 @@
     // ------------------------------------------------------------------
     function openDocUploadModal(defaultCategory = "OTHER", defaultName = "") {
       if (!state.selectedVehicleId) { notify("Select a vehicle first.", "warn"); return; }
+      if (document.querySelector(".vhc2-modal-backdrop")) return;
       const back = document.createElement("div");
       back.className = "vhc2-modal-backdrop";
       back.innerHTML = `
@@ -2391,7 +2415,9 @@
       back.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", close));
       back.addEventListener("click", e => { if (e.target === back) close(); });
 
-      back.querySelector("#vhc2DmSubmit").addEventListener("click", async () => {
+      const uploadBtn = back.querySelector("#vhc2DmSubmit");
+      uploadBtn.addEventListener("click", async () => {
+        if (uploadBtn.disabled) return;
         const nameEl = back.querySelector("#vhc2_dm_name");
         const fileEl = back.querySelector("#vhc2_dm_file");
         const file = fileEl.files?.[0];
@@ -2402,6 +2428,13 @@
           notify("Only PDF, JPG, and PNG files are allowed.", "warn"); return;
         }
         const reader = new FileReader();
+        uploadBtn.disabled = true;
+        uploadBtn.textContent = "Uploading…";
+        reader.onerror = () => {
+          uploadBtn.disabled = false;
+          uploadBtn.textContent = "Upload Document";
+          notify("The selected file could not be read. Please choose it again.", "error");
+        };
         reader.onload = async () => {
           try {
             const res = await api(`/api/vhc002/${encodeURIComponent(state.selectedVehicleId)}/documents`, "POST", {
@@ -2420,7 +2453,14 @@
             notify(res.message || "Document uploaded.", "success");
             close();
             await Promise.all([refreshVehiclesList(), loadVehicleBundle(state.selectedVehicleId)]);
-          } catch (e) { notify(e.message || "Upload failed.", "error"); }
+          } catch (e) {
+            notify(e.message || "Upload failed.", "error");
+          } finally {
+            if (back.isConnected) {
+              uploadBtn.disabled = false;
+              uploadBtn.textContent = "Upload Document";
+            }
+          }
         };
         reader.readAsDataURL(file);
       });
