@@ -115,6 +115,7 @@ const erpWindowManager=(()=>{
  const SPLIT_CATALOG=[
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"OBP-01",label:"CUS – Lead Master",mod:"MST",tone:"emerald"},
+  {code:"PRT-01",label:"Party Master",mod:"MST",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"GEN-001",label:"Vehicle Core Identity Register",mod:"MST",tone:"blue"},
   {code:"VHC-002",label:"Vehicle Reg, Acquisition & Body Config",mod:"MST",tone:"teal"},
