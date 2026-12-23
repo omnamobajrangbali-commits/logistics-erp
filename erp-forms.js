@@ -1337,13 +1337,6 @@ function renderCentralizedMasterWorkspace(host){
 
  const masterGroups=[
   {
-   id:"CUSTOMER",
-   kicker:"GROUP 01 · CUSTOMER MASTER",
-   title:"Customer Master Group",
-   subtitle:"Party-related lead identity and business profile records. CRM Lead Management remains a separate CRM workspace.",
-   badge:"CUSTOMER LEADS"
-  },
-  {
    id:"PARTY",
    kicker:"GROUP 02 · REUSABLE BUSINESS PARTY REGISTER",
    title:"Party Master Group",
@@ -1369,7 +1362,7 @@ function renderCentralizedMasterWorkspace(host){
  const renderCard=module=>`
   <article class="ef-ops-card ef-mst-module-card is-${module.tone}" data-master-code="${module.code}">
    <div class="ef-mst-card-topline">
-    <span class="ef-mst-module-code">${module.code}</span>
+    <span class="ef-mst-mini-folder" aria-hidden="true"><svg viewBox="0 0 20 16"><path d="M1.5 4.5h6l1.8 2H18.5v7.8h-17z"></path><path d="M1.5 4.5V2.2h6l1.8 2"></path></svg></span><span class="ef-mst-module-code">${module.code}</span>
     <span class="ef-mst-ready-pill"><span aria-hidden="true"></span> READY · ACTIVE</span>
    </div>
    <div class="ef-mst-card-content">
@@ -1390,7 +1383,7 @@ function renderCentralizedMasterWorkspace(host){
     <summary class="ef-mst-group-head" style="list-style:none;cursor:pointer;">
      <div>
       <span class="ef-mst-section-kicker">${grp.kicker}</span>
-      <h3>${grp.title}</h3>
+      <h3><svg class="ef-mst-folder-icon" viewBox="0 0 20 16" aria-hidden="true"><path d="M1.5 4.5h6l1.8 2H18.5v7.8h-17z"></path><path d="M1.5 4.5V2.2h6l1.8 2"></path></svg>${grp.title}</h3>
       <p>${grp.subtitle}</p>
      </div>
      <span class="ef-mst-group-pill"><b>${String(items.length).padStart(2,"0")}</b> ${grp.badge}</span>
