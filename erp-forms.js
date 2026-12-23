@@ -120,6 +120,7 @@ const erpWindowManager=(()=>{
   {code:"VHC-02",label:"Vehicle Compliance Form",mod:"MST",tone:"blue"},
   {code:"VHC-03",label:"Vehicle Maintenance Form",mod:"MST",tone:"amber"},
   {code:"VHC-04",label:"Vehicle Accounting Form",mod:"MST",tone:"purple"},
+  {code:"VHC-REG",label:"Vehicle Master Register",mod:"MST",tone:"teal"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -1325,6 +1326,11 @@ function renderCentralizedMasterWorkspace(host){
    tone:"purple",enabled:true,open:()=>openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm")
   },
   {
+   code:"VHC-REG",group:"VEHICLE",title:"Master Register",shortDesc:"All 4 forms + Excel",icon:"grid",
+   description:"Combined register of VHC-01 to VHC-04 with attachments, completion % & multi-sheet Excel export.",
+   tone:"teal",enabled:true,open:()=>openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister")
+  },
+  {
    code:"EMP-01",group:"ORG",title:"Employee Master",
    description:"Company employee, department, designation and branch assignment records.",
    tone:"purple",enabled:false,open:()=>employeeMaster()
@@ -1385,7 +1391,8 @@ function renderCentralizedMasterWorkspace(host){
   truck:'<svg viewBox="0 0 24 24"><path d="M1 4h14v11H1zM15 8h4l3 3v4h-7z"/><circle cx="5.5" cy="17.5" r="2.2"/><circle cx="17.5" cy="17.5" r="2.2"/></svg>',
   shield:'<svg viewBox="0 0 24 24"><path d="M12 2l8 3.5v6c0 5-3.4 9-8 10.5-4.6-1.5-8-5.5-8-10.5v-6z"/><path d="M9 12l2 2 4-4"/></svg>',
   wrench:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2-2z"/></svg>',
-  calc:'<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>'
+  calc:'<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>',
+  grid:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'
  }[k]||'');
 
  const renderCompactIconTile=module=>`
@@ -2572,12 +2579,14 @@ function vehicleBasicMaster(opts={}){return openVehicleSubForm("VHC-01","MASTER 
 function vehicleComplianceMaster(opts={}){return openVehicleSubForm("VHC-02","MASTER · VHC-02 COMPLIANCE FORM","erpVehicleComplianceForm",{forceSameTab:true,...opts});}
 function vehicleMaintenanceMaster(opts={}){return openVehicleSubForm("VHC-03","MASTER · VHC-03 MAINTENANCE FORM","erpVehicleMaintenanceForm",{forceSameTab:true,...opts});}
 function vehicleAccountingMaster(opts={}){return openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm",{forceSameTab:true,...opts});}
+function vehicleMasterRegister(opts={}){return openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister",{forceSameTab:true,...opts});}
 
 window.erpForms={
  openVehicleMaster:vehicleBasicMaster,
  openVehicleCompliance:vehicleComplianceMaster,
  openVehicleMaintenance:vehicleMaintenanceMaster,
  openVehicleAccounting:vehicleAccountingMaster,
+ openVehicleRegister:vehicleMasterRegister,
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadSourceMaster:leadSourceMaster,

@@ -2580,7 +2580,7 @@
 }
 #companyModuleContainer .ef-vhc-icon-grid{
  display:grid;
- grid-template-columns:repeat(4,minmax(0,1fr));
+ grid-template-columns:repeat(5,minmax(0,1fr));
  gap:8px;
 }
 #companyModuleContainer .ef-vhc-icon-tile{
@@ -2624,6 +2624,7 @@
 #companyModuleContainer .ef-vhc-icon-tile.is-blue .ef-vhc-tile-ico{background:#dbeafe;color:#1d4ed8;}
 #companyModuleContainer .ef-vhc-icon-tile.is-amber .ef-vhc-tile-ico{background:#fef3c7;color:#b45309;}
 #companyModuleContainer .ef-vhc-icon-tile.is-purple .ef-vhc-tile-ico{background:#ede9fe;color:#6d28d9;}
+#companyModuleContainer .ef-vhc-icon-tile.is-teal .ef-vhc-tile-ico{background:#ccfbf1;color:#0f766e;}
 #companyModuleContainer .ef-vhc-tile-meta{
  display:flex;
  flex-direction:column;

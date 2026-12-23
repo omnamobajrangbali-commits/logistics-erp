@@ -2139,6 +2139,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "VHC-02", group: "MASTER", title: "Vehicle Compliance Form", module: "MST", desc: "Registration, RTO, Hypothecation, Insurance & 15 statutory checks", aliases: "vehicle compliance rc insurance puc fitness permit hsrp vltd" },
     { code: "VHC-03", group: "MASTER", title: "Vehicle Maintenance Form", module: "MST", desc: "Maintenance records linked to Vehicle ID", aliases: "vehicle maintenance service repair tyre" },
     { code: "VHC-04", group: "MASTER", title: "Vehicle Accounting Form", module: "MST", desc: "Accounting & asset records linked to Vehicle ID", aliases: "vehicle accounting asset ledger cost" },
+    { code: "VHC-REG", group: "MASTER", title: "Vehicle Master Register", module: "MST", desc: "Unified register of all 4 Vehicle forms with Excel export", aliases: "vehicle register combined all export master" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
     { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
@@ -2156,6 +2157,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "VHC02" || compact === "VHC2" || compact === "COMPLIANCE") return "VHC-02";
     if (compact === "VHC03" || compact === "VHC3" || compact === "MAINTENANCE") return "VHC-03";
     if (compact === "VHC04" || compact === "VHC4") return "VHC-04";
+    if (compact === "VHCREG" || compact === "VHCR" || compact === "VEHICLEREGISTER") return "VHC-REG";
     if (compact === "LDM01" || compact === "LDM" || compact === "LEAD" || compact === "LEADS") return "LDM-01";
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
@@ -2579,12 +2581,13 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    if (code === "VHC-01" || code === "VHC-02" || code === "VHC-03" || code === "VHC-04") {
+    if (code === "VHC-01" || code === "VHC-02" || code === "VHC-03" || code === "VHC-04" || code === "VHC-REG") {
       const map = {
         "VHC-01": { fn: "openVehicleMaster", label: "VHC-01 VEHICLE PHYSICAL FORM" },
         "VHC-02": { fn: "openVehicleCompliance", label: "VHC-02 VEHICLE COMPLIANCE FORM" },
         "VHC-03": { fn: "openVehicleMaintenance", label: "VHC-03 VEHICLE MAINTENANCE FORM" },
-        "VHC-04": { fn: "openVehicleAccounting", label: "VHC-04 VEHICLE ACCOUNTING FORM" }
+        "VHC-04": { fn: "openVehicleAccounting", label: "VHC-04 VEHICLE ACCOUNTING FORM" },
+        "VHC-REG": { fn: "openVehicleRegister", label: "VHC-REG VEHICLE MASTER REGISTER" }
       };
       const cfg = map[code];
       if (!window.erpForms?.[cfg.fn]) {

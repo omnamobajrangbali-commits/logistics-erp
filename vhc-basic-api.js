@@ -1,5 +1,22 @@
 "use strict";
 
+const {
+  GOODS_CLASSES,
+  SPECIAL_HANDLING_RULES,
+  HAZMAT_RULES,
+  SPECIAL_HANDLING_TYPES,
+  HAZMAT_TYPES,
+  COMPLIANCE_ITEMS,
+  getRequiredComplianceKeys
+} = require("./vhc-law-rules");
+
+const {
+  EXCEL_SCHEMAS,
+  buildTemplateWorkbook,
+  buildExportWorkbook,
+  parseAndValidateExcel
+} = require("./vhc-excel-service");
+
 const DEFAULT_OPTIONS = {
   VEHICLE_CLASS: [
     "LMV – Light Motor Vehicle",
@@ -16,9 +33,32 @@ const DEFAULT_OPTIONS = {
   EMISSION_NORM: ["BS III", "BS IV", "BS VI"],
   CAPACITY_UNIT: ["CFT", "CBM", "KL", "MT"],
   INSURANCE_TYPE: ["3rd Party", "Comprehensive"],
-  BODY_TYPE: [],
+  BODY_TYPE: [
+    "Open Body",
+    "Closed Rigid Container",
+    "Closed Body / Food Grade Container",
+    "Refrigerated / Reefer Container",
+    "Validated Pharma Reefer Van",
+    "Weatherproof Closed Container",
+    "Flatbed / Trailer",
+    "Tipper / Dumper",
+    "Petroleum / Chemical Tanker",
+    "LPG / CNG Pressure Bullet Tanker",
+    "FRP / Rubber-Lined Chemical Tanker",
+    "PESO Explosives Magazine Van",
+    "Special Purpose Body"
+  ],
   BODY_BUILDER: [],
-  BODY_MATERIAL: [],
+  BODY_MATERIAL: [
+    "MS Steel",
+    "Aluminium",
+    "SS 304 (Food Grade)",
+    "SS 316L (Chemical Grade)",
+    "PUF Insulated GRP / Aluminium",
+    "FRP / Rubber-Lined MS / SS 316L",
+    "Galvanized Steel / Aluminium",
+    "Composite"
+  ],
   ACCT_CLASSIFICATION: [
     "Tangible Fixed Asset — Commercial Vehicle",
     "Right-of-Use Asset (Leased)",
@@ -40,60 +80,10 @@ const DEFAULT_OPTIONS = {
 };
 
 const ALLOWED_OPTION_TYPES = new Set(Object.keys(DEFAULT_OPTIONS).concat(["MANUFACTURER", "MODEL"]));
-
-const GOODS_CLASSES = [
-  { key: "GENERAL", label: "General Cargo / Normal Goods", desc: "Cement, steel, construction & normal trading cargo — standard body & compliance." },
-  { key: "SPECIAL", label: "Special Handling Goods", desc: "Food, dairy, pharma, cold-chain, fragile goods — modified/insulated body & extra compliance." },
-  { key: "HAZARDOUS", label: "Hazardous / Dangerous Goods (Sensitive)", desc: "Flammable, toxic, corrosive, explosive goods — specialized safety body & strict statutory approvals." }
-];
-
-const SPECIAL_HANDLING_TYPES = [
-  "Food Grade / FSSAI",
-  "Cold Chain / Refrigerated",
-  "Pharma / Temperature Controlled",
-  "Fragile / Shock-Sensitive",
-  "Moisture Sensitive",
-  "Other Special Handling"
-];
-
-const HAZMAT_TYPES = [
-  "Flammable Liquids",
-  "Flammable Gases",
-  "Toxic Substances",
-  "Corrosive Substances",
-  "Oxidising Substances",
-  "Explosives",
-  "Other Dangerous Goods"
-];
-
-// Pure MASTER Compliance checklist — NO transaction dates / policy numbers!
-const COMPLIANCE_ITEMS = [
-  // Common / General Cargo (always applicable to evaluate)
-  { key: "insurance", label: "Insurance", tier: "GENERAL", hasType: true },
-  { key: "fitness_certificate", label: "Fitness Certificate (FC)", tier: "GENERAL" },
-  { key: "puc", label: "Pollution Under Control (PUC)", tier: "GENERAL" },
-  { key: "goods_carriage_permit", label: "Goods Carriage Permit", tier: "GENERAL" },
-  { key: "national_permit", label: "National Permit (Inter-State)", tier: "GENERAL" },
-  { key: "national_permit_auth", label: "National Permit Authorisation", tier: "GENERAL" },
-  { key: "road_tax", label: "Road Tax", tier: "GENERAL" },
-  { key: "state_border_tax", label: "State Tax / Border Tax (where applicable)", tier: "GENERAL" },
-  { key: "modification_approval", label: "Vehicle Modification Approval (where applicable)", tier: "GENERAL" },
-  { key: "alteration_approval", label: "Vehicle Alteration Approval", tier: "GENERAL" },
-  { key: "speed_governor", label: "Speed Governor / SLD Compliance", tier: "GENERAL" },
-  { key: "vltd", label: "Vehicle Location Tracking Device (VLTD)", tier: "GENERAL" },
-  { key: "emergency_button", label: "Emergency Button Compliance", tier: "GENERAL" },
-  { key: "hsrp", label: "HSRP Compliance", tier: "GENERAL" },
-  // Extra rows automatically shown for SPECIAL HANDLING goods
-  { key: "fssai_hygiene", label: "FSSAI / Food Grade Hygiene Approval", tier: "SPECIAL" },
-  { key: "cold_chain_calibration", label: "Temperature / Cold-Chain Calibration Approval", tier: "SPECIAL" },
-  { key: "special_carrier_clearance", label: "Special Carrier / Hygiene Clearance", tier: "SPECIAL" },
-  // Extra rows automatically shown for HAZARDOUS / DANGEROUS goods
-  { key: "hazardous_goods_permit", label: "Hazardous Goods Permit / Approval", tier: "HAZARDOUS" },
-  { key: "peso_license", label: "PESO / Explosive Safety License", tier: "HAZARDOUS" },
-  { key: "driver_hazmat_endorsement", label: "Driver Hazardous Goods Endorsement Requirement", tier: "HAZARDOUS" },
-  { key: "trem_card_kit", label: "TREM Card / Emergency Safety Kit Requirement", tier: "HAZARDOUS" },
-  { key: "hazmat_body_safety", label: "Hazmat Body Safety Inspection Approval", tier: "HAZARDOUS" }
-];
+const ALLOWED_UPLOAD_EXT = new Set(["pdf", "png", "jpg", "jpeg", "webp", "xlsx", "xls", "csv", "txt"]);
+const INLINE_SAFE_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp"]);
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const ALLOWED_FORM_CODES = new Set(["VHC-01", "VHC-02", "VHC-03", "VHC-04"]);
 
 let schemaPromise = null;
 const seededCompanies = new Set();
@@ -141,6 +131,11 @@ function optDate(v, label) {
   return s;
 }
 
+function safeFileName(raw) {
+  const base = String(raw || "document").replace(/[\\/:*?"<>|\r\n]+/g, "_").replace(/\s+/g, "_").slice(0, 140);
+  return base || "document";
+}
+
 function normalizeGoodsTier(raw) {
   const s = cleanStr(raw, 80).toUpperCase();
   if (!s) return "GENERAL";
@@ -160,7 +155,6 @@ function computeCompaniesActRate(method, cost, residual, usefulLife) {
     const rate = (1 - Math.pow(safeR / c, 1 / n)) * 100;
     return Number(Math.max(0, Math.min(100, rate)).toFixed(2));
   }
-  // SLM
   const slmRate = (((c - safeR) / c) / n) * 100;
   return Number(Math.max(0, Math.min(100, slmRate)).toFixed(2));
 }
@@ -343,6 +337,24 @@ async function ensureSchema(pool) {
         await client.query(`ALTER TABLE public.erp_vehicle_accounting ADD COLUMN IF NOT EXISTS ${colDef};`);
       }
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicle_accounting_veh ON public.erp_vehicle_accounting (company_id, vehicle_id);`);
+
+      // Secure attachments store across VHC-01..VHC-04
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.erp_vehicle_attachments (
+          attachment_id BIGSERIAL PRIMARY KEY,
+          company_id BIGINT NOT NULL,
+          vehicle_id BIGINT NOT NULL,
+          form_code VARCHAR(16) NOT NULL,
+          section_key VARCHAR(80) NOT NULL,
+          file_name VARCHAR(160) NOT NULL,
+          mime_type VARCHAR(120) NOT NULL,
+          file_size INT NOT NULL,
+          file_data BYTEA NOT NULL,
+          uploaded_by BIGINT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_erp_vehicle_attachments_lookup ON public.erp_vehicle_attachments (company_id, vehicle_id, form_code, section_key);`);
     } catch (err) {
       schemaPromise = null;
       throw err;
@@ -446,7 +458,7 @@ async function fetchVehicles(pool, cid, q = "") {
             v.fuel_type, v.emission_norm, v.gps_installed,
             v.agreement_type, v.agreement_no, to_char(v.agreement_date, 'YYYY-MM-DD') AS agreement_date,
             v.created_at, v.updated_at,
-            b.body_type, b.goods_classification,
+            b.body_type, b.goods_classification, b.special_handling_types, b.hazmat_types,
             c.reg_no, c.is_registered, c.has_hypothecation
      FROM public.erp_vehicles v
      LEFT JOIN public.erp_vehicle_body b ON b.company_id = v.company_id AND b.vehicle_id = v.vehicle_id
@@ -471,6 +483,70 @@ async function fetchVehicles(pool, cid, q = "") {
     [cid, term]
   );
   return r.rows.map(x => ({ ...x, goods_tier: normalizeGoodsTier(x.goods_classification) }));
+}
+
+async function fetchMasterRegister(pool, cid) {
+  const r = await pool.query(
+    `SELECT v.vehicle_id, v.vehicle_code, v.is_owned, v.engine_no, v.chassis_no,
+            v.manufacturing_year, v.manufacturer, v.variant_model,
+            v.axles, v.num_wheels, v.num_tyres, v.vehicle_class,
+            v.fuel_type, v.emission_norm, v.gps_installed,
+            v.agreement_type, v.agreement_no, to_char(v.agreement_date, 'YYYY-MM-DD') AS agreement_date,
+            b.body_id, b.goods_classification, b.body_type, b.body_builder, b.body_ident_no,
+            b.body_mfg_year, b.body_material, b.body_length, b.body_width, b.body_height,
+            b.body_capacity, b.capacity_unit, b.special_handling_types, b.special_body_notes,
+            b.hazmat_types, b.hazard_un_ref, b.safety_body_features,
+            c.compliance_id, c.is_registered, c.reg_no, to_char(c.reg_date, 'YYYY-MM-DD') AS reg_date,
+            c.owner_name, c.rto_authority, c.has_hypothecation AS comp_hypothecation,
+            c.has_insurance, c.insurance_type, c.items AS comp_items,
+            m.maintenance_id, m.notes AS maintenance_notes,
+            a.accounting_id, a.quotation_no, to_char(a.quotation_date, 'YYYY-MM-DD') AS quotation_date,
+            a.invoice_no, to_char(a.invoice_date, 'YYYY-MM-DD') AS invoice_date,
+            a.dealer_party_code, a.dealer_name, a.acct_classification, a.it_classification,
+            a.asset_nature, to_char(a.put_to_use_date, 'YYYY-MM-DD') AS put_to_use_date,
+            a.asset_cost, a.salvage_value, a.asset_gl_code, a.cost_center,
+            COALESCE(a.has_hypothecation, c.has_hypothecation) AS has_hypothecation,
+            a.lender_name, a.loan_agreement_no, to_char(a.loan_agreement_date, 'YYYY-MM-DD') AS loan_agreement_date,
+            a.loan_account_ref, a.loan_amount,
+            a.dep_method, a.useful_life_years, a.companies_act_dep_rate, a.it_dep_rate,
+            a.notes AS accounting_notes,
+            COALESCE(att.cnt, 0)::INT AS attachment_count
+     FROM public.erp_vehicles v
+     LEFT JOIN public.erp_vehicle_body b ON b.company_id = v.company_id AND b.vehicle_id = v.vehicle_id
+     LEFT JOIN public.erp_vehicle_compliance c ON c.company_id = v.company_id AND c.vehicle_id = v.vehicle_id
+     LEFT JOIN public.erp_vehicle_maintenance m ON m.company_id = v.company_id AND m.vehicle_id = v.vehicle_id
+     LEFT JOIN public.erp_vehicle_accounting a ON a.company_id = v.company_id AND a.vehicle_id = v.vehicle_id
+     LEFT JOIN (
+       SELECT vehicle_id, COUNT(*) AS cnt
+       FROM public.erp_vehicle_attachments
+       WHERE company_id = $1
+       GROUP BY vehicle_id
+     ) att ON att.vehicle_id = v.vehicle_id
+     WHERE v.company_id = $1 AND v.is_active = TRUE
+     ORDER BY v.vehicle_id DESC
+     LIMIT 1000`,
+    [cid]
+  );
+
+  return r.rows.map(row => {
+    const tier = normalizeGoodsTier(row.goods_classification);
+    const hasBasic = true;
+    const hasBody = Boolean(row.body_id);
+    const hasComp = Boolean(row.compliance_id);
+    const hasMnt = Boolean(row.maintenance_id && row.maintenance_notes);
+    const hasAcct = Boolean(row.accounting_id);
+    const done = [hasBasic, hasBody, hasComp, hasMnt, hasAcct].filter(Boolean).length;
+    return {
+      ...row,
+      goods_tier: tier,
+      has_basic: hasBasic,
+      has_body: hasBody,
+      has_compliance: hasComp,
+      has_maintenance: hasMnt,
+      has_accounting: hasAcct,
+      completion_pct: Math.round((done / 5) * 100)
+    };
+  });
 }
 
 function validateVehiclePayload(body) {
@@ -499,7 +575,6 @@ function validateVehiclePayload(body) {
     fuel_type: optStr(body.fuel_type, 80),
     emission_norm: optStr(body.emission_norm, 80),
     gps_installed: optBool(body.gps_installed),
-    // PO fields removed from Basic Details (now maintained in VHC-04 Accounting)
     agreement_type: !body.is_owned ? optStr(body.agreement_type, 120) : null,
     agreement_no: !body.is_owned ? optStr(body.agreement_no, 100) : null,
     agreement_date: !body.is_owned ? optDate(body.agreement_date, "Agreement Date") : null
@@ -526,14 +601,13 @@ function validateBodyPayload(body) {
     body_capacity: optNum(body.body_capacity, "Body Capacity", 0, 1000000),
     capacity_unit: optStr(body.capacity_unit, 40),
     special_handling_types: tier === "SPECIAL" ? Array.from(new Set(specialRaw.map(x => cleanStr(x, 80)).filter(x => SPECIAL_HANDLING_TYPES.includes(x)))) : [],
-    special_body_notes: tier === "SPECIAL" ? optStr(body.special_body_notes, 500) : null,
+    special_body_notes: tier === "SPECIAL" ? optStr(body.special_body_notes, 1000) : null,
     hazmat_types: tier === "HAZARDOUS" ? Array.from(new Set(hazmatRaw.map(x => cleanStr(x, 80)).filter(x => HAZMAT_TYPES.includes(x)))) : [],
     hazard_un_ref: tier === "HAZARDOUS" ? optStr(body.hazard_un_ref, 120) : null,
-    safety_body_features: tier === "HAZARDOUS" ? optStr(body.safety_body_features, 500) : null
+    safety_body_features: tier === "HAZARDOUS" ? optStr(body.safety_body_features, 1000) : null
   };
 }
 
-// MASTER-ONLY Compliance validation (NO transaction dates / policy numbers!)
 function validateCompliancePayload(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw Object.assign(new Error("Invalid compliance data."), { statusCode: 400 });
@@ -627,6 +701,19 @@ async function ensureVehicleExists(pool, cid, vehicleId) {
   return r.rows[0] || null;
 }
 
+async function resolveVehicleRef(db, cid, refVal) {
+  const s = cleanStr(refVal, 100).toUpperCase();
+  if (!s) return null;
+  const r = await db.query(
+    `SELECT vehicle_id, vehicle_code FROM public.erp_vehicles
+     WHERE company_id = $1 AND is_active = TRUE
+       AND (UPPER(vehicle_code) = $2 OR UPPER(engine_no) = $2 OR UPPER(chassis_no) = $2)
+     LIMIT 1`,
+    [cid, s]
+  );
+  return r.rows[0] || null;
+}
+
 async function generateVehicleCode(client, cid) {
   const r = await client.query(
     `SELECT COALESCE(MAX(NULLIF(regexp_replace(vehicle_code, '\\D', '', 'g'), '')::INT), 0) AS max_num
@@ -645,6 +732,138 @@ function friendlyDbError(err) {
     return "Duplicate vehicle record already exists.";
   }
   return err?.message || "Database error occurred.";
+}
+
+function sendBinary(res, buf, filename, mimeType, inline = false) {
+  const safe = safeFileName(filename);
+  res.writeHead(200, {
+    "Content-Type": mimeType,
+    "Content-Length": buf.length,
+    "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${safe}"`,
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store"
+  });
+  res.end(buf);
+}
+
+function mapExportRows(masterRows) {
+  const basic = masterRows.map(r => ({
+    vehicle_code: r.vehicle_code,
+    is_owned: r.is_owned ? "YES" : "NO",
+    engine_no: r.engine_no,
+    chassis_no: r.chassis_no,
+    manufacturing_year: r.manufacturing_year ?? "",
+    manufacturer: r.manufacturer || "",
+    variant_model: r.variant_model || "",
+    axles: r.axles ?? "",
+    num_wheels: r.num_wheels ?? "",
+    num_tyres: r.num_tyres ?? "",
+    vehicle_class: r.vehicle_class || "",
+    fuel_type: r.fuel_type || "",
+    emission_norm: r.emission_norm || "",
+    gps_installed: r.gps_installed === true ? "YES" : r.gps_installed === false ? "NO" : "",
+    agreement_type: r.agreement_type || "",
+    agreement_no: r.agreement_no || "",
+    agreement_date: r.agreement_date || ""
+  }));
+
+  const body = masterRows.map(r => ({
+    vehicle_code: r.vehicle_code,
+    goods_classification: r.goods_tier || "GENERAL",
+    special_handling_types: Array.isArray(r.special_handling_types) ? r.special_handling_types.join(", ") : "",
+    special_body_notes: r.special_body_notes || "",
+    hazmat_types: Array.isArray(r.hazmat_types) ? r.hazmat_types.join(", ") : "",
+    hazard_un_ref: r.hazard_un_ref || "",
+    safety_body_features: r.safety_body_features || "",
+    body_type: r.body_type || "",
+    body_builder: r.body_builder || "",
+    body_ident_no: r.body_ident_no || "",
+    body_mfg_year: r.body_mfg_year ?? "",
+    body_material: r.body_material || "",
+    body_length: r.body_length ?? "",
+    body_width: r.body_width ?? "",
+    body_height: r.body_height ?? "",
+    body_capacity: r.body_capacity ?? "",
+    capacity_unit: r.capacity_unit || ""
+  }));
+
+  const compliance = masterRows.map(r => {
+    const items = (r.comp_items && typeof r.comp_items === "object") ? r.comp_items : {};
+    const out = {
+      vehicle_code: r.vehicle_code,
+      is_registered: r.is_registered === true ? "YES" : r.is_registered === false ? "NO" : "",
+      reg_no: r.reg_no || "",
+      reg_date: r.reg_date || "",
+      owner_name: r.owner_name || "",
+      rto_authority: r.rto_authority || "",
+      has_hypothecation: r.comp_hypothecation === true ? "YES" : r.comp_hypothecation === false ? "NO" : "",
+      insurance_type: r.insurance_type || ""
+    };
+    for (const it of COMPLIANCE_ITEMS) {
+      out[`item__${it.key}`] = items[it.key]?.applicable || "";
+    }
+    return out;
+  });
+
+  const maintenance = masterRows.map(r => ({
+    vehicle_code: r.vehicle_code,
+    notes: r.maintenance_notes || ""
+  }));
+
+  const accounting = masterRows.map(r => ({
+    vehicle_code: r.vehicle_code,
+    quotation_no: r.quotation_no || "",
+    quotation_date: r.quotation_date || "",
+    invoice_no: r.invoice_no || "",
+    invoice_date: r.invoice_date || "",
+    dealer_party_code: r.dealer_party_code || "",
+    dealer_name: r.dealer_name || "",
+    acct_classification: r.acct_classification || "",
+    it_classification: r.it_classification || "",
+    asset_nature: r.asset_nature || "",
+    put_to_use_date: r.put_to_use_date || "",
+    asset_cost: r.asset_cost ?? "",
+    salvage_value: r.salvage_value ?? "",
+    asset_gl_code: r.asset_gl_code || "",
+    cost_center: r.cost_center || "",
+    has_hypothecation: r.has_hypothecation === true ? "YES" : r.has_hypothecation === false ? "NO" : "",
+    lender_name: r.lender_name || "",
+    loan_agreement_no: r.loan_agreement_no || "",
+    loan_agreement_date: r.loan_agreement_date || "",
+    loan_account_ref: r.loan_account_ref || "",
+    loan_amount: r.loan_amount ?? "",
+    dep_method: r.dep_method || "",
+    useful_life_years: r.useful_life_years ?? "",
+    companies_act_dep_rate: r.companies_act_dep_rate ?? "",
+    it_dep_rate: r.it_dep_rate ?? "",
+    notes: r.accounting_notes || ""
+  }));
+
+  const master = masterRows.map(r => ({
+    vehicle_code: r.vehicle_code,
+    completion_pct: `${r.completion_pct}%`,
+    is_owned: r.is_owned ? "YES" : "NO",
+    engine_no: r.engine_no,
+    chassis_no: r.chassis_no,
+    manufacturer: r.manufacturer || "",
+    variant_model: r.variant_model || "",
+    manufacturing_year: r.manufacturing_year ?? "",
+    goods_tier: r.goods_tier || "GENERAL",
+    body_type: r.body_type || "",
+    reg_no: r.reg_no || "",
+    owner_name: r.owner_name || "",
+    rto_authority: r.rto_authority || "",
+    has_hypothecation: r.has_hypothecation === true ? "YES" : r.has_hypothecation === false ? "NO" : "",
+    invoice_no: r.invoice_no || "",
+    dealer_name: r.dealer_name || "",
+    asset_cost: r.asset_cost ?? "",
+    dep_method: r.dep_method || "",
+    companies_act_dep_rate: r.companies_act_dep_rate ?? "",
+    it_dep_rate: r.it_dep_rate ?? "",
+    attachment_count: r.attachment_count ?? 0
+  }));
+
+  return { basic, body, compliance, maintenance, accounting, master };
 }
 
 async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess }) {
@@ -673,10 +892,17 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         meta: {
           goodsClasses: GOODS_CLASSES,
           specialHandlingTypes: SPECIAL_HANDLING_TYPES,
+          specialHandlingRules: SPECIAL_HANDLING_RULES,
           hazmatTypes: HAZMAT_TYPES,
+          hazmatRules: HAZMAT_RULES,
           complianceItems: COMPLIANCE_ITEMS
         }
       });
+    }
+
+    if (req.method === "GET" && urlPath === "/api/vhc-basic/master-register") {
+      const records = await fetchMasterRegister(pool, cid);
+      return sendJson(res, 200, { success: true, records });
     }
 
     if (req.method === "GET" && urlPath === "/api/vhc-basic/suppliers") {
@@ -700,6 +926,385 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const option = await upsertDropdownOption(pool, cid, type, val, parent, actor);
       const options = await fetchGroupedOptions(pool, cid);
       return sendJson(res, 200, { success: true, option, options });
+    }
+
+    // =========================================================
+    // SECURED EXCEL TEMPLATE DOWNLOAD / EXPORT / IMPORT
+    // =========================================================
+    const xlsTplMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/template\/([a-z]+)$/);
+    if (req.method === "GET" && xlsTplMatch) {
+      const mod = xlsTplMatch[1];
+      if (!EXCEL_SCHEMAS[mod]) return deny(res, 400, "INVALID EXCEL MODULE");
+      const options = await fetchGroupedOptions(pool, cid);
+      const buf = await buildTemplateWorkbook(mod, options);
+      return sendBinary(
+        res,
+        Buffer.from(buf),
+        `${EXCEL_SCHEMAS[mod].tcode}_${mod}_template.xlsx`,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        false
+      );
+    }
+
+    const xlsExpMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/export\/([a-z]+)$/);
+    if (req.method === "GET" && xlsExpMatch) {
+      const mod = xlsExpMatch[1];
+      if (mod !== "master" && !EXCEL_SCHEMAS[mod]) return deny(res, 400, "INVALID EXCEL MODULE");
+      const [masterRows, options] = await Promise.all([
+        fetchMasterRegister(pool, cid),
+        fetchGroupedOptions(pool, cid)
+      ]);
+      const rowsByModule = mapExportRows(masterRows);
+      const buf = await buildExportWorkbook(mod, rowsByModule, options);
+      const stamp = new Date().toISOString().slice(0, 10);
+      return sendBinary(
+        res,
+        Buffer.from(buf),
+        `RAJA_ERP_${mod === "master" ? "VHC-REG_All_Forms" : EXCEL_SCHEMAS[mod].tcode + "_" + mod}_${stamp}.xlsx`,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        false
+      );
+    }
+
+    const xlsImpMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/import\/([a-z]+)$/);
+    if (req.method === "POST" && xlsImpMatch) {
+      const mod = xlsImpMatch[1];
+      if (!EXCEL_SCHEMAS[mod]) return deny(res, 400, "INVALID EXCEL MODULE");
+      const payload = await readBody(req, 8 * 1024 * 1024);
+      const b64 = String(payload?.data_base64 || "");
+      if (!b64) return deny(res, 400, "Excel file data is missing.");
+      const buf = Buffer.from(b64.replace(/^data:[^;]+;base64,/, ""), "base64");
+      if (!buf.length || buf.length > MAX_ATTACHMENT_BYTES) {
+        return deny(res, 400, "Excel file must be between 1 byte and 5 MB.");
+      }
+
+      const rows = await parseAndValidateExcel(mod, buf);
+      if (!rows.length) {
+        return sendJson(res, 200, { success: true, imported: 0, updated: 0, skipped: 0, errors: [{ row: 4, message: "No data rows found below Row 3 headers." }] });
+      }
+
+      let imported = 0;
+      let updated = 0;
+      const errors = [];
+      const client = await pool.connect();
+      try {
+        for (const entry of rows) {
+          const d = entry.data;
+          try {
+            await client.query("BEGIN");
+            if (mod === "basic") {
+              await client.query("SELECT pg_advisory_xact_lock($1)", [88010000 + (cid % 100000)]);
+              const isOwnedBool = optBool(d.is_owned);
+              const validated = validateVehiclePayload({
+                is_owned: isOwnedBool,
+                engine_no: d.engine_no,
+                chassis_no: d.chassis_no,
+                manufacturing_year: d.manufacturing_year,
+                manufacturer: d.manufacturer,
+                variant_model: d.variant_model,
+                axles: d.axles,
+                num_wheels: d.num_wheels,
+                num_tyres: d.num_tyres,
+                vehicle_class: d.vehicle_class,
+                fuel_type: d.fuel_type,
+                emission_norm: d.emission_norm,
+                gps_installed: optBool(d.gps_installed),
+                agreement_type: d.agreement_type,
+                agreement_no: d.agreement_no,
+                agreement_date: d.agreement_date
+              });
+              if (validated.manufacturer) await upsertDropdownOption(client, cid, "MANUFACTURER", validated.manufacturer, null, actor);
+              if (validated.variant_model) await upsertDropdownOption(client, cid, "MODEL", validated.variant_model, validated.manufacturer, actor);
+              if (validated.agreement_type) await upsertDropdownOption(client, cid, "AGREEMENT_TYPE", validated.agreement_type, null, actor);
+              if (validated.vehicle_class) await upsertDropdownOption(client, cid, "VEHICLE_CLASS", validated.vehicle_class, null, actor);
+              if (validated.fuel_type) await upsertDropdownOption(client, cid, "FUEL_TYPE", validated.fuel_type, null, actor);
+              if (validated.emission_norm) await upsertDropdownOption(client, cid, "EMISSION_NORM", validated.emission_norm, null, actor);
+
+              const existing = d.vehicle_code ? await resolveVehicleRef(client, cid, d.vehicle_code) : null;
+              if (existing) {
+                await client.query(
+                  `UPDATE public.erp_vehicles
+                   SET is_owned=$3, engine_no=$4, chassis_no=$5, manufacturing_year=$6,
+                       manufacturer=$7, variant_model=$8, axles=$9, num_wheels=$10, num_tyres=$11,
+                       vehicle_class=$12, fuel_type=$13, emission_norm=$14, gps_installed=$15,
+                       agreement_type=$16, agreement_no=$17, agreement_date=$18,
+                       updated_by=$19, updated_at=NOW()
+                   WHERE company_id=$1 AND vehicle_id=$2`,
+                  [
+                    cid, existing.vehicle_id, validated.is_owned, validated.engine_no, validated.chassis_no,
+                    validated.manufacturing_year, validated.manufacturer, validated.variant_model,
+                    validated.axles, validated.num_wheels, validated.num_tyres, validated.vehicle_class,
+                    validated.fuel_type, validated.emission_norm, validated.gps_installed,
+                    validated.agreement_type, validated.agreement_no, validated.agreement_date, actor
+                  ]
+                );
+                updated++;
+              } else {
+                const vcode = await generateVehicleCode(client, cid);
+                await client.query(
+                  `INSERT INTO public.erp_vehicles (
+                     company_id, vehicle_code, is_owned, engine_no, chassis_no,
+                     manufacturing_year, manufacturer, variant_model, axles, num_wheels, num_tyres,
+                     vehicle_class, fuel_type, emission_norm, gps_installed,
+                     po_no, po_date, agreement_type, agreement_no, agreement_date,
+                     created_by, updated_by
+                   ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NULL,NULL,$16,$17,$18,$19,$19)`,
+                  [
+                    cid, vcode, validated.is_owned, validated.engine_no, validated.chassis_no,
+                    validated.manufacturing_year, validated.manufacturer, validated.variant_model,
+                    validated.axles, validated.num_wheels, validated.num_tyres, validated.vehicle_class,
+                    validated.fuel_type, validated.emission_norm, validated.gps_installed,
+                    validated.agreement_type, validated.agreement_no, validated.agreement_date, actor
+                  ]
+                );
+                imported++;
+              }
+            } else {
+              const vh = await resolveVehicleRef(client, cid, d.vehicle_code);
+              if (!vh) throw new Error(`Vehicle "${d.vehicle_code || "(blank)"}" not found. Create it in VHC-01 Basic first.`);
+
+              if (mod === "body") {
+                const splitList = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean);
+                const val = validateBodyPayload({
+                  ...d,
+                  special_handling_types: splitList(d.special_handling_types),
+                  hazmat_types: splitList(d.hazmat_types)
+                });
+                if (val.body_type) await upsertDropdownOption(client, cid, "BODY_TYPE", val.body_type, null, actor);
+                if (val.body_builder) await upsertDropdownOption(client, cid, "BODY_BUILDER", val.body_builder, null, actor);
+                if (val.body_material) await upsertDropdownOption(client, cid, "BODY_MATERIAL", val.body_material, null, actor);
+                if (val.capacity_unit) await upsertDropdownOption(client, cid, "CAPACITY_UNIT", val.capacity_unit, null, actor);
+                await client.query(
+                  `INSERT INTO public.erp_vehicle_body (
+                     company_id, vehicle_id, goods_classification, body_type, body_builder, body_ident_no,
+                     body_mfg_year, body_material, body_length, body_width, body_height, body_capacity,
+                     capacity_unit, special_handling_types, special_body_notes,
+                     hazmat_types, hazard_un_ref, safety_body_features, updated_by, updated_at
+                   ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16::jsonb,$17,$18,$19,NOW())
+                   ON CONFLICT (company_id, vehicle_id) DO UPDATE SET
+                     goods_classification=EXCLUDED.goods_classification, body_type=EXCLUDED.body_type,
+                     body_builder=EXCLUDED.body_builder, body_ident_no=EXCLUDED.body_ident_no,
+                     body_mfg_year=EXCLUDED.body_mfg_year, body_material=EXCLUDED.body_material,
+                     body_length=EXCLUDED.body_length, body_width=EXCLUDED.body_width,
+                     body_height=EXCLUDED.body_height, body_capacity=EXCLUDED.body_capacity,
+                     capacity_unit=EXCLUDED.capacity_unit,
+                     special_handling_types=EXCLUDED.special_handling_types,
+                     special_body_notes=EXCLUDED.special_body_notes,
+                     hazmat_types=EXCLUDED.hazmat_types, hazard_un_ref=EXCLUDED.hazard_un_ref,
+                     safety_body_features=EXCLUDED.safety_body_features,
+                     updated_by=EXCLUDED.updated_by, updated_at=NOW()`,
+                  [
+                    cid, vh.vehicle_id, val.goods_classification, val.body_type, val.body_builder, val.body_ident_no,
+                    val.body_mfg_year, val.body_material, val.body_length, val.body_width, val.body_height, val.body_capacity,
+                    val.capacity_unit, JSON.stringify(val.special_handling_types), val.special_body_notes,
+                    JSON.stringify(val.hazmat_types), val.hazard_un_ref, val.safety_body_features, actor
+                  ]
+                );
+                updated++;
+              } else if (mod === "compliance") {
+                const items = {};
+                for (const it of COMPLIANCE_ITEMS) {
+                  items[it.key] = { applicable: d[`item__${it.key}`] || "", option_type: it.hasType ? (d.insurance_type || "") : "", basis: "" };
+                }
+                const val = validateCompliancePayload({
+                  is_registered: optBool(d.is_registered),
+                  reg_no: d.reg_no,
+                  reg_date: d.reg_date,
+                  owner_name: d.owner_name,
+                  rto_authority: d.rto_authority,
+                  has_hypothecation: optBool(d.has_hypothecation),
+                  insurance_type: d.insurance_type,
+                  items
+                });
+                if (val.insurance_type) await upsertDropdownOption(client, cid, "INSURANCE_TYPE", val.insurance_type, null, actor);
+                await client.query(
+                  `INSERT INTO public.erp_vehicle_compliance (
+                     company_id, vehicle_id, is_registered, reg_no, reg_date, owner_name, rto_authority,
+                     has_hypothecation, has_insurance, insurance_type, items, updated_by, updated_at
+                   ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,NOW())
+                   ON CONFLICT (company_id, vehicle_id) DO UPDATE SET
+                     is_registered=EXCLUDED.is_registered, reg_no=EXCLUDED.reg_no, reg_date=EXCLUDED.reg_date,
+                     owner_name=EXCLUDED.owner_name, rto_authority=EXCLUDED.rto_authority,
+                     has_hypothecation=EXCLUDED.has_hypothecation, has_insurance=EXCLUDED.has_insurance,
+                     insurance_type=EXCLUDED.insurance_type, items=EXCLUDED.items,
+                     updated_by=EXCLUDED.updated_by, updated_at=NOW()`,
+                  [
+                    cid, vh.vehicle_id, val.is_registered, val.reg_no, val.reg_date, val.owner_name, val.rto_authority,
+                    val.has_hypothecation, val.has_insurance, val.insurance_type, JSON.stringify(val.items), actor
+                  ]
+                );
+                updated++;
+              } else if (mod === "maintenance") {
+                const notes = optStr(d.notes, 2000);
+                await client.query(
+                  `INSERT INTO public.erp_vehicle_maintenance (company_id, vehicle_id, notes, updated_by, updated_at)
+                   VALUES ($1,$2,$3,$4,NOW())
+                   ON CONFLICT (company_id, vehicle_id) DO UPDATE SET notes=EXCLUDED.notes, updated_by=EXCLUDED.updated_by, updated_at=NOW()`,
+                  [cid, vh.vehicle_id, notes, actor]
+                );
+                updated++;
+              } else if (mod === "accounting") {
+                let partyId = null;
+                if (d.dealer_party_code) {
+                  const pr = await client.query(
+                    `SELECT party_id, legal_name FROM public.party_master WHERE company_id=$1 AND UPPER(party_code)=UPPER($2) LIMIT 1`,
+                    [cid, d.dealer_party_code]
+                  ).catch(() => ({ rows: [] }));
+                  if (pr.rows[0]) {
+                    partyId = pr.rows[0].party_id;
+                    if (!d.dealer_name) d.dealer_name = pr.rows[0].legal_name;
+                  }
+                }
+                const val = validateAccountingPayload({ ...d, dealer_party_id: partyId, has_hypothecation: optBool(d.has_hypothecation) });
+                if (val.acct_classification) await upsertDropdownOption(client, cid, "ACCT_CLASSIFICATION", val.acct_classification, null, actor);
+                if (val.it_classification) await upsertDropdownOption(client, cid, "IT_CLASSIFICATION", val.it_classification, null, actor);
+                if (val.asset_nature) await upsertDropdownOption(client, cid, "ASSET_NATURE", val.asset_nature, null, actor);
+                await client.query(
+                  `INSERT INTO public.erp_vehicle_accounting (
+                     company_id, vehicle_id, quotation_no, quotation_date, invoice_no, invoice_date,
+                     dealer_party_id, dealer_party_code, dealer_name,
+                     acct_classification, it_classification, asset_nature, put_to_use_date,
+                     asset_cost, salvage_value, asset_gl_code, cost_center,
+                     has_hypothecation, lender_name, loan_agreement_no, loan_agreement_date,
+                     loan_account_ref, loan_amount,
+                     dep_method, useful_life_years, companies_act_dep_rate, it_dep_rate,
+                     notes, updated_by, updated_at
+                   ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,NOW())
+                   ON CONFLICT (company_id, vehicle_id) DO UPDATE SET
+                     quotation_no=EXCLUDED.quotation_no, quotation_date=EXCLUDED.quotation_date,
+                     invoice_no=EXCLUDED.invoice_no, invoice_date=EXCLUDED.invoice_date,
+                     dealer_party_id=EXCLUDED.dealer_party_id, dealer_party_code=EXCLUDED.dealer_party_code,
+                     dealer_name=EXCLUDED.dealer_name, acct_classification=EXCLUDED.acct_classification,
+                     it_classification=EXCLUDED.it_classification, asset_nature=EXCLUDED.asset_nature,
+                     put_to_use_date=EXCLUDED.put_to_use_date, asset_cost=EXCLUDED.asset_cost,
+                     salvage_value=EXCLUDED.salvage_value, asset_gl_code=EXCLUDED.asset_gl_code,
+                     cost_center=EXCLUDED.cost_center, has_hypothecation=EXCLUDED.has_hypothecation,
+                     lender_name=EXCLUDED.lender_name, loan_agreement_no=EXCLUDED.loan_agreement_no,
+                     loan_agreement_date=EXCLUDED.loan_agreement_date, loan_account_ref=EXCLUDED.loan_account_ref,
+                     loan_amount=EXCLUDED.loan_amount, dep_method=EXCLUDED.dep_method,
+                     useful_life_years=EXCLUDED.useful_life_years, companies_act_dep_rate=EXCLUDED.companies_act_dep_rate,
+                     it_dep_rate=EXCLUDED.it_dep_rate, notes=EXCLUDED.notes,
+                     updated_by=EXCLUDED.updated_by, updated_at=NOW()`,
+                  [
+                    cid, vh.vehicle_id, val.quotation_no, val.quotation_date, val.invoice_no, val.invoice_date,
+                    val.dealer_party_id, val.dealer_party_code, val.dealer_name,
+                    val.acct_classification, val.it_classification, val.asset_nature, val.put_to_use_date,
+                    val.asset_cost, val.salvage_value, val.asset_gl_code, val.cost_center,
+                    val.has_hypothecation, val.lender_name, val.loan_agreement_no, val.loan_agreement_date,
+                    val.loan_account_ref, val.loan_amount,
+                    val.dep_method, val.useful_life_years, val.companies_act_dep_rate, val.it_dep_rate,
+                    val.notes, actor
+                  ]
+                );
+                updated++;
+              }
+            }
+            await client.query("COMMIT");
+          } catch (rowErr) {
+            await client.query("ROLLBACK").catch(() => {});
+            errors.push({ row: entry.rowNum, message: friendlyDbError(rowErr) });
+          }
+        }
+      } finally {
+        client.release();
+      }
+      return sendJson(res, 200, {
+        success: true,
+        imported,
+        updated,
+        skipped: errors.length,
+        errors: errors.slice(0, 50),
+        message: `Excel import done: ${imported} created, ${updated} updated, ${errors.length} skipped.`
+      });
+    }
+
+    // =========================================================
+    // SECURE ATTACHMENTS API (VHC-01 to VHC-04)
+    // =========================================================
+    const attFileMatch = urlPath.match(/^\/api\/vhc-basic\/attachments\/file\/(\d+)$/);
+    if (attFileMatch && req.method === "GET") {
+      const aid = Number(attFileMatch[1]);
+      const r = await pool.query(
+        `SELECT file_name, mime_type, file_data FROM public.erp_vehicle_attachments WHERE company_id=$1 AND attachment_id=$2 LIMIT 1`,
+        [cid, aid]
+      );
+      if (!r.rows[0]) return deny(res, 404, "ATTACHMENT NOT FOUND");
+      const row = r.rows[0];
+      const isInline = INLINE_SAFE_MIME.has(row.mime_type);
+      return sendBinary(res, row.file_data, row.file_name, row.mime_type, isInline);
+    }
+
+    if (attFileMatch && req.method === "DELETE") {
+      const aid = Number(attFileMatch[1]);
+      const del = await pool.query(
+        `DELETE FROM public.erp_vehicle_attachments WHERE company_id=$1 AND attachment_id=$2 RETURNING attachment_id, file_name`,
+        [cid, aid]
+      );
+      if (!del.rowCount) return deny(res, 404, "ATTACHMENT NOT FOUND");
+      return sendJson(res, 200, { success: true, message: `Deleted ${del.rows[0].file_name}.` });
+    }
+
+    const attListMatch = urlPath.match(/^\/api\/vhc-basic\/attachments\/(\d+)$/);
+    if (attListMatch && req.method === "GET") {
+      const vid = Number(attListMatch[1]);
+      const formCode = new URL(req.url, "http://localhost").searchParams.get("form_code") || "";
+      const params = [cid, vid];
+      let where = "company_id=$1 AND vehicle_id=$2";
+      if (formCode && ALLOWED_FORM_CODES.has(formCode)) {
+        params.push(formCode);
+        where += ` AND form_code=$${params.length}`;
+      }
+      const r = await pool.query(
+        `SELECT attachment_id, vehicle_id, form_code, section_key, file_name, mime_type, file_size, created_at
+         FROM public.erp_vehicle_attachments
+         WHERE ${where}
+         ORDER BY attachment_id DESC`,
+        params
+      );
+      return sendJson(res, 200, { success: true, attachments: r.rows });
+    }
+
+    if (attListMatch && req.method === "POST") {
+      const vid = Number(attListMatch[1]);
+      const vh = await ensureVehicleExists(pool, cid, vid);
+      if (!vh) return deny(res, 404, "VEHICLE NOT FOUND");
+      const body = await readBody(req, 8 * 1024 * 1024);
+      const formCode = cleanStr(body?.form_code, 16).toUpperCase();
+      const sectionKey = cleanStr(body?.section_key, 80).replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!ALLOWED_FORM_CODES.has(formCode)) return deny(res, 400, "INVALID FORM CODE");
+      if (!sectionKey) return deny(res, 400, "MISSING ATTACHMENT SECTION");
+
+      const fileName = safeFileName(body?.file_name);
+      const ext = (fileName.includes(".") ? fileName.split(".").pop() : "").toLowerCase();
+      if (!ALLOWED_UPLOAD_EXT.has(ext)) {
+        return deny(res, 400, "Allowed files: PDF, PNG, JPG, JPEG, WEBP, XLSX, XLS, CSV, TXT.");
+      }
+      const rawB64 = String(body?.data_base64 || "").replace(/^data:[^;]+;base64,/, "");
+      const buf = Buffer.from(rawB64, "base64");
+      if (!buf.length) return deny(res, 400, "Uploaded file is empty.");
+      if (buf.length > MAX_ATTACHMENT_BYTES) return deny(res, 400, "Maximum file size is 5 MB.");
+
+      const mimeMap = {
+        pdf: "application/pdf",
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        webp: "image/webp",
+        xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        xls: "application/vnd.ms-excel",
+        csv: "text/csv",
+        txt: "text/plain"
+      };
+      const safeMime = mimeMap[ext] || "application/octet-stream";
+
+      const ins = await pool.query(
+        `INSERT INTO public.erp_vehicle_attachments (
+           company_id, vehicle_id, form_code, section_key, file_name, mime_type, file_size, file_data, uploaded_by
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING attachment_id, vehicle_id, form_code, section_key, file_name, mime_type, file_size, created_at`,
+        [cid, vid, formCode, sectionKey, fileName, safeMime, buf.length, buf, actor]
+      );
+      return sendJson(res, 201, { success: true, attachment: ins.rows[0], message: `Attached ${fileName}.` });
     }
 
     // Form 01 Tab 1: Basic Create
@@ -871,7 +1476,13 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         );
         await client.query("COMMIT");
         const options = await fetchGroupedOptions(pool, cid);
-        return sendJson(res, 200, { success: true, body: up.rows[0], options, message: `Body details saved for ${vh.vehicle_code} (${data.goods_classification}).` });
+        return sendJson(res, 200, {
+          success: true,
+          body: up.rows[0],
+          options,
+          law_compliance_keys: getRequiredComplianceKeys(data.goods_classification, data.special_handling_types, data.hazmat_types),
+          message: `Body details saved for ${vh.vehicle_code} (${data.goods_classification}).`
+        });
       } catch (e) {
         await client.query("ROLLBACK").catch(() => {});
         throw e;
@@ -907,14 +1518,20 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           [cid, vid]
         ),
         pool.query(
-          `SELECT goods_classification FROM public.erp_vehicle_body WHERE company_id=$1 AND vehicle_id=$2 LIMIT 1`,
+          `SELECT goods_classification, special_handling_types, hazmat_types FROM public.erp_vehicle_body WHERE company_id=$1 AND vehicle_id=$2 LIMIT 1`,
           [cid, vid]
         )
       ]);
+      const goodsTier = normalizeGoodsTier(br.rows[0]?.goods_classification);
+      const spTypes = Array.isArray(br.rows[0]?.special_handling_types) ? br.rows[0].special_handling_types : [];
+      const hzTypes = Array.isArray(br.rows[0]?.hazmat_types) ? br.rows[0].hazmat_types : [];
       return sendJson(res, 200, {
         success: true,
         compliance: cr.rows[0] || null,
-        goods_tier: normalizeGoodsTier(br.rows[0]?.goods_classification)
+        goods_tier: goodsTier,
+        special_handling_types: spTypes,
+        hazmat_types: hzTypes,
+        law_compliance_keys: getRequiredComplianceKeys(goodsTier, spTypes, hzTypes)
       });
     }
 
@@ -956,7 +1573,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       }
     }
 
-    // Form 04: Accounting Master (Full Asset, Tax, Loan & Depreciation)
+    // Form 04: Accounting Master
     if (req.method === "GET" && urlPath === "/api/vhc-basic/accounting-register") {
       const r = await pool.query(
         `SELECT v.vehicle_id, v.vehicle_code, v.engine_no, v.chassis_no,
@@ -1115,5 +1732,8 @@ vhcBasicApi.normalizeGoodsTier = normalizeGoodsTier;
 vhcBasicApi.COMPLIANCE_ITEMS = COMPLIANCE_ITEMS;
 vhcBasicApi.GOODS_CLASSES = GOODS_CLASSES;
 vhcBasicApi.SPECIAL_HANDLING_TYPES = SPECIAL_HANDLING_TYPES;
+vhcBasicApi.SPECIAL_HANDLING_RULES = SPECIAL_HANDLING_RULES;
 vhcBasicApi.HAZMAT_TYPES = HAZMAT_TYPES;
+vhcBasicApi.HAZMAT_RULES = HAZMAT_RULES;
+vhcBasicApi.getRequiredComplianceKeys = getRequiredComplianceKeys;
 module.exports = vhcBasicApi;

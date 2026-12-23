@@ -719,3 +719,335 @@
   margin-left: 6px;
 }
 
+/* Advanced Excel Polish: zebra, hover, sticky headers */
+.vx-excel-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #e2e8f0;
+  box-shadow: inset 0 -1px 0 #94a3b8;
+}
+.vx-excel-table tbody tr:hover td:not(.vx-sec-row td) {
+  background-color: #f8fbff;
+}
+.vx-excel-table tbody tr.vx-row-zebra td {
+  background-color: #f8fafc;
+}
+.vx-excel-table tr:focus-within td.vx-sn {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+.vx-excel-table tr:focus-within td.vx-lbl {
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+/* T-Code Quick Switcher Strip */
+.vx-tcode-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  padding: 2px;
+}
+.vx-tcode-btn {
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-family: "Roboto Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 7px;
+  border-radius: 3px;
+  cursor: pointer;
+  letter-spacing: 0.03em;
+}
+.vx-tcode-btn:hover { background: #e2e8f0; color: #0f172a; }
+.vx-tcode-btn.is-active { background: #0f172a; color: #ffffff; }
+
+/* Secured Excel Upload / Download Toolbar */
+.vx-xls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  padding: 6px 10px;
+}
+.vx-xls-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vx-xls-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #065f46;
+  background: #d1fae5;
+  border: 1px solid #6ee7b7;
+  padding: 2px 7px;
+  border-radius: 3px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.vx-btn.is-xls {
+  background: #ecfdf5;
+  border-color: #16a34a;
+  color: #14532d;
+}
+.vx-btn.is-xls:hover { background: #dcfce7; }
+.vx-btn.is-xls-up {
+  background: #eff6ff;
+  border-color: #2563eb;
+  color: #1e3a8a;
+}
+.vx-btn.is-xls-up:hover { background: #dbeafe; }
+
+/* Searchable/Addable Combo Enhancements */
+.vx-combo {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.vx-combo .vx-cell-input {
+  padding-right: 40px;
+}
+.vx-combo-caret {
+  position: absolute;
+  right: 6px;
+  pointer-events: none;
+  font-size: 9px;
+  color: #64748b;
+}
+.vx-combo-clr {
+  position: absolute;
+  right: 18px;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.vx-combo-clr:hover { color: #dc2626; }
+.vx-combo-opt.is-kb {
+  background: #dbeafe;
+  color: #1e3a8a;
+  font-weight: 700;
+}
+
+/* Inline Attachment Widget */
+.vx-att-wrap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 4px 6px;
+}
+.vx-att-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px dashed #64748b;
+  background: #f8fafc;
+  color: #1e293b;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.vx-att-btn:hover { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; }
+.vx-att-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.vx-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 210px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  color: #0f172a;
+}
+.vx-att-chip button.vx-att-open {
+  border: 0;
+  background: transparent;
+  color: #1d4ed8;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 135px;
+}
+.vx-att-chip button.vx-att-open:hover { text-decoration: underline; }
+.vx-att-chip small { color: #64748b; font-family: "Roboto Mono", monospace; font-size: 9px; }
+.vx-att-chip button.vx-att-del {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.vx-att-chip button.vx-att-del:hover { color: #dc2626; }
+
+/* Law-based Body & Compliance Impact Panel */
+.vx-law-panel {
+  margin: 6px 8px 8px;
+  border: 1px solid #93c5fd;
+  background: #f8fbff;
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.vx-law-panel.is-special { border-color: #fcd34d; background: #fffdf5; }
+.vx-law-panel.is-hazardous { border-color: #fca5a5; background: #fff7f7; }
+.vx-law-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.vx-law-head strong {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #0f172a;
+}
+.vx-law-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px;
+}
+.vx-law-card {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.vx-law-card strong { display: block; color: #0f172a; font-size: 11px; }
+.vx-law-ref {
+  display: inline-block;
+  font-family: "Roboto Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #1e40af;
+  background: #dbeafe;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin: 2px 0;
+}
+.vx-law-card p { margin: 2px 0 0; color: #334155; font-size: 10.5px; }
+.vx-law-req-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-left: 5px;
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+.vx-law-req-badge.is-special {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fcd34d;
+}
+.vx-law-note {
+  display: block;
+  font-size: 10px;
+  color: #475569;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+/* Master Register KPI & Progress Bar */
+.vx-reg-kpis {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 1100px) { .vx-reg-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .vx-reg-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.vx-prog {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 78px;
+}
+.vx-prog-bar {
+  flex: 1;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 99px;
+  overflow: hidden;
+}
+.vx-prog-bar > i {
+  display: block;
+  height: 100%;
+  background: #16a34a;
+}
+.vx-prog span {
+  font-family: "Roboto Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.vx-dot-ok { color: #15803d; font-weight: 800; font-size: 10px; }
+.vx-dot-no { color: #94a3b8; font-weight: 600; font-size: 10px; }
+.vx-reg-scroll { max-height: 62vh; overflow: auto; }
+
+.vx-report-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0;
+}
+.vx-report-stat {
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 6px;
+  text-align: center;
+  background: #f8fafc;
+}
+.vx-report-stat strong { display: block; font-size: 16px; font-family: "Roboto Mono", monospace; }
+.vx-report-stat small { font-size: 10px; color: #475569; font-weight: 700; }
+.vx-report-errs {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid #fca5a5;
+  background: #fef2f2;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-size: 11px;
+  color: #7f1d1d;
+  margin-bottom: 12px;
+}
+
+
