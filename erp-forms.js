@@ -1288,7 +1288,7 @@ function renderCentralizedMasterWorkspace(host){
 
  const masterModuleRegistry=[
   {
-   code:"OBP-01",group:"CUSTOMER",title:"Customer Business Foundation",
+   code:"OBP-01",group:"CUSTOMER",title:"CUS – Lead Master",
    description:"Verified CRM lead identity, business activities, operating routes, fleet needs, tendering and dangerous-goods foundation.",
    tone:"emerald",enabled:true,open:()=>leadBusinessProfile({forceSameTab:true})
   },
@@ -1301,6 +1301,11 @@ function renderCentralizedMasterWorkspace(host){
    code:"CST-01",group:"CUSTOMER",title:"Customer Master",
    description:"Central customer register and statutory customer records.",
    tone:"teal",enabled:false,open:()=>customerMaster()
+  },
+  {
+   code:"PRT-01",group:"PARTY",title:"Party Master",
+   description:"Reusable company-wide register for Customer, Supplier, Transporter, Consignor and Consignee roles, with contacts, addresses, tax and commercial profiles.",
+   tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
   },
   {
    code:"GEN-001",group:"VEHICLE",title:"Vehicle Core Identity Register",
@@ -1333,14 +1338,21 @@ function renderCentralizedMasterWorkspace(host){
   {
    id:"CUSTOMER",
    kicker:"GROUP 01 · CUSTOMER FOUNDATION",
-   title:"Customer Group",
-   subtitle:"Customer Business Foundation and Lead Source Master registers.",
-   badge:"CUSTOMERS & LEADS"
+   title:"Customer Master Group",
+   subtitle:"CUS – Lead Master and Lead Source Master. CRM Lead Management remains a separate CRM workspace.",
+   badge:"CUSTOMER LEADS"
+  },
+  {
+   id:"PARTY",
+   kicker:"GROUP 02 · REUSABLE BUSINESS PARTY REGISTER",
+   title:"Party Master Group",
+   subtitle:"One reusable party identity can carry multiple business roles.",
+   badge:"BUSINESS PARTIES"
   },
   {
    id:"VEHICLE",
-   kicker:"GROUP 02 · FLEET & VEHICLE FOUNDATION",
-   title:"Vehicle Group",
+   kicker:"GROUP 03 · FLEET & VEHICLE FOUNDATION",
+   title:"Vehicle Master Group",
    subtitle:"Permanent GEN-001 Vehicle Core Identity linked to VHC-002 Registration, Acquisition & Body Configuration.",
    badge:"FLEET MASTERS"
   }
@@ -1366,19 +1378,19 @@ function renderCentralizedMasterWorkspace(host){
   const items=masterModuleRegistry.filter(m=>m.enabled&&m.group===grp.id);
   if(!items.length)return "";
   return `
-   <section class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}">
-    <div class="ef-mst-group-head">
+   <details class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}" ${grp.id==="CUSTOMER"?"open":""}>
+    <summary class="ef-mst-group-head" style="list-style:none;cursor:pointer;">
      <div>
       <span class="ef-mst-section-kicker">${grp.kicker}</span>
       <h3>${grp.title}</h3>
       <p>${grp.subtitle}</p>
      </div>
      <span class="ef-mst-group-pill"><b>${String(items.length).padStart(2,"0")}</b> ${grp.badge}</span>
-    </div>
+    </summary>
     <div class="ef-ops-grid ef-mst-grid">
      ${items.map(renderCard).join("")}
     </div>
-   </section>
+   </details>
   `;
  }).join("");
 
@@ -1409,7 +1421,7 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-mst-banner-copy">
        <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
        <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>Organized by business domain: Customer masters and Vehicle &amp; Body masters.</p>
+       <p>Organized by business domain: Customer, reusable Party and Vehicle &amp; Body masters.</p>
       </div>
      </div>
      <div class="ef-mst-banner-context">
@@ -2119,6 +2131,54 @@ function leadSourceMaster(opts={}){
 /* ========================================================
    MASTER -> CUSTOMER MASTER (CST-01, CENTRALIZED, CLEAN TAB 04 TABLE)
    ======================================================== */
+
+function partyMaster(opts={}){
+ if(!cid())return;
+ if(erpWindowManager.shouldAutoNewTab("PRT-01",opts)){window.erpLaunchInNewTab?.("PRT-01");return;}
+ if(!opts.forceReload&&erpWindowManager.has("PRT-01")){erpWindowManager.focus("PRT-01");return;}
+ const host=erpWindowManager.mount("PRT-01",{title:"MASTER · PARTY MASTER",tcode:"PRT-01",module:"MST",fresh:true,onClose:opts.onClose});
+ if(!host)return;
+ host.innerHTML='<section class="ef-window ef-saas-module" id="efPartyMaster" data-form-code="PRT-01"><header class="ef-title"><span>MASTER · PARTY MASTER (PRT-01)</span><span class="erp-form-id-badge">COMPANY-WIDE PARTY REGISTER</span><div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="partyTcodeJump">T-CODE</button><button type="button" class="ef-back-to-fy erp-icon-btn is-dark" id="partyCloseBtn">×</button></div></header><div class="ef-company-context ldm-context-bar"><div class="ldm-company-meta"><span>MASTER &gt; PARTY MASTER GROUP</span><strong>'+ (document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY") +'</strong><small>ONE BUSINESS PARTY · MULTIPLE BUSINESS ROLES</small></div><div class="ldm-top-cta-wrap"><button type="button" id="partyRefreshBtn" class="ldm-btn-secondary">Refresh</button><button type="button" id="partyNewBtn" class="ldm-new-lead-btn">+ NEW PARTY</button></div></div><div id="partyStatus" class="ldm-status-wrap" aria-live="polite"></div><div id="partyRegisterView" class="ef-saas-register-view"><div class="ef-register-card"><div class="ef-register-card-head"><div><h3>PARTY REGISTER</h3><p>Reusable Customer, Supplier, Transporter, Consignor and Consignee identity register.</p></div><span class="ef-section-pill" id="partyCount">0 Parties</span></div><div class="ef-table-wrap"><table class="ef-table ef-saas-table"><thead><tr><th>Party Code</th><th>Legal / Trade Name</th><th>Business Roles</th><th>Industry</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead><tbody id="partyRows"></tbody></table></div></div></div><div id="partyFormView" class="ef-saas-form-view" hidden><div class="ef-branch-form-toolbar"><div><span>PRT-01 · PARTY MASTER</span><strong id="partyFormTitle">ADD NEW PARTY</strong><small class="ef-code">PARTY CODE: <b id="partyCode">AUTO ON SAVE</b></small></div><div class="ef-form-toolbar-actions"><button type="button" id="partyBackBtn" class="ldm-btn-toolbar-back">Back to Register</button><button type="submit" form="partyMainForm" class="ldm-btn-toolbar-save">Save Party</button></div></div><form id="partyMainForm" class="ldm-card-body" novalidate><nav class="ef-tabs ef-branch-section-tabs" role="tablist"><button type="button" class="active" data-party-tab="identity">01 · IDENTITY & ROLES</button><button type="button" data-party-tab="contact">02 · CONTACT & ADDRESS</button><button type="button" data-party-tab="statutory">03 · TAX REGISTRATION</button><button type="button" data-party-tab="commercial">04 · ACCOUNTING & SUPPLIER</button></nav><section class="ef-register-card ldm-section-card" data-party-page="identity"><div class="ldm-grid-3"><label class="ef-field"><span>LEGAL / REGISTERED NAME *</span><input id="partyLegalName" maxlength="240" required></label><label class="ef-field"><span>TRADE NAME</span><input id="partyTradeName" maxlength="240"></label><label class="ef-field"><span>CONSTITUTION</span><input id="partyConstitution" maxlength="80" placeholder="Private Limited / Partnership"></label><label class="ef-field"><span>INDUSTRY / SECTOR</span><input id="partyIndustry" maxlength="160"></label><label class="ef-field"><span>NATURE OF BUSINESS</span><input id="partyNature" maxlength="500"></label><label class="ef-field"><span>PAN</span><input id="partyPan" maxlength="10" placeholder="ABCDE1234F"></label><label class="ef-field"><span>CIN / LLPIN</span><input id="partyCin" maxlength="32"></label><label class="ef-field"><span>UDYAM NUMBER</span><input id="partyUdyam" maxlength="32"></label><label class="ef-field"><span>TAN</span><input id="partyTan" maxlength="10"></label><label class="ef-field"><span>PRIMARY EMAIL</span><input id="partyEmail" type="email" maxlength="180"></label><label class="ef-field"><span>PRIMARY PHONE</span><input id="partyPhone" maxlength="30"></label><label class="ef-field"><span>WEBSITE</span><input id="partyWebsite" maxlength="240"></label><label class="ef-field"><span>PARTY STATUS</span><select id="partyStatusSelect"><option>Active</option><option>On Hold</option><option>Blocked</option><option>Inactive</option></select></label></div><div class="ef-register-card-head"><div><h3>BUSINESS ROLES</h3><p>One party can have more than one role.</p></div></div><div class="ldm-grid-3" id="partyRoleChoices"><label><input type="checkbox" name="partyRole" value="CUSTOMER"> CUSTOMER</label><label><input type="checkbox" name="partyRole" value="SUPPLIER"> SUPPLIER</label><label><input type="checkbox" name="partyRole" value="TRANSPORTER"> TRANSPORTER</label><label><input type="checkbox" name="partyRole" value="CONSIGNOR"> CONSIGNOR</label><label><input type="checkbox" name="partyRole" value="CONSIGNEE"> CONSIGNEE</label><label><input type="checkbox" name="partyRole" value="OTHER"> OTHER</label></div><label class="ef-field"><span>REMARKS</span><textarea id="partyRemarks" rows="2" maxlength="2000"></textarea></label></section><section class="ef-register-card ldm-section-card" data-party-page="contact" hidden><h3>PRIMARY CONTACT</h3><div class="ldm-grid-3"><label class="ef-field"><span>CONTACT PERSON</span><input id="partyContactName" maxlength="180"></label><label class="ef-field"><span>DESIGNATION</span><input id="partyContactDesignation" maxlength="120"></label><label class="ef-field"><span>DEPARTMENT</span><input id="partyContactDepartment" maxlength="120"></label><label class="ef-field"><span>CONTACT PHONE</span><input id="partyContactPhone" maxlength="30"></label><label class="ef-field"><span>ALTERNATE PHONE</span><input id="partyContactAltPhone" maxlength="30"></label><label class="ef-field"><span>CONTACT EMAIL</span><input id="partyContactEmail" type="email" maxlength="180"></label></div><h3>REGISTERED / PRIMARY ADDRESS</h3><div class="ldm-grid-3"><label class="ef-field"><span>ADDRESS LINE 1</span><input id="partyAddress1" maxlength="240"></label><label class="ef-field"><span>ADDRESS LINE 2</span><input id="partyAddress2" maxlength="240"></label><label class="ef-field"><span>LANDMARK</span><input id="partyLandmark" maxlength="180"></label><label class="ef-field"><span>CITY</span><input id="partyCity" maxlength="120"></label><label class="ef-field"><span>DISTRICT</span><input id="partyDistrict" maxlength="120"></label><label class="ef-field"><span>STATE</span><input id="partyState" maxlength="120"></label><label class="ef-field"><span>STATE CODE</span><input id="partyStateCode" maxlength="4"></label><label class="ef-field"><span>PIN CODE</span><input id="partyPincode" maxlength="10"></label><label class="ef-field"><span>COUNTRY</span><input id="partyCountry" maxlength="80" value="India"></label></div></section><section class="ef-register-card ldm-section-card" data-party-page="statutory" hidden><h3>TAX REGISTRATION</h3><div class="ldm-grid-3"><label class="ef-field"><span>REGISTRATION TYPE</span><select id="partyTaxType"><option value="GSTIN">GSTIN</option><option value="TAN">TAN</option><option value="IEC">IEC</option><option value="OTHER">OTHER</option></select></label><label class="ef-field"><span>REGISTRATION NUMBER</span><input id="partyTaxNumber" maxlength="40"></label><label class="ef-field"><span>STATE CODE</span><input id="partyTaxStateCode" maxlength="4"></label></div><p>More than one registration can be added in the full register workflow; this entry captures the primary registration.</p></section><section class="ef-register-card ldm-section-card" data-party-page="commercial" hidden><h3>ACCOUNTING PROFILE</h3><div class="ldm-grid-3"><label class="ef-field"><span>LEDGER NAME</span><input id="partyLedgerName" maxlength="180"></label><label class="ef-field"><span>ACCOUNTING GROUP</span><input id="partyAccountingGroup" maxlength="120" placeholder="Trade Receivable / Trade Payable"></label><label class="ef-field"><span>PAYMENT TERMS</span><input id="partyPaymentTerms" maxlength="40" placeholder="Advance / To-Pay / Credit"></label><label class="ef-field"><span>CREDIT LIMIT</span><input id="partyCreditLimit" type="number" min="0" step="0.01" value="0"></label><label class="ef-field"><span>CREDIT DAYS</span><input id="partyCreditDays" type="number" min="0" step="1" value="0"></label><label class="ef-field"><span>BILLING CURRENCY</span><input id="partyCurrency" maxlength="8" value="INR"></label></div><h3>SUPPLIER DETAILS</h3><div class="ldm-grid-3"><label class="ef-field"><span>SUPPLY CATEGORIES (COMMA SEPARATED)</span><input id="partySupplyCategories" placeholder="Fuel, Vehicle Parts, Repairing"></label><label class="ef-field"><span>GOODS / SERVICES SUPPLIED</span><input id="partySupplyDescription" maxlength="1000"></label><label class="ef-field"><span>SUPPLIER PAYMENT TERMS</span><input id="partySupplierTerms" maxlength="40"></label><label class="ef-field"><span>BANK NAME</span><input id="partyBankName" maxlength="160"></label><label class="ef-field"><span>ACCOUNT HOLDER NAME</span><input id="partyBankHolder" maxlength="180"></label><label class="ef-field"><span>BANK IFSC</span><input id="partyBankIfsc" maxlength="11"></label></div><p>Bank account number is intentionally not collected in this first screen. Supplier verification is controlled separately.</p></section></form></div></section>';
+ const $=s=>host.querySelector(s), val=id=>$(id)?.value?.trim()||"";
+ let editingId=null;
+ const message=(msg,error=false)=>{const n=$("#partyStatus");if(n){n.textContent=msg||"";n.className="ldm-status-wrap "+(error?"is-error":"is-success");}};
+ const switchTab=key=>{$("[data-party-page]").forEach(n=>n.hidden=n.dataset.partyPage!==key);$("[data-party-tab]").forEach(n=>n.classList.toggle("active",n.dataset.partyTab===key));};
+ const $=s=>Array.from(host.querySelectorAll(s));
+ const setValue=(id,v)=>{const n=$(id);if(n)n.value=v??"";};
+ const showForm=async id=>{
+  editingId=id||null;let p=null;
+  if(id){try{p=await api("/api/party-master/"+id);}catch(e){message(e.message,true);return;}}
+  const party=p?.party||{},contact=p?.contacts?.[0]||{},address=p?.addresses?.[0]||{},tax=p?.taxRegistrations?.[0]||{},account=p?.accountingProfile||{},supplier=p?.supplierProfile||{};
+  const map={partyLegalName:party.legal_name,partyTradeName:party.trade_name,partyConstitution:party.constitution,partyIndustry:party.industry_sector,partyNature:party.nature_of_business,partyPan:party.pan,partyCin:party.cin_llpin,partyUdyam:party.udyam_number,partyTan:party.tan_number,partyEmail:party.primary_email,partyPhone:party.primary_phone,partyWebsite:party.website,partyStatusSelect:party.party_status||"Active",partyRemarks:party.remarks,partyContactName:contact.contact_name,partyContactDesignation:contact.designation,partyContactDepartment:contact.department,partyContactPhone:contact.phone,partyContactAltPhone:contact.alternate_phone,partyContactEmail:contact.email,partyAddress1:address.address_line1,partyAddress2:address.address_line2,partyLandmark:address.landmark,partyCity:address.city,partyDistrict:address.district,partyState:address.state,partyStateCode:address.state_code,partyPincode:address.pincode,partyCountry:address.country||"India",partyTaxType:tax.registration_type||"GSTIN",partyTaxNumber:tax.registration_number,partyTaxStateCode:tax.state_code,partyLedgerName:account.ledger_name,partyAccountingGroup:account.accounting_group,partyPaymentTerms:account.payment_terms,partyCreditLimit:account.credit_limit??0,partyCreditDays:account.credit_days??0,partyCurrency:account.billing_currency||"INR",partySupplyCategories:Array.isArray(supplier.supply_categories)?supplier.supply_categories.join(", "):"",partySupplyDescription:supplier.goods_or_services_description,partySupplierTerms:supplier.payment_terms,partyBankName:supplier.bank_name,partyBankHolder:supplier.bank_account_name,partyBankIfsc:supplier.bank_ifsc};
+  Object.entries(map).forEach(([k,v])=>setValue("#"+k,v));
+  $("#partyCode").textContent=party.party_code||"AUTO ON SAVE";$("#partyFormTitle").textContent=id?"EDIT PARTY":"ADD NEW PARTY";
+  const selected=new Set((p?.roles||[]).map(x=>x.role_code));$('input[name="partyRole"]').forEach(n=>n.checked=selected.has(n.value));
+  $("#partyRegisterView").hidden=true;$("#partyFormView").hidden=false;switchTab("identity");message("");
+ };
+ const load=async()=>{
+  try{const q=val("#partySearch");const d=await api("/api/party-master?q="+encodeURIComponent(q));const body=$("#partyRows");body.replaceChildren();$("#partyCount").textContent=(d.parties||[]).length+" Parties";
+   for(const party of d.parties||[]){const tr=document.createElement("tr");const values=[party.party_code||"",party.legal_name||party.trade_name||"",Array.isArray(party.roles)?party.roles.join(", "):"",party.industry_sector||"",party.primary_phone||"",party.party_status||""];values.forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});const td=document.createElement("td"),btn=el("button","ldm-btn-secondary","Open");btn.type="button";btn.addEventListener("click",()=>showForm(party.party_id));td.appendChild(btn);tr.appendChild(td);body.appendChild(tr);}
+   if(!body.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="No parties found. Use NEW PARTY to create the first record.";tr.appendChild(td);body.appendChild(tr);}
+   message("PARTY REGISTER LOADED");
+  }catch(e){message(e.message,true);}
+ };
+ $("#partyMainForm").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  const roles=$('input[name="partyRole"]:checked').map(n=>n.value);
+  const identity={legalName:val("#partyLegalName"),tradeName:val("#partyTradeName"),constitution:val("#partyConstitution"),industrySector:val("#partyIndustry"),natureOfBusiness:val("#partyNature"),pan:val("#partyPan"),cinLlpin:val("#partyCin"),udyamNumber:val("#partyUdyam"),tanNumber:val("#partyTan"),primaryEmail:val("#partyEmail"),primaryPhone:val("#partyPhone"),website:val("#partyWebsite"),partyStatus:val("#partyStatusSelect"),remarks:val("#partyRemarks")};
+  const contacts=val("#partyContactName")?[{contactName:val("#partyContactName"),designation:val("#partyContactDesignation"),department:val("#partyContactDepartment"),phone:val("#partyContactPhone"),alternatePhone:val("#partyContactAltPhone"),email:val("#partyContactEmail"),isPrimary:true}]:[];
+  const addresses=val("#partyAddress1")?[{addressType:"REGISTERED",addressLine1:val("#partyAddress1"),addressLine2:val("#partyAddress2"),landmark:val("#partyLandmark"),city:val("#partyCity"),district:val("#partyDistrict"),state:val("#partyState"),stateCode:val("#partyStateCode"),pincode:val("#partyPincode"),country:val("#partyCountry")||"India",isPrimary:true}]:[];
+  const taxRegistrations=val("#partyTaxNumber")?[{registrationType:val("#partyTaxType"),registrationNumber:val("#partyTaxNumber"),stateCode:val("#partyTaxStateCode"),isPrimary:true}]:[];
+  const payload={partyId:editingId,identity,roles,contacts,addresses,taxRegistrations};
+  if(val("#partyLedgerName")||val("#partyAccountingGroup")||val("#partyPaymentTerms")||Number(val("#partyCreditLimit"))||Number(val("#partyCreditDays")))payload.accountingProfile={ledgerName:val("#partyLedgerName"),accountingGroup:val("#partyAccountingGroup"),paymentTerms:val("#partyPaymentTerms"),creditLimit:val("#partyCreditLimit")||"0",creditDays:val("#partyCreditDays")||"0",billingCurrency:val("#partyCurrency")||"INR"};
+  if(roles.includes("SUPPLIER"))payload.supplierProfile={supplyCategories:val("#partySupplyCategories").split(",").map(x=>x.trim()).filter(Boolean),goodsOrServicesDescription:val("#partySupplyDescription"),paymentTerms:val("#partySupplierTerms"),bankName:val("#partyBankName"),bankAccountName:val("#partyBankHolder"),bankIfsc:val("#partyBankIfsc")};
+  try{const d=await api("/api/party-master/save",payload);message("PARTY SAVED SUCCESSFULLY · "+(d.party?.party_code||""));$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;await load();}catch(e){message(e.message,true);}
+ });
+ $("[data-party-tab]").forEach(n=>n.addEventListener("click",()=>switchTab(n.dataset.partyTab)));
+ $("#partyNewBtn").onclick=()=>showForm(null);$("#partyRefreshBtn").onclick=load;$("#partyBackBtn").onclick=()=>{$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;load();};$("#partyCloseBtn").onclick=()=>erpWindowManager.close("PRT-01");$("#partyTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ const search=document.createElement("input");search.type="search";search.id="partySearch";search.placeholder="Search party name, PAN, GSTIN, phone...";search.className="ef-search-input";$("#partyRegisterView .ef-register-card-head").appendChild(search);search.addEventListener("input",()=>load());load();
+}
+
 function vehicleMaster(opts={}){
   if(!cid())return;
   if(erpWindowManager.shouldAutoNewTab("GEN-001",opts)){
