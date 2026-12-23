@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS public.gl_account_usage (
  UNIQUE(company_id,source_module,source_record_id,gl_account_id)
 );
 CREATE INDEX IF NOT EXISTS idx_gl_account_usage_account ON public.gl_account_usage(company_id,gl_account_id);
-INSERT INTO public.erp_modules(module_code,module_name,display_order) VALUES('FIN','FINANCE',5) ON CONFLICT(module_code) DO NOTHING;
-INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resource_type,display_order) VALUES('FIN_GL_MASTER','FIN','Chart of Accounts (GL Master)','FORM',10) ON CONFLICT(resource_code) DO UPDATE SET module_code=EXCLUDED.module_code,resource_name=EXCLUDED.resource_name,is_active=TRUE;
+INSERT INTO public.erp_modules(module_code,module_name,parent_module_code,display_order) VALUES('FIN','FINANCE',NULL,5) ON CONFLICT(module_code) DO NOTHING;
+INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resource_type,parent_resource_code,display_order) VALUES('FIN_GL_MASTER','FIN','Chart of Accounts (GL Master)','FORM',NULL,10) ON CONFLICT(resource_code) DO UPDATE SET module_code=EXCLUDED.module_code,resource_name=EXCLUDED.resource_name,is_active=TRUE;
 INSERT INTO public.erp_actions(action_code,action_name,display_order) VALUES('VIEW','View',10),('ENTRY','Create',20),('EDIT','Edit',30),('ACTIVATE','Activate',40),('DEACTIVATE','Deactivate',50),('SEED','Seed Defaults',60) ON CONFLICT(action_code) DO NOTHING;
 INSERT INTO public.erp_resource_actions(resource_code,action_code) SELECT 'FIN_GL_MASTER',x.action_code FROM (VALUES('VIEW'),('ENTRY'),('EDIT'),('ACTIVATE'),('DEACTIVATE'),('SEED')) x(action_code) ON CONFLICT DO NOTHING;
 
@@ -39,7 +39,7 @@ INSERT INTO public.erp_resource_actions(resource_code,action_code) SELECT 'FIN_G
 DO $gl$
 BEGIN
  IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='erp_roles' AND column_name='role_name') THEN
-  EXECUTE 'INSERT INTO public.erp_role_permissions(role_id,company_id,resource_code,action_code,is_allowed) SELECT r.role_id,r.company_id,''FIN_GL_MASTER'',a.action_code,TRUE FROM public.erp_roles r CROSS JOIN (VALUES(''VIEW''),(''ENTRY''),(''EDIT''),(''ACTIVATE''),(''DEACTIVATE''),(''SEED'')) a(action_code) WHERE r.is_active=TRUE AND LOWER(TRIM(r.role_name)) IN (''finance'',''finance admin'',''admin'',''administrator'') ON CONFLICT(role_id,company_id,resource_code,action_code) DO UPDATE SET is_allowed=TRUE';
+  EXECUTE 'INSERT INTO public.erp_role_permissions(company_id,role_id,resource_code,action_code,is_allowed,updated_by) SELECT r.company_id,r.role_id,''FIN_GL_MASTER'',a.action_code,TRUE,COALESCE((SELECT MIN(user_id) FROM public.user_master WHERE is_super_admin=TRUE),1) FROM public.erp_roles r CROSS JOIN (VALUES(''VIEW''),(''ENTRY''),(''EDIT''),(''ACTIVATE''),(''DEACTIVATE''),(''SEED'')) a(action_code) WHERE r.is_active=TRUE AND LOWER(TRIM(r.role_name)) IN (''finance'',''finance admin'',''admin'',''administrator'') ON CONFLICT(role_id,company_id,resource_code,action_code) DO UPDATE SET is_allowed=TRUE';
  END IF;
 END
 $gl$;
