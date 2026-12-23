@@ -1232,7 +1232,9 @@ const allowedFiles = [
     "budget.css",
     "budget.js",
     "vhc-basic.js",
-    "vhc-basic.css"
+    "vhc-basic.css",
+    "accountmodule.js",
+    "accountmodule.css"
 
 ];
 if (!allowedFiles.includes(file)) {
