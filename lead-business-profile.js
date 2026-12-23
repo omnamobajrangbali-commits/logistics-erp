@@ -373,7 +373,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
           <div class="obp-ws-footer-right">
             <span id="obpFooterFeedback" class="obp-footer-feedback" hidden></span>
             <span class="obp-ws-footer-hint" id="obpWsFooterHint">Alt+←/→ switches tabs · Ctrl+S saves.</span>
-            <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save Customer Foundation</span></button>
+            <button type="button" id="ldmV2SaveBusinessProfile" class="obp-btn-3d is-primary">${SVG_SAVE}<span>Save CUS – Lead Master</span></button>
           </div>
         </footer>
       </div>
@@ -394,8 +394,8 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
         <div id="obpEntryRegisterView">
           <div class="ldm-bp-hero obp-reg-hero">
             <div>
-              <span class="ldm-v2-step">MASTER · CUSTOMER FOUNDATION REGISTER</span>
-              <h3>Saved Customer Foundation Register</h3>
+              <span class="ldm-v2-step">MASTER · CUS – LEAD MASTER REGISTER</span>
+              <h3>Saved CUS – Lead Master Register</h3>
               <p>Permanent Customer ID records linked to CRM Leads, with contact details, business profile, operating routes, tendering and dangerous-goods status.</p>
             </div>
             <div class="ldm-bp-stats">
@@ -991,7 +991,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
       }
       if (hintEl) {
         hintEl.textContent = custCode
-          ? `Linked to ${leadObj.lead_code || "Lead"} · Updating Customer Foundation ${custCode}.`
+          ? `Linked to ${leadObj.lead_code || "Lead"} · Updating CUS – Lead Master ${custCode}.`
           : `Lead ${leadObj.lead_code || ""} fetched — save below to generate permanent Customer ID.`;
       }
     }
@@ -1120,9 +1120,9 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
 
   function renderAuditHistory(panel) {
     const awrap = mk("div", "ldm-v2-audit-wrap");
-    awrap.appendChild(mk("h4", null, "Customer Foundation Change History"));
+    awrap.appendChild(mk("h4", null, "CUS – Lead Master Change History"));
     if (!auditHistory.length) {
-      awrap.appendChild(mk("p", "ldm-v2-note", "No Customer Foundation changes recorded yet."));
+      awrap.appendChild(mk("p", "ldm-v2-note", "No CUS – Lead Master changes recorded yet."));
     }
     auditHistory.forEach(item => {
       const row = mk("div", "ldm-v2-audit-entry");
@@ -1353,7 +1353,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
 
     const tabBar = mk("div", "obp-form-tabs");
     tabBar.setAttribute("role", "tablist");
-    tabBar.setAttribute("aria-label", "Customer Foundation Sections");
+    tabBar.setAttribute("aria-label", "CUS – Lead Master Sections");
 
     const tabButtons = [];
     const tabPanels = [];
@@ -1649,7 +1649,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
       const td = mk("td", "ldm-v2-empty");
       td.colSpan = 11;
       td.textContent = openFilterMode === "pending"
-        ? "All Open Leads already have Customer Foundations! View them in Saved Customer Register."
+        ? "All Open Leads already have CUS – Lead Masters! View them in Saved Customer Register."
         : "No Open Leads match your search / upload filter.";
       hintRow.appendChild(td);
       list.appendChild(hintRow);
@@ -1975,19 +1975,19 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
         const delBtn = mk("button", "ldm-bp-del-btn obp-del-entry-btn");
         delBtn.type = "button";
         delBtn.innerHTML = SVG_TRASH;
-        delBtn.title = "Delete Customer Foundation " + custCode + " (Lead returns to Pending Open Leads)";
+        delBtn.title = "Delete CUS – Lead Master " + custCode + " (Lead returns to Pending Open Leads)";
         delBtn.addEventListener("click", async e => {
           e.preventDefault();
           e.stopPropagation();
-          if (!window.confirm("Delete Customer Foundation " + custCode + " for " + (entry.company_name || entry.lead_code) + "?\n\nThe CRM Lead itself will be preserved and returned to Pending Open Leads.")) return;
+          if (!window.confirm("Delete CUS – Lead Master " + custCode + " for " + (entry.company_name || entry.lead_code) + "?\n\nThe CRM Lead itself will be preserved and returned to Pending Open Leads.")) return;
           delBtn.disabled = true;
           try {
             const res = await api("/api/leads/" + encodeURIComponent(entry.lead_id) + "/business-profile", undefined, "DELETE");
-            message(res?.message || "Customer Foundation deleted. Lead returned to Pending Open Leads.", "is-success");
+            message(res?.message || "CUS – Lead Master deleted. Lead returned to Pending Open Leads.", "is-success");
             if (selected && Number(selected.lead_id) === Number(entry.lead_id)) clearEntryForm(false);
             await Promise.all([load(), loadRegister()]);
           } catch (err) {
-            message(err?.message || "Unable to delete Customer Foundation entry.", "is-error");
+            message(err?.message || "Unable to delete CUS – Lead Master entry.", "is-error");
             delBtn.disabled = false;
           }
         });
@@ -2061,7 +2061,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
         : `Lead ${selected.lead_code || ""} loaded. Complete details and save to generate a permanent Customer ID.`, "");
     } catch (e) {
       if (seq !== activeSelectSeq) return;
-      const detail = e?.message || "Could not fetch existing Customer Foundation.";
+      const detail = e?.message || "Could not fetch existing CUS – Lead Master.";
       message(detail + " The form remains available; retry when ready.", "is-warning");
     } finally {
       if (activeProfileFetch === profileFetch) {
@@ -2205,7 +2205,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
     leadAuditHistory = Array.isArray(r.leadAuditHistory) ? r.leadAuditHistory : leadAuditHistory;
     syncIdentityInputs(selected, profile);
     renderProfile(profile);
-    message(`Customer Foundation saved (${custCode || "Saved"}) and linked to Lead ${selected.lead_code || ""}.`, "is-success");
+    message(`CUS – Lead Master saved (${custCode || "Saved"}) and linked to Lead ${selected.lead_code || ""}.`, "is-success");
     await Promise.all([load(), loadRegister()]);
   }
 
@@ -2232,7 +2232,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
     try {
       await save();
     } catch (e) {
-      message(e.message || "Customer Foundation was not saved.", "is-error", {
+      message(e.message || "CUS – Lead Master was not saved.", "is-error", {
         title: e.isValidation ? "Mandatory Fields Missing" : "Save Failed"
       });
     } finally {
