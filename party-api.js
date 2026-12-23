@@ -120,6 +120,12 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
      const cols=Object.keys(m),vals=cols.map(k=>k==="is_primary"?(typeof m[k]==="boolean"?m[k]:(()=>{throw Object.assign(Error("INVALID BOOLEAN"),{statusCode:400})})()):clean(m[k],k==="remarks"?2000:500));
      if(group==="addresses"&&m.address_type&&!["REGISTERED","BILLING","PICKUP","DELIVERY","WAREHOUSE","OFFICE","OTHER"].includes(m.address_type))throw Object.assign(Error("INVALID ADDRESS TYPE"),{statusCode:400});
      if(group==="taxRegistrations"&&!["GSTIN","TAN","IEC","OTHER"].includes(m.registration_type))throw Object.assign(Error("INVALID TAX TYPE"),{statusCode:400});
+     if(group==="taxRegistrations"){
+      if(m.registration_type==="GSTIN"){m.registration_number=String(m.registration_number).toUpperCase();if(!/^[0-9]{2}[A-Z0-9]{13}$/.test(m.registration_number))throw Object.assign(Error("INVALID GSTIN FORMAT"),{statusCode:400});if(next.pan&&m.registration_number.slice(2,12)!==next.pan)throw Object.assign(Error("GSTIN PAN DOES NOT MATCH PARTY PAN"),{statusCode:400});}
+      if(m.registration_type==="TAN"){m.registration_number=String(m.registration_number).toUpperCase();if(!/^[A-Z]{4}[0-9]{5}[A-Z]$/.test(m.registration_number))throw Object.assign(Error("INVALID TAN FORMAT"),{statusCode:400});}
+      if(m.registration_type==="IEC"&&!/^[0-9]{10}$/.test(String(m.registration_number)))throw Object.assign(Error("INVALID IEC FORMAT"),{statusCode:400});
+      vals[cols.indexOf("registration_number")]=m.registration_number;
+     }
      await db.query("INSERT INTO public."+spec.table+"(company_id,party_id,"+cols.join(",")+") VALUES($1,$2,"+cols.map((_,i)=>"$"+(i+3)).join(",")+")",[cid,saved.party_id,...vals]);
     }
    }
@@ -142,6 +148,7 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
      const m=fieldMap(doc,documentColumns,fp,"documents.");
      if(!clean(m.document_type,80))throw Object.assign(Error("DOCUMENT TYPE REQUIRED"),{statusCode:400});
      if(m.availability_status&&!["Available","Not Available","Will Submit Later","Pending"].includes(m.availability_status))throw Object.assign(Error("INVALID DOCUMENT AVAILABILITY"),{statusCode:400});
+     if(["Not Available","Will Submit Later"].includes(m.availability_status)&&!clean(m.reason,2000))throw Object.assign(Error("DOCUMENT REASON REQUIRED"),{statusCode:400});
      if(m.verification_status&&!["Pending","Verified","Rejected","Expired"].includes(m.verification_status))throw Object.assign(Error("INVALID DOCUMENT VERIFICATION STATUS"),{statusCode:400});
      if(m.verification_status&&m.verification_status!=="Pending"&&!user.is_super_admin)throw Object.assign(Error("ONLY SUPERADMIN MAY VERIFY DOCUMENTS"),{statusCode:403});
      if(m.file_size!==undefined&&m.file_size!==null&&(!Number.isSafeInteger(Number(m.file_size))||Number(m.file_size)<0))throw Object.assign(Error("INVALID FILE SIZE"),{statusCode:400});
