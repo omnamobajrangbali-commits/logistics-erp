@@ -33,6 +33,36 @@ CREATE TABLE IF NOT EXISTS public.party_master (
     CONSTRAINT party_master_company_code_uq UNIQUE (company_id, party_code)
 );
 
+-- Composite company/party key makes cross-company child references impossible.
+CREATE UNIQUE INDEX IF NOT EXISTS ux_party_master_company_party
+    ON public.party_master (company_id, party_id);
+
+DO $
+DECLARE child_table TEXT;
+BEGIN
+    FOREACH child_table IN ARRAY ARRAY[
+        'party_roles',
+        'party_contacts',
+        'party_addresses',
+        'party_tax_registrations',
+        'party_accounting_profiles',
+        'party_supplier_profiles',
+        'party_documents'
+    ] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conname = child_table || '_company_party_fk'
+              AND conrelid = format('public.%I', child_table)::regclass
+        ) THEN
+            EXECUTE format(
+                'ALTER TABLE public.%I ADD CONSTRAINT %I FOREIGN KEY (company_id, party_id) REFERENCES public.party_master(company_id, party_id) ON DELETE CASCADE',
+                child_table,
+                child_table || '_company_party_fk'
+            );
+        END IF;
+    END LOOP;
+END $;
+
 CREATE UNIQUE INDEX IF NOT EXISTS ux_party_master_company_pan
     ON public.party_master (company_id, UPPER(TRIM(pan)))
     WHERE pan IS NOT NULL AND TRIM(pan) <> '';
