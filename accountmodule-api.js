@@ -9,6 +9,11 @@ async function ensureSchema(pool){
   await pool.query("CREATE INDEX IF NOT EXISTS idx_gl_accounts_company_search ON public.gl_accounts(company_id,account_name,gl_code)");
   await pool.query("CREATE TABLE IF NOT EXISTS public.gl_account_usage(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),company_id integer NOT NULL REFERENCES public.company_master(company_id) ON DELETE RESTRICT,gl_account_id uuid NOT NULL,financial_year varchar(12),source_module varchar(40) NOT NULL,source_record_id varchar(100) NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),FOREIGN KEY(gl_account_id,company_id) REFERENCES public.gl_accounts(id,company_id) ON DELETE RESTRICT,UNIQUE(company_id,source_module,source_record_id,gl_account_id))");
   await pool.query("CREATE INDEX IF NOT EXISTS idx_gl_account_usage_account ON public.gl_account_usage(company_id,gl_account_id)");
+  await pool.query("INSERT INTO public.erp_modules(module_code,module_name,display_order) VALUES('FIN','FINANCE',5) ON CONFLICT(module_code) DO NOTHING");
+  await pool.query("INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resource_type,display_order) VALUES('FIN_GL_MASTER','FIN','Chart of Accounts (GL Master)','FORM',10) ON CONFLICT(resource_code) DO UPDATE SET module_code=EXCLUDED.module_code,resource_name=EXCLUDED.resource_name,is_active=TRUE");
+  await pool.query("INSERT INTO public.erp_actions(action_code,action_name,display_order) VALUES('VIEW','View',10),('ENTRY','Create',20),('EDIT','Edit',30),('ACTIVATE','Activate',40),('DEACTIVATE','Deactivate',50),('SEED','Seed Defaults',60) ON CONFLICT(action_code) DO NOTHING");
+  await pool.query("INSERT INTO public.erp_resource_actions(resource_code,action_code) SELECT 'FIN_GL_MASTER',x.action_code FROM (VALUES('VIEW'),('ENTRY'),('EDIT'),('ACTIVATE'),('DEACTIVATE'),('SEED')) x(action_code) ON CONFLICT DO NOTHING");
+  await pool.query("DO $ BEGIN IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='erp_roles' AND column_name='role_name') THEN EXECUTE 'INSERT INTO public.erp_role_permissions(role_id,company_id,resource_code,action_code,is_allowed) SELECT r.role_id,r.company_id,''FIN_GL_MASTER'',a.action_code,TRUE FROM public.erp_roles r CROSS JOIN (VALUES(''VIEW''),(''ENTRY''),(''EDIT''),(''ACTIVATE''),(''DEACTIVATE''),(''SEED'')) a(action_code) WHERE r.is_active=TRUE AND LOWER(TRIM(r.role_name)) IN (''finance'',''finance admin'',''admin'',''administrator'') ON CONFLICT(role_id,company_id,resource_code,action_code) DO UPDATE SET is_allowed=TRUE'; END IF; END $");
  })().catch(e=>{schemaPromise=null;throw e;});
  return schemaPromise;
 }
@@ -102,6 +107,18 @@ async function handle(ctx){
    const keys=["ENTRY","EDIT","ACTIVATE","DEACTIVATE","SEED"],perms=await Promise.all(keys.map(a=>permit(pool,user,cid,a)));
    return sendJson(res,200,{success:true,companyId:cid,financialYear:fy,accounts:r.rows,permissions:{canCreate:perms[0],canEdit:perms[1],canActivate:perms[2],canDeactivate:perms[3],canSeed:perms[4]}});
   }
+  if(req.method==="GET"&&urlPath===base+"/vehicle-mapping"){
+   if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");
+   const u=new URL(req.url,"http://localhost"),ownership=String(u.searchParams.get("ownership_type")||"").toUpperCase();
+   if(!["OWNED","ATTACHED","MARKET"].includes(ownership))return deny(res,400,"OWNERSHIP TYPE MUST BE OWNED, ATTACHED OR MARKET");
+   if(ownership==="OWNED"){
+    const a=await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND account_type='ASSET' AND is_group=FALSE AND status='ACTIVE' ORDER BY gl_code",[cid]);
+    return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:true,assetAccounts:a.rows,hireExpense:null,vendorPayable:null});
+   }
+   const hireCode=ownership==="ATTACHED"?"5100-001":"5100-002";
+   const r=await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND gl_code=ANY($2::text[]) AND status='ACTIVE' AND is_group=FALSE",[cid,[hireCode,"2100-001"]]);
+   return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:false,assetAccounts:[],hireExpense:r.rows.find(x=>x.gl_code===hireCode)||null,vendorPayable:r.rows.find(x=>x.gl_code==="2100-001")||null});
+  }
   if(req.method==="GET"&&urlPath===base+"/next-code"){
    if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");
    const u=new URL(req.url,"http://localhost"),n=await nextCode(pool,cid,String(u.searchParams.get("type")||"").toUpperCase(),u.searchParams.get("parent_gl_id"));
@@ -126,8 +143,8 @@ async function handle(ctx){
    const prev=old.rows[0],count=await usage(pool,cid,id),children=await pool.query("SELECT 1 FROM public.gl_accounts WHERE company_id=$1 AND parent_gl_id=$2 LIMIT 1",[cid,id]);
    if(v.type!==prev.account_type&&(count>0||children.rowCount))return deny(res,409,"ACCOUNT TYPE CANNOT CHANGE WHILE TRANSACTIONS OR CHILD ACCOUNTS EXIST");
    if(!v.group&&children.rowCount)return deny(res,409,"GROUP WITH CHILD ACCOUNTS CANNOT BECOME A POSTING LEDGER");
-   const p=await parentInfo(pool,cid,v.parent,v.type,id);
-   const r=await pool.query("UPDATE public.gl_accounts SET account_name=$3,account_type=$4,parent_group=$5,parent_gl_id=$6,is_group=$7,normal_balance=$8,sub_ledger_type=$9,gst_applicable=$10,tds_section=$11,allow_manual_journal=$12,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING *",[cid,id,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
+   const p=await parentInfo(pool,cid,v.parent,v.type,id),newCode=v.type!==prev.account_type?(await nextCode(pool,cid,v.type,v.parent)).gl_code:prev.gl_code;
+   const r=await pool.query("UPDATE public.gl_accounts SET gl_code=$3,account_name=$4,account_type=$5,parent_group=$6,parent_gl_id=$7,is_group=$8,normal_balance=$9,sub_ledger_type=$10,gst_applicable=$11,tds_section=$12,allow_manual_journal=$13,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING *",[cid,id,newCode,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
    return sendJson(res,200,{success:true,account:r.rows[0]});
   }
   if(m&&req.method==="POST"&&m[2]){
