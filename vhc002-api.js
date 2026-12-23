@@ -1268,7 +1268,7 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        const r = await client.query("UPDATE public.mst_vhc002_body_configs SET hazmat_verification_status=$3, hazmat_remarks=COALESCE($4,hazmat_remarks), modified_at=NOW(), modified_by=$5 WHERE company_id=$1 AND vehicle_id=$2 AND is_current=TRUE RETURNING body_config_code, hazmat_verification_status", [cid, vid, status, remarks, actor]);
+        const r = await client.query("UPDATE public.mst_vhc002_body_configs SET hazmat_verification_status=$3::text, hazmat_remarks=COALESCE($4::text,hazmat_remarks), modified_at=NOW(), modified_by=$5::bigint WHERE company_id=$1::bigint AND vehicle_id=$2::uuid AND is_current=TRUE RETURNING body_config_code, hazmat_verification_status", [cid, vid, status, remarks, actor]);
         if (!r.rowCount) throw Object.assign(new Error("Save a Body Configuration first before verifying Hazmat compatibility."), { statusCode: 400 });
         await logAudit(client, cid, vid, "vhc002_hazmat_verification", "", status, remarks || "Hazmat verification updated", actor);
         await client.query("COMMIT");
@@ -1369,7 +1369,7 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
             document_name, document_number, document_date, issuing_authority,
             copy_type, verification_status, original_filename, content_type,
             file_size_bytes, file_sha256, file_data, remarks, uploaded_by
-          ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'PENDING',$11,$12,$13,$14,$15,$16,$17)
+          ) VALUES($1::text,$2::bigint,$3::uuid,$4::text,$5::uuid,$6::text,$7::text,$8::date,$9::text,$10::text,'PENDING',$11::text,$12::text,$13::bigint,$14::text,$15::bytea,$16::text,$17::bigint)
           RETURNING document_id, document_code, document_category, document_name, copy_type, verification_status, uploaded_at
         `, [
           docCode, cid, vid, category, docTypeId, docName,
@@ -1415,12 +1415,12 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
         await client.query("BEGIN");
         const r = await client.query(`
           UPDATE public.mst_vehicle_documents SET
-            verification_status=$4,
-            verified_by=CASE WHEN $4 IN ('VERIFIED','REJECTED') THEN $5 ELSE NULL END,
-            verified_at=CASE WHEN $4 IN ('VERIFIED','REJECTED') THEN NOW() ELSE NULL END,
-            verification_remarks=$6,
-            rejection_reason=CASE WHEN $4='REJECTED' THEN $7 ELSE NULL END
-          WHERE company_id=$1 AND vehicle_id=$2 AND document_id=$3
+            verification_status=$4::text,
+            verified_by=CASE WHEN $4::text IN ('VERIFIED','REJECTED') THEN $5::bigint ELSE NULL END,
+            verified_at=CASE WHEN $4::text IN ('VERIFIED','REJECTED') THEN NOW() ELSE NULL END,
+            verification_remarks=$6::text,
+            rejection_reason=CASE WHEN $4::text='REJECTED' THEN $7::text ELSE NULL END
+          WHERE company_id=$1::bigint AND vehicle_id=$2::uuid AND document_id=$3::uuid
           RETURNING document_code, verification_status
         `, [cid, vid, docId, status, actor, remarks, rejReason]);
         if (!r.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "DOCUMENT NOT FOUND"); }
@@ -1457,13 +1457,13 @@ module.exports = async function vhc002Api({ req, res, urlPath, user, session, po
         }
         const upd = await client.query(`
           UPDATE public.mst_vhc002_governance SET
-            approval_status=$3,
-            approved_by=CASE WHEN $3 IN ('Approved','Rejected') THEN $4 ELSE NULL END,
-            approved_at=CASE WHEN $3 IN ('Approved','Rejected') THEN NOW() ELSE NULL END,
-            approval_remarks=$5,
-            record_status=$6,
-            modified_at=NOW(), modified_by=$4
-          WHERE company_id=$1 AND vehicle_id=$2
+            approval_status=$3::text,
+            approved_by=CASE WHEN $3::text IN ('Approved','Rejected') THEN $4::bigint ELSE NULL END,
+            approved_at=CASE WHEN $3::text IN ('Approved','Rejected') THEN NOW() ELSE NULL END,
+            approval_remarks=$5::text,
+            record_status=$6::text,
+            modified_at=NOW(), modified_by=$4::bigint
+          WHERE company_id=$1::bigint AND vehicle_id=$2::uuid
           RETURNING *
         `, [cid, vid, approvalStatus, actor, remarks, recordStatus]);
         await logAudit(client, cid, vid, "vhc002_approval", "", `${approvalStatus} · Record ${recordStatus}`, remarks || "Final approval updated", actor);
