@@ -227,7 +227,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
 
       <!-- TOP MASTER TABS: 01 Customer Entry Form (DEFAULT) | 02 Customer Register -->
       <div id="obpMainTabsBar" class="obp-main-tabs-bar">
-        <div class="obp-main-tabs" role="tablist" aria-label="Customer Business Foundation Views">
+        <div class="obp-main-tabs" role="tablist" aria-label="CUS – Lead Master Views">
           <button type="button" class="obp-main-tab is-active" data-obp-view="entry" role="tab" aria-selected="true" aria-controls="obpMasterEntryView">
             <span>01 · Customer Entry Form</span>
             <strong class="obp-tab-count" id="obpTabEntryBadge">MASTER</strong>
@@ -253,10 +253,10 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
           <div class="obp-master-entry-title">
             <span class="ldm-v2-step">MASTER · CENTRALIZED MASTER DATA · OBP-01</span>
             <div class="obp-master-title-row">
-              <h3 id="ldmV2BusinessSelectedTitle">Customer Business Foundation</h3>
+              <h3 id="ldmV2BusinessSelectedTitle">CUS – Lead Master</h3>
               <span id="ldmV2BusinessRecordMeta" class="obp-ws-mode-pill">NEW CUSTOMER ENTRY</span>
             </div>
-            <p>Search an existing Lead to fetch verified CRM details, add contact info &amp; complete the business foundation under one permanent <strong>Customer ID</strong>.</p>
+            <p>Search an existing Lead to fetch verified CRM details, add contact info &amp; complete the lead master profile under one permanent <strong>Customer ID</strong>.</p>
           </div>
           <div class="obp-master-head-actions">
             <button type="button" id="obpNewLeadBtn" class="obp-new-lead-btn">${SVG_PLUS}<span>New Lead Entry</span></button>
@@ -450,7 +450,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
             <div>
               <span class="ldm-v2-step">CRM → MASTER QUEUE</span>
               <h3>Pending Open Leads (From CRM)</h3>
-              <p>Verified leads arriving from CRM Call Verification. Click <strong>Load in Form</strong> to fill their Customer Business Foundation and assign a permanent Customer ID.</p>
+              <p>Verified leads arriving from CRM Call Verification. Click <strong>Load in Form</strong> to fill their CUS – Lead Master and assign a permanent Customer ID.</p>
             </div>
             <div class="ldm-bp-stats" id="ldmBpStats">
               <div class="ldm-bp-stat is-open"><span>OPEN LEADS</span><strong id="ldmBpStatOpen">0</strong></div>
@@ -515,7 +515,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
           </div>
           <form id="obpNewLeadForm" autocomplete="off" novalidate>
             <div class="obp-new-lead-body">
-              <p class="obp-new-lead-note">Generates a new <strong>Lead ID (LD-YYYY-XXXX)</strong> directly from <strong>Lead Source Master (LSM-01)</strong> and lets you proceed straight into Customer Business Foundation.</p>
+              <p class="obp-new-lead-note">Generates a new <strong>Lead ID (LD-YYYY-XXXX)</strong> directly from <strong>Lead Source Master (LSM-01)</strong> and lets you proceed straight into CUS – Lead Master.</p>
               <div id="obpNewLeadError" class="obp-new-lead-err" role="alert" hidden></div>
               <div class="obp-new-lead-grid">
                 <div class="obp-field">
@@ -980,7 +980,7 @@ window.erpLeadBusinessProfile = function ({ host, api, message: rawMessage }) {
     const modePill = $("ldmV2BusinessRecordMeta");
     const hintEl = $("obpIdentityStatusHint");
     if (!hasLead) {
-      if (titleEl) titleEl.textContent = "Customer Business Foundation";
+      if (titleEl) titleEl.textContent = "CUS – Lead Master";
       if (modePill) { modePill.textContent = "NEW CUSTOMER ENTRY"; modePill.classList.remove("is-editing"); }
       if (hintEl) hintEl.innerHTML = 'Search an existing Lead below to auto-fetch details — or click <strong>+ New Lead Entry</strong> for a direct lead.';
     } else {
