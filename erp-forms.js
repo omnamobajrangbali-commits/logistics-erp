@@ -1250,12 +1250,21 @@ function renderDashboardWorkspace(host){
  $("dbQuickRpt").onclick=()=>reportWorkspace();
 }
 
+function openGlMaster(opts={}) {
+ if(!cid())return;
+ if(!opts.forceReload&&erpWindowManager.has("GL-01")){erpWindowManager.focus("GL-01");return;}
+ const host=erpWindowManager.mount("GL-01",{title:"FINANCE · CHART OF ACCOUNTS",tcode:"GL-01",module:"FIN",fresh:true,onClose:opts.onClose});
+ if(host){
+  if(window.erpGlMaster?.render)window.erpGlMaster.render(host);
+  else host.textContent="Chart of Accounts module is unavailable. Reload the ERP page.";
+ }
+}
 function renderFinanceWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
  <section class="ef-window ef-ops-hub" id="efFinHub" data-form-code="FIN-HUB">
   <header class="ef-title">
-   <span>FINANCE · BILLING, LEDGERS &amp; CREDIT CONTROL</span>
+   <span>FINANCE · GENERAL LEDGER & ACCOUNTING</span>
    <span class="erp-form-id-badge">MODULE: FIN</span>
    <div class="ef-header-actions">
     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efFinTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
@@ -1263,20 +1272,19 @@ function renderFinanceWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div>
-     <strong>FINANCIAL ACCOUNTING &amp; CREDIT CONTROL</strong>
-     <p>Manage freight invoicing, GST tax ledgers, TDS deductions &amp; financial period rules.</p>
-    </div>
+    <div><strong>FINANCIAL ACCOUNTING & GENERAL LEDGER</strong><p>Company-wise Chart of Accounts, account hierarchy, posting ledgers and statutory account mapping.</p></div>
    </div>
    <div class="ef-ops-grid">
-    <div class="ef-ops-card is-blue"><span>01 · RECEIVABLES</span><h3>Freight Tax Invoicing</h3><p>Generate GST-compliant freight bills from POD-verified trips.</p><strong>GST Ready Ledger</strong></div>
-    <div class="ef-ops-card is-teal"><span>02 · PAYABLES</span><h3>Vendor &amp; Market Fleet Settlement</h3><p>Track lorry advance, balance hire &amp; TDS deductions for market vehicles.</p><strong>TDS Compliance Active</strong></div>
-    <div class="ef-ops-card is-amber"><span>03 · CREDIT</span><h3>Customer Credit Limit Watch</h3><p>Monitor overdue bills and approved credit terms.</p><strong>Credit Exposure Ready</strong></div>
-    <div class="ef-ops-card is-purple"><span>04 · RECONCILIATION</span><h3>Bank &amp; Cash Voucher Desk</h3><p>Reconcile NEFT/RTGS receipts, trip advances &amp; branch petty cash.</p><strong>FY Period Locked</strong></div>
+    <article class="ef-ops-card is-blue">
+     <span>01 · GENERAL LEDGER</span><h3>Chart of Accounts (GL Master)</h3>
+     <p>Create and maintain Assets, Liabilities, Equity, Income and Expense groups with Vehicle, Customer, Vendor and other sub-ledger links.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenGlMaster">OPEN CHART OF ACCOUNTS →</button>
+    </article>
    </div>
   </div>
  </section>`;
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efOpenGlMaster").onclick=()=>openGlMaster();
 }
 
 /* ========================================================
@@ -2594,7 +2602,8 @@ window.erpForms={
  openPartyMaster:partyMaster,
  openEmployeeMaster:employeeMaster,
  openReportWorkspace:reportWorkspace,
- openModuleHome:home
+ openModuleHome:home,
+ openGlMaster:openGlMaster
 };
  function lookup(inputId,type,addButton){
  let timer;
