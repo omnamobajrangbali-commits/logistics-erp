@@ -5,6 +5,7 @@ const path = require("path");
 const { Pool } = require("pg");
 const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
+const partyApi = require("./party-api");
 const budgetApi = require("./budget-api");
 const cstEnqApi = require("./cst-enq-api");
 const enquiryDbApi = require("./enquiry-db-api");
@@ -740,6 +741,11 @@ if (
     return await vehicleApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
 }
 
+// PARTY MASTER API — company-wide reusable business-party register
+if (urlPath === "/api/party-master" || urlPath.startsWith("/api/party-master/")) {
+    return await partyApi.handleRequest({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
+}
+
 // CUSTOMER MASTER API
 // ============================================
 
@@ -1285,7 +1291,8 @@ async function runStartupSchemas() {
         ["LEAD", () => leadApi.ensureSchema(pool)],
         ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
         ["TOTP 2FA", () => totp2fa.ensureSchema(pool)],
-        ["VHC-002", () => vhc002Api.ensureSchema(pool)]
+        ["VHC-002", () => vhc002Api.ensureSchema(pool)],
+        ["PARTY MASTER", () => partyApi.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {
         try {
