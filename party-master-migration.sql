@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS public.party_master (
 CREATE UNIQUE INDEX IF NOT EXISTS ux_party_master_company_party
     ON public.party_master (company_id, party_id);
 
-DO $
+DO $party$
 DECLARE child_table TEXT;
 BEGIN
     FOREACH child_table IN ARRAY ARRAY[
@@ -61,7 +61,7 @@ BEGIN
             );
         END IF;
     END LOOP;
-END $;
+END $party$;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_party_master_company_pan
     ON public.party_master (company_id, UPPER(TRIM(pan)))
