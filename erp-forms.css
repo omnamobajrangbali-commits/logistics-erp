@@ -2464,8 +2464,66 @@
  background:#ffffff;
  border:1px solid #cbd5e1;
  border-radius:14px;
- padding:16px 18px 18px;
+ padding:12px 14px 14px;
  box-shadow:0 4px 16px rgba(15,23,42,0.04);
+}
+#companyModuleContainer .ef-mst-group-block.is-party{
+ border-left:4px solid #0f766e;
+}
+#companyModuleContainer .ef-mst-group-block.is-lead_source{
+ border-left:4px solid #64748b;
+}
+#companyModuleContainer .ef-mst-folder-icon{
+ width:17px;
+ height:14px;
+ display:inline-block;
+ vertical-align:-1px;
+ margin-right:7px;
+ fill:#dbeafe;
+ stroke:#2563eb;
+ stroke-width:1.15;
+ stroke-linecap:round;
+ stroke-linejoin:round;
+}
+#companyModuleContainer .ef-mst-mini-folder{
+ width:23px;
+ height:21px;
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ border:1px solid #dbeafe;
+ border-radius:5px;
+ background:#eff6ff;
+ flex:0 0 23px;
+}
+#companyModuleContainer .ef-mst-mini-folder svg{
+ width:14px;
+ height:12px;
+ fill:#bfdbfe;
+ stroke:#2563eb;
+ stroke-width:1.15;
+ stroke-linecap:round;
+ stroke-linejoin:round;
+}
+#companyModuleContainer .ef-mst-card-topline{
+ align-items:center;
+}
+#companyModuleContainer .ef-mst-module-card{
+ padding:12px 14px;
+ border-radius:10px;
+}
+#companyModuleContainer .ef-mst-card-content h3{
+ font-size:14px;
+ margin:7px 0 4px;
+}
+#companyModuleContainer .ef-mst-card-content p{
+ font-size:11.5px;
+ line-height:1.4;
+}
+#companyModuleContainer .ef-mst-open-btn{
+ min-height:30px;
+ padding:5px 9px;
+ font-size:10px;
 }
 #companyModuleContainer .ef-mst-group-block.is-customer{
  border-left:4px solid #059669;
@@ -2485,7 +2543,7 @@
 }
 #companyModuleContainer .ef-mst-group-head h3{
  margin:2px 0;
- font-size:17px;
+ font-size:14px;
  font-weight:800;
  color:#0f172a;
  letter-spacing:-0.01em;
