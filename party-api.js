@@ -30,6 +30,7 @@ function fieldMap(input,map,fp,prefix=""){
 function registerFields(){
  const out=[];
  const add=(key,name,sensitive=false,group="IDENTITY")=>out.push({key,name,sensitive,group,order:out.length+1});
+ add("party_code","Party code",false,"SYSTEM");
  for(const [k,v] of Object.entries(identity))add(v,v.replace(/_/g," "),["pan","cin_llpin","udyam_number","tan_number"].includes(v));
  add("roles","Party roles",false,"ROLES");
  for(const [group,spec] of Object.entries(specs))for(const col of Object.values(spec.columns))add(group+"."+col,col.replace(/_/g," "),["registration_number"].includes(col),group.toUpperCase());
