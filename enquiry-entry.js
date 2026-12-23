@@ -742,7 +742,7 @@
         }
         const dgFlag = String(lObj.dangerous_goods || pd["47"] || "").trim().toLowerCase();
         if (dgFlag === "yes") {
-          hints.push("Dangerous Goods noted in OBP-01 (review Hazmat B7)");
+          hints.push("Dangerous Goods noted in Lead profile (review Hazmat B7)");
         }
         state.linkedProfileHint = hints.join(" · ");
         renderEntryForm();
@@ -906,18 +906,18 @@
           </button>
           <button type="button" class="enq-party-pill${partyType === "new" ? " is-active" : ""}" data-party-type="new" role="radio" aria-checked="${partyType === "new"}">
             <strong>3 · Brand New (Direct)</strong>
-            <span>First record in Lead Discovery &amp; Qualification (OBP-01)</span>
+            <span>First record in Lead Management (LDM-01)</span>
           </button>
         </div>`;
 
       const brandNewBox = partyType === "new" ? `
         <div class="enq-new-party-box">
           <div>
-            <strong>Brand New Party — Record in Lead Discovery &amp; Qualification (OBP-01) First</strong>
-            <p>To keep Lead and Customer records clean, create new companies in Lead Management / OBP-01 first. Once added, click Refresh Leads to pick them right back here with auto-fetched details.</p>
+            <strong>Brand New Party — Record in Lead Management (LDM-01) First</strong>
+            <p>To keep Lead and Customer records clean, create new companies in Lead Management (LDM-01) first. Once added, click Refresh Leads to pick them right back here with auto-fetched details.</p>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="enq-btn is-primary" id="enqOpenObpBtn">Open Lead Discovery &amp; Qualification (OBP-01) →</button>
+            <button type="button" class="enq-btn is-primary" id="enqOpenObpBtn">Open Lead Management (LDM-01) →</button>
             <button type="button" class="enq-btn" id="enqRefreshLeadsBtn">↻ Refresh Leads &amp; Select</button>
           </div>
         </div>` : "";
@@ -1420,10 +1420,10 @@
       });
 
       $("enqOpenObpBtn")?.addEventListener("click", () => {
-        if (typeof window.erpForms?.openLeadBusinessProfile === "function") {
-          window.erpForms.openLeadBusinessProfile({ forceSameTab: true });
+        if (typeof window.erpForms?.openLeadMaster === "function") {
+          window.erpForms.openLeadMaster({ forceSameTab: true });
         } else {
-          showMsg("Lead Discovery & Qualification (OBP-01) is unavailable. Open it from CRM Workspace.", "error");
+          showMsg("Lead Management (LDM-01) is unavailable. Open it from CRM Workspace.", "error");
         }
       });
 
@@ -1496,7 +1496,7 @@
       const f = state.form;
       if (f.subject_type === "new") {
         switchEnquiryGroup("01");
-        return showMsg("Please record this Brand New party in Lead Discovery & Qualification (OBP-01) first, then click Refresh Leads & Select.", "error");
+        return showMsg("Please record this Brand New party in Lead Management (LDM-01) first, then click Refresh Leads & Select.", "error");
       }
       if (f.subject_type === "lead" && !f.lead_id) {
         switchEnquiryGroup("01");

@@ -114,7 +114,6 @@ const erpWindowManager=(()=>{
 
  const SPLIT_CATALOG=[
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
-  {code:"OBP-01",label:"CUS – Lead Master",mod:"MST",tone:"emerald"},
   {code:"PRT-01",label:"Party Master",mod:"MST",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
@@ -1234,7 +1233,7 @@ function renderDashboardWorkspace(host){
    </div>
    <div class="ef-ops-grid">
     <div class="ef-ops-card is-blue"><span>MODULE · CRM</span><h3>CRM Workspace</h3><p>Lead Management (LDM-01), verification and prospect activity capture.</p><button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="dbQuickCrm">OPEN CRM →</button></div>
-    <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>CUS – Lead Master, Party Master, Customer Master, Vehicle Core Identity, Lead Source, Employee &amp; Branch registers.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
+    <div class="ef-ops-card is-teal"><span>MODULE · MASTER</span><h3>Centralized Masters</h3><p>Party Master, Lead Source, Employee &amp; Branch registers.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickMst">OPEN MASTER →</button></div>
     <div class="ef-ops-card is-amber"><span>MODULE · REPORT</span><h3>Reports</h3><p>Summary calculations and company-level reporting workspace.</p><button type="button" class="erp-btn erp-btn-secondary ef-btn-xs" id="dbQuickRpt">OPEN REPORTS →</button></div>
    </div>
   </div>
@@ -1287,11 +1286,6 @@ function renderCentralizedMasterWorkspace(host){
 
  const masterModuleRegistry=[
   {
-   code:"OBP-01",group:"PARTY",title:"CUS – Lead Master",
-   description:"Verified CRM lead identity, business activities, operating routes, fleet needs, tendering and dangerous-goods foundation.",
-   tone:"emerald",enabled:true,open:()=>leadBusinessProfile({forceSameTab:true})
-  },
-  {
    code:"LSM-01",group:"LEAD_SOURCE",title:"Lead Source Master",
    description:"Maintain approved lead-source values separately from Party and Customer master records.",
    tone:"blue",enabled:true,open:()=>leadSourceMaster()
@@ -1328,7 +1322,7 @@ function renderCentralizedMasterWorkspace(host){
    id:"PARTY",
    kicker:"GROUP 02 · REUSABLE BUSINESS PARTY REGISTER",
    title:"Party Master Group",
-   subtitle:"CUS – Lead Master and the reusable Party Register are maintained together in this group.",
+   subtitle:"Company-wide reusable Party Register for Customer, Supplier, Transporter, Consignor and Consignee roles.",
    badge:"BUSINESS PARTIES"
   },
   {
@@ -1448,7 +1442,7 @@ function renderNewCrmWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>Generate, verify and manage prospect leads here. Use Open Profile on a lead to record its business activity; the resulting CUS – Lead Master profile is maintained under the Customer Master Group in Master.</p></div>
+    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>Generate, verify and manage prospect leads and call outcomes here.</p></div>
    </div>
 
    <div>
@@ -1459,7 +1453,7 @@ function renderNewCrmWorkspace(host){
     <div class="ef-ops-grid">
      <article class="ef-ops-card is-blue">
       <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
-      <p>Generate leads, verify company and contact details, manage call outcomes, and open a lead profile to record business activities for CUS – Lead Master in the Customer Master Group.</p>
+      <p>Generate leads, verify company and contact details, and manage call outcomes and follow-ups.</p>
       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
      </article>
     </div>
@@ -2070,29 +2064,6 @@ function leadMaster(opts={}){
  });
 }
 
-function leadBusinessProfile(opts={}){
- if(!cid())return;
- if(erpWindowManager.shouldAutoNewTab("OBP-01",opts)){
-  window.erpLaunchInNewTab?.("OBP-01");
-  return;
- }
- if(!opts.forceReload&&erpWindowManager.has("OBP-01")){
-  erpWindowManager.focus("OBP-01");
-  return;
- }
- const host=erpWindowManager.mount("OBP-01",{title:"MASTER · CUS – LEAD MASTER",tcode:"OBP-01",module:"MST",fresh:true,onClose:opts.onClose});
- if(!host)return;
- if(typeof window.erpLeadBusinessProfile!=="function"){
-  host.textContent="CUS – Lead Master module is unavailable. Reload the ERP page.";
-  return;
- }
- const adaptMessage=(msg,kind="")=>{
-  const node=host.querySelector("#ldmV2Message");
-  if(node){node.textContent=msg||"";node.className="ldm-v2-message "+kind;}
- };
- window.erpLeadBusinessProfile({host,api,message:adaptMessage});
-}
-
 function leadSourceMaster(opts={}){
  if(!cid())return;
  if(erpWindowManager.shouldAutoNewTab("LSM-01",opts)){
@@ -2530,7 +2501,6 @@ function employeeMaster(opts={}){
 window.erpForms={
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
- openLeadBusinessProfile:leadBusinessProfile,
  openLeadSourceMaster:leadSourceMaster,
  openCustomerMaster:customerMaster,
  openPartyMaster:partyMaster,

@@ -256,13 +256,11 @@
                 <section class="ldm-v2-view" data-ldm-panel="done" hidden>
                     <div class="ldm-v2-section-head">
                         <div><span class="ldm-v2-step">STEP 05 · LOCKED / READ-ONLY</span><h3>Action Done History</h3><p>Approved leads yahan frozen record ke roop mein dikhti hain (dobara edit/save nahi ho sakti). Upload batch ya Lead ID se verify karein.</p></div>
-                        <div class="ldm-v2-actions">
-                            <button type="button" id="ldmV2DoneOpenOBP" class="ldm-v2-primary">Open Leads (OBP-01) →</button>
-                        </div>
+                        <div class="ldm-v2-actions"></div>
                     </div>
                     <div class="ldm-v2-done-summary" id="ldmV2DoneSummary">
                         <div class="ldm-v2-done-kpi"><span>TOTAL ACTION DONE</span><strong id="ldmV2DoneTotal">0</strong></div>
-                        <div class="ldm-v2-done-kpi is-open"><span>OPEN LEADS (OBP-01)</span><strong id="ldmV2DoneOpen">0</strong></div>
+                        <div class="ldm-v2-done-kpi is-open"><span>OPEN LEADS</span><strong id="ldmV2DoneOpen">0</strong></div>
                         <div class="ldm-v2-done-kpi is-closed"><span>CLOSED</span><strong id="ldmV2DoneClosed">0</strong></div>
                         <div class="ldm-v2-done-kpi is-shown"><span>FILTERED SHOWN</span><strong id="ldmV2DoneShown">0</strong></div>
                     </div>
@@ -1420,7 +1418,6 @@
         ["ldmV2DoneFromDate","ldmV2DoneToDate","ldmV2DoneSearch"].forEach(id=>$(id).addEventListener("input",renderActionDone));
         ["ldmV2DoneBatchFilter","ldmV2DoneStageFilter"].forEach(id=>$(id).addEventListener("change",renderActionDone));
         $("ldmV2RefreshDone").addEventListener("click",loadActionDone);
-        $("ldmV2DoneOpenOBP").addEventListener("click",()=>window.erpForms?.openLeadBusinessProfile?.({forceSameTab:true}));
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
     };
 })();

@@ -1214,8 +1214,6 @@ const allowedFiles = [
     "app-select.css",
     "app-select.js",
     "master-options.js",
-    "lead-business-profile.js",
-    "lead-business-profile.css",
     "enquiry-entry.js",
     "enquiry-entry.css",
     "lead-management-v2.css",
