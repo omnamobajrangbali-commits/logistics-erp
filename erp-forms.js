@@ -116,7 +116,10 @@ const erpWindowManager=(()=>{
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"PRT-01",label:"Party Master",mod:"MST",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
-  {code:"VHC-01",label:"Vehicle Master",mod:"MST",tone:"blue"},
+  {code:"VHC-01",label:"Vehicle Physical Form",mod:"MST",tone:"emerald"},
+  {code:"VHC-02",label:"Vehicle Compliance Form",mod:"MST",tone:"blue"},
+  {code:"VHC-03",label:"Vehicle Maintenance Form",mod:"MST",tone:"amber"},
+  {code:"VHC-04",label:"Vehicle Accounting Form",mod:"MST",tone:"purple"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -1302,9 +1305,24 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
   },
   {
-   code:"VHC-01",group:"VEHICLE",title:"Vehicle Master",
-   description:"Simple basic vehicle identity with Own / Hired conditional fields and reusable dropdowns.",
-   tone:"blue",enabled:true,open:()=>vehicleBasicMaster({forceSameTab:true})
+   code:"VHC-01",group:"VEHICLE",title:"01 · Vehicle Physical Form",
+   description:"Auto Vehicle ID, Basic Details & Body Details (2 tabs).",
+   tone:"emerald",enabled:true,open:()=>openVehicleSubForm("VHC-01","MASTER · VHC-01 PHYSICAL FORM","erpVehiclePhysicalForm")
+  },
+  {
+   code:"VHC-02",group:"VEHICLE",title:"02 · Vehicle Compliance Form",
+   description:"Registration, RTO, Hypothecation, Insurance & 15 statutory checks.",
+   tone:"blue",enabled:true,open:()=>openVehicleSubForm("VHC-02","MASTER · VHC-02 COMPLIANCE FORM","erpVehicleComplianceForm")
+  },
+  {
+   code:"VHC-03",group:"VEHICLE",title:"03 · Vehicle Maintenance Form",
+   description:"Linked to Vehicle ID — ready for maintenance schedule & repair logs.",
+   tone:"amber",enabled:true,open:()=>openVehicleSubForm("VHC-03","MASTER · VHC-03 MAINTENANCE FORM","erpVehicleMaintenanceForm")
+  },
+  {
+   code:"VHC-04",group:"VEHICLE",title:"04 · Vehicle Accounting Form",
+   description:"Linked to Vehicle ID — ready for asset & cost accounting details.",
+   tone:"purple",enabled:true,open:()=>openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm")
   },
   {
    code:"EMP-01",group:"ORG",title:"Employee Master",
@@ -1340,10 +1358,10 @@ function renderCentralizedMasterWorkspace(host){
   },
   {
    id:"VEHICLE",
-   kicker:"GROUP 04 · FLEET & VEHICLE BASIC MASTER",
+   kicker:"GROUP 04 · VEHICLE MASTER",
    title:"Vehicle Master",
-   subtitle:"Basic vehicle fields (Own vs Hired/Attached) with Compliance, Maintenance and Accounting tabs ready for next phase.",
-   badge:"VEHICLE MASTER"
+   subtitle:"4 separate Excel-style forms linked by auto Vehicle ID (Physical → Compliance, Maintenance & Accounting).",
+   badge:"FORMS"
   }
  ];
 
@@ -1366,6 +1384,7 @@ function renderCentralizedMasterWorkspace(host){
  const groupedHtml=masterGroups.map(grp=>{
   const items=masterModuleRegistry.filter(m=>m.enabled&&m.group===grp.id);
   if(!items.length)return "";
+  const isCompact=grp.id==="VEHICLE";
   return `
    <details class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}" ${grp.id==="CUSTOMER"||grp.id==="VEHICLE"?"open":""}>
     <summary class="ef-mst-group-head" style="list-style:none;cursor:pointer;">
@@ -1376,7 +1395,7 @@ function renderCentralizedMasterWorkspace(host){
      </div>
      <span class="ef-mst-group-pill"><b>${String(items.length).padStart(2,"0")}</b> ${grp.badge}</span>
     </summary>
-    <div class="ef-ops-grid ef-mst-grid">
+    <div class="ef-ops-grid ef-mst-grid ${isCompact?"is-compact-vhc-grid":""}">
      ${items.map(renderCard).join("")}
     </div>
    </details>
@@ -2511,27 +2530,36 @@ function employeeMaster(opts={}){
  loadEmp();
 }
 
-function vehicleBasicMaster(opts={}){
+function openVehicleSubForm(code,title,fnName,opts={}){
  if(!cid())return;
- if(erpWindowManager.shouldAutoNewTab("VHC-01",opts)){
-  window.erpLaunchInNewTab?.("VHC-01");
+ if(erpWindowManager.shouldAutoNewTab(code,opts)){
+  window.erpLaunchInNewTab?.(code);
   return;
  }
- if(!opts.forceReload&&erpWindowManager.has("VHC-01")){
-  erpWindowManager.focus("VHC-01");
+ if(!opts.forceReload&&erpWindowManager.has(code)){
+  erpWindowManager.focus(code);
   return;
  }
- const host=erpWindowManager.mount("VHC-01",{title:"MASTER · VHC-01 VEHICLE MASTER",tcode:"VHC-01",module:"MST",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount(code,{title,tcode:code,module:"MST",fresh:true,onClose:opts.onClose});
  if(!host)return;
- if(typeof window.erpVehicleBasicMaster!=="function"){
-  host.textContent="Vehicle Master module is unavailable. Reload the ERP page.";
+ const fn=window[fnName];
+ if(typeof fn!=="function"){
+  host.textContent=`${title} module is unavailable. Reload the ERP page.`;
   return;
  }
- window.erpVehicleBasicMaster({host,api,cid,home,onClose:opts.onClose||(()=>erpWindowManager.close("VHC-01")),...opts});
+ fn({host,api,cid,home,onClose:opts.onClose||(()=>erpWindowManager.close(code)),...opts});
 }
+
+function vehicleBasicMaster(opts={}){return openVehicleSubForm("VHC-01","MASTER · VHC-01 PHYSICAL FORM","erpVehiclePhysicalForm",{forceSameTab:true,...opts});}
+function vehicleComplianceMaster(opts={}){return openVehicleSubForm("VHC-02","MASTER · VHC-02 COMPLIANCE FORM","erpVehicleComplianceForm",{forceSameTab:true,...opts});}
+function vehicleMaintenanceMaster(opts={}){return openVehicleSubForm("VHC-03","MASTER · VHC-03 MAINTENANCE FORM","erpVehicleMaintenanceForm",{forceSameTab:true,...opts});}
+function vehicleAccountingMaster(opts={}){return openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm",{forceSameTab:true,...opts});}
 
 window.erpForms={
  openVehicleMaster:vehicleBasicMaster,
+ openVehicleCompliance:vehicleComplianceMaster,
+ openVehicleMaintenance:vehicleMaintenanceMaster,
+ openVehicleAccounting:vehicleAccountingMaster,
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadSourceMaster:leadSourceMaster,
