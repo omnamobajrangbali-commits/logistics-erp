@@ -9,7 +9,7 @@
 
 CREATE TABLE IF NOT EXISTS public.party_master (
     party_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_code VARCHAR(40) NOT NULL,
     legal_name VARCHAR(240) NOT NULL,
     trade_name VARCHAR(240),
@@ -46,7 +46,7 @@ CREATE INDEX IF NOT EXISTS ix_party_master_company_status
 -- A single party may hold several business roles at the same time.
 CREATE TABLE IF NOT EXISTS public.party_roles (
     party_role_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_id BIGINT NOT NULL REFERENCES public.party_master(party_id) ON DELETE CASCADE,
     role_code VARCHAR(24) NOT NULL
         CHECK (role_code IN ('CUSTOMER','SUPPLIER','TRANSPORTER','CONSIGNOR','CONSIGNEE','OTHER')),
@@ -65,7 +65,7 @@ CREATE INDEX IF NOT EXISTS ix_party_roles_company_role
 -- an address/contact without forcing consignor/consignee choices into this master.
 CREATE TABLE IF NOT EXISTS public.party_contacts (
     contact_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_id BIGINT NOT NULL REFERENCES public.party_master(party_id) ON DELETE CASCADE,
     contact_name VARCHAR(180) NOT NULL,
     designation VARCHAR(120),
@@ -84,7 +84,7 @@ CREATE INDEX IF NOT EXISTS ix_party_contacts_party
 
 CREATE TABLE IF NOT EXISTS public.party_addresses (
     address_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_id BIGINT NOT NULL REFERENCES public.party_master(party_id) ON DELETE CASCADE,
     address_type VARCHAR(24) NOT NULL DEFAULT 'REGISTERED'
         CHECK (address_type IN ('REGISTERED','BILLING','PICKUP','DELIVERY','WAREHOUSE','OFFICE','OTHER')),
@@ -110,7 +110,7 @@ CREATE INDEX IF NOT EXISTS ix_party_addresses_party
 
 CREATE TABLE IF NOT EXISTS public.party_tax_registrations (
     tax_registration_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_id BIGINT NOT NULL REFERENCES public.party_master(party_id) ON DELETE CASCADE,
     registration_type VARCHAR(24) NOT NULL
         CHECK (registration_type IN ('GSTIN','TAN','IEC','OTHER')),
@@ -130,7 +130,7 @@ CREATE INDEX IF NOT EXISTS ix_party_tax_registrations_party
 
 CREATE TABLE IF NOT EXISTS public.party_accounting_profiles (
     accounting_profile_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_id BIGINT NOT NULL REFERENCES public.party_master(party_id) ON DELETE CASCADE,
     ledger_name VARCHAR(180),
     accounting_group VARCHAR(120),
@@ -148,7 +148,7 @@ CREATE TABLE IF NOT EXISTS public.party_accounting_profiles (
 
 CREATE TABLE IF NOT EXISTS public.party_supplier_profiles (
     supplier_profile_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_id BIGINT NOT NULL REFERENCES public.party_master(party_id) ON DELETE CASCADE,
     supply_categories JSONB NOT NULL DEFAULT '[]'::jsonb,
     goods_or_services_description TEXT,
@@ -169,7 +169,7 @@ CREATE TABLE IF NOT EXISTS public.party_supplier_profiles (
 
 CREATE TABLE IF NOT EXISTS public.party_documents (
     document_id BIGSERIAL PRIMARY KEY,
-    company_id BIGINT NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
+    company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE CASCADE,
     party_id BIGINT NOT NULL REFERENCES public.party_master(party_id) ON DELETE CASCADE,
     document_type VARCHAR(80) NOT NULL,
     document_number VARCHAR(120),
@@ -192,6 +192,19 @@ CREATE TABLE IF NOT EXISTS public.party_documents (
 
 CREATE INDEX IF NOT EXISTS ix_party_documents_party
     ON public.party_documents (company_id, party_id, verification_status, document_type);
+
+
+-- Keep all Party Master tables closed to direct anon/authenticated Data API access.
+-- The authenticated ERP server uses its private PostgreSQL connection and enforces
+-- company scope plus MST_PARTY action/field permissions in party-api.js.
+ALTER TABLE public.party_master ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.party_roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.party_contacts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.party_addresses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.party_tax_registrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.party_accounting_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.party_supplier_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.party_documents ENABLE ROW LEVEL SECURITY;
 
 COMMENT ON TABLE public.party_master IS
     'Reusable company-wide Party Master identity. Role assignments are maintained separately in party_roles.';
