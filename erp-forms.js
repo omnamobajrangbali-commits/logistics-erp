@@ -1295,7 +1295,7 @@ function renderCentralizedMasterWorkspace(host){
   },
   {
    code:"LSM-01",group:"CUSTOMER",title:"Lead Source Master",
-   description:"Maintain the approved active and inactive lead sources linked to CRM Lead & Customer Foundation.",
+   description:"Maintain the approved active and inactive lead sources linked to CRM Lead Management and CUS – Lead Master.",
    tone:"blue",enabled:true,open:()=>leadSourceMaster()
   },
   {
@@ -1338,7 +1338,7 @@ function renderCentralizedMasterWorkspace(host){
  const masterGroups=[
   {
    id:"CUSTOMER",
-   kicker:"GROUP 01 · CUSTOMER FOUNDATION",
+   kicker:"GROUP 01 · CUSTOMER MASTER",
    title:"Customer Master Group",
    subtitle:"CUS – Lead Master and Lead Source Master. CRM Lead Management remains a separate CRM workspace.",
    badge:"CUSTOMER LEADS"
@@ -1478,7 +1478,7 @@ function renderNewCrmWorkspace(host){
     <div class="ef-ops-grid">
      <article class="ef-ops-card is-blue">
       <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
-      <p>Generate leads, verify company and contact details, manage call outcomes, and open a lead profile to record business activities for the Customer Foundation in Master.</p>
+      <p>Generate leads, verify company and contact details, manage call outcomes, and open a lead profile to record business activities for CUS – Lead Master in the Customer Master Group.</p>
       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
      </article>
     </div>
