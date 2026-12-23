@@ -117,8 +117,6 @@ const erpWindowManager=(()=>{
   {code:"OBP-01",label:"CUS – Lead Master",mod:"MST",tone:"emerald"},
   {code:"PRT-01",label:"Party Master",mod:"MST",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
-  {code:"GEN-001",label:"Vehicle Core Identity Register",mod:"MST",tone:"blue"},
-  {code:"VHC-002",label:"Vehicle Reg, Acquisition & Body Config",mod:"MST",tone:"teal"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -1309,16 +1307,6 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
   },
   {
-   code:"GEN-001",group:"VEHICLE",title:"Vehicle Core Identity Register",
-   description:"Permanent factory identity, original technical specifications and legal reference register.",
-   tone:"blue",enabled:true,open:()=>window.erpForms.openVehicleMaster()
-  },
-  {
-   code:"VHC-002",group:"VEHICLE",title:"Vehicle Reg, Acquisition & Body Config",
-   description:"Registration & owner history, documentary acquisition, versioned body config, auto CFT/CBM, hazmat, physical inspection & approval.",
-   tone:"teal",enabled:true,open:()=>window.erpForms.openVehicleConfig()
-  },
-  {
    code:"EMP-01",group:"ORG",title:"Employee Master",
    description:"Company employee, department, designation and branch assignment records.",
    tone:"purple",enabled:false,open:()=>employeeMaster()
@@ -1349,13 +1337,6 @@ function renderCentralizedMasterWorkspace(host){
    title:"Lead Source Master",
    subtitle:"Independent reference list for approved CRM lead sources.",
    badge:"LEAD SOURCES"
-  },
-  {
-   id:"VEHICLE",
-   kicker:"GROUP 04 · FLEET & VEHICLE FOUNDATION",
-   title:"Vehicle Master Group",
-   subtitle:"Permanent GEN-001 Vehicle Core Identity linked to VHC-002 Registration, Acquisition & Body Configuration.",
-   badge:"FLEET MASTERS"
   }
  ];
 
@@ -1422,7 +1403,7 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-mst-banner-copy">
        <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
        <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>Organized by business domain: Customer, reusable Party and Vehicle &amp; Body masters.</p>
+       <p>Organized by business domain: reusable Party and Lead Source masters.</p>
       </div>
      </div>
      <div class="ef-mst-banner-context">
@@ -2187,44 +2168,6 @@ function partyMaster(opts={}){
  const search=document.createElement("input");search.type="search";search.id="partySearch";search.placeholder="Search party name, PAN, GSTIN, phone...";search.className="ef-search-input";$("#partyRegisterView .ef-register-card-head").appendChild(search);search.addEventListener("input",()=>load());load();
 }
 
-function vehicleMaster(opts={}){
-  if(!cid())return;
-  if(erpWindowManager.shouldAutoNewTab("GEN-001",opts)){
-   window.erpLaunchInNewTab?.("GEN-001");
-   return;
-  }
-  if(!opts.forceReload&&erpWindowManager.has("GEN-001")){
-   erpWindowManager.focus("GEN-001");
-   return;
-  }
-  const host=erpWindowManager.mount("GEN-001",{title:"MASTER · VEHICLE IDENTITY MASTER",tcode:"GEN-001",module:"MST",fresh:true,onClose:opts.onClose});
-  if(!host)return;
-  if(typeof window.erpVehicleMaster!=="function"){
-   host.textContent="Vehicle Core Identity Register module is unavailable. Reload the ERP page.";
-   return;
-  }
-  window.erpVehicleMaster({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),onClose:opts.onClose||(()=>erpWindowManager.close("GEN-001")),...opts});
-}
-
-function vehicleConfig(opts={}){
-  if(!cid())return;
-  if(erpWindowManager.shouldAutoNewTab("VHC-002",opts)){
-   window.erpLaunchInNewTab?.("VHC-002");
-   return;
-  }
-  if(!opts.forceReload&&erpWindowManager.has("VHC-002")){
-   erpWindowManager.focus("VHC-002");
-   return;
-  }
-  const host=erpWindowManager.mount("VHC-002",{title:"MASTER · VHC-002 VEHICLE REG & BODY CONFIG",tcode:"VHC-002",module:"MST",fresh:true,onClose:opts.onClose});
-  if(!host)return;
-  if(typeof window.erpVehicleConfig!=="function"){
-   host.textContent="VHC-002 Vehicle Configuration module is unavailable. Reload the ERP page.";
-   return;
-  }
-  window.erpVehicleConfig({host,api,cid,home,status:(msg,kind)=>status(host,msg,kind),onClose:opts.onClose||(()=>erpWindowManager.close("VHC-002")),...opts});
-}
-
 function customerMaster(opts={}){
  if(!cid())return;
  if(erpWindowManager.shouldAutoNewTab("CST-01",opts)){
@@ -2585,8 +2528,6 @@ function employeeMaster(opts={}){
 }
 
 window.erpForms={
- openVehicleMaster:vehicleMaster,
- openVehicleConfig:vehicleConfig,
  openBranchMaster:branchMaster,
  openLeadMaster:leadMaster,
  openLeadBusinessProfile:leadBusinessProfile,

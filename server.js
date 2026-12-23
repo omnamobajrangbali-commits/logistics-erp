@@ -12,9 +12,6 @@ const enquiryDbApi = require("./enquiry-db-api");
 const crmEmpApi = require("./crm-emp-api");
 const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
-const vehicleApi = require("./vehicle-api");
-const vehicleFoundationApi = require("./vehicle-foundation-api");
-const vhc002Api = require("./vhc002-api");
 const transactionApi = require("./transaction-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
@@ -720,27 +717,6 @@ if (urlPath.startsWith("/api/budget/")) {
     return await budgetApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
 }
 
-// GEN-001 VEHICLE IDENTITY MASTER API
-if (
-    urlPath === "/api/vehicle-foundation" || urlPath.startsWith("/api/vehicle-foundation/") ||
-    urlPath === "/api/vehicle-document-types"
-) {
-    const handled = await vehicleFoundationApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
-    if (handled !== false) return handled;
-}
-// VHC-002 VEHICLE REGISTRATION, ACQUISITION & BODY CONFIG MASTER API
-if (urlPath === "/api/vhc002" || urlPath.startsWith("/api/vhc002/")) {
-    const handled = await vhc002Api({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
-    if (handled !== false) return handled;
-}
-if (
-    urlPath === "/api/vehicles" || urlPath.startsWith("/api/vehicles/") ||
-    urlPath === "/api/vehicle-manufacturers" || urlPath.startsWith("/api/vehicle-manufacturers/") ||
-    urlPath === "/api/vehicle-reference-options"
-) {
-    return await vehicleApi({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
-}
-
 // PARTY MASTER API — company-wide reusable business-party register
 if (urlPath === "/api/party-master" || urlPath.startsWith("/api/party-master/")) {
     return await partyApi.handleRequest({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess });
@@ -1247,11 +1223,7 @@ const allowedFiles = [
     "branch.css",
     "budget.html",
     "budget.css",
-    "budget.js",
-    "vehicle-master.js",
-    "vehicle-master.css",
-    "vhc002-master.js",
-    "vhc002-master.css"
+    "budget.js"
 
 ];
 if (!allowedFiles.includes(file)) {
@@ -1291,7 +1263,6 @@ async function runStartupSchemas() {
         ["LEAD", () => leadApi.ensureSchema(pool)],
         ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
         ["TOTP 2FA", () => totp2fa.ensureSchema(pool)],
-        ["VHC-002", () => vhc002Api.ensureSchema(pool)],
         ["PARTY MASTER", () => partyApi.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {
