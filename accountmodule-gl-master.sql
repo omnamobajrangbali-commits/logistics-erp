@@ -39,7 +39,7 @@ INSERT INTO public.erp_resource_actions(resource_code,action_code) SELECT 'FIN_G
 -- Grant GL maintenance permissions to existing Finance/Admin roles.
 INSERT INTO public.erp_role_permissions(company_id,role_id,resource_code,action_code,is_allowed,updated_by)
 SELECT r.company_id,r.role_id,'FIN_GL_MASTER',a.action_code,TRUE,
-       COALESCE((SELECT MIN(user_id) FROM public.user_master WHERE is_super_admin=TRUE),1)
+       (SELECT user_id FROM public.user_master WHERE is_super_admin=TRUE LIMIT 1)
 FROM public.erp_roles r
 CROSS JOIN (VALUES('VIEW'),('ENTRY'),('EDIT'),('ACTIVATE'),('DEACTIVATE'),('SEED')) a(action_code)
 WHERE r.is_active=TRUE
