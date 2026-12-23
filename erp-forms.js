@@ -1298,11 +1298,6 @@ function renderCentralizedMasterWorkspace(host){
    tone:"blue",enabled:true,open:()=>leadSourceMaster()
   },
   {
-   code:"LDM-01",group:"CUSTOMER",title:"Lead Management (Leads → Customer)",
-   description:"Generate, qualify, follow up and convert prospect leads directly into Customer Business Foundation.",
-   tone:"teal",enabled:true,open:()=>leadMaster({forceSameTab:true})
-  },
-  {
    code:"CST-01",group:"CUSTOMER",title:"Customer Master",
    description:"Central customer register and statutory customer records.",
    tone:"teal",enabled:false,open:()=>customerMaster()
@@ -1337,9 +1332,9 @@ function renderCentralizedMasterWorkspace(host){
  const masterGroups=[
   {
    id:"CUSTOMER",
-   kicker:"GROUP 01 · CUSTOMER & LEAD FOUNDATION",
+   kicker:"GROUP 01 · CUSTOMER FOUNDATION",
    title:"Customer Group",
-   subtitle:"Leads, Lead Sources, and Customer Business Foundation grouped together because every customer originates from a lead.",
+   subtitle:"Customer Business Foundation and Lead Source Master registers.",
    badge:"CUSTOMERS & LEADS"
   },
   {
@@ -1414,7 +1409,7 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-mst-banner-copy">
        <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
        <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>Organized by business domain: Customer &amp; Lead masters together, Vehicle &amp; Body masters together.</p>
+       <p>Organized by business domain: Customer masters and Vehicle &amp; Body masters.</p>
       </div>
      </div>
      <div class="ef-mst-banner-context">
