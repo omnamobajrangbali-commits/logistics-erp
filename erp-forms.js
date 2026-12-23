@@ -2142,8 +2142,8 @@ function partyMaster(opts={}){
  const $=s=>host.querySelector(s), val=id=>$(id)?.value?.trim()||"";
  let editingId=null;
  const message=(msg,error=false)=>{const n=$("#partyStatus");if(n){n.textContent=msg||"";n.className="ldm-status-wrap "+(error?"is-error":"is-success");}};
- const switchTab=key=>{$("[data-party-page]").forEach(n=>n.hidden=n.dataset.partyPage!==key);$("[data-party-tab]").forEach(n=>n.classList.toggle("active",n.dataset.partyTab===key));};
- const $=s=>Array.from(host.querySelectorAll(s));
+ const switchTab=key=>{$$("[data-party-page]").forEach(n=>n.hidden=n.dataset.partyPage!==key);$$("[data-party-tab]").forEach(n=>n.classList.toggle("active",n.dataset.partyTab===key));};
+ const $$=s=>Array.from(host.querySelectorAll(s));
  const setValue=(id,v)=>{const n=$(id);if(n)n.value=v??"";};
  const showForm=async id=>{
   editingId=id||null;let p=null;
