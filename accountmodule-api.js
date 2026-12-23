@@ -135,7 +135,7 @@ async function handle(ctx){
    const r=await pool.query("INSERT INTO public.gl_accounts(company_id,gl_code,account_name,account_type,parent_group,parent_gl_id,is_group,normal_balance,sub_ledger_type,gst_applicable,tds_section,allow_manual_journal,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ACTIVE') RETURNING *",[cid,code,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
    return sendJson(res,201,{success:true,account:r.rows[0]});
   }
-  const m=urlPath.match(/^\\/api\\/finance\\/gl-accounts\\/([0-9a-f-]{36})(?:\\/(status))?$/i);
+  const m=urlPath.match(/^\/api\/finance\/gl-accounts\/([0-9a-f-]{36})(?:\/(status))?$/i);
   if(m&&req.method==="PATCH"&&!m[2]){
    if(!await permit(pool,user,cid,"EDIT"))return deny(res,403,"GL MASTER EDIT ACCESS DENIED");
    const id=m[1],d=await readBody(req),v=normalize(d),old=await pool.query("SELECT * FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,id]);
