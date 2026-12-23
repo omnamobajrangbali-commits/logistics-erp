@@ -2473,35 +2473,36 @@
 #companyModuleContainer .ef-mst-group-block.is-lead_source{
  border-left:4px solid #64748b;
 }
+/* Tiny plain folder glyphs — no oversized icon tile */
 #companyModuleContainer .ef-mst-folder-icon{
- width:17px;
- height:14px;
+ width:11px;
+ height:9px;
  display:inline-block;
- vertical-align:-1px;
- margin-right:7px;
+ vertical-align:0;
+ margin-right:5px;
  fill:#dbeafe;
  stroke:#2563eb;
- stroke-width:1.15;
+ stroke-width:1.2;
  stroke-linecap:round;
  stroke-linejoin:round;
 }
 #companyModuleContainer .ef-mst-mini-folder{
- width:23px;
- height:21px;
+ width:13px;
+ height:11px;
  display:inline-flex;
  align-items:center;
  justify-content:center;
- border:1px solid #dbeafe;
- border-radius:5px;
- background:#eff6ff;
- flex:0 0 23px;
+ border:0;
+ border-radius:0;
+ background:transparent;
+ flex:0 0 13px;
 }
 #companyModuleContainer .ef-mst-mini-folder svg{
- width:14px;
- height:12px;
+ width:11px;
+ height:9px;
  fill:#bfdbfe;
  stroke:#2563eb;
- stroke-width:1.15;
+ stroke-width:1.2;
  stroke-linecap:round;
  stroke-linejoin:round;
 }
