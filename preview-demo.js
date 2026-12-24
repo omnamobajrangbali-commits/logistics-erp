@@ -2547,7 +2547,32 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         if (aMatch && req.method === "PUT") {
             const vid = Number(aMatch[1]);
             const d = await readBody(req);
-            const rec = { ...d, vehicle_id: vid, updated_at: new Date().toISOString() };
+            const resolveDemoGl = (rawId, rawCode) => {
+                const id = String(rawId || "").trim();
+                const code = String(rawCode || "").trim();
+                const match = coa.find(x =>
+                    (id && x.id === id) ||
+                    (code && (x.gl_code === code || `${x.gl_code} · ${x.account_name}` === code || x.gl_code === code.split(" · ")[0].trim()))
+                );
+                return match ? { id: match.id, label: `${match.gl_code} · ${match.account_name}` } : { id: id || null, label: code || null };
+            };
+            const assetGl = resolveDemoGl(d.asset_gl_account_id, d.asset_gl_code);
+            const accumGl = resolveDemoGl(d.accum_dep_gl_account_id, d.accum_dep_gl_code);
+            const depGl = resolveDemoGl(d.dep_expense_gl_account_id, d.dep_expense_gl_code);
+            const loanGl = d.has_hypothecation ? resolveDemoGl(d.loan_liability_gl_account_id, d.loan_liability_gl_code) : { id: null, label: null };
+            const rec = {
+                ...d,
+                vehicle_id: vid,
+                asset_gl_account_id: assetGl.id,
+                asset_gl_code: assetGl.label,
+                accum_dep_gl_account_id: accumGl.id,
+                accum_dep_gl_code: accumGl.label,
+                dep_expense_gl_account_id: depGl.id,
+                dep_expense_gl_code: depGl.label,
+                loan_liability_gl_account_id: loanGl.id,
+                loan_liability_gl_code: loanGl.label,
+                updated_at: new Date().toISOString()
+            };
             vStore.accounting.set(vid, rec);
             return sendJson(res, 200, { success: true, record: rec, options: buildOptions(), message: "Accounting master & GL links saved." });
         }
@@ -2666,16 +2691,23 @@ function ensureDemoVehicles(cid, coa) {
     const bodies = new Map([[1, { vehicle_id: 1, goods_classification: "GENERAL", body_type: "Closed Rigid Container", body_builder: "Bharat Body Builders", body_mfg_year: 2024, body_material: "MS Steel", body_length: 32, body_width: 8, body_height: 8, body_capacity: 25, capacity_unit: "MT", body_asset_gl_code: glStr("1510-001") }]]);
     const compliance = new Map([[1, { vehicle_id: 1, is_registered: true, reg_no: "WB02AP4488", reg_date: "2024-06-12", owner_name: "RAJA LOGISTICS PVT LTD", rto_authority: "Kolkata Beltala RTO", has_hypothecation: true, has_insurance: true, insurance_type: "Comprehensive", items: {} }]]);
     const maintenance = new Map([[1, { vehicle_id: 1, notes: "Quarterly preventive service + 10-tyre rotation scheduled every 25,000 km.", maint_expense_gl_code: glStr("5200-001"), tyre_expense_gl_code: glStr("5200-002"), fuel_expense_gl_code: glStr("5100-003"), cost_center: "CC-FLEET-MAIN · Fleet Operations — Central" }]]);
+    const glId = code => {
+        const a = coa.find(x => x.gl_code === code);
+        return a ? a.id : null;
+    };
     const accounting = new Map([[1, {
         vehicle_id: 1, po_no: "PO-2024-0102", po_date: "2024-05-01", invoice_no: "INV-TM-88412", invoice_date: "2024-05-20",
         dealer_party_id: 1, dealer_party_code: "SUP-0001", dealer_name: "TATA MOTORS COMMERCIAL DEALERS",
         acct_classification: "Tangible Fixed Asset — Commercial Vehicle", it_classification: "Motor Buses, Lorries & Taxis (Hiring) — 30%",
         asset_nature: "Owned", put_to_use_date: "2024-06-15", asset_cost: 3450000, chassis_gst_cap: 0, other_cap_cost: 50000,
         salvage_pct: 5, salvage_value: 175000,
-        asset_gl_code: glStr("1510-001"), accum_dep_gl_code: glStr("1519-001"), dep_expense_gl_code: glStr("5300-003"),
+        asset_gl_code: glStr("1510-001"), asset_gl_account_id: glId("1510-001"),
+        accum_dep_gl_code: glStr("1519-001"), accum_dep_gl_account_id: glId("1519-001"),
+        dep_expense_gl_code: glStr("5300-003"), dep_expense_gl_account_id: glId("5300-003"),
         cost_center: "CC-FLEET-MAIN · Fleet Operations — Central",
         has_hypothecation: true, lender_name: "HDFC Bank Commercial Vehicle Finance", loan_agreement_no: "LN-CV-778201",
-        loan_liability_gl_code: glStr("2200-001"), loan_account_ref: "HDFC-CV-778201", loan_amount: 2600000, loan_interest_rate: 9.25, loan_tenure_months: 60,
+        loan_liability_gl_code: glStr("2200-001"), loan_liability_gl_account_id: glId("2200-001"),
+        loan_account_ref: "HDFC-CV-778201", loan_amount: 2600000, loan_interest_rate: 9.25, loan_tenure_months: 60,
         dep_method: "SLM", useful_life_years: 8, companies_act_dep_rate: 11.88, it_dep_rate: 30,
         body_assets: [{
             id: "BODY-1", is_active: true, body_label: "32ft MXL Closed Container", po_no: "PO-BB-014", po_date: "2024-05-10",

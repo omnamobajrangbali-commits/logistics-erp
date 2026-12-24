@@ -407,6 +407,7 @@ async function ensureSchema(pool) {
         "dep_method VARCHAR(20)", "useful_life_years NUMERIC(6,2)",
         "companies_act_dep_rate NUMERIC(6,2)", "it_dep_rate NUMERIC(6,2)",
         "accum_dep_gl_code VARCHAR(180)", "dep_expense_gl_code VARCHAR(180)", "loan_liability_gl_code VARCHAR(180)",
+        "asset_gl_account_id UUID", "accum_dep_gl_account_id UUID", "dep_expense_gl_account_id UUID", "loan_liability_gl_account_id UUID",
         "body_assets JSONB NOT NULL DEFAULT '[]'::jsonb"
       ];
       for (const colDef of acctAlters) {
@@ -538,7 +539,48 @@ async function fetchCoaAccounts(pool, cid) {
     return [];
   }
 }
-
+async function resolveGlAccountRef(db, cid, rawId, rawCode, expectedType = null) {
+  const idStr = rawId ? String(rawId).trim() : "";
+  const codeStr = rawCode ? String(rawCode).trim() : "";
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idStr);
+  if (rawId && !isUuid) {
+    throw Object.assign(new Error("Invalid GL Account ID format."), { statusCode: 400 });
+  }
+  if (!isUuid && !codeStr) return { id: null, label: null };
+  try {
+    if (isUuid) {
+      const r = await db.query(
+        `SELECT id, gl_code, account_name, account_type, is_group, status
+         FROM public.gl_accounts WHERE company_id = $1 AND id = $2 LIMIT 1`,
+        [cid, idStr]
+      );
+      if (!r.rowCount) throw Object.assign(new Error("Selected GL Account does not exist for this company."), { statusCode: 400 });
+      const row = r.rows[0];
+      if (row.status !== "ACTIVE" || row.is_group) {
+        throw Object.assign(new Error("Selected GL Account must be an active posting ledger."), { statusCode: 400 });
+      }
+      if (expectedType && row.account_type !== expectedType) {
+        throw Object.assign(new Error(`Selected GL Account must be of type ${expectedType}.`), { statusCode: 400 });
+      }
+      return { id: row.id, label: `${row.gl_code} · ${row.account_name}` };
+    }
+    const codePart = codeStr.split(" · ")[0].trim();
+    const r = await db.query(
+      `SELECT id, gl_code, account_name, account_type
+       FROM public.gl_accounts
+       WHERE company_id = $1 AND status = 'ACTIVE' AND is_group = FALSE AND gl_code = $2
+       LIMIT 1`,
+      [cid, codePart]
+    );
+    if (r.rowCount) {
+      return { id: r.rows[0].id, label: `${r.rows[0].gl_code} · ${r.rows[0].account_name}` };
+    }
+  } catch (err) {
+    if (err?.statusCode) throw err;
+    // Gracefully fall back if public.gl_accounts is not yet provisioned
+  }
+  return { id: null, label: codeStr || null };
+}
 async function fetchGroupedOptions(pool, cid, preloadedCoa = null) {
   const [r, coa] = await Promise.all([
     pool.query(
@@ -904,14 +946,18 @@ function validateAccountingPayload(body) {
     salvage_value,
     salvage_pct: optNum(body.salvage_pct, "Salvage %", 0, 100, 2) ?? 5,
     asset_gl_code: optStr(body.asset_gl_code, 180),
+    asset_gl_account_id: optStr(body.asset_gl_account_id, 60),
     accum_dep_gl_code: optStr(body.accum_dep_gl_code, 180),
+    accum_dep_gl_account_id: optStr(body.accum_dep_gl_account_id, 60),
     dep_expense_gl_code: optStr(body.dep_expense_gl_code, 180),
+    dep_expense_gl_account_id: optStr(body.dep_expense_gl_account_id, 60),
     cost_center: optStr(body.cost_center, 160),
     has_hypothecation,
     lender_name: has_hypothecation ? optStr(body.lender_name, 160) : null,
     loan_agreement_no: has_hypothecation ? optStr(body.loan_agreement_no, 100) : null,
     loan_agreement_date: has_hypothecation ? optDate(body.loan_agreement_date, "Loan Agreement Date") : null,
     loan_liability_gl_code: has_hypothecation ? optStr(body.loan_liability_gl_code, 180) : null,
+    loan_liability_gl_account_id: has_hypothecation ? optStr(body.loan_liability_gl_account_id, 60) : null,
     loan_account_ref: has_hypothecation ? optStr(body.loan_account_ref, 120) : null,
     loan_amount: has_hypothecation ? optNum(body.loan_amount, "Loan Amount", 0, 9999999999, 2) : null,
     loan_interest_rate: has_hypothecation ? optNum(body.loan_interest_rate, "Loan Interest Rate (%)", 0, 60, 2) : null,
@@ -1224,7 +1270,6 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       try {
         await client.query("BEGIN");
         await client.query("SELECT pg_advisory_xact_lock($1)", [88020000 + (cid % 100000)]);
-        if (expenseGl) await upsertDropdownOption(client, cid, "EXPENSE_GL", expenseGl, null, actor);
         if (costCenter) await upsertDropdownOption(client, cid, "COST_CENTER", costCenter, null, actor);
 
         let key = baseSlug;
@@ -1396,7 +1441,6 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                 for (const it of catalog) {
                   const glVal = d[`item__${it.key}__expense_gl_code`] || "";
                   const ccVal = d[`item__${it.key}__cost_center`] || "";
-                  if (glVal) await upsertDropdownOption(client, cid, "EXPENSE_GL", glVal, null, actor);
                   if (ccVal) await upsertDropdownOption(client, cid, "COST_CENTER", ccVal, null, actor);
                   items[it.key] = {
                     applicable: d[`item__${it.key}__applicable`] || "",
@@ -1458,7 +1502,6 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                 if (val.acct_classification) await upsertDropdownOption(client, cid, "ACCT_CLASSIFICATION", val.acct_classification, null, actor);
                 if (val.it_classification) await upsertDropdownOption(client, cid, "IT_CLASSIFICATION", val.it_classification, null, actor);
                 if (val.asset_nature) await upsertDropdownOption(client, cid, "ASSET_NATURE", val.asset_nature, null, actor);
-                if (val.asset_gl_code) await upsertDropdownOption(client, cid, "ASSET_GL", val.asset_gl_code, null, actor);
                 if (val.cost_center) await upsertDropdownOption(client, cid, "COST_CENTER", val.cost_center, null, actor);
                 await client.query(
                   `INSERT INTO public.erp_vehicle_accounting (
@@ -1743,7 +1786,6 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         if (data.owner_name) await upsertDropdownOption(client, cid, "OWNER_NAME", data.owner_name, null, actor);
         if (data.rto_authority) await upsertDropdownOption(client, cid, "RTO_AUTHORITY", data.rto_authority, null, actor);
         for (const it of Object.values(data.items)) {
-          if (it.expense_gl_code) await upsertDropdownOption(client, cid, "EXPENSE_GL", it.expense_gl_code, null, actor);
           if (it.cost_center) await upsertDropdownOption(client, cid, "COST_CENTER", it.cost_center, null, actor);
         }
         const up = await client.query(
@@ -1800,7 +1842,10 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                   acct_classification, it_classification, asset_nature,
                   to_char(put_to_use_date, 'YYYY-MM-DD') AS put_to_use_date,
                   asset_cost, chassis_gst_cap, other_cap_cost, salvage_value, salvage_pct,
-                  asset_gl_code, accum_dep_gl_code, dep_expense_gl_code, loan_liability_gl_code, cost_center,
+                  asset_gl_code, asset_gl_account_id,
+                  accum_dep_gl_code, accum_dep_gl_account_id,
+                  dep_expense_gl_code, dep_expense_gl_account_id,
+                  loan_liability_gl_code, loan_liability_gl_account_id, cost_center,
                   has_hypothecation, lender_name, loan_agreement_no,
                   to_char(loan_agreement_date, 'YYYY-MM-DD') AS loan_agreement_date,
                   loan_account_ref, loan_amount, loan_interest_rate, loan_tenure_months,
@@ -1821,13 +1866,19 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        const [assetGlRef, accumGlRef, depGlRef, loanGlRef] = await Promise.all([
+          resolveGlAccountRef(client, cid, data.asset_gl_account_id, data.asset_gl_code, "ASSET"),
+          resolveGlAccountRef(client, cid, data.accum_dep_gl_account_id, data.accum_dep_gl_code, "ASSET"),
+          resolveGlAccountRef(client, cid, data.dep_expense_gl_account_id, data.dep_expense_gl_code, "EXPENSE"),
+          data.has_hypothecation
+            ? resolveGlAccountRef(client, cid, data.loan_liability_gl_account_id, data.loan_liability_gl_code, "LIABILITY")
+            : Promise.resolve({ id: null, label: null })
+        ]);
         if (data.acct_classification) await upsertDropdownOption(client, cid, "ACCT_CLASSIFICATION", data.acct_classification, null, actor);
         if (data.it_classification) await upsertDropdownOption(client, cid, "IT_CLASSIFICATION", data.it_classification, null, actor);
         if (data.asset_nature) await upsertDropdownOption(client, cid, "ASSET_NATURE", data.asset_nature, null, actor);
-        if (data.asset_gl_code) await upsertDropdownOption(client, cid, "ASSET_GL", data.asset_gl_code, null, actor);
         if (data.cost_center) await upsertDropdownOption(client, cid, "COST_CENTER", data.cost_center, null, actor);
         for (const ba of data.body_assets) {
-          if (ba.asset_gl_code) await upsertDropdownOption(client, cid, "ASSET_GL", ba.asset_gl_code, null, actor);
           if (ba.cost_center) await upsertDropdownOption(client, cid, "COST_CENTER", ba.cost_center, null, actor);
         }
 
@@ -1836,11 +1887,15 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
              company_id, vehicle_id, po_no, po_date, quotation_no, quotation_date, invoice_no, invoice_date,
              dealer_party_id, dealer_party_code, dealer_name, acct_classification, it_classification, asset_nature,
              put_to_use_date, asset_cost, chassis_gst_cap, other_cap_cost, salvage_value, salvage_pct,
-             asset_gl_code, accum_dep_gl_code, dep_expense_gl_code, loan_liability_gl_code, cost_center,
+             asset_gl_code, asset_gl_account_id,
+             accum_dep_gl_code, accum_dep_gl_account_id,
+             dep_expense_gl_code, dep_expense_gl_account_id,
+             loan_liability_gl_code, loan_liability_gl_account_id,
+             cost_center,
              has_hypothecation, lender_name, loan_agreement_no, loan_agreement_date,
              loan_account_ref, loan_amount, loan_interest_rate, loan_tenure_months,
              dep_method, useful_life_years, companies_act_dep_rate, it_dep_rate, body_assets, notes, updated_by, updated_at
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb,$39,$40,NOW())
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42::jsonb,$43,$44,NOW())
            ON CONFLICT (company_id, vehicle_id) DO UPDATE SET
              po_no=EXCLUDED.po_no, po_date=EXCLUDED.po_date,
              quotation_no=EXCLUDED.quotation_no, quotation_date=EXCLUDED.quotation_date,
@@ -1849,8 +1904,10 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
              acct_classification=EXCLUDED.acct_classification, it_classification=EXCLUDED.it_classification, asset_nature=EXCLUDED.asset_nature,
              put_to_use_date=EXCLUDED.put_to_use_date, asset_cost=EXCLUDED.asset_cost, chassis_gst_cap=EXCLUDED.chassis_gst_cap,
              other_cap_cost=EXCLUDED.other_cap_cost, salvage_value=EXCLUDED.salvage_value, salvage_pct=EXCLUDED.salvage_pct,
-             asset_gl_code=EXCLUDED.asset_gl_code, accum_dep_gl_code=EXCLUDED.accum_dep_gl_code,
-             dep_expense_gl_code=EXCLUDED.dep_expense_gl_code, loan_liability_gl_code=EXCLUDED.loan_liability_gl_code,
+             asset_gl_code=EXCLUDED.asset_gl_code, asset_gl_account_id=EXCLUDED.asset_gl_account_id,
+             accum_dep_gl_code=EXCLUDED.accum_dep_gl_code, accum_dep_gl_account_id=EXCLUDED.accum_dep_gl_account_id,
+             dep_expense_gl_code=EXCLUDED.dep_expense_gl_code, dep_expense_gl_account_id=EXCLUDED.dep_expense_gl_account_id,
+             loan_liability_gl_code=EXCLUDED.loan_liability_gl_code, loan_liability_gl_account_id=EXCLUDED.loan_liability_gl_account_id,
              cost_center=EXCLUDED.cost_center,
              has_hypothecation=EXCLUDED.has_hypothecation, lender_name=EXCLUDED.lender_name,
              loan_agreement_no=EXCLUDED.loan_agreement_no, loan_agreement_date=EXCLUDED.loan_agreement_date,
@@ -1866,12 +1923,16 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                      acct_classification, it_classification, asset_nature,
                      to_char(put_to_use_date, 'YYYY-MM-DD') AS put_to_use_date,
                      asset_cost, chassis_gst_cap, other_cap_cost, salvage_value, salvage_pct,
-                     asset_gl_code, accum_dep_gl_code, dep_expense_gl_code, loan_liability_gl_code, cost_center,
+                     asset_gl_code, asset_gl_account_id,
+                     accum_dep_gl_code, accum_dep_gl_account_id,
+                     dep_expense_gl_code, dep_expense_gl_account_id,
+                     loan_liability_gl_code, loan_liability_gl_account_id,
+                     cost_center,
                      has_hypothecation, lender_name, loan_agreement_no,
                      to_char(loan_agreement_date, 'YYYY-MM-DD') AS loan_agreement_date,
                      loan_account_ref, loan_amount, loan_interest_rate, loan_tenure_months,
                      dep_method, useful_life_years, companies_act_dep_rate, it_dep_rate, body_assets, notes, updated_at`,
-          [cid, vehicleId, data.po_no, data.po_date, data.quotation_no, data.quotation_date, data.invoice_no, data.invoice_date, data.dealer_party_id, data.dealer_party_code, data.dealer_name, data.acct_classification, data.it_classification, data.asset_nature, data.put_to_use_date, data.asset_cost, data.chassis_gst_cap, data.other_cap_cost, data.salvage_value, data.salvage_pct, data.asset_gl_code, data.accum_dep_gl_code, data.dep_expense_gl_code, data.loan_liability_gl_code, data.cost_center, data.has_hypothecation, data.lender_name, data.loan_agreement_no, data.loan_agreement_date, data.loan_account_ref, data.loan_amount, data.loan_interest_rate, data.loan_tenure_months, data.dep_method, data.useful_life_years, data.companies_act_dep_rate, data.it_dep_rate, JSON.stringify(data.body_assets), data.notes, actor]
+          [cid, vehicleId, data.po_no, data.po_date, data.quotation_no, data.quotation_date, data.invoice_no, data.invoice_date, data.dealer_party_id, data.dealer_party_code, data.dealer_name, data.acct_classification, data.it_classification, data.asset_nature, data.put_to_use_date, data.asset_cost, data.chassis_gst_cap, data.other_cap_cost, data.salvage_value, data.salvage_pct, assetGlRef.label, assetGlRef.id, accumGlRef.label, accumGlRef.id, depGlRef.label, depGlRef.id, loanGlRef.label, loanGlRef.id, data.cost_center, data.has_hypothecation, data.lender_name, data.loan_agreement_no, data.loan_agreement_date, data.loan_account_ref, data.loan_amount, data.loan_interest_rate, data.loan_tenure_months, data.dep_method, data.useful_life_years, data.companies_act_dep_rate, data.it_dep_rate, JSON.stringify(data.body_assets), data.notes, actor]
         );
         await client.query("COMMIT");
         const options = await fetchGroupedOptions(pool, cid);

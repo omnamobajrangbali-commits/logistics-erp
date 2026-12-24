@@ -364,11 +364,27 @@ if (req.method === "GET" && urlPath === "/health") {
             const name = String(d.username || "").trim().toLowerCase();
             const pw = typeof d.password === "string" ? d.password : "";
             if (!/^[a-z0-9_.-]{1,80}$/.test(name) || !pw || pw.length>256 || d.mode!=="admin") return deny(res,400,"INVALID LOGIN DETAILS");
-            const key = name, now = Date.now();
-            let limit = attempts.get(key);
-            if (!limit || limit.until <= now) { limit={count:0,until:now+15*60000}; attempts.set(key,limit); }
-            if (limit.count>=8 || attempts.size>10000) return deny(res,429,"TOO MANY ATTEMPTS. TRY AGAIN LATER.");
-            limit.count++;
+            const rawForwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+            const clientIp = rawForwarded || String(req.socket?.remoteAddress || "unknown").trim();
+            const userKey = `u:${clientIp}:${name}`;
+            const ipKey = `ip:${clientIp}`;
+            const now = Date.now();
+            if (attempts.size > 2000) {
+                for (const [k, v] of attempts.entries()) {
+                    if (!v || v.until <= now) attempts.delete(k);
+                }
+            }
+            const bumpLimit = (k, maxCount) => {
+                let rec = attempts.get(k);
+                if (!rec || rec.until <= now) { rec = { count: 0, until: now + 15 * 60000 }; attempts.set(k, rec); }
+                if (rec.count >= maxCount) return false;
+                rec.count++;
+                return true;
+            };
+            if (!bumpLimit(userKey, 8) || !bumpLimit(ipKey, 30)) {
+                return deny(res, 429, "TOO MANY ATTEMPTS. TRY AGAIN LATER.");
+            }
+            const key = userKey;
             await totp2fa.ensureSchema(pool).catch(()=>{});
             const r = await pool.query("SELECT user_id, full_name, username, password_hash, is_super_admin, can_create_company, COALESCE(totp_enabled, FALSE) AS totp_enabled FROM public.user_master WHERE LOWER(TRIM(username))=$1 AND is_active=TRUE",[name]);
             const u=r.rows[0];
@@ -443,6 +459,7 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {token:authToken,user,session}=authSession;
         req.erpUser=user;
+        req.erpSession=session;
         if(!hasDatabaseConfig && session.isDemo) {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
@@ -870,7 +887,7 @@ if (
         if (urlPath === "/api/lookup-master" && req.method === "POST") {
             const d = await readBody(req);
             const type = String(d?.type || "").toUpperCase();
-            const value = typeof d?.value === "string" ? d.value.trim().replace(/\\s+/g," ") : "";
+            const value = typeof d?.value === "string" ? d.value.trim().replace(/\s+/g," ") : "";
             const customerTypes = ["COMPANY_TYPE","NATURE_OF_BUSINESS"];
             const enquiryTypes = ["LEAD_SOURCE","MATERIAL","PACKAGING","LOAD_TYPE","TRUCK_TYPE"];
             if (customerTypes.includes(type)) await guards.authorize(pool,user,session.companyId,guards.CUSTOMER,"CREATE");
@@ -1050,10 +1067,12 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     // 3. GET CUSTOMERS
     if (req.method === "GET" && urlPath.startsWith("/api/customers/")) {
         try {
+            const activeSession = req.erpSession;
+            if (!activeSession) return deny(res,401,"ERP LOGIN REQUIRED");
             const cid = Number(urlPath.split("/")[3]);
             const fp=await guards.authorize(pool,req.erpUser,cid,guards.CUSTOMER,"VIEW");
-            if(!await hasBranchAccess(req.erpUser,cid,session.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
-            const r=await pool.query("SELECT * FROM customer_master WHERE company_id=$1 AND branch_id=$2 ORDER BY customer_id",[cid,session.branchId]);
+            if(!await hasBranchAccess(req.erpUser,cid,activeSession.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const r=await pool.query("SELECT * FROM customer_master WHERE company_id=$1 AND branch_id=$2 ORDER BY customer_id",[cid,activeSession.branchId]);
             return sendJson(res,200,{success:true,customers:r.rows.map(row=>guards.filterReadableFields(row,fp,['customer_id']))});
         } catch (err) {
             return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
@@ -1063,10 +1082,12 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     // 4. GET ENQUIRIES
     if (req.method === "GET" && urlPath.startsWith("/api/enquiries/")) {
         try {
+            const activeSession = req.erpSession;
+            if (!activeSession) return deny(res,401,"ERP LOGIN REQUIRED");
             const cid = Number(urlPath.split("/")[3]);
             const fp=await guards.authorize(pool,req.erpUser,cid,guards.ENQUIRY,"VIEW");
-            if(!await hasBranchAccess(req.erpUser,cid,session.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
-            const r=await pool.query("SELECT e.*,b.branch_code,b.branch_name,b.billing_name FROM enquiries e LEFT JOIN public.branch_master b ON b.company_id=e.company_id AND b.branch_id=e.branch_id WHERE e.company_id=$1 AND e.branch_id=$2 ORDER BY e.enquiry_id DESC",[cid,session.branchId]);
+            if(!await hasBranchAccess(req.erpUser,cid,activeSession.branchId)) return deny(res,403,"BRANCH ACCESS DENIED");
+            const r=await pool.query("SELECT e.*,b.branch_code,b.branch_name,b.billing_name FROM enquiries e LEFT JOIN public.branch_master b ON b.company_id=e.company_id AND b.branch_id=e.branch_id WHERE e.company_id=$1 AND e.branch_id=$2 ORDER BY e.enquiry_id DESC",[cid,activeSession.branchId]);
             return sendJson(res,200,{success:true,enquiries:r.rows.map(row=>guards.filterReadableFields(row,fp,['enquiry_id','customer_id','branch_id','created_branch_id','branch_code','branch_name','billing_name']))});
         } catch (err) {
             return deny(res,err.statusCode||500,err.statusCode?err.message:"DATABASE OPERATION FAILED");
@@ -1076,6 +1097,8 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
     // 5. SAVE ENQUIRY
     if (req.method === "POST" && urlPath === "/api/enquiry") {
         try {
+            const activeSession = req.erpSession;
+            if (!activeSession) return deny(res,401,"ERP LOGIN REQUIRED");
             const d = req.erpBody;
             const cid = Number(d.companyId);
             const cname = typeof d.customerName === "string" ? d.customerName.trim() : "";
@@ -1090,12 +1113,12 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                     if (!Number.isSafeInteger(customerId) || customerId < 1) { await client.query("ROLLBACK"); return deny(res,400,"INVALID CUSTOMER"); }
                     const customerViewFp = await guards.authorize(client,req.erpUser,cid,guards.CUSTOMER,"VIEW");
                     if (customerViewFp.customer_name?.can_view !== true) { await client.query("ROLLBACK"); return deny(res,403,"CUSTOMER NAME VIEW NOT PERMITTED"); }
-                    const selected = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND customer_id=$2 AND branch_id=$3",[cid,customerId,session.branchId]);
+                    const selected = await client.query("SELECT customer_id,customer_name FROM public.customer_master WHERE company_id=$1 AND customer_id=$2 AND branch_id=$3",[cid,customerId,activeSession.branchId]);
                     if (!selected.rowCount) { await client.query("ROLLBACK"); return deny(res,404,"CUSTOMER NOT FOUND"); }
                     customerName = selected.rows[0].customer_name;
                 } else {
                     const existing = await client.query("SELECT customer_id,customer_name,branch_id FROM public.customer_master WHERE company_id=$1 AND lower(trim(customer_name))=lower(trim($2))",[cid,cname]);
-                    if (existing.rowCount && String(existing.rows[0].branch_id)!==String(session.branchId)) { await client.query("ROLLBACK"); return deny(res,409,"CUSTOMER EXISTS IN ANOTHER BRANCH. SWITCH TO THAT BRANCH TO USE IT."); }
+                    if (existing.rowCount && String(existing.rows[0].branch_id)!==String(activeSession.branchId)) { await client.query("ROLLBACK"); return deny(res,409,"CUSTOMER EXISTS IN ANOTHER BRANCH. SWITCH TO THAT BRANCH TO USE IT."); }
                     if (existing.rowCount) {
                         customerId = existing.rows[0].customer_id;
                         customerName = existing.rows[0].customer_name;
@@ -1109,7 +1132,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                         guards.validateMapped(input,guards.customerFromEnquiry,customerFp);
                         const created = await client.query(
                             "INSERT INTO public.customer_master(company_id,branch_id,created_branch_id,customer_name,business_constitution,contact_person,mobile,designation,email,city,state,pincode,company_email,company_phone,company_address,creation_source,created_by,updated_by,updated_at) VALUES($1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'ENQUIRY',$15,$15,NOW()) RETURNING customer_id",
-                            [cid,session.branchId,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.customerCity||null,d.customerState||null,d.customerPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
+                            [cid,activeSession.branchId,cname,d.companyType||null,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,d.customerCity||null,d.customerState||null,d.customerPin||null,d.companyEmail||null,d.companyPhone||null,d.companyAddress||null,req.erpUser.user_id]
                         );
                         customerId = created.rows[0].customer_id;
                         await client.query(
@@ -1136,7 +1159,7 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
                         $1,$2,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
                         $21,$22,$23,$24,$25,$26,$27,$28,$29,NOW()
                     ) RETURNING enquiry_id,enquiry_datetime`,
-                    [cid,session.branchId,customerId,customerName,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,
+                    [cid,activeSession.branchId,customerId,customerName,d.contactPerson||null,d.mobile||null,d.designation||null,d.email||null,
                      d.fromPin||null,d.fromCity||null,d.fromState||null,d.fromLandmark||null,d.toPin||null,d.toCity||null,d.toState||null,d.toLandmark||null,
                      d.materialNature||null,d.packagingType||null,height,width,length,d.materialSize||null,weight,d.truckType||null,trucks,d.loadType||null,d.leadSource||null,
                      d.expectedLoadingDate||null,rate]
@@ -1223,8 +1246,8 @@ const allowedFiles = [
     "app-select.css",
     "app-select.js",
     "master-options.js",
-    "enquiry-entry.js",
-    "enquiry-entry.css",
+    // ENQ-01 UI (enquiry-entry.js / enquiry-entry.css) intentionally archived off-route;
+    // backend APIs remain active via cst-enq-api.js.
     "lead-management-v2.css",
     "branch-context.js",
     "branch.css",
@@ -1275,6 +1298,7 @@ async function runStartupSchemas() {
         ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
         ["TOTP 2FA", () => totp2fa.ensureSchema(pool)],
         ["PARTY MASTER", () => partyApi.ensureSchema(pool)],
+        ["GL MASTER", () => accountModuleApi.ensureSchema(pool)],
         ["VHC-01", () => vhcBasicApi.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {

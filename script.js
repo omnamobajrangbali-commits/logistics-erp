@@ -2140,6 +2140,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "VHC-03", group: "MASTER", title: "Vehicle Maintenance Form", module: "MST", desc: "Maintenance records linked to Vehicle ID", aliases: "vehicle maintenance service repair tyre" },
     { code: "VHC-04", group: "MASTER", title: "Vehicle Accounting Form", module: "MST", desc: "Accounting & asset records linked to Vehicle ID", aliases: "vehicle accounting asset ledger cost" },
     { code: "VHC-REG", group: "MASTER", title: "Vehicle Master Register", module: "MST", desc: "Unified register of all 4 Vehicle forms with Excel export", aliases: "vehicle register combined all export master" },
+    { code: "GL-01", group: "FINANCE", title: "Chart of Accounts (GL Master)", module: "FIN", desc: "Excel-style Chart of Accounts, GL hierarchy, GST/TDS flags & Vehicle GL links", aliases: "gl chart of accounts coa finance ledger account master" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
     { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
@@ -2162,6 +2163,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
+    if (compact === "GL01" || compact === "GL" || compact === "COA" || compact === "CHARTOFACCOUNTS") return "GL-01";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
     if (compact === "BUD01" || compact === "BUD" || compact === "BUDGET" || compact === "BUDGETING") return "BUD-01";
     if (MODULE_CODES.has(compact)) return compact;
@@ -2221,7 +2223,7 @@ document.addEventListener("DOMContentLoaded", function () {
   function searchTcodeItems(query) {
     const q = String(query || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, " ");
     if (!q) return TCODE_DIRECTORY.map(item => ({ item, score: 0 }));
-    const terms = q.split(/\\s+/).filter(Boolean);
+    const terms = q.split(/\s+/).filter(Boolean);
     const distance = (a, b) => {
       if (Math.abs(a.length - b.length) > 1) return 2;
       let i=0,j=0,edits=0;
@@ -2233,7 +2235,7 @@ document.addEventListener("DOMContentLoaded", function () {
     };
     return TCODE_DIRECTORY.map(item => {
       const hay = [item.code,item.title,item.module,item.desc,item.aliases || ""].join(" ").toLowerCase().replace(/[^a-z0-9]+/g," ");
-      const words = hay.split(/\\s+/);
+      const words = hay.split(/\s+/);
       let score = 0;
       for (const term of terms) {
         if (hay.includes(term)) { score += hay.startsWith(term) ? 12 : 8; continue; }
@@ -2447,7 +2449,6 @@ document.addEventListener("DOMContentLoaded", function () {
         setTcodeStatus("ONLY SYSTEM ADMINISTRATOR CAN CREATE A COMPANY", "error");
         return;
       }
-      isSystemAdmin = true;
       document.body.classList.remove("erp-fullscreen-lock");
       window.erpWindowManager?.clearAll?.();
       if (gateway) gateway.hidden = true;
@@ -2458,6 +2459,7 @@ document.addEventListener("DOMContentLoaded", function () {
       // Resolve company-register elements locally; avoid undeclared globals.
       const welcomeSection = companyPanel?.querySelector(".welcome-section");
       const companyListSection = companyPanel?.querySelector(".company-list-section");
+      const creationPanel = document.getElementById("companyCreationPanel");
       if (welcomeSection) welcomeSection.hidden = false;
       if (companyListSection) companyListSection.hidden = false;
       const startButton = document.getElementById("startButton");
@@ -2466,9 +2468,9 @@ document.addEventListener("DOMContentLoaded", function () {
         startButton.textContent = "CREATE COMPANY";
         startButton.setAttribute("aria-expanded", "false");
       }
-      if (companyCreationPanel) {
-        companyCreationPanel.hidden = true;
-        companyCreationPanel.classList.remove("company-form-fullscreen");
+      if (creationPanel) {
+        creationPanel.hidden = true;
+        creationPanel.classList.remove("company-form-fullscreen");
       }
       startButton?.click();
       setTcodeStatus("OPENED CMP-00 · CREATE COMPANY", "success");
@@ -2598,6 +2600,14 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms[cfg.fn]({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED MASTER · " + cfg.label, "success");
       if (input) input.value = code;
+      return;
+    }
+
+    if (code === "GL-01") {
+      prepareWorkspaceModuleScreen("FINANCE · CHART OF ACCOUNTS (GL-01)", "GL-01");
+      window.erpForms?.openGlMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED FINANCE · GL-01 CHART OF ACCOUNTS", "success");
+      if (input) input.value = "GL-01";
       return;
     }
 

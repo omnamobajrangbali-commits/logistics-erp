@@ -201,15 +201,15 @@
               <input id="enqSearchInput" name="enqSearchInput" autocomplete="off" class="enq-input" type="search" placeholder="Enquiry ID, Lead ID, company, contact, origin...">
             </div>
             <div class="enq-field" style="min-width:170px;">
-              <label id="enqFilterStatus-lbl" for="enqFilterStatus-search">Status</label>
+              <label id="enqFilterStatus-lbl">Status</label>
               <div id="enqFilterStatusSlot"></div>
             </div>
             <div class="enq-field" style="min-width:190px;">
-              <label id="enqFilterType-lbl" for="enqFilterType-search">Enquiry Type</label>
+              <label id="enqFilterType-lbl">Enquiry Type</label>
               <div id="enqFilterTypeSlot"></div>
             </div>
             <div class="enq-field" style="min-width:180px;">
-              <label id="enqSortBy-lbl" for="enqSortBy-search">Sort By</label>
+              <label id="enqSortBy-lbl">Sort By</label>
               <div id="enqSortBySlot"></div>
             </div>
             <button type="button" class="enq-btn is-primary" id="enqRefreshBtn">Refresh</button>
@@ -284,7 +284,7 @@
           </div>
           <form class="enq-toolbar" id="enqMasterFilterForm" autocomplete="off" novalidate>
             <div class="enq-field" style="min-width:260px;">
-              <label id="enqMasterSelect-lbl" for="enqMasterSelect-search">Select Dropdown List</label>
+              <label id="enqMasterSelect-lbl">Select Dropdown List</label>
               <div id="enqMasterSelectSlot"></div>
             </div>
             <div class="enq-field" style="flex:1 1 200px;">
@@ -514,6 +514,7 @@
       toolbarSelects.filterStatus = createAppSelectWidget($("enqFilterStatusSlot"), {
         id: "enqFilterStatus",
         name: "enqFilterStatus",
+        labelId: "enqFilterStatus-lbl",
         placeholder: "All Statuses",
         searchPlaceholder: "Search status...",
         clearable: true,
@@ -527,6 +528,7 @@
       toolbarSelects.filterType = createAppSelectWidget($("enqFilterTypeSlot"), {
         id: "enqFilterType",
         name: "enqFilterType",
+        labelId: "enqFilterType-lbl",
         placeholder: "All Types",
         searchPlaceholder: "Search enquiry type...",
         clearable: true,
@@ -537,6 +539,7 @@
       toolbarSelects.sortBy = createAppSelectWidget($("enqSortBySlot"), {
         id: "enqSortBy",
         name: "enqSortBy",
+        labelId: "enqSortBy-lbl",
         placeholder: "Newest First",
         searchPlaceholder: "Search sort order...",
         clearable: false,
@@ -553,6 +556,7 @@
       toolbarSelects.masterSelect = createAppSelectWidget($("enqMasterSelectSlot"), {
         id: "enqMasterSelect",
         name: "enqMasterSelect",
+        labelId: "enqMasterSelect-lbl",
         placeholder: "Select Dropdown List...",
         searchPlaceholder: "Search 13 lists...",
         clearable: false,
@@ -577,7 +581,7 @@
       pendingFormSelects.push({ ...cfg, id, name: cfg.name || id, labelId: id + "-lbl" });
       return `
         <div class="enq-field${spanClass ? " " + spanClass : ""}">
-          <label id="${id}-lbl" for="${id}-search">${label}</label>
+          <label id="${id}-lbl">${label}</label>
           <div class="enq-as-slot" data-as-slot="${id}"></div>
         </div>`;
     };

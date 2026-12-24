@@ -778,9 +778,10 @@
     async mount(host, options = {}) {
       if (!host) throw Error("GL combobox host is required");
       const name = options.name || "gl_account_id";
+      const inputId = options.inputId || ("gl-combo-" + name.replace(/[^a-z0-9_-]+/gi, "_") + "-" + Math.random().toString(36).slice(2, 7));
       const wrap = document.createElement("div");
       wrap.className = "glm-combo";
-      wrap.innerHTML = `<input type="hidden" name="${esc(name)}"><input type="text" class="glm-combo-input" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(options.placeholder || "Search GL code or account name…")}"><button type="button" class="glm-combo-clear" aria-label="Clear selection">×</button><div class="glm-combo-menu" role="listbox" hidden></div>`;
+      wrap.innerHTML = `<input type="hidden" id="${esc(inputId)}-id" name="${esc(name)}"><input type="text" id="${esc(inputId)}" name="${esc(name)}_label" class="glm-combo-input" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" placeholder="${esc(options.placeholder || "Search GL code or account name…")}"><button type="button" class="glm-combo-clear" aria-label="Clear selection">×</button><div class="glm-combo-menu" role="listbox" hidden></div>`;
       host.replaceChildren(wrap);
       const hidden = wrap.querySelector('input[type="hidden"]');
       const input = wrap.querySelector('input[type="text"]');
@@ -791,7 +792,21 @@
         if (options.type) params.set("type", options.type);
         if (options.is_group !== undefined) params.set("is_group", String(options.is_group));
         const d = await req(API + "?" + params);
-        items = (d.accounts || []).map(a => ({ value: a.id, label: a.gl_code + " · " + a.account_name, search: a.gl_code + " " + a.account_name + " " + (a.parent_group || ""), type: a.account_type, kind: a.is_group ? "GROUP" : "POSTING" }));
+        items = (d.accounts || []).map(a => ({
+          value: a.id,
+          gl_code: a.gl_code,
+          account_name: a.account_name,
+          label: a.gl_code + " · " + a.account_name,
+          search: a.gl_code + " " + a.account_name + " " + (a.parent_group || ""),
+          type: a.account_type,
+          kind: a.is_group ? "GROUP" : "POSTING"
+        }));
+      };
+      const findItem = v => {
+        if (!v) return null;
+        const s = String(v).trim();
+        const codePart = s.split(" · ")[0].trim();
+        return items.find(a => a.value === s || a.label === s || a.gl_code === s || a.gl_code === codePart) || null;
       };
       const close = () => { menu.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
       const drawMenu = () => {
@@ -804,9 +819,10 @@
         input.setAttribute("aria-expanded", "true");
         active = -1;
       };
-      const choose = a => { hidden.value = a.value; input.value = a.label; close(); options.onChange?.(a); };
+      const choose = a => { hidden.value = a ? a.value : ""; input.value = a ? a.label : ""; close(); options.onChange?.(a || null); };
       input.addEventListener("focus", drawMenu);
-      input.addEventListener("input", drawMenu);
+      input.addEventListener("input", () => { hidden.value = ""; drawMenu(); });
+      input.addEventListener("blur", () => { setTimeout(close, 160); });
       input.addEventListener("keydown", e => {
         let rows = [...menu.querySelectorAll("[data-v]")];
         if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -820,11 +836,17 @@
           if (rows[active]) choose(items.find(a => a.value === rows[active].dataset.v));
         } else if (e.key === "Escape") close();
       });
-      menu.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) choose(items.find(a => a.value === b.dataset.v)); });
+      menu.addEventListener("mousedown", e => { const b = e.target.closest("[data-v]"); if (b) { e.preventDefault(); choose(items.find(a => a.value === b.dataset.v)); } });
       wrap.querySelector(".glm-combo-clear").addEventListener("click", () => { hidden.value = ""; input.value = ""; close(); options.onChange?.(null); });
       await load();
-      if (options.value) { const found = items.find(a => a.value === options.value); if (found) choose(found); }
-      return { refresh: load, get value() { return hidden.value; }, setValue(v) { const a = items.find(x => x.value === v); hidden.value = a?.value || ""; input.value = a?.label || ""; }, focus() { input.focus(); } };
+      if (options.value) { const found = findItem(options.value); if (found) choose(found); }
+      return {
+        refresh: load,
+        get value() { return hidden.value; },
+        get label() { return input.value; },
+        setValue(v) { const a = findItem(v); hidden.value = a?.value || ""; input.value = a?.label || (v ? String(v) : ""); },
+        focus() { input.focus(); }
+      };
     }
   };
 

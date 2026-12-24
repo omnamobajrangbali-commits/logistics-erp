@@ -18,7 +18,11 @@ async function ensureSchema(pool){
  return schemaPromise;
 }
 function error(code,msg){throw Object.assign(new Error(msg),{statusCode:code});}
-async function permit(pool,user,cid,action){if(action==="VIEW")return true;return user.is_super_admin===true||require("./security-engine").checkPermission(pool,user.user_id,cid,"FIN_GL_MASTER",action);}
+async function permit(pool,user,cid,action){
+ if(!user)return false;
+ if(user.is_super_admin===true)return true;
+ return require("./security-engine").checkPermission(pool,user.user_id,cid,"FIN_GL_MASTER",action);
+}
 async function context(req,user,session,pool,resolveAuthorizedCompanyId,hasCompanyAccess){
  const cid=await resolveAuthorizedCompanyId(req,user,session);
  if(session.mode!=="admin"||!cid||!await hasCompanyAccess(user,cid))error(403,"COMPANY ACCESS DENIED");
@@ -112,14 +116,24 @@ async function handle(ctx){
    if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");
    const u=new URL(req.url,"http://localhost"),ownership=String(u.searchParams.get("ownership_type")||"").toUpperCase();
    if(!["OWNED","ATTACHED","MARKET"].includes(ownership))return deny(res,400,"OWNERSHIP TYPE MUST BE OWNED, ATTACHED OR MARKET");
-   const dRows=await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND gl_code=ANY($2::text[]) AND status='ACTIVE' AND is_group=FALSE",[cid,["1519-001","5300-003","2200-001","5200-001","5200-002","5100-003","5200-003","5100-001","5100-002","2100-001"]]);
-   const byCode=code=>dRows.rows.find(x=>x.gl_code===code)||null;
+   const activeRows=(await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND status='ACTIVE' AND is_group=FALSE ORDER BY gl_code",[cid])).rows;
+   const resolveGl=(preferredCode,predicate)=>activeRows.find(x=>x.gl_code===preferredCode)||activeRows.find(predicate)||null;
+   const maintExpense=resolveGl("5200-001",x=>x.account_type==="EXPENSE"&&/repair|maint/i.test(x.account_name));
+   const tyreExpense=resolveGl("5200-002",x=>x.account_type==="EXPENSE"&&/tyre|spare/i.test(x.account_name));
+   const fuelExpense=resolveGl("5100-003",x=>x.account_type==="EXPENSE"&&/diesel|fuel/i.test(x.account_name));
+   const complianceExpense=resolveGl("5200-003",x=>x.account_type==="EXPENSE"&&/insurance|fitness|permit|compliance/i.test(x.account_name));
    if(ownership==="OWNED"){
-    const a=await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND account_type='ASSET' AND is_group=FALSE AND status='ACTIVE' ORDER BY gl_code",[cid]);
-    return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:true,assetAccounts:a.rows,hireExpense:null,vendorPayable:null,accumDepreciation:byCode("1519-001"),depExpense:byCode("5300-003"),loanLiability:byCode("2200-001"),maintExpense:byCode("5200-001"),tyreExpense:byCode("5200-002"),fuelExpense:byCode("5100-003"),complianceExpense:byCode("5200-003")});
+    const assetAccounts=activeRows.filter(x=>x.account_type==="ASSET");
+    const accumDepreciation=resolveGl("1519-001",x=>x.account_type==="ASSET"&&/accumulated\s+dep/i.test(x.account_name));
+    const depExpense=resolveGl("5300-003",x=>x.account_type==="EXPENSE"&&/depreciation/i.test(x.account_name));
+    const loanLiability=resolveGl("2200-001",x=>x.account_type==="LIABILITY"&&/vehicle\s+loan|emi|hypothecation/i.test(x.account_name));
+    return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:true,assetAccounts,hireExpense:null,vendorPayable:null,accumDepreciation,depExpense,loanLiability,maintExpense,tyreExpense,fuelExpense,complianceExpense});
    }
-   const hireCode=ownership==="ATTACHED"?"5100-001":"5100-002";
-   return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:false,assetAccounts:[],hireExpense:byCode(hireCode),vendorPayable:byCode("2100-001"),accumDepreciation:null,depExpense:null,loanLiability:null,maintExpense:byCode("5200-001"),tyreExpense:byCode("5200-002"),fuelExpense:byCode("5100-003"),complianceExpense:byCode("5200-003")});
+   const hireExpense=ownership==="ATTACHED"
+    ?resolveGl("5100-001",x=>x.account_type==="EXPENSE"&&/lorry\s+hire|attached/i.test(x.account_name))
+    :resolveGl("5100-002",x=>x.account_type==="EXPENSE"&&/market\s+vehicle|hire/i.test(x.account_name));
+   const vendorPayable=resolveGl("2100-001",x=>x.account_type==="LIABILITY"&&x.sub_ledger_type==="VENDOR");
+   return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:false,assetAccounts:[],hireExpense,vendorPayable,accumDepreciation:null,depExpense:null,loanLiability:null,maintExpense,tyreExpense,fuelExpense,complianceExpense});
   }
   if(req.method==="GET"&&urlPath===base+"/next-code"){
    if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");

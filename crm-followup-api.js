@@ -159,7 +159,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             if (!Number.isSafeInteger(customerId) || customerId < 1) return deny(res, 400, "SELECT A VALID CUSTOMER FROM CUSTOMER MASTER");
             if (!CUSTOMER_FOLLOWUP_ACTIVITIES.includes(activityType)) return deny(res, 400, "SELECT A VALID FOLLOW-UP ACTIVITY");
             if (!remarks) return deny(res, 400, "FOLLOW-UP REMARKS ARE REQUIRED");
-            if (nextDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(nextDate)) return deny(res, 400, "INVALID NEXT FOLLOW-UP DATE");
+            if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) return deny(res, 400, "INVALID NEXT FOLLOW-UP DATE");
             if (enquiryId !== null && (!Number.isSafeInteger(enquiryId) || enquiryId < 1)) return deny(res, 400, "INVALID ENQUIRY SELECTION");
             const custRes = await pool.query(
                 `SELECT customer_id, customer_code, customer_name FROM public.customers WHERE company_id=$1 AND customer_id=$2`,

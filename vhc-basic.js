@@ -2438,7 +2438,12 @@
                   <tr><td class="vx-sn">03</td><td class="vx-lbl">Asset Nature</td><td>${comboCell(`${uid}_assetNature`, "asset_nature", "ASSET_NATURE", "", "Owned / Leased / Attached")}</td></tr>
                   <tr class="vx-row-zebra">
                     <td class="vx-sn">04</td><td class="vx-lbl">Asset GL / Ledger Code (COA)</td>
-                    <td>${comboCell(`${uid}_glCode`, "asset_gl_code", "ASSET_GL", "", "e.g. 1510-001 · Commercial Vehicles - Heavy")}<span class="vx-field-hint">Balance Sheet Fixed Asset Ledger — synced live from Finance Chart of Accounts (GL-01).</span></td>
+                    <td>
+                      <div id="${uid}_glComboHost"></div>
+                      <input type="hidden" id="${uid}_glAccountId" name="asset_gl_account_id" value="">
+                      <div id="${uid}_glComboFallback">${comboCell(`${uid}_glCode`, "asset_gl_code", "ASSET_GL", "", "e.g. 1510-001 · Commercial Vehicles - Heavy")}</div>
+                      <span class="vx-field-hint">Balance Sheet Fixed Asset Ledger — synced live from Finance Chart of Accounts (GL-01).</span>
+                    </td>
                   </tr>
                   <tr>
                     <td class="vx-sn">05</td><td class="vx-lbl">Accumulated Dep. GL (COA)</td>
@@ -2945,7 +2950,13 @@
         salvagePctEl.value = a?.salvage_pct ?? "5";
         salvageEl.value = a?.salvage_value ?? "";
         state.salvageManual = Boolean(a && a.salvage_value !== null && a.salvage_value !== undefined);
-        document.getElementById(`${uid}_glCode`).value = a?.asset_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "ASSET_GL", "1510-001") : "");
+        const assetGlFallback = a?.asset_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "ASSET_GL", "1510-001") : "");
+        const glIdEl = document.getElementById(`${uid}_glAccountId`);
+        if (glIdEl) glIdEl.value = a?.asset_gl_account_id || "";
+        document.getElementById(`${uid}_glCode`).value = assetGlFallback;
+        if (state.assetGlCombo) {
+          state.assetGlCombo.setValue(a?.asset_gl_account_id || assetGlFallback || "");
+        }
         document.getElementById(`${uid}_accumDepGl`).value = a?.accum_dep_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "ASSET_GL", "1519-001") : "");
         document.getElementById(`${uid}_depExpGl`).value = a?.dep_expense_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "EXPENSE_GL", "5300-003") : "");
         document.getElementById(`${uid}_costCenter`).value = a?.cost_center || "";
@@ -3037,7 +3048,8 @@
         other_cap_cost: othEl.value || null,
         salvage_value: salvageEl.value || null,
         salvage_pct: salvagePctEl.value || 5,
-        asset_gl_code: document.getElementById(`${uid}_glCode`).value || null,
+        asset_gl_code: (state.assetGlCombo ? state.assetGlCombo.label : document.getElementById(`${uid}_glCode`).value) || null,
+        asset_gl_account_id: (state.assetGlCombo ? state.assetGlCombo.value : document.getElementById(`${uid}_glAccountId`)?.value) || null,
         accum_dep_gl_code: document.getElementById(`${uid}_accumDepGl`).value || null,
         dep_expense_gl_code: document.getElementById(`${uid}_depExpGl`).value || null,
         cost_center: document.getElementById(`${uid}_costCenter`).value || null,
@@ -3088,6 +3100,31 @@
         state.suppliers = supRes?.suppliers || [];
         state.records = regRes?.records || [];
         document.getElementById(`${uid}_regCount`).textContent = String(state.records.length);
+        if (!state.assetGlCombo && window.erpGlCombobox?.mount) {
+          const comboHost = document.getElementById(`${uid}_glComboHost`);
+          const fallbackWrap = document.getElementById(`${uid}_glComboFallback`);
+          if (comboHost) {
+            try {
+              state.assetGlCombo = await window.erpGlCombobox.mount(comboHost, {
+                name: "asset_gl_account_id",
+                inputId: `${uid}_glComboInput`,
+                type: "ASSET",
+                is_group: false,
+                placeholder: "Search COA Asset GL (e.g. 1510-001)...",
+                onChange(picked) {
+                  document.getElementById(`${uid}_glCode`).value = picked?.label || "";
+                  const idEl = document.getElementById(`${uid}_glAccountId`);
+                  if (idEl) idEl.value = picked?.value || "";
+                }
+              });
+              if (fallbackWrap) fallbackWrap.hidden = true;
+            } catch {
+              if (fallbackWrap) fallbackWrap.hidden = false;
+            }
+          }
+        } else if (state.assetGlCombo?.refresh) {
+          await state.assetGlCombo.refresh().catch(() => {});
+        }
         combo.bindAll();
         att.bindPickers();
         if (state.tab === "register") renderRegister();
