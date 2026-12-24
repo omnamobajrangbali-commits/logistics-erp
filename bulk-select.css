@@ -19,8 +19,17 @@
 .bs-bar-left {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
+.bs-bar-msg {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+.bs-bar-msg.is-info { color: #1d4ed8; }
+.bs-bar-msg.is-error { color: #b91c1c; font-weight: 700; }
+.bs-bar-msg[hidden] { display: none !important; }
 .bs-count-pill {
   display: inline-flex;
   align-items: center;

@@ -14,6 +14,12 @@ const {
     HAZMAT_TYPES,
     COMPLIANCE_ITEMS
 } = require("./vhc-law-rules");
+const {
+    getSchema: getVhcExcelSchema,
+    buildTemplateWorkbook: buildVhcTemplateWorkbook,
+    buildExportWorkbook: buildVhcExportWorkbook,
+    parseAndValidateExcelDetailed: parseVhcExcelDetailed
+} = require("./vhc-excel-service");
 
 // In-memory preview demo store. Active ONLY when database/Supabase env vars are absent.
 const DEMO_USER = {
@@ -2963,6 +2969,171 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             }
             return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deleted ${deletedCount} vehicle(s).` });
         }
+        if (req.method === "GET" && urlPath === "/api/vhc-basic/compliance-register") {
+            const records = vStore.vehicles.filter(v => v.is_active !== false).map(v => ({
+                ...enrichVeh(v),
+                ...(vStore.compliance.get(v.vehicle_id) || {})
+            }));
+            return sendJson(res, 200, { success: true, records });
+        }
+        const xlsTplMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/template\/([a-zA-Z]+)$/);
+        if (req.method === "GET" && xlsTplMatch) {
+            const mod = xlsTplMatch[1].toLowerCase();
+            if (!getVhcExcelSchema(mod)) return deny(res, 400, "INVALID EXCEL MODULE", { errorCode: "INVALID_MODULE", expectedModule: mod });
+            const buf = Buffer.from(await buildVhcTemplateWorkbook(mod, buildOptions(), vStore.catalog));
+            const fname = `${getVhcExcelSchema(mod, vStore.catalog).tcode}_${mod}_template.xlsx`;
+            res.writeHead(200, {
+                "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Content-Length": buf.length,
+                "Content-Disposition": `attachment; filename="${fname}"`,
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store"
+            });
+            res.end(buf);
+            return true;
+        }
+        const xlsExpMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/export\/([a-zA-Z]+)$/);
+        if (req.method === "GET" && xlsExpMatch) {
+            const mod = xlsExpMatch[1].toLowerCase();
+            if (mod !== "master" && !getVhcExcelSchema(mod)) return deny(res, 400, "INVALID EXCEL MODULE", { errorCode: "INVALID_MODULE", expectedModule: mod });
+            const active = vStore.vehicles.filter(v => v.is_active !== false);
+            const rowsByModule = {
+                basic: active.map(v => ({ ...v, is_owned: v.is_owned ? "YES" : "NO", gps_installed: v.gps_installed === true ? "YES" : v.gps_installed === false ? "NO" : "" })),
+                body: active.map(v => {
+                    const b = vStore.bodies.get(v.vehicle_id) || {};
+                    return {
+                        ...b,
+                        vehicle_code: v.vehicle_code,
+                        goods_classification: b.goods_classification || "GENERAL",
+                        special_handling_types: Array.isArray(b.special_handling_types) ? b.special_handling_types.join(", ") : "",
+                        hazmat_types: Array.isArray(b.hazmat_types) ? b.hazmat_types.join(", ") : ""
+                    };
+                }),
+                compliance: active.map(v => {
+                    const c = vStore.compliance.get(v.vehicle_id) || {};
+                    const items = (c.items && typeof c.items === "object") ? c.items : {};
+                    const out = {
+                        vehicle_code: v.vehicle_code,
+                        is_registered: c.is_registered === true ? "YES" : c.is_registered === false ? "NO" : "",
+                        reg_no: c.reg_no || "", reg_date: c.reg_date || "", owner_name: c.owner_name || "",
+                        rto_authority: c.rto_authority || "",
+                        has_hypothecation: c.has_hypothecation === true ? "YES" : c.has_hypothecation === false ? "NO" : "",
+                        insurance_type: c.insurance_type || ""
+                    };
+                    for (const it of vStore.catalog) {
+                        const e = items[it.key] || {};
+                        out[`item__${it.key}__applicable`] = e.applicable || "";
+                        out[`item__${it.key}__from_date`] = e.from_date || "";
+                        out[`item__${it.key}__valid_upto`] = e.valid_upto || "";
+                        out[`item__${it.key}__expense_gl_code`] = e.expense_gl_code || it.expense_gl_code || "";
+                        out[`item__${it.key}__cost_center`] = e.cost_center || it.cost_center || "";
+                    }
+                    return out;
+                }),
+                maintenance: active.map(v => ({ vehicle_code: v.vehicle_code, notes: (vStore.maintenance.get(v.vehicle_id) || {}).notes || "" })),
+                accounting: active.map(v => {
+                    const a = vStore.accounting.get(v.vehicle_id) || {};
+                    const ab = Array.isArray(a.body_assets) ? (a.body_assets.find(x => x && x.is_active !== false) || {}) : {};
+                    return {
+                        ...a, vehicle_code: v.vehicle_code,
+                        has_hypothecation: a.has_hypothecation === true ? "YES" : a.has_hypothecation === false ? "NO" : "",
+                        body_label: ab.body_label || "", body_po_no: ab.po_no || "", body_po_date: ab.po_date || "",
+                        body_invoice_no: ab.invoice_no || "", body_invoice_date: ab.invoice_date || "",
+                        body_dealer_name: ab.dealer_name || "", body_cost: ab.base_cost ?? "", body_life: ab.useful_life_years ?? ""
+                    };
+                }),
+                master: active.map(v => {
+                    const e = enrichVeh(v);
+                    const a = vStore.accounting.get(v.vehicle_id) || {};
+                    const bodyCost = Array.isArray(a.body_assets) ? a.body_assets.filter(x => x && x.is_active !== false).reduce((s, x) => s + Number(x.base_cost || 0) + Number(x.gst_cap || 0) + Number(x.other_cost || 0), 0) : 0;
+                    const totalCap = (Number(a.asset_cost || 0) + Number(a.chassis_gst_cap || 0) + Number(a.other_cap_cost || 0) + bodyCost) || "";
+                    return { ...e, completion_pct: "100%", is_owned: v.is_owned ? "YES" : "NO", asset_cost: a.asset_cost ?? "", body_cost: bodyCost || "", total_cap_cost: totalCap };
+                })
+            };
+            const buf = Buffer.from(await buildVhcExportWorkbook(mod, rowsByModule, buildOptions(), vStore.catalog));
+            const stamp = new Date().toISOString().slice(0, 10);
+            const fname = `RAJA_ERP_${mod === "master" ? "VHC-REG_All_Forms" : getVhcExcelSchema(mod, vStore.catalog).tcode + "_" + mod}_${stamp}.xlsx`;
+            res.writeHead(200, {
+                "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Content-Length": buf.length,
+                "Content-Disposition": `attachment; filename="${fname}"`,
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store"
+            });
+            res.end(buf);
+            return true;
+        }
+        const xlsImpMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/import\/([a-zA-Z]+)$/);
+        if (req.method === "POST" && xlsImpMatch) {
+            const tStart = Date.now();
+            const mod = xlsImpMatch[1].toLowerCase();
+            if (!getVhcExcelSchema(mod)) return deny(res, 400, `Invalid Excel module "${mod}".`, { errorCode: "INVALID_MODULE", expectedModule: mod, detectedModule: "unknown" });
+            const payload = await readBody(req, 8 * 1024 * 1024);
+            const b64 = String(payload?.data_base64 || "");
+            if (!b64) return deny(res, 400, "Excel file data is missing.", { errorCode: "MISSING_FILE_DATA", expectedModule: mod, detectedModule: "unknown" });
+            const buf = Buffer.from(b64.replace(/^data:[^;]+;base64,/, ""), "base64");
+            let parsed;
+            try {
+                parsed = await parseVhcExcelDetailed(mod, buf, vStore.catalog);
+            } catch (tplErr) {
+                return deny(res, tplErr?.statusCode || 400, tplErr?.message || "Invalid Excel template.", {
+                    ...(tplErr?.details || {}),
+                    expectedModule: tplErr?.details?.expectedModule || mod,
+                    detectedModule: tplErr?.details?.detectedModule || "unknown",
+                    durationMs: Date.now() - tStart
+                });
+            }
+            const rows = parsed.rows || [];
+            if (!rows.length) return deny(res, 400, "No data rows found below Row 3 headers.", { errorCode: "EMPTY_WORKBOOK", expectedModule: mod, detectedModule: parsed.meta?.detectedModule || mod });
+            const toBool = v => { const s = String(v ?? "").trim().toUpperCase(); return s === "YES" || s === "TRUE" || s === "1" ? true : s === "NO" || s === "FALSE" || s === "0" ? false : null; };
+            const splitList = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean);
+            let imported = 0, updated = 0;
+            const errors = [];
+            for (const entry of rows) {
+                const d = entry.data || {};
+                const code = String(d.vehicle_code || "").trim().toUpperCase();
+                if (mod === "basic") {
+                    const eng = String(d.engine_no || "").trim().toUpperCase();
+                    const chs = String(d.chassis_no || "").trim().toUpperCase();
+                    if (!eng || !chs) { errors.push({ row: entry.rowNum, vehicleRef: code || eng, message: "Engine No. and Chassis No. are required." }); continue; }
+                    const existing = code ? vStore.vehicles.find(x => x.is_active !== false && x.vehicle_code.toUpperCase() === code) : null;
+                    if (existing) {
+                        Object.assign(existing, { ...d, is_owned: toBool(d.is_owned) ?? existing.is_owned, engine_no: eng, chassis_no: chs, gps_installed: toBool(d.gps_installed), updated_at: new Date().toISOString() });
+                        updated++;
+                    } else {
+                        const id = vStore.nextId++;
+                        vStore.vehicles.unshift({ ...d, vehicle_id: id, vehicle_code: "VHC-" + String(id).padStart(4, "0"), is_owned: Boolean(toBool(d.is_owned)), engine_no: eng, chassis_no: chs, gps_installed: toBool(d.gps_installed), is_active: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+                        imported++;
+                    }
+                } else {
+                    const vh = vStore.vehicles.find(x => x.is_active !== false && x.vehicle_code.toUpperCase() === code);
+                    if (!vh) { errors.push({ row: entry.rowNum, vehicleRef: code, message: `Vehicle "${code || "(blank)"}" not found in active fleet.` }); continue; }
+                    if (mod === "body") vStore.bodies.set(vh.vehicle_id, { ...d, vehicle_id: vh.vehicle_id, special_handling_types: splitList(d.special_handling_types), hazmat_types: splitList(d.hazmat_types), updated_at: new Date().toISOString() });
+                    else if (mod === "compliance") {
+                        const items = {};
+                        for (const it of vStore.catalog) {
+                            items[it.key] = { applicable: d[`item__${it.key}__applicable`] || "", from_date: d[`item__${it.key}__from_date`] || "", valid_upto: d[`item__${it.key}__valid_upto`] || "", expense_gl_code: d[`item__${it.key}__expense_gl_code`] || "", cost_center: d[`item__${it.key}__cost_center`] || "" };
+                        }
+                        vStore.compliance.set(vh.vehicle_id, { vehicle_id: vh.vehicle_id, is_registered: toBool(d.is_registered), reg_no: d.reg_no || "", reg_date: d.reg_date || "", owner_name: d.owner_name || "", rto_authority: d.rto_authority || "", has_hypothecation: toBool(d.has_hypothecation), insurance_type: d.insurance_type || "", items, updated_at: new Date().toISOString() });
+                    } else if (mod === "maintenance") {
+                        vStore.maintenance.set(vh.vehicle_id, { ...(vStore.maintenance.get(vh.vehicle_id) || {}), vehicle_id: vh.vehicle_id, notes: d.notes || "", updated_at: new Date().toISOString() });
+                    } else if (mod === "accounting") {
+                        vStore.accounting.set(vh.vehicle_id, { ...(vStore.accounting.get(vh.vehicle_id) || {}), ...d, vehicle_id: vh.vehicle_id, has_hypothecation: toBool(d.has_hypothecation), updated_at: new Date().toISOString() });
+                    }
+                    updated++;
+                }
+            }
+            const durationMs = Date.now() - tStart;
+            const allFailed = imported === 0 && updated === 0 && errors.length > 0;
+            return sendJson(res, allFailed ? 422 : 200, {
+                success: !allFailed, partial: !allFailed && errors.length > 0,
+                errorCode: allFailed ? "ALL_ROWS_FAILED" : undefined,
+                expectedModule: mod, detectedModule: parsed.meta?.detectedModule || mod,
+                imported, updated, skipped: errors.length, rowCount: rows.length,
+                errors: errors.slice(0, 100), parseMs: parsed.meta?.parseMs ?? 0, dbMs: 0, durationMs,
+                message: allFailed ? `Excel import failed: 0 saved, ${errors.length} row(s) rejected.` : `Excel import done in ${(durationMs / 1000).toFixed(2)}s: ${imported} created, ${updated} updated, ${errors.length} skipped.`
+            });
+        }
         const vIdMatch = urlPath.match(/^\/api\/vhc-basic\/vehicles\/(\d+)$/);
         if (vIdMatch && req.method === "PUT") {
             const vid = Number(vIdMatch[1]);
@@ -2976,6 +3147,14 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                 updated_at: new Date().toISOString()
             });
             return sendJson(res, 200, { success: true, vehicle: enrichVeh(v), options: buildOptions(), message: `Vehicle ${v.vehicle_code} updated.` });
+        }
+        if (vIdMatch && req.method === "DELETE") {
+            const vid = Number(vIdMatch[1]);
+            const v = vStore.vehicles.find(x => x.vehicle_id === vid && x.is_active !== false);
+            if (!v) return deny(res, 404, "VEHICLE NOT FOUND");
+            v.is_active = false;
+            v.updated_at = new Date().toISOString();
+            return sendJson(res, 200, { success: true, message: `Vehicle ${v.vehicle_code} deleted.` });
         }
         const bMatch = urlPath.match(/^\/api\/vhc-basic\/body\/(\d+)$/);
         if (bMatch && req.method === "GET") return sendJson(res, 200, { success: true, body: vStore.bodies.get(Number(bMatch[1])) || null });

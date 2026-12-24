@@ -212,13 +212,48 @@
     const headers = {};
     const cidVal = typeof cidFn === "function" ? String(cidFn() || "") : "";
     if (/^\d+$/.test(cidVal) && Number(cidVal) > 0) headers["x-company-id"] = cidVal;
-    const resp = await fetchFn(url, { credentials: "same-origin", headers, cache: "no-store" });
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 40000) : null;
+    let resp;
+    try {
+      resp = await fetchFn(url, {
+        credentials: "same-origin",
+        headers,
+        cache: "no-store",
+        ...(controller ? { signal: controller.signal } : {})
+      });
+    } catch (err) {
+      if (err?.name === "AbortError") {
+        throw new Error("Download timed out after 40s. Server may be busy — please try again.");
+      }
+      throw new Error(err?.message || "Network error during download.");
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    const ct = (resp.headers.get("content-type") || "").toLowerCase();
     if (!resp.ok) {
-      let msg = "Download failed.";
-      try { const j = await resp.json(); msg = j?.error || j?.message || msg; } catch {}
+      let msg = `Download failed (HTTP ${resp.status}).`;
+      if (ct.includes("application/json")) {
+        try { const j = await resp.json(); msg = j?.error || j?.message || msg; } catch {}
+      } else {
+        try {
+          const txt = await resp.text();
+          if (txt && !/^\s*<!doctype|^\s*<html/i.test(txt)) msg = `${txt.slice(0, 180)} (HTTP ${resp.status})`;
+        } catch {}
+      }
+      throw new Error(msg);
+    }
+    if (/\.xlsx$/i.test(fallbackName || "") && (ct.includes("application/json") || ct.includes("text/html"))) {
+      let msg = `Server returned ${ct.includes("application/json") ? "JSON" : "HTML"} instead of an Excel file.`;
+      if (ct.includes("application/json")) {
+        try { const j = await resp.json(); msg = j?.error || j?.message || msg; } catch {}
+      }
       throw new Error(msg);
     }
     const blob = await resp.blob();
+    if (!blob || blob.size === 0) {
+      throw new Error("Downloaded file is empty. Please try again.");
+    }
     const disp = resp.headers.get("Content-Disposition") || "";
     const match = disp.match(/filename="([^"]+)"/);
     const filename = match ? match[1] : (fallbackName || "download");
@@ -228,7 +263,7 @@
     a.download = filename;
     document.body.appendChild(a);
     a.click();
-    setTimeout(() => { a.remove(); URL.revokeObjectURL(objUrl); }, 1000);
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(objUrl); }, 1500);
   }
 
   function bindBanner(uid) {
@@ -241,6 +276,9 @@
         b.className = `vx-banner is-${kind}`;
         t.textContent = msg;
         b.hidden = false;
+        if (kind === "error" || kind === "success") {
+          try { b.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
+        }
       },
       clear() { b.hidden = true; }
     };
@@ -443,7 +481,10 @@
     root.querySelectorAll("[data-xls-tpl]").forEach(btn => {
       btn.onclick = async () => {
         const mod = btn.dataset.xlsTpl;
+        const origLabel = btn.textContent;
         btn.disabled = true;
+        btn.textContent = "Downloading...";
+        banner.show(`Generating ${mod.toUpperCase()} Excel template...`, "info");
         try {
           await downloadAuthedFile(`/api/vhc-basic/excel/template/${mod}`, `${mod}_template.xlsx`, cidFn);
           banner.show(`Downloaded secured ${mod.toUpperCase()} Excel template. Do not edit Row 3 headers.`, "success");
@@ -451,13 +492,17 @@
           banner.show(err.message || "Template download failed.", "error");
         } finally {
           btn.disabled = false;
+          btn.textContent = origLabel;
         }
       };
     });
     root.querySelectorAll("[data-xls-exp]").forEach(btn => {
       btn.onclick = async () => {
         const mod = btn.dataset.xlsExp;
+        const origLabel = btn.textContent;
         btn.disabled = true;
+        btn.textContent = "Exporting...";
+        banner.show(`Preparing ${mod.toUpperCase()} Excel export...`, "info");
         try {
           await downloadAuthedFile(`/api/vhc-basic/excel/export/${mod}`, `${mod}_export.xlsx`, cidFn);
           banner.show(`Exported ${mod.toUpperCase()} Excel workbook.`, "success");
@@ -465,6 +510,7 @@
           banner.show(err.message || "Excel export failed.", "error");
         } finally {
           btn.disabled = false;
+          btn.textContent = origLabel;
         }
       };
     });
@@ -485,7 +531,8 @@
           return banner.show("Please upload a valid .xlsx Excel workbook downloaded from the template button.", "error");
         }
         const upBtns = Array.from(root.querySelectorAll("[data-xls-up]"));
-        upBtns.forEach(b => { b.disabled = true; });
+        const origLabels = upBtns.map(b => b.textContent);
+        upBtns.forEach(b => { b.disabled = true; b.textContent = "Uploading..."; });
         try {
           banner.show(`Reading ${file.name}...`, "info");
           const data_base64 = await fileToBase64(file);
@@ -498,7 +545,7 @@
           showReport({ ...(res || {}), httpStatus: 200 });
           if (onImported) {
             banner.show(`Syncing register & active form...`, "info");
-            await onImported(res);
+            try { await onImported(res); } catch {}
           }
           banner.show((res?.message || "Excel import completed.") + tMsg, (res?.skipped || 0) > 0 ? "info" : "success");
         } catch (err) {
@@ -518,7 +565,7 @@
           });
         } finally {
           inp.value = "";
-          upBtns.forEach(b => { b.disabled = false; });
+          upBtns.forEach((b, i) => { b.disabled = false; b.textContent = origLabels[i] || "↑ Upload Excel (.xlsx)"; });
         }
       });
     });
@@ -1215,6 +1262,7 @@
     const regBulk = window.erpBulkSelect?.create({
       unit: "vehicle",
       title: "Delete Selected Vehicles",
+      hint: "For bulk delete only (Excel upload uses the Upload Excel button).",
       note: "Selected vehicles will be soft-deleted (deactivated) from the active register.",
       onDelete: async ids => {
         const idSet = new Set(ids.map(String));
@@ -1228,10 +1276,12 @@
             picker.setSelected(null);
             if (state.tab === "body") att.clear();
           }
-          await refresh();
+          banner.show(msg, "success");
+          try { await refresh(); } catch {}
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });
@@ -1869,6 +1919,7 @@
     const regBulk = window.erpBulkSelect?.create({
       unit: "vehicle",
       title: "Delete Selected Vehicles",
+      hint: "For bulk delete only (Excel upload uses the Upload Excel button).",
       note: "Selected vehicles will be soft-deleted (deactivated) along with their compliance register visibility.",
       onDelete: async ids => {
         const idSet = new Set(ids.map(String));
@@ -1881,10 +1932,12 @@
             picker.setSelected(null);
             document.getElementById(`${uid}_idChip`).textContent = "SELECT ID";
           }
-          await refresh();
+          banner.show(msg, "success");
+          try { await refresh(); } catch {}
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });
@@ -2790,6 +2843,7 @@
     const regBulk = window.erpBulkSelect?.create({
       unit: "vehicle",
       title: "Delete Selected Vehicles",
+      hint: "For bulk delete only (Excel upload uses the Upload Excel button).",
       note: "Selected vehicles will be soft-deleted (deactivated) along with their accounting register visibility.",
       onDelete: async ids => {
         const idSet = new Set(ids.map(String));
@@ -2802,10 +2856,12 @@
             picker.setSelected(null);
             document.getElementById(`${uid}_idChip`).textContent = "SELECT ID";
           }
-          await refresh();
+          banner.show(msg, "success");
+          try { await refresh(); } catch {}
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });
@@ -3474,16 +3530,19 @@
     const regBulk = window.erpBulkSelect?.create({
       unit: "vehicle",
       title: "Delete Selected Vehicles",
+      hint: "For bulk delete only (Excel upload uses the Upload Excel button).",
       note: "Selected vehicles will be soft-deleted (deactivated) from the Unified Vehicle Master Register.",
       onDelete: async ids => {
         banner.show(`Deleting ${ids.length} vehicle(s)...`, "info");
         try {
           const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
           const msg = res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`;
-          await refresh();
+          banner.show(msg, "success");
+          try { await refresh(); } catch {}
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });

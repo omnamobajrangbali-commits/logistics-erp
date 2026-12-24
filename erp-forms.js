@@ -18,19 +18,27 @@ async function api(url,body,methodOverride){
  if(Object.keys(headers).length)options.headers=headers;
  const canRetry=m==="GET"||m==="HEAD";
  const retryDelays=canRetry?[800,1600]:[];
+ const timeoutMs=/\/excel\/import\/|\/bulk-delete\b/.test(url)?60000:35000;
  const fetchFn=window.erpPreviewDemo?.fetch||window.fetch;
  let response=null;
  let lastErr=null;
  for(let attempt=0;attempt<=retryDelays.length;attempt++){
+  const controller=typeof AbortController!=="undefined"?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),timeoutMs):null;
   try{
-   response=await fetchFn(url,options);
+   response=await fetchFn(url,controller?{...options,signal:controller.signal}:options);
   }catch(netErr){
+   if(netErr?.name==="AbortError"){
+    throw Error(`Request timed out after ${Math.round(timeoutMs/1000)}s for ${url}. Server or database may be busy — please try again.`);
+   }
    lastErr=netErr;
    if(attempt<retryDelays.length){
     await new Promise(resolve=>setTimeout(resolve,retryDelays[attempt]));
     continue;
    }
    throw Error(netErr?.message||`Network error while loading ${url}. Please try again.`);
+  }finally{
+   if(timer)clearTimeout(timer);
   }
   const isTransientGateway=response.status===502||response.status===503||response.status===504;
   const ct=(response.headers.get("content-type")||"").toLowerCase();

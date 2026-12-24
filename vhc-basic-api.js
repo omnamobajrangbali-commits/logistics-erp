@@ -112,6 +112,7 @@ const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_FORM_CODES = new Set(["VHC-01", "VHC-02", "VHC-03", "VHC-04"]);
 
 let schemaPromise = null;
+let schemaReady = false;
 const seededCompanies = new Set();
 const seedPromises = new Map();
 
@@ -193,14 +194,77 @@ function getActiveBodyTotal(bodyAssets) {
   return { cost: Number(cost.toFixed(2)), count: activeList.length, active };
 }
 
+async function isSchemaAlreadyReady(pool) {
+  try {
+    const r = await pool.query(`
+      SELECT
+        to_regclass('public.erp_vehicle_dropdowns') IS NOT NULL AND
+        to_regclass('public.erp_vehicles') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_body') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_compliance_catalog') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_compliance') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_maintenance') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_accounting') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_attachments') IS NOT NULL AS all_tables,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'erp_vehicles' AND column_name = 'vendor_payable_gl_code'
+        ) AS v_cols,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'erp_vehicle_body' AND column_name = 'body_asset_gl_code'
+        ) AS b_cols,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'erp_vehicle_maintenance' AND column_name = 'cost_center'
+        ) AS m_cols,
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'erp_vehicle_accounting' AND column_name = 'loan_liability_gl_account_id'
+        ) AS a_cols
+    `);
+    const row = r.rows && r.rows[0];
+    return Boolean(row && row.all_tables && row.v_cols && row.b_cols && row.m_cols && row.a_cols);
+  } catch {
+    return false;
+  }
+}
+
 async function ensureSchema(pool) {
+  if (schemaReady) return;
   if (schemaPromise) return schemaPromise;
   schemaPromise = (async () => {
+    // Fast zero-lock check: skip advisory locks & ALTER TABLEs when schema is already up to date
+    if (await isSchemaAlreadyReady(pool)) {
+      schemaReady = true;
+      return;
+    }
+
     const client = await pool.connect();
     let locked = false;
     try {
-      await client.query("SELECT pg_advisory_lock(8801001)");
-      locked = true;
+      // Non-blocking advisory lock with bounded retry so a zombie session can never hang VHC APIs forever
+      for (let attempt = 0; attempt < 12; attempt++) {
+        const lk = await client.query("SELECT pg_try_advisory_lock(8801001) AS ok");
+        if (lk.rows?.[0]?.ok) {
+          locked = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      if (!locked) {
+        if (await isSchemaAlreadyReady(client)) {
+          schemaReady = true;
+          return;
+        }
+        throw Object.assign(
+          new Error("Vehicle database schema is busy/locked by another process. Please retry in a few seconds."),
+          { statusCode: 503 }
+        );
+      }
+
+      await client.query("SET lock_timeout = '4s'");
+      await client.query("SET statement_timeout = '12s'");
 
       await client.query(`
         CREATE TABLE IF NOT EXISTS public.erp_vehicle_dropdowns (
@@ -432,10 +496,13 @@ async function ensureSchema(pool) {
         );
       `);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_erp_vehicle_attachments_lookup ON public.erp_vehicle_attachments (company_id, vehicle_id, form_code, section_key);`);
+      schemaReady = true;
     } catch (err) {
       schemaPromise = null;
       throw err;
     } finally {
+      await client.query("RESET lock_timeout").catch(() => {});
+      await client.query("RESET statement_timeout").catch(() => {});
       if (locked) await client.query("SELECT pg_advisory_unlock(8801001)").catch(() => {});
       client.release();
     }
@@ -1047,6 +1114,12 @@ async function generateCompCode(client, cid) {
 }
 
 function friendlyDbError(err) {
+  if (err?.code === "55P03") {
+    return "Database table is currently locked/busy. Please wait a few seconds and try again.";
+  }
+  if (err?.code === "57014") {
+    return "Database request timed out because the server is busy. Please retry with fewer rows or try again shortly.";
+  }
   if (err?.code === "23505") {
     const c = String(err.constraint || "");
     if (c.includes("engine")) return "This Engine Number is already saved in another vehicle.";
@@ -1349,15 +1422,19 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
     // =========================================================
     const xlsTplMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/template\/([a-zA-Z]+)$/);
     if (req.method === "GET" && xlsTplMatch) {
+      const t0 = Date.now();
       const mod = xlsTplMatch[1].toLowerCase();
       if (!getSchema(mod)) return deny(res, 400, "INVALID EXCEL MODULE", { errorCode: "INVALID_MODULE", expectedModule: mod });
       const [options, catalog] = await Promise.all([fetchGroupedOptions(pool, cid), fetchComplianceCatalog(pool, cid)]);
       const buf = await buildTemplateWorkbook(mod, options, catalog);
-      return sendBinary(res, Buffer.from(buf), `${getSchema(mod, catalog).tcode}_${mod}_template.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false);
+      const out = Buffer.from(buf);
+      console.log(`[VHC] excel/template/${mod} ok (${out.length} bytes, ${Date.now() - t0}ms)`);
+      return sendBinary(res, out, `${getSchema(mod, catalog).tcode}_${mod}_template.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false);
     }
 
     const xlsExpMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/export\/([a-zA-Z]+)$/);
     if (req.method === "GET" && xlsExpMatch) {
+      const t0 = Date.now();
       const mod = xlsExpMatch[1].toLowerCase();
       if (mod !== "master" && !getSchema(mod)) return deny(res, 400, "INVALID EXCEL MODULE", { errorCode: "INVALID_MODULE", expectedModule: mod });
       const [masterRows, options, catalog] = await Promise.all([
@@ -1367,8 +1444,10 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       ]);
       const rowsByModule = mapExportRows(masterRows, catalog);
       const buf = await buildExportWorkbook(mod, rowsByModule, options, catalog);
+      const out = Buffer.from(buf);
       const stamp = new Date().toISOString().slice(0, 10);
-      return sendBinary(res, Buffer.from(buf), `RAJA_ERP_${mod === "master" ? "VHC-REG_All_Forms" : getSchema(mod, catalog).tcode + "_" + mod}_${stamp}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false);
+      console.log(`[VHC] excel/export/${mod} ok (${masterRows.length} rows, ${out.length} bytes, ${Date.now() - t0}ms)`);
+      return sendBinary(res, out, `RAJA_ERP_${mod === "master" ? "VHC-REG_All_Forms" : getSchema(mod, catalog).tcode + "_" + mod}_${stamp}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", false);
     }
 
     const xlsImpMatch = urlPath.match(/^\/api\/vhc-basic\/excel\/import\/([a-zA-Z]+)$/);
@@ -1899,25 +1978,40 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
     if (req.method === "POST" && urlPath === "/api/vhc-basic/bulk-delete") {
       const tDel = Date.now();
       const d = await readBody(req);
-      const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+      const rawList = Array.isArray(d?.ids) ? d.ids : [];
+      const ids = [...new Set(rawList.map(v => Number(String(v ?? "").trim())).filter(n => Number.isSafeInteger(n) && n > 0))];
       if (!ids.length) return deny(res, 400, "NO VEHICLE IDS PROVIDED");
       if (ids.length > 1000) return deny(res, 400, "MAX 1000 VEHICLES PER BULK DELETE");
-      const del = await pool.query(
-        `UPDATE public.erp_vehicles
-         SET is_active=FALSE, updated_by=$3, updated_at=NOW()
-         WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=TRUE
-         RETURNING vehicle_id, vehicle_code`,
-        [cid, ids, actor]
-      );
-      const durationMs = Date.now() - tDel;
-      return sendJson(res, 200, {
-        success: true,
-        deletedCount: del.rowCount,
-        deletedCodes: del.rows.map(r => r.vehicle_code),
-        skipped: [],
-        durationMs,
-        message: `Deleted ${del.rowCount} vehicle(s) in ${(durationMs / 1000).toFixed(2)}s.`
-      });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL lock_timeout = '5s'");
+        await client.query("SET LOCAL statement_timeout = '15s'");
+        const del = await client.query(
+          `UPDATE public.erp_vehicles
+           SET is_active=FALSE, updated_by=$3, updated_at=NOW()
+           WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=TRUE
+           RETURNING vehicle_id, vehicle_code`,
+          [cid, ids, actor]
+        );
+        await client.query("COMMIT");
+        const durationMs = Date.now() - tDel;
+        console.log(`[VHC] bulk-delete ok (requested=${ids.length}, deleted=${del.rowCount}, ${durationMs}ms)`);
+        return sendJson(res, 200, {
+          success: true,
+          deletedCount: del.rowCount,
+          deletedCodes: del.rows.map(r => r.vehicle_code),
+          skipped: [],
+          durationMs,
+          message: `Deleted ${del.rowCount} vehicle(s) in ${(durationMs / 1000).toFixed(2)}s.`
+        });
+      } catch (delErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        console.error(`[VHC] bulk-delete failed (${Date.now() - tDel}ms):`, delErr?.code || "", delErr?.message || delErr);
+        throw delErr;
+      } finally {
+        client.release();
+      }
     }
 
     if (req.method === "DELETE" && idMatch) {
@@ -2230,7 +2324,11 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
 
     return deny(res, 404, "VEHICLE MASTER ENDPOINT NOT FOUND");
   } catch (err) {
-    const status = err?.statusCode || (err?.code === "23505" ? 409 : 500);
+    const status = err?.statusCode
+      || (err?.code === "23505" ? 409 : err?.code === "55P03" ? 503 : err?.code === "57014" ? 504 : 500);
+    if (status >= 500) {
+      console.error(`[VHC] ${req.method} ${urlPath} -> HTTP ${status}:`, err?.code || "", err?.message || err);
+    }
     return deny(res, status, friendlyDbError(err), err?.details || undefined);
   }
 }
