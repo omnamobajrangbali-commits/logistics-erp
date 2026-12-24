@@ -299,9 +299,104 @@
   color: #36526b;
   border-radius: 4px;
 }
+.txm-btn-excel {
+  background: #166534;
+  border-color: #166534;
+  color: #ffffff;
+}
+.txm-btn-excel:hover { background: #14532d; }
+.txm-pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  margin-bottom: 12px;
+  background: #ffffff;
+  border: 1px solid #d5e1ec;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1b3f60;
+}
+.txm-pipeline b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #0e4a7b;
+  color: #ffffff;
+  font-size: 11px;
+  margin-right: 4px;
+}
+.txm-pipeline i {
+  font-style: normal;
+  color: #6b849b;
+  font-weight: 800;
+}
+.txm-tabs {
+  display: flex;
+  gap: 6px;
+  border-bottom: 1px solid #d5e1ec;
+  margin-bottom: 14px;
+}
+.txm-tab {
+  border: 1px solid transparent;
+  border-bottom: 0;
+  background: transparent;
+  color: #4f6b85;
+  font: 700 13px "Plus Jakarta Sans", system-ui, sans-serif;
+  padding: 8px 14px;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+}
+.txm-tab.is-active {
+  background: #eef4fa;
+  border-color: #cbd8e4;
+  color: #0e4a7b;
+}
+.txm-xlsx-bar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.txm-link-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: #0e4a7b;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: inherit;
+}
+.txm-preview-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 12px;
+  background: #f5f8fc;
+  border: 1px solid #cbd8e4;
+  border-radius: 6px 6px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #16293d;
+}
+.txm-preview-summary .is-ok b { color: #0f6b3e; }
+.txm-preview-summary .is-warn b { color: #b54708; }
+.txm-preview-summary .is-err b { color: #b42318; }
+.txm-preview-rf { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.txm-table tr.is-error td { background: #fef3f2; }
+.txm-badge.is-warn { background: #fef0c7; color: #b54708; }
+.txm-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .txm-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 @media (max-width: 900px) {
   .txm-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .txm-fixed-grid, .txm-form-grid { grid-template-columns: 1fr; }
   .txm-span-2 { grid-column: auto; }
+  .txm-preview-rf { margin-left: 0; }
 }

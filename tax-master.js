@@ -5,6 +5,7 @@
   const TRIGGERS = ["CREDIT", "PAYMENT", "BOTH"];
   const RESIDENTS = ["RESIDENT", "NON_RESIDENT", "BOTH"];
   const PERIODS = ["PER_TX", "PER_MONTH", "ANNUAL", "EXCESS_OVER", "NONE"];
+  const RETURN_FORMS = ["24Q", "26Q", "27Q", "27EQ", "26QB", "26QC", "26QD", "26QE"];
 
   const $ = (r, s) => s === undefined ? document.querySelector(r) : (r && typeof r.querySelector === "function" ? r.querySelector(s) : null);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -30,6 +31,42 @@
     }
     if (!r.ok || !d.success) throw Error(d.message || `TAX MASTER REQUEST FAILED (HTTP ${r.status})`);
     return d;
+  }
+
+  async function downloadXlsx(includeExisting) {
+    const h = { "x-company-id": cid(), "x-financial-year": fy() };
+    const qs = includeExisting ? "?include_existing=true" : "";
+    const r = await (window.erpPreviewDemo?.fetch || window.fetch)(`${API}/template.xlsx${qs}`, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: h
+    });
+    if (!r.ok) {
+      let msg = `Download failed (HTTP ${r.status})`;
+      try { const err = await r.json(); if (err?.message) msg = err.message; } catch {}
+      throw Error(msg);
+    }
+    const blob = await r.blob();
+    const u = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = u;
+    a.download = includeExisting
+      ? `RAJA-ERP-TDS-TCS-Master-Export-${fy()}.xlsx`
+      : "RAJA-ERP-TDS-TCS-Standard-Template.xlsx";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(u);
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(Error("Failed to read Excel file."));
+      reader.readAsDataURL(file);
+    });
   }
 
   function uniqueId(prefix) {
@@ -93,12 +130,28 @@
             <p>Offline, date-effective Indian tax sections &amp; rate rules (Domestic TDS, Foreign TDS, TCS). No external live tax API dependency.</p>
           </div>
           <div class="txm-header-actions">
-            <button type="button" class="txm-btn txm-btn-primary" data-action="open-import">↑ Import CSV</button>
+            <button type="button" class="txm-btn txm-btn-excel" data-action="download-template">↓ Excel Template</button>
+            <button type="button" class="txm-btn txm-btn-primary" data-action="open-import">↑ Upload Excel (.xlsx)</button>
+            <button type="button" class="txm-btn" data-action="export-xlsx">↓ Export Excel</button>
+            <button type="button" class="txm-btn" data-action="export">↓ CSV</button>
             <button type="button" class="txm-btn" data-action="seed-file" hidden>Seed Default File</button>
             <button type="button" class="txm-btn" data-action="refresh">↻ Refresh</button>
-            <button type="button" class="txm-btn" data-action="export">↓ Export CSV</button>
           </div>
         </header>
+
+        <div class="txm-pipeline" aria-label="Tax Workflow">
+          <span><b>1</b> Payment Code</span>
+          <i>→</i>
+          <span><b>2</b> Old / New Section</span>
+          <i>→</i>
+          <span><b>3</b> Trigger</span>
+          <i>→</i>
+          <span><b>4</b> Rate &amp; No-PAN</span>
+          <i>→</i>
+          <span><b>5</b> Threshold</span>
+          <i>→</i>
+          <span><b>6</b> Return Form</span>
+        </div>
 
         <div class="txm-status" data-status role="status"></div>
 
@@ -111,10 +164,14 @@
         </div>
 
         <div class="txm-toolbar">
-          <label class="txm-search" for="${uid}_q">⌕ <input id="${uid}_q" type="search" name="tax_search" aria-label="Search tax code, section or nature of payment" placeholder="Search code, old/new section, nature, form…" data-f="q"></label>
+          <label class="txm-search" for="${uid}_q">⌕ <input id="${uid}_q" type="search" name="tax_search" aria-label="Search tax code, section or nature of payment" placeholder="Search payment code, old/new section, nature, form…" data-f="q"></label>
           <select id="${uid}_cat" name="tax_category" aria-label="Filter by Category" data-f="category">
             <option value="">All Categories</option>
             ${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+          </select>
+          <select id="${uid}_rf" name="tax_return_form" aria-label="Filter by Return Form" data-f="returnForm">
+            <option value="">All Return Forms</option>
+            ${RETURN_FORMS.map(rf => `<option value="${rf}">${rf}</option>`).join("")}
           </select>
           <select id="${uid}_trg" name="tax_trigger" aria-label="Filter by Deduction Trigger" data-f="trigger">
             <option value="">All Triggers</option>
@@ -198,17 +255,45 @@
           </div>
         </div>
 
-        <!-- IMPORT CSV MODAL -->
+        <!-- UPLOAD EXCEL / CSV MODAL -->
         <div class="txm-modal" data-import-modal hidden>
-          <div class="txm-modal-card" role="dialog" aria-modal="true" aria-labelledby="${uid}_impTitle">
+          <div class="txm-modal-card txm-modal-lg" role="dialog" aria-modal="true" aria-labelledby="${uid}_impTitle">
             <div class="txm-modal-head">
               <div>
-                <span class="txm-kicker">IDEMPOTENT CSV SEED LOADER</span>
-                <h3 id="${uid}_impTitle">Import New Text Document.txt (TDS &amp; TCS CSV)</h3>
+                <span class="txm-kicker">STANDARD EXCEL &amp; CSV LOADER (PAYMENT CODE → RETURN)</span>
+                <h3 id="${uid}_impTitle">Upload TDS &amp; TCS Workbook</h3>
               </div>
               <button type="button" class="txm-close" data-action="close-import" aria-label="Close modal">×</button>
             </div>
-            <form data-import-form>
+
+            <div class="txm-tabs" role="tablist">
+              <button type="button" class="txm-tab is-active" data-imp-tab="xlsx" role="tab" aria-selected="true">Excel Workbook (.xlsx)</button>
+              <button type="button" class="txm-tab" data-imp-tab="csv" role="tab" aria-selected="false">CSV / TXT Paste</button>
+            </div>
+
+            <div data-imp-pane="xlsx">
+              <div class="txm-xlsx-bar">
+                <div class="txm-field" style="flex:1 1 260px;">
+                  <label for="${uid}_xlsxFile">Select Completed Excel File (.xlsx, max 5 MB)</label>
+                  <input id="${uid}_xlsxFile" name="xlsx_file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+                </div>
+                <div class="txm-field" style="flex:0 0 185px;">
+                  <label for="${uid}_xlsxEff">Default Effective From</label>
+                  <input id="${uid}_xlsxEff" name="xlsx_effective_from" type="date" value="2025-04-01">
+                </div>
+              </div>
+              <div class="txm-form-note" style="margin:10px 0;">
+                Need the standard format? <button type="button" class="txm-link-btn" data-action="download-template">Download Standard Excel Template (.xlsx)</button> — includes dropdown lists, 5 color-coded bands (Payment Code → Section → Trigger → Rate &amp; No-PAN → Threshold → Return Form), and an Instructions Guide.
+              </div>
+              <div class="txm-preview-wrap" data-xlsx-preview hidden></div>
+              <div class="txm-form-actions">
+                <button type="button" class="txm-btn" data-action="close-import">Cancel</button>
+                <button type="button" class="txm-btn" data-action="preview-xlsx">Validate &amp; Preview</button>
+                <button type="button" class="txm-btn txm-btn-primary" data-action="commit-xlsx" disabled>Confirm Import</button>
+              </div>
+            </div>
+
+            <form data-import-form data-imp-pane="csv" hidden>
               <div class="txm-field" style="margin-bottom:12px;">
                 <label for="${uid}_impFile">Upload CSV / TXT File</label>
                 <input id="${uid}_impFile" name="csv_file" type="file" accept=".csv,.txt,text/csv,text/plain">
@@ -219,12 +304,12 @@
               </div>
               <div class="txm-field" style="margin-bottom:12px;">
                 <label for="${uid}_impText">Or Paste CSV Contents Directly</label>
-                <textarea id="${uid}_impText" name="csvText" rows="8" placeholder="Paste Domestic TDS, Foreign TDS, and TCS CSV rows from New Text Document.txt..."></textarea>
+                <textarea id="${uid}_impText" name="csvText" rows="8" placeholder="Paste Domestic TDS, Foreign TDS, and TCS CSV rows..."></textarea>
               </div>
               <div class="txm-form-note">Re-importing upserts safely on <code>(category, code, old_section, new_section_2025)</code>. Existing user-added date-effective overrides are never overwritten.</div>
               <div class="txm-form-actions">
                 <button type="button" class="txm-btn" data-action="close-import">Cancel</button>
-                <button type="submit" class="txm-btn txm-btn-primary" data-submit-import>Import &amp; Seed</button>
+                <button type="submit" class="txm-btn txm-btn-primary" data-submit-import>Import &amp; Seed CSV</button>
               </div>
             </form>
           </div>
@@ -243,11 +328,23 @@
     let selectedId = null;
     let canManage = false;
     let timer = null;
+    let pendingXlsxB64 = "";
 
     const setMsg = (txt, cls = "") => {
       statusEl.textContent = txt || "";
       statusEl.className = "txm-status " + cls;
     };
+
+    function switchImpTab(tab) {
+      root.querySelectorAll("[data-imp-tab]").forEach(btn => {
+        const active = btn.dataset.impTab === tab;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      root.querySelectorAll("[data-imp-pane]").forEach(pane => {
+        pane.hidden = pane.dataset.impPane !== tab;
+      });
+    }
 
     function drawTable() {
       $(root, "[data-result-count]").textContent = `${rows.length} section${rows.length === 1 ? "" : "s"}`;
@@ -255,8 +352,11 @@
         wrap.innerHTML = `
           <div class="txm-empty">
             <strong>No TDS &amp; TCS sections loaded yet.</strong>
-            <p><code>New Text Document.txt</code> was not found in the workspace. Upload or paste its CSV contents to seed Domestic TDS, Foreign TDS, and TCS idempotently.</p>
-            <button type="button" class="txm-btn txm-btn-primary" data-action="open-import">↑ Import New Text Document.txt</button>
+            <p>Download the Standard Excel Template (with Payment Code → Section → Trigger → Rate &amp; No-PAN → Threshold → Return Form dropdowns), fill your rows, and upload it back — or import a CSV/TXT file directly.</p>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+              <button type="button" class="txm-btn txm-btn-excel" data-action="download-template">↓ Download Excel Template</button>
+              <button type="button" class="txm-btn txm-btn-primary" data-action="open-import">↑ Upload Excel (.xlsx)</button>
+            </div>
           </div>`;
         return;
       }
@@ -304,12 +404,14 @@
     async function load() {
       const q = $(root, '[data-f="q"]').value.trim();
       const cat = $(root, '[data-f="category"]').value;
+      const rf = $(root, '[data-f="returnForm"]').value;
       const trg = $(root, '[data-f="trigger"]').value;
       const rev = $(root, '[data-f="review"]').value;
       const txDate = $(root, '[data-f="txDate"]').value;
       const params = new URLSearchParams();
       if (q) params.set("q", q);
       if (cat) params.set("category", cat);
+      if (rf) params.set("return_form", rf);
       if (trg) params.set("trigger", trg);
       if (rev) params.set("review", rev);
       if (txDate) params.set("transaction_date", txDate);
@@ -397,6 +499,87 @@
       }
     });
 
+    const xlsxInput = $(root, `input[name="xlsx_file"]`);
+    const xlsxPreviewEl = $(root, "[data-xlsx-preview]");
+    const commitXlsxBtn = $(root, '[data-action="commit-xlsx"]');
+
+    function renderXlsxPreview(d) {
+      const sum = d.summary || {};
+      const rfChips = Object.entries(sum.byReturnForm || {}).map(([k, v]) => `<span class="txm-badge">${esc(k)}: ${v}</span>`).join(" ");
+      const rowsHtml = (d.previewRows || []).map(r => `
+        <tr class="${r.status === "ERROR" ? "is-error" : (r.status === "WARNING" ? "is-review" : "")}">
+          <td class="txm-mono">${esc(r.excelRow)}</td>
+          <td><span class="txm-badge ${r.status === "VALID" ? "is-active" : (r.status === "ERROR" ? "is-off" : "is-warn")}">${esc(r.status)}</span></td>
+          <td class="txm-code">${esc(r.code || "—")}</td>
+          <td>${esc(r.category)}</td>
+          <td class="txm-mono">${esc(r.old_section || "—")} → ${esc(r.new_section_2025 || "—")}</td>
+          <td>${esc(r.deduction_trigger)}</td>
+          <td class="txm-mono">${r.rate_individual_huf ?? "—"}% / ${r.rate_others ?? "—"}%</td>
+          <td class="txm-mono">${r.no_pan_rate_fallback ?? 20}%</td>
+          <td class="txm-mono">${esc(r.threshold_period || "NONE")}${r.threshold_single != null ? " S:" + fmtNum(r.threshold_single) : ""}${r.threshold_annual != null ? " A:" + fmtNum(r.threshold_annual) : ""}</td>
+          <td><b>${esc(r.default_return_form || "—")}</b></td>
+          <td class="txm-raw">${esc([...(r.issues || []), r.parse_note || ""].filter(Boolean).join(" ") || "OK")}</td>
+        </tr>`).join("");
+      xlsxPreviewEl.innerHTML = `
+        <div class="txm-preview-summary">
+          <div><b>${sum.total || 0}</b> Total</div>
+          <div class="is-ok"><b>${sum.valid || 0}</b> Valid</div>
+          <div class="is-warn"><b>${sum.warning || 0}</b> Review</div>
+          <div class="is-err"><b>${sum.error || 0}</b> Errors</div>
+          <div class="txm-preview-rf">Return Forms: ${rfChips || "—"}</div>
+        </div>
+        ${(d.warnings || []).length ? `<div class="txm-status error" style="margin:6px 0;">${esc(d.warnings.join(" "))}</div>` : ""}
+        <div class="txm-table-wrap" style="max-height:280px;">
+          <table class="txm-table">
+            <thead>
+              <tr><th>Row</th><th>Status</th><th>Code</th><th>Category</th><th>Sec (Old → New)</th><th>Trigger</th><th>Rate (Ind/Oth)</th><th>No-PAN</th><th>Threshold</th><th>Return</th><th>Notes / Errors</th></tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>`;
+      xlsxPreviewEl.hidden = false;
+      commitXlsxBtn.disabled = (sum.valid || 0) + (sum.warning || 0) === 0;
+    }
+
+    xlsxInput.addEventListener("change", () => {
+      pendingXlsxB64 = "";
+      xlsxPreviewEl.hidden = true;
+      xlsxPreviewEl.innerHTML = "";
+      commitXlsxBtn.disabled = true;
+    });
+
+    async function runXlsx(mode) {
+      const f = xlsxInput.files?.[0];
+      if (!f && !pendingXlsxB64) { setMsg("Please select an .xlsx Excel file first.", "error"); return; }
+      const eff = $(root, `input[name="xlsx_effective_from"]`).value || "2025-04-01";
+      const prevBtn = $(root, '[data-action="preview-xlsx"]');
+      prevBtn.disabled = true;
+      commitXlsxBtn.disabled = true;
+      try {
+        if (!pendingXlsxB64) pendingXlsxB64 = await fileToBase64(f);
+        const d = await req(`${API}/import-xlsx`, { fileBase64: pendingXlsxB64, fileName: f?.name || "upload.xlsx", mode, effective_from: eff }, "POST");
+        if (mode === "preview") {
+          renderXlsxPreview(d);
+          const s = d.summary || {};
+          setMsg(`Preview ready (${d.sheetName}): ${s.valid || 0} valid, ${s.warning || 0} review, ${s.error || 0} errors.`, s.error ? "error" : "success");
+        } else {
+          const c = d.seededCounts || {};
+          const rfText = Object.entries(d.byReturnForm || {}).map(([k, v]) => `${k}: ${v}`).join(", ");
+          importModal.hidden = true;
+          xlsxInput.value = "";
+          pendingXlsxB64 = "";
+          xlsxPreviewEl.hidden = true;
+          setMsg(`Imported ${c.total || 0} rows from Excel — Domestic TDS: ${c["Domestic TDS"] || 0}, Foreign TDS: ${c["Foreign TDS"] || 0}, TCS: ${c.TCS || 0}${d.skippedErrorRows ? `, Skipped Errors: ${d.skippedErrorRows}` : ""}${rfText ? ` · Returns (${rfText})` : ""}.`, "success");
+          await load();
+        }
+      } catch (e) {
+        setMsg(e.message, "error");
+        if (mode === "preview") xlsxPreviewEl.hidden = true;
+      } finally {
+        prevBtn.disabled = false;
+      }
+    }
+
     const fileInput = $(root, `input[name="csv_file"]`);
     fileInput.addEventListener("change", async () => {
       const f = fileInput.files?.[0];
@@ -427,10 +610,26 @@
     root.addEventListener("click", async ev => {
       const b = ev.target.closest("button");
       if (!b) return;
+      if (b.dataset.impTab) { switchImpTab(b.dataset.impTab); return; }
       if (b.dataset.openId) { openDetail(b.dataset.openId); return; }
       if (b.dataset.action === "refresh") { load(); return; }
       if (b.dataset.action === "export") { exportCsv(rows); return; }
-      if (b.dataset.action === "open-import") { importModal.hidden = false; return; }
+      if (b.dataset.action === "download-template" || b.dataset.action === "export-xlsx") {
+        const inc = b.dataset.action === "export-xlsx";
+        b.disabled = true;
+        try {
+          await downloadXlsx(inc);
+          setMsg(inc ? "Excel export downloaded (edit & re-upload safe)." : "Standard Excel template downloaded.", "success");
+        } catch (e) {
+          setMsg(e.message, "error");
+        } finally {
+          b.disabled = false;
+        }
+        return;
+      }
+      if (b.dataset.action === "preview-xlsx") { runXlsx("preview"); return; }
+      if (b.dataset.action === "commit-xlsx") { runXlsx("commit"); return; }
+      if (b.dataset.action === "open-import") { switchImpTab("xlsx"); importModal.hidden = false; return; }
       if (b.dataset.action === "close-import") { importModal.hidden = true; return; }
       if (b.dataset.action === "close-detail") { detailModal.hidden = true; selectedId = null; return; }
       if (b.dataset.action === "seed-file") {

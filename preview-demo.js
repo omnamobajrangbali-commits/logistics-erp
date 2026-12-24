@@ -5,6 +5,7 @@ const fs = require("fs");
 const path = require("path");
 const { DEFAULT_COA_ROWS, BALANCE, TYPES } = require("./accountmodule-api");
 const { parseTaxCsv, resolveActiveRate } = require("./tax-csv-parser");
+const { buildTaxTemplateWorkbook, parseTaxWorkbook } = require("./tax-excel-service");
 const {
     GOODS_CLASSES,
     SPECIAL_HANDLING_RULES,
@@ -2379,16 +2380,16 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             const n = Number(v);
             return Number.isFinite(n) ? n : null;
         };
-        const upsertFromCsv = (csvText, effFrom = "2025-04-01") => {
-            const parsed = parseTaxCsv(csvText, effFrom);
-            if (!parsed.sections.length) {
-                return { ok: false, warnings: parsed.warnings, seededCounts: { "Domestic TDS": 0, "Foreign TDS": 0, TCS: 0, total: 0 }, rulesUpserted: 0, flaggedForReview: [] };
+        const upsertSections = (sections, warnings = []) => {
+            if (!Array.isArray(sections) || !sections.length) {
+                return { ok: false, warnings, seededCounts: { "Domestic TDS": 0, "Foreign TDS": 0, TCS: 0, total: 0 }, byReturnForm: {}, rulesUpserted: 0, flaggedForReview: [] };
             }
             const counts = { "Domestic TDS": 0, "Foreign TDS": 0, TCS: 0, total: 0 };
+            const byReturnForm = {};
             let rulesUpserted = 0;
             const flaggedForReview = [];
             const now = new Date().toISOString();
-            for (const s of parsed.sections) {
+            for (const s of sections) {
                 let sec = store.sections.find(x =>
                     x.category === s.category &&
                     x.code === s.code &&
@@ -2400,6 +2401,7 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                     sec.default_return_form = s.default_return_form;
                     sec.responsible_deductor = s.responsible_deductor;
                     sec.deduction_trigger = s.deduction_trigger;
+                    sec.is_active = s.is_active !== false;
                     sec.remarks = s.remarks;
                     sec.updated_at = now;
                 } else {
@@ -2437,6 +2439,7 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                         threshold_annual: r.threshold_annual,
                         threshold_period: r.threshold_period,
                         no_pan_rate_fallback: r.no_pan_rate_fallback,
+                        effective_to: r.effective_to || null,
                         needs_manual_review: r.needs_manual_review,
                         parse_note: r.parse_note,
                         updated_at: now
@@ -2467,6 +2470,8 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                 }
                 counts[s.category] = (counts[s.category] || 0) + 1;
                 counts.total++;
+                const rf = s.default_return_form || "—";
+                byReturnForm[rf] = (byReturnForm[rf] || 0) + 1;
                 rulesUpserted++;
                 if (r.needs_manual_review) {
                     flaggedForReview.push({
@@ -2480,13 +2485,18 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                     });
                 }
             }
-            return { ok: true, warnings: parsed.warnings, seededCounts: counts, rulesUpserted, flaggedForReview };
+            return { ok: true, warnings, seededCounts: counts, byReturnForm, rulesUpserted, flaggedForReview };
+        };
+        const upsertFromCsv = (csvText, effFrom = "2025-04-01") => {
+            const parsed = parseTaxCsv(csvText, effFrom);
+            return upsertSections(parsed.sections, parsed.warnings);
         };
 
         if (req.method === "GET" && urlPath === base) {
             const u = new URL(req.url, "http://localhost");
             const category = u.searchParams.get("category") || "";
             const trigger = u.searchParams.get("trigger") || "";
+            const returnForm = (u.searchParams.get("return_form") || "").trim().toUpperCase();
             const review = u.searchParams.get("review") || "";
             const active = u.searchParams.get("active") || "ALL";
             const q = (u.searchParams.get("q") || "").trim().toLowerCase();
@@ -2509,6 +2519,7 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             const filtered = allItems.filter(x =>
                 (!category || x.category === category) &&
                 (!trigger || x.deduction_trigger === trigger) &&
+                (!returnForm || String(x.default_return_form || "").toUpperCase() === returnForm) &&
                 (review !== "true" || x.needs_manual_review) &&
                 (active === "ALL" || String(x.is_active) === (active === "true" ? "true" : "false")) &&
                 (!q || `${x.code} ${x.old_section} ${x.new_section_2025} ${x.nature_of_payment} ${x.default_return_form} ${x.responsible_deductor}`.toLowerCase().includes(q))
@@ -2519,6 +2530,90 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                 counts,
                 seedFilePresent: seedPaths.some(p => fs.existsSync(p)),
                 permissions: { canManage: true }
+            });
+        }
+
+        if (req.method === "GET" && urlPath === base + "/template.xlsx") {
+            const u = new URL(req.url, "http://localhost");
+            const includeExisting = u.searchParams.get("include_existing") === "true";
+            const txDate = u.searchParams.get("transaction_date") || new Date().toISOString().slice(0, 10);
+            const existingRows = includeExisting
+                ? store.sections
+                    .slice()
+                    .sort((a, b) => a.category.localeCompare(b.category) || a.code.localeCompare(b.code) || a.id - b.id)
+                    .map(sec => ({
+                        ...sec,
+                        active_rule: resolveActiveRate(store.rules.filter(r => r.tax_section_id === sec.id), txDate, "BOTH", "OTHERS")
+                    }))
+                : [];
+            const buffer = await buildTaxTemplateWorkbook(existingRows);
+            const filename = includeExisting
+                ? "RAJA-ERP-TDS-TCS-Master-Export.xlsx"
+                : "RAJA-ERP-TDS-TCS-Standard-Template.xlsx";
+            res.writeHead(200, {
+                "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Content-Disposition": `attachment; filename="${filename}"`,
+                "Cache-Control": "no-store",
+                "Content-Length": buffer.length
+            });
+            res.end(buffer);
+            return true;
+        }
+
+        if (req.method === "POST" && urlPath === base + "/import-xlsx") {
+            const d = await readBody(req, 7 * 1024 * 1024);
+            const rawB64 = String(d.fileBase64 || "").replace(/^data:[^;]+;base64,/, "").trim();
+            if (!rawB64) return deny(res, 400, "EXCEL (.XLSX) FILE IS REQUIRED");
+            const buf = Buffer.from(rawB64, "base64");
+            if (!buf.length || buf.length > 5 * 1024 * 1024) return deny(res, 413, "EXCEL FILE SIZE MUST BE UNDER 5 MB");
+            if (buf[0] !== 0x50 || buf[1] !== 0x4B) return deny(res, 400, "ONLY STANDARD .XLSX WORKBOOKS ARE SUPPORTED");
+            const mode = String(d.mode || "preview").toLowerCase() === "commit" ? "commit" : "preview";
+            const effFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(d.effective_from || "")) ? String(d.effective_from) : "2025-04-01";
+            const parsed = await parseTaxWorkbook(buf, effFrom);
+            if (!parsed.rows.length && parsed.warnings.length) {
+                return sendJson(res, 400, { success: false, mode, message: parsed.warnings.join(" "), ...parsed });
+            }
+            if (mode === "preview") {
+                return sendJson(res, 200, {
+                    success: true,
+                    mode: "preview",
+                    sheetName: parsed.sheetName,
+                    summary: parsed.summary,
+                    warnings: parsed.warnings,
+                    previewRows: parsed.rows.slice(0, 200).map(r => ({
+                        excelRow: r.excelRow,
+                        status: r.status,
+                        issues: r.issues,
+                        code: r.section.code,
+                        category: r.section.category,
+                        old_section: r.section.old_section,
+                        new_section_2025: r.section.new_section_2025,
+                        nature_of_payment: r.section.nature_of_payment,
+                        default_return_form: r.section.default_return_form,
+                        deduction_trigger: r.section.deduction_trigger,
+                        rate_individual_huf: r.section.rule.rate_individual_huf,
+                        rate_others: r.section.rule.rate_others,
+                        no_pan_rate_fallback: r.section.rule.no_pan_rate_fallback,
+                        threshold_period: r.section.rule.threshold_period,
+                        threshold_single: r.section.rule.threshold_single,
+                        threshold_annual: r.section.rule.threshold_annual,
+                        effective_from: r.section.rule.effective_from,
+                        parse_note: r.section.rule.parse_note
+                    }))
+                });
+            }
+            const importable = parsed.rows.filter(r => r.status !== "ERROR").map(r => r.section);
+            if (!importable.length) {
+                return sendJson(res, 400, { success: false, mode: "commit", message: "No valid rows to import. Please fix the highlighted errors.", summary: parsed.summary });
+            }
+            const result = upsertSections(importable, parsed.warnings);
+            return sendJson(res, 200, {
+                success: result.ok,
+                mode: "commit",
+                sheetName: parsed.sheetName,
+                skippedErrorRows: parsed.summary.error,
+                summary: parsed.summary,
+                ...result
             });
         }
 
@@ -2547,7 +2642,7 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         }
 
         if (req.method === "POST" && urlPath === base + "/import-csv") {
-            const d = await readBody(req);
+            const d = await readBody(req, 3 * 1024 * 1024);
             const csvText = String(d.csvText || "");
             if (!csvText.trim()) return deny(res, 400, "CSV CONTENT IS REQUIRED");
             if (csvText.length > 2 * 1024 * 1024) return deny(res, 413, "CSV CONTENT TOO LARGE (MAX 2MB)");
