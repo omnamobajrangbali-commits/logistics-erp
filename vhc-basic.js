@@ -1629,7 +1629,7 @@
                     <input type="text" id="${uid}_ncLabel" name="new_comp_label" class="vx-cell-input" autocomplete="off" placeholder="e.g. Weighbridge Calibration">
                   </div>
                   <div class="vx-mini-field">
-                    <label>Tier</label>
+                    <span class="vx-mini-lbl">Tier</span>
                     <div class="vx-inline-flex" style="padding:2px 0;">
                       <button type="button" class="vx-chip-btn is-on" data-nc-tier="GENERAL">GENERAL</button>
                       <button type="button" class="vx-chip-btn" data-nc-tier="SPECIAL">SPECIAL</button>

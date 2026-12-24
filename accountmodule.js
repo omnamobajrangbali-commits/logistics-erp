@@ -13,18 +13,35 @@
   const $ = (r, s) => s === undefined ? document.querySelector(r) : (r && typeof r.querySelector === "function" ? r.querySelector(s) : null);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const cid = () => document.documentElement.dataset.activeCompanyId || "";
-  const fy = () => document.documentElement.dataset.financialYear || "2026-27";
+  const fy = () => document.documentElement.dataset.financialYear || document.getElementById("financialYear")?.value || "2026-27";
 
-  async function req(path, body, method) {
+  async function req(path, body, method, _retry = 0) {
+    const reqMethod = method || (body === undefined ? "GET" : "POST");
     const h = { "x-company-id": cid(), "x-financial-year": fy() };
-    const o = { method: method || (body === undefined ? "GET" : "POST"), credentials: "same-origin", cache: "no-store", headers: h };
+    const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
     if (body !== undefined) {
       h["Content-Type"] = "application/json";
       o.body = JSON.stringify(body);
     }
     const r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
-    const d = await r.json().catch(() => ({ success: false, message: "INVALID SERVER RESPONSE" }));
-    if (!r.ok || !d.success) throw Error(d.message || "GL MASTER REQUEST FAILED");
+    if (reqMethod === "GET" && _retry < 1 && (r.status === 502 || r.status === 503 || r.status === 504)) {
+      await new Promise(res => setTimeout(res, 450));
+      return req(path, body, method, _retry + 1);
+    }
+    const raw = await r.text();
+    let d = null;
+    if (raw) {
+      try { d = JSON.parse(raw); } catch { d = null; }
+    }
+    if (!d || typeof d !== "object") {
+      const hint = r.status === 404
+        ? "GL Master API endpoint not found (HTTP 404). Redeploy latest backend."
+        : (r.status >= 500
+          ? `Server temporarily unavailable (HTTP ${r.status}). Click Refresh.`
+          : `Unexpected response from server (HTTP ${r.status || "ERR"}).`);
+      throw Error(hint);
+    }
+    if (!r.ok || !d.success) throw Error(d.message || `GL MASTER REQUEST FAILED (HTTP ${r.status})`);
     return d;
   }
 
@@ -85,21 +102,21 @@
         </div>
 
         <div class="glm-toolbar">
-          <label class="glm-search">⌕ <input type="search" id="glSearch" name="gl_search" autocomplete="off" placeholder="Search GL code, account name or parent group…" data-filter="q"></label>
-          <select id="glFilterType" name="gl_filter_type" data-filter="type">
+          <label class="glm-search" for="glSearch">⌕ <input type="search" id="glSearch" name="gl_search" aria-label="Search GL code, account name or parent group" autocomplete="off" placeholder="Search GL code, account name or parent group…" data-filter="q"></label>
+          <select id="glFilterType" name="gl_filter_type" aria-label="Filter by Account Type" data-filter="type">
             <option value="">All Account Types</option>
             ${T.map(x => `<option>${x}</option>`).join("")}
           </select>
-          <select id="glFilterSubLedger" name="gl_filter_sub_ledger" data-filter="sub">
+          <select id="glFilterSubLedger" name="gl_filter_sub_ledger" aria-label="Filter by Sub-Ledger" data-filter="sub">
             <option value="">All Sub-Ledgers</option>
             ${["VEHICLE", "CUSTOMER", "VENDOR", "EMPLOYEE", "BANK", "NONE"].map(x => `<option>${x}</option>`).join("")}
           </select>
-          <select id="glFilterAccountKind" name="gl_filter_account_kind" data-filter="kind">
+          <select id="glFilterAccountKind" name="gl_filter_account_kind" aria-label="Filter by Account Kind" data-filter="kind">
             <option value="">Groups &amp; Ledgers</option>
             <option value="false">Posting Ledgers Only</option>
             <option value="true">Groups Only</option>
           </select>
-          <select id="glFilterStatus" name="gl_filter_status" data-filter="status">
+          <select id="glFilterStatus" name="gl_filter_status" aria-label="Filter by Status" data-filter="status">
             <option value="ALL">All Status</option>
             <option value="ACTIVE">Active</option>
             <option value="INACTIVE">Inactive</option>
@@ -143,47 +160,55 @@
             </div>
             <form data-gl-form>
               <div class="glm-form-grid">
-                <label>ACCOUNT TYPE *
-                  <select name="account_type" required>${T.map(x => `<option>${x}</option>`).join("")}</select>
-                </label>
-                <label>GL CODE *
-                  <input name="gl_code" required readonly>
-                </label>
-                <label class="glm-span-2">ACCOUNT NAME *
-                  <input name="account_name" required maxlength="180" placeholder="e.g. Commercial Vehicles — EV Fleet">
-                </label>
-                <label class="glm-span-2">PARENT GROUP
+                <div class="glm-field">
+                  <label for="gl-modal-account_type">ACCOUNT TYPE *</label>
+                  <select id="gl-modal-account_type" name="account_type" required>${T.map(x => `<option>${x}</option>`).join("")}</select>
+                </div>
+                <div class="glm-field">
+                  <label for="gl-modal-gl_code">GL CODE *</label>
+                  <input id="gl-modal-gl_code" name="gl_code" required readonly>
+                </div>
+                <div class="glm-field glm-span-2">
+                  <label for="gl-modal-account_name">ACCOUNT NAME *</label>
+                  <input id="gl-modal-account_name" name="account_name" required maxlength="180" placeholder="e.g. Commercial Vehicles — EV Fleet">
+                </div>
+                <div class="glm-field glm-span-2">
+                  <label for="gl-modal-parent_search">PARENT GROUP</label>
                   <div class="glm-combo" data-combo="parent">
-                    <input type="hidden" name="parent_gl_id" value="">
-                    <input type="text" class="glm-combo-input" data-combo-input="parent" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glParentOptions" placeholder="Search GL code or group name…">
+                    <input type="hidden" id="gl-modal-parent_gl_id" name="parent_gl_id" value="">
+                    <input type="text" id="gl-modal-parent_search" name="parent_gl_search" class="glm-combo-input" data-combo-input="parent" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glParentOptions" placeholder="Search GL code or group name…">
                     <button type="button" class="glm-combo-clear" data-combo-clear="parent" aria-label="Clear parent group">×</button>
                     <div class="glm-combo-menu" id="glParentOptions" data-combo-menu="parent" role="listbox" hidden></div>
                   </div>
                   <small>Only active group accounts of the selected account type are shown. Type a new name to create a parent group.</small>
-                </label>
-                <label>ACCOUNT NATURE
-                  <select name="is_group">
+                </div>
+                <div class="glm-field">
+                  <label for="gl-modal-is_group">ACCOUNT NATURE</label>
+                  <select id="gl-modal-is_group" name="is_group">
                     <option value="false">Posting / Ledger Account</option>
                     <option value="true">Group / Header Account</option>
                   </select>
-                </label>
-                <label>NORMAL BALANCE
-                  <input name="normal_balance" readonly>
-                </label>
-                <label>SUB-LEDGER LINK
-                  <select name="sub_ledger_type">${SUB_LEDGERS.map(x => `<option>${x}</option>`).join("")}</select>
-                </label>
-                <label>TDS SECTION
+                </div>
+                <div class="glm-field">
+                  <label for="gl-modal-normal_balance">NORMAL BALANCE</label>
+                  <input id="gl-modal-normal_balance" name="normal_balance" readonly>
+                </div>
+                <div class="glm-field">
+                  <label for="gl-modal-sub_ledger_type">SUB-LEDGER LINK</label>
+                  <select id="gl-modal-sub_ledger_type" name="sub_ledger_type">${SUB_LEDGERS.map(x => `<option>${x}</option>`).join("")}</select>
+                </div>
+                <div class="glm-field">
+                  <label for="gl-modal-tds_search">TDS SECTION</label>
                   <div class="glm-combo" data-combo="tds">
-                    <input type="hidden" name="tds_section" value="">
-                    <input type="text" class="glm-combo-input" data-combo-input="tds" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glTdsOptions" placeholder="Search or enter section…">
+                    <input type="hidden" id="gl-modal-tds_section" name="tds_section" value="">
+                    <input type="text" id="gl-modal-tds_search" name="tds_section_search" class="glm-combo-input" data-combo-input="tds" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glTdsOptions" placeholder="Search or enter section…">
                     <button type="button" class="glm-combo-clear" data-combo-clear="tds" aria-label="Clear TDS section">×</button>
                     <div class="glm-combo-menu" id="glTdsOptions" data-combo-menu="tds" role="listbox" hidden></div>
                   </div>
                   <small>Common Indian TDS sections (194C, 194I, 194J, etc.).</small>
-                </label>
-                <label class="glm-check"><input type="checkbox" name="gst_applicable"> GST Applicable</label>
-                <label class="glm-check"><input type="checkbox" name="allow_manual_journal" checked> Allow Manual Journal</label>
+                </div>
+                <label class="glm-check" for="gl-modal-gst_applicable"><input id="gl-modal-gst_applicable" type="checkbox" name="gst_applicable"> GST Applicable</label>
+                <label class="glm-check" for="gl-modal-allow_manual_journal"><input id="gl-modal-allow_manual_journal" type="checkbox" name="allow_manual_journal" checked> Allow Manual Journal</label>
               </div>
               <div class="glm-form-note">Normal balance auto-sets from Account Type (Asset/Expense = DEBIT, Liability/Equity/Income = CREDIT). Active Posting Ledgers appear automatically in Vehicle Master (VHC-01 to VHC-04).</div>
               <div class="glm-form-actions">
@@ -196,20 +221,24 @@
       </section>`;
 
     const ensureControlIdentity = scope => {
-      const used = new Set([...scope.querySelectorAll("[id]")].map(n => n.id));
-      scope.querySelectorAll("input,select,textarea").forEach((el, index) => {
+      const used = new Set([...document.querySelectorAll("[id]")].map(n => n.id));
+      const controls = [...scope.querySelectorAll("input,select,textarea")];
+      controls.forEach((el, index) => {
         const raw = el.getAttribute("name") || el.id || ("field_" + index);
         if (!el.id) {
           const base = "gl-modal-" + raw.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
           let id = base, n = 2;
           while (used.has(id)) id = base + "_" + n++;
-          el.id = id; used.add(id);
+          el.id = id;
+          used.add(id);
         }
         if (!el.getAttribute("name")) el.setAttribute("name", el.id.replace(/^gl-modal-/, "").replace(/-/g, "_"));
+      });
+      controls.forEach(el => {
+        if (el.type === "hidden") return;
         const label = el.closest("label");
-        if (label && !label.hasAttribute("for")) {
-          const target = label.querySelector("input:not([type=hidden]),select,textarea") || el;
-          label.setAttribute("for", target.id);
+        if (label && !label.hasAttribute("for") && el.id) {
+          label.setAttribute("for", el.id);
         }
       });
     };
@@ -306,15 +335,15 @@
         const inlineRow = perms.canCreate ? `
           <tr class="glm-inline-row" data-inline-row data-sheet-row="new">
             <td class="glm-row-index">＋</td>
-            <td><input id="gl-inline-code" name="gl_inline_code" data-inline-field="code" readonly placeholder="Auto"></td>
-            <td><input id="gl-inline-name" name="gl_inline_name" data-inline-field="name" maxlength="180" placeholder="Type new account name & press Enter…"></td>
-            <td><select id="gl-inline-type" name="gl_inline_type" data-inline-field="type">${T.map(t => `<option value="${t}">${t}</option>`).join("")}</select></td>
-            <td><select id="gl-inline-parent" name="gl_inline_parent" data-inline-field="parent">${parentOpts("ASSET")}</select></td>
-            <td><select id="gl-inline-kind" name="gl_inline_kind" data-inline-field="kind"><option value="false">LEDGER</option><option value="true">GROUP</option></select></td>
-            <td><select id="gl-inline-subledger" name="gl_inline_subledger" data-inline-field="subledger">${SUB_LEDGERS.map(t => `<option value="${t}">${t}</option>`).join("")}</select></td>
+            <td><input id="gl-inline-code" name="gl_inline_code" aria-label="New GL Code" data-inline-field="code" readonly placeholder="Auto"></td>
+            <td><input id="gl-inline-name" name="gl_inline_name" aria-label="New Account Name" data-inline-field="name" maxlength="180" placeholder="Type new account name & press Enter…"></td>
+            <td><select id="gl-inline-type" name="gl_inline_type" aria-label="New Account Type" data-inline-field="type">${T.map(t => `<option value="${t}">${t}</option>`).join("")}</select></td>
+            <td><select id="gl-inline-parent" name="gl_inline_parent" aria-label="New Account Parent Group" data-inline-field="parent">${parentOpts("ASSET")}</select></td>
+            <td><select id="gl-inline-kind" name="gl_inline_kind" aria-label="New Account Nature" data-inline-field="kind"><option value="false">LEDGER</option><option value="true">GROUP</option></select></td>
+            <td><select id="gl-inline-subledger" name="gl_inline_subledger" aria-label="New Account Sub-Ledger" data-inline-field="subledger">${SUB_LEDGERS.map(t => `<option value="${t}">${t}</option>`).join("")}</select></td>
             <td class="glm-cell-center"><span class="glm-badge-dr" data-inline-balance>DEBIT</span></td>
-            <td class="glm-cell-center"><input type="checkbox" id="gl-inline-gst" data-inline-field="gst" style="width:18px;height:18px;"></td>
-            <td><input id="gl-inline-tds" data-inline-field="tds" maxlength="12" placeholder="e.g. 194C"></td>
+            <td class="glm-cell-center"><input type="checkbox" id="gl-inline-gst" name="gl_inline_gst" aria-label="New Account GST Applicable" data-inline-field="gst" style="width:18px;height:18px;"></td>
+            <td><input id="gl-inline-tds" name="gl_inline_tds" aria-label="New Account TDS Section" data-inline-field="tds" maxlength="12" placeholder="e.g. 194C"></td>
             <td class="glm-cell-center"><span class="glm-badge glm-badge-active">ACTIVE</span></td>
             <td class="glm-actions-cell"><button type="button" class="glm-inline-save" data-inline-save>＋ Save Row</button></td>
           </tr>` : "";
@@ -781,7 +810,7 @@
       const inputId = options.inputId || ("gl-combo-" + name.replace(/[^a-z0-9_-]+/gi, "_") + "-" + Math.random().toString(36).slice(2, 7));
       const wrap = document.createElement("div");
       wrap.className = "glm-combo";
-      wrap.innerHTML = `<input type="hidden" id="${esc(inputId)}-id" name="${esc(name)}"><input type="text" id="${esc(inputId)}" name="${esc(name)}_label" class="glm-combo-input" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" placeholder="${esc(options.placeholder || "Search GL code or account name…")}"><button type="button" class="glm-combo-clear" aria-label="Clear selection">×</button><div class="glm-combo-menu" role="listbox" hidden></div>`;
+      wrap.innerHTML = `<input type="hidden" id="${esc(inputId)}-id" name="${esc(name)}"><input type="text" id="${esc(inputId)}" name="${esc(name)}_label" aria-label="${esc(options.ariaLabel || options.placeholder || "Search GL Account")}" class="glm-combo-input" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" placeholder="${esc(options.placeholder || "Search GL code or account name…")}"><button type="button" class="glm-combo-clear" aria-label="Clear selection">×</button><div class="glm-combo-menu" role="listbox" hidden></div>`;
       host.replaceChildren(wrap);
       const hidden = wrap.querySelector('input[type="hidden"]');
       const input = wrap.querySelector('input[type="text"]');

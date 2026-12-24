@@ -682,6 +682,12 @@
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }
+.glm-form-grid .glm-field,
+.glm-form-grid label.glm-check {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .glm-form-grid label {
   display: flex;
   flex-direction: column;

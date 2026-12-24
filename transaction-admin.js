@@ -429,40 +429,40 @@
                 <div class="tc-admin-grid">
 
                     <div>
-                        <label>TRANSACTION CODE</label>
+                        <label for="tcaCode">TRANSACTION CODE</label>
                         <input id="tcaCode"
                                maxlength="30"
                                required>
                     </div>
 
                     <div>
-                        <label>TRANSACTION NAME</label>
+                        <label for="tcaName">TRANSACTION NAME</label>
                         <input id="tcaName"
                                maxlength="200"
                                required>
                     </div>
 
                     <div>
-                        <label>MODULE / FORM</label>
+                        <label for="tcaResource">MODULE / FORM</label>
                         <select id="tcaResource"
                                 required></select>
                     </div>
 
                     <div>
-                        <label>REQUIRED ACTION</label>
+                        <label for="tcaAction">REQUIRED ACTION</label>
                         <select id="tcaAction"
                                 required></select>
                     </div>
 
                     <div>
-                        <label>TARGET VIEW CODE</label>
+                        <label for="tcaTarget">TARGET VIEW CODE</label>
                         <input id="tcaTarget"
                                maxlength="80"
                                required>
                     </div>
 
                     <div>
-                        <label>EXECUTION MODE</label>
+                        <label for="tcaMode">EXECUTION MODE</label>
                         <input id="tcaMode"
                                value="DISPLAY"
                                maxlength="30"
@@ -470,7 +470,7 @@
                     </div>
 
                     <div>
-                        <label>DISPLAY ORDER</label>
+                        <label for="tcaOrder">DISPLAY ORDER</label>
                         <input id="tcaOrder"
                                type="number"
                                min="0"
@@ -478,7 +478,7 @@
                     </div>
 
                     <div>
-                        <label>DESCRIPTION</label>
+                        <label for="tcaDescription">DESCRIPTION</label>
                         <input id="tcaDescription">
                     </div>
 
@@ -525,6 +525,7 @@
 
             <input
                 id="tcaSearch"
+                aria-label="Search transaction code or name"
                 placeholder="Search transaction code or name"
             >
 

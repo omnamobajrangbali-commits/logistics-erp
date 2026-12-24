@@ -1260,6 +1260,9 @@ const allowedFiles = [
     "accountmodule.css"
 
 ];
+if (urlPath.startsWith("/api/")) {
+    return deny(res, 404, "API ENDPOINT NOT FOUND");
+}
 if (!allowedFiles.includes(file)) {
     res.writeHead(404);
     return res.end("Not found");
