@@ -2142,6 +2142,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "VHC-REG", group: "MASTER", title: "Vehicle Master Register", module: "MST", desc: "Unified register of all 4 Vehicle forms with Excel export", aliases: "vehicle register combined all export master" },
     { code: "GL-01", group: "FINANCE", title: "Chart of Accounts (GL Master)", module: "FIN", desc: "Excel-style Chart of Accounts, GL hierarchy, GST/TDS flags & Vehicle GL links", aliases: "gl chart of accounts coa finance ledger account master" },
     { code: "TAX-01", group: "FINANCE", title: "TDS & TCS Master (Compliance & Taxes)", module: "FIN", desc: "Domestic TDS, Foreign TDS and TCS section directory with date-effective rates and thresholds", aliases: "tax tds tcs compliance section 194 195 206c 397 206aa" },
+    { code: "GST-001", group: "FINANCE", title: "GST Classification Workbook", module: "FIN", desc: "Separate Outward & Inward Excel-style workbook with HSN/SAC switch, Non-GST freeze, ITC 4(A)/4(B), Schedules I/II/III, PoS, e-Invoice & e-Way", aliases: "gst gst001 gst01 hsn sac rcm itc pos einvoice eway classification" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
     { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
@@ -2166,6 +2167,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
     if (compact === "GL01" || compact === "GL" || compact === "COA" || compact === "CHARTOFACCOUNTS") return "GL-01";
     if (compact === "TAX01" || compact === "TAX" || compact === "TDS" || compact === "TCS" || compact === "TDSTCS" || compact === "TAXMASTER") return "TAX-01";
+    if (compact === "GST001" || compact === "GST01" || compact === "GST" || compact === "GSTCLASS" || compact === "GSTCLASSIFICATION" || compact === "HSNSAC") return "GST-001";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
     if (compact === "BUD01" || compact === "BUD" || compact === "BUDGET" || compact === "BUDGETING") return "BUD-01";
     if (MODULE_CODES.has(compact)) return compact;
@@ -2618,6 +2620,14 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms?.openTaxMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED FINANCE · TAX-01 TDS & TCS MASTER", "success");
       if (input) input.value = "TAX-01";
+      return;
+    }
+
+    if (code === "GST-001") {
+      prepareWorkspaceModuleScreen("FINANCE · GST CLASSIFICATION (GST-001)", "GST-001");
+      window.erpForms?.openGstClassification?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED FINANCE · GST-001 CLASSIFICATION WORKBOOK", "success");
+      if (input) input.value = "GST-001";
       return;
     }
 

@@ -2439,6 +2439,328 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
     }
 
     // =========================================================
+    // FINANCE · GST CLASSIFICATION MASTER (GST-001)
+    // =========================================================
+    if (urlPath.startsWith("/api/finance/gst-classification")) {
+        const gstRules = require("./gst-law-rules");
+        const { buildGstWorkbook } = require("./gst-class-api");
+        const base = "/api/finance/gst-classification";
+        const cid = Number(req.headers["x-company-id"] || session.companyId || 1) || 1;
+        if (!globalThis.__demoGstStores) globalThis.__demoGstStores = new Map();
+        if (!globalThis.__demoGstStores.has(cid)) {
+            const now = new Date().toISOString();
+            const today = now.slice(0, 10);
+            const seedItems = [
+                {
+                    id: 1, company_id: cid, classification_code: "GSTC-0001", supply_direction: "OUTWARD",
+                    classification_name: "GTA Freight Transport (FCM 12%)",
+                    description: "Road goods transport services billed under Forward Charge Mechanism with full ITC.",
+                    status: "ACTIVE", linked_mapped_id: "", is_non_gst: false,
+                    nature_of_supply: "OUT_31A_TAXABLE", goods_or_services: "SERVICES", hsn_code: "", sac_code: "996511",
+                    zero_rated_type: "NOT_APPLICABLE", export_sez_type: "NOT_APPLICABLE",
+                    schedule_ref: "NORMAL_SEC_7", schedule_sub_item: "",
+                    valuation_rule: "SEC_15_1_TRANSACTION_VALUE", is_rcm: false, eligible_itc: true,
+                    itc_available_type: "", itc_reversed_type: "NONE",
+                    law_note: "Normal taxable outward service under GSTR-3B 3.1(a).",
+                    einvoice_supply_type: "B2B", eway_rule_code: "EWB-SERVICE-NA",
+                    igst_rate: 12, cgst_rate: 6, sgst_rate: 6, cess_rate: 0, effective_from: "2025-04-01",
+                    created_at: now, updated_at: now
+                },
+                {
+                    id: 2, company_id: cid, classification_code: "GSTC-0002", supply_direction: "OUTWARD",
+                    classification_name: "Warehouse & Godown Rental (18%)",
+                    description: "Storage and warehousing space leased for commercial cargo.",
+                    status: "ACTIVE", linked_mapped_id: "", is_non_gst: false,
+                    nature_of_supply: "OUT_31A_TAXABLE", goods_or_services: "SERVICES", hsn_code: "", sac_code: "997212",
+                    zero_rated_type: "NOT_APPLICABLE", export_sez_type: "NOT_APPLICABLE",
+                    schedule_ref: "SCHEDULE_II", schedule_sub_item: "II(2)(b) Lease or letting out of building (incl. warehouse/godown) → Supply of SERVICES",
+                    valuation_rule: "SEC_15_1_TRANSACTION_VALUE", is_rcm: false, eligible_itc: true,
+                    itc_available_type: "", itc_reversed_type: "NONE",
+                    law_note: "Schedule II deemed supply of service.",
+                    einvoice_supply_type: "B2B", eway_rule_code: "EWB-SERVICE-NA",
+                    igst_rate: 18, cgst_rate: 9, sgst_rate: 9, cess_rate: 0, effective_from: "2025-04-01",
+                    created_at: now, updated_at: now
+                },
+                {
+                    id: 3, company_id: cid, classification_code: "GSTC-0003", supply_direction: "OUTWARD",
+                    classification_name: "Export Freight Forwarding (Zero-Rated LUT)",
+                    description: "International freight forwarding services supplied under LUT without IGST payment.",
+                    status: "ACTIVE", linked_mapped_id: "", is_non_gst: false,
+                    nature_of_supply: "OUT_31B_ZERO_RATED", goods_or_services: "SERVICES", hsn_code: "", sac_code: "996791",
+                    zero_rated_type: "WITHOUT_PAYMENT_LUT", export_sez_type: "EXPORT_SERVICES",
+                    schedule_ref: "NORMAL_SEC_7", schedule_sub_item: "",
+                    valuation_rule: "RULE_34_FX_RATE", is_rcm: false, eligible_itc: true,
+                    itc_available_type: "", itc_reversed_type: "NONE",
+                    law_note: "Zero-rated supply u/s 16 IGST Act. Active LUT ARN required.",
+                    einvoice_supply_type: "EXPWOP", eway_rule_code: "EWB-SERVICE-NA",
+                    igst_rate: 0, cgst_rate: 0, sgst_rate: 0, cess_rate: 0, effective_from: "2025-04-01",
+                    created_at: now, updated_at: now
+                },
+                {
+                    id: 4, company_id: cid, classification_code: "GSTC-0004", supply_direction: "OUTWARD",
+                    classification_name: "Agricultural Produce Transport (Exempt)",
+                    description: "Exempted road transport of notified agricultural produce.",
+                    status: "ACTIVE", linked_mapped_id: "", is_non_gst: false,
+                    nature_of_supply: "OUT_31C_NIL_EXEMPT", goods_or_services: "SERVICES", hsn_code: "", sac_code: "996511",
+                    zero_rated_type: "NOT_APPLICABLE", export_sez_type: "NOT_APPLICABLE",
+                    schedule_ref: "NORMAL_SEC_7", schedule_sub_item: "",
+                    valuation_rule: "SEC_15_1_TRANSACTION_VALUE", is_rcm: false, eligible_itc: true,
+                    itc_available_type: "", itc_reversed_type: "NONE",
+                    law_note: "Notification 12/2017-CT (Rate) Entry 21.",
+                    einvoice_supply_type: "EXEMPT", eway_rule_code: "EWB-EXEMPT",
+                    igst_rate: 0, cgst_rate: 0, sgst_rate: 0, cess_rate: 0, effective_from: "2025-04-01",
+                    created_at: now, updated_at: now
+                },
+                {
+                    id: 5, company_id: cid, classification_code: "GSTC-0005", supply_direction: "INWARD",
+                    classification_name: "Hired Truck GTA Freight (RCM 5%)",
+                    description: "Inward GTA lorry hire liable to Reverse Charge Mechanism u/s 9(3).",
+                    status: "ACTIVE", linked_mapped_id: "", is_non_gst: false,
+                    nature_of_supply: "IN_31D_RCM", goods_or_services: "SERVICES", hsn_code: "", sac_code: "996511",
+                    zero_rated_type: "NOT_APPLICABLE", export_sez_type: "NOT_APPLICABLE",
+                    schedule_ref: "NORMAL_SEC_7", schedule_sub_item: "",
+                    valuation_rule: "SEC_15_1_TRANSACTION_VALUE", is_rcm: true, eligible_itc: true,
+                    itc_available_type: "4A3_RCM", itc_reversed_type: "NONE",
+                    law_note: "RCM paid in cash, ITC claimed in GSTR-3B Table 4(A)(3).",
+                    einvoice_supply_type: "NA", eway_rule_code: "EWB-SERVICE-NA",
+                    igst_rate: 5, cgst_rate: 2.5, sgst_rate: 2.5, cess_rate: 0, effective_from: "2025-04-01",
+                    created_at: now, updated_at: now
+                },
+                {
+                    id: 6, company_id: cid, classification_code: "GSTC-0006", supply_direction: "INWARD",
+                    classification_name: "Commercial Tyres & Spares Purchase (18%)",
+                    description: "Taxable inward purchase of heavy commercial vehicle tyres and spare parts.",
+                    status: "ACTIVE", linked_mapped_id: "", is_non_gst: false,
+                    nature_of_supply: "IN_TAXABLE", goods_or_services: "GOODS", hsn_code: "401120", sac_code: "",
+                    zero_rated_type: "NOT_APPLICABLE", export_sez_type: "NOT_APPLICABLE",
+                    schedule_ref: "NORMAL_SEC_7", schedule_sub_item: "",
+                    valuation_rule: "SEC_15_1_TRANSACTION_VALUE", is_rcm: false, eligible_itc: true,
+                    itc_available_type: "4A5_ALL_OTHER", itc_reversed_type: "NONE",
+                    law_note: "Standard eligible ITC under Table 4(A)(5).",
+                    einvoice_supply_type: "NA", eway_rule_code: "EWB-STD-50K",
+                    igst_rate: 18, cgst_rate: 9, sgst_rate: 9, cess_rate: 0, effective_from: "2025-04-01",
+                    created_at: now, updated_at: now
+                },
+                {
+                    id: 7, company_id: cid, classification_code: "GSTC-0007", supply_direction: "INWARD",
+                    classification_name: "High-Speed Diesel (Fleet Fuel)",
+                    description: "Non-GST petroleum fuel — GST tax, HSN/SAC & ITC frozen automatically.",
+                    status: "ACTIVE", linked_mapped_id: "", is_non_gst: true,
+                    nature_of_supply: "IN_NON_GST", goods_or_services: "GOODS", hsn_code: "", sac_code: "",
+                    zero_rated_type: "NOT_APPLICABLE", export_sez_type: "NOT_APPLICABLE",
+                    schedule_ref: "NORMAL_SEC_7", schedule_sub_item: "",
+                    valuation_rule: "SEC_15_1_TRANSACTION_VALUE", is_rcm: false, eligible_itc: false,
+                    itc_available_type: "", itc_reversed_type: "NONE",
+                    law_note: "Sec 9(2) CGST Act — High-speed diesel outside GST levy.",
+                    einvoice_supply_type: "NA", eway_rule_code: "EWB-EXEMPT",
+                    igst_rate: 0, cgst_rate: 0, sgst_rate: 0, cess_rate: 0, effective_from: today,
+                    created_at: now, updated_at: now
+                }
+            ];
+            globalThis.__demoGstStores.set(cid, {
+                nextId: 8,
+                nextRateId: 8,
+                nextAuditId: 8,
+                items: seedItems,
+                posRules: gstRules.DEFAULT_POS_RULES.map((r, i) => ({ id: i + 1, company_id: cid, ...r, is_active: true })),
+                eeRules: gstRules.DEFAULT_EE_RULES.map((r, i) => ({ id: i + 1, company_id: cid, ...r, is_active: true })),
+                rates: seedItems.map((x, i) => ({
+                    id: i + 1, classification_id: x.id, company_id: cid,
+                    classification_code: x.classification_code, classification_name: x.classification_name,
+                    supply_direction: x.supply_direction,
+                    igst_rate: x.igst_rate, cgst_rate: x.cgst_rate, sgst_rate: x.sgst_rate, cess_rate: x.cess_rate,
+                    effective_from: x.effective_from, effective_to: null, notification_ref: "Seed Default",
+                    reason: "Initial classification rate", created_at: now
+                })),
+                audits: seedItems.map((x, i) => ({
+                    id: i + 1, company_id: cid, classification_id: x.id, classification_code: x.classification_code,
+                    action: "CREATE", summary: `Created ${x.supply_direction} classification: ${x.classification_name}`,
+                    changed_by_name: DEMO_USER.full_name, changed_at: now
+                }))
+            });
+        }
+        const st = globalThis.__demoGstStores.get(cid);
+        const addAudit = (item, action, summary) => {
+            st.audits.unshift({
+                id: st.nextAuditId++, company_id: cid,
+                classification_id: item?.id || null,
+                classification_code: item?.classification_code || "",
+                action, summary, changed_by_name: DEMO_USER.full_name,
+                changed_at: new Date().toISOString()
+            });
+        };
+
+        if (req.method === "GET" && urlPath === base) {
+            return sendJson(res, 200, {
+                success: true,
+                items: st.items,
+                posRules: st.posRules,
+                eeRules: st.eeRules,
+                rateHistory: st.rates,
+                auditTrail: st.audits,
+                counts: {
+                    total: st.items.length,
+                    outward: st.items.filter(x => x.supply_direction === "OUTWARD").length,
+                    inward: st.items.filter(x => x.supply_direction === "INWARD").length,
+                    rcm: st.items.filter(x => x.supply_direction === "INWARD" && x.is_rcm).length,
+                    nonGst: st.items.filter(x => x.is_non_gst).length
+                },
+                meta: gstRules.getMetadataBundle(),
+                permissions: { canManage: true }
+            });
+        }
+        if (req.method === "GET" && urlPath === base + "/export.xlsx") {
+            const buf = Buffer.from(await buildGstWorkbook({
+                items: st.items, posRules: st.posRules, eeRules: st.eeRules,
+                rates: st.rates, audits: st.audits
+            }));
+            res.writeHead(200, {
+                "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Content-Disposition": 'attachment; filename="RAJA-ERP-GST-001-Classifications.xlsx"',
+                "Cache-Control": "no-store",
+                "Content-Length": buf.length
+            });
+            res.end(buf);
+            return true;
+        }
+        if (req.method === "POST" && urlPath === base) {
+            const raw = await readBody(req);
+            const parsed = gstRules.normalizeClassificationPayload(raw, null);
+            if (!parsed.ok) return deny(res, 400, parsed.message);
+            const id = st.nextId++;
+            const code = `GSTC-${String(id).padStart(4, "0")}`;
+            const now = new Date().toISOString();
+            const item = { id, company_id: cid, classification_code: code, ...parsed.data, created_at: now, updated_at: now };
+            st.items.unshift(item);
+            st.rates.unshift({
+                id: st.nextRateId++, classification_id: id, company_id: cid,
+                classification_code: code, classification_name: item.classification_name,
+                supply_direction: item.supply_direction,
+                igst_rate: item.igst_rate, cgst_rate: item.cgst_rate, sgst_rate: item.sgst_rate, cess_rate: item.cess_rate,
+                effective_from: item.effective_from, effective_to: null,
+                notification_ref: String(raw.notification_ref || "").trim(),
+                reason: "Initial classification rate", created_at: now
+            });
+            addAudit(item, "CREATE", `Created ${item.supply_direction} classification: ${item.classification_name}`);
+            return sendJson(res, 201, { success: true, item });
+        }
+        if (req.method === "POST" && urlPath === base + "/bulk-delete") {
+            const raw = await readBody(req);
+            const idSet = new Set((Array.isArray(raw.ids) ? raw.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0));
+            const before = st.items.length;
+            const removed = st.items.filter(x => idSet.has(x.id));
+            st.items = st.items.filter(x => !idSet.has(x.id));
+            st.rates = st.rates.filter(r => !idSet.has(r.classification_id));
+            removed.forEach(x => addAudit(x, "DELETE", `Deleted ${x.supply_direction} classification: ${x.classification_name}`));
+            const deletedCount = before - st.items.length;
+            return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deleted ${deletedCount} classification(s).` });
+        }
+        if (req.method === "POST" && urlPath === base + "/pos-rules") {
+            const d = await readBody(req);
+            const ruleCode = String(d.rule_code || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 32);
+            const sectionRef = String(d.section_ref || "").trim();
+            const scenarioName = String(d.scenario_name || "").trim();
+            const posDet = String(d.pos_determined_by || "").trim();
+            const autoTreat = String(d.auto_treatment || "").trim();
+            if (!ruleCode || !sectionRef || !scenarioName || !posDet || !autoTreat) return deny(res, 400, "ALL REQUIRED POS RULE FIELDS MUST BE FILLED.");
+            const existing = st.posRules.find(r => r.rule_code === ruleCode);
+            const rec = {
+                id: existing?.id || st.posRules.length + 1,
+                company_id: cid, rule_code: ruleCode, section_ref: sectionRef,
+                supply_type: String(d.supply_type || "SERVICES").toUpperCase() === "GOODS" ? "GOODS" : "SERVICES",
+                scenario_name: scenarioName, pos_determined_by: posDet,
+                auto_treatment: autoTreat, ledger_trigger: String(d.ledger_trigger || "").trim(), is_active: true
+            };
+            if (existing) Object.assign(existing, rec); else st.posRules.push(rec);
+            return sendJson(res, 200, { success: true, rule: rec });
+        }
+        if (req.method === "POST" && urlPath === base + "/ee-rules") {
+            const d = await readBody(req);
+            const ruleCode = String(d.rule_code || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 32);
+            const ruleName = String(d.rule_name || "").trim();
+            if (!ruleCode || !ruleName) return deny(res, 400, "RULE CODE AND RULE NAME ARE REQUIRED.");
+            const existing = st.eeRules.find(r => r.rule_code === ruleCode);
+            const rec = {
+                id: existing?.id || st.eeRules.length + 1,
+                company_id: cid,
+                category: String(d.category || "EINVOICE").toUpperCase() === "EWAY_BILL" ? "EWAY_BILL" : "EINVOICE",
+                rule_code: ruleCode, rule_name: ruleName,
+                applies_when: String(d.applies_when || "").trim(),
+                portal_code: String(d.portal_code || "").trim(),
+                threshold_rule: String(d.threshold_rule || "").trim(),
+                exemption_note: String(d.exemption_note || "").trim(),
+                is_active: true
+            };
+            if (existing) Object.assign(existing, rec); else st.eeRules.push(rec);
+            return sendJson(res, 200, { success: true, rule: rec });
+        }
+        const m = urlPath.match(/^\/api\/finance\/gst-classification\/(\d+)(?:\/(rates|status))?$/);
+        if (m && req.method === "PUT" && !m[2]) {
+            const id = Number(m[1]);
+            const idx = st.items.findIndex(x => x.id === id);
+            if (idx < 0) return deny(res, 404, "CLASSIFICATION NOT FOUND");
+            const oldRow = st.items[idx];
+            const raw = await readBody(req);
+            const parsed = gstRules.normalizeClassificationPayload(raw, oldRow);
+            if (!parsed.ok) return deny(res, 400, parsed.message);
+            const updated = { ...oldRow, ...parsed.data, updated_at: new Date().toISOString() };
+            st.items[idx] = updated;
+            const rateChanged = Number(oldRow.igst_rate) !== Number(updated.igst_rate) || Number(oldRow.cess_rate) !== Number(updated.cess_rate);
+            if (rateChanged) {
+                st.rates.unshift({
+                    id: st.nextRateId++, classification_id: id, company_id: cid,
+                    classification_code: updated.classification_code, classification_name: updated.classification_name,
+                    supply_direction: updated.supply_direction,
+                    igst_rate: updated.igst_rate, cgst_rate: updated.cgst_rate, sgst_rate: updated.sgst_rate, cess_rate: updated.cess_rate,
+                    effective_from: updated.effective_from, effective_to: null,
+                    notification_ref: String(raw.notification_ref || "").trim(),
+                    reason: "Updated via classification edit", created_at: new Date().toISOString()
+                });
+            }
+            addAudit(updated, "UPDATE", `Updated ${updated.supply_direction} classification: ${updated.classification_name}${rateChanged ? ` (IGST ${oldRow.igst_rate}% → ${updated.igst_rate}%)` : ""}`);
+            return sendJson(res, 200, { success: true, item: updated });
+        }
+        if (m && req.method === "POST" && m[2] === "rates") {
+            const id = Number(m[1]);
+            const item = st.items.find(x => x.id === id);
+            if (!item) return deny(res, 404, "CLASSIFICATION NOT FOUND");
+            if (item.is_non_gst) return deny(res, 400, "CANNOT ADD GST RATE TO A NON-GST SUPPLY.");
+            const raw = await readBody(req);
+            const igst = Number(raw.igst_rate);
+            const cess = Number(raw.cess_rate || 0);
+            const effFrom = String(raw.effective_from || "").trim();
+            if (!Number.isFinite(igst) || igst < 0 || igst > 100 || !/^\d{4}-\d{2}-\d{2}$/.test(effFrom)) {
+                return deny(res, 400, "VALID IGST RATE (0-100) AND EFFECTIVE FROM DATE REQUIRED.");
+            }
+            const cgst = gstRules.round4(igst / 2);
+            const sgst = gstRules.round4(igst / 2);
+            const rec = {
+                id: st.nextRateId++, classification_id: id, company_id: cid,
+                classification_code: item.classification_code, classification_name: item.classification_name,
+                supply_direction: item.supply_direction,
+                igst_rate: igst, cgst_rate: cgst, sgst_rate: sgst, cess_rate: cess,
+                effective_from: effFrom, effective_to: raw.effective_to || null,
+                notification_ref: String(raw.notification_ref || "").trim(),
+                reason: String(raw.reason || "").trim(), created_at: new Date().toISOString()
+            };
+            st.rates.unshift(rec);
+            item.igst_rate = igst; item.cgst_rate = cgst; item.sgst_rate = sgst; item.cess_rate = cess; item.effective_from = effFrom;
+            addAudit(item, "RATE_CHANGE", `Rate updated to IGST ${igst}% (CGST ${cgst}% / SGST ${sgst}%) effective ${effFrom}`);
+            return sendJson(res, 201, { success: true, rate: rec });
+        }
+        if (m && req.method === "PATCH" && m[2] === "status") {
+            const id = Number(m[1]);
+            const item = st.items.find(x => x.id === id);
+            if (!item) return deny(res, 404, "CLASSIFICATION NOT FOUND");
+            const d = await readBody(req);
+            item.status = String(d.status || "").toUpperCase() === "INACTIVE" ? "INACTIVE" : "ACTIVE";
+            addAudit(item, "STATUS_CHANGE", `Status changed to ${item.status}`);
+            return sendJson(res, 200, { success: true, item });
+        }
+        return deny(res, 404, "GST CLASSIFICATION DEMO ENDPOINT NOT FOUND");
+    }
+
+    // =========================================================
     // FINANCE · COMPLIANCE & TAXES (TAX-01 TDS / TCS MASTER)
     // Starts intentionally empty — zero fabricated rows.
     // =========================================================

@@ -1273,6 +1273,15 @@ function openTaxMaster(opts={}) {
   else host.textContent="TDS & TCS Master module is unavailable. Reload the ERP page.";
  }
 }
+function openGstClassification(opts={}) {
+ if(!cid())return;
+ if(!opts.forceReload&&erpWindowManager.has("GST-001")){erpWindowManager.focus("GST-001");return;}
+ const host=erpWindowManager.mount("GST-001",{title:"FINANCE · GST CLASSIFICATION WORKBOOK (GST-001)",tcode:"GST-001",module:"FIN",fresh:true,onClose:opts.onClose});
+ if(host){
+  if(window.erpGstClassification?.render)window.erpGstClassification.render(host);
+  else host.textContent="GST Classification module is unavailable. Reload the ERP page.";
+ }
+}
 function renderFinanceWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
@@ -1299,12 +1308,18 @@ function renderFinanceWorkspace(host){
      <p>Domestic TDS, Foreign TDS and TCS section directory with date-effective rates, thresholds, Section 397(2)/206AA fallbacks and auto-fetch lookup.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenTaxMaster">OPEN TDS &amp; TCS MASTER →</button>
     </article>
+    <article class="ef-ops-card is-blue">
+     <span>03 · GST COMPLIANCE</span><h3>GST Classification (GST-001)</h3>
+     <p>Excel-style workbook with separate Outward &amp; Inward sheets, HSN/SAC auto-switch, Non-GST freeze, Table 4 Eligible ITC, Schedules I/II/III, Valuation Rules, PoS Rules, e-Invoice &amp; e-Way Bill.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenGstClass">OPEN GST CLASSIFICATION →</button>
+    </article>
    </div>
   </div>
  </section>`;
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("efOpenGlMaster").onclick=()=>openGlMaster();
  $("efOpenTaxMaster").onclick=()=>openTaxMaster();
+ $("efOpenGstClass").onclick=()=>openGstClassification();
 }
 
 /* ========================================================
@@ -2688,7 +2703,8 @@ window.erpForms={
  openReportWorkspace:reportWorkspace,
  openModuleHome:home,
  openGlMaster:openGlMaster,
- openTaxMaster:openTaxMaster
+ openTaxMaster:openTaxMaster,
+ openGstClassification:openGstClassification
 };
  function lookup(inputId,type,addButton){
  let timer;

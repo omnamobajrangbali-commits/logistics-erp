@@ -3756,7 +3756,7 @@
             return nativeFetch(input, init);
         }
 
-        if ((parsed.pathname.startsWith("/api/finance/gl-accounts") || parsed.pathname === "/api/vhc-basic" || parsed.pathname.startsWith("/api/vhc-basic/")) && !window.__erpStaticPreviewNoApi) {
+        if ((parsed.pathname.startsWith("/api/finance/gl-accounts") || parsed.pathname.startsWith("/api/finance/gst-classification") || parsed.pathname === "/api/vhc-basic" || parsed.pathname.startsWith("/api/vhc-basic/")) && !window.__erpStaticPreviewNoApi) {
             const sendLive = () => nativeFetch(input, { ...init, credentials: "same-origin" });
             try {
                 let liveRes = await sendLive();

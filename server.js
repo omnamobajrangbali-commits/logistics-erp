@@ -16,6 +16,7 @@ const vhcBasicApi = require("./vhc-basic-api");
 const transactionApi = require("./transaction-api");
 const accountModuleApi = require("./accountmodule-api");
 const taxMasterApi = require("./tax-master-api");
+const gstClassApi = require("./gst-class-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
@@ -473,6 +474,7 @@ if (req.method === "GET" && urlPath === "/health") {
         // GL Master and Tax Master have their own Finance/Admin RBAC checks; keep these exceptions scoped to these APIs only.
         if(urlPath.startsWith("/api/finance/gl-accounts")) return await accountModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/finance/tax-master")) return await taxMasterApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
+        if(urlPath.startsWith("/api/finance/gst-classification")) return await gstClassApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
         if (user?.is_super_admin !== true) {
@@ -1280,6 +1282,8 @@ const allowedFiles = [
     "accountmodule.css",
     "tax-master.js",
     "tax-master.css",
+    "gst-classification.js",
+    "gst-classification.css",
     "bulk-select.js",
     "bulk-select.css"
 
@@ -1327,6 +1331,7 @@ async function runStartupSchemas() {
         ["PARTY MASTER", () => partyApi.ensureSchema(pool)],
         ["GL MASTER", () => accountModuleApi.ensureSchema(pool)],
         ["TAX MASTER", () => taxMasterApi.ensureSchema(pool).then(() => taxMasterApi.seedFromDefaultFile(pool))],
+        ["GST MASTER", () => gstClassApi.ensureSchema(pool)],
         ["VHC-01", () => vhcBasicApi.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {
