@@ -44,11 +44,13 @@
   }
   async function refreshInlineCode(){
    const tr=root.querySelector("[data-inline-row]");if(!tr)return;
-   const type=tr.querySelector('[data-inline-field="type"]').value,parent=tr.querySelector('[data-inline-field="parent"]').value;
+   const type=tr.querySelector('[data-inline-field="type"]').value,parentSelect=tr.querySelector('[data-inline-field="parent"]');
+   let parent=parentSelect.value;
    const balance=tr.querySelector("[data-inline-balance]");balance.textContent=normal(type);
-   const parentSelect=tr.querySelector('[data-inline-field="parent"]'),selected=parent;
+   const validParent=accounts.some(a=>a.id===parent&&a.is_group&&a.status==="ACTIVE"&&a.account_type===type);
+   if(parent&&!validParent)parent="";
    parentSelect.innerHTML='<option value="">No Parent Group</option>'+accounts.filter(a=>a.is_group&&a.status==="ACTIVE"&&a.account_type===type).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.gl_code+" · "+a.account_name)+'</option>').join("");
-   parentSelect.value=selected;
+   parentSelect.value=parent;
    try{const q=new URLSearchParams({type});if(parent)q.set("parent_gl_id",parent);const d=await req(API+"/next-code?"+q);const code=tr.querySelector('[data-inline-field="code"]');if(code&&tr.isConnected)code.value=d.gl_code;}catch(e){msg(root,e.message,"error");}
   }
   async function saveInlineRow(){
