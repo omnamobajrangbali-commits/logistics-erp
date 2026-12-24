@@ -51,7 +51,12 @@ async function api(url,body,methodOverride){
    );
   }
   const data=await response.json();
-  if(!response.ok||!data.success)throw Error(data.message||`REQUEST FAILED (HTTP ${response.status})`);
+  if(!response.ok||!data.success){
+   const err=Error(data.message||`REQUEST FAILED (HTTP ${response.status})`);
+   err.status=response.status;
+   err.payload=data;
+   throw err;
+  }
   return data;
  }
  throw lastErr||Error(`REQUEST FAILED FOR ${url}`);

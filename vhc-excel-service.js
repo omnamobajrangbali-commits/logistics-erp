@@ -294,13 +294,10 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
     });
   });
 
-  const totalEntryRows = Math.max(150, rows.length + 50);
-  for (let r = startRow + rows.length; r < startRow + totalEntryRows; r++) {
-    const rowObj = ws.getRow(r);
-    for (let c = 1; c <= colCount; c++) {
-      rowObj.getCell(c).protection = { locked: false };
-    }
-  }
+  const isWide = colCount > 45;
+  const totalEntryRows = isWide
+    ? Math.max(60, rows.length + 20)
+    : Math.max(100, rows.length + 30);
 
   let lookupWs = wb.getWorksheet("_LISTS");
   if (!lookupWs) {
@@ -331,19 +328,33 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
       formula = `'_LISTS'!$${listLetter}$1:$${listLetter}$${vals.length}`;
       cacheCols.set(cacheKey, formula);
     }
-    for (let r = startRow; r < startRow + totalEntryRows; r++) {
-      ws.getCell(`${colLetter}${r}`).dataValidation = {
-        type: "list",
-        allowBlank: !col.required,
-        formulae: [formula],
-        showErrorMessage: !col.optionType,
-        errorTitle: col.optionType ? "Custom value allowed" : "Invalid Selection",
-        error: col.optionType ? "Select from list or type a new value." : `Please select one of: ${vals.join(", ")}`
-      };
+    const endRow = startRow + totalEntryRows - 1;
+    const rule = {
+      type: "list",
+      allowBlank: !col.required,
+      formulae: [formula],
+      showErrorMessage: !col.optionType,
+      errorTitle: col.optionType ? "Custom value allowed" : "Invalid Selection",
+      error: col.optionType ? "Select from list or type a new value." : `Please select one of: ${vals.join(", ")}`
+    };
+    if (ws.dataValidations && typeof ws.dataValidations.add === "function") {
+      ws.dataValidations.add(`${colLetter}${startRow}:${colLetter}${endRow}`, rule);
+    } else {
+      for (let r = startRow; r <= endRow; r++) {
+        ws.getCell(`${colLetter}${r}`).dataValidation = rule;
+      }
     }
   });
 
   if (opts.protect !== false) {
+    // Unlock entry rows without forcing massive per-cell XML bloat on very wide compliance sheets
+    const unlockRows = isWide ? Math.max(rows.length + 10, 25) : totalEntryRows;
+    for (let r = startRow + rows.length; r < startRow + unlockRows; r++) {
+      const rowObj = ws.getRow(r);
+      for (let c = 1; c <= colCount; c++) {
+        rowObj.getCell(c).protection = { locked: false };
+      }
+    }
     ws.protect(SHEET_LOCK_PASS, {
       selectLockedCells: true,
       selectUnlockedCells: true,
@@ -408,23 +419,25 @@ function addMetaSheet(wb, moduleKey, schema) {
 }
 
 async function buildTemplateWorkbook(moduleKey, options = {}, catalogItems = null) {
-  const schema = getSchema(moduleKey, catalogItems);
+  const targetMod = String(moduleKey || "").trim().toLowerCase();
+  const schema = getSchema(targetMod, catalogItems);
   if (!schema) throw Object.assign(new Error("Invalid Excel template module."), { statusCode: 400 });
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA ERP";
   wb.created = new Date();
-  addFormattedSheet(wb, moduleKey, schema, [], options, { protect: true });
-  addInstructionsSheet(wb, moduleKey, schema);
-  addMetaSheet(wb, moduleKey, schema);
+  addFormattedSheet(wb, targetMod, schema, [], options, { protect: true });
+  addInstructionsSheet(wb, targetMod, schema);
+  addMetaSheet(wb, targetMod, schema);
   return await wb.xlsx.writeBuffer();
 }
 
 async function buildExportWorkbook(moduleKey, rowsByModule, options = {}, catalogItems = null) {
+  const targetMod = String(moduleKey || "").trim().toLowerCase();
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA ERP";
   wb.created = new Date();
 
-  if (moduleKey === "master") {
+  if (targetMod === "master") {
     const summaryRows = rowsByModule.master || [];
     const sumWs = wb.addWorksheet("Master Summary", { views: [{ state: "frozen", ySplit: 3, xSplit: 1 }] });
     const sumHeaders = [
@@ -489,72 +502,297 @@ async function buildExportWorkbook(moduleKey, rowsByModule, options = {}, catalo
     return await wb.xlsx.writeBuffer();
   }
 
-  const schema = getSchema(moduleKey, catalogItems);
+  const schema = getSchema(targetMod, catalogItems);
   if (!schema) throw Object.assign(new Error("Invalid Excel export module."), { statusCode: 400 });
-  addFormattedSheet(wb, moduleKey, schema, rowsByModule[moduleKey] || [], options, { protect: true });
-  addInstructionsSheet(wb, moduleKey, schema);
-  addMetaSheet(wb, moduleKey, schema);
+  addFormattedSheet(wb, targetMod, schema, rowsByModule[targetMod] || [], options, { protect: true });
+  addInstructionsSheet(wb, targetMod, schema);
+  addMetaSheet(wb, targetMod, schema);
   return await wb.xlsx.writeBuffer();
 }
+
+const KNOWN_MODULES = ["basic", "body", "compliance", "maintenance", "accounting"];
+const KNOWN_MODULE_SET = new Set(KNOWN_MODULES);
 
 function cellToString(val) {
   if (val === undefined || val === null) return "";
   if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString().slice(0, 10);
   if (typeof val === "object") {
-    if (val.text !== undefined) return String(val.text).trim();
-    if (Array.isArray(val.richText)) return val.richText.map(t => t.text || "").join("").trim();
+    if (val.text !== undefined) return String(val.text).replace(/\u00A0/g, " ").trim();
+    if (Array.isArray(val.richText)) return val.richText.map(t => t.text || "").join("").replace(/\u00A0/g, " ").trim();
     if (val.result !== undefined) return cellToString(val.result);
+    if (val.hyperlink !== undefined && val.text !== undefined) return String(val.text).trim();
     return "";
   }
-  return String(val).trim();
+  return String(val).replace(/\u00A0/g, " ").trim();
+}
+
+function normHeader(val) {
+  return cellToString(val)
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normSheetName(val) {
+  return String(val || "")
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function readMetaSheetCaseInsensitive(wb) {
+  const meta = wb.worksheets.find(s => String(s.name || "").trim().toLowerCase() === "_vhc_meta");
+  if (!meta) return { exists: false, sheetName: null, module: "", tcode: "", sig: "", generatedAt: "", raw: {} };
+  const raw = {};
+  const maxR = Math.min(Math.max(meta.rowCount || 0, 10), 25);
+  for (let r = 1; r <= maxR; r++) {
+    const k = cellToString(meta.getCell(r, 1).value).toLowerCase().replace(/[^a-z0-9_]/g, "");
+    const v = cellToString(meta.getCell(r, 2).value);
+    if (k && v !== "") raw[k] = v;
+  }
+  const modRaw = raw.module || raw.mod || raw.modulekey || raw.form || "";
+  const modNorm = String(modRaw).trim().toLowerCase();
+  return {
+    exists: true,
+    sheetName: meta.name,
+    module: modNorm,
+    tcode: String(raw.tcode || raw.t_code || "").trim().toUpperCase(),
+    sig: String(raw.sig || raw.signature || raw.headersig || "").trim().toLowerCase(),
+    generatedAt: raw.generated_at || raw.generatedat || "",
+    raw
+  };
+}
+
+function scoreSheetAgainstSchema(ws, schema) {
+  if (!ws || !schema) return { exactMatches: 0, total: 0, ratio: 0, mismatches: [] };
+  const expectedHeaders = schema.columns.map(c => normHeader(c.header));
+  const row3 = ws.getRow(3);
+  let exactMatches = 0;
+  const mismatches = [];
+  for (let i = 0; i < expectedHeaders.length; i++) {
+    const actual = normHeader(row3.getCell(i + 1).value);
+    if (actual.toLowerCase() === expectedHeaders[i].toLowerCase()) {
+      exactMatches++;
+    } else {
+      mismatches.push({
+        col: i + 1,
+        expected: schema.columns[i].header,
+        found: actual || "(empty)"
+      });
+    }
+  }
+  return {
+    exactMatches,
+    total: expectedHeaders.length,
+    ratio: expectedHeaders.length ? exactMatches / expectedHeaders.length : 0,
+    mismatches
+  };
+}
+
+function detectModuleFromWorkbook(wb, catalogItems = null) {
+  const visibleSheets = wb.worksheets.filter(s => {
+    const n = String(s.name || "").trim();
+    return n && !n.startsWith("_") && n.toUpperCase() !== "INSTRUCTIONS";
+  });
+  let best = {
+    detectedModule: "unknown",
+    matchedSheet: null,
+    headerScore: 0,
+    sheetNameMatched: false,
+    mismatches: []
+  };
+
+  for (const mk of KNOWN_MODULES) {
+    const sc = getSchema(mk, catalogItems);
+    if (!sc) continue;
+    const targetNorm = normSheetName(sc.sheetName);
+    for (const ws of visibleSheets) {
+      const wsNorm = normSheetName(ws.name);
+      const sheetNameMatched = wsNorm === targetNorm || wsNorm.includes(mk);
+      const scored = scoreSheetAgainstSchema(ws, sc);
+      const rank = scored.ratio * 10 + (wsNorm === targetNorm ? 1.5 : sheetNameMatched ? 0.3 : 0);
+      const bestRank = best.headerScore * 10 + (best.sheetNameMatched ? 1.5 : 0);
+      if (scored.ratio >= 0.45 && rank > bestRank) {
+        best = {
+          detectedModule: mk,
+          matchedSheet: ws.name,
+          headerScore: scored.ratio,
+          sheetNameMatched: wsNorm === targetNorm,
+          mismatches: scored.mismatches
+        };
+      }
+    }
+  }
+
+  return {
+    ...best,
+    visibleSheetNames: visibleSheets.map(s => s.name)
+  };
+}
+
+function makeTemplateError(message, details = {}) {
+  return Object.assign(new Error(message), {
+    statusCode: 400,
+    details
+  });
+}
+
+async function parseAndValidateExcelDetailed(moduleKey, buffer, catalogItems = null) {
+  const t0 = Date.now();
+  const targetMod = String(moduleKey || "").trim().toLowerCase();
+  const schema = getSchema(targetMod, catalogItems);
+  if (!schema) {
+    throw makeTemplateError(`Invalid Excel upload module "${targetMod || "(empty)"}".`, {
+      errorCode: "INVALID_MODULE",
+      expectedModule: targetMod || "unknown",
+      detectedModule: "unknown"
+    });
+  }
+
+  const wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(buffer);
+  } catch (err) {
+    throw makeTemplateError("Could not read uploaded .xlsx file. Please upload a valid Excel workbook downloaded from RAJA ERP.", {
+      errorCode: "INVALID_XLSX",
+      expectedModule: targetMod,
+      detectedModule: "unknown",
+      parseError: err?.message || "Corrupt or unsupported workbook"
+    });
+  }
+
+  const meta = readMetaSheetCaseInsensitive(wb);
+  const fallback = detectModuleFromWorkbook(wb, catalogItems);
+  const visibleSheets = wb.worksheets.filter(s => {
+    const n = String(s.name || "").trim();
+    return n && !n.startsWith("_") && n.toUpperCase() !== "INSTRUCTIONS";
+  });
+  const targetNorm = normSheetName(schema.sheetName);
+
+  // Locate target worksheet case-insensitively before falling back to first visible sheet
+  const ws =
+    visibleSheets.find(s => normSheetName(s.name) === targetNorm) ||
+    visibleSheets.find(s => normSheetName(s.name).includes(targetMod)) ||
+    visibleSheets[0] ||
+    null;
+
+  if (!ws) {
+    throw makeTemplateError(`Worksheet "${schema.sheetName}" not found in uploaded file.`, {
+      errorCode: "WORKSHEET_NOT_FOUND",
+      expectedModule: targetMod,
+      detectedModule: "unknown",
+      expectedSheet: schema.sheetName,
+      detectedSheets: fallback.visibleSheetNames
+    });
+  }
+
+  const targetScore = scoreSheetAgainstSchema(ws, schema);
+  const expectedSig = computeHeaderSig(targetMod, schema).toLowerCase();
+  const sigMatch = Boolean(meta.sig && meta.sig === expectedSig);
+  const headersMatchFully = targetScore.mismatches.length === 0;
+
+  // Validate module identity — NEVER default detectedModule to "basic"!
+  let resolvedDetected = "unknown";
+  if (meta.module) {
+    if (meta.module === targetMod) {
+      resolvedDetected = targetMod;
+    } else if (headersMatchFully && normSheetName(ws.name) === targetNorm) {
+      // Header + sheet name unambiguously match the expected module; accept even if stale _VHC_META text differed
+      resolvedDetected = targetMod;
+    } else {
+      resolvedDetected = KNOWN_MODULE_SET.has(meta.module)
+        ? meta.module
+        : (fallback.detectedModule || "unknown");
+      throw makeTemplateError(
+        `Wrong template uploaded! Expected ${schema.sheetName} (${targetMod}) template, got "${resolvedDetected}".`,
+        {
+          errorCode: "TEMPLATE_MODULE_MISMATCH",
+          expectedModule: targetMod,
+          detectedModule: resolvedDetected,
+          metaModule: meta.module,
+          expectedSheet: schema.sheetName,
+          detectedSheets: fallback.visibleSheetNames,
+          signatureMatch: sigMatch,
+          headerMatchRatio: Number(targetScore.ratio.toFixed(3)),
+          mismatches: targetScore.mismatches.slice(0, 15)
+        }
+      );
+    }
+  } else {
+    resolvedDetected = headersMatchFully ? targetMod : (fallback.detectedModule || "unknown");
+    if (resolvedDetected !== targetMod) {
+      throw makeTemplateError(
+        `Wrong or unrecognized template uploaded! Expected ${schema.sheetName} (${targetMod}) template, detected "${resolvedDetected}".`,
+        {
+          errorCode: "TEMPLATE_MODULE_MISMATCH",
+          expectedModule: targetMod,
+          detectedModule: resolvedDetected,
+          metaModule: null,
+          expectedSheet: schema.sheetName,
+          detectedSheets: fallback.visibleSheetNames,
+          signatureMatch: false,
+          headerMatchRatio: Number(targetScore.ratio.toFixed(3)),
+          mismatches: targetScore.mismatches.slice(0, 15)
+        }
+      );
+    }
+  }
+
+  if (!headersMatchFully) {
+    const preview = targetScore.mismatches
+      .slice(0, 3)
+      .map(m => `Col ${m.col}: expected "${m.expected}", found "${m.found}"`)
+      .join("; ");
+    throw makeTemplateError(
+      `Secured column headers were modified or mismatched! ${preview}. Please download the latest official ${schema.sheetName} template and do not edit Row 3.`,
+      {
+        errorCode: "HEADER_MISMATCH",
+        expectedModule: targetMod,
+        detectedModule: resolvedDetected,
+        expectedSheet: schema.sheetName,
+        detectedSheets: fallback.visibleSheetNames,
+        signatureMatch: sigMatch,
+        headerMatchRatio: Number(targetScore.ratio.toFixed(3)),
+        mismatches: targetScore.mismatches.slice(0, 20)
+      }
+    );
+  }
+
+  const colCount = schema.columns.length;
+  const colKeys = schema.columns.map(c => c.key);
+  const records = [];
+  ws.eachRow({ includeEmpty: false }, (row, rowNum) => {
+    if (rowNum < 4) return;
+    const obj = {};
+    let hasData = false;
+    for (let ci = 0; ci < colCount; ci++) {
+      const val = cellToString(row.getCell(ci + 1).value);
+      obj[colKeys[ci]] = val;
+      if (val !== "") hasData = true;
+    }
+    if (hasData) records.push({ rowNum, data: obj });
+  });
+
+  return {
+    rows: records,
+    meta: {
+      expectedModule: targetMod,
+      detectedModule: resolvedDetected,
+      expectedSheet: schema.sheetName,
+      detectedSheet: ws.name,
+      metaFound: meta.exists,
+      signatureMatch: sigMatch || headersMatchFully,
+      headerCount: colCount,
+      parseMs: Date.now() - t0
+    }
+  };
 }
 
 async function parseAndValidateExcel(moduleKey, buffer, catalogItems = null) {
-  const schema = getSchema(moduleKey, catalogItems);
-  if (!schema) throw Object.assign(new Error("Invalid Excel upload module."), { statusCode: 400 });
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(buffer);
-
-  const meta = wb.getWorksheet("_VHC_META");
-  if (meta) {
-    const metaMod = cellToString(meta.getCell("B1").value);
-    const metaSig = cellToString(meta.getCell("B3").value);
-    const expectedSig = computeHeaderSig(moduleKey, schema);
-    if (metaMod && metaMod !== moduleKey) {
-      throw Object.assign(new Error(`Wrong template uploaded! Expected ${schema.sheetName} template, got "${metaMod}".`), { statusCode: 400 });
-    }
-    if (metaSig && metaSig !== expectedSig) {
-      throw Object.assign(new Error("Template header signature mismatch. Please download the latest secured Excel template (custom compliance items or new columns were added)."), { statusCode: 400 });
-    }
-  }
-
-  const ws = wb.getWorksheet(schema.sheetName) || wb.worksheets.find(s => !s.name.startsWith("_") && s.name !== "INSTRUCTIONS");
-  if (!ws) throw Object.assign(new Error(`Worksheet "${schema.sheetName}" not found in uploaded file.`), { statusCode: 400 });
-
-  const expectedHeaders = schema.columns.map(c => c.header);
-  const actualHeaders = expectedHeaders.map((_, i) => cellToString(ws.getCell(3, i + 1).value));
-  const mismatches = [];
-  for (let i = 0; i < expectedHeaders.length; i++) {
-    if (actualHeaders[i] !== expectedHeaders[i]) {
-      mismatches.push(`Col ${i + 1}: expected "${expectedHeaders[i]}", found "${actualHeaders[i] || "(empty)"}"`);
-    }
-  }
-  if (mismatches.length) {
-    throw Object.assign(new Error(`Secured column headers were modified or mismatched! ${mismatches.slice(0, 3).join("; ")}. Please download the latest official template and do not edit Row 3.`), { statusCode: 400 });
-  }
-
-  const records = [];
-  for (let r = 4; r <= ws.rowCount; r++) {
-    const obj = {};
-    let hasData = false;
-    schema.columns.forEach((col, ci) => {
-      const val = cellToString(ws.getCell(r, ci + 1).value);
-      obj[col.key] = val;
-      if (val !== "") hasData = true;
-    });
-    if (hasData) records.push({ rowNum: r, data: obj });
-  }
-  return records;
+  const result = await parseAndValidateExcelDetailed(moduleKey, buffer, catalogItems);
+  return result.rows;
 }
 
 module.exports = {
@@ -563,5 +801,7 @@ module.exports = {
   computeHeaderSig,
   buildTemplateWorkbook,
   buildExportWorkbook,
-  parseAndValidateExcel
+  parseAndValidateExcel,
+  parseAndValidateExcelDetailed,
+  detectModuleFromWorkbook
 };

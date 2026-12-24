@@ -190,6 +190,14 @@
     return `<span class="vx-exp-badge is-ok">ACTIVE (${diffDays}d)</span>`;
   }
 
+  function debounce(fn, ms = 120) {
+    let t = null;
+    return function debounced(...args) {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => { t = null; fn.apply(this, args); }, ms);
+    };
+  }
+
   function fileToBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -278,9 +286,12 @@
     bg.className = "vx-modal-bg";
     bg.hidden = true;
     bg.innerHTML = `
-      <div class="vx-modal" style="max-width:480px;" role="dialog" aria-modal="true" aria-labelledby="${uid}_repTitle">
+      <div class="vx-modal" style="max-width:580px;" role="dialog" aria-modal="true" aria-labelledby="${uid}_repTitle">
         <h4 id="${uid}_repTitle">Excel Import Summary</h4>
+        <div id="${uid}_repMeta" style="font-size:11.5px;color:#334155;margin:6px 0 8px;line-height:1.45;" hidden></div>
         <div class="vx-report-stats" id="${uid}_repStats"></div>
+        <div id="${uid}_repMismatches" class="vx-report-errs" style="background:#fff7ed;border-color:#fdba74;color:#9a3412;" hidden></div>
+        <div id="${uid}_repCodes" class="vx-report-errs" style="background:#eff6ff;border-color:#93c5fd;color:#1e40af;" hidden></div>
         <div class="vx-report-errs" id="${uid}_repErrs" hidden></div>
         <div class="vx-modal-btns">
           <button type="button" class="vx-btn is-primary" id="${uid}_repClose">Done</button>
@@ -290,15 +301,90 @@
     bg.querySelector(`#${uid}_repClose`).onclick = () => { bg.hidden = true; };
     bg.addEventListener("click", e => { if (e.target === bg) bg.hidden = true; });
     return res => {
-      bg.querySelector(`#${uid}_repStats`).innerHTML = `
-        <div class="vx-report-stat"><strong style="color:#15803d;">${Number(res.imported || 0)}</strong><small>Created</small></div>
-        <div class="vx-report-stat"><strong style="color:#1d4ed8;">${Number(res.updated || 0)}</strong><small>Updated</small></div>
-        <div class="vx-report-stat"><strong style="color:${(res.skipped || 0) > 0 ? "#dc2626" : "#475569"};">${Number(res.skipped || 0)}</strong><small>Skipped</small></div>`;
+      const r = res || {};
+      const status = Number(r.httpStatus || r.status || 0);
+      const isFailure = r.success === false || (status >= 400);
+      const titleEl = bg.querySelector(`#${uid}_repTitle`);
+      if (isFailure) {
+        titleEl.textContent = r.errorCode === "TEMPLATE_MODULE_MISMATCH"
+          ? "Wrong Excel Template Uploaded"
+          : (r.errorCode === "HEADER_MISMATCH"
+            ? "Excel Header Mismatch"
+            : (status === 422 ? "Excel Import Failed (All Rows Rejected)" : "Excel Import Error"));
+      } else if (r.partial || Number(r.skipped || 0) > 0) {
+        titleEl.textContent = "Excel Import Summary (With Warnings)";
+      } else {
+        titleEl.textContent = "Excel Import Summary";
+      }
+
+      const metaBox = bg.querySelector(`#${uid}_repMeta`);
+      const metaParts = [];
+      if (status >= 400) metaParts.push(`<b>HTTP ${esc(status)}</b>`);
+      if (r.expectedModule) metaParts.push(`Expected: <b>${esc(String(r.expectedModule).toUpperCase())}</b>`);
+      if (r.detectedModule) metaParts.push(`Detected: <b>${esc(String(r.detectedModule).toUpperCase())}</b>`);
+      if (r.metaModule && r.metaModule !== r.detectedModule) metaParts.push(`Meta Tag: <b>${esc(String(r.metaModule).toUpperCase())}</b>`);
+      if (Number.isFinite(Number(r.durationMs))) {
+        const sub = [];
+        if (Number.isFinite(Number(r.parseMs))) sub.push(`parse ${Math.round(Number(r.parseMs))}ms`);
+        if (Number.isFinite(Number(r.dbMs))) sub.push(`db ${Math.round(Number(r.dbMs))}ms`);
+        metaParts.push(`Time: <b>${Math.round(Number(r.durationMs))}ms</b>${sub.length ? ` (${sub.join(", ")})` : ""}`);
+      }
+      if (isFailure && r.message) {
+        metaBox.hidden = false;
+        metaBox.innerHTML = `<div style="color:#b91c1c;font-weight:700;margin-bottom:4px;">${esc(r.message)}</div>${metaParts.length ? `<div>${metaParts.join(" · ")}</div>` : ""}`;
+      } else if (metaParts.length) {
+        metaBox.hidden = false;
+        metaBox.innerHTML = metaParts.join(" · ");
+      } else {
+        metaBox.hidden = true;
+        metaBox.innerHTML = "";
+      }
+
+      const statsBox = bg.querySelector(`#${uid}_repStats`);
+      const hasCounts = r.imported != null || r.updated != null || r.skipped != null;
+      if (hasCounts) {
+        statsBox.hidden = false;
+        statsBox.innerHTML = `
+          <div class="vx-report-stat"><strong style="color:#15803d;">${Number(r.imported || 0)}</strong><small>Created</small></div>
+          <div class="vx-report-stat"><strong style="color:#1d4ed8;">${Number(r.updated || 0)}</strong><small>Updated</small></div>
+          <div class="vx-report-stat"><strong style="color:${(r.skipped || 0) > 0 ? "#dc2626" : "#475569"};">${Number(r.skipped || 0)}</strong><small>Skipped</small></div>`;
+      } else {
+        statsBox.hidden = true;
+        statsBox.innerHTML = "";
+      }
+
+      const mmBox = bg.querySelector(`#${uid}_repMismatches`);
+      const mismatches = Array.isArray(r.mismatches) ? r.mismatches : [];
+      if (mismatches.length) {
+        mmBox.hidden = false;
+        mmBox.innerHTML = `<b>Header Mismatches (${mismatches.length}):</b>` + mismatches.slice(0, 40).map(m => {
+          if (typeof m === "string") return `<div>${esc(m)}</div>`;
+          return `<div><b>Col ${esc(m.column ?? m.col ?? "?")}:</b> expected "${esc(m.expected ?? "")}", found "${esc(m.found ?? m.actual ?? "")}"</div>`;
+        }).join("");
+      } else {
+        mmBox.hidden = true;
+        mmBox.innerHTML = "";
+      }
+
+      const codeBox = bg.querySelector(`#${uid}_repCodes`);
+      const codeAssignments = Array.isArray(r.codeAssignments) ? r.codeAssignments : [];
+      if (codeAssignments.length) {
+        codeBox.hidden = false;
+        codeBox.innerHTML = `<b>Vehicle IDs Re-Assigned (${codeAssignments.length}):</b><div style="font-size:10.5px;margin-bottom:3px;">Requested codes did not match an active record (e.g. previously soft-deleted), so new active IDs were assigned:</div>` +
+          codeAssignments.slice(0, 30).map(c => `<div><b>Row ${esc(c.row ?? "?")}:</b> ${esc(c.requestedCode ?? c.requested ?? "")} &rarr; <b>${esc(c.assignedCode ?? c.assigned ?? "")}</b>${c.reason ? ` (${esc(c.reason)})` : ""}</div>`).join("");
+      } else {
+        codeBox.hidden = true;
+        codeBox.innerHTML = "";
+      }
+
       const errBox = bg.querySelector(`#${uid}_repErrs`);
-      const errs = Array.isArray(res.errors) ? res.errors : [];
+      const errs = Array.isArray(r.errors) ? r.errors : [];
       if (errs.length) {
         errBox.hidden = false;
-        errBox.innerHTML = errs.map(e => `<div><b>Row ${esc(e.row)}:</b> ${esc(e.message)}</div>`).join("");
+        errBox.innerHTML = `<b>Row Errors (${errs.length}):</b>` + errs.slice(0, 60).map(e => {
+          const ref = e.vehicleRef || e.vehicle_code || e.ref;
+          return `<div><b>Row ${esc(e.row ?? "?")}${ref ? ` (${esc(ref)})` : ""}:</b> ${esc(e.message || e.error || String(e))}</div>`;
+        }).join("");
       } else {
         errBox.hidden = true;
         errBox.innerHTML = "";
@@ -395,20 +481,44 @@
         if (!file) return;
         const mod = inp.id.replace(`${uid}_xlsFile_`, "");
         if (!/\.xlsx$/i.test(file.name)) {
+          inp.value = "";
           return banner.show("Please upload a valid .xlsx Excel workbook downloaded from the template button.", "error");
         }
+        const upBtns = Array.from(root.querySelectorAll("[data-xls-up]"));
+        upBtns.forEach(b => { b.disabled = true; });
         try {
-          banner.show(`Validating & importing ${file.name}...`, "info");
+          banner.show(`Reading ${file.name}...`, "info");
           const data_base64 = await fileToBase64(file);
+          banner.show(`Uploading & validating ${file.name} (${mod.toUpperCase()})...`, "info");
           const res = await api(`/api/vhc-basic/excel/import/${mod}`, {
             file_name: file.name,
             data_base64
           }, "POST");
-          banner.show(res?.message || "Excel import completed.", (res?.skipped || 0) > 0 ? "info" : "success");
-          showReport(res || {});
-          if (onImported) await onImported(res);
+          const tMsg = Number.isFinite(Number(res?.durationMs)) ? ` (${Math.round(Number(res.durationMs))}ms)` : "";
+          showReport({ ...(res || {}), httpStatus: 200 });
+          if (onImported) {
+            banner.show(`Syncing register & active form...`, "info");
+            await onImported(res);
+          }
+          banner.show((res?.message || "Excel import completed.") + tMsg, (res?.skipped || 0) > 0 ? "info" : "success");
         } catch (err) {
-          banner.show(err.message || "Excel import failed.", "error");
+          const payload = (err && err.payload && typeof err.payload === "object") ? err.payload : {};
+          const httpStatus = Number(err?.status || payload.httpStatus || 0);
+          const msg = payload.message || err?.message || "Excel import failed.";
+          const modHint = (payload.expectedModule || payload.detectedModule)
+            ? ` [Expected: ${String(payload.expectedModule || mod).toUpperCase()}, Detected: ${String(payload.detectedModule || "unknown").toUpperCase()}]`
+            : "";
+          banner.show(`${httpStatus ? `HTTP ${httpStatus}: ` : ""}${msg}${modHint}`, "error");
+          showReport({
+            ...payload,
+            success: false,
+            httpStatus: httpStatus || undefined,
+            message: msg,
+            expectedModule: payload.expectedModule || mod
+          });
+        } finally {
+          inp.value = "";
+          upBtns.forEach(b => { b.disabled = false; });
         }
       });
     });
@@ -1107,12 +1217,19 @@
       title: "Delete Selected Vehicles",
       note: "Selected vehicles will be soft-deleted (deactivated) from the active register.",
       onDelete: async ids => {
+        const idSet = new Set(ids.map(String));
+        banner.show(`Deleting ${ids.length} vehicle(s)...`, "info");
         try {
           const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
           const msg = res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`;
-          banner.show(msg, "success");
-          if (state.editingId && ids.map(String).includes(String(state.editingId))) resetBasicForm();
+          if (state.editingId && idSet.has(String(state.editingId))) resetBasicForm();
+          if (state.bodyVehicleId && idSet.has(String(state.bodyVehicleId))) {
+            state.bodyVehicleId = null;
+            picker.setSelected(null);
+            if (state.tab === "body") att.clear();
+          }
           await refresh();
+          banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
         }
@@ -1414,7 +1531,7 @@
       });
     }
 
-    document.getElementById(`${uid}_regSearch`).addEventListener("input", renderRegister);
+    document.getElementById(`${uid}_regSearch`).addEventListener("input", debounce(renderRegister, 120));
     document.getElementById(`${uid}_newBtn`).onclick = () => { resetBasicForm(); switchTab("basic"); };
     document.getElementById(`${uid}_basicResetBtn`).onclick = () => { resetBasicForm(); banner.clear(); };
     document.getElementById(`${uid}_refreshBtn`).onclick = () => refresh();
@@ -1462,7 +1579,7 @@
           if (fl.failed) msg += ` (${fl.failed} file(s) stayed pending — retry.)`;
         }
         banner.show(msg, "success");
-        await refresh();
+        await refresh({ skipActiveSync: true });
         if (res?.vehicle) {
           fillBasicForm(res.vehicle);
           state.bodyVehicleId = res.vehicle.vehicle_id;
@@ -1507,7 +1624,7 @@
           if (fl.uploaded) msg += ` Uploaded ${fl.uploaded} queued attachment(s).`;
         }
         banner.show(msg, "success");
-        await refresh();
+        await refresh({ skipActiveSync: true });
         const v = state.vehicles.find(x => String(x.vehicle_id) === String(state.bodyVehicleId));
         if (v) picker.setSelected(v, state.bodyGoodsTier);
       } catch (err) {
@@ -1515,7 +1632,7 @@
       } finally { btn.disabled = false; }
     });
 
-    async function refresh() {
+    async function refresh(refreshOpts = {}) {
       try {
         const res = await api("/api/vhc-basic/init");
         state.vehicles = res?.vehicles || [];
@@ -1532,9 +1649,26 @@
           const v = state.vehicles.find(x => String(x.vehicle_id) === String(opts.preselectVehicleId));
           if (v) {
             const targetTab = opts.preselectTab || "basic";
-            if (targetTab === "body") { switchTab("body"); loadBodyFor(v); }
+            if (targetTab === "body") { switchTab("body"); await loadBodyFor(v); }
             else { fillBasicForm(v); switchTab("basic"); }
             opts.preselectVehicleId = null;
+          }
+        } else if (!refreshOpts.skipActiveSync) {
+          if (state.editingId || state.editingCode) {
+            const matchBasic = state.vehicles.find(x =>
+              (state.editingId && String(x.vehicle_id) === String(state.editingId)) ||
+              (state.editingCode && String(x.vehicle_code) === String(state.editingCode))
+            );
+            if (matchBasic) fillBasicForm(matchBasic);
+            else if (state.editingId) resetBasicForm();
+          }
+          if (state.bodyVehicleId) {
+            const matchBody = state.vehicles.find(x => String(x.vehicle_id) === String(state.bodyVehicleId));
+            if (matchBody) await loadBodyFor(matchBody);
+            else {
+              state.bodyVehicleId = null;
+              picker.setSelected(null);
+            }
           }
         }
       } catch (err) {
@@ -1737,10 +1871,18 @@
       title: "Delete Selected Vehicles",
       note: "Selected vehicles will be soft-deleted (deactivated) along with their compliance register visibility.",
       onDelete: async ids => {
+        const idSet = new Set(ids.map(String));
+        banner.show(`Deleting ${ids.length} vehicle(s)...`, "info");
         try {
           const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
-          banner.show(res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`, "success");
+          const msg = res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`;
+          if (state.selectedVehicle && idSet.has(String(state.selectedVehicle.vehicle_id))) {
+            state.selectedVehicle = null;
+            picker.setSelected(null);
+            document.getElementById(`${uid}_idChip`).textContent = "SELECT ID";
+          }
           await refresh();
+          banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
         }
@@ -2139,7 +2281,18 @@
         renderChecklist();
         if (opts.preselectVehicleId) {
           const v = state.vehicles.find(x => String(x.vehicle_id) === String(opts.preselectVehicleId));
-          if (v) { switchTab("form"); loadFor(v); opts.preselectVehicleId = null; }
+          if (v) { switchTab("form"); await loadFor(v); opts.preselectVehicleId = null; }
+        } else if (state.selectedVehicle) {
+          const v = state.vehicles.find(x =>
+            String(x.vehicle_id) === String(state.selectedVehicle.vehicle_id) ||
+            (state.selectedVehicle.vehicle_code && String(x.vehicle_code) === String(state.selectedVehicle.vehicle_code))
+          );
+          if (v) await loadFor(v);
+          else {
+            state.selectedVehicle = null;
+            picker.setSelected(null);
+            document.getElementById(`${uid}_idChip`).textContent = "SELECT ID";
+          }
         }
       } catch (err) {
         banner.show(err.message || "Could not load Compliance Master.", "error");
@@ -2302,7 +2455,18 @@
         att.bindPickers();
         if (opts.preselectVehicleId) {
           const v = vehicles.find(x => String(x.vehicle_id) === String(opts.preselectVehicleId));
-          if (v) { selectVeh(v); opts.preselectVehicleId = null; }
+          if (v) { await selectVeh(v); opts.preselectVehicleId = null; }
+        } else if (selectedVehicle) {
+          const v = vehicles.find(x =>
+            String(x.vehicle_id) === String(selectedVehicle.vehicle_id) ||
+            (selectedVehicle.vehicle_code && String(x.vehicle_code) === String(selectedVehicle.vehicle_code))
+          );
+          if (v) await selectVeh(v);
+          else {
+            selectedVehicle = null;
+            picker.setSelected(null);
+            document.getElementById(`${uid}_idChip`).textContent = "SELECT ID";
+          }
         }
       } catch (err) { banner.show(err.message || "Could not load vehicles.", "error"); }
     }
@@ -2628,10 +2792,18 @@
       title: "Delete Selected Vehicles",
       note: "Selected vehicles will be soft-deleted (deactivated) along with their accounting register visibility.",
       onDelete: async ids => {
+        const idSet = new Set(ids.map(String));
+        banner.show(`Deleting ${ids.length} vehicle(s)...`, "info");
         try {
           const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
-          banner.show(res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`, "success");
+          const msg = res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`;
+          if (state.selectedVehicle && idSet.has(String(state.selectedVehicle.vehicle_id))) {
+            state.selectedVehicle = null;
+            picker.setSelected(null);
+            document.getElementById(`${uid}_idChip`).textContent = "SELECT ID";
+          }
           await refresh();
+          banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
         }
@@ -3190,7 +3362,18 @@
         if (state.tab === "register") renderRegister();
         if (opts.preselectVehicleId) {
           const v = state.vehicles.find(x => String(x.vehicle_id) === String(opts.preselectVehicleId));
-          if (v) { switchTab("form"); loadFor(v); opts.preselectVehicleId = null; }
+          if (v) { switchTab("form"); await loadFor(v); opts.preselectVehicleId = null; }
+        } else if (state.selectedVehicle) {
+          const v = state.vehicles.find(x =>
+            String(x.vehicle_id) === String(state.selectedVehicle.vehicle_id) ||
+            (state.selectedVehicle.vehicle_code && String(x.vehicle_code) === String(state.selectedVehicle.vehicle_code))
+          );
+          if (v) await loadFor(v);
+          else {
+            state.selectedVehicle = null;
+            picker.setSelected(null);
+            document.getElementById(`${uid}_idChip`).textContent = "SELECT ID";
+          }
         }
       } catch (err) {
         banner.show(err.message || "Could not load Accounting Master.", "error");
@@ -3293,10 +3476,12 @@
       title: "Delete Selected Vehicles",
       note: "Selected vehicles will be soft-deleted (deactivated) from the Unified Vehicle Master Register.",
       onDelete: async ids => {
+        banner.show(`Deleting ${ids.length} vehicle(s)...`, "info");
         try {
           const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
-          banner.show(res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`, "success");
+          const msg = res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`;
           await refresh();
+          banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
         }
@@ -3408,7 +3593,7 @@
         renderTable();
       };
     });
-    document.getElementById(`${uid}_search`).addEventListener("input", renderTable);
+    document.getElementById(`${uid}_search`).addEventListener("input", debounce(renderTable, 120));
 
     document.getElementById(`${uid}_exportAllBtn`).onclick = async () => {
       const btn = document.getElementById(`${uid}_exportAllBtn`);
