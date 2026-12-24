@@ -253,6 +253,31 @@ async function handle(ctx){
    if(!r.rowCount)return deny(res,404,"GL ACCOUNT NOT FOUND");
    return sendJson(res,200,{success:true,account:r.rows[0]});
   }
+  if(req.method==="POST"&&urlPath===base+"/bulk-delete"){
+   if(!await permit(pool,user,cid,"DEACTIVATE"))return deny(res,403,"GL MASTER DELETE ACCESS DENIED");
+   const d=await readBody(req);
+   const uuidRe=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+   const ids=[...new Set((Array.isArray(d.ids)?d.ids:[]).map(x=>String(x||"").trim()).filter(x=>uuidRe.test(x)))];
+   if(!ids.length)return deny(res,400,"NO GL ACCOUNT IDS PROVIDED");
+   if(ids.length>500)return deny(res,400,"MAX 500 RECORDS PER BULK DELETE");
+   const deleted=[],skipped=[];
+   const client=await pool.connect();
+   try{
+    await client.query("BEGIN");
+    // Sort so child/deeper rows (longer codes) are evaluated before parents
+    const found=await client.query("SELECT id,gl_code,account_name FROM public.gl_accounts WHERE company_id=$1 AND id=ANY($2::uuid[]) ORDER BY length(gl_code) DESC, gl_code DESC",[cid,ids]);
+    for(const row of found.rows){
+     const childRes=await client.query("SELECT 1 FROM public.gl_accounts WHERE company_id=$1 AND parent_gl_id=$2 LIMIT 1",[cid,row.id]);
+     if(childRes.rowCount){skipped.push({id:row.id,code:row.gl_code,reason:"Has child groups/ledgers"});continue;}
+     const used=await usage(client,cid,row.id);
+     if(used>0){skipped.push({id:row.id,code:row.gl_code,reason:"Referenced in transactions/vehicle accounting"});continue;}
+     await client.query("DELETE FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,row.id]);
+     deleted.push({id:row.id,code:row.gl_code});
+    }
+    await client.query("COMMIT");
+    return sendJson(res,200,{success:true,deletedCount:deleted.length,deleted,skipped,message:`Deleted ${deleted.length} GL record(s)`+(skipped.length?`, skipped ${skipped.length} referenced record(s).`:".")});
+   }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
+  }
   return deny(res,404,"GL MASTER ENDPOINT NOT FOUND");
  }catch(e){console.error("[GL MASTER API]",e);return deny(res,e.statusCode||500,e.message||"GL MASTER REQUEST FAILED");}
 }

@@ -1671,6 +1671,26 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
     }
 
+    if (req.method === "POST" && urlPath === "/api/vhc-basic/bulk-delete") {
+      const d = await readBody(req);
+      const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+      if (!ids.length) return deny(res, 400, "NO VEHICLE IDS PROVIDED");
+      if (ids.length > 500) return deny(res, 400, "MAX 500 VEHICLES PER BULK DELETE");
+      const del = await pool.query(
+        `UPDATE public.erp_vehicles
+         SET is_active=FALSE, updated_by=$3, updated_at=NOW()
+         WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=TRUE
+         RETURNING vehicle_id, vehicle_code`,
+        [cid, ids, actor]
+      );
+      return sendJson(res, 200, {
+        success: true,
+        deletedCount: del.rowCount,
+        skipped: [],
+        message: `Deleted ${del.rowCount} vehicle(s).`
+      });
+    }
+
     if (req.method === "DELETE" && idMatch) {
       const del = await pool.query(`UPDATE public.erp_vehicles SET is_active=FALSE, updated_by=$3, updated_at=NOW() WHERE company_id=$1 AND vehicle_id=$2 AND is_active=TRUE RETURNING vehicle_code`, [cid, Number(idMatch[1]), actor]);
       if (!del.rowCount) return deny(res, 404, "VEHICLE NOT FOUND");

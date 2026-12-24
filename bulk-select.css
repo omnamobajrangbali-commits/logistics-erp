@@ -1,0 +1,118 @@
+/* RAJA ERP · Shared Multi-Select & Bulk Delete UI */
+.bs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 9px 14px;
+  margin: 0 0 10px;
+  background: #fef2f2;
+  border: 1px solid #f5b7b1;
+  border-radius: 6px;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  color: #7f1d1d;
+  font-size: 13px;
+  font-weight: 700;
+}
+.bs-bar[hidden] { display: none !important; }
+.bs-bar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.bs-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 4px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.bs-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.bs-btn {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font: 700 12.5px "Plus Jakarta Sans", system-ui, sans-serif;
+  padding: 6px 12px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.bs-btn:hover { background: #f1f5f9; }
+.bs-btn-danger {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+.bs-btn-danger:hover { background: #991b1b; }
+.bs-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.bs-check-col {
+  width: 36px;
+  min-width: 36px;
+  text-align: center !important;
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+}
+.bs-check {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #b91c1c;
+  vertical-align: middle;
+}
+tr.bs-selected > td {
+  background: #fff1f2 !important;
+}
+.bs-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 20050;
+  background: rgba(15, 23, 42, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+.bs-modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 20px 22px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34);
+  color: #16293d;
+}
+.bs-modal-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #991b1b;
+}
+.bs-modal-body {
+  margin: 0 0 16px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #334155;
+}
+.bs-modal-note {
+  padding: 9px 11px;
+  margin-top: 8px;
+  background: #fef9c3;
+  border-left: 3px solid #ca8a04;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: #713f12;
+}
+.bs-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

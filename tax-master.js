@@ -346,9 +346,25 @@
       });
     }
 
+    const bulk = window.erpBulkSelect ? window.erpBulkSelect.create({
+      unit: "tax section",
+      title: "Delete Selected Tax Sections",
+      note: "This permanently removes the selected sections and their rate rules.",
+      onDelete: async (ids) => {
+        try {
+          const d = await req(`${API}/bulk-delete`, { ids }, "POST");
+          setMsg(d.message || `Deleted ${d.deletedCount || 0} tax section(s).`, "success");
+          await load();
+        } catch (e) {
+          setMsg(e.message, "error");
+        }
+      }
+    }) : null;
+
     function drawTable() {
       $(root, "[data-result-count]").textContent = `${rows.length} section${rows.length === 1 ? "" : "s"}`;
       if (!rows.length) {
+        if (bulk) bulk.clear();
         wrap.innerHTML = `
           <div class="txm-empty">
             <strong>No TDS &amp; TCS sections loaded yet.</strong>
@@ -364,6 +380,7 @@
         <table class="txm-table">
           <thead>
             <tr>
+              ${bulk && canManage ? bulk.headerCell("Select all tax sections") : ""}
               <th>Code</th>
               <th>Category</th>
               <th>Old Sec</th>
@@ -383,6 +400,7 @@
               const ar = s.active_rule;
               return `
                 <tr class="${s.needs_manual_review ? "is-review" : ""} ${s.is_active ? "" : "is-inactive"}">
+                  ${bulk && canManage ? bulk.rowCell(s.id, `Select ${s.code}`) : ""}
                   <td class="txm-code">${esc(s.code)}</td>
                   <td><span class="txm-badge txm-cat-${esc(s.category.toLowerCase().replace(/\s+/g, "-"))}">${esc(s.category)}</span></td>
                   <td class="txm-mono">${esc(s.old_section || "—")}</td>
@@ -399,6 +417,9 @@
             }).join("")}
           </tbody>
         </table>`;
+      if (bulk && canManage) {
+        bulk.bindTable(wrap.querySelector("table"), { anchorEl: wrap, validIds: rows.map(s => s.id) });
+      }
     }
 
     async function load() {

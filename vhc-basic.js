@@ -1072,9 +1072,10 @@
             <small id="${uid}_regInfo" style="color:#475569;font-weight:600;"></small>
           </div>
           <div class="vx-sheet-wrap vx-reg-scroll">
-            <table class="vx-excel-table">
+            <table class="vx-excel-table" id="${uid}_regTable">
               <thead>
                 <tr>
+                  <th class="bs-check-col"><input type="checkbox" class="bs-check bs-check-all" aria-label="Select all vehicles"></th>
                   <th>Vehicle ID</th><th>Own?</th><th>Engine No</th><th>Chassis No</th>
                   <th>Year</th><th>Make / Model</th><th>Goods Tier</th><th>Body Type</th>
                   <th>Reg No</th><th style="width:165px;">Actions</th>
@@ -1100,6 +1101,22 @@
     const att = makeAttachmentController({
       root, uid, formCode: "VHC-01", api, cidFn, banner, confirmModal,
       getVehicleId: () => state.tab === "body" ? state.bodyVehicleId : state.editingId
+    });
+    const regBulk = window.erpBulkSelect?.create({
+      unit: "vehicle",
+      title: "Delete Selected Vehicles",
+      note: "Selected vehicles will be soft-deleted (deactivated) from the active register.",
+      onDelete: async ids => {
+        try {
+          const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
+          const msg = res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`;
+          banner.show(msg, "success");
+          if (state.editingId && ids.map(String).includes(String(state.editingId))) resetBasicForm();
+          await refresh();
+        } catch (err) {
+          banner.show(err.message || "Bulk delete failed.", "error");
+        }
+      }
     });
 
     bindTcodeSwitcher(root);
@@ -1347,12 +1364,16 @@
       document.getElementById(`${uid}_regCount`).textContent = String(state.vehicles.length);
       document.getElementById(`${uid}_regInfo`).textContent = `${filtered.length} of ${state.vehicles.length} vehicle(s)`;
       const tb = document.getElementById(`${uid}_regBody`);
+      const tbl = document.getElementById(`${uid}_regTable`);
+      const sheetWrap = tbl?.closest(".vx-sheet-wrap");
       if (!filtered.length) {
-        tb.innerHTML = `<tr><td colspan="10" class="vx-empty">No vehicles saved yet.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="11" class="vx-empty">No vehicles saved yet.</td></tr>`;
+        regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: [] });
         return;
       }
       tb.innerHTML = filtered.map((v, idx) => `
         <tr class="${idx % 2 === 1 ? "vx-row-zebra" : ""}">
+          ${regBulk ? regBulk.rowCell(v.vehicle_id, `Select vehicle ${v.vehicle_code || v.vehicle_id}`) : `<td class="bs-check-col"></td>`}
           <td class="vx-pad vx-mono">${esc(v.vehicle_code)}</td>
           <td class="vx-pad"><span class="vx-badge ${v.is_owned ? "is-yes" : "is-no"}">${v.is_owned ? "YES" : "NO"}</span></td>
           <td class="vx-pad vx-mono">${esc(v.engine_no)}</td>
@@ -1368,6 +1389,7 @@
             <button type="button" class="vx-btn is-sm is-danger" data-del="${esc(v.vehicle_id)}">Del</button>
           </td>
         </tr>`).join("");
+      regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: filtered.map(v => v.vehicle_id) });
       tb.querySelectorAll("[data-edit]").forEach(b => {
         b.onclick = () => { const v = state.vehicles.find(x => String(x.vehicle_id) === String(b.dataset.edit)); if (v) { fillBasicForm(v); switchTab("basic"); } };
       });
@@ -1686,9 +1708,9 @@
 
         <div id="${uid}_paneRegister" hidden>
           <div class="vx-sheet-wrap vx-reg-scroll">
-            <table class="vx-excel-table">
+            <table class="vx-excel-table" id="${uid}_regTable">
               <thead>
-                <tr><th>Vehicle ID</th><th>Goods Tier</th><th>Reg?</th><th>Reg No</th><th>Owner</th><th>RTO</th><th>Hyp.</th><th>Insurance</th><th style="width:80px;">Open</th></tr>
+                <tr><th class="bs-check-col"><input type="checkbox" class="bs-check bs-check-all" aria-label="Select all compliance records"></th><th>Vehicle ID</th><th>Goods Tier</th><th>Reg?</th><th>Reg No</th><th>Owner</th><th>RTO</th><th>Hyp.</th><th>Insurance</th><th style="width:80px;">Open</th></tr>
               </thead>
               <tbody id="${uid}_regBody"></tbody>
             </table>
@@ -1709,6 +1731,20 @@
     const att = makeAttachmentController({
       root, uid, formCode: "VHC-02", api, cidFn, banner, confirmModal,
       getVehicleId: () => state.selectedVehicle?.vehicle_id || null
+    });
+    const regBulk = window.erpBulkSelect?.create({
+      unit: "vehicle",
+      title: "Delete Selected Vehicles",
+      note: "Selected vehicles will be soft-deleted (deactivated) along with their compliance register visibility.",
+      onDelete: async ids => {
+        try {
+          const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
+          banner.show(res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`, "success");
+          await refresh();
+        } catch (err) {
+          banner.show(err.message || "Bulk delete failed.", "error");
+        }
+      }
     });
 
     bindTcodeSwitcher(root);
@@ -2010,13 +2046,17 @@
 
     function renderRegister() {
       const tb = document.getElementById(`${uid}_regBody`);
+      const tbl = document.getElementById(`${uid}_regTable`);
+      const sheetWrap = tbl?.closest(".vx-sheet-wrap");
       document.getElementById(`${uid}_regCount`).textContent = String(state.records.length);
       if (!state.records.length) {
-        tb.innerHTML = `<tr><td colspan="9" class="vx-empty">No compliance masters saved yet.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="10" class="vx-empty">No compliance masters saved yet.</td></tr>`;
+        regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: [] });
         return;
       }
       tb.innerHTML = state.records.map((r, i) => `
         <tr class="${i % 2 === 1 ? "vx-row-zebra" : ""}">
+          ${regBulk ? regBulk.rowCell(r.vehicle_id, `Select vehicle ${r.vehicle_code || r.vehicle_id}`) : `<td class="bs-check-col"></td>`}
           <td class="vx-pad vx-mono">${esc(r.vehicle_code)}</td>
           <td class="vx-pad">${tierBadgeHtml(r.goods_tier)}</td>
           <td class="vx-pad">${r.is_registered === true ? `<span class="vx-badge is-yes">YES</span>` : r.is_registered === false ? `<span class="vx-badge is-no">NO</span>` : "—"}</td>
@@ -2027,6 +2067,7 @@
           <td class="vx-pad">${r.has_insurance === true ? esc(r.insurance_type || "YES") : r.has_insurance === false ? "NO" : "—"}</td>
           <td class="vx-pad"><button type="button" class="vx-btn is-sm" data-open="${esc(r.vehicle_id)}">Open</button></td>
         </tr>`).join("");
+      regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: state.records.map(r => r.vehicle_id) });
       tb.querySelectorAll("[data-open]").forEach(btn => {
         btn.onclick = () => { const v = state.vehicles.find(x => String(x.vehicle_id) === String(btn.dataset.open)); if (v) { switchTab("form"); loadFor(v); } };
       });
@@ -2560,8 +2601,8 @@
 
         <div id="${uid}_paneRegister" hidden>
           <div class="vx-sheet-wrap vx-reg-scroll">
-            <table class="vx-excel-table">
-              <thead><tr><th>Vehicle ID</th><th>PO / Invoice</th><th>Dealer / Supplier</th><th>Asset GL (COA)</th><th>Chassis + Body (₹)</th><th>Method / Life</th><th>Co. Act %</th><th>IT %</th><th>Loan</th><th style="width:80px;">Open</th></tr></thead>
+            <table class="vx-excel-table" id="${uid}_regTable">
+              <thead><tr><th class="bs-check-col"><input type="checkbox" class="bs-check bs-check-all" aria-label="Select all accounting records"></th><th>Vehicle ID</th><th>PO / Invoice</th><th>Dealer / Supplier</th><th>Asset GL (COA)</th><th>Chassis + Body (₹)</th><th>Method / Life</th><th>Co. Act %</th><th>IT %</th><th>Loan</th><th style="width:80px;">Open</th></tr></thead>
               <tbody id="${uid}_regBody"></tbody>
             </table>
           </div>
@@ -2581,6 +2622,20 @@
     const att = makeAttachmentController({
       root, uid, formCode: "VHC-04", api, cidFn, banner, confirmModal,
       getVehicleId: () => state.selectedVehicle?.vehicle_id || null
+    });
+    const regBulk = window.erpBulkSelect?.create({
+      unit: "vehicle",
+      title: "Delete Selected Vehicles",
+      note: "Selected vehicles will be soft-deleted (deactivated) along with their accounting register visibility.",
+      onDelete: async ids => {
+        try {
+          const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
+          banner.show(res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`, "success");
+          await refresh();
+        } catch (err) {
+          banner.show(err.message || "Bulk delete failed.", "error");
+        }
+      }
     });
 
     bindTcodeSwitcher(root);
@@ -2999,15 +3054,19 @@
 
     function renderRegister() {
       const tb = document.getElementById(`${uid}_regBody`);
+      const tbl = document.getElementById(`${uid}_regTable`);
+      const sheetWrap = tbl?.closest(".vx-sheet-wrap");
       document.getElementById(`${uid}_regCount`).textContent = String(state.records.length);
       if (!state.records.length) {
-        tb.innerHTML = `<tr><td colspan="10" class="vx-empty">No accounting masters saved yet.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="11" class="vx-empty">No accounting masters saved yet.</td></tr>`;
+        regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: [] });
         return;
       }
       tb.innerHTML = state.records.map((r, i) => {
         const tot = (Number(r.asset_cost || 0) + Number(r.chassis_gst_cap || 0) + Number(r.other_cap_cost || 0) + Number(r.body_cost || 0));
         return `
           <tr class="${i % 2 === 1 ? "vx-row-zebra" : ""}">
+            ${regBulk ? regBulk.rowCell(r.vehicle_id, `Select vehicle ${r.vehicle_code || r.vehicle_id}`) : `<td class="bs-check-col"></td>`}
             <td class="vx-pad vx-mono">${esc(r.vehicle_code)}</td>
             <td class="vx-pad vx-mono" style="font-size:10.5px;">${r.po_no ? `PO: ${esc(r.po_no)}<br>` : ""}${esc(r.invoice_no || "—")}${r.invoice_date ? `<br><small style="color:#64748b;">${esc(fmtDate(r.invoice_date))}</small>` : ""}</td>
             <td class="vx-pad">${r.dealer_party_code ? `<b class="vx-mono">${esc(r.dealer_party_code)}</b> · ` : ""}${esc(r.dealer_name || "—")}</td>
@@ -3020,6 +3079,7 @@
             <td class="vx-pad"><button type="button" class="vx-btn is-sm" data-open="${esc(r.vehicle_id)}">Open</button></td>
           </tr>`;
       }).join("");
+      regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: state.records.map(r => r.vehicle_id) });
       tb.querySelectorAll("[data-open]").forEach(btn => {
         btn.onclick = () => { const v = state.vehicles.find(x => String(x.vehicle_id) === String(btn.dataset.open)); if (v) { switchTab("form"); loadFor(v); } };
       });
@@ -3200,9 +3260,10 @@
         </div>
 
         <div class="vx-sheet-wrap vx-reg-scroll">
-          <table class="vx-excel-table">
+          <table class="vx-excel-table" id="${uid}_table">
             <thead>
               <tr>
+                <th class="bs-check-col"><input type="checkbox" class="bs-check bs-check-all" aria-label="Select all vehicles"></th>
                 <th>Vehicle ID</th>
                 <th>Completion</th>
                 <th>Own?</th>
@@ -3227,6 +3288,20 @@
 
     const root = document.getElementById(`${uid}_root`);
     const banner = bindBanner(uid);
+    const regBulk = window.erpBulkSelect?.create({
+      unit: "vehicle",
+      title: "Delete Selected Vehicles",
+      note: "Selected vehicles will be soft-deleted (deactivated) from the Unified Vehicle Master Register.",
+      onDelete: async ids => {
+        try {
+          const res = await api("/api/vhc-basic/bulk-delete", { ids }, "POST");
+          banner.show(res?.message || `Deleted ${res?.deletedCount ?? res?.deleted_count ?? ids.length} vehicle(s).`, "success");
+          await refresh();
+        } catch (err) {
+          banner.show(err.message || "Bulk delete failed.", "error");
+        }
+      }
+    });
     bindTcodeSwitcher(root);
     if (opts.onClose) document.getElementById(`${uid}_closeBtn`).onclick = () => opts.onClose();
 
@@ -3265,12 +3340,16 @@
     function renderTable() {
       const rows = getFiltered();
       const tb = document.getElementById(`${uid}_body`);
+      const tbl = document.getElementById(`${uid}_table`);
+      const sheetWrap = tbl?.closest(".vx-sheet-wrap");
       if (!rows.length) {
-        tb.innerHTML = `<tr><td colspan="15" class="vx-empty">No vehicles match current filter.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="16" class="vx-empty">No vehicles match current filter.</td></tr>`;
+        regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: [] });
         return;
       }
       tb.innerHTML = rows.map((r, i) => `
         <tr class="${i % 2 === 1 ? "vx-row-zebra" : ""}">
+          ${regBulk ? regBulk.rowCell(r.vehicle_id, `Select vehicle ${r.vehicle_code || r.vehicle_id}`) : `<td class="bs-check-col"></td>`}
           <td class="vx-pad vx-mono"><b>${esc(r.vehicle_code)}</b></td>
           <td class="vx-pad"><div class="vx-prog"><div class="vx-prog-bar"><i style="width:${Number(r.completion_pct || 0)}%"></i></div><span>${Number(r.completion_pct || 0)}%</span></div></td>
           <td class="vx-pad"><span class="vx-badge ${r.is_owned ? "is-yes" : "is-no"}">${r.is_owned ? "OWN" : "ATT"}</span></td>
@@ -3294,6 +3373,7 @@
             <button type="button" class="vx-btn is-sm" data-j="04" data-vid="${esc(r.vehicle_id)}">04</button>
           </td>
         </tr>`).join("");
+      regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: rows.map(r => r.vehicle_id) });
       tb.querySelectorAll("[data-j]").forEach(btn => {
         btn.onclick = () => {
           const vid = btn.dataset.vid;

@@ -337,6 +337,22 @@
       return x;
     }
 
+    const glBulk = window.erpBulkSelect ? window.erpBulkSelect.create({
+      unit: "GL record",
+      title: "Delete Selected GL Accounts / Groups",
+      note: "Groups with child accounts or ledgers referenced in transactions/vehicle accounting are safely skipped.",
+      onDelete: async (ids) => {
+        try {
+          const d = await req(API + "/bulk-delete", { ids }, "POST");
+          const msg = d.message || `Deleted ${d.deletedCount || 0} record(s).`;
+          setStatus(msg, d.skipped?.length ? "warn" : "success");
+          await load();
+        } catch (e) {
+          setStatus(e.message, "error");
+        }
+      }
+    }) : null;
+
     function renderStructure(known) {
       const rows = filteredGroups();
       $(root, "[data-list-title]").textContent = "GL-01 ACCOUNT STRUCTURE · EXCEL GROUPING SHEET";
@@ -353,6 +369,7 @@
         list.className = "glm-table-wrap";
         const inlineRow = perms.canCreate ? `
           <tr class="glm-inline-row" data-struct-inline-row data-sheet-row="new">
+            ${glBulk && perms.canDeactivate ? `<td class="bs-check-col"></td>` : ""}
             <td class="glm-row-index">＋</td>
             <td><input id="${uid}_siCode" name="si_code" aria-label="Auto-Generated Code" data-si="code" readonly placeholder="Auto"></td>
             <td><input id="${uid}_siName" name="si_name" aria-label="New Group or Heading Name" data-si="name" maxlength="180" placeholder="Enter Group / Sub-group / Line Item name & press Enter…"></td>
@@ -363,12 +380,13 @@
             <td class="glm-actions-cell"><button type="button" class="glm-inline-save" data-si-save>＋ Add</button></td>
           </tr>` : "";
 
-        const letters = ["", "A", "B", "C", "D", "E", "F", "G", "H"];
+        const letters = glBulk && perms.canDeactivate ? ["", "", "A", "B", "C", "D", "E", "F", "G", "H"] : ["", "A", "B", "C", "D", "E", "F", "G", "H"];
         list.innerHTML = `
           <table class="glm-table">
             <thead>
               <tr class="glm-col-letters">${letters.map(l => `<th>${l}</th>`).join("")}</tr>
               <tr class="glm-col-headers">
+                ${glBulk && perms.canDeactivate ? glBulk.headerCell("Select all GL groups") : ""}
                 <th>#</th>
                 <th>GL Code</th>
                 <th>Group / Heading Name</th>
@@ -389,6 +407,7 @@
                 const counts = allByParent.get(a.id) || { g: 0, l: 0 };
                 return `
                   <tr data-sheet-row="${esc(a.id)}" data-struct-id="${esc(a.id)}" class="is-group ${a.status === "INACTIVE" ? "is-inactive" : ""}">
+                    ${glBulk && perms.canDeactivate ? glBulk.rowCell(a.id, `Select ${a.gl_code}`) : ""}
                     <td class="glm-row-index">${i + 1}</td>
                     <td class="glm-cell-code">${esc(a.gl_code)}</td>
                     <td class="glm-cell-name" style="padding-left:${12 + padPx}px;">${prefix}${esc(a.account_name)}</td>
@@ -406,6 +425,9 @@
               }).join("")}
             </tbody>
           </table>`;
+        if (glBulk && perms.canDeactivate) {
+          glBulk.bindTable(list.querySelector("table"), { anchorEl: list, validIds: rows.map(a => a.id) });
+        }
         refreshInlineCode();
       } else {
         list.className = "glm-tree";
@@ -437,12 +459,13 @@
       $(root, "[data-list-title]").textContent = "LEDGER MASTER · POSTING ACCOUNTS (MAPPED TO GL-01)";
       $(root, "[data-result-count]").textContent = `${rows.length} ledgers`;
       list.className = "glm-table-wrap";
-      const letters = ["", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"];
+      const letters = glBulk && perms.canDeactivate ? ["", "", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"] : ["", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"];
       list.innerHTML = `
         <table class="glm-table">
           <thead>
             <tr class="glm-col-letters">${letters.map(l => `<th>${l}</th>`).join("")}</tr>
             <tr class="glm-col-headers">
+              ${glBulk && perms.canDeactivate ? glBulk.headerCell("Select all posting ledgers") : ""}
               <th>#</th>
               <th>Ledger Code</th>
               <th>Ledger Name</th>
@@ -463,6 +486,7 @@
               const grpLabel = p ? `${p.gl_code} · ${p.account_name}` : (a.parent_group || "— Unmapped —");
               return `
                 <tr data-sheet-row="${esc(a.id)}" data-ledger-id="${esc(a.id)}" class="${a.status === "INACTIVE" ? "is-inactive" : ""}">
+                  ${glBulk && perms.canDeactivate ? glBulk.rowCell(a.id, `Select ${a.gl_code}`) : ""}
                   <td class="glm-row-index">${i + 1}</td>
                   <td class="glm-cell-code">${esc(a.gl_code)}</td>
                   <td class="glm-cell-name">${esc(a.account_name)}</td>
@@ -476,9 +500,12 @@
                   <td class="glm-cell-center"><span class="glm-badge ${a.status === "ACTIVE" ? "glm-badge-active" : "glm-badge-inactive"}">${esc(a.status)}</span></td>
                   <td class="glm-actions-cell"><div class="glm-row-actions">${rowActions(a, false)}</div></td>
                 </tr>`;
-            }).join("") || `<tr><td colspan="12" class="glm-empty-cell">No posting ledgers match your filter.</td></tr>`}
+            }).join("") || `<tr><td colspan="${glBulk && perms.canDeactivate ? 13 : 12}" class="glm-empty-cell">No posting ledgers match your filter.</td></tr>`}
           </tbody>
         </table>`;
+      if (glBulk && perms.canDeactivate) {
+        glBulk.bindTable(list.querySelector("table"), { anchorEl: list, validIds: rows.map(a => a.id) });
+      }
     }
 
     function draw() {

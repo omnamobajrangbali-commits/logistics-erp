@@ -1378,6 +1378,22 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         return sendJson(res, 200, { success: true, branch: b });
     }
 
+    if (req.method === "POST" && urlPath === "/api/branches/bulk-delete") {
+        const cid = session.companyId;
+        const d = await readBody(req);
+        const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+        if (!ids.length) return deny(res, 400, "NO BRANCH IDS PROVIDED");
+        const skipped = [];
+        let deletedCount = 0;
+        for (const id of ids) {
+            const b = branches.find(x => x.company_id === cid && x.branch_id === id);
+            if (!b) continue;
+            if (b.is_default) { skipped.push({ id: b.branch_id, code: b.branch_name, reason: "Default Head Office branch cannot be deleted" }); continue; }
+            if (b.is_active !== false) { b.is_active = false; deletedCount++; }
+        }
+        return sendJson(res, 200, { success: true, deletedCount, skipped, message: `Deleted ${deletedCount} branch(es)` + (skipped.length ? `, skipped ${skipped.length} default branch.` : ".") });
+    }
+
     if (req.method === "POST" && urlPath === "/api/branches/assign") {
         const cid = session.companyId;
         const d = await readBody(req);
@@ -1451,6 +1467,19 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         });
     }
 
+    if (req.method === "POST" && urlPath === "/api/customer-master/bulk-delete") {
+        const cid = session.companyId;
+        const d = await readBody(req);
+        const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+        if (!ids.length) return deny(res, 400, "NO CUSTOMER IDS PROVIDED");
+        let deletedCount = 0;
+        for (const id of ids) {
+            const c = customers.find(x => x.company_id === cid && x.customer_id === id);
+            if (c) { c.customer_status = "Inactive"; deletedCount++; }
+        }
+        return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deactivated ${deletedCount} customer(s).` });
+    }
+
     if (req.method === "POST" && urlPath === "/api/customer-master/save") {
         const d = await readBody(req);
         const cid = session.companyId;
@@ -1517,6 +1546,19 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         if (!c) return deny(res, 404, "CUSTOMER NOT FOUND");
         const companyContext = companies.find(x => x.company_id === cid) || companies[0] || null;
         return sendJson(res, 200, { success: true, customer: c, companyContext });
+    }
+
+    if (req.method === "POST" && urlPath === "/api/cst/customers/bulk-delete") {
+        const cid = session.companyId;
+        const d = await readBody(req);
+        const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+        if (!ids.length) return deny(res, 400, "NO CUSTOMER IDS PROVIDED");
+        let deletedCount = 0;
+        for (const id of ids) {
+            const c = cstCustomers.find(x => x.company_id === cid && x.customer_id === id);
+            if (c) { c.customer_status = "Inactive"; deletedCount++; }
+        }
+        return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deactivated ${deletedCount} customer(s).` });
     }
 
     if (req.method === "POST" && urlPath === "/api/cst/customers/save") {
@@ -1722,6 +1764,19 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         emp.updated_by = DEMO_USER.username.toUpperCase();
         emp.updated_at = new Date().toISOString();
         return sendJson(res, 200, { success: true, employee: emp });
+    }
+
+    if (req.method === "POST" && urlPath === "/api/employees/bulk-delete") {
+        const cid = session.companyId;
+        const d = await readBody(req);
+        const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+        if (!ids.length) return deny(res, 400, "NO EMPLOYEE IDS PROVIDED");
+        let deletedCount = 0;
+        for (const id of ids) {
+            const emp = demoEmployees.find(x => x.company_id === cid && x.employee_id === id);
+            if (emp) { emp.status = "Inactive"; emp.updated_by = DEMO_USER.username.toUpperCase(); emp.updated_at = new Date().toISOString(); deletedCount++; }
+        }
+        return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deactivated ${deletedCount} employee(s).` });
     }
 
     if (req.method === "GET" && urlPath === "/api/lead-channels") {
@@ -2356,6 +2411,30 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             return sendJson(res, 200, { success: true, account: { id: acc.id, gl_code: acc.gl_code, status: acc.status } });
         }
 
+        if (req.method === "POST" && urlPath === base + "/bulk-delete") {
+            const d = await readBody(req);
+            const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(x => String(x || "").trim()).filter(Boolean))];
+            if (!ids.length) return deny(res, 400, "NO GL ACCOUNT IDS PROVIDED");
+            const deleted = [];
+            const skipped = [];
+            // Evaluate deeper/child codes first
+            const targets = ids.map(id => rows.find(x => x.id === id)).filter(Boolean)
+                .sort((a, b) => (b.gl_code.length - a.gl_code.length) || b.gl_code.localeCompare(a.gl_code));
+            for (const row of targets) {
+                const hasChild = rows.some(x => x.parent_gl_id === row.id);
+                if (hasChild) { skipped.push({ id: row.id, code: row.gl_code, reason: "Has child groups/ledgers" }); continue; }
+                const idx = rows.findIndex(x => x.id === row.id);
+                if (idx >= 0) { rows.splice(idx, 1); deleted.push({ id: row.id, code: row.gl_code }); }
+            }
+            return sendJson(res, 200, {
+                success: true,
+                deletedCount: deleted.length,
+                deleted,
+                skipped,
+                message: `Deleted ${deleted.length} GL record(s)` + (skipped.length ? `, skipped ${skipped.length} referenced record(s).` : ".")
+            });
+        }
+
         return deny(res, 404, "GL MASTER ENDPOINT NOT FOUND");
     }
 
@@ -2652,6 +2731,18 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             return sendJson(res, 200, { success: true, ...result });
         }
 
+        if (req.method === "POST" && urlPath === base + "/bulk-delete") {
+            const d = await readBody(req);
+            const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+            if (!ids.length) return deny(res, 400, "NO TAX SECTION IDS PROVIDED");
+            const idSet = new Set(ids);
+            const before = store.sections.length;
+            store.sections = store.sections.filter(s => !idSet.has(s.id));
+            store.rules = store.rules.filter(r => !idSet.has(r.tax_section_id));
+            const deletedCount = before - store.sections.length;
+            return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deleted ${deletedCount} tax section(s).` });
+        }
+
         const detailMatch = urlPath.match(/^\/api\/finance\/tax-master\/(\d+)(?:\/(rules|status))?$/);
         if (detailMatch && req.method === "GET" && !detailMatch[2]) {
             const id = Number(detailMatch[1]);
@@ -2860,6 +2951,17 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             };
             vStore.vehicles.unshift(v);
             return sendJson(res, 201, { success: true, vehicle: enrichVeh(v), options: buildOptions(), message: `Vehicle ${v.vehicle_code} saved.` });
+        }
+        if (req.method === "POST" && urlPath === "/api/vhc-basic/bulk-delete") {
+            const d = await readBody(req);
+            const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+            if (!ids.length) return deny(res, 400, "NO VEHICLE IDS PROVIDED");
+            let deletedCount = 0;
+            for (const id of ids) {
+                const v = vStore.vehicles.find(x => x.vehicle_id === id && x.is_active !== false);
+                if (v) { v.is_active = false; v.updated_at = new Date().toISOString(); deletedCount++; }
+            }
+            return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deleted ${deletedCount} vehicle(s).` });
         }
         const vIdMatch = urlPath.match(/^\/api\/vhc-basic\/vehicles\/(\d+)$/);
         if (vIdMatch && req.method === "PUT") {

@@ -962,6 +962,22 @@ module.exports = async function handleCstEnqApi({
         });
     }
 
+    if (req.method === "POST" && urlPath === "/api/cst/customers/bulk-delete") {
+        if (!await canDo("MST_CUSTOMER", "EDIT")) return deny(res, 403, "CUSTOMER DELETE ACCESS DENIED");
+        const d = await readBody(req, 64 * 1024);
+        const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+        if (!ids.length) return deny(res, 400, "NO CUSTOMER IDS PROVIDED");
+        if (ids.length > 500) return deny(res, 400, "MAX 500 CUSTOMERS PER BULK DELETE");
+        const r = await pool.query(
+            `UPDATE public.customers
+             SET customer_status = 'Inactive', updated_at = NOW()
+             WHERE company_id = $1 AND customer_id = ANY($2::bigint[])
+             RETURNING customer_id`,
+            [cid, ids]
+        );
+        return sendJson(res, 200, { success: true, deletedCount: r.rowCount, skipped: [], message: `Deactivated ${r.rowCount} customer(s).` });
+    }
+
     // -----------------------------------------
     // CST-01: SAVE CUSTOMER (SINGLE-ROW + CUSTOMER_DOCUMENTS + MAKER-CHECKER)
     // -----------------------------------------

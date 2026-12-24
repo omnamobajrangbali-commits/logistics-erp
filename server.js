@@ -578,6 +578,19 @@ if (
             }catch(e){try{await db.query("ROLLBACK")}catch{}return deny(res,e.statusCode||500,e.message||"BRANCH UPDATE FAILED")}
             finally{db.release()}
         }
+        if (urlPath === "/api/branches/bulk-delete" && req.method === "POST") {
+            const cid=await resolveAuthorizedCompanyId(req,user,session);
+            if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
+            await guards.authorize(pool,user,cid,"MST_BRANCH","DELETE");
+            const d=await readBody(req);
+            const ids=[...new Set((Array.isArray(d?.ids)?d.ids:[]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0))];
+            if(!ids.length) return deny(res,400,"NO BRANCH IDS PROVIDED");
+            if(ids.length>200) return deny(res,400,"MAX 200 BRANCHES PER BULK DELETE");
+            const defRes=await pool.query("SELECT branch_id,branch_name FROM public.branch_master WHERE company_id=$1 AND branch_id=ANY($2::bigint[]) AND is_default=TRUE",[cid,ids]);
+            const skipped=defRes.rows.map(b=>({id:b.branch_id,code:b.branch_name,reason:"Default Head Office branch cannot be deleted"}));
+            const del=await pool.query("UPDATE public.branch_master SET is_active=FALSE,updated_at=NOW() WHERE company_id=$1 AND branch_id=ANY($2::bigint[]) AND is_default=FALSE AND is_active=TRUE RETURNING branch_id",[cid,ids]);
+            return sendJson(res,200,{success:true,deletedCount:del.rowCount,skipped,message:`Deleted ${del.rowCount} branch(es)`+(skipped.length?`, skipped ${skipped.length} default branch.`:"." )});
+        }
         if (urlPath === "/api/branches/assign" && req.method === "POST") {
             const cid=await resolveAuthorizedCompanyId(req,user,session);
             if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
@@ -1261,7 +1274,9 @@ const allowedFiles = [
     "accountmodule.js",
     "accountmodule.css",
     "tax-master.js",
-    "tax-master.css"
+    "tax-master.css",
+    "bulk-select.js",
+    "bulk-select.css"
 
 ];
 if (urlPath.startsWith("/api/")) {
