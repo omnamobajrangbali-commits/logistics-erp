@@ -9,9 +9,8 @@ async function ensureSchema(pool){
   await pool.query("CREATE INDEX IF NOT EXISTS idx_gl_accounts_company_search ON public.gl_accounts(company_id,account_name,gl_code)");
   await pool.query("CREATE TABLE IF NOT EXISTS public.gl_account_usage(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),company_id integer NOT NULL REFERENCES public.company_master(company_id) ON DELETE RESTRICT,gl_account_id uuid NOT NULL,financial_year varchar(12),source_module varchar(40) NOT NULL,source_record_id varchar(100) NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),FOREIGN KEY(gl_account_id,company_id) REFERENCES public.gl_accounts(id,company_id) ON DELETE RESTRICT,UNIQUE(company_id,source_module,source_record_id,gl_account_id))");
   await pool.query("CREATE INDEX IF NOT EXISTS idx_gl_account_usage_account ON public.gl_account_usage(company_id,gl_account_id)");
-  await pool.query("ALTER TABLE public.gl_accounts ADD COLUMN IF NOT EXISTS default_gst_classification_id bigint, ADD COLUMN IF NOT EXISTS default_itc_treatment varchar(16), ADD COLUMN IF NOT EXISTS gst_effective_from date, ADD COLUMN IF NOT EXISTS gst_effective_to date").catch(()=>{});
   const metaSql=[
-   "INSERT INTO public.erp_modules(module_code,module_name,parent_module_code,display_order) VALUES('FIN','Finance & Tax Compliance',NULL,5) ON CONFLICT(module_code) DO UPDATE SET module_name='Finance & Tax Compliance'",
+   "INSERT INTO public.erp_modules(module_code,module_name,parent_module_code,display_order) VALUES('FIN','FINANCE',NULL,5) ON CONFLICT(module_code) DO NOTHING",
    "INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resource_type,parent_resource_code,display_order) VALUES('FIN_GL_MASTER','FIN','Chart of Accounts (GL Master)','FORM',NULL,10) ON CONFLICT(resource_code) DO UPDATE SET module_code=EXCLUDED.module_code,resource_name=EXCLUDED.resource_name,is_active=TRUE",
    "INSERT INTO public.erp_actions(action_code,action_name,display_order) VALUES('VIEW','View',10),('ENTRY','Create',20),('EDIT','Edit',30),('ACTIVATE','Activate',40),('DEACTIVATE','Deactivate',50),('SEED','Seed Defaults',60) ON CONFLICT(action_code) DO NOTHING",
    "INSERT INTO public.erp_resource_actions(resource_code,action_code) SELECT 'FIN_GL_MASTER',x.action_code FROM (VALUES('VIEW'),('ENTRY'),('EDIT'),('ACTIVATE'),('DEACTIVATE'),('SEED')) x(action_code) ON CONFLICT DO NOTHING",
@@ -71,25 +70,11 @@ function normalize(d,fallbackType,fallbackGroup){
  if(!name||name.length>180)error(400,"NAME IS REQUIRED (MAX 180 CHARACTERS)");
  if(!["NONE","VEHICLE","CUSTOMER","VENDOR","EMPLOYEE","BANK"].includes(sub))error(400,"INVALID SUB-LEDGER TYPE");
  if(tds&&!/^[0-9A-Z]{2,12}$/.test(tds))error(400,"INVALID TDS SECTION");
- const gstClsRaw=d.default_gst_classification_id;
- const gstClsId=isGroup||gstClsRaw===undefined||gstClsRaw===null||gstClsRaw===""?null:Number(gstClsRaw);
- if(gstClsId!==null&&(!Number.isSafeInteger(gstClsId)||gstClsId<=0))error(400,"INVALID DEFAULT GST CLASSIFICATION");
- const itcRaw=isGroup?"":String(d.default_itc_treatment||"").trim().toUpperCase();
- if(itcRaw&&!["ELIGIBLE","INELIGIBLE","RESTRICTED","PARTIAL"].includes(itcRaw))error(400,"INVALID DEFAULT ITC TREATMENT");
- const effFrom=isGroup||!d.gst_effective_from?null:String(d.gst_effective_from).slice(0,10);
- const effTo=isGroup||!d.gst_effective_to?null:String(d.gst_effective_to).slice(0,10);
- if(effFrom&&!/^\d{4}-\d{2}-\d{2}$/.test(effFrom))error(400,"INVALID GST EFFECTIVE FROM DATE");
- if(effTo&&!/^\d{4}-\d{2}-\d{2}$/.test(effTo))error(400,"INVALID GST EFFECTIVE TO DATE");
- if(effFrom&&effTo&&effTo<effFrom)error(400,"GST EFFECTIVE TO CANNOT BE EARLIER THAN EFFECTIVE FROM");
  return {
   type,name,sub,tds:tds||null,balance:BALANCE[type],
   parent:parsed.parentId,
   group:isGroup,
   gst:isGroup?false:(d.gst_applicable===true),
-  defaultGstClassificationId:gstClsId,
-  defaultItcTreatment:itcRaw||null,
-  gstEffectiveFrom:effFrom,
-  gstEffectiveTo:effTo,
   journal:isGroup?false:(d.allow_manual_journal!==false)
  };
 }
@@ -174,25 +159,9 @@ async function handle(ctx){
    if(group==="true"||group==="false")add("is_group",group==="true");
    if(st!=="ALL")add("status",st==="INACTIVE"?"INACTIVE":"ACTIVE");
    if(q){v.push("%"+q.replace(/[%_]/g,"\\$&")+"%");w.push("(gl_code ILIKE $"+v.length+" OR account_name ILIKE $"+v.length+")");}
-   const r=await pool.query("SELECT id,company_id,gl_code,account_name,account_type,parent_group,parent_gl_id,is_group,normal_balance,sub_ledger_type,gst_applicable,default_gst_classification_id,default_itc_treatment,gst_effective_from,gst_effective_to,tds_section,allow_manual_journal,status,created_at,updated_at FROM public.gl_accounts WHERE "+w.join(" AND ")+" ORDER BY account_type,gl_code",v);
-   const [clsRes,mapRes]=await Promise.all([
-    pool.query("SELECT id,classification_code,classification_name,supply_nature,gst_treatment,itc_eligibility,rcm_applicable FROM public.gst_classifications WHERE company_id=$1",[cid]).catch(()=>({rows:[]})),
-    pool.query("SELECT id,ledger_id,gst_classification_id,itc_treatment,is_default,effective_from,effective_to,is_active FROM public.ledger_gst_mappings WHERE company_id=$1 AND is_active=TRUE ORDER BY is_default DESC,effective_from DESC",[cid]).catch(()=>({rows:[]}))
-   ]);
-   const clsById=new Map(clsRes.rows.map(c=>[String(c.id),c]));
-   const mapsByLedger=new Map();
-   for(const mp of mapRes.rows){
-    const c=clsById.get(String(mp.gst_classification_id));
-    const entry={...mp,classification_code:c?.classification_code||"",classification_name:c?.classification_name||""};
-    if(!mapsByLedger.has(mp.ledger_id))mapsByLedger.set(mp.ledger_id,[]);
-    mapsByLedger.get(mp.ledger_id).push(entry);
-   }
-   const enriched=r.rows.map(a=>{
-    const def=a.default_gst_classification_id?clsById.get(String(a.default_gst_classification_id)):null;
-    return {...a,default_gst_classification_code:def?.classification_code||"",default_gst_classification_name:def?.classification_name||"",gst_mappings:mapsByLedger.get(a.id)||[]};
-   });
+   const r=await pool.query("SELECT id,company_id,gl_code,account_name,account_type,parent_group,parent_gl_id,is_group,normal_balance,sub_ledger_type,gst_applicable,tds_section,allow_manual_journal,status,created_at,updated_at FROM public.gl_accounts WHERE "+w.join(" AND ")+" ORDER BY account_type,gl_code",v);
    const keys=["ENTRY","EDIT","ACTIVATE","DEACTIVATE","SEED"],perms=await Promise.all(keys.map(a=>permit(pool,user,cid,a)));
-   return sendJson(res,200,{success:true,companyId:cid,financialYear:fy,accounts:enriched,permissions:{canCreate:perms[0],canEdit:perms[1],canActivate:perms[2],canDeactivate:perms[3],canSeed:perms[4]}});
+   return sendJson(res,200,{success:true,companyId:cid,financialYear:fy,accounts:r.rows,permissions:{canCreate:perms[0],canEdit:perms[1],canActivate:perms[2],canDeactivate:perms[3],canSeed:perms[4]}});
   }
   if(req.method==="GET"&&urlPath===base+"/vehicle-mapping"){
    if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");
@@ -240,41 +209,8 @@ async function handle(ctx){
    const n=await nextCode(pool,cid,v.type,v.parent);
    const code=String(d.gl_code||n.gl_code).trim();
    if(!/^[1-5][0-9]{3}(-[0-9]{2,3})*$/.test(code))return deny(res,400,"INVALID GL CODE FORMAT");
-   const r=await pool.query("INSERT INTO public.gl_accounts(company_id,gl_code,account_name,account_type,parent_group,parent_gl_id,is_group,normal_balance,sub_ledger_type,gst_applicable,default_gst_classification_id,default_itc_treatment,gst_effective_from,gst_effective_to,tds_section,allow_manual_journal,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'ACTIVE') RETURNING *",[cid,code,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.defaultGstClassificationId,v.defaultItcTreatment,v.gstEffectiveFrom,v.gstEffectiveTo,v.tds,v.journal]);
-   if(r.rows[0]&&v.gst&&v.defaultGstClassificationId){
-    await pool.query("UPDATE public.ledger_gst_mappings SET is_default=FALSE WHERE company_id=$1 AND ledger_id=$2",[cid,r.rows[0].id]).catch(()=>{});
-    await pool.query("INSERT INTO public.ledger_gst_mappings(company_id,ledger_id,gst_classification_id,itc_treatment,is_default,effective_from,effective_to,is_active,created_by) VALUES($1,$2,$3,$4,TRUE,$5,$6,TRUE,$7)",[cid,r.rows[0].id,v.defaultGstClassificationId,v.defaultItcTreatment||"ELIGIBLE",v.gstEffectiveFrom||new Date().toISOString().slice(0,10),v.gstEffectiveTo,user?.user_id||null]).catch(()=>{});
-   }
+   const r=await pool.query("INSERT INTO public.gl_accounts(company_id,gl_code,account_name,account_type,parent_group,parent_gl_id,is_group,normal_balance,sub_ledger_type,gst_applicable,tds_section,allow_manual_journal,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ACTIVE') RETURNING *",[cid,code,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
    return sendJson(res,201,{success:true,account:r.rows[0]});
-  }
-  const gstMapMatch=urlPath.match(/^\/api\/finance\/gl-accounts\/([0-9a-f-]{36})\/gst-mappings(?:\/(\d+))?$/i);
-  if(gstMapMatch){
-   const ledgerId=gstMapMatch[1],mapId=gstMapMatch[2]?Number(gstMapMatch[2]):null;
-   if(req.method==="GET"&&!mapId){
-    if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");
-    const mr=await pool.query("SELECT m.*,c.classification_code,c.classification_name,c.supply_nature,c.gst_treatment,c.rcm_applicable,c.itc_eligibility FROM public.ledger_gst_mappings m JOIN public.gst_classifications c ON c.id=m.gst_classification_id WHERE m.company_id=$1 AND m.ledger_id=$2 AND m.is_active=TRUE ORDER BY m.is_default DESC,m.effective_from DESC",[cid,ledgerId]).catch(()=>({rows:[]}));
-    return sendJson(res,200,{success:true,mappings:mr.rows});
-   }
-   if(req.method==="POST"&&!mapId){
-    if(!await permit(pool,user,cid,"EDIT"))return deny(res,403,"GL MASTER EDIT ACCESS DENIED");
-    const d=await readBody(req);
-    const clsId=Number(d.gst_classification_id);
-    if(!Number.isSafeInteger(clsId)||clsId<=0)return deny(res,400,"SELECT A VALID GST CLASSIFICATION");
-    const itc=String(d.itc_treatment||"ELIGIBLE").toUpperCase();
-    if(!["ELIGIBLE","INELIGIBLE","RESTRICTED","PARTIAL"].includes(itc))return deny(res,400,"INVALID ITC TREATMENT");
-    const ef=String(d.effective_from||new Date().toISOString().slice(0,10)).slice(0,10);
-    const et=d.effective_to?String(d.effective_to).slice(0,10):null;
-    const isDef=d.is_default===true;
-    if(isDef)await pool.query("UPDATE public.ledger_gst_mappings SET is_default=FALSE WHERE company_id=$1 AND ledger_id=$2",[cid,ledgerId]);
-    const ins=await pool.query("INSERT INTO public.ledger_gst_mappings(company_id,ledger_id,gst_classification_id,itc_treatment,is_default,effective_from,effective_to,is_active,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,TRUE,$8) RETURNING *",[cid,ledgerId,clsId,itc,isDef,ef,et,user?.user_id||null]);
-    if(isDef)await pool.query("UPDATE public.gl_accounts SET gst_applicable=TRUE,default_gst_classification_id=$3,default_itc_treatment=$4,gst_effective_from=$5,gst_effective_to=$6,updated_at=now() WHERE company_id=$1 AND id=$2",[cid,ledgerId,clsId,itc,ef,et]);
-    return sendJson(res,201,{success:true,mapping:ins.rows[0]});
-   }
-   if(req.method==="DELETE"&&mapId){
-    if(!await permit(pool,user,cid,"EDIT"))return deny(res,403,"GL MASTER EDIT ACCESS DENIED");
-    await pool.query("UPDATE public.ledger_gst_mappings SET is_active=FALSE,updated_at=now() WHERE company_id=$1 AND ledger_id=$2 AND id=$3",[cid,ledgerId,mapId]);
-    return sendJson(res,200,{success:true});
-   }
   }
   const m=urlPath.match(/^\/api\/finance\/gl-accounts\/([0-9a-f-]{36})(?:\/(status))?$/i);
   if(m&&req.method==="PATCH"&&!m[2]){
@@ -295,10 +231,6 @@ async function handle(ctx){
     is_group:d.is_group!==undefined?d.is_group:prev.is_group,
     sub_ledger_type:d.sub_ledger_type!==undefined?d.sub_ledger_type:prev.sub_ledger_type,
     gst_applicable:d.gst_applicable!==undefined?d.gst_applicable:prev.gst_applicable,
-    default_gst_classification_id:d.default_gst_classification_id!==undefined?d.default_gst_classification_id:prev.default_gst_classification_id,
-    default_itc_treatment:d.default_itc_treatment!==undefined?d.default_itc_treatment:prev.default_itc_treatment,
-    gst_effective_from:d.gst_effective_from!==undefined?d.gst_effective_from:prev.gst_effective_from,
-    gst_effective_to:d.gst_effective_to!==undefined?d.gst_effective_to:prev.gst_effective_to,
     tds_section:d.tds_section!==undefined?d.tds_section:prev.tds_section,
     allow_manual_journal:d.allow_manual_journal!==undefined?d.allow_manual_journal:prev.allow_manual_journal
    };
@@ -309,11 +241,7 @@ async function handle(ctx){
    const p=await parentInfo(pool,cid,v.parent,v.type,id);
    const parentChanged=String(v.parent||"")!==String(prev.parent_gl_id||"");
    const newCode=(v.type!==prev.account_type||parentChanged)&&count===0&&!children.rowCount?(await nextCode(pool,cid,v.type,v.parent)).gl_code:prev.gl_code;
-   const r=await pool.query("UPDATE public.gl_accounts SET gl_code=$3,account_name=$4,account_type=$5,parent_group=$6,parent_gl_id=$7,is_group=$8,normal_balance=$9,sub_ledger_type=$10,gst_applicable=$11,default_gst_classification_id=$12,default_itc_treatment=$13,gst_effective_from=$14,gst_effective_to=$15,tds_section=$16,allow_manual_journal=$17,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING *",[cid,id,newCode,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.defaultGstClassificationId,v.defaultItcTreatment,v.gstEffectiveFrom,v.gstEffectiveTo,v.tds,v.journal]);
-   if(r.rows[0]&&v.gst&&v.defaultGstClassificationId){
-    await pool.query("UPDATE public.ledger_gst_mappings SET is_default=FALSE WHERE company_id=$1 AND ledger_id=$2",[cid,id]).catch(()=>{});
-    await pool.query("INSERT INTO public.ledger_gst_mappings(company_id,ledger_id,gst_classification_id,itc_treatment,is_default,effective_from,effective_to,is_active,created_by) VALUES($1,$2,$3,$4,TRUE,$5,$6,TRUE,$7)",[cid,id,v.defaultGstClassificationId,v.defaultItcTreatment||"ELIGIBLE",v.gstEffectiveFrom||new Date().toISOString().slice(0,10),v.gstEffectiveTo,user?.user_id||null]).catch(()=>{});
-   }
+   const r=await pool.query("UPDATE public.gl_accounts SET gl_code=$3,account_name=$4,account_type=$5,parent_group=$6,parent_gl_id=$7,is_group=$8,normal_balance=$9,sub_ledger_type=$10,gst_applicable=$11,tds_section=$12,allow_manual_journal=$13,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING *",[cid,id,newCode,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
    return sendJson(res,200,{success:true,account:r.rows[0]});
   }
   if(m&&req.method==="POST"&&m[2]){

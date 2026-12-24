@@ -315,11 +315,7 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
       vals = col.list;
       cacheKey = "LIST:" + vals.join("|");
     } else if (col.optionType && Array.isArray(options[col.optionType]) && options[col.optionType].length) {
-      vals = options[col.optionType]
-        .map(o => (typeof o === "string" ? o : (o && o.option_value != null ? String(o.option_value) : "")))
-        .map(s => s.trim())
-        .filter(Boolean)
-        .slice(0, 120);
+      vals = options[col.optionType].map(o => o.option_value).slice(0, 120);
       cacheKey = "OPT:" + col.optionType;
     }
     if (!vals || !vals.length) return;

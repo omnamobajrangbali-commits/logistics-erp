@@ -62,7 +62,7 @@ async function ensureSchema(pool) {
       `);
       await pool.query("CREATE INDEX IF NOT EXISTS idx_tax_rate_rules_lookup ON public.tax_rate_rules (tax_section_id, resident_status, effective_from DESC)");
       await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS idx_tax_rate_rules_seed_unique ON public.tax_rate_rules (tax_section_id, effective_from, resident_status) WHERE is_seed = TRUE");
-      await pool.query("INSERT INTO public.erp_modules(module_code,module_name,parent_module_code,display_order) VALUES('FIN','Finance & Tax Compliance',NULL,5) ON CONFLICT(module_code) DO UPDATE SET module_name='Finance & Tax Compliance'").catch(() => {});
+      await pool.query("INSERT INTO public.erp_modules(module_code,module_name,parent_module_code,display_order) VALUES('FIN','FINANCE',NULL,5) ON CONFLICT(module_code) DO NOTHING").catch(() => {});
       await pool.query("INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resource_type,parent_resource_code,display_order) VALUES('FIN_TAX_MASTER','FIN','TDS & TCS Master (Compliance & Taxes)','FORM',NULL,20) ON CONFLICT(resource_code) DO UPDATE SET module_code=EXCLUDED.module_code,resource_name=EXCLUDED.resource_name,is_active=TRUE").catch(() => {});
     })().catch(e => { schemaPromise = null; throw e; });
   }

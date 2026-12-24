@@ -12,8 +12,6 @@
   const ROOT_LABEL = Object.fromEntries(ROOT_META.map(r => [r.type, `${r.code} · ${r.name.toUpperCase()}`]));
   const SUB_LEDGERS = ["NONE", "VEHICLE", "CUSTOMER", "VENDOR", "EMPLOYEE", "BANK"];
   const TDS_SECTIONS = ["194C", "194I", "194J", "194H", "194Q"];
-  const ITC_OPTIONS = ["ELIGIBLE", "INELIGIBLE", "RESTRICTED", "PARTIAL"];
-  const GST_API = "/api/finance/gst-classifications";
 
   const $ = (r, s) => s === undefined ? document.querySelector(r) : (r && typeof r.querySelector === "function" ? r.querySelector(s) : null);
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -62,7 +60,7 @@
     const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
     const cols = mode === "structure"
       ? ["gl_code", "account_name", "parent_group", "account_type", "status"]
-      : ["gl_code", "account_name", "parent_group", "account_type", "normal_balance", "sub_ledger_type", "gst_applicable", "default_gst_classification_code", "default_itc_treatment", "tds_section", "allow_manual_journal", "status"];
+      : ["gl_code", "account_name", "parent_group", "account_type", "normal_balance", "sub_ledger_type", "gst_applicable", "tds_section", "allow_manual_journal", "status"];
     const data = [cols.join(","), ...rows.map(x => cols.map(k => q(x[k])).join(","))].join("\r\n");
     const u = URL.createObjectURL(new Blob(["\uFEFF" + data], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
@@ -91,7 +89,7 @@
       <section class="glm-shell" id="${uid}">
         <header class="glm-header">
           <div>
-            <div class="glm-kicker">05 FINANCE &amp; TAX COMPLIANCE · GENERAL LEDGER</div>
+            <div class="glm-kicker">05 FINANCE · GENERAL LEDGER</div>
             <h2>Chart of Accounts <small>GL-01 STRUCTURE</small></h2>
             <p>FY ${esc(fy())} · Clean 3-field Account Grouping in GL-01 · Posting Ledgers &amp; GST/TDS rules separated in Ledger Master</p>
           </div>
@@ -244,48 +242,8 @@
                 </div>
                 <label class="glm-check" for="${uid}_lGst"><input id="${uid}_lGst" type="checkbox" name="gst_applicable"> GST Applicable</label>
                 <label class="glm-check" for="${uid}_lManual"><input id="${uid}_lManual" type="checkbox" name="allow_manual_journal" checked> Allow Manual Journal</label>
-                <div class="glm-gst-section" data-gst-config-box>
-                  <div class="glm-gst-section-title">
-                    <span>GST Configuration (GST-001 Link &amp; Default Treatment)</span>
-                    <span class="glm-muted" style="font-size:10.5px;">Supports multiple classifications per ledger</span>
-                  </div>
-                  <div class="glm-form-grid" style="padding:0;gap:8px 10px;">
-                    <div class="glm-field">
-                      <label for="${uid}_lGstCls">DEFAULT GST CLASSIFICATION</label>
-                      <select id="${uid}_lGstCls" name="default_gst_classification_id"><option value="">— None —</option></select>
-                    </div>
-                    <div class="glm-field">
-                      <label for="${uid}_lGstItc">DEFAULT ITC TREATMENT</label>
-                      <select id="${uid}_lGstItc" name="default_itc_treatment">
-                        <option value="">— Inherit from GST-01 —</option>
-                        ${ITC_OPTIONS.map(x => `<option value="${x}">${x}</option>`).join("")}
-                      </select>
-                    </div>
-                    <div class="glm-field">
-                      <label for="${uid}_lGstFrom">GST EFFECTIVE FROM</label>
-                      <input id="${uid}_lGstFrom" name="gst_effective_from" type="date">
-                    </div>
-                    <div class="glm-field">
-                      <label for="${uid}_lGstTo">GST EFFECTIVE TO</label>
-                      <input id="${uid}_lGstTo" name="gst_effective_to" type="date">
-                    </div>
-                  </div>
-                  <div data-gst-multimap-box hidden>
-                    <div class="glm-gst-section-title" style="margin-top:10px;margin-bottom:4px;">
-                      <span>Linked GST Classifications (Multi-Map)</span>
-                    </div>
-                    <div class="glm-gst-map-list" data-gst-map-list></div>
-                    <div class="glm-gst-map-add">
-                      <select data-map-cls><option value="">+ Add classification…</option></select>
-                      <select data-map-itc>${ITC_OPTIONS.map(x => `<option value="${x}">${x}</option>`).join("")}</select>
-                      <input type="date" data-map-from title="Effective From">
-                      <input type="date" data-map-to title="Effective To">
-                      <button type="button" class="glm-btn" data-action="add-gst-map" style="padding:6px 10px;font-size:12px;">＋ Link</button>
-                    </div>
-                  </div>
-                </div>
               </div>
-              <div class="glm-form-note">Posting ledgers inherit Account Type &amp; Normal Balance from the mapped GL-01 Group and connect automatically to Vehicle Master (VHC-01 to VHC-04) &amp; GST Vouchers (VCH-PUR / VCH-SAL).</div>
+              <div class="glm-form-note">Posting ledgers inherit Account Type &amp; Normal Balance from the mapped GL-01 Group and connect automatically to Vehicle Master (VHC-01 to VHC-04).</div>
               <div class="glm-form-actions">
                 <button type="button" class="glm-btn" data-action="close-ledger">Cancel</button>
                 <button type="submit" class="glm-btn glm-btn-primary" data-save-ledger>Save Posting Ledger</button>
@@ -303,7 +261,6 @@
     const ledgerForm = $(root, "[data-ledger-form]");
 
     let accounts = [];
-    let gstClasses = [];
     let perms = {};
     let modTab = "structure"; // "structure" | "ledgers"
     let sView = "table"; // "table" | "tree"
@@ -537,7 +494,7 @@
                   <td class="glm-cell-center">${typeBadge(a.account_type)}</td>
                   <td class="glm-cell-center">${a.sub_ledger_type && a.sub_ledger_type !== "NONE" ? `<span class="glm-badge glm-badge-sub">${esc(a.sub_ledger_type)}</span>` : '<span class="glm-muted">—</span>'}</td>
                   <td class="glm-cell-center"><span class="${a.normal_balance === "DEBIT" ? "glm-badge-dr" : "glm-badge-cr"}">${esc(a.normal_balance)}</span></td>
-                  <td class="glm-cell-center" title="${esc(a.default_gst_classification_name || "")}">${a.gst_applicable ? `<strong>YES</strong>${a.default_gst_classification_code ? `<br><small class="glm-muted">${esc(a.default_gst_classification_code)}${(a.gst_mappings?.length || 0) > 1 ? ` +${a.gst_mappings.length - 1}` : ""}</small>` : ""}` : '<span class="glm-muted">—</span>'}</td>
+                  <td class="glm-cell-center">${a.gst_applicable ? "<strong>YES</strong>" : '<span class="glm-muted">—</span>'}</td>
                   <td class="glm-cell-center">${a.tds_section ? esc(a.tds_section) : '<span class="glm-muted">—</span>'}</td>
                   <td class="glm-cell-center">${a.allow_manual_journal !== false ? "YES" : '<span class="glm-muted">NO</span>'}</td>
                   <td class="glm-cell-center"><span class="glm-badge ${a.status === "ACTIVE" ? "glm-badge-active" : "glm-badge-inactive"}">${esc(a.status)}</span></td>
@@ -641,34 +598,6 @@
       structForm.elements.account_name.focus();
     }
 
-    function gstClassOptionsHtml(selectedId = "") {
-      return '<option value="">— None —</option>' +
-        gstClasses.filter(c => c.is_active !== false).map(c =>
-          `<option value="${esc(c.id)}" ${String(selectedId || "") === String(c.id) ? "selected" : ""}>${esc(c.classification_code)} · ${esc(c.classification_name)}${c.gst_rate !== null && c.gst_rate !== undefined ? ` (${Number(c.gst_rate)}%)` : ""}</option>`
-        ).join("");
-    }
-
-    function renderLedgerGstMappings(mappings = []) {
-      const box = $(ledgerModal, "[data-gst-map-list]");
-      if (!box) return;
-      if (!mappings.length) {
-        box.innerHTML = '<div style="padding:7px 10px;font-size:12px;color:#64748b;">No additional GST classifications linked yet.</div>';
-        return;
-      }
-      box.innerHTML = `<table class="glm-gst-map-table"><thead><tr><th>Classification</th><th>ITC</th><th>From</th><th>To</th><th>Default</th><th></th></tr></thead><tbody>${
-        mappings.map(m => `<tr><td><strong>${esc(m.classification_code)}</strong> · ${esc(m.classification_name)}</td><td>${esc(m.itc_treatment)}</td><td>${esc(String(m.effective_from || "").slice(0, 10))}</td><td>${esc(String(m.effective_to || "").slice(0, 10) || "Open")}</td><td>${m.is_default ? "<strong>YES</strong>" : "NO"}</td><td><button type="button" class="glm-btn" style="padding:2px 6px;font-size:11px;" data-del-gst-map="${esc(m.id)}">Remove</button></td></tr>`).join("")
-      }</tbody></table>`;
-    }
-
-    async function loadLedgerMappings(ledgerId) {
-      try {
-        const d = await req(`${API}/${ledgerId}/gst-mappings`);
-        renderLedgerGstMappings(d.mappings || []);
-      } catch {
-        renderLedgerGstMappings([]);
-      }
-    }
-
     async function openLedgerModal(node = null) {
       editingLedger = node;
       ledgerForm.reset();
@@ -683,22 +612,6 @@
       ledgerForm.elements.tds_section.value = node?.tds_section || "";
       ledgerForm.elements.gst_applicable.checked = !!node?.gst_applicable;
       ledgerForm.elements.allow_manual_journal.checked = node?.allow_manual_journal !== false;
-      ledgerForm.elements.default_gst_classification_id.innerHTML = gstClassOptionsHtml(node?.default_gst_classification_id || "");
-      ledgerForm.elements.default_itc_treatment.value = node?.default_itc_treatment || "";
-      ledgerForm.elements.gst_effective_from.value = node?.gst_effective_from ? String(node.gst_effective_from).slice(0, 10) : "";
-      ledgerForm.elements.gst_effective_to.value = node?.gst_effective_to ? String(node.gst_effective_to).slice(0, 10) : "";
-      const mapBox = $(ledgerModal, "[data-gst-multimap-box]");
-      const mapClsSel = $(ledgerModal, "[data-map-cls]");
-      if (mapClsSel) mapClsSel.innerHTML = '<option value="">+ Add classification…</option>' + gstClasses.filter(c => c.is_active !== false).map(c => `<option value="${esc(c.id)}">${esc(c.classification_code)} · ${esc(c.classification_name)}</option>`).join("");
-      const mapFrom = $(ledgerModal, "[data-map-from]");
-      if (mapFrom) mapFrom.value = new Date().toISOString().slice(0, 10);
-      if (node) {
-        mapBox.hidden = false;
-        renderLedgerGstMappings(node.gst_mappings || []);
-        loadLedgerMappings(node.id);
-      } else {
-        mapBox.hidden = true;
-      }
       ledgerModal.hidden = false;
       if (!node && parentSel.value) {
         try { ledgerForm.elements.gl_code.value = await fetchNextCode(parentSel.value); }
@@ -709,15 +622,8 @@
 
     async function load() {
       try {
-        const [d, gItems] = await Promise.all([
-          req(API + "?status=ALL"),
-          (window.erpGstLookup?.fetchLookup
-            ? window.erpGstLookup.fetchLookup("")
-            : req(GST_API + "/lookup").then(r => r.items || [])
-          ).catch(() => [])
-        ]);
+        const d = await req(API + "?status=ALL");
         accounts = d.accounts || [];
-        gstClasses = Array.isArray(gItems) ? gItems : [];
         perms = d.permissions || {};
         $(root, '[data-action="new-primary"]').hidden = !perms.canCreate;
         $(root, '[data-action="seed"]').hidden = !perms.canSeed || accounts.length > 0;
@@ -786,10 +692,6 @@
         sub_ledger_type: ledgerForm.elements.sub_ledger_type.value,
         tds_section: ledgerForm.elements.tds_section.value.trim().toUpperCase(),
         gst_applicable: ledgerForm.elements.gst_applicable.checked,
-        default_gst_classification_id: ledgerForm.elements.default_gst_classification_id.value || null,
-        default_itc_treatment: ledgerForm.elements.default_itc_treatment.value || null,
-        gst_effective_from: ledgerForm.elements.gst_effective_from.value || null,
-        gst_effective_to: ledgerForm.elements.gst_effective_to.value || null,
         allow_manual_journal: ledgerForm.elements.allow_manual_journal.checked
       };
       if (!editingLedger && ledgerForm.elements.gl_code.value.trim()) {
@@ -835,38 +737,6 @@
       }
       if (b.dataset.action === "close-struct") { structModal.hidden = true; editingStruct = null; return; }
       if (b.dataset.action === "close-ledger") { ledgerModal.hidden = true; editingLedger = null; return; }
-      if (b.dataset.action === "add-gst-map" && editingLedger) {
-        const clsId = $(ledgerModal, "[data-map-cls]").value;
-        if (!clsId) { msg(root, "Select a GST classification to link.", "error"); return; }
-        b.disabled = true;
-        try {
-          await req(`${API}/${editingLedger.id}/gst-mappings`, {
-            gst_classification_id: Number(clsId),
-            itc_treatment: $(ledgerModal, "[data-map-itc]").value,
-            effective_from: $(ledgerModal, "[data-map-from]").value || new Date().toISOString().slice(0, 10),
-            effective_to: $(ledgerModal, "[data-map-to]").value || null,
-            is_default: false
-          }, "POST");
-          await loadLedgerMappings(editingLedger.id);
-          await load();
-        } catch (e) {
-          msg(root, e.message, "error");
-        } finally {
-          b.disabled = false;
-        }
-        return;
-      }
-      if (b.dataset.delGstMap && editingLedger) {
-        b.disabled = true;
-        try {
-          await req(`${API}/${editingLedger.id}/gst-mappings/${b.dataset.delGstMap}`, undefined, "DELETE");
-          await loadLedgerMappings(editingLedger.id);
-          await load();
-        } catch (e) {
-          msg(root, e.message, "error");
-        }
-        return;
-      }
       if (b.dataset.action === "seed") {
         b.disabled = true;
         try {

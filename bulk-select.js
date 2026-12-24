@@ -53,7 +53,6 @@
     title = "Confirm Bulk Delete",
     note = "Records linked to active transactions or child entries will be safely skipped.",
     confirmLabel = "Delete Selected",
-    hint = "",
     onDelete
   } = {}) {
     const selected = new Set();
@@ -61,31 +60,19 @@
     let currentIds = [];
     let currentTable = null;
     let busy = false;
-    let statusMsg = "";
-    let statusKind = "";
 
     function updateBar() {
       if (!bar) return;
       const count = selected.size;
-      bar.hidden = count === 0 && !statusMsg;
+      bar.hidden = count === 0;
       const pill = bar.querySelector("[data-bs-count]");
       const label = bar.querySelector("[data-bs-label]");
       const delBtn = bar.querySelector("[data-bs-delete]");
       const clrBtn = bar.querySelector("[data-bs-clear]");
-      const msgEl = bar.querySelector("[data-bs-msg]");
       if (pill) pill.textContent = String(count);
       if (label) label.textContent = `${unit}${count === 1 ? "" : "s"} selected`;
-      if (delBtn) {
-        delBtn.disabled = busy || count === 0;
-        delBtn.textContent = busy ? "Deleting..." : confirmLabel;
-      }
+      if (delBtn) delBtn.disabled = busy || count === 0;
       if (clrBtn) clrBtn.disabled = busy || count === 0;
-      if (msgEl) {
-        const text = statusMsg || hint || "";
-        msgEl.textContent = text;
-        msgEl.hidden = !text;
-        msgEl.className = `bs-bar-msg${statusKind ? ` is-${statusKind}` : ""}`;
-      }
     }
 
     function updateCheckboxes() {
@@ -116,17 +103,14 @@
         <div class="bs-bar-left">
           <span class="bs-count-pill" data-bs-count>0</span>
           <span data-bs-label>${esc(unit)}s selected</span>
-          <span class="bs-bar-msg" data-bs-msg hidden></span>
         </div>
         <div class="bs-bar-actions">
           <button type="button" class="bs-btn" data-bs-clear>Clear</button>
-          <button type="button" class="bs-btn bs-btn-danger" data-bs-delete>${esc(confirmLabel)}</button>
+          <button type="button" class="bs-btn bs-btn-danger" data-bs-delete>Delete Selected</button>
         </div>`;
       bar.addEventListener("click", async ev => {
         if (ev.target.closest("[data-bs-clear]")) {
           selected.clear();
-          statusMsg = "";
-          statusKind = "";
           updateBar();
           updateCheckboxes();
           return;
@@ -137,22 +121,10 @@
           const ok = await confirmDelete({ title, count: ids.length, unit, note, confirmLabel });
           if (!ok) return;
           busy = true;
-          statusMsg = `Deleting ${ids.length} ${unit}${ids.length === 1 ? "" : "s"}...`;
-          statusKind = "info";
           updateBar();
           try {
-            const result = await onDelete(ids);
-            if (result === false) {
-              statusMsg = "Delete failed. Selection kept — check the error message above and retry.";
-              statusKind = "error";
-            } else {
-              selected.clear();
-              statusMsg = "";
-              statusKind = "";
-            }
-          } catch (err) {
-            statusMsg = err?.message || "Delete failed. Please try again.";
-            statusKind = "error";
+            await onDelete(ids);
+            selected.clear();
           } finally {
             busy = false;
             updateBar();

@@ -125,7 +125,7 @@
       <section class="txm-shell" id="${uid}">
         <header class="txm-header">
           <div>
-            <div class="txm-kicker">05 FINANCE &amp; TAX COMPLIANCE · COMPLIANCE &amp; TAXES</div>
+            <div class="txm-kicker">05 FINANCE · COMPLIANCE &amp; TAXES</div>
             <h2>TDS &amp; TCS Master <small>TAX-01</small></h2>
             <p>Offline, date-effective Indian tax sections &amp; rate rules (Domestic TDS, Foreign TDS, TCS). No external live tax API dependency.</p>
           </div>

@@ -638,7 +638,7 @@
 .glm-modal {
   position: fixed;
   inset: 0;
-  z-index: 300015;
+  z-index: 9999;
   background: rgba(15, 36, 56, 0.5);
   display: flex;
   align-items: center;
