@@ -25,7 +25,7 @@
         { module_code: "CRM", module_name: "CRM", display_order: 2 },
         { module_code: "MST", module_name: "MASTER", display_order: 3 },
         { module_code: "OPS", module_name: "OPERATION", display_order: 4 },
-        { module_code: "FIN", module_name: "FINANCE", display_order: 5 },
+        { module_code: "FIN", module_name: "Finance & Tax Compliance", display_order: 5 },
         { module_code: "RPT", module_name: "REPORT", display_order: 6 },
         { module_code: "HRA", module_name: "HRA", display_order: 7 }
     ];
