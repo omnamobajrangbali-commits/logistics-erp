@@ -147,7 +147,17 @@
       cache: "no-store",
       headers: { "x-company-id": cid(), "x-financial-year": fy() }
     });
-    if (!r.ok) throw new Error(`Excel export failed (HTTP ${r.status})`);
+    if (!r.ok) {
+      let msg = `Excel export failed (HTTP ${r.status})`;
+      try {
+        const txt = await r.text();
+        if (txt) {
+          const j = JSON.parse(txt);
+          if (j?.message) msg = `${j.message} (HTTP ${r.status})`;
+        }
+      } catch {}
+      throw new Error(msg);
+    }
     const blob = await r.blob();
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -272,6 +282,9 @@
       try {
         const d = await apiReq(API);
         state.items = d.items || [];
+        const validIds = new Set(state.items.map(x => String(x.id)));
+        for (const id of [...state.selectedOutIds]) if (!validIds.has(String(id))) state.selectedOutIds.delete(id);
+        for (const id of [...state.selectedInIds]) if (!validIds.has(String(id))) state.selectedInIds.delete(id);
         state.posRules = d.posRules || [];
         state.eeRules = d.eeRules || [];
         state.rateHistory = d.rateHistory || [];
@@ -522,7 +535,7 @@
             <table class="gst-xl-table">
               <thead>
                 <tr>
-                  <th style="width:32px"><input type="checkbox" id="gstOutCheckAll" ${outRows.length && outRows.every(r => state.selectedOutIds.has(r.id)) ? "checked" : ""}></th>
+                  <th style="width:32px"><input type="checkbox" id="gstOutCheckAll" ${outRows.length && outRows.every(r => state.selectedOutIds.has(String(r.id))) ? "checked" : ""}></th>
                   <th>ID</th>
                   <th>Description</th>
                   <th>Nature (3.1)</th>
@@ -539,7 +552,7 @@
               <tbody>
                 ${outRows.length ? outRows.map(r => `
                   <tr class="${r.is_non_gst ? "is-non-gst" : ""} ${r.status === "INACTIVE" ? "is-inactive" : ""}">
-                    <td><input type="checkbox" data-out-sel="${r.id}" ${state.selectedOutIds.has(r.id) ? "checked" : ""}></td>
+                    <td><input type="checkbox" data-out-sel="${esc(r.id)}" ${state.selectedOutIds.has(String(r.id)) ? "checked" : ""}></td>
                     <td class="gst-code">${esc(r.classification_code)}</td>
                     <td><strong>${esc(r.classification_name)}</strong>${r.description ? `<div style="font-size:11px;color:#475569">${esc(r.description)}</div>` : ""}</td>
                     <td><span class="gst-tag ${r.nature_of_supply === "OUT_31B_ZERO_RATED" ? "amber" : r.nature_of_supply === "OUT_31E_NON_GST" ? "red" : r.nature_of_supply === "OUT_31C_NIL_EXEMPT" ? "slate" : "blue"}">${esc(lblOutNature(r.nature_of_supply))}</span></td>
@@ -773,7 +786,7 @@
             <table class="gst-xl-table">
               <thead>
                 <tr>
-                  <th style="width:32px"><input type="checkbox" id="gstInCheckAll" ${inRows.length && inRows.every(r => state.selectedInIds.has(r.id)) ? "checked" : ""}></th>
+                  <th style="width:32px"><input type="checkbox" id="gstInCheckAll" ${inRows.length && inRows.every(r => state.selectedInIds.has(String(r.id))) ? "checked" : ""}></th>
                   <th>ID / Link</th>
                   <th>Description</th>
                   <th>Non-GST</th>
@@ -791,7 +804,7 @@
               <tbody>
                 ${inRows.length ? inRows.map(r => `
                   <tr class="${r.is_non_gst ? "is-non-gst" : ""} ${r.status === "INACTIVE" ? "is-inactive" : ""}">
-                    <td><input type="checkbox" data-in-sel="${r.id}" ${state.selectedInIds.has(r.id) ? "checked" : ""}></td>
+                    <td><input type="checkbox" data-in-sel="${esc(r.id)}" ${state.selectedInIds.has(String(r.id)) ? "checked" : ""}></td>
                     <td class="gst-code">${esc(r.classification_code)}${r.linked_mapped_id ? `<div style="font-size:10px;color:#64748b">↳ ${esc(r.linked_mapped_id)}</div>` : ""}</td>
                     <td><strong>${esc(r.classification_name)}</strong>${r.law_note ? `<div style="font-size:11px;color:#475569">${esc(r.law_note)}</div>` : ""}</td>
                     <td>${r.is_non_gst ? `<span class="gst-tag red">YES · FROZEN</span>` : `<span class="gst-tag green">NO</span>`}</td>
@@ -1246,21 +1259,23 @@
         });
       });
       host.querySelector("#gstOutCheckAll")?.addEventListener("change", e => {
-        const rows = state.items.filter(x => x.supply_direction === "OUTWARD");
-        if (e.target.checked) rows.forEach(r => state.selectedOutIds.add(r.id));
-        else state.selectedOutIds.clear();
+        const boxes = [...host.querySelectorAll("[data-out-sel]")];
+        if (e.target.checked) boxes.forEach(cb => state.selectedOutIds.add(String(cb.dataset.outSel)));
+        else boxes.forEach(cb => state.selectedOutIds.delete(String(cb.dataset.outSel)));
         draw();
       });
       host.querySelectorAll("[data-out-sel]").forEach(cb => {
         cb.addEventListener("change", () => {
-          const id = Number(cb.dataset.outSel);
+          const id = String(cb.dataset.outSel);
           if (cb.checked) state.selectedOutIds.add(id); else state.selectedOutIds.delete(id);
           draw();
         });
       });
       host.querySelector("#gstOutBulkDel")?.addEventListener("click", async () => {
         try {
-          const ids = [...state.selectedOutIds];
+          const ids = [...state.selectedOutIds].map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
+          if (!ids.length) return;
+          if (!window.confirm(`Delete ${ids.length} selected outward GST classification(s)?`)) return;
           const res = await apiReq(`${API}/bulk-delete`, { ids }, "POST");
           state.selectedOutIds.clear();
           setStatus(res.message || `Deleted ${res.deletedCount} record(s).`, "ok");
@@ -1359,21 +1374,23 @@
         });
       });
       host.querySelector("#gstInCheckAll")?.addEventListener("change", e => {
-        const rows = state.items.filter(x => x.supply_direction === "INWARD");
-        if (e.target.checked) rows.forEach(r => state.selectedInIds.add(r.id));
-        else state.selectedInIds.clear();
+        const boxes = [...host.querySelectorAll("[data-in-sel]")];
+        if (e.target.checked) boxes.forEach(cb => state.selectedInIds.add(String(cb.dataset.inSel)));
+        else boxes.forEach(cb => state.selectedInIds.delete(String(cb.dataset.inSel)));
         draw();
       });
       host.querySelectorAll("[data-in-sel]").forEach(cb => {
         cb.addEventListener("change", () => {
-          const id = Number(cb.dataset.inSel);
+          const id = String(cb.dataset.inSel);
           if (cb.checked) state.selectedInIds.add(id); else state.selectedInIds.delete(id);
           draw();
         });
       });
       host.querySelector("#gstInBulkDel")?.addEventListener("click", async () => {
         try {
-          const ids = [...state.selectedInIds];
+          const ids = [...state.selectedInIds].map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
+          if (!ids.length) return;
+          if (!window.confirm(`Delete ${ids.length} selected inward GST classification(s)?`)) return;
           const res = await apiReq(`${API}/bulk-delete`, { ids }, "POST");
           state.selectedInIds.clear();
           setStatus(res.message || `Deleted ${res.deletedCount} record(s).`, "ok");

@@ -47,7 +47,45 @@ async function ensureSchema(pool) {
           UNIQUE (company_id, classification_code)
         )
       `);
-      await pool.query("CREATE INDEX IF NOT EXISTS idx_gst_class_company_dir ON public.gst_classifications (company_id, supply_direction, status)");
+      await pool.query("CREATE INDEX IF NOT EXISTS idx_gst_class_company_dir ON public.gst_classifications (company_id, supply_direction, status)").catch(() => {});
+      // Reconcile older gst_classifications schemas (e.g. 20261224140000 migration) non-destructively
+      const gstClassAlters = [
+        "supply_direction VARCHAR(10) NOT NULL DEFAULT 'OUTWARD'",
+        "status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE'",
+        "linked_mapped_id VARCHAR(32) NOT NULL DEFAULT ''",
+        "is_non_gst BOOLEAN NOT NULL DEFAULT FALSE",
+        "nature_of_supply VARCHAR(120) NOT NULL DEFAULT ''",
+        "goods_or_services VARCHAR(12) NOT NULL DEFAULT 'GOODS'",
+        "zero_rated_type VARCHAR(64) NOT NULL DEFAULT 'NOT_APPLICABLE'",
+        "export_sez_type VARCHAR(64) NOT NULL DEFAULT 'NOT_APPLICABLE'",
+        "schedule_ref VARCHAR(40) NOT NULL DEFAULT 'NORMAL_SEC_7'",
+        "schedule_sub_item VARCHAR(180) NOT NULL DEFAULT ''",
+        "valuation_rule VARCHAR(80) NOT NULL DEFAULT 'SEC_15_1_TRANSACTION_VALUE'",
+        "is_rcm BOOLEAN NOT NULL DEFAULT FALSE",
+        "eligible_itc BOOLEAN NOT NULL DEFAULT TRUE",
+        "itc_available_type VARCHAR(120) NOT NULL DEFAULT ''",
+        "itc_reversed_type VARCHAR(120) NOT NULL DEFAULT 'NONE'",
+        "law_note TEXT NOT NULL DEFAULT ''",
+        "einvoice_supply_type VARCHAR(32) NOT NULL DEFAULT ''",
+        "eway_rule_code VARCHAR(32) NOT NULL DEFAULT ''",
+        "igst_rate NUMERIC(8, 4) NOT NULL DEFAULT 0",
+        "cgst_rate NUMERIC(8, 4) NOT NULL DEFAULT 0",
+        "sgst_rate NUMERIC(8, 4) NOT NULL DEFAULT 0",
+        "cess_rate NUMERIC(8, 4) NOT NULL DEFAULT 0"
+      ];
+      for (const colDef of gstClassAlters) {
+        await pool.query(`ALTER TABLE public.gst_classifications ADD COLUMN IF NOT EXISTS ${colDef}`).catch(() => {});
+      }
+      await pool.query(`
+        DO $$ BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'gst_classifications' AND column_name = 'transaction_nature'
+          ) THEN
+            EXECUTE 'UPDATE public.gst_classifications SET supply_direction = CASE WHEN UPPER(COALESCE(transaction_nature, '''')) = ''INWARD'' THEN ''INWARD'' ELSE ''OUTWARD'' END';
+          END IF;
+        END $$;
+      `).catch(() => {});
       await pool.query(`
         CREATE TABLE IF NOT EXISTS public.gst_classification_rates (
           id BIGSERIAL PRIMARY KEY,
@@ -66,7 +104,22 @@ async function ensureSchema(pool) {
           CHECK (effective_to IS NULL OR effective_to >= effective_from)
         )
       `);
-      await pool.query("CREATE INDEX IF NOT EXISTS idx_gst_class_rates_lookup ON public.gst_classification_rates (classification_id, effective_from DESC)");
+      await pool.query("ALTER TABLE public.gst_classification_rates ADD COLUMN IF NOT EXISTS classification_id BIGINT").catch(() => {});
+      await pool.query("ALTER TABLE public.gst_classification_rates ADD COLUMN IF NOT EXISTS notification_ref VARCHAR(120) NOT NULL DEFAULT ''").catch(() => {});
+      await pool.query("ALTER TABLE public.gst_classification_rates ADD COLUMN IF NOT EXISTS reason TEXT NOT NULL DEFAULT ''").catch(() => {});
+      await pool.query(`
+        DO $$ BEGIN
+          IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'gst_classification_rates' AND column_name = 'gst_classification_id'
+          ) THEN
+            UPDATE public.gst_classification_rates
+            SET classification_id = gst_classification_id
+            WHERE classification_id IS NULL;
+          END IF;
+        END $$;
+      `).catch(() => {});
+      await pool.query("CREATE INDEX IF NOT EXISTS idx_gst_class_rates_lookup ON public.gst_classification_rates (classification_id, effective_from DESC)").catch(() => {});
       await pool.query(`
         CREATE TABLE IF NOT EXISTS public.gst_classification_audit (
           id BIGSERIAL PRIMARY KEY,
@@ -186,18 +239,59 @@ function styleHeaderRow(row, bgArgb) {
   row.height = 26;
 }
 
-async function buildGstWorkbook({ items, posRules, eeRules, rates, audits }) {
+function safeStr(v) {
+  if (v === null || v === undefined) return "";
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString();
+  if (typeof v === "object") {
+    try { return JSON.stringify(v); } catch { return ""; }
+  }
+  return String(v);
+}
+
+function safeNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function safeDate(v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    const y = v.getUTCFullYear();
+    const m = String(v.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(v.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  const s = String(v).trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : s.slice(0, 10);
+}
+
+function safeDateTime(v) {
+  if (v === null || v === undefined || v === "") return "";
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    return v.toISOString().slice(0, 19).replace("T", " ");
+  }
+  return String(v).slice(0, 19).replace("T", " ");
+}
+
+async function buildGstWorkbook({ items = [], posRules = [], eeRules = [], rates = [], audits = [] } = {}) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA ERP";
   wb.created = new Date();
 
-  const outLabel = code => rules.OUTWARD_NATURES.find(x => x.code === code)?.label || code;
-  const zeroLabel = code => rules.ZERO_RATED_TYPES.find(x => x.code === code)?.label || code;
-  const expLabel = code => rules.EXPORT_SEZ_TYPES.find(x => x.code === code)?.label || code;
-  const itcAvailLabel = code => rules.ITC_AVAILABLE_OPTIONS.find(x => x.code === code)?.label || (code || "N/A");
-  const itcRevLabel = code => rules.ITC_REVERSED_OPTIONS.find(x => x.code === code)?.label || code;
-  const schLabel = code => rules.SCHEDULE_REFS.find(x => x.code === code)?.label || code;
-  const valLabel = code => rules.VALUATION_RULES.find(x => x.code === code)?.label || code;
+  const safeItems = Array.isArray(items) ? items.filter(Boolean) : [];
+  const safePos = Array.isArray(posRules) ? posRules.filter(Boolean) : [];
+  const safeEe = Array.isArray(eeRules) ? eeRules.filter(Boolean) : [];
+  const safeRates = Array.isArray(rates) ? rates.filter(Boolean) : [];
+  const safeAudits = Array.isArray(audits) ? audits.filter(Boolean) : [];
+
+  const outLabel = code => rules.OUTWARD_NATURES.find(x => x.code === code)?.label || safeStr(code);
+  const zeroLabel = code => rules.ZERO_RATED_TYPES.find(x => x.code === code)?.label || safeStr(code);
+  const expLabel = code => rules.EXPORT_SEZ_TYPES.find(x => x.code === code)?.label || safeStr(code);
+  const itcAvailLabel = code => rules.ITC_AVAILABLE_OPTIONS.find(x => x.code === code)?.label || (safeStr(code) || "N/A");
+  const itcRevLabel = code => rules.ITC_REVERSED_OPTIONS.find(x => x.code === code)?.label || safeStr(code);
+  const schLabel = code => rules.SCHEDULE_REFS.find(x => x.code === code)?.label || safeStr(code);
+  const valLabel = code => rules.VALUATION_RULES.find(x => x.code === code)?.label || safeStr(code);
 
   // Sheet 1: Outward Supply
   const wsOut = wb.addWorksheet("Outward Supply", { properties: { tabColor: { argb: "FF1D4ED8" } } });
@@ -221,25 +315,26 @@ async function buildGstWorkbook({ items, posRules, eeRules, rates, audits }) {
     { header: "Status", key: "status", width: 10 }
   ];
   styleHeaderRow(wsOut.getRow(1), "FF1E3A8A");
-  items.filter(x => x.supply_direction === "OUTWARD").forEach(x => {
+  safeItems.filter(x => String(x.supply_direction || "").toUpperCase() === "OUTWARD").forEach(x => {
+    const gos = safeStr(x.goods_or_services || "GOODS").toUpperCase();
     wsOut.addRow({
-      code: x.classification_code,
-      name: x.classification_name,
+      code: safeStr(x.classification_code),
+      name: safeStr(x.classification_name),
       nature: outLabel(x.nature_of_supply),
-      gos: x.goods_or_services,
-      hsnSac: x.goods_or_services === "SERVICES" ? x.sac_code : x.hsn_code,
+      gos,
+      hsnSac: safeStr(gos === "SERVICES" ? x.sac_code : x.hsn_code),
       zr: zeroLabel(x.zero_rated_type),
       exp: expLabel(x.export_sez_type),
-      igst: Number(x.igst_rate || 0),
-      cgst: Number(x.cgst_rate || 0),
-      sgst: Number(x.sgst_rate || 0),
-      cess: Number(x.cess_rate || 0),
-      sch: schLabel(x.schedule_ref) + (x.schedule_sub_item ? " — " + x.schedule_sub_item : ""),
+      igst: safeNum(x.igst_rate),
+      cgst: safeNum(x.cgst_rate),
+      sgst: safeNum(x.sgst_rate),
+      cess: safeNum(x.cess_rate),
+      sch: schLabel(x.schedule_ref) + (x.schedule_sub_item ? " — " + safeStr(x.schedule_sub_item) : ""),
       val: valLabel(x.valuation_rule),
-      einv: x.einvoice_supply_type,
-      ewb: x.eway_rule_code,
-      eff: String(x.effective_from || "").slice(0, 10),
-      status: x.status
+      einv: safeStr(x.einvoice_supply_type),
+      ewb: safeStr(x.eway_rule_code),
+      eff: safeDate(x.effective_from),
+      status: safeStr(x.status || "ACTIVE")
     });
   });
 
@@ -264,24 +359,26 @@ async function buildGstWorkbook({ items, posRules, eeRules, rates, audits }) {
     { header: "Status", key: "status", width: 10 }
   ];
   styleHeaderRow(wsIn.getRow(1), "FF92400E");
-  items.filter(x => x.supply_direction === "INWARD").forEach(x => {
+  safeItems.filter(x => String(x.supply_direction || "").toUpperCase() === "INWARD").forEach(x => {
+    const isNonGst = x.is_non_gst === true;
+    const gos = safeStr(x.goods_or_services || "GOODS").toUpperCase();
     wsIn.addRow({
-      code: x.classification_code,
-      link: x.linked_mapped_id || "",
-      nongst: x.is_non_gst ? "YES (FROZEN)" : "NO",
-      name: x.classification_name,
-      gos: x.is_non_gst ? "FROZEN" : x.goods_or_services,
-      hsnSac: x.is_non_gst ? "FROZEN" : (x.goods_or_services === "SERVICES" ? x.sac_code : x.hsn_code),
-      rcm: x.is_non_gst ? "NO" : (x.is_rcm ? "YES" : "NO"),
-      igst: Number(x.igst_rate || 0),
-      cgst: Number(x.cgst_rate || 0),
-      sgst: Number(x.sgst_rate || 0),
-      cess: Number(x.cess_rate || 0),
-      elig: x.is_non_gst ? "NO (Non-GST)" : (x.eligible_itc !== false ? "YES" : "NO"),
-      itca: x.is_non_gst || x.eligible_itc === false ? "Not Applicable" : itcAvailLabel(x.itc_available_type),
-      itcr: x.is_non_gst ? "Not Applicable" : itcRevLabel(x.itc_reversed_type),
-      eff: String(x.effective_from || "").slice(0, 10),
-      status: x.status
+      code: safeStr(x.classification_code),
+      link: safeStr(x.linked_mapped_id),
+      nongst: isNonGst ? "YES (FROZEN)" : "NO",
+      name: safeStr(x.classification_name),
+      gos: isNonGst ? "FROZEN" : gos,
+      hsnSac: isNonGst ? "FROZEN" : safeStr(gos === "SERVICES" ? x.sac_code : x.hsn_code),
+      rcm: isNonGst ? "NO" : (x.is_rcm ? "YES" : "NO"),
+      igst: safeNum(x.igst_rate),
+      cgst: safeNum(x.cgst_rate),
+      sgst: safeNum(x.sgst_rate),
+      cess: safeNum(x.cess_rate),
+      elig: isNonGst ? "NO (Non-GST)" : (x.eligible_itc !== false ? "YES" : "NO"),
+      itca: isNonGst || x.eligible_itc === false ? "Not Applicable" : itcAvailLabel(x.itc_available_type),
+      itcr: isNonGst ? "Not Applicable" : itcRevLabel(x.itc_reversed_type),
+      eff: safeDate(x.effective_from),
+      status: safeStr(x.status || "ACTIVE")
     });
   });
 
@@ -297,7 +394,15 @@ async function buildGstWorkbook({ items, posRules, eeRules, rates, audits }) {
     { header: "Customer / Supplier Ledger Trigger", key: "ledger_trigger", width: 40 }
   ];
   styleHeaderRow(wsPos.getRow(1), "FF5B21B6");
-  posRules.forEach(r => wsPos.addRow(r));
+  safePos.forEach(r => wsPos.addRow({
+    rule_code: safeStr(r.rule_code),
+    section_ref: safeStr(r.section_ref),
+    supply_type: safeStr(r.supply_type),
+    scenario_name: safeStr(r.scenario_name),
+    pos_determined_by: safeStr(r.pos_determined_by),
+    auto_treatment: safeStr(r.auto_treatment),
+    ledger_trigger: safeStr(r.ledger_trigger)
+  }));
 
   // Sheet 4: e-Invoice & e-Way Bill
   const wsEe = wb.addWorksheet("e-Invoice & e-Way", { properties: { tabColor: { argb: "FF0E7490" } } });
@@ -311,7 +416,15 @@ async function buildGstWorkbook({ items, posRules, eeRules, rates, audits }) {
     { header: "Exemption / Compliance Note", key: "exemption_note", width: 44 }
   ];
   styleHeaderRow(wsEe.getRow(1), "FF155E75");
-  eeRules.forEach(r => wsEe.addRow(r));
+  safeEe.forEach(r => wsEe.addRow({
+    category: safeStr(r.category),
+    rule_code: safeStr(r.rule_code),
+    rule_name: safeStr(r.rule_name),
+    applies_when: safeStr(r.applies_when),
+    portal_code: safeStr(r.portal_code),
+    threshold_rule: safeStr(r.threshold_rule),
+    exemption_note: safeStr(r.exemption_note)
+  }));
 
   // Sheet 5: Rate History
   const wsRates = wb.addWorksheet("Rate History", { properties: { tabColor: { argb: "FF0F766E" } } });
@@ -327,11 +440,16 @@ async function buildGstWorkbook({ items, posRules, eeRules, rates, audits }) {
     { header: "Reason", key: "reason", width: 36 }
   ];
   styleHeaderRow(wsRates.getRow(1), "FF115E59");
-  rates.forEach(r => wsRates.addRow({
-    ...r,
-    code: r.classification_code || "",
-    effective_from: String(r.effective_from || "").slice(0, 10),
-    effective_to: r.effective_to ? String(r.effective_to).slice(0, 10) : ""
+  safeRates.forEach(r => wsRates.addRow({
+    code: safeStr(r.classification_code),
+    igst_rate: safeNum(r.igst_rate),
+    cgst_rate: safeNum(r.cgst_rate),
+    sgst_rate: safeNum(r.sgst_rate),
+    cess_rate: safeNum(r.cess_rate),
+    effective_from: safeDate(r.effective_from),
+    effective_to: safeDate(r.effective_to),
+    notification_ref: safeStr(r.notification_ref),
+    reason: safeStr(r.reason)
   }));
 
   // Sheet 6: Audit Trail
@@ -344,7 +462,13 @@ async function buildGstWorkbook({ items, posRules, eeRules, rates, audits }) {
     { header: "Changed By", key: "changed_by_name", width: 22 }
   ];
   styleHeaderRow(wsAud.getRow(1), "FF1E293B");
-  audits.forEach(a => wsAud.addRow({ ...a, changed_at: String(a.changed_at || "").slice(0, 19).replace("T", " ") }));
+  safeAudits.forEach(a => wsAud.addRow({
+    changed_at: safeDateTime(a.changed_at),
+    classification_code: safeStr(a.classification_code),
+    action: safeStr(a.action),
+    summary: safeStr(a.summary),
+    changed_by_name: safeStr(a.changed_by_name)
+  }));
 
   return wb.xlsx.writeBuffer();
 }
@@ -671,8 +795,11 @@ async function handle(ctx) {
 
     return deny(res, 404, "GST CLASSIFICATION ENDPOINT NOT FOUND");
   } catch (e) {
-    console.error("[GST CLASSIFICATION API]", e);
-    return deny(res, e.statusCode || 500, e.message || "GST CLASSIFICATION REQUEST FAILED");
+    console.error("[GST CLASSIFICATION API]", e?.stack || e?.message || e);
+    if (!res.headersSent && !res.destroyed) {
+      return deny(res, e.statusCode || 500, e.message || "GST CLASSIFICATION REQUEST FAILED");
+    }
+    return true;
   }
 }
 

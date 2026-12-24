@@ -140,19 +140,81 @@ function optNum(v, label, min, max, decimals = 3) {
   return Number(n.toFixed(decimals));
 }
 function optBool(v) {
-  if (v === true || v === "true" || v === "YES" || v === "yes") return true;
-  if (v === false || v === "false" || v === "NO" || v === "no") return false;
+  if (v === true || v === 1) return true;
+  if (v === false || v === 0) return false;
+  if (v === undefined || v === null) return null;
+  const s = String(v).replace(/\u00A0/g, " ").trim().toUpperCase();
+  if (!s || s === "-" || s === "—" || s === "NA" || s === "N/A") return null;
+  if (s === "TRUE" || s === "YES" || s === "Y" || s === "1") return true;
+  if (s === "FALSE" || s === "NO" || s === "N" || s === "0") return false;
   return null;
 }
+const MONTH_NAME_MAP = {
+  JAN: "01", JANUARY: "01", FEB: "02", FEBRUARY: "02", MAR: "03", MARCH: "03",
+  APR: "04", APRIL: "04", MAY: "05", JUN: "06", JUNE: "06",
+  JUL: "07", JULY: "07", AUG: "08", AUGUST: "08", SEP: "09", SEPT: "09", SEPTEMBER: "09",
+  OCT: "10", OCTOBER: "10", NOV: "11", NOVEMBER: "11", DEC: "12", DECEMBER: "12"
+};
+function normalizeApplicable(v, label) {
+  if (v === undefined || v === null) return "";
+  if (v === true || v === 1) return "YES";
+  if (v === false || v === 0) return "NO";
+  const s = cleanStr(String(v).replace(/\u00A0/g, " "), 30).toUpperCase();
+  if (!s || s === "-" || s === "—") return "";
+  if (["YES", "Y", "TRUE", "1", "APPLICABLE", "REQ", "REQUIRED"].includes(s)) return "YES";
+  if (["NO", "N", "FALSE", "0", "NA", "N/A", "NOT APPLICABLE", "NONE", "NIL"].includes(s)) return "NO";
+  throw Object.assign(new Error(`${label}: Applicable? must be YES or NO (got "${cleanStr(v, 30)}").`), { statusCode: 400 });
+}
+function normalizeIsoDate(v) {
+  if (v === undefined || v === null) return "";
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    const y = v.getUTCFullYear();
+    const m = String(v.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(v.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  const s = cleanStr(String(v).replace(/\u00A0/g, " "), 40);
+  if (!s || s === "-" || s === "—" || /^n\/?a$/i.test(s) || /^nil$/i.test(s)) return "";
+  // ISO date or timestamp: YYYY-MM-DD or YYYY-MM-DDT...
+  const isoMatch = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+  if (isoMatch) {
+    return `${isoMatch[1]}-${isoMatch[2].padStart(2, "0")}-${isoMatch[3].padStart(2, "0")}`;
+  }
+  // YYYY/MM/DD or YYYY.MM.DD
+  const ymdSlash = s.match(/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})$/);
+  if (ymdSlash) {
+    return `${ymdSlash[1]}-${ymdSlash[2].padStart(2, "0")}-${ymdSlash[3].padStart(2, "0")}`;
+  }
+  // DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY
+  const dmyMatch = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
+  if (dmyMatch) {
+    return `${dmyMatch[3]}-${dmyMatch[2].padStart(2, "0")}-${dmyMatch[1].padStart(2, "0")}`;
+  }
+  // DD-MMM-YYYY or DD MMM YYYY (e.g. 15-Apr-2026)
+  const monMatch = s.match(/^(\d{1,2})[/.\-\s]+([A-Za-z]{3,9})[/.\-\s]+(\d{4})$/);
+  if (monMatch && MONTH_NAME_MAP[monMatch[2].toUpperCase()]) {
+    return `${monMatch[3]}-${MONTH_NAME_MAP[monMatch[2].toUpperCase()]}-${monMatch[1].padStart(2, "0")}`;
+  }
+  // Excel numeric date serial (e.g. 46127 => 2026-04-15; Excel epoch 1899-12-30)
+  if (/^\d{5}(?:\.\d+)?$/.test(s)) {
+    const serial = Number(s);
+    if (serial >= 18264 && serial <= 73415) {
+      const ms = Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000;
+      const dt = new Date(ms);
+      if (!Number.isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+    }
+  }
+  return s;
+}
 function optDate(v, label) {
-  const s = cleanStr(v, 30);
+  const s = normalizeIsoDate(v);
   if (!s) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-    throw Object.assign(new Error(`${label} must be a valid date (YYYY-MM-DD).`), { statusCode: 400 });
+    throw Object.assign(new Error(`${label} must be a valid date (YYYY-MM-DD or DD/MM/YYYY), got "${cleanStr(v, 30)}".`), { statusCode: 400 });
   }
   const dt = new Date(s + "T00:00:00Z");
   if (Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== s) {
-    throw Object.assign(new Error(`${label} is not a valid calendar date.`), { statusCode: 400 });
+    throw Object.assign(new Error(`${label} is not a valid calendar date ("${cleanStr(v, 30)}").`), { statusCode: 400 });
   }
   return s;
 }
@@ -860,12 +922,11 @@ function validateCompliancePayload(body, catalogItems = null) {
   const items = {};
   for (const def of catalog) {
     const raw = (itemsIn[def.key] && typeof itemsIn[def.key] === "object") ? itemsIn[def.key] : {};
-    const apRaw = cleanStr(raw.applicable, 10).toUpperCase();
-    const applicable = (apRaw === "YES" || apRaw === "NO") ? apRaw : "";
+    const applicable = normalizeApplicable(raw.applicable, def.label);
     const from_date = optDate(raw.from_date, `${def.label} From Date`);
     const valid_upto = optDate(raw.valid_upto, `${def.label} To Date`);
     if (from_date && valid_upto && valid_upto < from_date) {
-      throw Object.assign(new Error(`${def.label}: To Date cannot be earlier than From Date.`), { statusCode: 400 });
+      throw Object.assign(new Error(`${def.label}: To Date (${valid_upto}) cannot be earlier than From Date (${from_date}).`), { statusCode: 400 });
     }
     items[def.key] = {
       applicable,
@@ -1047,6 +1108,12 @@ async function generateCompCode(client, cid) {
 }
 
 function friendlyDbError(err) {
+  if (err?.code === "55P03") {
+    return "Database table is currently locked/busy. Please wait a few seconds and try again.";
+  }
+  if (err?.code === "57014") {
+    return "Database request timed out because the server is busy. Please retry with fewer rows or try again shortly.";
+  }
   if (err?.code === "23505") {
     const c = String(err.constraint || "");
     if (c.includes("engine")) return "This Engine Number is already saved in another vehicle.";
@@ -1437,13 +1504,29 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const codeAssignments = [];
       const pendingOptions = [];
       const prepared = [];
+      const inactiveMatchedCodes = new Set();
+      let restored = 0;
 
-      // Preload lookup maps ONCE instead of querying per row
+      const normalizeVhcCodeKey = ref => {
+        const s = cleanStr(ref, 120).replace(/\u00A0/g, " ").trim().toUpperCase();
+        if (!s) return "";
+        // Strip pasted picker label suffix (e.g. "VHC-0001 — Tata ... (ENG123)")
+        const head = s.split(/\s+[—–]\s+|\s+\|\s+/)[0].trim();
+        const m = head.match(/^VHC[\s_-]*0*(\d+)$/);
+        if (!m) return head;
+        const n = Number(m[1]);
+        if (!Number.isSafeInteger(n) || n <= 0) return head;
+        return "VHC-" + String(n).padStart(4, "0");
+      };
+      const normAlnum = ref => cleanStr(ref, 120).toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+      // Preload ALL vehicles (active + soft-deleted) ONCE so Basic can restore deleted IDs
+      // and dependent sheets (Body/Compliance/etc.) report exact diagnostics instead of generic errors.
       const [vehListRes, partyListRes] = await Promise.all([
         pool.query(
-          `SELECT vehicle_id, vehicle_code, UPPER(engine_no) AS eng_u, UPPER(chassis_no) AS chs_u
+          `SELECT vehicle_id, vehicle_code, is_active, UPPER(engine_no) AS eng_u, UPPER(chassis_no) AS chs_u
            FROM public.erp_vehicles
-           WHERE company_id = $1 AND is_active = TRUE`,
+           WHERE company_id = $1`,
           [cid]
         ),
         mod === "accounting"
@@ -1459,16 +1542,68 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const byCode = new Map();
       const byEngine = new Map();
       const byChassis = new Map();
+      const byEngineNorm = new Map();
+      const byChassisNorm = new Map();
+      const inactiveByCode = new Map();
+      const inactiveByEngine = new Map();
+      const inactiveByChassis = new Map();
+      const inactiveByEngineNorm = new Map();
+      const inactiveByChassisNorm = new Map();
+      const allCodes = new Set();
+      const activeCodesSorted = [];
+
       for (const v of vehListRes.rows) {
-        byCode.set(String(v.vehicle_code || "").toUpperCase(), v);
-        if (v.eng_u) byEngine.set(v.eng_u, v);
-        if (v.chs_u) byChassis.set(v.chs_u, v);
+        const cUp = String(v.vehicle_code || "").trim().toUpperCase();
+        const cNorm = normalizeVhcCodeKey(cUp);
+        const eUp = String(v.eng_u || "").trim().toUpperCase();
+        const chUp = String(v.chs_u || "").trim().toUpperCase();
+        const eNorm = normAlnum(eUp);
+        const chNorm = normAlnum(chUp);
+        if (cUp) allCodes.add(cUp);
+        if (v.is_active !== false) {
+          if (cUp) {
+            byCode.set(cUp, v);
+            if (cNorm && !byCode.has(cNorm)) byCode.set(cNorm, v);
+            activeCodesSorted.push(cUp);
+          }
+          if (eUp) byEngine.set(eUp, v);
+          if (chUp) byChassis.set(chUp, v);
+          if (eNorm && !byEngineNorm.has(eNorm)) byEngineNorm.set(eNorm, v);
+          if (chNorm && !byChassisNorm.has(chNorm)) byChassisNorm.set(chNorm, v);
+        } else {
+          if (cUp) {
+            inactiveByCode.set(cUp, v);
+            if (cNorm && !inactiveByCode.has(cNorm)) inactiveByCode.set(cNorm, v);
+          }
+          if (eUp) inactiveByEngine.set(eUp, v);
+          if (chUp) inactiveByChassis.set(chUp, v);
+          if (eNorm && !inactiveByEngineNorm.has(eNorm)) inactiveByEngineNorm.set(eNorm, v);
+          if (chNorm && !inactiveByChassisNorm.has(chNorm)) inactiveByChassisNorm.set(chNorm, v);
+        }
       }
-      const findActiveVehicle = ref => {
-        const s = cleanStr(ref, 100).toUpperCase();
-        if (!s) return null;
-        return byCode.get(s) || byEngine.get(s) || byChassis.get(s) || null;
+      activeCodesSorted.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const activeRange = activeCodesSorted.length
+        ? { count: activeCodesSorted.length, first: activeCodesSorted[0], last: activeCodesSorted[activeCodesSorted.length - 1] }
+        : { count: 0, first: "", last: "" };
+
+      const findInMaps = (ref, codeMap, engMap, chsMap, engNormMap, chsNormMap) => {
+        const raw = cleanStr(ref, 120).replace(/\u00A0/g, " ").trim().toUpperCase();
+        if (!raw) return null;
+        const norm = normalizeVhcCodeKey(raw);
+        const rawHead = raw.split(/\s+[—–]\s+|\s+\|\s+/)[0].trim();
+        const an = normAlnum(rawHead);
+        return codeMap.get(raw)
+          || (norm && codeMap.get(norm))
+          || engMap.get(raw)
+          || engMap.get(rawHead)
+          || chsMap.get(raw)
+          || chsMap.get(rawHead)
+          || (an && engNormMap.get(an))
+          || (an && chsNormMap.get(an))
+          || null;
       };
+      const findActiveVehicle = ref => findInMaps(ref, byCode, byEngine, byChassis, byEngineNorm, byChassisNorm);
+      const findInactiveVehicle = ref => findInMaps(ref, inactiveByCode, inactiveByEngine, inactiveByChassis, inactiveByEngineNorm, inactiveByChassisNorm);
 
       const partyByCode = new Map();
       for (const p of partyListRes.rows) {
@@ -1497,11 +1632,19 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
             if (val.vehicle_class) pendingOptions.push({ type: "VEHICLE_CLASS", value: val.vehicle_class, parent: null });
             if (val.fuel_type) pendingOptions.push({ type: "FUEL_TYPE", value: val.fuel_type, parent: null });
             if (val.emission_norm) pendingOptions.push({ type: "EMISSION_NORM", value: val.emission_norm, parent: null });
-            prepared.push({ rowNum: entry.rowNum, vehicleRef: vRef, requestedCode: cleanStr(d.vehicle_code, 30).toUpperCase(), val });
+            prepared.push({ rowNum: entry.rowNum, vehicleRef: vRef, requestedCode: normalizeVhcCodeKey(d.vehicle_code), val });
           } else {
             const vh = findActiveVehicle(d.vehicle_code);
             if (!vh) {
-              throw new Error(`Vehicle "${d.vehicle_code || "(blank)"}" not found in active fleet. Import it in VHC-01 Basic first.`);
+              const delMatch = findInactiveVehicle(d.vehicle_code);
+              if (delMatch) {
+                inactiveMatchedCodes.add(delMatch.vehicle_code);
+                throw new Error(`Vehicle "${delMatch.vehicle_code}" is deleted (inactive). Click "Restore Deleted" below or re-import VHC-01 Basic to reactivate it.`);
+              }
+              if (activeRange.count === 0) {
+                throw new Error(`Vehicle "${d.vehicle_code || "(blank)"}" not found — active fleet is empty (0 vehicles). Import VHC-01 Basic first.`);
+              }
+              throw new Error(`Vehicle "${d.vehicle_code || "(blank)"}" not found in active fleet (active IDs: ${activeRange.first} to ${activeRange.last}, ${activeRange.count} total). Re-import Basic with original IDs or download Export Data (.xlsx).`);
             }
             if (mod === "body") {
               const val = validateBodyPayload({
@@ -1585,7 +1728,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           let nextCodeNum = 0;
           if (mod === "basic") {
             const maxRes = await client.query(
-              `SELECT COALESCE(MAX(NULLIF(regexp_replace(vehicle_code, '\\D', '', 'g'), '')::INT), 0) AS max_num
+              `SELECT COALESCE(MAX(NULLIF(regexp_replace(vehicle_code, '\\D', '', 'g'), '')::BIGINT), 0) AS max_num
                FROM public.erp_vehicles WHERE company_id = $1`,
               [cid]
             );
@@ -1595,6 +1738,8 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           for (let ci = 0; ci < prepared.length; ci += CHUNK_SIZE) {
             const chunk = prepared.slice(ci, ci + CHUNK_SIZE);
             await client.query("BEGIN");
+            await client.query("SET LOCAL lock_timeout = '5s'");
+            await client.query("SET LOCAL statement_timeout = '25s'");
             try {
               if (mod === "basic") {
                 await client.query("SELECT pg_advisory_xact_lock($1)", [88010000 + (cid % 100000)]);
@@ -1606,10 +1751,16 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                 try {
                   if (mod === "basic") {
                     const val = item.val;
-                    const existing = item.requestedCode
-                      ? byCode.get(item.requestedCode) || byEngine.get(item.requestedCode) || byChassis.get(item.requestedCode) || null
+                    const activeExisting = (item.requestedCode
+                      ? byCode.get(item.requestedCode) || byEngine.get(item.requestedCode) || byChassis.get(item.requestedCode)
+                      : null) || byEngine.get(val.engine_no) || byChassis.get(val.chassis_no) || null;
+                    const inactiveExisting = !activeExisting
+                      ? ((item.requestedCode
+                          ? inactiveByCode.get(item.requestedCode) || inactiveByEngine.get(item.requestedCode) || inactiveByChassis.get(item.requestedCode)
+                          : null) || inactiveByEngine.get(val.engine_no) || inactiveByChassis.get(val.chassis_no) || null)
                       : null;
-                    if (existing) {
+
+                    if (activeExisting) {
                       await client.query(
                         `UPDATE public.erp_vehicles
                          SET is_owned=$3, engine_no=$4, chassis_no=$5, manufacturing_year=$6,
@@ -1618,14 +1769,53 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                              agreement_type=$16, agreement_no=$17, agreement_date=$18,
                              updated_by=$19, updated_at=NOW()
                          WHERE company_id=$1 AND vehicle_id=$2`,
-                        [cid, existing.vehicle_id, val.is_owned, val.engine_no, val.chassis_no, val.manufacturing_year, val.manufacturer, val.variant_model, val.axles, val.num_wheels, val.num_tyres, val.vehicle_class, val.fuel_type, val.emission_norm, val.gps_installed, val.agreement_type, val.agreement_no, val.agreement_date, actor]
+                        [cid, activeExisting.vehicle_id, val.is_owned, val.engine_no, val.chassis_no, val.manufacturing_year, val.manufacturer, val.variant_model, val.axles, val.num_wheels, val.num_tyres, val.vehicle_class, val.fuel_type, val.emission_norm, val.gps_installed, val.agreement_type, val.agreement_no, val.agreement_date, actor]
                       );
-                      byEngine.set(val.engine_no, existing);
-                      byChassis.set(val.chassis_no, existing);
+                      if (activeExisting.eng_u && activeExisting.eng_u !== val.engine_no) byEngine.delete(activeExisting.eng_u);
+                      if (activeExisting.chs_u && activeExisting.chs_u !== val.chassis_no) byChassis.delete(activeExisting.chs_u);
+                      activeExisting.eng_u = val.engine_no;
+                      activeExisting.chs_u = val.chassis_no;
+                      byEngine.set(val.engine_no, activeExisting);
+                      byChassis.set(val.chassis_no, activeExisting);
+                      updated++;
+                    } else if (inactiveExisting) {
+                      await client.query(
+                        `UPDATE public.erp_vehicles
+                         SET is_active=TRUE, is_owned=$3, engine_no=$4, chassis_no=$5, manufacturing_year=$6,
+                             manufacturer=$7, variant_model=$8, axles=$9, num_wheels=$10, num_tyres=$11,
+                             vehicle_class=$12, fuel_type=$13, emission_norm=$14, gps_installed=$15,
+                             agreement_type=$16, agreement_no=$17, agreement_date=$18,
+                             updated_by=$19, updated_at=NOW()
+                         WHERE company_id=$1 AND vehicle_id=$2`,
+                        [cid, inactiveExisting.vehicle_id, val.is_owned, val.engine_no, val.chassis_no, val.manufacturing_year, val.manufacturer, val.variant_model, val.axles, val.num_wheels, val.num_tyres, val.vehicle_class, val.fuel_type, val.emission_norm, val.gps_installed, val.agreement_type, val.agreement_no, val.agreement_date, actor]
+                      );
+                      const rCode = String(inactiveExisting.vehicle_code || "").toUpperCase();
+                      if (rCode) inactiveByCode.delete(rCode);
+                      if (inactiveExisting.eng_u) inactiveByEngine.delete(inactiveExisting.eng_u);
+                      if (inactiveExisting.chs_u) inactiveByChassis.delete(inactiveExisting.chs_u);
+                      inactiveExisting.is_active = true;
+                      inactiveExisting.eng_u = val.engine_no;
+                      inactiveExisting.chs_u = val.chassis_no;
+                      if (rCode) byCode.set(rCode, inactiveExisting);
+                      byEngine.set(val.engine_no, inactiveExisting);
+                      byChassis.set(val.chassis_no, inactiveExisting);
+                      restored++;
                       updated++;
                     } else {
-                      nextCodeNum += 1;
-                      const vcode = "VHC-" + String(nextCodeNum).padStart(4, "0");
+                      let vcode;
+                      const reqMatch = item.requestedCode && item.requestedCode.match(/^VHC-(\d{4,})$/);
+                      if (reqMatch && !allCodes.has(item.requestedCode)) {
+                        vcode = item.requestedCode;
+                        const reqNum = Number(reqMatch[1]);
+                        if (Number.isSafeInteger(reqNum) && reqNum > nextCodeNum) nextCodeNum = reqNum;
+                      } else {
+                        nextCodeNum += 1;
+                        vcode = "VHC-" + String(nextCodeNum).padStart(4, "0");
+                        while (allCodes.has(vcode)) {
+                          nextCodeNum += 1;
+                          vcode = "VHC-" + String(nextCodeNum).padStart(4, "0");
+                        }
+                      }
                       const ins = await client.query(
                         `INSERT INTO public.erp_vehicles (
                            company_id, vehicle_code, is_owned, engine_no, chassis_no, manufacturing_year, manufacturer, variant_model,
@@ -1638,9 +1828,11 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                       const createdVeh = {
                         vehicle_id: ins.rows[0].vehicle_id,
                         vehicle_code: ins.rows[0].vehicle_code,
+                        is_active: true,
                         eng_u: val.engine_no,
                         chs_u: val.chassis_no
                       };
+                      allCodes.add(vcode);
                       byCode.set(vcode, createdVeh);
                       byEngine.set(val.engine_no, createdVeh);
                       byChassis.set(val.chassis_no, createdVeh);
@@ -1750,9 +1942,19 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const dbMs = Date.now() - tDb;
       const durationMs = Date.now() - tStart;
       const allFailed = imported === 0 && updated === 0 && errors.length > 0;
+      const inactiveMatchCodes = Array.from(inactiveMatchedCodes);
+      if (errors.length > 0) {
+        const preview = errors.slice(0, 10).map(e => `Row ${e.row}${e.vehicleRef ? ` (${e.vehicleRef})` : ""}: ${e.message}`).join(" | ");
+        console.warn(`[VHC] excel/import/${mod} row errors (${errors.length}/${rows.length}): ${preview}`);
+      }
+      const firstErr = errors[0] ? ` First error — Row ${errors[0].row}${errors[0].vehicleRef ? ` (${errors[0].vehicleRef})` : ""}: ${errors[0].message}` : "";
       const summaryMsg = allFailed
-        ? `Excel import failed: 0 saved, ${errors.length} row(s) rejected.`
-        : `Excel import done in ${(durationMs / 1000).toFixed(2)}s: ${imported} created, ${updated} updated, ${errors.length} skipped.`;
+        ? (inactiveMatchCodes.length
+            ? `Excel import failed: ${inactiveMatchCodes.length} vehicle(s) are deleted (inactive). Click "Restore Deleted" below or re-import VHC-01 Basic first.`
+            : (activeRange.count === 0 && mod !== "basic"
+                ? `Excel import failed: active fleet is empty (0 vehicles). Import VHC-01 Basic first.`
+                : `Excel import failed: 0 saved, ${errors.length} row(s) rejected.${firstErr}`))
+        : `Excel import done in ${(durationMs / 1000).toFixed(2)}s: ${imported} created, ${updated} updated${restored ? ` (${restored} restored)` : ""}, ${errors.length} skipped.`;
 
       return sendJson(res, allFailed ? 422 : 200, {
         success: !allFailed,
@@ -1762,8 +1964,12 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         detectedModule: parsed.meta?.detectedModule || mod,
         imported,
         updated,
+        restored,
         skipped: errors.length,
         rowCount: rows.length,
+        inactiveMatchCount: inactiveMatchCodes.length,
+        inactiveMatchCodes: inactiveMatchCodes.slice(0, 1000),
+        activeRange,
         errors: errors.slice(0, 100),
         codeAssignments: codeAssignments.slice(0, 100),
         parseMs,
@@ -1899,25 +2105,106 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
     if (req.method === "POST" && urlPath === "/api/vhc-basic/bulk-delete") {
       const tDel = Date.now();
       const d = await readBody(req);
-      const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+      const rawList = Array.isArray(d?.ids) ? d.ids : [];
+      const ids = [...new Set(rawList.map(v => Number(String(v ?? "").trim())).filter(n => Number.isSafeInteger(n) && n > 0))];
       if (!ids.length) return deny(res, 400, "NO VEHICLE IDS PROVIDED");
       if (ids.length > 1000) return deny(res, 400, "MAX 1000 VEHICLES PER BULK DELETE");
-      const del = await pool.query(
-        `UPDATE public.erp_vehicles
-         SET is_active=FALSE, updated_by=$3, updated_at=NOW()
-         WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=TRUE
-         RETURNING vehicle_id, vehicle_code`,
-        [cid, ids, actor]
-      );
-      const durationMs = Date.now() - tDel;
-      return sendJson(res, 200, {
-        success: true,
-        deletedCount: del.rowCount,
-        deletedCodes: del.rows.map(r => r.vehicle_code),
-        skipped: [],
-        durationMs,
-        message: `Deleted ${del.rowCount} vehicle(s) in ${(durationMs / 1000).toFixed(2)}s.`
-      });
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL lock_timeout = '5s'");
+        await client.query("SET LOCAL statement_timeout = '15s'");
+        const del = await client.query(
+          `UPDATE public.erp_vehicles
+           SET is_active=FALSE, updated_by=$3, updated_at=NOW()
+           WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=TRUE
+           RETURNING vehicle_id, vehicle_code`,
+          [cid, ids, actor]
+        );
+        await client.query("COMMIT");
+        const durationMs = Date.now() - tDel;
+        return sendJson(res, 200, {
+          success: true,
+          deletedCount: del.rowCount,
+          deletedCodes: del.rows.map(r => r.vehicle_code),
+          skipped: [],
+          durationMs,
+          message: `Deleted ${del.rowCount} vehicle(s) in ${(durationMs / 1000).toFixed(2)}s.`
+        });
+      } catch (delErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw delErr;
+      } finally {
+        client.release();
+      }
+    }
+
+    if (req.method === "POST" && urlPath === "/api/vhc-basic/restore-codes") {
+      const tRes = Date.now();
+      const d = await readBody(req);
+      const rawCodes = Array.isArray(d?.codes) ? d.codes : [];
+      const codes = [...new Set(rawCodes.map(c => cleanStr(c, 40).toUpperCase()).filter(Boolean))];
+      const restoreAll = Boolean(d?.restoreAllInactive) && !codes.length;
+      if (!codes.length && !restoreAll) return deny(res, 400, "NO VEHICLE CODES PROVIDED");
+      if (codes.length > 1000) return deny(res, 400, "MAX 1000 VEHICLES PER RESTORE");
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL lock_timeout = '5s'");
+        await client.query("SET LOCAL statement_timeout = '15s'");
+        const targets = await client.query(
+          restoreAll
+            ? `SELECT vehicle_id, vehicle_code, UPPER(engine_no) AS eng_u, UPPER(chassis_no) AS chs_u
+               FROM public.erp_vehicles WHERE company_id=$1 AND is_active=FALSE ORDER BY vehicle_id ASC`
+            : `SELECT vehicle_id, vehicle_code, UPPER(engine_no) AS eng_u, UPPER(chassis_no) AS chs_u
+               FROM public.erp_vehicles WHERE company_id=$1 AND UPPER(vehicle_code)=ANY($2::text[]) AND is_active=FALSE ORDER BY vehicle_id ASC`,
+          restoreAll ? [cid] : [cid, codes]
+        );
+        const activeRes = await client.query(
+          `SELECT UPPER(engine_no) AS eng_u, UPPER(chassis_no) AS chs_u
+           FROM public.erp_vehicles WHERE company_id=$1 AND is_active=TRUE`,
+          [cid]
+        );
+        const activeEng = new Set(activeRes.rows.map(r => r.eng_u).filter(Boolean));
+        const activeChs = new Set(activeRes.rows.map(r => r.chs_u).filter(Boolean));
+        const toRestore = [];
+        const skipped = [];
+        for (const row of targets.rows) {
+          if ((row.eng_u && activeEng.has(row.eng_u)) || (row.chs_u && activeChs.has(row.chs_u))) {
+            skipped.push({ vehicle_code: row.vehicle_code, reason: "Engine No. or Chassis No. already used by an active vehicle." });
+            continue;
+          }
+          toRestore.push(row.vehicle_id);
+          if (row.eng_u) activeEng.add(row.eng_u);
+          if (row.chs_u) activeChs.add(row.chs_u);
+        }
+        let restoredRows = [];
+        if (toRestore.length) {
+          const upd = await client.query(
+            `UPDATE public.erp_vehicles
+             SET is_active=TRUE, updated_by=$3, updated_at=NOW()
+             WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=FALSE
+             RETURNING vehicle_id, vehicle_code`,
+            [cid, toRestore, actor]
+          );
+          restoredRows = upd.rows;
+        }
+        await client.query("COMMIT");
+        const durationMs = Date.now() - tRes;
+        return sendJson(res, 200, {
+          success: true,
+          restoredCount: restoredRows.length,
+          restoredCodes: restoredRows.map(r => r.vehicle_code),
+          skipped,
+          durationMs,
+          message: `Restored ${restoredRows.length} deleted vehicle(s)${skipped.length ? `, skipped ${skipped.length} conflict(s)` : ""}. Now click Upload Excel again.`
+        });
+      } catch (rErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw rErr;
+      } finally {
+        client.release();
+      }
     }
 
     if (req.method === "DELETE" && idMatch) {
@@ -2230,7 +2517,11 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
 
     return deny(res, 404, "VEHICLE MASTER ENDPOINT NOT FOUND");
   } catch (err) {
-    const status = err?.statusCode || (err?.code === "23505" ? 409 : 500);
+    const status = err?.statusCode
+      || (err?.code === "23505" ? 409 : err?.code === "55P03" ? 503 : err?.code === "57014" ? 504 : 500);
+    if (status >= 500) {
+      console.error(`[VHC] ${req.method} ${urlPath} -> HTTP ${status}:`, err?.code || "", err?.message || err);
+    }
     return deny(res, status, friendlyDbError(err), err?.details || undefined);
   }
 }

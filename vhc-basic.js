@@ -292,6 +292,7 @@
         <div class="vx-report-stats" id="${uid}_repStats"></div>
         <div id="${uid}_repMismatches" class="vx-report-errs" style="background:#fff7ed;border-color:#fdba74;color:#9a3412;" hidden></div>
         <div id="${uid}_repCodes" class="vx-report-errs" style="background:#eff6ff;border-color:#93c5fd;color:#1e40af;" hidden></div>
+        <div id="${uid}_repRestore" class="vx-report-errs" style="background:#fefce8;border-color:#fde047;color:#854d0e;" hidden></div>
         <div class="vx-report-errs" id="${uid}_repErrs" hidden></div>
         <div class="vx-modal-btns">
           <button type="button" class="vx-btn is-primary" id="${uid}_repClose">Done</button>
@@ -300,7 +301,7 @@
     root.appendChild(bg);
     bg.querySelector(`#${uid}_repClose`).onclick = () => { bg.hidden = true; };
     bg.addEventListener("click", e => { if (e.target === bg) bg.hidden = true; });
-    return res => {
+    return (res, opts = {}) => {
       const r = res || {};
       const status = Number(r.httpStatus || r.status || 0);
       const isFailure = r.success === false || (status >= 400);
@@ -344,9 +345,13 @@
       const hasCounts = r.imported != null || r.updated != null || r.skipped != null;
       if (hasCounts) {
         statsBox.hidden = false;
+        const restoredHtml = Number(r.restored || 0) > 0
+          ? `<div class="vx-report-stat"><strong style="color:#0f766e;">${Number(r.restored || 0)}</strong><small>Restored</small></div>`
+          : "";
         statsBox.innerHTML = `
           <div class="vx-report-stat"><strong style="color:#15803d;">${Number(r.imported || 0)}</strong><small>Created</small></div>
           <div class="vx-report-stat"><strong style="color:#1d4ed8;">${Number(r.updated || 0)}</strong><small>Updated</small></div>
+          ${restoredHtml}
           <div class="vx-report-stat"><strong style="color:${(r.skipped || 0) > 0 ? "#dc2626" : "#475569"};">${Number(r.skipped || 0)}</strong><small>Skipped</small></div>`;
       } else {
         statsBox.hidden = true;
@@ -375,6 +380,38 @@
       } else {
         codeBox.hidden = true;
         codeBox.innerHTML = "";
+      }
+
+      const restoreBox = bg.querySelector(`#${uid}_repRestore`);
+      const inactiveCodes = Array.isArray(r.inactiveMatchCodes) ? r.inactiveMatchCodes : [];
+      if (inactiveCodes.length && typeof opts.onRestoreDeleted === "function") {
+        restoreBox.hidden = false;
+        const sampleTxt = inactiveCodes.length <= 5
+          ? inactiveCodes.join(", ")
+          : `${inactiveCodes[0]} … ${inactiveCodes[inactiveCodes.length - 1]}`;
+        restoreBox.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span><b>${inactiveCodes.length} deleted vehicle(s) found</b> (${esc(sampleTxt)}). Restore them to link this Excel sheet cleanly.</span>
+          <button type="button" class="vx-btn is-sm is-primary" id="${uid}_repRestoreBtn">Restore Deleted (${inactiveCodes.length})</button>
+        </div>`;
+        const rBtn = restoreBox.querySelector(`#${uid}_repRestoreBtn`);
+        rBtn.onclick = async () => {
+          rBtn.disabled = true;
+          rBtn.textContent = "Restoring...";
+          try {
+            const resp = await opts.onRestoreDeleted(inactiveCodes);
+            restoreBox.innerHTML = `<b style="color:#15803d;">${esc(resp?.message || `Restored ${inactiveCodes.length} vehicle(s). Click Upload Excel again.`)}</b>`;
+          } catch (rErr) {
+            rBtn.disabled = false;
+            rBtn.textContent = `Restore Deleted (${inactiveCodes.length})`;
+            const errNote = document.createElement("div");
+            errNote.style.cssText = "color:#b91c1c;font-weight:700;margin-top:4px;";
+            errNote.textContent = rErr?.message || "Restore failed.";
+            restoreBox.appendChild(errNote);
+          }
+        };
+      } else {
+        restoreBox.hidden = true;
+        restoreBox.innerHTML = "";
       }
 
       const errBox = bg.querySelector(`#${uid}_repErrs`);
@@ -495,10 +532,16 @@
             data_base64
           }, "POST");
           const tMsg = Number.isFinite(Number(res?.durationMs)) ? ` (${Math.round(Number(res.durationMs))}ms)` : "";
-          showReport({ ...(res || {}), httpStatus: 200 });
+          const onRestoreDeleted = async codes => {
+            const resp = await api("/api/vhc-basic/restore-codes", { codes }, "POST");
+            if (onImported) { try { await onImported(resp); } catch {} }
+            banner.show(resp?.message || `Restored ${resp?.restoredCount || codes.length} vehicle(s).`, "success");
+            return resp;
+          };
+          showReport({ ...(res || {}), httpStatus: 200 }, { onRestoreDeleted });
           if (onImported) {
             banner.show(`Syncing register & active form...`, "info");
-            await onImported(res);
+            try { await onImported(res); } catch {}
           }
           banner.show((res?.message || "Excel import completed.") + tMsg, (res?.skipped || 0) > 0 ? "info" : "success");
         } catch (err) {
@@ -509,13 +552,19 @@
             ? ` [Expected: ${String(payload.expectedModule || mod).toUpperCase()}, Detected: ${String(payload.detectedModule || "unknown").toUpperCase()}]`
             : "";
           banner.show(`${httpStatus ? `HTTP ${httpStatus}: ` : ""}${msg}${modHint}`, "error");
+          const onRestoreDeleted = async codes => {
+            const resp = await api("/api/vhc-basic/restore-codes", { codes }, "POST");
+            if (onImported) { try { await onImported(resp); } catch {} }
+            banner.show(resp?.message || `Restored ${resp?.restoredCount || codes.length} vehicle(s).`, "success");
+            return resp;
+          };
           showReport({
             ...payload,
             success: false,
             httpStatus: httpStatus || undefined,
             message: msg,
             expectedModule: payload.expectedModule || mod
-          });
+          }, { onRestoreDeleted });
         } finally {
           inp.value = "";
           upBtns.forEach(b => { b.disabled = false; });
@@ -1232,6 +1281,7 @@
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });
@@ -1519,12 +1569,19 @@
           if (!v) return;
           const ok = await confirmModal("Delete Vehicle", `Soft-delete vehicle ${v.vehicle_code} (${v.engine_no})?`, "Delete");
           if (!ok) return;
+          b.disabled = true;
           try {
             const res = await api(`/api/vhc-basic/vehicles/${v.vehicle_id}`, undefined, "DELETE");
-            banner.show(res?.message || "Vehicle deleted.", "success");
-            if (state.editingId === v.vehicle_id) resetBasicForm();
+            if (state.editingId && String(state.editingId) === String(v.vehicle_id)) resetBasicForm();
+            if (state.bodyVehicleId && String(state.bodyVehicleId) === String(v.vehicle_id)) {
+              state.bodyVehicleId = null;
+              picker.setSelected(null);
+              if (state.tab === "body") att.clear();
+            }
             await refresh();
+            banner.show(res?.message || "Vehicle deleted.", "success");
           } catch (err) {
+            b.disabled = false;
             banner.show(err.message || "Delete failed.", "error");
           }
         };
@@ -1885,6 +1942,7 @@
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });
@@ -2806,6 +2864,7 @@
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });
@@ -3484,6 +3543,7 @@
           banner.show(msg, "success");
         } catch (err) {
           banner.show(err.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     });

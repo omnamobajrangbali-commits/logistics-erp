@@ -315,7 +315,11 @@ function addFormattedSheet(wb, moduleKey, schema, rows = [], options = {}, opts 
       vals = col.list;
       cacheKey = "LIST:" + vals.join("|");
     } else if (col.optionType && Array.isArray(options[col.optionType]) && options[col.optionType].length) {
-      vals = options[col.optionType].map(o => o.option_value).slice(0, 120);
+      vals = options[col.optionType]
+        .map(o => (typeof o === "string" ? o : (o && o.option_value != null ? String(o.option_value) : "")))
+        .map(s => s.trim())
+        .filter(Boolean)
+        .slice(0, 120);
       cacheKey = "OPT:" + col.optionType;
     }
     if (!vals || !vals.length) return;
@@ -515,7 +519,12 @@ const KNOWN_MODULE_SET = new Set(KNOWN_MODULES);
 
 function cellToString(val) {
   if (val === undefined || val === null) return "";
-  if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString().slice(0, 10);
+  if (val instanceof Date && !Number.isNaN(val.getTime())) {
+    const y = val.getUTCFullYear();
+    const m = String(val.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(val.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
   if (typeof val === "object") {
     if (val.text !== undefined) return String(val.text).replace(/\u00A0/g, " ").trim();
     if (Array.isArray(val.richText)) return val.richText.map(t => t.text || "").join("").replace(/\u00A0/g, " ").trim();

@@ -3286,6 +3286,14 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deleted ${deletedCount} vehicle(s).` });
         }
         const vIdMatch = urlPath.match(/^\/api\/vhc-basic\/vehicles\/(\d+)$/);
+        if (vIdMatch && req.method === "DELETE") {
+            const vid = Number(vIdMatch[1]);
+            const v = vStore.vehicles.find(x => Number(x.vehicle_id) === vid && x.is_active !== false);
+            if (!v) return deny(res, 404, "VEHICLE NOT FOUND");
+            v.is_active = false;
+            v.updated_at = new Date().toISOString();
+            return sendJson(res, 200, { success: true, message: `Vehicle ${v.vehicle_code} deleted.` });
+        }
         if (vIdMatch && req.method === "PUT") {
             const vid = Number(vIdMatch[1]);
             const v = vStore.vehicles.find(x => x.vehicle_id === vid);
