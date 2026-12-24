@@ -15,6 +15,114 @@
     return Math.round((n / 2) * 10000) / 10000;
   };
 
+  // Built-in statutory metadata fallback so every dropdown is immediately populated
+  // even on initial render or if the API request fails.
+  const DEFAULT_META = {
+    outwardNatures: [
+      { code: "OUT_31A_TAXABLE", label: "(a) Outward Taxable supplies (other than zero rated, nil rated and exempted)", shortLabel: "3.1(a) Normal Taxable", allowZeroRated: false, allowTaxRate: true, isNonGst: false, defaultEinvoiceType: "B2B" },
+      { code: "OUT_31B_ZERO_RATED", label: "(b) Outward Taxable supplies (zero rated)", shortLabel: "3.1(b) Zero Rated", allowZeroRated: true, allowTaxRate: true, isNonGst: false, defaultEinvoiceType: "EXPWOP" },
+      { code: "OUT_31C_NIL_EXEMPT", label: "(c) Other Outward Taxable supplies (Nil rated, exempted)", shortLabel: "3.1(c) Nil / Exempted", allowZeroRated: false, allowTaxRate: false, isNonGst: false, defaultEinvoiceType: "EXEMPT" },
+      { code: "OUT_31E_NON_GST", label: "(e) Non-GST Outward supplies", shortLabel: "3.1(e) Non-GST", allowZeroRated: false, allowTaxRate: false, isNonGst: true, defaultEinvoiceType: "NA" }
+    ],
+    zeroRatedTypes: [
+      { code: "NOT_APPLICABLE", label: "Not Applicable" },
+      { code: "WITH_PAYMENT", label: "With Payment of Tax (IGST)" },
+      { code: "WITHOUT_PAYMENT_LUT", label: "Without Payment of Tax (Bond / LUT)" }
+    ],
+    exportSezTypes: [
+      { code: "NOT_APPLICABLE", label: "Not Applicable" },
+      { code: "EXPORT_GOODS", label: "Export of Goods" },
+      { code: "EXPORT_SERVICES", label: "Export of Services" },
+      { code: "SEZ_DEVELOPER", label: "Supply to SEZ Developer" },
+      { code: "SEZ_UNIT", label: "Supply to SEZ Unit" },
+      { code: "DEEMED_EXPORT", label: "Deemed Export (Sec 147)" }
+    ],
+    itcAvailableOptions: [
+      { code: "4A1_IMPORT_GOODS", label: "(1) Import of goods", impliesRcm: true },
+      { code: "4A2_IMPORT_SERVICES", label: "(2) Import of services", impliesRcm: true },
+      { code: "4A3_RCM", label: "(3) Inward supplies liable to reverse charge (other than 1 & 2 above)", impliesRcm: true },
+      { code: "4A4_ISD", label: "(4) Inward supplies from ISD", impliesRcm: false },
+      { code: "4A5_ALL_OTHER", label: "(5) All other ITC", impliesRcm: false }
+    ],
+    itcReversedOptions: [
+      { code: "NONE", label: "None (No Reversal)" },
+      { code: "4B1_RULE_38", label: "(1) As per rules 38 of CGST Rules" },
+      { code: "4B1_RULE_42", label: "(3) As per rules 42 of CGST Rules" },
+      { code: "4B1_RULE_43", label: "(4) As per rules 43 of CGST Rules" },
+      { code: "4B1_SEC_17_5", label: "(5) As per rules 17(5) of CGST Rules" },
+      { code: "4B2_OTHERS", label: "(2) Others" }
+    ],
+    transactionLevelItcNotes: [
+      { code: "4D1_RECLAIMED", table: "GSTR-3B Table 4(D)(1)", title: "(1) ITC reclaimed which was reversed under Table 4(B)(2) in earlier tax period", stage: "TRANSACTION / RECONCILIATION LEVEL", handling: "Handled in the GST Checking / GSTR-3B & IMS Reconciliation screen based on earlier period reversal register — NOT mapped statically in master." },
+      { code: "4D2_INELIGIBLE_16_4_POS", table: "GSTR-3B Table 4(D)(2)", title: "(2) Ineligible ITC under section 16(4) & ITC restricted due to PoS rules", stage: "TRANSACTION / RECONCILIATION LEVEL", handling: "Auto-flagged dynamically when invoice date crosses Sec 16(4) time limit or when supplier state ≠ PoS ≠ company state — NOT mapped statically in master." }
+    ],
+    scheduleRefs: [
+      { code: "NORMAL_SEC_7", label: "Normal Supply (Sec 7(1) CGST Act)", appliesTo: "BOTH", scope: "Standard supply for consideration in the course or furtherance of business.", subItems: [] },
+      {
+        code: "SCHEDULE_I",
+        label: "Schedule I — Supply without Consideration",
+        appliesTo: "BOTH",
+        scope: "Treated as supply even when made without consideration (Sec 7(1)(c)).",
+        subItems: [
+          "I(1) Permanent transfer/disposal of business assets where ITC was availed",
+          "I(2) Supply between related persons or distinct persons (branch/stock transfer)",
+          "I(3) Supply of goods between Principal and Agent",
+          "I(4) Import of services from related person / establishment outside India"
+        ]
+      },
+      {
+        code: "SCHEDULE_II",
+        label: "Schedule II — Classification as Goods or Services",
+        appliesTo: "SERVICES",
+        scope: "Deems specified activities to be supply of GOODS or supply of SERVICES (Sec 7(1A)).",
+        subItems: [
+          "II(1)(a) Transfer of title in goods → Supply of GOODS",
+          "II(1)(b) Transfer of right in goods without title → Supply of SERVICES",
+          "II(2)(a) Lease, tenancy, easement, licence to occupy land → Supply of SERVICES",
+          "II(2)(b) Lease or letting out of building (incl. warehouse/godown) → Supply of SERVICES",
+          "II(3) Treatment or process applied to another person's goods (job work) → Supply of SERVICES",
+          "II(4)(a) Goods transferred permanently from business → Supply of GOODS",
+          "II(5)(a) Renting of immovable property → Supply of SERVICES",
+          "II(5)(b) Construction of complex/building/civil structure → Supply of SERVICES",
+          "II(5)(e) Agreeing to tolerate an act / refrain (demurrage, detention, penalty) → Supply of SERVICES",
+          "II(5)(f) Transfer of right to use any goods → Supply of SERVICES",
+          "II(6)(a) Works contract (Sec 2(119)) → Composite Supply of SERVICES",
+          "II(6)(b) Restaurant / catering / food & drink → Composite Supply of SERVICES"
+        ]
+      },
+      {
+        code: "SCHEDULE_III",
+        label: "Schedule III — Neither Goods nor Services (Out of Scope)",
+        appliesTo: "BOTH",
+        scope: "Activities neither treated as supply of goods nor services (non-taxable, outside GST).",
+        subItems: [
+          "III(1) Services by an employee to the employer",
+          "III(2) Services by any court or Tribunal",
+          "III(3) Functions performed by MPs, MLAs, Panchayats & constitutional posts",
+          "III(4) Funeral, burial, crematorium or mortuary services",
+          "III(5) Sale of land & completed building",
+          "III(6) Actionable claims (other than specified actionable claims)",
+          "III(7) Merchanting trade (supply from non-taxable to non-taxable territory)",
+          "III(8) High-sea sales / warehoused goods before clearance for home consumption"
+        ]
+      }
+    ],
+    valuationRules: [
+      { code: "SEC_15_1_TRANSACTION_VALUE", label: "Sec 15(1) — Transaction Value (Default)", tier: "DEFAULT", scope: "Price actually paid or payable where supplier & recipient are unrelated and price is sole consideration.", implLevel: "DIRECT (Auto Applied)" },
+      { code: "RULE_27_NON_MONETARY", label: "Rule 27 — Consideration Not Wholly in Money", tier: "SPECIAL", scope: "Open Market Value → Like kind & quality → Rule 30 (110% Cost) / Rule 31.", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_28_RELATED_DISTINCT", label: "Rule 28 — Related / Distinct Persons (Stock Transfer)", tier: "SPECIAL", scope: "Open Market Value; if recipient eligible for full ITC, declared invoice value deemed OMV.", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_29_AGENT", label: "Rule 29 — Supply through Principal / Agent", tier: "SPECIAL", scope: "OMV or 90% of price charged by recipient to unrelated customer.", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_30_COST_METHOD", label: "Rule 30 — Cost-Based Valuation (110%)", tier: "SPECIAL", scope: "110% of cost of production, manufacture, or provision of such services.", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_31_RESIDUAL", label: "Rule 31 — Residual Method (Best Judgement)", tier: "SPECIAL", scope: "Reasonable means consistent with Sec 15 principles when Rules 27–30 cannot determine value.", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_32_SPECIAL_SUPPLIES", label: "Rule 32 — Special Supplies (FX, Air Travel, Second-hand)", tier: "SPECIAL", scope: "Prescribed margin/percentage valuation for forex, air tickets, life insurance, buying/selling second-hand goods.", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_33_PURE_AGENT", label: "Rule 33 — Pure Agent Reimbursement Exclusion", tier: "SPECIAL", scope: "Excludes third-party statutory charges/expenses reimbursed at actuals as Pure Agent (e.g. customs, port, toll).", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_34_FX_RATE", label: "Rule 34 — Rate of Exchange for Foreign Currency", tier: "SPECIAL", scope: "CBIC notified rate (goods) / GAAP rate (services) as on date of time of supply.", implLevel: "TRANSACTION SPECIAL TAB" },
+      { code: "RULE_35_INCLUSIVE_TAX", label: "Rule 35 — Tax-Inclusive Price Back-Calculation", tier: "SPECIAL", scope: "GST = (Value inclusive of tax × Tax Rate %) ÷ (100 + Tax Rate %).", implLevel: "DIRECT (Auto Toggle)" }
+    ]
+  };
+  const DEFAULT_EINV_CODES = ["B2B", "SEZWP", "SEZWOP", "EXPWP", "EXPWOP", "DEXP", "EXEMPT", "NA"];
+  const DEFAULT_EWB_CODES = ["EWB-STD-50K", "EWB-BTS", "EWB-JOBWORK", "EWB-SERVICE-NA", "EWB-EXEMPT"];
+
   async function apiReq(path, body, method) {
     const reqMethod = method || (body === undefined ? "GET" : "POST");
     const headers = { "x-company-id": cid(), "x-financial-year": fy() };
@@ -136,10 +244,18 @@
       state.statusTone = tone;
     };
 
-    const meta = () => state.meta || {
-      outwardNatures: [], zeroRatedTypes: [], exportSezTypes: [],
-      itcAvailableOptions: [], itcReversedOptions: [], transactionLevelItcNotes: [],
-      scheduleRefs: [], valuationRules: []
+    const meta = () => {
+      const s = state.meta || {};
+      return {
+        outwardNatures: Array.isArray(s.outwardNatures) && s.outwardNatures.length ? s.outwardNatures : DEFAULT_META.outwardNatures,
+        zeroRatedTypes: Array.isArray(s.zeroRatedTypes) && s.zeroRatedTypes.length ? s.zeroRatedTypes : DEFAULT_META.zeroRatedTypes,
+        exportSezTypes: Array.isArray(s.exportSezTypes) && s.exportSezTypes.length ? s.exportSezTypes : DEFAULT_META.exportSezTypes,
+        itcAvailableOptions: Array.isArray(s.itcAvailableOptions) && s.itcAvailableOptions.length ? s.itcAvailableOptions : DEFAULT_META.itcAvailableOptions,
+        itcReversedOptions: Array.isArray(s.itcReversedOptions) && s.itcReversedOptions.length ? s.itcReversedOptions : DEFAULT_META.itcReversedOptions,
+        transactionLevelItcNotes: Array.isArray(s.transactionLevelItcNotes) && s.transactionLevelItcNotes.length ? s.transactionLevelItcNotes : DEFAULT_META.transactionLevelItcNotes,
+        scheduleRefs: Array.isArray(s.scheduleRefs) && s.scheduleRefs.length ? s.scheduleRefs : DEFAULT_META.scheduleRefs,
+        valuationRules: Array.isArray(s.valuationRules) && s.valuationRules.length ? s.valuationRules : DEFAULT_META.valuationRules
+      };
     };
 
     const lblOutNature = c => meta().outwardNatures.find(x => x.code === c)?.shortLabel || c;
@@ -208,8 +324,10 @@
       const allowTax = Boolean(natureMeta.allowTaxRate);
       const isServices = d.goods_or_services === "SERVICES";
       const schMeta = m.scheduleRefs.find(s => s.code === d.schedule_ref) || { subItems: [] };
-      const einvOpts = state.eeRules.filter(r => r.category === "EINVOICE");
-      const ewbOpts = state.eeRules.filter(r => r.category === "EWAY_BILL");
+      const einvOpts = state.eeRules.filter(r => r.category === "EINVOICE").map(r => r.portal_code).filter(Boolean);
+      const ewbOpts = state.eeRules.filter(r => r.category === "EWAY_BILL").map(r => r.rule_code).filter(Boolean);
+      const einvList = einvOpts.length ? [...new Set(einvOpts)] : DEFAULT_EINV_CODES;
+      const ewbList = ewbOpts.length ? [...new Set(ewbOpts)] : DEFAULT_EWB_CODES;
 
       const cgstAuto = allowTax ? halfRate(d.igst_rate) : 0;
       const sgstAuto = allowTax ? halfRate(d.igst_rate) : 0;
@@ -356,11 +474,11 @@
                   <td class="xl-val" style="display:flex;gap:4px;">
                     <select data-out-f="einvoice_supply_type" style="width:50%">
                       <option value="">Auto</option>
-                      ${einvOpts.map(e => `<option value="${esc(e.portal_code)}" ${d.einvoice_supply_type === e.portal_code ? "selected" : ""}>eInv: ${esc(e.portal_code)}</option>`).join("")}
+                      ${einvList.map(code => `<option value="${esc(code)}" ${d.einvoice_supply_type === code ? "selected" : ""}>eInv: ${esc(code)}</option>`).join("")}
                     </select>
                     <select data-out-f="eway_rule_code" style="width:50%">
                       <option value="">Auto</option>
-                      ${ewbOpts.map(e => `<option value="${esc(e.rule_code)}" ${d.eway_rule_code === e.rule_code ? "selected" : ""}>eWay: ${esc(e.rule_code)}</option>`).join("")}
+                      ${ewbList.map(code => `<option value="${esc(code)}" ${d.eway_rule_code === code ? "selected" : ""}>eWay: ${esc(code)}</option>`).join("")}
                     </select>
                   </td>
                 </tr>
@@ -1002,6 +1120,12 @@
             <span class="gst-fx-text">${esc(formulaText())}</span>
             ${state.statusMsg ? `<span class="gst-status-msg is-${state.statusTone}">${esc(state.statusMsg)}</span>` : ""}
           </div>
+
+          ${state.statusTone === "err" && state.statusMsg ? `
+            <div class="gst-non-gst-banner" role="alert" style="margin:0;">
+              <span>⚠ GST-001 API ERROR: ${esc(state.statusMsg)} — Dropdown rules loaded from built-in statutory defaults; click <strong>↻ Refresh</strong> after checking backend.</span>
+            </div>
+          ` : ""}
 
           <div class="gst-kpi-strip">
             <div class="gst-kpi"><span>Outward Supplies</span><b>${state.counts.outward}</b></div>

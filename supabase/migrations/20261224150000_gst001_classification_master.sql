@@ -104,15 +104,20 @@ CREATE TABLE IF NOT EXISTS public.gst_pos_rules (
   rule_code VARCHAR(32) NOT NULL,
   section_ref VARCHAR(40) NOT NULL,
   supply_type VARCHAR(16) NOT NULL CHECK (supply_type IN ('GOODS', 'SERVICES')),
-  scenario_name VARCHAR(180) NOT NULL,
-  pos_determined_by VARCHAR(180) NOT NULL,
-  auto_treatment VARCHAR(64) NOT NULL,
-  ledger_trigger VARCHAR(180) NOT NULL DEFAULT '',
+  scenario_name VARCHAR(255) NOT NULL,
+  pos_determined_by VARCHAR(255) NOT NULL,
+  auto_treatment VARCHAR(255) NOT NULL,
+  ledger_trigger VARCHAR(255) NOT NULL DEFAULT '',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (company_id, rule_code)
 );
+
+ALTER TABLE public.gst_pos_rules ALTER COLUMN scenario_name TYPE VARCHAR(255);
+ALTER TABLE public.gst_pos_rules ALTER COLUMN pos_determined_by TYPE VARCHAR(255);
+ALTER TABLE public.gst_pos_rules ALTER COLUMN auto_treatment TYPE VARCHAR(255);
+ALTER TABLE public.gst_pos_rules ALTER COLUMN ledger_trigger TYPE VARCHAR(255);
 
 CREATE TABLE IF NOT EXISTS public.gst_einvoice_eway_rules (
   id BIGSERIAL PRIMARY KEY,
@@ -120,7 +125,7 @@ CREATE TABLE IF NOT EXISTS public.gst_einvoice_eway_rules (
   category VARCHAR(16) NOT NULL CHECK (category IN ('EINVOICE', 'EWAY_BILL')),
   rule_code VARCHAR(32) NOT NULL,
   rule_name VARCHAR(180) NOT NULL,
-  applies_when VARCHAR(220) NOT NULL DEFAULT '',
+  applies_when VARCHAR(255) NOT NULL DEFAULT '',
   portal_code VARCHAR(64) NOT NULL DEFAULT '',
   threshold_rule VARCHAR(160) NOT NULL DEFAULT '',
   exemption_note TEXT NOT NULL DEFAULT '',
@@ -129,6 +134,8 @@ CREATE TABLE IF NOT EXISTS public.gst_einvoice_eway_rules (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (company_id, rule_code)
 );
+
+ALTER TABLE public.gst_einvoice_eway_rules ALTER COLUMN applies_when TYPE VARCHAR(255);
 
 INSERT INTO public.erp_modules (module_code, module_name, parent_module_code, display_order)
 VALUES ('FIN', 'FINANCE', NULL, 5)

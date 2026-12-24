@@ -90,16 +90,21 @@ async function ensureSchema(pool) {
           rule_code VARCHAR(32) NOT NULL,
           section_ref VARCHAR(40) NOT NULL,
           supply_type VARCHAR(16) NOT NULL CHECK (supply_type IN ('GOODS', 'SERVICES')),
-          scenario_name VARCHAR(180) NOT NULL,
-          pos_determined_by VARCHAR(180) NOT NULL,
-          auto_treatment VARCHAR(64) NOT NULL,
-          ledger_trigger VARCHAR(180) NOT NULL DEFAULT '',
+          scenario_name VARCHAR(255) NOT NULL,
+          pos_determined_by VARCHAR(255) NOT NULL,
+          auto_treatment VARCHAR(255) NOT NULL,
+          ledger_trigger VARCHAR(255) NOT NULL DEFAULT '',
           is_active BOOLEAN NOT NULL DEFAULT TRUE,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           UNIQUE (company_id, rule_code)
         )
       `);
+      // Upgrade existing tables created with narrower VARCHAR(64)/VARCHAR(180) columns
+      await pool.query("ALTER TABLE public.gst_pos_rules ALTER COLUMN scenario_name TYPE VARCHAR(255)").catch(() => {});
+      await pool.query("ALTER TABLE public.gst_pos_rules ALTER COLUMN pos_determined_by TYPE VARCHAR(255)").catch(() => {});
+      await pool.query("ALTER TABLE public.gst_pos_rules ALTER COLUMN auto_treatment TYPE VARCHAR(255)").catch(() => {});
+      await pool.query("ALTER TABLE public.gst_pos_rules ALTER COLUMN ledger_trigger TYPE VARCHAR(255)").catch(() => {});
       await pool.query(`
         CREATE TABLE IF NOT EXISTS public.gst_einvoice_eway_rules (
           id BIGSERIAL PRIMARY KEY,
@@ -119,6 +124,7 @@ async function ensureSchema(pool) {
       `);
       await pool.query("INSERT INTO public.erp_modules(module_code,module_name,parent_module_code,display_order) VALUES('FIN','FINANCE',NULL,5) ON CONFLICT(module_code) DO NOTHING").catch(() => {});
       await pool.query("INSERT INTO public.erp_resources(resource_code,module_code,resource_name,resource_type,parent_resource_code,display_order) VALUES('FIN_GST_CLASS','FIN','GST Classification Master (GST-001)','FORM',NULL,30) ON CONFLICT(resource_code) DO UPDATE SET module_code=EXCLUDED.module_code,resource_name=EXCLUDED.resource_name,is_active=TRUE").catch(() => {});
+      await pool.query("ALTER TABLE public.gst_einvoice_eway_rules ALTER COLUMN applies_when TYPE VARCHAR(255)").catch(() => {});
     })().catch(e => { schemaPromise = null; throw e; });
   }
   return schemaPromise;
@@ -501,10 +507,10 @@ async function handle(ctx) {
       const ruleCode = String(d.rule_code || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 32);
       const sectionRef = String(d.section_ref || "").trim().slice(0, 40);
       const supplyType = String(d.supply_type || "SERVICES").toUpperCase() === "GOODS" ? "GOODS" : "SERVICES";
-      const scenarioName = String(d.scenario_name || "").trim().slice(0, 180);
-      const posDet = String(d.pos_determined_by || "").trim().slice(0, 180);
-      const autoTreat = String(d.auto_treatment || "").trim().slice(0, 64);
-      const ledgerTrigger = String(d.ledger_trigger || "").trim().slice(0, 180);
+      const scenarioName = String(d.scenario_name || "").trim().slice(0, 255);
+      const posDet = String(d.pos_determined_by || "").trim().slice(0, 255);
+      const autoTreat = String(d.auto_treatment || "").trim().slice(0, 255);
+      const ledgerTrigger = String(d.ledger_trigger || "").trim().slice(0, 255);
       if (!ruleCode || !sectionRef || !scenarioName || !posDet || !autoTreat) {
         return deny(res, 400, "RULE CODE, SECTION, SCENARIO, POS RULE & AUTO TREATMENT ARE REQUIRED.");
       }
