@@ -2264,10 +2264,12 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
 
         if (req.method === "GET" && urlPath === base + "/next-code") {
             const u = new URL(req.url, "http://localhost");
-            const type = String(u.searchParams.get("type") || "ASSET").toUpperCase();
-            const parentId = u.searchParams.get("parent_gl_id") || null;
+            const rawParent = String(u.searchParams.get("parent_gl_id") || "").trim();
+            const isRootToken = rawParent.startsWith("ROOT:");
+            const parentType = isRootToken ? rawParent.slice(5).toUpperCase() : (rawParent ? rows.find(x => x.id === rawParent)?.account_type : null);
+            const type = String(u.searchParams.get("type") || parentType || "ASSET").toUpperCase();
             if (!TYPES.includes(type)) return deny(res, 400, "INVALID ACCOUNT TYPE");
-            return sendJson(res, 200, { success: true, ...nextDemoGlCode(rows, type, parentId) });
+            return sendJson(res, 200, { success: true, ...nextDemoGlCode(rows, type, isRootToken ? null : (rawParent || null)) });
         }
 
         if (req.method === "POST" && urlPath === base + "/seed") {
@@ -2277,25 +2279,29 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
 
         if (req.method === "POST" && urlPath === base) {
             const d = await readBody(req);
-            const type = String(d.account_type || "").toUpperCase();
+            const rawParent = String(d.parent_gl_id || "").trim();
+            const isRootToken = rawParent.startsWith("ROOT:");
+            const parent = (!isRootToken && rawParent) ? rows.find(x => x.id === rawParent) : null;
+            if (!isRootToken && rawParent && (!parent || !parent.is_group)) return deny(res, 400, "PARENT MUST BE A GROUP / HEADING ACCOUNT");
+            const type = String(d.account_type || (isRootToken ? rawParent.slice(5) : parent?.account_type) || "").toUpperCase();
             const name = String(d.account_name || "").trim();
-            const sub = String(d.sub_ledger_type || "NONE").toUpperCase();
-            const tds = String(d.tds_section || "").trim().toUpperCase() || null;
-            if (!TYPES.includes(type)) return deny(res, 400, "SELECT A VALID ACCOUNT TYPE");
-            if (!name || name.length > 180) return deny(res, 400, "ACCOUNT NAME IS REQUIRED");
-            const parent = d.parent_gl_id ? rows.find(x => x.id === d.parent_gl_id) : null;
-            if (d.parent_gl_id && (!parent || !parent.is_group || parent.account_type !== type)) return deny(res, 400, "PARENT MUST BE A GROUP ACCOUNT OF THE SAME TYPE");
+            const isGroup = d.is_group === true;
+            const sub = isGroup ? "NONE" : String(d.sub_ledger_type || "NONE").toUpperCase();
+            const tds = isGroup ? null : (String(d.tds_section || "").trim().toUpperCase() || null);
+            if (!TYPES.includes(type)) return deny(res, 400, "SELECT A VALID PARENT HEADING OR ACCOUNT TYPE");
+            if (!name || name.length > 180) return deny(res, 400, "NAME IS REQUIRED");
+            if (parent && parent.account_type !== type) return deny(res, 400, "PARENT ACCOUNT TYPE MUST MATCH");
             const n = nextDemoGlCode(rows, type, parent?.id || null);
             const code = String(d.gl_code || n.gl_code).trim();
-            if (!/^[1-5][0-9]{3}(-[0-9]{3})*$/.test(code)) return deny(res, 400, "INVALID GL CODE FORMAT");
+            if (!/^[1-5][0-9]{3}(-[0-9]{2,3})*$/.test(code)) return deny(res, 400, "INVALID GL CODE FORMAT");
             if (rows.some(x => x.gl_code === code)) return deny(res, 409, "DUPLICATE GL CODE " + code);
             const now = new Date().toISOString();
             const acc = {
                 id: crypto.randomUUID(), company_id: cid, gl_code: code, account_name: name, account_type: type,
                 parent_group: parent?.account_name || d.parent_group || null, parent_gl_id: parent?.id || null,
-                is_group: d.is_group === true, normal_balance: BALANCE[type], sub_ledger_type: sub,
-                gst_applicable: d.gst_applicable === true, tds_section: tds,
-                allow_manual_journal: d.allow_manual_journal !== false, status: "ACTIVE",
+                is_group: isGroup, normal_balance: BALANCE[type], sub_ledger_type: sub,
+                gst_applicable: isGroup ? false : d.gst_applicable === true, tds_section: tds,
+                allow_manual_journal: isGroup ? false : d.allow_manual_journal !== false, status: "ACTIVE",
                 created_at: now, updated_at: now
             };
             rows.push(acc);
@@ -2307,23 +2313,30 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             const acc = rows.find(x => x.id === glMatch[1]);
             if (!acc) return deny(res, 404, "GL ACCOUNT NOT FOUND");
             const d = await readBody(req);
-            const type = String(d.account_type || acc.account_type).toUpperCase();
+            const rawParent = d.parent_gl_id !== undefined ? String(d.parent_gl_id || "").trim() : String(acc.parent_gl_id || "");
+            const isRootToken = rawParent.startsWith("ROOT:");
+            const parent = (!isRootToken && rawParent) ? rows.find(x => x.id === rawParent) : null;
+            if (parent && parent.id === acc.id) return deny(res, 400, "AN ACCOUNT CANNOT BE ITS OWN PARENT");
+            const type = String(d.account_type || (isRootToken ? rawParent.slice(5) : parent?.account_type) || acc.account_type).toUpperCase();
             const name = String(d.account_name || "").trim();
             if (!TYPES.includes(type) || !name) return deny(res, 400, "INVALID ACCOUNT DATA");
             const hasChildren = rows.some(x => x.parent_gl_id === acc.id);
-            if (d.is_group === false && hasChildren) return deny(res, 409, "GROUP WITH CHILD ACCOUNTS CANNOT BECOME A POSTING LEDGER");
-            const parent = d.parent_gl_id ? rows.find(x => x.id === d.parent_gl_id) : null;
-            if (parent && parent.id === acc.id) return deny(res, 400, "AN ACCOUNT CANNOT BE ITS OWN PARENT");
+            const nextGroup = d.is_group !== undefined ? d.is_group === true : acc.is_group;
+            if (!nextGroup && hasChildren) return deny(res, 409, "GROUP WITH CHILD ACCOUNTS CANNOT BECOME A POSTING LEDGER");
+            const parentChanged = String(parent?.id || "") !== String(acc.parent_gl_id || "");
+            if ((type !== acc.account_type || parentChanged) && !hasChildren) {
+                acc.gl_code = nextDemoGlCode(rows, type, parent?.id || null).gl_code;
+            }
             acc.account_name = name;
             acc.account_type = type;
             acc.parent_gl_id = parent?.id || null;
             acc.parent_group = parent?.account_name || null;
-            acc.is_group = d.is_group === true;
+            acc.is_group = nextGroup;
             acc.normal_balance = BALANCE[type];
-            acc.sub_ledger_type = String(d.sub_ledger_type || "NONE").toUpperCase();
-            acc.gst_applicable = d.gst_applicable === true;
-            acc.tds_section = String(d.tds_section || "").trim().toUpperCase() || null;
-            acc.allow_manual_journal = d.allow_manual_journal !== false;
+            acc.sub_ledger_type = nextGroup ? "NONE" : String(d.sub_ledger_type !== undefined ? d.sub_ledger_type : acc.sub_ledger_type || "NONE").toUpperCase();
+            acc.gst_applicable = nextGroup ? false : (d.gst_applicable !== undefined ? d.gst_applicable === true : acc.gst_applicable);
+            acc.tds_section = nextGroup ? null : (d.tds_section !== undefined ? (String(d.tds_section || "").trim().toUpperCase() || null) : acc.tds_section);
+            acc.allow_manual_journal = nextGroup ? false : (d.allow_manual_journal !== undefined ? d.allow_manual_journal !== false : acc.allow_manual_journal);
             acc.updated_at = new Date().toISOString();
             return sendJson(res, 200, { success: true, account: acc });
         }
@@ -2627,22 +2640,25 @@ function nextDemoGlCode(rows, type, parentId) {
         const p = rows.find(x => x.id === parentId);
         if (p && p.is_group && p.account_type === type) {
             const prefix = p.gl_code + "-";
-            let max = 0;
+            let max = 0, width = 2;
             for (const r of rows) {
                 if (r.gl_code.startsWith(prefix)) {
                     const tail = r.gl_code.slice(prefix.length);
-                    if (/^[0-9]{3}$/.test(tail)) max = Math.max(max, Number(tail));
+                    if (/^[0-9]{2,3}$/.test(tail)) {
+                        if (tail.length === 3) width = 3;
+                        max = Math.max(max, Number(tail));
+                    }
                 }
             }
-            return { gl_code: prefix + String(max + 1).padStart(3, "0"), parent_group: p.account_name };
+            return { gl_code: prefix + String(max + 1).padStart(width, "0"), parent_group: p.account_name, account_type: p.account_type };
         }
     }
     const start = (TYPES.indexOf(type) + 1) * 1000;
     let max = start;
     for (const r of rows) {
-        if (r.account_type === type && /^[1-5][0-9]{3}$/.test(r.gl_code)) max = Math.max(max, Number(r.gl_code));
+        if (r.account_type === type && /^[1-5][0-9]00$/.test(r.gl_code)) max = Math.max(max, Number(r.gl_code));
     }
-    return { gl_code: String(max + 100), parent_group: null };
+    return { gl_code: String(max + 100), parent_group: null, account_type: type };
 }
 
 const demoVehiclesByCompany = new Map();

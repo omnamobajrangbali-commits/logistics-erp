@@ -870,3 +870,80 @@
   .glm-span-2 { grid-column: auto; }
   .glm-footer { flex-direction: column; align-items: flex-start; gap: 8px; }
 }
+
+/* 2-Tab Split: GL-01 Account Structure vs Posting Ledger Master */
+.glm-module-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid #d5e1ec;
+  padding-bottom: 0;
+  flex-wrap: wrap;
+}
+.glm-mod-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #466078;
+  font: 700 14px "Plus Jakarta Sans", system-ui, sans-serif;
+  padding: 11px 16px;
+  cursor: pointer;
+  margin-bottom: -2px;
+  border-radius: 6px 6px 0 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.glm-mod-tab:hover {
+  background: #edf4fa;
+  color: #163654;
+}
+.glm-mod-tab.is-active {
+  background: #ffffff;
+  color: #0e4a7b;
+  border-color: #d5e1ec;
+  border-bottom-color: #0e4a7b;
+}
+.glm-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: #e6eef5;
+  color: #214666;
+  font: 700 12px "Roboto Mono", ui-monospace, monospace;
+}
+.glm-mod-tab.is-active .glm-tab-count {
+  background: #0e4a7b;
+  color: #ffffff;
+}
+.glm-modal-sm {
+  max-width: 520px;
+}
+.glm-form-stack {
+  grid-template-columns: 1fr;
+}
+.glm-count-link {
+  border: 1px solid #b7d2eb;
+  background: #e8f3fc;
+  color: #0e4a7b;
+  font: 700 12.5px "Roboto Mono", ui-monospace, monospace;
+  padding: 2px 10px;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.glm-count-link:hover {
+  background: #0e4a7b;
+  color: #ffffff;
+}
+.glm-empty-cell {
+  text-align: center;
+  padding: 28px 16px;
+  color: #60778c;
+  font-size: 14px;
+}
+

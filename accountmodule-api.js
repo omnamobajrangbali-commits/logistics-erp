@@ -49,37 +49,71 @@ async function context(req,user,session,pool,resolveAuthorizedCompanyId,hasCompa
  }
  return {cid,fy};
 }
-function normalize(d){
- const type=String(d.account_type||"").toUpperCase(),name=String(d.account_name||"").trim(),sub=String(d.sub_ledger_type||"NONE").toUpperCase(),tds=String(d.tds_section||"").trim().toUpperCase();
- if(!TYPES.includes(type))error(400,"SELECT A VALID ACCOUNT TYPE");
- if(!name||name.length>180)error(400,"ACCOUNT NAME IS REQUIRED (MAX 180 CHARACTERS)");
+const ROOT_TYPES={ASSET:"1000",LIABILITY:"2000",EQUITY:"3000",INCOME:"4000",EXPENSE:"5000"};
+function parseParentToken(raw){
+ const s=String(raw||"").trim();
+ if(!s)return {parentId:null,inferredType:null,isRootBand:false};
+ if(s.startsWith("ROOT:")){
+  const t=s.slice(5).toUpperCase();
+  if(TYPES.includes(t))return {parentId:null,inferredType:t,isRootBand:true};
+ }
+ return {parentId:s,inferredType:null,isRootBand:false};
+}
+function normalize(d,fallbackType,fallbackGroup){
+ const parsed=parseParentToken(d.parent_gl_id);
+ const type=String(d.account_type||parsed.inferredType||fallbackType||"").toUpperCase();
+ const name=String(d.account_name||"").trim();
+ const isGroup=d.is_group===true?true:(d.is_group===false?false:Boolean(fallbackGroup));
+ const sub=isGroup?"NONE":String(d.sub_ledger_type||"NONE").toUpperCase();
+ const tds=isGroup?"":String(d.tds_section||"").trim().toUpperCase();
+ if(!TYPES.includes(type))error(400,"SELECT A VALID PARENT HEADING OR ACCOUNT TYPE");
+ if(!name||name.length>180)error(400,"NAME IS REQUIRED (MAX 180 CHARACTERS)");
  if(!["NONE","VEHICLE","CUSTOMER","VENDOR","EMPLOYEE","BANK"].includes(sub))error(400,"INVALID SUB-LEDGER TYPE");
  if(tds&&!/^[0-9A-Z]{2,12}$/.test(tds))error(400,"INVALID TDS SECTION");
- return {type,name,sub,tds:tds||null,balance:BALANCE[type],parent:d.parent_gl_id||null,group:d.is_group===true,gst:d.gst_applicable===true,journal:d.allow_manual_journal!==false};
+ return {
+  type,name,sub,tds:tds||null,balance:BALANCE[type],
+  parent:parsed.parentId,
+  group:isGroup,
+  gst:isGroup?false:(d.gst_applicable===true),
+  journal:isGroup?false:(d.allow_manual_journal!==false)
+ };
 }
 async function parentInfo(pool,cid,parent,type,self){
  if(!parent)return null;
  if(String(parent)===String(self))error(400,"AN ACCOUNT CANNOT BE ITS OWN PARENT");
- const r=await pool.query("SELECT id,account_name,account_type,is_group FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,parent]);
- if(!r.rowCount||!r.rows[0].is_group)error(400,"PARENT MUST BE A GROUP ACCOUNT");
- if(r.rows[0].account_type!==type)error(400,"PARENT ACCOUNT TYPE MUST MATCH");
+ const r=await pool.query("SELECT id,gl_code,account_name,account_type,is_group FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,parent]);
+ if(!r.rowCount||!r.rows[0].is_group)error(400,"PARENT MUST BE A GROUP / HEADING ACCOUNT");
+ if(type&&r.rows[0].account_type!==type)error(400,"PARENT ACCOUNT TYPE MUST MATCH");
  if(self){
   const c=await pool.query("WITH RECURSIVE d AS (SELECT id FROM public.gl_accounts WHERE company_id=$1 AND parent_gl_id=$2 UNION ALL SELECT a.id FROM public.gl_accounts a JOIN d ON a.parent_gl_id=d.id WHERE a.company_id=$1) SELECT 1 FROM d WHERE id=$3",[cid,self,parent]);
   if(c.rowCount)error(400,"CIRCULAR ACCOUNT HIERARCHY IS NOT ALLOWED");
  }
  return r.rows[0];
 }
-async function nextCode(pool,cid,type,parent){
- if(!TYPES.includes(type))error(400,"INVALID ACCOUNT TYPE");
- if(parent){
-  const p=await pool.query("SELECT gl_code,account_name,account_type,is_group FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,parent]);
-  if(!p.rowCount||!p.rows[0].is_group||p.rows[0].account_type!==type)error(400,"SELECT A VALID GROUP PARENT OF THE SAME ACCOUNT TYPE");
-  const r=await pool.query("SELECT COALESCE(MAX(CASE WHEN RIGHT(gl_code,3) ~ '^[0-9]{3}$' THEN RIGHT(gl_code,3)::int END),0)+1 AS n FROM public.gl_accounts WHERE company_id=$1 AND gl_code LIKE $2",[cid,p.rows[0].gl_code+"-%"]);
-  return {gl_code:p.rows[0].gl_code+"-"+String(r.rows[0].n).padStart(3,"0"),parent_group:p.rows[0].account_name};
+async function nextCode(pool,cid,type,parentRaw){
+ const parsed=parseParentToken(parentRaw);
+ let resolvedType=String(type||parsed.inferredType||"").toUpperCase();
+ if(parsed.parentId){
+  const p=await pool.query("SELECT gl_code,account_name,account_type,is_group FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,parsed.parentId]);
+  if(!p.rowCount||!p.rows[0].is_group)error(400,"SELECT A VALID PARENT GROUP / HEADING");
+  if(resolvedType&&p.rows[0].account_type!==resolvedType)error(400,"SELECT A VALID GROUP PARENT OF THE SAME ACCOUNT TYPE");
+  resolvedType=p.rows[0].account_type;
+  const prefix=p.rows[0].gl_code+"-";
+  const existing=(await pool.query("SELECT gl_code FROM public.gl_accounts WHERE company_id=$1 AND gl_code LIKE $2",[cid,prefix+"%"])).rows;
+  let max=0,width=2;
+  for(const row of existing){
+   const tail=String(row.gl_code).slice(prefix.length);
+   if(/^[0-9]{2,3}$/.test(tail)){
+    if(tail.length===3)width=3;
+    max=Math.max(max,Number(tail));
+   }
+  }
+  return {gl_code:prefix+String(max+1).padStart(width,"0"),parent_group:p.rows[0].account_name,account_type:resolvedType};
  }
- const start=(TYPES.indexOf(type)+1)*1000;
- const r=await pool.query("SELECT COALESCE(MAX(CASE WHEN gl_code ~ '^[1-5][0-9]{3}$' THEN gl_code::int END),$2)+100 AS n FROM public.gl_accounts WHERE company_id=$1 AND account_type=$3",[cid,start,type]);
- return {gl_code:String(r.rows[0].n),parent_group:null};
+ if(!TYPES.includes(resolvedType))error(400,"INVALID ACCOUNT TYPE");
+ const start=(TYPES.indexOf(resolvedType)+1)*1000;
+ const r=await pool.query("SELECT COALESCE(MAX(CASE WHEN gl_code ~ '^[1-5][0-9]00$' THEN gl_code::int END),$2)+100 AS n FROM public.gl_accounts WHERE company_id=$1 AND account_type=$3",[cid,start,resolvedType]);
+ return {gl_code:String(r.rows[0].n),parent_group:null,account_type:resolvedType};
 }
 async function usage(pool,cid,id){const r=await pool.query("SELECT COUNT(*)::int AS n FROM public.gl_account_usage WHERE company_id=$1 AND gl_account_id=$2",[cid,id]);return r.rows[0].n;}
 const DEFAULT_COA_ROWS=[
@@ -163,20 +197,50 @@ async function handle(ctx){
   }
   if(req.method==="POST"&&urlPath===base){
    if(!await permit(pool,user,cid,"ENTRY"))return deny(res,403,"GL MASTER CREATE ACCESS DENIED");
-   const d=await readBody(req),v=normalize(d),p=await parentInfo(pool,cid,v.parent,v.type),n=await nextCode(pool,cid,v.type,v.parent),code=String(d.gl_code||n.gl_code).trim();
-   if(!/^[1-5][0-9]{3}(-[0-9]{3})*$/.test(code))return deny(res,400,"INVALID GL CODE FORMAT");
+   const d=await readBody(req);
+   const parsedParent=parseParentToken(d.parent_gl_id);
+   let inferredType=d.account_type||parsedParent.inferredType||null;
+   if(!inferredType&&parsedParent.parentId){
+    const pr=await pool.query("SELECT account_type FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,parsedParent.parentId]);
+    inferredType=pr.rows[0]?.account_type||null;
+   }
+   const v=normalize(d,inferredType,d.is_group===true);
+   const p=await parentInfo(pool,cid,v.parent,v.type);
+   const n=await nextCode(pool,cid,v.type,v.parent);
+   const code=String(d.gl_code||n.gl_code).trim();
+   if(!/^[1-5][0-9]{3}(-[0-9]{2,3})*$/.test(code))return deny(res,400,"INVALID GL CODE FORMAT");
    const r=await pool.query("INSERT INTO public.gl_accounts(company_id,gl_code,account_name,account_type,parent_group,parent_gl_id,is_group,normal_balance,sub_ledger_type,gst_applicable,tds_section,allow_manual_journal,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ACTIVE') RETURNING *",[cid,code,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
    return sendJson(res,201,{success:true,account:r.rows[0]});
   }
   const m=urlPath.match(/^\/api\/finance\/gl-accounts\/([0-9a-f-]{36})(?:\/(status))?$/i);
   if(m&&req.method==="PATCH"&&!m[2]){
    if(!await permit(pool,user,cid,"EDIT"))return deny(res,403,"GL MASTER EDIT ACCESS DENIED");
-   const id=m[1],d=await readBody(req),v=normalize(d),old=await pool.query("SELECT * FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,id]);
+   const id=m[1],d=await readBody(req);
+   const old=await pool.query("SELECT * FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,id]);
    if(!old.rowCount)return deny(res,404,"GL ACCOUNT NOT FOUND");
-   const prev=old.rows[0],count=await usage(pool,cid,id),children=await pool.query("SELECT 1 FROM public.gl_accounts WHERE company_id=$1 AND parent_gl_id=$2 LIMIT 1",[cid,id]);
+   const prev=old.rows[0];
+   const parsedParent=parseParentToken(d.parent_gl_id!==undefined?d.parent_gl_id:prev.parent_gl_id);
+   let inferredType=d.account_type||parsedParent.inferredType||prev.account_type;
+   if(!d.account_type&&parsedParent.parentId&&String(parsedParent.parentId)!==String(prev.parent_gl_id||"")){
+    const pr=await pool.query("SELECT account_type FROM public.gl_accounts WHERE company_id=$1 AND id=$2",[cid,parsedParent.parentId]);
+    if(pr.rows[0]?.account_type)inferredType=pr.rows[0].account_type;
+   }
+   const merged={
+    ...d,
+    parent_gl_id:d.parent_gl_id!==undefined?d.parent_gl_id:prev.parent_gl_id,
+    is_group:d.is_group!==undefined?d.is_group:prev.is_group,
+    sub_ledger_type:d.sub_ledger_type!==undefined?d.sub_ledger_type:prev.sub_ledger_type,
+    gst_applicable:d.gst_applicable!==undefined?d.gst_applicable:prev.gst_applicable,
+    tds_section:d.tds_section!==undefined?d.tds_section:prev.tds_section,
+    allow_manual_journal:d.allow_manual_journal!==undefined?d.allow_manual_journal:prev.allow_manual_journal
+   };
+   const v=normalize(merged,inferredType,prev.is_group);
+   const count=await usage(pool,cid,id),children=await pool.query("SELECT 1 FROM public.gl_accounts WHERE company_id=$1 AND parent_gl_id=$2 LIMIT 1",[cid,id]);
    if(v.type!==prev.account_type&&(count>0||children.rowCount))return deny(res,409,"ACCOUNT TYPE CANNOT CHANGE WHILE TRANSACTIONS OR CHILD ACCOUNTS EXIST");
    if(!v.group&&children.rowCount)return deny(res,409,"GROUP WITH CHILD ACCOUNTS CANNOT BECOME A POSTING LEDGER");
-   const p=await parentInfo(pool,cid,v.parent,v.type,id),newCode=v.type!==prev.account_type?(await nextCode(pool,cid,v.type,v.parent)).gl_code:prev.gl_code;
+   const p=await parentInfo(pool,cid,v.parent,v.type,id);
+   const parentChanged=String(v.parent||"")!==String(prev.parent_gl_id||"");
+   const newCode=(v.type!==prev.account_type||parentChanged)&&count===0&&!children.rowCount?(await nextCode(pool,cid,v.type,v.parent)).gl_code:prev.gl_code;
    const r=await pool.query("UPDATE public.gl_accounts SET gl_code=$3,account_name=$4,account_type=$5,parent_group=$6,parent_gl_id=$7,is_group=$8,normal_balance=$9,sub_ledger_type=$10,gst_applicable=$11,tds_section=$12,allow_manual_journal=$13,updated_at=now() WHERE company_id=$1 AND id=$2 RETURNING *",[cid,id,newCode,v.name,v.type,p?.account_name||d.parent_group||null,v.parent,v.group,v.balance,v.sub,v.gst,v.tds,v.journal]);
    return sendJson(res,200,{success:true,account:r.rows[0]});
   }
@@ -192,4 +256,4 @@ async function handle(ctx){
   return deny(res,404,"GL MASTER ENDPOINT NOT FOUND");
  }catch(e){console.error("[GL MASTER API]",e);return deny(res,e.statusCode||500,e.message||"GL MASTER REQUEST FAILED");}
 }
-module.exports={handle,ensureSchema,DEFAULT_COA_ROWS,BALANCE,TYPES};
+module.exports={handle,ensureSchema,DEFAULT_COA_ROWS,BALANCE,TYPES,ROOT_TYPES};
