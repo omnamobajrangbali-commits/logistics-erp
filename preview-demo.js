@@ -2969,6 +2969,39 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             }
             return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deleted ${deletedCount} vehicle(s).` });
         }
+        if (req.method === "POST" && urlPath === "/api/vhc-basic/restore-codes") {
+            const d = await readBody(req);
+            const codes = [...new Set((Array.isArray(d?.codes) ? d.codes : []).map(c => String(c || "").trim().toUpperCase()).filter(Boolean))];
+            const restoreAll = Boolean(d?.restoreAllInactive) && !codes.length;
+            if (!codes.length && !restoreAll) return deny(res, 400, "NO VEHICLE CODES PROVIDED");
+            const activeEng = new Set(vStore.vehicles.filter(x => x.is_active !== false).map(x => String(x.engine_no || "").toUpperCase()).filter(Boolean));
+            const activeChs = new Set(vStore.vehicles.filter(x => x.is_active !== false).map(x => String(x.chassis_no || "").toUpperCase()).filter(Boolean));
+            const restoredCodes = [];
+            const skipped = [];
+            for (const v of vStore.vehicles) {
+                if (v.is_active !== false) continue;
+                const cUp = String(v.vehicle_code || "").toUpperCase();
+                if (!restoreAll && !codes.includes(cUp)) continue;
+                const eUp = String(v.engine_no || "").toUpperCase();
+                const chUp = String(v.chassis_no || "").toUpperCase();
+                if ((eUp && activeEng.has(eUp)) || (chUp && activeChs.has(chUp))) {
+                    skipped.push({ vehicle_code: v.vehicle_code, reason: "Engine No. or Chassis No. already used by an active vehicle." });
+                    continue;
+                }
+                v.is_active = true;
+                v.updated_at = new Date().toISOString();
+                if (eUp) activeEng.add(eUp);
+                if (chUp) activeChs.add(chUp);
+                restoredCodes.push(v.vehicle_code);
+            }
+            return sendJson(res, 200, {
+                success: true,
+                restoredCount: restoredCodes.length,
+                restoredCodes,
+                skipped,
+                message: `Restored ${restoredCodes.length} deleted vehicle(s)${skipped.length ? `, skipped ${skipped.length} conflict(s)` : ""}. Now click Upload Excel again.`
+            });
+        }
         if (req.method === "GET" && urlPath === "/api/vhc-basic/compliance-register") {
             const records = vStore.vehicles.filter(v => v.is_active !== false).map(v => ({
                 ...enrichVeh(v),
@@ -3087,27 +3120,64 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             if (!rows.length) return deny(res, 400, "No data rows found below Row 3 headers.", { errorCode: "EMPTY_WORKBOOK", expectedModule: mod, detectedModule: parsed.meta?.detectedModule || mod });
             const toBool = v => { const s = String(v ?? "").trim().toUpperCase(); return s === "YES" || s === "TRUE" || s === "1" ? true : s === "NO" || s === "FALSE" || s === "0" ? false : null; };
             const splitList = s => String(s || "").split(",").map(x => x.trim()).filter(Boolean);
-            let imported = 0, updated = 0;
+            const normCode = ref => {
+                const s = String(ref || "").trim().toUpperCase();
+                const m = s.match(/^VHC[\s_-]*0*(\d+)$/);
+                return m ? ("VHC-" + String(Number(m[1])).padStart(4, "0")) : s;
+            };
+            const activeCodes = vStore.vehicles.filter(x => x.is_active !== false).map(x => String(x.vehicle_code || "").toUpperCase()).filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+            const activeRange = activeCodes.length ? { count: activeCodes.length, first: activeCodes[0], last: activeCodes[activeCodes.length - 1] } : { count: 0, first: "", last: "" };
+            const matchVeh = (ref, isActiveFlag) => {
+                const raw = String(ref || "").trim().toUpperCase();
+                if (!raw) return null;
+                const nc = normCode(raw);
+                return vStore.vehicles.find(x => (isActiveFlag ? x.is_active !== false : x.is_active === false) &&
+                    (String(x.vehicle_code || "").toUpperCase() === raw || String(x.vehicle_code || "").toUpperCase() === nc ||
+                     String(x.engine_no || "").toUpperCase() === raw || String(x.chassis_no || "").toUpperCase() === raw)) || null;
+            };
+            let imported = 0, updated = 0, restored = 0;
             const errors = [];
+            const codeAssignments = [];
+            const inactiveMatchedCodes = new Set();
             for (const entry of rows) {
                 const d = entry.data || {};
-                const code = String(d.vehicle_code || "").trim().toUpperCase();
+                const code = normCode(d.vehicle_code);
                 if (mod === "basic") {
                     const eng = String(d.engine_no || "").trim().toUpperCase();
                     const chs = String(d.chassis_no || "").trim().toUpperCase();
                     if (!eng || !chs) { errors.push({ row: entry.rowNum, vehicleRef: code || eng, message: "Engine No. and Chassis No. are required." }); continue; }
-                    const existing = code ? vStore.vehicles.find(x => x.is_active !== false && x.vehicle_code.toUpperCase() === code) : null;
-                    if (existing) {
-                        Object.assign(existing, { ...d, is_owned: toBool(d.is_owned) ?? existing.is_owned, engine_no: eng, chassis_no: chs, gps_installed: toBool(d.gps_installed), updated_at: new Date().toISOString() });
+                    const activeExisting = (code ? matchVeh(code, true) : null) || matchVeh(eng, true) || matchVeh(chs, true);
+                    const inactiveExisting = !activeExisting ? ((code ? matchVeh(code, false) : null) || matchVeh(eng, false) || matchVeh(chs, false)) : null;
+                    if (activeExisting) {
+                        Object.assign(activeExisting, { ...d, is_owned: toBool(d.is_owned) ?? activeExisting.is_owned, engine_no: eng, chassis_no: chs, gps_installed: toBool(d.gps_installed), updated_at: new Date().toISOString() });
+                        updated++;
+                    } else if (inactiveExisting) {
+                        Object.assign(inactiveExisting, { ...d, is_active: true, is_owned: toBool(d.is_owned) ?? inactiveExisting.is_owned, engine_no: eng, chassis_no: chs, gps_installed: toBool(d.gps_installed), updated_at: new Date().toISOString() });
+                        restored++;
                         updated++;
                     } else {
                         const id = vStore.nextId++;
-                        vStore.vehicles.unshift({ ...d, vehicle_id: id, vehicle_code: "VHC-" + String(id).padStart(4, "0"), is_owned: Boolean(toBool(d.is_owned)), engine_no: eng, chassis_no: chs, gps_installed: toBool(d.gps_installed), is_active: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+                        const allCodes = new Set(vStore.vehicles.map(x => String(x.vehicle_code || "").toUpperCase()));
+                        const canUseReq = code && /^VHC-\d{4,}$/.test(code) && !allCodes.has(code);
+                        const vcode = canUseReq ? code : ("VHC-" + String(id).padStart(4, "0"));
+                        if (code && code !== vcode) codeAssignments.push({ row: entry.rowNum, requestedCode: code, assignedCode: vcode });
+                        vStore.vehicles.unshift({ ...d, vehicle_id: id, vehicle_code: vcode, is_owned: Boolean(toBool(d.is_owned)), engine_no: eng, chassis_no: chs, gps_installed: toBool(d.gps_installed), is_active: true, created_at: new Date().toISOString(), updated_at: new Date().toISOString() });
                         imported++;
                     }
                 } else {
-                    const vh = vStore.vehicles.find(x => x.is_active !== false && x.vehicle_code.toUpperCase() === code);
-                    if (!vh) { errors.push({ row: entry.rowNum, vehicleRef: code, message: `Vehicle "${code || "(blank)"}" not found in active fleet.` }); continue; }
+                    const vh = matchVeh(d.vehicle_code, true);
+                    if (!vh) {
+                        const delMatch = matchVeh(d.vehicle_code, false);
+                        if (delMatch) {
+                            inactiveMatchedCodes.add(delMatch.vehicle_code);
+                            errors.push({ row: entry.rowNum, vehicleRef: delMatch.vehicle_code, message: `Vehicle "${delMatch.vehicle_code}" is deleted (inactive). Click "Restore Deleted" below or re-import VHC-01 Basic to reactivate it.` });
+                        } else if (activeRange.count === 0) {
+                            errors.push({ row: entry.rowNum, vehicleRef: code, message: `Vehicle "${d.vehicle_code || "(blank)"}" not found — active fleet is empty (0 vehicles). Import VHC-01 Basic first.` });
+                        } else {
+                            errors.push({ row: entry.rowNum, vehicleRef: code, message: `Vehicle "${d.vehicle_code || "(blank)"}" not found in active fleet (active IDs: ${activeRange.first} to ${activeRange.last}, ${activeRange.count} total). Re-import Basic with original IDs or download Export Data (.xlsx).` });
+                        }
+                        continue;
+                    }
                     if (mod === "body") vStore.bodies.set(vh.vehicle_id, { ...d, vehicle_id: vh.vehicle_id, special_handling_types: splitList(d.special_handling_types), hazmat_types: splitList(d.hazmat_types), updated_at: new Date().toISOString() });
                     else if (mod === "compliance") {
                         const items = {};
@@ -3125,13 +3195,24 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             }
             const durationMs = Date.now() - tStart;
             const allFailed = imported === 0 && updated === 0 && errors.length > 0;
+            const inactiveMatchCodes = Array.from(inactiveMatchedCodes);
             return sendJson(res, allFailed ? 422 : 200, {
                 success: !allFailed, partial: !allFailed && errors.length > 0,
                 errorCode: allFailed ? "ALL_ROWS_FAILED" : undefined,
                 expectedModule: mod, detectedModule: parsed.meta?.detectedModule || mod,
-                imported, updated, skipped: errors.length, rowCount: rows.length,
+                imported, updated, restored, skipped: errors.length, rowCount: rows.length,
+                inactiveMatchCount: inactiveMatchCodes.length,
+                inactiveMatchCodes: inactiveMatchCodes.slice(0, 1000),
+                activeRange,
+                codeAssignments: codeAssignments.slice(0, 100),
                 errors: errors.slice(0, 100), parseMs: parsed.meta?.parseMs ?? 0, dbMs: 0, durationMs,
-                message: allFailed ? `Excel import failed: 0 saved, ${errors.length} row(s) rejected.` : `Excel import done in ${(durationMs / 1000).toFixed(2)}s: ${imported} created, ${updated} updated, ${errors.length} skipped.`
+                message: allFailed
+                    ? (inactiveMatchCodes.length
+                        ? `Excel import failed: ${inactiveMatchCodes.length} vehicle(s) are deleted (inactive). Click "Restore Deleted" below or re-import VHC-01 Basic first.`
+                        : (activeRange.count === 0 && mod !== "basic"
+                            ? `Excel import failed: active fleet is empty (0 vehicles). Import VHC-01 Basic first.`
+                            : `Excel import failed: 0 saved, ${errors.length} row(s) rejected.`))
+                    : `Excel import done in ${(durationMs / 1000).toFixed(2)}s: ${imported} created, ${updated} updated${restored ? ` (${restored} restored)` : ""}, ${errors.length} skipped.`
             });
         }
         const vIdMatch = urlPath.match(/^\/api\/vhc-basic\/vehicles\/(\d+)$/);
