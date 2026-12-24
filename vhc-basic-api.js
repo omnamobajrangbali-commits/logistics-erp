@@ -1664,7 +1664,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           let nextCodeNum = 0;
           if (mod === "basic") {
             const maxRes = await client.query(
-              `SELECT COALESCE(MAX(NULLIF(regexp_replace(vehicle_code, '\\D', '', 'g'), '')::INT), 0) AS max_num
+              `SELECT COALESCE(MAX(NULLIF(regexp_replace(vehicle_code, '\\D', '', 'g'), '')::BIGINT), 0) AS max_num
                FROM public.erp_vehicles WHERE company_id = $1`,
               [cid]
             );
@@ -1674,6 +1674,8 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           for (let ci = 0; ci < prepared.length; ci += CHUNK_SIZE) {
             const chunk = prepared.slice(ci, ci + CHUNK_SIZE);
             await client.query("BEGIN");
+            await client.query("SET LOCAL lock_timeout = '5s'");
+            await client.query("SET LOCAL statement_timeout = '25s'");
             try {
               if (mod === "basic") {
                 await client.query("SELECT pg_advisory_xact_lock($1)", [88010000 + (cid % 100000)]);

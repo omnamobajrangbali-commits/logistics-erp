@@ -503,26 +503,28 @@
   font-size: 12px;
 }
 
-/* Delete Confirm Modal */
+/* Delete Confirm & Excel Import Summary Modals */
 .vx-modal-bg {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(15, 23, 42, 0.54);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
+  z-index: 300000 !important;
   padding: 16px;
 }
-.vx-modal-bg[hidden] { display: none; }
+.vx-modal-bg[hidden] { display: none !important; }
 .vx-modal {
   background: #ffffff;
   border: 1px solid #94a3b8;
   border-radius: 6px;
   max-width: 390px;
+  max-height: 88vh;
+  overflow-y: auto;
   width: 100%;
   padding: 16px 18px;
-  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.28);
 }
 .vx-modal h4 { margin: 0 0 6px; font-size: 14px; font-weight: 800; }
 .vx-modal p { margin: 0 0 14px; font-size: 12px; color: #475569; }

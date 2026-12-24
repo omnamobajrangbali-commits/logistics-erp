@@ -357,7 +357,9 @@ if (req.method === "GET" && urlPath === "/health") {
             let originMismatch = false;
             if (req.headers.origin) {
                 try {
-                    originMismatch = new URL(req.headers.origin).host !== req.headers.host;
+                    const originHost = new URL(req.headers.origin).host;
+                    const fwdHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
+                    originMismatch = originHost !== req.headers.host && (!fwdHost || originHost !== fwdHost);
                 } catch {
                     originMismatch = true;
                 }

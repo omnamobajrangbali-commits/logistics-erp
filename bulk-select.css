@@ -82,8 +82,8 @@ tr.bs-selected > td {
 .bs-modal {
   position: fixed;
   inset: 0;
-  z-index: 20050;
-  background: rgba(15, 23, 42, 0.52);
+  z-index: 300010 !important;
+  background: rgba(15, 23, 42, 0.58);
   display: flex;
   align-items: center;
   justify-content: center;
