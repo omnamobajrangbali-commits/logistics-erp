@@ -98,9 +98,12 @@ const DEFAULT_OPTIONS = {
     "Leased / Finance Lease",
     "Attached / Contracted",
     "Under Capitalisation"
-  ]
+  ],
+  LIABILITY_GL: [],
+  INCOME_GL: []
 };
 
+const COA_OPTION_TYPES = new Set(["ASSET_GL", "EXPENSE_GL", "LIABILITY_GL", "INCOME_GL"]);
 const ALLOWED_OPTION_TYPES = new Set(Object.keys(DEFAULT_OPTIONS).concat(["MANUFACTURER", "MODEL"]));
 const ALLOWED_UPLOAD_EXT = new Set(["pdf", "png", "jpg", "jpeg", "webp", "xlsx", "xls", "csv", "txt"]);
 const INLINE_SAFE_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "image/webp"]);
@@ -244,6 +247,8 @@ async function ensureSchema(pool) {
       await client.query(`ALTER TABLE public.erp_vehicles ADD COLUMN IF NOT EXISTS fuel_type VARCHAR(80);`);
       await client.query(`ALTER TABLE public.erp_vehicles ADD COLUMN IF NOT EXISTS emission_norm VARCHAR(80);`);
       await client.query(`ALTER TABLE public.erp_vehicles ADD COLUMN IF NOT EXISTS gps_installed BOOLEAN;`);
+      await client.query(`ALTER TABLE public.erp_vehicles ADD COLUMN IF NOT EXISTS hire_expense_gl_code VARCHAR(180);`);
+      await client.query(`ALTER TABLE public.erp_vehicles ADD COLUMN IF NOT EXISTS vendor_payable_gl_code VARCHAR(180);`);
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicles_code ON public.erp_vehicles (company_id, vehicle_code);`);
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicles_engine_active ON public.erp_vehicles (company_id, UPPER(engine_no)) WHERE is_active = TRUE;`);
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicles_chassis_active ON public.erp_vehicles (company_id, UPPER(chassis_no)) WHERE is_active = TRUE;`);
@@ -279,6 +284,7 @@ async function ensureSchema(pool) {
       await client.query(`ALTER TABLE public.erp_vehicle_body ADD COLUMN IF NOT EXISTS special_body_notes TEXT;`);
       await client.query(`ALTER TABLE public.erp_vehicle_body ADD COLUMN IF NOT EXISTS hazard_un_ref VARCHAR(120);`);
       await client.query(`ALTER TABLE public.erp_vehicle_body ADD COLUMN IF NOT EXISTS safety_body_features TEXT;`);
+      await client.query(`ALTER TABLE public.erp_vehicle_body ADD COLUMN IF NOT EXISTS body_asset_gl_code VARCHAR(180);`);
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicle_body_veh ON public.erp_vehicle_body (company_id, vehicle_id);`);
 
       // Dynamic Compliance Catalog (System law items + Custom user-added items with CMP-xxxx ID & GL/Costing link!)
@@ -336,6 +342,10 @@ async function ensureSchema(pool) {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `);
+      await client.query(`ALTER TABLE public.erp_vehicle_maintenance ADD COLUMN IF NOT EXISTS maint_expense_gl_code VARCHAR(180);`);
+      await client.query(`ALTER TABLE public.erp_vehicle_maintenance ADD COLUMN IF NOT EXISTS tyre_expense_gl_code VARCHAR(180);`);
+      await client.query(`ALTER TABLE public.erp_vehicle_maintenance ADD COLUMN IF NOT EXISTS fuel_expense_gl_code VARCHAR(180);`);
+      await client.query(`ALTER TABLE public.erp_vehicle_maintenance ADD COLUMN IF NOT EXISTS cost_center VARCHAR(160);`);
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicle_maintenance_veh ON public.erp_vehicle_maintenance (company_id, vehicle_id);`);
 
       await client.query(`
@@ -396,6 +406,7 @@ async function ensureSchema(pool) {
         "loan_interest_rate NUMERIC(6,2)", "loan_tenure_months INT",
         "dep_method VARCHAR(20)", "useful_life_years NUMERIC(6,2)",
         "companies_act_dep_rate NUMERIC(6,2)", "it_dep_rate NUMERIC(6,2)",
+        "accum_dep_gl_code VARCHAR(180)", "dep_expense_gl_code VARCHAR(180)", "loan_liability_gl_code VARCHAR(180)",
         "body_assets JSONB NOT NULL DEFAULT '[]'::jsonb"
       ];
       for (const colDef of acctAlters) {
@@ -513,19 +524,57 @@ async function upsertDropdownOption(db, cid, type, value, parentValue, actor) {
   return ins.rows[0] || null;
 }
 
-async function fetchGroupedOptions(pool, cid) {
-  const r = await pool.query(
-    `SELECT option_id, option_type, option_value, parent_value
-     FROM public.erp_vehicle_dropdowns
-     WHERE company_id = $1
-     ORDER BY option_type ASC, option_value ASC`,
-    [cid]
-  );
+async function fetchCoaAccounts(pool, cid) {
+  try {
+    const r = await pool.query(
+      `SELECT id, gl_code, account_name, account_type, parent_group, normal_balance, sub_ledger_type, gst_applicable, tds_section
+       FROM public.gl_accounts
+       WHERE company_id = $1 AND status = 'ACTIVE' AND is_group = FALSE
+       ORDER BY account_type ASC, gl_code ASC`,
+      [cid]
+    );
+    return r.rows || [];
+  } catch {
+    return [];
+  }
+}
+
+async function fetchGroupedOptions(pool, cid, preloadedCoa = null) {
+  const [r, coa] = await Promise.all([
+    pool.query(
+      `SELECT option_id, option_type, option_value, parent_value
+       FROM public.erp_vehicle_dropdowns
+       WHERE company_id = $1
+       ORDER BY option_type ASC, option_value ASC`,
+      [cid]
+    ),
+    preloadedCoa ? Promise.resolve(preloadedCoa) : fetchCoaAccounts(pool, cid)
+  ]);
   const grouped = {};
   for (const t of ALLOWED_OPTION_TYPES) grouped[t] = [];
   for (const row of r.rows) {
     if (!grouped[row.option_type]) grouped[row.option_type] = [];
     grouped[row.option_type].push(row);
+  }
+  // Override GL dropdowns dynamically with live Finance Chart of Accounts when available
+  if (Array.isArray(coa) && coa.length > 0) {
+    for (const accType of ["ASSET", "EXPENSE", "LIABILITY", "INCOME"]) {
+      const optKey = `${accType}_GL`;
+      const mapped = coa
+        .filter(a => a.account_type === accType)
+        .map((a, idx) => ({
+          option_id: `${optKey}_${idx}`,
+          option_type: optKey,
+          option_value: `${a.gl_code} · ${a.account_name}`,
+          parent_value: a.parent_group || null,
+          gl_id: a.id,
+          gl_code: a.gl_code,
+          account_name: a.account_name,
+          sub_ledger_type: a.sub_ledger_type,
+          from_coa: true
+        }));
+      if (mapped.length > 0) grouped[optKey] = mapped;
+    }
   }
   return grouped;
 }
@@ -558,6 +607,7 @@ async function fetchVehicles(pool, cid, q = "") {
             v.axles, v.num_wheels, v.num_tyres, v.vehicle_class,
             v.fuel_type, v.emission_norm, v.gps_installed,
             v.agreement_type, v.agreement_no, to_char(v.agreement_date, 'YYYY-MM-DD') AS agreement_date,
+            v.hire_expense_gl_code, v.vendor_payable_gl_code,
             v.created_at, v.updated_at,
             b.body_type, b.goods_classification, b.special_handling_types, b.hazmat_types,
             c.reg_no, c.is_registered, c.has_hypothecation
@@ -593,21 +643,22 @@ async function fetchMasterRegister(pool, cid) {
             v.axles, v.num_wheels, v.num_tyres, v.vehicle_class,
             v.fuel_type, v.emission_norm, v.gps_installed,
             v.agreement_type, v.agreement_no, to_char(v.agreement_date, 'YYYY-MM-DD') AS agreement_date,
+            v.hire_expense_gl_code, v.vendor_payable_gl_code,
             b.body_id, b.goods_classification, b.body_type, b.body_builder, b.body_ident_no,
             b.body_mfg_year, b.body_material, b.body_length, b.body_width, b.body_height,
             b.body_capacity, b.capacity_unit, b.special_handling_types, b.special_body_notes,
-            b.hazmat_types, b.hazard_un_ref, b.safety_body_features,
+            b.hazmat_types, b.hazard_un_ref, b.safety_body_features, b.body_asset_gl_code,
             c.compliance_id, c.is_registered, c.reg_no, to_char(c.reg_date, 'YYYY-MM-DD') AS reg_date,
             c.owner_name, c.rto_authority, c.has_hypothecation AS comp_hypothecation,
             c.has_insurance, c.insurance_type, c.items AS comp_items,
-            m.maintenance_id, m.notes AS maintenance_notes,
+            m.maintenance_id, m.notes AS maintenance_notes, m.maint_expense_gl_code, m.tyre_expense_gl_code, m.fuel_expense_gl_code, m.cost_center AS maint_cost_center,
             a.accounting_id, a.po_no, to_char(a.po_date, 'YYYY-MM-DD') AS po_date,
             a.quotation_no, to_char(a.quotation_date, 'YYYY-MM-DD') AS quotation_date,
             a.invoice_no, to_char(a.invoice_date, 'YYYY-MM-DD') AS invoice_date,
             a.dealer_party_code, a.dealer_name, a.acct_classification, a.it_classification,
             a.asset_nature, to_char(a.put_to_use_date, 'YYYY-MM-DD') AS put_to_use_date,
             a.asset_cost, a.chassis_gst_cap, a.other_cap_cost, a.salvage_value, a.salvage_pct,
-            a.asset_gl_code, a.cost_center,
+            a.asset_gl_code, a.accum_dep_gl_code, a.dep_expense_gl_code, a.loan_liability_gl_code, a.cost_center,
             COALESCE(a.has_hypothecation, c.has_hypothecation) AS has_hypothecation,
             a.lender_name, a.loan_agreement_no, to_char(a.loan_agreement_date, 'YYYY-MM-DD') AS loan_agreement_date,
             a.loan_account_ref, a.loan_amount, a.loan_interest_rate, a.loan_tenure_months,
@@ -685,7 +736,9 @@ function validateVehiclePayload(body) {
     gps_installed: optBool(body.gps_installed),
     agreement_type: !body.is_owned ? optStr(body.agreement_type, 120) : null,
     agreement_no: !body.is_owned ? optStr(body.agreement_no, 100) : null,
-    agreement_date: !body.is_owned ? optDate(body.agreement_date, "Agreement Date") : null
+    agreement_date: !body.is_owned ? optDate(body.agreement_date, "Agreement Date") : null,
+    hire_expense_gl_code: !body.is_owned ? optStr(body.hire_expense_gl_code, 180) : null,
+    vendor_payable_gl_code: !body.is_owned ? optStr(body.vendor_payable_gl_code, 180) : null
   };
 }
 
@@ -712,7 +765,8 @@ function validateBodyPayload(body) {
     special_body_notes: tier === "SPECIAL" ? optStr(body.special_body_notes, 1000) : null,
     hazmat_types: tier === "HAZARDOUS" ? Array.from(new Set(hazmatRaw.map(x => cleanStr(x, 80)).filter(x => HAZMAT_TYPES.includes(x)))) : [],
     hazard_un_ref: tier === "HAZARDOUS" ? optStr(body.hazard_un_ref, 120) : null,
-    safety_body_features: tier === "HAZARDOUS" ? optStr(body.safety_body_features, 1000) : null
+    safety_body_features: tier === "HAZARDOUS" ? optStr(body.safety_body_features, 1000) : null,
+    body_asset_gl_code: optStr(body.body_asset_gl_code, 180)
   };
 }
 
@@ -849,12 +903,15 @@ function validateAccountingPayload(body) {
     other_cap_cost,
     salvage_value,
     salvage_pct: optNum(body.salvage_pct, "Salvage %", 0, 100, 2) ?? 5,
-    asset_gl_code: optStr(body.asset_gl_code, 140),
-    cost_center: optStr(body.cost_center, 140),
+    asset_gl_code: optStr(body.asset_gl_code, 180),
+    accum_dep_gl_code: optStr(body.accum_dep_gl_code, 180),
+    dep_expense_gl_code: optStr(body.dep_expense_gl_code, 180),
+    cost_center: optStr(body.cost_center, 160),
     has_hypothecation,
     lender_name: has_hypothecation ? optStr(body.lender_name, 160) : null,
     loan_agreement_no: has_hypothecation ? optStr(body.loan_agreement_no, 100) : null,
     loan_agreement_date: has_hypothecation ? optDate(body.loan_agreement_date, "Loan Agreement Date") : null,
+    loan_liability_gl_code: has_hypothecation ? optStr(body.loan_liability_gl_code, 180) : null,
     loan_account_ref: has_hypothecation ? optStr(body.loan_account_ref, 120) : null,
     loan_amount: has_hypothecation ? optNum(body.loan_amount, "Loan Amount", 0, 9999999999, 2) : null,
     loan_interest_rate: has_hypothecation ? optNum(body.loan_interest_rate, "Loan Interest Rate (%)", 0, 60, 2) : null,
@@ -1089,15 +1146,17 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
     await seedCompanyDefaults(pool, cid, actor);
 
     if (req.method === "GET" && urlPath === "/api/vhc-basic/init") {
+      const glAccounts = await fetchCoaAccounts(pool, cid);
       const [vehicles, options, catalog] = await Promise.all([
         fetchVehicles(pool, cid, ""),
-        fetchGroupedOptions(pool, cid),
+        fetchGroupedOptions(pool, cid, glAccounts),
         fetchComplianceCatalog(pool, cid)
       ]);
       return sendJson(res, 200, {
         success: true,
         vehicles,
         options,
+        glAccounts,
         meta: {
           goodsClasses: GOODS_CLASSES,
           specialHandlingTypes: SPECIAL_HANDLING_TYPES,
@@ -1107,6 +1166,11 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           complianceItems: catalog
         }
       });
+    }
+
+    if (req.method === "GET" && urlPath === "/api/vhc-basic/gl-accounts") {
+      const glAccounts = await fetchCoaAccounts(pool, cid);
+      return sendJson(res, 200, { success: true, glAccounts });
     }
 
     if (req.method === "GET" && urlPath === "/api/vhc-basic/master-register") {
@@ -1131,6 +1195,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const val = cleanStr(body?.option_value, 160);
       const parent = optStr(body?.parent_value, 160);
       if (!ALLOWED_OPTION_TYPES.has(type)) return deny(res, 400, "INVALID DROPDOWN TYPE");
+      if (COA_OPTION_TYPES.has(type)) return deny(res, 400, "GL ACCOUNTS ARE MANAGED IN FINANCE · CHART OF ACCOUNTS (GL-01)");
       if (!val) return deny(res, 400, "PLEASE ENTER A VALUE TO ADD");
       const option = await upsertDropdownOption(pool, cid, type, val, parent, actor);
       const options = await fetchGroupedOptions(pool, cid);
@@ -1514,12 +1579,13 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           `INSERT INTO public.erp_vehicles (
              company_id, vehicle_code, is_owned, engine_no, chassis_no, manufacturing_year, manufacturer, variant_model,
              axles, num_wheels, num_tyres, vehicle_class, fuel_type, emission_norm, gps_installed,
-             po_no, po_date, agreement_type, agreement_no, agreement_date, created_by, updated_by
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NULL,NULL,$16,$17,$18,$19,$19)
+             po_no, po_date, agreement_type, agreement_no, agreement_date, hire_expense_gl_code, vendor_payable_gl_code, created_by, updated_by
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NULL,NULL,$16,$17,$18,$19,$20,$21,$21)
            RETURNING vehicle_id, vehicle_code, is_owned, engine_no, chassis_no, manufacturing_year, manufacturer, variant_model,
                      axles, num_wheels, num_tyres, vehicle_class, fuel_type, emission_norm, gps_installed,
-                     agreement_type, agreement_no, to_char(agreement_date, 'YYYY-MM-DD') AS agreement_date, created_at, updated_at`,
-          [cid, vehicleCode, data.is_owned, data.engine_no, data.chassis_no, data.manufacturing_year, data.manufacturer, data.variant_model, data.axles, data.num_wheels, data.num_tyres, data.vehicle_class, data.fuel_type, data.emission_norm, data.gps_installed, data.agreement_type, data.agreement_no, data.agreement_date, actor]
+                     agreement_type, agreement_no, to_char(agreement_date, 'YYYY-MM-DD') AS agreement_date,
+                     hire_expense_gl_code, vendor_payable_gl_code, created_at, updated_at`,
+          [cid, vehicleCode, data.is_owned, data.engine_no, data.chassis_no, data.manufacturing_year, data.manufacturer, data.variant_model, data.axles, data.num_wheels, data.num_tyres, data.vehicle_class, data.fuel_type, data.emission_norm, data.gps_installed, data.agreement_type, data.agreement_no, data.agreement_date, data.hire_expense_gl_code, data.vendor_payable_gl_code, actor]
         );
         await client.query("COMMIT");
         const options = await fetchGroupedOptions(pool, cid);
@@ -1546,12 +1612,14 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
           `UPDATE public.erp_vehicles
            SET is_owned=$3, engine_no=$4, chassis_no=$5, manufacturing_year=$6, manufacturer=$7, variant_model=$8,
                axles=$9, num_wheels=$10, num_tyres=$11, vehicle_class=$12, fuel_type=$13, emission_norm=$14,
-               gps_installed=$15, agreement_type=$16, agreement_no=$17, agreement_date=$18, updated_by=$19, updated_at=NOW()
+               gps_installed=$15, agreement_type=$16, agreement_no=$17, agreement_date=$18,
+               hire_expense_gl_code=$19, vendor_payable_gl_code=$20, updated_by=$21, updated_at=NOW()
            WHERE company_id=$1 AND vehicle_id=$2 AND is_active=TRUE
            RETURNING vehicle_id, vehicle_code, is_owned, engine_no, chassis_no, manufacturing_year, manufacturer, variant_model,
                      axles, num_wheels, num_tyres, vehicle_class, fuel_type, emission_norm, gps_installed,
-                     agreement_type, agreement_no, to_char(agreement_date, 'YYYY-MM-DD') AS agreement_date, created_at, updated_at`,
-          [cid, vehicleId, data.is_owned, data.engine_no, data.chassis_no, data.manufacturing_year, data.manufacturer, data.variant_model, data.axles, data.num_wheels, data.num_tyres, data.vehicle_class, data.fuel_type, data.emission_norm, data.gps_installed, data.agreement_type, data.agreement_no, data.agreement_date, actor]
+                     agreement_type, agreement_no, to_char(agreement_date, 'YYYY-MM-DD') AS agreement_date,
+                     hire_expense_gl_code, vendor_payable_gl_code, created_at, updated_at`,
+          [cid, vehicleId, data.is_owned, data.engine_no, data.chassis_no, data.manufacturing_year, data.manufacturer, data.variant_model, data.axles, data.num_wheels, data.num_tyres, data.vehicle_class, data.fuel_type, data.emission_norm, data.gps_installed, data.agreement_type, data.agreement_no, data.agreement_date, data.hire_expense_gl_code, data.vendor_payable_gl_code, actor]
         );
         if (!upd.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "VEHICLE NOT FOUND"); }
         await client.query("COMMIT");
@@ -1573,7 +1641,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         `SELECT body_id, vehicle_id, goods_classification, body_type, body_builder, body_ident_no,
                 body_mfg_year, body_material, body_length, body_width, body_height, body_capacity,
                 capacity_unit, special_handling_types, special_body_notes,
-                hazmat_types, hazard_un_ref, safety_body_features, updated_at
+                hazmat_types, hazard_un_ref, safety_body_features, body_asset_gl_code, updated_at
          FROM public.erp_vehicle_body WHERE company_id=$1 AND vehicle_id=$2 LIMIT 1`,
         [cid, Number(bodyMatch[1])]
       );
@@ -1598,8 +1666,8 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
              company_id, vehicle_id, goods_classification, body_type, body_builder, body_ident_no,
              body_mfg_year, body_material, body_length, body_width, body_height, body_capacity,
              capacity_unit, special_handling_types, special_body_notes,
-             hazmat_types, hazard_un_ref, safety_body_features, updated_by, updated_at
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16::jsonb,$17,$18,$19,NOW())
+             hazmat_types, hazard_un_ref, safety_body_features, body_asset_gl_code, updated_by, updated_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16::jsonb,$17,$18,$19,$20,NOW())
            ON CONFLICT (company_id, vehicle_id) DO UPDATE SET
              goods_classification=EXCLUDED.goods_classification, body_type=EXCLUDED.body_type,
              body_builder=EXCLUDED.body_builder, body_ident_no=EXCLUDED.body_ident_no,
@@ -1609,12 +1677,13 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
              capacity_unit=EXCLUDED.capacity_unit, special_handling_types=EXCLUDED.special_handling_types,
              special_body_notes=EXCLUDED.special_body_notes, hazmat_types=EXCLUDED.hazmat_types,
              hazard_un_ref=EXCLUDED.hazard_un_ref, safety_body_features=EXCLUDED.safety_body_features,
+             body_asset_gl_code=EXCLUDED.body_asset_gl_code,
              updated_by=EXCLUDED.updated_by, updated_at=NOW()
            RETURNING body_id, vehicle_id, goods_classification, body_type, body_builder, body_ident_no,
                      body_mfg_year, body_material, body_length, body_width, body_height, body_capacity,
                      capacity_unit, special_handling_types, special_body_notes,
-                     hazmat_types, hazard_un_ref, safety_body_features, updated_at`,
-          [cid, vehicleId, data.goods_classification, data.body_type, data.body_builder, data.body_ident_no, data.body_mfg_year, data.body_material, data.body_length, data.body_width, data.body_height, data.body_capacity, data.capacity_unit, JSON.stringify(data.special_handling_types), data.special_body_notes, JSON.stringify(data.hazmat_types), data.hazard_un_ref, data.safety_body_features, actor]
+                     hazmat_types, hazard_un_ref, safety_body_features, body_asset_gl_code, updated_at`,
+          [cid, vehicleId, data.goods_classification, data.body_type, data.body_builder, data.body_ident_no, data.body_mfg_year, data.body_material, data.body_length, data.body_width, data.body_height, data.body_capacity, data.capacity_unit, JSON.stringify(data.special_handling_types), data.special_body_notes, JSON.stringify(data.hazmat_types), data.hazard_un_ref, data.safety_body_features, data.body_asset_gl_code, actor]
         );
         await client.query("COMMIT");
         const options = await fetchGroupedOptions(pool, cid);
@@ -1731,7 +1800,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                   acct_classification, it_classification, asset_nature,
                   to_char(put_to_use_date, 'YYYY-MM-DD') AS put_to_use_date,
                   asset_cost, chassis_gst_cap, other_cap_cost, salvage_value, salvage_pct,
-                  asset_gl_code, cost_center,
+                  asset_gl_code, accum_dep_gl_code, dep_expense_gl_code, loan_liability_gl_code, cost_center,
                   has_hypothecation, lender_name, loan_agreement_no,
                   to_char(loan_agreement_date, 'YYYY-MM-DD') AS loan_agreement_date,
                   loan_account_ref, loan_amount, loan_interest_rate, loan_tenure_months,
@@ -1767,10 +1836,11 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
              company_id, vehicle_id, po_no, po_date, quotation_no, quotation_date, invoice_no, invoice_date,
              dealer_party_id, dealer_party_code, dealer_name, acct_classification, it_classification, asset_nature,
              put_to_use_date, asset_cost, chassis_gst_cap, other_cap_cost, salvage_value, salvage_pct,
-             asset_gl_code, cost_center, has_hypothecation, lender_name, loan_agreement_no, loan_agreement_date,
+             asset_gl_code, accum_dep_gl_code, dep_expense_gl_code, loan_liability_gl_code, cost_center,
+             has_hypothecation, lender_name, loan_agreement_no, loan_agreement_date,
              loan_account_ref, loan_amount, loan_interest_rate, loan_tenure_months,
              dep_method, useful_life_years, companies_act_dep_rate, it_dep_rate, body_assets, notes, updated_by, updated_at
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35::jsonb,$36,$37,NOW())
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38::jsonb,$39,$40,NOW())
            ON CONFLICT (company_id, vehicle_id) DO UPDATE SET
              po_no=EXCLUDED.po_no, po_date=EXCLUDED.po_date,
              quotation_no=EXCLUDED.quotation_no, quotation_date=EXCLUDED.quotation_date,
@@ -1779,7 +1849,9 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
              acct_classification=EXCLUDED.acct_classification, it_classification=EXCLUDED.it_classification, asset_nature=EXCLUDED.asset_nature,
              put_to_use_date=EXCLUDED.put_to_use_date, asset_cost=EXCLUDED.asset_cost, chassis_gst_cap=EXCLUDED.chassis_gst_cap,
              other_cap_cost=EXCLUDED.other_cap_cost, salvage_value=EXCLUDED.salvage_value, salvage_pct=EXCLUDED.salvage_pct,
-             asset_gl_code=EXCLUDED.asset_gl_code, cost_center=EXCLUDED.cost_center,
+             asset_gl_code=EXCLUDED.asset_gl_code, accum_dep_gl_code=EXCLUDED.accum_dep_gl_code,
+             dep_expense_gl_code=EXCLUDED.dep_expense_gl_code, loan_liability_gl_code=EXCLUDED.loan_liability_gl_code,
+             cost_center=EXCLUDED.cost_center,
              has_hypothecation=EXCLUDED.has_hypothecation, lender_name=EXCLUDED.lender_name,
              loan_agreement_no=EXCLUDED.loan_agreement_no, loan_agreement_date=EXCLUDED.loan_agreement_date,
              loan_account_ref=EXCLUDED.loan_account_ref, loan_amount=EXCLUDED.loan_amount,
@@ -1794,12 +1866,12 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                      acct_classification, it_classification, asset_nature,
                      to_char(put_to_use_date, 'YYYY-MM-DD') AS put_to_use_date,
                      asset_cost, chassis_gst_cap, other_cap_cost, salvage_value, salvage_pct,
-                     asset_gl_code, cost_center,
+                     asset_gl_code, accum_dep_gl_code, dep_expense_gl_code, loan_liability_gl_code, cost_center,
                      has_hypothecation, lender_name, loan_agreement_no,
                      to_char(loan_agreement_date, 'YYYY-MM-DD') AS loan_agreement_date,
                      loan_account_ref, loan_amount, loan_interest_rate, loan_tenure_months,
                      dep_method, useful_life_years, companies_act_dep_rate, it_dep_rate, body_assets, notes, updated_at`,
-          [cid, vehicleId, data.po_no, data.po_date, data.quotation_no, data.quotation_date, data.invoice_no, data.invoice_date, data.dealer_party_id, data.dealer_party_code, data.dealer_name, data.acct_classification, data.it_classification, data.asset_nature, data.put_to_use_date, data.asset_cost, data.chassis_gst_cap, data.other_cap_cost, data.salvage_value, data.salvage_pct, data.asset_gl_code, data.cost_center, data.has_hypothecation, data.lender_name, data.loan_agreement_no, data.loan_agreement_date, data.loan_account_ref, data.loan_amount, data.loan_interest_rate, data.loan_tenure_months, data.dep_method, data.useful_life_years, data.companies_act_dep_rate, data.it_dep_rate, JSON.stringify(data.body_assets), data.notes, actor]
+          [cid, vehicleId, data.po_no, data.po_date, data.quotation_no, data.quotation_date, data.invoice_no, data.invoice_date, data.dealer_party_id, data.dealer_party_code, data.dealer_name, data.acct_classification, data.it_classification, data.asset_nature, data.put_to_use_date, data.asset_cost, data.chassis_gst_cap, data.other_cap_cost, data.salvage_value, data.salvage_pct, data.asset_gl_code, data.accum_dep_gl_code, data.dep_expense_gl_code, data.loan_liability_gl_code, data.cost_center, data.has_hypothecation, data.lender_name, data.loan_agreement_no, data.loan_agreement_date, data.loan_account_ref, data.loan_amount, data.loan_interest_rate, data.loan_tenure_months, data.dep_method, data.useful_life_years, data.companies_act_dep_rate, data.it_dep_rate, JSON.stringify(data.body_assets), data.notes, actor]
         );
         await client.query("COMMIT");
         const options = await fetchGroupedOptions(pool, cid);
@@ -1812,21 +1884,37 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
     if (mntMatch) {
       const vehicleId = Number(mntMatch[1]);
       if (req.method === "GET") {
-        const r = await pool.query(`SELECT vehicle_id, notes, updated_at FROM public.erp_vehicle_maintenance WHERE company_id=$1 AND vehicle_id=$2 LIMIT 1`, [cid, vehicleId]);
+        const r = await pool.query(
+          `SELECT vehicle_id, notes, maint_expense_gl_code, tyre_expense_gl_code, fuel_expense_gl_code, cost_center, updated_at
+           FROM public.erp_vehicle_maintenance WHERE company_id=$1 AND vehicle_id=$2 LIMIT 1`,
+          [cid, vehicleId]
+        );
         return sendJson(res, 200, { success: true, record: r.rows[0] || null });
       }
       if (req.method === "PUT") {
         const vh = await ensureVehicleExists(pool, cid, vehicleId);
         if (!vh) return deny(res, 404, "VEHICLE NOT FOUND");
-        const notes = optStr((await readBody(req))?.notes, 2000);
+        const body = await readBody(req);
+        const notes = optStr(body?.notes, 2000);
+        const maint_expense_gl_code = optStr(body?.maint_expense_gl_code, 180);
+        const tyre_expense_gl_code = optStr(body?.tyre_expense_gl_code, 180);
+        const fuel_expense_gl_code = optStr(body?.fuel_expense_gl_code, 180);
+        const cost_center = optStr(body?.cost_center, 160);
         const up = await pool.query(
-          `INSERT INTO public.erp_vehicle_maintenance (company_id, vehicle_id, notes, updated_by, updated_at)
-           VALUES ($1,$2,$3,$4,NOW())
-           ON CONFLICT (company_id, vehicle_id) DO UPDATE SET notes=EXCLUDED.notes, updated_by=EXCLUDED.updated_by, updated_at=NOW()
-           RETURNING vehicle_id, notes, updated_at`,
-          [cid, vehicleId, notes, actor]
+          `INSERT INTO public.erp_vehicle_maintenance (
+             company_id, vehicle_id, notes, maint_expense_gl_code, tyre_expense_gl_code, fuel_expense_gl_code, cost_center, updated_by, updated_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW())
+           ON CONFLICT (company_id, vehicle_id) DO UPDATE SET
+             notes=EXCLUDED.notes,
+             maint_expense_gl_code=EXCLUDED.maint_expense_gl_code,
+             tyre_expense_gl_code=EXCLUDED.tyre_expense_gl_code,
+             fuel_expense_gl_code=EXCLUDED.fuel_expense_gl_code,
+             cost_center=EXCLUDED.cost_center,
+             updated_by=EXCLUDED.updated_by, updated_at=NOW()
+           RETURNING vehicle_id, notes, maint_expense_gl_code, tyre_expense_gl_code, fuel_expense_gl_code, cost_center, updated_at`,
+          [cid, vehicleId, notes, maint_expense_gl_code, tyre_expense_gl_code, fuel_expense_gl_code, cost_center, actor]
         );
-        return sendJson(res, 200, { success: true, record: up.rows[0], message: `Maintenance note saved for ${vh.vehicle_code}.` });
+        return sendJson(res, 200, { success: true, record: up.rows[0], message: `Maintenance & Finance GL links saved for ${vh.vehicle_code}.` });
       }
     }
 

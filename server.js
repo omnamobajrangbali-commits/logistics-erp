@@ -443,16 +443,16 @@ if (req.method === "GET" && urlPath === "/health") {
         if(!authSession) return deny(res,401,"ERP LOGIN REQUIRED");
         const {token:authToken,user,session}=authSession;
         req.erpUser=user;
+        if(!hasDatabaseConfig && session.isDemo) {
+            const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
+            if(handled!==false) return;
+        }
         // GL Master has its own Finance/Admin RBAC checks; keep this exception scoped to this API only.
         if(urlPath.startsWith("/api/finance/gl-accounts")) return await accountModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
         if (user?.is_super_admin !== true) {
             return deny(res, 403, "SUPERADMIN ONLY: THIS ERP IS CURRENTLY OPERATED BY THE SYSTEM SUPERADMIN.");
-        }
-        if(!hasDatabaseConfig && session.isDemo) {
-            const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
-            if(handled!==false) return;
         }
                 if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny});
         // ============================================

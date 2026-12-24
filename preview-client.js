@@ -3756,6 +3756,26 @@
             return nativeFetch(input, init);
         }
 
+        if ((parsed.pathname.startsWith("/api/finance/gl-accounts") || parsed.pathname === "/api/vhc-basic" || parsed.pathname.startsWith("/api/vhc-basic/")) && !window.__erpStaticPreviewNoApi) {
+            const sendLive = () => nativeFetch(input, { ...init, credentials: "same-origin" });
+            try {
+                let liveRes = await sendLive();
+                if (liveRes.status === 401 && isDemoActive()) {
+                    await nativeFetch("/api/auth/preview-demo", {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: { "Content-Type": "application/json" },
+                        body: "{}"
+                    });
+                    liveRes = await sendLive();
+                }
+                return liveRes;
+            } catch (err) {
+                if (init?.signal?.aborted || err?.name === "AbortError") throw err;
+                window.__erpStaticPreviewNoApi = true;
+            }
+        }
+
         if (isDemoActive() || window.__erpStaticPreviewNoApi) {
             const resolvedInit = await extractInit(input, init);
             return handleDemoApi(urlStr, resolvedInit);

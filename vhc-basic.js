@@ -318,6 +318,7 @@
     return `
       <div class="vx-tcode-nav" role="navigation" aria-label="Vehicle Master T-Codes">
         ${items.map(it => `<button type="button" class="vx-tcode-btn ${it.code === activeCode ? "is-active" : ""}" data-nav-tcode="${it.code}" title="${it.title}">${it.lbl}</button>`).join("")}
+        <button type="button" class="vx-tcode-btn" data-nav-tcode="GL-01" title="Open Finance → Chart of Accounts (GL-01)" style="background:#eef2ff;color:#3730a3;border-color:#c7d2fe;font-weight:800;">COA</button>
       </div>`;
   }
 
@@ -331,6 +332,7 @@
         else if (code === "VHC-03" && fns.openVehicleMaintenance) fns.openVehicleMaintenance();
         else if (code === "VHC-04" && fns.openVehicleAccounting) fns.openVehicleAccounting();
         else if (code === "VHC-REG" && fns.openVehicleRegister) fns.openVehicleRegister();
+        else if (code === "GL-01" && fns.openGlMaster) fns.openGlMaster();
       };
     });
   }
@@ -597,6 +599,22 @@
      Upgraded Searchable + Addable Combo Box (Zero <select>!)
      Keyboard nav: ArrowUp / ArrowDown / Enter / Escape + Clear
      ========================================================= */
+  const COA_COMBO_TYPES = new Set(["ASSET_GL", "EXPENSE_GL", "LIABILITY_GL", "INCOME_GL"]);
+
+  function findCoaOptionByCode(options, type, codePrefix) {
+    if (!options || !type || !codePrefix) return "";
+    const list = options[type] || [];
+    const hit = list.find(o => {
+      const val = String(o?.option_value || "");
+      return val === codePrefix || val.startsWith(`${codePrefix} ·`) || val.startsWith(`${codePrefix} `);
+    });
+    return hit ? hit.option_value : "";
+  }
+
+  function openCoaWindow() {
+    if (window.erpForms?.openGlMaster) window.erpForms.openGlMaster();
+  }
+
   function makeComboController({ root, api, getOptions, setOptions, banner, getParentFor }) {
     function closeAll() {
       root.querySelectorAll(".vx-combo-menu").forEach(m => { m.hidden = true; });
@@ -604,22 +622,25 @@
     function render(input, menu, type) {
       const q = input.value.trim();
       const ql = q.toLowerCase();
+      const isCoaType = COA_COMBO_TYPES.has(type);
       const allOpts = getOptions()[type] || [];
-      let values = allOpts.map(o => o.option_value);
+      let entries = allOpts.map(o => ({ value: o.option_value, fromCoa: Boolean(o.from_coa) }));
       if (type === "MODEL" && getParentFor) {
         const p = (getParentFor("MODEL") || "").trim().toLowerCase();
         if (p) {
-          const matched = allOpts.filter(o => !o.parent_value || o.parent_value.toLowerCase() === p).map(o => o.option_value);
-          const others = allOpts.filter(o => o.parent_value && o.parent_value.toLowerCase() !== p).map(o => o.option_value);
-          values = [...matched, ...others];
+          const matched = allOpts.filter(o => !o.parent_value || o.parent_value.toLowerCase() === p).map(o => ({ value: o.option_value, fromCoa: false }));
+          const others = allOpts.filter(o => o.parent_value && o.parent_value.toLowerCase() !== p).map(o => ({ value: o.option_value, fromCoa: false }));
+          entries = [...matched, ...others];
         }
       }
-      const filtered = ql ? values.filter(v => v.toLowerCase().includes(ql)) : values;
-      const exists = ql && values.some(v => v.toLowerCase() === ql);
+      const filtered = ql ? entries.filter(e => e.value.toLowerCase().includes(ql)) : entries;
+      const exists = ql && entries.some(e => e.value.toLowerCase() === ql);
       let html = filtered.slice(0, 80)
-        .map(v => `<button type="button" class="vx-combo-opt" data-pick="${esc(v)}"><span>${esc(v)}</span></button>`)
+        .map(e => `<button type="button" class="vx-combo-opt" data-pick="${esc(e.value)}"><span>${esc(e.value)}</span>${e.fromCoa ? `<small style="background:#dcfce7;color:#166534;padding:1px 5px;border-radius:3px;font-weight:700;font-size:9px;">COA</small>` : ""}</button>`)
         .join("");
-      if (q && !exists) {
+      if (isCoaType) {
+        html += `<button type="button" class="vx-combo-opt is-add" data-open-coa="1"><span>&#65291; Create / Manage in Chart of Accounts (GL-01)</span><small>Finance</small></button>`;
+      } else if (q && !exists) {
         html += `<button type="button" class="vx-combo-opt is-add" data-add="${esc(q)}"><span>+ Add "${esc(q)}"</span><small>Save</small></button>`;
       }
       if (!html) html = `<div style="padding:6px 9px;font-size:11px;color:#64748b;">Type a value to search or add new</div>`;
@@ -633,6 +654,13 @@
           input.value = btn.dataset.pick;
           input.dispatchEvent(new Event("change", { bubbles: true }));
           menu.hidden = true;
+        });
+      });
+      menu.querySelectorAll("[data-open-coa]").forEach(btn => {
+        btn.addEventListener("mousedown", e => {
+          e.preventDefault();
+          menu.hidden = true;
+          openCoaWindow();
         });
       });
       menu.querySelectorAll("[data-add]").forEach(btn => {
@@ -901,12 +929,20 @@
                 </tbody>
 
                 <tbody id="${uid}_agrBody" hidden>
-                  <tr class="vx-sec-row is-amber"><td colspan="3">03 · ATTACHED / HIRED AGREEMENT DETAILS (FOR NON-OWNED VEHICLE)</td></tr>
+                  <tr class="vx-sec-row is-amber"><td colspan="3">03 · ATTACHED / HIRED AGREEMENT DETAILS &amp; FINANCE COA LINKS (FOR NON-OWNED VEHICLE)</td></tr>
                   <tr><td class="vx-sn">13</td><td class="vx-lbl">Agreement Type</td><td>${comboCell(`${uid}_agrType`, "agreement_type", "AGREEMENT_TYPE", "", "Attachment / Fleet Hire / Trip-Based")}</td></tr>
                   <tr class="vx-row-zebra"><td class="vx-sn">14</td><td class="vx-lbl">Agreement No.</td><td><input type="text" id="${uid}_agrNo" name="agreement_no" class="vx-cell-input vx-mono" placeholder="Enter agreement number" autocomplete="off"></td></tr>
                   <tr>
                     <td class="vx-sn">15</td><td class="vx-lbl">Agreement Date</td>
                     <td><input type="date" id="${uid}_agrDate" name="agreement_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_agrDateHint"></span></td>
+                  </tr>
+                  <tr class="vx-row-zebra">
+                    <td class="vx-sn">16</td><td class="vx-lbl">Hire Expense GL (COA)</td>
+                    <td>${comboCell(`${uid}_hireGl`, "hire_expense_gl_code", "EXPENSE_GL", "", "e.g. 5100-001 · Lorry Hire / Attached Vehicle Expense")}</td>
+                  </tr>
+                  <tr>
+                    <td class="vx-sn">17</td><td class="vx-lbl">Vendor Payable GL (COA)</td>
+                    <td>${comboCell(`${uid}_vendorGl`, "vendor_payable_gl_code", "LIABILITY_GL", "", "e.g. 2100-001 · Vendor / Truck Owner Payable")}</td>
                   </tr>
                   <tr class="vx-row-zebra"><td class="vx-sn">A1</td><td class="vx-lbl">Agreement Copy Attachment</td><td>${attachSlotHtml(uid, "basic_agreement", "+ Upload Agreement")}</td></tr>
                 </tbody>
@@ -1008,6 +1044,10 @@
                   <tr class="vx-row-zebra"><td class="vx-sn">09</td><td class="vx-lbl">Body Height</td><td><input type="number" id="${uid}_bodyHei" name="body_height" class="vx-cell-input vx-mono" step="0.001" min="0" autocomplete="off" placeholder="0.00"></td></tr>
                   <tr><td class="vx-sn">10</td><td class="vx-lbl">Body Capacity</td><td><input type="number" id="${uid}_bodyCap" name="body_capacity" class="vx-cell-input vx-mono" step="0.001" min="0" autocomplete="off" placeholder="0.00"></td></tr>
                   <tr class="vx-row-zebra"><td class="vx-sn">11</td><td class="vx-lbl">Capacity Unit</td><td>${comboCell(`${uid}_capUnit`, "capacity_unit", "CAPACITY_UNIT", "", "CFT / CBM / KL / MT")}</td></tr>
+                  <tr>
+                    <td class="vx-sn">12</td><td class="vx-lbl">Body Asset GL (COA)</td>
+                    <td>${comboCell(`${uid}_bodyAssetGl`, "body_asset_gl_code", "ASSET_GL", "", "e.g. 1510-001 · Commercial Vehicles - Heavy")}</td>
+                  </tr>
 
                   <tr class="vx-sec-row is-slate"><td colspan="3">03 · BODY ATTACHMENTS (PDF / IMAGE · MAX 5 MB)</td></tr>
                   <tr><td class="vx-sn">B1</td><td class="vx-lbl">Body Certificate / Form 22A</td><td>${attachSlotHtml(uid, "body_form22a", "+ Upload Form 22A")}</td></tr>
@@ -1086,6 +1126,12 @@
       });
       document.getElementById(`${uid}_ownNoteBody`).hidden = !state.isOwned;
       document.getElementById(`${uid}_agrBody`).hidden = state.isOwned;
+      if (!state.isOwned) {
+        const hireEl = document.getElementById(`${uid}_hireGl`);
+        const vendEl = document.getElementById(`${uid}_vendorGl`);
+        if (hireEl && !hireEl.value) hireEl.value = findCoaOptionByCode(state.options, "EXPENSE_GL", "5100-001");
+        if (vendEl && !vendEl.value) vendEl.value = findCoaOptionByCode(state.options, "LIABILITY_GL", "2100-001");
+      }
     }
     function updateGpsUI() {
       document.getElementById(`${uid}_gps_grp`).querySelectorAll("[data-gps]").forEach(btn => {
@@ -1242,6 +1288,8 @@
       document.getElementById(`${uid}_agrNo`).value = v.agreement_no || "";
       document.getElementById(`${uid}_agrDate`).value = v.agreement_date || "";
       document.getElementById(`${uid}_agrDateHint`).textContent = fmtDate(v.agreement_date);
+      document.getElementById(`${uid}_hireGl`).value = v.hire_expense_gl_code || "";
+      document.getElementById(`${uid}_vendorGl`).value = v.vendor_payable_gl_code || "";
       document.getElementById(`${uid}_basicSaveBtn`).textContent = `Update ${v.vehicle_code}`;
       root.querySelectorAll(".vx-cell-err").forEach(el => el.classList.remove("vx-cell-err"));
       updateOwnUI();
@@ -1278,6 +1326,7 @@
         document.getElementById(`${uid}_bodyHei`).value = b.body_height ?? "";
         document.getElementById(`${uid}_bodyCap`).value = b.body_capacity ?? "";
         document.getElementById(`${uid}_capUnit`).value = b.capacity_unit || "";
+        document.getElementById(`${uid}_bodyAssetGl`).value = b.body_asset_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "ASSET_GL", "1510-001") : "");
         renderTierGrid();
         renderCheckboxes();
         updateTierSections();
@@ -1373,7 +1422,9 @@
         gps_installed: state.gpsInstalled,
         agreement_type: !state.isOwned ? (document.getElementById(`${uid}_agrType`).value || null) : null,
         agreement_no: !state.isOwned ? (document.getElementById(`${uid}_agrNo`).value || null) : null,
-        agreement_date: !state.isOwned ? (document.getElementById(`${uid}_agrDate`).value || null) : null
+        agreement_date: !state.isOwned ? (document.getElementById(`${uid}_agrDate`).value || null) : null,
+        hire_expense_gl_code: !state.isOwned ? (document.getElementById(`${uid}_hireGl`).value || null) : null,
+        vendor_payable_gl_code: !state.isOwned ? (document.getElementById(`${uid}_vendorGl`).value || null) : null
       };
       const btn = document.getElementById(`${uid}_basicSaveBtn`);
       btn.disabled = true;
@@ -1420,7 +1471,8 @@
         body_width: document.getElementById(`${uid}_bodyWid`).value || null,
         body_height: document.getElementById(`${uid}_bodyHei`).value || null,
         body_capacity: document.getElementById(`${uid}_bodyCap`).value || null,
-        capacity_unit: document.getElementById(`${uid}_capUnit`).value || null
+        capacity_unit: document.getElementById(`${uid}_capUnit`).value || null,
+        body_asset_gl_code: document.getElementById(`${uid}_bodyAssetGl`).value || null
       };
       const btn = document.getElementById(`${uid}_bodySaveBtn`);
       btn.disabled = true;
@@ -1585,8 +1637,8 @@
                     </div>
                   </div>
                   <div class="vx-mini-field">
-                    <label for="${uid}_ncGl">Default Expense GL ID</label>
-                    ${comboCell(`${uid}_ncGl`, "new_comp_gl", "EXPENSE_GL", "", "e.g. 5104 · Permit Fee")}
+                    <label for="${uid}_ncGl">Default Expense GL (COA)</label>
+                    ${comboCell(`${uid}_ncGl`, "new_comp_gl", "EXPENSE_GL", "", "Search COA Expense GL (e.g. 5200-003)")}
                   </div>
                   <div class="vx-mini-field">
                     <label for="${uid}_ncCc">Default Costing / Cost Center</label>
@@ -1804,7 +1856,7 @@
               <span class="vx-date-hint" id="${uid}_it_toH_${esc(key)}">${esc(fmtDate(cur.valid_upto))}</span>
               <span id="${uid}_it_exp_${esc(key)}">${getExpiryBadgeHtml(cur.valid_upto)}</span>
             </td>
-            <td class="vx-comp-gl-cell">${comboCell(`${uid}_it_gl_${key}`, `comp_gl_${key}`, "EXPENSE_GL", glVal, "Expense GL ID...")}</td>
+            <td class="vx-comp-gl-cell">${comboCell(`${uid}_it_gl_${key}`, `comp_gl_${key}`, "EXPENSE_GL", glVal, "Search COA Expense GL...")}</td>
             <td class="vx-comp-gl-cell">${comboCell(`${uid}_it_cc_${key}`, `comp_cc_${key}`, "COST_CENTER", ccVal, "Cost Center...")}</td>
             <td>
               ${hasType
@@ -2069,6 +2121,7 @@
 
     const uid = uidGen("vhc03");
     let vehicles = [];
+    let options = {};
     let selectedVehicle = null;
 
     host.innerHTML = `
@@ -2103,16 +2156,32 @@
             <table class="vx-excel-table">
               <thead><tr><th style="width:42px;text-align:center;">#</th><th style="width:260px;">Field</th><th>Entry</th></tr></thead>
               <tbody>
-                <tr class="vx-sec-row is-amber"><td colspan="3">VEHICLE MAINTENANCE LINKED SHEET (DETAILED SCHEDULE FIELDS TO BE ADDED)</td></tr>
+                <tr class="vx-sec-row is-amber"><td colspan="3">01 · VEHICLE MAINTENANCE &amp; FINANCE COA EXPENSE LINKS</td></tr>
                 <tr><td class="vx-sn">01</td><td class="vx-lbl">Vehicle ID (Linked)</td><td><input type="text" id="${uid}_vcode" name="mnt_vehicle_code" class="vx-cell-input" readonly value="—" autocomplete="off"></td></tr>
                 <tr class="vx-row-zebra"><td class="vx-sn">02</td><td class="vx-lbl">Goods Classification</td><td class="vx-pad" id="${uid}_tierCell">—</td></tr>
                 <tr><td class="vx-sn">03</td><td class="vx-lbl">Maintenance Notes</td><td><textarea id="${uid}_notes" name="mnt_notes" class="vx-cell-textarea" autocomplete="off" placeholder="Enter maintenance notes / AMC details..."></textarea></td></tr>
+                <tr class="vx-row-zebra">
+                  <td class="vx-sn">04</td><td class="vx-lbl">Maintenance Expense GL (COA)</td>
+                  <td>${comboCell(`${uid}_maintGl`, "maint_expense_gl_code", "EXPENSE_GL", "", "e.g. 5200-001 · Vehicle Repairs & Maintenance")}</td>
+                </tr>
+                <tr>
+                  <td class="vx-sn">05</td><td class="vx-lbl">Tyre &amp; Spares Expense GL (COA)</td>
+                  <td>${comboCell(`${uid}_tyreGl`, "tyre_expense_gl_code", "EXPENSE_GL", "", "e.g. 5200-002 · Tyres, Tubes & Batteries")}</td>
+                </tr>
+                <tr class="vx-row-zebra">
+                  <td class="vx-sn">06</td><td class="vx-lbl">Diesel / Fuel Expense GL (COA)</td>
+                  <td>${comboCell(`${uid}_fuelGl`, "fuel_expense_gl_code", "EXPENSE_GL", "", "e.g. 5100-003 · Diesel / Fuel Expense")}</td>
+                </tr>
+                <tr>
+                  <td class="vx-sn">07</td><td class="vx-lbl">Cost Center / Department</td>
+                  <td>${comboCell(`${uid}_costCenter`, "cost_center", "COST_CENTER", "", "e.g. Fleet Ops — West")}</td>
+                </tr>
                 <tr class="vx-row-zebra"><td class="vx-sn">A1</td><td class="vx-lbl">Service Manual / AMC / SOP Doc</td><td>${attachSlotHtml(uid, "mnt_sop", "+ Upload Doc")}</td></tr>
               </tbody>
             </table>
           </div>
           <div class="vx-foot">
-            <small>Goods Tier auto-fetches from <strong>VHC-01 Body Details</strong> so maintenance teams follow Normal / Special / Hazardous safety SOPs.</small>
+            <small>Goods Tier auto-fetches from <strong>VHC-01</strong>. Expense GL dropdowns sync live from <strong>Finance → Chart of Accounts (GL-01)</strong>.</small>
             <button type="submit" class="vx-btn is-primary" id="${uid}_saveBtn">Save Maintenance Note</button>
           </div>
         </form>
@@ -2122,6 +2191,12 @@
     const banner = bindBanner(uid);
     const confirmModal = createConfirmModal(root, uid);
     const showReport = createReportModal(root, uid);
+    const combo = makeComboController({
+      root, api,
+      getOptions: () => options,
+      setOptions: o => { options = o; },
+      banner
+    });
     const att = makeAttachmentController({
       root, uid, formCode: "VHC-03", api, cidFn, banner, confirmModal,
       getVehicleId: () => selectedVehicle?.vehicle_id || null
@@ -2140,7 +2215,12 @@
       picker.setSelected(v, v.goods_tier);
       try {
         const res = await api(`/api/vhc-basic/maintenance/${v.vehicle_id}`);
-        document.getElementById(`${uid}_notes`).value = res?.record?.notes || "";
+        const rec = res?.record || {};
+        document.getElementById(`${uid}_notes`).value = rec.notes || "";
+        document.getElementById(`${uid}_maintGl`).value = rec.maint_expense_gl_code || findCoaOptionByCode(options, "EXPENSE_GL", "5200-001");
+        document.getElementById(`${uid}_tyreGl`).value = rec.tyre_expense_gl_code || findCoaOptionByCode(options, "EXPENSE_GL", "5200-002");
+        document.getElementById(`${uid}_fuelGl`).value = rec.fuel_expense_gl_code || findCoaOptionByCode(options, "EXPENSE_GL", "5100-003");
+        document.getElementById(`${uid}_costCenter`).value = rec.cost_center || "";
         await att.loadForVehicle(v.vehicle_id);
       } catch (err) {
         banner.show(err.message || "Could not load maintenance note.", "error");
@@ -2160,7 +2240,11 @@
       btn.disabled = true;
       try {
         const res = await api(`/api/vhc-basic/maintenance/${selectedVehicle.vehicle_id}`, {
-          notes: document.getElementById(`${uid}_notes`).value || null
+          notes: document.getElementById(`${uid}_notes`).value || null,
+          maint_expense_gl_code: document.getElementById(`${uid}_maintGl`).value || null,
+          tyre_expense_gl_code: document.getElementById(`${uid}_tyreGl`).value || null,
+          fuel_expense_gl_code: document.getElementById(`${uid}_fuelGl`).value || null,
+          cost_center: document.getElementById(`${uid}_costCenter`).value || null
         }, "PUT");
         banner.show(res?.message || "Maintenance note saved.", "success");
       } catch (err) {
@@ -2172,6 +2256,8 @@
       try {
         const res = await api("/api/vhc-basic/init");
         vehicles = res?.vehicles || [];
+        options = res?.options || {};
+        combo.bindAll();
         att.bindPickers();
         if (opts.preselectVehicleId) {
           const v = vehicles.find(x => String(x.vehicle_id) === String(opts.preselectVehicleId));
@@ -2180,6 +2266,7 @@
       } catch (err) { banner.show(err.message || "Could not load vehicles.", "error"); }
     }
     document.getElementById(`${uid}_refreshBtn`).onclick = loadList;
+    combo.bindAll();
     att.bindPickers();
     loadList();
   };
@@ -2330,6 +2417,7 @@
                       <th class="is-num" style="width:62px;">Life(Y)</th>
                       <th style="width:74px;">Method</th>
                       <th class="is-num" style="width:68px;">Rate %</th>
+                      <th style="min-width:170px;">Body Asset GL (COA)</th>
                       <th style="width:46px;text-align:center;">Del</th>
                     </tr>
                   </thead>
@@ -2349,11 +2437,19 @@
                   <tr class="vx-row-zebra"><td class="vx-sn">02</td><td class="vx-lbl">Asset Classification (Income Tax Act)</td><td>${comboCell(`${uid}_itClass`, "it_classification", "IT_CLASSIFICATION", "", "Search or add IT block...")}</td></tr>
                   <tr><td class="vx-sn">03</td><td class="vx-lbl">Asset Nature</td><td>${comboCell(`${uid}_assetNature`, "asset_nature", "ASSET_NATURE", "", "Owned / Leased / Attached")}</td></tr>
                   <tr class="vx-row-zebra">
-                    <td class="vx-sn">04</td><td class="vx-lbl">Asset GL / Ledger Code</td>
-                    <td>${comboCell(`${uid}_glCode`, "asset_gl_code", "ASSET_GL", "", "e.g. 1501 · Commercial Vehicles — Heavy")}<span class="vx-field-hint">Balance Sheet Fixed Asset Ledger — posts capitalised value &amp; accumulated depreciation.</span></td>
+                    <td class="vx-sn">04</td><td class="vx-lbl">Asset GL / Ledger Code (COA)</td>
+                    <td>${comboCell(`${uid}_glCode`, "asset_gl_code", "ASSET_GL", "", "e.g. 1510-001 · Commercial Vehicles - Heavy")}<span class="vx-field-hint">Balance Sheet Fixed Asset Ledger — synced live from Finance Chart of Accounts (GL-01).</span></td>
                   </tr>
                   <tr>
-                    <td class="vx-sn">05</td><td class="vx-lbl">Cost Center / Department</td>
+                    <td class="vx-sn">05</td><td class="vx-lbl">Accumulated Dep. GL (COA)</td>
+                    <td>${comboCell(`${uid}_accumDepGl`, "accum_dep_gl_code", "ASSET_GL", "", "e.g. 1519-001 · Accumulated Depreciation - Vehicles")}</td>
+                  </tr>
+                  <tr class="vx-row-zebra">
+                    <td class="vx-sn">06</td><td class="vx-lbl">Depreciation Expense GL (COA)</td>
+                    <td>${comboCell(`${uid}_depExpGl`, "dep_expense_gl_code", "EXPENSE_GL", "", "e.g. 5300-003 · Depreciation - Commercial Vehicles")}</td>
+                  </tr>
+                  <tr>
+                    <td class="vx-sn">07</td><td class="vx-lbl">Cost Center / Department</td>
                     <td>${comboCell(`${uid}_costCenter`, "cost_center", "COST_CENTER", "", "e.g. Fleet Ops — West")}<span class="vx-field-hint">Tracks vehicle profitability, depreciation expense &amp; department-wise costing.</span></td>
                   </tr>
                   <tr class="vx-row-zebra">
@@ -2382,9 +2478,10 @@
                   <tr><td class="vx-sn">09</td><td class="vx-lbl">Loan Giver / Financier Name</td><td><input type="text" id="${uid}_lender" name="lender_name" class="vx-cell-input" autocomplete="off" placeholder="Bank / NBFC name"></td></tr>
                   <tr class="vx-row-zebra"><td class="vx-sn">10</td><td class="vx-lbl">Loan Agreement Number</td><td><input type="text" id="${uid}_loanAgrNo" name="loan_agreement_no" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Enter loan agreement number"></td></tr>
                   <tr><td class="vx-sn">11</td><td class="vx-lbl">Loan Agreement Date</td><td><input type="date" id="${uid}_loanAgrDate" name="loan_agreement_date" class="vx-cell-input" autocomplete="off"><span class="vx-date-hint" id="${uid}_loanAgrDateHint"></span></td></tr>
-                  <tr class="vx-row-zebra"><td class="vx-sn">12</td><td class="vx-lbl">Loan Account Link / Ref</td><td><input type="text" id="${uid}_loanRef" name="loan_account_ref" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Future Loan Account reference"></td></tr>
-                  <tr>
-                    <td class="vx-sn">13</td><td class="vx-lbl">Loan Amount / Rate % / Tenure (M)</td>
+                  <tr class="vx-row-zebra"><td class="vx-sn">12</td><td class="vx-lbl">Loan Liability GL (COA)</td><td>${comboCell(`${uid}_loanGl`, "loan_liability_gl_code", "LIABILITY_GL", "", "e.g. 2200-001 · Vehicle Term Loan / Hypothecation")}</td></tr>
+                  <tr><td class="vx-sn">13</td><td class="vx-lbl">Loan Account Link / Ref</td><td><input type="text" id="${uid}_loanRef" name="loan_account_ref" class="vx-cell-input vx-mono" autocomplete="off" placeholder="Bank Loan A/C reference"></td></tr>
+                  <tr class="vx-row-zebra">
+                    <td class="vx-sn">14</td><td class="vx-lbl">Loan Amount / Rate % / Tenure (M)</td>
                     <td>
                       <div class="vx-inline-flex" style="padding:2px 6px;">
                         <input type="number" id="${uid}_loanAmt" name="loan_amount" class="vx-cell-input vx-mono" style="width:155px;border:1px solid #cbd5e1;border-radius:3px;" step="0.01" min="0" autocomplete="off" placeholder="Principal ₹">
@@ -2459,7 +2556,7 @@
         <div id="${uid}_paneRegister" hidden>
           <div class="vx-sheet-wrap vx-reg-scroll">
             <table class="vx-excel-table">
-              <thead><tr><th>Vehicle ID</th><th>PO / Invoice</th><th>Dealer / Supplier</th><th>Chassis + Body (₹)</th><th>Method / Life</th><th>Co. Act %</th><th>IT %</th><th>Loan</th><th style="width:80px;">Open</th></tr></thead>
+              <thead><tr><th>Vehicle ID</th><th>PO / Invoice</th><th>Dealer / Supplier</th><th>Asset GL (COA)</th><th>Chassis + Body (₹)</th><th>Method / Life</th><th>Co. Act %</th><th>IT %</th><th>Loan</th><th style="width:80px;">Open</th></tr></thead>
               <tbody id="${uid}_regBody"></tbody>
             </table>
           </div>
@@ -2583,7 +2680,7 @@
     function renderBodyAssets() {
       const tb = document.getElementById(`${uid}_bodyAssetsTbody`);
       if (!state.bodyAssets.length) {
-        tb.innerHTML = `<tr><td colspan="16" class="vx-empty" style="padding:12px !important;">No body asset added yet. Click <strong>+ Add / Replace Body</strong> to record a separate body purchase &amp; useful life.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="17" class="vx-empty" style="padding:12px !important;">No body asset added yet. Click <strong>+ Add / Replace Body</strong> to record a separate body purchase &amp; useful life.</td></tr>`;
         document.getElementById(`${uid}_bodyTotalLbl`).textContent = "₹0.00";
         return;
       }
@@ -2613,6 +2710,7 @@
               <button type="button" class="vx-chip-btn" data-bmeth="${i}" style="font-size:9.5px;">${b.dep_method === "WDV" ? "WDV" : "SLM"}</button>
             </td>
             <td><input type="number" id="${uid}_ba_rate_${i}" name="ba_rate_${i}" class="vx-cell-input" step="0.01" min="0" max="100" autocomplete="off" data-bf="${i}:dep_rate" value="${esc(rateDisp)}" placeholder="Auto"></td>
+            <td class="vx-comp-gl-cell">${comboCell(`${uid}_ba_gl_${i}`, `ba_gl_${i}`, "ASSET_GL", b.asset_gl_code || "", "Body Asset GL...")}</td>
             <td class="vx-h-act"><button type="button" class="vx-comp-del-btn" data-bdel="${i}" title="Delete row">&times;</button></td>
           </tr>`;
       }).join("");
@@ -2665,6 +2763,14 @@
         });
       });
 
+      tb.querySelectorAll("input[id^='" + uid + "_ba_gl_']").forEach(inp => {
+        const i = Number(inp.id.replace(`${uid}_ba_gl_`, ""));
+        const sync = () => { if (state.bodyAssets[i]) state.bodyAssets[i].asset_gl_code = inp.value; };
+        inp.addEventListener("change", sync);
+        inp.addEventListener("input", sync);
+      });
+      combo.bindAll();
+
       const activeTotal = state.bodyAssets.filter(b => b.is_active !== false).reduce((s, b) => s + calcBodyTotal(b), 0);
       document.getElementById(`${uid}_bodyTotalLbl`).textContent = fmtMoney(activeTotal);
     }
@@ -2677,7 +2783,8 @@
         po_no: "", po_date: "", invoice_no: "", invoice_date: "", dealer_name: "",
         base_cost: "", gst_cap: "", other_cost: "",
         put_to_use_date: ptuDateEl.value || "",
-        useful_life_years: 8, dep_method: "SLM", dep_rate: ""
+        useful_life_years: 8, dep_method: "SLM", dep_rate: "",
+        asset_gl_code: findCoaOptionByCode(state.options, "ASSET_GL", "1510-001")
       });
       renderBodyAssets();
       recalcDepreciation(false, false);
@@ -2838,7 +2945,9 @@
         salvagePctEl.value = a?.salvage_pct ?? "5";
         salvageEl.value = a?.salvage_value ?? "";
         state.salvageManual = Boolean(a && a.salvage_value !== null && a.salvage_value !== undefined);
-        document.getElementById(`${uid}_glCode`).value = a?.asset_gl_code || "";
+        document.getElementById(`${uid}_glCode`).value = a?.asset_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "ASSET_GL", "1510-001") : "");
+        document.getElementById(`${uid}_accumDepGl`).value = a?.accum_dep_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "ASSET_GL", "1519-001") : "");
+        document.getElementById(`${uid}_depExpGl`).value = a?.dep_expense_gl_code || (v.is_owned ? findCoaOptionByCode(state.options, "EXPENSE_GL", "5300-003") : "");
         document.getElementById(`${uid}_costCenter`).value = a?.cost_center || "";
         if (a && (a.has_hypothecation === true || a.has_hypothecation === false)) {
           state.hasHypothecation = a.has_hypothecation; state.hypSyncedFromComp = false;
@@ -2851,6 +2960,7 @@
         document.getElementById(`${uid}_loanAgrNo`).value = a?.loan_agreement_no || "";
         loanAgrDateEl.value = a?.loan_agreement_date || "";
         document.getElementById(`${uid}_loanAgrDateHint`).textContent = fmtDate(a?.loan_agreement_date);
+        document.getElementById(`${uid}_loanGl`).value = a?.loan_liability_gl_code || findCoaOptionByCode(state.options, "LIABILITY_GL", "2200-001");
         document.getElementById(`${uid}_loanRef`).value = a?.loan_account_ref || "";
         document.getElementById(`${uid}_loanAmt`).value = a?.loan_amount ?? "";
         document.getElementById(`${uid}_loanRate`).value = a?.loan_interest_rate ?? "";
@@ -2880,7 +2990,7 @@
       const tb = document.getElementById(`${uid}_regBody`);
       document.getElementById(`${uid}_regCount`).textContent = String(state.records.length);
       if (!state.records.length) {
-        tb.innerHTML = `<tr><td colspan="9" class="vx-empty">No accounting masters saved yet.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="10" class="vx-empty">No accounting masters saved yet.</td></tr>`;
         return;
       }
       tb.innerHTML = state.records.map((r, i) => {
@@ -2890,6 +3000,7 @@
             <td class="vx-pad vx-mono">${esc(r.vehicle_code)}</td>
             <td class="vx-pad vx-mono" style="font-size:10.5px;">${r.po_no ? `PO: ${esc(r.po_no)}<br>` : ""}${esc(r.invoice_no || "—")}${r.invoice_date ? `<br><small style="color:#64748b;">${esc(fmtDate(r.invoice_date))}</small>` : ""}</td>
             <td class="vx-pad">${r.dealer_party_code ? `<b class="vx-mono">${esc(r.dealer_party_code)}</b> · ` : ""}${esc(r.dealer_name || "—")}</td>
+            <td class="vx-pad vx-mono" style="font-size:10.5px;">${r.asset_gl_code ? `<span class="vx-badge is-yes" style="font-size:9.5px;">${esc(String(r.asset_gl_code).split(" · ")[0])}</span>` : "—"}</td>
             <td class="vx-pad vx-mono">${tot > 0 ? esc(fmtMoney(tot)) : "—"}${Number(r.body_cost) > 0 ? `<br><small style="color:#64748b;">incl. Body ${esc(fmtMoney(r.body_cost))}</small>` : ""}</td>
             <td class="vx-pad vx-mono">${esc(r.dep_method || "SLM")} / ${esc(r.useful_life_years ?? "—")}y</td>
             <td class="vx-pad vx-mono">${r.companies_act_dep_rate !== null && r.companies_act_dep_rate !== undefined ? esc(r.companies_act_dep_rate) + "%" : "—"}</td>
@@ -2927,11 +3038,14 @@
         salvage_value: salvageEl.value || null,
         salvage_pct: salvagePctEl.value || 5,
         asset_gl_code: document.getElementById(`${uid}_glCode`).value || null,
+        accum_dep_gl_code: document.getElementById(`${uid}_accumDepGl`).value || null,
+        dep_expense_gl_code: document.getElementById(`${uid}_depExpGl`).value || null,
         cost_center: document.getElementById(`${uid}_costCenter`).value || null,
         has_hypothecation: state.hasHypothecation,
         lender_name: state.hasHypothecation ? (document.getElementById(`${uid}_lender`).value || null) : null,
         loan_agreement_no: state.hasHypothecation ? (document.getElementById(`${uid}_loanAgrNo`).value || null) : null,
         loan_agreement_date: state.hasHypothecation ? (loanAgrDateEl.value || null) : null,
+        loan_liability_gl_code: state.hasHypothecation ? (document.getElementById(`${uid}_loanGl`).value || null) : null,
         loan_account_ref: state.hasHypothecation ? (document.getElementById(`${uid}_loanRef`).value || null) : null,
         loan_amount: state.hasHypothecation ? (document.getElementById(`${uid}_loanAmt`).value || null) : null,
         loan_interest_rate: state.hasHypothecation ? (document.getElementById(`${uid}_loanRate`).value || null) : null,
@@ -3132,7 +3246,7 @@
             <span class="${r.has_body ? "vx-dot-ok" : "vx-dot-no"}">B</span>·<span class="${r.has_compliance ? "vx-dot-ok" : "vx-dot-no"}">C</span>·<span class="${r.has_maintenance ? "vx-dot-ok" : "vx-dot-no"}">M</span>·<span class="${r.has_accounting ? "vx-dot-ok" : "vx-dot-no"}">A</span>
           </td>
           <td class="vx-pad" style="font-size:10.5px;">${esc(r.invoice_no || "—")}${r.dealer_name ? `<br><span style="color:#64748b;">${esc(r.dealer_name)}</span>` : ""}</td>
-          <td class="vx-pad vx-mono">${(r.total_cap_cost ?? r.asset_cost) !== null && (r.total_cap_cost ?? r.asset_cost) !== undefined ? esc(fmtMoney(r.total_cap_cost ?? r.asset_cost)) : "—"}${Number(r.body_cost) > 0 ? `<br><small style="color:#64748b;">+Body ${esc(fmtMoney(r.body_cost))}</small>` : ""}</td>
+          <td class="vx-pad vx-mono">${(r.total_cap_cost ?? r.asset_cost) !== null && (r.total_cap_cost ?? r.asset_cost) !== undefined ? esc(fmtMoney(r.total_cap_cost ?? r.asset_cost)) : "—"}${Number(r.body_cost) > 0 ? `<br><small style="color:#64748b;">+Body ${esc(fmtMoney(r.body_cost))}</small>` : ""}${r.asset_gl_code ? `<br><small style="color:#166534;font-weight:700;">GL: ${esc(String(r.asset_gl_code).split(" · ")[0])}</small>` : ""}</td>
           <td class="vx-pad vx-mono" style="font-size:10.5px;">${r.companies_act_dep_rate != null ? esc(r.companies_act_dep_rate) + "%" : "—"} / ${r.it_dep_rate != null ? esc(r.it_dep_rate) + "%" : "—"}</td>
           <td class="vx-pad">${r.has_hypothecation === true ? `<span class="vx-badge is-no">YES</span>` : r.has_hypothecation === false ? `<span class="vx-badge is-yes">NO</span>` : "—"}</td>
           <td class="vx-pad vx-mono" style="text-align:center;">${Number(r.attachment_count || 0)}</td>

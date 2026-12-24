@@ -1,5 +1,16 @@
 "use strict";
 
+const crypto = require("crypto");
+const { DEFAULT_COA_ROWS, BALANCE, TYPES } = require("./accountmodule-api");
+const {
+    GOODS_CLASSES,
+    SPECIAL_HANDLING_RULES,
+    HAZMAT_RULES,
+    SPECIAL_HANDLING_TYPES,
+    HAZMAT_TYPES,
+    COMPLIANCE_ITEMS
+} = require("./vhc-law-rules");
+
 // In-memory preview demo store. Active ONLY when database/Supabase env vars are absent.
 const DEMO_USER = {
     user_id: 1,
@@ -2199,7 +2210,505 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         return sendJson(res, 200, { success: true, transactions: [] });
     }
 
+    // =========================================================
+    // FINANCE · CHART OF ACCOUNTS (GL MASTER) — IN-MEMORY DEMO
+    // =========================================================
+    if (urlPath.startsWith("/api/finance/gl-accounts")) {
+        const cid = Number(req.headers["x-company-id"] || session.companyId || 1);
+        const fy = String(req.headers["x-financial-year"] || "2026-27").trim();
+        const rows = ensureDemoCoa(cid);
+        const base = "/api/finance/gl-accounts";
+        const perms = { canCreate: true, canEdit: true, canActivate: true, canDeactivate: true, canSeed: true };
+
+        if (req.method === "GET" && urlPath === base) {
+            const u = new URL(req.url, "http://localhost");
+            const type = String(u.searchParams.get("type") || "").toUpperCase();
+            const sub = String(u.searchParams.get("sub_ledger_type") || "").toUpperCase();
+            const grp = u.searchParams.get("is_group");
+            const st = String(u.searchParams.get("status") || "ACTIVE").toUpperCase();
+            const q = String(u.searchParams.get("q") || "").trim().toLowerCase();
+            const filtered = rows
+                .filter(a => (!type || !TYPES.includes(type) || a.account_type === type))
+                .filter(a => (!sub || a.sub_ledger_type === sub))
+                .filter(a => (grp !== "true" && grp !== "false") || String(a.is_group) === grp)
+                .filter(a => st === "ALL" || a.status === (st === "INACTIVE" ? "INACTIVE" : "ACTIVE"))
+                .filter(a => !q || (a.gl_code + " " + a.account_name + " " + (a.parent_group || "")).toLowerCase().includes(q))
+                .sort((a, b) => a.account_type.localeCompare(b.account_type) || a.gl_code.localeCompare(b.gl_code));
+            return sendJson(res, 200, { success: true, companyId: cid, financialYear: fy, accounts: filtered, permissions: perms });
+        }
+
+        if (req.method === "GET" && urlPath === base + "/vehicle-mapping") {
+            const u = new URL(req.url, "http://localhost");
+            const ownership = String(u.searchParams.get("ownership_type") || "OWNED").toUpperCase();
+            if (!["OWNED", "ATTACHED", "MARKET"].includes(ownership)) return deny(res, 400, "OWNERSHIP TYPE MUST BE OWNED, ATTACHED OR MARKET");
+            const byCode = code => rows.find(x => x.gl_code === code && x.status === "ACTIVE" && !x.is_group) || null;
+            if (ownership === "OWNED") {
+                const assetAccounts = rows.filter(x => x.account_type === "ASSET" && !x.is_group && x.status === "ACTIVE").sort((a, b) => a.gl_code.localeCompare(b.gl_code));
+                return sendJson(res, 200, {
+                    success: true, ownershipType: ownership, assetGlEnabled: true, assetAccounts,
+                    hireExpense: null, vendorPayable: null,
+                    accumDepreciation: byCode("1519-001"), depExpense: byCode("5300-003"),
+                    loanLiability: byCode("2200-001"), maintExpense: byCode("5200-001"),
+                    tyreExpense: byCode("5200-002"), fuelExpense: byCode("5100-003"), complianceExpense: byCode("5200-003")
+                });
+            }
+            const hireCode = ownership === "ATTACHED" ? "5100-001" : "5100-002";
+            return sendJson(res, 200, {
+                success: true, ownershipType: ownership, assetGlEnabled: false, assetAccounts: [],
+                hireExpense: byCode(hireCode), vendorPayable: byCode("2100-001"),
+                accumDepreciation: null, depExpense: null, loanLiability: null,
+                maintExpense: byCode("5200-001"), tyreExpense: byCode("5200-002"),
+                fuelExpense: byCode("5100-003"), complianceExpense: byCode("5200-003")
+            });
+        }
+
+        if (req.method === "GET" && urlPath === base + "/next-code") {
+            const u = new URL(req.url, "http://localhost");
+            const type = String(u.searchParams.get("type") || "ASSET").toUpperCase();
+            const parentId = u.searchParams.get("parent_gl_id") || null;
+            if (!TYPES.includes(type)) return deny(res, 400, "INVALID ACCOUNT TYPE");
+            return sendJson(res, 200, { success: true, ...nextDemoGlCode(rows, type, parentId) });
+        }
+
+        if (req.method === "POST" && urlPath === base + "/seed") {
+            const seeded = seedDemoCoaRows(cid, rows);
+            return sendJson(res, 200, { success: true, seeded, message: "DEFAULT LOGISTICS COA SEEDED SAFELY; EXISTING GL CODES WERE NOT OVERWRITTEN" });
+        }
+
+        if (req.method === "POST" && urlPath === base) {
+            const d = await readBody(req);
+            const type = String(d.account_type || "").toUpperCase();
+            const name = String(d.account_name || "").trim();
+            const sub = String(d.sub_ledger_type || "NONE").toUpperCase();
+            const tds = String(d.tds_section || "").trim().toUpperCase() || null;
+            if (!TYPES.includes(type)) return deny(res, 400, "SELECT A VALID ACCOUNT TYPE");
+            if (!name || name.length > 180) return deny(res, 400, "ACCOUNT NAME IS REQUIRED");
+            const parent = d.parent_gl_id ? rows.find(x => x.id === d.parent_gl_id) : null;
+            if (d.parent_gl_id && (!parent || !parent.is_group || parent.account_type !== type)) return deny(res, 400, "PARENT MUST BE A GROUP ACCOUNT OF THE SAME TYPE");
+            const n = nextDemoGlCode(rows, type, parent?.id || null);
+            const code = String(d.gl_code || n.gl_code).trim();
+            if (!/^[1-5][0-9]{3}(-[0-9]{3})*$/.test(code)) return deny(res, 400, "INVALID GL CODE FORMAT");
+            if (rows.some(x => x.gl_code === code)) return deny(res, 409, "DUPLICATE GL CODE " + code);
+            const now = new Date().toISOString();
+            const acc = {
+                id: crypto.randomUUID(), company_id: cid, gl_code: code, account_name: name, account_type: type,
+                parent_group: parent?.account_name || d.parent_group || null, parent_gl_id: parent?.id || null,
+                is_group: d.is_group === true, normal_balance: BALANCE[type], sub_ledger_type: sub,
+                gst_applicable: d.gst_applicable === true, tds_section: tds,
+                allow_manual_journal: d.allow_manual_journal !== false, status: "ACTIVE",
+                created_at: now, updated_at: now
+            };
+            rows.push(acc);
+            return sendJson(res, 201, { success: true, account: acc });
+        }
+
+        const glMatch = urlPath.match(/^\/api\/finance\/gl-accounts\/([0-9a-f-]{36})(?:\/(status))?$/i);
+        if (glMatch && req.method === "PATCH" && !glMatch[2]) {
+            const acc = rows.find(x => x.id === glMatch[1]);
+            if (!acc) return deny(res, 404, "GL ACCOUNT NOT FOUND");
+            const d = await readBody(req);
+            const type = String(d.account_type || acc.account_type).toUpperCase();
+            const name = String(d.account_name || "").trim();
+            if (!TYPES.includes(type) || !name) return deny(res, 400, "INVALID ACCOUNT DATA");
+            const hasChildren = rows.some(x => x.parent_gl_id === acc.id);
+            if (d.is_group === false && hasChildren) return deny(res, 409, "GROUP WITH CHILD ACCOUNTS CANNOT BECOME A POSTING LEDGER");
+            const parent = d.parent_gl_id ? rows.find(x => x.id === d.parent_gl_id) : null;
+            if (parent && parent.id === acc.id) return deny(res, 400, "AN ACCOUNT CANNOT BE ITS OWN PARENT");
+            acc.account_name = name;
+            acc.account_type = type;
+            acc.parent_gl_id = parent?.id || null;
+            acc.parent_group = parent?.account_name || null;
+            acc.is_group = d.is_group === true;
+            acc.normal_balance = BALANCE[type];
+            acc.sub_ledger_type = String(d.sub_ledger_type || "NONE").toUpperCase();
+            acc.gst_applicable = d.gst_applicable === true;
+            acc.tds_section = String(d.tds_section || "").trim().toUpperCase() || null;
+            acc.allow_manual_journal = d.allow_manual_journal !== false;
+            acc.updated_at = new Date().toISOString();
+            return sendJson(res, 200, { success: true, account: acc });
+        }
+
+        if (glMatch && req.method === "POST" && glMatch[2]) {
+            const acc = rows.find(x => x.id === glMatch[1]);
+            if (!acc) return deny(res, 404, "GL ACCOUNT NOT FOUND");
+            const d = await readBody(req);
+            const st = String(d.status || "").toUpperCase();
+            if (!["ACTIVE", "INACTIVE"].includes(st)) return deny(res, 400, "INVALID STATUS");
+            acc.status = st;
+            acc.updated_at = new Date().toISOString();
+            return sendJson(res, 200, { success: true, account: { id: acc.id, gl_code: acc.gl_code, status: acc.status } });
+        }
+
+        return deny(res, 404, "GL MASTER ENDPOINT NOT FOUND");
+    }
+
+    // =========================================================
+    // MASTER · VEHICLE MASTER (VHC-01..04) — COA-LINKED DEMO
+    // =========================================================
+    if (urlPath === "/api/vhc-basic" || urlPath.startsWith("/api/vhc-basic/")) {
+        const cid = Number(req.headers["x-company-id"] || session.companyId || 1);
+        const coa = ensureDemoCoa(cid);
+        const vStore = ensureDemoVehicles(cid, coa);
+        const buildGlList = () => coa.filter(a => a.status === "ACTIVE" && !a.is_group).sort((a, b) => a.gl_code.localeCompare(b.gl_code));
+        const glLabel = a => `${a.gl_code} · ${a.account_name}`;
+        const buildOptions = () => {
+            const liveGl = buildGlList();
+            const mapType = t => liveGl.filter(a => a.account_type === t).map((a, idx) => ({
+                option_id: `${t}_${idx}`, option_type: `${t}_GL`, option_value: glLabel(a),
+                parent_value: a.parent_group || null, gl_id: a.id, gl_code: a.gl_code,
+                account_name: a.account_name, sub_ledger_type: a.sub_ledger_type, from_coa: true
+            }));
+            return {
+                ...vStore.options,
+                ASSET_GL: mapType("ASSET"),
+                EXPENSE_GL: mapType("EXPENSE"),
+                LIABILITY_GL: mapType("LIABILITY"),
+                INCOME_GL: mapType("INCOME")
+            };
+        };
+        const enrichVeh = v => {
+            const b = vStore.bodies.get(v.vehicle_id) || null;
+            const c = vStore.compliance.get(v.vehicle_id) || null;
+            return {
+                ...v,
+                body_type: b?.body_type || null,
+                goods_classification: b?.goods_classification || "GENERAL",
+                goods_tier: b?.goods_classification || "GENERAL",
+                special_handling_types: b?.special_handling_types || [],
+                hazmat_types: b?.hazmat_types || [],
+                reg_no: c?.reg_no || null,
+                is_registered: c?.is_registered ?? null,
+                has_hypothecation: c?.has_hypothecation ?? null
+            };
+        };
+
+        if (req.method === "GET" && urlPath === "/api/vhc-basic/init") {
+            return sendJson(res, 200, {
+                success: true,
+                vehicles: vStore.vehicles.filter(v => v.is_active !== false).map(enrichVeh),
+                options: buildOptions(),
+                glAccounts: buildGlList(),
+                meta: {
+                    goodsClasses: GOODS_CLASSES,
+                    specialHandlingTypes: SPECIAL_HANDLING_TYPES,
+                    specialHandlingRules: SPECIAL_HANDLING_RULES,
+                    hazmatTypes: HAZMAT_TYPES,
+                    hazmatRules: HAZMAT_RULES,
+                    complianceItems: vStore.catalog
+                }
+            });
+        }
+        if (req.method === "GET" && urlPath === "/api/vhc-basic/gl-accounts") {
+            return sendJson(res, 200, { success: true, glAccounts: buildGlList() });
+        }
+        if (req.method === "GET" && urlPath === "/api/vhc-basic/suppliers") {
+            return sendJson(res, 200, {
+                success: true,
+                suppliers: [
+                    { party_id: 1, party_code: "SUP-0001", legal_name: "TATA MOTORS COMMERCIAL DEALERS", trade_name: "TATA MOTORS", roles: ["SUPPLIER"] },
+                    { party_id: 2, party_code: "SUP-0002", legal_name: "ASHOK LEYLAND FLEET SOLUTIONS", trade_name: "ASHOK LEYLAND", roles: ["SUPPLIER"] },
+                    { party_id: 3, party_code: "SUP-0003", legal_name: "BHARAT BODY BUILDERS PVT LTD", trade_name: "BHARAT BODY", roles: ["SUPPLIER"] }
+                ]
+            });
+        }
+        if (req.method === "GET" && urlPath === "/api/vhc-basic/master-register") {
+            const records = vStore.vehicles.filter(v => v.is_active !== false).map(v => {
+                const b = vStore.bodies.get(v.vehicle_id) || {};
+                const c = vStore.compliance.get(v.vehicle_id) || {};
+                const m = vStore.maintenance.get(v.vehicle_id) || {};
+                const a = vStore.accounting.get(v.vehicle_id) || {};
+                const bodyCost = Array.isArray(a.body_assets) ? a.body_assets.filter(x => x && x.is_active !== false).reduce((s, x) => s + Number(x.base_cost || 0) + Number(x.gst_cap || 0) + Number(x.other_cost || 0), 0) : 0;
+                const totalCap = (Number(a.asset_cost || 0) + Number(a.chassis_gst_cap || 0) + Number(a.other_cap_cost || 0) + bodyCost) || null;
+                const done = [true, Boolean(b.body_type || b.goods_classification), Boolean(c.vehicle_id), Boolean(m.notes || m.maint_expense_gl_code), Boolean(a.vehicle_id)].filter(Boolean).length;
+                return {
+                    ...enrichVeh(v), ...b, ...c,
+                    maintenance_notes: m.notes || null, maint_expense_gl_code: m.maint_expense_gl_code || null,
+                    asset_cost: a.asset_cost ?? null, body_cost: bodyCost || null, total_cap_cost: totalCap,
+                    asset_gl_code: a.asset_gl_code || null, dealer_name: a.dealer_name || null, invoice_no: a.invoice_no || null,
+                    companies_act_dep_rate: a.companies_act_dep_rate ?? null, it_dep_rate: a.it_dep_rate ?? null,
+                    has_basic: true, has_body: Boolean(b.body_type || b.goods_classification), has_compliance: Boolean(c.vehicle_id),
+                    has_maintenance: Boolean(m.notes || m.maint_expense_gl_code), has_accounting: Boolean(a.vehicle_id),
+                    completion_pct: Math.round((done / 5) * 100), attachment_count: 0
+                };
+            });
+            return sendJson(res, 200, { success: true, records });
+        }
+        if (req.method === "GET" && urlPath === "/api/vhc-basic/accounting-register") {
+            const records = Array.from(vStore.accounting.values()).map(a => {
+                const v = vStore.vehicles.find(x => x.vehicle_id === a.vehicle_id) || {};
+                const bodyCost = Array.isArray(a.body_assets) ? a.body_assets.filter(x => x && x.is_active !== false).reduce((s, x) => s + Number(x.base_cost || 0) + Number(x.gst_cap || 0) + Number(x.other_cost || 0), 0) : 0;
+                return { ...a, vehicle_code: v.vehicle_code, body_cost: bodyCost };
+            });
+            return sendJson(res, 200, { success: true, records });
+        }
+        if (req.method === "POST" && urlPath === "/api/vhc-basic/options") {
+            const d = await readBody(req);
+            const t = String(d.option_type || "").toUpperCase();
+            const val = String(d.option_value || "").trim();
+            if (!val) return deny(res, 400, "VALUE REQUIRED");
+            if (["ASSET_GL", "EXPENSE_GL", "LIABILITY_GL", "INCOME_GL"].includes(t)) {
+                return deny(res, 400, "GL ACCOUNTS ARE MANAGED IN FINANCE · CHART OF ACCOUNTS (GL-01)");
+            }
+            if (!vStore.options[t]) vStore.options[t] = [];
+            if (!vStore.options[t].some(x => x.option_value.toLowerCase() === val.toLowerCase())) {
+                vStore.options[t].push({ option_id: Date.now(), option_type: t, option_value: val, parent_value: d.parent_value || null });
+            }
+            return sendJson(res, 200, { success: true, options: buildOptions() });
+        }
+        if (req.method === "GET" && urlPath === "/api/vhc-basic/compliance-catalog") {
+            return sendJson(res, 200, { success: true, items: vStore.catalog });
+        }
+        if (req.method === "POST" && urlPath === "/api/vhc-basic/compliance-catalog") {
+            const d = await readBody(req);
+            const label = String(d.item_label || "").trim();
+            if (!label) return deny(res, 400, "Compliance Item Name is required.");
+            const num = vStore.catalog.length + 1;
+            const item = {
+                catalog_id: num, comp_code: "CMP-" + String(num).padStart(4, "0"),
+                item_key: label.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 40) || `custom_${num}`,
+                item_label: label, tier: String(d.tier || "GENERAL").toUpperCase(),
+                has_type: false, law_ref: d.law_ref || null, law_note: null,
+                expense_gl_code: d.expense_gl_code || null, cost_center: d.cost_center || null, is_system: false
+            };
+            vStore.catalog.push(item);
+            return sendJson(res, 201, { success: true, item, items: vStore.catalog, options: buildOptions(), message: `Added ${item.comp_code} · ${label}.` });
+        }
+        if (req.method === "POST" && urlPath === "/api/vhc-basic/vehicles") {
+            const d = await readBody(req);
+            const eng = String(d.engine_no || "").trim().toUpperCase();
+            const chs = String(d.chassis_no || "").trim().toUpperCase();
+            if (!eng || !chs) return deny(res, 400, "Engine No. and Chassis No. are required.");
+            const id = vStore.nextId++;
+            const v = {
+                ...d, vehicle_id: id, vehicle_code: "VHC-" + String(id).padStart(4, "0"),
+                is_owned: Boolean(d.is_owned), engine_no: eng, chassis_no: chs, is_active: true,
+                hire_expense_gl_code: !d.is_owned ? (d.hire_expense_gl_code || null) : null,
+                vendor_payable_gl_code: !d.is_owned ? (d.vendor_payable_gl_code || null) : null,
+                created_at: new Date().toISOString(), updated_at: new Date().toISOString()
+            };
+            vStore.vehicles.unshift(v);
+            return sendJson(res, 201, { success: true, vehicle: enrichVeh(v), options: buildOptions(), message: `Vehicle ${v.vehicle_code} saved.` });
+        }
+        const vIdMatch = urlPath.match(/^\/api\/vhc-basic\/vehicles\/(\d+)$/);
+        if (vIdMatch && req.method === "PUT") {
+            const vid = Number(vIdMatch[1]);
+            const v = vStore.vehicles.find(x => x.vehicle_id === vid);
+            if (!v) return deny(res, 404, "VEHICLE NOT FOUND");
+            const d = await readBody(req);
+            Object.assign(v, d, {
+                is_owned: Boolean(d.is_owned),
+                hire_expense_gl_code: !d.is_owned ? (d.hire_expense_gl_code || null) : null,
+                vendor_payable_gl_code: !d.is_owned ? (d.vendor_payable_gl_code || null) : null,
+                updated_at: new Date().toISOString()
+            });
+            return sendJson(res, 200, { success: true, vehicle: enrichVeh(v), options: buildOptions(), message: `Vehicle ${v.vehicle_code} updated.` });
+        }
+        const bMatch = urlPath.match(/^\/api\/vhc-basic\/body\/(\d+)$/);
+        if (bMatch && req.method === "GET") return sendJson(res, 200, { success: true, body: vStore.bodies.get(Number(bMatch[1])) || null });
+        if (bMatch && req.method === "PUT") {
+            const vid = Number(bMatch[1]);
+            const d = await readBody(req);
+            const rec = { ...d, vehicle_id: vid, updated_at: new Date().toISOString() };
+            vStore.bodies.set(vid, rec);
+            return sendJson(res, 200, { success: true, body: rec, options: buildOptions(), message: "Body details saved." });
+        }
+        const cMatch = urlPath.match(/^\/api\/vhc-basic\/compliance\/(\d+)$/);
+        if (cMatch && req.method === "GET") return sendJson(res, 200, { success: true, compliance: vStore.compliance.get(Number(cMatch[1])) || null });
+        if (cMatch && req.method === "PUT") {
+            const vid = Number(cMatch[1]);
+            const d = await readBody(req);
+            const rec = { ...d, vehicle_id: vid, updated_at: new Date().toISOString() };
+            vStore.compliance.set(vid, rec);
+            return sendJson(res, 200, { success: true, compliance: rec, options: buildOptions(), message: "Compliance master saved." });
+        }
+        const mMatch = urlPath.match(/^\/api\/vhc-basic\/maintenance\/(\d+)$/);
+        if (mMatch && req.method === "GET") return sendJson(res, 200, { success: true, record: vStore.maintenance.get(Number(mMatch[1])) || null });
+        if (mMatch && req.method === "PUT") {
+            const vid = Number(mMatch[1]);
+            const d = await readBody(req);
+            const rec = {
+                vehicle_id: vid,
+                notes: d.notes || null,
+                maint_expense_gl_code: d.maint_expense_gl_code || null,
+                tyre_expense_gl_code: d.tyre_expense_gl_code || null,
+                fuel_expense_gl_code: d.fuel_expense_gl_code || null,
+                cost_center: d.cost_center || null,
+                updated_at: new Date().toISOString()
+            };
+            vStore.maintenance.set(vid, rec);
+            return sendJson(res, 200, { success: true, record: rec, message: "Maintenance & GL links saved." });
+        }
+        const aMatch = urlPath.match(/^\/api\/vhc-basic\/accounting\/(\d+)$/);
+        if (aMatch && req.method === "GET") {
+            const vid = Number(aMatch[1]);
+            const comp = vStore.compliance.get(vid);
+            return sendJson(res, 200, { success: true, record: vStore.accounting.get(vid) || null, compliance_hypothecation: comp?.has_hypothecation ?? null });
+        }
+        if (aMatch && req.method === "PUT") {
+            const vid = Number(aMatch[1]);
+            const d = await readBody(req);
+            const rec = { ...d, vehicle_id: vid, updated_at: new Date().toISOString() };
+            vStore.accounting.set(vid, rec);
+            return sendJson(res, 200, { success: true, record: rec, options: buildOptions(), message: "Accounting master & GL links saved." });
+        }
+        const attMatch = urlPath.match(/^\/api\/vhc-basic\/attachments\/(\d+)$/);
+        if (attMatch && req.method === "GET") return sendJson(res, 200, { success: true, attachments: [] });
+        return deny(res, 404, "VEHICLE MASTER DEMO ENDPOINT NOT FOUND");
+    }
+
     return false;
+}
+
+const demoCoaByCompany = new Map();
+function seedDemoCoaRows(cid, rows) {
+    const ids = new Map(rows.map(x => [x.gl_code, x.id]));
+    const now = new Date().toISOString();
+    for (const x of DEFAULT_COA_ROWS) {
+        if (rows.some(r => r.gl_code === x[0])) continue;
+        const parentRef = x[3] ? DEFAULT_COA_ROWS.find(y => y[0] === x[3]) : null;
+        const rec = {
+            id: crypto.randomUUID(),
+            company_id: cid,
+            gl_code: x[0],
+            account_name: x[1],
+            account_type: x[2],
+            parent_group: parentRef ? parentRef[1] : null,
+            parent_gl_id: x[3] ? (ids.get(x[3]) || null) : null,
+            is_group: !!x[4],
+            normal_balance: BALANCE[x[2]],
+            sub_ledger_type: x[5],
+            gst_applicable: !!x[6],
+            tds_section: x[7] || null,
+            allow_manual_journal: true,
+            status: "ACTIVE",
+            created_at: now,
+            updated_at: now
+        };
+        rows.push(rec);
+        ids.set(x[0], rec.id);
+    }
+    return DEFAULT_COA_ROWS.length;
+}
+function ensureDemoCoa(cid) {
+    if (!demoCoaByCompany.has(cid)) {
+        const rows = [];
+        seedDemoCoaRows(cid, rows);
+        demoCoaByCompany.set(cid, rows);
+    }
+    return demoCoaByCompany.get(cid);
+}
+function nextDemoGlCode(rows, type, parentId) {
+    if (parentId) {
+        const p = rows.find(x => x.id === parentId);
+        if (p && p.is_group && p.account_type === type) {
+            const prefix = p.gl_code + "-";
+            let max = 0;
+            for (const r of rows) {
+                if (r.gl_code.startsWith(prefix)) {
+                    const tail = r.gl_code.slice(prefix.length);
+                    if (/^[0-9]{3}$/.test(tail)) max = Math.max(max, Number(tail));
+                }
+            }
+            return { gl_code: prefix + String(max + 1).padStart(3, "0"), parent_group: p.account_name };
+        }
+    }
+    const start = (TYPES.indexOf(type) + 1) * 1000;
+    let max = start;
+    for (const r of rows) {
+        if (r.account_type === type && /^[1-5][0-9]{3}$/.test(r.gl_code)) max = Math.max(max, Number(r.gl_code));
+    }
+    return { gl_code: String(max + 100), parent_group: null };
+}
+
+const demoVehiclesByCompany = new Map();
+function ensureDemoVehicles(cid, coa) {
+    if (demoVehiclesByCompany.has(cid)) return demoVehiclesByCompany.get(cid);
+    const glStr = code => {
+        const a = coa.find(x => x.gl_code === code);
+        return a ? `${a.gl_code} · ${a.account_name}` : "";
+    };
+    const mkOpts = (type, arr) => arr.map((v, i) => ({ option_id: `${type}_${i}`, option_type: type, option_value: v, parent_value: null }));
+    const catalog = COMPLIANCE_ITEMS.map((it, i) => ({
+        catalog_id: i + 1,
+        comp_code: "CMP-" + String(i + 1).padStart(4, "0"),
+        item_key: it.key,
+        item_label: it.label,
+        tier: it.tier,
+        has_type: Boolean(it.hasType),
+        law_ref: it.lawRef || null,
+        law_note: it.lawNote || null,
+        expense_gl_code: glStr("5200-003"),
+        cost_center: "CC-FLEET-MAIN · Fleet Operations — Central",
+        is_system: true
+    }));
+    const vehicles = [
+        {
+            vehicle_id: 1, vehicle_code: "VHC-0001", is_owned: true,
+            engine_no: "ISBE6700B123456", chassis_no: "MAT448123K1B00987",
+            manufacturing_year: 2024, manufacturer: "TATA MOTORS", variant_model: "Prima 5530.S",
+            axles: 3, num_wheels: 10, num_tyres: 10, vehicle_class: "HGV – Heavy Goods Vehicle",
+            fuel_type: "Diesel", emission_norm: "BS VI", gps_installed: true,
+            agreement_type: null, agreement_no: null, agreement_date: null,
+            hire_expense_gl_code: null, vendor_payable_gl_code: null,
+            is_active: true, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z"
+        },
+        {
+            vehicle_id: 2, vehicle_code: "VHC-0002", is_owned: false,
+            engine_no: "H4E6600A987654", chassis_no: "MB1CTDYD5M1A11223",
+            manufacturing_year: 2023, manufacturer: "ASHOK LEYLAND", variant_model: "Ecomet 1615 HE",
+            axles: 2, num_wheels: 6, num_tyres: 6, vehicle_class: "MGV – Medium Goods Vehicle",
+            fuel_type: "Diesel", emission_norm: "BS VI", gps_installed: true,
+            agreement_type: "Vehicle Attachment Agreement", agreement_no: "AGR-2026-018", agreement_date: "2026-01-15",
+            hire_expense_gl_code: glStr("5100-001"), vendor_payable_gl_code: glStr("2100-001"),
+            is_active: true, created_at: "2026-01-15T10:00:00Z", updated_at: "2026-01-15T10:00:00Z"
+        }
+    ];
+    const bodies = new Map([[1, { vehicle_id: 1, goods_classification: "GENERAL", body_type: "Closed Rigid Container", body_builder: "Bharat Body Builders", body_mfg_year: 2024, body_material: "MS Steel", body_length: 32, body_width: 8, body_height: 8, body_capacity: 25, capacity_unit: "MT", body_asset_gl_code: glStr("1510-001") }]]);
+    const compliance = new Map([[1, { vehicle_id: 1, is_registered: true, reg_no: "WB02AP4488", reg_date: "2024-06-12", owner_name: "RAJA LOGISTICS PVT LTD", rto_authority: "Kolkata Beltala RTO", has_hypothecation: true, has_insurance: true, insurance_type: "Comprehensive", items: {} }]]);
+    const maintenance = new Map([[1, { vehicle_id: 1, notes: "Quarterly preventive service + 10-tyre rotation scheduled every 25,000 km.", maint_expense_gl_code: glStr("5200-001"), tyre_expense_gl_code: glStr("5200-002"), fuel_expense_gl_code: glStr("5100-003"), cost_center: "CC-FLEET-MAIN · Fleet Operations — Central" }]]);
+    const accounting = new Map([[1, {
+        vehicle_id: 1, po_no: "PO-2024-0102", po_date: "2024-05-01", invoice_no: "INV-TM-88412", invoice_date: "2024-05-20",
+        dealer_party_id: 1, dealer_party_code: "SUP-0001", dealer_name: "TATA MOTORS COMMERCIAL DEALERS",
+        acct_classification: "Tangible Fixed Asset — Commercial Vehicle", it_classification: "Motor Buses, Lorries & Taxis (Hiring) — 30%",
+        asset_nature: "Owned", put_to_use_date: "2024-06-15", asset_cost: 3450000, chassis_gst_cap: 0, other_cap_cost: 50000,
+        salvage_pct: 5, salvage_value: 175000,
+        asset_gl_code: glStr("1510-001"), accum_dep_gl_code: glStr("1519-001"), dep_expense_gl_code: glStr("5300-003"),
+        cost_center: "CC-FLEET-MAIN · Fleet Operations — Central",
+        has_hypothecation: true, lender_name: "HDFC Bank Commercial Vehicle Finance", loan_agreement_no: "LN-CV-778201",
+        loan_liability_gl_code: glStr("2200-001"), loan_account_ref: "HDFC-CV-778201", loan_amount: 2600000, loan_interest_rate: 9.25, loan_tenure_months: 60,
+        dep_method: "SLM", useful_life_years: 8, companies_act_dep_rate: 11.88, it_dep_rate: 30,
+        body_assets: [{
+            id: "BODY-1", is_active: true, body_label: "32ft MXL Closed Container", po_no: "PO-BB-014", po_date: "2024-05-10",
+            invoice_no: "BB-2024-99", invoice_date: "2024-06-05", dealer_name: "BHARAT BODY BUILDERS PVT LTD",
+            base_cost: 420000, gst_cap: 0, other_cost: 15000, put_to_use_date: "2024-06-15", useful_life_years: 8,
+            dep_method: "SLM", dep_rate: 11.88, asset_gl_code: glStr("1510-001"), cost_center: "CC-FLEET-MAIN · Fleet Operations — Central"
+        }],
+        notes: "Primary heavy commercial fleet asset linked to Finance Chart of Accounts."
+    }]]);
+    const store = {
+        nextId: 3, vehicles, bodies, compliance, maintenance, accounting, catalog,
+        options: {
+            VEHICLE_CLASS: mkOpts("VEHICLE_CLASS", ["LMV – Light Motor Vehicle", "MGV – Medium Goods Vehicle", "HGV – Heavy Goods Vehicle", "LGV – Light Goods Vehicle"]),
+            AGREEMENT_TYPE: mkOpts("AGREEMENT_TYPE", ["Vehicle Attachment Agreement", "Fleet Hire Agreement", "Trip-Based Hire Agreement"]),
+            FUEL_TYPE: mkOpts("FUEL_TYPE", ["Diesel", "Petrol", "CNG", "LNG", "Electric"]),
+            EMISSION_NORM: mkOpts("EMISSION_NORM", ["BS III", "BS IV", "BS VI"]),
+            CAPACITY_UNIT: mkOpts("CAPACITY_UNIT", ["CFT", "CBM", "KL", "MT"]),
+            INSURANCE_TYPE: mkOpts("INSURANCE_TYPE", ["3rd Party", "Comprehensive"]),
+            COST_CENTER: mkOpts("COST_CENTER", ["CC-FLEET-MAIN · Fleet Operations — Central", "CC-FLEET-GEN · General Cargo Fleet", "CC-FLEET-COLD · Cold Chain / Special Fleet", "CC-FLEET-HAZ · Hazardous Cargo Fleet"]),
+            BODY_TYPE: mkOpts("BODY_TYPE", ["Open Body", "Closed Rigid Container", "Refrigerated / Reefer Container", "Flatbed / Trailer", "Tipper / Dumper", "Petroleum / Chemical Tanker"]),
+            BODY_BUILDER: mkOpts("BODY_BUILDER", ["Bharat Body Builders", "Subhash Coach & Body"]),
+            BODY_MATERIAL: mkOpts("BODY_MATERIAL", ["MS Steel", "Aluminium", "SS 304 (Food Grade)", "SS 316L (Chemical Grade)"]),
+            ACCT_CLASSIFICATION: mkOpts("ACCT_CLASSIFICATION", ["Tangible Fixed Asset — Commercial Vehicle", "Right-of-Use Asset (Leased)", "Capital Work-in-Progress (Body Pending)"]),
+            IT_CLASSIFICATION: mkOpts("IT_CLASSIFICATION", ["Motor Buses, Lorries & Taxis (Hiring) — 30%", "Motor Cars / Light Commercial Vehicles — 15%", "Commercial Electric Vehicle — 40%"]),
+            ASSET_NATURE: mkOpts("ASSET_NATURE", ["Owned", "Leased / Finance Lease", "Attached / Contracted"]),
+            MANUFACTURER: mkOpts("MANUFACTURER", ["TATA MOTORS", "ASHOK LEYLAND", "BHARATBENZ", "EICHER"]),
+            MODEL: mkOpts("MODEL", ["Prima 5530.S", "Ecomet 1615 HE", "Signa 4825.TK"]),
+            OWNER_NAME: mkOpts("OWNER_NAME", ["RAJA LOGISTICS PVT LTD"]),
+            RTO_AUTHORITY: mkOpts("RTO_AUTHORITY", ["Kolkata Beltala RTO", "Mumbai Andheri RTO"])
+        }
+    };
+    demoVehiclesByCompany.set(cid, store);
+    return store;
 }
 
 module.exports = { DEMO_USER, handleDemoRequest };

@@ -1,87 +1,832 @@
 "use strict";
-(()=>{
- const API="/api/finance/gl-accounts",T=["ASSET","LIABILITY","EQUITY","INCOME","EXPENSE"],ROOT={ASSET:"1xxx · ASSETS",LIABILITY:"2xxx · LIABILITIES",EQUITY:"3xxx · EQUITY",INCOME:"4xxx · INCOME",EXPENSE:"5xxx · EXPENSES"};
- const $=(r,s)=>s===undefined?document.querySelector(r):(r&&typeof r.querySelector==="function"?r.querySelector(s):null),esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const cid=()=>document.documentElement.dataset.activeCompanyId||"",fy=()=>document.documentElement.dataset.financialYear||"";
- async function req(path,body,method){const h={"x-company-id":cid(),"x-financial-year":fy()},o={method:method||(body===undefined?"GET":"POST"),credentials:"same-origin",cache:"no-store",headers:h};if(body!==undefined){h["Content-Type"]="application/json";o.body=JSON.stringify(body);}const r=await(window.erpPreviewDemo?.fetch||window.fetch)(path,o),d=await r.json().catch(()=>({success:false,message:"INVALID SERVER RESPONSE"}));if(!r.ok||!d.success)throw Error(d.message||"GL MASTER REQUEST FAILED");return d;}
- function msg(r,t,c){const n=$(r,"[data-gl-status]");if(n){n.textContent=t||"";n.className="glm-status "+(c||"");}}
- function csv(rows){const cols=["gl_code","account_name","account_type","parent_group","is_group","normal_balance","sub_ledger_type","gst_applicable","tds_section","allow_manual_journal","status"],q=v=>'"'+String(v??"").replace(/"/g,'""')+'"',data=[cols.join(","),...rows.map(x=>cols.map(k=>q(x[k])).join(","))].join("\r\n"),u=URL.createObjectURL(new Blob(["\uFEFF"+data],{type:"text/csv;charset=utf-8"})),a=document.createElement("a");a.href=u;a.download="RAJA-ERP-Chart-of-Accounts-"+fy()+".csv";a.click();URL.revokeObjectURL(u);}
- function render(host){
-  if(!cid()||!fy()){host.innerHTML='<section class="glm-shell"><p class="glm-error">Select an active company and financial year first.</p></section>';return;}
-  host.innerHTML='<section class="glm-shell" id="glMasterRoot"><header class="glm-header"><div><div class="glm-kicker">05 FINANCE · GENERAL LEDGER</div><h2>Chart of Accounts <small>GL MASTER</small></h2><p>Company-wise account structure · '+esc(fy())+'</p></div><div class="glm-header-actions"><button class="glm-btn glm-btn-primary" data-action="new-row">＋ New Row</button><button class="glm-btn glm-btn-light" data-action="refresh">↻ Refresh</button><button class="glm-btn glm-btn-light" data-action="csv">Export CSV</button><button class="glm-btn glm-btn-primary" data-action="new">＋ New GL Account</button></div></header><div class="glm-status" data-gl-status role="status"></div><div class="glm-metrics"><div><b data-count="all">0</b><span>Total Accounts</span></div><div><b data-count="groups">0</b><span>Groups</span></div><div><b data-count="posting">0</b><span>Posting Ledgers</span></div><div><b data-count="active">0</b><span>Active Ledgers</span></div></div><div class="glm-toolbar"><label class="glm-search">⌕ <input type="search" id="glSearch" name="gl_search" autocomplete="off" placeholder="Search GL code or account name…" data-filter="q"></label><select id="glFilterType" name="gl_filter_type" data-filter="type"><option value="">All Account Types</option>'+T.map(x=>'<option>'+x+'</option>').join("")+'</select><select id="glFilterSubLedger" name="gl_filter_sub_ledger" data-filter="sub"><option value="">All Sub-Ledgers</option>'+["VEHICLE","CUSTOMER","VENDOR","EMPLOYEE","BANK","NONE"].map(x=>'<option>'+x+'</option>').join("")+'</select><select id="glFilterAccountKind" name="gl_filter_account_kind" data-filter="kind"><option value="">Groups & Posting</option><option value="false">Posting Only</option><option value="true">Group Only</option></select><select id="glFilterStatus" name="gl_filter_status" data-filter="status"><option value="ALL">All Status</option><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select><div class="glm-view-switch"><button class="is-active" data-view="tree">Tree View</button><button data-view="table">Table View</button></div></div><div class="glm-formula-bar"><span class="glm-name-box" data-active-cell>READY</span><span class="glm-fx">fx</span><span class="glm-formula-value" data-cell-value>Select a cell to inspect its value. Double-click a ledger row to edit.</span></div><div class="glm-list-panel"><div class="glm-list-head"><strong>GENERAL LEDGER REGISTER <small>SPREADSHEET MODE</small></strong><span data-result-count>0 accounts</span></div><div data-gl-list class="glm-tree"></div></div><footer class="glm-footer"><span>GL codes are unique within the selected company · Tab / Shift+Tab to move · Enter to save new row.</span><button class="glm-link-btn" data-action="seed">Seed Default Indian Logistics COA</button></footer><div class="glm-statusbar"><span data-sheet-status>Ready</span><span data-sheet-selection>0 accounts</span><span>RAJA ERP · GL-01</span></div><div class="glm-modal" data-modal hidden><div class="glm-modal-card" role="dialog" aria-modal="true"><div class="glm-modal-head"><div><span class="glm-kicker">GENERAL LEDGER MASTER</span><h3 data-form-title>Create GL Account</h3></div><button class="glm-close" data-action="close">×</button></div><form data-gl-form><div class="glm-form-grid"><label>ACCOUNT TYPE *<select name="account_type" required>'+T.map(x=>'<option>'+x+'</option>').join("")+'</select></label><label>GL CODE *<input name="gl_code" required readonly></label><label class="glm-span-2">ACCOUNT NAME *<input name="account_name" required maxlength="180"></label><label class="glm-span-2">PARENT GROUP<div class="glm-combo" data-combo="parent"><input type="hidden" name="parent_gl_id" value=""><input type="text" class="glm-combo-input" data-combo-input="parent" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glParentOptions" placeholder="Search GL code, group name…"><button type="button" class="glm-combo-clear" data-combo-clear="parent" aria-label="Clear parent group">×</button><div class="glm-combo-menu" id="glParentOptions" data-combo-menu="parent" role="listbox" hidden></div></div><small>Only active group accounts of the selected account type are available. Type a new group name to create one (Finance/Admin permission required).</small></label><label>ACCOUNT NATURE<select name="is_group"><option value="false">Posting / Ledger Account</option><option value="true">Group / Header Account</option></select></label><label>NORMAL BALANCE<input name="normal_balance" readonly></label><label>SUB-LEDGER LINK<select name="sub_ledger_type">'+["NONE","VEHICLE","CUSTOMER","VENDOR","EMPLOYEE","BANK"].map(x=>'<option>'+x+'</option>').join("")+'</select></label><label>TDS SECTION<div class="glm-combo" data-combo="tds"><input type="hidden" name="tds_section" value=""><input type="text" class="glm-combo-input" data-combo-input="tds" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glTdsOptions" placeholder="Search or enter section…"><button type="button" class="glm-combo-clear" data-combo-clear="tds" aria-label="Clear TDS section">×</button><div class="glm-combo-menu" id="glTdsOptions" data-combo-menu="tds" role="listbox" hidden></div></div><small>Common Indian sections plus custom section entry.</small></label><label class="glm-check"><input type="checkbox" name="gst_applicable"> GST Applicable</label><label class="glm-check"><input type="checkbox" name="allow_manual_journal" checked> Allow Manual Journal</label></div><div class="glm-form-note">Normal balance is auto-set by Account Type. Group accounts are folders and cannot be posted.</div><div class="glm-form-actions"><button type="button" class="glm-btn glm-btn-light" data-action="close">Cancel</button><button type="submit" class="glm-btn glm-btn-primary" data-save>Save GL Account</button></div></form></div></div></section>';
-  // Stable IDs/names and label associations for every GL-01 control, including controls rebuilt by render().
-  const ensureControlIdentity=scope=>{
-   const used=new Set([...scope.querySelectorAll("[id]")].map(n=>n.id));
-   scope.querySelectorAll("input,select,textarea").forEach((el,index)=>{
-    const raw=el.getAttribute("name")||el.id||("field_"+index);
-    if(!el.id){
-     const base="gl-modal-"+raw.toLowerCase().replace(/[^a-z0-9_-]+/g,"_");
-     let id=base,n=2;while(used.has(id))id=base+"_"+n++;
-     el.id=id;used.add(id);
-    }
-    if(!el.getAttribute("name"))el.setAttribute("name",el.id.replace(/^gl-modal-/,"").replace(/-/g,"_"));
-    const label=el.closest("label");
-    if(label&&!label.hasAttribute("for")){
-     const target=label.querySelector("input:not([type=hidden]),select,textarea")||el;
-     label.setAttribute("for",target.id);
-    }
-   });
+(() => {
+  const API = "/api/finance/gl-accounts";
+  const T = ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"];
+  const ROOT = {
+    ASSET: "1xxx · ASSETS",
+    LIABILITY: "2xxx · LIABILITIES",
+    EQUITY: "3xxx · EQUITY",
+    INCOME: "4xxx · INCOME",
+    EXPENSE: "5xxx · EXPENSES"
   };
-  ensureControlIdentity(host);
-  const root=$("#glMasterRoot"),list=$(root,"[data-gl-list]"),form=$(root,"[data-gl-form]"),modal=$(root,"[data-modal]");let accounts=[],perms={},view="tree",editing=null,timer=null,selectedCell=null;
-  const normal=t=>["ASSET","EXPENSE"].includes(t)?"DEBIT":"CREDIT",filters=()=>{const q=$(root,'[data-filter="q"]').value.toLowerCase().trim(),t=$(root,'[data-filter="type"]').value,s=$(root,'[data-filter="sub"]').value,k=$(root,'[data-filter="kind"]').value,st=$(root,'[data-filter="status"]').value;return accounts.filter(a=>(!q||(a.gl_code+" "+a.account_name+" "+(a.parent_group||"")).toLowerCase().includes(q))&&(!t||a.account_type===t)&&(!s||a.sub_ledger_type===s)&&(!k||String(a.is_group)===k)&&(st==="ALL"||a.status===st));};
-  function actions(a){let x="";if(perms.canEdit)x+='<button data-edit="'+a.id+'">Edit</button>';if(a.status==="ACTIVE"&&perms.canDeactivate)x+='<button data-status="'+a.id+'" data-next="INACTIVE">Deactivate</button>';if(a.status==="INACTIVE"&&perms.canActivate)x+='<button data-status="'+a.id+'" data-next="ACTIVE">Activate</button>';return x;}
-  function row(a){return '<div class="glm-node '+(a.is_group?"is-group ":"")+(a.status==="INACTIVE"?"is-inactive":"")+'"><span class="glm-code">'+esc(a.gl_code)+'</span><span class="glm-name">'+(a.is_group?'<button class="glm-expand" data-toggle="'+a.id+'" aria-label="Expand or collapse account group">−</button>':"")+esc(a.account_name)+'</span><span class="glm-type">'+a.account_type+'</span><span class="glm-sub">'+(a.is_group?"GROUP":a.sub_ledger_type)+'</span><span class="glm-balance">'+a.normal_balance+'</span><span class="glm-state">'+a.status+'</span><span class="glm-row-actions">'+actions(a)+'</span></div>';}
-  function draw(){const rows=filters(),treeRows=rows.slice(),known=new Map(accounts.map(a=>[a.id,a]));rows.forEach(a=>{let p=known.get(a.parent_gl_id);while(p){if(!treeRows.some(x=>x.id===p.id))treeRows.push(p);p=known.get(p.parent_gl_id);}});$(root,"[data-result-count]").textContent=rows.length+" accounts";$(root,'[data-count="all"]').textContent=accounts.length;$(root,'[data-count="groups"]').textContent=accounts.filter(a=>a.is_group).length;$(root,'[data-count="posting"]').textContent=accounts.filter(a=>!a.is_group).length;$(root,'[data-count="active"]').textContent=accounts.filter(a=>!a.is_group&&a.status==="ACTIVE").length;
-   if(view==="table"){
-    list.className="glm-table-wrap";
-    const parentOptions=t=>'<option value="">No Parent Group</option>'+accounts.filter(a=>a.is_group&&a.status==="ACTIVE"&&a.account_type===t).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.gl_code+" · "+a.account_name)+'</option>').join("");
-    const inline=perms.canCreate?'<tr class="glm-inline-row" data-inline-row><td><input id="gl-inline-code" name="gl_inline_code" data-inline-field="code" readonly aria-label="Suggested GL Code" placeholder="Auto"></td><td><input id="gl-inline-name" name="gl_inline_name" data-inline-field="name" maxlength="180" placeholder="Enter account name" aria-label="Account Name"></td><td><select id="gl-inline-type" name="gl_inline_type" data-inline-field="type" aria-label="Account Type">'+T.map(t=>'<option value="'+t+'">'+t+'</option>').join("")+'</select></td><td><select id="gl-inline-parent" name="gl_inline_parent" data-inline-field="parent" aria-label="Parent Group">'+parentOptions("ASSET")+'</select><select id="gl-inline-subledger" name="gl_inline_subledger" data-inline-field="subledger" aria-label="Sub-ledger Type">'+["NONE","VEHICLE","CUSTOMER","VENDOR","EMPLOYEE","BANK"].map(t=>'<option value="'+t+'">'+t+'</option>').join("")+'</select><select id="gl-inline-kind" name="gl_inline_kind" data-inline-field="kind" aria-label="Account Nature"><option value="false">Posting Ledger</option><option value="true">Group</option></select></td><td class="glm-number" data-inline-balance>DEBIT</td><td><span class="glm-inline-active">ACTIVE</span></td><td><button type="button" class="glm-inline-save" data-inline-save>＋ Save Row</button></td></tr>':'';
-    list.innerHTML='<table class="glm-table"><thead><tr class="glm-col-letters"><th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th>F</th><th>G</th></tr><tr><th>#</th><th>GL Code</th><th>Account Name</th><th>Account Type</th><th>Group / Sub-Ledger</th><th>Normal Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+(inline?inline.replace("<tr class=\"glm-inline-row\"","<tr data-sheet-row=\"new\" class=\"glm-inline-row\"").replace("<td><input id=\"gl-inline-code\"","<td class=\"glm-row-index\">＋</td><td><input id=\"gl-inline-code\""):"")+rows.map((a,i)=>'<tr data-sheet-row="'+esc(a.id)+'" data-account-id="'+esc(a.id)+'"><td class="glm-row-index">'+(i+1)+'</td><td class="glm-code glm-number">'+esc(a.gl_code)+'</td><td>'+esc(a.account_name)+'</td><td>'+a.account_type+'</td><td>'+(a.is_group?"GROUP":esc(a.sub_ledger_type))+'</td><td class="glm-number">'+a.normal_balance+'</td><td>'+a.status+'</td><td>'+actions(a)+'</td></tr>').join("")+'</tbody></table>';
-    refreshInlineCode();
-   }
-   else{list.className="glm-tree";const branch=(p,d)=>treeRows.filter(a=>a.parent_gl_id===p).map(a=>'<div class="glm-tree-item" style="--depth:'+d+'">'+row(a)+(a.is_group?'<div class="glm-children" data-children-of="'+a.id+'">'+branch(a.id,d+1)+'</div>':"")+'</div>').join("");list.innerHTML=T.map(t=>'<section class="glm-root-type"><h4>'+ROOT[t]+'</h4>'+treeRows.filter(a=>a.account_type===t&&!a.parent_gl_id).map(a=>'<div class="glm-tree-item">'+row(a)+(a.is_group?'<div class="glm-children" data-children-of="'+a.id+'">'+branch(a.id,1)+'</div>':"")+'</div>').join("")+'</section>').join("");}
+  const SUB_LEDGERS = ["NONE", "VEHICLE", "CUSTOMER", "VENDOR", "EMPLOYEE", "BANK"];
+  const $ = (r, s) => s === undefined ? document.querySelector(r) : (r && typeof r.querySelector === "function" ? r.querySelector(s) : null);
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const cid = () => document.documentElement.dataset.activeCompanyId || "";
+  const fy = () => document.documentElement.dataset.financialYear || "2026-27";
+
+  async function req(path, body, method) {
+    const h = { "x-company-id": cid(), "x-financial-year": fy() };
+    const o = { method: method || (body === undefined ? "GET" : "POST"), credentials: "same-origin", cache: "no-store", headers: h };
+    if (body !== undefined) {
+      h["Content-Type"] = "application/json";
+      o.body = JSON.stringify(body);
+    }
+    const r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
+    const d = await r.json().catch(() => ({ success: false, message: "INVALID SERVER RESPONSE" }));
+    if (!r.ok || !d.success) throw Error(d.message || "GL MASTER REQUEST FAILED");
+    return d;
   }
-  async function refreshInlineCode(){
-   const tr=root.querySelector("[data-inline-row]");if(!tr)return;
-   const type=tr.querySelector('[data-inline-field="type"]').value,parentSelect=tr.querySelector('[data-inline-field="parent"]');
-   let parent=parentSelect.value;
-   const balance=tr.querySelector("[data-inline-balance]");balance.textContent=normal(type);
-   const validParent=accounts.some(a=>a.id===parent&&a.is_group&&a.status==="ACTIVE"&&a.account_type===type);
-   if(parent&&!validParent)parent="";
-   parentSelect.innerHTML='<option value="">No Parent Group</option>'+accounts.filter(a=>a.is_group&&a.status==="ACTIVE"&&a.account_type===type).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.gl_code+" · "+a.account_name)+'</option>').join("");
-   parentSelect.value=parent;
-   try{const q=new URLSearchParams({type});if(parent)q.set("parent_gl_id",parent);const d=await req(API+"/next-code?"+q);const code=tr.querySelector('[data-inline-field="code"]');if(code&&tr.isConnected)code.value=d.gl_code;}catch(e){msg(root,e.message,"error");}
+
+  function msg(r, t, c) {
+    const n = $(r, "[data-gl-status]");
+    if (n) {
+      n.textContent = t || "";
+      n.className = "glm-status " + (c || "");
+    }
   }
-  async function saveInlineRow(){
-   const tr=root.querySelector("[data-inline-row]");if(!tr)return;
-   const get=k=>tr.querySelector('[data-inline-field="'+k+'"]');
-   const name=get("name").value.trim(),code=get("code").value.trim(),type=get("type").value,parent=get("parent").value,isGroup=get("kind").value==="true";
-   if(!name){get("name").focus();msg(root,"Enter an account name before saving the row.","error");return;}
-   if(!code){await refreshInlineCode();msg(root,"GL code suggestion is being refreshed. Save the row again.","error");return;}
-   const duplicate=accounts.find(a=>a.gl_code===code);if(duplicate){msg(root,"Duplicate GL Code "+code+" already belongs to "+duplicate.account_name+".","error");return;}
-   const button=tr.querySelector("[data-inline-save]");button.disabled=true;
-   const payload={gl_code:code,account_name:name,account_type:type,parent_gl_id:parent||"",is_group:isGroup,sub_ledger_type:isGroup?"NONE":get("subledger").value,allow_manual_journal:true,gst_applicable:false};
-   try{await req(API,payload,"POST");msg(root,"GL account "+code+" saved successfully.","success");await load();}catch(e){msg(root,e.message,"error");}finally{if(button.isConnected)button.disabled=false;}
+
+  function csv(rows) {
+    const cols = ["gl_code", "account_name", "account_type", "parent_group", "is_group", "normal_balance", "sub_ledger_type", "gst_applicable", "tds_section", "allow_manual_journal", "status"];
+    const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const data = [cols.join(","), ...rows.map(x => cols.map(k => q(x[k])).join(","))].join("\r\n");
+    const u = URL.createObjectURL(new Blob(["\uFEFF" + data], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = u;
+    a.download = "RAJA-ERP-Chart-of-Accounts-" + fy() + ".csv";
+    a.click();
+    URL.revokeObjectURL(u);
   }
-  function createCombo(kind,hidden,source,opts={}){const wrap=root.querySelector('[data-combo="'+kind+'"]'),input=wrap.querySelector('[data-combo-input="'+kind+'"]'),menu=wrap.querySelector('[data-combo-menu="'+kind+'"]'),clear=wrap.querySelector('[data-combo-clear="'+kind+'"]');let items=[],active=-1;const close=()=>{menu.hidden=true;input.setAttribute("aria-expanded","false");active=-1;};const setValue=v=>{hidden.value=v||"";const found=items.find(x=>x.value===hidden.value);input.value=found?.label||v||"";};const render=()=>{const q=input.value.trim().toLowerCase(),matches=items.filter(x=>(x.label+" "+(x.search||"")+" "+(x.type||"")+" "+(x.kind||"")).toLowerCase().includes(q));menu.innerHTML=matches.map((x,i)=>'<button type="button" class="glm-combo-option" role="option" aria-selected="false" data-combo-value="'+esc(x.value)+'" data-combo-index="'+i+'"><span><b>'+esc(x.label)+'</b><small>'+esc(x.type||"")+'</small></span><span class="glm-combo-badges"><i>'+esc(x.type||"")+'</i><i>'+esc(x.kind||"POSTING")+'</i></span></button>').join("");if(opts.addable&&q&&!matches.some(x=>x.label.toLowerCase()===q||x.label.toLowerCase().endsWith(" · "+q))){menu.innerHTML+='<button type="button" class="glm-combo-create" data-combo-create="1">＋ Create "'+esc(input.value.trim())+'"</button>';}if(!menu.innerHTML)menu.innerHTML='<div class="glm-combo-empty">No matching options</div>';menu.hidden=false;input.setAttribute("aria-expanded","true");active=-1;};const choose=x=>{hidden.value=x.value;input.value=x.label;close();input.dispatchEvent(new Event("change",{bubbles:true}));};input.addEventListener("focus",render);input.addEventListener("input",()=>{hidden.value="";render();});input.addEventListener("blur",()=>{if(opts.kind==="tds"&&input.value.trim()){hidden.value=input.value.trim().toUpperCase();input.value=hidden.value;}});input.addEventListener("keydown",ev=>{let optsList=[...menu.querySelectorAll("[data-combo-value]")];if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ev.preventDefault();if(menu.hidden){render();optsList=[...menu.querySelectorAll("[data-combo-value]")];}if(!optsList.length)return;active=(active+(ev.key==="ArrowDown"?1:-1)+optsList.length)%optsList.length;optsList.forEach((n,i)=>n.setAttribute("aria-selected",String(i===active)));optsList[active]?.scrollIntoView({block:"nearest"});}else if(ev.key==="Enter"){ev.preventDefault();if(active>=0&&optsList[active])choose(items.find(x=>x.value===optsList[active].dataset.comboValue));else if(opts.addable&&input.value.trim())create(input.value.trim());else if(opts.kind==="tds"&&input.value.trim()){hidden.value=input.value.trim().toUpperCase();input.value=hidden.value;close();}}else if(ev.key==="Escape")close();});menu.addEventListener("click",ev=>{const b=ev.target.closest("[data-combo-value]");if(b)choose(items.find(x=>x.value===b.dataset.comboValue));else if(ev.target.closest("[data-combo-create]"))create(input.value.trim());});clear.addEventListener("click",()=>{hidden.value="";input.value="";close();input.focus();});async function create(name){if(!opts.addable)return;const b=menu.querySelector("[data-combo-create]");if(b)b.disabled=true;try{const d=await opts.onCreate(name);items=source();setValue(d.id);msg(root,"Parent group created: "+name,"success");}catch(e){msg(root,e.message,"error");}finally{render();}}return{setItems(v){items=v||[];},setValue,refresh:render};}
-  const parentCombo=createCombo("parent",form.elements.parent_gl_id,()=>accounts.filter(a=>a.is_group&&a.status==="ACTIVE"&&a.account_type===form.elements.account_type.value).map(a=>({value:a.id,label:a.gl_code+" · "+a.account_name,search:a.gl_code+" "+a.account_name+" "+(a.parent_group||""),type:a.account_type,kind:"GROUP"})),{addable:true,onCreate:async name=>{if(!perms.canCreate)throw Error("Finance/Admin permission required to create a parent group.");const type=form.elements.account_type.value;const d=await req(API,{account_type:type,account_name:name,is_group:true,parent_gl_id:"",sub_ledger_type:"NONE",allow_manual_journal:false}, "POST");await load();return d.account||d;}});parentCombo.setItems(accounts.map(a=>({value:a.id,label:a.gl_code+" · "+a.account_name,search:a.gl_code+" "+a.account_name+" "+(a.parent_group||""),type:a.account_type,kind:a.is_group?"GROUP":"POSTING"})));
-  const tdsCombo=createCombo("tds",form.elements.tds_section,()=>[],{kind:"tds"});tdsCombo.setItems(["194C","194I","194J","194H","194Q"].map(x=>({value:x,label:x,search:"TDS section "+x,type:"TDS",kind:"SECTION"})));
-  root.addEventListener("click",ev=>{if(!ev.target.closest(".glm-combo"))root.querySelectorAll(".glm-combo-menu").forEach(m=>m.hidden=true);});
-  async function load(){try{const d=await req(API+"?status=ALL");accounts=d.accounts||[];perms=d.permissions||{};$(root,'[data-action="new"]').hidden=!perms.canCreate;$(root,'[data-action="new-row"]').hidden=!perms.canCreate;$(root,'[data-action="seed"]').hidden=!perms.canSeed;draw();const status=root.querySelector("[data-sheet-status]");if(status)status.textContent="Loaded · "+accounts.length+" records";msg(root,"Chart of Accounts loaded.","success");}catch(e){msg(root,e.message,"error");}}
-  function parents(value){const hidden=form.elements.parent_gl_id,t=form.elements.account_type.value;hidden.value=value||"";parentCombo.setValue(value||"");parentCombo.setItems(accounts.filter(a=>a.is_group&&a.status==="ACTIVE"&&a.account_type===t&&a.id!==editing?.id).map(a=>({value:a.id,label:a.gl_code+" · "+a.account_name,search:a.gl_code+" "+a.account_name+" "+(a.parent_group||""),type:a.account_type,kind:"GROUP"})));}
-  async function suggest(){const t=form.elements.account_type.value,p=form.elements.parent_gl_id.value;form.elements.normal_balance.value=normal(t);parents(p);try{const u=new URLSearchParams({type:t});if(p)u.set("parent_gl_id",p);const d=await req(API+"/next-code?"+u);if(!editing||form.elements.account_type.value!==editing.account_type)form.elements.gl_code.value=d.gl_code;}catch(e){msg(root,e.message,"error");}}
-  function open(a){editing=a||null;form.reset();$(root,"[data-form-title]").textContent=a?"Edit GL Account":"Create GL Account";form.elements.account_type.value=a?.account_type||"ASSET";form.elements.account_name.value=a?.account_name||"";form.elements.gl_code.value=a?.gl_code||"";form.elements.is_group.value=String(!!a?.is_group);form.elements.sub_ledger_type.value=a?.sub_ledger_type||"NONE";form.elements.tds_section.value=a?.tds_section||"";tdsCombo.setValue(a?.tds_section||"");form.elements.gst_applicable.checked=!!a?.gst_applicable;form.elements.allow_manual_journal.checked=a?.allow_manual_journal!==false;form.elements.normal_balance.value=normal(form.elements.account_type.value);parents(a?.parent_gl_id);form.elements.gl_code.readOnly=!!a;modal.hidden=false;if(!a)suggest();}
-  function close(){modal.hidden=true;editing=null;}
-  form.elements.account_type.addEventListener("change",()=>{parents("");suggest();});form.elements.parent_gl_id.addEventListener("change",suggest);
-  form.addEventListener("submit",async ev=>{ev.preventDefault();const b=$(form,"[data-save]");b.disabled=true;const d=Object.fromEntries(new FormData(form).entries());d.is_group=d.is_group==="true";d.gst_applicable=form.elements.gst_applicable.checked;d.allow_manual_journal=form.elements.allow_manual_journal.checked;const duplicate=accounts.find(a=>a.gl_code===d.gl_code&&a.id!==editing?.id);if(duplicate){msg(root,"Duplicate GL Code "+d.gl_code+" already belongs to "+duplicate.account_name+". Choose another parent or refresh the sequence.","error");b.disabled=false;return;}try{await req(editing?API+"/"+editing.id:API,d,editing?"PATCH":"POST");close();await load();msg(root,"GL account saved.","success");}catch(e){msg(root,e.message,"error");}finally{b.disabled=false;}});
-  root.addEventListener("click",async ev=>{const b=ev.target.closest("button");if(!b)return;if(b.dataset.inlineSave!==undefined){saveInlineRow();return;}if(b.dataset.action==="refresh"){load();return;}if(b.dataset.action==="csv"){csv(filters());return;}if(b.dataset.action==="new-row"){view="table";root.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("is-active",x.dataset.view==="table"));draw();const input=root.querySelector("[data-inline-field=\"name\"]");input?.focus();msg(root,"New spreadsheet row ready. Complete the cells and press Enter to save.","success");return;}if(b.dataset.action==="new"){open(null);return;}if(b.dataset.action==="close"){close();return;}if(b.dataset.action==="seed"){if(!perms.canSeed||!confirm("Seed the default Indian Logistics Chart of Accounts? Existing codes will be preserved."))return;b.disabled=true;try{const d=await req(API+"/seed",{});await load();msg(root,d.message,"success");}catch(e){msg(root,e.message,"error");}finally{b.disabled=false;}return;}if(b.dataset.edit){const a=accounts.find(x=>x.id===b.dataset.edit);if(a)open(a);return;}if(b.dataset.status){b.disabled=true;try{await req(API+"/"+b.dataset.status+"/status",{status:b.dataset.next});await load();}catch(e){msg(root,e.message,"error");}return;}if(b.dataset.toggle){const kids=root.querySelector('[data-children-of="'+b.dataset.toggle+'"]');if(kids){kids.hidden=!kids.hidden;b.textContent=kids.hidden?"+":"−";}return;}if(b.dataset.view){view=b.dataset.view;root.querySelectorAll("[data-view]").forEach(x=>x.classList.toggle("is-active",x===b));draw();}});
-  root.addEventListener("click",ev=>{const td=ev.target.closest(".glm-table td");if(td){root.querySelectorAll(".glm-table td.is-selected").forEach(x=>x.classList.remove("is-selected"));td.classList.add("is-selected");td.tabIndex=-1;td.focus();const tr=td.parentElement,cell=td.cellIndex,ref=cell===0?"#":String.fromCharCode(64+cell),row=tr.sectionRowIndex+1;selectedCell={row,cell};const box=root.querySelector("[data-active-cell]"),value=root.querySelector("[data-cell-value]");if(box)box.textContent=ref+row;if(value)value.textContent=td.innerText.trim()||"—";const status=root.querySelector("[data-sheet-selection]");if(status)status.textContent="Row "+row+" · Column "+ref;}});
-  root.addEventListener("dblclick",ev=>{const tr=ev.target.closest("[data-account-id]");if(tr){const a=accounts.find(x=>x.id===tr.dataset.accountId);if(a)open(a);}});
-  root.addEventListener("change",ev=>{if(ev.target.matches('[data-inline-field="type"],[data-inline-field="parent"]'))refreshInlineCode();});
-  root.addEventListener("keydown",ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="s"&&view==="table"){ev.preventDefault();saveInlineRow();return;}if(ev.key==="Enter"&&ev.target.closest("[data-inline-row]")){ev.preventDefault();saveInlineRow();return;}if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(ev.key)&&ev.target.matches(".glm-table td")){ev.preventDefault();const td=ev.target,tr=td.parentElement,ri=[...tr.parentElement.rows].indexOf(tr),ci=td.cellIndex,rows=[...tr.parentElement.rows],nr=Math.max(0,Math.min(rows.length-1,ri+(ev.key==="ArrowDown"?1:ev.key==="ArrowUp"?-1:0))),nc=Math.max(0,Math.min(rows[nr].cells.length-1,ci+(ev.key==="ArrowRight"?1:ev.key==="ArrowLeft"?-1:0)));rows[nr].cells[nc]?.click();}});
-  root.querySelectorAll("[data-filter]").forEach(x=>x.addEventListener(x.dataset.filter==="q"?"input":"change",()=>{if(x.dataset.filter==="q"){clearTimeout(timer);timer=setTimeout(draw,150);}else draw();}));load();
- }
- window.erpGlCombobox={async mount(host,options={}){if(!host)throw Error("GL combobox host is required");const name=options.name||"gl_account_id",wrap=document.createElement("div");wrap.className="glm-combo";wrap.innerHTML='<input type="hidden" name="'+esc(name)+'"><input type="text" class="glm-combo-input" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="'+esc(options.placeholder||"Search GL code or account name…")+'"><button type="button" class="glm-combo-clear" aria-label="Clear selection">×</button><div class="glm-combo-menu" role="listbox" hidden></div>';host.replaceChildren(wrap);const hidden=wrap.querySelector('input[type="hidden"]'),input=wrap.querySelector('input[type="text"]'),menu=wrap.querySelector(".glm-combo-menu");let items=[],active=-1;const load=async()=>{const params=new URLSearchParams({status:"ACTIVE"});if(options.type)params.set("type",options.type);if(options.is_group!==undefined)params.set("is_group",String(options.is_group));const d=await req(API+"?"+params);items=(d.accounts||[]).map(a=>({value:a.id,label:a.gl_code+" · "+a.account_name,search:a.gl_code+" "+a.account_name+" "+(a.parent_group||""),type:a.account_type,kind:a.is_group?"GROUP":"POSTING"}));};const close=()=>{menu.hidden=true;input.setAttribute("aria-expanded","false");active=-1;};const draw=()=>{const q=input.value.trim().toLowerCase(),found=items.filter(a=>(a.label+" "+a.search).toLowerCase().includes(q));menu.innerHTML=found.map((a,i)=>'<button type="button" class="glm-combo-option" role="option" data-i="'+i+'" data-v="'+esc(a.value)+'"><span><b>'+esc(a.label)+'</b></span><span class="glm-combo-badges"><i>'+esc(a.type)+'</i><i>'+esc(a.kind)+'</i></span></button>').join("")||'<div class="glm-combo-empty">No matching GL accounts</div>';menu.hidden=false;input.setAttribute("aria-expanded","true");active=-1;};const choose=a=>{hidden.value=a.value;input.value=a.label;close();options.onChange?.(a);};input.addEventListener("focus",draw);input.addEventListener("input",draw);input.addEventListener("keydown",e=>{let rows=[...menu.querySelectorAll("[data-v]")];if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();if(menu.hidden){draw();rows=[...menu.querySelectorAll("[data-v]")];}if(!rows.length)return;active=(active+(e.key==="ArrowDown"?1:-1)+rows.length)%rows.length;rows.forEach((n,i)=>n.setAttribute("aria-selected",String(i===active)));}else if(e.key==="Enter"){e.preventDefault();if(rows[active])choose(items.find(a=>a.value===rows[active].dataset.v));}else if(e.key==="Escape")close();});menu.addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(b)choose(items.find(a=>a.value===b.dataset.v));});wrap.querySelector(".glm-combo-clear").addEventListener("click",()=>{hidden.value="";input.value="";close();options.onChange?.(null);});await load();if(options.value){const found=items.find(a=>a.value===options.value);if(found)choose(found);}return{refresh:load,get value(){return hidden.value;},setValue(v){const a=items.find(x=>x.value===v);hidden.value=a?.value||"";input.value=a?.label||"";},focus(){input.focus();}};}};
- window.erpGlMaster={render};
+
+  function typeBadge(t) {
+    const cls = "glm-badge-" + String(t || "").toLowerCase();
+    return `<span class="glm-badge ${cls}">${esc(t)}</span>`;
+  }
+
+  function render(host) {
+    if (!cid()) {
+      host.innerHTML = '<section class="glm-shell"><p class="glm-error">Select an active company and financial year first.</p></section>';
+      return;
+    }
+
+    host.innerHTML = `
+      <section class="glm-shell" id="glMasterRoot">
+        <header class="glm-header">
+          <div>
+            <div class="glm-kicker">05 FINANCE · GENERAL LEDGER</div>
+            <h2>Chart of Accounts <small>GL-01 MASTER</small></h2>
+            <p>Company-wise Excel Account Structure · FY ${esc(fy())} · Connected live to Vehicle Master (VHC-01 to VHC-04)</p>
+          </div>
+          <div class="glm-header-actions">
+            <button type="button" class="glm-btn glm-btn-primary" data-action="new-row">＋ Add Excel Row</button>
+            <button type="button" class="glm-btn" data-action="new">＋ Full Form</button>
+            <button type="button" class="glm-btn" data-action="refresh">↻ Refresh</button>
+            <button type="button" class="glm-btn" data-action="csv">↓ Export CSV</button>
+          </div>
+        </header>
+
+        <div class="glm-status" data-gl-status role="status"></div>
+
+        <div class="glm-metrics">
+          <div><b data-count="all">0</b><span>Total Accounts</span></div>
+          <div><b data-count="groups">0</b><span>Account Groups</span></div>
+          <div><b data-count="posting">0</b><span>Posting Ledgers</span></div>
+          <div><b data-count="vehicle">0</b><span>Vehicle-Linked GLs</span></div>
+        </div>
+
+        <div class="glm-toolbar">
+          <label class="glm-search">⌕ <input type="search" id="glSearch" name="gl_search" autocomplete="off" placeholder="Search GL code, account name or parent group…" data-filter="q"></label>
+          <select id="glFilterType" name="gl_filter_type" data-filter="type">
+            <option value="">All Account Types</option>
+            ${T.map(x => `<option>${x}</option>`).join("")}
+          </select>
+          <select id="glFilterSubLedger" name="gl_filter_sub_ledger" data-filter="sub">
+            <option value="">All Sub-Ledgers</option>
+            ${["VEHICLE", "CUSTOMER", "VENDOR", "EMPLOYEE", "BANK", "NONE"].map(x => `<option>${x}</option>`).join("")}
+          </select>
+          <select id="glFilterAccountKind" name="gl_filter_account_kind" data-filter="kind">
+            <option value="">Groups &amp; Ledgers</option>
+            <option value="false">Posting Ledgers Only</option>
+            <option value="true">Groups Only</option>
+          </select>
+          <select id="glFilterStatus" name="gl_filter_status" data-filter="status">
+            <option value="ALL">All Status</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+          </select>
+          <div class="glm-view-switch">
+            <button type="button" class="is-active" data-view="table">▦ Excel Sheet</button>
+            <button type="button" data-view="tree">⇶ Tree View</button>
+          </div>
+        </div>
+
+        <div class="glm-formula-bar">
+          <span class="glm-name-box" data-active-cell>A1</span>
+          <span class="glm-fx">fx</span>
+          <span class="glm-formula-value" data-cell-value>Click any cell to inspect · Arrow keys to navigate · Double-click any row to edit</span>
+        </div>
+
+        <div class="glm-list-panel">
+          <div class="glm-list-head">
+            <span>GENERAL LEDGER REGISTER <small>EXCEL WORKBOOK VIEW</small></span>
+            <span data-result-count>0 accounts</span>
+          </div>
+          <div data-gl-list class="glm-table-wrap"></div>
+        </div>
+
+        <footer class="glm-footer">
+          <span>GL codes are unique per company · Press Enter or Ctrl+S in the yellow row to save · Group accounts cannot be posted directly.</span>
+          <button type="button" class="glm-link-btn" data-action="seed">Seed Default Indian Logistics COA</button>
+        </footer>
+
+        <div class="glm-statusbar">
+          <span data-sheet-status>Ready</span>
+          <span data-sheet-selection>Sheet: Chart of Accounts</span>
+          <span>RAJA ERP · GL-01 · Linked to VHC-01 / 02 / 03 / 04</span>
+        </div>
+
+        <div class="glm-modal" data-modal hidden>
+          <div class="glm-modal-card" role="dialog" aria-modal="true">
+            <div class="glm-modal-head">
+              <div><span class="glm-kicker">GENERAL LEDGER MASTER</span><h3 data-form-title>Create GL Account</h3></div>
+              <button type="button" class="glm-close" data-action="close">×</button>
+            </div>
+            <form data-gl-form>
+              <div class="glm-form-grid">
+                <label>ACCOUNT TYPE *
+                  <select name="account_type" required>${T.map(x => `<option>${x}</option>`).join("")}</select>
+                </label>
+                <label>GL CODE *
+                  <input name="gl_code" required readonly>
+                </label>
+                <label class="glm-span-2">ACCOUNT NAME *
+                  <input name="account_name" required maxlength="180" placeholder="e.g. Commercial Vehicles — EV Fleet">
+                </label>
+                <label class="glm-span-2">PARENT GROUP
+                  <div class="glm-combo" data-combo="parent">
+                    <input type="hidden" name="parent_gl_id" value="">
+                    <input type="text" class="glm-combo-input" data-combo-input="parent" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glParentOptions" placeholder="Search GL code or group name…">
+                    <button type="button" class="glm-combo-clear" data-combo-clear="parent" aria-label="Clear parent group">×</button>
+                    <div class="glm-combo-menu" id="glParentOptions" data-combo-menu="parent" role="listbox" hidden></div>
+                  </div>
+                  <small>Only active group accounts of the selected account type are shown. Type a new name to create a parent group.</small>
+                </label>
+                <label>ACCOUNT NATURE
+                  <select name="is_group">
+                    <option value="false">Posting / Ledger Account</option>
+                    <option value="true">Group / Header Account</option>
+                  </select>
+                </label>
+                <label>NORMAL BALANCE
+                  <input name="normal_balance" readonly>
+                </label>
+                <label>SUB-LEDGER LINK
+                  <select name="sub_ledger_type">${SUB_LEDGERS.map(x => `<option>${x}</option>`).join("")}</select>
+                </label>
+                <label>TDS SECTION
+                  <div class="glm-combo" data-combo="tds">
+                    <input type="hidden" name="tds_section" value="">
+                    <input type="text" class="glm-combo-input" data-combo-input="tds" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="glTdsOptions" placeholder="Search or enter section…">
+                    <button type="button" class="glm-combo-clear" data-combo-clear="tds" aria-label="Clear TDS section">×</button>
+                    <div class="glm-combo-menu" id="glTdsOptions" data-combo-menu="tds" role="listbox" hidden></div>
+                  </div>
+                  <small>Common Indian TDS sections (194C, 194I, 194J, etc.).</small>
+                </label>
+                <label class="glm-check"><input type="checkbox" name="gst_applicable"> GST Applicable</label>
+                <label class="glm-check"><input type="checkbox" name="allow_manual_journal" checked> Allow Manual Journal</label>
+              </div>
+              <div class="glm-form-note">Normal balance auto-sets from Account Type (Asset/Expense = DEBIT, Liability/Equity/Income = CREDIT). Active Posting Ledgers appear automatically in Vehicle Master (VHC-01 to VHC-04).</div>
+              <div class="glm-form-actions">
+                <button type="button" class="glm-btn" data-action="close">Cancel</button>
+                <button type="submit" class="glm-btn glm-btn-primary" data-save>Save GL Account</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>`;
+
+    const ensureControlIdentity = scope => {
+      const used = new Set([...scope.querySelectorAll("[id]")].map(n => n.id));
+      scope.querySelectorAll("input,select,textarea").forEach((el, index) => {
+        const raw = el.getAttribute("name") || el.id || ("field_" + index);
+        if (!el.id) {
+          const base = "gl-modal-" + raw.toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+          let id = base, n = 2;
+          while (used.has(id)) id = base + "_" + n++;
+          el.id = id; used.add(id);
+        }
+        if (!el.getAttribute("name")) el.setAttribute("name", el.id.replace(/^gl-modal-/, "").replace(/-/g, "_"));
+        const label = el.closest("label");
+        if (label && !label.hasAttribute("for")) {
+          const target = label.querySelector("input:not([type=hidden]),select,textarea") || el;
+          label.setAttribute("for", target.id);
+        }
+      });
+    };
+    ensureControlIdentity(host);
+
+    const root = $("#glMasterRoot");
+    const list = $(root, "[data-gl-list]");
+    const form = $(root, "[data-gl-form]");
+    const modal = $(root, "[data-modal]");
+
+    let accounts = [];
+    let perms = {};
+    let view = "table"; // Default to Excel Spreadsheet Table View
+    let editing = null;
+    let timer = null;
+
+    const normal = t => ["ASSET", "EXPENSE"].includes(t) ? "DEBIT" : "CREDIT";
+    const filters = () => {
+      const q = $(root, '[data-filter="q"]').value.toLowerCase().trim();
+      const t = $(root, '[data-filter="type"]').value;
+      const s = $(root, '[data-filter="sub"]').value;
+      const k = $(root, '[data-filter="kind"]').value;
+      const st = $(root, '[data-filter="status"]').value;
+      return accounts.filter(a =>
+        (!q || (a.gl_code + " " + a.account_name + " " + (a.parent_group || "")).toLowerCase().includes(q)) &&
+        (!t || a.account_type === t) &&
+        (!s || a.sub_ledger_type === s) &&
+        (!k || String(a.is_group) === k) &&
+        (st === "ALL" || a.status === st)
+      );
+    };
+
+    const getDepth = (a, byId) => {
+      let d = 0, p = a.parent_gl_id ? byId.get(a.parent_gl_id) : null;
+      while (p && d < 6) {
+        d++;
+        p = p.parent_gl_id ? byId.get(p.parent_gl_id) : null;
+      }
+      return d;
+    };
+
+    function actions(a) {
+      let x = "";
+      if (perms.canCreate && a.is_group && a.status === "ACTIVE") {
+        x += `<button type="button" data-add-child="${esc(a.id)}" title="Add ledger under this group">＋Child</button>`;
+      }
+      if (perms.canEdit) x += `<button type="button" data-edit="${esc(a.id)}">Edit</button>`;
+      if (a.status === "ACTIVE" && perms.canDeactivate) x += `<button type="button" data-status="${esc(a.id)}" data-next="INACTIVE">Off</button>`;
+      if (a.status === "INACTIVE" && perms.canActivate) x += `<button type="button" data-status="${esc(a.id)}" data-next="ACTIVE">On</button>`;
+      return x;
+    }
+
+    function treeRow(a) {
+      return `
+        <div class="glm-node ${a.is_group ? "is-group" : ""} ${a.status === "INACTIVE" ? "is-inactive" : ""}" data-account-id="${esc(a.id)}">
+          <span class="glm-code">${esc(a.gl_code)}</span>
+          <span class="glm-name">
+            ${a.is_group ? `<button type="button" class="glm-expand" data-toggle="${esc(a.id)}" aria-label="Expand or collapse">−</button>` : ""}
+            ${a.is_group ? `<span class="glm-grp-icon">📁</span>` : ""}
+            ${esc(a.account_name)}
+          </span>
+          <span class="glm-type">${typeBadge(a.account_type)}</span>
+          <span class="glm-sub"><span class="glm-badge ${a.is_group ? "glm-badge-group" : "glm-badge-sub"}">${a.is_group ? "GROUP" : esc(a.sub_ledger_type)}</span></span>
+          <span class="glm-balance"><span class="${a.normal_balance === "DEBIT" ? "glm-badge-dr" : "glm-badge-cr"}">${esc(a.normal_balance)}</span></span>
+          <span class="glm-state"><span class="glm-badge ${a.status === "ACTIVE" ? "glm-badge-active" : "glm-badge-inactive"}">${esc(a.status)}</span></span>
+          <span class="glm-row-actions">${actions(a)}</span>
+        </div>`;
+    }
+
+    function draw() {
+      const rows = filters();
+      const known = new Map(accounts.map(a => [a.id, a]));
+      const treeRows = rows.slice();
+      rows.forEach(a => {
+        let p = known.get(a.parent_gl_id);
+        while (p) {
+          if (!treeRows.some(x => x.id === p.id)) treeRows.push(p);
+          p = known.get(p.parent_gl_id);
+        }
+      });
+
+      $(root, "[data-result-count]").textContent = rows.length + " accounts";
+      $(root, '[data-count="all"]').textContent = accounts.length;
+      $(root, '[data-count="groups"]').textContent = accounts.filter(a => a.is_group).length;
+      $(root, '[data-count="posting"]').textContent = accounts.filter(a => !a.is_group).length;
+      $(root, '[data-count="vehicle"]').textContent = accounts.filter(a => !a.is_group && a.sub_ledger_type === "VEHICLE").length;
+
+      if (view === "table") {
+        list.className = "glm-table-wrap";
+        const parentOpts = t => '<option value="">— Root (No Parent) —</option>' +
+          accounts.filter(a => a.is_group && a.status === "ACTIVE" && a.account_type === t)
+            .map(a => `<option value="${esc(a.id)}">${esc(a.gl_code + " · " + a.account_name)}</option>`).join("");
+
+        const inlineRow = perms.canCreate ? `
+          <tr class="glm-inline-row" data-inline-row data-sheet-row="new">
+            <td class="glm-row-index">＋</td>
+            <td><input id="gl-inline-code" name="gl_inline_code" data-inline-field="code" readonly placeholder="Auto"></td>
+            <td><input id="gl-inline-name" name="gl_inline_name" data-inline-field="name" maxlength="180" placeholder="Type new account name & press Enter…"></td>
+            <td><select id="gl-inline-type" name="gl_inline_type" data-inline-field="type">${T.map(t => `<option value="${t}">${t}</option>`).join("")}</select></td>
+            <td><select id="gl-inline-parent" name="gl_inline_parent" data-inline-field="parent">${parentOpts("ASSET")}</select></td>
+            <td><select id="gl-inline-kind" name="gl_inline_kind" data-inline-field="kind"><option value="false">LEDGER</option><option value="true">GROUP</option></select></td>
+            <td><select id="gl-inline-subledger" name="gl_inline_subledger" data-inline-field="subledger">${SUB_LEDGERS.map(t => `<option value="${t}">${t}</option>`).join("")}</select></td>
+            <td class="glm-cell-center"><span class="glm-badge-dr" data-inline-balance>DEBIT</span></td>
+            <td class="glm-cell-center"><input type="checkbox" id="gl-inline-gst" data-inline-field="gst" style="width:18px;height:18px;"></td>
+            <td><input id="gl-inline-tds" data-inline-field="tds" maxlength="12" placeholder="e.g. 194C"></td>
+            <td class="glm-cell-center"><span class="glm-badge glm-badge-active">ACTIVE</span></td>
+            <td class="glm-actions-cell"><button type="button" class="glm-inline-save" data-inline-save>＋ Save Row</button></td>
+          </tr>` : "";
+
+        const letters = ["", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"];
+        list.innerHTML = `
+          <table class="glm-table">
+            <thead>
+              <tr class="glm-col-letters">${letters.map(l => `<th>${l}</th>`).join("")}</tr>
+              <tr class="glm-col-headers">
+                <th>#</th>
+                <th>GL Code</th>
+                <th>Account Name</th>
+                <th>Type</th>
+                <th>Parent Group</th>
+                <th>Nature</th>
+                <th>Sub-Ledger</th>
+                <th>Normal Bal.</th>
+                <th>GST</th>
+                <th>TDS</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${inlineRow}
+              ${rows.map((a, i) => {
+                const depth = getDepth(a, known);
+                const padPx = depth > 0 ? depth * 16 : 0;
+                const prefix = depth > 0 ? `<span class="glm-indent-dot">└</span>` : (a.is_group ? `<span class="glm-grp-icon">📁</span>` : "");
+                return `
+                  <tr data-sheet-row="${esc(a.id)}" data-account-id="${esc(a.id)}" class="${a.is_group ? "is-group" : ""} ${a.status === "INACTIVE" ? "is-inactive" : ""}">
+                    <td class="glm-row-index">${i + 1}</td>
+                    <td class="glm-cell-code">${esc(a.gl_code)}</td>
+                    <td class="glm-cell-name" title="${esc(a.account_name)}" style="padding-left:${12 + padPx}px;">${prefix}${esc(a.account_name)}</td>
+                    <td class="glm-cell-center">${typeBadge(a.account_type)}</td>
+                    <td title="${esc(a.parent_group || "")}">${a.parent_group ? esc(a.parent_group) : '<span class="glm-muted">— Root —</span>'}</td>
+                    <td class="glm-cell-center"><span class="glm-badge ${a.is_group ? "glm-badge-group" : "glm-badge-ledger"}">${a.is_group ? "GROUP" : "LEDGER"}</span></td>
+                    <td class="glm-cell-center">${a.sub_ledger_type && a.sub_ledger_type !== "NONE" ? `<span class="glm-badge glm-badge-sub">${esc(a.sub_ledger_type)}</span>` : '<span class="glm-muted">—</span>'}</td>
+                    <td class="glm-cell-center"><span class="${a.normal_balance === "DEBIT" ? "glm-badge-dr" : "glm-badge-cr"}">${esc(a.normal_balance)}</span></td>
+                    <td class="glm-cell-center">${a.gst_applicable ? "<strong>YES</strong>" : '<span class="glm-muted">—</span>'}</td>
+                    <td class="glm-cell-center">${a.tds_section ? esc(a.tds_section) : '<span class="glm-muted">—</span>'}</td>
+                    <td class="glm-cell-center"><span class="glm-badge ${a.status === "ACTIVE" ? "glm-badge-active" : "glm-badge-inactive"}">${esc(a.status)}</span></td>
+                    <td class="glm-actions-cell"><div class="glm-row-actions">${actions(a)}</div></td>
+                  </tr>`;
+              }).join("")}
+            </tbody>
+          </table>`;
+        refreshInlineCode();
+      } else {
+        list.className = "glm-tree";
+        const branch = (p, d) => treeRows.filter(a => a.parent_gl_id === p)
+          .map(a => `<div class="glm-tree-item" style="--depth:${d}">${treeRow(a)}${a.is_group ? `<div class="glm-children" data-children-of="${esc(a.id)}">${branch(a.id, d + 1)}</div>` : ""}</div>`).join("");
+        list.innerHTML = T.map(t =>
+          `<section class="glm-root-type"><h4>${ROOT[t]}</h4>${treeRows.filter(a => a.account_type === t && !a.parent_gl_id).map(a => `<div class="glm-tree-item">${treeRow(a)}${a.is_group ? `<div class="glm-children" data-children-of="${esc(a.id)}">${branch(a.id, 1)}</div>` : ""}</div>`).join("")}</section>`
+        ).join("");
+      }
+    }
+
+    async function refreshInlineCode() {
+      const tr = root.querySelector("[data-inline-row]");
+      if (!tr) return;
+      const type = tr.querySelector('[data-inline-field="type"]').value;
+      const parentSelect = tr.querySelector('[data-inline-field="parent"]');
+      let parent = parentSelect.value;
+      const balEl = tr.querySelector("[data-inline-balance]");
+      balEl.textContent = normal(type);
+      balEl.className = normal(type) === "DEBIT" ? "glm-badge-dr" : "glm-badge-cr";
+      const validParent = accounts.some(a => a.id === parent && a.is_group && a.status === "ACTIVE" && a.account_type === type);
+      if (parent && !validParent) parent = "";
+      parentSelect.innerHTML = '<option value="">— Root (No Parent) —</option>' +
+        accounts.filter(a => a.is_group && a.status === "ACTIVE" && a.account_type === type)
+          .map(a => `<option value="${esc(a.id)}">${esc(a.gl_code + " · " + a.account_name)}</option>`).join("");
+      parentSelect.value = parent;
+      try {
+        const q = new URLSearchParams({ type });
+        if (parent) q.set("parent_gl_id", parent);
+        const d = await req(API + "/next-code?" + q);
+        const code = tr.querySelector('[data-inline-field="code"]');
+        if (code && tr.isConnected) code.value = d.gl_code;
+      } catch (e) {
+        msg(root, e.message, "error");
+      }
+    }
+
+    async function saveInlineRow() {
+      const tr = root.querySelector("[data-inline-row]");
+      if (!tr) return;
+      const get = k => tr.querySelector('[data-inline-field="' + k + '"]');
+      const name = get("name").value.trim();
+      const code = get("code").value.trim();
+      const type = get("type").value;
+      const parent = get("parent").value;
+      const isGroup = get("kind").value === "true";
+      if (!name) {
+        get("name").focus();
+        msg(root, "Enter an account name before saving the row.", "error");
+        return;
+      }
+      if (!code) {
+        await refreshInlineCode();
+        msg(root, "GL code suggestion refreshed. Click Save Row again.", "error");
+        return;
+      }
+      const duplicate = accounts.find(a => a.gl_code === code);
+      if (duplicate) {
+        msg(root, `Duplicate GL Code ${code} already belongs to ${duplicate.account_name}.`, "error");
+        return;
+      }
+      const button = tr.querySelector("[data-inline-save]");
+      button.disabled = true;
+      const payload = {
+        gl_code: code,
+        account_name: name,
+        account_type: type,
+        parent_gl_id: parent || "",
+        is_group: isGroup,
+        sub_ledger_type: isGroup ? "NONE" : get("subledger").value,
+        gst_applicable: Boolean(get("gst")?.checked),
+        tds_section: (get("tds")?.value || "").trim().toUpperCase(),
+        allow_manual_journal: true
+      };
+      try {
+        await req(API, payload, "POST");
+        msg(root, `GL account ${code} · ${name} saved.`, "success");
+        await load();
+      } catch (e) {
+        msg(root, e.message, "error");
+      } finally {
+        if (button.isConnected) button.disabled = false;
+      }
+    }
+
+    function createCombo(kind, hidden, source, opts = {}) {
+      const wrap = root.querySelector('[data-combo="' + kind + '"]');
+      const input = wrap.querySelector('[data-combo-input="' + kind + '"]');
+      const menu = wrap.querySelector('[data-combo-menu="' + kind + '"]');
+      const clear = wrap.querySelector('[data-combo-clear="' + kind + '"]');
+      let items = [], active = -1;
+      const close = () => { menu.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
+      const setValue = v => { hidden.value = v || ""; const found = items.find(x => x.value === hidden.value); input.value = found?.label || v || ""; };
+      const renderMenu = () => {
+        const q = input.value.trim().toLowerCase();
+        const matches = items.filter(x => (x.label + " " + (x.search || "") + " " + (x.type || "") + " " + (x.kind || "")).toLowerCase().includes(q));
+        menu.innerHTML = matches.map((x, i) =>
+          `<button type="button" class="glm-combo-option" role="option" aria-selected="false" data-combo-value="${esc(x.value)}" data-combo-index="${i}"><span><b>${esc(x.label)}</b><small>${esc(x.type || "")}</small></span><span class="glm-combo-badges"><i>${esc(x.type || "")}</i><i>${esc(x.kind || "POSTING")}</i></span></button>`
+        ).join("");
+        if (opts.addable && q && !matches.some(x => x.label.toLowerCase() === q || x.label.toLowerCase().endsWith(" · " + q))) {
+          menu.innerHTML += `<button type="button" class="glm-combo-create" data-combo-create="1">＋ Create "${esc(input.value.trim())}"</button>`;
+        }
+        if (!menu.innerHTML) menu.innerHTML = '<div class="glm-combo-empty">No matching options</div>';
+        menu.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        active = -1;
+      };
+      const choose = x => { hidden.value = x.value; input.value = x.label; close(); input.dispatchEvent(new Event("change", { bubbles: true })); };
+      input.addEventListener("focus", renderMenu);
+      input.addEventListener("input", () => { hidden.value = ""; renderMenu(); });
+      input.addEventListener("blur", () => {
+        if (opts.kind === "tds" && input.value.trim()) {
+          hidden.value = input.value.trim().toUpperCase();
+          input.value = hidden.value;
+        }
+      });
+      input.addEventListener("keydown", ev => {
+        let optsList = [...menu.querySelectorAll("[data-combo-value]")];
+        if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+          ev.preventDefault();
+          if (menu.hidden) { renderMenu(); optsList = [...menu.querySelectorAll("[data-combo-value]")]; }
+          if (!optsList.length) return;
+          active = (active + (ev.key === "ArrowDown" ? 1 : -1) + optsList.length) % optsList.length;
+          optsList.forEach((n, i) => n.setAttribute("aria-selected", String(i === active)));
+          optsList[active]?.scrollIntoView({ block: "nearest" });
+        } else if (ev.key === "Enter") {
+          ev.preventDefault();
+          if (active >= 0 && optsList[active]) choose(items.find(x => x.value === optsList[active].dataset.comboValue));
+          else if (opts.addable && input.value.trim()) create(input.value.trim());
+          else if (opts.kind === "tds" && input.value.trim()) { hidden.value = input.value.trim().toUpperCase(); input.value = hidden.value; close(); }
+        } else if (ev.key === "Escape") close();
+      });
+      menu.addEventListener("click", ev => {
+        const b = ev.target.closest("[data-combo-value]");
+        if (b) choose(items.find(x => x.value === b.dataset.comboValue));
+        else if (ev.target.closest("[data-combo-create]")) create(input.value.trim());
+      });
+      clear.addEventListener("click", () => { hidden.value = ""; input.value = ""; close(); input.focus(); });
+      async function create(name) {
+        if (!opts.addable) return;
+        const b = menu.querySelector("[data-combo-create]");
+        if (b) b.disabled = true;
+        try {
+          const d = await opts.onCreate(name);
+          items = source();
+          setValue(d.id);
+          msg(root, "Parent group created: " + name, "success");
+        } catch (e) {
+          msg(root, e.message, "error");
+        } finally {
+          renderMenu();
+        }
+      }
+      return { setItems(v) { items = v || []; }, setValue, refresh: renderMenu };
+    }
+
+    const parentCombo = createCombo(
+      "parent",
+      form.elements.parent_gl_id,
+      () => accounts.filter(a => a.is_group && a.status === "ACTIVE" && a.account_type === form.elements.account_type.value)
+        .map(a => ({ value: a.id, label: a.gl_code + " · " + a.account_name, search: a.gl_code + " " + a.account_name + " " + (a.parent_group || ""), type: a.account_type, kind: "GROUP" })),
+      {
+        addable: true,
+        onCreate: async name => {
+          if (!perms.canCreate) throw Error("Finance/Admin permission required to create a parent group.");
+          const type = form.elements.account_type.value;
+          const d = await req(API, { account_type: type, account_name: name, is_group: true, parent_gl_id: "", sub_ledger_type: "NONE", allow_manual_journal: false }, "POST");
+          await load();
+          return d.account || d;
+        }
+      }
+    );
+
+    const tdsCombo = createCombo("tds", form.elements.tds_section, () => [], { kind: "tds" });
+    tdsCombo.setItems(["194C", "194I", "194J", "194H", "194Q"].map(x => ({ value: x, label: x, search: "TDS section " + x, type: "TDS", kind: "SECTION" })));
+
+    root.addEventListener("click", ev => {
+      if (!ev.target.closest(".glm-combo")) root.querySelectorAll(".glm-combo-menu").forEach(m => { m.hidden = true; });
+    });
+
+    async function load() {
+      try {
+        const d = await req(API + "?status=ALL");
+        accounts = d.accounts || [];
+        perms = d.permissions || {};
+        $(root, '[data-action="new"]').hidden = !perms.canCreate;
+        $(root, '[data-action="new-row"]').hidden = !perms.canCreate;
+        $(root, '[data-action="seed"]').hidden = !perms.canSeed;
+        draw();
+        const status = root.querySelector("[data-sheet-status]");
+        if (status) status.textContent = `Loaded · ${accounts.length} GL accounts`;
+        msg(root, `Chart of Accounts loaded (${accounts.length} records).`, "success");
+      } catch (e) {
+        msg(root, e.message, "error");
+      }
+    }
+
+    function parents(value) {
+      const hidden = form.elements.parent_gl_id;
+      const t = form.elements.account_type.value;
+      hidden.value = value || "";
+      parentCombo.setItems(
+        accounts.filter(a => a.is_group && a.status === "ACTIVE" && a.account_type === t && a.id !== editing?.id)
+          .map(a => ({ value: a.id, label: a.gl_code + " · " + a.account_name, search: a.gl_code + " " + a.account_name + " " + (a.parent_group || ""), type: a.account_type, kind: "GROUP" }))
+      );
+      parentCombo.setValue(value || "");
+    }
+
+    async function suggest() {
+      const t = form.elements.account_type.value;
+      const p = form.elements.parent_gl_id.value;
+      form.elements.normal_balance.value = normal(t);
+      parents(p);
+      try {
+        const u = new URLSearchParams({ type: t });
+        if (p) u.set("parent_gl_id", p);
+        const d = await req(API + "/next-code?" + u);
+        if (!editing || form.elements.account_type.value !== editing.account_type) form.elements.gl_code.value = d.gl_code;
+      } catch (e) {
+        msg(root, e.message, "error");
+      }
+    }
+
+    function open(a, presetParent = null) {
+      editing = a || null;
+      form.reset();
+      $(root, "[data-form-title]").textContent = a ? "Edit GL Account" : "Create GL Account";
+      form.elements.account_type.value = a?.account_type || presetParent?.account_type || "ASSET";
+      form.elements.account_name.value = a?.account_name || "";
+      form.elements.gl_code.value = a?.gl_code || "";
+      form.elements.is_group.value = String(!!a?.is_group);
+      form.elements.sub_ledger_type.value = a?.sub_ledger_type || "NONE";
+      form.elements.tds_section.value = a?.tds_section || "";
+      tdsCombo.setValue(a?.tds_section || "");
+      form.elements.gst_applicable.checked = !!a?.gst_applicable;
+      form.elements.allow_manual_journal.checked = a?.allow_manual_journal !== false;
+      form.elements.normal_balance.value = normal(form.elements.account_type.value);
+      parents(a?.parent_gl_id || presetParent?.id || "");
+      form.elements.gl_code.readOnly = !!a;
+      modal.hidden = false;
+      if (!a) suggest();
+    }
+
+    function close() {
+      modal.hidden = true;
+      editing = null;
+    }
+
+    form.elements.account_type.addEventListener("change", () => { parents(""); suggest(); });
+    form.elements.parent_gl_id.addEventListener("change", suggest);
+
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const b = $(form, "[data-save]");
+      b.disabled = true;
+      const d = Object.fromEntries(new FormData(form).entries());
+      d.is_group = d.is_group === "true";
+      d.gst_applicable = form.elements.gst_applicable.checked;
+      d.allow_manual_journal = form.elements.allow_manual_journal.checked;
+      const duplicate = accounts.find(a => a.gl_code === d.gl_code && a.id !== editing?.id);
+      if (duplicate) {
+        msg(root, `Duplicate GL Code ${d.gl_code} already belongs to ${duplicate.account_name}.`, "error");
+        b.disabled = false;
+        return;
+      }
+      try {
+        await req(editing ? API + "/" + editing.id : API, d, editing ? "PATCH" : "POST");
+        close();
+        await load();
+        msg(root, "GL account saved.", "success");
+      } catch (e) {
+        msg(root, e.message, "error");
+      } finally {
+        b.disabled = false;
+      }
+    });
+
+    root.addEventListener("click", async ev => {
+      const b = ev.target.closest("button");
+      if (!b) return;
+      if (b.dataset.inlineSave !== undefined) { saveInlineRow(); return; }
+      if (b.dataset.action === "refresh") { load(); return; }
+      if (b.dataset.action === "csv") { csv(filters()); return; }
+      if (b.dataset.action === "new-row") {
+        view = "table";
+        root.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("is-active", x.dataset.view === "table"));
+        draw();
+        root.querySelector('[data-inline-field="name"]')?.focus();
+        msg(root, "New Excel row ready — enter Account Name and press Enter to save.", "success");
+        return;
+      }
+      if (b.dataset.action === "new") { open(null); return; }
+      if (b.dataset.action === "close") { close(); return; }
+      if (b.dataset.action === "seed") {
+        if (!perms.canSeed) return;
+        b.disabled = true;
+        try {
+          const d = await req(API + "/seed", {});
+          await load();
+          msg(root, d.message, "success");
+        } catch (e) {
+          msg(root, e.message, "error");
+        } finally {
+          b.disabled = false;
+        }
+        return;
+      }
+      if (b.dataset.addChild) {
+        const parent = accounts.find(x => x.id === b.dataset.addChild);
+        if (parent) open(null, parent);
+        return;
+      }
+      if (b.dataset.edit) {
+        const a = accounts.find(x => x.id === b.dataset.edit);
+        if (a) open(a);
+        return;
+      }
+      if (b.dataset.status) {
+        b.disabled = true;
+        try {
+          await req(API + "/" + b.dataset.status + "/status", { status: b.dataset.next });
+          await load();
+        } catch (e) {
+          msg(root, e.message, "error");
+        }
+        return;
+      }
+      if (b.dataset.toggle) {
+        const kids = root.querySelector('[data-children-of="' + b.dataset.toggle + '"]');
+        if (kids) {
+          kids.hidden = !kids.hidden;
+          b.textContent = kids.hidden ? "+" : "−";
+        }
+        return;
+      }
+      if (b.dataset.view) {
+        view = b.dataset.view;
+        root.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("is-active", x === b));
+        draw();
+      }
+    });
+
+    root.addEventListener("click", ev => {
+      const td = ev.target.closest(".glm-table td");
+      if (td) {
+        root.querySelectorAll(".glm-table td.is-selected").forEach(x => x.classList.remove("is-selected"));
+        td.classList.add("is-selected");
+        const tr = td.parentElement;
+        const cell = td.cellIndex;
+        const ref = cell === 0 ? "#" : String.fromCharCode(64 + cell);
+        const rNum = tr.sectionRowIndex + 1;
+        const box = root.querySelector("[data-active-cell]");
+        const value = root.querySelector("[data-cell-value]");
+        if (box) box.textContent = ref + rNum;
+        if (value) value.textContent = td.innerText.trim() || "—";
+        const status = root.querySelector("[data-sheet-selection]");
+        if (status) status.textContent = `Row ${rNum} · Column ${ref}`;
+      }
+    });
+
+    root.addEventListener("dblclick", ev => {
+      const tr = ev.target.closest("[data-account-id]");
+      if (tr) {
+        const a = accounts.find(x => x.id === tr.dataset.accountId);
+        if (a) open(a);
+      }
+    });
+
+    root.addEventListener("change", ev => {
+      if (ev.target.matches('[data-inline-field="type"],[data-inline-field="parent"]')) refreshInlineCode();
+    });
+
+    root.addEventListener("keydown", ev => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s" && view === "table") {
+        ev.preventDefault();
+        saveInlineRow();
+        return;
+      }
+      if (ev.key === "Enter" && ev.target.closest("[data-inline-row]")) {
+        ev.preventDefault();
+        saveInlineRow();
+        return;
+      }
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(ev.key) && ev.target.matches(".glm-table td")) {
+        ev.preventDefault();
+        const td = ev.target;
+        const tr = td.parentElement;
+        const rows = [...tr.parentElement.rows];
+        const ri = rows.indexOf(tr);
+        const ci = td.cellIndex;
+        const nr = Math.max(0, Math.min(rows.length - 1, ri + (ev.key === "ArrowDown" ? 1 : ev.key === "ArrowUp" ? -1 : 0)));
+        const nc = Math.max(0, Math.min(rows[nr].cells.length - 1, ci + (ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0)));
+        rows[nr].cells[nc]?.click();
+        rows[nr].cells[nc]?.focus();
+      }
+    });
+
+    root.querySelectorAll("[data-filter]").forEach(x => {
+      x.addEventListener(x.dataset.filter === "q" ? "input" : "change", () => {
+        if (x.dataset.filter === "q") {
+          clearTimeout(timer);
+          timer = setTimeout(draw, 140);
+        } else {
+          draw();
+        }
+      });
+    });
+
+    load();
+  }
+
+  window.erpGlCombobox = {
+    async mount(host, options = {}) {
+      if (!host) throw Error("GL combobox host is required");
+      const name = options.name || "gl_account_id";
+      const wrap = document.createElement("div");
+      wrap.className = "glm-combo";
+      wrap.innerHTML = `<input type="hidden" name="${esc(name)}"><input type="text" class="glm-combo-input" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(options.placeholder || "Search GL code or account name…")}"><button type="button" class="glm-combo-clear" aria-label="Clear selection">×</button><div class="glm-combo-menu" role="listbox" hidden></div>`;
+      host.replaceChildren(wrap);
+      const hidden = wrap.querySelector('input[type="hidden"]');
+      const input = wrap.querySelector('input[type="text"]');
+      const menu = wrap.querySelector(".glm-combo-menu");
+      let items = [], active = -1;
+      const load = async () => {
+        const params = new URLSearchParams({ status: "ACTIVE" });
+        if (options.type) params.set("type", options.type);
+        if (options.is_group !== undefined) params.set("is_group", String(options.is_group));
+        const d = await req(API + "?" + params);
+        items = (d.accounts || []).map(a => ({ value: a.id, label: a.gl_code + " · " + a.account_name, search: a.gl_code + " " + a.account_name + " " + (a.parent_group || ""), type: a.account_type, kind: a.is_group ? "GROUP" : "POSTING" }));
+      };
+      const close = () => { menu.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
+      const drawMenu = () => {
+        const q = input.value.trim().toLowerCase();
+        const found = items.filter(a => (a.label + " " + a.search).toLowerCase().includes(q));
+        menu.innerHTML = found.map((a, i) =>
+          `<button type="button" class="glm-combo-option" role="option" data-i="${i}" data-v="${esc(a.value)}"><span><b>${esc(a.label)}</b></span><span class="glm-combo-badges"><i>${esc(a.type)}</i><i>${esc(a.kind)}</i></span></button>`
+        ).join("") || '<div class="glm-combo-empty">No matching GL accounts</div>';
+        menu.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        active = -1;
+      };
+      const choose = a => { hidden.value = a.value; input.value = a.label; close(); options.onChange?.(a); };
+      input.addEventListener("focus", drawMenu);
+      input.addEventListener("input", drawMenu);
+      input.addEventListener("keydown", e => {
+        let rows = [...menu.querySelectorAll("[data-v]")];
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (menu.hidden) { drawMenu(); rows = [...menu.querySelectorAll("[data-v]")]; }
+          if (!rows.length) return;
+          active = (active + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+          rows.forEach((n, i) => n.setAttribute("aria-selected", String(i === active)));
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          if (rows[active]) choose(items.find(a => a.value === rows[active].dataset.v));
+        } else if (e.key === "Escape") close();
+      });
+      menu.addEventListener("click", e => { const b = e.target.closest("[data-v]"); if (b) choose(items.find(a => a.value === b.dataset.v)); });
+      wrap.querySelector(".glm-combo-clear").addEventListener("click", () => { hidden.value = ""; input.value = ""; close(); options.onChange?.(null); });
+      await load();
+      if (options.value) { const found = items.find(a => a.value === options.value); if (found) choose(found); }
+      return { refresh: load, get value() { return hidden.value; }, setValue(v) { const a = items.find(x => x.value === v); hidden.value = a?.value || ""; input.value = a?.label || ""; }, focus() { input.focus(); } };
+    }
+  };
+
+  window.erpGlMaster = { render };
 })();

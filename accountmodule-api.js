@@ -18,7 +18,7 @@ async function ensureSchema(pool){
  return schemaPromise;
 }
 function error(code,msg){throw Object.assign(new Error(msg),{statusCode:code});}
-async function permit(pool,user,cid,action){if(action==="VIEW")return true;return user.is_super_admin===true||require("../security-engine").checkPermission(pool,user.user_id,cid,"FIN_GL_MASTER",action);}
+async function permit(pool,user,cid,action){if(action==="VIEW")return true;return user.is_super_admin===true||require("./security-engine").checkPermission(pool,user.user_id,cid,"FIN_GL_MASTER",action);}
 async function context(req,user,session,pool,resolveAuthorizedCompanyId,hasCompanyAccess){
  const cid=await resolveAuthorizedCompanyId(req,user,session);
  if(session.mode!=="admin"||!cid||!await hasCompanyAccess(user,cid))error(403,"COMPANY ACCESS DENIED");
@@ -61,8 +61,7 @@ async function nextCode(pool,cid,type,parent){
  return {gl_code:String(r.rows[0].n),parent_group:null};
 }
 async function usage(pool,cid,id){const r=await pool.query("SELECT COUNT(*)::int AS n FROM public.gl_account_usage WHERE company_id=$1 AND gl_account_id=$2",[cid,id]);return r.rows[0].n;}
-async function seed(pool,cid){
- const R=[
+const DEFAULT_COA_ROWS=[
  ["1100","Cash & Bank","ASSET",null,1,"NONE",0,null],["1100-001","Cash in Hand","ASSET","1100",0,"NONE",0,null],["1100-002","Operating Bank Accounts","ASSET","1100",0,"BANK",0,null],["1100-003","FASTag Wallet","ASSET","1100",0,"BANK",0,null],
  ["1200","Accounts Receivable","ASSET",null,1,"NONE",0,null],["1200-001","Trade Debtors - Freight","ASSET","1200",0,"CUSTOMER",1,null],["1200-002","Unbilled Revenue","ASSET","1200",0,"NONE",1,null],
  ["1300","Loans, Advances & Deposits","ASSET",null,1,"NONE",0,null],["1300-001","Driver Trip Advances","ASSET","1300",0,"EMPLOYEE",0,null],["1300-002","Security Deposits","ASSET","1300",0,"NONE",0,null],
@@ -76,7 +75,9 @@ async function seed(pool,cid){
  ["5100","Direct Trip & Fleet Expenses","EXPENSE",null,1,"NONE",0,null],["5100-001","Lorry Hire / Attached Vehicle Expense","EXPENSE","5100",0,"VENDOR",0,null],["5100-002","Market Vehicle Hire Expense","EXPENSE","5100",0,"VENDOR",0,null],["5100-003","Diesel & Fuel Expense","EXPENSE","5100",0,"VEHICLE",1,null],["5100-004","Toll & Border Charges","EXPENSE","5100",0,"NONE",0,null],["5100-005","Driver Trip Allowance / Bata","EXPENSE","5100",0,"EMPLOYEE",0,null],
  ["5200","Maintenance & Statutory","EXPENSE",null,1,"NONE",0,null],["5200-001","Repairs & Maintenance","EXPENSE","5200",0,"VEHICLE",1,null],["5200-002","Tyre & Spares Expense","EXPENSE","5200",0,"VEHICLE",1,null],["5200-003","Vehicle Insurance, Fitness & Permit Expense","EXPENSE","5200",0,"VEHICLE",0,null],
  ["5300","Admin & Payroll","EXPENSE",null,1,"NONE",0,null],["5300-001","Staff & Driver Salaries","EXPENSE","5300",0,"EMPLOYEE",0,null],["5300-002","Office Rent","EXPENSE","5300",0,"NONE",0,null],["5300-003","Depreciation Expense","EXPENSE","5300",0,"VEHICLE",0,null]
- ];
+];
+async function seed(pool,cid){
+ const R=DEFAULT_COA_ROWS;
  const ids=new Map();
  for(const x of R){
   const p=x[3]?ids.get(x[3]):null;
@@ -111,13 +112,14 @@ async function handle(ctx){
    if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");
    const u=new URL(req.url,"http://localhost"),ownership=String(u.searchParams.get("ownership_type")||"").toUpperCase();
    if(!["OWNED","ATTACHED","MARKET"].includes(ownership))return deny(res,400,"OWNERSHIP TYPE MUST BE OWNED, ATTACHED OR MARKET");
+   const dRows=await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND gl_code=ANY($2::text[]) AND status='ACTIVE' AND is_group=FALSE",[cid,["1519-001","5300-003","2200-001","5200-001","5200-002","5100-003","5200-003","5100-001","5100-002","2100-001"]]);
+   const byCode=code=>dRows.rows.find(x=>x.gl_code===code)||null;
    if(ownership==="OWNED"){
     const a=await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND account_type='ASSET' AND is_group=FALSE AND status='ACTIVE' ORDER BY gl_code",[cid]);
-    return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:true,assetAccounts:a.rows,hireExpense:null,vendorPayable:null});
+    return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:true,assetAccounts:a.rows,hireExpense:null,vendorPayable:null,accumDepreciation:byCode("1519-001"),depExpense:byCode("5300-003"),loanLiability:byCode("2200-001"),maintExpense:byCode("5200-001"),tyreExpense:byCode("5200-002"),fuelExpense:byCode("5100-003"),complianceExpense:byCode("5200-003")});
    }
    const hireCode=ownership==="ATTACHED"?"5100-001":"5100-002";
-   const r=await pool.query("SELECT id,gl_code,account_name,account_type,is_group,sub_ledger_type FROM public.gl_accounts WHERE company_id=$1 AND gl_code=ANY($2::text[]) AND status='ACTIVE' AND is_group=FALSE",[cid,[hireCode,"2100-001"]]);
-   return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:false,assetAccounts:[],hireExpense:r.rows.find(x=>x.gl_code===hireCode)||null,vendorPayable:r.rows.find(x=>x.gl_code==="2100-001")||null});
+   return sendJson(res,200,{success:true,ownershipType:ownership,assetGlEnabled:false,assetAccounts:[],hireExpense:byCode(hireCode),vendorPayable:byCode("2100-001"),accumDepreciation:null,depExpense:null,loanLiability:null,maintExpense:byCode("5200-001"),tyreExpense:byCode("5200-002"),fuelExpense:byCode("5100-003"),complianceExpense:byCode("5200-003")});
   }
   if(req.method==="GET"&&urlPath===base+"/next-code"){
    if(!await permit(pool,user,cid,"VIEW"))return deny(res,403,"GL MASTER VIEW ACCESS DENIED");
@@ -159,4 +161,4 @@ async function handle(ctx){
   return deny(res,404,"GL MASTER ENDPOINT NOT FOUND");
  }catch(e){console.error("[GL MASTER API]",e);return deny(res,e.statusCode||500,e.message||"GL MASTER REQUEST FAILED");}
 }
-module.exports={handle,ensureSchema};
+module.exports={handle,ensureSchema,DEFAULT_COA_ROWS,BALANCE,TYPES};
