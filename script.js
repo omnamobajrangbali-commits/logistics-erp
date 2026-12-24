@@ -2141,6 +2141,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "VHC-04", group: "MASTER", title: "Vehicle Accounting Form", module: "MST", desc: "Accounting & asset records linked to Vehicle ID", aliases: "vehicle accounting asset ledger cost" },
     { code: "VHC-REG", group: "MASTER", title: "Vehicle Master Register", module: "MST", desc: "Unified register of all 4 Vehicle forms with Excel export", aliases: "vehicle register combined all export master" },
     { code: "GL-01", group: "FINANCE", title: "Chart of Accounts (GL Master)", module: "FIN", desc: "Excel-style Chart of Accounts, GL hierarchy, GST/TDS flags & Vehicle GL links", aliases: "gl chart of accounts coa finance ledger account master" },
+    { code: "TAX-01", group: "FINANCE", title: "TDS & TCS Master (Compliance & Taxes)", module: "FIN", desc: "Domestic TDS, Foreign TDS and TCS section directory with date-effective rates and thresholds", aliases: "tax tds tcs compliance section 194 195 206c 397 206aa" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
     { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
@@ -2164,6 +2165,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
     if (compact === "GL01" || compact === "GL" || compact === "COA" || compact === "CHARTOFACCOUNTS") return "GL-01";
+    if (compact === "TAX01" || compact === "TAX" || compact === "TDS" || compact === "TCS" || compact === "TDSTCS" || compact === "TAXMASTER") return "TAX-01";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
     if (compact === "BUD01" || compact === "BUD" || compact === "BUDGET" || compact === "BUDGETING") return "BUD-01";
     if (MODULE_CODES.has(compact)) return compact;
@@ -2608,6 +2610,14 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms?.openGlMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED FINANCE · GL-01 CHART OF ACCOUNTS", "success");
       if (input) input.value = "GL-01";
+      return;
+    }
+
+    if (code === "TAX-01") {
+      prepareWorkspaceModuleScreen("FINANCE · COMPLIANCE & TAXES (TAX-01)", "TAX-01");
+      window.erpForms?.openTaxMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      setTcodeStatus("OPENED FINANCE · TAX-01 TDS & TCS MASTER", "success");
+      if (input) input.value = "TAX-01";
       return;
     }
 

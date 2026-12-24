@@ -1,0 +1,479 @@
+"use strict";
+(() => {
+  const API = "/api/finance/tax-master";
+  const CATEGORIES = ["Domestic TDS", "Foreign TDS", "TCS"];
+  const TRIGGERS = ["CREDIT", "PAYMENT", "BOTH"];
+  const RESIDENTS = ["RESIDENT", "NON_RESIDENT", "BOTH"];
+  const PERIODS = ["PER_TX", "PER_MONTH", "ANNUAL", "EXCESS_OVER", "NONE"];
+
+  const $ = (r, s) => s === undefined ? document.querySelector(r) : (r && typeof r.querySelector === "function" ? r.querySelector(s) : null);
+  const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const cid = () => document.documentElement.dataset.activeCompanyId || "";
+  const fy = () => document.documentElement.dataset.financialYear || document.getElementById("financialYear")?.value || "2026-27";
+
+  async function req(path, body, method) {
+    const reqMethod = method || (body === undefined ? "GET" : "POST");
+    const h = { "x-company-id": cid(), "x-financial-year": fy() };
+    const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
+    if (body !== undefined) {
+      h["Content-Type"] = "application/json";
+      o.body = JSON.stringify(body);
+    }
+    const r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
+    const raw = await r.text();
+    let d = null;
+    if (raw) {
+      try { d = JSON.parse(raw); } catch { d = null; }
+    }
+    if (!d || typeof d !== "object") {
+      throw Error(`Unexpected response from Tax Master API (HTTP ${r.status || "ERR"}).`);
+    }
+    if (!r.ok || !d.success) throw Error(d.message || `TAX MASTER REQUEST FAILED (HTTP ${r.status})`);
+    return d;
+  }
+
+  function uniqueId(prefix) {
+    let n = 1;
+    while (document.getElementById(`${prefix}-${n}`)) n++;
+    return `${prefix}-${n}`;
+  }
+
+  function fmtNum(v) {
+    if (v === null || v === undefined || v === "") return "—";
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toLocaleString("en-IN", { maximumFractionDigits: 4 }) : esc(v);
+  }
+
+  function fmtRate(rule) {
+    if (!rule) return "—";
+    const i = rule.rate_individual_huf;
+    const o = rule.rate_others;
+    if (i !== null && i !== undefined && o !== null && o !== undefined) {
+      return Number(i) === Number(o) ? `${fmtNum(i)}%` : `Ind: ${fmtNum(i)}% · Oth: ${fmtNum(o)}%`;
+    }
+    if (i !== null && i !== undefined) return `Ind: ${fmtNum(i)}%`;
+    if (o !== null && o !== undefined) return `Oth: ${fmtNum(o)}%`;
+    return rule.rate_raw ? esc(rule.rate_raw.slice(0, 32)) : "—";
+  }
+
+  function fmtThreshold(rule) {
+    if (!rule) return "—";
+    const parts = [];
+    if (rule.threshold_single !== null && rule.threshold_single !== undefined) parts.push(`Single: ₹${fmtNum(rule.threshold_single)}`);
+    if (rule.threshold_annual !== null && rule.threshold_annual !== undefined) parts.push(`Annual: ₹${fmtNum(rule.threshold_annual)}`);
+    if (parts.length) return parts.join(" · ");
+    return rule.threshold_raw ? esc(rule.threshold_raw.slice(0, 34)) : "—";
+  }
+
+  function exportCsv(rows) {
+    const q = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+    const cols = ["category", "code", "old_section", "new_section_2025", "nature_of_payment", "default_return_form", "responsible_deductor", "deduction_trigger", "is_active"];
+    const header = [...cols, "rate_raw", "rate_individual_huf", "rate_others", "threshold_raw", "threshold_single", "threshold_annual", "threshold_period", "no_pan_rate_fallback", "effective_from", "needs_manual_review"];
+    const lines = [header.join(",")];
+    for (const s of rows) {
+      const ar = s.active_rule || {};
+      lines.push([...cols.map(k => q(s[k])), q(ar.rate_raw), q(ar.rate_individual_huf), q(ar.rate_others), q(ar.threshold_raw), q(ar.threshold_single), q(ar.threshold_annual), q(ar.threshold_period), q(ar.no_pan_rate_fallback), q(String(ar.effective_from || "").slice(0, 10)), q(ar.needs_manual_review)].join(","));
+    }
+    const u = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = u;
+    a.download = `RAJA-ERP-TDS-TCS-Master-${fy()}.csv`;
+    a.click();
+    URL.revokeObjectURL(u);
+  }
+
+  function render(host) {
+    const uid = uniqueId("txm");
+    host.innerHTML = `
+      <section class="txm-shell" id="${uid}">
+        <header class="txm-header">
+          <div>
+            <div class="txm-kicker">05 FINANCE · COMPLIANCE &amp; TAXES</div>
+            <h2>TDS &amp; TCS Master <small>TAX-01</small></h2>
+            <p>Offline, date-effective Indian tax sections &amp; rate rules (Domestic TDS, Foreign TDS, TCS). No external live tax API dependency.</p>
+          </div>
+          <div class="txm-header-actions">
+            <button type="button" class="txm-btn txm-btn-primary" data-action="open-import">↑ Import CSV</button>
+            <button type="button" class="txm-btn" data-action="seed-file" hidden>Seed Default File</button>
+            <button type="button" class="txm-btn" data-action="refresh">↻ Refresh</button>
+            <button type="button" class="txm-btn" data-action="export">↓ Export CSV</button>
+          </div>
+        </header>
+
+        <div class="txm-status" data-status role="status"></div>
+
+        <div class="txm-metrics">
+          <div><b data-cnt="total">0</b><span>Total Sections</span></div>
+          <div><b data-cnt="Domestic TDS">0</b><span>Domestic TDS</span></div>
+          <div><b data-cnt="Foreign TDS">0</b><span>Foreign TDS</span></div>
+          <div><b data-cnt="TCS">0</b><span>TCS</span></div>
+          <div class="is-warn"><b data-cnt="needsReview">0</b><span>Flagged for Review</span></div>
+        </div>
+
+        <div class="txm-toolbar">
+          <label class="txm-search" for="${uid}_q">⌕ <input id="${uid}_q" type="search" name="tax_search" aria-label="Search tax code, section or nature of payment" placeholder="Search code, old/new section, nature, form…" data-f="q"></label>
+          <select id="${uid}_cat" name="tax_category" aria-label="Filter by Category" data-f="category">
+            <option value="">All Categories</option>
+            ${CATEGORIES.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}
+          </select>
+          <select id="${uid}_trg" name="tax_trigger" aria-label="Filter by Deduction Trigger" data-f="trigger">
+            <option value="">All Triggers</option>
+            ${TRIGGERS.map(t => `<option value="${t}">${t}</option>`).join("")}
+          </select>
+          <select id="${uid}_rev" name="tax_review" aria-label="Filter by Review Status" data-f="review">
+            <option value="">All Rows</option>
+            <option value="true">Flagged for Review Only</option>
+          </select>
+          <label class="txm-date-filter" for="${uid}_asOf">As of <input id="${uid}_asOf" type="date" name="tax_as_of" data-f="txDate" value="${new Date().toISOString().slice(0, 10)}"></label>
+        </div>
+
+        <div class="txm-table-panel">
+          <div class="txm-table-head">
+            <span>TAX SECTION REGISTER (FIXED IDENTITY + ACTIVE RATE RULE)</span>
+            <span data-result-count>0 sections</span>
+          </div>
+          <div class="txm-table-wrap" data-table-wrap></div>
+        </div>
+
+        <!-- DETAIL / DATE-EFFECTIVE RULE DRAWER MODAL -->
+        <div class="txm-modal" data-detail-modal hidden>
+          <div class="txm-modal-card txm-modal-lg" role="dialog" aria-modal="true" aria-labelledby="${uid}_detTitle">
+            <div class="txm-modal-head">
+              <div>
+                <span class="txm-kicker" data-det-kicker>TAX SECTION</span>
+                <h3 id="${uid}_detTitle" data-det-title>Section Details &amp; Rate Rules</h3>
+              </div>
+              <button type="button" class="txm-close" data-action="close-detail" aria-label="Close modal">×</button>
+            </div>
+            <div data-det-body></div>
+            <form class="txm-rule-form" data-rule-form autocomplete="off">
+              <h4>Add Date-Effective Rate / Threshold Rule</h4>
+              <div class="txm-form-grid">
+                <div class="txm-field">
+                  <label for="${uid}_rEffFrom">Effective From *</label>
+                  <input id="${uid}_rEffFrom" name="effective_from" type="date" required value="${new Date().toISOString().slice(0, 10)}">
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rEffTo">Effective To (optional)</label>
+                  <input id="${uid}_rEffTo" name="effective_to" type="date">
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rRes">Resident Status</label>
+                  <select id="${uid}_rRes" name="resident_status">${RESIDENTS.map(r => `<option value="${r}">${r}</option>`).join("")}</select>
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rPeriod">Threshold Period</label>
+                  <select id="${uid}_rPeriod" name="threshold_period">${PERIODS.map(p => `<option value="${p}">${p}</option>`).join("")}</select>
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rInd">Rate · Individual / HUF (%)</label>
+                  <input id="${uid}_rInd" name="rate_individual_huf" type="number" step="0.0001" min="0" max="100" placeholder="e.g. 1">
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rOth">Rate · Others (%)</label>
+                  <input id="${uid}_rOth" name="rate_others" type="number" step="0.0001" min="0" max="100" placeholder="e.g. 2">
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rThrS">Threshold · Single (₹)</label>
+                  <input id="${uid}_rThrS" name="threshold_single" type="number" step="0.01" min="0" placeholder="e.g. 30000">
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rThrA">Threshold · Annual (₹)</label>
+                  <input id="${uid}_rThrA" name="threshold_annual" type="number" step="0.01" min="0" placeholder="e.g. 100000">
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rNoPan">No-PAN Fallback (%)</label>
+                  <input id="${uid}_rNoPan" name="no_pan_rate_fallback" type="number" step="0.0001" min="0" max="100" value="20">
+                </div>
+                <div class="txm-field">
+                  <label for="${uid}_rNote">Audit Note / Reference</label>
+                  <input id="${uid}_rNote" name="parse_note" type="text" maxlength="300" placeholder="e.g. Finance Act 2026 amendment">
+                </div>
+              </div>
+              <div class="txm-form-actions">
+                <button type="button" class="txm-btn" data-action="close-detail">Close</button>
+                <button type="submit" class="txm-btn txm-btn-primary" data-save-rule>Save New Rate Rule</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- IMPORT CSV MODAL -->
+        <div class="txm-modal" data-import-modal hidden>
+          <div class="txm-modal-card" role="dialog" aria-modal="true" aria-labelledby="${uid}_impTitle">
+            <div class="txm-modal-head">
+              <div>
+                <span class="txm-kicker">IDEMPOTENT CSV SEED LOADER</span>
+                <h3 id="${uid}_impTitle">Import New Text Document.txt (TDS &amp; TCS CSV)</h3>
+              </div>
+              <button type="button" class="txm-close" data-action="close-import" aria-label="Close modal">×</button>
+            </div>
+            <form data-import-form>
+              <div class="txm-field" style="margin-bottom:12px;">
+                <label for="${uid}_impFile">Upload CSV / TXT File</label>
+                <input id="${uid}_impFile" name="csv_file" type="file" accept=".csv,.txt,text/csv,text/plain">
+              </div>
+              <div class="txm-field" style="margin-bottom:12px;">
+                <label for="${uid}_impEff">Default Effective From Date</label>
+                <input id="${uid}_impEff" name="effective_from" type="date" value="2025-04-01" required>
+              </div>
+              <div class="txm-field" style="margin-bottom:12px;">
+                <label for="${uid}_impText">Or Paste CSV Contents Directly</label>
+                <textarea id="${uid}_impText" name="csvText" rows="8" placeholder="Paste Domestic TDS, Foreign TDS, and TCS CSV rows from New Text Document.txt..."></textarea>
+              </div>
+              <div class="txm-form-note">Re-importing upserts safely on <code>(category, code, old_section, new_section_2025)</code>. Existing user-added date-effective overrides are never overwritten.</div>
+              <div class="txm-form-actions">
+                <button type="button" class="txm-btn" data-action="close-import">Cancel</button>
+                <button type="submit" class="txm-btn txm-btn-primary" data-submit-import>Import &amp; Seed</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>`;
+
+    const root = document.getElementById(uid);
+    const wrap = $(root, "[data-table-wrap]");
+    const statusEl = $(root, "[data-status]");
+    const detailModal = $(root, "[data-detail-modal]");
+    const importModal = $(root, "[data-import-modal]");
+    const ruleForm = $(root, "[data-rule-form]");
+    const importForm = $(root, "[data-import-form]");
+
+    let rows = [];
+    let selectedId = null;
+    let canManage = false;
+    let timer = null;
+
+    const setMsg = (txt, cls = "") => {
+      statusEl.textContent = txt || "";
+      statusEl.className = "txm-status " + cls;
+    };
+
+    function drawTable() {
+      $(root, "[data-result-count]").textContent = `${rows.length} section${rows.length === 1 ? "" : "s"}`;
+      if (!rows.length) {
+        wrap.innerHTML = `
+          <div class="txm-empty">
+            <strong>No TDS &amp; TCS sections loaded yet.</strong>
+            <p><code>New Text Document.txt</code> was not found in the workspace. Upload or paste its CSV contents to seed Domestic TDS, Foreign TDS, and TCS idempotently.</p>
+            <button type="button" class="txm-btn txm-btn-primary" data-action="open-import">↑ Import New Text Document.txt</button>
+          </div>`;
+        return;
+      }
+      wrap.innerHTML = `
+        <table class="txm-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Category</th>
+              <th>Old Sec</th>
+              <th>New Sec (2025)</th>
+              <th>Nature of Payment</th>
+              <th>Form</th>
+              <th>Trigger</th>
+              <th>Active Rate</th>
+              <th>Threshold</th>
+              <th>No-PAN</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(s => {
+              const ar = s.active_rule;
+              return `
+                <tr class="${s.needs_manual_review ? "is-review" : ""} ${s.is_active ? "" : "is-inactive"}">
+                  <td class="txm-code">${esc(s.code)}</td>
+                  <td><span class="txm-badge txm-cat-${esc(s.category.toLowerCase().replace(/\s+/g, "-"))}">${esc(s.category)}</span></td>
+                  <td class="txm-mono">${esc(s.old_section || "—")}</td>
+                  <td class="txm-mono">${esc(s.new_section_2025 || "—")}</td>
+                  <td class="txm-nature" title="${esc(s.nature_of_payment)}">${esc(s.nature_of_payment)}</td>
+                  <td>${esc(s.default_return_form || "—")}</td>
+                  <td><span class="txm-badge">${esc(s.deduction_trigger)}</span></td>
+                  <td class="txm-rate">${fmtRate(ar)}${s.needs_manual_review ? ' <span class="txm-flag" title="Flagged for manual review">!</span>' : ""}</td>
+                  <td class="txm-thr">${fmtThreshold(ar)}</td>
+                  <td class="txm-mono">${ar ? fmtNum(ar.no_pan_rate_fallback) + "%" : "20%"}</td>
+                  <td><span class="txm-badge ${s.is_active ? "is-active" : "is-off"}">${s.is_active ? "ACTIVE" : "OFF"}</span></td>
+                  <td class="txm-actions"><button type="button" data-open-id="${esc(s.id)}">Rules (${s.rule_count || 0})</button></td>
+                </tr>`;
+            }).join("")}
+          </tbody>
+        </table>`;
+    }
+
+    async function load() {
+      const q = $(root, '[data-f="q"]').value.trim();
+      const cat = $(root, '[data-f="category"]').value;
+      const trg = $(root, '[data-f="trigger"]').value;
+      const rev = $(root, '[data-f="review"]').value;
+      const txDate = $(root, '[data-f="txDate"]').value;
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (cat) params.set("category", cat);
+      if (trg) params.set("trigger", trg);
+      if (rev) params.set("review", rev);
+      if (txDate) params.set("transaction_date", txDate);
+      try {
+        const d = await req(`${API}?${params}`);
+        rows = d.sections || [];
+        canManage = Boolean(d.permissions?.canManage);
+        const counts = d.counts || {};
+        $(root, '[data-cnt="total"]').textContent = counts.total || 0;
+        $(root, '[data-cnt="Domestic TDS"]').textContent = counts["Domestic TDS"] || 0;
+        $(root, '[data-cnt="Foreign TDS"]').textContent = counts["Foreign TDS"] || 0;
+        $(root, '[data-cnt="TCS"]').textContent = counts.TCS || 0;
+        $(root, '[data-cnt="needsReview"]').textContent = counts.needsReview || 0;
+        $(root, '[data-action="seed-file"]').hidden = !d.seedFilePresent || !canManage;
+        $(root, '[data-action="open-import"]').hidden = !canManage;
+        drawTable();
+      } catch (e) {
+        setMsg(e.message, "error");
+      }
+    }
+
+    async function openDetail(id) {
+      selectedId = id;
+      try {
+        const d = await req(`${API}/${id}`);
+        const s = d.section;
+        const rules = d.rules || [];
+        $(root, "[data-det-kicker]").textContent = `${s.category} · CODE ${s.code}`;
+        $(root, "[data-det-title]").textContent = `${s.old_section || s.new_section_2025 || s.code} — ${s.nature_of_payment.slice(0, 60)}`;
+        $(root, "[data-det-body]").innerHTML = `
+          <div class="txm-fixed-grid">
+            <div><span>Category</span><b>${esc(s.category)}</b></div>
+            <div><span>Code</span><b class="txm-mono">${esc(s.code)}</b></div>
+            <div><span>Old Section</span><b class="txm-mono">${esc(s.old_section || "—")}</b></div>
+            <div><span>New Section (2025)</span><b class="txm-mono">${esc(s.new_section_2025 || "—")}</b></div>
+            <div><span>Default Return Form</span><b>${esc(s.default_return_form || "—")}</b></div>
+            <div><span>Deduction Trigger</span><b>${esc(s.deduction_trigger)}</b></div>
+            <div class="txm-span-2"><span>Responsible Deductor</span><b>${esc(s.responsible_deductor || "—")}</b></div>
+            <div class="txm-span-2"><span>Remarks</span><b>${esc(s.remarks || "—")}</b></div>
+          </div>
+          <h4 class="txm-subhead">Date-Effective Rate &amp; Threshold History (${rules.length})</h4>
+          <div class="txm-table-wrap">
+            <table class="txm-table txm-rules-table">
+              <thead>
+                <tr><th>Effective</th><th>Resident</th><th>Rate (Raw / Parsed)</th><th>Threshold (Raw / Parsed)</th><th>Period</th><th>No-PAN</th><th>Source</th></tr>
+              </thead>
+              <tbody>
+                ${rules.map(r => `
+                  <tr class="${r.needs_manual_review ? "is-review" : ""}">
+                    <td class="txm-mono">${esc(String(r.effective_from || "").slice(0, 10))} → ${esc(r.effective_to ? String(r.effective_to).slice(0, 10) : "Open")}</td>
+                    <td>${esc(r.resident_status)}</td>
+                    <td><b>${fmtRate(r)}</b><div class="txm-raw">${esc(r.rate_raw || "")}</div></td>
+                    <td><b>${fmtThreshold(r)}</b><div class="txm-raw">${esc(r.threshold_raw || "")}</div></td>
+                    <td>${esc(r.threshold_period)}</td>
+                    <td class="txm-mono">${fmtNum(r.no_pan_rate_fallback)}%</td>
+                    <td>${r.is_seed ? "Seed" : "Override"}${r.parse_note ? `<div class="txm-raw">${esc(r.parse_note)}</div>` : ""}</td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`;
+        ruleForm.hidden = !canManage;
+        detailModal.hidden = false;
+      } catch (e) {
+        setMsg(e.message, "error");
+      }
+    }
+
+    ruleForm.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      if (!selectedId) return;
+      const fd = new FormData(ruleForm);
+      const payload = Object.fromEntries(fd.entries());
+      const btn = $(ruleForm, "[data-save-rule]");
+      btn.disabled = true;
+      try {
+        await req(`${API}/${selectedId}/rules`, payload, "POST");
+        setMsg("New date-effective rate rule saved.", "success");
+        ruleForm.reset();
+        await openDetail(selectedId);
+        await load();
+      } catch (e) {
+        setMsg(e.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    const fileInput = $(root, `input[name="csv_file"]`);
+    fileInput.addEventListener("change", async () => {
+      const f = fileInput.files?.[0];
+      if (!f) return;
+      $(root, `textarea[name="csvText"]`).value = await f.text();
+    });
+
+    importForm.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const csvText = $(root, `textarea[name="csvText"]`).value;
+      const eff = $(root, `input[name="effective_from"]`).value;
+      const btn = $(importForm, "[data-submit-import]");
+      btn.disabled = true;
+      try {
+        const d = await req(`${API}/import-csv`, { csvText, effective_from: eff }, "POST");
+        const c = d.seededCounts || {};
+        importModal.hidden = true;
+        importForm.reset();
+        setMsg(`Imported ${c.total || 0} rows — Domestic TDS: ${c["Domestic TDS"] || 0}, Foreign TDS: ${c["Foreign TDS"] || 0}, TCS: ${c.TCS || 0}, Flagged for review: ${(d.flaggedForReview || []).length}.`, "success");
+        await load();
+      } catch (e) {
+        setMsg(e.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    root.addEventListener("click", async ev => {
+      const b = ev.target.closest("button");
+      if (!b) return;
+      if (b.dataset.openId) { openDetail(b.dataset.openId); return; }
+      if (b.dataset.action === "refresh") { load(); return; }
+      if (b.dataset.action === "export") { exportCsv(rows); return; }
+      if (b.dataset.action === "open-import") { importModal.hidden = false; return; }
+      if (b.dataset.action === "close-import") { importModal.hidden = true; return; }
+      if (b.dataset.action === "close-detail") { detailModal.hidden = true; selectedId = null; return; }
+      if (b.dataset.action === "seed-file") {
+        b.disabled = true;
+        try {
+          const d = await req(`${API}/seed`, {});
+          const c = d.seededCounts || {};
+          setMsg(`Seeded ${c.total || 0} rows from New Text Document.txt (Domestic: ${c["Domestic TDS"] || 0}, Foreign: ${c["Foreign TDS"] || 0}, TCS: ${c.TCS || 0}).`, "success");
+          await load();
+        } catch (e) {
+          setMsg(e.message, "error");
+        } finally {
+          b.disabled = false;
+        }
+      }
+    });
+
+    root.addEventListener("change", ev => {
+      if (ev.target.matches("[data-f]") && ev.target.dataset.f !== "q") load();
+    });
+    root.addEventListener("input", ev => {
+      if (ev.target.matches('[data-f="q"]')) {
+        clearTimeout(timer);
+        timer = setTimeout(load, 180);
+      }
+    });
+
+    load();
+  }
+
+  // Reusable lookup helper for Party, Expense, Compliance & Voucher forms
+  window.erpTaxLookup = {
+    async fetch({ code, transaction_date, deductee_type = "OTHERS", resident_status = "BOTH" } = {}) {
+      if (!code) throw Error("Tax code is required for lookup");
+      const params = new URLSearchParams({
+        code: String(code).trim(),
+        transaction_date: transaction_date || new Date().toISOString().slice(0, 10),
+        deductee_type: String(deductee_type).toUpperCase(),
+        resident_status: String(resident_status).toUpperCase()
+      });
+      return req(`${API}/lookup?${params}`);
+    }
+  };
+
+  window.erpTaxMaster = { render };
+})();

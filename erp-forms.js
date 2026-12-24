@@ -1259,6 +1259,15 @@ function openGlMaster(opts={}) {
   else host.textContent="Chart of Accounts module is unavailable. Reload the ERP page.";
  }
 }
+function openTaxMaster(opts={}) {
+ if(!cid())return;
+ if(!opts.forceReload&&erpWindowManager.has("TAX-01")){erpWindowManager.focus("TAX-01");return;}
+ const host=erpWindowManager.mount("TAX-01",{title:"FINANCE · COMPLIANCE & TAXES (TDS / TCS)",tcode:"TAX-01",module:"FIN",fresh:true,onClose:opts.onClose});
+ if(host){
+  if(window.erpTaxMaster?.render)window.erpTaxMaster.render(host);
+  else host.textContent="TDS & TCS Master module is unavailable. Reload the ERP page.";
+ }
+}
 function renderFinanceWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
@@ -1272,19 +1281,25 @@ function renderFinanceWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>FINANCIAL ACCOUNTING & GENERAL LEDGER</strong><p>Company-wise Chart of Accounts, account hierarchy, posting ledgers and statutory account mapping.</p></div>
+    <div><strong>FINANCIAL ACCOUNTING & GENERAL LEDGER</strong><p>Company-wise Chart of Accounts, account hierarchy, posting ledgers and statutory compliance masters.</p></div>
    </div>
    <div class="ef-ops-grid">
     <article class="ef-ops-card is-blue">
      <span>01 · GENERAL LEDGER</span><h3>Chart of Accounts (GL Master)</h3>
-     <p>Create and maintain Assets, Liabilities, Equity, Income and Expense groups with Vehicle, Customer, Vendor and other sub-ledger links.</p>
+     <p>Create and maintain Assets, Liabilities, Equity, Income and Expense groups (GL-01) and dedicated posting ledgers.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenGlMaster">OPEN CHART OF ACCOUNTS →</button>
+    </article>
+    <article class="ef-ops-card is-blue">
+     <span>02 · COMPLIANCE &amp; TAXES</span><h3>TDS &amp; TCS Master</h3>
+     <p>Domestic TDS, Foreign TDS and TCS section directory with date-effective rates, thresholds, Section 397(2)/206AA fallbacks and auto-fetch lookup.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenTaxMaster">OPEN TDS &amp; TCS MASTER →</button>
     </article>
    </div>
   </div>
  </section>`;
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("efOpenGlMaster").onclick=()=>openGlMaster();
+ $("efOpenTaxMaster").onclick=()=>openTaxMaster();
 }
 
 /* ========================================================
@@ -2603,7 +2618,8 @@ window.erpForms={
  openEmployeeMaster:employeeMaster,
  openReportWorkspace:reportWorkspace,
  openModuleHome:home,
- openGlMaster:openGlMaster
+ openGlMaster:openGlMaster,
+ openTaxMaster:openTaxMaster
 };
  function lookup(inputId,type,addButton){
  let timer;

@@ -1,7 +1,10 @@
 "use strict";
 
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
 const { DEFAULT_COA_ROWS, BALANCE, TYPES } = require("./accountmodule-api");
+const { parseTaxCsv, resolveActiveRate } = require("./tax-csv-parser");
 const {
     GOODS_CLASSES,
     SPECIAL_HANDLING_RULES,
@@ -2353,6 +2356,267 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         }
 
         return deny(res, 404, "GL MASTER ENDPOINT NOT FOUND");
+    }
+
+    // =========================================================
+    // FINANCE · COMPLIANCE & TAXES (TAX-01 TDS / TCS MASTER)
+    // Starts intentionally empty — zero fabricated rows.
+    // =========================================================
+    if (urlPath.startsWith("/api/finance/tax-master")) {
+        const base = "/api/finance/tax-master";
+        const seedPaths = [
+            path.join(__dirname, "New Text Document.txt"),
+            path.join(__dirname, "public", "assets", "aistudio", "New Text Document.txt")
+        ];
+        if (!globalThis.__demoTaxStore) {
+            globalThis.__demoTaxStore = { sections: [], rules: [], nextSecId: 1, nextRuleId: 1 };
+        }
+        const store = globalThis.__demoTaxStore;
+        const validResidents = ["RESIDENT", "NON_RESIDENT", "BOTH"];
+        const validPeriods = ["PER_TX", "PER_MONTH", "ANNUAL", "EXCESS_OVER", "NONE"];
+        const numOrNull = (v) => {
+            if (v === undefined || v === null || String(v).trim() === "") return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+        };
+        const upsertFromCsv = (csvText, effFrom = "2025-04-01") => {
+            const parsed = parseTaxCsv(csvText, effFrom);
+            if (!parsed.sections.length) {
+                return { ok: false, warnings: parsed.warnings, seededCounts: { "Domestic TDS": 0, "Foreign TDS": 0, TCS: 0, total: 0 }, rulesUpserted: 0, flaggedForReview: [] };
+            }
+            const counts = { "Domestic TDS": 0, "Foreign TDS": 0, TCS: 0, total: 0 };
+            let rulesUpserted = 0;
+            const flaggedForReview = [];
+            const now = new Date().toISOString();
+            for (const s of parsed.sections) {
+                let sec = store.sections.find(x =>
+                    x.category === s.category &&
+                    x.code === s.code &&
+                    x.old_section === s.old_section &&
+                    x.new_section_2025 === s.new_section_2025
+                );
+                if (sec) {
+                    sec.nature_of_payment = s.nature_of_payment;
+                    sec.default_return_form = s.default_return_form;
+                    sec.responsible_deductor = s.responsible_deductor;
+                    sec.deduction_trigger = s.deduction_trigger;
+                    sec.remarks = s.remarks;
+                    sec.updated_at = now;
+                } else {
+                    sec = {
+                        id: store.nextSecId++,
+                        category: s.category,
+                        code: s.code,
+                        old_section: s.old_section,
+                        new_section_2025: s.new_section_2025,
+                        nature_of_payment: s.nature_of_payment,
+                        default_return_form: s.default_return_form,
+                        responsible_deductor: s.responsible_deductor,
+                        deduction_trigger: s.deduction_trigger,
+                        is_active: s.is_active !== false,
+                        remarks: s.remarks,
+                        created_at: now,
+                        updated_at: now
+                    };
+                    store.sections.push(sec);
+                }
+                const r = s.rule;
+                let rule = store.rules.find(x =>
+                    x.tax_section_id === sec.id &&
+                    x.is_seed === true &&
+                    x.effective_from === r.effective_from &&
+                    x.resident_status === r.resident_status
+                );
+                if (rule) {
+                    Object.assign(rule, {
+                        rate_raw: r.rate_raw,
+                        rate_individual_huf: r.rate_individual_huf,
+                        rate_others: r.rate_others,
+                        threshold_raw: r.threshold_raw,
+                        threshold_single: r.threshold_single,
+                        threshold_annual: r.threshold_annual,
+                        threshold_period: r.threshold_period,
+                        no_pan_rate_fallback: r.no_pan_rate_fallback,
+                        needs_manual_review: r.needs_manual_review,
+                        parse_note: r.parse_note,
+                        updated_at: now
+                    });
+                } else {
+                    rule = {
+                        id: store.nextRuleId++,
+                        tax_section_id: sec.id,
+                        resident_status: r.resident_status,
+                        rate_raw: r.rate_raw,
+                        rate_individual_huf: r.rate_individual_huf,
+                        rate_others: r.rate_others,
+                        threshold_raw: r.threshold_raw,
+                        threshold_single: r.threshold_single,
+                        threshold_annual: r.threshold_annual,
+                        threshold_period: r.threshold_period,
+                        no_pan_rate_fallback: r.no_pan_rate_fallback,
+                        effective_from: r.effective_from,
+                        effective_to: r.effective_to || null,
+                        needs_manual_review: Boolean(r.needs_manual_review),
+                        parse_note: r.parse_note || "",
+                        is_seed: true,
+                        created_by: null,
+                        created_at: now,
+                        updated_at: now
+                    };
+                    store.rules.push(rule);
+                }
+                counts[s.category] = (counts[s.category] || 0) + 1;
+                counts.total++;
+                rulesUpserted++;
+                if (r.needs_manual_review) {
+                    flaggedForReview.push({
+                        category: s.category,
+                        code: s.code,
+                        old_section: s.old_section,
+                        new_section_2025: s.new_section_2025,
+                        rate_raw: r.rate_raw,
+                        threshold_raw: r.threshold_raw,
+                        parse_note: r.parse_note
+                    });
+                }
+            }
+            return { ok: true, warnings: parsed.warnings, seededCounts: counts, rulesUpserted, flaggedForReview };
+        };
+
+        if (req.method === "GET" && urlPath === base) {
+            const u = new URL(req.url, "http://localhost");
+            const category = u.searchParams.get("category") || "";
+            const trigger = u.searchParams.get("trigger") || "";
+            const review = u.searchParams.get("review") || "";
+            const active = u.searchParams.get("active") || "ALL";
+            const q = (u.searchParams.get("q") || "").trim().toLowerCase();
+            const txDate = u.searchParams.get("transaction_date") || new Date().toISOString().slice(0, 10);
+            const allItems = store.sections
+                .slice()
+                .sort((a, b) => a.category.localeCompare(b.category) || a.code.localeCompare(b.code) || a.id - b.id)
+                .map(sec => {
+                    const rules = store.rules.filter(r => r.tax_section_id === sec.id);
+                    const activeRule = resolveActiveRate(rules, txDate, "BOTH", "OTHERS");
+                    return { ...sec, rule_count: rules.length, active_rule: activeRule, needs_manual_review: Boolean(activeRule?.needs_manual_review) };
+                });
+            const counts = {
+                total: allItems.length,
+                "Domestic TDS": allItems.filter(x => x.category === "Domestic TDS").length,
+                "Foreign TDS": allItems.filter(x => x.category === "Foreign TDS").length,
+                TCS: allItems.filter(x => x.category === "TCS").length,
+                needsReview: allItems.filter(x => x.needs_manual_review).length
+            };
+            const filtered = allItems.filter(x =>
+                (!category || x.category === category) &&
+                (!trigger || x.deduction_trigger === trigger) &&
+                (review !== "true" || x.needs_manual_review) &&
+                (active === "ALL" || String(x.is_active) === (active === "true" ? "true" : "false")) &&
+                (!q || `${x.code} ${x.old_section} ${x.new_section_2025} ${x.nature_of_payment} ${x.default_return_form} ${x.responsible_deductor}`.toLowerCase().includes(q))
+            );
+            return sendJson(res, 200, {
+                success: true,
+                sections: filtered,
+                counts,
+                seedFilePresent: seedPaths.some(p => fs.existsSync(p)),
+                permissions: { canManage: true }
+            });
+        }
+
+        if (req.method === "GET" && urlPath === base + "/lookup") {
+            const u = new URL(req.url, "http://localhost");
+            const code = String(u.searchParams.get("code") || "").trim();
+            const txDate = String(u.searchParams.get("transaction_date") || new Date().toISOString().slice(0, 10)).trim();
+            const deducteeType = String(u.searchParams.get("deductee_type") || "OTHERS").trim().toUpperCase();
+            const residentStatus = String(u.searchParams.get("resident_status") || "BOTH").trim().toUpperCase();
+            if (!code) return deny(res, 400, "TAX CODE IS REQUIRED");
+            const sec = store.sections.find(x => x.code === code && x.is_active);
+            if (!sec) return deny(res, 404, "TAX SECTION CODE NOT FOUND");
+            const rules = store.rules.filter(r => r.tax_section_id === sec.id);
+            const activeRule = resolveActiveRate(rules, txDate, residentStatus, deducteeType);
+            return sendJson(res, 200, { success: true, section: sec, activeRule, query: { code, transaction_date: txDate, deductee_type: deducteeType, resident_status: residentStatus } });
+        }
+
+        if (req.method === "POST" && urlPath === base + "/seed") {
+            const found = seedPaths.find(p => fs.existsSync(p));
+            if (!found) {
+                return sendJson(res, 404, { success: false, message: "New Text Document.txt not found in workspace. Use Import CSV to upload or paste its contents." });
+            }
+            const csvText = fs.readFileSync(found, "utf8");
+            const result = upsertFromCsv(csvText);
+            return sendJson(res, 200, { success: result.ok, fileFound: true, filePath: path.basename(found), ...result });
+        }
+
+        if (req.method === "POST" && urlPath === base + "/import-csv") {
+            const d = await readBody(req);
+            const csvText = String(d.csvText || "");
+            if (!csvText.trim()) return deny(res, 400, "CSV CONTENT IS REQUIRED");
+            if (csvText.length > 2 * 1024 * 1024) return deny(res, 413, "CSV CONTENT TOO LARGE (MAX 2MB)");
+            const effFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(d.effective_from || "")) ? String(d.effective_from) : "2025-04-01";
+            const result = upsertFromCsv(csvText, effFrom);
+            if (!result.ok) return sendJson(res, 400, { success: false, message: result.warnings.join(" ") || "No valid tax section rows found.", ...result });
+            return sendJson(res, 200, { success: true, ...result });
+        }
+
+        const detailMatch = urlPath.match(/^\/api\/finance\/tax-master\/(\d+)(?:\/(rules|status))?$/);
+        if (detailMatch && req.method === "GET" && !detailMatch[2]) {
+            const id = Number(detailMatch[1]);
+            const sec = store.sections.find(x => x.id === id);
+            if (!sec) return deny(res, 404, "TAX SECTION NOT FOUND");
+            const rules = store.rules
+                .filter(r => r.tax_section_id === id)
+                .sort((a, b) => (a.is_seed ? 1 : 0) - (b.is_seed ? 1 : 0) || b.effective_from.localeCompare(a.effective_from) || b.id - a.id);
+            return sendJson(res, 200, { success: true, section: sec, rules });
+        }
+
+        if (detailMatch && req.method === "POST" && detailMatch[2] === "rules") {
+            const id = Number(detailMatch[1]);
+            const sec = store.sections.find(x => x.id === id);
+            if (!sec) return deny(res, 404, "TAX SECTION NOT FOUND");
+            const d = await readBody(req);
+            const resident = validResidents.includes(String(d.resident_status || "").toUpperCase()) ? String(d.resident_status).toUpperCase() : "BOTH";
+            const period = validPeriods.includes(String(d.threshold_period || "").toUpperCase()) ? String(d.threshold_period).toUpperCase() : "NONE";
+            const effFrom = String(d.effective_from || "").trim();
+            const effTo = String(d.effective_to || "").trim() || null;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(effFrom)) return deny(res, 400, "EFFECTIVE FROM DATE (YYYY-MM-DD) IS REQUIRED");
+            if (effTo && (!/^\d{4}-\d{2}-\d{2}$/.test(effTo) || effTo < effFrom)) return deny(res, 400, "EFFECTIVE TO DATE MUST BE ON OR AFTER EFFECTIVE FROM DATE");
+            const noPan = numOrNull(d.no_pan_rate_fallback);
+            const now = new Date().toISOString();
+            const rule = {
+                id: store.nextRuleId++,
+                tax_section_id: id,
+                resident_status: resident,
+                rate_raw: String(d.rate_raw || "").trim(),
+                rate_individual_huf: numOrNull(d.rate_individual_huf),
+                rate_others: numOrNull(d.rate_others),
+                threshold_raw: String(d.threshold_raw || "").trim(),
+                threshold_single: numOrNull(d.threshold_single),
+                threshold_annual: numOrNull(d.threshold_annual),
+                threshold_period: period,
+                no_pan_rate_fallback: noPan === null ? 20 : noPan,
+                effective_from: effFrom,
+                effective_to: effTo,
+                needs_manual_review: false,
+                parse_note: String(d.parse_note || "User-added date-effective override").trim(),
+                is_seed: false,
+                created_by: 1,
+                created_at: now,
+                updated_at: now
+            };
+            store.rules.push(rule);
+            return sendJson(res, 201, { success: true, rule });
+        }
+
+        if (detailMatch && req.method === "PATCH" && detailMatch[2] === "status") {
+            const id = Number(detailMatch[1]);
+            const sec = store.sections.find(x => x.id === id);
+            if (!sec) return deny(res, 404, "TAX SECTION NOT FOUND");
+            const d = await readBody(req);
+            sec.is_active = Boolean(d.is_active);
+            sec.updated_at = new Date().toISOString();
+            return sendJson(res, 200, { success: true, section: { id: sec.id, code: sec.code, is_active: sec.is_active } });
+        }
+
+        return deny(res, 404, "TAX MASTER ENDPOINT NOT FOUND");
     }
 
     // =========================================================

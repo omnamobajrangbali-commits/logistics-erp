@@ -1,0 +1,307 @@
+/* RAJA ERP · TAX-01 TDS & TCS Master (Compliance & Taxes) */
+.txm-shell {
+  padding: 20px 22px 26px;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  color: #16293d;
+  background: #f4f7fb;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+.txm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.txm-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #0e4a7b;
+  text-transform: uppercase;
+}
+.txm-header h2 {
+  margin: 2px 0 4px;
+  font-size: 24px;
+  font-weight: 800;
+  color: #0f2942;
+}
+.txm-header h2 small {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4f6b85;
+  margin-left: 8px;
+}
+.txm-header p {
+  margin: 0;
+  font-size: 13px;
+  color: #516a82;
+}
+.txm-header-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.txm-btn {
+  border: 1px solid #b5c6d6;
+  background: #ffffff;
+  color: #173a58;
+  font: 700 13px "Plus Jakarta Sans", system-ui, sans-serif;
+  padding: 9px 14px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.txm-btn:hover { background: #eaf2fa; }
+.txm-btn-primary {
+  background: #0e4a7b;
+  border-color: #0e4a7b;
+  color: #ffffff;
+}
+.txm-btn-primary:hover { background: #0b3a61; }
+.txm-status {
+  min-height: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  color: #36526b;
+}
+.txm-status.success { color: #0f6b3e; }
+.txm-status.error { color: #b42318; }
+.txm-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.txm-metrics > div {
+  background: #ffffff;
+  border: 1px solid #d5e1ec;
+  border-radius: 6px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.txm-metrics b {
+  font: 800 22px "Roboto Mono", ui-monospace, monospace;
+  color: #0f2942;
+}
+.txm-metrics span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #5b7288;
+}
+.txm-metrics > div.is-warn b { color: #b54708; }
+.txm-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.txm-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 260px;
+  background: #ffffff;
+  border: 1px solid #b5c6d6;
+  border-radius: 5px;
+  padding: 0 10px;
+  height: 38px;
+}
+.txm-search input {
+  border: 0;
+  outline: none;
+  width: 100%;
+  font-size: 13.5px;
+  background: transparent;
+}
+.txm-toolbar select,
+.txm-date-filter input {
+  height: 38px;
+  border: 1px solid #b5c6d6;
+  border-radius: 5px;
+  padding: 0 10px;
+  background: #ffffff;
+  font-size: 13px;
+  color: #16293d;
+}
+.txm-date-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #425e78;
+}
+.txm-table-panel {
+  background: #ffffff;
+  border: 1px solid #cbd8e4;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.txm-table-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #eef4fa;
+  border-bottom: 1px solid #cbd8e4;
+  font-size: 12px;
+  font-weight: 800;
+  color: #1b3f60;
+}
+.txm-table-wrap { overflow-x: auto; }
+.txm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.txm-table th {
+  text-align: left;
+  padding: 9px 10px;
+  background: #f5f8fc;
+  border-bottom: 1px solid #cbd8e4;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #3e5870;
+  white-space: nowrap;
+}
+.txm-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #e5edf4;
+  vertical-align: top;
+}
+.txm-table tr.is-review td { background: #fff9ed; }
+.txm-table tr.is-inactive td { opacity: 0.6; }
+.txm-code, .txm-mono {
+  font-family: "Roboto Mono", ui-monospace, monospace;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.txm-code { font-weight: 700; color: #0e4a7b; }
+.txm-nature { min-width: 220px; max-width: 340px; }
+.txm-rate, .txm-thr { white-space: nowrap; font-size: 12.5px; }
+.txm-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #f79009;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 11px;
+}
+.txm-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  background: #e6eef5;
+  color: #214666;
+  white-space: nowrap;
+}
+.txm-badge.txm-cat-domestic-tds { background: #e6f2fc; color: #0e4a7b; }
+.txm-badge.txm-cat-foreign-tds { background: #f2ecff; color: #5b2ca0; }
+.txm-badge.txm-cat-tcs { background: #e7f6ee; color: #0f6b3e; }
+.txm-badge.is-active { background: #e7f6ee; color: #0f6b3e; }
+.txm-badge.is-off { background: #f5e6e6; color: #9c2b2b; }
+.txm-actions button {
+  border: 1px solid #b5c6d6;
+  background: #f7fafd;
+  color: #173a58;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.txm-actions button:hover { background: #0e4a7b; color: #ffffff; }
+.txm-empty {
+  padding: 40px 24px;
+  text-align: center;
+  color: #49637a;
+}
+.txm-empty strong { display: block; font-size: 16px; color: #0f2942; margin-bottom: 6px; }
+.txm-empty p { max-width: 560px; margin: 0 auto 16px; font-size: 13.5px; }
+.txm-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(11, 28, 46, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+.txm-modal[hidden] { display: none; }
+.txm-modal-card {
+  width: 100%;
+  max-width: 620px;
+  max-height: 90vh;
+  overflow: auto;
+  background: #ffffff;
+  border-radius: 8px;
+  padding: 20px 22px;
+  box-shadow: 0 24px 54px rgba(10, 30, 52, 0.28);
+}
+.txm-modal-lg { max-width: 900px; }
+.txm-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.txm-modal-head h3 { margin: 2px 0 0; font-size: 18px; color: #0f2942; }
+.txm-close { border: 0; background: transparent; font-size: 26px; cursor: pointer; color: #5b7288; line-height: 1; }
+.txm-fixed-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  background: #f4f8fc;
+  border: 1px solid #d5e1ec;
+  border-radius: 6px;
+  margin-bottom: 14px;
+}
+.txm-fixed-grid div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.txm-fixed-grid span { font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #5b7288; }
+.txm-span-2 { grid-column: span 2; }
+.txm-subhead { margin: 12px 0 8px; font-size: 13px; font-weight: 800; color: #163654; }
+.txm-raw { font-size: 11px; color: #60778c; margin-top: 2px; }
+.txm-rule-form { margin-top: 16px; border-top: 1px solid #d5e1ec; padding-top: 14px; }
+.txm-rule-form h4 { margin: 0 0 10px; font-size: 14px; color: #0e4a7b; }
+.txm-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.txm-field { display: flex; flex-direction: column; gap: 4px; }
+.txm-field label { font-size: 11.5px; font-weight: 800; color: #3c566e; text-transform: uppercase; }
+.txm-field input, .txm-field select, .txm-field textarea {
+  border: 1px solid #aebfce;
+  border-radius: 5px;
+  padding: 8px 10px;
+  font-size: 13.5px;
+  font-family: inherit;
+  color: #16293d;
+}
+.txm-form-note {
+  padding: 10px 12px;
+  background: #f1f6fb;
+  border-left: 3px solid #0e4a7b;
+  font-size: 12.5px;
+  color: #36526b;
+  border-radius: 4px;
+}
+.txm-form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+@media (max-width: 900px) {
+  .txm-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .txm-fixed-grid, .txm-form-grid { grid-template-columns: 1fr; }
+  .txm-span-2 { grid-column: auto; }
+}
