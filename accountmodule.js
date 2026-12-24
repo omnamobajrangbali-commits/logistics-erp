@@ -709,12 +709,15 @@
 
     async function load() {
       try {
-        const [d, gRes] = await Promise.all([
+        const [d, gItems] = await Promise.all([
           req(API + "?status=ALL"),
-          req(GST_API + "?status=ALL").catch(() => ({ classifications: [] }))
+          (window.erpGstLookup?.fetchLookup
+            ? window.erpGstLookup.fetchLookup("")
+            : req(GST_API + "/lookup").then(r => r.items || [])
+          ).catch(() => [])
         ]);
         accounts = d.accounts || [];
-        gstClasses = gRes.classifications || [];
+        gstClasses = Array.isArray(gItems) ? gItems : [];
         perms = d.permissions || {};
         $(root, '[data-action="new-primary"]').hidden = !perms.canCreate;
         $(root, '[data-action="seed"]').hidden = !perms.canSeed || accounts.length > 0;

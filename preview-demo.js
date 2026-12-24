@@ -21,6 +21,7 @@ const {
     parseAndValidateExcelDetailed: parseVhcExcelDetailed
 } = require("./vhc-excel-service");
 const gstEngine = require("./gst-engine");
+const { buildGstTemplateWorkbook, parseGstWorkbook } = require("./gst-excel-service");
 const { validateClassificationPayload, validateRatePayload } = require("./gst-module-api");
 
 // In-memory preview demo store. Active ONLY when database/Supabase env vars are absent.
@@ -2557,14 +2558,27 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         const cid = Number(req.headers["x-company-id"] || session.companyId || 1);
         const fy = String(req.headers["x-financial-year"] || "2026-27").trim();
         const st = ensureDemoGst(cid);
+        const glRows = ensureDemoCoa(cid);
         const base = "/api/finance/gst-classifications";
         const perms = { canCreate: true, canEdit: true, canActivate: true, canDeactivate: true };
+
+        const sendXlsx = (fileName, buf) => {
+            res.writeHead(200, {
+                "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "Content-Disposition": `attachment; filename="${fileName}"`,
+                "Content-Length": buf.length,
+                "Cache-Control": "no-store"
+            });
+            res.end(buf);
+            return true;
+        };
+
         const hydrate = (asOfDate) => st.classifications.map(c => {
             const rates = st.rates.filter(r => r.gst_classification_id === c.id)
                 .sort((a, b) => String(b.effective_from).localeCompare(String(a.effective_from)) || b.id - a.id);
             const cur = gstEngine.resolveEffectiveRate(rates, asOfDate);
             return {
-                ...c, rates, current_rate: cur,
+                ...c, current_rate: cur,
                 gst_rate: cur ? Number(cur.gst_rate) : (c.gst_treatment === "TAXABLE" || c.gst_treatment === "ZERO_RATED" ? null : 0),
                 cgst_rate: cur ? Number(cur.cgst_rate) : 0,
                 sgst_rate: cur ? Number(cur.sgst_rate) : 0,
@@ -2573,57 +2587,229 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
             };
         });
 
+        const filterRows = (items, f = {}) => {
+            const status = String(f.status || "ALL").toUpperCase();
+            const sup = String(f.supply_nature || "").toUpperCase();
+            const txn = String(f.transaction_nature || "").toUpperCase();
+            const nos = String(f.nature_of_supply || "").toUpperCase();
+            const q = String(f.q || "").trim().toLowerCase();
+            return items.filter(c =>
+                (status === "ALL" || (status === "ACTIVE" ? c.is_active : !c.is_active)) &&
+                (!sup || c.supply_nature === sup) &&
+                (!txn || c.transaction_nature === txn || c.transaction_nature === "BOTH") &&
+                (!nos || c.nature_of_supply === nos) &&
+                (!q || `${c.classification_code} ${c.classification_name} ${c.hsn_code} ${c.sac_code} ${c.nature_of_supply} ${c.gstr3b_category}`.toLowerCase().includes(q))
+            );
+        };
+
+        const buildClsRecord = (idVal, code, val, now) => ({
+            id: idVal, company_id: cid, classification_code: code,
+            classification_name: val.classification_name, description: val.description, is_active: val.is_active,
+            supply_nature: val.supply_nature, transaction_nature: val.transaction_nature,
+            nature_of_supply: val.nature_of_supply, gstr3b_category: val.gstr3b_category,
+            gst_treatment: val.gst_treatment, hsn_code: val.hsn_code, sac_code: val.sac_code,
+            zero_rated_classification: val.zero_rated_classification,
+            export_sez_classification: val.export_sez_classification,
+            rcm_applicable: val.rcm_applicable,
+            itc_available_classification: val.itc_available_classification,
+            itc_eligibility: val.itc_eligibility,
+            itc_reversal_classification: val.itc_reversal_classification,
+            section_17_5_applicable: val.section_17_5_applicable,
+            section_17_5_note: val.itc_restriction_reference || val.section_17_5_note || "",
+            itc_restriction_reference: val.itc_restriction_reference || val.section_17_5_note || "",
+            place_of_supply_treatment: val.place_of_supply_treatment,
+            cgst_act_section: val.cgst_act_section, cgst_rules: val.cgst_rules,
+            notification_number: val.notification_number, notification_date: val.notification_date,
+            effective_from: val.effective_from, effective_to: val.effective_to,
+            created_at: now, updated_at: now
+        });
+
         try {
             if (req.method === "GET" && urlPath === base + "/meta") {
                 return sendJson(res, 200, {
                     success: true,
                     states: gstEngine.INDIA_STATES,
                     supplyNatures: gstEngine.SUPPLY_NATURES,
-                    transactionNatures: gstEngine.TRANSACTION_NATURES,
-                    gstTreatments: gstEngine.GST_TREATMENTS,
+                    outwardNatureOfSupply: gstEngine.OUTWARD_NATURE_OF_SUPPLY,
+                    inwardNatureOfSupply: gstEngine.INWARD_NATURE_OF_SUPPLY,
+                    zeroRatedClassifications: gstEngine.ZERO_RATED_CLASSIFICATIONS,
+                    exportSezClassifications: gstEngine.EXPORT_SEZ_CLASSIFICATIONS,
                     rcmOptions: gstEngine.RCM_OPTIONS,
+                    itcAvailableClassifications: gstEngine.ITC_AVAILABLE_CLASSIFICATIONS,
                     itcOptions: gstEngine.ITC_OPTIONS,
+                    itcReversalClassifications: gstEngine.ITC_REVERSAL_CLASSIFICATIONS,
                     sec175Options: gstEngine.SEC175_OPTIONS,
-                    taxLiabilities: gstEngine.TAX_LIABILITIES,
-                    posTreatments: gstEngine.POS_TREATMENTS,
-                    invoiceTypes: gstEngine.INVOICE_TYPES
+                    posTreatments: gstEngine.POS_TREATMENTS
                 });
             }
+            if (req.method === "GET" && urlPath === base + "/lookup") {
+                const dir = String(new URL(req.url, "http://localhost").searchParams.get("direction") || "").toUpperCase();
+                const today = new Date().toISOString().slice(0, 10);
+                const items = hydrate(today)
+                    .filter(c => c.is_active && (!dir || c.transaction_nature === dir || c.transaction_nature === "BOTH"))
+                    .map(c => ({
+                        id: c.id, classification_code: c.classification_code, classification_name: c.classification_name,
+                        transaction_nature: c.transaction_nature, nature_of_supply: c.nature_of_supply,
+                        gstr3b_category: c.gstr3b_category, supply_nature: c.supply_nature, gst_treatment: c.gst_treatment,
+                        hsn_code: c.hsn_code, sac_code: c.sac_code, rcm_applicable: c.rcm_applicable,
+                        itc_eligibility: c.itc_eligibility, itc_available_classification: c.itc_available_classification,
+                        itc_reversal_classification: c.itc_reversal_classification,
+                        section_17_5_applicable: c.section_17_5_applicable, is_active: c.is_active, gst_rate: c.gst_rate
+                    }));
+                return sendJson(res, 200, { success: true, items, cached: true });
+            }
+            if (req.method === "GET" && urlPath === base + "/rates") {
+                const u = new URL(req.url, "http://localhost");
+                const page = Math.max(1, Number(u.searchParams.get("page")) || 1);
+                const limit = Math.min(200, Math.max(1, Number(u.searchParams.get("limit")) || 50));
+                const byId = new Map(st.classifications.map(c => [c.id, c]));
+                const all = [...st.rates]
+                    .sort((a, b) => String(b.effective_from).localeCompare(String(a.effective_from)) || b.id - a.id)
+                    .map(r => {
+                        const c = byId.get(r.gst_classification_id);
+                        return { ...r, classification_code: c?.classification_code || "", classification_name: c?.classification_name || "", transaction_nature: c?.transaction_nature || "" };
+                    });
+                const start = (page - 1) * limit;
+                return sendJson(res, 200, { success: true, rates: all.slice(start, start + limit), pagination: { page, limit, total: all.length, totalPages: Math.max(1, Math.ceil(all.length / limit)) } });
+            }
             if (req.method === "GET" && urlPath === base + "/audit-log") {
-                return sendJson(res, 200, { success: true, logs: [...st.audit].reverse().slice(0, 200) });
+                const u = new URL(req.url, "http://localhost");
+                const page = Math.max(1, Number(u.searchParams.get("page")) || 1);
+                const limit = Math.min(200, Math.max(1, Number(u.searchParams.get("limit")) || 50));
+                const all = [...st.audit].reverse();
+                const start = (page - 1) * limit;
+                return sendJson(res, 200, { success: true, logs: all.slice(start, start + limit), pagination: { page, limit, total: all.length, totalPages: Math.max(1, Math.ceil(all.length / limit)) } });
+            }
+            if (req.method === "GET" && urlPath === base + "/template.xlsx") {
+                const wb = await buildGstTemplateWorkbook({ mode: "template", rows: [] });
+                return sendXlsx("RAJA-ERP-GST-001-Standard-Template.xlsx", Buffer.from(await wb.xlsx.writeBuffer()));
+            }
+            if (req.method === "POST" && urlPath === base + "/export.xlsx") {
+                const d = await readBody(req);
+                const scope = String(d?.scope || "all").toLowerCase();
+                const asOf = gstEngine.toIsoDate(d?.as_of_date) || new Date().toISOString().slice(0, 10);
+                let items = hydrate(asOf);
+                if (scope === "selected" && Array.isArray(d?.ids)) {
+                    const idSet = new Set(d.ids.map(Number));
+                    items = items.filter(x => idSet.has(Number(x.id)));
+                } else if (scope === "filtered") {
+                    items = filterRows(items, d?.filters || {});
+                }
+                const wb = await buildGstTemplateWorkbook({ mode: "export", rows: items });
+                return sendXlsx(`RAJA-ERP-GST-001-Export-${scope}-${fy}.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
+            }
+            if (req.method === "POST" && urlPath === base + "/import-xlsx") {
+                const d = await readBody(req, 7 * 1024 * 1024);
+                const mode = String(d?.mode || "preview").toLowerCase();
+                const b64 = String(d?.base64 || "").replace(/^data:[^;]+;base64,/, "");
+                if (!b64) return deny(res, 400, "EXCEL FILE CONTENT IS REQUIRED");
+                const buf = Buffer.from(b64, "base64");
+                if (!buf.length || buf.length > 5 * 1024 * 1024) return deny(res, 400, "EXCEL FILE MUST BE UNDER 5 MB");
+                const parsed = await parseGstWorkbook(buf, st.classifications);
+                if (mode === "preview") return sendJson(res, 200, { success: true, mode: "preview", ...parsed });
+                if (!parsed.validRows.length) return sendJson(res, 400, { success: false, mode: "commit", message: "No valid rows to import.", ...parsed });
+                const now = new Date().toISOString();
+                const inserted = [];
+                for (const vr of parsed.validRows) {
+                    const x = vr.data;
+                    const code = x.classification_code && /^GSTC-\d+$/i.test(x.classification_code)
+                        ? x.classification_code.toUpperCase()
+                        : ("GSTC-" + String(st.nextClsId).padStart(4, "0"));
+                    const cls = buildClsRecord(st.nextClsId++, code, x, now);
+                    st.classifications.push(cls);
+                    st.rates.push({
+                        id: st.nextRateId++, company_id: cid, gst_classification_id: cls.id,
+                        gst_rate: x.gst_rate, cgst_rate: x.cgst_rate, sgst_rate: x.sgst_rate, igst_rate: x.igst_rate, cess_rate: x.cess_rate,
+                        notification_number: x.notification_number || "", effective_from: x.effective_from, effective_to: x.effective_to || null,
+                        remarks: "Imported via Excel", is_active: true, created_at: now
+                    });
+                    st.audit.push({ id: st.nextAuditId++, company_id: cid, entity_type: "CLASSIFICATION", entity_id: String(cls.id), action: "CREATE", after_data: { source: "EXCEL_IMPORT", ...cls }, changed_by_name: DEMO_USER.username, changed_at: now });
+                    inserted.push({ id: cls.id, classification_code: cls.classification_code, classification_name: cls.classification_name });
+                }
+                return sendJson(res, 201, {
+                    success: true, mode: "commit", importedCount: inserted.length, imported: inserted,
+                    summary: parsed.summary, invalidRows: parsed.invalidRows, duplicateRows: parsed.duplicateRows,
+                    message: `Imported ${inserted.length} valid classification(s)` + (parsed.invalidRows.length ? `, ${parsed.invalidRows.length} invalid row(s) rejected.` : ".") + (parsed.duplicateRows.length ? ` (${parsed.duplicateRows.length} duplicate(s) skipped.)` : "")
+                });
+            }
+            if (req.method === "POST" && urlPath === base + "/bulk-status") {
+                const d = await readBody(req);
+                const nextActive = d?.is_active === true;
+                const idSet = new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number));
+                let cnt = 0;
+                const now = new Date().toISOString();
+                st.classifications.forEach(c => {
+                    if (idSet.has(c.id)) { c.is_active = nextActive; c.updated_at = now; cnt++; }
+                });
+                if (!cnt) return deny(res, 400, "NO MATCHING CLASSIFICATIONS SELECTED");
+                st.audit.push({ id: st.nextAuditId++, company_id: cid, entity_type: "CLASSIFICATION", entity_id: "BULK", action: nextActive ? "ACTIVATE" : "DEACTIVATE", after_data: { count: cnt }, changed_by_name: DEMO_USER.username, changed_at: now });
+                return sendJson(res, 200, { success: true, updatedCount: cnt, message: `${nextActive ? "Activated" : "Deactivated"} ${cnt} classification(s).` });
+            }
+            if (req.method === "POST" && urlPath === base + "/bulk-delete") {
+                const d = await readBody(req);
+                const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
+                if (!ids.length) return deny(res, 400, "SELECT AT LEAST ONE CLASSIFICATION");
+                const txSet = new Set(st.gstTx.map(t => Number(t.gst_classification_id)));
+                const mapSet = new Set(st.ledgerMappings.filter(m => m.is_active !== false).map(m => Number(m.gst_classification_id)));
+                const glSet = new Set(glRows.filter(g => g.default_gst_classification_id).map(g => Number(g.default_gst_classification_id)));
+                const deleted = [], protectedItems = [];
+                for (const idVal of ids) {
+                    const idx = st.classifications.findIndex(c => c.id === idVal);
+                    if (idx < 0) continue;
+                    const row = st.classifications[idx];
+                    if (txSet.has(idVal) || mapSet.has(idVal) || glSet.has(idVal)) {
+                        const reasons = [];
+                        if (txSet.has(idVal)) reasons.push("Used in vouchers/GST transactions");
+                        if (mapSet.has(idVal) || glSet.has(idVal)) reasons.push("Linked to Ledger Master");
+                        protectedItems.push({ id: row.id, code: row.classification_code, name: row.classification_name, reason: reasons.join(" & ") });
+                        continue;
+                    }
+                    st.classifications.splice(idx, 1);
+                    st.rates = st.rates.filter(r => r.gst_classification_id !== idVal);
+                    st.audit.push({ id: st.nextAuditId++, company_id: cid, entity_type: "CLASSIFICATION", entity_id: String(idVal), action: "DELETE", before_data: row, changed_by_name: DEMO_USER.username, changed_at: new Date().toISOString() });
+                    deleted.push({ id: row.id, code: row.classification_code });
+                }
+                return sendJson(res, 200, {
+                    success: true, deletedCount: deleted.length, deleted, protected: protectedItems,
+                    message: `Deleted ${deleted.length} unused classification(s)` + (protectedItems.length ? `. ${protectedItems.length} referenced record(s) protected — deactivate them instead to preserve history.` : ".")
+                });
             }
             if (req.method === "GET" && urlPath === base) {
                 const u = new URL(req.url, "http://localhost");
-                const status = String(u.searchParams.get("status") || "ALL").toUpperCase();
-                const sup = String(u.searchParams.get("supply_nature") || "").toUpperCase();
-                const txn = String(u.searchParams.get("transaction_nature") || "").toUpperCase();
-                const q = String(u.searchParams.get("q") || "").trim().toLowerCase();
                 const asOf = gstEngine.toIsoDate(u.searchParams.get("as_of_date")) || new Date().toISOString().slice(0, 10);
-                const items = hydrate(asOf).filter(c =>
-                    (status === "ALL" || (status === "ACTIVE" ? c.is_active : !c.is_active)) &&
-                    (!sup || c.supply_nature === sup) &&
-                    (!txn || c.transaction_nature === txn || c.transaction_nature === "BOTH") &&
-                    (!q || `${c.classification_code} ${c.classification_name} ${c.hsn_code} ${c.sac_code}`.toLowerCase().includes(q))
-                );
-                return sendJson(res, 200, { success: true, companyId: cid, financialYear: fy, classifications: items, states: gstEngine.INDIA_STATES, permissions: perms });
+                const page = Math.max(1, Number(u.searchParams.get("page")) || 1);
+                const limit = Math.min(200, Math.max(1, Number(u.searchParams.get("limit")) || 25));
+                const allFlag = u.searchParams.get("all") === "true";
+                const allItems = hydrate(asOf);
+                const filtered = filterRows(allItems, {
+                    status: u.searchParams.get("status") || "ALL",
+                    supply_nature: u.searchParams.get("supply_nature") || "",
+                    transaction_nature: u.searchParams.get("transaction_nature") || "",
+                    nature_of_supply: u.searchParams.get("nature_of_supply") || "",
+                    q: u.searchParams.get("q") || ""
+                });
+                const start = (page - 1) * limit;
+                const pageItems = allFlag ? filtered : filtered.slice(start, start + limit);
+                const kpis = {
+                    total: allItems.length,
+                    active: allItems.filter(x => x.is_active).length,
+                    outward: allItems.filter(x => x.transaction_nature === "OUTWARD").length,
+                    inward: allItems.filter(x => x.transaction_nature === "INWARD").length,
+                    rcm: allItems.filter(x => x.rcm_applicable !== "NO" && x.transaction_nature !== "OUTWARD").length
+                };
+                return sendJson(res, 200, {
+                    success: true, companyId: cid, financialYear: fy,
+                    classifications: pageItems,
+                    pagination: { page: allFlag ? 1 : page, limit: allFlag ? filtered.length : limit, total: filtered.length, totalPages: allFlag ? 1 : Math.max(1, Math.ceil(filtered.length / limit)) },
+                    kpis, states: gstEngine.INDIA_STATES, permissions: perms
+                });
             }
             if (req.method === "POST" && urlPath === base) {
                 const d = await readBody(req);
                 const val = validateClassificationPayload(d, false);
                 const code = "GSTC-" + String(st.nextClsId).padStart(4, "0");
                 const now = new Date().toISOString();
-                const cls = {
-                    id: st.nextClsId++, company_id: cid, classification_code: code,
-                    classification_name: val.classification_name, description: val.description, is_active: val.is_active,
-                    supply_nature: val.supply_nature, transaction_nature: val.transaction_nature, gst_treatment: val.gst_treatment,
-                    hsn_code: val.hsn_code, sac_code: val.sac_code, rcm_applicable: val.rcm_applicable,
-                    itc_eligibility: val.itc_eligibility, section_17_5_applicable: val.section_17_5_applicable,
-                    section_17_5_note: val.section_17_5_note, place_of_supply_treatment: val.place_of_supply_treatment,
-                    tax_liability: val.tax_liability, applicable_invoice_type: val.applicable_invoice_type,
-                    cgst_act_section: val.cgst_act_section, cgst_rules: val.cgst_rules,
-                    notification_number: val.notification_number, notification_date: val.notification_date,
-                    effective_from: val.effective_from, effective_to: val.effective_to, created_at: now, updated_at: now
-                };
+                const cls = buildClsRecord(st.nextClsId++, code, val, now);
                 st.classifications.push(cls);
                 let rateRec = null;
                 if (val.initialRate) {
@@ -2656,17 +2842,7 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                     const d = await readBody(req);
                     const prev = { ...cls };
                     const val = validateClassificationPayload({ ...cls, ...d }, true);
-                    Object.assign(cls, {
-                        classification_name: val.classification_name, description: val.description, is_active: val.is_active,
-                        supply_nature: val.supply_nature, transaction_nature: val.transaction_nature, gst_treatment: val.gst_treatment,
-                        hsn_code: val.hsn_code, sac_code: val.sac_code, rcm_applicable: val.rcm_applicable,
-                        itc_eligibility: val.itc_eligibility, section_17_5_applicable: val.section_17_5_applicable,
-                        section_17_5_note: val.section_17_5_note, place_of_supply_treatment: val.place_of_supply_treatment,
-                        tax_liability: val.tax_liability, applicable_invoice_type: val.applicable_invoice_type,
-                        cgst_act_section: val.cgst_act_section, cgst_rules: val.cgst_rules,
-                        notification_number: val.notification_number, notification_date: val.notification_date,
-                        effective_from: val.effective_from, effective_to: val.effective_to, updated_at: new Date().toISOString()
-                    });
+                    Object.assign(cls, buildClsRecord(cls.id, cls.classification_code, val, cls.created_at), { updated_at: new Date().toISOString() });
                     st.audit.push({ id: st.nextAuditId++, company_id: cid, entity_type: "CLASSIFICATION", entity_id: String(clsId), action: "UPDATE", before_data: prev, after_data: { ...cls }, changed_by_name: DEMO_USER.username, changed_at: cls.updated_at });
                     return sendJson(res, 200, { success: true, classification: cls, message: `Updated ${cls.classification_code}.` });
                 }
@@ -2780,20 +2956,28 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
 
         try {
             if (req.method === "GET" && urlPath === base + "/gst-register") {
-                const vType = String(new URL(req.url, "http://localhost").searchParams.get("voucher_type") || "").toUpperCase();
+                const u = new URL(req.url, "http://localhost");
+                const vType = String(u.searchParams.get("voucher_type") || "").toUpperCase();
+                const page = Math.max(1, Number(u.searchParams.get("page")) || 1);
+                const limit = Math.min(200, Math.max(1, Number(u.searchParams.get("limit")) || 50));
                 const list = st.gstTx.filter(t => !vType || t.voucher_type === vType)
                     .sort((a, b) => String(b.transaction_date).localeCompare(String(a.transaction_date)) || b.id - a.id);
-                return sendJson(res, 200, { success: true, transactions: list });
+                const start = (page - 1) * limit;
+                return sendJson(res, 200, { success: true, transactions: list.slice(start, start + limit), pagination: { page, limit, total: list.length, totalPages: Math.max(1, Math.ceil(list.length / limit)) } });
             }
             if (req.method === "POST" && urlPath === base + "/calculate") {
                 const d = await readBody(req);
                 return sendJson(res, 200, { success: true, calculation: computeDemoVoucher(d) });
             }
             if (req.method === "GET" && urlPath === base) {
-                const vType = String(new URL(req.url, "http://localhost").searchParams.get("voucher_type") || "").toUpperCase();
+                const u = new URL(req.url, "http://localhost");
+                const vType = String(u.searchParams.get("voucher_type") || "").toUpperCase();
+                const page = Math.max(1, Number(u.searchParams.get("page")) || 1);
+                const limit = Math.min(200, Math.max(1, Number(u.searchParams.get("limit")) || 25));
                 const list = st.vouchers.filter(v => !vType || v.voucher_type === vType)
                     .sort((a, b) => String(b.voucher_date).localeCompare(String(a.voucher_date)) || b.id - a.id);
-                return sendJson(res, 200, { success: true, companyId: cid, financialYear: fy, vouchers: list });
+                const start = (page - 1) * limit;
+                return sendJson(res, 200, { success: true, companyId: cid, financialYear: fy, vouchers: list.slice(start, start + limit), pagination: { page, limit, total: list.length, totalPages: Math.max(1, Math.ceil(list.length / limit)) } });
             }
             if (req.method === "POST" && urlPath === base) {
                 const d = await readBody(req);
@@ -2822,10 +3006,14 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
                     voucher_type: calc.voucher_type, ledger_id: ln.ledger_id, gl_code: ln.ledger_code, ledger_name: ln.ledger_name,
                     gst_classification_id: ln.gst_classification_id, classification_code: ln.classification_code, classification_name: ln.classification_name,
                     gst_rate_id: ln.gst_rate_id, counterparty_gstin: calc.party_gstin, gstin_validation_status: calc.party_gstin_validation.status,
-                    hsn_sac_code: ln.hsn_sac_code, supply_nature: ln.supply_nature, gst_treatment: ln.gst_treatment,
+                    hsn_sac_code: ln.hsn_sac_code, supply_nature: ln.supply_nature, nature_of_supply: ln.nature_of_supply,
+                    gstr3b_category: ln.gstr3b_category, gst_treatment: ln.gst_treatment,
                     taxable_value: ln.taxable_value, gst_rate: ln.gst_rate, cgst_rate: ln.cgst_rate, sgst_rate: ln.sgst_rate,
                     igst_rate: ln.igst_rate, cess_rate: ln.cess_rate, cgst_amount: ln.cgst_amount, sgst_amount: ln.sgst_amount,
-                    igst_amount: ln.igst_amount, cess_amount: ln.cess_amount, rcm_status: ln.rcm_status, itc_eligibility: ln.itc_eligibility,
+                    igst_amount: ln.igst_amount, cess_amount: ln.cess_amount, rcm_status: ln.rcm_status,
+                    itc_available_classification: ln.itc_available_classification,
+                    itc_reversal_classification: ln.itc_reversal_classification,
+                    itc_eligibility: ln.itc_eligibility,
                     section_17_5_flag: ln.section_17_5_flag, itc_decision_reason: ln.itc_decision_reason, itc_claimed_amount: ln.itc_claimed_amount,
                     place_of_supply: calc.place_of_supply_label, supply_scope: calc.supply_scope, invoice_number: invoiceNumber,
                     invoice_date: calc.invoice_date, transaction_date: calc.voucher_date, gstr2b_match_status: "PENDING", override_applied: ln.override_applied
