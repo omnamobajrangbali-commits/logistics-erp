@@ -29,6 +29,7 @@ const {
     validateEieRulePayload
 } = require("./gst-module-api");
 const gstTabsApi = require("./gst-tabs-api");
+const taxComplianceApi = require("./tax-compliance-master-api");
 
 // In-memory preview demo store. Active ONLY when database/Supabase env vars are absent.
 const DEMO_USER = {
@@ -2560,6 +2561,11 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
     // FINANCE & TAX COMPLIANCE · GST-001 CLASSIFICATION MASTER
     // Zero hardcoded GST rates — starts empty until configured.
     // =========================================================
+    if (urlPath.startsWith("/api/tax-compliance")) {
+        const cid = Number(req.headers["x-company-id"] || session.companyId || 1);
+        const gstStore = ensureDemoGst(cid);
+        return await taxComplianceApi.handleDemo({ req, res, urlPath, cid, actor: DEMO_USER.username, gstStore, readBody, sendJson, deny });
+    }
     if (urlPath.startsWith("/api/finance/gst-classifications")) {
         const cid = Number(req.headers["x-company-id"] || session.companyId || 1);
         const fy = String(req.headers["x-financial-year"] || "2026-27").trim();

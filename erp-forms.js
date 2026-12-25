@@ -140,7 +140,10 @@ const erpWindowManager=(()=>{
   {code:"BRN-01",label:"Branch Master",mod:"MST",tone:"teal"},
   {code:"RPT-01",label:"Summary Reports",mod:"RPT",tone:"rose"},
   {code:"OPS",label:"Operations",mod:"OPS",tone:"sky"},
-  {code:"FIN",label:"Finance & Tax Compliance",mod:"FIN",tone:"violet"},
+  {code:"TCM-01",label:"Tax Compliance Master",mod:"MST",tone:"emerald"},
+  {code:"FIN",label:"Finance",mod:"FIN",tone:"violet"},
+  {code:"TAX",label:"Tax & Regulatory",mod:"TAX",tone:"emerald"},
+  {code:"GST-REG",label:"GST Display Register",mod:"TAX",tone:"teal"},
   {code:"HRA",label:"HRA Desk",mod:"HRA",tone:"purple"},
   {code:"BUD-01",label:"Budget & Performance",mod:"BUD",tone:"emerald"},
   {code:"DB",label:"Dashboard",mod:"DB",tone:"slate"}
@@ -1263,10 +1266,28 @@ function renderDashboardWorkspace(host){
  $("dbQuickRpt").onclick=()=>reportWorkspace();
 }
 
+function openTaxComplianceMaster(opts={}) {
+ if(!cid())return;
+ if(!opts.forceReload&&erpWindowManager.has("TCM-01")){erpWindowManager.focus("TCM-01");return;}
+ const host=erpWindowManager.mount("TCM-01",{title:"MASTER · TAX COMPLIANCE MASTER (TCM-01)",tcode:"TCM-01",module:"MST",fresh:true,onClose:opts.onClose});
+ if(host){
+  if(window.erpTaxComplianceMaster?.render)window.erpTaxComplianceMaster.render(host,opts);
+  else host.textContent="Tax Compliance Master module is unavailable. Reload the ERP page.";
+ }
+}
+function openGstDisplayRegister(opts={}) {
+ if(!cid())return;
+ if(!opts.forceReload&&erpWindowManager.has("GST-REG")){erpWindowManager.focus("GST-REG");return;}
+ const host=erpWindowManager.mount("GST-REG",{title:"TAX & REGULATORY · GST DISPLAY REGISTER (GST-REG)",tcode:"GST-REG",module:"TAX",fresh:true,onClose:opts.onClose});
+ if(host){
+  if(window.erpGstDisplayRegister?.render)window.erpGstDisplayRegister.render(host);
+  else host.textContent="GST Display Register module is unavailable. Reload the ERP page.";
+ }
+}
 function openGlMaster(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("GL-01")){erpWindowManager.focus("GL-01");return;}
- const host=erpWindowManager.mount("GL-01",{title:"FINANCE & TAX COMPLIANCE · CHART OF ACCOUNTS",tcode:"GL-01",module:"FIN",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("GL-01",{title:"FINANCE · CHART OF ACCOUNTS (GL-01)",tcode:"GL-01",module:"FIN",fresh:true,onClose:opts.onClose});
  if(host){
   if(window.erpGlMaster?.render)window.erpGlMaster.render(host);
   else host.textContent="Chart of Accounts module is unavailable. Reload the ERP page.";
@@ -1275,7 +1296,7 @@ function openGlMaster(opts={}) {
 function openTaxMaster(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("TAX-01")){erpWindowManager.focus("TAX-01");return;}
- const host=erpWindowManager.mount("TAX-01",{title:"FINANCE & TAX COMPLIANCE · TDS & TCS MASTER",tcode:"TAX-01",module:"FIN",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("TAX-01",{title:"TAX & REGULATORY · TDS & TCS MASTER (TAX-01)",tcode:"TAX-01",module:"TAX",fresh:true,onClose:opts.onClose});
  if(host){
   if(window.erpTaxMaster?.render)window.erpTaxMaster.render(host);
   else host.textContent="TDS & TCS Master module is unavailable. Reload the ERP page.";
@@ -1284,7 +1305,7 @@ function openTaxMaster(opts={}) {
 function openGstMaster(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("GST-001")){erpWindowManager.focus("GST-001");return;}
- const host=erpWindowManager.mount("GST-001",{title:"FINANCE & TAX COMPLIANCE · GST CLASSIFICATION (GST-001)",tcode:"GST-001",module:"FIN",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("GST-001",{title:"TAX & REGULATORY · GST CLASSIFICATION (GST-001)",tcode:"GST-001",module:"TAX",fresh:true,onClose:opts.onClose});
  if(host){
   if(window.erpGstMaster?.render)window.erpGstMaster.render(host);
   else host.textContent="GST Classification module is unavailable. Reload the ERP page.";
@@ -1293,7 +1314,7 @@ function openGstMaster(opts={}) {
 function openPurchaseVoucher(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("VCH-PUR")){erpWindowManager.focus("VCH-PUR");return;}
- const host=erpWindowManager.mount("VCH-PUR",{title:"FINANCE & TAX COMPLIANCE · PURCHASE VOUCHER (VCH-PUR)",tcode:"VCH-PUR",module:"FIN",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("VCH-PUR",{title:"FINANCE · PURCHASE VOUCHER (VCH-PUR)",tcode:"VCH-PUR",module:"FIN",fresh:true,onClose:opts.onClose});
  if(host){
   if(window.erpVoucherModule?.render)window.erpVoucherModule.render(host,"PURCHASE");
   else host.textContent="Purchase Voucher module is unavailable. Reload the ERP page.";
@@ -1302,7 +1323,7 @@ function openPurchaseVoucher(opts={}) {
 function openSalesVoucher(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("VCH-SAL")){erpWindowManager.focus("VCH-SAL");return;}
- const host=erpWindowManager.mount("VCH-SAL",{title:"FINANCE & TAX COMPLIANCE · SALES VOUCHER (VCH-SAL)",tcode:"VCH-SAL",module:"FIN",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("VCH-SAL",{title:"FINANCE · SALES VOUCHER (VCH-SAL)",tcode:"VCH-SAL",module:"FIN",fresh:true,onClose:opts.onClose});
  if(host){
   if(window.erpVoucherModule?.render)window.erpVoucherModule.render(host,"SALES");
   else host.textContent="Sales Voucher module is unavailable. Reload the ERP page.";
@@ -1313,15 +1334,15 @@ function renderFinanceWorkspace(host){
  host.innerHTML=`
  <section class="ef-window ef-ops-hub" id="efFinHub" data-form-code="FIN-HUB">
   <header class="ef-title">
-   <span>FINANCE &amp; TAX COMPLIANCE · ACCOUNTING, GST &amp; STATUTORY</span>
-   <span class="erp-form-id-badge">MODULE: 05FINANCE (FIN)</span>
+   <span>FINANCE · ACCOUNTING &amp; VOUCHERS</span>
+   <span class="erp-form-id-badge">MODULE: 05 · FINANCE (FIN)</span>
    <div class="ef-header-actions">
     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efFinTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>FINANCE &amp; TAX COMPLIANCE</strong><p>Company-wise Chart of Accounts, Ledger Master with GST links, TDS/TCS statutory rules, GST Classification (GST-001), and GST-integrated Purchase &amp; Sales Vouchers.</p></div>
+    <div><strong>FINANCE</strong><p>Pure accounting module: Chart of Accounts (GL-01), Purchase Vouchers (VCH-PUR) and Sales Vouchers (VCH-SAL). Statutory compliance rules live in <b>03 · MASTER → Tax Compliance Master (TCM-01)</b> and tax registers live in <b>06 · TAX &amp; REGULATORY</b>.</p></div>
    </div>
    <div class="ef-ops-grid">
     <article class="ef-ops-card is-blue">
@@ -1329,33 +1350,79 @@ function renderFinanceWorkspace(host){
      <p>Create and maintain Assets, Liabilities, Equity, Income and Expense groups (GL-01) and posting ledgers with linked GST classifications.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenGlMaster">OPEN CHART OF ACCOUNTS →</button>
     </article>
-    <article class="ef-ops-card is-blue">
-     <span>02 · COMPLIANCE &amp; TAXES (TAX-01)</span><h3>TDS &amp; TCS Master</h3>
-     <p>Domestic TDS, Foreign TDS and TCS section directory with date-effective rates, thresholds, Section 397(2)/206AA fallbacks and auto-fetch lookup.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenTaxMaster">OPEN TDS &amp; TCS MASTER →</button>
+    <article class="ef-ops-card is-amber">
+     <span>02 · PURCHASE VOUCHER (VCH-PUR)</span><h3>Purchase Voucher</h3>
+     <p>Record inward bills with auto-fetched GST defaults, RCM/ITC calculation and balanced double-entry journal postings.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenPurchaseVch">OPEN PURCHASE VOUCHER →</button>
     </article>
     <article class="ef-ops-card is-emerald">
-     <span>03 · GST COMPLIANCE (GST-001)</span><h3>GST Classification</h3>
-     <p>Maintain GST law-based classifications (HSN/SAC, RCM, ITC, Section 17(5), Place of Supply), effective-date rate history &amp; audit trail.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenGstMaster">OPEN GST CLASSIFICATION →</button>
-    </article>
-    <article class="ef-ops-card is-amber">
-     <span>04 · VOUCHERS (VCH-PUR / VCH-SAL)</span><h3>Purchase &amp; Sales Vouchers</h3>
-     <p>Auto-fetch Ledger GST defaults, allow transaction-level override, validate GSTIN, calculate CGST/SGST/IGST/Cess, RCM &amp; ITC, and post balanced journals.</p>
-     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenPurchaseVch">PURCHASE VOUCHER →</button>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenSalesVch">SALES VOUCHER →</button>
-     </div>
+     <span>03 · SALES VOUCHER (VCH-SAL)</span><h3>Sales Voucher</h3>
+     <p>Record outward invoices with auto-fetched GST defaults, Place of Supply evaluation and balanced journal postings.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenSalesVch">OPEN SALES VOUCHER →</button>
     </article>
    </div>
   </div>
  </section>`;
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("efOpenGlMaster").onclick=()=>openGlMaster();
- $("efOpenTaxMaster").onclick=()=>openTaxMaster();
- $("efOpenGstMaster").onclick=()=>openGstMaster();
  $("efOpenPurchaseVch").onclick=()=>openPurchaseVoucher();
  $("efOpenSalesVch").onclick=()=>openSalesVoucher();
+}
+
+function renderTaxRegulatoryWorkspace(host){
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efTaxHub" data-form-code="TAX-HUB">
+  <header class="ef-title">
+   <span>TAX &amp; REGULATORY · STATUTORY REGISTERS &amp; RETURNS</span>
+   <span class="erp-form-id-badge">MODULE: 06 · TAX &amp; REGULATORY (TAX)</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efTaxTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div><strong>TAX &amp; REGULATORY</strong><p>Dedicated statutory desk for GST transaction display registers, reconciliation tracking, Income Tax TDS/TCS rules and Tax Compliance Master shortcuts.</p></div>
+   </div>
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 8px;">
+    <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">Submodule 01 · GST</strong>
+    <span class="ef-section-pill">GST · DISPLAY &amp; RECONCILIATION</span>
+   </div>
+   <div class="ef-ops-grid">
+    <article class="ef-ops-card is-emerald">
+     <span>GST · LEVEL 4 REGISTER (GST-REG)</span><h3>GST Transaction Display Register</h3>
+     <p>Live outward &amp; inward transaction-level GST register pulled from vouchers with HSN/SAC verification status, ITC/RCM flags and reconciliation workflow.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenGstReg">OPEN GST DISPLAY REGISTER →</button>
+    </article>
+    <article class="ef-ops-card is-blue">
+     <span>GST · RETURN TABS (GST-001)</span><h3>GST Classification (Legacy / Tabs)</h3>
+     <p>Isolated GST Classification tabs for Outward/Inward return routing, section &amp; rule mapping, E-Invoice and E-Way Bill presets.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenGst001">OPEN GST-001 →</button>
+    </article>
+   </div>
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 8px;">
+    <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">Submodule 02 · Statutory Masters &amp; Income Tax</strong>
+    <span class="ef-section-pill">MASTER LINKS</span>
+   </div>
+   <div class="ef-ops-grid">
+    <article class="ef-ops-card is-amber">
+     <span>MASTER · TCM-01</span><h3>Tax Compliance Master</h3>
+     <p>Open the 4-tab master inside 03 · MASTER: 1. Income Tax (TDS/TCS), 2. Accounting Standards, 3. Companies Act, 4. GST Statutory Classification (L1–L4).</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenTcm">OPEN TAX COMPLIANCE MASTER →</button>
+    </article>
+    <article class="ef-ops-card is-blue">
+     <span>INCOME TAX · TAX-01</span><h3>TDS &amp; TCS Master</h3>
+     <p>Direct access to Domestic TDS, Foreign TDS and TCS section directory, effective-date rates and thresholds.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenTax01">OPEN TDS &amp; TCS MASTER →</button>
+    </article>
+   </div>
+  </div>
+ </section>`;
+ $("efTaxTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efTaxOpenGstReg").onclick=()=>openGstDisplayRegister();
+ $("efTaxOpenGst001").onclick=()=>openGstMaster();
+ $("efTaxOpenTcm").onclick=()=>openTaxComplianceMaster();
+ $("efTaxOpenTax01").onclick=()=>openTaxMaster();
 }
 
 /* ========================================================
@@ -1420,6 +1487,11 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:false,open:()=>branchMaster()
   },
   {
+   code:"TCM-01",group:"TAX_COMPLIANCE",title:"Tax Compliance Master",
+   description:"1. Income Tax (TDS & TCS), 2. Accounting Standards, 3. Companies Act, and 4. GST Statutory Classification (L1 Service/Item with HSN evidence approval, L2 Party, L3 Voucher, L4 Display Register).",
+   tone:"emerald",enabled:true,open:()=>openTaxComplianceMaster()
+  },
+  {
    code:"SUP-01",group:"ORG",title:"Supplier Master",
    description:"Supplier requirements and data structure are awaiting final approval.",
    tone:"slate",enabled:false,open:null
@@ -1447,6 +1519,13 @@ function renderCentralizedMasterWorkspace(host){
    title:"Vehicle Master",
    subtitle:"4 separate Excel-style forms linked by auto Vehicle ID (Physical → Compliance, Maintenance & Accounting).",
    badge:"FORMS"
+  },
+  {
+   id:"TAX_COMPLIANCE",
+   kicker:"GROUP 05 · TAX COMPLIANCE MASTER",
+   title:"Tax Compliance Master",
+   subtitle:"Unified statutory rules master: Income Tax (TDS/TCS), Accounting Standards, Companies Act, and GST 4-level classification with Excel templates & HSN evidence approval.",
+   badge:"STATUTORY MASTER"
   }
  ];
 
@@ -1607,7 +1686,8 @@ function home(code,opts={}){
   CRM:{title:"CRM WORKSPACE",tcode:"CRM",module:"CRM",render:renderNewCrmWorkspace},
   MST:{title:"MASTER DATA",tcode:"MST",module:"MST",render:renderCentralizedMasterWorkspace},
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
-  FIN:{title:"Finance & Tax Compliance",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
+  FIN:{title:"Finance",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
+  TAX:{title:"Tax & Regulatory",tcode:"TAX",module:"TAX",render:renderTaxRegulatoryWorkspace},
   RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
   HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace},
   BUD:{title:"BUDGET & PERFORMANCE (BUD-01)",tcode:"BUD-01",module:"BUD",render:host=>window.erpBudgetModule?.render(host)}
@@ -2741,6 +2821,8 @@ window.erpForms={
  openGlMaster:openGlMaster,
  openTaxMaster:openTaxMaster,
  openGstMaster:openGstMaster,
+ openTaxComplianceMaster:openTaxComplianceMaster,
+ openGstDisplayRegister:openGstDisplayRegister,
  openPurchaseVoucher:openPurchaseVoucher,
  openSalesVoucher:openSalesVoucher
 };

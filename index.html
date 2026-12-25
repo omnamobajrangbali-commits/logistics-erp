@@ -51,6 +51,13 @@
                 <option value="VHC-03">MASTER · Vehicle Maintenance Form</option>
                 <option value="VHC-04">MASTER · Vehicle Accounting Form</option>
                 <option value="VHC-REG">MASTER · Vehicle Master Register (All 4 Forms)</option>
+                <option value="TCM-01">MASTER · Tax Compliance Master (Income Tax, AS, Companies Act, GST)</option>
+                <option value="GL-01">FINANCE · Chart of Accounts (GL Master)</option>
+                <option value="VCH-PUR">FINANCE · Purchase Voucher</option>
+                <option value="VCH-SAL">FINANCE · Sales Voucher</option>
+                <option value="TAX-01">TAX &amp; REGULATORY · TDS &amp; TCS Master</option>
+                <option value="GST-001">TAX &amp; REGULATORY · GST Classification</option>
+                <option value="GST-REG">TAX &amp; REGULATORY · GST Transaction Display Register</option>
                 <option value="ADM-01">Administration</option>
                 <option value="RPT-01">Reports &amp; Analytics</option>
                 <option value="BUD-01">Budget &amp; Performance</option>
@@ -400,7 +407,7 @@
 
         <div>
             <b class="gw-feature-icon gf-green">₹</b>
-            <span>FINANCE &amp; TAX COMPLIANCE</span>
+            <span>FINANCE &amp; TAX</span>
         </div>
 
         <div>
@@ -1134,21 +1141,26 @@
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="FIN" data-screen-code="FIN-HOME-001" data-action-code="MOD-FIN-SELECT-001">
                             <span class="module-card-number">05</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><rect x="5" y="11" width="38" height="28" rx="5"/><path d="M5 19h38M12 30h10M34 30h2M12 7h24"/></svg></span>
-                            <span class="module-card-copy"><strong>Finance &amp; Tax Compliance</strong></span>
+                            <span class="module-card-copy"><strong>FINANCE</strong></span>
+                            <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
+                        </button>
+                        <button type="button" class="erp-module-card" data-module-code="TAX" data-screen-code="TAX-HOME-001" data-action-code="MOD-TAX-SELECT-001">
+                            <span class="module-card-number">06</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 5 9 11v13c0 10.5 6.4 17.7 15 19 8.6-1.3 15-8.5 15-19V11z"/><path d="m17 24 5 5 10-10"/></svg></span>
+                            <span class="module-card-copy"><strong>TAX &amp; REGULATORY</strong></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="RPT" data-screen-code="RPT-HOME-001" data-action-code="MOD-RPT-SELECT-001">
-                            <span class="module-card-number">06</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M7 40V8M7 40h35"/><rect x="13" y="25" width="7" height="15" rx="1"/><rect x="25" y="17" width="7" height="23" rx="1"/><rect x="37" y="10" width="5" height="30" rx="1"/></svg></span>
+                            <span class="module-card-number">07</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M7 40V8M7 40h35"/><rect x="13" y="25" width="7" height="15" rx="1"/><rect x="25" y="17" width="7" height="23" rx="1"/><rect x="37" y="10" width="5" height="30" rx="1"/></svg></span>
                             <span class="module-card-copy"><strong>REPORT</strong></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="HRA" data-screen-code="HRA-HOME-001" data-action-code="MOD-HRA-SELECT-001">
-                            <span class="module-card-number">07</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="14" r="8"/><path d="M8 42c0-10 6-16 16-16s16 6 16 16M5 8h7M8.5 4.5v7"/></svg></span>
+                            <span class="module-card-number">08</span><span class="module-card-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="14" r="8"/><path d="M8 42c0-10 6-16 16-16s16 6 16 16M5 8h7M8.5 4.5v7"/></svg></span>
                             <span class="module-card-copy"><strong>HRA</strong></span>
                             <span class="module-card-open" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7M4 5l7 7-7 7"/></svg></span>
                         </button>
                         <button type="button" class="erp-module-card" data-module-code="BUD" data-screen-code="BUD-HOME-001" data-action-code="MOD-BUD-SELECT-001">
-                            <span class="module-card-number">08</span><span class="module-card-icon" aria-hidden="true">₹</span>
+                            <span class="module-card-number">09</span><span class="module-card-icon" aria-hidden="true">₹</span>
                             <span class="module-card-copy"><strong>BUDGET &amp; PERFORMANCE</strong></span>
                             <span class="module-card-open" aria-hidden="true">›</span>
                         </button>
@@ -1156,7 +1168,7 @@
                 </div>
                 <section id="erpModuleScreen" class="erp-module-detail" data-screen-code="ERP-MODULE-OPEN-002" hidden>
                     <div id="erpWinBar" class="erp-win-bar">
-                        <button type="button" id="erpBackToModules" class="erp-win-modules-btn" aria-label="Module Explorer" data-tip="Show Module Explorer (01–07) without closing open windows">
+                        <button type="button" id="erpBackToModules" class="erp-win-modules-btn" aria-label="Module Explorer" data-tip="Show Module Explorer (01–09) without closing open windows">
                             <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
                             <span>MODULES</span>
                         </button>
@@ -1195,7 +1207,7 @@
     </main>
 
     <script src="/preview-client.js?v=20261224-fix-02"></script>
-    <script src="script.js?v=20261224-tax01-01"></script>
+    <script src="script.js?v=20261225-tcm-01"></script>
     <script src="/workspace-security.js?v=20261220-09"></script>
     <script src="/branch-context.js?v=20261220-09"></script>
     <script src="/lead-master.js?v=20261222-fix-409-a11y"></script>
@@ -1216,6 +1228,7 @@
     <script src="/tax-master.js?v=20261224-gst001-01"></script>
     <script src="/gst-tabs-ui.js?v=20261225-gst-tabs-01"></script>
     <script src="/gst-module.js?v=20261225-gst-tabs-01"></script>
-    <script src="/erp-forms.js?v=20261224-gst001-01"></script>
+    <script src="/tax-compliance-master.js?v=20261225-tcm-01"></script>
+    <script src="/erp-forms.js?v=20261225-tcm-01"></script>
 </body>
 </html>
