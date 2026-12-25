@@ -2548,6 +2548,10 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
             for (const [label, value] of [["Interval",interval],["Last service KM",lastKm],["Next due KM",nextKm]]) {
               if (value !== null && (!Number.isFinite(value) || value < 0)) throw Object.assign(new Error(label+" must be a valid non-negative number."), { statusCode: 400 });
             }
+            const lastDate=optDate(item?.last_service_date,"Last service date");
+            const nextDate=optDate(item?.next_due_date,"Next due date");
+            const ledgerRaw=optStr(item?.expense_gl_code,180);
+            const ledger=ledgerRaw ? await resolveGlAccountRef(client,cid,null,ledgerRaw,"EXPENSE") : {label:null,id:null};
             await client.query(
               `INSERT INTO public.erp_vehicle_maintenance_plan
                (company_id,vehicle_id,group_code,item_name,applicability,frequency_type,interval_value,last_service_date,last_service_km,next_due_date,next_due_km,expense_gl_code,cost_center,remarks,updated_by,updated_at)
@@ -2559,7 +2563,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
                  next_due_km=EXCLUDED.next_due_km, expense_gl_code=EXCLUDED.expense_gl_code,
                  cost_center=EXCLUDED.cost_center, remarks=EXCLUDED.remarks,
                  updated_by=EXCLUDED.updated_by, updated_at=NOW()`,
-              [cid,vehicleId,group_code,item_name,applicability,frequency_type,interval,item?.last_service_date || null,lastKm,item?.next_due_date || null,nextKm,optStr(item?.expense_gl_code,180),optStr(item?.cost_center,160),optStr(item?.remarks,2000),actor]
+              [cid,vehicleId,group_code,item_name,applicability,frequency_type,interval,lastDate,lastKm,nextDate,nextKm,ledger.label,optStr(item?.cost_center,160),optStr(item?.remarks,2000),actor]
             );
           }
           await client.query("COMMIT");
