@@ -1294,6 +1294,38 @@
       </div>`;
 
     const root = document.getElementById(`${uid}_root`);
+    let maintenancePlan = [];
+    let maintenanceHistory = [];
+    const escText = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+    function renderMaintenancePlan() {
+      const body=document.getElementById(uid+"_planRows"); if(!body)return;
+      body.innerHTML=maintenancePlan.map((r,i)=>"<tr>"+
+        "<td><input class='vx-cell-input' data-p='group_code' data-i='"+i+"' value='"+escText(r.group_code||"A · Basic Preventive")+"'></td>"+
+        "<td><input class='vx-cell-input' data-p='item_name' data-i='"+i+"' value='"+escText(r.item_name||"")+"'></td>"+
+        "<td><select class='vx-cell-input' data-p='applicability' data-i='"+i+"'><option>YES</option><option>NO</option><option>NA</option></select></td>"+
+        "<td><select class='vx-cell-input' data-p='frequency_type' data-i='"+i+"'><option value='KM'>KM</option><option value='DAYS'>Days</option><option value='MONTHS'>Months</option></select></td>"+
+        "<td><input class='vx-cell-input' type='number' min='0' data-p='interval_value' data-i='"+i+"' value='"+escText(r.interval_value??"")+"'></td>"+
+        "<td><input class='vx-cell-input' type='date' data-p='last_service_date' data-i='"+i+"' value='"+escText((r.last_service_date||"").slice(0,10))+"'></td>"+
+        "<td><input class='vx-cell-input' type='number' min='0' data-p='last_service_km' data-i='"+i+"' value='"+escText(r.last_service_km??"")+"'></td>"+
+        "<td><input class='vx-cell-input' type='date' data-p='next_due_date' data-i='"+i+"' value='"+escText((r.next_due_date||"").slice(0,10))+"'></td>"+
+        "<td><input class='vx-cell-input' type='number' min='0' data-p='next_due_km' data-i='"+i+"' value='"+escText(r.next_due_km??"")+"'></td>"+
+        "<td><input class='vx-cell-input' list='"+uid+"_glList' data-p='expense_gl_code' data-i='"+i+"' value='"+escText(r.expense_gl_code||"")+"'></td>"+
+        "<td><input class='vx-cell-input' list='"+uid+"_ccList' data-p='cost_center' data-i='"+i+"' value='"+escText(r.cost_center||"")+"'></td>"+
+        "<td><input class='vx-cell-input' data-p='remarks' data-i='"+i+"' value='"+escText(r.remarks||"")+"'></td>"+
+        "<td><button type='button' class='vx-btn' data-del-plan='"+i+"'>×</button></td></tr>").join("");
+      body.querySelectorAll("[data-p]").forEach(el=>{const r=maintenancePlan[Number(el.dataset.i)],k=el.dataset.p;if(el.tagName==="SELECT")el.value=r[k]||(k==="applicability"?"YES":"KM");el.addEventListener("input",()=>r[k]=el.value);el.addEventListener("change",()=>r[k]=el.value);});
+      body.querySelectorAll("[data-del-plan]").forEach(b=>b.addEventListener("click",()=>{maintenancePlan.splice(Number(b.dataset.delPlan),1);renderMaintenancePlan();}));
+    }
+    function renderMaintenanceHistory() {
+      const body=document.getElementById(uid+"_historyRows"); if(!body)return;
+      body.innerHTML=maintenanceHistory.map(r=>"<tr><td>"+escText((r.service_date||"").slice(0,10))+"</td><td>"+escText((r.group_code||"")+" / "+(r.item_name||""))+"</td><td>"+escText(r.odometer_km??"")+"</td><td>"+escText(r.workshop_name||"")+"</td><td>"+escText(r.parts_cost??"")+"</td><td>"+escText(r.labour_cost??"")+"</td><td>"+escText(r.total_cost??"")+"</td><td>"+escText(r.expense_gl_code||"")+"</td><td>"+escText(r.next_due_date||r.next_due_km||"")+"</td></tr>").join("");
+    }
+    function fillMaintenanceLists() {
+      const gl=document.getElementById(uid+"_glList"),cc=document.getElementById(uid+"_ccList");
+      if(gl)gl.innerHTML=(options.EXPENSE_GL||[]).map(x=>"<option value='"+escText(x.option_value)+"'>").join("");
+      if(cc)cc.innerHTML=(options.COST_CENTER||[]).map(x=>"<option value='"+escText(x.option_value)+"'>").join("");
+    }
+
     const banner = bindBanner(uid);
     const confirmModal = createConfirmModal(root, uid);
     const showReport = createReportModal(root, uid);
@@ -2490,6 +2522,35 @@
               </tbody>
             </table>
           </div>
+          <section class="vx-sheet-wrap" style="margin-top:16px;padding:14px;">
+            <h3>02 · Preventive Maintenance Plan</h3>
+            <p style="font-size:12px;color:#64748b;">Vehicle-wise schedule. Expense Ledger is selected from GL-01 options.</p>
+            <button type="button" class="vx-btn" id="${uid}_addPlan">+ Add Item</button>
+            <button type="button" class="vx-btn is-primary" id="${uid}_savePlan">Save Maintenance Plan</button>
+            <div style="overflow:auto;margin-top:10px;"><table class="vx-excel-table"><thead><tr><th>Group</th><th>Item</th><th>Applicable</th><th>Frequency</th><th>Interval</th><th>Last Date</th><th>Last KM</th><th>Next Date</th><th>Next KM</th><th>Expense Ledger</th><th>Cost Center</th><th>Remarks</th><th></th></tr></thead><tbody id="${uid}_planRows"></tbody></table></div>
+          </section>
+          <section class="vx-sheet-wrap" style="margin-top:16px;padding:14px;">
+            <h3>03 · Service Entry / Maintenance History</h3>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;">
+              <label>Group<input class="vx-cell-input" id="${uid}_hGroup" placeholder="A · Basic Preventive"></label>
+              <label>Maintenance Item<input class="vx-cell-input" id="${uid}_hItem"></label>
+              <label>Service Date<input class="vx-cell-input" type="date" id="${uid}_hDate"></label>
+              <label>Odometer KM<input class="vx-cell-input" type="number" min="0" id="${uid}_hKm"></label>
+              <label>Workshop / Vendor<input class="vx-cell-input" id="${uid}_hWorkshop"></label>
+              <label>Invoice No.<input class="vx-cell-input" id="${uid}_hInvoice"></label>
+              <label>Parts Cost<input class="vx-cell-input" type="number" min="0" step="0.01" id="${uid}_hParts"></label>
+              <label>Labour Cost<input class="vx-cell-input" type="number" min="0" step="0.01" id="${uid}_hLabour"></label>
+              <label>Total Cost<input class="vx-cell-input" id="${uid}_hTotal" readonly></label>
+              <label>Expense Ledger (GL-01)<input class="vx-cell-input" id="${uid}_hGl" list="${uid}_glList"></label>
+              <label>Cost Center<input class="vx-cell-input" id="${uid}_hCC" list="${uid}_ccList"></label>
+              <label>Next Due Date<input class="vx-cell-input" type="date" id="${uid}_hNextDate"></label>
+              <label>Next Due KM<input class="vx-cell-input" type="number" min="0" id="${uid}_hNextKm"></label>
+            </div>
+            <datalist id="${uid}_glList"></datalist><datalist id="${uid}_ccList"></datalist>
+            <label style="display:block;margin-top:8px;">Remarks<textarea class="vx-cell-textarea" id="${uid}_hRemarks"></textarea></label>
+            <button type="button" class="vx-btn is-primary" style="margin-top:8px;" id="${uid}_saveHistory">Save Service Entry</button>
+            <div style="overflow:auto;margin-top:12px;"><table class="vx-excel-table"><thead><tr><th>Date</th><th>Group / Item</th><th>KM</th><th>Workshop</th><th>Parts</th><th>Labour</th><th>Total</th><th>Expense Ledger</th><th>Next Due</th></tr></thead><tbody id="${uid}_historyRows"></tbody></table></div>
+          </section>
           <div class="vx-foot">
             <small>Goods Tier auto-fetches from <strong>VHC-01</strong>. Expense GL dropdowns sync live from <strong>Finance → Chart of Accounts (GL-01)</strong>.</small>
             <button type="submit" class="vx-btn is-primary" id="${uid}_saveBtn">Save Maintenance Note</button>
