@@ -1597,6 +1597,7 @@
         updateTierSections();
         picker.setSelected(v, state.bodyGoodsTier);
         await att.loadForVehicle(v.vehicle_id);
+        await loadMaintenanceData(v.vehicle_id);
 
         const [planRes, histRes] = await Promise.all([
           api("/api/vhc-basic/maintenance/"+v.vehicle_id+"/plan"),
@@ -2559,6 +2560,28 @@
       </div>`;
 
     const root = document.getElementById(`${uid}_root`);
+    let maintenancePlan = [];
+    let maintenanceHistory = [];
+    const escText = v => String(v == null ? "" : v).replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+    function renderMaintenancePlan() {
+      const body = document.getElementById(uid + "_planRows"); if (!body) return;
+      body.innerHTML = maintenancePlan.map((r,i) => "<tr><td><input class=\"vx-cell-input\" data-p=\"group_code\" data-i=\""+i+"\" value=\""+escText(r.group_code||"")+"\" /></td><td><input class=\"vx-cell-input\" data-p=\"item_name\" data-i=\""+i+"\" value=\""+escText(r.item_name||"")+"\" /></td><td><select class=\"vx-cell-input\" data-p=\"applicability\" data-i=\""+i+"\"><option>YES</option><option>NO</option><option>NA</option></select></td><td><select class=\"vx-cell-input\" data-p=\"frequency_type\" data-i=\""+i+"\"><option>KM</option><option>DAYS</option><option>MONTHS</option></select></td>"+["interval_value","last_service_date","last_service_km","next_due_date","next_due_km","expense_gl_code","cost_center","remarks"].map(k=>"<td><input class=\"vx-cell-input\" data-p=\""+k+"\" data-i=\""+i+"\" value=\""+escText(r[k]??"")+"\" /></td>").join("")+"<td><button type=\"button\" data-del-plan=\""+i+"\">Remove</button></td></tr>").join("");
+      body.querySelectorAll("[data-p]").forEach(el => { const row=maintenancePlan[Number(el.dataset.i)], key=el.dataset.p; if(el.tagName==="SELECT") el.value=row[key]||(key==="applicability"?"YES":"KM"); el.addEventListener("input",()=>row[key]=el.value); el.addEventListener("change",()=>row[key]=el.value); });
+      body.querySelectorAll("[data-del-plan]").forEach(b=>b.onclick=()=>{maintenancePlan.splice(Number(b.dataset.delPlan),1);renderMaintenancePlan();});
+    }
+    function renderMaintenanceHistory() {
+      const body=document.getElementById(uid+"_historyRows"); if(!body)return;
+      body.innerHTML=maintenanceHistory.map(r=>"<tr>"+[r.service_date,r.group_code+" / "+r.item_name,r.odometer_km,r.workshop_name,r.parts_cost,r.labour_cost,r.total_cost,r.expense_gl_code,r.next_due_date||r.next_due_km].map(v=>"<td>"+escText(v??"")+"</td>").join("")+"</tr>").join("");
+    }
+    function fillMaintenanceLists() {
+      const gl=document.getElementById(uid+"_glList"), cc=document.getElementById(uid+"_ccList");
+      if(gl)gl.innerHTML=(options.EXPENSE_GL||[]).map(x=>"<option value=\""+escText(x.option_value)+"\">").join("");
+      if(cc)cc.innerHTML=(options.COST_CENTER||[]).map(x=>"<option value=\""+escText(x.option_value)+"\">").join("");
+    }
+    async function loadMaintenanceData(vehicleId) {
+      const results=await Promise.all([api("/api/vhc-basic/maintenance/"+vehicleId+"/plan"),api("/api/vhc-basic/maintenance/"+vehicleId+"/history")]);
+      maintenancePlan=results[0]?.records||[]; maintenanceHistory=results[1]?.records||[]; renderMaintenancePlan(); renderMaintenanceHistory(); fillMaintenanceLists();
+    }
     const banner = bindBanner(uid);
     const confirmModal = createConfirmModal(root, uid);
     const showReport = createReportModal(root, uid);
@@ -2629,6 +2652,7 @@
         vehicles = res?.vehicles || [];
         options = res?.options || {};
         combo.bindAll();
+        fillMaintenanceLists();
         att.bindPickers();
         if (opts.preselectVehicleId) {
           const v = vehicles.find(x => String(x.vehicle_id) === String(opts.preselectVehicleId));
