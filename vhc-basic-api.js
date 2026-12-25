@@ -726,6 +726,9 @@ async function resolveGlAccountRef(db, cid, rawId, rawCode, expectedType = null)
       [cid, codePart]
     );
     if (r.rowCount) {
+      if (expectedType && r.rows[0].account_type !== expectedType) {
+        throw Object.assign(new Error(`Selected GL Account must be of type ${expectedType}.`), { statusCode: 400 });
+      }
       return { id: r.rows[0].id, label: `${r.rows[0].gl_code} · ${r.rows[0].account_name}` };
     }
   } catch (err) {
