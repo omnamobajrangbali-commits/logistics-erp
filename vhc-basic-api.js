@@ -2589,21 +2589,42 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         if (!vh) return deny(res,404,"VEHICLE NOT FOUND");
         const body = await readBody(req);
         const group_code=optStr(body?.group_code,40), item_name=optStr(body?.item_name,180);
-        const service_date=body?.service_date || null;
+        const service_date=optDate(body?.service_date,"Service date");
+        const nextDueDate=optDate(body?.next_due_date,"Next due date");
         if (!group_code || !item_name || !service_date) return deny(res,400,"Group, maintenance item and service date are required.");
         const odometer=body?.odometer_km==null || body.odometer_km==="" ? null : Number(body.odometer_km);
         const parts=Number(body?.parts_cost || 0), labour=Number(body?.labour_cost || 0);
         const nextKm=body?.next_due_km==null || body.next_due_km==="" ? null : Number(body.next_due_km);
         if ((odometer!==null && (!Number.isFinite(odometer)||odometer<0)) || !Number.isFinite(parts)||parts<0 || !Number.isFinite(labour)||labour<0 || (nextKm!==null && (!Number.isFinite(nextKm)||nextKm<0))) return deny(res,400,"KM and cost values must be valid non-negative numbers.");
         const total=Number((parts+labour).toFixed(2));
-        const r=await pool.query(
-          `INSERT INTO public.erp_vehicle_maintenance_history
-           (company_id,vehicle_id,group_code,item_name,service_date,odometer_km,workshop_name,invoice_no,parts_cost,labour_cost,total_cost,expense_gl_code,cost_center,next_due_date,next_due_km,remarks,created_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-           RETURNING history_id,group_code,item_name,service_date,odometer_km,workshop_name,invoice_no,parts_cost,labour_cost,total_cost,expense_gl_code,cost_center,next_due_date,next_due_km,remarks,created_at`,
-          [cid,vehicleId,group_code,item_name,service_date,odometer,optStr(body?.workshop_name,200),optStr(body?.invoice_no,100),parts,labour,total,optStr(body?.expense_gl_code,180),optStr(body?.cost_center,160),body?.next_due_date || null,nextKm,optStr(body?.remarks,2000),actor]
-        );
-        return sendJson(res,201,{success:true,record:r.rows[0],message:"Service history entry saved."});
+        const client=await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const ledgerRaw=optStr(body?.expense_gl_code,180);
+          const ledger=ledgerRaw ? await resolveGlAccountRef(client,cid,null,ledgerRaw,"EXPENSE") : {label:null,id:null};
+          const r=await client.query(
+            `INSERT INTO public.erp_vehicle_maintenance_history
+             (company_id,vehicle_id,group_code,item_name,service_date,odometer_km,workshop_name,invoice_no,parts_cost,labour_cost,total_cost,expense_gl_code,cost_center,next_due_date,next_due_km,remarks,created_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+             RETURNING history_id,group_code,item_name,service_date,odometer_km,workshop_name,invoice_no,parts_cost,labour_cost,total_cost,expense_gl_code,cost_center,next_due_date,next_due_km,remarks,created_at`,
+            [cid,vehicleId,group_code,item_name,service_date,odometer,optStr(body?.workshop_name,200),optStr(body?.invoice_no,100),parts,labour,total,ledger.label,optStr(body?.cost_center,160),nextDueDate,nextKm,optStr(body?.remarks,2000),actor]
+          );
+          await client.query(
+            `UPDATE public.erp_vehicle_maintenance_plan
+             SET last_service_date=$5,
+                 last_service_km=COALESCE($6,last_service_km),
+                 next_due_date=COALESCE($7,next_due_date),
+                 next_due_km=COALESCE($8,next_due_km),
+                 expense_gl_code=COALESCE($9,expense_gl_code),
+                 cost_center=COALESCE($10,cost_center),
+                 updated_by=$11,updated_at=NOW()
+             WHERE company_id=$1 AND vehicle_id=$2 AND group_code=$3 AND item_name=$4`,
+            [cid,vehicleId,group_code,item_name,service_date,odometer,nextDueDate,nextKm,ledger.label,optStr(body?.cost_center,160),actor]
+          );
+          await client.query("COMMIT");
+          return sendJson(res,201,{success:true,record:r.rows[0],message:"Service entry saved and maintenance plan updated."});
+        } catch(e) { await client.query("ROLLBACK").catch(()=>{}); throw e; }
+        finally { client.release(); }
       }
     }
 
