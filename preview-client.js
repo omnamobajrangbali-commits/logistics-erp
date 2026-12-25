@@ -25,7 +25,7 @@
         { module_code: "CRM", module_name: "CRM", display_order: 2 },
         { module_code: "MST", module_name: "MASTER", display_order: 3 },
         { module_code: "OPS", module_name: "OPERATION", display_order: 4 },
-        { module_code: "FIN", module_name: "FINANCE", display_order: 5 },
+        { module_code: "FIN", module_name: "Finance & Tax Compliance", display_order: 5 },
         { module_code: "RPT", module_name: "REPORT", display_order: 6 },
         { module_code: "HRA", module_name: "HRA", display_order: 7 }
     ];
@@ -3690,20 +3690,32 @@
                 try {
                     const res = await nativeFetch("/api/preview-status", { cache: "no-store" });
                     const ct = (res.headers.get("content-type") || "").toLowerCase();
+                    if (res.status === 502 || res.status === 503 || res.status === 504) {
+                        // Server cold-start / transient restart: DO NOT lock tab into demo mode.
+                        statusPromise = null;
+                        return false;
+                    }
                     if (!res.ok || !ct.includes("application/json")) {
-                        window.__erpStaticPreviewNoApi = true;
-                        return true;
+                        // Only treat explicit 404 HTML page as static preview host with no backend API.
+                        if (res.status === 404 && ct.includes("text/html")) {
+                            window.__erpStaticPreviewNoApi = true;
+                            return true;
+                        }
+                        statusPromise = null;
+                        return false;
                     }
                     const data = await res.json();
                     const available = Boolean(data.previewDemoAvailable);
                     if (!available) {
                         // Production database is active: clear any stale preview flag and never intercept /api/*.
+                        window.__erpStaticPreviewNoApi = false;
                         setDemoActive(false);
                     }
                     return available;
                 } catch {
-                    window.__erpStaticPreviewNoApi = true;
-                    return true;
+                    // Transient network failure: retry next call instead of forcing offline demo mode forever.
+                    statusPromise = null;
+                    return false;
                 }
             })();
         }
@@ -3756,7 +3768,7 @@
             return nativeFetch(input, init);
         }
 
-        if ((parsed.pathname.startsWith("/api/finance/gl-accounts") || parsed.pathname.startsWith("/api/finance/gst-classification") || parsed.pathname === "/api/vhc-basic" || parsed.pathname.startsWith("/api/vhc-basic/")) && !window.__erpStaticPreviewNoApi) {
+        if ((parsed.pathname.startsWith("/api/finance/gl-accounts") || parsed.pathname === "/api/vhc-basic" || parsed.pathname.startsWith("/api/vhc-basic/")) && !window.__erpStaticPreviewNoApi) {
             const sendLive = () => nativeFetch(input, { ...init, credentials: "same-origin" });
             try {
                 let liveRes = await sendLive();
@@ -3772,7 +3784,8 @@
                 return liveRes;
             } catch (err) {
                 if (init?.signal?.aborted || err?.name === "AbortError") throw err;
-                window.__erpStaticPreviewNoApi = true;
+                // Surface the real network error instead of silently routing VHC calls into demo stubs.
+                throw err;
             }
         }
 
@@ -3784,8 +3797,11 @@
         try {
             const res = await nativeFetch(input, init);
             const ct = (res.headers.get("content-type") || "").toLowerCase();
-            if (!ct.includes("application/json")) {
-                // Static/broken preview host returned HTML (e.g., 404 page) instead of JSON API.
+            const disp = (res.headers.get("content-disposition") || "").toLowerCase();
+            const isBinaryDownload = disp.includes("attachment") || /spreadsheetml|ms-excel|octet-stream|application\/pdf|image\//.test(ct);
+            const isTransientGateway = res.status === 502 || res.status === 503 || res.status === 504;
+            if (!ct.includes("application/json") && !isBinaryDownload && !isTransientGateway && res.status === 404 && ct.includes("text/html")) {
+                // Static preview host returned an HTML 404 page instead of JSON API.
                 window.__erpStaticPreviewNoApi = true;
                 const resolvedInit = await extractInit(input, init);
                 return handleDemoApi(urlStr, resolvedInit);
@@ -3793,9 +3809,7 @@
             return res;
         } catch (err) {
             if (init?.signal?.aborted || err?.name === "AbortError") throw err;
-            window.__erpStaticPreviewNoApi = true;
-            const resolvedInit = await extractInit(input, init);
-            return handleDemoApi(urlStr, resolvedInit);
+            throw err;
         }
     }
 

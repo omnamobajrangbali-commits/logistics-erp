@@ -19,8 +19,17 @@
 .bs-bar-left {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
+.bs-bar-msg {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+.bs-bar-msg.is-info { color: #1d4ed8; }
+.bs-bar-msg.is-error { color: #b91c1c; font-weight: 700; }
+.bs-bar-msg[hidden] { display: none !important; }
 .bs-count-pill {
   display: inline-flex;
   align-items: center;
@@ -31,14 +40,6 @@
   font-size: 12px;
   font-weight: 800;
 }
-.bs-bar-msg {
-  font-size: 12px;
-  font-weight: 600;
-  color: #475569;
-}
-.bs-bar-msg[hidden] { display: none !important; }
-.bs-bar-msg.is-info { color: #1d4ed8; }
-.bs-bar-msg.is-error { color: #b91c1c; }
 .bs-bar-actions {
   display: inline-flex;
   align-items: center;
@@ -81,8 +82,8 @@ tr.bs-selected > td {
 .bs-modal {
   position: fixed;
   inset: 0;
-  z-index: 210000;
-  background: rgba(15, 23, 42, 0.52);
+  z-index: 300010 !important;
+  background: rgba(15, 23, 42, 0.58);
   display: flex;
   align-items: center;
   justify-content: center;

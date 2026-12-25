@@ -16,7 +16,7 @@ const vhcBasicApi = require("./vhc-basic-api");
 const transactionApi = require("./transaction-api");
 const accountModuleApi = require("./accountmodule-api");
 const taxMasterApi = require("./tax-master-api");
-const gstClassApi = require("./gst-class-api");
+const gstModuleApi = require("./gst-module-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
@@ -358,7 +358,9 @@ if (req.method === "GET" && urlPath === "/health") {
             let originMismatch = false;
             if (req.headers.origin) {
                 try {
-                    originMismatch = new URL(req.headers.origin).host !== req.headers.host;
+                    const originHost = new URL(req.headers.origin).host;
+                    const fwdHost = String(req.headers["x-forwarded-host"] || "").split(",")[0].trim();
+                    originMismatch = originHost !== req.headers.host && (!fwdHost || originHost !== fwdHost);
                 } catch {
                     originMismatch = true;
                 }
@@ -471,10 +473,10 @@ if (req.method === "GET" && urlPath === "/health") {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
         }
-        // GL Master and Tax Master have their own Finance/Admin RBAC checks; keep these exceptions scoped to these APIs only.
+        // GL Master, Tax Master, GST Classification (GST-001), and Vouchers have their own Finance/Admin RBAC checks; keep these exceptions scoped to these APIs only.
         if(urlPath.startsWith("/api/finance/gl-accounts")) return await accountModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/finance/tax-master")) return await taxMasterApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
-        if(urlPath.startsWith("/api/finance/gst-classification")) return await gstClassApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
+        if(urlPath.startsWith("/api/finance/gst-classifications") || urlPath.startsWith("/api/finance/vouchers")) return await gstModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
         if (user?.is_super_admin !== true) {
@@ -1282,8 +1284,8 @@ const allowedFiles = [
     "accountmodule.css",
     "tax-master.js",
     "tax-master.css",
-    "gst-classification.js",
-    "gst-classification.css",
+    "gst-module.js",
+    "gst-module.css",
     "bulk-select.js",
     "bulk-select.css"
 
@@ -1331,7 +1333,7 @@ async function runStartupSchemas() {
         ["PARTY MASTER", () => partyApi.ensureSchema(pool)],
         ["GL MASTER", () => accountModuleApi.ensureSchema(pool)],
         ["TAX MASTER", () => taxMasterApi.ensureSchema(pool).then(() => taxMasterApi.seedFromDefaultFile(pool))],
-        ["GST MASTER", () => gstClassApi.ensureSchema(pool)],
+        ["GST-001", () => gstModuleApi.ensureSchema(pool)],
         ["VHC-01", () => vhcBasicApi.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {

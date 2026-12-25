@@ -99,7 +99,7 @@ async function ensureSchema(pool) {
       )
     `);
 
-    // Upgrade existing DBs non-destructively
+    // Upgrade existing DBs non-destructively (v2 + v3)
     await pool.query(`
       ALTER TABLE public.gst_classifications
         ADD COLUMN IF NOT EXISTS nature_of_supply VARCHAR(40) NOT NULL DEFAULT 'OUTWARD_TAXABLE',
@@ -108,7 +108,14 @@ async function ensureSchema(pool) {
         ADD COLUMN IF NOT EXISTS export_sez_classification VARCHAR(32) NOT NULL DEFAULT 'NOT_APPLICABLE',
         ADD COLUMN IF NOT EXISTS itc_available_classification VARCHAR(32) NOT NULL DEFAULT 'NOT_APPLICABLE',
         ADD COLUMN IF NOT EXISTS itc_reversal_classification VARCHAR(32) NOT NULL DEFAULT 'NONE',
-        ADD COLUMN IF NOT EXISTS itc_restriction_reference TEXT NOT NULL DEFAULT ''
+        ADD COLUMN IF NOT EXISTS itc_restriction_reference TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS is_non_gst_supply BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS eligible_itc_applicable VARCHAR(8) NOT NULL DEFAULT 'YES',
+        ADD COLUMN IF NOT EXISTS schedule_classification VARCHAR(24) NOT NULL DEFAULT 'NONE',
+        ADD COLUMN IF NOT EXISTS schedule_clause VARCHAR(48) NOT NULL DEFAULT 'NONE',
+        ADD COLUMN IF NOT EXISTS valuation_rule_code VARCHAR(40) NOT NULL DEFAULT 'SEC_15_1_TX_VALUE',
+        ADD COLUMN IF NOT EXISTS einvoice_rule_id BIGINT,
+        ADD COLUMN IF NOT EXISTS eway_rule_id BIGINT
     `);
     await pool.query(`DO $$ BEGIN
       IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'gst_classifications_itc_eligibility_check') THEN
@@ -118,6 +125,52 @@ async function ensureSchema(pool) {
         ADD CONSTRAINT gst_classifications_itc_eligibility_check
         CHECK (itc_eligibility IN ('ELIGIBLE', 'INELIGIBLE', 'RESTRICTED', 'PARTIAL', 'NOT_APPLICABLE'));
     END $$;`).catch(() => {});
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.gst_valuation_rules (
+        id BIGSERIAL PRIMARY KEY,
+        company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE RESTRICT,
+        rule_code VARCHAR(40) NOT NULL,
+        rule_name VARCHAR(160) NOT NULL,
+        legal_section VARCHAR(80) NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        is_default BOOLEAN NOT NULL DEFAULT FALSE,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_by INTEGER,
+        updated_by INTEGER,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (company_id, rule_code)
+      )
+    `);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.gst_einvoice_eway_rules (
+        id BIGSERIAL PRIMARY KEY,
+        company_id INTEGER NOT NULL REFERENCES public.company_master(company_id) ON DELETE RESTRICT,
+        rule_code VARCHAR(32) NOT NULL,
+        rule_name VARCHAR(160) NOT NULL,
+        rule_category VARCHAR(16) NOT NULL CHECK (rule_category IN ('EINVOICE', 'EWAY_BILL', 'BOTH')),
+        einvoice_applicable VARCHAR(12) NOT NULL DEFAULT 'NO' CHECK (einvoice_applicable IN ('YES', 'NO', 'EXEMPT')),
+        einvoice_supply_type VARCHAR(16) NOT NULL DEFAULT 'B2B',
+        einvoice_doc_type VARCHAR(12) NOT NULL DEFAULT 'INV',
+        einvoice_exemption_reason VARCHAR(240) NOT NULL DEFAULT '',
+        eway_applicable VARCHAR(12) NOT NULL DEFAULT 'NO' CHECK (eway_applicable IN ('YES', 'NO', 'EXEMPT')),
+        eway_threshold_amount NUMERIC(14,2) NOT NULL DEFAULT 50000,
+        eway_supply_type VARCHAR(16) NOT NULL DEFAULT 'OUTWARD',
+        eway_sub_supply_type VARCHAR(32) NOT NULL DEFAULT 'SUPPLY',
+        eway_doc_type VARCHAR(24) NOT NULL DEFAULT 'TAX_INVOICE',
+        eway_exempt_reason VARCHAR(240) NOT NULL DEFAULT '',
+        legal_reference VARCHAR(120) NOT NULL DEFAULT '',
+        effective_from DATE NOT NULL,
+        effective_to DATE,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_by INTEGER,
+        updated_by INTEGER,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (company_id, rule_code),
+        CHECK (effective_to IS NULL OR effective_to >= effective_from)
+      )
+    `);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS public.gst_classification_rates (
@@ -280,7 +333,13 @@ async function ensureSchema(pool) {
         ADD COLUMN IF NOT EXISTS nature_of_supply VARCHAR(40) NOT NULL DEFAULT '',
         ADD COLUMN IF NOT EXISTS gstr3b_category VARCHAR(16) NOT NULL DEFAULT '',
         ADD COLUMN IF NOT EXISTS itc_available_classification VARCHAR(32) NOT NULL DEFAULT 'NOT_APPLICABLE',
-        ADD COLUMN IF NOT EXISTS itc_reversal_classification VARCHAR(32) NOT NULL DEFAULT 'NONE'
+        ADD COLUMN IF NOT EXISTS itc_reversal_classification VARCHAR(32) NOT NULL DEFAULT 'NONE',
+        ADD COLUMN IF NOT EXISTS is_non_gst_supply BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS schedule_classification VARCHAR(24) NOT NULL DEFAULT 'NONE',
+        ADD COLUMN IF NOT EXISTS valuation_rule_code VARCHAR(40) NOT NULL DEFAULT 'SEC_15_1_TX_VALUE',
+        ADD COLUMN IF NOT EXISTS itc_reclaimed_4d1 NUMERIC(18,2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS itc_ineligible_16_4_pos_4d2 NUMERIC(18,2) NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS reconciliation_status VARCHAR(24) NOT NULL DEFAULT 'PENDING'
     `);
 
     const indexes = [
@@ -288,6 +347,10 @@ async function ensureSchema(pool) {
       "CREATE INDEX IF NOT EXISTS idx_gst_classifications_hsn ON public.gst_classifications (company_id, hsn_code)",
       "CREATE INDEX IF NOT EXISTS idx_gst_classifications_sac ON public.gst_classifications (company_id, sac_code)",
       "CREATE INDEX IF NOT EXISTS idx_gst_classifications_name ON public.gst_classifications (company_id, classification_name)",
+      "CREATE INDEX IF NOT EXISTS idx_gst_cls_non_gst_sched ON public.gst_classifications (company_id, is_non_gst_supply, schedule_classification)",
+      "CREATE INDEX IF NOT EXISTS idx_gst_cls_val_rule ON public.gst_classifications (company_id, valuation_rule_code)",
+      "CREATE INDEX IF NOT EXISTS idx_gst_val_rules_company ON public.gst_valuation_rules (company_id, is_active, is_default DESC)",
+      "CREATE INDEX IF NOT EXISTS idx_gst_eie_company ON public.gst_einvoice_eway_rules (company_id, rule_category, is_active)",
       "CREATE INDEX IF NOT EXISTS idx_gst_class_rates_effective ON public.gst_classification_rates (company_id, gst_classification_id, is_active, effective_from DESC)",
       "CREATE INDEX IF NOT EXISTS idx_gst_audit_company_entity ON public.gst_classification_audit_log (company_id, entity_type, changed_at DESC)",
       "CREATE INDEX IF NOT EXISTS idx_ledger_gst_mappings_lookup ON public.ledger_gst_mappings (company_id, ledger_id, is_active, is_default DESC)",
@@ -296,7 +359,8 @@ async function ensureSchema(pool) {
       "CREATE INDEX IF NOT EXISTS idx_finance_voucher_postings_voucher ON public.finance_voucher_postings (company_id, voucher_id)",
       "CREATE INDEX IF NOT EXISTS idx_gst_tx_company_period ON public.gst_transaction_details (company_id, financial_year, voucher_type, transaction_date DESC)",
       "CREATE INDEX IF NOT EXISTS idx_gst_tx_cls_ref ON public.gst_transaction_details (company_id, gst_classification_id)",
-      "CREATE INDEX IF NOT EXISTS idx_gst_tx_hsn_sac ON public.gst_transaction_details (company_id, hsn_sac_code)"
+      "CREATE INDEX IF NOT EXISTS idx_gst_tx_hsn_sac ON public.gst_transaction_details (company_id, hsn_sac_code)",
+      "CREATE INDEX IF NOT EXISTS idx_gst_tx_recon_status ON public.gst_transaction_details (company_id, reconciliation_status, gstr2b_match_status)"
     ];
     for (const sql of indexes) await pool.query(sql).catch(() => {});
 
@@ -343,6 +407,68 @@ async function writeAudit(db, { cid, entityType, entityId, action, beforeData = 
   );
 }
 
+async function ensureDefaultValuationRules(pool, cid) {
+  for (const r of gstEngine.DEFAULT_VALUATION_RULES) {
+    await pool.query(
+      `INSERT INTO public.gst_valuation_rules (company_id, rule_code, rule_name, legal_section, description, is_default, is_active)
+       VALUES ($1,$2,$3,$4,$5,$6,TRUE)
+       ON CONFLICT (company_id, rule_code) DO NOTHING`,
+      [cid, r.rule_code, r.rule_name, r.legal_section, r.description, Boolean(r.is_default)]
+    ).catch(() => {});
+  }
+}
+
+function validateValuationRulePayload(d, isUpdate = false) {
+  const ruleCode = cleanText(d.rule_code, 40).toUpperCase().replace(/[^A-Z0-9_]/g, "_");
+  const ruleName = cleanText(d.rule_name, 160);
+  if (!isUpdate && !ruleCode) throw httpErr(400, "VALUATION RULE CODE IS REQUIRED");
+  if (!ruleName) throw httpErr(400, "VALUATION RULE NAME IS REQUIRED");
+  return {
+    rule_code: ruleCode,
+    rule_name: ruleName,
+    legal_section: cleanText(d.legal_section, 80),
+    description: cleanText(d.description, 1000),
+    is_default: d.is_default === true || String(d.is_default || "").toUpperCase() === "TRUE",
+    is_active: d.is_active !== false
+  };
+}
+
+function validateEieRulePayload(d) {
+  const ruleName = cleanText(d.rule_name, 160);
+  if (!ruleName) throw httpErr(400, "E-INVOICE / E-WAY BILL RULE NAME IS REQUIRED");
+  const ruleCategory = pickEnum(d.rule_category, gstEngine.EINVOICE_EWAY_CATEGORIES, "RULE CATEGORY", "BOTH");
+  const einvoiceApplicable = pickEnum(d.einvoice_applicable, ["YES", "NO", "EXEMPT"], "E-INVOICE APPLICABLE", ruleCategory === "EWAY_BILL" ? "NO" : "YES");
+  const einvoiceSupplyType = pickEnum(d.einvoice_supply_type, gstEngine.EINVOICE_SUPPLY_TYPES, "E-INVOICE SUPPLY TYPE", "B2B");
+  const einvoiceDocType = pickEnum(d.einvoice_doc_type, gstEngine.EINVOICE_DOC_TYPES, "E-INVOICE DOC TYPE", "INV");
+  const ewayApplicable = pickEnum(d.eway_applicable, ["YES", "NO", "EXEMPT"], "E-WAY BILL APPLICABLE", ruleCategory === "EINVOICE" ? "NO" : "YES");
+  const threshold = Number(d.eway_threshold_amount ?? 50000);
+  if (!Number.isFinite(threshold) || threshold < 0) throw httpErr(400, "E-WAY BILL THRESHOLD MUST BE >= 0");
+  const ewaySupplyType = pickEnum(d.eway_supply_type, gstEngine.EWAY_SUPPLY_TYPES, "E-WAY SUPPLY TYPE", "OUTWARD");
+  const ewaySubSupplyType = pickEnum(d.eway_sub_supply_type, gstEngine.EWAY_SUB_SUPPLY_TYPES, "E-WAY SUB-SUPPLY TYPE", "SUPPLY");
+  const ewayDocType = pickEnum(d.eway_doc_type, gstEngine.EWAY_DOC_TYPES, "E-WAY DOC TYPE", "TAX_INVOICE");
+  const effectiveFrom = cleanDate(d.effective_from) || new Date().toISOString().slice(0, 10);
+  const effectiveTo = cleanDate(d.effective_to);
+  if (effectiveTo && effectiveTo < effectiveFrom) throw httpErr(400, "EFFECTIVE TO CANNOT BE EARLIER THAN EFFECTIVE FROM");
+  return {
+    rule_name: ruleName,
+    rule_category: ruleCategory,
+    einvoice_applicable: einvoiceApplicable,
+    einvoice_supply_type: einvoiceSupplyType,
+    einvoice_doc_type: einvoiceDocType,
+    einvoice_exemption_reason: cleanText(d.einvoice_exemption_reason, 240),
+    eway_applicable: ewayApplicable,
+    eway_threshold_amount: gstEngine.round2(threshold),
+    eway_supply_type: ewaySupplyType,
+    eway_sub_supply_type: ewaySubSupplyType,
+    eway_doc_type: ewayDocType,
+    eway_exempt_reason: cleanText(d.eway_exempt_reason, 240),
+    legal_reference: cleanText(d.legal_reference, 120),
+    effective_from: effectiveFrom,
+    effective_to: effectiveTo,
+    is_active: d.is_active !== false
+  };
+}
+
 function validateClassificationPayload(d, isUpdate = false) {
   const name = cleanText(d.classification_name, 180);
   if (!name) throw httpErr(400, "GST CLASSIFICATION NAME IS REQUIRED");
@@ -352,52 +478,42 @@ function validateClassificationPayload(d, isUpdate = false) {
     ? "BOTH"
     : pickEnum(rawDir, ["OUTWARD", "INWARD"], "DIRECTION (OUTWARD / INWARD)");
 
-  const natureOfSupply = d.nature_of_supply
-    ? pickEnum(
-      d.nature_of_supply,
-      transactionNature === "OUTWARD" ? gstEngine.OUTWARD_NATURE_CODES : (transactionNature === "INWARD" ? gstEngine.INWARD_NATURE_CODES : gstEngine.ALL_NATURE_OF_SUPPLY_CODES),
-      "NATURE OF SUPPLY (GSTR-3B)"
-    )
-    : gstEngine.inferNatureOfSupply(transactionNature, d.gst_treatment || "TAXABLE", d.rcm_applicable);
+  if (transactionNature === "OUTWARD" && String(d.rcm_applicable || "NO").toUpperCase() === "YES") {
+    throw httpErr(400, "REVERSE CHARGE (RCM) IS NOT ALLOWED INSIDE OUTWARD SUPPLY CLASSIFICATION");
+  }
 
-  const gstTreatment = d.gst_treatment && gstEngine.GST_TREATMENTS.includes(String(d.gst_treatment).toUpperCase())
-    ? String(d.gst_treatment).toUpperCase()
-    : gstEngine.inferTreatmentFromNature(natureOfSupply, "TAXABLE");
-
-  const posTreatment = pickEnum(d.place_of_supply_treatment, gstEngine.POS_TREATMENTS, "PLACE OF SUPPLY RULE", "LOCATION_OF_RECIPIENT");
-
-  // Enforce strict Outward vs Inward separation (NO RCM in Outward!)
-  let zeroRated = "NOT_APPLICABLE";
-  let exportSez = "NOT_APPLICABLE";
-  let rcmApplicable = "NO";
-  let itcAvail = "NOT_APPLICABLE";
-  let itcEligibility = "NOT_APPLICABLE";
-  let itcReversal = "NONE";
-  let sec175 = "NO";
-
-  if (transactionNature === "OUTWARD") {
-    if (String(d.rcm_applicable || "NO").toUpperCase() === "YES") {
-      throw httpErr(400, "REVERSE CHARGE (RCM) IS NOT ALLOWED INSIDE OUTWARD SUPPLY CLASSIFICATION");
+  // Validate supplied nature_of_supply belongs to direction (when not non-GST)
+  const rawNos = String(d.nature_of_supply || "").trim().toUpperCase();
+  if (rawNos) {
+    const allowedNos = transactionNature === "OUTWARD"
+      ? gstEngine.OUTWARD_NATURE_CODES
+      : (transactionNature === "INWARD" ? gstEngine.INWARD_NATURE_CODES : gstEngine.ALL_NATURE_OF_SUPPLY_CODES);
+    if (!allowedNos.includes(rawNos)) {
+      throw httpErr(400, `INVALID NATURE OF SUPPLY "${rawNos}" FOR ${transactionNature}`);
     }
-    zeroRated = pickEnum(d.zero_rated_classification, gstEngine.ZERO_RATED_CODES, "ZERO RATED CLASSIFICATION", "NOT_APPLICABLE");
-    exportSez = pickEnum(d.export_sez_classification, gstEngine.EXPORT_SEZ_CODES, "EXPORT / SEZ CLASSIFICATION", "NOT_APPLICABLE");
-  } else {
-    rcmApplicable = pickEnum(d.rcm_applicable, gstEngine.RCM_OPTIONS, "REVERSE CHARGE (RCM)", natureOfSupply === "INWARD_RCM" ? "YES" : "NO");
-    itcAvail = pickEnum(d.itc_available_classification, gstEngine.ITC_AVAILABLE_CODES, "ITC AVAILABLE CLASSIFICATION", rcmApplicable === "YES" ? "INWARD_RCM" : "ALL_OTHER_ITC");
-    sec175 = pickEnum(d.section_17_5_applicable, gstEngine.SEC175_OPTIONS, "SECTION 17(5) BLOCKED CREDIT", "NO");
-    itcReversal = pickEnum(d.itc_reversal_classification, gstEngine.ITC_REVERSAL_CODES, "ITC REVERSAL CLASSIFICATION", sec175 === "YES" ? "SECTION_17_5" : "NONE");
-    if (sec175 === "YES") itcReversal = "SECTION_17_5";
-    const rawItc = String(d.itc_eligibility || "ELIGIBLE").toUpperCase();
-    itcEligibility = sec175 === "YES" ? "INELIGIBLE" : pickEnum(rawItc === "NOT_APPLICABLE" ? "ELIGIBLE" : rawItc, gstEngine.ITC_OPTIONS, "ITC ELIGIBILITY");
   }
 
-  const hsnCode = cleanText(d.hsn_code, 20).toUpperCase().replace(/[^0-9A-Z]/g, "");
-  const sacCode = cleanText(d.sac_code, 20).toUpperCase().replace(/[^0-9A-Z]/g, "");
-  if (supplyNature === "GOODS" && !hsnCode && (gstTreatment === "TAXABLE" || gstTreatment === "ZERO_RATED")) {
-    throw httpErr(400, "HSN CODE IS REQUIRED FOR TAXABLE / ZERO-RATED GOODS");
-  }
-  if (supplyNature === "SERVICES" && !sacCode && (gstTreatment === "TAXABLE" || gstTreatment === "ZERO_RATED")) {
-    throw httpErr(400, "SAC CODE IS REQUIRED FOR TAXABLE / ZERO-RATED SERVICES");
+  // Apply deterministic v3 freeze & normalization rules
+  const norm = gstEngine.normalizeGst001Rules({
+    ...d,
+    transaction_nature: transactionNature,
+    supply_nature: supplyNature,
+    nature_of_supply: rawNos || undefined
+  });
+
+  // POS is now maintained at Party/Ledger/Transaction level — keep optional default for backward compatibility
+  const posTreatment = gstEngine.POS_TREATMENTS.includes(String(d.place_of_supply_treatment || "").toUpperCase())
+    ? String(d.place_of_supply_treatment).toUpperCase()
+    : "LOCATION_OF_RECIPIENT";
+
+  // HSN vs SAC strictly tied to GOODS vs SERVICES when tax applies
+  if (!norm.frozen_zero_tax) {
+    if (supplyNature === "GOODS" && !norm.hsn_code) {
+      throw httpErr(400, "HSN CODE IS REQUIRED FOR TAXABLE / ZERO-RATED GOODS");
+    }
+    if (supplyNature === "SERVICES" && !norm.sac_code) {
+      throw httpErr(400, "SAC CODE IS REQUIRED FOR TAXABLE / ZERO-RATED SERVICES");
+    }
   }
 
   const effectiveFrom = cleanDate(d.effective_from);
@@ -408,10 +524,18 @@ function validateClassificationPayload(d, isUpdate = false) {
   }
 
   const gstr3bCategory = gstEngine.resolveGstr3bCategory({
-    transactionNature, natureOfSupply, gstTreatment, rcmApplicable,
-    itcAvailableClassification: itcAvail, itcReversalClassification: itcReversal, section175Applicable: sec175
+    transactionNature,
+    natureOfSupply: norm.nature_of_supply,
+    gstTreatment: norm.gst_treatment,
+    rcmApplicable: norm.rcm_applicable,
+    itcAvailableClassification: norm.itc_available_classification,
+    itcReversalClassification: norm.itc_reversal_classification,
+    section175Applicable: norm.section_17_5_applicable,
+    isNonGstSupply: norm.is_non_gst_supply
   });
-  const restrictionRef = cleanText(d.itc_restriction_reference ?? d.section_17_5_note, 400);
+  const restrictionRef = norm.is_non_gst_supply ? "" : cleanText(d.itc_restriction_reference ?? d.section_17_5_note, 400);
+  const einvoiceRuleId = d.einvoice_rule_id ? (Number(d.einvoice_rule_id) || null) : null;
+  const ewayRuleId = d.eway_rule_id ? (Number(d.eway_rule_id) || null) : null;
 
   const out = {
     classification_name: name,
@@ -419,20 +543,27 @@ function validateClassificationPayload(d, isUpdate = false) {
     is_active: d.is_active !== false,
     supply_nature: supplyNature,
     transaction_nature: transactionNature,
-    nature_of_supply: natureOfSupply,
+    is_non_gst_supply: norm.is_non_gst_supply,
+    eligible_itc_applicable: norm.eligible_itc_applicable,
+    nature_of_supply: norm.nature_of_supply,
     gstr3b_category: gstr3bCategory,
-    gst_treatment: gstTreatment,
-    hsn_code: hsnCode,
-    sac_code: sacCode,
-    zero_rated_classification: zeroRated,
-    export_sez_classification: exportSez,
-    rcm_applicable: rcmApplicable,
-    itc_available_classification: itcAvail,
-    itc_eligibility: itcEligibility,
-    itc_reversal_classification: itcReversal,
-    section_17_5_applicable: sec175,
+    gst_treatment: norm.gst_treatment,
+    hsn_code: norm.hsn_code,
+    sac_code: norm.sac_code,
+    zero_rated_classification: norm.zero_rated_classification,
+    export_sez_classification: norm.export_sez_classification,
+    rcm_applicable: norm.rcm_applicable,
+    itc_available_classification: norm.itc_available_classification,
+    itc_eligibility: norm.itc_eligibility,
+    itc_reversal_classification: norm.itc_reversal_classification,
+    section_17_5_applicable: norm.section_17_5_applicable,
     section_17_5_note: restrictionRef,
     itc_restriction_reference: restrictionRef,
+    schedule_classification: norm.schedule_classification,
+    schedule_clause: norm.schedule_clause,
+    valuation_rule_code: norm.valuation_rule_code,
+    einvoice_rule_id: einvoiceRuleId,
+    eway_rule_id: ewayRuleId,
     place_of_supply_treatment: posTreatment,
     cgst_act_section: cleanText(d.cgst_act_section, 80),
     cgst_rules: cleanText(d.cgst_rules, 80),
@@ -442,10 +573,11 @@ function validateClassificationPayload(d, isUpdate = false) {
     effective_to: effectiveTo
   };
 
-  if (!isUpdate || d.gst_rate !== undefined) {
+  // Frozen supplies (Non-GST, Schedule III, Exempt, Nil) force 0% rate
+  if (!norm.frozen_zero_tax && (!isUpdate || d.gst_rate !== undefined)) {
     if (d.gst_rate !== undefined && d.gst_rate !== "" && d.gst_rate !== null) {
       out.initialRate = validateRatePayload(d, effectiveFrom, effectiveTo, out.notification_number, out.notification_date);
-    } else if (!isUpdate && (gstTreatment === "TAXABLE" || gstTreatment === "ZERO_RATED")) {
+    } else if (!isUpdate && (norm.gst_treatment === "TAXABLE" || norm.gst_treatment === "ZERO_RATED")) {
       throw httpErr(400, "EFFECTIVE-DATED GST RATE (%) IS REQUIRED FOR TAXABLE / ZERO-RATED CLASSIFICATION");
     }
   }
@@ -524,10 +656,13 @@ async function queryClassificationsPage(pool, cid, filters = {}, { page = 1, lim
 
   const sql = `
     SELECT c.id, c.company_id, c.classification_code, c.classification_name, c.description, c.is_active,
-           c.supply_nature, c.transaction_nature, c.nature_of_supply, c.gstr3b_category, c.gst_treatment,
+           c.supply_nature, c.transaction_nature, c.is_non_gst_supply, c.eligible_itc_applicable,
+           c.nature_of_supply, c.gstr3b_category, c.gst_treatment,
            c.hsn_code, c.sac_code, c.zero_rated_classification, c.export_sez_classification,
            c.rcm_applicable, c.itc_available_classification, c.itc_eligibility, c.itc_reversal_classification,
            c.section_17_5_applicable, c.section_17_5_note, c.itc_restriction_reference,
+           c.schedule_classification, c.schedule_clause, c.valuation_rule_code,
+           c.einvoice_rule_id, c.eway_rule_id,
            c.place_of_supply_treatment, c.cgst_act_section, c.cgst_rules, c.notification_number,
            c.notification_date, c.effective_from, c.effective_to, c.created_at, c.updated_at,
            rt.id AS current_rate_id, rt.gst_rate, rt.cgst_rate, rt.sgst_rate, rt.igst_rate, rt.cess_rate,
@@ -552,7 +687,8 @@ async function queryClassificationsPage(pool, cid, filters = {}, { page = 1, lim
               COUNT(*) FILTER (WHERE is_active)::INT AS active,
               COUNT(*) FILTER (WHERE transaction_nature = 'OUTWARD')::INT AS outward,
               COUNT(*) FILTER (WHERE transaction_nature = 'INWARD')::INT AS inward,
-              COUNT(*) FILTER (WHERE transaction_nature = 'INWARD' AND rcm_applicable <> 'NO')::INT AS rcm
+              COUNT(*) FILTER (WHERE transaction_nature = 'INWARD' AND rcm_applicable <> 'NO')::INT AS rcm,
+              COUNT(*) FILTER (WHERE is_non_gst_supply = TRUE)::INT AS non_gst
        FROM public.gst_classifications WHERE company_id = $1`,
       [cid]
     )
@@ -675,7 +811,9 @@ async function computeVoucherPayload(pool, cid, payload) {
       classification: cls, rateRecord, supplierStateCode, placeOfSupplyStateCode,
       partyGstinInfo, ledgerDefaultItc: ledger.default_itc_treatment,
       lineOverrideItc: ln.itc_eligibility_override || "", lineOverrideRcm: ln.rcm_override || "",
-      requestedClaimPct: ln.itc_claim_pct
+      requestedClaimPct: ln.itc_claim_pct,
+      txReconFlag: ln.tx_recon_flag || "",
+      valuationRuleOverride: ln.valuation_rule_code || ""
     });
     if (calc.taxable_value <= 0) throw httpErr(400, `Line ${i + 1}: Taxable value must be greater than 0.`);
 
@@ -727,12 +865,14 @@ async function handle(ctx) {
     if (isGstRoute) {
       const base = "/api/finance/gst-classifications";
 
-      if (req.method === "GET" && urlPath === base + "/meta") {
+      if (req.method === "GET" && (urlPath === base + "/meta" || urlPath === base + "/rules-meta")) {
         if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "VIEW")) return deny(res, 403, "GST CLASSIFICATION VIEW DENIED");
         return sendJson(res, 200, {
           success: true,
+          version: "3.0",
           states: gstEngine.INDIA_STATES,
           supplyNatures: gstEngine.SUPPLY_NATURES,
+          yesNo: gstEngine.YES_NO,
           outwardNatureOfSupply: gstEngine.OUTWARD_NATURE_OF_SUPPLY,
           inwardNatureOfSupply: gstEngine.INWARD_NATURE_OF_SUPPLY,
           zeroRatedClassifications: gstEngine.ZERO_RATED_CLASSIFICATIONS,
@@ -741,9 +881,148 @@ async function handle(ctx) {
           itcAvailableClassifications: gstEngine.ITC_AVAILABLE_CLASSIFICATIONS,
           itcOptions: gstEngine.ITC_OPTIONS,
           itcReversalClassifications: gstEngine.ITC_REVERSAL_CLASSIFICATIONS,
+          itcTxReconClassifications: gstEngine.ITC_TX_RECON_CLASSIFICATIONS,
           sec175Options: gstEngine.SEC175_OPTIONS,
+          scheduleClassifications: gstEngine.SCHEDULE_CLASSIFICATIONS,
+          scheduleClauses: gstEngine.SCHEDULE_CLAUSES,
+          defaultValuationRules: gstEngine.DEFAULT_VALUATION_RULES,
+          einvoiceEwayCategories: gstEngine.EINVOICE_EWAY_CATEGORIES,
+          einvoiceSupplyTypes: gstEngine.EINVOICE_SUPPLY_TYPES,
+          einvoiceDocTypes: gstEngine.EINVOICE_DOC_TYPES,
+          ewaySupplyTypes: gstEngine.EWAY_SUPPLY_TYPES,
+          ewaySubSupplyTypes: gstEngine.EWAY_SUB_SUPPLY_TYPES,
+          ewayDocTypes: gstEngine.EWAY_DOC_TYPES,
+          // POS is maintained strictly at Party / Ledger / Transaction level (not inside GST-001 classification form)
+          partyLevelPosTreatments: gstEngine.POS_TREATMENTS,
           posTreatments: gstEngine.POS_TREATMENTS
         });
+      }
+
+      // Separate Valuation Rules Master (CGST Sec 15 & Rules 27–35)
+      if (urlPath === base + "/valuation-rules") {
+        await ensureDefaultValuationRules(pool, cid);
+        if (req.method === "GET") {
+          if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "VIEW")) return deny(res, 403, "VALUATION RULES VIEW DENIED");
+          const r = await pool.query(
+            "SELECT * FROM public.gst_valuation_rules WHERE company_id = $1 ORDER BY is_default DESC, rule_code ASC",
+            [cid]
+          );
+          return sendJson(res, 200, { success: true, rules: r.rows });
+        }
+        if (req.method === "POST") {
+          if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "ENTRY")) return deny(res, 403, "VALUATION RULE CREATE DENIED");
+          const d = await readBody(req);
+          const v = validateValuationRulePayload(d, false);
+          const ins = await pool.query(
+            `INSERT INTO public.gst_valuation_rules (company_id, rule_code, rule_name, legal_section, description, is_default, is_active, created_by, updated_by)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING *`,
+            [cid, v.rule_code, v.rule_name, v.legal_section, v.description, v.is_default, v.is_active, actor]
+          );
+          if (v.is_default) {
+            await pool.query("UPDATE public.gst_valuation_rules SET is_default = FALSE WHERE company_id = $1 AND id <> $2", [cid, ins.rows[0].id]);
+          }
+          invalidateCache(cid);
+          return sendJson(res, 201, { success: true, rule: ins.rows[0], message: `Added valuation rule ${v.rule_code}.` });
+        }
+      }
+      const vrMatch = urlPath.match(/^\/api\/finance\/gst-classifications\/valuation-rules\/(\d+)$/);
+      if (vrMatch && req.method === "PATCH") {
+        if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "EDIT")) return deny(res, 403, "VALUATION RULE EDIT DENIED");
+        const vrId = Number(vrMatch[1]);
+        const oldRes = await pool.query("SELECT * FROM public.gst_valuation_rules WHERE company_id = $1 AND id = $2", [cid, vrId]);
+        if (!oldRes.rowCount) return deny(res, 404, "VALUATION RULE NOT FOUND");
+        const d = await readBody(req);
+        const v = validateValuationRulePayload({ ...oldRes.rows[0], ...d }, true);
+        const upd = await pool.query(
+          `UPDATE public.gst_valuation_rules
+           SET rule_name=$3, legal_section=$4, description=$5, is_default=$6, is_active=$7, updated_by=$8, updated_at=NOW()
+           WHERE company_id=$1 AND id=$2 RETURNING *`,
+          [cid, vrId, v.rule_name, v.legal_section, v.description, v.is_default, v.is_active, actor]
+        );
+        if (v.is_default) {
+          await pool.query("UPDATE public.gst_valuation_rules SET is_default = FALSE WHERE company_id = $1 AND id <> $2", [cid, vrId]);
+        }
+        invalidateCache(cid);
+        return sendJson(res, 200, { success: true, rule: upd.rows[0], message: `Updated ${upd.rows[0].rule_code}.` });
+      }
+
+      // Separate E-Invoice & E-Way Bill Classification Master
+      if (urlPath === base + "/einvoice-eway-rules") {
+        if (req.method === "GET") {
+          if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "VIEW")) return deny(res, 403, "E-INVOICE/E-WAY RULES VIEW DENIED");
+          const cat = String(new URL(req.url, "http://localhost").searchParams.get("category") || "").toUpperCase();
+          const params = [cid];
+          let sql = "SELECT * FROM public.gst_einvoice_eway_rules WHERE company_id = $1";
+          if (gstEngine.EINVOICE_EWAY_CATEGORIES.includes(cat)) {
+            params.push(cat);
+            sql += " AND (rule_category = $2 OR rule_category = 'BOTH')";
+          }
+          sql += " ORDER BY rule_code ASC";
+          const r = await pool.query(sql, params);
+          return sendJson(res, 200, { success: true, rules: r.rows });
+        }
+        if (req.method === "POST") {
+          if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "ENTRY")) return deny(res, 403, "E-INVOICE/E-WAY RULE CREATE DENIED");
+          const d = await readBody(req);
+          const v = validateEieRulePayload(d);
+          const maxRes = await pool.query(
+            "SELECT COALESCE(MAX(NULLIF(regexp_replace(rule_code, '\\D', '', 'g'), '')::BIGINT), 0) AS max_num FROM public.gst_einvoice_eway_rules WHERE company_id = $1",
+            [cid]
+          );
+          const code = "EIE-" + String(Number(maxRes.rows[0]?.max_num || 0) + 1).padStart(4, "0");
+          const ins = await pool.query(
+            `INSERT INTO public.gst_einvoice_eway_rules (
+               company_id, rule_code, rule_name, rule_category,
+               einvoice_applicable, einvoice_supply_type, einvoice_doc_type, einvoice_exemption_reason,
+               eway_applicable, eway_threshold_amount, eway_supply_type, eway_sub_supply_type, eway_doc_type, eway_exempt_reason,
+               legal_reference, effective_from, effective_to, is_active, created_by, updated_by
+             ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$19) RETURNING *`,
+            [
+              cid, code, v.rule_name, v.rule_category,
+              v.einvoice_applicable, v.einvoice_supply_type, v.einvoice_doc_type, v.einvoice_exemption_reason,
+              v.eway_applicable, v.eway_threshold_amount, v.eway_supply_type, v.eway_sub_supply_type, v.eway_doc_type, v.eway_exempt_reason,
+              v.legal_reference, v.effective_from, v.effective_to, v.is_active, actor
+            ]
+          );
+          invalidateCache(cid);
+          return sendJson(res, 201, { success: true, rule: ins.rows[0], message: `Created ${code} · ${v.rule_name}.` });
+        }
+      }
+      const eieMatch = urlPath.match(/^\/api\/finance\/gst-classifications\/einvoice-eway-rules\/(\d+)(?:\/(status))?$/);
+      if (eieMatch) {
+        const eieId = Number(eieMatch[1]), sub = eieMatch[2] || "";
+        if (req.method === "PATCH" && !sub) {
+          if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "EDIT")) return deny(res, 403, "E-INVOICE/E-WAY RULE EDIT DENIED");
+          const oldRes = await pool.query("SELECT * FROM public.gst_einvoice_eway_rules WHERE company_id = $1 AND id = $2", [cid, eieId]);
+          if (!oldRes.rowCount) return deny(res, 404, "E-INVOICE/E-WAY RULE NOT FOUND");
+          const d = await readBody(req);
+          const v = validateEieRulePayload({ ...oldRes.rows[0], ...d });
+          const upd = await pool.query(
+            `UPDATE public.gst_einvoice_eway_rules
+             SET rule_name=$3, rule_category=$4,
+                 einvoice_applicable=$5, einvoice_supply_type=$6, einvoice_doc_type=$7, einvoice_exemption_reason=$8,
+                 eway_applicable=$9, eway_threshold_amount=$10, eway_supply_type=$11, eway_sub_supply_type=$12, eway_doc_type=$13, eway_exempt_reason=$14,
+                 legal_reference=$15, effective_from=$16, effective_to=$17, is_active=$18, updated_by=$19, updated_at=NOW()
+             WHERE company_id=$1 AND id=$2 RETURNING *`,
+            [
+              cid, eieId, v.rule_name, v.rule_category,
+              v.einvoice_applicable, v.einvoice_supply_type, v.einvoice_doc_type, v.einvoice_exemption_reason,
+              v.eway_applicable, v.eway_threshold_amount, v.eway_supply_type, v.eway_sub_supply_type, v.eway_doc_type, v.eway_exempt_reason,
+              v.legal_reference, v.effective_from, v.effective_to, v.is_active, actor
+            ]
+          );
+          invalidateCache(cid);
+          return sendJson(res, 200, { success: true, rule: upd.rows[0], message: `Updated ${upd.rows[0].rule_code}.` });
+        }
+        if (req.method === "POST" && sub === "status") {
+          const d = await readBody(req);
+          const nextActive = d?.is_active === true;
+          if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", nextActive ? "ACTIVATE" : "DEACTIVATE")) return deny(res, 403, "E-INVOICE/E-WAY STATUS DENIED");
+          const upd = await pool.query("UPDATE public.gst_einvoice_eway_rules SET is_active=$3, updated_by=$4, updated_at=NOW() WHERE company_id=$1 AND id=$2 RETURNING *", [cid, eieId, nextActive, actor]);
+          if (!upd.rowCount) return deny(res, 404, "E-INVOICE/E-WAY RULE NOT FOUND");
+          invalidateCache(cid);
+          return sendJson(res, 200, { success: true, rule: upd.rows[0] });
+        }
       }
 
       // Fast cached lookup endpoint for Ledger Master, future Product/Service Master & Vouchers
@@ -757,10 +1036,13 @@ async function handle(ctx) {
         if (!cached || (now - cached.ts) > LOOKUP_TTL_MS) {
           const today = new Date().toISOString().slice(0, 10);
           const r = await pool.query(
-            `SELECT c.id, c.classification_code, c.classification_name, c.transaction_nature, c.nature_of_supply,
+            `SELECT c.id, c.classification_code, c.classification_name, c.transaction_nature,
+                    c.is_non_gst_supply, c.eligible_itc_applicable, c.nature_of_supply,
                     c.gstr3b_category, c.supply_nature, c.gst_treatment, c.hsn_code, c.sac_code,
+                    c.zero_rated_classification, c.export_sez_classification,
                     c.rcm_applicable, c.itc_eligibility, c.itc_available_classification, c.itc_reversal_classification,
-                    c.section_17_5_applicable, c.is_active, rt.gst_rate
+                    c.section_17_5_applicable, c.schedule_classification, c.schedule_clause,
+                    c.valuation_rule_code, c.einvoice_rule_id, c.eway_rule_id, c.is_active, rt.gst_rate
              FROM public.gst_classifications c
              LEFT JOIN LATERAL (
                SELECT r.gst_rate FROM public.gst_classification_rates r
@@ -774,7 +1056,7 @@ async function handle(ctx) {
              LIMIT 1000`,
             [cid, today]
           );
-          cached = { ts: now, items: r.rows.map(x => ({ ...x, gst_rate: x.gst_rate !== null && x.gst_rate !== undefined ? Number(x.gst_rate) : null })) };
+          cached = { ts: now, items: r.rows.map(x => ({ ...x, gst_rate: x.gst_rate !== null && x.gst_rate !== undefined ? Number(x.gst_rate) : (x.is_non_gst_supply ? 0 : null) })) };
           lookupCache.set(key, cached);
         }
         const items = dir ? cached.items.filter(x => x.transaction_nature === dir || x.transaction_nature === "BOTH") : cached.items;
@@ -904,36 +1186,43 @@ async function handle(ctx) {
             const code = x.classification_code && /^GSTC-\d+$/i.test(x.classification_code)
               ? x.classification_code.toUpperCase()
               : ("GSTC-" + String(nextNum++).padStart(4, "0"));
+            const norm = gstEngine.normalizeGst001Rules(x);
             const ins = await client.query(
               `INSERT INTO public.gst_classifications (
                  company_id, classification_code, classification_name, description, is_active,
-                 supply_nature, transaction_nature, nature_of_supply, gstr3b_category, gst_treatment,
+                 supply_nature, transaction_nature, is_non_gst_supply, eligible_itc_applicable,
+                 nature_of_supply, gstr3b_category, gst_treatment,
                  hsn_code, sac_code, zero_rated_classification, export_sez_classification,
                  rcm_applicable, itc_available_classification, itc_eligibility, itc_reversal_classification,
                  section_17_5_applicable, section_17_5_note, itc_restriction_reference,
+                 schedule_classification, schedule_clause, valuation_rule_code,
                  place_of_supply_treatment, cgst_act_section, notification_number,
                  effective_from, effective_to, created_by, updated_by
                ) VALUES (
-                 $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,$23,$24,$25,$26,$26
+                 $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$31
                ) RETURNING id, classification_code, classification_name`,
               [
                 cid, code, x.classification_name, x.description, x.is_active,
-                x.supply_nature, x.transaction_nature, x.nature_of_supply, x.gstr3b_category, x.gst_treatment,
-                x.hsn_code, x.sac_code, x.zero_rated_classification, x.export_sez_classification,
-                x.rcm_applicable, x.itc_available_classification, x.itc_eligibility, x.itc_reversal_classification,
-                x.section_17_5_applicable, x.itc_restriction_reference,
-                x.place_of_supply_treatment, x.cgst_act_section, x.notification_number,
+                norm.supply_nature, norm.transaction_nature, norm.is_non_gst_supply, norm.eligible_itc_applicable,
+                norm.nature_of_supply, x.gstr3b_category, norm.gst_treatment,
+                norm.hsn_code, norm.sac_code, norm.zero_rated_classification, norm.export_sez_classification,
+                norm.rcm_applicable, norm.itc_available_classification, norm.itc_eligibility, norm.itc_reversal_classification,
+                norm.section_17_5_applicable, x.itc_restriction_reference,
+                norm.schedule_classification, norm.schedule_clause, norm.valuation_rule_code,
+                x.place_of_supply_treatment || "LOCATION_OF_RECIPIENT", x.cgst_act_section, x.notification_number,
                 x.effective_from, x.effective_to, actor
               ]
             );
             const created = ins.rows[0];
-            await client.query(
-              `INSERT INTO public.gst_classification_rates (
-                 company_id, gst_classification_id, gst_rate, cgst_rate, sgst_rate, igst_rate, cess_rate,
-                 notification_number, effective_from, effective_to, remarks, created_by
-               ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Imported via Excel',$11)`,
-              [cid, created.id, x.gst_rate, x.cgst_rate, x.sgst_rate, x.igst_rate, x.cess_rate, x.notification_number, x.effective_from, x.effective_to, actor]
-            );
+            if (!norm.frozen_zero_tax) {
+              await client.query(
+                `INSERT INTO public.gst_classification_rates (
+                   company_id, gst_classification_id, gst_rate, cgst_rate, sgst_rate, igst_rate, cess_rate,
+                   notification_number, effective_from, effective_to, remarks, created_by
+                 ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'Imported via Excel',$11)`,
+                [cid, created.id, x.gst_rate, x.cgst_rate, x.sgst_rate, x.igst_rate, x.cess_rate, x.notification_number, x.effective_from, x.effective_to, actor]
+              );
+            }
             await writeAudit(client, { cid, entityType: "CLASSIFICATION", entityId: created.id, action: "CREATE", afterData: { source: "EXCEL_IMPORT", ...created, ...x }, actor });
             inserted.push(created);
           }
@@ -1064,21 +1353,25 @@ async function handle(ctx) {
           const ins = await client.query(
             `INSERT INTO public.gst_classifications (
                company_id, classification_code, classification_name, description, is_active,
-               supply_nature, transaction_nature, nature_of_supply, gstr3b_category, gst_treatment,
+               supply_nature, transaction_nature, is_non_gst_supply, eligible_itc_applicable,
+               nature_of_supply, gstr3b_category, gst_treatment,
                hsn_code, sac_code, zero_rated_classification, export_sez_classification,
                rcm_applicable, itc_available_classification, itc_eligibility, itc_reversal_classification,
                section_17_5_applicable, section_17_5_note, itc_restriction_reference,
+               schedule_classification, schedule_clause, valuation_rule_code, einvoice_rule_id, eway_rule_id,
                place_of_supply_treatment, cgst_act_section, cgst_rules, notification_number, notification_date,
                effective_from, effective_to, created_by, updated_by
              ) VALUES (
-               $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$29
+               $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$36
              ) RETURNING *`,
             [
               cid, code, val.classification_name, val.description, val.is_active,
-              val.supply_nature, val.transaction_nature, val.nature_of_supply, val.gstr3b_category, val.gst_treatment,
+              val.supply_nature, val.transaction_nature, val.is_non_gst_supply, val.eligible_itc_applicable,
+              val.nature_of_supply, val.gstr3b_category, val.gst_treatment,
               val.hsn_code, val.sac_code, val.zero_rated_classification, val.export_sez_classification,
               val.rcm_applicable, val.itc_available_classification, val.itc_eligibility, val.itc_reversal_classification,
               val.section_17_5_applicable, val.section_17_5_note, val.itc_restriction_reference,
+              val.schedule_classification, val.schedule_clause, val.valuation_rule_code, val.einvoice_rule_id, val.eway_rule_id,
               val.place_of_supply_treatment, val.cgst_act_section, val.cgst_rules, val.notification_number, val.notification_date,
               val.effective_from, val.effective_to, actor
             ]
@@ -1163,20 +1456,26 @@ async function handle(ctx) {
             const upd = await client.query(
               `UPDATE public.gst_classifications
                SET classification_name=$3, description=$4, is_active=$5,
-                   supply_nature=$6, transaction_nature=$7, nature_of_supply=$8, gstr3b_category=$9, gst_treatment=$10,
-                   hsn_code=$11, sac_code=$12, zero_rated_classification=$13, export_sez_classification=$14,
-                   rcm_applicable=$15, itc_available_classification=$16, itc_eligibility=$17, itc_reversal_classification=$18,
-                   section_17_5_applicable=$19, section_17_5_note=$20, itc_restriction_reference=$21,
-                   place_of_supply_treatment=$22, cgst_act_section=$23, cgst_rules=$24,
-                   notification_number=$25, notification_date=$26, effective_from=$27, effective_to=$28,
-                   updated_by=$29, updated_at=NOW()
+                   supply_nature=$6, transaction_nature=$7, is_non_gst_supply=$8, eligible_itc_applicable=$9,
+                   nature_of_supply=$10, gstr3b_category=$11, gst_treatment=$12,
+                   hsn_code=$13, sac_code=$14, zero_rated_classification=$15, export_sez_classification=$16,
+                   rcm_applicable=$17, itc_available_classification=$18, itc_eligibility=$19, itc_reversal_classification=$20,
+                   section_17_5_applicable=$21, section_17_5_note=$22, itc_restriction_reference=$23,
+                   schedule_classification=$24, schedule_clause=$25, valuation_rule_code=$26,
+                   einvoice_rule_id=$27, eway_rule_id=$28,
+                   place_of_supply_treatment=$29, cgst_act_section=$30, cgst_rules=$31,
+                   notification_number=$32, notification_date=$33, effective_from=$34, effective_to=$35,
+                   updated_by=$36, updated_at=NOW()
                WHERE company_id=$1 AND id=$2 RETURNING *`,
               [
                 cid, clsId, val.classification_name, val.description, val.is_active,
-                val.supply_nature, val.transaction_nature, val.nature_of_supply, val.gstr3b_category, val.gst_treatment,
+                val.supply_nature, val.transaction_nature, val.is_non_gst_supply, val.eligible_itc_applicable,
+                val.nature_of_supply, val.gstr3b_category, val.gst_treatment,
                 val.hsn_code, val.sac_code, val.zero_rated_classification, val.export_sez_classification,
                 val.rcm_applicable, val.itc_available_classification, val.itc_eligibility, val.itc_reversal_classification,
                 val.section_17_5_applicable, val.section_17_5_note, val.itc_restriction_reference,
+                val.schedule_classification, val.schedule_clause, val.valuation_rule_code,
+                val.einvoice_rule_id, val.eway_rule_id,
                 val.place_of_supply_treatment, val.cgst_act_section, val.cgst_rules,
                 val.notification_number, val.notification_date, val.effective_from, val.effective_to, actor
               ]
@@ -1331,21 +1630,25 @@ async function handle(ctx) {
             await client.query(
               `INSERT INTO public.gst_transaction_details (
                  company_id, financial_year, voucher_id, voucher_type, ledger_id, gst_classification_id, gst_rate_id,
-                 counterparty_gstin, gstin_validation_status, hsn_sac_code, supply_nature, nature_of_supply, gstr3b_category, gst_treatment,
+                 counterparty_gstin, gstin_validation_status, hsn_sac_code, supply_nature, is_non_gst_supply,
+                 schedule_classification, valuation_rule_code, nature_of_supply, gstr3b_category, gst_treatment,
                  taxable_value, gst_rate, cgst_rate, sgst_rate, igst_rate, cess_rate,
                  cgst_amount, sgst_amount, igst_amount, cess_amount, rcm_status,
                  itc_available_classification, itc_reversal_classification, itc_eligibility,
+                 itc_reclaimed_4d1, itc_ineligible_16_4_pos_4d2,
                  section_17_5_flag, itc_decision_reason, itc_claimed_amount, place_of_supply, supply_scope,
-                 invoice_number, invoice_date, transaction_date, gstr2b_match_status, override_applied
+                 invoice_number, invoice_date, transaction_date, gstr2b_match_status, reconciliation_status, override_applied
                ) VALUES (
-                 $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,'PENDING',$37
+                 $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,'PENDING','PENDING',$42
                )`,
               [
                 cid, fy, voucher.id, calc.voucher_type, ln.ledger_id, ln.gst_classification_id, ln.gst_rate_id,
-                calc.party_gstin, calc.party_gstin_validation.status, ln.hsn_sac_code, ln.supply_nature, ln.nature_of_supply, ln.gstr3b_category, ln.gst_treatment,
+                calc.party_gstin, calc.party_gstin_validation.status, ln.hsn_sac_code, ln.supply_nature, Boolean(ln.is_non_gst_supply),
+                ln.schedule_classification || "NONE", ln.valuation_rule_code || "SEC_15_1_TX_VALUE", ln.nature_of_supply, ln.gstr3b_category, ln.gst_treatment,
                 ln.taxable_value, ln.gst_rate, ln.cgst_rate, ln.sgst_rate, ln.igst_rate, ln.cess_rate,
                 ln.cgst_amount, ln.sgst_amount, ln.igst_amount, ln.cess_amount, ln.rcm_status,
                 ln.itc_available_classification, ln.itc_reversal_classification, ln.itc_eligibility,
+                ln.itc_reclaimed_4d1 || 0, ln.itc_ineligible_16_4_pos_4d2 || 0,
                 ln.section_17_5_flag, ln.itc_decision_reason, ln.itc_claimed_amount, calc.place_of_supply_label, calc.supply_scope,
                 invoiceNumber, calc.invoice_date, calc.voucher_date, ln.override_applied
               ]
@@ -1395,4 +1698,4 @@ async function handle(ctx) {
   }
 }
 
-module.exports = { handle, ensureSchema, validateClassificationPayload, validateRatePayload, invalidateCache };
+module.exports = { handle, ensureSchema, validateClassificationPayload, validateRatePayload, validateValuationRulePayload, validateEieRulePayload, invalidateCache };

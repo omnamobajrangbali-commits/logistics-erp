@@ -519,12 +519,7 @@ const KNOWN_MODULE_SET = new Set(KNOWN_MODULES);
 
 function cellToString(val) {
   if (val === undefined || val === null) return "";
-  if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    const y = val.getUTCFullYear();
-    const m = String(val.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(val.getUTCDate()).padStart(2, "0");
-    return `${y}-${m}-${d}`;
-  }
+  if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString().slice(0, 10);
   if (typeof val === "object") {
     if (val.text !== undefined) return String(val.text).replace(/\u00A0/g, " ").trim();
     if (Array.isArray(val.richText)) return val.richText.map(t => t.text || "").join("").replace(/\u00A0/g, " ").trim();
