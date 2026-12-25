@@ -204,6 +204,8 @@ async function isSchemaAlreadyReady(pool) {
         to_regclass('public.erp_vehicle_compliance_catalog') IS NOT NULL AND
         to_regclass('public.erp_vehicle_compliance') IS NOT NULL AND
         to_regclass('public.erp_vehicle_maintenance') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_maintenance_plan') IS NOT NULL AND
+        to_regclass('public.erp_vehicle_maintenance_history') IS NOT NULL AND
         to_regclass('public.erp_vehicle_accounting') IS NOT NULL AND
         to_regclass('public.erp_vehicle_attachments') IS NOT NULL AS all_tables,
         EXISTS (
@@ -412,6 +414,54 @@ async function ensureSchema(pool) {
       await client.query(`ALTER TABLE public.erp_vehicle_maintenance ADD COLUMN IF NOT EXISTS fuel_expense_gl_code VARCHAR(180);`);
       await client.query(`ALTER TABLE public.erp_vehicle_maintenance ADD COLUMN IF NOT EXISTS cost_center VARCHAR(160);`);
       await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicle_maintenance_veh ON public.erp_vehicle_maintenance (company_id, vehicle_id);`);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.erp_vehicle_maintenance_plan (
+          plan_id BIGSERIAL PRIMARY KEY,
+          company_id BIGINT NOT NULL,
+          vehicle_id BIGINT NOT NULL,
+          group_code VARCHAR(40) NOT NULL,
+          item_name VARCHAR(180) NOT NULL,
+          applicability VARCHAR(20) NOT NULL DEFAULT 'YES' CHECK (applicability IN ('YES','NO','NA')),
+          frequency_type VARCHAR(20) NOT NULL DEFAULT 'KM' CHECK (frequency_type IN ('KM','DAYS','MONTHS')),
+          interval_value NUMERIC(12,2),
+          last_service_date DATE,
+          last_service_km NUMERIC(14,2),
+          next_due_date DATE,
+          next_due_km NUMERIC(14,2),
+          expense_gl_code VARCHAR(180),
+          cost_center VARCHAR(160),
+          remarks TEXT,
+          updated_by BIGINT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+      await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_vehicle_maintenance_plan_item ON public.erp_vehicle_maintenance_plan (company_id, vehicle_id, group_code, item_name);`);
+      await client.query(`CREATE INDEX IF NOT EXISTS ix_erp_vehicle_maintenance_plan_due ON public.erp_vehicle_maintenance_plan (company_id, vehicle_id, next_due_date, next_due_km);`);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS public.erp_vehicle_maintenance_history (
+          history_id BIGSERIAL PRIMARY KEY,
+          company_id BIGINT NOT NULL,
+          vehicle_id BIGINT NOT NULL,
+          group_code VARCHAR(40) NOT NULL,
+          item_name VARCHAR(180) NOT NULL,
+          service_date DATE NOT NULL,
+          odometer_km NUMERIC(14,2),
+          workshop_name VARCHAR(200),
+          invoice_no VARCHAR(100),
+          parts_cost NUMERIC(14,2) NOT NULL DEFAULT 0,
+          labour_cost NUMERIC(14,2) NOT NULL DEFAULT 0,
+          total_cost NUMERIC(14,2) NOT NULL DEFAULT 0,
+          expense_gl_code VARCHAR(180),
+          cost_center VARCHAR(160),
+          next_due_date DATE,
+          next_due_km NUMERIC(14,2),
+          remarks TEXT,
+          created_by BIGINT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `);
+      await client.query(`CREATE INDEX IF NOT EXISTS ix_erp_vehicle_maintenance_history_vehicle ON public.erp_vehicle_maintenance_history (company_id, vehicle_id, service_date DESC);`);
 
       await client.query(`
         CREATE TABLE IF NOT EXISTS public.erp_vehicle_accounting (
@@ -2453,6 +2503,108 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         const options = await fetchGroupedOptions(pool, cid);
         return sendJson(res, 200, { success: true, record: up.rows[0], options, message: `Accounting master saved for ${vh.vehicle_code}.` });
       } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw e; } finally { client.release(); }
+    }
+
+
+    // Form 03: Maintenance plan and service history (company + vehicle scoped)
+    const mntPlanMatch = urlPath.match(/^\/api\/vhc-basic\/maintenance\/(\d+)\/plan$/);
+    if (mntPlanMatch) {
+      const vehicleId = Number(mntPlanMatch[1]);
+      if (req.method === "GET") {
+        const r = await pool.query(
+          `SELECT plan_id, group_code, item_name, applicability, frequency_type, interval_value,
+                  last_service_date, last_service_km, next_due_date, next_due_km,
+                  expense_gl_code, cost_center, remarks, updated_at
+           FROM public.erp_vehicle_maintenance_plan
+           WHERE company_id=$1 AND vehicle_id=$2
+           ORDER BY group_code, item_name`,
+          [cid, vehicleId]
+        );
+        return sendJson(res, 200, { success: true, records: r.rows });
+      }
+      if (req.method === "PUT") {
+        const vh = await ensureVehicleExists(pool, cid, vehicleId);
+        if (!vh) return deny(res, 404, "VEHICLE NOT FOUND");
+        const body = await readBody(req);
+        const rows = Array.isArray(body?.records) ? body.records : [];
+        if (rows.length > 250) return deny(res, 400, "MAXIMUM 250 MAINTENANCE ITEMS ALLOWED");
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          for (const item of rows) {
+            const group_code = optStr(item?.group_code, 40);
+            const item_name = optStr(item?.item_name, 180);
+            const applicability = String(item?.applicability || "YES").toUpperCase();
+            const frequency_type = String(item?.frequency_type || "KM").toUpperCase();
+            if (!group_code || !item_name) throw Object.assign(new Error("Maintenance group and item are required."), { statusCode: 400 });
+            if (!["YES","NO","NA"].includes(applicability)) throw Object.assign(new Error("Invalid applicability value."), { statusCode: 400 });
+            if (!["KM","DAYS","MONTHS"].includes(frequency_type)) throw Object.assign(new Error("Invalid maintenance frequency type."), { statusCode: 400 });
+            const interval = item?.interval_value == null || item.interval_value === "" ? null : Number(item.interval_value);
+            const lastKm = item?.last_service_km == null || item.last_service_km === "" ? null : Number(item.last_service_km);
+            const nextKm = item?.next_due_km == null || item.next_due_km === "" ? null : Number(item.next_due_km);
+            for (const [label, value] of [["Interval",interval],["Last service KM",lastKm],["Next due KM",nextKm]]) {
+              if (value !== null && (!Number.isFinite(value) || value < 0)) throw Object.assign(new Error(label+" must be a valid non-negative number."), { statusCode: 400 });
+            }
+            await client.query(
+              `INSERT INTO public.erp_vehicle_maintenance_plan
+               (company_id,vehicle_id,group_code,item_name,applicability,frequency_type,interval_value,last_service_date,last_service_km,next_due_date,next_due_km,expense_gl_code,cost_center,remarks,updated_by,updated_at)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,NOW())
+               ON CONFLICT (company_id,vehicle_id,group_code,item_name) DO UPDATE SET
+                 applicability=EXCLUDED.applicability, frequency_type=EXCLUDED.frequency_type,
+                 interval_value=EXCLUDED.interval_value, last_service_date=EXCLUDED.last_service_date,
+                 last_service_km=EXCLUDED.last_service_km, next_due_date=EXCLUDED.next_due_date,
+                 next_due_km=EXCLUDED.next_due_km, expense_gl_code=EXCLUDED.expense_gl_code,
+                 cost_center=EXCLUDED.cost_center, remarks=EXCLUDED.remarks,
+                 updated_by=EXCLUDED.updated_by, updated_at=NOW()`,
+              [cid,vehicleId,group_code,item_name,applicability,frequency_type,interval,item?.last_service_date || null,lastKm,item?.next_due_date || null,nextKm,optStr(item?.expense_gl_code,180),optStr(item?.cost_center,160),optStr(item?.remarks,2000),actor]
+            );
+          }
+          await client.query("COMMIT");
+        } catch (e) { await client.query("ROLLBACK").catch(()=>{}); throw e; }
+        finally { client.release(); }
+        const saved = await pool.query(
+          `SELECT plan_id,group_code,item_name,applicability,frequency_type,interval_value,last_service_date,last_service_km,next_due_date,next_due_km,expense_gl_code,cost_center,remarks,updated_at
+           FROM public.erp_vehicle_maintenance_plan WHERE company_id=$1 AND vehicle_id=$2 ORDER BY group_code,item_name`,
+          [cid,vehicleId]
+        );
+        return sendJson(res,200,{success:true,records:saved.rows,message:"Maintenance plan saved."});
+      }
+    }
+
+    const mntHistoryMatch = urlPath.match(/^\/api\/vhc-basic\/maintenance\/(\d+)\/history$/);
+    if (mntHistoryMatch) {
+      const vehicleId = Number(mntHistoryMatch[1]);
+      if (req.method === "GET") {
+        const r = await pool.query(
+          `SELECT history_id,group_code,item_name,service_date,odometer_km,workshop_name,invoice_no,
+                  parts_cost,labour_cost,total_cost,expense_gl_code,cost_center,next_due_date,next_due_km,remarks,created_at
+           FROM public.erp_vehicle_maintenance_history
+           WHERE company_id=$1 AND vehicle_id=$2 ORDER BY service_date DESC,history_id DESC LIMIT 500`,
+          [cid,vehicleId]
+        );
+        return sendJson(res,200,{success:true,records:r.rows});
+      }
+      if (req.method === "POST") {
+        const vh = await ensureVehicleExists(pool,cid,vehicleId);
+        if (!vh) return deny(res,404,"VEHICLE NOT FOUND");
+        const body = await readBody(req);
+        const group_code=optStr(body?.group_code,40), item_name=optStr(body?.item_name,180);
+        const service_date=body?.service_date || null;
+        if (!group_code || !item_name || !service_date) return deny(res,400,"Group, maintenance item and service date are required.");
+        const odometer=body?.odometer_km==null || body.odometer_km==="" ? null : Number(body.odometer_km);
+        const parts=Number(body?.parts_cost || 0), labour=Number(body?.labour_cost || 0);
+        const nextKm=body?.next_due_km==null || body.next_due_km==="" ? null : Number(body.next_due_km);
+        if ((odometer!==null && (!Number.isFinite(odometer)||odometer<0)) || !Number.isFinite(parts)||parts<0 || !Number.isFinite(labour)||labour<0 || (nextKm!==null && (!Number.isFinite(nextKm)||nextKm<0))) return deny(res,400,"KM and cost values must be valid non-negative numbers.");
+        const total=Number((parts+labour).toFixed(2));
+        const r=await pool.query(
+          `INSERT INTO public.erp_vehicle_maintenance_history
+           (company_id,vehicle_id,group_code,item_name,service_date,odometer_km,workshop_name,invoice_no,parts_cost,labour_cost,total_cost,expense_gl_code,cost_center,next_due_date,next_due_km,remarks,created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+           RETURNING history_id,group_code,item_name,service_date,odometer_km,workshop_name,invoice_no,parts_cost,labour_cost,total_cost,expense_gl_code,cost_center,next_due_date,next_due_km,remarks,created_at`,
+          [cid,vehicleId,group_code,item_name,service_date,odometer,optStr(body?.workshop_name,200),optStr(body?.invoice_no,100),parts,labour,total,optStr(body?.expense_gl_code,180),optStr(body?.cost_center,160),body?.next_due_date || null,nextKm,optStr(body?.remarks,2000),actor]
+        );
+        return sendJson(res,201,{success:true,record:r.rows[0],message:"Service history entry saved."});
+      }
     }
 
     // Form 03: Maintenance starter table
