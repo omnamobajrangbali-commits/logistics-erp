@@ -1565,6 +1565,19 @@
         updateTierSections();
         picker.setSelected(v, state.bodyGoodsTier);
         await att.loadForVehicle(v.vehicle_id);
+
+        const [planRes, histRes] = await Promise.all([
+          api("/api/vhc-basic/maintenance/"+v.vehicle_id+"/plan"),
+          api("/api/vhc-basic/maintenance/"+v.vehicle_id+"/history")
+        ]);
+        maintenancePlan = planRes?.records || [];
+        maintenanceHistory = histRes?.records || [];
+        fillMaintenanceLists();
+        renderMaintenancePlan();
+        renderMaintenanceHistory();
+        document.getElementById(uid+"_hGl").value = maintenancePlan.find(x=>x.expense_gl_code)?.expense_gl_code || "";
+        document.getElementById(uid+"_hCC").value = document.getElementById(uid+"_costCenter").value || "";
+
       } catch (err) {
         banner.show(err.message || "Could not load body details.", "error");
       }
@@ -1743,6 +1756,7 @@
         updateTierSections();
         combo.bindAll();
         att.bindPickers();
+        fillMaintenanceLists();
         if (state.tab === "register") renderRegister();
         if (opts.preselectVehicleId) {
           const v = state.vehicles.find(x => String(x.vehicle_id) === String(opts.preselectVehicleId));
@@ -2572,6 +2586,48 @@
         }
       } catch (err) { banner.show(err.message || "Could not load vehicles.", "error"); }
     }
+
+    document.getElementById(uid+"_addPlan").onclick = () => {
+      maintenancePlan.push({group_code:"A · Basic Preventive",item_name:"",applicability:"YES",frequency_type:"KM"});
+      renderMaintenancePlan();
+    };
+    document.getElementById(uid+"_savePlan").onclick = async () => {
+      if(!selectedVehicle) return banner.show("Select a vehicle first.","error");
+      try {
+        const res=await api("/api/vhc-basic/maintenance/"+selectedVehicle.vehicle_id+"/plan",{records:maintenancePlan},"PUT");
+        maintenancePlan=res?.records||maintenancePlan; renderMaintenancePlan();
+        banner.show(res?.message||"Maintenance plan saved.","success");
+      } catch(err){banner.show(err.message||"Could not save maintenance plan.","error");}
+    };
+    const hParts=document.getElementById(uid+"_hParts"), hLabour=document.getElementById(uid+"_hLabour");
+    const updateTotal=()=>{document.getElementById(uid+"_hTotal").value=(Number(hParts.value||0)+Number(hLabour.value||0)).toFixed(2);};
+    hParts.addEventListener("input",updateTotal); hLabour.addEventListener("input",updateTotal);
+    document.getElementById(uid+"_saveHistory").onclick=async()=>{
+      if(!selectedVehicle) return banner.show("Select a vehicle first.","error");
+      const payload={
+        group_code:document.getElementById(uid+"_hGroup").value.trim(),
+        item_name:document.getElementById(uid+"_hItem").value.trim(),
+        service_date:document.getElementById(uid+"_hDate").value,
+        odometer_km:document.getElementById(uid+"_hKm").value||null,
+        workshop_name:document.getElementById(uid+"_hWorkshop").value||null,
+        invoice_no:document.getElementById(uid+"_hInvoice").value||null,
+        parts_cost:hParts.value||0, labour_cost:hLabour.value||0,
+        expense_gl_code:document.getElementById(uid+"_hGl").value||null,
+        cost_center:document.getElementById(uid+"_hCC").value||null,
+        next_due_date:document.getElementById(uid+"_hNextDate").value||null,
+        next_due_km:document.getElementById(uid+"_hNextKm").value||null,
+        remarks:document.getElementById(uid+"_hRemarks").value||null
+      };
+      if(!payload.group_code||!payload.item_name||!payload.service_date) return banner.show("Group, item and service date are required.","error");
+      try {
+        const res=await api("/api/vhc-basic/maintenance/"+selectedVehicle.vehicle_id+"/history",payload,"POST");
+        maintenanceHistory.unshift(res?.record||res?.history||payload);
+        renderMaintenanceHistory();
+        banner.show(res?.message||"Service entry saved.","success");
+        ["_hItem","_hDate","_hKm","_hWorkshop","_hInvoice","_hParts","_hLabour","_hTotal","_hNextDate","_hNextKm","_hRemarks"].forEach(k=>{document.getElementById(uid+k).value="";});
+      } catch(err){banner.show(err.message||"Could not save service entry.","error");}
+    };
+
     document.getElementById(`${uid}_refreshBtn`).onclick = loadList;
     combo.bindAll();
     att.bindPickers();
