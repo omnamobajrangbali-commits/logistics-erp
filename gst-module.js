@@ -257,9 +257,13 @@
   // MODULE 1: GST-001 · GST CLASSIFICATION MASTER
   // Separated Outward / Inward sections, Excel I/O, Bulk Actions, Server Pagination
   // =========================================================
-  function renderGstMaster(host) {
+  function renderGstMaster(host, opts = {}) {
     if (!cid()) {
       host.innerHTML = '<section class="gst-shell"><p class="gst-status error">Select an active company and financial year first.</p></section>';
+      return;
+    }
+    if (!opts.legacy && window.erpGstTabsUI?.render) {
+      window.erpGstTabsUI.render(host, () => renderGstMaster(host, { legacy: true }));
       return;
     }
 

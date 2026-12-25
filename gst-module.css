@@ -1010,3 +1010,278 @@
   font-weight: 600;
 }
 
+/* =========================================================
+   ISOLATED GST TABS · SIMPLE EXCEL SPREADSHEET WORKSPACE
+   ========================================================= */
+.gst-xl-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px 0;
+  background: #dce5ef;
+  border-bottom: 2px solid #94a3b8;
+}
+.gst-xl-nav-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+}
+.gst-xl-grp-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #475569;
+  padding: 0 6px 6px 2px;
+}
+.gst-xl-tab {
+  border: 1px solid #94a3b8;
+  border-bottom: none;
+  background: #f1f5f9;
+  color: #1e3a5f;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 5px 5px 0 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gst-xl-tab:hover { background: #ffffff; }
+.gst-xl-tab.is-active {
+  background: #174a78;
+  border-color: #174a78;
+  color: #ffffff;
+}
+.gst-xl-tab.is-active .gst-tab-count {
+  background: rgba(255,255,255,0.2);
+  color: #ffffff;
+}
+.gst-xl-tab-ret {
+  background: #ecfdf3;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+.gst-xl-tab-ret.is-active {
+  background: #065f46;
+  border-color: #065f46;
+  color: #ffffff;
+}
+.gst-xl-body {
+  padding: 12px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #ffffff;
+}
+.gst-xl-info {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #174a78;
+  border-radius: 4px;
+  padding: 7px 12px;
+  font-size: 12px;
+  color: #1e293b;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.gst-xl-info code {
+  background: #e2e8f0;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.gst-xl-metrics {
+  padding: 0;
+  border: none;
+}
+.gst-xl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+}
+.gst-xl-tl, .gst-xl-tr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.gst-xl-search, .gst-xl-filter {
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  font-family: inherit;
+  background: #ffffff;
+}
+.gst-xl-search { min-width: 220px; }
+.gst-xl-form {
+  border: 1px solid #174a78;
+  border-radius: 6px;
+  background: #f4f8fc;
+  padding: 10px 12px;
+}
+.gst-xl-form-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  color: #0f2942;
+  font-size: 13px;
+}
+.gst-xl-form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.gst-xl-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #24405c;
+}
+.gst-xl-form-grid input, .gst-xl-form-grid select {
+  border: 1px solid #94a3b8;
+  border-radius: 3px;
+  padding: 6px 8px;
+  font-size: 12.5px;
+  background: #ffffff;
+  font-family: inherit;
+}
+.gst-xl-span2 { grid-column: span 2; }
+.gst-xl-frozen { background: #e2e8f0 !important; color: #64748b !important; }
+.gst-xl-auto { background: #ecfdf3 !important; color: #065f46 !important; font-weight: 700; }
+.gst-xl-hint {
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: #334155;
+}
+.gst-xl-gridwrap {
+  border: 1px solid #94a3b8;
+  border-radius: 4px;
+  overflow: auto;
+  max-height: 520px;
+}
+.gst-xl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.gst-xl-table th, .gst-xl-table td {
+  border: 1px solid #cbd5e1;
+  padding: 5px 8px;
+}
+.gst-xl-table thead th {
+  background: #e2e8f0;
+  color: #0f2942;
+  font-weight: 800;
+  position: sticky;
+  top: 22px;
+  z-index: 2;
+}
+.gst-xl-letters th {
+  top: 0 !important;
+  background: #cbd5e1 !important;
+  font-size: 10px;
+  color: #334155 !important;
+  text-align: center;
+  padding: 2px 6px !important;
+}
+.gst-xl-rowhdr, .gst-xl-rownum, .gst-xl-chk {
+  text-align: center;
+  width: 34px;
+  background: #f1f5f9;
+  font-weight: 700;
+  color: #475569;
+}
+.gst-xl-table tbody tr:hover td { background: #eff6ff; }
+.gst-xl-preset-row td { background: #fffdf5; }
+.gst-xl-lock {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+}
+.gst-xl-user {
+  background: #dbeafe;
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+}
+.gst-xl-acts { display: flex; gap: 4px; }
+.gst-xl-muted { font-size: 11px; color: #64748b; }
+.gst-xl-empty { padding: 24px !important; text-align: center; color: #64748b; font-style: italic; }
+.gst-xl-ret-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.gst-xl-card {
+  border: 1px solid #94a3b8;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff;
+}
+.gst-xl-card-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #174a78;
+  color: #ffffff;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.gst-xl-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px;
+  background: #f8fafc;
+  border-bottom: 1px solid #cbd5e1;
+}
+.gst-xl-kpis > div { text-align: center; }
+.gst-xl-kpis b { display: block; font-size: 18px; color: #0f2942; }
+.gst-xl-kpis span { font-size: 11px; color: #475569; font-weight: 600; }
+.gst-xl-sublist { max-height: 240px; overflow: auto; border-top: 1px solid #cbd5e1; }
+.gst-xl-ret-forms {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.gst-xl-ret-tile {
+  border: 1px solid #cbd5e1;
+  border-left: 3px solid #065f46;
+  border-radius: 5px;
+  padding: 9px 12px;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.gst-xl-ret-tile span { color: #475569; font-size: 11px; }
+.gst-xl-ret-tile em { color: #065f46; font-style: normal; font-size: 10.5px; font-weight: 800; }
+@media (max-width: 1000px) {
+  .gst-xl-form-grid, .gst-xl-ret-grid, .gst-xl-ret-forms { grid-template-columns: 1fr; }
+  .gst-xl-span2 { grid-column: auto; }
+}
+
+

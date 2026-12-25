@@ -1,6 +1,7 @@
 "use strict";
 const gstEngine = require("./gst-engine");
 const { buildGstTemplateWorkbook, parseGstWorkbook } = require("./gst-excel-service");
+const gstTabsApi = require("./gst-tabs-api");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let schemaPromise = null;
@@ -373,6 +374,7 @@ async function ensureSchema(pool) {
     for (const sql of rbacSql) {
       await pool.query(sql).catch(e => console.warn("[GST RBAC META]", e?.message || e));
     }
+    await gstTabsApi.ensureTabSchema(pool).catch(e => console.warn("[GST TABS SCHEMA]", e?.message || e));
   })().catch(e => {
     schemaPromise = null;
     throw e;
@@ -864,6 +866,10 @@ async function handle(ctx) {
 
     if (isGstRoute) {
       const base = "/api/finance/gst-classifications";
+      if (urlPath.startsWith(base + "/tabs")) {
+        const tabActor = String(user?.username || user?.full_name || user?.user_id || "USER");
+        return await gstTabsApi.handlePgTabs({ req, res, urlPath, user, cid, actor: tabActor, pool, readBody, sendJson, deny, permit });
+      }
 
       if (req.method === "GET" && (urlPath === base + "/meta" || urlPath === base + "/rules-meta")) {
         if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "VIEW")) return deny(res, 403, "GST CLASSIFICATION VIEW DENIED");

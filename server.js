@@ -1286,6 +1286,7 @@ const allowedFiles = [
     "tax-master.css",
     "gst-module.js",
     "gst-module.css",
+    "gst-tabs-ui.js",
     "bulk-select.js",
     "bulk-select.css"
 

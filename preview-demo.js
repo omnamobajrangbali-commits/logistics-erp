@@ -28,6 +28,7 @@ const {
     validateValuationRulePayload,
     validateEieRulePayload
 } = require("./gst-module-api");
+const gstTabsApi = require("./gst-tabs-api");
 
 // In-memory preview demo store. Active ONLY when database/Supabase env vars are absent.
 const DEMO_USER = {
@@ -2563,6 +2564,9 @@ async function handleDemoRequest({ req, res, urlPath, session, readBody, sendJso
         const cid = Number(req.headers["x-company-id"] || session.companyId || 1);
         const fy = String(req.headers["x-financial-year"] || "2026-27").trim();
         const st = ensureDemoGst(cid);
+        if (urlPath.startsWith("/api/finance/gst-classifications/tabs")) {
+            return await gstTabsApi.handleDemoTabs({ req, res, urlPath, cid, actor: DEMO_USER.username, rootStore: st, readBody, sendJson, deny });
+        }
         const glRows = ensureDemoCoa(cid);
         const base = "/api/finance/gst-classifications";
         const perms = { canCreate: true, canEdit: true, canActivate: true, canDeactivate: true };
