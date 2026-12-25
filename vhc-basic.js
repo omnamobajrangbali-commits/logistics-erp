@@ -1597,7 +1597,6 @@
         updateTierSections();
         picker.setSelected(v, state.bodyGoodsTier);
         await att.loadForVehicle(v.vehicle_id);
-        await loadMaintenanceData(v.vehicle_id);
 
         const [planRes, histRes] = await Promise.all([
           api("/api/vhc-basic/maintenance/"+v.vehicle_id+"/plan"),
@@ -2616,6 +2615,7 @@
         document.getElementById(`${uid}_fuelGl`).value = rec.fuel_expense_gl_code || findCoaOptionByCode(options, "EXPENSE_GL", "5100-003");
         document.getElementById(`${uid}_costCenter`).value = rec.cost_center || "";
         await att.loadForVehicle(v.vehicle_id);
+        await loadMaintenanceData(v.vehicle_id);
       } catch (err) {
         banner.show(err.message || "Could not load maintenance note.", "error");
       }
@@ -2710,6 +2710,7 @@
         renderMaintenanceHistory();
         banner.show(res?.message||"Service entry saved.","success");
         ["_hItem","_hDate","_hKm","_hWorkshop","_hInvoice","_hParts","_hLabour","_hTotal","_hNextDate","_hNextKm","_hRemarks"].forEach(k=>{document.getElementById(uid+k).value="";});
+        await loadMaintenanceData(selectedVehicle.vehicle_id);
       } catch(err){banner.show(err.message||"Could not save service entry.","error");}
     };
 
