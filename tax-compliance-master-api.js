@@ -219,9 +219,9 @@ const PRESETS = {
       igst_rate: 0,
       cess_rate: 0,
       act_name: "CGST Act, 2017",
-      section_no: "Sec 7(2)(a)",
+      section_no: "Sec 7(2) r/w Schedule III, Para 1",
       notification_no: "",
-      schedule_sl_no: "Schedule III Para 1",
+      schedule_sl_no: "Schedule III, Para 1",
       circular_no: "",
       evidence_date: "2017-07-01"
     },
@@ -500,15 +500,19 @@ function validateSectionPayload(sectionKey, raw = {}) {
 }
 
 function attachRateStatus(rows, asOfDate = new Date().toISOString().slice(0, 10)) {
+  const cutoffIso = toIsoDate(asOfDate) || new Date().toISOString().slice(0, 10);
   const groups = new Map();
   for (const r of rows) {
-    const taxability = r.taxability_status || normalizeTaxability(r);
+    const taxability = TAXABILITY_CODES.includes(String(r.taxability_status || "").toUpperCase())
+      ? String(r.taxability_status).toUpperCase()
+      : normalizeTaxability(r);
     const effIso = toIsoDate(r.effective_from) || String(r.effective_from || "").slice(0, 10);
     const srcIso = r.evidence_date ? (toIsoDate(r.evidence_date) || String(r.evidence_date).slice(0, 10)) : "";
     const charge = r.charge_mechanism || (taxability === "TAXABLE" ? "FCM" : "NA");
-    const key = r.hsn_sac_code
-      ? `HSN:${String(r.hsn_sac_code).trim().toUpperCase()}::${String(charge)}::${String(r.internal_code || r.classification_name || "").trim().toUpperCase()}`
-      : `NAME:${String(r.internal_code || r.classification_name || r.id).trim().toUpperCase()}`;
+    const hsnKey = String(r.hsn_sac_code || "").trim().toUpperCase();
+    const mapKey = String(r.internal_code || r.classification_name || "").trim().toUpperCase();
+    const chargeKey = String(charge || "NA").trim().toUpperCase();
+    const key = `${hsnKey}::${mapKey}::${chargeKey}`;
     const enriched = {
       ...r,
       taxability_status: taxability,
@@ -517,7 +521,7 @@ function attachRateStatus(rows, asOfDate = new Date().toISOString().slice(0, 10)
       non_gst_reason: r.non_gst_reason || "",
       act_name: r.act_name || "CGST Act, 2017",
       section_no: r.section_no || "",
-      notification_no: r.notification_no || r.rate_notification_no || "",
+      notification_no: r.notification_no || (taxability === "TAXABLE" || taxability === "EXEMPT" || taxability === "NIL_RATED" ? (r.rate_notification_no || "") : ""),
       schedule_sl_no: r.schedule_sl_no || "",
       circular_no: r.circular_no || "",
       effective_from: effIso,
@@ -535,7 +539,7 @@ function attachRateStatus(rows, asOfDate = new Date().toISOString().slice(0, 10)
     });
     let activeAssigned = false;
     for (const item of list) {
-      if (item.effective_from > asOfDate) item.rate_status = "UPCOMING";
+      if (item.effective_from > cutoffIso) item.rate_status = "UPCOMING";
       else if (!activeAssigned) { item.rate_status = "ACTIVE"; activeAssigned = true; }
       else item.rate_status = "HISTORY";
       out.push(item);
@@ -561,9 +565,10 @@ function buildSuggestions(rows) {
     hsnCodes: uniq(rows.map(r => r.hsn_sac_code)),
     descriptions: uniq(rows.map(r => r.description)),
     acts: uniq(["CGST Act, 2017", "IGST Act, 2017", "UTGST Act, 2017", "GST (Compensation to States) Act, 2017", ...rows.map(r => r.act_name)]),
-    sections: uniq(["Sec 9(1)", "Sec 9(2)", "Sec 9(3)", "Sec 9(4)", "Sec 9(5)", "Sec 11(1)", "Sec 7(2)(a)", "Sec 16(1) IGST", ...rows.map(r => r.section_no)]),
-    notifications: uniq(["01/2017-CT(R)", "02/2017-CT(R)", "11/2017-CT(R)", "12/2017-CT(R)", "13/2017-CT(R)", "03/2022-CT(R)", ...rows.map(r => r.notification_no || r.evidence_ref_no)]),
-    circulars: uniq(rows.map(r => r.circular_no))
+    sections: uniq(["Sec 9(1)", "Sec 9(2)", "Sec 9(3)", "Sec 9(4)", "Sec 9(5)", "Sec 11(1)", "Sec 7(2) r/w Schedule III, Para 1", "Sec 16(1) IGST", ...rows.map(r => r.section_no)]),
+    notifications: uniq(["01/2017-CT(R)", "02/2017-CT(R)", "11/2017-CT(R)", "12/2017-CT(R)", "13/2017-CT(R)", "03/2022-CT(R)", ...rows.map(r => r.notification_no)]),
+    scheduleSlNos: uniq(["Heading 9965 Sl. 9(iii)", "Heading 9965 Sl. 9(iii) / Sl. 1", "Heading 9967 Sl. 11(ii)", "Schedule III, Para 1", "Schedule IV Sl. 170", "Schedule IV Sl. 46", "Exempt Sch. Sl. 104", ...rows.map(r => r.schedule_sl_no)]),
+    circulars: uniq(["177/09/2022-TRU", ...rows.map(r => r.circular_no)])
   };
 }
 
@@ -895,9 +900,11 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       return sendJson(res, 200, { success: true, deletedCount, protected: protectedRows, message: `Deleted ${deletedCount} row(s)` + (protectedRows.length ? `. ${protectedRows.length} system preset(s) are locked and cannot be deleted.` : ".") });
     }
     if (req.method === "GET" && !recId && !sub) {
-      const outRows = sectionKey === "gst_service_item" ? attachRateStatus(rows) : rows;
+      const u = new URL(req.url, "http://localhost");
+      const asOf = toIsoDate(u.searchParams.get("as_of")) || new Date().toISOString().slice(0, 10);
+      const outRows = sectionKey === "gst_service_item" ? attachRateStatus(rows, asOf) : rows;
       return sendJson(res, 200, {
-        success: true, section_key: sectionKey, label: def.label, rows: outRows,
+        success: true, section_key: sectionKey, label: def.label, as_of: asOf, rows: outRows,
         suggestions: sectionKey === "gst_service_item" ? buildSuggestions(rows) : null,
         counts: {
           total: outRows.length,
@@ -981,6 +988,11 @@ async function ensureSchema(pool) {
 const seededPg = new Set();
 async function seedPg(pool, cid) {
   if (seededPg.has(cid)) return;
+  // Clean up any stale duplicate system preset row for LED-SALARY marked NON_GST
+  await pool.query(
+    `DELETE FROM public.tcm_gst_service_item WHERE company_id=$1 AND is_system_preset=TRUE AND internal_code='LED-SALARY' AND record_code <> 'GSI-0004'`,
+    [cid]
+  ).catch(() => {});
   for (const key of SECTION_KEYS) {
     const def = SECTION_DEFS[key];
     const cols = PG_COLS[key];
@@ -989,7 +1001,18 @@ async function seedPg(pool, cid) {
       const allCols = ["company_id", "record_code", ...cols, "is_system_preset", "created_by", "updated_by"];
       const vals = [cid, p.record_code, ...cols.map(c => val[c]), true, "SYSTEM_PRESET", "SYSTEM_PRESET"];
       const ph = vals.map((_, i) => `$${i + 1}`).join(",");
-      await pool.query(`INSERT INTO ${def.table} (${allCols.join(",")}) VALUES (${ph}) ON CONFLICT (company_id, record_code) DO NOTHING`, vals);
+      if (key === "gst_service_item") {
+        // Heal legacy preset rows (e.g., ITEM-HSD -> NON_GST, LED-SALARY -> NEITHER_SUPPLY) while never touching custom rows
+        const updates = cols.map(c => `${c}=EXCLUDED.${c}`).join(",");
+        await pool.query(
+          `INSERT INTO ${def.table} (${allCols.join(",")}) VALUES (${ph})
+           ON CONFLICT (company_id, record_code) DO UPDATE SET ${updates}, updated_by='SYSTEM_PRESET', updated_at=NOW()
+           WHERE ${def.table}.is_system_preset = TRUE`,
+          vals
+        );
+      } else {
+        await pool.query(`INSERT INTO ${def.table} (${allCols.join(",")}) VALUES (${ph}) ON CONFLICT (company_id, record_code) DO NOTHING`, vals);
+      }
     }
   }
   seededPg.add(cid);
@@ -1022,7 +1045,7 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
       return sendJson(res, 200, { success: true, items: mergeHsnLookup(u.searchParams.get("q") || "", u.searchParams.get("supply_type") || "", r.rows) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-suggestions") {
-      const r = await pool.query("SELECT internal_code, classification_name, tax_type, hsn_sac_code, description, act_name, section_no, notification_no, circular_no, evidence_ref_no FROM public.tcm_gst_service_item WHERE company_id=$1 LIMIT 2000", [cid]);
+      const r = await pool.query("SELECT internal_code, classification_name, tax_type, hsn_sac_code, description, act_name, section_no, notification_no, schedule_sl_no, circular_no, evidence_ref_no FROM public.tcm_gst_service_item WHERE company_id=$1 LIMIT 2000", [cid]);
       return sendJson(res, 200, { success: true, ...buildSuggestions(r.rows) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-rate-lookup") {
@@ -1123,10 +1146,12 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
       return sendJson(res, 200, { success: true, deletedCount: del.rowCount, protected: pr.rows.map(x => ({ id: x.id, code: x.record_code, reason: "Read-only system preset" })), message: `Deleted ${del.rowCount} row(s)` + (pr.rowCount ? `. ${pr.rowCount} system preset(s) are locked and cannot be deleted.` : ".") });
     }
     if (req.method === "GET" && !recId && !sub) {
+      const u = new URL(req.url, "http://localhost");
+      const asOf = toIsoDate(u.searchParams.get("as_of")) || new Date().toISOString().slice(0, 10);
       const r = await pool.query(`SELECT * FROM ${def.table} WHERE company_id=$1 ORDER BY is_system_preset DESC, id DESC`, [cid]);
-      const outRows = sectionKey === "gst_service_item" ? attachRateStatus(r.rows) : r.rows;
+      const outRows = sectionKey === "gst_service_item" ? attachRateStatus(r.rows, asOf) : r.rows;
       return sendJson(res, 200, {
-        success: true, section_key: sectionKey, label: def.label, rows: outRows,
+        success: true, section_key: sectionKey, label: def.label, as_of: asOf, rows: outRows,
         suggestions: sectionKey === "gst_service_item" ? buildSuggestions(r.rows) : null,
         counts: {
           total: outRows.length,
