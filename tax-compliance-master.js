@@ -7,7 +7,23 @@
   const todayIso = () => new Date().toISOString().slice(0, 10);
   const fmtDate = d => d ? String(d).slice(0, 10) : "";
   const fmtMoney = n => Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmtRate = n => {
+    const x = Number(n || 0);
+    return Number.isInteger(x) ? String(x) : String(Math.round(x * 100) / 100);
+  };
   const httpFetch = (p, o) => (window.erpPreviewDemo?.fetch || window.fetch)(p, o);
+
+  const TAXABILITY_OPTIONS = ["TAXABLE", "EXEMPT", "NIL_RATED", "NON_GST", "NEITHER_SUPPLY"];
+  const SOURCE_OPTIONS = ["ACT", "SECTION", "NOTIFICATION", "CIRCULAR", "RULE"];
+
+  const FOLDERS = [
+    { key: "gst", title: "GST Classification", sub: "GST Rate Classification (Excel)", ready: true, tone: "#0f766e", badge: "ACTIVE" },
+    { key: "income_tax", title: "Income Tax Classification", sub: "TDS & TCS Master (TAX-01)", ready: true, tone: "#1d4ed8", badge: "ACTIVE" },
+    { key: "com_act", title: "Com Act Classification", sub: "Companies Act — Form Pending", ready: false, tone: "#64748b", badge: "PENDING" },
+    { key: "ptax", title: "PTAX Compliance Classification", sub: "Form not decided yet", ready: false, tone: "#64748b", badge: "PENDING" },
+    { key: "epfo", title: "EPFO Compliance Classification", sub: "Form not decided yet", ready: false, tone: "#64748b", badge: "PENDING" },
+    { key: "esic", title: "ESIC Compliance Classification", sub: "Form not decided yet", ready: false, tone: "#64748b", badge: "PENDING" }
+  ];
 
   async function apiJson(path, body, method) {
     const m = method || (body === undefined ? "GET" : "POST");
@@ -49,56 +65,742 @@
   }
 
   function optsHtml(list, cur) {
-    return list.map(x => {
-      const c = typeof x === "string" ? x : x.code;
-      const l = typeof x === "string" ? x : (x.label || x.code);
-      return `<option value="${esc(c)}"${String(cur ?? "") === String(c) ? " selected" : ""}>${esc(l)}</option>`;
-    }).join("");
+    return list.map(x => `<option value="${esc(x)}"${String(cur ?? "") === String(x) ? " selected" : ""}>${esc(x)}</option>`).join("");
   }
 
-  function emptyDraft(sec) {
-    const d = todayIso();
-    if (sec === "accounting_standards") return { standard_type: "IND_AS", standard_number: "", title: "", applicability: "ALL_COMPANIES", authority_ref: "", effective_from: d, description: "" };
-    if (sec === "companies_act") return { category: "SECTION", section_no: "", title: "", applicability: "ALL_COMPANIES", filing_form: "", effective_from: d, description: "" };
-    if (sec === "gst_service_item") return {
-      gst_applicable: "YES", exclusion_section: "NONE", supply_type: "SERVICES", internal_code: "",
-      classification_name: "", description: "", hsn_sac_code: "", tax_type: "TAXABLE",
-      igst_rate: "18", cgst_rate: "9", sgst_rate: "9", cess_rate: "0",
-      evidence_source_type: "CBIC_NOTIFICATION", evidence_ref_no: "", evidence_date: d,
-      evidence_link: "", evidence_summary: "", verification_status: "PENDING_REVIEW",
-      rate_notification_no: "", effective_from: d
-    };
-    if (sec === "gst_party_level") return {
-      classification_name: "", party_role: "BOTH", registration_type: "REGULAR",
-      default_pos_rule: "LOCATION_OF_RECIPIENT", rcm_applicable: "NO", lut_bond_applicable: "NO",
-      zero_rated_eligible: "NO", section_ref: "", effective_from: d, remarks: ""
-    };
+  function datalistHtml(id, items) {
+    return `<datalist id="${esc(id)}">${(items || []).map(x => `<option value="${esc(x)}"></option>`).join("")}</datalist>`;
+  }
+
+  function emptyDraft() {
     return {
-      classification_name: "", voucher_type: "TAX_INVOICE", direction: "OUTWARD",
-      einvoice_required: "NO", eway_bill_required: "CONDITIONAL", eway_threshold: "50000",
-      gstr1_table: "", gstr3b_table: "", rcm_voucher: "NO", section_ref: "", effective_from: d, remarks: ""
+      supply_type: "SERVICES",
+      internal_code: "",
+      classification_name: "",
+      tax_type: "",
+      hsn_sac_code: "",
+      description: "",
+      taxability_status: "TAXABLE",
+      effective_from: todayIso(),
+      igst_rate: "18",
+      cgst_rate: "9",
+      sgst_rate: "9",
+      cess_rate: "0",
+      evidence_source_type: "NOTIFICATION",
+      evidence_ref_no: "",
+      evidence_date: "",
+      evidence_summary: ""
     };
   }
 
-  function syncDraft(sec, d) {
-    if (sec !== "gst_service_item") return;
-    if (d.gst_applicable === "NO") {
-      d.tax_type = "NON_GST";
+  function syncRateMath(d) {
+    if (d.taxability_status !== "TAXABLE") {
       d.igst_rate = "0"; d.cgst_rate = "0"; d.sgst_rate = "0"; d.cess_rate = "0";
-      if (!d.exclusion_section || d.exclusion_section === "NONE") d.exclusion_section = "SCHEDULE_III";
-    } else {
-      d.exclusion_section = "NONE";
-      if (d.tax_type !== "TAXABLE") {
-        d.igst_rate = "0"; d.cgst_rate = "0"; d.sgst_rate = "0"; d.cess_rate = "0";
+      return;
+    }
+    const ig = Math.max(0, Math.min(100, Number(d.igst_rate) || 0));
+    const half = Math.round((ig / 2) * 100) / 100;
+    d.cgst_rate = String(half);
+    d.sgst_rate = String(half);
+  }
+
+  // =========================================================================
+  // SIMPLE EXCEL-STYLE GST RATE CLASSIFICATION SHEET
+  // =========================================================================
+  function renderGstRateSheet(host, opts = {}) {
+    if (!cid()) { host.innerHTML = '<section class="gst-shell"><p class="gst-status error">Select an active company first.</p></section>'; return; }
+
+    const uid = "gstr_" + Math.random().toString(36).slice(2, 8);
+    const state = {
+      rows: [],
+      counts: { total: 0, active: 0, presets: 0, custom: 0 },
+      suggestions: { mappingCodes: [], classificationNames: [], taxTypes: [], hsnCodes: [], descriptions: [], sourceRefs: [] },
+      selected: new Set(),
+      editingId: null,
+      editingCode: "",
+      draft: emptyDraft(),
+      search: "",
+      supplyFilter: "",
+      statusFilter: "",
+      hsnResults: [],
+      hsnOpen: false,
+      lookupHsn: "",
+      lookupDate: todayIso(),
+      lookupResult: null,
+      pendingImport: null,
+      confirmDelete: false
+    };
+
+    const COLS = [
+      "ID", "Supply Type", "Mapping Code", "Classification Name", "Tax Type",
+      "HSN / SAC", "Description", "Taxability", "Applicable From",
+      "IGST %", "CGST %", "SGST %", "CESS %", "Source", "Source Ref", "Status", "Actions"
+    ];
+
+    host.innerHTML = `
+      <section class="gst-shell gst-xl-shell" data-grs-root>
+        ${opts.embedded ? "" : `
+        <header class="gst-header gst-xl-header">
+          <div>
+            <div class="gst-kicker">03 MASTER · TAX CLASSIFICATION · GST CLASSIFICATION</div>
+            <h2>GST Rate Classification <small>EXCEL SHEET</small></h2>
+            <p>FY ${esc(fy())} · Simple Excel layout · HSN/SAC lookup · Date-effective rate history (active until next effective date)</p>
+          </div>
+          <div class="gst-header-actions">
+            ${opts.onBack ? `<button type="button" class="gst-btn" data-grs-back>← All Folders</button>` : ""}
+            <button type="button" class="gst-btn" data-grs-refresh>↻ Refresh</button>
+          </div>
+        </header>`}
+
+        <div class="gst-status" data-grs-status></div>
+
+        <div class="gst-xl-body" style="padding:10px 14px;display:flex;flex-direction:column;gap:10px;">
+          <!-- COMPACT EXCEL ENTRY BAR (exact screenshot field order 1st -> 7th -> Rate -> Source) -->
+          <div style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:4px;padding:10px 12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:12px;color:#0f2942;letter-spacing:0.03em;" data-grs-form-title>
+                NEW GST RATE ROW (1. Supply → 2. Mapping → 3. Classification → 4. Tax Type → 5. HSN/SAC → 6. Description → 7. Taxability &amp; Source)
+              </strong>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button type="button" class="gst-btn" data-grs-clear style="padding:4px 10px;font-size:11.5px;">Clear</button>
+                <button type="button" class="gst-btn gst-btn-primary" data-grs-save style="padding:4px 14px;font-size:11.5px;">+ Save Row</button>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 8px;font-size:11.5px;">
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#334155;">1. Type of Supply *</span>
+                <select data-f="supply_type" class="gst-xl-filter" style="width:100%;padding:5px 6px;font-size:12px;"></select>
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#334155;">2. Mapping Code</span>
+                <input type="text" data-f="internal_code" list="${uid}_mc" placeholder="Search / Add code" class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;grid-column:span 2;">
+                <span style="font-weight:700;color:#334155;">3. Classification Name *</span>
+                <input type="text" data-f="classification_name" list="${uid}_cn" placeholder="Search previous or add new…" class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;grid-column:span 2;">
+                <span style="font-weight:700;color:#334155;">4. Tax Type *</span>
+                <input type="text" data-f="tax_type" list="${uid}_tt" placeholder="e.g. GTA Freight / Spare Parts / Fuel…" class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;">
+              </label>
+
+              <div style="display:flex;flex-direction:column;gap:2px;position:relative;">
+                <label style="font-weight:700;color:#334155;">5. HSN / SAC Code</label>
+                <input type="text" data-f="hsn_sac_code" placeholder="Search HSN/SAC…" autocomplete="off" class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;">
+                <div data-grs-hsn-dd hidden style="position:absolute;top:100%;left:0;z-index:50;width:440px;max-height:240px;overflow:auto;background:#fff;border:1px solid #94a3b8;box-shadow:0 8px 24px rgba(15,23,42,.15);border-radius:3px;"></div>
+              </div>
+              <label style="display:flex;flex-direction:column;gap:2px;grid-column:span 3;">
+                <span style="font-weight:700;color:#334155;">6. Description of Goods / Services <small style="font-weight:400;color:#64748b;">(auto from HSN/SAC lookup or add new)</small></span>
+                <input type="text" data-f="description" list="${uid}_ds" placeholder="Search or enter description…" class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#0f2942;">7. Taxable? (Status) *</span>
+                <select data-f="taxability_status" class="gst-xl-filter" style="width:100%;padding:5px 6px;font-size:12px;"></select>
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#0f2942;">Applicable From *</span>
+                <input type="date" data-f="effective_from" class="gst-xl-search" style="width:100%;padding:4px 6px;font-size:12px;">
+              </label>
+
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#334155;">IGST %</span>
+                <input type="number" step="0.01" min="0" max="100" data-f="igst_rate" class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#64748b;">CGST % (Auto)</span>
+                <input type="text" data-f="cgst_rate" readonly class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;background:#e2e8f0;color:#334155;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#64748b;">SGST % (Auto)</span>
+                <input type="text" data-f="sgst_rate" readonly class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;background:#e2e8f0;color:#334155;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#334155;">Tax % Source *</span>
+                <select data-f="evidence_source_type" class="gst-xl-filter" style="width:100%;padding:5px 6px;font-size:12px;"></select>
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#334155;">Source Ref No.</span>
+                <input type="text" data-f="evidence_ref_no" list="${uid}_sr" placeholder="e.g. 11/2017-CT(R)" class="gst-xl-search" style="width:100%;padding:5px 7px;font-size:12px;">
+              </label>
+              <label style="display:flex;flex-direction:column;gap:2px;">
+                <span style="font-weight:700;color:#334155;">CESS % / Source Date</span>
+                <div style="display:grid;grid-template-columns:64px 1fr;gap:4px;">
+                  <input type="number" step="0.01" min="0" max="400" data-f="cess_rate" title="CESS %" class="gst-xl-search" style="width:100%;padding:5px 5px;font-size:12px;">
+                  <input type="date" data-f="evidence_date" title="Source Date" class="gst-xl-search" style="width:100%;padding:4px 4px;font-size:11px;">
+                </div>
+              </label>
+            </div>
+            <div data-grs-datalists></div>
+          </div>
+
+          <!-- EXCEL TOOLBAR + RATE LOOKUP STRIP -->
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid #cbd5e1;background:#fff;border-radius:4px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <input type="search" data-grs-search placeholder="Filter rows, HSN, tax type, ref…" class="gst-xl-search" style="width:210px;padding:4px 8px;font-size:12px;">
+              <select data-grs-supply-flt class="gst-xl-filter" style="padding:4px 6px;font-size:11.5px;">
+                <option value="">All Supply</option>
+                <option value="SERVICES">SERVICES</option>
+                <option value="GOODS">GOODS</option>
+              </select>
+              <select data-grs-status-flt class="gst-xl-filter" style="padding:4px 6px;font-size:11.5px;">
+                <option value="">All Rate Dates</option>
+                <option value="ACTIVE">ACTIVE</option>
+                <option value="UPCOMING">UPCOMING</option>
+                <option value="HISTORY">HISTORY</option>
+              </select>
+              <span style="font-size:11px;color:#475569;padding-left:6px;border-left:1px solid #cbd5e1;">
+                <b data-grs-count="total">0</b> rows · <b data-grs-count="active" style="color:#146c43;">0</b> active
+              </span>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+              <input type="text" data-grs-lk-hsn placeholder="Check HSN rate…" class="gst-xl-search" style="width:120px;padding:4px 6px;font-size:11.5px;">
+              <input type="date" data-grs-lk-date value="${esc(todayIso())}" class="gst-xl-search" style="padding:3px 5px;font-size:11px;">
+              <button type="button" class="gst-btn" data-grs-lk-btn style="padding:4px 8px;font-size:11px;">Check Rate</button>
+              <span style="width:1px;height:18px;background:#cbd5e1;"></span>
+              <button type="button" class="gst-btn" data-grs-tpl style="padding:4px 8px;font-size:11px;">↓ Template</button>
+              <label class="gst-btn" style="padding:4px 8px;font-size:11px;cursor:pointer;margin:0;">
+                ↑ Import Excel
+                <input type="file" data-grs-file accept=".xlsx" hidden>
+              </label>
+              <button type="button" class="gst-btn" data-grs-exp style="padding:4px 8px;font-size:11px;">↓ Export</button>
+              <button type="button" class="gst-btn" data-grs-del style="padding:4px 8px;font-size:11px;color:#b42318;border-color:#fca5a5;">Delete (<span data-grs-sel-count>0</span>)</button>
+            </div>
+          </div>
+
+          <div data-grs-lookup-out hidden style="font-size:12px;padding:6px 10px;background:#ecfdf3;border:1px solid #86efac;color:#14532d;border-radius:3px;"></div>
+
+          <!-- IMPORT PREVIEW STRIP -->
+          <div data-grs-imp-box hidden style="border:1px solid #1d4ed8;background:#eff6ff;border-radius:4px;padding:10px 12px;font-size:12px;"></div>
+
+          <!-- INLINE BULK DELETE CONFIRM -->
+          <div data-grs-del-box hidden style="border:1px solid #fca5a5;background:#fef2f2;border-radius:4px;padding:8px 12px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;"></div>
+
+          <!-- SIMPLE EXCEL GRID -->
+          <div class="gst-xl-gridwrap" style="border:1px solid #cbd5e1;border-radius:3px;overflow:auto;max-height:520px;background:#fff;">
+            <table class="gst-xl-table" style="width:100%;border-collapse:collapse;font-size:11.5px;">
+              <thead>
+                <tr style="background:#e2e8f0;color:#475569;font-size:10px;">
+                  <th style="width:32px;text-align:center;border:1px solid #cbd5e1;"></th>
+                  <th style="width:34px;text-align:center;border:1px solid #cbd5e1;">#</th>
+                  ${COLS.map((_, i) => `<th style="text-align:center;border:1px solid #cbd5e1;padding:2px 4px;font-weight:700;">${colLetter(i)}</th>`).join("")}
+                </tr>
+                <tr style="background:#dcebfa;color:#0f2942;">
+                  <th style="border:1px solid #cbd5e1;text-align:center;"><input type="checkbox" data-grs-all aria-label="Select all"></th>
+                  <th style="border:1px solid #cbd5e1;text-align:center;">Row</th>
+                  ${COLS.map(c => `<th style="border:1px solid #cbd5e1;padding:5px 7px;white-space:nowrap;text-align:${c.includes("%") ? "right" : "left"};">${esc(c)}</th>`).join("")}
+                </tr>
+              </thead>
+              <tbody data-grs-tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    `;
+
+    const root = host.querySelector("[data-grs-root]");
+    const stEl = root.querySelector("[data-grs-status]");
+    const setSt = (m, k = "") => { stEl.textContent = m; stEl.className = "gst-status" + (k ? ` ${k}` : ""); };
+    const hsnDd = root.querySelector("[data-grs-hsn-dd]");
+    const delBox = root.querySelector("[data-grs-del-box]");
+    const impBox = root.querySelector("[data-grs-imp-box]");
+    const lkOut = root.querySelector("[data-grs-lookup-out]");
+
+    function paintDatalists() {
+      const s = state.suggestions;
+      root.querySelector("[data-grs-datalists]").innerHTML =
+        datalistHtml(`${uid}_mc`, s.mappingCodes) +
+        datalistHtml(`${uid}_cn`, s.classificationNames) +
+        datalistHtml(`${uid}_tt`, s.taxTypes) +
+        datalistHtml(`${uid}_ds`, s.descriptions) +
+        datalistHtml(`${uid}_sr`, s.sourceRefs);
+    }
+
+    function paintForm() {
+      const d = state.draft;
+      syncRateMath(d);
+      const supplySel = root.querySelector('[data-f="supply_type"]');
+      supplySel.innerHTML = optsHtml(["SERVICES", "GOODS"], d.supply_type);
+      const taxSel = root.querySelector('[data-f="taxability_status"]');
+      taxSel.innerHTML = optsHtml(TAXABILITY_OPTIONS, d.taxability_status);
+      const srcSel = root.querySelector('[data-f="evidence_source_type"]');
+      srcSel.innerHTML = optsHtml(SOURCE_OPTIONS, d.evidence_source_type);
+
+      ["internal_code", "classification_name", "tax_type", "hsn_sac_code", "description", "effective_from", "igst_rate", "cgst_rate", "sgst_rate", "cess_rate", "evidence_ref_no", "evidence_date"].forEach(k => {
+        const el = root.querySelector(`[data-f="${k}"]`);
+        if (el && el.value !== String(d[k] ?? "")) el.value = String(d[k] ?? "");
+      });
+
+      const isTaxable = d.taxability_status === "TAXABLE";
+      const igEl = root.querySelector('[data-f="igst_rate"]');
+      const cessEl = root.querySelector('[data-f="cess_rate"]');
+      igEl.disabled = !isTaxable;
+      cessEl.disabled = !isTaxable;
+      igEl.style.background = isTaxable ? "#fff" : "#e2e8f0";
+      cessEl.style.background = isTaxable ? "#fff" : "#e2e8f0";
+
+      const titleEl = root.querySelector("[data-grs-form-title]");
+      const saveBtn = root.querySelector("[data-grs-save]");
+      if (state.editingId) {
+        titleEl.textContent = `EDITING ${state.editingCode} — change fields & click Update Row`;
+        saveBtn.textContent = "Update Row";
       } else {
-        const ig = Math.max(0, Math.min(100, Number(d.igst_rate) || 0));
-        d.cgst_rate = String(Math.round((ig / 2) * 100) / 100);
-        d.sgst_rate = d.cgst_rate;
+        titleEl.textContent = "NEW GST RATE ROW (1. Supply → 2. Mapping → 3. Classification → 4. Tax Type → 5. HSN/SAC → 6. Description → 7. Taxability & Source)";
+        saveBtn.textContent = "+ Save Row";
       }
     }
+
+    function filteredRows() {
+      const q = state.search.trim().toLowerCase();
+      return state.rows.filter(r => {
+        if (state.supplyFilter && r.supply_type !== state.supplyFilter) return false;
+        if (state.statusFilter && r.rate_status !== state.statusFilter) return false;
+        if (!q) return true;
+        return [r.record_code, r.supply_type, r.internal_code, r.classification_name, r.tax_type, r.hsn_sac_code, r.description, r.taxability_status, r.evidence_source_type, r.evidence_ref_no].some(v => String(v || "").toLowerCase().includes(q));
+      });
+    }
+
+    function paintGrid() {
+      const rows = filteredRows();
+      root.querySelector("[data-grs-count='total']").textContent = state.counts.total;
+      root.querySelector("[data-grs-count='active']").textContent = state.counts.active;
+      root.querySelector("[data-grs-sel-count]").textContent = state.selected.size;
+
+      const allBox = root.querySelector("[data-grs-all]");
+      allBox.checked = rows.length > 0 && rows.every(r => state.selected.has(r.id));
+
+      const statusBadge = st => {
+        if (st === "ACTIVE") return `<span style="background:#dcfce7;color:#14532d;padding:2px 6px;border-radius:3px;font-weight:700;font-size:10px;">ACTIVE</span>`;
+        if (st === "UPCOMING") return `<span style="background:#dbeafe;color:#1e3a8a;padding:2px 6px;border-radius:3px;font-weight:700;font-size:10px;">UPCOMING</span>`;
+        return `<span style="background:#f1f5f9;color:#475569;padding:2px 6px;border-radius:3px;font-weight:700;font-size:10px;">HISTORY</span>`;
+      };
+
+      const taxBadge = t => {
+        const bg = t === "TAXABLE" ? "#e0f2fe" : (t === "EXEMPT" || t === "NIL_RATED") ? "#fef9c3" : "#fee2e2";
+        const fg = t === "TAXABLE" ? "#075985" : (t === "EXEMPT" || t === "NIL_RATED") ? "#854d0e" : "#991b1b";
+        return `<span style="background:${bg};color:${fg};padding:1px 5px;border-radius:3px;font-weight:700;font-size:10px;">${esc(t)}</span>`;
+      };
+
+      root.querySelector("[data-grs-tbody]").innerHTML = rows.map((r, i) => `
+        <tr style="border-bottom:1px solid #e2e8f0;${r.rate_status === "HISTORY" ? "opacity:.72;background:#f8fafc;" : ""}${state.selected.has(r.id) ? "background:#eff6ff;" : ""}">
+          <td style="border:1px solid #e2e8f0;text-align:center;"><input type="checkbox" data-grs-chk="${r.id}"${state.selected.has(r.id) ? " checked" : ""}></td>
+          <td style="border:1px solid #e2e8f0;text-align:center;color:#64748b;background:#f8fafc;">${i + 1}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;font-family:monospace;font-weight:700;">${esc(r.record_code)}${r.is_system_preset ? ` <small title="Read-only preset" style="color:#64748b;">LOCK</small>` : ""}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;">${esc(r.supply_type)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;font-family:monospace;">${esc(r.internal_code || "—")}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;font-weight:600;color:#0f172a;min-width:170px;">${esc(r.classification_name)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;">${esc(r.tax_type)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;font-family:monospace;font-weight:700;">${esc(r.hsn_sac_code || "—")}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.description)}">${esc(r.description || "—")}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;">${taxBadge(r.taxability_status)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;font-family:monospace;">${esc(fmtDate(r.effective_from))}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums;font-weight:700;">${fmtRate(r.igst_rate)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums;">${fmtRate(r.cgst_rate)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums;">${fmtRate(r.sgst_rate)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;text-align:right;font-variant-numeric:tabular-nums;">${fmtRate(r.cess_rate)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;">${esc(r.evidence_source_type)}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;white-space:nowrap;" title="${esc(r.evidence_ref_no)}">${esc(r.evidence_ref_no || "—")}</td>
+          <td style="border:1px solid #e2e8f0;padding:4px 6px;text-align:center;">${statusBadge(r.rate_status)}</td>
+          <td style="border:1px solid #e2e8f0;padding:3px 6px;white-space:nowrap;">
+            ${r.is_system_preset
+              ? `<button type="button" class="gst-btn" style="padding:2px 6px;font-size:10.5px;" data-grs-clone="${r.id}">Clone</button>`
+              : `<button type="button" class="gst-btn" style="padding:2px 6px;font-size:10.5px;" data-grs-edit="${r.id}">Edit</button>`}
+            <button type="button" class="gst-btn" style="padding:2px 6px;font-size:10.5px;" data-grs-revise="${r.id}" title="Add new effective-date rate for this HSN/SAC">+ Date</button>
+          </td>
+        </tr>
+      `).join("") || `<tr><td colspan="${COLS.length + 2}" style="padding:24px;text-align:center;color:#64748b;">No rows found. Use the Excel entry bar above or Import Excel.</td></tr>`;
+    }
+
+    function paintHsnDropdown() {
+      if (!state.hsnOpen || !state.hsnResults.length) { hsnDd.hidden = true; return; }
+      hsnDd.hidden = false;
+      hsnDd.innerHTML = state.hsnResults.map((it, idx) => `
+        <button type="button" data-hsn-pick="${idx}" style="display:block;width:100%;text-align:left;padding:6px 9px;border:none;border-bottom:1px solid #e2e8f0;background:#fff;cursor:pointer;font-size:11.5px;">
+          <div style="display:flex;justify-content:space-between;gap:8px;">
+            <strong style="font-family:monospace;color:#0f2942;">${esc(it.code)}</strong>
+            <span style="font-size:10px;color:#475569;">${esc(it.type)} · ${it.source === "COMPANY_SAVED" ? "SAVED" : "CBIC"} · ${fmtRate(it.defaultRate)}%</span>
+          </div>
+          <div style="color:#334155;margin-top:2px;">${esc(it.description)}</div>
+        </button>
+      `).join("");
+    }
+
+    function paintImportBox() {
+      if (!state.pendingImport) { impBox.hidden = true; return; }
+      const { preview } = state.pendingImport;
+      impBox.hidden = false;
+      impBox.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <strong>Excel Preview: ${preview.summary.valid} valid row(s), ${preview.summary.invalid} invalid row(s)</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="gst-btn" data-grs-imp-cancel style="padding:3px 10px;font-size:11.5px;">Cancel</button>
+            ${preview.summary.valid > 0 ? `<button type="button" class="gst-btn gst-btn-primary" data-grs-imp-commit style="padding:3px 12px;font-size:11.5px;">Upload to System (${preview.summary.valid} rows)</button>` : ""}
+          </div>
+        </div>
+        ${preview.invalidRows.length ? `<div style="margin-top:6px;color:#b42318;">${preview.invalidRows.slice(0, 6).map(x => `Row ${x.rowNum}: ${esc(x.reason)}`).join(" · ")}</div>` : ""}
+      `;
+    }
+
+    function paintDeleteBox() {
+      if (!state.confirmDelete || !state.selected.size) { delBox.hidden = true; return; }
+      delBox.hidden = false;
+      delBox.style.display = "flex";
+      delBox.innerHTML = `
+        <span>Delete <strong>${state.selected.size}</strong> selected row(s)? System presets are automatically protected.</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="gst-btn" data-grs-del-no style="padding:3px 10px;font-size:11.5px;">Cancel</button>
+          <button type="button" class="gst-btn" data-grs-del-yes style="padding:3px 12px;font-size:11.5px;background:#b42318;color:#fff;border-color:#b42318;">Confirm Delete</button>
+        </div>
+      `;
+    }
+
+    async function load() {
+      try {
+        setSt("Loading GST Rate Classification…");
+        const d = await apiJson(`${API}/gst_service_item`);
+        state.rows = d.rows || [];
+        state.counts = d.counts || { total: state.rows.length, active: 0, presets: 0, custom: 0 };
+        if (d.suggestions) state.suggestions = d.suggestions;
+        state.selected.clear();
+        state.confirmDelete = false;
+        paintDatalists();
+        paintForm();
+        paintGrid();
+        paintDeleteBox();
+        setSt(`${state.counts.total} row(s) loaded (${state.counts.active} active rate rules).`, "success");
+      } catch (e) { setSt(e.message, "error"); }
+    }
+
+    let hsnTimer = null;
+    function queryHsn(q) {
+      clearTimeout(hsnTimer);
+      hsnTimer = setTimeout(async () => {
+        try {
+          const d = await apiJson(`${API}/hsn-lookup?q=${encodeURIComponent(q)}&supply_type=${encodeURIComponent(state.draft.supply_type)}`);
+          state.hsnResults = d.items || [];
+          state.hsnOpen = state.hsnResults.length > 0;
+          paintHsnDropdown();
+        } catch { state.hsnOpen = false; paintHsnDropdown(); }
+      }, 150);
+    }
+
+    function readDraftFromInputs() {
+      ["supply_type", "internal_code", "classification_name", "tax_type", "hsn_sac_code", "description", "taxability_status", "effective_from", "igst_rate", "cess_rate", "evidence_source_type", "evidence_ref_no", "evidence_date"].forEach(k => {
+        const el = root.querySelector(`[data-f="${k}"]`);
+        if (el) state.draft[k] = el.value;
+      });
+      syncRateMath(state.draft);
+    }
+
+    root.addEventListener("input", ev => {
+      if (ev.target.matches("[data-grs-search]")) { state.search = ev.target.value; paintGrid(); return; }
+      if (ev.target.matches('[data-f="hsn_sac_code"]')) {
+        state.draft.hsn_sac_code = ev.target.value;
+        queryHsn(ev.target.value);
+        return;
+      }
+      if (ev.target.matches('[data-f="igst_rate"]')) {
+        state.draft.igst_rate = ev.target.value;
+        syncRateMath(state.draft);
+        root.querySelector('[data-f="cgst_rate"]').value = state.draft.cgst_rate;
+        root.querySelector('[data-f="sgst_rate"]').value = state.draft.sgst_rate;
+        return;
+      }
+      if (ev.target.matches("[data-f]")) {
+        state.draft[ev.target.dataset.f] = ev.target.value;
+      }
+    });
+
+    root.addEventListener("change", ev => {
+      if (ev.target.matches("[data-grs-supply-flt]")) { state.supplyFilter = ev.target.value; paintGrid(); return; }
+      if (ev.target.matches("[data-grs-status-flt]")) { state.statusFilter = ev.target.value; paintGrid(); return; }
+      if (ev.target.matches('[data-f="taxability_status"]') || ev.target.matches('[data-f="supply_type"]')) {
+        readDraftFromInputs();
+        paintForm();
+        if (ev.target.matches('[data-f="supply_type"]') && state.draft.hsn_sac_code) queryHsn(state.draft.hsn_sac_code);
+        return;
+      }
+      if (ev.target.matches("[data-grs-all]")) {
+        const vis = filteredRows();
+        if (ev.target.checked) vis.forEach(r => state.selected.add(r.id));
+        else vis.forEach(r => state.selected.delete(r.id));
+        paintGrid();
+        paintDeleteBox();
+        return;
+      }
+      if (ev.target.matches("[data-grs-chk]")) {
+        const idNum = Number(ev.target.dataset.grsChk);
+        if (ev.target.checked) state.selected.add(idNum);
+        else state.selected.delete(idNum);
+        paintGrid();
+        paintDeleteBox();
+        return;
+      }
+      if (ev.target.matches("[data-grs-file]")) {
+        const f = ev.target.files?.[0];
+        ev.target.value = "";
+        if (!f) return;
+        (async () => {
+          try {
+            setSt("Validating Excel file…");
+            const base64 = await fileToBase64(f);
+            const preview = await apiJson(`${API}/gst_service_item/import.xlsx`, { mode: "preview", base64 }, "POST");
+            state.pendingImport = { base64, preview };
+            paintImportBox();
+            setSt(`Preview ready: ${preview.summary.valid} valid, ${preview.summary.invalid} invalid.`, preview.summary.invalid ? "warn" : "success");
+          } catch (e) { setSt(e.message, "error"); }
+        })();
+      }
+    });
+
+    root.addEventListener("focusin", ev => {
+      if (ev.target.matches('[data-f="hsn_sac_code"]')) queryHsn(ev.target.value || "");
+    });
+    root.addEventListener("click", async ev => {
+      if (!ev.target.closest('[data-f="hsn_sac_code"]') && !ev.target.closest("[data-grs-hsn-dd]")) {
+        state.hsnOpen = false; paintHsnDropdown();
+      }
+      const pick = ev.target.closest("[data-hsn-pick]");
+      if (pick) {
+        const item = state.hsnResults[Number(pick.dataset.hsnPick)];
+        if (item) {
+          readDraftFromInputs();
+          state.draft.supply_type = item.type || state.draft.supply_type;
+          state.draft.hsn_sac_code = item.code;
+          state.draft.description = item.description;
+          if (!state.draft.classification_name) state.draft.classification_name = item.description.slice(0, 60);
+          if (state.draft.taxability_status === "TAXABLE" && Number.isFinite(item.defaultRate) && item.defaultRate > 0) {
+            state.draft.igst_rate = String(item.defaultRate);
+          }
+          state.hsnOpen = false;
+          paintHsnDropdown();
+          paintForm();
+        }
+        return;
+      }
+      if (ev.target.closest("[data-grs-back]")) { opts.onBack?.(); return; }
+      if (ev.target.closest("[data-grs-refresh]")) { await load(); return; }
+      if (ev.target.closest("[data-grs-clear]")) {
+        state.editingId = null; state.editingCode = ""; state.draft = emptyDraft(); paintForm(); setSt("Entry cleared."); return;
+      }
+      if (ev.target.closest("[data-grs-save]")) {
+        try {
+          readDraftFromInputs();
+          if (!state.draft.classification_name.trim()) throw new Error("Classification Name is required.");
+          if (state.editingId) {
+            const res = await apiJson(`${API}/gst_service_item/${state.editingId}`, state.draft, "PATCH");
+            state.editingId = null; state.editingCode = ""; state.draft = emptyDraft();
+            await load();
+            setSt(res.message || "Updated.", "success");
+          } else {
+            const res = await apiJson(`${API}/gst_service_item`, state.draft, "POST");
+            state.draft = emptyDraft();
+            await load();
+            setSt(res.message || "Saved.", "success");
+          }
+        } catch (e) { setSt(e.message, "error"); }
+        return;
+      }
+      const edBtn = ev.target.closest("[data-grs-edit]");
+      if (edBtn) {
+        const rec = state.rows.find(x => x.id === Number(edBtn.dataset.grsEdit));
+        if (rec) {
+          state.editingId = rec.id; state.editingCode = rec.record_code;
+          state.draft = {
+            supply_type: rec.supply_type, internal_code: rec.internal_code || "",
+            classification_name: rec.classification_name, tax_type: rec.tax_type || "",
+            hsn_sac_code: rec.hsn_sac_code || "", description: rec.description || "",
+            taxability_status: rec.taxability_status || "TAXABLE",
+            effective_from: fmtDate(rec.effective_from) || todayIso(),
+            igst_rate: String(rec.igst_rate ?? 0), cgst_rate: String(rec.cgst_rate ?? 0),
+            sgst_rate: String(rec.sgst_rate ?? 0), cess_rate: String(rec.cess_rate ?? 0),
+            evidence_source_type: rec.evidence_source_type || "NOTIFICATION",
+            evidence_ref_no: rec.evidence_ref_no || "",
+            evidence_date: fmtDate(rec.evidence_date) || "",
+            evidence_summary: rec.evidence_summary || ""
+          };
+          paintForm();
+          setSt(`Editing ${rec.record_code}. Modify values above and click Update Row.`);
+        }
+        return;
+      }
+      const revBtn = ev.target.closest("[data-grs-revise]");
+      if (revBtn) {
+        const rec = state.rows.find(x => x.id === Number(revBtn.dataset.grsRevise));
+        if (rec) {
+          state.editingId = null; state.editingCode = "";
+          state.draft = {
+            supply_type: rec.supply_type, internal_code: rec.internal_code || "",
+            classification_name: rec.classification_name, tax_type: rec.tax_type || "",
+            hsn_sac_code: rec.hsn_sac_code || "", description: rec.description || "",
+            taxability_status: rec.taxability_status || "TAXABLE",
+            effective_from: todayIso(),
+            igst_rate: String(rec.igst_rate ?? 0), cgst_rate: String(rec.cgst_rate ?? 0),
+            sgst_rate: String(rec.sgst_rate ?? 0), cess_rate: String(rec.cess_rate ?? 0),
+            evidence_source_type: rec.evidence_source_type || "NOTIFICATION",
+            evidence_ref_no: "", evidence_date: todayIso(), evidence_summary: ""
+          };
+          paintForm();
+          setSt(`New effective-date rate prepared for HSN/SAC ${rec.hsn_sac_code || rec.classification_name}. Set Applicable From date & rate, then Save Row.`);
+        }
+        return;
+      }
+      const clBtn = ev.target.closest("[data-grs-clone]");
+      if (clBtn) {
+        try {
+          const res = await apiJson(`${API}/gst_service_item/${clBtn.dataset.grsClone}/clone`, {}, "POST");
+          await load();
+          setSt(res.message || "Cloned.", "success");
+        } catch (e) { setSt(e.message, "error"); }
+        return;
+      }
+      if (ev.target.closest("[data-grs-tpl]")) {
+        try { await downloadXlsx(`${API}/gst_service_item/template.xlsx`, undefined, "GST-Rate-Classification-Template.xlsx"); setSt("Template downloaded.", "success"); }
+        catch (e) { setSt(e.message, "error"); }
+        return;
+      }
+      if (ev.target.closest("[data-grs-exp]")) {
+        try { await downloadXlsx(`${API}/gst_service_item/export.xlsx`, { ids: Array.from(state.selected) }, "GST-Rate-Classification-Export.xlsx"); setSt("Export downloaded.", "success"); }
+        catch (e) { setSt(e.message, "error"); }
+        return;
+      }
+      if (ev.target.closest("[data-grs-del]")) {
+        if (!state.selected.size) { setSt("Select one or more rows first.", "warn"); return; }
+        state.confirmDelete = true; paintDeleteBox(); return;
+      }
+      if (ev.target.closest("[data-grs-del-no]")) { state.confirmDelete = false; paintDeleteBox(); return; }
+      if (ev.target.closest("[data-grs-del-yes]")) {
+        try {
+          const res = await apiJson(`${API}/gst_service_item/bulk-delete`, { ids: Array.from(state.selected) }, "POST");
+          state.confirmDelete = false;
+          await load();
+          setSt(res.message, "success");
+        } catch (e) { setSt(e.message, "error"); }
+        return;
+      }
+      if (ev.target.closest("[data-grs-imp-cancel]")) { state.pendingImport = null; paintImportBox(); return; }
+      if (ev.target.closest("[data-grs-imp-commit]")) {
+        try {
+          const { base64 } = state.pendingImport;
+          const res = await apiJson(`${API}/gst_service_item/import.xlsx`, { mode: "commit", base64 }, "POST");
+          state.pendingImport = null; paintImportBox();
+          await load();
+          setSt(res.message, "success");
+        } catch (e) { setSt(e.message, "error"); }
+        return;
+      }
+      if (ev.target.closest("[data-grs-lk-btn]")) {
+        const hsn = root.querySelector("[data-grs-lk-hsn]").value.trim();
+        const dt = root.querySelector("[data-grs-lk-date]").value || todayIso();
+        if (!hsn) { lkOut.hidden = true; return; }
+        try {
+          const d = await apiJson(`${API}/gst-rate-lookup?hsn=${encodeURIComponent(hsn)}&date=${encodeURIComponent(dt)}`);
+          lkOut.hidden = false;
+          if (!d.found) {
+            lkOut.style.background = "#fef2f2"; lkOut.style.borderColor = "#fca5a5"; lkOut.style.color = "#991b1b";
+            lkOut.textContent = `No rate found for HSN/SAC "${hsn}" on or before ${dt}.`;
+          } else {
+            const x = d.rate;
+            lkOut.style.background = "#ecfdf3"; lkOut.style.borderColor = "#86efac"; lkOut.style.color = "#14532d";
+            lkOut.innerHTML = `<b>Effective Rate on ${esc(x.as_of_date)}</b> for <b>${esc(x.hsn_sac_code)}</b> (${esc(x.classification_name)}): <b>${esc(x.taxability_status)}</b> · IGST <b>${fmtRate(x.igst_rate)}%</b> (CGST ${fmtRate(x.cgst_rate)}% + SGST ${fmtRate(x.sgst_rate)}%) · Active since <b>${esc(x.effective_from)}</b> · Source: ${esc(x.evidence_source_type)} ${esc(x.evidence_ref_no || "—")} (${x.history_count} rate record(s))`;
+          }
+        } catch (e) { setSt(e.message, "error"); }
+      }
+    });
+
+    paintDatalists();
+    paintForm();
+    load();
   }
 
-  // Standalone Level-4 GST Transaction Display Register (used in Tax & Regulatory -> GST AND L4 sub-tab)
+  // =========================================================================
+  // 03 · MASTER -> TAX CLASSIFICATION (6-Folder Hub)
+  // =========================================================================
+  function renderTaxClassification(host, opts = {}) {
+    if (!cid()) { host.innerHTML = '<section class="gst-shell"><p class="gst-status error">Select an active company first.</p></section>'; return; }
+
+    let activeFolder = opts.folder || opts.tab || ""; // "" shows 6-folder hub, or "gst" | "income_tax" | ...
+
+    function renderHub() {
+      host.innerHTML = `
+        <section class="gst-shell gst-xl-shell" data-tc-hub>
+          <header class="gst-header gst-xl-header">
+            <div>
+              <div class="gst-kicker">03 MASTER · TAX CLASSIFICATION</div>
+              <h2>Tax Classification <small>TCM-01</small></h2>
+              <p>FY ${esc(fy())} · Organized compliance folders — GST Rate Classification &amp; Income Tax (TDS/TCS) active; other statutory folders reserved.</p>
+            </div>
+          </header>
+          <div style="padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;background:#f8fafc;">
+            ${FOLDERS.map(f => `
+              <button type="button" data-tc-open="${f.key}" style="text-align:left;background:#fff;border:1px solid ${f.ready ? "#cbd5e1" : "#e2e8f0"};border-left:4px solid ${f.tone};border-radius:6px;padding:16px;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:box-shadow .15s;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
+                  <svg width="24" height="20" viewBox="0 0 24 20" fill="${f.ready ? f.tone : "#94a3b8"}" aria-hidden="true"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h6l2 2.5H21.5A1.5 1.5 0 0 1 23 6v11.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 17.5z"/></svg>
+                  <span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:3px;background:${f.ready ? "#dcfce7" : "#f1f5f9"};color:${f.ready ? "#14532d" : "#64748b"};">${f.badge}</span>
+                </div>
+                <strong style="font-size:13.5px;color:#0f172a;">${esc(f.title)}</strong>
+                <span style="font-size:11.5px;color:#64748b;">${esc(f.sub)}</span>
+              </button>
+            `).join("")}
+          </div>
+        </section>
+      `;
+      host.querySelectorAll("[data-tc-open]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeFolder = btn.dataset.tcOpen;
+          renderView();
+        });
+      });
+    }
+
+    function renderView() {
+      if (!activeFolder) { renderHub(); return; }
+      if (activeFolder === "gst") {
+        renderGstRateSheet(host, { onBack: () => { activeFolder = ""; renderHub(); } });
+        return;
+      }
+      if (activeFolder === "income_tax") {
+        host.innerHTML = `
+          <div style="display:flex;flex-direction:column;height:100%;">
+            <div style="padding:8px 14px;background:#f8fafc;border-bottom:1px solid #cbd5e1;display:flex;justify-content:space-between;align-items:center;">
+              <strong style="font-size:12.5px;color:#0f2942;">TAX CLASSIFICATION → INCOME TAX CLASSIFICATION (TAX-01)</strong>
+              <button type="button" class="gst-btn" data-tc-back style="padding:4px 10px;font-size:11.5px;">← All Folders</button>
+            </div>
+            <div data-tc-it-mount></div>
+          </div>`;
+        host.querySelector("[data-tc-back]").onclick = () => { activeFolder = ""; renderHub(); };
+        const mount = host.querySelector("[data-tc-it-mount]");
+        if (window.erpTaxMaster?.render) window.erpTaxMaster.render(mount);
+        else mount.innerHTML = `<p style="padding:18px;color:#b42318;">TDS &amp; TCS Master (TAX-01) is unavailable.</p>`;
+        return;
+      }
+      const f = FOLDERS.find(x => x.key === activeFolder) || FOLDERS[0];
+      host.innerHTML = `
+        <section class="gst-shell">
+          <header class="gst-header">
+            <div>
+              <div class="gst-kicker">03 MASTER · TAX CLASSIFICATION</div>
+              <h2>${esc(f.title)} <small>FOLDER RESERVED</small></h2>
+              <p>${esc(f.sub)}</p>
+            </div>
+            <div class="gst-header-actions">
+              <button type="button" class="gst-btn" data-tc-back>← All Folders</button>
+            </div>
+          </header>
+          <div style="padding:40px 24px;text-align:center;color:#475569;font-size:13px;">
+            This folder is created and ready. Form fields are not finalized yet — share the required fields when ready to activate it.
+          </div>
+        </section>`;
+      host.querySelector("[data-tc-back]").onclick = () => { activeFolder = ""; renderHub(); };
+    }
+
+    renderView();
+  }
+
+  // =========================================================================
+  // 06 · TAX & REGULATORY -> GST TRANSACTION DISPLAY REGISTER (GST-REG)
+  // =========================================================================
   function renderGstDisplayRegister(host) {
     if (!cid()) { host.innerHTML = '<section class="gst-shell"><p class="gst-status error">Select an active company first.</p></section>'; return; }
     let direction = "";
@@ -110,12 +812,11 @@
       <section class="gst-shell" data-gstreg-root>
         <header class="gst-header">
           <div>
-            <div class="gst-kicker">06 TAX &amp; REGULATORY · GST SUBMODULE</div>
-            <h2>GST Transaction Display Register <small>GST-REG · LEVEL 4</small></h2>
-            <p>FY ${esc(fy())} · Live unified view of all GST-involved transactions (Outward &amp; Inward) ready for GSTR-1 / 3B / IMS checking</p>
+            <div class="gst-kicker">06 TAX &amp; REGULATORY · GST</div>
+            <h2>GST Transaction Display Register <small>GST-REG</small></h2>
+            <p>FY ${esc(fy())} · Live unified view of Outward &amp; Inward GST voucher transactions</p>
           </div>
           <div class="gst-header-actions">
-            <button type="button" class="gst-btn gst-btn-primary" data-reg-open-tcm>Open Tax Compliance Master (TCM-01)</button>
             <button type="button" class="gst-btn" data-reg-refresh>↻ Refresh</button>
           </div>
         </header>
@@ -142,7 +843,7 @@
               <thead>
                 <tr>
                   <th>#</th><th>Date</th><th>Voucher No</th><th>Direction</th><th>Ledger</th><th>GSTIN</th>
-                  <th>HSN / SAC</th><th>HSN Proof</th><th class="gst-num">Taxable (₹)</th>
+                  <th>HSN / SAC</th><th class="gst-num">Taxable (₹)</th>
                   <th class="gst-num">CGST</th><th class="gst-num">SGST</th><th class="gst-num">IGST</th>
                   <th>RCM</th><th>ITC</th><th>Check Status</th>
                 </tr>
@@ -175,7 +876,6 @@
           <td>${esc(r.ledger_name || r.gl_code || "—")}</td>
           <td class="gst-code">${esc(r.counterparty_gstin || "UNREG")}</td>
           <td class="gst-code">${esc(r.hsn_sac_code || "—")}</td>
-          <td><span class="${r.hsn_verification_status === "APPROVED" ? "gst-xl-user" : "gst-xl-lock"}">${esc(r.hsn_verification_status || "UNVERIFIED")}</span></td>
           <td class="gst-num">${fmtMoney(r.taxable_value)}</td>
           <td class="gst-num">${fmtMoney(r.cgst_amount)}</td>
           <td class="gst-num">${fmtMoney(r.sgst_amount)}</td>
@@ -188,7 +888,7 @@
             </select>
           </td>
         </tr>
-      `).join("") || `<tr><td colspan="15" class="gst-xl-empty">No GST transactions posted yet. Post a Purchase or Sales Voucher from Finance to see it appear here automatically.</td></tr>`;
+      `).join("") || `<tr><td colspan="14" class="gst-xl-empty">No GST transactions posted yet. Post a Purchase or Sales Voucher from Finance to see it here.</td></tr>`;
     }
 
     async function load() {
@@ -202,10 +902,7 @@
       } catch (e) { setSt(e.message, "error"); }
     }
 
-    root.addEventListener("click", ev => {
-      if (ev.target.closest("[data-reg-refresh]")) load();
-      if (ev.target.closest("[data-reg-open-tcm]")) window.erpForms?.openTaxComplianceMaster?.();
-    });
+    root.addEventListener("click", ev => { if (ev.target.closest("[data-reg-refresh]")) load(); });
     root.addEventListener("change", async ev => {
       if (ev.target.matches("[data-reg-dir]")) { direction = ev.target.value; await load(); }
       if (ev.target.matches("[data-reg-st]")) {
@@ -218,500 +915,13 @@
         } catch (e) { setSt(e.message, "error"); }
       }
     });
-    root.addEventListener("input", ev => {
-      if (ev.target.matches("[data-reg-q]")) { search = ev.target.value; paint(); }
-    });
+    root.addEventListener("input", ev => { if (ev.target.matches("[data-reg-q]")) { search = ev.target.value; paint(); } });
     load();
   }
 
-  // MASTER -> TAX COMPLIANCE MASTER (TCM-01)
-  function renderTaxComplianceMaster(host, opts = {}) {
-    if (!cid()) { host.innerHTML = '<section class="gst-shell"><p class="gst-status error">Select an active company first.</p></section>'; return; }
-
-    const state = {
-      meta: null,
-      topTab: opts.tab || "gst", // income_tax | accounting_standards | companies_act | gst
-      gstLevel: opts.gstLevel || "gst_service_item", // gst_service_item | gst_party_level | gst_voucher_level | gst_display_register
-      slices: {},
-      pendingImport: null // { sectionKey, base64, preview }
-    };
-
-    const getSlice = key => {
-      if (!state.slices[key]) {
-        state.slices[key] = { rows: [], counts: { total: 0, presets: 0, custom: 0, approved: 0 }, selected: new Set(), search: "", showForm: false, editingId: null, draft: emptyDraft(key), loaded: false };
-      }
-      return state.slices[key];
-    };
-
-    host.innerHTML = `
-      <section class="gst-shell gst-xl-shell" data-tcm-root>
-        <header class="gst-header gst-xl-header">
-          <div>
-            <div class="gst-kicker">03 MASTER · TAX COMPLIANCE MASTER</div>
-            <h2>Tax Compliance Master <small>TCM-01</small></h2>
-            <p>FY ${esc(fy())} · 1. Income Tax (TDS/TCS) · 2. Accounting Standards · 3. Companies Act · 4. GST Statutory Classification (4 Levels)</p>
-          </div>
-          <div class="gst-header-actions">
-            <button type="button" class="gst-btn" data-tcm-open-reg>Open GST Register (Tax &amp; Reg) →</button>
-            <button type="button" class="gst-btn" data-tcm-refresh>↻ Refresh</button>
-          </div>
-        </header>
-
-        <nav class="gst-xl-nav" data-tcm-nav>
-          <div class="gst-xl-nav-group">
-            <button type="button" class="gst-xl-tab" data-top="income_tax">1. Income Tax (TDS/TCS)</button>
-            <button type="button" class="gst-xl-tab" data-top="accounting_standards">2. Accounting Standards</button>
-            <button type="button" class="gst-xl-tab" data-top="companies_act">3. Companies Act</button>
-            <button type="button" class="gst-xl-tab" data-top="gst">4. GST Statutory Classification</button>
-          </div>
-        </nav>
-
-        <div data-tcm-subnav-wrap></div>
-        <div class="gst-status" data-tcm-status role="status"></div>
-        <div class="gst-xl-body" data-tcm-body></div>
-        <input type="file" accept=".xlsx" data-tcm-file hidden>
-
-        <!-- Excel Preview + "Upload to System" Modal -->
-        <div class="gst-modal-backdrop" data-tcm-imp-modal hidden>
-          <div class="gst-modal" style="max-width:680px;">
-            <div class="gst-modal-head">
-              <h3>Excel Upload Verification</h3>
-              <button type="button" class="gst-btn gst-btn-sm" data-imp-close>✕</button>
-            </div>
-            <div class="gst-modal-body" style="padding:14px 16px;" data-imp-body></div>
-          </div>
-        </div>
-
-        <!-- HSN / SAC Evidence Approval Modal -->
-        <div class="gst-modal-backdrop" data-tcm-ver-modal hidden>
-          <div class="gst-modal" style="max-width:540px;">
-            <div class="gst-modal-head">
-              <h3>HSN / SAC Evidence Verification &amp; Approval</h3>
-              <button type="button" class="gst-btn gst-btn-sm" data-ver-close>✕</button>
-            </div>
-            <div class="gst-modal-body" style="padding:14px 16px;">
-              <div class="gst-inline-note" data-ver-info></div>
-              <div class="gst-xl-form-grid" style="grid-template-columns:1fr 1fr;">
-                <label><span>Verification Decision *</span><select data-ver-in="status"><option value="APPROVED">APPROVED (Verified Proof)</option><option value="PENDING_REVIEW">PENDING REVIEW</option><option value="REJECTED">REJECTED (Fix Evidence)</option></select></label>
-                <label><span>Remarks</span><input type="text" data-ver-in="remarks" placeholder="Checked with CBIC Notification..."></label>
-              </div>
-              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-                <button type="button" class="gst-btn" data-ver-close>Cancel</button>
-                <button type="button" class="gst-btn gst-btn-success" data-ver-save>Save Approval</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    `;
-
-    const root = host.querySelector("[data-tcm-root]");
-    const subWrap = root.querySelector("[data-tcm-subnav-wrap]");
-    const stEl = root.querySelector("[data-tcm-status]");
-    const bodyEl = root.querySelector("[data-tcm-body]");
-    const fileIn = root.querySelector("[data-tcm-file]");
-    const impModal = root.querySelector("[data-tcm-imp-modal]");
-    const verModal = root.querySelector("[data-tcm-ver-modal]");
-    let verifyTargetId = null;
-
-    const setSt = (m, k = "") => { stEl.textContent = m || ""; stEl.className = "gst-status" + (k ? ` ${k}` : ""); };
-    const activeSecKey = () => state.topTab === "gst" ? state.gstLevel : state.topTab;
-
-    function paintNav() {
-      root.querySelectorAll("[data-top]").forEach(b => b.classList.toggle("is-active", b.dataset.top === state.topTab));
-      if (state.topTab === "gst") {
-        subWrap.innerHTML = `
-          <div class="gst-xl-nav" style="background:#eef4fa;border-bottom:1px solid #94a3b8;padding-top:6px;">
-            <div class="gst-xl-nav-group">
-              <span class="gst-xl-grp-lbl">GST 4 LEVELS</span>
-              <button type="button" class="gst-xl-tab${state.gstLevel === "gst_service_item" ? " is-active" : ""}" data-gl="gst_service_item">L1 · Service &amp; Item Ledger (HSN Evidence)</button>
-              <button type="button" class="gst-xl-tab${state.gstLevel === "gst_party_level" ? " is-active" : ""}" data-gl="gst_party_level">L2 · Recipient &amp; Supplier</button>
-              <button type="button" class="gst-xl-tab${state.gstLevel === "gst_voucher_level" ? " is-active" : ""}" data-gl="gst_voucher_level">L3 · Voucher Level</button>
-              <button type="button" class="gst-xl-tab gst-xl-tab-ret${state.gstLevel === "gst_display_register" ? " is-active" : ""}" data-gl="gst_display_register">L4 · GST Display Register</button>
-            </div>
-          </div>`;
-      } else {
-        subWrap.innerHTML = "";
-      }
-    }
-
-    function renderForm(sec, d) {
-      const en = state.meta.enums;
-      if (sec === "accounting_standards") {
-        return `<div class="gst-xl-form-grid">
-          <label><span>Type *</span><select data-df="standard_type">${optsHtml(["IND_AS", "AS", "ICDS", "GUIDANCE_NOTE"], d.standard_type)}</select></label>
-          <label><span>Standard No. *</span><input type="text" data-df="standard_number" value="${esc(d.standard_number)}" placeholder="e.g. Ind AS 16"></label>
-          <label class="gst-xl-span2"><span>Title *</span><input type="text" data-df="title" value="${esc(d.title)}"></label>
-          <label><span>Applicability</span><input type="text" data-df="applicability" value="${esc(d.applicability)}"></label>
-          <label><span>Authority / MCA Ref</span><input type="text" data-df="authority_ref" value="${esc(d.authority_ref)}"></label>
-          <label><span>Effective From *</span><input type="date" data-df="effective_from" value="${esc(d.effective_from)}"></label>
-          <label><span>Description</span><input type="text" data-df="description" value="${esc(d.description)}"></label>
-        </div>`;
-      }
-      if (sec === "companies_act") {
-        return `<div class="gst-xl-form-grid">
-          <label><span>Category *</span><select data-df="category">${optsHtml(["SECTION", "RULE", "SCHEDULE", "SECRETARIAL_STD", "MCA_NOTIFICATION"], d.category)}</select></label>
-          <label><span>Section / Ref *</span><input type="text" data-df="section_no" value="${esc(d.section_no)}" placeholder="e.g. Schedule II"></label>
-          <label class="gst-xl-span2"><span>Title *</span><input type="text" data-df="title" value="${esc(d.title)}"></label>
-          <label><span>Applicability</span><input type="text" data-df="applicability" value="${esc(d.applicability)}"></label>
-          <label><span>MCA Form</span><input type="text" data-df="filing_form" value="${esc(d.filing_form)}" placeholder="AOC-4 / MGT-7"></label>
-          <label><span>Effective From *</span><input type="date" data-df="effective_from" value="${esc(d.effective_from)}"></label>
-          <label><span>Description</span><input type="text" data-df="description" value="${esc(d.description)}"></label>
-        </div>`;
-      }
-      if (sec === "gst_service_item") {
-        const isNo = d.gst_applicable === "NO";
-        const isTax = !isNo && d.tax_type === "TAXABLE";
-        return `
-          <div class="gst-xl-form-grid">
-            <label><span>1. GST Applicable? *</span><select data-df="gst_applicable">${optsHtml(["YES", "NO"], d.gst_applicable)}</select></label>
-            <label class="gst-xl-span2"><span>Exclusion Section (Required if GST = NO)</span><select data-df="exclusion_section" ${!isNo ? "disabled class='gst-xl-frozen'" : ""}>${optsHtml(en.exclusionSections, d.exclusion_section)}</select></label>
-            <label><span>2. Type of Supply *</span><select data-df="supply_type">${optsHtml(["GOODS", "SERVICES"], d.supply_type)}</select></label>
-            <label><span>Mapping Code</span><input type="text" data-df="internal_code" value="${esc(d.internal_code)}" placeholder="SRV-GTA-12"></label>
-            <label class="gst-xl-span2"><span>Classification Name *</span><input type="text" data-df="classification_name" value="${esc(d.classification_name)}" placeholder="e.g. GTA Freight Service"></label>
-            <label><span>Tax Type *</span><select data-df="tax_type" ${isNo ? "disabled class='gst-xl-frozen'" : ""}>${optsHtml(en.taxTypes, d.tax_type)}</select></label>
-            <label><span>${d.supply_type === "GOODS" ? "HSN Code" : "SAC Code"}</span><input type="text" data-df="hsn_sac_code" value="${esc(d.hsn_sac_code)}" placeholder="${d.supply_type === "GOODS" ? "e.g. 8708" : "e.g. 996511"}"></label>
-            <label><span>IGST %</span><input type="number" step="0.01" min="0" max="100" data-df="igst_rate" value="${esc(d.igst_rate)}" ${!isTax ? "disabled class='gst-xl-frozen'" : ""}></label>
-            <label><span>CGST % (Auto)</span><input type="number" data-df="cgst_rate" value="${esc(d.cgst_rate)}" readonly class="gst-xl-auto"></label>
-            <label><span>SGST % (Auto)</span><input type="number" data-df="sgst_rate" value="${esc(d.sgst_rate)}" readonly class="gst-xl-auto"></label>
-            <label><span>CESS %</span><input type="number" step="0.01" min="0" max="400" data-df="cess_rate" value="${esc(d.cess_rate)}" ${!isTax ? "disabled class='gst-xl-frozen'" : ""}></label>
-            <label><span>Rate Notification No.</span><input type="text" data-df="rate_notification_no" value="${esc(d.rate_notification_no)}" placeholder="e.g. 11/2017-CT(R)"></label>
-            <label><span>Effective From *</span><input type="date" data-df="effective_from" value="${esc(d.effective_from)}"></label>
-            <label><span>Description</span><input type="text" data-df="description" value="${esc(d.description)}"></label>
-          </div>
-          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #94a3b8;">
-            <div style="font-size:11px;font-weight:800;color:#0f2942;margin-bottom:6px;text-transform:uppercase;">HSN / SAC Evidence &amp; Approval Proof (Prevents Random Entry)</div>
-            <div class="gst-xl-form-grid">
-              <label><span>Evidence Source Type *</span><select data-df="evidence_source_type">${optsHtml(en.evidenceSources, d.evidence_source_type)}</select></label>
-              <label><span>Evidence Ref / Notif No. *</span><input type="text" data-df="evidence_ref_no" value="${esc(d.evidence_ref_no)}" placeholder="e.g. 03/2022-CT(R)"></label>
-              <label><span>Evidence Date</span><input type="date" data-df="evidence_date" value="${esc(d.evidence_date)}"></label>
-              <label><span>Approval Status</span><select data-df="verification_status">${optsHtml(en.verifyStatuses, d.verification_status)}</select></label>
-              <label class="gst-xl-span2"><span>Evidence Link / Document Ref</span><input type="text" data-df="evidence_link" value="${esc(d.evidence_link)}" placeholder="https://cbic-gst.gov.in/... or PDF ref"></label>
-              <label class="gst-xl-span2"><span>Exact Tariff Wording / Proof Summary</span><input type="text" data-df="evidence_summary" value="${esc(d.evidence_summary)}" placeholder="Copy notification entry wording justifying this HSN/SAC"></label>
-            </div>
-          </div>`;
-      }
-      if (sec === "gst_party_level") {
-        return `<div class="gst-xl-form-grid">
-          <label class="gst-xl-span2"><span>Party Classification *</span><input type="text" data-df="classification_name" value="${esc(d.classification_name)}"></label>
-          <label><span>Party Role *</span><select data-df="party_role">${optsHtml(["SUPPLIER", "RECIPIENT", "BOTH"], d.party_role)}</select></label>
-          <label><span>Registration Type *</span><select data-df="registration_type">${optsHtml(["REGULAR", "COMPOSITION", "UNREGISTERED", "SEZ_UNIT", "SEZ_DEVELOPER", "ISD", "ECO", "GOVT_TDS", "OVERSEAS"], d.registration_type)}</select></label>
-          <label class="gst-xl-span2"><span>Default Place of Supply Rule</span><select data-df="default_pos_rule">${optsHtml(en.posRules, d.default_pos_rule)}</select></label>
-          <label><span>RCM Trigger?</span><select data-df="rcm_applicable">${optsHtml(["NO", "YES", "CONDITIONAL"], d.rcm_applicable)}</select></label>
-          <label><span>LUT / Bond?</span><select data-df="lut_bond_applicable">${optsHtml(["NO", "YES"], d.lut_bond_applicable)}</select></label>
-          <label><span>Zero-Rated?</span><select data-df="zero_rated_eligible">${optsHtml(["NO", "YES"], d.zero_rated_eligible)}</select></label>
-          <label><span>Section Ref</span><input type="text" data-df="section_ref" value="${esc(d.section_ref)}" placeholder="Sec 10/12/9(3)"></label>
-          <label><span>Effective From *</span><input type="date" data-df="effective_from" value="${esc(d.effective_from)}"></label>
-          <label><span>Remarks</span><input type="text" data-df="remarks" value="${esc(d.remarks)}"></label>
-        </div>`;
-      }
-      return `<div class="gst-xl-form-grid">
-        <label class="gst-xl-span2"><span>Voucher Class Name *</span><input type="text" data-df="classification_name" value="${esc(d.classification_name)}"></label>
-        <label><span>Voucher / Doc Type *</span><select data-df="voucher_type">${optsHtml(["TAX_INVOICE", "BILL_OF_SUPPLY", "CREDIT_NOTE", "DEBIT_NOTE", "RECEIPT_VOUCHER", "PAYMENT_VOUCHER_RCM", "REFUND_VOUCHER", "DELIVERY_CHALLAN", "SELF_INVOICE_RCM"], d.voucher_type)}</select></label>
-        <label><span>Direction *</span><select data-df="direction">${optsHtml(["OUTWARD", "INWARD", "BOTH"], d.direction)}</select></label>
-        <label><span>E-Invoice?</span><select data-df="einvoice_required">${optsHtml(["NO", "YES", "CONDITIONAL"], d.einvoice_required)}</select></label>
-        <label><span>E-Way Bill?</span><select data-df="eway_bill_required">${optsHtml(["NO", "YES", "CONDITIONAL"], d.eway_bill_required)}</select></label>
-        <label><span>EWB Threshold (₹)</span><input type="number" min="0" data-df="eway_threshold" value="${esc(d.eway_threshold)}"></label>
-        <label><span>GSTR-1 Table</span><input type="text" data-df="gstr1_table" value="${esc(d.gstr1_table)}"></label>
-        <label><span>GSTR-3B Table</span><input type="text" data-df="gstr3b_table" value="${esc(d.gstr3b_table)}"></label>
-        <label><span>RCM Voucher?</span><select data-df="rcm_voucher">${optsHtml(["NO", "YES"], d.rcm_voucher)}</select></label>
-        <label><span>Section Ref</span><input type="text" data-df="section_ref" value="${esc(d.section_ref)}"></label>
-        <label><span>Effective From *</span><input type="date" data-df="effective_from" value="${esc(d.effective_from)}"></label>
-      </div>`;
-    }
-
-    function paint() {
-      paintNav();
-      if (state.topTab === "income_tax") {
-        bodyEl.innerHTML = `<div data-embed-tax01></div>`;
-        const box = bodyEl.querySelector("[data-embed-tax01]");
-        if (window.erpTaxMaster?.render) window.erpTaxMaster.render(box);
-        else box.innerHTML = `<p class="gst-xl-empty">TDS &amp; TCS Master (TAX-01) unavailable.</p>`;
-        setSt("Income Tax section shows your existing TDS & TCS Master (TAX-01) without duplication.", "success");
-        return;
-      }
-      if (state.topTab === "gst" && state.gstLevel === "gst_display_register") {
-        bodyEl.innerHTML = `<div data-embed-reg></div>`;
-        renderGstDisplayRegister(bodyEl.querySelector("[data-embed-reg]"));
-        return;
-      }
-      const sec = activeSecKey();
-      const def = (state.meta?.sections || []).find(s => s.key === sec);
-      if (!def) return;
-      const sl = getSlice(sec);
-      syncDraft(sec, sl.draft);
-      const q = sl.search.trim().toLowerCase();
-      const flt = sl.rows.filter(r => !q || JSON.stringify(r).toLowerCase().includes(q));
-      const allChk = flt.length > 0 && flt.every(r => sl.selected.has(r.id));
-
-      const letterHeads = `<th class="gst-xl-rowhdr"></th><th class="gst-xl-rowhdr"></th>` +
-        def.columns.map((_, i) => `<th class="gst-xl-colletter">${colLetter(i)}</th>`).join("") +
-        `<th class="gst-xl-colletter">TYPE</th><th class="gst-xl-colletter">ACTIONS</th>`;
-      const colHeads = `<th class="gst-xl-chk"><input type="checkbox" data-tcm-selall ${allChk ? "checked" : ""}></th><th class="gst-xl-rownum">#</th>` +
-        def.columns.map(c => `<th>${esc(c.header)}</th>`).join("") +
-        `<th>Source</th><th>Actions</th>`;
-
-      const trs = flt.map((r, idx) => {
-        const isP = Boolean(r.is_system_preset);
-        const cells = def.columns.map(c => {
-          let v = r[c.key];
-          if (c.date) v = fmtDate(v);
-          if (c.numeric) v = Number(v || 0);
-          return `<td class="${c.numeric ? "gst-num" : ""}${c.readOnly ? " gst-code" : ""}">${esc(v === "" || v === null || v === undefined ? "—" : v)}</td>`;
-        }).join("");
-        return `<tr class="${isP ? "gst-xl-preset-row" : ""}">
-          <td class="gst-xl-chk"><input type="checkbox" data-tcm-chk="${r.id}" ${sl.selected.has(r.id) ? "checked" : ""}></td>
-          <td class="gst-xl-rownum">${idx + 1}</td>
-          ${cells}
-          <td>${isP ? `<span class="gst-xl-lock">🔒 PRESET</span>` : `<span class="gst-xl-user">CUSTOM</span>`}</td>
-          <td><div class="gst-xl-acts">
-            ${isP ? "" : `<button type="button" class="gst-btn gst-btn-sm" data-row-edit="${r.id}">Edit</button>`}
-            <button type="button" class="gst-btn gst-btn-sm" data-row-clone="${r.id}">Clone</button>
-            ${sec === "gst_service_item" ? `<button type="button" class="gst-btn gst-btn-sm" data-row-verify="${r.id}">Approve</button>` : ""}
-          </div></td>
-        </tr>`;
-      }).join("") || `<tr><td colspan="${def.columns.length + 4}" class="gst-xl-empty">No rows yet. Click "+ Add Row" or upload Excel.</td></tr>`;
-
-      bodyEl.innerHTML = `
-        <div class="gst-xl-info"><strong>${esc(def.label)}</strong> · Table: <code>${esc(def.table)}</code> <span>${esc(def.description)}</span></div>
-        <div class="gst-metrics gst-xl-metrics">
-          <div><b>${sl.counts.total}</b><span>Total Rows</span></div>
-          <div><b>${sl.counts.presets}</b><span>System Presets</span></div>
-          <div><b>${sl.counts.custom}</b><span>Custom Rows</span></div>
-          <div><b>${sec === "gst_service_item" ? sl.counts.approved : sl.selected.size}</b><span>${sec === "gst_service_item" ? "HSN Approved" : "Selected"}</span></div>
-        </div>
-        <div class="gst-xl-toolbar">
-          <div class="gst-xl-tl">
-            <button type="button" class="gst-btn gst-btn-primary" data-tcm-act="toggle-form">${sl.showForm ? "− Hide Form" : "＋ Add Row"}</button>
-            <input type="search" class="gst-xl-search" data-tcm-search value="${esc(sl.search)}" placeholder="Search ${esc(def.label)}…">
-          </div>
-          <div class="gst-xl-tr">
-            <button type="button" class="gst-btn" data-tcm-act="template">↓ Template</button>
-            <button type="button" class="gst-btn" data-tcm-act="import">↑ Import Excel</button>
-            <button type="button" class="gst-btn" data-tcm-act="export">↓ Export Excel</button>
-            <button type="button" class="gst-btn gst-btn-danger" data-tcm-act="bulk-delete" ${sl.selected.size ? "" : "disabled"}>Delete Selected (${sl.selected.size})</button>
-          </div>
-        </div>
-        ${sl.showForm ? `<div class="gst-xl-form">
-          <div class="gst-xl-form-head">
-            <b>${sl.editingId ? `Editing Row #${sl.editingId}` : `Add New Row · ${esc(def.label)}`}</b>
-            <div style="display:flex;gap:8px;">
-              <button type="button" class="gst-btn gst-btn-sm" data-tcm-act="clear-form">Clear</button>
-              <button type="button" class="gst-btn gst-btn-sm" data-tcm-act="close-form">Close</button>
-              <button type="button" class="gst-btn gst-btn-success gst-btn-sm" data-tcm-act="save-form">${sl.editingId ? "Update" : "Save"}</button>
-            </div>
-          </div>
-          ${renderForm(sec, sl.draft)}
-        </div>` : ""}
-        <div class="gst-xl-gridwrap">
-          <table class="gst-xl-table">
-            <thead><tr class="gst-xl-letters">${letterHeads}</tr><tr>${colHeads}</tr></thead>
-            <tbody>${trs}</tbody>
-          </table>
-        </div>`;
-    }
-
-    async function loadSec(sec, silent = false) {
-      if (sec === "income_tax" || sec === "gst_display_register") { paint(); return; }
-      const sl = getSlice(sec);
-      if (!silent) setSt(`Loading ${sec}…`);
-      try {
-        const d = await apiJson(`${API}/${sec}`);
-        sl.rows = d.rows || [];
-        sl.counts = d.counts || { total: sl.rows.length, presets: 0, custom: 0, approved: 0 };
-        sl.loaded = true;
-        sl.selected = new Set([...sl.selected].filter(id => sl.rows.some(r => r.id === id)));
-        if (!silent) setSt(`${d.label}: ${sl.counts.total} rows (${sl.counts.presets} presets, ${sl.counts.custom} custom).`, "success");
-      } catch (e) { setSt(e.message, "error"); }
-      paint();
-    }
-
-    async function init() {
-      try {
-        state.meta = await apiJson(`${API}/meta`);
-        await loadSec(activeSecKey());
-      } catch (e) { setSt(e.message, "error"); }
-    }
-
-    root.addEventListener("click", async ev => {
-      const tb = ev.target.closest("[data-top]");
-      if (tb) { state.topTab = tb.dataset.top; await loadSec(activeSecKey()); return; }
-      const gl = ev.target.closest("[data-gl]");
-      if (gl) { state.gstLevel = gl.dataset.gl; await loadSec(activeSecKey()); return; }
-      if (ev.target.closest("[data-tcm-open-reg]")) { window.erpForms?.openGstDisplayRegister?.(); return; }
-      if (ev.target.closest("[data-tcm-refresh]")) { await loadSec(activeSecKey()); return; }
-
-      const actB = ev.target.closest("[data-tcm-act]");
-      if (actB) {
-        const a = actB.dataset.tcmAct;
-        const sec = activeSecKey();
-        const sl = getSlice(sec);
-        if (a === "toggle-form") { sl.showForm = !sl.showForm; paint(); return; }
-        if (a === "close-form") { sl.showForm = false; sl.editingId = null; paint(); return; }
-        if (a === "clear-form") { sl.draft = emptyDraft(sec); sl.editingId = null; paint(); return; }
-        if (a === "save-form") {
-          actB.disabled = true;
-          try {
-            syncDraft(sec, sl.draft);
-            const res = sl.editingId
-              ? await apiJson(`${API}/${sec}/${sl.editingId}`, sl.draft, "PATCH")
-              : await apiJson(`${API}/${sec}`, sl.draft, "POST");
-            setSt(res.message || "Saved.", "success");
-            sl.draft = emptyDraft(sec); sl.editingId = null; sl.showForm = false;
-            await loadSec(sec, true);
-          } catch (e) { setSt(e.message, "error"); } finally { actB.disabled = false; }
-          return;
-        }
-        if (a === "template") {
-          try { await downloadXlsx(`${API}/${sec}/template.xlsx`, undefined, `${sec}-template.xlsx`); setSt("Template downloaded.", "success"); } catch (e) { setSt(e.message, "error"); }
-          return;
-        }
-        if (a === "export") {
-          try { const ids = [...sl.selected]; await downloadXlsx(`${API}/${sec}/export.xlsx`, ids.length ? { ids } : {}, `${sec}-export.xlsx`); setSt("Exported to Excel.", "success"); } catch (e) { setSt(e.message, "error"); }
-          return;
-        }
-        if (a === "import") { fileIn.value = ""; fileIn.click(); return; }
-        if (a === "bulk-delete") {
-          const ids = [...sl.selected];
-          if (!ids.length) return;
-          try {
-            const res = await apiJson(`${API}/${sec}/bulk-delete`, { ids }, "POST");
-            setSt(res.message, res.protected?.length ? "warn" : "success");
-            sl.selected.clear();
-            await loadSec(sec, true);
-          } catch (e) { setSt(e.message, "error"); }
-          return;
-        }
-      }
-
-      const eb = ev.target.closest("[data-row-edit]");
-      if (eb) {
-        const sec = activeSecKey();
-        const sl = getSlice(sec);
-        const rec = sl.rows.find(r => r.id === Number(eb.dataset.rowEdit));
-        if (!rec) return;
-        sl.draft = { ...emptyDraft(sec), ...rec, effective_from: fmtDate(rec.effective_from), evidence_date: fmtDate(rec.evidence_date) };
-        sl.editingId = rec.id; sl.showForm = true; paint(); return;
-      }
-      const cb = ev.target.closest("[data-row-clone]");
-      if (cb) {
-        try {
-          const res = await apiJson(`${API}/${activeSecKey()}/${cb.dataset.rowClone}/clone`, {}, "POST");
-          setSt(res.message, "success");
-          await loadSec(activeSecKey(), true);
-        } catch (e) { setSt(e.message, "error"); }
-        return;
-      }
-      const vb = ev.target.closest("[data-row-verify]");
-      if (vb) {
-        const sl = getSlice("gst_service_item");
-        const rec = sl.rows.find(r => r.id === Number(vb.dataset.rowVerify));
-        if (!rec) return;
-        verifyTargetId = rec.id;
-        root.querySelector("[data-ver-info]").textContent = `${rec.record_code} · HSN/SAC: ${rec.hsn_sac_code || "—"} · Source: ${rec.evidence_source_type} (${rec.evidence_ref_no || "Missing"})`;
-        root.querySelector("[data-ver-in='status']").value = rec.verification_status === "APPROVED" ? "APPROVED" : "APPROVED";
-        root.querySelector("[data-ver-in='remarks']").value = rec.approval_remarks || "";
-        verModal.hidden = false;
-        return;
-      }
-      if (ev.target.closest("[data-ver-close]")) { verModal.hidden = true; verifyTargetId = null; return; }
-      if (ev.target.closest("[data-ver-save]") && verifyTargetId) {
-        try {
-          const res = await apiJson(`${API}/gst_service_item/${verifyTargetId}/verify`, {
-            verification_status: root.querySelector("[data-ver-in='status']").value,
-            approval_remarks: root.querySelector("[data-ver-in='remarks']").value
-          }, "POST");
-          verModal.hidden = true; verifyTargetId = null;
-          setSt(res.message, "success");
-          await loadSec("gst_service_item", true);
-        } catch (e) { setSt(e.message, "error"); }
-        return;
-      }
-      if (ev.target.closest("[data-imp-close]")) { impModal.hidden = true; state.pendingImport = null; return; }
-      if (ev.target.closest("[data-imp-commit]") && state.pendingImport) {
-        const btn = ev.target.closest("[data-imp-commit]");
-        btn.disabled = true;
-        try {
-          const { sectionKey, base64 } = state.pendingImport;
-          const res = await apiJson(`${API}/${sectionKey}/import.xlsx`, { mode: "commit", base64 }, "POST");
-          impModal.hidden = true; state.pendingImport = null;
-          setSt(res.message, "success");
-          await loadSec(sectionKey, true);
-        } catch (e) { setSt(e.message, "error"); } finally { btn.disabled = false; }
-      }
-    });
-
-    root.addEventListener("input", ev => {
-      if (ev.target.matches("[data-tcm-search]")) {
-        const sl = getSlice(activeSecKey());
-        sl.search = ev.target.value;
-        const p = ev.target.selectionStart;
-        paint();
-        const inp = bodyEl.querySelector("[data-tcm-search]");
-        if (inp) { inp.focus(); try { inp.setSelectionRange(p, p); } catch {} }
-        return;
-      }
-      if (ev.target.matches("[data-df]")) {
-        const sec = activeSecKey();
-        const sl = getSlice(sec);
-        sl.draft[ev.target.dataset.df] = ev.target.value;
-        if (ev.target.dataset.df === "igst_rate") {
-          syncDraft(sec, sl.draft);
-          const c = bodyEl.querySelector("[data-df='cgst_rate']");
-          const s = bodyEl.querySelector("[data-df='sgst_rate']");
-          if (c) c.value = sl.draft.cgst_rate;
-          if (s) s.value = sl.draft.sgst_rate;
-        }
-      }
-    });
-
-    root.addEventListener("change", ev => {
-      if (ev.target.matches("[data-tcm-selall]")) {
-        const sl = getSlice(activeSecKey());
-        const ch = ev.target.checked;
-        sl.rows.forEach(r => ch ? sl.selected.add(r.id) : sl.selected.delete(r.id));
-        paint(); return;
-      }
-      if (ev.target.matches("[data-tcm-chk]")) {
-        const sl = getSlice(activeSecKey());
-        const idn = Number(ev.target.dataset.tcmChk);
-        ev.target.checked ? sl.selected.add(idn) : sl.selected.delete(idn);
-        paint(); return;
-      }
-      if (ev.target.matches("[data-df]")) {
-        const sec = activeSecKey();
-        const sl = getSlice(sec);
-        sl.draft[ev.target.dataset.df] = ev.target.value;
-        syncDraft(sec, sl.draft);
-        paint();
-      }
-    });
-
-    fileIn.addEventListener("change", async () => {
-      const f = fileIn.files?.[0];
-      if (!f) return;
-      const sec = activeSecKey();
-      try {
-        setSt(`Validating ${f.name}…`);
-        const base64 = await fileToBase64(f);
-        const preview = await apiJson(`${API}/${sec}/import.xlsx`, { mode: "preview", base64 }, "POST");
-        state.pendingImport = { sectionKey: sec, base64, preview };
-        const errs = (preview.invalidRows || []).slice(0, 10).map(e => `<li>Row ${e.rowNum}: ${esc(e.reason)}</li>`).join("");
-        root.querySelector("[data-imp-body]").innerHTML = `
-          <div class="gst-inline-note">File: <b>${esc(f.name)}</b> · Total: ${preview.summary.total} · Valid: <b>${preview.summary.valid}</b> · Invalid: <b>${preview.summary.invalid}</b></div>
-          ${errs ? `<ul class="gst-protected-list">${errs}</ul>` : `<p style="font-size:12.5px;color:#065f46;font-weight:700;">All rows valid and ready to upload to system!</p>`}
-          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
-            <button type="button" class="gst-btn" data-imp-close>Cancel</button>
-            <button type="button" class="gst-btn gst-btn-success" data-imp-commit ${preview.summary.valid ? "" : "disabled"}>↑ Upload to System (${preview.summary.valid} Rows)</button>
-          </div>`;
-        impModal.hidden = false;
-        setSt(`Preview ready: ${preview.summary.valid} valid, ${preview.summary.invalid} invalid.`, preview.summary.invalid ? "warn" : "success");
-      } catch (e) { setSt(e.message, "error"); }
-    });
-
-    init();
-  }
-
-  window.erpTaxComplianceMaster = { render: renderTaxComplianceMaster };
+  // Expose unified API & replace legacy GST-001 entry cleanly so no duplicate GST form exists.
+  window.erpTaxClassification = { render: renderTaxClassification, renderGstRateSheet };
+  window.erpTaxComplianceMaster = { render: renderTaxClassification };
   window.erpGstDisplayRegister = { render: renderGstDisplayRegister };
+  window.erpGstMaster = { render: (host) => renderGstRateSheet(host, {}) };
 })();

@@ -140,7 +140,7 @@ const erpWindowManager=(()=>{
   {code:"BRN-01",label:"Branch Master",mod:"MST",tone:"teal"},
   {code:"RPT-01",label:"Summary Reports",mod:"RPT",tone:"rose"},
   {code:"OPS",label:"Operations",mod:"OPS",tone:"sky"},
-  {code:"TCM-01",label:"Tax Compliance Master",mod:"MST",tone:"emerald"},
+  {code:"TCM-01",label:"Tax Classification",mod:"MST",tone:"emerald"},
   {code:"FIN",label:"Finance",mod:"FIN",tone:"violet"},
   {code:"TAX",label:"Tax & Regulatory",mod:"TAX",tone:"emerald"},
   {code:"GST-REG",label:"GST Display Register",mod:"TAX",tone:"teal"},
@@ -1269,10 +1269,10 @@ function renderDashboardWorkspace(host){
 function openTaxComplianceMaster(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("TCM-01")){erpWindowManager.focus("TCM-01");return;}
- const host=erpWindowManager.mount("TCM-01",{title:"MASTER · TAX COMPLIANCE MASTER (TCM-01)",tcode:"TCM-01",module:"MST",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("TCM-01",{title:"MASTER · TAX CLASSIFICATION (TCM-01)",tcode:"TCM-01",module:"MST",fresh:true,onClose:opts.onClose});
  if(host){
-  if(window.erpTaxComplianceMaster?.render)window.erpTaxComplianceMaster.render(host,opts);
-  else host.textContent="Tax Compliance Master module is unavailable. Reload the ERP page.";
+  if(window.erpTaxClassification?.render)window.erpTaxClassification.render(host,opts);
+  else host.textContent="Tax Classification module is unavailable. Reload the ERP page.";
  }
 }
 function openGstDisplayRegister(opts={}) {
@@ -1296,7 +1296,7 @@ function openGlMaster(opts={}) {
 function openTaxMaster(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("TAX-01")){erpWindowManager.focus("TAX-01");return;}
- const host=erpWindowManager.mount("TAX-01",{title:"TAX & REGULATORY · TDS & TCS MASTER (TAX-01)",tcode:"TAX-01",module:"TAX",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("TAX-01",{title:"MASTER · INCOME TAX CLASSIFICATION (TAX-01)",tcode:"TAX-01",module:"MST",fresh:true,onClose:opts.onClose});
  if(host){
   if(window.erpTaxMaster?.render)window.erpTaxMaster.render(host);
   else host.textContent="TDS & TCS Master module is unavailable. Reload the ERP page.";
@@ -1305,10 +1305,11 @@ function openTaxMaster(opts={}) {
 function openGstMaster(opts={}) {
  if(!cid())return;
  if(!opts.forceReload&&erpWindowManager.has("GST-001")){erpWindowManager.focus("GST-001");return;}
- const host=erpWindowManager.mount("GST-001",{title:"TAX & REGULATORY · GST CLASSIFICATION (GST-001)",tcode:"GST-001",module:"TAX",fresh:true,onClose:opts.onClose});
+ const host=erpWindowManager.mount("GST-001",{title:"MASTER · GST RATE CLASSIFICATION (EXCEL)",tcode:"GST-001",module:"MST",fresh:true,onClose:opts.onClose});
  if(host){
-  if(window.erpGstMaster?.render)window.erpGstMaster.render(host);
-  else host.textContent="GST Classification module is unavailable. Reload the ERP page.";
+  if(window.erpTaxClassification?.renderGstRateSheet)window.erpTaxClassification.renderGstRateSheet(host,{});
+  else if(window.erpGstMaster?.render)window.erpGstMaster.render(host);
+  else host.textContent="GST Rate Classification module is unavailable. Reload the ERP page.";
  }
 }
 function openPurchaseVoucher(opts={}) {
@@ -1342,7 +1343,7 @@ function renderFinanceWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>FINANCE</strong><p>Pure accounting module: Chart of Accounts (GL-01), Purchase Vouchers (VCH-PUR) and Sales Vouchers (VCH-SAL). Statutory compliance rules live in <b>03 · MASTER → Tax Compliance Master (TCM-01)</b> and tax registers live in <b>06 · TAX &amp; REGULATORY</b>.</p></div>
+    <div><strong>FINANCE</strong><p>Pure accounting module: Chart of Accounts (GL-01), Purchase Vouchers (VCH-PUR) and Sales Vouchers (VCH-SAL). Tax rules live in <b>03 · MASTER → Tax Classification (TCM-01)</b>.</p></div>
    </div>
    <div class="ef-ops-grid">
     <article class="ef-ops-card is-blue">
@@ -1374,7 +1375,7 @@ function renderTaxRegulatoryWorkspace(host){
  host.innerHTML=`
  <section class="ef-window ef-ops-hub" id="efTaxHub" data-form-code="TAX-HUB">
   <header class="ef-title">
-   <span>TAX &amp; REGULATORY · STATUTORY REGISTERS &amp; RETURNS</span>
+   <span>TAX &amp; REGULATORY</span>
    <span class="erp-form-id-badge">MODULE: 06 · TAX &amp; REGULATORY (TAX)</span>
    <div class="ef-header-actions">
     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efTaxTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
@@ -1382,47 +1383,19 @@ function renderTaxRegulatoryWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>TAX &amp; REGULATORY</strong><p>Dedicated statutory desk for GST transaction display registers, reconciliation tracking, Income Tax TDS/TCS rules and Tax Compliance Master shortcuts.</p></div>
-   </div>
-   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 8px;">
-    <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">Submodule 01 · GST</strong>
-    <span class="ef-section-pill">GST · DISPLAY &amp; RECONCILIATION</span>
+    <div><strong>06 · TAX &amp; REGULATORY</strong><p>All tax masters &amp; classifications live under <b>03 · MASTER → Tax Classification</b>. Only the live GST transaction display register is kept here.</p></div>
    </div>
    <div class="ef-ops-grid">
     <article class="ef-ops-card is-emerald">
-     <span>GST · LEVEL 4 REGISTER (GST-REG)</span><h3>GST Transaction Display Register</h3>
-     <p>Live outward &amp; inward transaction-level GST register pulled from vouchers with HSN/SAC verification status, ITC/RCM flags and reconciliation workflow.</p>
+     <span>GST-REG · TRANSACTION REGISTER</span><h3>GST Transaction Display Register</h3>
+     <p>Live outward &amp; inward GST transactions posted from Purchase &amp; Sales Vouchers with reconciliation status.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenGstReg">OPEN GST DISPLAY REGISTER →</button>
-    </article>
-    <article class="ef-ops-card is-blue">
-     <span>GST · RETURN TABS (GST-001)</span><h3>GST Classification (Legacy / Tabs)</h3>
-     <p>Isolated GST Classification tabs for Outward/Inward return routing, section &amp; rule mapping, E-Invoice and E-Way Bill presets.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenGst001">OPEN GST-001 →</button>
-    </article>
-   </div>
-   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 8px;">
-    <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">Submodule 02 · Statutory Masters &amp; Income Tax</strong>
-    <span class="ef-section-pill">MASTER LINKS</span>
-   </div>
-   <div class="ef-ops-grid">
-    <article class="ef-ops-card is-amber">
-     <span>MASTER · TCM-01</span><h3>Tax Compliance Master</h3>
-     <p>Open the 4-tab master inside 03 · MASTER: 1. Income Tax (TDS/TCS), 2. Accounting Standards, 3. Companies Act, 4. GST Statutory Classification (L1–L4).</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenTcm">OPEN TAX COMPLIANCE MASTER →</button>
-    </article>
-    <article class="ef-ops-card is-blue">
-     <span>INCOME TAX · TAX-01</span><h3>TDS &amp; TCS Master</h3>
-     <p>Direct access to Domestic TDS, Foreign TDS and TCS section directory, effective-date rates and thresholds.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenTax01">OPEN TDS &amp; TCS MASTER →</button>
     </article>
    </div>
   </div>
  </section>`;
  $("efTaxTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("efTaxOpenGstReg").onclick=()=>openGstDisplayRegister();
- $("efTaxOpenGst001").onclick=()=>openGstMaster();
- $("efTaxOpenTcm").onclick=()=>openTaxComplianceMaster();
- $("efTaxOpenTax01").onclick=()=>openTaxMaster();
 }
 
 /* ========================================================
@@ -1487,8 +1460,8 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:false,open:()=>branchMaster()
   },
   {
-   code:"TCM-01",group:"TAX_COMPLIANCE",title:"Tax Compliance Master",
-   description:"1. Income Tax (TDS & TCS), 2. Accounting Standards, 3. Companies Act, and 4. GST Statutory Classification (L1 Service/Item with HSN evidence approval, L2 Party, L3 Voucher, L4 Display Register).",
+   code:"TCM-01",group:"TAX_COMPLIANCE",title:"Tax Classification",
+   description:"6 compliance folders: GST Classification (Simple Excel Rate Sheet), Income Tax (TDS/TCS), Com Act, PTAX, EPFO & ESIC.",
    tone:"emerald",enabled:true,open:()=>openTaxComplianceMaster()
   },
   {
@@ -1522,10 +1495,10 @@ function renderCentralizedMasterWorkspace(host){
   },
   {
    id:"TAX_COMPLIANCE",
-   kicker:"GROUP 05 · TAX COMPLIANCE MASTER",
-   title:"Tax Compliance Master",
-   subtitle:"Unified statutory rules master: Income Tax (TDS/TCS), Accounting Standards, Companies Act, and GST 4-level classification with Excel templates & HSN evidence approval.",
-   badge:"STATUTORY MASTER"
+   kicker:"GROUP 05 · TAX CLASSIFICATION",
+   title:"Tax Classification",
+   subtitle:"Folders: GST Classification (Excel Rate Sheet), Income Tax (TDS/TCS), Com Act, PTAX, EPFO & ESIC.",
+   badge:"6 FOLDERS"
   }
  ];
 

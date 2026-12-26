@@ -2141,13 +2141,13 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "VHC-03", group: "MASTER", title: "Vehicle Maintenance Form", module: "MST", desc: "Maintenance records linked to Vehicle ID", aliases: "vehicle maintenance service repair tyre" },
     { code: "VHC-04", group: "MASTER", title: "Vehicle Accounting Form", module: "MST", desc: "Accounting & asset records linked to Vehicle ID", aliases: "vehicle accounting asset ledger cost" },
     { code: "VHC-REG", group: "MASTER", title: "Vehicle Master Register", module: "MST", desc: "Unified register of all 4 Vehicle forms with Excel export", aliases: "vehicle register combined all export master" },
-    { code: "TCM-01", group: "MASTER", title: "Tax Compliance Master (TCM-01)", module: "MST", desc: "1. Income Tax (TDS/TCS), 2. Accounting Standards, 3. Companies Act, 4. GST Statutory Classification (L1–L4)", aliases: "tax compliance master tcm tcm01 accounting standards companies act gst hsn evidence approval" },
+    { code: "TCM-01", group: "MASTER", title: "Tax Classification (TCM-01)", module: "MST", desc: "6 Folders: GST Rate Classification (Excel), Income Tax (TDS/TCS), Com Act, PTAX, EPFO & ESIC", aliases: "tax classification tcm tcm01 gst income tax com act ptax epfo esic" },
+    { code: "GST-001", group: "MASTER", title: "GST Rate Classification (Excel)", module: "MST", desc: "Simple Excel GST Rate Classification with HSN/SAC lookup, taxability, effective date & tax % source", aliases: "gst gst001 gst rate hsn sac classification rate cgst sgst igst" },
+    { code: "TAX-01", group: "MASTER", title: "Income Tax Classification (TDS & TCS)", module: "MST", desc: "Domestic TDS, Foreign TDS and TCS section directory with date-effective rates and thresholds", aliases: "tax tds tcs income tax section 194 195 206c 397 206aa" },
     { code: "GL-01", group: "FINANCE", title: "Chart of Accounts (GL Master)", module: "FIN", desc: "Excel-style Chart of Accounts, GL hierarchy, GST/TDS flags & Vehicle GL links", aliases: "gl chart of accounts coa finance ledger account master" },
     { code: "VCH-PUR", group: "FINANCE", title: "Purchase Voucher (GST Integrated)", module: "FIN", desc: "Purchase voucher entry with auto GST fetch, RCM/ITC evaluation, GL postings & GST register", aliases: "purchase voucher bill pv gst inward itc" },
     { code: "VCH-SAL", group: "FINANCE", title: "Sales Voucher (GST Integrated)", module: "FIN", desc: "Sales invoice voucher with auto GST fetch, place of supply, GL postings & GST register", aliases: "sales voucher invoice sv gst outward" },
-    { code: "TAX-01", group: "TAX & REGULATORY", title: "TDS & TCS Master (Compliance & Taxes)", module: "TAX", desc: "Domestic TDS, Foreign TDS and TCS section directory with date-effective rates and thresholds", aliases: "tax tds tcs compliance section 194 195 206c 397 206aa" },
-    { code: "GST-001", group: "TAX & REGULATORY", title: "GST Classification (GST-001)", module: "TAX", desc: "Law-based GST classifications, effective-date rate history, RCM, ITC & Section 17(5) rules", aliases: "gst gst001 hsn sac rcm itc classification rate cgst sgst igst" },
-    { code: "GST-REG", group: "TAX & REGULATORY", title: "GST Transaction Display Register (GST-REG)", module: "TAX", desc: "Level 4 live GST transaction display register with HSN verification status & reconciliation", aliases: "gst register gstreg display register reconciliation outward inward" },
+    { code: "GST-REG", group: "TAX & REGULATORY", title: "GST Transaction Display Register (GST-REG)", module: "TAX", desc: "Live GST transaction display register with reconciliation status", aliases: "gst register gstreg display register reconciliation outward inward" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
     { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
   ];
@@ -2170,10 +2170,10 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
-    if (compact === "TCM01" || compact === "TCM" || compact === "TAXCOMPLIANCE" || compact === "TAXCOMPLIANCEMASTER") return "TCM-01";
+    if (compact === "TCM01" || compact === "TCM" || compact === "TAXCLASSIFICATION" || compact === "TAXCOMPLIANCE" || compact === "TAXCOMPLIANCEMASTER") return "TCM-01";
     if (compact === "GL01" || compact === "GL" || compact === "COA" || compact === "CHARTOFACCOUNTS") return "GL-01";
-    if (compact === "TAX01" || compact === "TDS" || compact === "TCS" || compact === "TDSTCS" || compact === "TAXMASTER") return "TAX-01";
-    if (compact === "GST001" || compact === "GST01" || compact === "GST" || compact === "GSTCLASS" || compact === "GSTCLASSIFICATION") return "GST-001";
+    if (compact === "TAX01" || compact === "TDS" || compact === "TCS" || compact === "TDSTCS" || compact === "TAXMASTER" || compact === "INCOMETAX") return "TAX-01";
+    if (compact === "GST001" || compact === "GST01" || compact === "GST" || compact === "GSTRATE" || compact === "GSTCLASS" || compact === "GSTCLASSIFICATION") return "GST-001";
     if (compact === "GSTREG" || compact === "GSTREGISTER" || compact === "GSTDISPLAY") return "GST-REG";
     if (compact === "VCHPUR" || compact === "PURCHASE" || compact === "PURCHASEVOUCHER" || compact === "PV") return "VCH-PUR";
     if (compact === "VCHSAL" || compact === "SALES" || compact === "SALESVOUCHER" || compact === "SV") return "VCH-SAL";
@@ -2617,9 +2617,9 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (code === "TCM-01") {
-      prepareWorkspaceModuleScreen("MASTER · TAX COMPLIANCE MASTER (TCM-01)", "TCM-01");
+      prepareWorkspaceModuleScreen("MASTER · TAX CLASSIFICATION (TCM-01)", "TCM-01");
       window.erpForms?.openTaxComplianceMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED MASTER · TCM-01 TAX COMPLIANCE MASTER", "success");
+      setTcodeStatus("OPENED MASTER · TCM-01 TAX CLASSIFICATION", "success");
       if (input) input.value = "TCM-01";
       return;
     }
@@ -2633,17 +2633,17 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (code === "TAX-01") {
-      prepareWorkspaceModuleScreen("TAX & REGULATORY · TDS & TCS MASTER (TAX-01)", "TAX-01");
+      prepareWorkspaceModuleScreen("MASTER · INCOME TAX CLASSIFICATION (TAX-01)", "TAX-01");
       window.erpForms?.openTaxMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED TAX & REGULATORY · TAX-01 TDS & TCS MASTER", "success");
+      setTcodeStatus("OPENED MASTER · TAX-01 INCOME TAX CLASSIFICATION", "success");
       if (input) input.value = "TAX-01";
       return;
     }
 
     if (code === "GST-001") {
-      prepareWorkspaceModuleScreen("TAX & REGULATORY · GST CLASSIFICATION (GST-001)", "GST-001");
+      prepareWorkspaceModuleScreen("MASTER · GST RATE CLASSIFICATION (EXCEL)", "GST-001");
       window.erpForms?.openGstMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED TAX & REGULATORY · GST-001 CLASSIFICATION", "success");
+      setTcodeStatus("OPENED MASTER · GST RATE CLASSIFICATION", "success");
       if (input) input.value = "GST-001";
       return;
     }
