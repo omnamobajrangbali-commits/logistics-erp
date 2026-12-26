@@ -6,13 +6,21 @@ const { searchHsnSac } = require("./hsn-sac-catalog");
 
 // =====================================================================
 // TAX CLASSIFICATION MASTER (TCM-01) & GST DISPLAY REGISTER (GST-REG)
-// Clean 6-Folder Structure under 03 · MASTER -> TAX CLASSIFICATION:
-//   1. GST Classification -> GST Rate Classification (simple Excel form)
-//   2. Income Tax Classification -> existing TAX-01 (TDS & TCS Master)
-//   3. Com Act Classification (placeholder — form pending)
-//   4. PTAX Compliance Classification (placeholder — form pending)
-//   5. EPFO Compliance Classification (placeholder — form pending)
-//   6. ESIC Compliance Classification (placeholder — form pending)
+// Structured GST Rate Classification fields:
+//   1. supply_type (SERVICES | GOODS)
+//   2. internal_code (Mapping Code — searchable & addable)
+//   3. classification_name (searchable & addable)
+//   4. tax_type (searchable & addable)
+//   5. hsn_sac_code (CBIC catalog + company saved lookup)
+//   6. description (searchable & addable)
+//   7. taxability_status (TAXABLE | EXEMPT | NIL_RATED | NON_GST | NEITHER_SUPPLY)
+//      + Conditional: charge_mechanism (FCM | RCM) when TAXABLE
+//      + Conditional: schedule_iii_para (PARA_1..PARA_10) when NEITHER_SUPPLY
+//      + Conditional: non_gst_reason (SEC_9_1_ALCOHOLIC_LIQUOR | SEC_9_2_PETROLEUM_FIVE) when NON_GST
+//   8. effective_from (strictly ISO YYYY-MM-DD, UI displays DD-MM-YYYY)
+//   9. igst_rate, cgst_rate (auto), sgst_rate (auto), cess_rate (standalone)
+//  10. Separate Legal Source fields:
+//      act_name, section_no, notification_no, schedule_sl_no, circular_no, evidence_date (ISO YYYY-MM-DD)
 // =====================================================================
 
 const MAX_IMPORT_ROWS = 2000;
@@ -26,33 +34,39 @@ const TAXABILITY_STATUSES = [
 ];
 const TAXABILITY_CODES = TAXABILITY_STATUSES.map(x => x.code);
 
+const CHARGE_MECHANISMS = [
+  { code: "FCM", label: "FCM (Forward Charge — Supplier Pays)" },
+  { code: "RCM", label: "RCM (Reverse Charge — Recipient Pays)" },
+  { code: "NA", label: "N/A (Non-Taxable)" }
+];
+const CHARGE_CODES = CHARGE_MECHANISMS.map(x => x.code);
+
+const SCHEDULE_III_PARAS = [
+  { code: "PARA_1", label: "Para 1 — Services by employee to employer in course of employment" },
+  { code: "PARA_2", label: "Para 2 — Services by any court or Tribunal" },
+  { code: "PARA_3", label: "Para 3 — Functions performed by MPs, MLAs, Panchayats, Constitutional posts" },
+  { code: "PARA_4", label: "Para 4 — Funeral, burial, crematorium or mortuary services" },
+  { code: "PARA_5", label: "Para 5 — Sale of land & completed building (subject to Sch II)" },
+  { code: "PARA_6", label: "Para 6 — Actionable claims (other than specified actionable claims)" },
+  { code: "PARA_7", label: "Para 7 — Supply of goods from non-taxable territory to another non-taxable territory" },
+  { code: "PARA_8", label: "Para 8 — Warehoused goods before home consumption / high sea sales" },
+  { code: "PARA_9", label: "Para 9 — Activity of apportionment of co-insurance premium (by lead insurer)" },
+  { code: "PARA_10", label: "Para 10 — Services by insurer to reinsurer (ceding commission)" }
+];
+const SCH_III_CODES = SCHEDULE_III_PARAS.map(x => x.code);
+
+const NON_GST_REASONS = [
+  { code: "SEC_9_1_ALCOHOLIC_LIQUOR", label: "Sec 9(1) — Alcoholic Liquor for Human Consumption / ENA" },
+  { code: "SEC_9_2_PETROLEUM_FIVE", label: "Sec 9(2) — 5 Petroleum Products (Crude, Petrol, HSD, ATF, Natural Gas)" }
+];
+const NON_GST_CODES = NON_GST_REASONS.map(x => x.code);
+
 const TAX_SOURCE_TYPES = [
   { code: "ACT", label: "ACT" },
   { code: "SECTION", label: "SECTION" },
   { code: "NOTIFICATION", label: "NOTIFICATION" },
-  { code: "CIRCULAR", label: "CIRCULAR" },
-  { code: "RULE", label: "RULE" }
+  { code: "CIRCULAR", label: "CIRCULAR" }
 ];
-const SOURCE_CODE_MAP = {
-  CBIC_NOTIFICATION: "NOTIFICATION",
-  GST_COUNCIL_CIRCULAR: "CIRCULAR",
-  TARIFF_SCHEDULE: "ACT",
-  EXPLANATORY_NOTES: "ACT",
-  AAR_RULING: "CIRCULAR",
-  CA_OPINION: "SECTION",
-  NONE: "NOTIFICATION"
-};
-const TAX_SOURCE_CODES = TAX_SOURCE_TYPES.map(x => x.code);
-
-const EXCLUSION_SECTIONS = [
-  { code: "NONE", label: "None" },
-  { code: "SCHEDULE_III", label: "Schedule III — Neither Goods nor Services" },
-  { code: "SEC_9_2_PETROLEUM_FIVE", label: "Sec 9(2) — 5 Petroleum Goods" },
-  { code: "ALCOHOLIC_LIQUOR", label: "Sec 9(1) — Alcoholic Liquor" },
-  { code: "NOTIFICATION_EXEMPT", label: "Exempted by Notification (Sec 11)" },
-  { code: "OUT_OF_SCOPE", label: "Outside GST Scope" }
-];
-
 const VERIFY_STATUSES = ["DRAFT", "PENDING_REVIEW", "APPROVED", "REJECTED"];
 
 const SECTION_DEFS = {
@@ -62,25 +76,30 @@ const SECTION_DEFS = {
     table: "public.tcm_gst_service_item",
     prefix: "GSI-",
     exportFile: "GST-Rate-Classification",
-    description: "Simple Excel-style GST Rate Classification with HSN/SAC lookup, taxability, date-effective rate history & tax % source.",
+    description: "Simple Excel-style GST Rate Classification with HSN/SAC lookup, FCM/RCM, conditional Schedule III/Non-GST fields, ISO effective dates & structured legal sources.",
     columns: [
       { key: "record_code", header: "ID", hint: "Auto GSG/GSI", width: 12, readOnly: true },
-      { key: "supply_type", header: "Type of Supply *", hint: "SERVICES / GOODS", width: 16, required: true, options: ["SERVICES", "GOODS"] },
-      { key: "internal_code", header: "Mapping Code", hint: "Search/Add code", width: 16 },
+      { key: "supply_type", header: "Type of Supply *", hint: "SERVICES / GOODS", width: 15, required: true, options: ["SERVICES", "GOODS"] },
+      { key: "internal_code", header: "Mapping Code", hint: "Search/Add code", width: 15 },
       { key: "classification_name", header: "Classification Name *", hint: "Search/Add name", width: 28, required: true },
       { key: "tax_type", header: "Tax Type *", hint: "Search/Add type", width: 20, required: true },
-      { key: "hsn_sac_code", header: "HSN / SAC Code", hint: "e.g. 996511 / 8708", width: 15 },
-      { key: "description", header: "Description of Goods / Services", hint: "Searchable & addable", width: 36 },
-      { key: "taxability_status", header: "Taxability Status *", hint: "TAXABLE/EXEMPT/NIL_RATED/NON_GST/NEITHER_SUPPLY", width: 20, required: true, options: TAXABILITY_CODES },
-      { key: "effective_from", header: "Applicable From *", hint: "YYYY-MM-DD", width: 15, required: true, date: true },
-      { key: "igst_rate", header: "IGST %", hint: "Editable if TAXABLE", width: 10, numeric: true },
-      { key: "cgst_rate", header: "CGST %", hint: "Auto IGST/2", width: 10, numeric: true, readOnly: true },
-      { key: "sgst_rate", header: "SGST %", hint: "Auto IGST/2", width: 10, numeric: true, readOnly: true },
-      { key: "cess_rate", header: "CESS %", hint: "Default 0", width: 10, numeric: true },
-      { key: "evidence_source_type", header: "Tax % Source *", hint: "ACT/SECTION/NOTIFICATION/CIRCULAR/RULE", width: 18, options: TAX_SOURCE_CODES },
-      { key: "evidence_ref_no", header: "Source Ref No.", hint: "e.g. 11/2017-CT(R)", width: 22 },
-      { key: "evidence_date", header: "Source Date", hint: "YYYY-MM-DD", width: 14, date: true },
-      { key: "evidence_summary", header: "Source Remarks / Link", hint: "Optional note", width: 28 }
+      { key: "hsn_sac_code", header: "HSN / SAC Code", hint: "e.g. 996511 / 8708", width: 14 },
+      { key: "description", header: "Description of Goods / Services", hint: "Searchable & addable", width: 34 },
+      { key: "taxability_status", header: "Taxability Status *", hint: "TAXABLE/EXEMPT/NIL_RATED/NON_GST/NEITHER_SUPPLY", width: 19, required: true, options: TAXABILITY_CODES },
+      { key: "charge_mechanism", header: "Charge (FCM/RCM)", hint: "FCM/RCM if TAXABLE else NA", width: 15, options: CHARGE_CODES },
+      { key: "schedule_iii_para", header: "Schedule III Para", hint: "Required if NEITHER_SUPPLY (PARA_1..PARA_10)", width: 18, options: ["", ...SCH_III_CODES] },
+      { key: "non_gst_reason", header: "Non-GST Reason", hint: "Required if NON_GST", width: 26, options: ["", ...NON_GST_CODES] },
+      { key: "effective_from", header: "Applicable From (YYYY-MM-DD) *", hint: "ISO YYYY-MM-DD", width: 18, required: true, date: true },
+      { key: "igst_rate", header: "IGST %", hint: "Editable if TAXABLE", width: 9, numeric: true },
+      { key: "cgst_rate", header: "CGST %", hint: "Auto IGST/2", width: 9, numeric: true, readOnly: true },
+      { key: "sgst_rate", header: "SGST %", hint: "Auto IGST/2", width: 9, numeric: true, readOnly: true },
+      { key: "cess_rate", header: "CESS %", hint: "Default 0", width: 9, numeric: true },
+      { key: "act_name", header: "Act", hint: "e.g. CGST Act, 2017", width: 18 },
+      { key: "section_no", header: "Section", hint: "e.g. Sec 9(1) / Sec 9(3)", width: 16 },
+      { key: "notification_no", header: "Notification No.", hint: "Req. for TAXABLE/EXEMPT/NIL_RATED", width: 22 },
+      { key: "schedule_sl_no", header: "Schedule & Sl. No.", hint: "Req. for TAXABLE/EXEMPT/NIL_RATED", width: 20 },
+      { key: "circular_no", header: "Circular No. (Optional)", hint: "Optional circular", width: 20 },
+      { key: "evidence_date", header: "Source / Notification Date (YYYY-MM-DD)", hint: "ISO YYYY-MM-DD", width: 20, date: true }
     ]
   },
   accounting_standards: {
@@ -134,13 +153,16 @@ const PRESETS = {
       hsn_sac_code: "996511",
       description: "Road transport services of goods by GTA opting for Forward Charge (with ITC)",
       taxability_status: "TAXABLE",
+      charge_mechanism: "FCM",
       effective_from: "2022-07-18",
       igst_rate: 12,
       cess_rate: 0,
-      evidence_source_type: "NOTIFICATION",
-      evidence_ref_no: "03/2022-CT(R)",
-      evidence_date: "2022-07-13",
-      evidence_summary: "Heading 9965(iii): Road transport by GTA paying 12% (CGST 6% + SGST 6%)"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 9(1)",
+      notification_no: "03/2022-CT(R)",
+      schedule_sl_no: "Heading 9965 Sl. 9(iii)",
+      circular_no: "177/09/2022-TRU",
+      evidence_date: "2022-07-13"
     },
     {
       record_code: "GSI-0002",
@@ -151,13 +173,16 @@ const PRESETS = {
       hsn_sac_code: "996511",
       description: "Road transport services of goods by GTA under 5% Reverse Charge (no ITC)",
       taxability_status: "TAXABLE",
+      charge_mechanism: "RCM",
       effective_from: "2017-07-01",
       igst_rate: 5,
       cess_rate: 0,
-      evidence_source_type: "NOTIFICATION",
-      evidence_ref_no: "11/2017-CT(R) & 13/2017-CT(R)",
-      evidence_date: "2017-06-28",
-      evidence_summary: "Heading 9965(iii): 5% GST payable by specified recipient under RCM"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 9(3)",
+      notification_no: "11/2017-CT(R) & 13/2017-CT(R)",
+      schedule_sl_no: "Heading 9965 Sl. 9(iii) / Sl. 1",
+      circular_no: "",
+      evidence_date: "2017-06-28"
     },
     {
       record_code: "GSI-0003",
@@ -168,13 +193,16 @@ const PRESETS = {
       hsn_sac_code: "996729",
       description: "Other storage and warehousing services (godown / yard rent)",
       taxability_status: "TAXABLE",
+      charge_mechanism: "FCM",
       effective_from: "2017-07-01",
       igst_rate: 18,
       cess_rate: 0,
-      evidence_source_type: "NOTIFICATION",
-      evidence_ref_no: "11/2017-CT(R)",
-      evidence_date: "2017-06-28",
-      evidence_summary: "Heading 9967: Storage and warehousing services @ 18%"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 9(1)",
+      notification_no: "11/2017-CT(R)",
+      schedule_sl_no: "Heading 9967 Sl. 11(ii)",
+      circular_no: "",
+      evidence_date: "2017-06-28"
     },
     {
       record_code: "GSI-0004",
@@ -185,13 +213,17 @@ const PRESETS = {
       hsn_sac_code: "",
       description: "Services by an employee to the employer in the course of employment",
       taxability_status: "NEITHER_SUPPLY",
+      charge_mechanism: "NA",
+      schedule_iii_para: "PARA_1",
       effective_from: "2017-07-01",
       igst_rate: 0,
       cess_rate: 0,
-      evidence_source_type: "ACT",
-      evidence_ref_no: "CGST Act, 2017 — Schedule III Para 1",
-      evidence_date: "2017-07-01",
-      evidence_summary: "Neither a supply of goods nor a supply of services"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 7(2)(a)",
+      notification_no: "",
+      schedule_sl_no: "Schedule III Para 1",
+      circular_no: "",
+      evidence_date: "2017-07-01"
     },
     {
       record_code: "GSG-0001",
@@ -202,13 +234,17 @@ const PRESETS = {
       hsn_sac_code: "27101944",
       description: "Automotive High Speed Diesel (HSD) — outside GST under Sec 9(2)",
       taxability_status: "NON_GST",
+      charge_mechanism: "NA",
+      non_gst_reason: "SEC_9_2_PETROLEUM_FIVE",
       effective_from: "2017-07-01",
       igst_rate: 0,
       cess_rate: 0,
-      evidence_source_type: "SECTION",
-      evidence_ref_no: "CGST Act Sec 9(2)",
-      evidence_date: "2017-07-01",
-      evidence_summary: "5 petroleum goods excluded from GST until Council recommends"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 9(2)",
+      notification_no: "",
+      schedule_sl_no: "",
+      circular_no: "",
+      evidence_date: "2017-07-01"
     },
     {
       record_code: "GSG-0002",
@@ -219,13 +255,16 @@ const PRESETS = {
       hsn_sac_code: "8708",
       description: "Parts and accessories of motor vehicles of headings 8701 to 8705",
       taxability_status: "TAXABLE",
+      charge_mechanism: "FCM",
       effective_from: "2017-07-01",
       igst_rate: 28,
       cess_rate: 0,
-      evidence_source_type: "NOTIFICATION",
-      evidence_ref_no: "01/2017-CT(R) Sch IV Sl 170",
-      evidence_date: "2017-06-28",
-      evidence_summary: "Motor vehicle parts and accessories @ 28% (CGST 14% + SGST 14%)"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 9(1)",
+      notification_no: "01/2017-CT(R)",
+      schedule_sl_no: "Schedule IV Sl. 170",
+      circular_no: "",
+      evidence_date: "2017-06-28"
     },
     {
       record_code: "GSG-0003",
@@ -236,13 +275,16 @@ const PRESETS = {
       hsn_sac_code: "40112010",
       description: "New pneumatic tyres of rubber used on buses or lorries (Radial)",
       taxability_status: "TAXABLE",
+      charge_mechanism: "FCM",
       effective_from: "2017-07-01",
       igst_rate: 28,
       cess_rate: 0,
-      evidence_source_type: "NOTIFICATION",
-      evidence_ref_no: "01/2017-CT(R) Sch IV",
-      evidence_date: "2017-06-28",
-      evidence_summary: "New pneumatic rubber tyres for commercial vehicles @ 28%"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 9(1)",
+      notification_no: "01/2017-CT(R)",
+      schedule_sl_no: "Schedule IV Sl. 46",
+      circular_no: "",
+      evidence_date: "2017-06-28"
     },
     {
       record_code: "GSG-0004",
@@ -253,13 +295,16 @@ const PRESETS = {
       hsn_sac_code: "27160000",
       description: "Electrical energy (exempt from GST)",
       taxability_status: "EXEMPT",
+      charge_mechanism: "NA",
       effective_from: "2017-07-01",
       igst_rate: 0,
       cess_rate: 0,
-      evidence_source_type: "NOTIFICATION",
-      evidence_ref_no: "02/2017-CT(R) Sl 104",
-      evidence_date: "2017-06-28",
-      evidence_summary: "Electrical energy exempt across India"
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 11(1)",
+      notification_no: "02/2017-CT(R)",
+      schedule_sl_no: "Exempt Sch. Sl. 104",
+      circular_no: "",
+      evidence_date: "2017-06-28"
     }
   ],
   accounting_standards: [
@@ -302,17 +347,9 @@ function codePrefixFor(sectionKey, data = {}) {
   if (sectionKey === "gst_service_item") return data.supply_type === "GOODS" ? "GSG-" : "GSI-";
   return SECTION_DEFS[sectionKey].prefix;
 }
-function normalizeSourceType(raw) {
-  const s = cleanText(raw, 40).toUpperCase();
-  if (!s) return "NOTIFICATION";
-  if (TAX_SOURCE_CODES.includes(s)) return s;
-  if (SOURCE_CODE_MAP[s]) return SOURCE_CODE_MAP[s];
-  return "NOTIFICATION";
-}
 function normalizeTaxability(raw) {
   const rawTax = cleanText(raw.taxability_status, 30).toUpperCase().replace(/\s+/g, "_");
   if (TAXABILITY_CODES.includes(rawTax)) return rawTax;
-  // Back-compat with older gst_applicable + exclusion_section payloads
   if (cleanText(raw.gst_applicable, 4).toUpperCase() === "NO") {
     const excl = cleanText(raw.exclusion_section, 40).toUpperCase();
     return excl === "SCHEDULE_III" ? "NEITHER_SUPPLY" : "NON_GST";
@@ -323,9 +360,10 @@ function normalizeTaxability(raw) {
 }
 
 function validateSectionPayload(sectionKey, raw = {}) {
-  const eff = toIsoDate(raw.effective_from) || new Date().toISOString().slice(0, 10);
-
+  const eff = toIsoDate(raw.effective_from);
   if (sectionKey === "gst_service_item") {
+    if (!eff) throw httpErr(400, "APPLICABLE FROM DATE IS REQUIRED IN ISO YYYY-MM-DD FORMAT");
+
     const st = cleanText(raw.supply_type, 16).toUpperCase();
     if (!["GOODS", "SERVICES"].includes(st)) throw httpErr(400, "TYPE OF SUPPLY MUST BE SERVICES OR GOODS");
 
@@ -335,7 +373,48 @@ function validateSectionPayload(sectionKey, raw = {}) {
     const taxability = normalizeTaxability(raw);
     const taxTypeLabel = cleanText(raw.tax_type, 120) || (st === "GOODS" ? "Goods" : "Services");
     const hsn = cleanText(raw.hsn_sac_code, 20);
+
     const isTaxable = taxability === "TAXABLE";
+    const needsNotif = ["TAXABLE", "EXEMPT", "NIL_RATED"].includes(taxability);
+
+    // Charge mechanism (FCM | RCM) required for TAXABLE
+    let chargeMech = cleanText(raw.charge_mechanism, 10).toUpperCase();
+    if (isTaxable) {
+      if (!["FCM", "RCM"].includes(chargeMech)) throw httpErr(400, "CHARGE MECHANISM (FCM OR RCM) IS REQUIRED FOR TAXABLE SUPPLIES");
+    } else {
+      chargeMech = "NA";
+    }
+
+    // Conditional Schedule III Para (required for NEITHER_SUPPLY)
+    let schPara = cleanText(raw.schedule_iii_para, 20).toUpperCase().replace(/\s+/g, "_");
+    if (taxability === "NEITHER_SUPPLY") {
+      if (!SCH_III_CODES.includes(schPara)) throw httpErr(400, "SCHEDULE III PARA (PARA_1 TO PARA_10) IS REQUIRED FOR NEITHER_SUPPLY");
+    } else {
+      schPara = "";
+    }
+
+    // Conditional Non-GST Reason (required for NON_GST)
+    let nonGstReason = cleanText(raw.non_gst_reason, 40).toUpperCase();
+    if (taxability === "NON_GST") {
+      if (!NON_GST_CODES.includes(nonGstReason)) throw httpErr(400, "NON-GST REASON (SEC_9_1_ALCOHOLIC_LIQUOR OR SEC_9_2_PETROLEUM_FIVE) IS REQUIRED FOR NON_GST");
+    } else {
+      nonGstReason = "";
+    }
+
+    // Structured Legal Source fields (no single dropdown, no RULE source)
+    const actName = cleanText(raw.act_name, 120) || "CGST Act, 2017";
+    const sectionNo = cleanText(raw.section_no, 80);
+    const notifNo = cleanText(raw.notification_no, 160);
+    const schedSlNo = cleanText(raw.schedule_sl_no, 160);
+    const circularNo = cleanText(raw.circular_no, 160);
+    const srcDateRaw = cleanText(raw.evidence_date ?? raw.source_date, 30);
+    const srcDate = srcDateRaw ? toIsoDate(srcDateRaw) : null;
+    if (srcDateRaw && !srcDate) throw httpErr(400, "SOURCE / NOTIFICATION DATE MUST BE VALID ISO YYYY-MM-DD");
+
+    if (needsNotif) {
+      if (!notifNo) throw httpErr(400, `NOTIFICATION NO. IS REQUIRED FOR ${taxability}`);
+      if (!schedSlNo) throw httpErr(400, `SCHEDULE & SL. NO. IS REQUIRED FOR ${taxability}`);
+    }
 
     const rawIgst = toNum(raw.igst_rate, 0);
     const rawCess = toNum(raw.cess_rate, 0);
@@ -343,19 +422,13 @@ function validateSectionPayload(sectionKey, raw = {}) {
     if (Number.isNaN(rawCess) || rawCess < 0 || rawCess > 400) throw httpErr(400, "CESS % MUST BE 0–400");
     const split = isTaxable ? autoSplitGst(rawIgst) : { igst_rate: 0, cgst_rate: 0, sgst_rate: 0 };
 
-    const srcType = normalizeSourceType(raw.evidence_source_type);
-    const srcRef = cleanText(raw.evidence_ref_no, 160);
-    const srcDate = toIsoDate(raw.evidence_date) || null;
-    const srcSummary = cleanText(raw.evidence_summary, 600);
-    const srcLink = cleanText(raw.evidence_link, 300);
-
-    // Derive legacy columns cleanly so older queries/registers stay consistent
+    // Backward-compat derived columns
     const gstApplicable = (taxability === "NON_GST" || taxability === "NEITHER_SUPPLY") ? "NO" : "YES";
     const exclusionSection = taxability === "NEITHER_SUPPLY" ? "SCHEDULE_III"
-      : taxability === "NON_GST" ? (cleanText(raw.exclusion_section, 40).toUpperCase() || "SEC_9_2_PETROLEUM_FIVE")
-      : taxability === "EXEMPT" ? "NOTIFICATION_EXEMPT"
-      : "NONE";
-    const verificationStatus = srcRef ? "APPROVED" : "DRAFT";
+      : taxability === "NON_GST" ? (nonGstReason === "SEC_9_1_ALCOHOLIC_LIQUOR" ? "ALCOHOLIC_LIQUOR" : "SEC_9_2_PETROLEUM_FIVE")
+      : taxability === "EXEMPT" ? "NOTIFICATION_EXEMPT" : "NONE";
+    const derivedRef = notifNo || (schPara ? `Schedule III ${schPara.replace("_", " ")}` : nonGstReason) || sectionNo;
+    const verificationStatus = derivedRef ? "APPROVED" : "DRAFT";
 
     return {
       gst_applicable: gstApplicable,
@@ -367,23 +440,32 @@ function validateSectionPayload(sectionKey, raw = {}) {
       hsn_sac_code: hsn,
       description: cleanText(raw.description, 800),
       taxability_status: taxability,
+      charge_mechanism: chargeMech,
+      schedule_iii_para: schPara,
+      non_gst_reason: nonGstReason,
       effective_from: eff,
       igst_rate: split.igst_rate,
       cgst_rate: split.cgst_rate,
       sgst_rate: split.sgst_rate,
       cess_rate: isTaxable ? round2(rawCess) : 0,
-      evidence_source_type: srcType,
-      evidence_ref_no: srcRef,
+      act_name: actName,
+      section_no: sectionNo,
+      notification_no: notifNo,
+      schedule_sl_no: schedSlNo,
+      circular_no: circularNo,
+      evidence_source_type: notifNo ? "NOTIFICATION" : circularNo ? "CIRCULAR" : sectionNo ? "SECTION" : "ACT",
+      evidence_ref_no: derivedRef,
       evidence_date: srcDate,
-      evidence_link: srcLink,
-      evidence_summary: srcSummary,
+      evidence_link: cleanText(raw.evidence_link, 300),
+      evidence_summary: cleanText(raw.evidence_summary, 600),
       verification_status: verificationStatus,
       approval_remarks: cleanText(raw.approval_remarks, 400),
-      rate_notification_no: srcRef,
+      rate_notification_no: notifNo || derivedRef,
       is_active: raw.is_active !== false
     };
   }
 
+  const fallbackEff = eff || new Date().toISOString().slice(0, 10);
   if (sectionKey === "accounting_standards") {
     const stType = cleanText(raw.standard_type, 20).toUpperCase() || "IND_AS";
     if (!["IND_AS", "AS", "ICDS", "GUIDANCE_NOTE"].includes(stType)) throw httpErr(400, "INVALID STANDARD TYPE");
@@ -394,7 +476,7 @@ function validateSectionPayload(sectionKey, raw = {}) {
       standard_type: stType, standard_number: num, title,
       applicability: cleanText(raw.applicability, 60) || "ALL",
       authority_ref: cleanText(raw.authority_ref, 120),
-      effective_from: eff, description: cleanText(raw.description, 1000),
+      effective_from: fallbackEff, description: cleanText(raw.description, 1000),
       is_active: raw.is_active !== false
     };
   }
@@ -409,7 +491,7 @@ function validateSectionPayload(sectionKey, raw = {}) {
       category: cat, section_no: sec, title,
       applicability: cleanText(raw.applicability, 60) || "ALL_COMPANIES",
       filing_form: cleanText(raw.filing_form, 60),
-      effective_from: eff, description: cleanText(raw.description, 1000),
+      effective_from: fallbackEff, description: cleanText(raw.description, 1000),
       is_active: raw.is_active !== false
     };
   }
@@ -417,21 +499,29 @@ function validateSectionPayload(sectionKey, raw = {}) {
   throw httpErr(404, `UNKNOWN SECTION "${sectionKey}"`);
 }
 
-// Compute date-effective rate status per HSN/SAC + classification group:
-// ACTIVE = latest effective_from <= asOfDate ("jab tak naya date nehi aata tab tak yehi rate padega system")
-// UPCOMING = effective_from > asOfDate
-// HISTORY = superseded by a newer ACTIVE row
 function attachRateStatus(rows, asOfDate = new Date().toISOString().slice(0, 10)) {
   const groups = new Map();
   for (const r of rows) {
     const taxability = r.taxability_status || normalizeTaxability(r);
+    const effIso = toIsoDate(r.effective_from) || String(r.effective_from || "").slice(0, 10);
+    const srcIso = r.evidence_date ? (toIsoDate(r.evidence_date) || String(r.evidence_date).slice(0, 10)) : "";
+    const charge = r.charge_mechanism || (taxability === "TAXABLE" ? "FCM" : "NA");
     const key = r.hsn_sac_code
-      ? `HSN:${String(r.hsn_sac_code).trim().toUpperCase()}::${String(r.internal_code || r.classification_name || "").trim().toUpperCase()}`
+      ? `HSN:${String(r.hsn_sac_code).trim().toUpperCase()}::${String(charge)}::${String(r.internal_code || r.classification_name || "").trim().toUpperCase()}`
       : `NAME:${String(r.internal_code || r.classification_name || r.id).trim().toUpperCase()}`;
     const enriched = {
       ...r,
       taxability_status: taxability,
-      evidence_source_type: normalizeSourceType(r.evidence_source_type),
+      charge_mechanism: charge,
+      schedule_iii_para: r.schedule_iii_para || "",
+      non_gst_reason: r.non_gst_reason || "",
+      act_name: r.act_name || "CGST Act, 2017",
+      section_no: r.section_no || "",
+      notification_no: r.notification_no || r.rate_notification_no || "",
+      schedule_sl_no: r.schedule_sl_no || "",
+      circular_no: r.circular_no || "",
+      effective_from: effIso,
+      evidence_date: srcIso,
       rate_status: "HISTORY"
     };
     if (!groups.has(key)) groups.set(key, []);
@@ -440,22 +530,14 @@ function attachRateStatus(rows, asOfDate = new Date().toISOString().slice(0, 10)
   const out = [];
   for (const list of groups.values()) {
     list.sort((a, b) => {
-      const da = String(a.effective_from || "").slice(0, 10);
-      const db = String(b.effective_from || "").slice(0, 10);
-      if (db !== da) return db.localeCompare(da);
+      if (b.effective_from !== a.effective_from) return b.effective_from.localeCompare(a.effective_from);
       return Number(b.id || 0) - Number(a.id || 0);
     });
     let activeAssigned = false;
     for (const item of list) {
-      const eff = String(item.effective_from || "").slice(0, 10);
-      if (eff > asOfDate) {
-        item.rate_status = "UPCOMING";
-      } else if (!activeAssigned) {
-        item.rate_status = "ACTIVE";
-        activeAssigned = true;
-      } else {
-        item.rate_status = "HISTORY";
-      }
+      if (item.effective_from > asOfDate) item.rate_status = "UPCOMING";
+      else if (!activeAssigned) { item.rate_status = "ACTIVE"; activeAssigned = true; }
+      else item.rate_status = "HISTORY";
       out.push(item);
     }
   }
@@ -464,9 +546,7 @@ function attachRateStatus(rows, asOfDate = new Date().toISOString().slice(0, 10)
     const oa = order[a.rate_status] ?? 9;
     const ob = order[b.rate_status] ?? 9;
     if (oa !== ob) return oa - ob;
-    const da = String(a.effective_from || "").slice(0, 10);
-    const db = String(b.effective_from || "").slice(0, 10);
-    if (db !== da) return db.localeCompare(da);
+    if (b.effective_from !== a.effective_from) return b.effective_from.localeCompare(a.effective_from);
     return Number(b.id || 0) - Number(a.id || 0);
   });
   return out;
@@ -480,7 +560,10 @@ function buildSuggestions(rows) {
     taxTypes: uniq(["Goods", "Services", "GTA Freight Service", "Warehousing Service", "Vehicle Spare Parts", "Tyres & Tubes", "Petroleum Fuel (Non-GST)", "Schedule III Non-Supply", "Exempt Goods", "Exempt Services", "Repair & Maintenance", "Insurance", "Consultancy / Audit", "Rent / Lease", ...rows.map(r => r.tax_type)]),
     hsnCodes: uniq(rows.map(r => r.hsn_sac_code)),
     descriptions: uniq(rows.map(r => r.description)),
-    sourceRefs: uniq(rows.map(r => r.evidence_ref_no))
+    acts: uniq(["CGST Act, 2017", "IGST Act, 2017", "UTGST Act, 2017", "GST (Compensation to States) Act, 2017", ...rows.map(r => r.act_name)]),
+    sections: uniq(["Sec 9(1)", "Sec 9(2)", "Sec 9(3)", "Sec 9(4)", "Sec 9(5)", "Sec 11(1)", "Sec 7(2)(a)", "Sec 16(1) IGST", ...rows.map(r => r.section_no)]),
+    notifications: uniq(["01/2017-CT(R)", "02/2017-CT(R)", "11/2017-CT(R)", "12/2017-CT(R)", "13/2017-CT(R)", "03/2022-CT(R)", ...rows.map(r => r.notification_no || r.evidence_ref_no)]),
+    circulars: uniq(rows.map(r => r.circular_no))
   };
 }
 
@@ -490,7 +573,6 @@ function mergeHsnLookup(query, supplyType, companyRows = []) {
   const seen = new Set();
   const results = [];
 
-  // Company saved codes come first (highest priority)
   for (const r of companyRows) {
     const code = String(r.hsn_sac_code || "").trim();
     if (!code) continue;
@@ -500,13 +582,7 @@ function mergeHsnLookup(query, supplyType, companyRows = []) {
     const k = `${r.supply_type}:${code}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    results.push({
-      code,
-      type: r.supply_type,
-      description: desc,
-      defaultRate: Number(r.igst_rate || 0),
-      source: "COMPANY_SAVED"
-    });
+    results.push({ code, type: r.supply_type, description: desc, defaultRate: Number(r.igst_rate || 0), source: "COMPANY_SAVED" });
     if (results.length >= 25) return results;
   }
 
@@ -526,10 +602,10 @@ function lookupEffectiveRate(rows, hsn, asOfDate) {
   if (!targetHsn) return null;
   const matches = rows
     .filter(r => String(r.hsn_sac_code || "").trim().toUpperCase() === targetHsn)
-    .filter(r => String(r.effective_from || "").slice(0, 10) <= dateStr)
+    .filter(r => (toIsoDate(r.effective_from) || String(r.effective_from || "").slice(0, 10)) <= dateStr)
     .sort((a, b) => {
-      const da = String(a.effective_from || "").slice(0, 10);
-      const db = String(b.effective_from || "").slice(0, 10);
+      const da = toIsoDate(a.effective_from) || String(a.effective_from || "").slice(0, 10);
+      const db = toIsoDate(b.effective_from) || String(b.effective_from || "").slice(0, 10);
       if (db !== da) return db.localeCompare(da);
       return Number(b.id || 0) - Number(a.id || 0);
     });
@@ -542,14 +618,20 @@ function lookupEffectiveRate(rows, hsn, asOfDate) {
     classification_name: best.classification_name,
     tax_type: best.tax_type,
     taxability_status: best.taxability_status || normalizeTaxability(best),
+    charge_mechanism: best.charge_mechanism || ((best.taxability_status || normalizeTaxability(best)) === "TAXABLE" ? "FCM" : "NA"),
+    schedule_iii_para: best.schedule_iii_para || "",
+    non_gst_reason: best.non_gst_reason || "",
     igst_rate: Number(best.igst_rate || 0),
     cgst_rate: Number(best.cgst_rate || 0),
     sgst_rate: Number(best.sgst_rate || 0),
     cess_rate: Number(best.cess_rate || 0),
-    effective_from: String(best.effective_from || "").slice(0, 10),
+    effective_from: toIsoDate(best.effective_from) || String(best.effective_from || "").slice(0, 10),
     as_of_date: dateStr,
-    evidence_source_type: normalizeSourceType(best.evidence_source_type),
-    evidence_ref_no: best.evidence_ref_no || "",
+    act_name: best.act_name || "CGST Act, 2017",
+    section_no: best.section_no || "",
+    notification_no: best.notification_no || best.evidence_ref_no || "",
+    schedule_sl_no: best.schedule_sl_no || "",
+    circular_no: best.circular_no || "",
     history_count: rows.filter(r => String(r.hsn_sac_code || "").trim().toUpperCase() === targetHsn).length
   };
 }
@@ -565,8 +647,10 @@ function getMeta() {
     enums: {
       supplyTypes: ["SERVICES", "GOODS"],
       taxabilityStatuses: TAXABILITY_STATUSES,
+      chargeMechanisms: CHARGE_MECHANISMS,
+      scheduleIIIParas: SCHEDULE_III_PARAS,
+      nonGstReasons: NON_GST_REASONS,
       taxSourceTypes: TAX_SOURCE_TYPES,
-      exclusionSections: EXCLUSION_SECTIONS,
       verifyStatuses: VERIFY_STATUSES
     }
   };
@@ -590,7 +674,7 @@ async function buildWorkbook(sectionKey, rows = [], mode = "template") {
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.readOnly ? "FFE2E8F0" : "FFDCEBFA" } };
     cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
   });
-  h.height = 28;
+  h.height = 30;
   const hi = ws.getRow(2);
   def.columns.forEach((c, i) => {
     const cell = hi.getCell(i + 1);
@@ -613,7 +697,7 @@ async function buildWorkbook(sectionKey, rows = [], mode = "template") {
       const dr = ws.getRow(i + 3);
       def.columns.forEach((c, idx) => {
         const val = rec[c.key];
-        dr.getCell(idx + 1).value = c.numeric ? Number(val || 0) : sanitizeExcelText(val ?? "");
+        dr.getCell(idx + 1).value = c.numeric ? Number(val || 0) : sanitizeExcelText(c.date ? (toIsoDate(val) || "") : (val ?? ""));
       });
     });
   }
@@ -684,8 +768,7 @@ function ensureDemoTcm(cid) {
         const val = validateSectionPayload(key, p);
         sections[key].push({
           id: seq[key]++, company_id: cid, record_code: p.record_code, ...val,
-          verified_by: val.evidence_ref_no ? "SYSTEM_PRESET" : "",
-          verified_at: val.evidence_ref_no ? now : null,
+          verified_by: "SYSTEM_PRESET", verified_at: now,
           is_system_preset: true, version: 1,
           created_by: "SYSTEM_PRESET", updated_by: "SYSTEM_PRESET", created_at: now, updated_at: now
         });
@@ -714,43 +797,30 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
   const st = ensureDemoTcm(cid);
 
   try {
-    if (req.method === "GET" && urlPath === base + "/meta") {
-      return sendJson(res, 200, getMeta());
-    }
+    if (req.method === "GET" && urlPath === base + "/meta") return sendJson(res, 200, getMeta());
     if (req.method === "GET" && urlPath === base + "/hsn-lookup") {
       const u = new URL(req.url, "http://localhost");
-      const q = u.searchParams.get("q") || "";
-      const stype = u.searchParams.get("supply_type") || "";
-      return sendJson(res, 200, { success: true, items: mergeHsnLookup(q, stype, st.sections.gst_service_item) });
+      return sendJson(res, 200, { success: true, items: mergeHsnLookup(u.searchParams.get("q") || "", u.searchParams.get("supply_type") || "", st.sections.gst_service_item) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-suggestions") {
       return sendJson(res, 200, { success: true, ...buildSuggestions(st.sections.gst_service_item) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-rate-lookup") {
       const u = new URL(req.url, "http://localhost");
-      const hsn = u.searchParams.get("hsn") || "";
-      const dateStr = u.searchParams.get("date") || new Date().toISOString().slice(0, 10);
-      const match = lookupEffectiveRate(st.sections.gst_service_item, hsn, dateStr);
+      const match = lookupEffectiveRate(st.sections.gst_service_item, u.searchParams.get("hsn") || "", u.searchParams.get("date") || new Date().toISOString().slice(0, 10));
       return sendJson(res, 200, { success: true, found: Boolean(match), rate: match });
     }
 
-    // GST Transaction Display Register (06 · TAX & REGULATORY)
     if (req.method === "GET" && urlPath === base + "/gst-register") {
       const u = new URL(req.url, "http://localhost");
       const dir = String(u.searchParams.get("direction") || "").toUpperCase();
-      const txList = (gstStore?.gstTx || []).filter(t => {
+      const rows = (gstStore?.gstTx || []).filter(t => {
         if (dir === "OUTWARD") return t.voucher_type === "SALES";
         if (dir === "INWARD") return t.voucher_type === "PURCHASE";
         return true;
       });
-      const verifiedHsn = new Map(st.sections.gst_service_item.filter(x => x.hsn_sac_code).map(x => [x.hsn_sac_code, x.verification_status]));
-      const rows = txList.map(t => ({
-        ...t,
-        hsn_verification_status: verifiedHsn.get(String(t.hsn_sac_code || "")) || "UNVERIFIED"
-      }));
       return sendJson(res, 200, {
-        success: true,
-        rows,
+        success: true, rows,
         counts: {
           total: rows.length,
           outward: rows.filter(r => r.voucher_type === "SALES").length,
@@ -788,7 +858,7 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
     if (req.method === "POST" && sub === "export.xlsx") {
       const d = await readBody(req).catch(() => ({}));
       const idSet = Array.isArray(d?.ids) && d.ids.length ? new Set(d.ids.map(Number)) : null;
-      const list = idSet ? rows.filter(r => idSet.has(r.id)) : rows;
+      const list = idSet ? rows.filter(r => idSet.has(Number(r.id))) : rows;
       const wb = await buildWorkbook(sectionKey, sectionKey === "gst_service_item" ? attachRateStatus(list) : list, "export");
       return sendXlsx(res, `${def.exportFile}-Export.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
     }
@@ -805,22 +875,24 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       let importedCount = 0;
       for (const vr of parsed.validRows) {
         const code = nextDemoCode(rows, codePrefixFor(sectionKey, vr.data));
-        rows.unshift({ id: st.seq[sectionKey]++, company_id: cid, record_code: code, ...vr.data, verified_by: vr.data.evidence_ref_no ? actor : "", verified_at: vr.data.evidence_ref_no ? now : null, is_system_preset: false, version: 1, created_by: actor, updated_by: actor, created_at: now, updated_at: now });
+        rows.unshift({ id: st.seq[sectionKey]++, company_id: cid, record_code: code, ...vr.data, verified_by: actor, verified_at: now, is_system_preset: false, version: 1, created_by: actor, updated_by: actor, created_at: now, updated_at: now });
         importedCount++;
       }
       return sendJson(res, 201, { success: true, mode: "commit", importedCount, invalidRows: parsed.invalidRows, message: `Uploaded ${importedCount} row(s) into ${def.label}.` });
     }
     if (req.method === "POST" && sub === "bulk-delete") {
       const d = await readBody(req);
-      const idSet = new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number));
+      const idList = (Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isFinite(n) && n > 0);
+      if (!idList.length) return deny(res, 400, "NO ROWS SELECTED");
+      const idSet = new Set(idList);
       const protectedRows = [];
       let deletedCount = 0;
       for (let i = rows.length - 1; i >= 0; i--) {
-        if (!idSet.has(rows[i].id)) continue;
-        if (rows[i].is_system_preset) { protectedRows.push({ id: rows[i].id, code: rows[i].record_code, reason: "Read-only preset" }); continue; }
+        if (!idSet.has(Number(rows[i].id))) continue;
+        if (rows[i].is_system_preset) { protectedRows.push({ id: rows[i].id, code: rows[i].record_code, reason: "Read-only system preset" }); continue; }
         rows.splice(i, 1); deletedCount++;
       }
-      return sendJson(res, 200, { success: true, deletedCount, protected: protectedRows, message: `Deleted ${deletedCount} row(s)` + (protectedRows.length ? `. ${protectedRows.length} preset(s) protected.` : ".") });
+      return sendJson(res, 200, { success: true, deletedCount, protected: protectedRows, message: `Deleted ${deletedCount} row(s)` + (protectedRows.length ? `. ${protectedRows.length} system preset(s) are locked and cannot be deleted.` : ".") });
     }
     if (req.method === "GET" && !recId && !sub) {
       const outRows = sectionKey === "gst_service_item" ? attachRateStatus(rows) : rows;
@@ -840,17 +912,12 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       const val = validateSectionPayload(sectionKey, d);
       const code = nextDemoCode(rows, codePrefixFor(sectionKey, val));
       const now = new Date().toISOString();
-      const rec = {
-        id: st.seq[sectionKey]++, company_id: cid, record_code: code, ...val,
-        verified_by: val.evidence_ref_no ? actor : "",
-        verified_at: val.evidence_ref_no ? now : null,
-        is_system_preset: false, version: 1, created_by: actor, updated_by: actor, created_at: now, updated_at: now
-      };
+      const rec = { id: st.seq[sectionKey]++, company_id: cid, record_code: code, ...val, verified_by: actor, verified_at: now, is_system_preset: false, version: 1, created_by: actor, updated_by: actor, created_at: now, updated_at: now };
       rows.unshift(rec);
       return sendJson(res, 201, { success: true, record: rec, message: `Saved ${code}.` });
     }
     if (recId && req.method === "POST" && sub === "clone") {
-      const src = rows.find(r => r.id === recId);
+      const src = rows.find(r => Number(r.id) === recId);
       if (!src) return deny(res, 404, "RECORD NOT FOUND");
       const code = nextDemoCode(rows, codePrefixFor(sectionKey, src));
       const now = new Date().toISOString();
@@ -860,7 +927,7 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       return sendJson(res, 201, { success: true, record: clone, message: `Cloned ${src.record_code} → ${code}.` });
     }
     if (recId && req.method === "PATCH" && !sub) {
-      const rec = rows.find(r => r.id === recId);
+      const rec = rows.find(r => Number(r.id) === recId);
       if (!rec) return deny(res, 404, "RECORD NOT FOUND");
       if (rec.is_system_preset) return deny(res, 403, `READ_ONLY_PRESET: ${rec.record_code} cannot be edited. Click Clone first.`);
       const d = await readBody(req);
@@ -878,7 +945,14 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
 // POSTGRES SCHEMA & HANDLER
 // =====================================================================
 const PG_COLS = {
-  gst_service_item: ["gst_applicable","exclusion_section","supply_type","internal_code","classification_name","description","hsn_sac_code","taxability_status","evidence_source_type","evidence_ref_no","evidence_date","evidence_link","evidence_summary","verification_status","approval_remarks","tax_type","igst_rate","cgst_rate","sgst_rate","cess_rate","rate_notification_no","effective_from","is_active"],
+  gst_service_item: [
+    "gst_applicable","exclusion_section","supply_type","internal_code","classification_name",
+    "description","hsn_sac_code","taxability_status","charge_mechanism","schedule_iii_para",
+    "non_gst_reason","act_name","section_no","notification_no","schedule_sl_no","circular_no",
+    "evidence_source_type","evidence_ref_no","evidence_date","evidence_link","evidence_summary",
+    "verification_status","approval_remarks","tax_type","igst_rate","cgst_rate","sgst_rate",
+    "cess_rate","rate_notification_no","effective_from","is_active"
+  ],
   accounting_standards: ["standard_type","standard_number","title","applicability","authority_ref","effective_from","description","is_active"],
   companies_act: ["category","section_no","title","applicability","filing_form","effective_from","description","is_active"]
 };
@@ -889,8 +963,16 @@ async function ensureSchema(pool) {
   const ddl = [
     `CREATE TABLE IF NOT EXISTS public.tcm_accounting_standards (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, standard_type TEXT NOT NULL, standard_number TEXT NOT NULL, title TEXT NOT NULL, applicability TEXT NOT NULL DEFAULT 'ALL', effective_from DATE NOT NULL, authority_ref TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
     `CREATE TABLE IF NOT EXISTS public.tcm_companies_act (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, category TEXT NOT NULL, section_no TEXT NOT NULL, title TEXT NOT NULL, applicability TEXT NOT NULL DEFAULT 'ALL_COMPANIES', filing_form TEXT NOT NULL DEFAULT '', effective_from DATE NOT NULL, description TEXT NOT NULL DEFAULT '', is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
-    `CREATE TABLE IF NOT EXISTS public.tcm_gst_service_item (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, gst_applicable TEXT NOT NULL, exclusion_section TEXT NOT NULL DEFAULT 'NONE', supply_type TEXT NOT NULL, internal_code TEXT NOT NULL DEFAULT '', classification_name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', hsn_sac_code TEXT NOT NULL DEFAULT '', taxability_status TEXT NOT NULL DEFAULT 'TAXABLE', evidence_source_type TEXT NOT NULL DEFAULT 'NOTIFICATION', evidence_ref_no TEXT NOT NULL DEFAULT '', evidence_date DATE NULL, evidence_link TEXT NOT NULL DEFAULT '', evidence_summary TEXT NOT NULL DEFAULT '', verification_status TEXT NOT NULL DEFAULT 'DRAFT', verified_by TEXT NOT NULL DEFAULT '', verified_at TIMESTAMPTZ NULL, approval_remarks TEXT NOT NULL DEFAULT '', tax_type TEXT NOT NULL DEFAULT 'Goods', igst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, sgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cess_rate NUMERIC(8,4) NOT NULL DEFAULT 0, rate_notification_no TEXT NOT NULL DEFAULT '', effective_from DATE NOT NULL, is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
-    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS taxability_status TEXT NOT NULL DEFAULT 'TAXABLE'`
+    `CREATE TABLE IF NOT EXISTS public.tcm_gst_service_item (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, gst_applicable TEXT NOT NULL, exclusion_section TEXT NOT NULL DEFAULT 'NONE', supply_type TEXT NOT NULL, internal_code TEXT NOT NULL DEFAULT '', classification_name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', hsn_sac_code TEXT NOT NULL DEFAULT '', taxability_status TEXT NOT NULL DEFAULT 'TAXABLE', charge_mechanism TEXT NOT NULL DEFAULT 'FCM', schedule_iii_para TEXT NOT NULL DEFAULT '', non_gst_reason TEXT NOT NULL DEFAULT '', act_name TEXT NOT NULL DEFAULT 'CGST Act, 2017', section_no TEXT NOT NULL DEFAULT '', notification_no TEXT NOT NULL DEFAULT '', schedule_sl_no TEXT NOT NULL DEFAULT '', circular_no TEXT NOT NULL DEFAULT '', evidence_source_type TEXT NOT NULL DEFAULT 'NOTIFICATION', evidence_ref_no TEXT NOT NULL DEFAULT '', evidence_date DATE NULL, evidence_link TEXT NOT NULL DEFAULT '', evidence_summary TEXT NOT NULL DEFAULT '', verification_status TEXT NOT NULL DEFAULT 'DRAFT', verified_by TEXT NOT NULL DEFAULT '', verified_at TIMESTAMPTZ NULL, approval_remarks TEXT NOT NULL DEFAULT '', tax_type TEXT NOT NULL DEFAULT 'Goods', igst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, sgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cess_rate NUMERIC(8,4) NOT NULL DEFAULT 0, rate_notification_no TEXT NOT NULL DEFAULT '', effective_from DATE NOT NULL, is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS taxability_status TEXT NOT NULL DEFAULT 'TAXABLE'`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS charge_mechanism TEXT NOT NULL DEFAULT 'FCM'`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS schedule_iii_para TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS non_gst_reason TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS act_name TEXT NOT NULL DEFAULT 'CGST Act, 2017'`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS section_no TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS notification_no TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS schedule_sl_no TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS circular_no TEXT NOT NULL DEFAULT ''`
   ];
   for (const s of ddl) await pool.query(s);
   schemaReady = true;
@@ -936,13 +1018,11 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
 
     if (req.method === "GET" && urlPath === base + "/hsn-lookup") {
       const u = new URL(req.url, "http://localhost");
-      const q = u.searchParams.get("q") || "";
-      const stype = u.searchParams.get("supply_type") || "";
       const r = await pool.query("SELECT DISTINCT supply_type, hsn_sac_code, description, classification_name, igst_rate FROM public.tcm_gst_service_item WHERE company_id=$1 AND hsn_sac_code <> '' LIMIT 500", [cid]);
-      return sendJson(res, 200, { success: true, items: mergeHsnLookup(q, stype, r.rows) });
+      return sendJson(res, 200, { success: true, items: mergeHsnLookup(u.searchParams.get("q") || "", u.searchParams.get("supply_type") || "", r.rows) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-suggestions") {
-      const r = await pool.query("SELECT internal_code, classification_name, tax_type, hsn_sac_code, description, evidence_ref_no FROM public.tcm_gst_service_item WHERE company_id=$1 LIMIT 2000", [cid]);
+      const r = await pool.query("SELECT internal_code, classification_name, tax_type, hsn_sac_code, description, act_name, section_no, notification_no, circular_no, evidence_ref_no FROM public.tcm_gst_service_item WHERE company_id=$1 LIMIT 2000", [cid]);
       return sendJson(res, 200, { success: true, ...buildSuggestions(r.rows) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-rate-lookup") {
@@ -1037,10 +1117,10 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
     if (req.method === "POST" && sub === "bulk-delete") {
       const d = await readBody(req);
       const ids = (Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0);
-      if (!ids.length) return deny(res, 400, "NO IDS SELECTED");
+      if (!ids.length) return deny(res, 400, "NO ROWS SELECTED");
       const pr = await pool.query(`SELECT id, record_code FROM ${def.table} WHERE company_id=$1 AND id=ANY($2::bigint[]) AND is_system_preset=TRUE`, [cid, ids]);
       const del = await pool.query(`DELETE FROM ${def.table} WHERE company_id=$1 AND id=ANY($2::bigint[]) AND is_system_preset=FALSE RETURNING id`, [cid, ids]);
-      return sendJson(res, 200, { success: true, deletedCount: del.rowCount, protected: pr.rows.map(x => ({ id: x.id, code: x.record_code, reason: "Read-only preset" })), message: `Deleted ${del.rowCount} row(s)` + (pr.rowCount ? `. ${pr.rowCount} preset(s) protected.` : ".") });
+      return sendJson(res, 200, { success: true, deletedCount: del.rowCount, protected: pr.rows.map(x => ({ id: x.id, code: x.record_code, reason: "Read-only system preset" })), message: `Deleted ${del.rowCount} row(s)` + (pr.rowCount ? `. ${pr.rowCount} system preset(s) are locked and cannot be deleted.` : ".") });
     }
     if (req.method === "GET" && !recId && !sub) {
       const r = await pool.query(`SELECT * FROM ${def.table} WHERE company_id=$1 ORDER BY is_system_preset DESC, id DESC`, [cid]);

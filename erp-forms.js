@@ -1410,44 +1410,74 @@ function renderCentralizedMasterWorkspace(host){
 
  const masterModuleRegistry=[
   {
-   code:"LSM-01",group:"LEAD_SOURCE",title:"Lead Source Master",
-   description:"Maintain approved lead-source values separately from Party and Customer master records.",
+   code:"LSM-01",group:"LEAD_SOURCE",title:"Lead Source Master",shortDesc:"Approved CRM lead sources",badge:"ACTIVE",ready:true,
+   description:"Independent reference list for approved CRM lead sources.",
    tone:"blue",enabled:true,open:()=>leadSourceMaster()
   },
   {
-   code:"CST-01",group:"CUSTOMER",title:"Customer Master",
+   code:"CST-01",group:"CUSTOMER",title:"Customer Master",shortDesc:"Customer register",badge:"PENDING",ready:false,
    description:"Central customer register and statutory customer records.",
    tone:"teal",enabled:false,open:()=>customerMaster()
   },
   {
-   code:"PRT-01",group:"PARTY",title:"Party Master",
-   description:"Reusable company-wide register for Customer, Supplier, Transporter, Consignor and Consignee roles, with contacts, addresses, tax and commercial profiles.",
+   code:"PRT-01",group:"PARTY",title:"Party Master",shortDesc:"Customer, Supplier, Transporter",badge:"ACTIVE",ready:true,
+   description:"Reusable company-wide register for Customer, Supplier, Transporter, Consignor and Consignee roles.",
    tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
   },
   {
-   code:"VHC-01",group:"VEHICLE",title:"Physical",shortDesc:"Basic + Body (2 tabs)",icon:"truck",
+   code:"VHC-01",group:"VEHICLE",title:"Physical",shortDesc:"Basic + Body (2 tabs)",icon:"truck",badge:"ACTIVE",ready:true,
    description:"Auto Vehicle ID, Basic Details & Body Details.",
    tone:"emerald",enabled:true,open:()=>openVehicleSubForm("VHC-01","MASTER · VHC-01 PHYSICAL FORM","erpVehiclePhysicalForm")
   },
   {
-   code:"VHC-02",group:"VEHICLE",title:"Compliance",shortDesc:"Master checklist",icon:"shield",
+   code:"VHC-02",group:"VEHICLE",title:"Compliance",shortDesc:"Master checklist",icon:"shield",badge:"ACTIVE",ready:true,
    description:"Registration, RTO, Hypothecation & master compliance requirements.",
    tone:"blue",enabled:true,open:()=>openVehicleSubForm("VHC-02","MASTER · VHC-02 COMPLIANCE FORM","erpVehicleComplianceForm")
   },
   {
-   code:"VHC-03",group:"VEHICLE",title:"Maintenance",shortDesc:"Linked to Vehicle ID",icon:"wrench",
+   code:"VHC-03",group:"VEHICLE",title:"Maintenance",shortDesc:"Linked to Vehicle ID",icon:"wrench",badge:"ACTIVE",ready:true,
    description:"Vehicle maintenance master setup.",
    tone:"amber",enabled:true,open:()=>openVehicleSubForm("VHC-03","MASTER · VHC-03 MAINTENANCE FORM","erpVehicleMaintenanceForm")
   },
   {
-   code:"VHC-04",group:"VEHICLE",title:"Accounting",shortDesc:"Asset, Loan & Dep.",icon:"calc",
+   code:"VHC-04",group:"VEHICLE",title:"Accounting",shortDesc:"Asset, Loan & Dep.",icon:"calc",badge:"ACTIVE",ready:true,
    description:"Invoice, Supplier, Tax class, Loan & Companies Act Depreciation.",
    tone:"purple",enabled:true,open:()=>openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm")
   },
   {
-   code:"VHC-REG",group:"VEHICLE",title:"Master Register",shortDesc:"All 4 forms + Excel",icon:"grid",
+   code:"VHC-REG",group:"VEHICLE",title:"Master Register",shortDesc:"All 4 forms + Excel",icon:"grid",badge:"ACTIVE",ready:true,
    description:"Combined register of VHC-01 to VHC-04 with attachments, completion % & multi-sheet Excel export.",
    tone:"teal",enabled:true,open:()=>openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister")
+  },
+  {
+   code:"TCM-GST",group:"TAX_COMPLIANCE",title:"GST Classification",shortDesc:"GST Rate Classification (Excel)",badge:"ACTIVE",ready:true,
+   description:"Simple Excel GST Rate Classification sheet with HSN/SAC lookup, FCM/RCM, Schedule III / Non-GST & legal sources.",
+   tone:"emerald",enabled:true,open:()=>openGstMaster({forceReload:true})
+  },
+  {
+   code:"TCM-IT",group:"TAX_COMPLIANCE",title:"Income Tax Classification",shortDesc:"TDS & TCS Master (TAX-01)",badge:"ACTIVE",ready:true,
+   description:"Income Tax TDS & TCS sections, threshold limits and rates.",
+   tone:"blue",enabled:true,open:()=>openTaxMaster({forceReload:true})
+  },
+  {
+   code:"TCM-CA",group:"TAX_COMPLIANCE",title:"Com Act Classification",shortDesc:"Companies Act — Form Pending",badge:"PENDING",ready:false,
+   description:"Reserved folder for Companies Act compliance classification.",
+   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"com_act",forceReload:true})
+  },
+  {
+   code:"TCM-PTAX",group:"TAX_COMPLIANCE",title:"PTAX Compliance Classification",shortDesc:"Form not decided yet",badge:"PENDING",ready:false,
+   description:"Reserved folder for Professional Tax compliance classification.",
+   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"ptax",forceReload:true})
+  },
+  {
+   code:"TCM-EPFO",group:"TAX_COMPLIANCE",title:"EPFO Compliance Classification",shortDesc:"Form not decided yet",badge:"PENDING",ready:false,
+   description:"Reserved folder for EPFO compliance classification.",
+   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"epfo",forceReload:true})
+  },
+  {
+   code:"TCM-ESIC",group:"TAX_COMPLIANCE",title:"ESIC Compliance Classification",shortDesc:"Form not decided yet",badge:"PENDING",ready:false,
+   description:"Reserved folder for ESIC compliance classification.",
+   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"esic",forceReload:true})
   },
   {
    code:"EMP-01",group:"ORG",title:"Employee Master",
@@ -1460,11 +1490,6 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:false,open:()=>branchMaster()
   },
   {
-   code:"TCM-01",group:"TAX_COMPLIANCE",title:"Tax Classification",
-   description:"6 compliance folders: GST Classification (Simple Excel Rate Sheet), Income Tax (TDS/TCS), Com Act, PTAX, EPFO & ESIC.",
-   tone:"emerald",enabled:true,open:()=>openTaxComplianceMaster()
-  },
-  {
    code:"SUP-01",group:"ORG",title:"Supplier Master",
    description:"Supplier requirements and data structure are awaiting final approval.",
    tone:"slate",enabled:false,open:null
@@ -1474,85 +1499,77 @@ function renderCentralizedMasterWorkspace(host){
  const masterGroups=[
   {
    id:"PARTY",
-   kicker:"GROUP 02 · REUSABLE BUSINESS PARTY REGISTER",
+   tabLabel:"GROUP 01 · PARTY",
    title:"Party Master Group",
    subtitle:"Company-wide reusable Party Register for Customer, Supplier, Transporter, Consignor and Consignee roles.",
-   badge:"BUSINESS PARTIES"
+   tone:"#0f766e",
+   unit:["FOLDER","FOLDERS"]
   },
   {
    id:"LEAD_SOURCE",
-   kicker:"GROUP 03 · LEAD SOURCE REFERENCE",
+   tabLabel:"GROUP 02 · LEAD SOURCE",
    title:"Lead Source Master",
    subtitle:"Independent reference list for approved CRM lead sources.",
-   badge:"LEAD SOURCES"
+   tone:"#2563eb",
+   unit:["FOLDER","FOLDERS"]
   },
   {
    id:"VEHICLE",
-   kicker:"GROUP 04 · VEHICLE MASTER",
+   tabLabel:"GROUP 03 · VEHICLE",
    title:"Vehicle Master",
    subtitle:"4 separate Excel-style forms linked by auto Vehicle ID (Physical → Compliance, Maintenance & Accounting).",
-   badge:"FORMS"
+   tone:"#1d4ed8",
+   unit:["FORM","FORMS"]
   },
   {
    id:"TAX_COMPLIANCE",
-   kicker:"GROUP 05 · TAX CLASSIFICATION",
+   tabLabel:"GROUP 04 · TAX CLASSIFICATION",
    title:"Tax Classification",
-   subtitle:"Folders: GST Classification (Excel Rate Sheet), Income Tax (TDS/TCS), Com Act, PTAX, EPFO & ESIC.",
-   badge:"6 FOLDERS"
+   subtitle:"6 statutory folders — GST Classification (Excel Rate Sheet) & Income Tax (TDS/TCS) active; others reserved.",
+   tone:"#0f766e",
+   unit:["FOLDER","FOLDERS"]
   }
  ];
 
- const renderCard=module=>`
-  <article class="ef-ops-card ef-mst-module-card is-${module.tone}" data-master-code="${module.code}">
-   <div class="ef-mst-card-topline">
-    <span class="ef-mst-mini-folder" aria-hidden="true"><svg viewBox="0 0 20 16"><path d="M1.5 4.5h6l1.8 2H18.5v7.8h-17z"></path><path d="M1.5 4.5V2.2h6l1.8 2"></path></svg></span><span class="ef-mst-module-code">${module.code}</span>
-    <span class="ef-mst-ready-pill"><span aria-hidden="true"></span> READY · ACTIVE</span>
-   </div>
-   <div class="ef-mst-card-content">
-    <h3>${module.title}</h3>
-    <p>${module.description}</p>
-   </div>
-   <button type="button" class="erp-btn erp-btn-primary ef-mst-open-btn" data-master-open="${module.code}">
-    <span>OPEN ${module.title.toUpperCase()}</span><span class="ef-mst-open-arrow" aria-hidden="true">↗</span>
+ const toneHex={emerald:"#0f766e",teal:"#0d9488",blue:"#1d4ed8",amber:"#b45309",purple:"#6d28d9",slate:"#64748b"};
+ const folderSvg=fill=>`<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h6l2 2.5H21.5A1.5 1.5 0 0 1 23 6v11.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 17.5z" fill="${fill}"/></svg>`;
+
+ const renderFolderTile=module=>{
+  const fill=module.ready?(toneHex[module.tone]||"#1d4ed8"):"#94a3b8";
+  return `
+   <button type="button" class="ef-mst-folder-tile ${module.ready?"is-active":"is-pending"}" data-master-open="${module.code}" style="--folder-tone:${fill};" title="${module.title} — ${module.description}">
+    <span class="ef-mst-folder-ico" aria-hidden="true">${folderSvg(fill)}</span>
+    <span class="ef-mst-folder-meta">
+     <span class="ef-mst-folder-top">
+      <span class="ef-mst-folder-code">${module.code}</span>
+      <span class="ef-mst-folder-badge ${module.ready?"is-ready":"is-muted"}">${module.badge||(module.ready?"ACTIVE":"PENDING")}</span>
+     </span>
+     <strong>${module.title}</strong>
+     <small>${module.shortDesc||module.description}</small>
+    </span>
    </button>
-  </article>
- `;
-
- const vhcSvg=k=>({
-  truck:'<svg viewBox="0 0 24 24"><path d="M1 4h14v11H1zM15 8h4l3 3v4h-7z"/><circle cx="5.5" cy="17.5" r="2.2"/><circle cx="17.5" cy="17.5" r="2.2"/></svg>',
-  shield:'<svg viewBox="0 0 24 24"><path d="M12 2l8 3.5v6c0 5-3.4 9-8 10.5-4.6-1.5-8-5.5-8-10.5v-6z"/><path d="M9 12l2 2 4-4"/></svg>',
-  wrench:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2-2z"/></svg>',
-  calc:'<svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2"/></svg>',
-  grid:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>'
- }[k]||'');
-
- const renderCompactIconTile=module=>`
-  <button type="button" class="ef-vhc-icon-tile is-${module.tone}" data-master-open="${module.code}" title="${module.title} — ${module.description}">
-   <span class="ef-vhc-tile-ico" aria-hidden="true">${vhcSvg(module.icon)}</span>
-   <span class="ef-vhc-tile-meta">
-    <span class="ef-vhc-tile-code">${module.code}</span>
-    <strong>${module.title}</strong>
-    <small>${module.shortDesc||""}</small>
-   </span>
-  </button>
- `;
+  `;
+ };
 
  const groupedHtml=masterGroups.map(grp=>{
   const items=masterModuleRegistry.filter(m=>m.enabled&&m.group===grp.id);
   if(!items.length)return "";
-  const isCompact=grp.id==="VEHICLE";
+  const countLabel=`${items.length} ${items.length===1?grp.unit[0]:grp.unit[1]}`;
   return `
-   <details class="ef-mst-group-block is-${grp.id.toLowerCase()}" aria-label="${grp.title}">
-    <summary class="ef-mst-group-head" style="list-style:none;cursor:pointer;">
-     <div>
-      <span class="ef-mst-section-kicker">${grp.kicker}</span>
-      <h3><svg class="ef-mst-folder-icon" viewBox="0 0 20 16" aria-hidden="true"><path d="M1.5 4.5h6l1.8 2H18.5v7.8h-17z"></path><path d="M1.5 4.5V2.2h6l1.8 2"></path></svg>${grp.title}</h3>
-      <p>${grp.subtitle}</p>
+   <details class="ef-mst-group-block ef-mst-folder-group is-${grp.id.toLowerCase()}" style="--grp-tone:${grp.tone};" open aria-label="${grp.title}">
+    <summary class="ef-mst-group-head ef-mst-folder-group-head">
+     <span class="ef-mst-folder-tab" aria-hidden="true">${grp.tabLabel}</span>
+     <div class="ef-mst-group-title-row">
+      <span class="ef-mst-big-folder" aria-hidden="true">${folderSvg(grp.tone)}</span>
+      <div>
+       <h3>${grp.title}</h3>
+       <p>${grp.subtitle}</p>
+      </div>
      </div>
-     <span class="ef-mst-group-pill"><b>${String(items.length).padStart(2,"0")}</b> ${grp.badge}</span>
+     <span class="ef-mst-group-pill">${countLabel}</span>
     </summary>
-    <div class="${isCompact?"ef-vhc-icon-grid":"ef-ops-grid ef-mst-grid"}">
-     ${items.map(isCompact?renderCompactIconTile:renderCard).join("")}
+    <div class="ef-mst-folder-grid">
+     ${items.map(renderFolderTile).join("")}
     </div>
    </details>
   `;
@@ -1585,7 +1602,7 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-mst-banner-copy">
        <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
        <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>Organized by business domain: reusable Party, Lead Source and Vehicle masters.</p>
+       <p>Organized as domain folders: Party, Lead Source, Vehicle and Tax Classification.</p>
       </div>
      </div>
      <div class="ef-mst-banner-context">
@@ -1598,10 +1615,10 @@ function renderCentralizedMasterWorkspace(host){
     <div class="ef-mst-section-head">
      <div>
       <span class="ef-mst-section-kicker">MASTER REGISTER DIRECTORY</span>
-      <h2>Available Master Groups</h2>
-      <p>Only finalized and operational master registers are displayed.</p>
+      <h2>Available Master Folders</h2>
+      <p>Click any folder tile to open the form directly. Click a group header to collapse or expand.</p>
      </div>
-     <span class="ef-mst-count-pill"><b>${masterModuleRegistry.filter(module=>module.enabled).length.toString().padStart(2,"0")}</b> ACTIVE REGISTERS</span>
+     <span class="ef-mst-count-pill"><b>${String(masterModuleRegistry.filter(module=>module.enabled).length).padStart(2,"0")}</b> FOLDERS &amp; FORMS</span>
     </div>
 
     <div class="ef-mst-groups-stack">
