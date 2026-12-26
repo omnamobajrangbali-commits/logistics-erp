@@ -2847,7 +2847,7 @@
  color:#0f172a;
  line-height:1.25;
 }
-.ef-mst-folder-meta small{
+ .ef-mst-folder-meta small{
  font-size:10.5px;
  color:#64748b;
  line-height:1.3;
@@ -2855,6 +2855,258 @@
  -webkit-line-clamp:2;
  -webkit-box-orient:vertical;
  overflow:hidden;
+}
+
+/* ========================================================
+   16-GROUP STANDARD MASTER REGISTER (COMPACT FOLDERS)
+   ======================================================== */
+#companyModuleContainer .ef-mst-toolbar{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ flex-wrap:wrap;
+ gap:8px;
+ padding:9px 11px;
+ background:#f8fafc;
+ border:1px solid #cbd5e1;
+ border-radius:8px;
+}
+#companyModuleContainer .ef-mst-search{
+ flex:1 1 260px;
+ min-width:220px;
+ height:32px;
+ padding:0 10px;
+ border:1px solid #94a3b8;
+ border-radius:5px;
+ background:#ffffff;
+ color:#0f172a;
+ font-size:12px;
+ outline:none;
+}
+#companyModuleContainer .ef-mst-search:focus{
+ border-color:#1d4ed8;
+ box-shadow:0 0 0 2px rgba(29,78,216,0.14);
+}
+#companyModuleContainer .ef-mst-filter-row{
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ gap:5px;
+}
+#companyModuleContainer .ef-mst-fbtn{
+ height:28px;
+ padding:0 9px;
+ border:1px solid #cbd5e1;
+ border-radius:4px;
+ background:#ffffff;
+ color:#334155;
+ font-size:10.5px;
+ font-weight:700;
+ cursor:pointer;
+ white-space:nowrap;
+}
+#companyModuleContainer .ef-mst-fbtn:hover{
+ border-color:#64748b;
+ background:#f1f5f9;
+}
+#companyModuleContainer .ef-mst-fbtn.is-on{
+ background:#193247;
+ border-color:#193247;
+ color:#ffffff;
+}
+#companyModuleContainer .ef-mst-info-bar{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding:7px 11px;
+ background:#eff6ff;
+ border:1px solid #93c5fd;
+ border-left:4px solid #1d4ed8;
+ border-radius:5px;
+ font-size:11.5px;
+ font-weight:600;
+ color:#1e3a8a;
+}
+#companyModuleContainer .ef-mst-info-bar[hidden]{
+ display:none;
+}
+#companyModuleContainer .ef-mst-info-x{
+ border:none;
+ background:transparent;
+ color:#1e3a8a;
+ font-size:16px;
+ line-height:1;
+ cursor:pointer;
+ padding:0 3px;
+}
+#companyModuleContainer .ef-mst-groups-16{
+ display:flex;
+ flex-direction:column;
+ gap:26px;
+ padding-top:14px;
+}
+#companyModuleContainer .ef-mst-folder-group-sm{
+ padding:9px 11px 10px;
+ border-radius:0 9px 9px 9px;
+ background:#ffffff;
+ box-shadow:0 2px 6px rgba(15,23,42,0.04);
+}
+#companyModuleContainer .ef-mst-folder-head-sm{
+ margin-bottom:8px;
+ padding-bottom:7px;
+ gap:8px;
+}
+#companyModuleContainer .ef-mst-folder-group-sm:not([open]) .ef-mst-folder-head-sm{
+ margin-bottom:0;
+ padding-bottom:0;
+}
+#companyModuleContainer .ef-mst-folder-group-sm .ef-mst-folder-tab{
+ top:-17px;
+ height:17px;
+ padding:0 10px 0 8px;
+ font-size:9px;
+ letter-spacing:0.06em;
+ border-radius:5px 8px 0 0;
+}
+#companyModuleContainer .ef-mst-sm-folder{
+ flex:0 0 24px;
+ width:24px;
+ height:20px;
+}
+#companyModuleContainer .ef-mst-sm-folder svg{
+ width:22px;
+ height:18px;
+}
+#companyModuleContainer .ef-mst-folder-head-sm h3{
+ font-size:13px;
+ margin:0;
+ line-height:1.2;
+}
+#companyModuleContainer .ef-mst-folder-head-sm p{
+ font-size:10.5px;
+ margin:1px 0 0;
+ color:#64748b;
+}
+#companyModuleContainer .ef-mst-group-pill.is-has-active{
+ background:#ecfdf5;
+ color:#065f46;
+ border-color:#a7f3d0;
+}
+#companyModuleContainer .ef-mst-sub-grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fill,minmax(178px,1fr));
+ gap:10px 8px;
+ padding-top:6px;
+}
+.ef-mst-sub-folder{
+ position:relative;
+ display:flex;
+ align-items:center;
+ gap:7px;
+ width:100%;
+ min-height:42px;
+ padding:6px 8px 5px;
+ border:1px solid #cbd5e1;
+ border-radius:0 6px 6px 6px;
+ background:#ffffff;
+ text-align:left;
+ cursor:pointer;
+ transition:border-color 0.12s ease,background 0.12s ease,transform 0.1s ease,box-shadow 0.12s ease;
+}
+.ef-mst-sub-folder::before{
+ content:"";
+ position:absolute;
+ top:-5px;
+ left:-1px;
+ width:34%;
+ min-width:34px;
+ max-width:54px;
+ height:5px;
+ border-radius:3px 5px 0 0;
+ background:var(--folder-tone,#94a3b8);
+}
+.ef-mst-sub-folder.is-planned{
+ background:#f8fafc;
+ border-color:#e2e8f0;
+}
+.ef-mst-sub-folder.is-planned::before{
+ background:#cbd5e1;
+}
+.ef-mst-sub-folder:hover{
+ transform:translateY(-1px);
+ border-color:var(--folder-tone,#1d4ed8);
+ background:#f8fbff;
+ box-shadow:0 3px 8px rgba(15,23,42,0.08);
+}
+.ef-mst-sub-ico{
+ flex:0 0 18px;
+ width:18px;
+ height:15px;
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+}
+.ef-mst-sub-ico svg{
+ width:17px;
+ height:14px;
+}
+.ef-mst-sub-copy{
+ display:flex;
+ flex-direction:column;
+ min-width:0;
+ flex:1;
+ gap:2px;
+}
+.ef-mst-sub-name{
+ font-size:11px;
+ font-weight:700;
+ color:#0f172a;
+ line-height:1.18;
+ white-space:nowrap;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+.ef-mst-sub-folder.is-planned .ef-mst-sub-name{
+ color:#334155;
+ font-weight:600;
+}
+.ef-mst-sub-meta{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:4px;
+}
+.ef-mst-sub-meta code{
+ font-family:"Roboto Mono",monospace;
+ font-size:8.5px;
+ color:#64748b;
+ font-weight:700;
+}
+.ef-mst-sub-tag{
+ font-size:8px;
+ font-weight:800;
+ letter-spacing:0.04em;
+ padding:0 4px;
+ border-radius:2px;
+ line-height:1.4;
+}
+.ef-mst-sub-tag.is-live{
+ background:#dcfce7;
+ color:#14532d;
+}
+.ef-mst-sub-tag.is-res{
+ background:#e2e8f0;
+ color:#64748b;
+}
+#companyModuleContainer .ef-mst-empty{
+ padding:22px;
+ text-align:center;
+ font-size:12px;
+ color:#64748b;
+ border:1px dashed #cbd5e1;
+ border-radius:8px;
+ background:#f8fafc;
 }
 
 /* ========================================================

@@ -1427,158 +1427,368 @@ function renderCentralizedMasterWorkspace(host){
  const compName=document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY";
  const branchName=window.erpBranch?.activeName()||"HEAD OFFICE";
  const branchCode=document.documentElement.dataset.activeBranchCode||"";
+ const escHtml=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 
- const masterModuleRegistry=[
-  {
-   code:"LSM-01",group:"LEAD_SOURCE",title:"Lead Source Master",shortDesc:"Approved CRM lead sources",badge:"ACTIVE",ready:true,
-   description:"Independent reference list for approved CRM lead sources.",
-   tone:"blue",enabled:true,open:()=>leadSourceMaster()
-  },
-  {
-   code:"CST-01",group:"CUSTOMER",title:"Customer Master",shortDesc:"Customer register",badge:"PENDING",ready:false,
-   description:"Central customer register and statutory customer records.",
-   tone:"teal",enabled:false,open:()=>customerMaster()
-  },
-  {
-   code:"PRT-01",group:"PARTY",title:"Party Master",shortDesc:"Customer, Supplier, Transporter",badge:"ACTIVE",ready:true,
-   description:"Reusable company-wide register for Customer, Supplier, Transporter, Consignor and Consignee roles.",
-   tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
-  },
-  {
-   code:"VHC-01",group:"VEHICLE",title:"Vehicle Master",shortDesc:"Basic + Body details (2 tabs)",icon:"truck",badge:"ACTIVE",ready:true,
-   description:"Auto Vehicle ID, Basic Details & Body Details.",
-   tone:"emerald",enabled:true,open:()=>vehicleBasicMaster({forceReload:true})
-  },
-  {
-   code:"VHC-REG",group:"VEHICLE",title:"Vehicle Register",shortDesc:"Vehicle Master list + Excel",icon:"grid",badge:"ACTIVE",ready:true,
-   description:"Vehicle Master Register (Basic & Body details) with filters, attachments & Excel export.",
-   tone:"teal",enabled:true,open:()=>vehicleMasterRegister({forceReload:true})
-  },
-  {
-   code:"TCM-GST",group:"TAX_COMPLIANCE",title:"GST Classification",shortDesc:"GST Rate Classification (Excel)",badge:"ACTIVE",ready:true,
-   description:"Simple Excel GST Rate Classification sheet with HSN/SAC lookup, FCM/RCM, Schedule III / Non-GST & legal sources.",
-   tone:"emerald",enabled:true,open:()=>openGstMaster({forceReload:true})
-  },
-  {
-   code:"TCM-IT",group:"TAX_COMPLIANCE",title:"Income Tax Classification",shortDesc:"TDS & TCS Master (TAX-01)",badge:"ACTIVE",ready:true,
-   description:"Income Tax TDS & TCS sections, threshold limits and rates.",
-   tone:"blue",enabled:true,open:()=>openTaxMaster({forceReload:true})
-  },
-  {
-   code:"TCM-CA",group:"TAX_COMPLIANCE",title:"Com Act Classification",shortDesc:"Companies Act — Form Pending",badge:"PENDING",ready:false,
-   description:"Reserved folder for Companies Act compliance classification.",
-   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"com_act",forceReload:true})
-  },
-  {
-   code:"TCM-PTAX",group:"TAX_COMPLIANCE",title:"PTAX Compliance Classification",shortDesc:"Form not decided yet",badge:"PENDING",ready:false,
-   description:"Reserved folder for Professional Tax compliance classification.",
-   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"ptax",forceReload:true})
-  },
-  {
-   code:"TCM-EPFO",group:"TAX_COMPLIANCE",title:"EPFO Compliance Classification",shortDesc:"Form not decided yet",badge:"PENDING",ready:false,
-   description:"Reserved folder for EPFO compliance classification.",
-   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"epfo",forceReload:true})
-  },
-  {
-   code:"TCM-ESIC",group:"TAX_COMPLIANCE",title:"ESIC Compliance Classification",shortDesc:"Form not decided yet",badge:"PENDING",ready:false,
-   description:"Reserved folder for ESIC compliance classification.",
-   tone:"slate",enabled:true,open:()=>openTaxComplianceMaster({folder:"esic",forceReload:true})
-  },
-  {
-   code:"EMP-01",group:"ORG",title:"Employee Master",
-   description:"Company employee, department, designation and branch assignment records.",
-   tone:"purple",enabled:false,open:()=>employeeMaster()
-  },
-  {
-   code:"BRN-01",group:"ORG",title:"Branch Master",
-   description:"Company branch offices, addresses and branch access records.",
-   tone:"teal",enabled:false,open:()=>branchMaster()
-  },
-  {
-   code:"SUP-01",group:"ORG",title:"Supplier Master",
-   description:"Supplier requirements and data structure are awaiting final approval.",
-   tone:"slate",enabled:false,open:null
-  }
- ];
-
- const masterGroups=[
-  {
-   id:"PARTY",
-   tabLabel:"GROUP 01 · PARTY",
-   title:"Party Master Group",
-   subtitle:"Company-wide reusable Party Register for Customer, Supplier, Transporter, Consignor and Consignee roles.",
-   tone:"#0f766e",
-   unit:["FOLDER","FOLDERS"]
-  },
-  {
-   id:"LEAD_SOURCE",
-   tabLabel:"GROUP 02 · LEAD SOURCE",
-   title:"Lead Source Master",
-   subtitle:"Independent reference list for approved CRM lead sources.",
-   tone:"#2563eb",
-   unit:["FOLDER","FOLDERS"]
-  },
-  {
-   id:"VEHICLE",
-   tabLabel:"GROUP 03 · VEHICLE",
-   title:"Vehicle Master",
-   subtitle:"Vehicle Master (Basic & Body details) and Vehicle Register. Compliance & Maintenance are in Operations; Accounting mapping is in Finance.",
-   tone:"#1d4ed8",
-   unit:["FOLDER","FOLDERS"]
-  },
-  {
-   id:"TAX_COMPLIANCE",
-   tabLabel:"GROUP 04 · TAX CLASSIFICATION",
-   title:"Tax Classification",
-   subtitle:"6 statutory folders — GST Classification (Excel Rate Sheet) & Income Tax (TDS/TCS) active; others reserved.",
-   tone:"#0f766e",
-   unit:["FOLDER","FOLDERS"]
-  }
- ];
-
- const toneHex={emerald:"#0f766e",teal:"#0d9488",blue:"#1d4ed8",amber:"#b45309",purple:"#6d28d9",slate:"#64748b"};
- const folderSvg=fill=>`<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h6l2 2.5H21.5A1.5 1.5 0 0 1 23 6v11.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 17.5z" fill="${fill}"/></svg>`;
-
- const renderFolderTile=module=>{
-  const fill=module.ready?(toneHex[module.tone]||"#1d4ed8"):"#94a3b8";
-  return `
-   <button type="button" class="ef-mst-folder-tile ${module.ready?"is-active":"is-pending"}" data-master-open="${module.code}" style="--folder-tone:${fill};" title="${module.title} — ${module.description}">
-    <span class="ef-mst-folder-ico" aria-hidden="true">${folderSvg(fill)}</span>
-    <span class="ef-mst-folder-meta">
-     <span class="ef-mst-folder-top">
-      <span class="ef-mst-folder-code">${module.code}</span>
-      <span class="ef-mst-folder-badge ${module.ready?"is-ready":"is-muted"}">${module.badge||(module.ready?"ACTIVE":"PENDING")}</span>
-     </span>
-     <strong>${module.title}</strong>
-     <small>${module.shortDesc||module.description}</small>
-    </span>
-   </button>
-  `;
+ const openTcode=code=>window.erpTcodeRouter?.open?.(code,{forceSameTab:true});
+ const actions={
+  "CMP-01":()=>openTcode("CMP-01"),
+  "ADM-01":()=>openTcode("ADM-01"),
+  "BRN-01":()=>branchMaster(),
+  "EMP-01":()=>employeeMaster(),
+  "GL-01":()=>openGlMaster({forceReload:true}),
+  "TCM-01":()=>openTaxComplianceMaster({forceReload:true}),
+  "GST-001":()=>openGstMaster({forceReload:true}),
+  "TAX-01":()=>openTaxMaster({forceReload:true}),
+  "PRT-01":()=>partyMaster({forceSameTab:true}),
+  "LSM-01":()=>leadSourceMaster(),
+  "VHC-01":()=>vehicleBasicMaster({forceReload:true}),
+  "VHC-REG":()=>vehicleMasterRegister({forceReload:true})
  };
 
- const groupedHtml=masterGroups.map(grp=>{
-  const items=masterModuleRegistry.filter(m=>m.enabled&&m.group===grp.id);
-  if(!items.length)return "";
-  const countLabel=`${items.length} ${items.length===1?grp.unit[0]:grp.unit[1]}`;
-  return `
-   <details class="ef-mst-group-block ef-mst-folder-group is-${grp.id.toLowerCase()}" style="--grp-tone:${grp.tone};" open aria-label="${grp.title}">
-    <summary class="ef-mst-group-head ef-mst-folder-group-head">
-     <span class="ef-mst-folder-tab" aria-hidden="true">${grp.tabLabel}</span>
-     <div class="ef-mst-group-title-row">
-      <span class="ef-mst-big-folder" aria-hidden="true">${folderSvg(grp.tone)}</span>
-      <div>
-       <h3>${grp.title}</h3>
-       <p>${grp.subtitle}</p>
-      </div>
-     </div>
-     <span class="ef-mst-group-pill">${countLabel}</span>
-    </summary>
-    <div class="ef-mst-folder-grid">
-     ${items.map(renderFolderTile).join("")}
-    </div>
-   </details>
-  `;
- }).join("");
+ // Tuple: [name, activeCodeOrNull, optionalNote]
+ const standardMasterGroups=[
+  {
+   id:"ORG_ADMIN",num:"01",title:"Organization & Administration",tone:"#1d4ed8",defaultOpen:true,
+   subtitle:"Company, branch, business units, users, roles, permissions, FY & numbering.",
+   items:[
+    ["Company Master","CMP-01"],
+    ["Branch Master","BRN-01"],
+    ["Business Unit Master"],
+    ["Department Master"],
+    ["Division Master"],
+    ["Employee Master","EMP-01"],
+    ["Designation Master"],
+    ["User Master","ADM-01","Opens Administration (System Admin login required)"],
+    ["Role Master","ADM-01","Opens Administration (System Admin login required)"],
+    ["Permission Master","ADM-01","Opens Administration (System Admin login required)"],
+    ["Financial Year Master"],
+    ["Holiday Calendar Master"],
+    ["Shift Master"],
+    ["Approval Workflow Master"],
+    ["Numbering Series Master"]
+   ]
+  },
+  {
+   id:"ACCT_FIN",num:"02",title:"Accounting & Finance",tone:"#0f766e",defaultOpen:true,
+   subtitle:"GL Chart of Accounts, Tax Classification (6 statutory folders), GST, TDS/TCS, HSN/SAC & banking.",
+   items:[
+    ["Chart of Accounts (GL) Master","GL-01"],
+    ["Account Group Master"],
+    ["Account Sub-Group Master"],
+    ["Cost Center Master"],
+    ["Profit Center Master"],
+    ["Bank Master"],
+    ["Cash Account Master"],
+    ["Payment Terms Master"],
+    ["Payment Mode Master"],
+    ["Voucher Type Master"],
+    ["Tax Master","TCM-01","Tax Classification hub (GST, Income Tax, Com Act, PTAX, EPFO, ESIC)"],
+    ["GST Rate Master","GST-001"],
+    ["TDS Section Master","TAX-01"],
+    ["TCS Master","TAX-01"],
+    ["HSN / SAC Master","GST-001","Maintained inside GST Rate Classification sheet"],
+    ["Currency Master"],
+    ["Budget Head Master"],
+    ["Credit Control Master"]
+   ]
+  },
+  {
+   id:"CUST_PARTNER",num:"03",title:"Customer & Business Partner",tone:"#0d9488",defaultOpen:true,
+   subtitle:"Customers, consignors, consignees, brokers, rate contracts & CRM lead sources (Party Master PRT-01).",
+   items:[
+    ["Customer Master","PRT-01","Mapped to reusable Party Master (Customer role)"],
+    ["Customer Group Master"],
+    ["Customer Category Master"],
+    ["Customer Type Master"],
+    ["Customer Address Master"],
+    ["Customer Contact Master"],
+    ["Customer Credit Terms Master"],
+    ["Customer Rate Contract Master"],
+    ["Consignor Master","PRT-01","Mapped to reusable Party Master (Consignor role)"],
+    ["Consignee Master","PRT-01","Mapped to reusable Party Master (Consignee role)"],
+    ["Broker Master"],
+    ["Business Agent Master"],
+    ["Lead Source Master","LSM-01","Existing CRM approved lead source list"]
+   ]
+  },
+  {
+   id:"VENDOR_SUP",num:"04",title:"Vendor & Supplier",tone:"#2563eb",defaultOpen:true,
+   subtitle:"Vendors, transport contractors, workshops, fuel/tyre/spare suppliers & insurers.",
+   items:[
+    ["Vendor Master","PRT-01","Mapped to reusable Party Master (Supplier role)"],
+    ["Vendor Group Master"],
+    ["Vendor Category Master"],
+    ["Vendor Type Master"],
+    ["Vendor Payment Terms Master"],
+    ["Vendor Contact Master"],
+    ["Vendor Address Master"],
+    ["Workshop Master"],
+    ["Fuel Supplier Master"],
+    ["Tyre Supplier Master"],
+    ["Spare Parts Supplier Master"],
+    ["Insurance Provider Master"],
+    ["Transport Contractor Master","PRT-01","Mapped to reusable Party Master (Transporter role)"]
+   ]
+  },
+  {
+   id:"VEHICLE_FLEET",num:"05",title:"Vehicle & Fleet",tone:"#047857",defaultOpen:true,
+   subtitle:"Vehicle Master (Basic & Body), Vehicle Register & fleet specification masters.",
+   items:[
+    ["Vehicle Master","VHC-01","Basic + Body details (2 tabs)"],
+    ["Vehicle Register","VHC-REG","Existing Vehicle Master Register + Excel export"],
+    ["Vehicle Category Master"],
+    ["Vehicle Type Master"],
+    ["Vehicle Make Master"],
+    ["Vehicle Model Master"],
+    ["Vehicle Variant Master"],
+    ["Vehicle Body Type Master"],
+    ["Vehicle Goods Type Master"],
+    ["Vehicle Ownership Type Master"],
+    ["Fuel Type Master"],
+    ["Engine Type Master"],
+    ["Transmission Type Master"],
+    ["Axle Configuration Master"],
+    ["Tyre Specification Master"],
+    ["Battery Specification Master"],
+    ["Vehicle Status Master"],
+    ["Vehicle Attachment Type Master"],
+    ["Vehicle Usage Type Master"]
+   ]
+  },
+  {
+   id:"VEHICLE_COMP",num:"06",title:"Vehicle Compliance",tone:"#4338ca",defaultOpen:false,
+   subtitle:"Insurance, RC, FC, National/State Permits, PUC & tax types (live entry stays in Operation → VHC-02).",
+   items:[
+    ["Compliance Type Master"],
+    ["Insurance Type Master"],
+    ["Insurance Provider Master"],
+    ["Registration Certificate (RC) Type Master"],
+    ["Fitness Certificate (FC) Type Master"],
+    ["National Permit Type Master"],
+    ["State Permit Type Master"],
+    ["Goods Carriage Permit Type Master"],
+    ["Pollution Certificate (PUC) Type Master"],
+    ["Road Tax Type Master"],
+    ["Green Tax Type Master"],
+    ["Hazardous Goods Authorization Master"],
+    ["All India Permit Type Master"],
+    ["Issuing Authority Master"],
+    ["Compliance Applicability Master"],
+    ["Document Expiry Alert Master"]
+   ]
+  },
+  {
+   id:"DRIVER_HR",num:"07",title:"Driver & Manpower",tone:"#6d28d9",defaultOpen:false,
+   subtitle:"Drivers, helpers, licences, salary/allowances, advances, training & medical fitness.",
+   items:[
+    ["Driver Master"],
+    ["Helper Master"],
+    ["Driver Category Master"],
+    ["Driving Licence Class Master"],
+    ["Driving Licence Type Master"],
+    ["Driver Employment Type Master"],
+    ["Driver Salary Type Master"],
+    ["Driver Allowance Type Master"],
+    ["Driver Advance Type Master"],
+    ["Driver Training Type Master"],
+    ["Driver Document Type Master"],
+    ["Driver Status Master"],
+    ["Medical Fitness Type Master"]
+   ]
+  },
+  {
+   id:"TRANSPORT_TRIP",num:"08",title:"Transport & Trip",tone:"#0369a1",defaultOpen:false,
+   subtitle:"Routes, geography (City/State/PIN), trip types, freight, load, LR & status reasons.",
+   items:[
+    ["Route Master"],
+    ["Route Category Master"],
+    ["Location Master"],
+    ["City Master"],
+    ["State Master"],
+    ["District Master"],
+    ["Country Master"],
+    ["PIN Code Master"],
+    ["Trip Type Master"],
+    ["Trip Category Master"],
+    ["Freight Type Master"],
+    ["Load Type Master"],
+    ["Goods / Material Master"],
+    ["Packaging Type Master"],
+    ["Delivery Type Master"],
+    ["Delivery Terms Master"],
+    ["LR Type Master"],
+    ["Trip Status Master"],
+    ["Delay Reason Master"],
+    ["Cancellation Reason Master"],
+    ["Loading Type Master"],
+    ["Unloading Type Master"]
+   ]
+  },
+  {
+   id:"FUEL_MGMT",num:"09",title:"Fuel Management",tone:"#b45309",defaultOpen:false,
+   subtitle:"Fuel products, stations, rates, cards, tank capacity, issue types & mileage standards.",
+   items:[
+    ["Fuel Product Master"],
+    ["Fuel Type Master"],
+    ["Fuel Station Master"],
+    ["Fuel Rate Master"],
+    ["Fuel Card Master"],
+    ["Fuel Tank Capacity Master"],
+    ["Fuel Issue Type Master"],
+    ["Fuel Consumption Standard Master"],
+    ["Fuel Payment Mode Master"]
+   ]
+  },
+  {
+   id:"MAINT_REPAIR",num:"10",title:"Maintenance & Repair",tone:"#c2410c",defaultOpen:false,
+   subtitle:"Engine, Transmission, Brake, Electrical, Cooling, Suspension, Chassis, Body, Trailer & Hydraulic (live entry in Operation → VHC-03).",
+   items:[
+    ["Maintenance Category Master"],
+    ["Maintenance Type Master"],
+    ["Maintenance Item Master"],
+    ["Maintenance Checklist Master"],
+    ["Preventive Maintenance Master"],
+    ["Breakdown Type Master"],
+    ["Breakdown Reason Master"],
+    ["Repair Type Master"],
+    ["Service Interval Master"],
+    ["Workshop Category Master"],
+    ["Labour Type Master"],
+    ["Maintenance Priority Master"],
+    ["Maintenance Status Master"],
+    ["Maintenance Expense Ledger Mapping Master"]
+   ]
+  },
+  {
+   id:"TYRE_MGMT",num:"11",title:"Tyre Management",tone:"#334155",defaultOpen:false,
+   subtitle:"Tyre brands, models, sizes, patterns, positions, retreading & disposal reasons.",
+   items:[
+    ["Tyre Brand Master"],
+    ["Tyre Model Master"],
+    ["Tyre Size Master"],
+    ["Tyre Pattern Master"],
+    ["Tyre Type Master"],
+    ["Tyre Position Master"],
+    ["Tyre Category Master"],
+    ["Retreading Type Master"],
+    ["Tyre Replacement Reason Master"],
+    ["Tyre Status Master"],
+    ["Tyre Disposal Reason Master"]
+   ]
+  },
+  {
+   id:"INV_STORES",num:"12",title:"Inventory & Stores",tone:"#0f766e",defaultOpen:false,
+   subtitle:"Items, groups, brands, warehouses, stores, racks/bins, UOM & valuation methods.",
+   items:[
+    ["Item Master"],
+    ["Item Group Master"],
+    ["Item Category Master"],
+    ["Item Subcategory Master"],
+    ["Brand Master"],
+    ["Manufacturer Master"],
+    ["Warehouse Master"],
+    ["Store Master"],
+    ["Rack / Bin Master"],
+    ["Unit of Measurement (UOM) Master"],
+    ["Item Conversion Master"],
+    ["Stock Valuation Method Master"],
+    ["Reorder Level Master"],
+    ["Stock Adjustment Reason Master"],
+    ["Stock Issue Type Master"]
+   ]
+  },
+  {
+   id:"TOLL_EXPENSE",num:"13",title:"Toll & Expense",tone:"#7c3aed",defaultOpen:false,
+   subtitle:"Toll plazas, FASTag banks/accounts, expense hierarchy & GL allocation mapping.",
+   items:[
+    ["Toll Plaza Master"],
+    ["Toll Category Master"],
+    ["FASTag Bank Master"],
+    ["FASTag Account Master"],
+    ["Expense Category Master"],
+    ["Expense Type Master"],
+    ["Expense Subcategory Master"],
+    ["Expense Approval Type Master"],
+    ["Expense Ledger Mapping Master"],
+    ["Expense Allocation Type Master"]
+   ]
+  },
+  {
+   id:"LOC_INFRA",num:"14",title:"Location & Infrastructure",tone:"#0284c7",defaultOpen:false,
+   subtitle:"Warehouses, godowns, parking, loading/unloading points, check posts & transit hubs.",
+   items:[
+    ["Warehouse Master"],
+    ["Godown Master"],
+    ["Parking Location Master"],
+    ["Loading Point Master"],
+    ["Unloading Point Master"],
+    ["Workshop Location Master"],
+    ["Fuel Station Location Master"],
+    ["Check Post Master"],
+    ["Border Check Post Master"],
+    ["Transit Point Master"]
+   ]
+  },
+  {
+   id:"RISK_CLAIMS",num:"15",title:"Accident, Claims & Risk",tone:"#be123c",defaultOpen:false,
+   subtitle:"Accident/incident classification, damages, insurance claims, police & recovery agencies.",
+   items:[
+    ["Accident Type Master"],
+    ["Accident Reason Master"],
+    ["Incident Category Master"],
+    ["Damage Type Master"],
+    ["Insurance Claim Type Master"],
+    ["Insurance Claim Status Master"],
+    ["Police Station Master"],
+    ["Recovery Agency Master"],
+    ["Claim Settlement Type Master"],
+    ["Breakdown Assistance Type Master"]
+   ]
+  },
+  {
+   id:"DOC_NOTIFY",num:"16",title:"Document & Notification",tone:"#475569",defaultOpen:false,
+   subtitle:"Document types, attachment rules, alerts, reminders, email & SMS templates.",
+   items:[
+    ["Document Type Master"],
+    ["Document Category Master"],
+    ["Document Subcategory Master"],
+    ["Attachment Type Master"],
+    ["Notification Type Master"],
+    ["Alert Type Master"],
+    ["Reminder Frequency Master"],
+    ["Email Template Master"],
+    ["SMS Template Master"],
+    ["Notification Template Master"]
+   ]
+  }
+ ];
+
+ const allItems=[];
+ standardMasterGroups.forEach(g=>{
+  g.items.forEach((raw,idx)=>{
+   const [name,activeCode,note]=raw;
+   const code=`${g.num}-${String(idx+1).padStart(2,"0")}`;
+   const ready=Boolean(activeCode&&actions[activeCode]);
+   allItems.push({
+    key:`${g.id}_${idx}`,
+    groupId:g.id,
+    groupNum:g.num,
+    groupTitle:g.title,
+    tone:g.tone,
+    subCode:activeCode||code,
+    seqCode:code,
+    name,
+    ready,
+    activeCode:activeCode||"",
+    note:note||""
+   });
+  });
+ });
+
+ const totalGroups=standardMasterGroups.length;
+ const totalFolders=allItems.length;
+ const activeFolders=allItems.filter(x=>x.ready).length;
+ const folderSvg=fill=>`<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h6l2 2.5H21.5A1.5 1.5 0 0 1 23 6v11.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 17.5z" fill="${fill}"/></svg>`;
 
  host.innerHTML=`
   <section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
@@ -1589,8 +1799,8 @@ function renderCentralizedMasterWorkspace(host){
       <path d="m4.3 7.3 7.7 4 7.7-4M12 11.3V21M8 5.1l8 4.2"></path>
      </svg>
     </div>
-    <span>MASTER <i>•</i> CENTRALIZED MASTER DATA</span>
-    <span class="erp-form-id-badge ef-mst-header-badge">MASTER CONTROL</span>
+    <span>MASTER <i>•</i> STANDARD MASTER REGISTER (16 GROUPS)</span>
+    <span class="erp-form-id-badge ef-mst-header-badge">MASTER MANAGEMENT</span>
     <div class="ef-header-actions">
      <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
     </div>
@@ -1605,40 +1815,148 @@ function renderCentralizedMasterWorkspace(host){
        </svg>
       </span>
       <div class="ef-mst-banner-copy">
-       <span class="ef-mst-eyebrow">MASTER DATA GOVERNANCE</span>
-       <strong>${compName} <i>•</i> CENTRALIZED MASTER REGISTERS</strong>
-       <p>Organized as domain folders: Party, Lead Source, Vehicle and Tax Classification.</p>
+       <span class="ef-mst-eyebrow">RAJA LOGISTICS ERP · MASTER MANAGEMENT</span>
+       <strong>${escHtml(compName)} <i>•</i> ${totalGroups} STANDARD MASTER GROUPS</strong>
+       <p>${totalFolders} sub-module folders organized group-wise. ${activeFolders} linked to active forms; remaining folders reserved cleanly.</p>
       </div>
      </div>
      <div class="ef-mst-banner-context">
       <span class="ef-mst-context-label">ACTIVE WORKING BRANCH</span>
-      <strong>${branchName}${branchCode?" · "+branchCode:""}</strong>
-      <small>COMPANY-WIDE MASTER CONTROL</small>
+      <strong>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</strong>
+      <small>OPS: VHC-02 / VHC-03 · FIN: VHC-04</small>
      </div>
     </section>
 
-    <div class="ef-mst-section-head">
-     <div>
-      <span class="ef-mst-section-kicker">MASTER REGISTER DIRECTORY</span>
-      <h2>Available Master Folders</h2>
-      <p>Click any folder tile to open the form directly. Click a group header to collapse or expand.</p>
+    <div class="ef-mst-toolbar" role="region" aria-label="Master folder filters">
+     <input type="text" id="efMstSearch" name="master_folder_search" aria-label="Search master group or sub-module folder" class="ef-mst-search" autocomplete="off" placeholder="Search 16 groups or master name (e.g. Vehicle, GST, Tyre, Driver, Route)...">
+     <div class="ef-mst-filter-row">
+      <button type="button" class="ef-mst-fbtn is-on" data-mst-filter="ALL">All (${totalFolders})</button>
+      <button type="button" class="ef-mst-fbtn" data-mst-filter="ACTIVE">Active (${activeFolders})</button>
+      <button type="button" class="ef-mst-fbtn" data-mst-filter="PLANNED">Reserved (${totalFolders-activeFolders})</button>
+      <button type="button" class="ef-mst-fbtn" id="efMstExpandAll">Expand All</button>
+      <button type="button" class="ef-mst-fbtn" id="efMstCollapseAll">Collapse All</button>
      </div>
-     <span class="ef-mst-count-pill"><b>${String(masterModuleRegistry.filter(module=>module.enabled).length).padStart(2,"0")}</b> FOLDERS &amp; FORMS</span>
     </div>
 
-    <div class="ef-mst-groups-stack">
-     ${groupedHtml}
+    <div class="ef-mst-info-bar" id="efMstInfoBar" hidden role="status" aria-live="polite">
+     <span id="efMstInfoText"></span>
+     <button type="button" class="ef-mst-info-x" id="efMstInfoX" aria-label="Dismiss notice">&times;</button>
     </div>
+
+    <div class="ef-mst-groups-stack ef-mst-groups-16" id="efMstGroupsStack"></div>
    </div>
   </section>`;
 
- host.querySelectorAll("[data-master-open]").forEach(button=>{
-  button.addEventListener("click",()=>{
-   const module=masterModuleRegistry.find(item=>item.code===button.dataset.masterOpen);
-   if(module?.enabled&&typeof module.open==="function")module.open();
+ const stack=document.getElementById("efMstGroupsStack");
+ const searchEl=document.getElementById("efMstSearch");
+ const infoBar=document.getElementById("efMstInfoBar");
+ const infoText=document.getElementById("efMstInfoText");
+ document.getElementById("efMstInfoX").onclick=()=>{infoBar.hidden=true;};
+
+ let activeFilter="ALL";
+ let userExpandState=new Map();
+ standardMasterGroups.forEach(g=>userExpandState.set(g.id,g.defaultOpen));
+
+ function showNotice(msg){
+  infoText.textContent=msg;
+  infoBar.hidden=false;
+ }
+
+ function renderGroups(){
+  const q=searchEl.value.trim().toLowerCase();
+  const html=standardMasterGroups.map(grp=>{
+   let items=allItems.filter(x=>x.groupId===grp.id);
+   if(activeFilter==="ACTIVE")items=items.filter(x=>x.ready);
+   else if(activeFilter==="PLANNED")items=items.filter(x=>!x.ready);
+
+   const groupMatches=q&&(`${grp.num} ${grp.title} ${grp.subtitle}`).toLowerCase().includes(q);
+   if(q&&!groupMatches){
+    items=items.filter(x=>(`${x.name} ${x.subCode} ${x.seqCode} ${x.note}`).toLowerCase().includes(q));
+   }
+   if(!items.length)return "";
+
+   const grpAll=allItems.filter(x=>x.groupId===grp.id);
+   const grpAct=grpAll.filter(x=>x.ready).length;
+   const isOpen=q||activeFilter==="ACTIVE"?true:Boolean(userExpandState.get(grp.id));
+   const pill=grpAct>0?`${grpAct} ACTIVE · ${grpAll.length} FOLDERS`:`${grpAll.length} FOLDERS`;
+
+   const tiles=items.map(it=>{
+    const fill=it.ready?grp.tone:"#94a3b8";
+    const tip=it.ready?`${it.name} [${it.activeCode}]${it.note?" — "+it.note:""}`:`${it.name} [${it.seqCode}] — Reserved in ${grp.num} ${grp.title}`;
+    return `
+     <button type="button" class="ef-mst-sub-folder ${it.ready?"is-active":"is-planned"}" data-mst-key="${it.key}" style="--folder-tone:${fill};" title="${escHtml(tip)}">
+      <span class="ef-mst-sub-ico" aria-hidden="true">${folderSvg(fill)}</span>
+      <span class="ef-mst-sub-copy">
+       <span class="ef-mst-sub-name">${escHtml(it.name)}</span>
+       <span class="ef-mst-sub-meta">
+        <code>${escHtml(it.ready?it.activeCode:it.seqCode)}</code>
+        <span class="ef-mst-sub-tag ${it.ready?"is-live":"is-res"}">${it.ready?"OPEN":"SOON"}</span>
+       </span>
+      </span>
+     </button>`;
+   }).join("");
+
+   return `
+    <details class="ef-mst-group-block ef-mst-folder-group ef-mst-folder-group-sm" data-grp-id="${grp.id}" style="--grp-tone:${grp.tone};" ${isOpen?"open":""} aria-label="${escHtml(grp.num+" "+grp.title)}">
+     <summary class="ef-mst-group-head ef-mst-folder-group-head ef-mst-folder-head-sm">
+      <span class="ef-mst-folder-tab" aria-hidden="true">GROUP ${grp.num}</span>
+      <div class="ef-mst-group-title-row">
+       <span class="ef-mst-big-folder ef-mst-sm-folder" aria-hidden="true">${folderSvg(grp.tone)}</span>
+       <div>
+        <h3>${escHtml(grp.title)}</h3>
+        <p>${escHtml(grp.subtitle)}</p>
+       </div>
+      </div>
+      <span class="ef-mst-group-pill ${grpAct>0?"is-has-active":""}">${pill}</span>
+     </summary>
+     <div class="ef-mst-sub-grid">
+      ${tiles}
+     </div>
+    </details>`;
+  }).join("");
+
+  stack.innerHTML=html||`<div class="ef-mst-empty">No master groups or sub-module folders match "${escHtml(searchEl.value.trim())}".</div>`;
+
+  stack.querySelectorAll("details[data-grp-id]").forEach(det=>{
+   det.addEventListener("toggle",()=>{
+    if(!searchEl.value.trim()&&activeFilter!=="ACTIVE"){
+     userExpandState.set(det.dataset.grpId,det.open);
+    }
+   });
+  });
+
+  stack.querySelectorAll("[data-mst-key]").forEach(btn=>{
+   btn.addEventListener("click",()=>{
+    const item=allItems.find(x=>x.key===btn.dataset.mstKey);
+    if(!item)return;
+    if(item.ready&&actions[item.activeCode]){
+     infoBar.hidden=true;
+     actions[item.activeCode]();
+     return;
+    }
+    showNotice(`[${item.seqCode}] ${item.name} (${item.groupNum} · ${item.groupTitle}) — Folder created in Standard Master Register. Form setup pending.`);
+   });
+  });
+ }
+
+ host.querySelectorAll("[data-mst-filter]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+   activeFilter=btn.dataset.mstFilter;
+   host.querySelectorAll("[data-mst-filter]").forEach(b=>b.classList.toggle("is-on",b===btn));
+   renderGroups();
   });
  });
+ document.getElementById("efMstExpandAll").onclick=()=>{
+  standardMasterGroups.forEach(g=>userExpandState.set(g.id,true));
+  renderGroups();
+ };
+ document.getElementById("efMstCollapseAll").onclick=()=>{
+  standardMasterGroups.forEach(g=>userExpandState.set(g.id,false));
+  renderGroups();
+ };
+ searchEl.addEventListener("input",()=>{renderGroups();});
  $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ renderGroups();
 }
 
 function renderNewCrmWorkspace(host){
