@@ -129,11 +129,11 @@ const erpWindowManager=(()=>{
   {code:"LDM-01",label:"Lead Management",mod:"CRM",tone:"amber"},
   {code:"PRT-01",label:"Party Master",mod:"MST",tone:"teal"},
   {code:"MST",label:"Master Hub",mod:"MST",tone:"emerald"},
-  {code:"VHC-01",label:"Vehicle Physical Form",mod:"MST",tone:"emerald"},
-  {code:"VHC-02",label:"Vehicle Compliance Form",mod:"MST",tone:"blue"},
-  {code:"VHC-03",label:"Vehicle Maintenance Form",mod:"MST",tone:"amber"},
-  {code:"VHC-04",label:"Vehicle Accounting Form",mod:"MST",tone:"purple"},
-  {code:"VHC-REG",label:"Vehicle Master Register",mod:"MST",tone:"teal"},
+  {code:"VHC-01",label:"Vehicle Master",mod:"MST",tone:"emerald"},
+  {code:"VHC-02",label:"Vehicle Compliance",mod:"OPS",tone:"blue"},
+  {code:"VHC-03",label:"Vehicle Maintenance",mod:"OPS",tone:"amber"},
+  {code:"VHC-04",label:"Vehicle Accounting",mod:"FIN",tone:"purple"},
+  {code:"VHC-REG",label:"Vehicle Register",mod:"MST",tone:"teal"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
@@ -1139,7 +1139,7 @@ function renderOpsWorkspace(host){
    <div class="ef-ops-notice">
     <div>
      <strong>OPERATIONS EXECUTION WORKSPACE</strong>
-     <p>Operation handles vehicle placement, Lorry Receipt (LR), live transit tracking &amp; POD execution for confirmed orders.</p>
+     <p>Operation handles vehicle placement, LR, live transit tracking, POD execution, and operational fleet Compliance (VHC-02) &amp; Maintenance (VHC-03) linked to Vehicle Master (VHC-01).</p>
     </div>
    </div>
    <div class="ef-ops-grid">
@@ -1167,11 +1167,25 @@ function renderOpsWorkspace(host){
      <p>Upload clean signed POD copies, record shortage/damage remarks &amp; push verified trips to Finance billing.</p>
      <strong>Audit-Ready POD Desk</strong>
     </div>
+    <article class="ef-ops-card is-blue">
+     <span>05 · FLEET COMPLIANCE (VHC-02)</span>
+     <h3>Vehicle Compliance</h3>
+     <p>Registration, RTO, Hypothecation, Insurance, Fitness, Permit &amp; statutory compliance entry/mapping linked to Vehicle Master.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpsOpenVhcComp">OPEN VEHICLE COMPLIANCE →</button>
+    </article>
+    <article class="ef-ops-card is-amber">
+     <span>06 · FLEET MAINTENANCE (VHC-03)</span>
+     <h3>Vehicle Maintenance</h3>
+     <p>Service, repair, tyre &amp; maintenance tracking linked directly to Vehicle Master ID.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpsOpenVhcMaint">OPEN VEHICLE MAINTENANCE →</button>
+    </article>
    </div>
   </div>
  </section>`;
 
  $("efOpsTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efOpsOpenVhcComp").onclick=()=>vehicleComplianceMaster({forceReload:true});
+ $("efOpsOpenVhcMaint").onclick=()=>vehicleMaintenanceMaster({forceReload:true});
 }
 
 /* ========================================================
@@ -1361,6 +1375,11 @@ function renderFinanceWorkspace(host){
      <p>Record outward invoices with auto-fetched GST defaults, Place of Supply evaluation and balanced journal postings.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenSalesVch">OPEN SALES VOUCHER →</button>
     </article>
+    <article class="ef-ops-card is-purple">
+     <span>04 · VEHICLE ACCOUNTING (VHC-04)</span><h3>Vehicle Accounting Mapping</h3>
+     <p>Purchase invoice, supplier, asset GL mapping, loan/hypothecation and Companies Act / IT depreciation linked to Vehicle Master.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenVhcAcct">OPEN VEHICLE ACCOUNTING →</button>
+    </article>
    </div>
   </div>
  </section>`;
@@ -1368,6 +1387,7 @@ function renderFinanceWorkspace(host){
  $("efOpenGlMaster").onclick=()=>openGlMaster();
  $("efOpenPurchaseVch").onclick=()=>openPurchaseVoucher();
  $("efOpenSalesVch").onclick=()=>openSalesVoucher();
+ $("efOpenVhcAcct").onclick=()=>vehicleAccountingMaster({forceReload:true});
 }
 
 function renderTaxRegulatoryWorkspace(host){
@@ -1425,29 +1445,14 @@ function renderCentralizedMasterWorkspace(host){
    tone:"teal",enabled:true,open:()=>partyMaster({forceSameTab:true})
   },
   {
-   code:"VHC-01",group:"VEHICLE",title:"Physical",shortDesc:"Basic + Body (2 tabs)",icon:"truck",badge:"ACTIVE",ready:true,
+   code:"VHC-01",group:"VEHICLE",title:"Vehicle Master",shortDesc:"Basic + Body details (2 tabs)",icon:"truck",badge:"ACTIVE",ready:true,
    description:"Auto Vehicle ID, Basic Details & Body Details.",
-   tone:"emerald",enabled:true,open:()=>openVehicleSubForm("VHC-01","MASTER · VHC-01 PHYSICAL FORM","erpVehiclePhysicalForm")
+   tone:"emerald",enabled:true,open:()=>vehicleBasicMaster({forceReload:true})
   },
   {
-   code:"VHC-02",group:"VEHICLE",title:"Compliance",shortDesc:"Master checklist",icon:"shield",badge:"ACTIVE",ready:true,
-   description:"Registration, RTO, Hypothecation & master compliance requirements.",
-   tone:"blue",enabled:true,open:()=>openVehicleSubForm("VHC-02","MASTER · VHC-02 COMPLIANCE FORM","erpVehicleComplianceForm")
-  },
-  {
-   code:"VHC-03",group:"VEHICLE",title:"Maintenance",shortDesc:"Linked to Vehicle ID",icon:"wrench",badge:"ACTIVE",ready:true,
-   description:"Vehicle maintenance master setup.",
-   tone:"amber",enabled:true,open:()=>openVehicleSubForm("VHC-03","MASTER · VHC-03 MAINTENANCE FORM","erpVehicleMaintenanceForm")
-  },
-  {
-   code:"VHC-04",group:"VEHICLE",title:"Accounting",shortDesc:"Asset, Loan & Dep.",icon:"calc",badge:"ACTIVE",ready:true,
-   description:"Invoice, Supplier, Tax class, Loan & Companies Act Depreciation.",
-   tone:"purple",enabled:true,open:()=>openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm")
-  },
-  {
-   code:"VHC-REG",group:"VEHICLE",title:"Master Register",shortDesc:"All 4 forms + Excel",icon:"grid",badge:"ACTIVE",ready:true,
-   description:"Combined register of VHC-01 to VHC-04 with attachments, completion % & multi-sheet Excel export.",
-   tone:"teal",enabled:true,open:()=>openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister")
+   code:"VHC-REG",group:"VEHICLE",title:"Vehicle Register",shortDesc:"Vehicle Master list + Excel",icon:"grid",badge:"ACTIVE",ready:true,
+   description:"Vehicle Master Register (Basic & Body details) with filters, attachments & Excel export.",
+   tone:"teal",enabled:true,open:()=>vehicleMasterRegister({forceReload:true})
   },
   {
    code:"TCM-GST",group:"TAX_COMPLIANCE",title:"GST Classification",shortDesc:"GST Rate Classification (Excel)",badge:"ACTIVE",ready:true,
@@ -1517,9 +1522,9 @@ function renderCentralizedMasterWorkspace(host){
    id:"VEHICLE",
    tabLabel:"GROUP 03 · VEHICLE",
    title:"Vehicle Master",
-   subtitle:"4 separate Excel-style forms linked by auto Vehicle ID (Physical → Compliance, Maintenance & Accounting).",
+   subtitle:"Vehicle Master (Basic & Body details) and Vehicle Register. Compliance & Maintenance are in Operations; Accounting mapping is in Finance.",
    tone:"#1d4ed8",
-   unit:["FORM","FORMS"]
+   unit:["FOLDER","FOLDERS"]
   },
   {
    id:"TAX_COMPLIANCE",
@@ -2778,7 +2783,8 @@ function openVehicleSubForm(code,title,fnName,opts={}){
   erpWindowManager.focus(code);
   return;
  }
- const host=erpWindowManager.mount(code,{title,tcode:code,module:"MST",fresh:true,onClose:opts.onClose});
+ const modCode=opts.module||"MST";
+ const host=erpWindowManager.mount(code,{title,tcode:code,module:modCode,fresh:true,onClose:opts.onClose});
  if(!host)return;
  const fn=window[fnName];
  if(typeof fn!=="function"){
@@ -2788,11 +2794,11 @@ function openVehicleSubForm(code,title,fnName,opts={}){
  fn({host,api,cid,home,onClose:opts.onClose||(()=>erpWindowManager.close(code)),...opts});
 }
 
-function vehicleBasicMaster(opts={}){return openVehicleSubForm("VHC-01","MASTER · VHC-01 PHYSICAL FORM","erpVehiclePhysicalForm",{forceSameTab:true,...opts});}
-function vehicleComplianceMaster(opts={}){return openVehicleSubForm("VHC-02","MASTER · VHC-02 COMPLIANCE FORM","erpVehicleComplianceForm",{forceSameTab:true,...opts});}
-function vehicleMaintenanceMaster(opts={}){return openVehicleSubForm("VHC-03","MASTER · VHC-03 MAINTENANCE FORM","erpVehicleMaintenanceForm",{forceSameTab:true,...opts});}
-function vehicleAccountingMaster(opts={}){return openVehicleSubForm("VHC-04","MASTER · VHC-04 ACCOUNTING FORM","erpVehicleAccountingForm",{forceSameTab:true,...opts});}
-function vehicleMasterRegister(opts={}){return openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister",{forceSameTab:true,...opts});}
+function vehicleBasicMaster(opts={}){return openVehicleSubForm("VHC-01","MASTER · VHC-01 VEHICLE MASTER","erpVehiclePhysicalForm",{forceSameTab:true,module:"MST",...opts});}
+function vehicleComplianceMaster(opts={}){return openVehicleSubForm("VHC-02","OPERATION · VHC-02 VEHICLE COMPLIANCE","erpVehicleComplianceForm",{forceSameTab:true,module:"OPS",...opts});}
+function vehicleMaintenanceMaster(opts={}){return openVehicleSubForm("VHC-03","OPERATION · VHC-03 VEHICLE MAINTENANCE","erpVehicleMaintenanceForm",{forceSameTab:true,module:"OPS",...opts});}
+function vehicleAccountingMaster(opts={}){return openVehicleSubForm("VHC-04","FINANCE · VHC-04 VEHICLE ACCOUNTING","erpVehicleAccountingForm",{forceSameTab:true,module:"FIN",...opts});}
+function vehicleMasterRegister(opts={}){return openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister",{forceSameTab:true,module:"MST",...opts});}
 
 window.erpForms={
  openVehicleMaster:vehicleBasicMaster,

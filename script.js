@@ -2136,11 +2136,11 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
-    { code: "VHC-01", group: "MASTER", title: "Vehicle Physical Form", module: "MST", desc: "Auto Vehicle ID, Basic Details & Body Details (2 tabs)", aliases: "vehicle physical basic body engine chassis" },
-    { code: "VHC-02", group: "MASTER", title: "Vehicle Compliance Form", module: "MST", desc: "Registration, RTO, Hypothecation, Insurance & 15 statutory checks", aliases: "vehicle compliance rc insurance puc fitness permit hsrp vltd" },
-    { code: "VHC-03", group: "MASTER", title: "Vehicle Maintenance Form", module: "MST", desc: "Maintenance records linked to Vehicle ID", aliases: "vehicle maintenance service repair tyre" },
-    { code: "VHC-04", group: "MASTER", title: "Vehicle Accounting Form", module: "MST", desc: "Accounting & asset records linked to Vehicle ID", aliases: "vehicle accounting asset ledger cost" },
-    { code: "VHC-REG", group: "MASTER", title: "Vehicle Master Register", module: "MST", desc: "Unified register of all 4 Vehicle forms with Excel export", aliases: "vehicle register combined all export master" },
+    { code: "VHC-01", group: "MASTER", title: "Vehicle Master", module: "MST", desc: "Auto Vehicle ID, Basic Details & Body Details (2 tabs)", aliases: "vehicle master physical basic body engine chassis" },
+    { code: "VHC-02", group: "OPERATION", title: "Vehicle Compliance", module: "OPS", desc: "Registration, RTO, Hypothecation, Insurance & statutory checks (Operations)", aliases: "vehicle compliance rc insurance puc fitness permit hsrp vltd ops" },
+    { code: "VHC-03", group: "OPERATION", title: "Vehicle Maintenance", module: "OPS", desc: "Maintenance records linked to Vehicle Master ID (Operations)", aliases: "vehicle maintenance service repair tyre ops" },
+    { code: "VHC-04", group: "FINANCE", title: "Vehicle Accounting Mapping", module: "FIN", desc: "Asset GL, Invoice, Loan & Depreciation mapping linked to Vehicle Master (Finance)", aliases: "vehicle accounting asset ledger cost finance" },
+    { code: "VHC-REG", group: "MASTER", title: "Vehicle Register", module: "MST", desc: "Vehicle Master Register (Basic & Body details) with Excel export", aliases: "vehicle register export master" },
     { code: "TCM-01", group: "MASTER", title: "Tax Classification (TCM-01)", module: "MST", desc: "6 Folders: GST Rate Classification (Excel), Income Tax (TDS/TCS), Com Act, PTAX, EPFO & ESIC", aliases: "tax classification tcm tcm01 gst income tax com act ptax epfo esic" },
     { code: "GST-001", group: "MASTER", title: "GST Rate Classification (Excel)", module: "MST", desc: "Simple Excel GST Rate Classification with HSN/SAC lookup, taxability, effective date & tax % source", aliases: "gst gst001 gst rate hsn sac classification rate cgst sgst igst" },
     { code: "TAX-01", group: "MASTER", title: "Income Tax Classification (TDS & TCS)", module: "MST", desc: "Domestic TDS, Foreign TDS and TCS section directory with date-effective rates and thresholds", aliases: "tax tds tcs income tax section 194 195 206c 397 206aa" },
@@ -2598,20 +2598,20 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (code === "VHC-01" || code === "VHC-02" || code === "VHC-03" || code === "VHC-04" || code === "VHC-REG") {
       const map = {
-        "VHC-01": { fn: "openVehicleMaster", label: "VHC-01 VEHICLE PHYSICAL FORM" },
-        "VHC-02": { fn: "openVehicleCompliance", label: "VHC-02 VEHICLE COMPLIANCE FORM" },
-        "VHC-03": { fn: "openVehicleMaintenance", label: "VHC-03 VEHICLE MAINTENANCE FORM" },
-        "VHC-04": { fn: "openVehicleAccounting", label: "VHC-04 VEHICLE ACCOUNTING FORM" },
-        "VHC-REG": { fn: "openVehicleRegister", label: "VHC-REG VEHICLE MASTER REGISTER" }
+        "VHC-01": { fn: "openVehicleMaster", mod: "MASTER", label: "VHC-01 VEHICLE MASTER" },
+        "VHC-02": { fn: "openVehicleCompliance", mod: "OPERATION", label: "VHC-02 VEHICLE COMPLIANCE" },
+        "VHC-03": { fn: "openVehicleMaintenance", mod: "OPERATION", label: "VHC-03 VEHICLE MAINTENANCE" },
+        "VHC-04": { fn: "openVehicleAccounting", mod: "FINANCE", label: "VHC-04 VEHICLE ACCOUNTING" },
+        "VHC-REG": { fn: "openVehicleRegister", mod: "MASTER", label: "VHC-REG VEHICLE REGISTER" }
       };
       const cfg = map[code];
       if (!window.erpForms?.[cfg.fn]) {
         setTcodeStatus(cfg.label + " IS LOADING...", "error");
         return;
       }
-      prepareWorkspaceModuleScreen("MASTER · " + cfg.label, code);
+      prepareWorkspaceModuleScreen(cfg.mod + " · " + cfg.label, code);
       window.erpForms[cfg.fn]({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED MASTER · " + cfg.label, "success");
+      setTcodeStatus("OPENED " + cfg.mod + " · " + cfg.label, "success");
       if (input) input.value = code;
       return;
     }

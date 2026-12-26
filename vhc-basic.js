@@ -470,14 +470,14 @@
 
   function tcodeSwitcherHtml(activeCode) {
     const items = [
-      { code: "VHC-01", lbl: "01", title: "VHC-01 Physical Form" },
-      { code: "VHC-02", lbl: "02", title: "VHC-02 Compliance Master" },
-      { code: "VHC-03", lbl: "03", title: "VHC-03 Maintenance" },
-      { code: "VHC-04", lbl: "04", title: "VHC-04 Accounting" },
-      { code: "VHC-REG", lbl: "REG", title: "VHC-REG Unified Master Register" }
+      { code: "VHC-01", lbl: "01", title: "VHC-01 Vehicle Master (Master)" },
+      { code: "VHC-02", lbl: "02", title: "VHC-02 Vehicle Compliance (Operation)" },
+      { code: "VHC-03", lbl: "03", title: "VHC-03 Vehicle Maintenance (Operation)" },
+      { code: "VHC-04", lbl: "04", title: "VHC-04 Vehicle Accounting (Finance)" },
+      { code: "VHC-REG", lbl: "REG", title: "VHC-REG Vehicle Register (Master)" }
     ];
     return `
-      <div class="vx-tcode-nav" role="navigation" aria-label="Vehicle Master T-Codes">
+      <div class="vx-tcode-nav" role="navigation" aria-label="Vehicle T-Codes">
         ${items.map(it => `<button type="button" class="vx-tcode-btn ${it.code === activeCode ? "is-active" : ""}" data-nav-tcode="${it.code}" title="${it.title}">${it.lbl}</button>`).join("")}
         <button type="button" class="vx-tcode-btn" data-nav-tcode="GL-01" title="Open Finance → Chart of Accounts (GL-01)" style="background:#eef2ff;color:#3730a3;border-color:#c7d2fe;font-weight:800;">COA</button>
       </div>`;
@@ -1069,7 +1069,7 @@
         <div class="vx-topbar">
           <div class="vx-title">
             <span class="vx-code">VHC-01</span>
-            <h2>Vehicle Physical Form</h2>
+            <h2>Vehicle Master</h2>
             <span class="vx-id-chip" id="${uid}_idChip">AUTO</span>
           </div>
           <div class="vx-actions">
@@ -3637,7 +3637,7 @@
   };
 
   /* =========================================================
-     VHC-REG · UNIFIED VEHICLE MASTER REGISTER (All 4 Forms!)
+     VHC-REG · VEHICLE REGISTER (Master: Basic + Body)
      ========================================================= */
   window.erpVehicleMasterRegister = function erpVehicleMasterRegister(opts = {}) {
     const host = opts.host;
@@ -3646,19 +3646,19 @@
     if (!host || !api) return;
 
     const uid = uidGen("vhcreg");
-    let state = { records: [], tierFilter: "ALL", ownFilter: "ALL", loanFilter: "ALL" };
+    let state = { records: [], tierFilter: "ALL", ownFilter: "ALL" };
 
     host.innerHTML = `
       <div class="vx-shell" id="${uid}_root">
         <div class="vx-topbar">
           <div class="vx-title">
             <span class="vx-code" style="background:#0f766e;">VHC-REG</span>
-            <h2>Unified Vehicle Master Register</h2>
+            <h2>Vehicle Register</h2>
             <span class="vx-id-chip" id="${uid}_totalChip">0 VEHICLES</span>
           </div>
           <div class="vx-actions">
             ${tcodeSwitcherHtml("VHC-REG")}
-            <button type="button" class="vx-btn is-xls" id="${uid}_exportAllBtn">↓ Export All 4 Forms (.xlsx)</button>
+            <button type="button" class="vx-btn is-xls" id="${uid}_exportAllBtn">↓ Export Vehicle Register (.xlsx)</button>
             <button type="button" class="vx-btn" id="${uid}_refreshBtn">Refresh</button>
             ${opts.onClose ? `<button type="button" class="vx-btn" id="${uid}_closeBtn">Close</button>` : ""}
           </div>
@@ -3667,16 +3667,15 @@
         <div class="vx-banner" id="${uid}_banner" hidden><span id="${uid}_bannerText"></span><button type="button" class="vx-banner-x" id="${uid}_bannerX" aria-label="Dismiss">&times;</button></div>
 
         <div class="vx-reg-kpis" id="${uid}_kpis">
-          <div class="vx-kpi-box"><small>Total Vehicles</small><strong id="${uid}_kTotal">0</strong><span>Active Fleet</span></div>
-          <div class="vx-kpi-box"><small>Owned / Attached</small><strong id="${uid}_kOwn">0 / 0</strong><span>VHC-01 Basic</span></div>
-          <div class="vx-kpi-box"><small>Special / Hazardous</small><strong id="${uid}_kTier">0 / 0</strong><span>Law-Guided</span></div>
-          <div class="vx-kpi-box"><small>Total Asset Value</small><strong id="${uid}_kCost">₹0</strong><span>VHC-04 Cost</span></div>
-          <div class="vx-kpi-box"><small>Total Attachments</small><strong id="${uid}_kAtt">0</strong><span>All 4 Forms</span></div>
-          <div class="vx-kpi-box"><small>Avg Completion</small><strong id="${uid}_kPct">0%</strong><span>5 Master Sections</span></div>
+          <div class="vx-kpi-box"><small>Total Vehicles</small><strong id="${uid}_kTotal">0</strong><span>Vehicle Master</span></div>
+          <div class="vx-kpi-box"><small>Owned / Attached</small><strong id="${uid}_kOwn">0 / 0</strong><span>Basic Details</span></div>
+          <div class="vx-kpi-box"><small>Special / Hazardous</small><strong id="${uid}_kTier">0 / 0</strong><span>Goods Tier</span></div>
+          <div class="vx-kpi-box"><small>With Body Details</small><strong id="${uid}_kBody">0</strong><span>Body Mapped</span></div>
+          <div class="vx-kpi-box"><small>Total Attachments</small><strong id="${uid}_kAtt">0</strong><span>Master Files</span></div>
         </div>
 
         <div class="vx-reg-bar">
-          <input type="text" id="${uid}_search" name="master_reg_search" class="vx-picker-input" style="max-width:310px;" autocomplete="off" placeholder="Search ID, Engine, Chassis, Reg No, Make, Dealer...">
+          <input type="text" id="${uid}_search" name="master_reg_search" aria-label="Search vehicles" class="vx-picker-input" style="max-width:310px;" autocomplete="off" placeholder="Search ID, Engine, Chassis, Reg No, Make, Body Type...">
           <div class="vx-inline-flex" style="padding:0;">
             <button type="button" class="vx-chip-btn is-on" data-ftier="ALL">All Tiers</button>
             <button type="button" class="vx-chip-btn" data-ftier="GENERAL">General</button>
@@ -3685,7 +3684,6 @@
             <button type="button" class="vx-chip-btn is-on" data-fown="ALL">Own: All</button>
             <button type="button" class="vx-chip-btn" data-fown="YES">Owned</button>
             <button type="button" class="vx-chip-btn" data-fown="NO">Attached</button>
-            <button type="button" class="vx-chip-btn" data-floan="YES">On Loan</button>
           </div>
         </div>
 
@@ -3693,22 +3691,17 @@
           <table class="vx-excel-table" id="${uid}_table">
             <thead>
               <tr>
-                <th class="bs-check-col"><input type="checkbox" class="bs-check bs-check-all" aria-label="Select all vehicles"></th>
+                <th class="bs-check-col"><input type="checkbox" id="${uid}_checkAll" name="master_reg_check_all" class="bs-check bs-check-all" aria-label="Select all vehicles"></th>
                 <th>Vehicle ID</th>
-                <th>Completion</th>
                 <th>Own?</th>
                 <th>Engine / Chassis</th>
                 <th>Make / Model</th>
                 <th>Goods Tier</th>
                 <th>Body Type</th>
                 <th>Reg No / RTO</th>
-                <th>Forms</th>
-                <th>Invoice / Dealer</th>
-                <th>Asset Cost (₹)</th>
-                <th>Dep (Co./IT)</th>
-                <th>Loan</th>
+                <th>Body?</th>
                 <th>Files</th>
-                <th>Jump</th>
+                <th>Open</th>
               </tr>
             </thead>
             <tbody id="${uid}_body"></tbody>
@@ -3722,7 +3715,7 @@
       unit: "vehicle",
       title: "Delete Selected Vehicles",
       hint: "For bulk delete only (Excel upload uses the Upload Excel button).",
-      note: "Selected vehicles will be soft-deleted (deactivated) from the Unified Vehicle Master Register.",
+      note: "Selected vehicles will be soft-deleted (deactivated) from the Vehicle Register.",
       onDelete: async ids => {
         banner.show(`Deleting ${ids.length} vehicle(s)...`, "info");
         try {
@@ -3746,9 +3739,8 @@
         if (state.tierFilter !== "ALL" && r.goods_tier !== state.tierFilter) return false;
         if (state.ownFilter === "YES" && !r.is_owned) return false;
         if (state.ownFilter === "NO" && r.is_owned) return false;
-        if (state.loanFilter === "YES" && r.has_hypothecation !== true) return false;
         if (q) {
-          const hay = [r.vehicle_code, r.engine_no, r.chassis_no, r.manufacturer, r.variant_model, r.reg_no, r.owner_name, r.rto_authority, r.dealer_name, r.invoice_no, r.body_type].join(" ").toLowerCase();
+          const hay = [r.vehicle_code, r.engine_no, r.chassis_no, r.manufacturer, r.variant_model, r.reg_no, r.owner_name, r.rto_authority, r.body_type].join(" ").toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -3760,16 +3752,14 @@
       const att = all.length - own;
       const sp = all.filter(x => x.goods_tier === "SPECIAL").length;
       const hz = all.filter(x => x.goods_tier === "HAZARDOUS").length;
-      const cost = all.reduce((s, x) => s + (Number(x.total_cap_cost ?? x.asset_cost) || 0), 0);
+      const withBody = all.filter(x => Boolean(x.has_body)).length;
       const files = all.reduce((s, x) => s + (Number(x.attachment_count) || 0), 0);
-      const avgPct = all.length ? Math.round(all.reduce((s, x) => s + (Number(x.completion_pct) || 0), 0) / all.length) : 0;
       document.getElementById(`${uid}_totalChip`).textContent = `${all.length} VEHICLE${all.length === 1 ? "" : "S"}`;
       document.getElementById(`${uid}_kTotal`).textContent = String(all.length);
       document.getElementById(`${uid}_kOwn`).textContent = `${own} / ${att}`;
       document.getElementById(`${uid}_kTier`).textContent = `${sp} / ${hz}`;
-      document.getElementById(`${uid}_kCost`).textContent = "₹" + cost.toLocaleString("en-IN", { maximumFractionDigits: 0 });
+      document.getElementById(`${uid}_kBody`).textContent = `${withBody} / ${all.length}`;
       document.getElementById(`${uid}_kAtt`).textContent = String(files);
-      document.getElementById(`${uid}_kPct`).textContent = `${avgPct}%`;
     }
 
     function renderTable() {
@@ -3778,7 +3768,7 @@
       const tbl = document.getElementById(`${uid}_table`);
       const sheetWrap = tbl?.closest(".vx-sheet-wrap");
       if (!rows.length) {
-        tb.innerHTML = `<tr><td colspan="16" class="vx-empty">No vehicles match current filter.</td></tr>`;
+        tb.innerHTML = `<tr><td colspan="11" class="vx-empty">No vehicles match current filter.</td></tr>`;
         regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: [] });
         return;
       }
@@ -3786,38 +3776,24 @@
         <tr class="${i % 2 === 1 ? "vx-row-zebra" : ""}">
           ${regBulk ? regBulk.rowCell(r.vehicle_id, `Select vehicle ${r.vehicle_code || r.vehicle_id}`) : `<td class="bs-check-col"></td>`}
           <td class="vx-pad vx-mono"><b>${esc(r.vehicle_code)}</b></td>
-          <td class="vx-pad"><div class="vx-prog"><div class="vx-prog-bar"><i style="width:${Number(r.completion_pct || 0)}%"></i></div><span>${Number(r.completion_pct || 0)}%</span></div></td>
           <td class="vx-pad"><span class="vx-badge ${r.is_owned ? "is-yes" : "is-no"}">${r.is_owned ? "OWN" : "ATT"}</span></td>
           <td class="vx-pad vx-mono" style="font-size:10.5px;">${esc(r.engine_no)}<br><span style="color:#64748b;">${esc(r.chassis_no)}</span></td>
           <td class="vx-pad">${esc([r.manufacturer, r.variant_model].filter(Boolean).join(" ") || "—")}</td>
           <td class="vx-pad">${tierBadgeHtml(r.goods_tier)}</td>
           <td class="vx-pad">${esc(r.body_type || "—")}</td>
           <td class="vx-pad vx-mono" style="font-size:10.5px;">${esc(r.reg_no || "—")}${r.rto_authority ? `<br><span style="color:#64748b;font-family:inherit;">${esc(r.rto_authority)}</span>` : ""}</td>
-          <td class="vx-pad" style="white-space:nowrap;">
-            <span class="${r.has_body ? "vx-dot-ok" : "vx-dot-no"}">B</span>·<span class="${r.has_compliance ? "vx-dot-ok" : "vx-dot-no"}">C</span>·<span class="${r.has_maintenance ? "vx-dot-ok" : "vx-dot-no"}">M</span>·<span class="${r.has_accounting ? "vx-dot-ok" : "vx-dot-no"}">A</span>
-          </td>
-          <td class="vx-pad" style="font-size:10.5px;">${esc(r.invoice_no || "—")}${r.dealer_name ? `<br><span style="color:#64748b;">${esc(r.dealer_name)}</span>` : ""}</td>
-          <td class="vx-pad vx-mono">${(r.total_cap_cost ?? r.asset_cost) !== null && (r.total_cap_cost ?? r.asset_cost) !== undefined ? esc(fmtMoney(r.total_cap_cost ?? r.asset_cost)) : "—"}${Number(r.body_cost) > 0 ? `<br><small style="color:#64748b;">+Body ${esc(fmtMoney(r.body_cost))}</small>` : ""}${r.asset_gl_code ? `<br><small style="color:#166534;font-weight:700;">GL: ${esc(String(r.asset_gl_code).split(" · ")[0])}</small>` : ""}</td>
-          <td class="vx-pad vx-mono" style="font-size:10.5px;">${r.companies_act_dep_rate != null ? esc(r.companies_act_dep_rate) + "%" : "—"} / ${r.it_dep_rate != null ? esc(r.it_dep_rate) + "%" : "—"}</td>
-          <td class="vx-pad">${r.has_hypothecation === true ? `<span class="vx-badge is-no">YES</span>` : r.has_hypothecation === false ? `<span class="vx-badge is-yes">NO</span>` : "—"}</td>
+          <td class="vx-pad" style="text-align:center;"><span class="vx-badge ${r.has_body ? "is-yes" : "is-no"}">${r.has_body ? "YES" : "NO"}</span></td>
           <td class="vx-pad vx-mono" style="text-align:center;">${Number(r.attachment_count || 0)}</td>
           <td class="vx-pad" style="white-space:nowrap;">
-            <button type="button" class="vx-btn is-sm" data-j="01" data-vid="${esc(r.vehicle_id)}">01</button>
-            <button type="button" class="vx-btn is-sm" data-j="02" data-vid="${esc(r.vehicle_id)}">02</button>
-            <button type="button" class="vx-btn is-sm" data-j="03" data-vid="${esc(r.vehicle_id)}">03</button>
-            <button type="button" class="vx-btn is-sm" data-j="04" data-vid="${esc(r.vehicle_id)}">04</button>
+            <button type="button" class="vx-btn is-sm" data-j="01" data-vid="${esc(r.vehicle_id)}">01 Master</button>
           </td>
         </tr>`).join("");
       regBulk?.bindTable(tbl, { anchorEl: sheetWrap, validIds: rows.map(r => r.vehicle_id) });
       tb.querySelectorAll("[data-j]").forEach(btn => {
         btn.onclick = () => {
           const vid = btn.dataset.vid;
-          const j = btn.dataset.j;
           const fns = window.erpForms || {};
-          if (j === "01" && fns.openVehicleMaster) fns.openVehicleMaster({ forceReload: true, preselectVehicleId: vid, preselectTab: "basic" });
-          else if (j === "02" && fns.openVehicleCompliance) fns.openVehicleCompliance({ forceReload: true, preselectVehicleId: vid });
-          else if (j === "03" && fns.openVehicleMaintenance) fns.openVehicleMaintenance({ forceReload: true, preselectVehicleId: vid });
-          else if (j === "04" && fns.openVehicleAccounting) fns.openVehicleAccounting({ forceReload: true, preselectVehicleId: vid });
+          if (fns.openVehicleMaster) fns.openVehicleMaster({ forceReload: true, preselectVehicleId: vid, preselectTab: "basic" });
         };
       });
     }
@@ -3836,21 +3812,14 @@
         renderTable();
       };
     });
-    root.querySelectorAll("[data-floan]").forEach(btn => {
-      btn.onclick = () => {
-        state.loanFilter = state.loanFilter === "YES" ? "ALL" : "YES";
-        btn.classList.toggle("is-on", state.loanFilter === "YES");
-        renderTable();
-      };
-    });
     document.getElementById(`${uid}_search`).addEventListener("input", debounce(renderTable, 120));
 
     document.getElementById(`${uid}_exportAllBtn`).onclick = async () => {
       const btn = document.getElementById(`${uid}_exportAllBtn`);
       btn.disabled = true;
       try {
-        await downloadAuthedFile("/api/vhc-basic/excel/export/master", "RAJA_ERP_VHC-REG_All_Forms.xlsx", cidFn);
-        banner.show("Exported 6-sheet Unified Vehicle Master Excel workbook (Summary + all 4 forms).", "success");
+        await downloadAuthedFile("/api/vhc-basic/excel/export/master", "RAJA_ERP_VHC-REG_Vehicle_Register.xlsx", cidFn);
+        banner.show("Exported Vehicle Register Excel workbook.", "success");
       } catch (err) {
         banner.show(err.message || "Export failed.", "error");
       } finally { btn.disabled = false; }
@@ -3863,7 +3832,7 @@
         renderKpis(state.records);
         renderTable();
       } catch (err) {
-        banner.show(err.message || "Could not load Master Register.", "error");
+        banner.show(err.message || "Could not load Vehicle Register.", "error");
       }
     }
     document.getElementById(`${uid}_refreshBtn`).onclick = refresh;
