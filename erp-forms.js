@@ -1788,175 +1788,365 @@ function renderCentralizedMasterWorkspace(host){
  const totalGroups=standardMasterGroups.length;
  const totalFolders=allItems.length;
  const activeFolders=allItems.filter(x=>x.ready).length;
- const folderSvg=fill=>`<svg viewBox="0 0 24 20" aria-hidden="true"><path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h6l2 2.5H21.5A1.5 1.5 0 0 1 23 6v11.5a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 1 17.5z" fill="${fill}"/></svg>`;
+ const reservedFolders=totalFolders-activeFolders;
+
+ if(typeof window.__efMstKeyCleanup==="function"){
+  try{window.__efMstKeyCleanup();}catch{}
+  window.__efMstKeyCleanup=null;
+ }
+
+ const firstActiveGroup=standardMasterGroups.find(g=>allItems.some(x=>x.groupId===g.id&&x.ready))||standardMasterGroups[0];
+ let selectedGroupId=firstActiveGroup?firstActiveGroup.id:"";
+ let activeFilter="ALL"; // "ALL" | "ACTIVE" | "PLANNED"
+ let searchQuery="";
+ let focusedActiveKey="";
 
  host.innerHTML=`
-  <section class="ef-window ef-ops-hub ef-mst-hub" id="efMstHub" data-form-code="MST-HUB">
-   <header class="ef-title ef-mst-title">
-    <div class="ef-mst-title-mark" aria-hidden="true">
-     <svg viewBox="0 0 24 24" focusable="false">
-      <path d="M4 7.2 12 3l8 4.2v9.6L12 21l-8-4.2z"></path>
-      <path d="m4.3 7.3 7.7 4 7.7-4M12 11.3V21M8 5.1l8 4.2"></path>
-     </svg>
+  <section class="ef-window mst2-shell" id="efMstHub" data-form-code="MST-HUB" aria-label="Master Directory">
+   <header class="mst2-topbar">
+    <div class="mst2-brand">
+     <span class="mst2-brand-main">RAJA LOGISTICS ERP</span>
+     <span class="mst2-brand-sep" aria-hidden="true">|</span>
+     <span class="mst2-brand-sub">MASTER DIRECTORY</span>
     </div>
-    <span>MASTER <i>•</i> STANDARD MASTER REGISTER (16 GROUPS)</span>
-    <span class="erp-form-id-badge ef-mst-header-badge">MASTER MANAGEMENT</span>
-    <div class="ef-header-actions">
-     <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efMstTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+    <div class="mst2-search-wrap">
+     <input type="text" id="efMstSearch" name="master_folder_search" aria-label="Jump to any master" class="mst2-search" autocomplete="off" placeholder="Jump to any master (Ctrl+K), e.g. GST Rate, Vehicle, Party...">
+    </div>
+    <div class="mst2-seg" role="tablist" aria-label="Master visibility filter">
+     <button type="button" role="tab" aria-selected="false" class="mst2-seg-btn" data-mst-filter="ACTIVE">Active (${activeFolders})</button>
+     <button type="button" role="tab" aria-selected="true" class="mst2-seg-btn is-on" data-mst-filter="ALL">All (${totalFolders})</button>
+     <button type="button" role="tab" aria-selected="false" class="mst2-seg-btn" data-mst-filter="PLANNED">Reserved (${reservedFolders})</button>
     </div>
    </header>
 
-   <div class="ef-crm-body ef-mst-body">
-    <section class="ef-mst-executive-banner" aria-label="Centralized master register company context">
-     <div class="ef-mst-banner-main">
-      <span class="ef-mst-company-icon" aria-hidden="true">
-       <svg viewBox="0 0 32 32" focusable="false">
-        <path d="M5 26V9l11-5 11 5v17M3 26h26M10 12h3m6 0h3M10 17h3m6 0h3M14 26v-5h4v5"></path>
-       </svg>
-      </span>
-      <div class="ef-mst-banner-copy">
-       <span class="ef-mst-eyebrow">RAJA LOGISTICS ERP · MASTER MANAGEMENT</span>
-       <strong>${escHtml(compName)} <i>•</i> ${totalGroups} STANDARD MASTER GROUPS</strong>
-       <p>${totalFolders} sub-module folders organized group-wise. ${activeFolders} linked to active forms; remaining folders reserved cleanly.</p>
-      </div>
+   <div class="mst2-body">
+    <aside class="mst2-sidebar" aria-label="Standard master groups">
+     <div class="mst2-side-head">
+      <span>MASTER GROUPS (${totalGroups})</span>
+      <span>ACT / TOT</span>
      </div>
-     <div class="ef-mst-banner-context">
-      <span class="ef-mst-context-label">ACTIVE WORKING BRANCH</span>
-      <strong>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</strong>
-      <small>OPS: VHC-02 / VHC-03 · FIN: VHC-04</small>
+     <div class="mst2-side-list" id="efMstSideList" role="listbox" aria-label="16 standard master groups"></div>
+    </aside>
+
+    <main class="mst2-main" id="efMstMainPane" aria-live="polite">
+     <div class="mst2-group-header" id="efMstGroupHeader"></div>
+
+     <div class="mst2-notice" id="efMstInfoBar" hidden role="status">
+      <span id="efMstInfoText"></span>
+      <button type="button" class="mst2-notice-x" id="efMstInfoX" aria-label="Dismiss notice">&times;</button>
      </div>
-    </section>
 
-    <div class="ef-mst-toolbar" role="region" aria-label="Master folder filters">
-     <input type="text" id="efMstSearch" name="master_folder_search" aria-label="Search master group or sub-module folder" class="ef-mst-search" autocomplete="off" placeholder="Search 16 groups or master name (e.g. Vehicle, GST, Tyre, Driver, Route)...">
-     <div class="ef-mst-filter-row">
-      <button type="button" class="ef-mst-fbtn is-on" data-mst-filter="ALL">All (${totalFolders})</button>
-      <button type="button" class="ef-mst-fbtn" data-mst-filter="ACTIVE">Active (${activeFolders})</button>
-      <button type="button" class="ef-mst-fbtn" data-mst-filter="PLANNED">Reserved (${totalFolders-activeFolders})</button>
-      <button type="button" class="ef-mst-fbtn" id="efMstExpandAll">Expand All</button>
-      <button type="button" class="ef-mst-fbtn" id="efMstCollapseAll">Collapse All</button>
-     </div>
-    </div>
-
-    <div class="ef-mst-info-bar" id="efMstInfoBar" hidden role="status" aria-live="polite">
-     <span id="efMstInfoText"></span>
-     <button type="button" class="ef-mst-info-x" id="efMstInfoX" aria-label="Dismiss notice">&times;</button>
-    </div>
-
-    <div class="ef-mst-groups-stack ef-mst-groups-16" id="efMstGroupsStack"></div>
+     <div id="efMstContent"></div>
+    </main>
    </div>
+
+   <footer class="mst2-footer" aria-label="Keyboard shortcuts">
+    <button type="button" class="mst2-sc-btn" data-mst-sc="search"><kbd>Ctrl+K</kbd> Quick Jump</button>
+    <span class="mst2-sc-sep" aria-hidden="true">|</span>
+    <button type="button" class="mst2-sc-btn" data-mst-sc="next-group"><kbd>Up/Down</kbd> Group</button>
+    <span class="mst2-sc-sep" aria-hidden="true">|</span>
+    <button type="button" class="mst2-sc-btn" data-mst-sc="open-first"><kbd>Enter</kbd> Open Master</button>
+    <span class="mst2-sc-sep" aria-hidden="true">|</span>
+    <button type="button" class="mst2-sc-btn" data-mst-sc="toggle-active"><kbd>Alt+A</kbd> Toggle Active Only</button>
+    <span class="mst2-footer-ctx">${escHtml(compName)} · ${escHtml(branchName)}${branchCode?" ("+escHtml(branchCode)+")":""}</span>
+   </footer>
   </section>`;
 
- const stack=document.getElementById("efMstGroupsStack");
+ const hub=document.getElementById("efMstHub");
+ const sideList=document.getElementById("efMstSideList");
+ const groupHeader=document.getElementById("efMstGroupHeader");
+ const content=document.getElementById("efMstContent");
  const searchEl=document.getElementById("efMstSearch");
  const infoBar=document.getElementById("efMstInfoBar");
  const infoText=document.getElementById("efMstInfoText");
  document.getElementById("efMstInfoX").onclick=()=>{infoBar.hidden=true;};
-
- let activeFilter="ALL";
- let userExpandState=new Map();
- standardMasterGroups.forEach(g=>userExpandState.set(g.id,g.defaultOpen));
 
  function showNotice(msg){
   infoText.textContent=msg;
   infoBar.hidden=false;
  }
 
- function renderGroups(){
-  const q=searchEl.value.trim().toLowerCase();
-  const html=standardMasterGroups.map(grp=>{
-   let items=allItems.filter(x=>x.groupId===grp.id);
-   if(activeFilter==="ACTIVE")items=items.filter(x=>x.ready);
-   else if(activeFilter==="PLANNED")items=items.filter(x=>!x.ready);
+ function syncFilterButtons(){
+  host.querySelectorAll("[data-mst-filter]").forEach(btn=>{
+   const on=btn.dataset.mstFilter===activeFilter;
+   btn.classList.toggle("is-on",on);
+   btn.setAttribute("aria-selected",on?"true":"false");
+  });
+ }
 
-   const groupMatches=q&&(`${grp.num} ${grp.title} ${grp.subtitle}`).toLowerCase().includes(q);
-   if(q&&!groupMatches){
-    items=items.filter(x=>(`${x.name} ${x.subCode} ${x.seqCode} ${x.note}`).toLowerCase().includes(q));
-   }
-   if(!items.length)return "";
+ function openMasterItem(item){
+  if(!item)return;
+  if(item.ready&&actions[item.activeCode]){
+   infoBar.hidden=true;
+   actions[item.activeCode]();
+   return;
+  }
+  showNotice(`[${item.seqCode}] ${item.name} (${item.groupNum} · ${item.groupTitle}) — Reserved slot in Standard Master Register.`);
+ }
 
+ function getVisibleItems(){
+  const q=searchQuery.trim().toLowerCase();
+  let pool=q
+   ? allItems.filter(it=>(`${it.groupNum} ${it.groupTitle} ${it.name} ${it.subCode} ${it.seqCode} ${it.note}`).toLowerCase().includes(q))
+   : allItems.filter(it=>it.groupId===selectedGroupId);
+  if(activeFilter==="ACTIVE")pool=pool.filter(it=>it.ready);
+  else if(activeFilter==="PLANNED")pool=pool.filter(it=>!it.ready);
+  return pool;
+ }
+
+ function getSidebarGroups(){
+  if(activeFilter==="ACTIVE")return standardMasterGroups.filter(g=>allItems.some(x=>x.groupId===g.id&&x.ready));
+  if(activeFilter==="PLANNED")return standardMasterGroups.filter(g=>allItems.some(x=>x.groupId===g.id&&!x.ready));
+  return standardMasterGroups;
+ }
+
+ function renderSidebar(){
+  const q=searchQuery.trim().toLowerCase();
+  sideList.innerHTML=standardMasterGroups.map(grp=>{
    const grpAll=allItems.filter(x=>x.groupId===grp.id);
    const grpAct=grpAll.filter(x=>x.ready).length;
-   const isOpen=q||activeFilter==="ACTIVE"?true:Boolean(userExpandState.get(grp.id));
-   const pill=grpAct>0?`${grpAct} ACTIVE · ${grpAll.length} FOLDERS`:`${grpAll.length} FOLDERS`;
-
-   const tiles=items.map(it=>{
-    const fill=it.ready?grp.tone:"#94a3b8";
-    const tip=it.ready?`${it.name} [${it.activeCode}]${it.note?" — "+it.note:""}`:`${it.name} [${it.seqCode}] — Reserved in ${grp.num} ${grp.title}`;
-    return `
-     <button type="button" class="ef-mst-sub-folder ${it.ready?"is-active":"is-planned"}" data-mst-key="${it.key}" style="--folder-tone:${fill};" title="${escHtml(tip)}">
-      <span class="ef-mst-sub-ico" aria-hidden="true">${folderSvg(fill)}</span>
-      <span class="ef-mst-sub-copy">
-       <span class="ef-mst-sub-name">${escHtml(it.name)}</span>
-       <span class="ef-mst-sub-meta">
-        <code>${escHtml(it.ready?it.activeCode:it.seqCode)}</code>
-        <span class="ef-mst-sub-tag ${it.ready?"is-live":"is-res"}">${it.ready?"OPEN":"SOON"}</span>
-       </span>
-      </span>
-     </button>`;
-   }).join("");
-
+   const isSelected=!q&&grp.id===selectedGroupId;
+   const hasMatches=q?grpAll.some(it=>(`${grp.num} ${grp.title} ${it.name} ${it.subCode} ${it.seqCode} ${it.note}`).toLowerCase().includes(q)):true;
+   const isMuted=(activeFilter==="ACTIVE"&&grpAct===0)||(activeFilter==="PLANNED"&&grpAct===grpAll.length)||(q&&!hasMatches);
    return `
-    <details class="ef-mst-group-block ef-mst-folder-group ef-mst-folder-group-sm" data-grp-id="${grp.id}" style="--grp-tone:${grp.tone};" ${isOpen?"open":""} aria-label="${escHtml(grp.num+" "+grp.title)}">
-     <summary class="ef-mst-group-head ef-mst-folder-group-head ef-mst-folder-head-sm">
-      <span class="ef-mst-folder-tab" aria-hidden="true">GROUP ${grp.num}</span>
-      <div class="ef-mst-group-title-row">
-       <span class="ef-mst-big-folder ef-mst-sm-folder" aria-hidden="true">${folderSvg(grp.tone)}</span>
-       <div>
-        <h3>${escHtml(grp.title)}</h3>
-        <p>${escHtml(grp.subtitle)}</p>
-       </div>
-      </div>
-      <span class="ef-mst-group-pill ${grpAct>0?"is-has-active":""}">${pill}</span>
-     </summary>
-     <div class="ef-mst-sub-grid">
-      ${tiles}
-     </div>
-    </details>`;
+    <button type="button" role="option" aria-selected="${isSelected?"true":"false"}" class="mst2-side-item ${isSelected?"is-selected":""} ${isMuted?"is-muted":""}" data-grp-id="${grp.id}">
+     <span class="mst2-side-num">${grp.num}</span>
+     <span class="mst2-side-name">${escHtml(grp.title)}</span>
+     <span class="mst2-side-count ${grpAct>0?"has-act":""}">${grpAct}/${grpAll.length}</span>
+    </button>`;
   }).join("");
 
-  stack.innerHTML=html||`<div class="ef-mst-empty">No master groups or sub-module folders match "${escHtml(searchEl.value.trim())}".</div>`;
-
-  stack.querySelectorAll("details[data-grp-id]").forEach(det=>{
-   det.addEventListener("toggle",()=>{
-    if(!searchEl.value.trim()&&activeFilter!=="ACTIVE"){
-     userExpandState.set(det.dataset.grpId,det.open);
+  sideList.querySelectorAll("[data-grp-id]").forEach(btn=>{
+   btn.addEventListener("click",()=>{
+    selectedGroupId=btn.dataset.grpId;
+    if(searchQuery){
+     searchQuery="";
+     searchEl.value="";
     }
+    focusedActiveKey="";
+    renderAll();
+    document.getElementById("efMstMainPane")?.scrollTo({top:0,behavior:"auto"});
    });
   });
 
-  stack.querySelectorAll("[data-mst-key]").forEach(btn=>{
+  const selEl=sideList.querySelector(".mst2-side-item.is-selected");
+  if(selEl&&typeof selEl.scrollIntoView==="function"){
+   selEl.scrollIntoView({block:"nearest"});
+  }
+ }
+
+ function renderMain(){
+  const q=searchQuery.trim();
+  const visible=getVisibleItems();
+  const activeList=visible.filter(x=>x.ready);
+  const reservedList=visible.filter(x=>!x.ready);
+  const showGroupTag=Boolean(q);
+
+  if(q){
+   groupHeader.innerHTML=`
+    <div class="mst2-gh-left">
+     <span class="mst2-gh-num">SEARCH</span>
+     <div>
+      <h2>Results for &ldquo;${escHtml(q)}&rdquo;</h2>
+      <p>Instant spotlight filter across all ${totalGroups} groups and ${totalFolders} masters.</p>
+     </div>
+    </div>
+    <div class="mst2-gh-right">
+     <strong>${activeList.length} Active / ${visible.length} Matched</strong>
+     <span>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</span>
+    </div>`;
+  }else{
+   const grp=standardMasterGroups.find(g=>g.id===selectedGroupId)||standardMasterGroups[0];
+   const grpAll=allItems.filter(x=>x.groupId===grp.id);
+   const grpAct=grpAll.filter(x=>x.ready).length;
+   groupHeader.innerHTML=`
+    <div class="mst2-gh-left">
+     <span class="mst2-gh-num">${grp.num}</span>
+     <div>
+      <h2>${escHtml(grp.title)}</h2>
+      <p>${escHtml(grp.subtitle)}</p>
+     </div>
+    </div>
+    <div class="mst2-gh-right">
+     <strong>${grpAct} Active / ${grpAll.length} Total</strong>
+     <span>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</span>
+    </div>`;
+  }
+
+  let bodyHtml="";
+  if(activeList.length){
+   bodyHtml+=`
+    <section class="mst2-section" aria-label="Active masters">
+     <div class="mst2-sec-label is-active">ACTIVE MASTERS (${activeList.length})</div>
+     <div class="mst2-grid">
+      ${activeList.map((it,idx)=>{
+       const isFocused=focusedActiveKey?it.key===focusedActiveKey:idx===0;
+       const tip=`${it.name} [${it.activeCode}]${it.note?" — "+it.note:""}`;
+       return `
+        <button type="button" class="mst2-row is-active ${isFocused?"is-enter-target":""}" data-mst-key="${it.key}" title="${escHtml(tip)}">
+         <span class="mst2-row-name">${escHtml(it.name)}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
+         <span class="mst2-row-action">Open [Enter]</span>
+        </button>`;
+      }).join("")}
+     </div>
+    </section>`;
+  }else if(activeFilter==="ACTIVE"){
+   bodyHtml+=`<div class="mst2-empty">${q?`No active masters match &ldquo;${escHtml(q)}&rdquo;.`:`No active masters linked in this group yet.`}</div>`;
+  }
+
+  if(activeFilter!=="ACTIVE"&&reservedList.length){
+   bodyHtml+=`
+    <section class="mst2-section" aria-label="Reserved slots">
+     <div class="mst2-divider"><span>RESERVED SLOTS (${reservedList.length})</span></div>
+     <div class="mst2-grid">
+      ${reservedList.map(it=>`
+       <button type="button" class="mst2-row is-reserved" data-mst-key="${it.key}" title="${escHtml(`${it.name} [${it.seqCode}] — Reserved in ${it.groupNum} ${it.groupTitle}`)}">
+        <span class="mst2-row-name">${escHtml(it.name)}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
+        <span class="mst2-row-res-code">${escHtml(it.seqCode)}</span>
+       </button>`).join("")}
+     </div>
+    </section>`;
+  }else if(activeFilter==="PLANNED"&&!reservedList.length){
+   bodyHtml+=`<div class="mst2-empty">No reserved slots match &ldquo;${escHtml(q||selectedGroupId)}&rdquo;.</div>`;
+  }
+
+  if(!activeList.length&&!reservedList.length&&activeFilter==="ALL"){
+   bodyHtml=`<div class="mst2-empty">No masters match &ldquo;${escHtml(q)}&rdquo;. Try searching GST Rate, Vehicle, Party, Driver, or Tyre.</div>`;
+  }
+
+  content.innerHTML=bodyHtml;
+  content.querySelectorAll("[data-mst-key]").forEach(btn=>{
    btn.addEventListener("click",()=>{
     const item=allItems.find(x=>x.key===btn.dataset.mstKey);
-    if(!item)return;
-    if(item.ready&&actions[item.activeCode]){
-     infoBar.hidden=true;
-     actions[item.activeCode]();
-     return;
-    }
-    showNotice(`[${item.seqCode}] ${item.name} (${item.groupNum} · ${item.groupTitle}) — Folder created in Standard Master Register. Form setup pending.`);
+    openMasterItem(item);
+   });
+   btn.addEventListener("focus",()=>{
+    const item=allItems.find(x=>x.key===btn.dataset.mstKey);
+    if(item?.ready)focusedActiveKey=item.key;
    });
   });
+ }
+
+ function renderAll(){
+  syncFilterButtons();
+  renderSidebar();
+  renderMain();
+ }
+
+ function stepGroup(delta){
+  const list=getSidebarGroups();
+  const pool=list.length?list:standardMasterGroups;
+  let idx=pool.findIndex(g=>g.id===selectedGroupId);
+  if(idx<0)idx=0;
+  const next=pool[(idx+delta+pool.length)%pool.length];
+  if(!next)return;
+  selectedGroupId=next.id;
+  if(searchQuery){
+   searchQuery="";
+   searchEl.value="";
+  }
+  focusedActiveKey="";
+  renderAll();
+  document.getElementById("efMstMainPane")?.scrollTo({top:0,behavior:"auto"});
+ }
+
+ function openTargetActive(){
+  const actives=getVisibleItems().filter(x=>x.ready);
+  if(!actives.length)return false;
+  const target=actives.find(x=>x.key===focusedActiveKey)||actives[0];
+  openMasterItem(target);
+  return true;
+ }
+
+ function toggleActiveOnly(){
+  activeFilter=activeFilter==="ACTIVE"?"ALL":"ACTIVE";
+  if(activeFilter==="ACTIVE"&&!allItems.some(x=>x.groupId===selectedGroupId&&x.ready)){
+   const firstAct=standardMasterGroups.find(g=>allItems.some(x=>x.groupId===g.id&&x.ready));
+   if(firstAct)selectedGroupId=firstAct.id;
+  }
+  focusedActiveKey="";
+  renderAll();
  }
 
  host.querySelectorAll("[data-mst-filter]").forEach(btn=>{
   btn.addEventListener("click",()=>{
    activeFilter=btn.dataset.mstFilter;
-   host.querySelectorAll("[data-mst-filter]").forEach(b=>b.classList.toggle("is-on",b===btn));
-   renderGroups();
+   if(activeFilter==="ACTIVE"&&!searchQuery&&!allItems.some(x=>x.groupId===selectedGroupId&&x.ready)){
+    const firstAct=standardMasterGroups.find(g=>allItems.some(x=>x.groupId===g.id&&x.ready));
+    if(firstAct)selectedGroupId=firstAct.id;
+   }
+   focusedActiveKey="";
+   renderAll();
   });
  });
- document.getElementById("efMstExpandAll").onclick=()=>{
-  standardMasterGroups.forEach(g=>userExpandState.set(g.id,true));
-  renderGroups();
+
+ searchEl.addEventListener("input",()=>{
+  searchQuery=searchEl.value;
+  focusedActiveKey="";
+  renderAll();
+ });
+
+ host.querySelectorAll("[data-mst-sc]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+   const act=btn.dataset.mstSc;
+   if(act==="search"){searchEl.focus();searchEl.select();}
+   else if(act==="next-group"){stepGroup(1);}
+   else if(act==="open-first"){openTargetActive();}
+   else if(act==="toggle-active"){toggleActiveOnly();}
+  });
+ });
+
+ const onKeyDown=e=>{
+  if(!hub.isConnected){
+   window.removeEventListener("keydown",onKeyDown,true);
+   if(window.__efMstKeyCleanup===cleanup)window.__efMstKeyCleanup=null;
+   return;
+  }
+  if(hub.offsetParent===null||hub.closest("[hidden]"))return;
+  if(document.querySelector(".erp-tcode-palette:not([hidden]), .erp-modal:not([hidden]), .vx-modal-bg:not([hidden])"))return;
+
+  const key=String(e.key||"");
+  const lower=key.toLowerCase();
+  const inSearch=document.activeElement===searchEl;
+
+  if((e.ctrlKey||e.metaKey)&&lower==="k"){
+   e.preventDefault();
+   e.stopPropagation();
+   searchEl.focus();
+   searchEl.select();
+   return;
+  }
+  if(e.altKey&&!e.ctrlKey&&!e.metaKey&&lower==="a"){
+   e.preventDefault();
+   toggleActiveOnly();
+   return;
+  }
+  if(key==="Escape"&&inSearch&&searchEl.value){
+   e.preventDefault();
+   searchQuery="";
+   searchEl.value="";
+   focusedActiveKey="";
+   renderAll();
+   return;
+  }
+  if((key==="ArrowDown"||key==="ArrowUp")&&!inSearch&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+   e.preventDefault();
+   stepGroup(key==="ArrowDown"?1:-1);
+   return;
+  }
+  if(key==="Enter"&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+   if(inSearch||document.activeElement===document.body||document.activeElement===hub){
+    if(openTargetActive())e.preventDefault();
+   }
+  }
  };
- document.getElementById("efMstCollapseAll").onclick=()=>{
-  standardMasterGroups.forEach(g=>userExpandState.set(g.id,false));
-  renderGroups();
+ const cleanup=()=>{
+  window.removeEventListener("keydown",onKeyDown,true);
  };
- searchEl.addEventListener("input",()=>{renderGroups();});
- $("efMstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- renderGroups();
+ window.addEventListener("keydown",onKeyDown,true);
+ window.__efMstKeyCleanup=cleanup;
+
+ renderAll();
 }
 
 function renderNewCrmWorkspace(host){
