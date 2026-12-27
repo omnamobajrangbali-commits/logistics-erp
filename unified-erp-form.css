@@ -383,7 +383,7 @@
   flex: 1 1 auto !important;
   min-width: 0 !important;
   overflow-y: auto !important;
-  padding: 0 0 24px !important;
+  padding: 0 0 16px !important;
   background: #f1f5f9 !important;
 }
 
@@ -402,27 +402,82 @@
   display: none !important;
 }
 
-/* ---- 3. SINGLE PARENT-ONLY STRIP (ABOVE MATRIX) ---- */
+/* ---- 3. SINGLE PARENT-ONLY STRIP (COLLAPSED 32px ROW BY DEFAULT) ---- */
 .erp-uni-parent-strip,
 .smx-deps-panel.erp-uni-parent-strip,
 .emp-deps.erp-uni-parent-strip,
 .dep-deps.erp-uni-parent-strip {
-  width: 90%;
-  max-width: 1400px;
-  margin: 12px auto 0 !important;
-  padding: 7px 12px !important;
+  position: relative;
+  width: 94%;
+  max-width: 1520px;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
+  margin: 10px auto 0 !important;
+  padding: 0 132px 0 12px !important;
   background: #ffffff !important;
   border: 1px solid #cbd5e1 !important;
   border-left: 3px solid #193247 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  align-content: flex-start;
   flex-wrap: wrap;
-  gap: 6px 8px;
+  gap: 0 6px;
+  overflow: hidden !important;
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   font-size: 12px;
+  line-height: 30px;
   color: #334155;
+}
+
+.erp-uni-parent-strip::after,
+.smx-deps-panel.erp-uni-parent-strip::after,
+.emp-deps.erp-uni-parent-strip::after,
+.dep-deps.erp-uni-parent-strip::after {
+  content: "Show quick links ▾";
+  position: absolute;
+  top: 0;
+  right: 10px;
+  height: 30px;
+  line-height: 30px;
+  padding-left: 18px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, #ffffff 22%, #ffffff 100%);
+  color: #1d4ed8;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.erp-uni-parent-strip:hover,
+.erp-uni-parent-strip:focus-within,
+.smx-deps-panel.erp-uni-parent-strip:hover,
+.smx-deps-panel.erp-uni-parent-strip:focus-within,
+.emp-deps.erp-uni-parent-strip:hover,
+.emp-deps.erp-uni-parent-strip:focus-within,
+.dep-deps.erp-uni-parent-strip:hover,
+.dep-deps.erp-uni-parent-strip:focus-within {
+  height: auto !important;
+  max-height: 240px !important;
+  overflow: visible !important;
+  padding: 4px 132px 6px 12px !important;
+  line-height: 22px;
+  gap: 4px 8px;
+}
+
+.erp-uni-parent-strip:hover::after,
+.erp-uni-parent-strip:focus-within::after,
+.smx-deps-panel.erp-uni-parent-strip:hover::after,
+.smx-deps-panel.erp-uni-parent-strip:focus-within::after,
+.emp-deps.erp-uni-parent-strip:hover::after,
+.emp-deps.erp-uni-parent-strip:focus-within::after,
+.dep-deps.erp-uni-parent-strip:hover::after,
+.dep-deps.erp-uni-parent-strip:focus-within::after {
+  content: "Quick links ▴";
+  color: #475569;
+  background: transparent;
 }
 
 .erp-uni-parent-strip[hidden] {
@@ -434,22 +489,25 @@
   color: #193247;
   white-space: nowrap;
   margin-right: 2px;
+  line-height: inherit;
 }
 
 .erp-uni-parent-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   white-space: nowrap;
+  line-height: inherit;
 }
 
 .erp-uni-parent-sep {
-  color: #94a3b8;
+  color: #cbd5e1;
   user-select: none;
+  line-height: inherit;
 }
 
 .erp-uni-parent-link {
-  border: none;
+  border: 0;
   background: transparent;
   padding: 0;
   color: #0f172a;
@@ -458,36 +516,41 @@
   font-weight: 600;
   cursor: pointer;
   text-decoration: none;
+  line-height: inherit;
 }
 
 .erp-uni-parent-link:hover {
-  color: #0369a1;
+  color: #1d4ed8;
   text-decoration: underline;
 }
 
 .erp-uni-parent-create {
-  border: 1px solid #193247;
-  background: #f8fafc;
-  color: #193247;
+  border: 0 !important;
+  background: transparent !important;
+  color: #1d4ed8 !important;
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 0;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 0 4px !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   cursor: pointer;
-  line-height: 1.35;
+  line-height: inherit;
+  white-space: nowrap;
 }
 
 .erp-uni-parent-create:hover {
-  background: #193247;
-  color: #ffffff;
+  background: transparent !important;
+  color: #1e40af !important;
+  text-decoration: underline !important;
 }
 
 /* ---- 4. UNIFIED EXCEL + SAP 2-COLUMN MATRIX ---- */
-.erp-uni-matrix {
-  width: 90%;
-  max-width: 1400px;
-  margin: 14px auto;
+.erp-uni-matrix,
+.unified-erp-matrix {
+  width: 94%;
+  max-width: 1520px;
+  margin: 10px auto;
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   gap: 0 !important;
@@ -529,7 +592,7 @@
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 6px 12px !important;
+  padding: 5px 12px !important;
   background: #e2e8f0 !important;
   border: none !important;
   border-right: 1px solid #cbd5e1 !important;
@@ -555,15 +618,16 @@
   color: #193247 !important;
 }
 
-/* Field cell: SAP right-aligned colon label (165px) + flat input cell */
+/* Field cell: SAP right-aligned colon label (195px) + flat input cell */
 .erp-uni-matrix .smx-field,
 .erp-uni-matrix .emp-field,
 .erp-uni-matrix .dep-field {
   display: grid !important;
-  grid-template-columns: 165px minmax(0, 1fr) !important;
+  grid-template-columns: 195px minmax(0, 1fr) !important;
   align-items: stretch !important;
   gap: 0 !important;
   min-width: 0 !important;
+  min-height: 36px !important;
   border-right: 1px solid #cbd5e1 !important;
   border-bottom: 1px solid #cbd5e1 !important;
   border-radius: 0 !important;
@@ -584,7 +648,7 @@
   grid-column: 1 / -1 !important;
 }
 
-/* Label cell */
+/* Label cell: inline text flow so *: stays glued to the last word */
 .erp-uni-matrix .smx-field > label,
 .erp-uni-matrix .emp-field > label,
 .erp-uni-matrix .dep-field > label {
@@ -594,14 +658,14 @@
   font-size: 12.5px !important;
   font-weight: 600 !important;
   text-align: right !important;
-  padding: 8px 10px !important;
+  padding: 6px 10px !important;
   margin: 0 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  flex-wrap: wrap !important;
-  gap: 2px !important;
+  display: block !important;
+  align-content: center !important;
   line-height: 1.25 !important;
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
   text-transform: none !important;
   letter-spacing: 0 !important;
   min-height: 36px !important;
@@ -611,6 +675,8 @@
 .erp-uni-matrix .emp-field > label::after,
 .erp-uni-matrix .dep-field > label::after {
   content: ":";
+  display: inline !important;
+  white-space: nowrap !important;
   color: #475569;
   font-weight: 700;
   margin-left: 1px;
@@ -619,6 +685,8 @@
 .erp-uni-matrix .smx-req,
 .erp-uni-matrix .emp-field .req,
 .erp-uni-matrix .dep-req {
+  display: inline !important;
+  white-space: nowrap !important;
   color: #b91c1c !important;
   margin-left: 2px !important;
   font-weight: 800;
@@ -671,7 +739,7 @@
   font-family: "Plus Jakarta Sans", system-ui, sans-serif !important;
   font-size: 13px !important;
   font-weight: 500 !important;
-  padding: 6px 10px !important;
+  padding: 5px 10px !important;
   margin: 0 !important;
   box-shadow: none !important;
   outline: none !important;
@@ -760,7 +828,7 @@
 .erp-uni-matrix .smx-combo-row .smx-input,
 .erp-uni-matrix .emp-combo .emp-input,
 .erp-uni-matrix .dep-combo .dep-input {
-  padding-right: 58px !important;
+  padding-right: 64px !important;
 }
 
 .erp-uni-fk-tools {
@@ -774,16 +842,18 @@
   z-index: 4;
 }
 
-.erp-uni-fk-btn {
-  width: 24px;
-  height: 24px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  color: #334155;
-  font-size: 12px;
-  font-weight: 700;
+.erp-uni-fk-btn,
+.erp-uni-fk-btn.is-add {
+  width: 28px;
+  height: 28px;
+  border: 0 !important;
+  background: transparent !important;
+  color: #475569 !important;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 1;
-  border-radius: 0;
+  border-radius: 2px;
+  box-shadow: none !important;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -791,28 +861,34 @@
   padding: 0;
 }
 
-.erp-uni-fk-btn:hover {
-  background: #e2e8f0;
-  border-color: #193247;
-  color: #193247;
-}
-
 .erp-uni-fk-btn.is-add {
-  background: #eff6ff;
-  border-color: #193247;
-  color: #193247;
-  font-size: 14px;
+  font-size: 16px;
 }
 
+.erp-uni-fk-btn:hover,
 .erp-uni-fk-btn.is-add:hover {
-  background: #193247;
-  color: #ffffff;
+  background: #e2e8f0 !important;
+  border: 0 !important;
+  color: #0f172a !important;
 }
 
 .erp-uni-matrix .emp-code-row .emp-btn {
-  margin-right: 6px;
-  border-radius: 0 !important;
+  height: 28px !important;
+  margin-right: 4px !important;
+  padding: 0 8px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #1d4ed8 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
   flex-shrink: 0;
+}
+
+.erp-uni-matrix .emp-code-row .emp-btn:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
 }
 
 /* Hide redundant raw combo caret button when inline FK tool strip is active */
@@ -834,7 +910,7 @@
   border-radius: 0 !important;
 }
 
-/* Full-width employee photo & documents inside continuous 2-col matrix */
+/* Full-width employee photo (compact single horizontal inline row) & documents */
 .erp-uni-matrix .emp-basic-flex {
   display: contents !important;
   padding: 0 !important;
@@ -845,8 +921,10 @@
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
-  gap: 12px !important;
-  padding: 8px 14px !important;
+  flex-wrap: nowrap !important;
+  gap: 10px !important;
+  padding: 6px 12px !important;
+  min-height: 0 !important;
   border-right: 1px solid #cbd5e1 !important;
   border-bottom: 1px solid #cbd5e1 !important;
   background: #f8fafc !important;
@@ -854,10 +932,58 @@
 }
 
 .erp-uni-matrix .emp-photo-box {
-  width: 52px !important;
-  height: 52px !important;
+  width: 40px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #64748b !important;
+  font-size: 9.5px !important;
+  line-height: 1.1 !important;
+  text-align: center !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   border-radius: 0 !important;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.erp-uni-matrix .emp-photo-box img {
+  width: 40px !important;
+  height: 40px !important;
+  object-fit: cover !important;
+}
+
+.erp-uni-matrix .emp-photo-col .emp-btn,
+.erp-uni-matrix #empPhotoBtn {
+  height: 28px !important;
+  padding: 0 10px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.erp-uni-matrix .emp-photo-col .emp-btn:hover,
+.erp-uni-matrix #empPhotoBtn:hover {
+  background: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+.erp-uni-matrix #empPhotoClearBtn {
+  border: 0 !important;
+  background: transparent !important;
+  color: #b91c1c !important;
+  padding: 0 6px !important;
+}
+
+.erp-uni-matrix #empPhotoClearBtn:hover {
+  background: #fee2e2 !important;
 }
 
 .erp-uni-matrix .emp-doc-grid {
@@ -1055,10 +1181,18 @@
   .erp-uni-parent-strip {
     width: 100% !important;
     max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     margin: 0 0 8px !important;
     padding: 5px 8px !important;
     border: 1px solid #94a3b8 !important;
     font-size: 10px !important;
+    line-height: 1.4 !important;
+  }
+  .erp-uni-parent-strip::after {
+    display: none !important;
+    content: none !important;
   }
   .erp-uni-matrix {
     width: 100% !important;
