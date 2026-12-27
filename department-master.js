@@ -5,11 +5,13 @@ const api=async(url,opts={})=>{const cid=document.documentElement.dataset.active
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fields=["department_code","department_name","description","department_head_name"];
 function open(opts={}){
- if(!document.documentElement.dataset.activeCompanyId)return;
- const wm=window.erpWindowManager;if(wm?.shouldAutoNewTab("DEP-01",opts)){window.erpLaunchInNewTab?.("DEP-01");return;}
- if(wm?.has("DEP-01")&&!opts.forceReload){wm.focus("DEP-01");return;}
- const host=wm?.mount("DEP-01",{title:"MASTER · DEPARTMENT MASTER",tcode:"DEP-01",module:"MST",fresh:true});
- if(!host)return;
+ if(!document.documentElement.dataset.activeCompanyId){console.error("[DEP-01] Active company ID is missing.");return false;}
+ const wm=window.erpWindowManager;if(!wm){console.error("[DEP-01] Window manager is unavailable.");return false;}
+ if(wm.shouldAutoNewTab("DEP-01",opts)){window.erpLaunchInNewTab?.("DEP-01");return true;}
+ const existing=wm.getBody("DEP-01");
+ if(existing?.querySelector("#depMaster")&&!opts.forceReload){wm.focus("DEP-01");return true;}
+ const host=wm.mount("DEP-01",{title:"MASTER · DEPARTMENT MASTER",tcode:"DEP-01",module:"MST",fresh:true});
+ if(!host){console.error("[DEP-01] Could not mount Department Master window.");return false;}
  host.innerHTML=`<section class="ef-window dep-window" id="depMaster">
  <header class="ef-title"><span>MASTER · DEPARTMENT MASTER (DEP-01)</span><span class="erp-form-id-badge">DEPARTMENT REGISTER</span><div class="ef-header-actions"><button type="button" id="depClose" class="ef-back-to-fy">CLOSE ×</button></div></header>
  <div class="dep-toolbar"><div><b>DEPARTMENT REGISTER</b><small>Company-wise department master</small></div><div class="dep-actions"><button id="depTemplate" type="button">DOWNLOAD EXCEL TEMPLATE</button><button id="depExport" type="button">EXPORT REGISTER</button><label class="dep-upload">UPLOAD EXCEL<input id="depUpload" type="file" accept=".xlsx,.xls,.csv"></label></div></div>
@@ -45,6 +47,7 @@ function open(opts={}){
  $("depUpload").onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{let result;if(file.name.toLowerCase().endsWith(".csv")){const txt=await file.text();const lines=txt.split(/\r?\n/).filter(Boolean).map(line=>line.match(/(".*?"|[^,]+)(?=,|$)/g)?.map(v=>v.replace(/^"|"$/g,"").replace(/""/g,'"'))||[]);const hs=lines.shift().map(x=>x.trim().toLowerCase());const data=lines.map(line=>Object.fromEntries(hs.map((h,i)=>[h,line[i]||""])));result=await api("/api/department-master/import",{method:"POST",body:JSON.stringify({rows:data})});}else{const buf=await file.arrayBuffer();let binary="";new Uint8Array(buf).forEach(b=>binary+=String.fromCharCode(b));result=await api("/api/department-master/import",{method:"POST",body:JSON.stringify({workbookBase64:btoa(binary)})});}await load();notice("Import done: "+result.inserted+" added, "+result.updated+" updated, "+result.errors.length+" row errors.");if(result.errors.length)console.warn("Department import errors",result.errors);}catch(err){notice(err.message,true);}finally{e.target.value="";}};
 
  load();fill(null);
+ return true;
 }
 window.erpDepartmentMaster={open};
 })();
