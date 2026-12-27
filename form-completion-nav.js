@@ -765,6 +765,104 @@
     else pillEl.classList.add("is-draft");
   }
 
+  const LAYOUT_STORAGE_KEY = "raja_erp_form_layout";
+  const LAYOUT_OPTIONS = [
+    { key: "excel", label: "Excel Sheet" },
+    { key: "sap", label: "SAP Fiori Horizon" },
+    { key: "simple", label: "Simple Clean" },
+    { key: "tally", label: "Tally Classic" },
+    { key: "zoho", label: "Zoho Compact (1-Col)" },
+    { key: "dense", label: "Ultra-Dense (3-Col)" }
+  ];
+  const VALID_LAYOUT_KEYS = new Set(LAYOUT_OPTIONS.map((o) => o.key));
+
+  function getSavedLayout() {
+    try {
+      const saved = typeof localStorage !== "undefined" ? localStorage.getItem(LAYOUT_STORAGE_KEY) : "";
+      return VALID_LAYOUT_KEYS.has(saved) ? saved : "excel";
+    } catch {
+      return "excel";
+    }
+  }
+
+  function syncLayoutSelectors(layoutKey) {
+    if (typeof document === "undefined") return;
+    document.querySelectorAll(".erp-uni-layout-sel").forEach((sel) => {
+      if (sel.value !== layoutKey) sel.value = layoutKey;
+    });
+  }
+
+  function applyFormLayout(layoutKey) {
+    const key = VALID_LAYOUT_KEYS.has(layoutKey) ? layoutKey : "excel";
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.setAttribute("data-erp-layout", key);
+    }
+    try {
+      if (typeof localStorage !== "undefined") localStorage.setItem(LAYOUT_STORAGE_KEY, key);
+    } catch {
+      // ignore storage quota/privacy mode errors
+    }
+    syncLayoutSelectors(key);
+    return key;
+  }
+
+  function injectLayoutSwitchers(root = null) {
+    if (typeof document === "undefined") return;
+    const scope = root && root.querySelectorAll ? root : document;
+    const activeKey = getSavedLayout();
+    scope.querySelectorAll(".erp-uni-sub-right").forEach((bar) => {
+      if (bar.querySelector(".erp-uni-layout-sel")) return;
+      const wrap = document.createElement("label");
+      wrap.className = "erp-uni-layout-wrap";
+      wrap.title = "Switch Master Entry Form Layout";
+      const lbl = document.createElement("span");
+      lbl.className = "erp-uni-layout-lbl";
+      lbl.textContent = "Layout:";
+      const sel = document.createElement("select");
+      sel.className = "erp-uni-layout-sel";
+      sel.setAttribute("aria-label", "Entry Form Layout");
+      LAYOUT_OPTIONS.forEach((opt) => {
+        const o = document.createElement("option");
+        o.value = opt.key;
+        o.textContent = opt.label;
+        if (opt.key === activeKey) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", (e) => {
+        applyFormLayout(e.target.value);
+      });
+      wrap.appendChild(lbl);
+      wrap.appendChild(sel);
+      bar.insertBefore(wrap, bar.firstChild || null);
+    });
+  }
+
+  // Apply persisted layout immediately & mount switcher whenever any master form opens
+  if (typeof document !== "undefined") {
+    applyFormLayout(getSavedLayout());
+    const initSwitchers = () => {
+      injectLayoutSwitchers(document);
+      if (typeof MutationObserver === "function" && document.body && !window.__erpLayoutObserver) {
+        let queued = false;
+        const obs = new MutationObserver(() => {
+          if (queued) return;
+          queued = true;
+          setTimeout(() => {
+            queued = false;
+            injectLayoutSwitchers(document);
+          }, 0);
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+        window.__erpLayoutObserver = obs;
+      }
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initSwitchers, { once: true });
+    } else {
+      initSwitchers();
+    }
+  }
+
   return {
     create,
     computeCompletion,
@@ -774,6 +872,10 @@
     renderParentStrip,
     printMasterSheet,
     applyStatusPill,
+    LAYOUT_OPTIONS,
+    getSavedLayout,
+    applyFormLayout,
+    injectLayoutSwitchers,
     STATUS_META
   };
 });
