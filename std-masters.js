@@ -158,9 +158,11 @@
     const secGroups = fcnApi?.groupStdMasterFields
       ? fcnApi.groupStdMasterFields(schema)
       : (() => {
-          const core = schema.fields.filter((f) => !f.lookup && (f.key === schema.codeKey || f.key === schema.nameKey || f.req));
+          const cKey = schema.codeField || schema.codeKey || "";
+          const nKey = schema.nameField || schema.nameKey || "";
+          const core = schema.fields.filter((f) => !f.lookup && (f.key === cKey || f.key === nKey || f.req));
           const linked = schema.fields.filter((f) => f.lookup);
-          const details = schema.fields.filter((f) => !f.lookup && !(f.key === schema.codeKey || f.key === schema.nameKey || f.req));
+          const details = schema.fields.filter((f) => !f.lookup && !(f.key === cKey || f.key === nKey || f.req));
           const out = [];
           if (core.length) out.push({ key: "core", label: "Core Identity & Mandatory Info", fields: core });
           if (linked.length) out.push({ key: "linked", label: "Linked Master Dependencies", fields: linked });
@@ -560,6 +562,8 @@
       if (!dep) return;
       if (dep.masterSlug && window.erpStdMasterSchemas?.BY_SLUG?.[dep.masterSlug]) {
         open(dep.masterSlug, { forceSameTab: true });
+      } else if (dep.masterCode && window.erpStdMasterSchemas?.BY_CODE?.[dep.masterCode]) {
+        openByCode(dep.masterCode, { forceSameTab: true });
       } else if (dep.masterCode === "DEP-01" && window.erpDepartmentMaster?.open) {
         window.erpDepartmentMaster.open({ forceSameTab: true });
       } else if (dep.masterCode === "EMP-01" && window.erpEmployeeMaster?.open) {
@@ -1551,7 +1555,11 @@
       }
       const updatedTarget = ev?.detail?.target;
       if (!updatedTarget || updatedTarget === slug) return;
-      const isRelated = dependencies.some((d) => d.target === updatedTarget || d.masterSlug === updatedTarget);
+      const updCanon = window.erpMasterRelEngine?.resolveCanonicalTarget?.(updatedTarget)?.canonicalSlug || updatedTarget;
+      const isRelated = dependencies.some((d) => {
+        const depCanon = window.erpMasterRelEngine?.resolveCanonicalTarget?.(d.target)?.canonicalSlug || d.target;
+        return d.target === updatedTarget || d.masterSlug === updatedTarget || depCanon === updCanon || d.masterSlug === updCanon;
+      });
       if (isRelated) loadOptions();
     };
     window.addEventListener("erp:master-updated", onMasterUpdated);

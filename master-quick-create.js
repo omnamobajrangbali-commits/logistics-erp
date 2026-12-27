@@ -104,13 +104,18 @@
   }
 
   function openExternalWindow(cap) {
+    if (cap?.slug && window.erpStdMasterSchemas?.BY_SLUG?.[cap.slug] && window.erpStdMasters?.open) {
+      return Boolean(window.erpStdMasters.open(cap.slug, { forceSameTab: true }));
+    }
+    if (cap?.code && window.erpStdMasterSchemas?.BY_CODE?.[cap.code] && window.erpStdMasters?.openByCode) {
+      return Boolean(window.erpStdMasters.openByCode(cap.code, { forceSameTab: true }));
+    }
     if (cap?.code && window.erpTcodeRouter?.open) {
       window.erpTcodeRouter.open(cap.code, { forceSameTab: true });
       return true;
     }
     if (cap?.slug && window.erpStdMasters?.open) {
-      window.erpStdMasters.open(cap.slug, { forceSameTab: true });
-      return true;
+      return Boolean(window.erpStdMasters.open(cap.slug, { forceSameTab: true }));
     }
     return false;
   }
@@ -163,7 +168,10 @@
           return `<div class="mqc-field${wideCls}">${labelHtml}<textarea id="${fid}" class="mqc-textarea" rows="2" placeholder="${esc(f.placeholder || "")}"></textarea></div>`;
         }
         if (f.type === "select") {
-          const optsHtml = (f.options || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+          const defVal = f.def !== undefined && f.def !== null ? String(f.def) : "";
+          const optsHtml = [`<option value="">-- Select --</option>`]
+            .concat((f.options || []).map((o) => `<option value="${esc(o)}"${String(o) === defVal ? " selected" : ""}>${esc(o)}</option>`))
+            .join("");
           return `<div class="mqc-field${wideCls}">${labelHtml}<select id="${fid}" class="mqc-select">${optsHtml}</select></div>`;
         }
         if (f.type === "combo" || f.type === "multicombo") {
@@ -205,8 +213,18 @@
                 <select id="${uid}_status" class="mqc-select">
                   <option value="ACTIVE" selected>Active</option>
                   <option value="DRAFT">Draft</option>
+                  <option value="INACTIVE">Inactive</option>
                 </select>
               </div>
+              <div class="mqc-field">
+                <label for="${uid}_effective_date"><span>Effective Date</span></label>
+                <input type="date" id="${uid}_effective_date" class="mqc-input">
+              </div>
+              ${!fields.some((f) => f.key === "description" || f.key === "remarks") ? `
+              <div class="mqc-field is-wide">
+                <label for="${uid}_remarks"><span>Description / Remarks</span></label>
+                <textarea id="${uid}_remarks" class="mqc-textarea" rows="2" placeholder="Optional description or remarks"></textarea>
+              </div>` : ""}
             </div>
           </form>
           <div class="mqc-foot">
@@ -393,9 +411,10 @@
           const subTarget = btn.dataset.mqcAdd;
           const fKey = btn.dataset.mqcFor;
           const inp = $q(fKey);
+          const fMeta = fields.find((x) => x.key === fKey);
           const created = await open(subTarget, {
             initialName: inp?.value?.trim() || "",
-            parentContext: `${schema.title} → ${fKey}`
+            parentContext: `${schema.title} → ${fMeta?.label || fKey}`
           });
           if (created?.id && inp) {
             fieldState[fKey] = created.name;
@@ -419,6 +438,8 @@
         try {
           let payload;
           const statusVal = $q("status").value || "ACTIVE";
+          const effDateVal = ($q("effective_date")?.value || "").trim();
+          const remarksVal = ($q("remarks")?.value || "").trim();
           if (schema.isDepartment) {
             payload = {
               department_code: ($q("department_code")?.value || "").trim().toUpperCase(),
@@ -427,7 +448,8 @@
               department_head_name: ($q("department_head_name")?.value || "").trim(),
               department_head_employee_id: fieldState.department_head_name_id ? Number(fieldState.department_head_name_id) : null,
               department_head_employee_code: fieldState.department_head_name_code || "",
-              status: statusVal
+              status: statusVal,
+              remarks: remarksVal
             };
           } else if (schema.isEmployee) {
             payload = {
@@ -441,8 +463,9 @@
               designation_code: fieldState.designation_code || "",
               date_of_joining: ($q("date_of_joining")?.value || "").trim(),
               mobile_number: ($q("mobile_number")?.value || "").trim(),
-              status: statusVal === "DRAFT" ? "Active" : "Active",
-              approval_status: statusVal === "DRAFT" ? "DRAFT" : "APPROVED"
+              status: statusVal === "INACTIVE" ? "Inactive" : "Active",
+              approval_status: statusVal === "DRAFT" ? "DRAFT" : "APPROVED",
+              remarks: remarksVal
             };
           } else {
             const data = {};
@@ -458,7 +481,12 @@
                 if (fieldState[`${f.key}_code`]) data[`${f.key}_code`] = fieldState[`${f.key}_code`];
               }
             }
-            payload = { data, status: statusVal };
+            payload = {
+              data,
+              status: statusVal,
+              effective_date: effDateVal,
+              remarks: remarksVal
+            };
           }
 
           const res = await apiFetch(schema.endpoint, {
@@ -482,7 +510,7 @@
               id: Number(row.employee_id),
               code: row.employee_code || payload.employee_code,
               name: row.employee_name || payload.employee_name,
-              status: row.status || "Active",
+              status: row.status || (statusVal === "INACTIVE" ? "Inactive" : "Active"),
               raw: row
             };
           } else {
@@ -494,6 +522,9 @@
               status: row.status || statusVal,
               raw: row
             };
+          }
+          if (!Number.isSafeInteger(rec.id) || rec.id < 1) {
+            throw new Error("Record could not be confirmed by the server.");
           }
           rec.display = rec.code && rec.name && rec.code !== rec.name ? `${rec.code} | ${rec.name}` : (rec.name || rec.code);
 

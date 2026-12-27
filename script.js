@@ -2262,7 +2262,42 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
     if (compact === "BUD01" || compact === "BUD" || compact === "BUDGET" || compact === "BUDGETING") return "BUD-01";
     if (MODULE_CODES.has(compact)) return compact;
+    const stdSchemas = window.erpStdMasterSchemas;
+    if (stdSchemas?.BY_CODE?.[s]) return s;
+    if (Array.isArray(stdSchemas?.SCHEMAS)) {
+      const matched = stdSchemas.SCHEMAS.find(sc => String(sc.code || "").replace(/[^A-Z0-9]/g, "") === compact);
+      if (matched) return matched.code;
+    }
     return s;
+  }
+
+  function getAllTcodeEntries() {
+    const stdSchemas = window.erpStdMasterSchemas?.SCHEMAS;
+    if (!Array.isArray(stdSchemas) || !stdSchemas.length) return TCODE_DIRECTORY;
+    const seen = new Set(TCODE_DIRECTORY.map(item => item.code));
+    const extras = [];
+    for (const sc of stdSchemas) {
+      if (!sc?.code || seen.has(sc.code)) continue;
+      seen.add(sc.code);
+      extras.push({
+        code: sc.code,
+        module: "MST",
+        group: `STANDARD MASTERS · GROUP ${sc.group || "00"}`,
+        title: sc.title || sc.code,
+        desc: `Standard Master (${sc.slug})`,
+        aliases: `${sc.slug || ""} ${String(sc.code).replace(/-/g, "")} standard master group ${sc.group || ""}`
+      });
+    }
+    return TCODE_DIRECTORY.concat(extras);
+  }
+
+  function isValidTcode(code) {
+    if (!code) return false;
+    return Boolean(
+      TCODE_DIRECTORY.find(t => t.code === code) ||
+      MODULE_CODES.has(code) ||
+      window.erpStdMasterSchemas?.BY_CODE?.[code]
+    );
   }
 
   let statusTimer = null;
@@ -2316,8 +2351,9 @@ document.addEventListener("DOMContentLoaded", function () {
   window.erpLaunchInNewTab = launchInNewTab;
 
   function searchTcodeItems(query) {
+    const allItems = getAllTcodeEntries();
     const q = String(query || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, " ");
-    if (!q) return TCODE_DIRECTORY.map(item => ({ item, score: 0 }));
+    if (!q) return allItems.map(item => ({ item, score: 0 }));
     const terms = q.split(/\s+/).filter(Boolean);
     const distance = (a, b) => {
       if (Math.abs(a.length - b.length) > 1) return 2;
@@ -2328,7 +2364,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       return edits + (i<a.length || j<b.length ? 1 : 0);
     };
-    return TCODE_DIRECTORY.map(item => {
+    return allItems.map(item => {
       const hay = [item.code,item.title,item.module,item.desc,item.aliases || ""].join(" ").toLowerCase().replace(/[^a-z0-9]+/g," ");
       const words = hay.split(/\s+/);
       let score = 0;
@@ -2435,7 +2471,7 @@ document.addEventListener("DOMContentLoaded", function () {
       e.preventDefault();
       const query = input.value.trim();
       const direct = normalizeTcode(query);
-      const directValid = TCODE_DIRECTORY.some(x => x.code === direct) || MODULE_CODES.has(direct);
+      const directValid = isValidTcode(direct);
       const best = searchTcodeItems(query)[0]?.item;
       palette.hidden = true;
       if (directValid) openTcode(direct);
@@ -2500,7 +2536,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const input = document.getElementById("globalTcodeInput");
     if (!code) return;
 
-    const valid = TCODE_DIRECTORY.find(t => t.code === code) || MODULE_CODES.has(code);
+    const valid = isValidTcode(code);
     if (!valid) {
       setTcodeStatus("UNKNOWN T-CODE: " + code + " (USE CMP-00, CMP-01, ADM-01, BRN-01, PRT-01, LDM-01, RPT-01)", "error");
       return;
@@ -2827,7 +2863,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
-  window.erpTcodeRouter = { open: openTcode, normalize: normalizeTcode, openPalette, directory: TCODE_DIRECTORY };
+  window.erpTcodeRouter = { open: openTcode, normalize: normalizeTcode, openPalette, directory: TCODE_DIRECTORY, getAllEntries: getAllTcodeEntries, isValid: isValidTcode };
 
   document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("globalTcodeBar");
@@ -2849,7 +2885,7 @@ document.addEventListener("DOMContentLoaded", function () {
         e.preventDefault();
         const query = input.value.trim();
         const direct = normalizeTcode(query);
-        const directValid = TCODE_DIRECTORY.some(x => x.code === direct) || MODULE_CODES.has(direct);
+        const directValid = isValidTcode(direct);
         const best = searchTcodeItems(query)[0]?.item;
         if (directValid) openTcode(direct);
         else if (best) openTcode(best.code);

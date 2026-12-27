@@ -579,8 +579,8 @@
    */
   function groupStdMasterFields(schema) {
     const fields = Array.isArray(schema?.fields) ? schema.fields : [];
-    const codeKey = schema?.codeKey || "";
-    const nameKey = schema?.nameKey || "";
+    const codeKey = schema?.codeField || schema?.codeKey || "";
+    const nameKey = schema?.nameField || schema?.nameKey || "";
 
     const core = [];
     const linked = [];

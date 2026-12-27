@@ -485,11 +485,15 @@
     const openRelMaster = (m) => {
       if (!m) return;
       if ((m.target === "employee" || m.masterCode === "EMP-01") && window.erpEmployeeMaster?.open) {
-        window.erpEmployeeMaster.open();
-      } else if (m.masterSlug && window.erpStdMasters?.open) {
-        window.erpStdMasters.open(m.masterSlug);
+        window.erpEmployeeMaster.open({ forceSameTab: true });
+      } else if (m.masterSlug && window.erpStdMasterSchemas?.BY_SLUG?.[m.masterSlug] && window.erpStdMasters?.open) {
+        window.erpStdMasters.open(m.masterSlug, { forceSameTab: true });
+      } else if (m.masterCode && window.erpStdMasterSchemas?.BY_CODE?.[m.masterCode] && window.erpStdMasters?.openByCode) {
+        window.erpStdMasters.openByCode(m.masterCode, { forceSameTab: true });
       } else if (m.masterCode && window.erpTcodeRouter?.open) {
         window.erpTcodeRouter.open(m.masterCode, { forceSameTab: true });
+      } else if (m.masterSlug && window.erpStdMasters?.open) {
+        window.erpStdMasters.open(m.masterSlug, { forceSameTab: true });
       } else {
         notice(`Open ${m.masterTitle || m.masterCode || "Master"} from the Master Directory.`);
       }
@@ -577,7 +581,25 @@
         btn.onclick = () => openRelMaster(depLastParents[Number(btn.dataset.openDep)]);
       });
       panel.querySelectorAll("[data-create-dep]").forEach((btn) => {
-        btn.onclick = () => launchQuickCreateEmployee("");
+        btn.onclick = async () => {
+          const dep = depLastParents[Number(btn.dataset.createDep)];
+          if (!dep) return;
+          if (dep.target === "employee" || dep.target === "driver") {
+            launchQuickCreateEmployee("");
+            return;
+          }
+          if (!window.erpMasterQuickCreate?.open) {
+            openRelMaster(dep);
+            return;
+          }
+          const created = await window.erpMasterQuickCreate.open(dep.target, {
+            parentContext: `Department Master → ${dep.fieldLabel || dep.masterTitle}`
+          });
+          if (created?.id) {
+            loadDependencies();
+            notice(`Created ${dep.masterTitle}: ${created.display || created.name}`);
+          }
+        };
       });
       panel.querySelectorAll("[data-open-child]").forEach((btn) => {
         btn.onclick = () => openRelMaster(depLastChildren[Number(btn.dataset.openChild)]);
@@ -1332,7 +1354,16 @@
         window.removeEventListener("erp:master-updated", onDepMasterUpdated);
         return;
       }
-      if (ev?.detail?.target === "employee") loadDependencies();
+      const updatedTarget = ev?.detail?.target;
+      if (!updatedTarget || updatedTarget === "department") return;
+      const updCanon = window.erpMasterRelEngine?.resolveCanonicalTarget?.(updatedTarget)?.canonicalSlug || updatedTarget;
+      const isRelated =
+        updCanon === "employee" ||
+        depLastParents.some((d) => {
+          const depCanon = window.erpMasterRelEngine?.resolveCanonicalTarget?.(d.target)?.canonicalSlug || d.target;
+          return d.target === updatedTarget || d.masterSlug === updatedTarget || depCanon === updCanon || d.masterSlug === updCanon;
+        });
+      if (isRelated) loadDependencies();
     };
     window.addEventListener("erp:master-updated", onDepMasterUpdated);
 
