@@ -740,7 +740,7 @@
 
     // ==================== 06 · VEHICLE COMPLIANCE ====================
     {
-      slug: "compliance_type", code: "CMP-01", group: "06", title: "Compliance Type Master",
+      slug: "compliance_type", code: "CMT-01", group: "06", title: "Compliance Type Master",
       idLabel: "Compliance Type ID", codeField: "compliance_type_code", nameField: "compliance_type_name",
       fields: [
         f("compliance_type_code", "Compliance Type Code", "text", { req: true, placeholder: "e.g. INS, RC, FC, PUC", sample: "INS" }),
@@ -1466,7 +1466,7 @@
       ]
     },
     {
-      slug: "repair_type", code: "RPT-01", group: "10", title: "Repair Type Master",
+      slug: "repair_type", code: "RTP-01", group: "10", title: "Repair Type Master",
       idLabel: "Repair Type ID", codeField: "repair_type_code", nameField: "repair_type_name",
       fields: [
         f("repair_type_code", "Repair Type Code", "text", { req: true, placeholder: "e.g. MIN, MAJ, EMR, RPL", sample: "MAJ" }),

@@ -1446,7 +1446,9 @@ function renderCentralizedMasterWorkspace(host){
   "VHC-REG":()=>vehicleMasterRegister({forceReload:true})
  };
  (window.erpStdMasterSchemas?.SCHEMAS||[]).forEach(sc=>{
-  actions[sc.code]=()=>window.erpStdMasters?.open(sc.slug,{forceSameTab:true});
+  if(!actions[sc.code]){
+   actions[sc.code]=()=>window.erpStdMasters?.open(sc.slug,{forceSameTab:true});
+  }
  });
 
  // Tuple: [name, activeCodeOrNull, optionalNote]
@@ -1563,7 +1565,7 @@ function renderCentralizedMasterWorkspace(host){
    id:"VEHICLE_COMP",num:"06",title:"Vehicle Compliance",tone:"#4338ca",defaultOpen:false,
    subtitle:"Insurance, RC, FC, National/State Permits, PUC & tax types (live entry stays in Operation → VHC-02).",
    items:[
-    ["Compliance Type Master","CMP-01"],
+    ["Compliance Type Master","CMT-01"],
     ["Insurance Type Master","INS-01"],
     ["Insurance Provider Master","INP-01"],
     ["Registration Certificate (RC) Type Master","RCT-01"],
@@ -1654,7 +1656,7 @@ function renderCentralizedMasterWorkspace(host){
     ["Preventive Maintenance Master","PVM-01"],
     ["Breakdown Type Master","BDT-01"],
     ["Breakdown Reason Master","BDR-01"],
-    ["Repair Type Master","RPT-01"],
+    ["Repair Type Master","RTP-01"],
     ["Service Interval Master","SVI-01"],
     ["Workshop Category Master","WSC-01"],
     ["Labour Type Master","LBT-01"],
