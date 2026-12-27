@@ -2134,7 +2134,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "PRT-01", group: "MASTER", title: "Party Master", module: "MST", desc: "Reusable business party identity with Customer, Supplier, Transporter, Consignor and Consignee roles", aliases: "party parties vendor supplier transporter consignor consignee customer register" },
     { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Customer Master (maintained separately)", aliases: "customer customers client master kyc pan gst" },
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
-    { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
+    { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },\n    { code: "DEP-01", group: "MASTER", title: "Department Master", module: "MST", desc: "Department register and maintenance", aliases: "department dept accounts finance hr gst register" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
     { code: "VHC-01", group: "MASTER", title: "Vehicle Master", module: "MST", desc: "Auto Vehicle ID, Basic Details & Body Details (2 tabs)", aliases: "vehicle master physical basic body engine chassis" },
     { code: "VHC-02", group: "OPERATION", title: "Vehicle Compliance", module: "OPS", desc: "Registration, RTO, Hypothecation, Insurance & statutory checks (Operations)", aliases: "vehicle compliance rc insurance puc fitness permit hsrp vltd ops" },
@@ -2680,7 +2680,7 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    if (code === "EMP-01") {
+    if (code === "DEP-01") {\n      prepareWorkspaceModuleScreen("MASTER · DEPARTMENT MASTER", "DEP-01");\n      window.erpDepartmentMaster?.open?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });\n      setTcodeStatus("OPENED MASTER · DEP-01 DEPARTMENT MASTER", "success");\n      if (input) input.value = "DEP-01";\n      return;\n    }\n\n    if (code === "EMP-01") {
       prepareWorkspaceModuleScreen("MASTER · EMPLOYEE MASTER", "EMP-01");
       window.erpForms?.openEmployeeMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED MASTER · EMP-01 EMPLOYEE MASTER", "success");
