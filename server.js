@@ -1293,6 +1293,8 @@ const allowedFiles = [
     "gst-tabs-ui.js",
     "tax-compliance-master.js",
     "bulk-select.js",
+    "department-master.js",
+    "department-master.css",
     "bulk-select.css"
 
 ];
