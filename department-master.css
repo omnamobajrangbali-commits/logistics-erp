@@ -313,6 +313,72 @@
   background: #fee2e2;
 }
 
+.dep-btn-del-solid {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.dep-btn-del-solid:hover:not(:disabled) {
+  background: #991b1b;
+  border-color: #991b1b;
+}
+
+.dep-bulk-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: #fef2f2;
+  border-bottom: 1px solid #f5b7b1;
+  color: #7f1d1d;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.dep-bulk-bar[hidden] {
+  display: none !important;
+}
+
+.dep-bulk-left,
+.dep-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dep-bulk-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-family: "Roboto Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  border-radius: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dep-table tbody tr.is-checked td {
+  background: #fff1f2;
+}
+
+.dep-table tbody tr.is-checked:hover td {
+  background: #ffe4e6;
+}
+
+.dep-table input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: #b91c1c;
+  vertical-align: middle;
+}
+
 .dep-btn-sm {
   height: 25px;
   padding: 0 9px;

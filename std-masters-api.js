@@ -543,6 +543,24 @@ async function handle(ctx) {
     if (req.method === "POST") {
       const body = await readBody(req, 12 * 1024 * 1024);
 
+      if (sub === "bulk-delete") {
+        const rawIds = Array.isArray(body.ids) ? body.ids : [];
+        const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+        if (!ids.length) return deny(res, 400, "Select at least one record to delete");
+        if (ids.length > 500) return deny(res, 400, "Maximum 500 records can be deleted at once");
+        const del = await pool.query(
+          "DELETE FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[]) RETURNING record_id, record_code",
+          [cid, slug, ids]
+        );
+        return sendJson(res, 200, {
+          success: true,
+          deletedCount: del.rowCount,
+          deletedCodes: del.rows.map((x) => x.record_code),
+          skipped: [],
+          message: `Deleted ${del.rowCount} record(s).`
+        });
+      }
+
       if (sub === "draft-value") {
         const fieldKey = clean(body.field_key, 80);
         const fieldValue = clean(body.field_value, 400);
@@ -643,8 +661,18 @@ async function handle(ctx) {
     }
 
     if (req.method === "DELETE") {
-      const id = Number(new URL(req.url, "http://localhost").searchParams.get("id"));
+      const sp = new URL(req.url, "http://localhost").searchParams;
+      const id = Number(sp.get("id"));
+      const hard = sp.get("hard") === "1";
       if (!Number.isSafeInteger(id) || id < 1) return deny(res, 400, "INVALID RECORD ID");
+      if (hard) {
+        const d = await pool.query(
+          "DELETE FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 AND record_id=$3 RETURNING record_id, record_code",
+          [cid, slug, id]
+        );
+        if (!d.rowCount) return deny(res, 404, "RECORD NOT FOUND");
+        return sendJson(res, 200, { success: true, deletedCount: 1, deletedCode: d.rows[0].record_code });
+      }
       const r = await pool.query(
         "UPDATE public.erp_std_master_records SET status='INACTIVE', updated_at=NOW(), updated_by=$3 WHERE company_id=$1 AND master_slug=$2 AND record_id=$4 RETURNING record_id",
         [cid, slug, user?.user_id || null, id]

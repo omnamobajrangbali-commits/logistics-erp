@@ -80,6 +80,14 @@ async function handle(ctx){
     }
     return sendJson(res,200,{success:true,inserted,updated,errors});
    }
+   if(urlPath.endsWith("/bulk-delete")){
+    const rawIds=Array.isArray(body.ids)?body.ids:[];
+    const ids=[...new Set(rawIds.map(Number).filter(n=>Number.isSafeInteger(n)&&n>0))];
+    if(!ids.length)return deny(res,400,"Select at least one department to delete");
+    if(ids.length>500)return deny(res,400,"Maximum 500 departments can be deleted at once");
+    const del=await pool.query("DELETE FROM public.erp_department_master WHERE company_id=$1 AND department_id=ANY($2::bigint[]) RETURNING department_id,department_code",[cid,ids]);
+    return sendJson(res,200,{success:true,deletedCount:del.rowCount,deletedCodes:del.rows.map(x=>x.department_code),skipped:[],message:`Deleted ${del.rowCount} department(s).`});
+   }
    const code=clean(body.department_code,40).toUpperCase(),name=clean(body.department_name,160),headId=Number(body.department_head_employee_id)||null;
    if(!/^[A-Z0-9][A-Z0-9._-]{1,39}$/.test(code))return deny(res,400,"Department Code: use 2–40 letters, numbers, dot, underscore or hyphen");
    if(!name)return deny(res,400,"Department Name is required");
@@ -101,8 +109,15 @@ async function handle(ctx){
    return sendJson(res,200,{success:true,row:r.rows[0]});
   }
   if(req.method==="DELETE"){
-   const id=Number(new URL(req.url,"http://localhost").searchParams.get("id"));
+   const sp=new URL(req.url,"http://localhost").searchParams;
+   const id=Number(sp.get("id"));
+   const hard=sp.get("hard")==="1";
    if(!Number.isSafeInteger(id)||id<1)return deny(res,400,"INVALID DEPARTMENT ID");
+   if(hard){
+    const d=await pool.query("DELETE FROM public.erp_department_master WHERE company_id=$1 AND department_id=$2 RETURNING department_id,department_code",[cid,id]);
+    if(!d.rowCount)return deny(res,404,"DEPARTMENT NOT FOUND");
+    return sendJson(res,200,{success:true,deletedCount:1,deletedCode:d.rows[0].department_code});
+   }
    const r=await pool.query("UPDATE public.erp_department_master SET status='INACTIVE',updated_at=NOW(),updated_by=$3 WHERE company_id=$1 AND department_id=$2 RETURNING department_id",[cid,id,user?.user_id||null]);
    if(!r.rowCount)return deny(res,404,"DEPARTMENT NOT FOUND");
    return sendJson(res,200,{success:true});

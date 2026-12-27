@@ -89,12 +89,25 @@
               </select>
               <button type="button" id="depRefresh" class="dep-btn">Refresh</button>
               <button type="button" id="depBulkDeact" class="dep-btn dep-btn-danger" disabled>Mark Inactive (0)</button>
+              <button type="button" id="depBulkDel" class="dep-btn dep-btn-del-solid" disabled>Delete Selected (0)</button>
             </div>
             <div class="dep-reg-actions">
               <button type="button" id="depTemplate" class="dep-btn">↓ Template (.xlsx)</button>
               <button type="button" id="depExport" class="dep-btn dep-btn-excel">↓ Export Excel</button>
               <button type="button" id="depOpenUpload" class="dep-btn">↑ Upload Excel</button>
               <button type="button" id="depAddFromReg" class="dep-btn dep-btn-primary">+ New Department [F4]</button>
+            </div>
+          </div>
+
+          <div id="depBulkBar" class="dep-bulk-bar" hidden>
+            <div class="dep-bulk-left">
+              <span id="depBulkCount" class="dep-bulk-count">0</span>
+              <span id="depBulkLabel">department(s) selected</span>
+            </div>
+            <div class="dep-bulk-actions">
+              <button type="button" id="depBulkClear" class="dep-btn dep-btn-sm">Clear Selection</button>
+              <button type="button" id="depBulkBarDeact" class="dep-btn dep-btn-danger dep-btn-sm">Mark Inactive</button>
+              <button type="button" id="depBulkBarDel" class="dep-btn dep-btn-del-solid dep-btn-sm">Delete Selected</button>
             </div>
           </div>
 
@@ -197,6 +210,7 @@
                 <div class="dep-act-left">
                   <button type="button" id="depNew" class="dep-btn">+ New Department</button>
                   <button type="button" id="depDeactivate" class="dep-btn dep-btn-danger" disabled>Mark Inactive</button>
+                  <button type="button" id="depDeleteOne" class="dep-btn dep-btn-del-solid" disabled>Delete</button>
                 </div>
                 <div class="dep-act-right">
                   <button type="submit" id="depSaveBtn" class="dep-btn dep-btn-primary">Save Department [Ctrl+S]</button>
@@ -244,6 +258,7 @@
     let rows = [];
     let selected = null;
     let selectedIds = new Set();
+    let lastCheckedIdx = -1;
     let employees = [];
     let pendingValues = [];
     let activeView = "register";
@@ -276,15 +291,35 @@
     };
 
     const updateBulkBtn = () => {
-      const btn = $("depBulkDeact");
-      if (!btn) return;
       const count = selectedIds.size;
-      btn.textContent = `Mark Inactive (${count})`;
-      btn.disabled = count === 0;
+      const deactBtn = $("depBulkDeact");
+      const delBtn = $("depBulkDel");
+      const bar = $("depBulkBar");
+      if (deactBtn) {
+        deactBtn.textContent = `Mark Inactive (${count})`;
+        deactBtn.disabled = count === 0;
+      }
+      if (delBtn) {
+        delBtn.textContent = `Delete Selected (${count})`;
+        delBtn.disabled = count === 0;
+      }
+      if (bar) {
+        bar.hidden = count === 0;
+        $("depBulkCount").textContent = String(count);
+        $("depBulkLabel").textContent = `department${count === 1 ? "" : "s"} selected`;
+      }
       const allChk = $("depCheckAll");
       if (allChk) {
         allChk.checked = rows.length > 0 && rows.every((r) => selectedIds.has(Number(r.department_id)));
+        allChk.indeterminate = count > 0 && count < rows.length;
+        allChk.disabled = rows.length === 0;
       }
+      $("depTableBody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
+        const on = selectedIds.has(Number(tr.dataset.id));
+        tr.classList.toggle("is-checked", on);
+        const c = tr.querySelector(".dep-row-chk");
+        if (c) c.checked = on;
+      });
     };
 
     const fill = (row) => {
@@ -299,6 +334,7 @@
       $("depMode").textContent = row ? "Edit Record" : "New Record";
       $("depHeading").textContent = row ? `Edit: ${row.department_name}` : "Add Department";
       $("depDeactivate").disabled = !row || row.status === "INACTIVE";
+      $("depDeleteOne").disabled = !row;
       $("depTableBody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
         tr.classList.toggle("is-selected", Number(tr.dataset.id) === Number(row?.department_id));
       });
@@ -345,11 +381,24 @@
           <td class="col-remarks">${esc(row.remarks || "—")}</td>
           <td class="col-actions"><button type="button" class="dep-btn dep-btn-sm" data-edit="${idNum}" aria-label="Edit ${esc(row.department_name)}">Edit</button></td>
         `;
+        const chkCell = tr.querySelector(".col-chk");
         const chk = tr.querySelector(".dep-row-chk");
-        chk.addEventListener("click", (e) => e.stopPropagation());
-        chk.addEventListener("change", () => {
-          if (chk.checked) selectedIds.add(idNum);
-          else selectedIds.delete(idNum);
+        chkCell.addEventListener("click", (e) => e.stopPropagation());
+        chk.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const checked = chk.checked;
+          if (e.shiftKey && lastCheckedIdx >= 0 && lastCheckedIdx !== idx) {
+            const [from, to] = lastCheckedIdx < idx ? [lastCheckedIdx, idx] : [idx, lastCheckedIdx];
+            for (let i = from; i <= to; i++) {
+              const rid = Number(rows[i].department_id);
+              if (checked) selectedIds.add(rid);
+              else selectedIds.delete(rid);
+            }
+          } else {
+            if (checked) selectedIds.add(idNum);
+            else selectedIds.delete(idNum);
+          }
+          lastCheckedIdx = idx;
           updateBulkBtn();
         });
         tr.querySelector(`[data-edit="${idNum}"]`).addEventListener("click", (e) => {
@@ -358,7 +407,8 @@
           fill(row);
           switchView("form", true);
         });
-        tr.addEventListener("click", () => {
+        tr.addEventListener("click", (e) => {
+          if (e.target.closest(".col-chk, input.dep-row-chk")) return;
           notice("");
           fill(row);
           switchView("form", true);
@@ -558,15 +608,7 @@
       notice("");
       load();
     };
-    $("depCheckAll").onchange = (e) => {
-      if (e.target.checked) rows.forEach((r) => selectedIds.add(Number(r.department_id)));
-      else selectedIds.clear();
-      $("depTableBody").querySelectorAll(".dep-row-chk").forEach((c) => {
-        c.checked = e.target.checked;
-      });
-      updateBulkBtn();
-    };
-    $("depBulkDeact").onclick = async () => {
+    const bulkDeactivate = async () => {
       const ids = [...selectedIds];
       if (!ids.length) return;
       try {
@@ -582,6 +624,49 @@
         notice(err.message, true);
       }
     };
+
+    const bulkHardDelete = async () => {
+      const ids = [...selectedIds];
+      if (!ids.length) return;
+      const ok = window.erpBulkSelect?.confirmDelete
+        ? await window.erpBulkSelect.confirmDelete({
+            title: "Delete Selected Departments",
+            count: ids.length,
+            unit: "department",
+            note: "This permanently removes the selected department(s) from the register.",
+            confirmLabel: "Delete Permanently"
+          })
+        : true;
+      if (!ok) return;
+      try {
+        const res = await api("/api/department-master/bulk-delete", {
+          method: "POST",
+          body: JSON.stringify({ ids })
+        });
+        selectedIds.clear();
+        if (selected && ids.includes(Number(selected.department_id))) fill(null);
+        await load();
+        notice(res.message || `Deleted ${res.deletedCount || 0} department(s).`);
+      } catch (err) {
+        notice(err.message, true);
+      }
+    };
+
+    $("depCheckAll").onchange = (e) => {
+      if (e.target.checked) rows.forEach((r) => selectedIds.add(Number(r.department_id)));
+      else selectedIds.clear();
+      lastCheckedIdx = -1;
+      updateBulkBtn();
+    };
+    $("depBulkClear").onclick = () => {
+      selectedIds.clear();
+      lastCheckedIdx = -1;
+      updateBulkBtn();
+    };
+    $("depBulkDeact").onclick = bulkDeactivate;
+    $("depBulkBarDeact").onclick = bulkDeactivate;
+    $("depBulkDel").onclick = bulkHardDelete;
+    $("depBulkBarDel").onclick = bulkHardDelete;
 
     $("depNew").onclick = () => {
       $("depForm").reset();
@@ -601,6 +686,29 @@
         await load();
         fill(null);
         notice("Department marked inactive.");
+      } catch (e) {
+        notice(e.message, true);
+      }
+    };
+    $("depDeleteOne").onclick = async () => {
+      if (!selected) return;
+      const ok = window.erpBulkSelect?.confirmDelete
+        ? await window.erpBulkSelect.confirmDelete({
+            title: "Delete Department",
+            count: 1,
+            unit: "department",
+            note: `Permanently delete "${selected.department_code} — ${selected.department_name}"?`,
+            confirmLabel: "Delete Permanently"
+          })
+        : true;
+      if (!ok) return;
+      try {
+        await api(`/api/department-master?id=${selected.department_id}&hard=1`, { method: "DELETE" });
+        selectedIds.delete(Number(selected.department_id));
+        await load();
+        fill(null);
+        switchView("register");
+        notice("Department deleted permanently.");
       } catch (e) {
         notice(e.message, true);
       }

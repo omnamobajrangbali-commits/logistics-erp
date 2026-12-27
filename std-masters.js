@@ -105,6 +105,7 @@
     let rows = [];
     let selected = null;
     let selectedIds = new Set();
+    let lastCheckedIdx = -1;
     let optionsMap = {};
     let activeView = "register";
     const fieldValues = {};
@@ -181,12 +182,25 @@
               </select>
               <button type="button" class="smx-btn" id="${uid}_refreshBtn">Refresh</button>
               <button type="button" class="smx-btn is-danger" id="${uid}_bulkDeactBtn" disabled>Mark Inactive (0)</button>
+              <button type="button" class="smx-btn is-del-solid" id="${uid}_bulkDelBtn" disabled>Delete Selected (0)</button>
             </div>
             <div class="smx-reg-actions">
               <button type="button" class="smx-btn" id="${uid}_tplBtn">↓ Template (.xlsx)</button>
               <button type="button" class="smx-btn is-excel" id="${uid}_expBtn">↓ Export Excel</button>
               <button type="button" class="smx-btn" id="${uid}_impBtn">↑ Upload Excel</button>
               <button type="button" class="smx-btn is-save" id="${uid}_addFromRegBtn">+ New Record [F4]</button>
+            </div>
+          </div>
+
+          <div class="smx-bulk-bar" id="${uid}_bulkBar" hidden>
+            <div class="smx-bulk-left">
+              <span class="smx-bulk-count" id="${uid}_bulkCount">0</span>
+              <span id="${uid}_bulkLabel">record(s) selected</span>
+            </div>
+            <div class="smx-bulk-actions">
+              <button type="button" class="smx-btn smx-btn-sm" id="${uid}_bulkClearBtn">Clear Selection</button>
+              <button type="button" class="smx-btn is-danger smx-btn-sm" id="${uid}_bulkBarDeactBtn">Mark Inactive</button>
+              <button type="button" class="smx-btn is-del-solid smx-btn-sm" id="${uid}_bulkBarDelBtn">Delete Selected</button>
             </div>
           </div>
 
@@ -263,6 +277,7 @@
                 <div class="smx-act-left">
                   <button type="button" class="smx-btn" id="${uid}_newBtn">+ New Record</button>
                   <button type="button" class="smx-btn is-danger" id="${uid}_delBtn" disabled>Mark Inactive</button>
+                  <button type="button" class="smx-btn is-del-solid" id="${uid}_delOneBtn" disabled>Delete</button>
                 </div>
                 <div class="smx-act-right">
                   <button type="button" class="smx-btn is-draft" id="${uid}_draftBtn">Save as Draft</button>
@@ -348,15 +363,35 @@
     };
 
     const updateBulkBtn = () => {
-      const btn = $el("bulkDeactBtn");
-      if (!btn) return;
       const count = selectedIds.size;
-      btn.textContent = `Mark Inactive (${count})`;
-      btn.disabled = count === 0;
+      const deactBtn = $el("bulkDeactBtn");
+      const delBtn = $el("bulkDelBtn");
+      const bar = $el("bulkBar");
+      if (deactBtn) {
+        deactBtn.textContent = `Mark Inactive (${count})`;
+        deactBtn.disabled = count === 0;
+      }
+      if (delBtn) {
+        delBtn.textContent = `Delete Selected (${count})`;
+        delBtn.disabled = count === 0;
+      }
+      if (bar) {
+        bar.hidden = count === 0;
+        $el("bulkCount").textContent = String(count);
+        $el("bulkLabel").textContent = `record${count === 1 ? "" : "s"} selected`;
+      }
       const allChk = $el("checkAll");
       if (allChk) {
         allChk.checked = rows.length > 0 && rows.every((r) => selectedIds.has(Number(r.record_id)));
+        allChk.indeterminate = count > 0 && count < rows.length;
+        allChk.disabled = rows.length === 0;
       }
+      $el("tbody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
+        const on = selectedIds.has(Number(tr.dataset.id));
+        tr.classList.toggle("is-checked", on);
+        const c = tr.querySelector(".smx-row-chk");
+        if (c) c.checked = on;
+      });
     };
 
     // Chips are rendered STRICTLY for multicombo fields — never duplicate under single-value inputs!
@@ -555,6 +590,7 @@
       $el("heading").textContent = row ? `Edit: ${row.record_name}` : `New ${shortName}`;
       $el("idBox").textContent = row ? `${schema.idLabel}: #${row.record_id}` : `${schema.idLabel}: Auto`;
       $el("delBtn").disabled = !row || row.status === "INACTIVE";
+      $el("delOneBtn").disabled = !row;
       $el("tbody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
         tr.classList.toggle("is-active", Number(tr.dataset.id) === Number(row?.record_id));
       });
@@ -630,11 +666,24 @@
           <td title="${esc(r.remarks || "")}">${esc(r.remarks || "—")}</td>
           <td class="col-actions"><button type="button" class="smx-btn smx-btn-sm" data-edit="${idNum}" aria-label="Edit ${esc(r.record_name)}">Edit</button></td>
         `;
+        const chkCell = tr.querySelector(".col-chk");
         const chk = tr.querySelector(".smx-row-chk");
-        chk.addEventListener("click", (e) => e.stopPropagation());
-        chk.addEventListener("change", () => {
-          if (chk.checked) selectedIds.add(idNum);
-          else selectedIds.delete(idNum);
+        chkCell.addEventListener("click", (e) => e.stopPropagation());
+        chk.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const checked = chk.checked;
+          if (e.shiftKey && lastCheckedIdx >= 0 && lastCheckedIdx !== idx) {
+            const [from, to] = lastCheckedIdx < idx ? [lastCheckedIdx, idx] : [idx, lastCheckedIdx];
+            for (let i = from; i <= to; i++) {
+              const rid = Number(rows[i].record_id);
+              if (checked) selectedIds.add(rid);
+              else selectedIds.delete(rid);
+            }
+          } else {
+            if (checked) selectedIds.add(idNum);
+            else selectedIds.delete(idNum);
+          }
+          lastCheckedIdx = idx;
           updateBulkBtn();
         });
         tr.querySelector(`[data-edit="${idNum}"]`).addEventListener("click", (e) => {
@@ -643,7 +692,8 @@
           fillForm(r);
           switchView("form", true);
         });
-        tr.addEventListener("click", () => {
+        tr.addEventListener("click", (e) => {
+          if (e.target.closest(".col-chk, input.smx-row-chk")) return;
           notice("");
           fillForm(r);
           switchView("form", true);
@@ -717,15 +767,7 @@
       notice("");
       loadList();
     };
-    $el("checkAll").onchange = (e) => {
-      if (e.target.checked) rows.forEach((r) => selectedIds.add(Number(r.record_id)));
-      else selectedIds.clear();
-      $el("tbody").querySelectorAll(".smx-row-chk").forEach((c) => {
-        c.checked = e.target.checked;
-      });
-      updateBulkBtn();
-    };
-    $el("bulkDeactBtn").onclick = async () => {
+    const bulkDeactivate = async () => {
       const ids = [...selectedIds];
       if (!ids.length) return;
       try {
@@ -741,6 +783,49 @@
         notice(err.message, "err");
       }
     };
+
+    const bulkHardDelete = async () => {
+      const ids = [...selectedIds];
+      if (!ids.length) return;
+      const ok = window.erpBulkSelect?.confirmDelete
+        ? await window.erpBulkSelect.confirmDelete({
+            title: `Delete Selected ${schema.title} Records`,
+            count: ids.length,
+            unit: "record",
+            note: "This permanently deletes the selected record(s) from the register.",
+            confirmLabel: "Delete Permanently"
+          })
+        : true;
+      if (!ok) return;
+      try {
+        const res = await apiFetch(`/api/std-masters/${slug}/bulk-delete`, {
+          method: "POST",
+          body: JSON.stringify({ ids })
+        });
+        selectedIds.clear();
+        if (selected && ids.includes(Number(selected.record_id))) fillForm(null);
+        await loadList();
+        notice(res.message || `Deleted ${res.deletedCount || 0} record(s).`, "ok");
+      } catch (err) {
+        notice(err.message, "err");
+      }
+    };
+
+    $el("checkAll").onchange = (e) => {
+      if (e.target.checked) rows.forEach((r) => selectedIds.add(Number(r.record_id)));
+      else selectedIds.clear();
+      lastCheckedIdx = -1;
+      updateBulkBtn();
+    };
+    $el("bulkClearBtn").onclick = () => {
+      selectedIds.clear();
+      lastCheckedIdx = -1;
+      updateBulkBtn();
+    };
+    $el("bulkDeactBtn").onclick = bulkDeactivate;
+    $el("bulkBarDeactBtn").onclick = bulkDeactivate;
+    $el("bulkDelBtn").onclick = bulkHardDelete;
+    $el("bulkBarDelBtn").onclick = bulkHardDelete;
 
     $el("form").onsubmit = (e) => {
       e.preventDefault();
@@ -760,6 +845,29 @@
         await loadList();
         fillForm(null);
         notice("Record marked INACTIVE.", "ok");
+      } catch (err) {
+        notice(err.message, "err");
+      }
+    };
+    $el("delOneBtn").onclick = async () => {
+      if (!selected) return;
+      const ok = window.erpBulkSelect?.confirmDelete
+        ? await window.erpBulkSelect.confirmDelete({
+            title: `Delete ${shortName}`,
+            count: 1,
+            unit: "record",
+            note: `Permanently delete "${selected.record_code} — ${selected.record_name}"?`,
+            confirmLabel: "Delete Permanently"
+          })
+        : true;
+      if (!ok) return;
+      try {
+        await apiFetch(`/api/std-masters/${slug}?id=${selected.record_id}&hard=1`, { method: "DELETE" });
+        selectedIds.delete(Number(selected.record_id));
+        await loadList();
+        fillForm(null);
+        switchView("register");
+        notice("Record deleted permanently.", "ok");
       } catch (err) {
         notice(err.message, "err");
       }
