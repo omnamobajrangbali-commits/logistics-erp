@@ -49,16 +49,16 @@
   }
 
   function openMasterForm(m) {
-    if (!m) return;
-    if (m.slug && window.erpStdMasterSchemas?.BY_SLUG?.[m.slug] && window.erpStdMasters?.open) {
-      window.erpStdMasters.open(m.slug, { forceSameTab: true });
-    } else if (m.code === "DEP-01" && window.erpDepartmentMaster?.open) {
-      window.erpDepartmentMaster.open({ forceSameTab: true });
-    } else if (m.code === "EMP-01" && window.erpEmployeeMaster?.open) {
-      window.erpEmployeeMaster.open({ forceSameTab: true });
-    } else if (m.code && window.erpTcodeRouter?.open) {
-      window.erpTcodeRouter.open(m.code, { forceSameTab: true });
+    const target = m?.code || m?.slug || "";
+    if (!target) {
+      window.erpMasterQuickCreate?.showGlobalError?.("Cannot open master: missing code or slug.");
+      return false;
     }
+    if (typeof window.openSupportingMasterTarget === "function") {
+      return window.openSupportingMasterTarget(target, { forceSameTab: true });
+    }
+    window.erpMasterQuickCreate?.showGlobalError?.(`Global opener is unavailable for "${target}".`);
+    return false;
   }
 
   const TIER_LABELS = [
@@ -492,9 +492,13 @@
       });
       canvas.querySelectorAll("[data-card-create]").forEach((btn) => {
         btn.addEventListener("click", async (ev) => {
+          ev.preventDefault();
           ev.stopPropagation();
-          if (!window.erpMasterQuickCreate?.open) return;
-          const created = await window.erpMasterQuickCreate.open(btn.dataset.cardCreate, {
+          if (typeof window.openQuickCreateMaster !== "function") {
+            console.error("[MRM-01] Global Quick-Create handler unavailable.");
+            return;
+          }
+          const created = await window.openQuickCreateMaster(btn.dataset.cardCreate, {
             parentContext: btn.dataset.cardCtx || m.title
           });
           if (created?.id) loadGraph(false);
@@ -644,9 +648,14 @@
         btn.onclick = () => openMasterForm(mastersBySlug.get(btn.dataset.openSlug));
       });
       body.querySelectorAll("[data-create-parent]").forEach((btn) => {
-        btn.onclick = async () => {
-          if (!window.erpMasterQuickCreate?.open) return;
-          const created = await window.erpMasterQuickCreate.open(btn.dataset.createParent, {
+        btn.onclick = async (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof window.openQuickCreateMaster !== "function") {
+            console.error("[MRM-01] Global Quick-Create handler unavailable.");
+            return;
+          }
+          const created = await window.openQuickCreateMaster(btn.dataset.createParent, {
             parentContext: btn.dataset.createCtx || m.title
           });
           if (created?.id) loadGraph(false);

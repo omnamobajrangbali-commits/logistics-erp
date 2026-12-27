@@ -1047,23 +1047,27 @@
       Object.keys(EMP_COMBO_LINKS).forEach(updateFkHint);
     }
 
-    function openSupportingMaster(dep) {
-      if (!dep) return;
-      if (dep.target === "department" || dep.masterCode === "DEP-01") {
-        window.erpDepartmentMaster?.open?.({ forceSameTab: true });
-      } else if (dep.target === "employee" || dep.masterCode === "EMP-01") {
-        window.erpEmployeeMaster?.open?.({ forceSameTab: true });
-      } else if (dep.masterSlug && window.erpStdMasterSchemas?.BY_SLUG?.[dep.masterSlug] && window.erpStdMasters?.open) {
-        window.erpStdMasters.open(dep.masterSlug, { forceSameTab: true });
-      } else if (dep.masterCode && window.erpStdMasterSchemas?.BY_CODE?.[dep.masterCode] && window.erpStdMasters?.openByCode) {
-        window.erpStdMasters.openByCode(dep.masterCode, { forceSameTab: true });
-      } else if (dep.masterCode && window.erpTcodeRouter?.open) {
-        window.erpTcodeRouter.open(dep.masterCode, { forceSameTab: true });
-      } else if (dep.masterSlug && window.erpStdMasters?.open) {
-        window.erpStdMasters.open(dep.masterSlug, { forceSameTab: true });
-      } else {
-        notify(`Open ${dep.masterTitle || dep.masterCode} from the Master Directory.`, "info");
+    function openSupportingMaster(depOrKey) {
+      const target =
+        typeof depOrKey === "string"
+          ? depOrKey
+          : depOrKey?.masterCode || depOrKey?.masterSlug || depOrKey?.target || "";
+      if (!target) {
+        const msg = "Cannot open supporting master: missing target code.";
+        console.error("[EMP-01]", msg, depOrKey);
+        notify(msg, "error");
+        return false;
       }
+      if (typeof window.openSupportingMasterTarget === "function") {
+        return window.openSupportingMasterTarget(target, {
+          forceSameTab: true,
+          onError: (msg) => notify(msg, "error")
+        });
+      }
+      const msg = `Global opener is unavailable. Cannot open "${target}".`;
+      console.error("[EMP-01]", msg);
+      notify(msg, "error");
+      return false;
     }
 
     let childDepsState = [];
@@ -1086,21 +1090,30 @@
     }
 
     async function launchEmpQuickCreate(target, fieldKey, label, initialName = "") {
-      const cap = window.erpMasterRelEngine?.getCreateCapability?.(target);
-      if (!cap?.allowed || !window.erpMasterQuickCreate?.open) {
-        openSupportingMaster({ target, masterCode: cap?.code });
+      if (!target) {
+        const msg = "Cannot open Quick-Create: missing target master.";
+        console.error("[EMP-01]", msg);
+        notify(msg, "error");
         return null;
       }
-      const created = await window.erpMasterQuickCreate.open(target, {
+      const cap = window.erpMasterRelEngine?.getCreateCapability?.(target);
+      if (typeof window.openQuickCreateMaster !== "function") {
+        const msg = `Quick-Create handler is unavailable for "${target}".`;
+        console.error("[EMP-01]", msg);
+        notify(msg, "error");
+        return null;
+      }
+      const created = await window.openQuickCreateMaster(target, {
         initialName,
-        parentContext: `Employee Master → ${label || cap.title}`
+        parentContext: `Employee Master → ${label || cap?.title || target}`,
+        onError: (msg) => notify(msg, "error")
       });
       if (created?.id) {
         if (fieldKey && EMP_COMBO_LINKS[fieldKey]) {
           applyCreatedToField(fieldKey, created);
         }
         await loadOptions();
-        notify(`Created & linked ${cap.title}: ${created.display || created.name}`, "ok");
+        notify(`Created & linked ${cap?.title || target}: ${created.display || created.name}`, "ok");
       }
       return created;
     }
@@ -1124,11 +1137,14 @@
               <button type="button" class="emp-btn emp-btn-sm" id="empChildrenToggle">${empChildrenExpanded ? "Hide Children" : "Show Children"}</button>
             </div>
             ${empChildrenExpanded ? `<div class="mre-children-list">
-              ${kids.map((c, idx) => `
+              ${kids.map((c, idx) => {
+                const cTarget = c.masterCode || c.masterSlug || c.target || "";
+                return `
                 <div class="mre-child-chip">
                   <span><strong>${esc(c.masterTitle)}</strong> <small>(${esc(c.masterCode || "")}) · ${esc(c.fieldLabel)} · ${c.required ? "Mandatory" : "Optional"}</small></span>
-                  <button type="button" class="emp-btn emp-btn-sm" data-open-child="${idx}">Open →</button>
-                </div>`).join("")}
+                  <button type="button" class="emp-btn emp-btn-sm" data-open-child="${idx}" data-target="${esc(cTarget)}" data-code="${esc(c.masterCode || "")}">Open →</button>
+                </div>`;
+              }).join("")}
             </div>` : ""}
           </div>`
         : "";
@@ -1139,18 +1155,24 @@
         </div>
         <div class="emp-deps-grid">
           ${list.map((d, idx) => {
+            const targetKey = d.target || d.masterSlug || d.masterCode || "";
+            const openKey = d.masterCode || d.masterSlug || d.target || "";
+            const cap = window.erpMasterRelEngine?.getCreateCapability?.(targetKey);
             const isWarn = d.status !== "CONNECTED" && !d.optionalCycleSafe;
             const rel = d.required ? "Mandatory" : "Optional";
             const card = d.cardinality || "N:1";
-            const canOpen = Boolean(d.masterCode);
-            const canCreate = Boolean(d.canCreateParent && d.createMode === "modal");
+            const canOpen = Boolean(openKey);
+            const canCreate =
+              d.canCreateParent !== undefined
+                ? Boolean(d.canCreateParent && d.createMode === "modal")
+                : Boolean(cap?.allowed && cap?.mode === "modal");
             return `
-              <div class="emp-dep-card ${isWarn ? "is-warn" : ""}">
+              <div class="emp-dep-card ${isWarn ? "is-warn" : ""}" data-dep-code="${esc(d.masterCode || "")}" data-dep-target="${esc(targetKey)}">
                 <div class="emp-dep-head">
                   <strong>${esc(d.masterTitle || d.fieldLabel)}</strong>
                   <div class="mre-dep-actions">
-                    ${canCreate ? `<button type="button" class="mre-btn-create" data-create-dep="${idx}" title="Create a new ${esc(d.masterTitle)} record and auto-select it">+ Create</button>` : ""}
-                    ${canOpen ? `<button type="button" class="emp-btn emp-btn-sm" data-open-dep="${idx}">Open →</button>` : ""}
+                    ${canCreate ? `<button type="button" class="mre-btn-create" data-create-dep="${idx}" data-target="${esc(targetKey)}" data-code="${esc(d.masterCode || "")}" data-field-key="${esc(d.fieldKey || "")}" data-field-label="${esc(d.fieldLabel || "")}" title="Create a new ${esc(d.masterTitle || targetKey)} record and auto-select it">+ Create</button>` : ""}
+                    ${canOpen ? `<button type="button" class="emp-btn emp-btn-sm" data-open-dep="${idx}" data-target="${esc(openKey)}" data-code="${esc(d.masterCode || "")}">Open →</button>` : ""}
                   </div>
                 </div>
                 <div class="emp-dep-meta">${esc(d.fieldLabel)} · Parent (${esc(card)}) · ${rel} · ${d.activeCount ?? 0} active / ${d.totalCount ?? 0} total</div>
@@ -1159,25 +1181,48 @@
           }).join("")}
         </div>
         ${childrenHtml}`;
-      el("empOpenRelMapBtn")?.addEventListener("click", () => {
+      el("empOpenRelMapBtn")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         window.erpMasterRelMap?.open?.({ focusCode: "EMP-01" });
       });
-      el("empChildrenToggle")?.addEventListener("click", () => {
+      el("empChildrenToggle")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         empChildrenExpanded = !empChildrenExpanded;
         renderDependencies(list, kids);
       });
       panel.querySelectorAll("[data-open-dep]").forEach((btn) => {
-        btn.onclick = () => openSupportingMaster(list[Number(btn.dataset.openDep)]);
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const key = btn.dataset.code || btn.dataset.target || "";
+          const dep = list[Number(btn.dataset.openDep)];
+          openSupportingMaster(key || dep);
+        };
       });
       panel.querySelectorAll("[data-create-dep]").forEach((btn) => {
-        btn.onclick = () => {
-          const d = list[Number(btn.dataset.createDep)];
-          if (!d) return;
-          launchEmpQuickCreate(d.target, d.fieldKey, d.fieldLabel, "");
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const target = btn.dataset.target || btn.dataset.code || "";
+          const dep = list[Number(btn.dataset.createDep)];
+          launchEmpQuickCreate(
+            target || dep?.target,
+            btn.dataset.fieldKey || dep?.fieldKey || "",
+            btn.dataset.fieldLabel || dep?.fieldLabel || dep?.masterTitle || "",
+            ""
+          );
         };
       });
       panel.querySelectorAll("[data-open-child]").forEach((btn) => {
-        btn.onclick = () => openSupportingMaster(kids[Number(btn.dataset.openChild)]);
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const key = btn.dataset.code || btn.dataset.target || "";
+          const child = kids[Number(btn.dataset.openChild)];
+          openSupportingMaster(key || child);
+        };
       });
     }
 

@@ -70,15 +70,24 @@
     const schemas = window.erpStdMasterSchemas;
     const schema = schemas?.BY_SLUG?.[slug];
     if (!schema) {
-      console.error("[STD-MST] Unknown master slug:", slug);
+      const msg = `Unknown standard master slug: ${slug}`;
+      console.error("[STD-MST]", msg);
+      window.erpMasterQuickCreate?.showGlobalError?.(msg);
       return false;
     }
     if (!activeCid()) {
-      console.error("[STD-MST] Active company ID missing");
+      const msg = `Select an active company before opening ${schema.title} (${schema.code}).`;
+      console.error("[STD-MST]", msg);
+      window.erpMasterQuickCreate?.showGlobalError?.(msg);
       return false;
     }
     const wm = window.erpWindowManager;
-    if (!wm) return false;
+    if (!wm) {
+      const msg = `ERP window manager is unavailable. Cannot open ${schema.title} (${schema.code}).`;
+      console.error("[STD-MST]", msg);
+      window.erpMasterQuickCreate?.showGlobalError?.(msg);
+      return false;
+    }
     const winCode = schema.code;
     if (wm.shouldAutoNewTab?.(winCode, opts)) {
       window.erpLaunchInNewTab?.(winCode);
@@ -558,19 +567,27 @@
       }
     }
 
-    function openSupportingMaster(dep) {
-      if (!dep) return;
-      if (dep.masterSlug && window.erpStdMasterSchemas?.BY_SLUG?.[dep.masterSlug]) {
-        open(dep.masterSlug, { forceSameTab: true });
-      } else if (dep.masterCode && window.erpStdMasterSchemas?.BY_CODE?.[dep.masterCode]) {
-        openByCode(dep.masterCode, { forceSameTab: true });
-      } else if (dep.masterCode === "DEP-01" && window.erpDepartmentMaster?.open) {
-        window.erpDepartmentMaster.open({ forceSameTab: true });
-      } else if (dep.masterCode === "EMP-01" && window.erpEmployeeMaster?.open) {
-        window.erpEmployeeMaster.open({ forceSameTab: true });
-      } else if (dep.masterCode) {
-        window.erpTcodeRouter?.open?.(dep.masterCode, { forceSameTab: true });
+    function openSupportingMaster(depOrKey) {
+      const target =
+        typeof depOrKey === "string"
+          ? depOrKey
+          : depOrKey?.masterCode || depOrKey?.masterSlug || depOrKey?.target || "";
+      if (!target) {
+        const msg = "Cannot open supporting master: missing target code.";
+        console.error("[STD-MST]", msg, depOrKey);
+        notice(msg, "err");
+        return false;
       }
+      if (typeof window.openSupportingMasterTarget === "function") {
+        return window.openSupportingMasterTarget(target, {
+          forceSameTab: true,
+          onError: (msg) => notice(msg, "err")
+        });
+      }
+      const msg = `Global opener is unavailable. Cannot open "${target}".`;
+      console.error("[STD-MST]", msg);
+      notice(msg, "err");
+      return false;
     }
 
     function applySelectedLookup(field, rec) {
@@ -592,27 +609,31 @@
     }
 
     async function launchQuickCreateForField(field, initialName = "", depHint = null) {
-      const target = field?.lookup || depHint?.target;
-      if (!target) return null;
+      const target = field?.lookup || depHint?.target || depHint?.masterSlug || depHint?.masterCode;
+      if (!target) {
+        const msg = "Cannot open Quick-Create: missing target master.";
+        console.error("[STD-MST]", msg);
+        notice(msg, "err");
+        return null;
+      }
       const cap = window.erpMasterRelEngine?.getCreateCapability?.(target);
-      if (!cap?.allowed) {
-        if (depHint) openSupportingMaster(depHint);
+      if (typeof window.openQuickCreateMaster !== "function") {
+        const msg = `Quick-Create handler is unavailable for "${target}".`;
+        console.error("[STD-MST]", msg);
+        notice(msg, "err");
         return null;
       }
-      if (!window.erpMasterQuickCreate?.open) {
-        if (depHint) openSupportingMaster(depHint);
-        return null;
-      }
-      const created = await window.erpMasterQuickCreate.open(target, {
+      const created = await window.openQuickCreateMaster(target, {
         initialName,
-        parentContext: `${schema.title} → ${field?.label || depHint?.fieldLabel || cap.title}`
+        parentContext: `${schema.title} → ${field?.label || depHint?.fieldLabel || cap?.title || target}`,
+        onError: (msg) => notice(msg, "err")
       });
       if (created?.id) {
         if (field) {
           applySelectedLookup(field, created);
         }
         await loadOptions();
-        notice(`Created & linked ${cap.title}: ${created.display || created.name}`, "ok");
+        notice(`Created & linked ${cap?.title || target}: ${created.display || created.name}`, "ok");
       }
       return created;
     }
@@ -645,11 +666,17 @@
             <tbody>
               ${dependencies
                 .map((d, i) => {
+                  const targetKey = d.target || d.masterSlug || d.masterCode || "";
+                  const openKey = d.masterCode || d.masterSlug || d.target || "";
+                  const cap = window.erpMasterRelEngine?.getCreateCapability?.(targetKey);
                   const stCls = d.status === "CONNECTED" ? "is-ok" : d.status === "EMPTY" ? "is-empty" : "is-inact";
                   const stTxt = d.status === "CONNECTED" ? "Connected" : d.status === "EMPTY" ? "No Records" : "Inactive Only";
                   const recTxt = `${d.activeCount} active / ${d.totalCount} total`;
                   const relTxt = `Parent · ${d.cardinality || (d.multi ? "M:N" : "N:1")}`;
-                  const canCreate = Boolean(d.canCreateParent && d.createMode === "modal");
+                  const canCreate =
+                    d.canCreateParent !== undefined
+                      ? Boolean(d.canCreateParent && d.createMode === "modal")
+                      : Boolean(cap?.allowed && cap?.mode === "modal");
                   return `<tr>
                     <td><strong>${esc(d.masterTitle)}</strong> ${d.masterCode ? `<span class="smx-fk-hint">(${esc(d.masterCode)})</span>` : ""}</td>
                     <td>${esc(d.fieldLabel)}</td>
@@ -658,8 +685,8 @@
                     <td style="font-family:'Roboto Mono',monospace;font-size:11.5px;">${esc(recTxt)}</td>
                     <td>${d.required ? "Mandatory" : "Optional"}</td>
                     <td class="mre-dep-actions">
-                      ${canCreate ? `<button type="button" class="mre-btn-create" data-dep-create="${i}" title="Create a new ${esc(d.masterTitle)} record and auto-select it">+ Create</button>` : ""}
-                      <button type="button" class="smx-dep-open" data-dep-idx="${i}">Open →</button>
+                      ${canCreate ? `<button type="button" class="mre-btn-create" data-dep-create="${i}" data-target="${esc(targetKey)}" data-code="${esc(d.masterCode || "")}" data-field-key="${esc(d.fieldKey || "")}" data-field-label="${esc(d.fieldLabel || "")}" title="Create a new ${esc(d.masterTitle)} record and auto-select it">+ Create</button>` : ""}
+                      <button type="button" class="smx-dep-open" data-dep-idx="${i}" data-target="${esc(openKey)}" data-code="${esc(d.masterCode || "")}">Open →</button>
                     </td>
                   </tr>`;
                 })
@@ -674,11 +701,14 @@
               <button type="button" class="smx-deps-toggle" id="${uid}_childrenToggle">${childrenExpanded ? "Hide Children" : "Show Children"}</button>
             </div>
             ${childrenExpanded ? `<div class="mre-children-list">
-              ${childDependents.map((c, idx) => `
+              ${childDependents.map((c, idx) => {
+                const cTarget = c.masterCode || c.masterSlug || c.target || "";
+                return `
                 <div class="mre-child-chip">
                   <span><strong>${esc(c.masterTitle)}</strong> <small>(${esc(c.masterCode || "")}) · ${esc(c.fieldLabel)} · ${c.required ? "Mandatory" : "Optional"}</small></span>
-                  <button type="button" class="smx-dep-open" data-child-idx="${idx}">Open →</button>
-                </div>`).join("")}
+                  <button type="button" class="smx-dep-open" data-child-idx="${idx}" data-target="${esc(cTarget)}" data-code="${esc(c.masterCode || "")}">Open →</button>
+                </div>`;
+              }).join("")}
             </div>` : ""}
           </div>`
         : "";
@@ -694,30 +724,56 @@
         ${bodyHtml}
         ${childrenHtml}`;
       panel.hidden = false;
-      $el("depsToggle")?.addEventListener("click", () => {
+      $el("depsToggle")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         depsExpanded = !depsExpanded;
         renderDependenciesPanel();
       });
-      $el("childrenToggle")?.addEventListener("click", () => {
+      $el("childrenToggle")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         childrenExpanded = !childrenExpanded;
         renderDependenciesPanel();
       });
-      $el("openMapBtn")?.addEventListener("click", () => {
+      $el("openMapBtn")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         window.erpMasterRelMap?.open?.({ focusCode: schema.code });
       });
       panel.querySelectorAll(".smx-dep-open[data-dep-idx]").forEach((btn) => {
-        btn.onclick = () => openSupportingMaster(dependencies[Number(btn.dataset.depIdx)]);
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const key = btn.dataset.code || btn.dataset.target || "";
+          const dep = dependencies[Number(btn.dataset.depIdx)];
+          openSupportingMaster(key || dep);
+        };
       });
       panel.querySelectorAll("[data-dep-create]").forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
           const dep = dependencies[Number(btn.dataset.depCreate)];
-          if (!dep) return;
-          const field = schema.fields.find((f) => f.key === dep.fieldKey) || null;
-          launchQuickCreateForField(field, "", dep);
+          const fKey = btn.dataset.fieldKey || dep?.fieldKey || "";
+          const field = schema.fields.find((f) => f.key === fKey) || null;
+          const fallbackDep = dep || {
+            target: btn.dataset.target || btn.dataset.code || "",
+            masterCode: btn.dataset.code || "",
+            fieldKey: fKey,
+            fieldLabel: btn.dataset.fieldLabel || ""
+          };
+          launchQuickCreateForField(field, "", fallbackDep);
         };
       });
       panel.querySelectorAll("[data-child-idx]").forEach((btn) => {
-        btn.onclick = () => openSupportingMaster(childDependents[Number(btn.dataset.childIdx)]);
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const key = btn.dataset.code || btn.dataset.target || "";
+          const child = childDependents[Number(btn.dataset.childIdx)];
+          openSupportingMaster(key || child);
+        };
       });
     }
 
@@ -1572,8 +1628,24 @@
   }
 
   function openByCode(code, opts = {}) {
-    const schema = window.erpStdMasterSchemas?.BY_CODE?.[code];
-    if (!schema) return false;
+    const schemas = window.erpStdMasterSchemas;
+    if (!schemas || !code) return false;
+    const raw = String(code).trim();
+    const upper = raw.toUpperCase();
+    const compact = upper.replace(/[^A-Z0-9]/g, "");
+    let schema = schemas.BY_CODE?.[upper] || schemas.BY_SLUG?.[raw.toLowerCase()] || null;
+    if (!schema && compact && Array.isArray(schemas.SCHEMAS)) {
+      schema = schemas.SCHEMAS.find((s) => String(s.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "") === compact) || null;
+    }
+    if (!schema) {
+      const canon = window.erpMasterRelEngine?.resolveCanonicalTarget?.(raw)?.canonicalSlug;
+      if (canon) schema = schemas.BY_SLUG?.[canon] || null;
+    }
+    if (!schema) {
+      console.error("[STD-MST] Unknown master code:", code);
+      window.erpMasterQuickCreate?.showGlobalError?.(`Unknown standard master code: ${code}`);
+      return false;
+    }
     return open(schema.slug, opts);
   }
 

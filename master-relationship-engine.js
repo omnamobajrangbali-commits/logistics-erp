@@ -250,17 +250,113 @@
     warehouse: ["12", "14"]
   };
 
+  // Friendly/shorthand keys mapping to canonical slugs or TARGET_ALIASES
+  const FRIENDLY_ALIASES = {
+    pincode: "pin_code",
+    pin: "pin_code",
+    bank: "bank_master",
+    holiday: "holiday_calendar",
+    dept: "department",
+    desig: "designation",
+    bu: "business_unit",
+    div: "division",
+    loc: "location",
+    emp: "employee",
+    doc_type: "document_type",
+    attach_type: "attachment_type",
+    pay_mode: "payment_mode",
+    customer: "party_customer",
+    vendor: "party_vendor",
+    supplier: "party_vendor",
+    consignor: "party_consignor",
+    consignee: "party_consignee",
+    transporter: "party_transporter",
+    party: "party_master",
+    branch_master: "branch",
+    company_master: "company",
+    gl: "gl_account",
+    tds: "tax_tds_tcs",
+    tcs: "tax_tds_tcs",
+    gst: "gst_rate",
+    hsn: "gst_rate",
+    sac: "gst_rate",
+    lead_source_master: "lead_source",
+    vehicle_master: "vehicle",
+    rbac: "admin_rbac",
+    user_master: "admin_rbac",
+    role_master: "admin_rbac",
+    permission_master: "admin_rbac"
+  };
+
+  function compactCode(val) {
+    return String(val || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  }
+
   function resolveCanonicalTarget(target) {
     if (!target) return null;
-    if (TARGET_ALIASES[target]) {
+    const raw = String(target).trim();
+    if (!raw) return null;
+    const lower = raw.toLowerCase();
+    const upper = raw.toUpperCase();
+    const compact = compactCode(raw);
+
+    // 1. Direct TARGET_ALIASES match (exact or lowercase)
+    const directAlias = TARGET_ALIASES[raw] || TARGET_ALIASES[lower];
+    if (directAlias) {
       return {
-        rawTarget: target,
-        canonicalSlug: TARGET_ALIASES[target].canonicalSlug,
-        aliasTitle: TARGET_ALIASES[target].title,
-        roleCode: TARGET_ALIASES[target].roleCode || null
+        rawTarget: raw,
+        canonicalSlug: directAlias.canonicalSlug,
+        aliasTitle: directAlias.title,
+        roleCode: directAlias.roleCode || null
       };
     }
-    return { rawTarget: target, canonicalSlug: target, aliasTitle: null, roleCode: null };
+
+    // 2. Friendly/shorthand alias match (e.g. pincode, bank, holiday, customer)
+    const friendlyKey = FRIENDLY_ALIASES[lower];
+    if (friendlyKey) {
+      const aliasMeta = TARGET_ALIASES[friendlyKey];
+      if (aliasMeta) {
+        return {
+          rawTarget: raw,
+          canonicalSlug: aliasMeta.canonicalSlug,
+          aliasTitle: aliasMeta.title,
+          roleCode: aliasMeta.roleCode || null
+        };
+      }
+      return { rawTarget: raw, canonicalSlug: friendlyKey, aliasTitle: null, roleCode: null };
+    }
+
+    // 3. Match Standard Masters by slug, dashed code, or compact code
+    const std = getStdSchema?.();
+    if (std) {
+      if (std.BY_SLUG?.[raw]) {
+        return { rawTarget: raw, canonicalSlug: raw, aliasTitle: null, roleCode: null };
+      }
+      if (std.BY_SLUG?.[lower]) {
+        return { rawTarget: raw, canonicalSlug: lower, aliasTitle: null, roleCode: null };
+      }
+      if (std.BY_CODE?.[upper]) {
+        const sc = std.BY_CODE[upper];
+        return { rawTarget: raw, canonicalSlug: sc.slug, aliasTitle: null, roleCode: null };
+      }
+      if (compact && Array.isArray(std.SCHEMAS)) {
+        const hit = std.SCHEMAS.find((s) => compactCode(s.code) === compact);
+        if (hit) {
+          return { rawTarget: raw, canonicalSlug: hit.slug, aliasTitle: null, roleCode: null };
+        }
+      }
+    }
+
+    // 4. Match Core Masters by slug, dashed code, or compact code
+    const coreHit = CORE_MASTERS.find(
+      (m) => m.slug === lower || m.code.toUpperCase() === upper || (compact && compactCode(m.code) === compact)
+    );
+    if (coreHit) {
+      return { rawTarget: raw, canonicalSlug: coreHit.slug, aliasTitle: null, roleCode: null };
+    }
+
+    // 5. Default fallback (preserves original slug for backend/edge inspection)
+    return { rawTarget: raw, canonicalSlug: lower, aliasTitle: null, roleCode: null };
   }
 
   function getCreateCapability(target) {
@@ -490,7 +586,15 @@
   function getMasterProfile(codeOrSlug) {
     const g = buildGraph();
     const key = String(codeOrSlug || "").trim();
-    const node = g.bySlug.get(key) || g.byCode.get(key) || g.byTarget[key] || null;
+    const resolved = resolveCanonicalTarget(key);
+    const canon = resolved?.canonicalSlug || key;
+    const node =
+      g.bySlug.get(canon) ||
+      g.bySlug.get(key) ||
+      g.byCode.get(key.toUpperCase()) ||
+      g.byTarget[key] ||
+      g.byTarget[canon] ||
+      null;
     if (!node) return null;
     return {
       master: node,

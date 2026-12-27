@@ -28,10 +28,67 @@
     return d;
   }
 
+  let activeToastEl = null;
+  let activeToastTimer = null;
+
+  function showGlobalBanner(msg, type = "error", durationMs = 9000) {
+    const text = String(msg || "Operation failed.").trim();
+    if (type === "error") console.error("[ERP QuickCreate/Open]", text);
+    try {
+      if (activeToastTimer) {
+        clearTimeout(activeToastTimer);
+        activeToastTimer = null;
+      }
+      if (activeToastEl) {
+        activeToastEl.remove();
+        activeToastEl = null;
+      }
+      const toast = document.createElement("div");
+      toast.className = `mqc-global-toast${type === "info" ? " is-info" : ""}`;
+      toast.setAttribute("role", "alert");
+      toast.style.setProperty("z-index", "1000000", "important");
+      const span = document.createElement("span");
+      span.textContent = text;
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "mqc-global-toast-close";
+      closeBtn.setAttribute("aria-label", "Dismiss message");
+      closeBtn.textContent = "×";
+      closeBtn.onclick = () => {
+        if (activeToastTimer) clearTimeout(activeToastTimer);
+        toast.remove();
+        if (activeToastEl === toast) activeToastEl = null;
+      };
+      toast.appendChild(span);
+      toast.appendChild(closeBtn);
+      document.body.appendChild(toast);
+      activeToastEl = toast;
+      if (durationMs > 0) {
+        activeToastTimer = setTimeout(() => {
+          toast.remove();
+          if (activeToastEl === toast) activeToastEl = null;
+        }, durationMs);
+      }
+    } catch (domErr) {
+      console.error("[ERP QuickCreate/Open] Could not render banner:", domErr);
+    }
+  }
+
+  function showGlobalError(msg, durationMs = 9000) {
+    showGlobalBanner(msg, "error", durationMs);
+  }
+
+  function showGlobalInfo(msg, durationMs = 4500) {
+    showGlobalBanner(msg, "info", durationMs);
+  }
+
   function broadcastUpdate(target, record) {
     try {
-      window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target, record } }));
-    } catch {}
+      const canon = window.erpMasterRelEngine?.resolveCanonicalTarget?.(target)?.canonicalSlug || target;
+      window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target: canon, rawTarget: target, record } }));
+    } catch (err) {
+      console.error("[ERP QuickCreate] broadcastUpdate failed:", err);
+    }
   }
 
   function buildSpecialSchema(canon) {
@@ -77,9 +134,46 @@
   const stack = [];
   const MAX_DEPTH = 4;
 
-  async function resolveParentSchema(target) {
+  function resolveLocalStdSchema(targetCodeOrKey) {
+    const std = window.erpStdMasterSchemas;
+    if (!std || !targetCodeOrKey) return null;
+    const raw = String(targetCodeOrKey).trim();
+    const lower = raw.toLowerCase();
+    const upper = raw.toUpperCase();
+    const compact = upper.replace(/[^A-Z0-9]/g, "");
+    if (std.BY_SLUG?.[raw]) return std.BY_SLUG[raw];
+    if (std.BY_SLUG?.[lower]) return std.BY_SLUG[lower];
+    if (std.BY_CODE?.[upper]) return std.BY_CODE[upper];
+    if (compact && Array.isArray(std.SCHEMAS)) {
+      return std.SCHEMAS.find((s) => String(s.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "") === compact) || null;
+    }
+    return null;
+  }
+
+  function resolveCapabilitySafe(targetCodeOrKey) {
     const engine = window.erpMasterRelEngine;
-    const cap = engine?.getCreateCapability?.(target) || { allowed: false, mode: "none", target };
+    if (engine?.getCreateCapability) {
+      const cap = engine.getCreateCapability(targetCodeOrKey);
+      if (cap?.allowed) return cap;
+    }
+    const localStd = resolveLocalStdSchema(targetCodeOrKey);
+    if (localStd) {
+      return {
+        allowed: true,
+        mode: "modal",
+        target: targetCodeOrKey,
+        canonicalSlug: localStd.slug,
+        code: localStd.code,
+        title: localStd.title,
+        slug: localStd.slug,
+        endpoint: `/api/std-masters/${localStd.slug}`
+      };
+    }
+    return { allowed: false, mode: "none", target: targetCodeOrKey, reason: "Target not registered" };
+  }
+
+  async function resolveParentSchema(target) {
+    const cap = resolveCapabilitySafe(target);
     const canon = cap.canonicalSlug || target;
 
     if (cap.mode === "window") {
@@ -89,67 +183,196 @@
     const special = buildSpecialSchema(canon);
     if (special) return { cap, schema: special };
 
-    const localStd = window.erpStdMasterSchemas?.BY_SLUG?.[canon];
+    const localStd = resolveLocalStdSchema(canon) || resolveLocalStdSchema(target);
     if (localStd) {
       return { cap, schema: { ...localStd, endpoint: `/api/std-masters/${localStd.slug}` } };
     }
 
-    try {
-      const res = await apiFetch(`/api/master-relationships/schema/${encodeURIComponent(target)}`);
-      if (res.schema) {
-        return { cap: res.createCapability || cap, schema: { ...res.schema, endpoint: `/api/std-masters/${res.schema.slug}` } };
-      }
-    } catch {}
+    const res = await apiFetch(`/api/master-relationships/schema/${encodeURIComponent(canon)}`);
+    if (res.schema) {
+      return { cap: res.createCapability || cap, schema: { ...res.schema, endpoint: `/api/std-masters/${res.schema.slug}` } };
+    }
     return { cap, schema: null };
   }
 
+  /**
+   * Unbreakable global handler for EVERY "Open →" button across all 16 Master Groups / 218 entries.
+   * Resolves dashed codes (LOC-01, CTR-01, BNK-01), compact codes (LOC01), slugs, and friendly keys.
+   */
+  function openSupportingMasterTarget(targetCodeOrKey, opts = {}) {
+    const reportErr = (msg) => {
+      showGlobalError(msg);
+      if (typeof opts.onError === "function") opts.onError(msg);
+    };
+    try {
+      const raw = String(targetCodeOrKey || "").trim();
+      if (!raw) {
+        reportErr("Cannot open master: missing target code or key.");
+        return false;
+      }
+      const cid = document.documentElement.dataset.activeCompanyId || "";
+      if (!cid) {
+        reportErr("Select an active company before opening a supporting master.");
+        return false;
+      }
+      const cap = resolveCapabilitySafe(raw);
+      const canon = cap.canonicalSlug || raw.toLowerCase();
+      const code = String(cap.code || raw).toUpperCase();
+      const openOpts = { ...opts, forceSameTab: true };
+
+      // 1. Standard Masters (all 194 schema-driven masters)
+      const localStd = resolveLocalStdSchema(canon) || resolveLocalStdSchema(code) || resolveLocalStdSchema(raw);
+      if (localStd) {
+        if (!window.erpStdMasters?.open) {
+          reportErr(`Standard Masters module is not loaded. Cannot open ${localStd.title} (${localStd.code}).`);
+          return false;
+        }
+        const ok = window.erpStdMasters.open(localStd.slug, openOpts);
+        if (ok === false) {
+          reportErr(`Could not open ${localStd.title} (${localStd.code}).`);
+          return false;
+        }
+        return true;
+      }
+
+      // 2. Dedicated Core Masters
+      if (canon === "department" || code === "DEP-01" || code === "DEP01") {
+        if (!window.erpDepartmentMaster?.open) {
+          reportErr("Department Master module (DEP-01) is not loaded.");
+          return false;
+        }
+        const ok = window.erpDepartmentMaster.open(openOpts);
+        if (ok === false) {
+          reportErr("Could not open Department Master (DEP-01).");
+          return false;
+        }
+        return true;
+      }
+      if (canon === "employee" || code === "EMP-01" || code === "EMP01") {
+        if (!window.erpEmployeeMaster?.open) {
+          reportErr("Employee Master module (EMP-01) is not loaded.");
+          return false;
+        }
+        const ok = window.erpEmployeeMaster.open(openOpts);
+        if (ok === false) {
+          reportErr("Could not open Employee Master (EMP-01).");
+          return false;
+        }
+        return true;
+      }
+
+      const ef = window.erpForms;
+      const efMap = {
+        branch: ["openBranchMaster", "Branch Master (BRN-01)"],
+        party_master: ["openPartyMaster", "Party Master (PRT-01)"],
+        gl_account: ["openGlMaster", "Chart of Accounts (GL-01)"],
+        gst_rate: ["openGstMaster", "GST Rate & HSN/SAC Master (GST-001)"],
+        tax_tds_tcs: ["openTaxMaster", "Income Tax (TDS/TCS) Master (TAX-01)"],
+        tax_classification: ["openTaxComplianceMaster", "Tax Classification Hub (TCM-01)"],
+        lead_source: ["openLeadSourceMaster", "Lead Source Master (LSM-01)"],
+        vehicle: ["openVehicleMaster", "Vehicle Master (VHC-01)"],
+        vehicle_register: ["openVehicleRegister", "Vehicle Register (VHC-REG)"]
+      };
+      if (efMap[canon]) {
+        const [methodName, label] = efMap[canon];
+        if (typeof ef?.[methodName] === "function") {
+          const payloadOpts = cap.roleCode ? { ...openOpts, roleCode: cap.roleCode } : openOpts;
+          const ok = ef[methodName](payloadOpts);
+          if (ok === false) {
+            reportErr(`Could not open ${label}.`);
+            return false;
+          }
+          return true;
+        }
+      }
+
+      // 3. Router fallback (CMP-01, ADM-01, or any registered T-code)
+      if (window.erpTcodeRouter?.open) {
+        const targetCode = cap.code || raw.toUpperCase();
+        const ok = window.erpTcodeRouter.open(targetCode, openOpts);
+        if (ok === false) {
+          reportErr(`Could not open master target "${targetCode}".`);
+          return false;
+        }
+        return true;
+      }
+
+      reportErr(`No screen handler is registered for "${raw}".`);
+      return false;
+    } catch (err) {
+      reportErr(`Failed to open master "${targetCodeOrKey}": ${err?.message || err}`);
+      return false;
+    }
+  }
+
   function openExternalWindow(cap) {
-    if (cap?.slug && window.erpStdMasterSchemas?.BY_SLUG?.[cap.slug] && window.erpStdMasters?.open) {
-      return Boolean(window.erpStdMasters.open(cap.slug, { forceSameTab: true }));
-    }
-    if (cap?.code && window.erpStdMasterSchemas?.BY_CODE?.[cap.code] && window.erpStdMasters?.openByCode) {
-      return Boolean(window.erpStdMasters.openByCode(cap.code, { forceSameTab: true }));
-    }
-    if (cap?.code && window.erpTcodeRouter?.open) {
-      window.erpTcodeRouter.open(cap.code, { forceSameTab: true });
-      return true;
-    }
-    if (cap?.slug && window.erpStdMasters?.open) {
-      return Boolean(window.erpStdMasters.open(cap.slug, { forceSameTab: true }));
-    }
-    return false;
+    return openSupportingMasterTarget(cap?.slug || cap?.code || cap?.target, { forceSameTab: true });
   }
 
   /**
-   * Opens the real Parent Master creation slide-over panel.
+   * Unbreakable global handler for EVERY "+ Create" button across all 16 Master Groups / 218 entries.
+   * Mounts Quick-Create modal directly on document.body with z-index 999999+ (above all overlays).
    *
-   * @param {string} target - Lookup target slug/alias (e.g. "department", "designation", "state", "bank_master")
+   * @param {string} targetCodeOrKey - Dashed code (LOC-01), compact code (LOC01), slug (location), or alias (bank, pincode)
    * @param {Object} [opts]
    * @param {string} [opts.initialName] - Prefill name field from typed dropdown text
    * @param {string} [opts.parentContext] - e.g. "Employee Master → Department"
    * @param {Function} [opts.onCreated] - Callback receiving { id, code, name, status, display, raw }
+   * @param {Function} [opts.onError] - Optional caller error callback
    */
-  async function open(target, opts = {}) {
-    if (!target) return null;
+  async function openQuickCreateMaster(targetCodeOrKey, opts = {}) {
+    const reportErr = (msg) => {
+      showGlobalError(msg);
+      if (typeof opts.onError === "function") opts.onError(msg);
+    };
+    const target = String(targetCodeOrKey || "").trim();
+    if (!target) {
+      reportErr("Cannot open Quick-Create: missing target master code or key.");
+      return null;
+    }
+    if (!document.documentElement.dataset.activeCompanyId) {
+      reportErr("Select an active company before creating a master record.");
+      return null;
+    }
     if (stack.length >= MAX_DEPTH) {
+      reportErr(`Quick-Create nesting limit (${MAX_DEPTH}) reached. Save or close the current drawer first.`);
       return null;
     }
 
-    const { cap, schema } = await resolveParentSchema(target);
+    let cap;
+    let schema;
+    try {
+      const resolved = await resolveParentSchema(target);
+      cap = resolved.cap;
+      schema = resolved.schema;
+    } catch (err) {
+      reportErr(`Could not load schema for "${target}": ${err?.message || err}`);
+      return null;
+    }
+
     if (!cap?.allowed) {
+      reportErr(`Quick-Create is unavailable for "${target}"${cap?.reason ? ` (${cap.reason})` : ""}.`);
       return null;
     }
     if (!schema) {
       // Dedicated multi-tab Master (e.g. GL-01, PRT-01, VHC-01, BRN-01, CMP-01)
-      openExternalWindow(cap);
-      return { openedWindow: true, code: cap.code, title: cap.title };
+      const opened = openSupportingMasterTarget(cap.slug || cap.code || target, {
+        forceSameTab: true,
+        roleCode: cap.roleCode || opts.roleCode,
+        onError: opts.onError
+      });
+      return opened ? { openedWindow: true, code: cap.code, title: cap.title } : null;
     }
+
+    const canonTarget = cap.canonicalSlug || schema.slug || target;
 
     return new Promise((resolve) => {
       const uid = `mqc_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
       const backdrop = document.createElement("div");
       backdrop.className = "mqc-backdrop";
-      backdrop.style.zIndex = String(12000 + stack.length * 10);
+      backdrop.dataset.mqcTarget = canonTarget;
+      backdrop.dataset.mqcCode = schema.code || cap.code || "";
+      backdrop.style.setProperty("z-index", String(999999 + stack.length * 10), "important");
 
       const fieldState = {};
       const fields = schema.fields || [];
@@ -351,7 +574,7 @@
                 cb.onmousedown = (e) => e.preventDefault();
                 cb.onclick = async () => {
                   dd.hidden = true;
-                  const created = await open(f.lookup, {
+                  const created = await openQuickCreateMaster(f.lookup, {
                     initialName: qRaw,
                     parentContext: `${schema.title} → ${f.label}`
                   });
@@ -412,7 +635,7 @@
           const fKey = btn.dataset.mqcFor;
           const inp = $q(fKey);
           const fMeta = fields.find((x) => x.key === fKey);
-          const created = await open(subTarget, {
+          const created = await openQuickCreateMaster(subTarget, {
             initialName: inp?.value?.trim() || "",
             parentContext: `${schema.title} → ${fMeta?.label || fKey}`
           });
@@ -528,10 +751,11 @@
           }
           rec.display = rec.code && rec.name && rec.code !== rec.name ? `${rec.code} | ${rec.name}` : (rec.name || rec.code);
 
-          broadcastUpdate(target, rec);
+          broadcastUpdate(canonTarget, rec);
           if (typeof opts.onCreated === "function") opts.onCreated(rec);
           close(rec);
         } catch (err) {
+          console.error(`[ERP QuickCreate] Save failed for ${canonTarget}:`, err);
           showMsg(err.message || "Could not create record.", true);
           saveBtn.disabled = false;
         }
@@ -544,5 +768,14 @@
     });
   }
 
-  window.erpMasterQuickCreate = { open, resolveParentSchema, broadcastUpdate };
+  window.openQuickCreateMaster = openQuickCreateMaster;
+  window.openSupportingMasterTarget = openSupportingMasterTarget;
+  window.erpMasterQuickCreate = {
+    open: openQuickCreateMaster,
+    openTarget: openSupportingMasterTarget,
+    resolveParentSchema,
+    broadcastUpdate,
+    showGlobalError,
+    showGlobalInfo
+  };
 })();

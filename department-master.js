@@ -482,31 +482,40 @@
     let depLastParents = [];
     let depLastChildren = [];
 
-    const openRelMaster = (m) => {
-      if (!m) return;
-      if ((m.target === "employee" || m.masterCode === "EMP-01") && window.erpEmployeeMaster?.open) {
-        window.erpEmployeeMaster.open({ forceSameTab: true });
-      } else if (m.masterSlug && window.erpStdMasterSchemas?.BY_SLUG?.[m.masterSlug] && window.erpStdMasters?.open) {
-        window.erpStdMasters.open(m.masterSlug, { forceSameTab: true });
-      } else if (m.masterCode && window.erpStdMasterSchemas?.BY_CODE?.[m.masterCode] && window.erpStdMasters?.openByCode) {
-        window.erpStdMasters.openByCode(m.masterCode, { forceSameTab: true });
-      } else if (m.masterCode && window.erpTcodeRouter?.open) {
-        window.erpTcodeRouter.open(m.masterCode, { forceSameTab: true });
-      } else if (m.masterSlug && window.erpStdMasters?.open) {
-        window.erpStdMasters.open(m.masterSlug, { forceSameTab: true });
-      } else {
-        notice(`Open ${m.masterTitle || m.masterCode || "Master"} from the Master Directory.`);
+    const openRelMaster = (mOrKey) => {
+      const target =
+        typeof mOrKey === "string"
+          ? mOrKey
+          : mOrKey?.masterCode || mOrKey?.masterSlug || mOrKey?.target || "";
+      if (!target) {
+        const msg = "Cannot open supporting master: missing target code.";
+        console.error("[DEP-01]", msg, mOrKey);
+        notice(msg, true);
+        return false;
       }
+      if (typeof window.openSupportingMasterTarget === "function") {
+        return window.openSupportingMasterTarget(target, {
+          forceSameTab: true,
+          onError: (msg) => notice(msg, true)
+        });
+      }
+      const msg = `Global opener is unavailable. Cannot open "${target}".`;
+      console.error("[DEP-01]", msg);
+      notice(msg, true);
+      return false;
     };
 
     const launchQuickCreateEmployee = async (initialName = "") => {
-      if (!window.erpMasterQuickCreate?.open) {
-        if (window.erpEmployeeMaster?.open) window.erpEmployeeMaster.open();
+      if (typeof window.openQuickCreateMaster !== "function") {
+        const msg = "Quick-Create handler is unavailable for Employee Master.";
+        console.error("[DEP-01]", msg);
+        notice(msg, true);
         return null;
       }
-      const created = await window.erpMasterQuickCreate.open("employee", {
+      const created = await window.openQuickCreateMaster("employee", {
         initialName,
-        parentContext: "Department Master → Department Head (Optional)"
+        parentContext: "Department Master → Department Head (Optional)",
+        onError: (msg) => notice(msg, true)
       });
       if (created?.id) {
         headRef = { id: String(created.id), code: created.code || "", name: created.name || "" };
@@ -537,11 +546,14 @@
               <button type="button" class="dep-btn dep-btn-sm" id="depChildrenToggle">${depChildrenExpanded ? "Hide Children" : "Show Children"}</button>
             </div>
             ${depChildrenExpanded ? `<div class="mre-children-list">
-              ${depLastChildren.map((c, idx) => `
+              ${depLastChildren.map((c, idx) => {
+                const cTarget = c.masterCode || c.masterSlug || c.target || "";
+                return `
                 <div class="mre-child-chip">
                   <span><strong>${esc(c.masterTitle)}</strong> <small>(${esc(c.masterCode || "")}) · ${esc(c.fieldLabel)} · ${c.required ? "Mandatory" : "Optional"}</small></span>
-                  <button type="button" class="dep-btn dep-btn-sm" data-open-child="${idx}">Open →</button>
-                </div>`).join("")}
+                  <button type="button" class="dep-btn dep-btn-sm" data-open-child="${idx}" data-target="${esc(cTarget)}" data-code="${esc(c.masterCode || "")}">Open →</button>
+                </div>`;
+              }).join("")}
             </div>` : ""}
           </div>`
         : "";
@@ -552,15 +564,21 @@
         </div>
         <div class="dep-deps-grid">
           ${depLastParents.map((d, idx) => {
+            const targetKey = d.target || d.masterSlug || d.masterCode || "";
+            const openKey = d.masterCode || d.masterSlug || d.target || "";
+            const cap = window.erpMasterRelEngine?.getCreateCapability?.(targetKey);
             const cls = d.status === "CONNECTED" ? "is-ok" : (d.optionalCycleSafe ? "" : "is-warn");
             const statusLbl = d.status === "LOOKUP_ERROR" ? "Lookup Error" : d.status === "EMPTY" ? "No Records" : d.status === "INACTIVE_ONLY" ? "Inactive Only" : "Connected";
-            const canCreate = Boolean(d.canCreateParent && d.createMode === "modal");
-            return `<div class="dep-dep-card ${cls}">
+            const canCreate =
+              d.canCreateParent !== undefined
+                ? Boolean(d.canCreateParent && d.createMode === "modal")
+                : Boolean(cap?.allowed && cap?.mode === "modal");
+            return `<div class="dep-dep-card ${cls}" data-dep-code="${esc(d.masterCode || "")}" data-dep-target="${esc(targetKey)}">
               <div class="dep-dep-head">
                 <strong>${esc(d.masterTitle)} (${esc(d.masterCode || "EMP")})</strong>
                 <div class="mre-dep-actions">
-                  ${canCreate ? `<button type="button" class="mre-btn-create" data-create-dep="${idx}">+ Create</button>` : ""}
-                  <button type="button" class="dep-btn dep-btn-sm" data-open-dep="${idx}">Open →</button>
+                  ${canCreate ? `<button type="button" class="mre-btn-create" data-create-dep="${idx}" data-target="${esc(targetKey)}" data-code="${esc(d.masterCode || "")}" data-field-label="${esc(d.fieldLabel || "")}">+ Create</button>` : ""}
+                  <button type="button" class="dep-btn dep-btn-sm" data-open-dep="${idx}" data-target="${esc(openKey)}" data-code="${esc(d.masterCode || "")}">Open →</button>
                 </div>
               </div>
               <div class="dep-dep-meta">Field: ${esc(d.fieldLabel)} · Parent (${esc(d.cardinality || "N:1")}) · ${d.required ? "Mandatory" : "Optional"} · ${d.activeCount} active / ${d.totalCount} total · ${statusLbl}</div>
@@ -570,39 +588,57 @@
         </div>
         ${childrenHtml}
       `;
-      $("depOpenRelMapBtn")?.addEventListener("click", () => {
+      $("depOpenRelMapBtn")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         window.erpMasterRelMap?.open?.({ focusCode: "DEP-01" });
       });
-      $("depChildrenToggle")?.addEventListener("click", () => {
+      $("depChildrenToggle")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         depChildrenExpanded = !depChildrenExpanded;
         renderDependencies(depLastParents, depLastChildren);
       });
       panel.querySelectorAll("[data-open-dep]").forEach((btn) => {
-        btn.onclick = () => openRelMaster(depLastParents[Number(btn.dataset.openDep)]);
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const key = btn.dataset.code || btn.dataset.target || "";
+          openRelMaster(key || depLastParents[Number(btn.dataset.openDep)]);
+        };
       });
       panel.querySelectorAll("[data-create-dep]").forEach((btn) => {
-        btn.onclick = async () => {
+        btn.onclick = async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
           const dep = depLastParents[Number(btn.dataset.createDep)];
-          if (!dep) return;
-          if (dep.target === "employee" || dep.target === "driver") {
+          const target = btn.dataset.target || btn.dataset.code || dep?.target || "";
+          if (!target) return;
+          if (target === "employee" || target === "driver" || target === "EMP-01") {
             launchQuickCreateEmployee("");
             return;
           }
-          if (!window.erpMasterQuickCreate?.open) {
-            openRelMaster(dep);
+          if (typeof window.openQuickCreateMaster !== "function") {
+            notice(`Quick-Create handler is unavailable for "${target}".`, true);
             return;
           }
-          const created = await window.erpMasterQuickCreate.open(dep.target, {
-            parentContext: `Department Master → ${dep.fieldLabel || dep.masterTitle}`
+          const created = await window.openQuickCreateMaster(target, {
+            parentContext: `Department Master → ${btn.dataset.fieldLabel || dep?.fieldLabel || dep?.masterTitle || target}`,
+            onError: (msg) => notice(msg, true)
           });
           if (created?.id) {
             loadDependencies();
-            notice(`Created ${dep.masterTitle}: ${created.display || created.name}`);
+            notice(`Created ${dep?.masterTitle || target}: ${created.display || created.name}`);
           }
         };
       });
       panel.querySelectorAll("[data-open-child]").forEach((btn) => {
-        btn.onclick = () => openRelMaster(depLastChildren[Number(btn.dataset.openChild)]);
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const key = btn.dataset.code || btn.dataset.target || "";
+          openRelMaster(key || depLastChildren[Number(btn.dataset.openChild)]);
+        };
       });
     };
 
