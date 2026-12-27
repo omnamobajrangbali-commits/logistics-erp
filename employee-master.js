@@ -276,19 +276,23 @@
 
     host.innerHTML = `
       <section class="emp-window" id="empMasterRoot" data-form-code="EMP-01">
-        <header class="emp-topbar">
-          <div class="emp-title-group">
-            <span class="emp-code-tag">EMP-01</span>
-            <h2>Employee Master</h2>
-            <span class="emp-top-sep">|</span>
-            <span class="emp-top-count" id="empTopCount">0 employees</span>
+        <header class="emp-topbar erp-uni-topbar">
+          <div class="erp-uni-top-left">
+            <span class="erp-uni-brand">RAJA ERP</span>
+            <span class="erp-uni-top-code">EMP-01</span>
+            <span class="erp-uni-top-count" id="empTopCount">0 employees</span>
           </div>
-          <div class="emp-top-actions">
+          <form class="erp-uni-tcode-form" id="empTcodeForm" autocomplete="off" role="search" aria-label="Jump to T-Code or Master">
+            <input type="text" class="erp-uni-tcode-inp" placeholder="/n T-Code or Master..." aria-label="T-Code jump" autocomplete="off">
+            <span class="erp-uni-tcode-kbd" aria-hidden="true">Ctrl+K</span>
+            <div class="erp-uni-tcode-dd" role="listbox" hidden></div>
+          </form>
+          <div class="erp-uni-top-right emp-top-actions">
             <div class="emp-view-tabs" role="tablist" aria-label="Employee Master Views">
               <button type="button" class="emp-vtab" data-view="form" id="empTabForm" role="tab">[F4] Entry Form</button>
               <button type="button" class="emp-vtab is-active" data-view="register" id="empTabReg" role="tab">[F5] Register</button>
             </div>
-            <button type="button" class="emp-close-btn" id="empCloseBtn" aria-label="Close Employee Master">Close ×</button>
+            <button type="button" class="emp-close-btn" id="empCloseBtn" aria-label="Close Employee Master">Close</button>
           </div>
         </header>
 
@@ -386,10 +390,25 @@
 
         <!-- ========== VIEW 2: ENTRY FORM [F4] ========== -->
         <div class="emp-view" id="empViewForm" hidden>
-          <div id="empCompletionSummary"></div>
+          <div id="empCompletionSummary" hidden></div>
+          <div class="erp-uni-subheader">
+            <div class="erp-uni-sub-left">
+              <span class="erp-uni-breadcrumb">
+                <span class="erp-uni-bc-grp">01 Organization &amp; Administration</span>
+                <span class="erp-uni-bc-sep">/</span>
+                <span>EMP-01 Employee Master</span>
+              </span>
+              <span class="erp-uni-status-pill is-draft" id="empFormStatusPill">New Record | ID: Auto | DRAFT</span>
+            </div>
+            <div class="erp-uni-sub-right">
+              <button type="button" class="erp-uni-sub-btn" id="empSubTplBtn">Excel Template</button>
+              <button type="button" class="erp-uni-sub-btn" id="empSubImpBtn">Import</button>
+              <button type="button" class="erp-uni-sub-btn is-back" id="empSubBackBtn">Back to Register [F5]</button>
+            </div>
+          </div>
           <div class="emp-form-layout">
-            <form class="emp-form-scroll" id="empForm" autocomplete="off" novalidate>
-              <div class="emp-form-header">
+            <form class="emp-form-scroll erp-uni-matrix" id="empForm" autocomplete="off" novalidate>
+              <div class="emp-form-header" hidden>
                 <div class="emp-form-header-left">
                   <div>
                     <h3 id="empFormHeading">Add New Employee</h3>
@@ -399,7 +418,7 @@
                 <div id="empFormApprovalBadge"></div>
               </div>
 
-              <div class="emp-deps" id="empDepsPanel" hidden></div>
+              <div class="emp-deps erp-uni-parent-strip" id="empDepsPanel" hidden></div>
 
               <!-- 1. Basic Information -->
               <section class="emp-section" id="empSec1">
@@ -863,26 +882,40 @@
               </section>
             </form>
 
-            <aside class="fcn-nav-panel" id="empCompletionNav" aria-label="Employee Form Sections (1–9)"></aside>
+            <aside class="fcn-nav-panel" id="empCompletionNav" aria-label="Employee Form Sections (1–9)" hidden></aside>
           </div>
 
-          <div class="emp-form-footer">
+          <div class="emp-form-footer" hidden>
             <div class="emp-toolbar-group">
               <button type="button" class="emp-btn" id="empCancelBtn">Cancel</button>
               <button type="button" class="emp-btn" id="empClearBtn">Clear</button>
-              <button type="button" class="emp-btn emp-btn-danger" id="empFormDeleteBtn" hidden>Delete</button>
             </div>
             <div class="emp-toolbar-group">
               <button type="button" class="emp-btn" id="empSaveDraftBtn">Save as Draft</button>
-              <button type="button" class="emp-btn emp-btn-ok" id="empFormApproveBtn" hidden>Approve</button>
               <button type="button" class="emp-btn emp-btn-primary" id="empSaveBtn">Save Employee [Ctrl+S]</button>
             </div>
           </div>
         </div>
 
-        <footer class="emp-statusbar">
-          <span>[F4] Entry Form · [F5] Register · [Ctrl+S] Save · [Esc] Close Dialog</span>
-          <span id="empStatusHint">Ready</span>
+        <footer class="emp-statusbar erp-uni-shortcut-bar">
+          <div class="erp-uni-sc-group">
+            <button type="button" class="erp-uni-sc-btn is-primary" id="empScSaveBtn">[Ctrl+S] Save</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="empScDraftBtn">[Alt+D] Save Draft</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="empScNewBtn">[Alt+N] New</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="empScPrintBtn">[Alt+P] Print / Xerox</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="empScClearBtn">[Esc] Clear</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="empScRegBtn">[F5] Register</button>
+            <span class="erp-uni-sc-hint" id="empStatusHint">Ready</span>
+          </div>
+          <div class="erp-uni-sc-group">
+            <button type="button" class="erp-uni-sc-btn" id="empFormApproveBtn" hidden>Approve</button>
+            <button type="button" class="erp-uni-sc-btn is-danger" id="empFormDeleteBtn" hidden>Delete</button>
+          </div>
         </footer>
 
         <!-- View Employee Modal -->
@@ -1122,108 +1155,21 @@
       const panel = el("empDepsPanel");
       if (!panel) return;
       const list = Array.isArray(depsList) ? depsList : [];
-      const kids = Array.isArray(childrenList) ? childrenList : [];
-      childDepsState = kids;
-      if (!list.length && !kids.length) {
+      childDepsState = Array.isArray(childrenList) ? childrenList : [];
+      if (window.erpFormCompletionNav?.renderParentStrip) {
+        window.erpFormCompletionNav.renderParentStrip(panel, list, {
+          parentTitle: "Employee Master",
+          onOpenParent: (k) => openSupportingMaster(k),
+          onCreateParent: (target, fKey, fLbl) => launchEmpQuickCreate(target, fKey, fLbl, "")
+        });
+        return;
+      }
+      if (!list.length) {
         panel.hidden = true;
         panel.innerHTML = "";
         return;
       }
       panel.hidden = false;
-      const childrenHtml = kids.length
-        ? `<div class="mre-children-wrap">
-            <div class="mre-children-head">
-              <span>Dependent Child Masters · Used By (${kids.length})</span>
-              <button type="button" class="emp-btn emp-btn-sm" id="empChildrenToggle">${empChildrenExpanded ? "Hide Children" : "Show Children"}</button>
-            </div>
-            ${empChildrenExpanded ? `<div class="mre-children-list">
-              ${kids.map((c, idx) => {
-                const cTarget = c.masterCode || c.masterSlug || c.target || "";
-                return `
-                <div class="mre-child-chip">
-                  <span><strong>${esc(c.masterTitle)}</strong> <small>(${esc(c.masterCode || "")}) · ${esc(c.fieldLabel)} · ${c.required ? "Mandatory" : "Optional"}</small></span>
-                  <button type="button" class="emp-btn emp-btn-sm" data-open-child="${idx}" data-target="${esc(cTarget)}" data-code="${esc(c.masterCode || "")}">Open →</button>
-                </div>`;
-              }).join("")}
-            </div>` : ""}
-          </div>`
-        : "";
-      panel.innerHTML = `
-        <div class="emp-deps-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span>Supporting Master Dependencies · ${list.length} Parent${list.length === 1 ? "" : "s"}${kids.length ? ` · ${kids.length} Child Dependent${kids.length === 1 ? "" : "s"}` : ""}</span>
-          <button type="button" class="mre-map-link" id="empOpenRelMapBtn" title="Open live Master Relationship Map">⇄ Relationship Map</button>
-        </div>
-        <div class="emp-deps-grid">
-          ${list.map((d, idx) => {
-            const targetKey = d.target || d.masterSlug || d.masterCode || "";
-            const openKey = d.masterCode || d.masterSlug || d.target || "";
-            const cap = window.erpMasterRelEngine?.getCreateCapability?.(targetKey);
-            const isWarn = d.status !== "CONNECTED" && !d.optionalCycleSafe;
-            const rel = d.required ? "Mandatory" : "Optional";
-            const card = d.cardinality || "N:1";
-            const canOpen = Boolean(openKey);
-            const canCreate =
-              d.canCreateParent !== undefined
-                ? Boolean(d.canCreateParent && d.createMode === "modal")
-                : Boolean(cap?.allowed && cap?.mode === "modal");
-            return `
-              <div class="emp-dep-card ${isWarn ? "is-warn" : ""}" data-dep-code="${esc(d.masterCode || "")}" data-dep-target="${esc(targetKey)}">
-                <div class="emp-dep-head">
-                  <strong>${esc(d.masterTitle || d.fieldLabel)}</strong>
-                  <div class="mre-dep-actions">
-                    ${canCreate ? `<button type="button" class="mre-btn-create" data-create-dep="${idx}" data-target="${esc(targetKey)}" data-code="${esc(d.masterCode || "")}" data-field-key="${esc(d.fieldKey || "")}" data-field-label="${esc(d.fieldLabel || "")}" title="Create a new ${esc(d.masterTitle || targetKey)} record and auto-select it">+ Create</button>` : ""}
-                    ${canOpen ? `<button type="button" class="emp-btn emp-btn-sm" data-open-dep="${idx}" data-target="${esc(openKey)}" data-code="${esc(d.masterCode || "")}">Open →</button>` : ""}
-                  </div>
-                </div>
-                <div class="emp-dep-meta">${esc(d.fieldLabel)} · Parent (${esc(card)}) · ${rel} · ${d.activeCount ?? 0} active / ${d.totalCount ?? 0} total</div>
-                ${d.warning ? `<div class="emp-dep-warn">${esc(d.warning)}</div>` : ""}
-              </div>`;
-          }).join("")}
-        </div>
-        ${childrenHtml}`;
-      el("empOpenRelMapBtn")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        window.erpMasterRelMap?.open?.({ focusCode: "EMP-01" });
-      });
-      el("empChildrenToggle")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        empChildrenExpanded = !empChildrenExpanded;
-        renderDependencies(list, kids);
-      });
-      panel.querySelectorAll("[data-open-dep]").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const key = btn.dataset.code || btn.dataset.target || "";
-          const dep = list[Number(btn.dataset.openDep)];
-          openSupportingMaster(key || dep);
-        };
-      });
-      panel.querySelectorAll("[data-create-dep]").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const target = btn.dataset.target || btn.dataset.code || "";
-          const dep = list[Number(btn.dataset.createDep)];
-          launchEmpQuickCreate(
-            target || dep?.target,
-            btn.dataset.fieldKey || dep?.fieldKey || "",
-            btn.dataset.fieldLabel || dep?.fieldLabel || dep?.masterTitle || "",
-            ""
-          );
-        };
-      });
-      panel.querySelectorAll("[data-open-child]").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const key = btn.dataset.code || btn.dataset.target || "";
-          const child = kids[Number(btn.dataset.openChild)];
-          openSupportingMaster(key || child);
-        };
-      });
     }
 
     function populateStaticSelects() {
@@ -1248,8 +1194,45 @@
       const input = wrap.querySelector(".emp-input");
       const toggle = wrap.querySelector(".emp-combo-toggle");
       const menu = wrap.querySelector(".emp-combo-menu");
+      const comboBox = wrap.querySelector(".emp-combo");
       let hiIdx = -1;
       let searchTimer = null;
+
+      if (link && comboBox && !comboBox.querySelector(".erp-uni-fk-tools")) {
+        const lblText = wrap.querySelector("label")?.textContent?.replace("*", "").trim() || key.replace(/_/g, " ");
+        comboBox.classList.add("has-uni-fk-tools");
+        const tools = document.createElement("span");
+        tools.className = "erp-uni-fk-tools";
+        const sBtn = document.createElement("button");
+        sBtn.type = "button";
+        sBtn.className = "erp-uni-fk-btn";
+        sBtn.tabIndex = -1;
+        sBtn.textContent = "⌕";
+        sBtn.title = `Search ${lblText}`;
+        sBtn.setAttribute("aria-label", `Search ${lblText}`);
+        const cBtn = document.createElement("button");
+        cBtn.type = "button";
+        cBtn.className = "erp-uni-fk-btn is-add";
+        cBtn.tabIndex = -1;
+        cBtn.textContent = "+";
+        cBtn.title = `+ Create New ${lblText}`;
+        cBtn.setAttribute("aria-label", `Create new ${lblText}`);
+        sBtn.addEventListener("mousedown", (e) => e.preventDefault());
+        sBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          renderLinkedMenu("");
+          input?.focus();
+        });
+        cBtn.addEventListener("mousedown", (e) => e.preventDefault());
+        cBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          launchEmpQuickCreate(link.target, key, lblText, "");
+        });
+        tools.append(sBtn, cBtn);
+        comboBox.append(tools);
+      }
 
       async function renderLinkedMenu(filterText) {
         const qRaw = String(filterText || "").trim();
@@ -1471,7 +1454,14 @@
         ? `Employee ID: ${state.form.employee_id} · Code: ${state.form.employee_code}`
         : "Employee ID: Auto-generated on save";
       el("empFormApprovalBadge").innerHTML = approvalTag(state.form.approval_status || "APPROVED");
+      const pillStatus = state.form.approval_status || state.form.status || "DRAFT";
+      window.erpFormCompletionNav?.applyStatusPill?.(el("empFormStatusPill"), {
+        mode: isEdit ? "Edit Record" : "New Record",
+        idText: isEdit ? `ID: ${state.form.employee_id}` : "ID: Auto",
+        status: pillStatus
+      });
       el("empSaveBtn").textContent = isEdit ? "Update Employee [Ctrl+S]" : "Save Employee [Ctrl+S]";
+      if (el("empScSaveBtn")) el("empScSaveBtn").textContent = isEdit ? "[Ctrl+S] Update" : "[Ctrl+S] Save";
       el("empFormDeleteBtn").hidden = !isEdit;
       el("empFormApproveBtn").hidden = !isEdit || state.form.approval_status === "APPROVED";
       populateStaticSelects();
@@ -2003,7 +1993,9 @@
 
     // Event bindings
     el("empNoticeClose").onclick = () => { el("empNotice").hidden = true; };
+    const cleanupEmpTcodeJump = window.erpFormCompletionNav?.mountUnifiedTcodeJump?.(el("empTcodeForm"), el("empMasterRoot")) || null;
     el("empCloseBtn").onclick = () => {
+      cleanupEmpTcodeJump?.();
       completionNav?.destroy();
       if (typeof opts.onClose === "function") opts.onClose();
       else wm.close("EMP-01");
@@ -2319,15 +2311,34 @@
       completionNav?.markSectionTouched("empSec1");
     };
 
-    el("empSaveBtn").onclick = () => saveEmployee(false);
-    el("empSaveDraftBtn").onclick = () => saveEmployee(true);
-    el("empClearBtn").onclick = () => {
+    const clearEmpForm = () => {
       state.documents = [];
       state.pendingDocs = [];
       fillForm(emptyForm());
       notify("Form cleared.", "info");
     };
+    el("empSaveBtn").onclick = () => saveEmployee(false);
+    el("empSaveDraftBtn").onclick = () => saveEmployee(true);
+    el("empClearBtn").onclick = clearEmpForm;
     el("empCancelBtn").onclick = () => setView("register");
+    if (el("empSubTplBtn")) el("empSubTplBtn").onclick = () => el("empSampleTemplateBtn")?.click();
+    if (el("empSubImpBtn")) el("empSubImpBtn").onclick = () => { resetExcelModal(); el("empExcelModal").hidden = false; };
+    if (el("empSubBackBtn")) el("empSubBackBtn").onclick = () => setView("register");
+    if (el("empScSaveBtn")) el("empScSaveBtn").onclick = () => { if (state.view !== "form") setView("form"); saveEmployee(false); };
+    if (el("empScDraftBtn")) el("empScDraftBtn").onclick = () => { if (state.view !== "form") setView("form"); saveEmployee(true); };
+    if (el("empScNewBtn")) el("empScNewBtn").onclick = () => { clearEmpForm(); setView("form"); el("emp_code")?.focus(); };
+    if (el("empScPrintBtn")) el("empScPrintBtn").onclick = () => { if (state.view !== "form") setView("form"); window.erpFormCompletionNav?.printMasterSheet?.(); };
+    if (el("empScClearBtn")) el("empScClearBtn").onclick = () => { if (state.view === "form") clearEmpForm(); };
+    if (el("empScRegBtn")) el("empScRegBtn").onclick = () => setView("register");
+    el("emp_status")?.addEventListener("change", () => {
+      const isEdit = Number(state.form.employee_id) > 0;
+      const st = el("emp_status")?.value || state.form.approval_status || "DRAFT";
+      window.erpFormCompletionNav?.applyStatusPill?.(el("empFormStatusPill"), {
+        mode: isEdit ? "Edit Record" : "New Record",
+        idText: isEdit ? `ID: ${state.form.employee_id}` : "ID: Auto",
+        status: st
+      });
+    });
     el("empFormDeleteBtn").onclick = () => {
       const id = Number(state.form.employee_id);
       if (id > 0) confirmAndDeleteIds([id]);
@@ -2347,7 +2358,9 @@
         if (!el("empViewModal").hidden) { el("empViewModal").hidden = true; return; }
         if (!el("empExcelModal").hidden) { el("empExcelModal").hidden = true; return; }
         if (!el("empImportRegModal").hidden) { el("empImportRegModal").hidden = true; return; }
-        closeAllCombos(null);
+        const openCombo = el("empMasterRoot").querySelector(".emp-combo-menu:not([hidden])");
+        if (openCombo) { closeAllCombos(null); return; }
+        if (state.view === "form") { e.preventDefault(); clearEmpForm(); }
         return;
       }
       const winActive = el("empMasterRoot").closest(".erp-win-tab-pane")?.style.display !== "none";
@@ -2357,6 +2370,19 @@
       else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && state.view === "form") {
         e.preventDefault();
         saveEmployee(false);
+      } else if (e.altKey && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        if (state.view !== "form") setView("form");
+        saveEmployee(true);
+      } else if (e.altKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        clearEmpForm();
+        setView("form");
+        el("emp_code")?.focus();
+      } else if (e.altKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        if (state.view !== "form") setView("form");
+        window.erpFormCompletionNav?.printMasterSheet?.();
       }
     };
     document.addEventListener("keydown", onKey);

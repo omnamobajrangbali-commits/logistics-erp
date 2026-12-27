@@ -139,13 +139,20 @@
       }
       if (f.type === "combo" || f.type === "multicombo") {
         const isMulti = f.type === "multicombo";
+        const fkToolsHtml = f.lookup
+          ? `<span class="erp-uni-fk-tools">
+              <button type="button" class="erp-uni-fk-btn" data-fk-search="${esc(f.key)}" tabindex="-1" title="Search ${esc(f.label)}" aria-label="Search ${esc(f.label)}">⌕</button>
+              <button type="button" class="erp-uni-fk-btn is-add" data-fk-create="${esc(f.key)}" tabindex="-1" title="+ Create New ${esc(f.label)}" aria-label="Create new ${esc(f.label)}">+</button>
+            </span>`
+          : "";
         return `
           <div class="smx-field${wideCls}">
             ${lbl}
             <div class="smx-combo" data-combo-key="${esc(f.key)}" data-combo-multi="${isMulti ? "1" : "0"}">
               ${isMulti ? `<div class="smx-chips" id="${fid}_chips"></div>` : ""}
-              <div class="smx-combo-row">
+              <div class="smx-combo-row${f.lookup ? " has-uni-fk-tools" : ""}">
                 <input type="text" id="${fid}" name="${esc(f.key)}" class="smx-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(f.placeholder || (isMulti ? "Search or + Create multiple..." : "Search or + Create..."))}">
+                ${fkToolsHtml}
                 <button type="button" class="smx-combo-btn" id="${fid}_btn" tabindex="-1" aria-label="Show ${esc(f.label)} options">▾</button>
               </div>
               <div class="smx-dd" id="${fid}_dd" role="listbox" hidden></div>
@@ -212,23 +219,22 @@
         <textarea id="${uid}_remarks" name="remarks" class="smx-textarea" rows="2" placeholder="Optional remarks"></textarea>
       </div>`;
 
+    const totalFieldCount = (schema.fields || []).length + 4;
+    const useSectionDividers = totalFieldCount > 12;
+    const groupBreadcrumbLabel = fcnApi?.groupDisplayName
+      ? fcnApi.groupDisplayName(schema.group)
+      : `Group ${schema.group}`;
+
     const sectionsHtml = secGroups
       .map((g) => {
         const secId = `${uid}_sec_${g.key}`;
         const bodyHtml = g.isControl ? controlFieldsHtml : g.fields.map(fieldHtml).join("");
+        const divHtml = useSectionDividers
+          ? `<div class="erp-uni-sec-div" data-fcn-sec-head="${secId}">${esc(g.num)}. ${esc(String(g.label || "").toUpperCase())}</div>`
+          : "";
         return `
           <section class="fcn-sec-card" id="${secId}" data-fcn-sec="${esc(g.key)}">
-            <button type="button" class="fcn-sec-head" data-fcn-toggle aria-expanded="true">
-              <span class="fcn-sec-head-left">
-                <i class="fcn-dot is-not_started" data-fcn-sec-dot="${secId}" aria-hidden="true"></i>
-                <span class="fcn-sec-num">${esc(g.num)}</span>
-                <span class="fcn-sec-title">${esc(g.label)}</span>
-              </span>
-              <span class="fcn-sec-head-right">
-                <span class="fcn-sec-pct" data-fcn-sec-pct="${secId}">0%</span>
-                <span class="fcn-sec-chev" aria-hidden="true">▾</span>
-              </span>
-            </button>
+            ${divHtml}
             <div class="fcn-sec-body">
               <div class="smx-form-grid smx-sec-grid">${bodyHtml}</div>
             </div>
@@ -238,19 +244,23 @@
 
     host.innerHTML = `
       <section class="smx-shell" data-std-slug="${esc(slug)}" id="${uid}_shell" aria-label="${esc(schema.title)}">
-        <header class="smx-topbar">
-          <div class="smx-title-group">
-            <span class="smx-code">${esc(schema.code)}</span>
-            <h2>${esc(schema.title)}</h2>
-            <span class="smx-top-sep" aria-hidden="true">|</span>
-            <span class="smx-count" id="${uid}_topCount">0 Records</span>
+        <header class="smx-topbar erp-uni-topbar">
+          <div class="erp-uni-top-left">
+            <span class="erp-uni-brand">RAJA ERP</span>
+            <span class="erp-uni-top-code">${esc(schema.code)}</span>
+            <span class="erp-uni-top-count" id="${uid}_topCount">0 Records</span>
           </div>
-          <div class="smx-top-actions">
+          <form class="erp-uni-tcode-form" id="${uid}_tcodeForm" autocomplete="off" role="search" aria-label="Jump to T-Code or Master">
+            <input type="text" class="erp-uni-tcode-inp" placeholder="/n T-Code or Master..." aria-label="T-Code jump" autocomplete="off">
+            <span class="erp-uni-tcode-kbd" aria-hidden="true">Ctrl+K</span>
+            <div class="erp-uni-tcode-dd" role="listbox" hidden></div>
+          </form>
+          <div class="erp-uni-top-right smx-top-actions">
             <div class="smx-view-tabs" role="tablist" aria-label="${esc(schema.title)} views">
               <button type="button" class="smx-vtab" id="${uid}_tabForm" role="tab" aria-selected="false">[F4] Entry Form</button>
               <button type="button" class="smx-vtab is-active" id="${uid}_tabReg" role="tab" aria-selected="true">[F5] Register</button>
             </div>
-            <button type="button" class="smx-btn-top is-close" id="${uid}_closeBtn">Close ×</button>
+            <button type="button" class="smx-btn-top is-close" id="${uid}_closeBtn">Close</button>
           </div>
         </header>
 
@@ -329,56 +339,69 @@
           </div>
         </div>
 
-        <!-- VIEW 2: [F4] FLAT TALLY ENTRY FORM WITH RIGHT-SIDE SECTION NAVIGATION -->
+        <!-- VIEW 2: [F4] UNIFIED FULL-SCREEN ENTRY FORM -->
         <div class="smx-view smx-form-shell" id="${uid}_formView" role="tabpanel" aria-labelledby="${uid}_tabForm" hidden>
-          <div id="${uid}_fcnSummary"></div>
+          <div id="${uid}_fcnSummary" hidden></div>
+          <div class="erp-uni-subheader">
+            <div class="erp-uni-sub-left">
+              <span class="erp-uni-breadcrumb">
+                <span class="erp-uni-bc-grp">${esc(groupBreadcrumbLabel)}</span>
+                <span class="erp-uni-bc-sep">/</span>
+                <span>${esc(schema.code)} ${esc(schema.title)}</span>
+              </span>
+              <span class="erp-uni-status-pill is-active" id="${uid}_uniStatusPill">New Record | ${esc(schema.idLabel)}: Auto | ACTIVE</span>
+            </div>
+            <div class="erp-uni-sub-right">
+              <button type="button" class="erp-uni-sub-btn" id="${uid}_subTplBtn">Excel Template</button>
+              <button type="button" class="erp-uni-sub-btn" id="${uid}_subImpBtn">Import</button>
+              <button type="button" class="erp-uni-sub-btn is-back" id="${uid}_backToRegBtn">Back to Register [F5]</button>
+            </div>
+          </div>
+
           <div class="fcn-layout smx-form-layout">
             <div class="fcn-main-scroll smx-edit-pane" id="${uid}_formScroll">
               <div class="smx-edit-wrap">
-                <div class="smx-edit-head">
-                  <div>
-                    <span class="smx-mode" id="${uid}_mode">New Record</span>
-                    <h3 id="${uid}_heading">New ${esc(shortName)}</h3>
-                  </div>
-                  <div class="smx-edit-head-right">
-                    <span class="smx-id-box" id="${uid}_idBox">${esc(schema.idLabel)}: Auto</span>
-                    <button type="button" class="smx-btn" id="${uid}_backToRegBtn">← Back to Register [F5]</button>
-                  </div>
+                <div class="smx-edit-head" hidden>
+                  <span class="smx-mode" id="${uid}_mode">New Record</span>
+                  <h3 id="${uid}_heading">New ${esc(shortName)}</h3>
+                  <span class="smx-id-box" id="${uid}_idBox">${esc(schema.idLabel)}: Auto</span>
                 </div>
 
-                <div class="smx-deps-panel" id="${uid}_depsPanel" hidden></div>
+                <div class="smx-deps-panel erp-uni-parent-strip" id="${uid}_depsPanel" hidden></div>
 
-                <form id="${uid}_form" novalidate>
+                <form id="${uid}_form" class="erp-uni-matrix" novalidate>
                   ${sectionsHtml}
 
-                  <div class="smx-form-actions">
-                    <div class="smx-act-left">
-                      <button type="button" class="smx-btn" id="${uid}_newBtn">+ New Record</button>
-                      <button type="button" class="smx-btn is-danger" id="${uid}_delBtn" disabled>Mark Inactive</button>
-                      <button type="button" class="smx-btn is-del-solid" id="${uid}_delOneBtn" disabled>Delete</button>
-                    </div>
-                    <div class="smx-act-right">
-                      <button type="button" class="smx-btn is-draft" id="${uid}_draftBtn">Save as Draft</button>
-                      <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn">Save Record [Ctrl+S]</button>
-                    </div>
+                  <div class="smx-form-actions" hidden>
+                    <button type="button" class="smx-btn" id="${uid}_newBtn">+ New Record</button>
+                    <button type="button" class="smx-btn is-draft" id="${uid}_draftBtn">Save as Draft</button>
+                    <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn">Save Record [Ctrl+S]</button>
                   </div>
                 </form>
               </div>
             </div>
-            <aside class="fcn-nav-panel" id="${uid}_fcnNav"></aside>
+            <aside class="fcn-nav-panel" id="${uid}_fcnNav" hidden></aside>
           </div>
         </div>
 
-        <footer class="smx-footer">
-          <span>${esc(schema.code)} · Group ${esc(schema.group)}</span>
-          <span aria-hidden="true">|</span>
-          <span>F4 Entry Form</span>
-          <span aria-hidden="true">|</span>
-          <span>F5 Register</span>
-          <span aria-hidden="true">|</span>
-          <span>Ctrl+S Save</span>
-          <span aria-hidden="true">|</span>
-          <span>Excel Import validates &amp; saves as DRAFT</span>
+        <footer class="smx-footer erp-uni-shortcut-bar">
+          <div class="erp-uni-sc-group">
+            <button type="button" class="erp-uni-sc-btn is-primary" id="${uid}_scSaveBtn">[Ctrl+S] Save</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="${uid}_scDraftBtn">[Alt+D] Save Draft</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="${uid}_scNewBtn">[Alt+N] New</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="${uid}_scPrintBtn">[Alt+P] Print / Xerox</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="${uid}_scClearBtn">[Esc] Clear</button>
+            <span class="erp-uni-sc-sep" aria-hidden="true">|</span>
+            <button type="button" class="erp-uni-sc-btn" id="${uid}_scRegBtn">[F5] Register</button>
+          </div>
+          <div class="erp-uni-sc-group">
+            <button type="button" class="erp-uni-sc-btn is-danger" id="${uid}_delBtn" disabled>Mark Inactive</button>
+            <button type="button" class="erp-uni-sc-btn is-danger" id="${uid}_delOneBtn" disabled>Delete</button>
+          </div>
         </footer>
 
         <div class="smx-modal-bg" id="${uid}_modal" hidden>
@@ -641,140 +664,28 @@
     function renderDependenciesPanel() {
       const panel = $el("depsPanel");
       if (!panel) return;
-      if (!dependencies.length && !childDependents.length) {
+      if (fcnApi?.renderParentStrip) {
+        fcnApi.renderParentStrip(panel, dependencies, {
+          parentTitle: schema.title,
+          onOpenParent: (k) => openSupportingMaster(k),
+          onCreateParent: (target, fKey, fLbl) => {
+            const field = schema.fields.find((f) => f.key === fKey) || null;
+            launchQuickCreateForField(field, "", {
+              target,
+              masterCode: target,
+              fieldKey: fKey,
+              fieldLabel: fLbl
+            });
+          }
+        });
+        return;
+      }
+      if (!dependencies.length) {
         panel.hidden = true;
         panel.replaceChildren();
         return;
       }
-      const warnings = dependencies.filter((d) => d.status !== "CONNECTED" && !d.optionalCycleSafe);
-      const warnHtml = warnings
-        .map((w) => `<div class="smx-deps-warn">⚠ ${esc(w.warning)}</div>`)
-        .join("");
-      const bodyHtml = depsExpanded && dependencies.length
-        ? `<table class="smx-deps-table">
-            <thead>
-              <tr>
-                <th>Supporting Master</th>
-                <th>Connected Field</th>
-                <th>Relationship</th>
-                <th>Status</th>
-                <th>Available Records</th>
-                <th>Requirement</th>
-                <th style="width:168px;">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${dependencies
-                .map((d, i) => {
-                  const targetKey = d.target || d.masterSlug || d.masterCode || "";
-                  const openKey = d.masterCode || d.masterSlug || d.target || "";
-                  const cap = window.erpMasterRelEngine?.getCreateCapability?.(targetKey);
-                  const stCls = d.status === "CONNECTED" ? "is-ok" : d.status === "EMPTY" ? "is-empty" : "is-inact";
-                  const stTxt = d.status === "CONNECTED" ? "Connected" : d.status === "EMPTY" ? "No Records" : "Inactive Only";
-                  const recTxt = `${d.activeCount} active / ${d.totalCount} total`;
-                  const relTxt = `Parent · ${d.cardinality || (d.multi ? "M:N" : "N:1")}`;
-                  const canCreate =
-                    d.canCreateParent !== undefined
-                      ? Boolean(d.canCreateParent && d.createMode === "modal")
-                      : Boolean(cap?.allowed && cap?.mode === "modal");
-                  return `<tr>
-                    <td><strong>${esc(d.masterTitle)}</strong> ${d.masterCode ? `<span class="smx-fk-hint">(${esc(d.masterCode)})</span>` : ""}</td>
-                    <td>${esc(d.fieldLabel)}</td>
-                    <td class="mre-rel-cell">${esc(relTxt)}</td>
-                    <td><span class="smx-dep-badge ${stCls}">${stTxt}</span></td>
-                    <td style="font-family:'Roboto Mono',monospace;font-size:11.5px;">${esc(recTxt)}</td>
-                    <td>${d.required ? "Mandatory" : "Optional"}</td>
-                    <td class="mre-dep-actions">
-                      ${canCreate ? `<button type="button" class="mre-btn-create" data-dep-create="${i}" data-target="${esc(targetKey)}" data-code="${esc(d.masterCode || "")}" data-field-key="${esc(d.fieldKey || "")}" data-field-label="${esc(d.fieldLabel || "")}" title="Create a new ${esc(d.masterTitle)} record and auto-select it">+ Create</button>` : ""}
-                      <button type="button" class="smx-dep-open" data-dep-idx="${i}" data-target="${esc(openKey)}" data-code="${esc(d.masterCode || "")}">Open →</button>
-                    </td>
-                  </tr>`;
-                })
-                .join("")}
-            </tbody>
-          </table>`
-        : "";
-      const childrenHtml = childDependents.length
-        ? `<div class="mre-children-wrap">
-            <div class="mre-children-head">
-              <span>Dependent Child Masters · Used By (${childDependents.length})</span>
-              <button type="button" class="smx-deps-toggle" id="${uid}_childrenToggle">${childrenExpanded ? "Hide Children" : "Show Children"}</button>
-            </div>
-            ${childrenExpanded ? `<div class="mre-children-list">
-              ${childDependents.map((c, idx) => {
-                const cTarget = c.masterCode || c.masterSlug || c.target || "";
-                return `
-                <div class="mre-child-chip">
-                  <span><strong>${esc(c.masterTitle)}</strong> <small>(${esc(c.masterCode || "")}) · ${esc(c.fieldLabel)} · ${c.required ? "Mandatory" : "Optional"}</small></span>
-                  <button type="button" class="smx-dep-open" data-child-idx="${idx}" data-target="${esc(cTarget)}" data-code="${esc(c.masterCode || "")}">Open →</button>
-                </div>`;
-              }).join("")}
-            </div>` : ""}
-          </div>`
-        : "";
-      panel.innerHTML = `
-        <div class="smx-deps-head">
-          <span>Supporting Master Dependencies · ${dependencies.length} Parent${dependencies.length === 1 ? "" : "s"}${childDependents.length ? ` · ${childDependents.length} Child Dependent${childDependents.length === 1 ? "" : "s"}` : ""}</span>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" class="mre-map-link" id="${uid}_openMapBtn" title="Open live Master Relationship Map">⇄ Relationship Map</button>
-            ${dependencies.length ? `<button type="button" class="smx-deps-toggle" id="${uid}_depsToggle">${depsExpanded ? "Hide Table" : "Show Table"}</button>` : ""}
-          </div>
-        </div>
-        ${warnHtml}
-        ${bodyHtml}
-        ${childrenHtml}`;
       panel.hidden = false;
-      $el("depsToggle")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        depsExpanded = !depsExpanded;
-        renderDependenciesPanel();
-      });
-      $el("childrenToggle")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        childrenExpanded = !childrenExpanded;
-        renderDependenciesPanel();
-      });
-      $el("openMapBtn")?.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        window.erpMasterRelMap?.open?.({ focusCode: schema.code });
-      });
-      panel.querySelectorAll(".smx-dep-open[data-dep-idx]").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const key = btn.dataset.code || btn.dataset.target || "";
-          const dep = dependencies[Number(btn.dataset.depIdx)];
-          openSupportingMaster(key || dep);
-        };
-      });
-      panel.querySelectorAll("[data-dep-create]").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const dep = dependencies[Number(btn.dataset.depCreate)];
-          const fKey = btn.dataset.fieldKey || dep?.fieldKey || "";
-          const field = schema.fields.find((f) => f.key === fKey) || null;
-          const fallbackDep = dep || {
-            target: btn.dataset.target || btn.dataset.code || "",
-            masterCode: btn.dataset.code || "",
-            fieldKey: fKey,
-            fieldLabel: btn.dataset.fieldLabel || ""
-          };
-          launchQuickCreateForField(field, "", fallbackDep);
-        };
-      });
-      panel.querySelectorAll("[data-child-idx]").forEach((btn) => {
-        btn.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const key = btn.dataset.code || btn.dataset.target || "";
-          const child = childDependents[Number(btn.dataset.childIdx)];
-          openSupportingMaster(key || child);
-        };
-      });
     }
 
     const lookupTimers = new Map();
@@ -979,6 +890,28 @@
             openComboDropdown(f);
           };
         }
+        if (f.lookup) {
+          const comboRow = inp.closest(".smx-combo-row");
+          const sBtn = comboRow?.querySelector(`[data-fk-search="${f.key}"]`);
+          const cBtn = comboRow?.querySelector(`[data-fk-create="${f.key}"]`);
+          if (sBtn) {
+            sBtn.onmousedown = (e) => e.preventDefault();
+            sBtn.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              inp.focus();
+              openComboDropdown(f);
+            };
+          }
+          if (cBtn) {
+            cBtn.onmousedown = (e) => e.preventDefault();
+            cBtn.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              launchQuickCreateForField(f, "", null);
+            };
+          }
+        }
         inp.addEventListener("focus", () => openComboDropdown(f));
         inp.addEventListener("input", () => {
           if (f.type === "combo") {
@@ -1063,9 +996,13 @@
       $el("effective_date").value = row?.effective_date || "";
       $el("evidence_ref").value = row?.evidence_ref || "";
       $el("remarks").value = row?.remarks || "";
-      $el("mode").textContent = row ? "Edit Record" : "New Record";
-      $el("heading").textContent = row ? `Edit: ${row.record_name}` : `New ${shortName}`;
-      $el("idBox").textContent = row ? `${schema.idLabel}: #${row.record_id}` : `${schema.idLabel}: Auto`;
+      const modeTxt = row ? "Edit Record" : "New Record";
+      const idTxt = row ? `${schema.idLabel}: #${row.record_id}` : `${schema.idLabel}: Auto`;
+      const stTxt = row?.status || "ACTIVE";
+      if ($el("mode")) $el("mode").textContent = modeTxt;
+      if ($el("heading")) $el("heading").textContent = row ? `Edit: ${row.record_name}` : `New ${shortName}`;
+      if ($el("idBox")) $el("idBox").textContent = idTxt;
+      fcnApi?.applyStatusPill?.($el("uniStatusPill"), { mode: modeTxt, idText: idTxt, status: stTxt });
       $el("delBtn").disabled = !row || row.status === "INACTIVE";
       $el("delOneBtn").disabled = !row;
       $el("tbody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
@@ -1331,13 +1268,41 @@
       e.preventDefault();
       saveRecord(null);
     };
-    $el("draftBtn").onclick = () => saveRecord("DRAFT");
-    $el("newBtn").onclick = () => {
+    $el("status").onchange = () => {
+      const modeTxt = selected ? "Edit Record" : "New Record";
+      const idTxt = selected ? `${schema.idLabel}: #${selected.record_id}` : `${schema.idLabel}: Auto`;
+      fcnApi?.applyStatusPill?.($el("uniStatusPill"), { mode: modeTxt, idText: idTxt, status: $el("status").value || "ACTIVE" });
+    };
+    const clearFormAndFocus = () => {
       notice("");
       fillForm(null);
       const firstKey = schema.fields[0]?.key;
       if (firstKey) $el(firstKey)?.focus();
     };
+    $el("draftBtn").onclick = () => saveRecord("DRAFT");
+    $el("newBtn").onclick = clearFormAndFocus;
+    $el("scSaveBtn").onclick = () => {
+      if (activeView !== "form") switchView("form", true);
+      saveRecord(null);
+    };
+    $el("scDraftBtn").onclick = () => {
+      if (activeView !== "form") switchView("form", true);
+      saveRecord("DRAFT");
+    };
+    $el("scNewBtn").onclick = () => {
+      switchView("form", true);
+      clearFormAndFocus();
+    };
+    $el("scPrintBtn").onclick = () => {
+      if (activeView !== "form") switchView("form", true);
+      fcnApi?.printMasterSheet?.();
+    };
+    $el("scClearBtn").onclick = () => {
+      if (activeView === "form") clearFormAndFocus();
+    };
+    $el("scRegBtn").onclick = () => switchView("register");
+    $el("subTplBtn").onclick = () => $el("tplBtn")?.click();
+    $el("subImpBtn").onclick = () => $el("impBtn")?.click();
     $el("delBtn").onclick = async () => {
       if (!selected) return;
       try {
@@ -1374,7 +1339,9 @@
     };
     $el("search").oninput = () => loadList();
     $el("statusFilter").onchange = () => loadList();
+    const cleanupTcodeJump = fcnApi?.mountUnifiedTcodeJump?.($el("tcodeForm"), $el("shell")) || null;
     $el("closeBtn").onclick = () => {
+      cleanupTcodeJump?.();
       completionNav?.destroy();
       wm.close(winCode);
     };
@@ -1596,9 +1563,39 @@
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && activeView === "form") {
         e.preventDefault();
         saveRecord(null);
-      } else if (e.key === "Escape" && !modal.hidden) {
+      } else if (e.altKey && e.key.toLowerCase() === "d") {
         e.preventDefault();
-        closeModal();
+        if (activeView !== "form") switchView("form", true);
+        saveRecord("DRAFT");
+      } else if (e.altKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        switchView("form", true);
+        clearFormAndFocus();
+      } else if (e.altKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        if (activeView !== "form") switchView("form", true);
+        fcnApi?.printMasterSheet?.();
+      } else if (e.key === "Escape") {
+        if (!modal.hidden) {
+          e.preventDefault();
+          closeModal();
+          return;
+        }
+        if (!histModal.hidden) {
+          e.preventDefault();
+          histModal.hidden = true;
+          return;
+        }
+        const openDd = shell.querySelector(".smx-dd:not([hidden])");
+        if (openDd) {
+          e.preventDefault();
+          openDd.hidden = true;
+          return;
+        }
+        if (activeView === "form") {
+          e.preventDefault();
+          clearFormAndFocus();
+        }
       }
     };
     document.addEventListener("keydown", onKeyDown);

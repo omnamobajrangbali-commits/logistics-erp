@@ -1313,7 +1313,8 @@ const allowedFiles = [
     "std-masters-schema.js",
     "std-masters.js",
     "std-masters.css",
-    "bulk-select.css"
+    "bulk-select.css",
+    "unified-erp-form.css"
 
 ];
 if (urlPath.startsWith("/api/")) {

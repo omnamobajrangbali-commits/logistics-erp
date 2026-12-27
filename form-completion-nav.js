@@ -348,112 +348,16 @@
       });
     }
 
-    function renderSummary(snap) {
+    function renderSummary() {
       if (!summaryMount) return;
-      const formTitle = config.formTitle ? `${escHtml(config.formTitle)} · ` : "";
-      const rem = snap.remainingMandatory ?? Math.max(0, snap.totalMandatory - snap.completedMandatory);
-      const missingHtml = snap.missingMandatory.length > 0
-        ? `
-          <div class="fcn-missing-strip">
-            <span class="fcn-missing-label">Remaining mandatory (${snap.missingMandatory.length}):</span>
-            ${snap.missingMandatory.map((m, idx) =>
-              `<button type="button" class="fcn-missing-link" data-fcn-jump="${idx}" title="Go to ${escHtml(m.sectionLabel)}">${escHtml(m.label)}</button>`
-            ).join("")}
-          </div>`
-        : `<div class="fcn-missing-strip"><span class="fcn-all-done">All mandatory fields are complete.</span></div>`;
-
-      summaryMount.innerHTML = `
-        <div class="fcn-summary-bar" role="region" aria-label="Form Completion Progress">
-          <div class="fcn-summary-top">
-            <div class="fcn-summary-left">
-              <span class="fcn-summary-title">${formTitle}${snap.percentage}% Completed</span>
-              <span class="fcn-summary-meta">${snap.completedMandatory} of ${snap.totalMandatory} Mandatory Fields Completed</span>
-              <span class="fcn-summary-rem${rem === 0 ? " is-zero" : ""}">${rem} Remaining</span>
-            </div>
-            <div class="fcn-summary-right">
-              <span class="fcn-state-tag is-${snap.overallStatus}">${escHtml(snap.overallLabel)}</span>
-              <span class="fcn-pct-badge is-${snap.overallStatus}">${snap.percentage}%</span>
-            </div>
-          </div>
-          <div class="fcn-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${snap.percentage}" aria-label="Mandatory field completion percentage">
-            <div class="fcn-bar-fill is-${snap.overallStatus}" style="width:${snap.percentage}%;"></div>
-          </div>
-          ${missingHtml}
-        </div>`;
-
-      summaryMount.querySelectorAll("[data-fcn-jump]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const item = snap.missingMandatory[Number(btn.dataset.fcnJump)];
-          focusField(item);
-        });
-      });
+      summaryMount.replaceChildren?.();
+      summaryMount.hidden = true;
     }
 
-    function renderNav(snap) {
+    function renderNav() {
       if (!navMount) return;
-      const completeSecCount = snap.sections.filter((s) => s.hasMandatory && s.status === "complete").length;
-      const mandatorySecCount = snap.sections.filter((s) => s.hasMandatory).length;
-      navMount.className = `fcn-nav-panel ${mobileCollapsed ? "is-mobile-collapsed" : ""}`;
-      navMount.setAttribute("aria-label", "Form Section Navigation");
-
-      navMount.innerHTML = `
-        <button type="button" class="fcn-mobile-toggle" id="fcnMobileToggle" aria-expanded="${mobileCollapsed ? "false" : "true"}">
-          <span>Sections (${snap.sections.length}) · ${snap.percentage}% Completed</span>
-          <span>${mobileCollapsed ? "Show ▾" : "Hide ▴"}</span>
-        </button>
-        <div class="fcn-nav-head">
-          <span class="fcn-nav-title">Sections (1–${snap.sections.length})</span>
-          <span class="fcn-nav-count">${completeSecCount}/${mandatorySecCount} req done</span>
-        </div>
-        <div class="fcn-nav-legend" aria-hidden="true">
-          <span class="fcn-leg-item"><i class="fcn-dot is-complete"></i>Complete</span>
-          <span class="fcn-leg-item"><i class="fcn-dot is-partial"></i>Partial</span>
-          <span class="fcn-leg-item"><i class="fcn-dot is-incomplete"></i>Missing</span>
-          <span class="fcn-leg-item"><i class="fcn-dot is-not_started"></i>Untouched</span>
-        </div>
-        <div class="fcn-nav-list" role="navigation" aria-label="Jump to form section">
-          ${snap.sections.map((s) => {
-            const isAct = s.id === activeSectionId;
-            const countText = s.hasMandatory
-              ? `${s.mandatoryFilled}/${s.mandatoryTotal} req`
-              : (s.optionalFilled > 0 ? `Optional · ${s.optionalFilled}/${s.optionalTotal}` : "Optional");
-            const pctBadgeText = s.hasMandatory
-              ? `${s.percentage}%`
-              : (s.optionalFilled > 0 ? `${s.percentage}%` : "Opt");
-            const missingText = s.hasMandatory && s.missing.length > 0 && (s.status === "incomplete" || s.status === "partial")
-              ? `Missing: ${s.missing.map((m) => m.label).join(", ")}`
-              : "";
-            return `
-              <button type="button" class="fcn-nav-item ${isAct ? "is-active" : ""}" data-section-id="${escHtml(s.id)}" aria-current="${isAct ? "true" : "false"}">
-                <div class="fcn-nav-row">
-                  <span class="fcn-nav-left">
-                    <i class="fcn-dot is-${s.status}" aria-hidden="true"></i>
-                    <span class="fcn-nav-num">${escHtml(s.num)}</span>
-                    <span class="fcn-nav-label">${escHtml(s.label)}</span>
-                  </span>
-                  <span class="fcn-nav-pct is-${s.status}">${escHtml(pctBadgeText)}</span>
-                </div>
-                <div class="fcn-nav-sub">
-                  <span class="fcn-nav-status is-${s.status}">${escHtml(s.statusLabel)}</span>
-                  <span class="fcn-nav-count">${escHtml(countText)}</span>
-                </div>
-                ${missingText ? `<div class="fcn-nav-missing">${escHtml(missingText)}</div>` : ""}
-              </button>`;
-          }).join("")}
-        </div>`;
-
-      const toggleBtn = navMount.querySelector("#fcnMobileToggle");
-      if (toggleBtn) {
-        toggleBtn.addEventListener("click", () => {
-          mobileCollapsed = !mobileCollapsed;
-          renderNav(lastSnapshot || evaluate());
-        });
-      }
-      navMount.querySelectorAll(".fcn-nav-item").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          goToSection(btn.dataset.sectionId, { flash: true });
-        });
-      });
+      navMount.replaceChildren?.();
+      navMount.hidden = true;
     }
 
     function evaluate() {
@@ -619,5 +523,257 @@
     }));
   }
 
-  return { create, computeCompletion, groupStdMasterFields, STATUS_META };
+  /**
+   * Returns canonical group label like "01 Organization & Administration".
+   */
+  function groupDisplayName(groupCode) {
+    const code = String(groupCode || "").padStart(2, "0");
+    const map = (typeof window !== "undefined" && window.erpMasterRelEngine?.GROUP_NAMES) || {};
+    const name = map[code];
+    return name ? `${code} ${name}` : `Group ${code}`;
+  }
+
+  /**
+   * Wires the unified top navy bar compact T-Code jump input (Ctrl+K)
+   * directly to the existing 221-entry window.erpTcodeRouter.
+   */
+  function mountUnifiedTcodeJump(formEl, shellEl) {
+    if (!formEl || typeof document === "undefined") return () => {};
+    const inp = formEl.querySelector(".erp-uni-tcode-inp");
+    const dd = formEl.querySelector(".erp-uni-tcode-dd");
+    if (!inp || !dd) return () => {};
+
+    let hiIdx = -1;
+    let currentHits = [];
+
+    const getEntries = () => {
+      const router = typeof window !== "undefined" ? window.erpTcodeRouter : null;
+      if (typeof router?.getAllEntries === "function") return router.getAllEntries() || [];
+      return [];
+    };
+
+    const closeDd = () => {
+      dd.hidden = true;
+      dd.replaceChildren();
+      hiIdx = -1;
+    };
+
+    const jumpTo = (code) => {
+      const clean = String(code || "").trim().replace(/^\/n\s*/i, "");
+      if (!clean) return;
+      closeDd();
+      inp.value = "";
+      inp.blur();
+      if (typeof window !== "undefined" && typeof window.erpTcodeRouter?.open === "function") {
+        const res = window.erpTcodeRouter.open(clean, { forceSameTab: true });
+        if (res === false && typeof window.openSupportingMasterTarget === "function") {
+          window.openSupportingMasterTarget(clean, { forceSameTab: true });
+        }
+      } else if (typeof window !== "undefined" && typeof window.openSupportingMasterTarget === "function") {
+        window.openSupportingMasterTarget(clean, { forceSameTab: true });
+      }
+    };
+
+    const renderMatches = () => {
+      const q = inp.value.trim().toLowerCase().replace(/^\/n\s*/i, "");
+      const entries = getEntries();
+      currentHits = q
+        ? entries.filter((e) => `${e.code || e.tcode || ""} ${e.title || e.label || ""} ${e.group || ""}`.toLowerCase().includes(q)).slice(0, 14)
+        : entries.slice(0, 14);
+      dd.replaceChildren();
+      if (!currentHits.length) {
+        const empty = document.createElement("div");
+        empty.className = "erp-uni-tcode-opt";
+        empty.style.color = "#64748b";
+        empty.textContent = q ? `No match for "${q}"` : "Type a T-Code or Master name...";
+        dd.appendChild(empty);
+      } else {
+        currentHits.forEach((item, idx) => {
+          const code = item.code || item.tcode || "";
+          const title = item.title || item.label || code;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "erp-uni-tcode-opt";
+          b.innerHTML = `<span><code>${escHtml(code)}</code> ${escHtml(title)}</span>`;
+          b.onmousedown = (ev) => ev.preventDefault();
+          b.onclick = () => jumpTo(code);
+          dd.appendChild(b);
+          if (idx === 0) hiIdx = -1;
+        });
+      }
+      dd.hidden = false;
+    };
+
+    const onFocus = () => renderMatches();
+    const onInput = () => renderMatches();
+    const onBlur = () => setTimeout(closeDd, 160);
+    const onKeyInput = (e) => {
+      const opts = [...dd.querySelectorAll("button.erp-uni-tcode-opt")];
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (dd.hidden) { renderMatches(); return; }
+        hiIdx = Math.min(opts.length - 1, hiIdx + 1);
+        opts.forEach((o, i) => o.classList.toggle("is-hi", i === hiIdx));
+        opts[hiIdx]?.scrollIntoView?.({ block: "nearest" });
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        hiIdx = Math.max(0, hiIdx - 1);
+        opts.forEach((o, i) => o.classList.toggle("is-hi", i === hiIdx));
+        opts[hiIdx]?.scrollIntoView?.({ block: "nearest" });
+      } else if (e.key === "Escape") {
+        closeDd();
+        inp.blur();
+      }
+    };
+    const onSubmit = (e) => {
+      e.preventDefault();
+      if (hiIdx >= 0 && currentHits[hiIdx]) {
+        jumpTo(currentHits[hiIdx].code || currentHits[hiIdx].tcode);
+      } else if (inp.value.trim()) {
+        jumpTo(inp.value.trim());
+      } else if (currentHits[0]) {
+        jumpTo(currentHits[0].code || currentHits[0].tcode);
+      }
+    };
+    const onCtrlK = (e) => {
+      if (shellEl && (!shellEl.isConnected)) {
+        document.removeEventListener("keydown", onCtrlK);
+        return;
+      }
+      if (shellEl && shellEl.offsetParent === null) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        e.stopPropagation();
+        inp.focus();
+        inp.select?.();
+      }
+    };
+
+    inp.addEventListener("focus", onFocus);
+    inp.addEventListener("input", onInput);
+    inp.addEventListener("blur", onBlur);
+    inp.addEventListener("keydown", onKeyInput);
+    formEl.addEventListener("submit", onSubmit);
+    document.addEventListener("keydown", onCtrlK);
+
+    return () => {
+      inp.removeEventListener("focus", onFocus);
+      inp.removeEventListener("input", onInput);
+      inp.removeEventListener("blur", onBlur);
+      inp.removeEventListener("keydown", onKeyInput);
+      formEl.removeEventListener("submit", onSubmit);
+      document.removeEventListener("keydown", onCtrlK);
+    };
+  }
+
+  /**
+   * Renders the single compact Parent-Only Strip directly above the 2-column matrix.
+   * Completely omits itself when parents list is empty (e.g. PMD-01, CTR-01, BNK-01).
+   * Never renders Child Dependent (Used By) boxes.
+   */
+  function renderParentStrip(panel, parentsList, opts = {}) {
+    if (!panel) return;
+    const list = Array.isArray(parentsList) ? parentsList : [];
+    // Deduplicate by targetSlug/targetCode/target so repeated FK edges stay compact
+    const seen = new Set();
+    const uniqueParents = list.filter((d) => {
+      if (!d) return false;
+      const key = String(d.masterCode || d.masterSlug || d.target || d.fieldKey || "").toUpperCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!uniqueParents.length) {
+      panel.hidden = true;
+      panel.replaceChildren?.();
+      return;
+    }
+
+    const parentCtxPrefix = opts.parentTitle || "Master";
+    const itemsHtml = uniqueParents
+      .map((d, idx) => {
+        const targetKey = d.target || d.masterSlug || d.masterCode || "";
+        const openKey = d.masterCode || d.masterSlug || d.target || "";
+        const shortTitle = String(d.masterTitle || d.fieldLabel || targetKey).replace(/\s+Master$/i, "");
+        const cap = typeof window !== "undefined" ? window.erpMasterRelEngine?.getCreateCapability?.(targetKey) : null;
+        const canCreate =
+          d.canCreateParent !== undefined
+            ? Boolean(d.canCreateParent && d.createMode === "modal")
+            : Boolean(cap?.allowed && cap?.mode === "modal");
+        return `
+          <span class="erp-uni-parent-item" data-dep-code="${escHtml(d.masterCode || "")}" data-dep-target="${escHtml(targetKey)}">
+            <button type="button" class="erp-uni-parent-link" data-uni-open-parent="${escHtml(openKey)}" title="Open ${escHtml(d.masterTitle || shortTitle)} (${escHtml(d.masterCode || "")}) · ${d.activeCount ?? 0} active / ${d.totalCount ?? 0} total">${escHtml(shortTitle)}</button>
+            ${canCreate ? `<button type="button" class="erp-uni-parent-create" data-uni-create-parent="${escHtml(targetKey)}" data-uni-code="${escHtml(d.masterCode || "")}" data-uni-field-key="${escHtml(d.fieldKey || "")}" data-uni-field-label="${escHtml(d.fieldLabel || shortTitle)}" title="Quick-Create ${escHtml(d.masterTitle || shortTitle)}">(+ Create)</button>` : ""}
+          </span>${idx < uniqueParents.length - 1 ? `<span class="erp-uni-parent-sep" aria-hidden="true">·</span>` : ""}`;
+      })
+      .join("");
+
+    panel.classList.add("erp-uni-parent-strip");
+    panel.hidden = false;
+    panel.innerHTML = `<span class="erp-uni-parent-lbl">Parents:</span>${itemsHtml}`;
+
+    panel.querySelectorAll("[data-uni-open-parent]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const key = btn.dataset.uniOpenParent || "";
+        if (typeof opts.onOpenParent === "function") {
+          opts.onOpenParent(key);
+        } else if (typeof window !== "undefined" && typeof window.openSupportingMasterTarget === "function") {
+          window.openSupportingMasterTarget(key, { forceSameTab: true });
+        }
+      };
+    });
+
+    panel.querySelectorAll("[data-uni-create-parent]").forEach((btn) => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = btn.dataset.uniCreateParent || btn.dataset.uniCode || "";
+        const fieldKey = btn.dataset.uniFieldKey || "";
+        const fieldLabel = btn.dataset.uniFieldLabel || target;
+        if (typeof opts.onCreateParent === "function") {
+          opts.onCreateParent(target, fieldKey, fieldLabel);
+        } else if (typeof window !== "undefined" && typeof window.openQuickCreateMaster === "function") {
+          window.openQuickCreateMaster(target, {
+            parentContext: `${parentCtxPrefix} → ${fieldLabel}`
+          });
+        }
+      };
+    });
+  }
+
+  /**
+   * Triggers clean @media print / Xerox master sheet layout.
+   */
+  function printMasterSheet() {
+    if (typeof window !== "undefined" && typeof window.print === "function") {
+      window.print();
+    }
+  }
+
+  /**
+   * Builds unified status pill text & class: "New Record | ID: Auto | DRAFT"
+   */
+  function applyStatusPill(pillEl, { mode, idText, status }) {
+    if (!pillEl) return;
+    const st = String(status || "DRAFT").trim().toUpperCase();
+    pillEl.textContent = `${mode || "New Record"} | ${idText || "ID: Auto"} | ${st}`;
+    pillEl.classList.remove("is-active", "is-draft", "is-inactive");
+    if (st === "ACTIVE" || st === "APPROVED") pillEl.classList.add("is-active");
+    else if (st === "INACTIVE") pillEl.classList.add("is-inactive");
+    else pillEl.classList.add("is-draft");
+  }
+
+  return {
+    create,
+    computeCompletion,
+    groupStdMasterFields,
+    groupDisplayName,
+    mountUnifiedTcodeJump,
+    renderParentStrip,
+    printMasterSheet,
+    applyStatusPill,
+    STATUS_META
+  };
 });
