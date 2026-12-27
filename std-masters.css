@@ -422,9 +422,19 @@
 /* =========================================================
    VIEW 2: [F4] FLAT TALLY ENTRY FORM
    ========================================================= */
+.smx-form-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  background: #f4f6f9;
+}
+
 .smx-edit-pane {
   overflow-y: auto;
-  padding: 18px 24px 28px;
+  padding: 16px 22px 28px;
   background: #f4f6f9;
 }
 
@@ -484,6 +494,12 @@
   background: #ffffff;
   border: 1px solid #cbd5e1;
   padding: 20px 24px;
+}
+
+.smx-sec-grid {
+  border: none;
+  padding: 0;
+  background: transparent;
 }
 
 .smx-field {

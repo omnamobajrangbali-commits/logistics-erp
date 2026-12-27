@@ -152,6 +152,77 @@
       .map((f) => `<th class="${f.type === "number" ? "is-num" : ""}">${esc(f.label)}</th>`)
       .join("");
 
+    const fcnApi = window.erpFormCompletionNav;
+    const secGroups = fcnApi?.groupStdMasterFields
+      ? fcnApi.groupStdMasterFields(schema)
+      : (() => {
+          const core = schema.fields.filter((f) => !f.lookup && (f.key === schema.codeKey || f.key === schema.nameKey || f.req));
+          const linked = schema.fields.filter((f) => f.lookup);
+          const details = schema.fields.filter((f) => !f.lookup && !(f.key === schema.codeKey || f.key === schema.nameKey || f.req));
+          const out = [];
+          if (core.length) out.push({ key: "core", label: "Core Identity & Mandatory Info", fields: core });
+          if (linked.length) out.push({ key: "linked", label: "Linked Master Dependencies", fields: linked });
+          if (details.length) out.push({ key: "details", label: "Additional Details", fields: details });
+          out.push({
+            key: "status",
+            label: "Status & Control",
+            isControl: true,
+            fields: [
+              { key: "status", label: "Status", req: true },
+              { key: "effective_date", label: "Effective Date", req: false },
+              { key: "evidence_ref", label: "Evidence Ref", req: false },
+              { key: "remarks", label: "Remarks", req: false }
+            ]
+          });
+          return out.map((g, idx) => ({ ...g, num: String(idx + 1).padStart(2, "0") }));
+        })();
+
+    const controlFieldsHtml = `
+      <div class="smx-field">
+        <label for="${uid}_status">Status<span class="smx-req">*</span></label>
+        <select id="${uid}_status" name="status" class="smx-select">
+          <option value="ACTIVE">Active</option>
+          <option value="DRAFT">Draft</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+      </div>
+      <div class="smx-field">
+        <label for="${uid}_effective_date">Effective Date</label>
+        <input type="date" id="${uid}_effective_date" name="effective_date" class="smx-input">
+      </div>
+      <div class="smx-field">
+        <label for="${uid}_evidence_ref">Evidence Ref</label>
+        <input type="text" id="${uid}_evidence_ref" name="evidence_ref" class="smx-input" placeholder="Approval / Doc Ref (Optional)">
+      </div>
+      <div class="smx-field is-wide">
+        <label for="${uid}_remarks">Remarks (Optional)</label>
+        <textarea id="${uid}_remarks" name="remarks" class="smx-textarea" rows="2" placeholder="Optional remarks"></textarea>
+      </div>`;
+
+    const sectionsHtml = secGroups
+      .map((g) => {
+        const secId = `${uid}_sec_${g.key}`;
+        const bodyHtml = g.isControl ? controlFieldsHtml : g.fields.map(fieldHtml).join("");
+        return `
+          <section class="fcn-sec-card" id="${secId}" data-fcn-sec="${esc(g.key)}">
+            <button type="button" class="fcn-sec-head" data-fcn-toggle aria-expanded="true">
+              <span class="fcn-sec-head-left">
+                <i class="fcn-dot is-not_started" data-fcn-sec-dot="${secId}" aria-hidden="true"></i>
+                <span class="fcn-sec-num">${esc(g.num)}</span>
+                <span class="fcn-sec-title">${esc(g.label)}</span>
+              </span>
+              <span class="fcn-sec-head-right">
+                <span class="fcn-sec-pct" data-fcn-sec-pct="${secId}">0%</span>
+                <span class="fcn-sec-chev" aria-hidden="true">▾</span>
+              </span>
+            </button>
+            <div class="fcn-sec-body">
+              <div class="smx-form-grid smx-sec-grid">${bodyHtml}</div>
+            </div>
+          </section>`;
+      })
+      .join("");
+
     host.innerHTML = `
       <section class="smx-shell" data-std-slug="${esc(slug)}" id="${uid}_shell" aria-label="${esc(schema.title)}">
         <header class="smx-topbar">
@@ -245,61 +316,43 @@
           </div>
         </div>
 
-        <!-- VIEW 2: [F4] FLAT TALLY ENTRY FORM -->
-        <div class="smx-view smx-edit-pane" id="${uid}_formView" role="tabpanel" aria-labelledby="${uid}_tabForm" hidden>
-          <div class="smx-edit-wrap">
-            <div class="smx-edit-head">
-              <div>
-                <span class="smx-mode" id="${uid}_mode">New Record</span>
-                <h3 id="${uid}_heading">New ${esc(shortName)}</h3>
-              </div>
-              <div class="smx-edit-head-right">
-                <span class="smx-id-box" id="${uid}_idBox">${esc(schema.idLabel)}: Auto</span>
-                <button type="button" class="smx-btn" id="${uid}_backToRegBtn">← Back to Register [F5]</button>
+        <!-- VIEW 2: [F4] FLAT TALLY ENTRY FORM WITH RIGHT-SIDE SECTION NAVIGATION -->
+        <div class="smx-view smx-form-shell" id="${uid}_formView" role="tabpanel" aria-labelledby="${uid}_tabForm" hidden>
+          <div id="${uid}_fcnSummary"></div>
+          <div class="fcn-layout smx-form-layout">
+            <div class="fcn-main-scroll smx-edit-pane" id="${uid}_formScroll">
+              <div class="smx-edit-wrap">
+                <div class="smx-edit-head">
+                  <div>
+                    <span class="smx-mode" id="${uid}_mode">New Record</span>
+                    <h3 id="${uid}_heading">New ${esc(shortName)}</h3>
+                  </div>
+                  <div class="smx-edit-head-right">
+                    <span class="smx-id-box" id="${uid}_idBox">${esc(schema.idLabel)}: Auto</span>
+                    <button type="button" class="smx-btn" id="${uid}_backToRegBtn">← Back to Register [F5]</button>
+                  </div>
+                </div>
+
+                <div class="smx-deps-panel" id="${uid}_depsPanel" hidden></div>
+
+                <form id="${uid}_form" novalidate>
+                  ${sectionsHtml}
+
+                  <div class="smx-form-actions">
+                    <div class="smx-act-left">
+                      <button type="button" class="smx-btn" id="${uid}_newBtn">+ New Record</button>
+                      <button type="button" class="smx-btn is-danger" id="${uid}_delBtn" disabled>Mark Inactive</button>
+                      <button type="button" class="smx-btn is-del-solid" id="${uid}_delOneBtn" disabled>Delete</button>
+                    </div>
+                    <div class="smx-act-right">
+                      <button type="button" class="smx-btn is-draft" id="${uid}_draftBtn">Save as Draft</button>
+                      <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn">Save Record [Ctrl+S]</button>
+                    </div>
+                  </div>
+                </form>
               </div>
             </div>
-
-            <div class="smx-deps-panel" id="${uid}_depsPanel" hidden></div>
-
-            <form id="${uid}_form" novalidate>
-              <div class="smx-form-grid">
-                ${schema.fields.map(fieldHtml).join("")}
-                <div class="smx-audit-row">
-                  <div class="smx-field">
-                    <label for="${uid}_status">Status<span class="smx-req">*</span></label>
-                    <select id="${uid}_status" name="status" class="smx-select">
-                      <option value="ACTIVE">Active</option>
-                      <option value="DRAFT">Draft</option>
-                      <option value="INACTIVE">Inactive</option>
-                    </select>
-                  </div>
-                  <div class="smx-field">
-                    <label for="${uid}_effective_date">Effective Date</label>
-                    <input type="date" id="${uid}_effective_date" name="effective_date" class="smx-input">
-                  </div>
-                  <div class="smx-field">
-                    <label for="${uid}_evidence_ref">Evidence Ref</label>
-                    <input type="text" id="${uid}_evidence_ref" name="evidence_ref" class="smx-input" placeholder="Approval / Doc Ref (Optional)">
-                  </div>
-                  <div class="smx-field is-wide">
-                    <label for="${uid}_remarks">Remarks (Optional)</label>
-                    <textarea id="${uid}_remarks" name="remarks" class="smx-textarea" rows="2" placeholder="Optional remarks"></textarea>
-                  </div>
-                </div>
-              </div>
-
-              <div class="smx-form-actions">
-                <div class="smx-act-left">
-                  <button type="button" class="smx-btn" id="${uid}_newBtn">+ New Record</button>
-                  <button type="button" class="smx-btn is-danger" id="${uid}_delBtn" disabled>Mark Inactive</button>
-                  <button type="button" class="smx-btn is-del-solid" id="${uid}_delOneBtn" disabled>Delete</button>
-                </div>
-                <div class="smx-act-right">
-                  <button type="button" class="smx-btn is-draft" id="${uid}_draftBtn">Save as Draft</button>
-                  <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn">Save Record [Ctrl+S]</button>
-                </div>
-              </div>
-            </form>
+            <aside class="fcn-nav-panel" id="${uid}_fcnNav"></aside>
           </div>
         </div>
 
@@ -369,6 +422,35 @@
 
     const $el = (id) => document.getElementById(`${uid}_${id}`);
 
+    const fcnSections = secGroups.map((g) => ({
+      id: `${uid}_sec_${g.key}`,
+      num: g.num,
+      label: g.label,
+      fields: g.fields.map((f) => {
+        const cfg = {
+          key: f.key,
+          label: f.label || f.key,
+          required: Boolean(f.req),
+          selector: `#${uid}_${f.key}`
+        };
+        if (f.type === "multicombo") {
+          cfg.isFilled = () => Array.isArray(fieldValues[f.key]) && fieldValues[f.key].length > 0;
+        }
+        return cfg;
+      })
+    }));
+
+    const completionNav = fcnApi?.create
+      ? fcnApi.create({
+          formTitle: schema.title,
+          formEl: $el("form"),
+          scrollContainer: $el("formScroll"),
+          summaryMount: $el("fcnSummary"),
+          navMount: $el("fcnNav"),
+          sections: fcnSections
+        })
+      : null;
+
     const notice = (msg, kind = "info") => {
       const n = $el("notice");
       if (!n) return;
@@ -391,9 +473,12 @@
       $el("tabForm").setAttribute("aria-selected", isForm ? "true" : "false");
       $el("tabReg").classList.toggle("is-active", !isForm);
       $el("tabReg").setAttribute("aria-selected", !isForm ? "true" : "false");
-      if (isForm && focusFirst) {
-        const firstKey = schema.fields[0]?.key;
-        if (firstKey) setTimeout(() => $el(firstKey)?.focus(), 20);
+      if (isForm) {
+        completionNav?.refresh();
+        if (focusFirst) {
+          const firstKey = schema.fields[0]?.key;
+          if (firstKey) setTimeout(() => $el(firstKey)?.focus(), 20);
+        }
       }
     };
 
@@ -447,6 +532,7 @@
         rm.onclick = () => {
           fieldValues[field.key] = (fieldValues[field.key] || []).filter((x) => x !== v);
           renderChips(field);
+          completionNav?.refresh();
         };
         chip.append(rm);
         box.append(chip);
@@ -522,7 +608,7 @@
         : "";
       panel.innerHTML = `
         <div class="smx-deps-head">
-          <span>Supporting Master Dependencies (${dependencies.length})</span>
+          <span>Supporting Master Dependencies · Master Availability (${dependencies.length})</span>
           <button type="button" class="smx-deps-toggle" id="${uid}_depsToggle">${depsExpanded ? "Hide Table" : "Show Table"}</button>
         </div>
         ${warnHtml}
@@ -587,6 +673,7 @@
                 }
                 dd.hidden = true;
                 input.setAttribute("aria-expanded", "false");
+                completionNav?.refresh();
               };
               dd.append(b);
             });
@@ -625,6 +712,7 @@
                 }
                 dd.hidden = true;
                 input.setAttribute("aria-expanded", "false");
+                completionNav?.refresh();
                 notice(`Added draft option "${qRaw}" to ${field.label}.`, "ok");
               } catch (err) {
                 notice(err.message, "err");
@@ -678,6 +766,7 @@
           }
           dd.hidden = true;
           input.setAttribute("aria-expanded", "false");
+          completionNav?.refresh();
         };
         dd.append(b);
       });
@@ -708,6 +797,7 @@
             }
             dd.hidden = true;
             input.setAttribute("aria-expanded", "false");
+            completionNav?.refresh();
             notice(`Added draft option "${qRaw}" to ${field.label}. Form preserved.`, "ok");
           } catch (err) {
             notice(err.message, "err");
@@ -831,6 +921,7 @@
       $el("tbody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
         tr.classList.toggle("is-active", Number(tr.dataset.id) === Number(row?.record_id));
       });
+      completionNav?.reset({ revealMissing: false });
     }
 
     function collectPayload(overrideStatus) {
@@ -995,6 +1086,7 @@
           "ok"
         );
       } catch (err) {
+        if (overrideStatus !== "DRAFT") completionNav?.revealMissing();
         notice(err.message, "err");
       }
     }
@@ -1119,7 +1211,10 @@
     };
     $el("search").oninput = () => loadList();
     $el("statusFilter").onchange = () => loadList();
-    $el("closeBtn").onclick = () => wm.close(winCode);
+    $el("closeBtn").onclick = () => {
+      completionNav?.destroy();
+      wm.close(winCode);
+    };
 
     // Excel Template (Blank & Sample), 4-Mode Export & Import History
     $el("tplBlankBtn").onclick = () =>

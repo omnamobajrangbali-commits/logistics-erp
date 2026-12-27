@@ -184,33 +184,71 @@
                         </div>
                         <span class="ef-section-pill" id="lsmCodeBadge">SOURCE ID: AUTO</span>
                     </div>
-                    <form id="lsmForm" class="ldm-source-form" novalidate>
-                        <div class="ldm-grid-3">
-                            <label class="ef-field">
-                                <span>1. SOURCE ID (AUTO)</span>
-                                <input id="lsm_src_code" type="text" readonly value="AUTO ON SAVE">
-                            </label>
-                            <label class="ef-field">
-                                <span>2. SOURCE NAME *</span>
-                                <input id="lsm_src_name" type="text" maxlength="120" placeholder="Enter source name">
-                            </label>
-                            <label class="ef-field">
-                                <span>4. SOURCE STATUS</span>
-                                <select id="lsm_src_status">
-                                    <option value="Active">Active</option>
-                                    <option value="Inactive">Inactive</option>
-                                </select>
-                            </label>
-                            <label class="ef-field ldm-span-full">
-                                <span>3. SOURCE DESCRIPTION</span>
-                                <textarea id="lsm_src_description" rows="2" maxlength="1000" placeholder="Optional description of how leads arrive from this source"></textarea>
-                            </label>
+                    <div id="lsmFcnSummary"></div>
+                    <div class="fcn-layout">
+                        <div class="fcn-main-scroll" id="lsmFormScroll" style="padding:14px 16px;">
+                            <form id="lsmForm" class="ldm-source-form" novalidate>
+                                <section class="fcn-sec-card" id="lsmSec1">
+                                    <button type="button" class="fcn-sec-head" data-fcn-toggle aria-expanded="true">
+                                        <span class="fcn-sec-head-left">
+                                            <i class="fcn-dot is-not_started" data-fcn-sec-dot="lsmSec1" aria-hidden="true"></i>
+                                            <span class="fcn-sec-num">01</span>
+                                            <span class="fcn-sec-title">Source Identity</span>
+                                        </span>
+                                        <span class="fcn-sec-head-right">
+                                            <span class="fcn-sec-pct" data-fcn-sec-pct="lsmSec1">0%</span>
+                                            <span class="fcn-sec-chev" aria-hidden="true">▾</span>
+                                        </span>
+                                    </button>
+                                    <div class="fcn-sec-body">
+                                        <div class="ldm-grid-3">
+                                            <label class="ef-field" data-field-wrap>
+                                                <span>1. SOURCE ID (AUTO)</span>
+                                                <input id="lsm_src_code" type="text" readonly data-auto-generated value="AUTO ON SAVE">
+                                            </label>
+                                            <label class="ef-field" data-field-wrap>
+                                                <span>2. SOURCE NAME *</span>
+                                                <input id="lsm_src_name" type="text" maxlength="120" placeholder="Enter source name">
+                                            </label>
+                                            <label class="ef-field" data-field-wrap>
+                                                <span>4. SOURCE STATUS *</span>
+                                                <select id="lsm_src_status">
+                                                    <option value="Active">Active</option>
+                                                    <option value="Inactive">Inactive</option>
+                                                </select>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </section>
+                                <section class="fcn-sec-card" id="lsmSec2">
+                                    <button type="button" class="fcn-sec-head" data-fcn-toggle aria-expanded="true">
+                                        <span class="fcn-sec-head-left">
+                                            <i class="fcn-dot is-not_started" data-fcn-sec-dot="lsmSec2" aria-hidden="true"></i>
+                                            <span class="fcn-sec-num">02</span>
+                                            <span class="fcn-sec-title">Description</span>
+                                        </span>
+                                        <span class="fcn-sec-head-right">
+                                            <span class="fcn-sec-pct" data-fcn-sec-pct="lsmSec2">Optional</span>
+                                            <span class="fcn-sec-chev" aria-hidden="true">▾</span>
+                                        </span>
+                                    </button>
+                                    <div class="fcn-sec-body">
+                                        <div class="ldm-grid-3">
+                                            <label class="ef-field ldm-span-full" data-field-wrap>
+                                                <span>3. SOURCE DESCRIPTION</span>
+                                                <textarea id="lsm_src_description" rows="2" maxlength="1000" placeholder="Optional description of how leads arrive from this source"></textarea>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </section>
+                                <div class="ldm-inline-actions ldm-source-actions">
+                                    <button type="submit" id="lsmSaveBtn" class="ldm-btn-primary">Save Source</button>
+                                    <button type="button" id="lsmResetBtn" class="ldm-btn-secondary">Cancel / Clear</button>
+                                </div>
+                            </form>
                         </div>
-                        <div class="ldm-inline-actions ldm-source-actions">
-                            <button type="submit" id="lsmSaveBtn" class="ldm-btn-primary">Save Source</button>
-                            <button type="button" id="lsmResetBtn" class="ldm-btn-secondary">Cancel / Clear</button>
-                        </div>
-                    </form>
+                        <aside class="fcn-nav-panel" id="lsmFcnNav"></aside>
+                    </div>
                 </div>
 
                 <div class="ef-toolbar ef-saas-toolbar">
@@ -272,6 +310,36 @@
         const cn = document.getElementById("lsmCompanyName");
         if (cn) cn.textContent = document.documentElement.dataset.activeCompanyName || "SELECTED COMPANY";
 
+        const lsmCompletionNav = window.erpFormCompletionNav?.create
+            ? window.erpFormCompletionNav.create({
+                formTitle: "Lead Source Master",
+                formEl: document.getElementById("lsmForm"),
+                scrollContainer: document.getElementById("lsmFormScroll"),
+                summaryMount: document.getElementById("lsmFcnSummary"),
+                navMount: document.getElementById("lsmFcnNav"),
+                sections: [
+                    {
+                        id: "lsmSec1",
+                        num: "01",
+                        label: "Source Identity",
+                        fields: [
+                            { key: "lsm_src_code", label: "Source ID (Auto)", exclude: true },
+                            { key: "lsm_src_name", label: "Source Name", required: true, selector: "#lsm_src_name" },
+                            { key: "lsm_src_status", label: "Source Status", required: true, selector: "#lsm_src_status" }
+                        ]
+                    },
+                    {
+                        id: "lsmSec2",
+                        num: "02",
+                        label: "Description",
+                        fields: [
+                            { key: "lsm_src_description", label: "Source Description", required: false, selector: "#lsm_src_description" }
+                        ]
+                    }
+                ]
+            })
+            : null;
+
         const clearForm = () => {
             editingSourceId = null;
             document.getElementById("lsmFormTitle").textContent = "CREATE LEAD SOURCE";
@@ -281,6 +349,7 @@
             document.getElementById("lsm_src_description").value = "";
             document.getElementById("lsm_src_status").value = "Active";
             document.getElementById("lsmSaveBtn").textContent = "Save Source";
+            lsmCompletionNav?.reset({ revealMissing: false });
         };
 
         const openEdit = (s) => {
@@ -292,6 +361,7 @@
             document.getElementById("lsm_src_description").value = s.source_description || "";
             document.getElementById("lsm_src_status").value = s.status === "Inactive" ? "Inactive" : "Active";
             document.getElementById("lsmSaveBtn").textContent = "Update Source";
+            lsmCompletionNav?.reset({ revealMissing: false });
             document.getElementById("lsm_src_name").focus();
         };
 

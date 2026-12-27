@@ -1301,6 +1301,8 @@ const allowedFiles = [
     "department-master.css",
     "employee-master.js",
     "employee-master.css",
+    "form-completion-nav.js",
+    "form-completion-nav.css",
     "std-masters-schema.js",
     "std-masters.js",
     "std-masters.css",

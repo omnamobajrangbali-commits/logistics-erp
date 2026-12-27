@@ -149,89 +149,142 @@
           </div>
         </div>
 
-        <!-- VIEW 2: [F4] FLAT TALLY ENTRY FORM -->
-        <div class="dep-view dep-form-view" id="depFormView" role="tabpanel" aria-labelledby="depTabForm" hidden>
-          <div class="dep-form-wrap">
-            <div class="dep-form-head">
-              <div>
-                <span class="dep-form-kicker" id="depMode">New Record</span>
-                <h3 id="depHeading">Add Department</h3>
-              </div>
-              <div class="dep-form-head-right">
-                <span class="dep-id-meta" id="depId">ID: Auto on save</span>
-                <button type="button" class="dep-btn" id="depBackToReg">← Back to Register [F5]</button>
+        <!-- VIEW 2: [F4] FLAT TALLY ENTRY FORM WITH RIGHT-SIDE SECTION NAVIGATION -->
+        <div class="dep-view dep-form-view dep-form-shell" id="depFormView" role="tabpanel" aria-labelledby="depTabForm" hidden>
+          <div id="depFcnSummary"></div>
+          <div class="fcn-layout dep-form-layout">
+            <div class="fcn-main-scroll" id="depFormScroll">
+              <div class="dep-form-wrap">
+                <div class="dep-form-head">
+                  <div>
+                    <span class="dep-form-kicker" id="depMode">New Record</span>
+                    <h3 id="depHeading">Add Department</h3>
+                  </div>
+                  <div class="dep-form-head-right">
+                    <span class="dep-id-meta" id="depId">ID: Auto on save</span>
+                    <button type="button" class="dep-btn" id="depBackToReg">← Back to Register [F5]</button>
+                  </div>
+                </div>
+
+                <div id="depDepsPanel" class="dep-deps" hidden></div>
+
+                <form id="depForm" novalidate>
+                  <section class="fcn-sec-card" id="depSec1">
+                    <button type="button" class="fcn-sec-head" data-fcn-toggle aria-expanded="true">
+                      <span class="fcn-sec-head-left">
+                        <i class="fcn-dot is-not_started" data-fcn-sec-dot="depSec1" aria-hidden="true"></i>
+                        <span class="fcn-sec-num">01</span>
+                        <span class="fcn-sec-title">Department Identity</span>
+                      </span>
+                      <span class="fcn-sec-head-right">
+                        <span class="fcn-sec-pct" data-fcn-sec-pct="depSec1">0%</span>
+                        <span class="fcn-sec-chev" aria-hidden="true">▾</span>
+                      </span>
+                    </button>
+                    <div class="fcn-sec-body">
+                      <div class="dep-grid">
+                        <div class="dep-field">
+                          <label for="department_code">Department Code<span class="dep-req">*</span></label>
+                          <div class="dep-combo">
+                            <input type="text" id="department_code" name="department_code" class="dep-input" maxlength="40" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="e.g. ACC, FIN, HR, FLEET">
+                            <button type="button" class="dep-combo-btn" data-toggle="department_code" tabindex="-1" aria-label="Show department code options">▾</button>
+                            <div class="dep-suggest" data-for="department_code" role="listbox" hidden></div>
+                          </div>
+                        </div>
+
+                        <div class="dep-field">
+                          <label for="department_name">Department Name<span class="dep-req">*</span></label>
+                          <div class="dep-combo">
+                            <input type="text" id="department_name" name="department_name" class="dep-input" maxlength="160" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="e.g. Accounts, Fleet &amp; Vehicle Mgmt">
+                            <button type="button" class="dep-combo-btn" data-toggle="department_name" tabindex="-1" aria-label="Show department name options">▾</button>
+                            <div class="dep-suggest" data-for="department_name" role="listbox" hidden></div>
+                          </div>
+                        </div>
+
+                        <div class="dep-field is-wide">
+                          <label for="description">Description</label>
+                          <div class="dep-combo">
+                            <input type="text" id="description" name="description" class="dep-input" maxlength="1000" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Short description of department responsibilities">
+                            <button type="button" class="dep-combo-btn" data-toggle="description" tabindex="-1" aria-label="Show description suggestions">▾</button>
+                            <div class="dep-suggest" data-for="description" role="listbox" hidden></div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="fcn-sec-card" id="depSec2">
+                    <button type="button" class="fcn-sec-head" data-fcn-toggle aria-expanded="true">
+                      <span class="fcn-sec-head-left">
+                        <i class="fcn-dot is-not_started" data-fcn-sec-dot="depSec2" aria-hidden="true"></i>
+                        <span class="fcn-sec-num">02</span>
+                        <span class="fcn-sec-title">Department Head</span>
+                      </span>
+                      <span class="fcn-sec-head-right">
+                        <span class="fcn-sec-pct" data-fcn-sec-pct="depSec2">Optional</span>
+                        <span class="fcn-sec-chev" aria-hidden="true">▾</span>
+                      </span>
+                    </button>
+                    <div class="fcn-sec-body">
+                      <div class="dep-grid">
+                        <div class="dep-field is-wide">
+                          <label for="department_head_name">Department Head (Optional · Employee Master)</label>
+                          <div class="dep-combo">
+                            <input type="text" id="department_head_name" name="department_head_name" class="dep-input" maxlength="180" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search Employee ID, Code or Name">
+                            <button type="button" class="dep-combo-btn" data-toggle="department_head_name" tabindex="-1" aria-label="Show employee options">▾</button>
+                            <div class="dep-suggest" data-for="department_head_name" role="listbox" hidden></div>
+                          </div>
+                          <div class="dep-fk-hint" id="depHeadHint"></div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section class="fcn-sec-card" id="depSec3">
+                    <button type="button" class="fcn-sec-head" data-fcn-toggle aria-expanded="true">
+                      <span class="fcn-sec-head-left">
+                        <i class="fcn-dot is-not_started" data-fcn-sec-dot="depSec3" aria-hidden="true"></i>
+                        <span class="fcn-sec-num">03</span>
+                        <span class="fcn-sec-title">Status &amp; Remarks</span>
+                      </span>
+                      <span class="fcn-sec-head-right">
+                        <span class="fcn-sec-pct" data-fcn-sec-pct="depSec3">100%</span>
+                        <span class="fcn-sec-chev" aria-hidden="true">▾</span>
+                      </span>
+                    </button>
+                    <div class="fcn-sec-body">
+                      <div class="dep-grid">
+                        <div class="dep-field">
+                          <label for="dep_status">Status<span class="dep-req">*</span></label>
+                          <select id="dep_status" name="status" class="dep-select">
+                            <option value="ACTIVE">Active</option>
+                            <option value="DRAFT">Draft</option>
+                            <option value="INACTIVE">Inactive</option>
+                          </select>
+                        </div>
+
+                        <div class="dep-field is-wide">
+                          <label for="dep_remarks">Remarks (Optional)</label>
+                          <textarea id="dep_remarks" name="remarks" class="dep-textarea" rows="3" maxlength="1000" placeholder="Optional remarks or linked module notes"></textarea>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <div class="dep-form-actions">
+                    <div class="dep-act-left">
+                      <button type="button" id="depNew" class="dep-btn">+ New Department</button>
+                      <button type="button" id="depDeactivate" class="dep-btn dep-btn-danger" disabled>Mark Inactive</button>
+                      <button type="button" id="depDeleteOne" class="dep-btn dep-btn-del-solid" disabled>Delete</button>
+                    </div>
+                    <div class="dep-act-right">
+                      <button type="submit" id="depSaveBtn" class="dep-btn dep-btn-primary">Save Department [Ctrl+S]</button>
+                    </div>
+                  </div>
+                </form>
               </div>
             </div>
-
-            <div id="depDepsPanel" class="dep-deps" hidden></div>
-
-            <form id="depForm" novalidate>
-              <div class="dep-sheet">
-                <div class="dep-grid">
-                  <div class="dep-field">
-                    <label for="department_code">Department Code<span class="dep-req">*</span></label>
-                    <div class="dep-combo">
-                      <input type="text" id="department_code" name="department_code" class="dep-input" maxlength="40" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="e.g. ACC, FIN, HR, FLEET">
-                      <button type="button" class="dep-combo-btn" data-toggle="department_code" tabindex="-1" aria-label="Show department code options">▾</button>
-                      <div class="dep-suggest" data-for="department_code" role="listbox" hidden></div>
-                    </div>
-                  </div>
-
-                  <div class="dep-field">
-                    <label for="department_name">Department Name<span class="dep-req">*</span></label>
-                    <div class="dep-combo">
-                      <input type="text" id="department_name" name="department_name" class="dep-input" maxlength="160" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="e.g. Accounts, Fleet &amp; Vehicle Mgmt">
-                      <button type="button" class="dep-combo-btn" data-toggle="department_name" tabindex="-1" aria-label="Show department name options">▾</button>
-                      <div class="dep-suggest" data-for="department_name" role="listbox" hidden></div>
-                    </div>
-                  </div>
-
-                  <div class="dep-field is-wide">
-                    <label for="description">Description</label>
-                    <div class="dep-combo">
-                      <input type="text" id="description" name="description" class="dep-input" maxlength="1000" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Short description of department responsibilities">
-                      <button type="button" class="dep-combo-btn" data-toggle="description" tabindex="-1" aria-label="Show description suggestions">▾</button>
-                      <div class="dep-suggest" data-for="description" role="listbox" hidden></div>
-                    </div>
-                  </div>
-
-                  <div class="dep-field">
-                    <label for="department_head_name">Department Head (Optional · Employee Master)</label>
-                    <div class="dep-combo">
-                      <input type="text" id="department_head_name" name="department_head_name" class="dep-input" maxlength="180" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search Employee ID, Code or Name">
-                      <button type="button" class="dep-combo-btn" data-toggle="department_head_name" tabindex="-1" aria-label="Show employee options">▾</button>
-                      <div class="dep-suggest" data-for="department_head_name" role="listbox" hidden></div>
-                    </div>
-                    <div class="dep-fk-hint" id="depHeadHint"></div>
-                  </div>
-
-                  <div class="dep-field">
-                    <label for="dep_status">Status<span class="dep-req">*</span></label>
-                    <select id="dep_status" name="status" class="dep-select">
-                      <option value="ACTIVE">Active</option>
-                      <option value="DRAFT">Draft</option>
-                      <option value="INACTIVE">Inactive</option>
-                    </select>
-                  </div>
-
-                  <div class="dep-field is-wide">
-                    <label for="dep_remarks">Remarks (Optional)</label>
-                    <textarea id="dep_remarks" name="remarks" class="dep-textarea" rows="3" maxlength="1000" placeholder="Optional remarks or linked module notes"></textarea>
-                  </div>
-                </div>
-              </div>
-
-              <div class="dep-form-actions">
-                <div class="dep-act-left">
-                  <button type="button" id="depNew" class="dep-btn">+ New Department</button>
-                  <button type="button" id="depDeactivate" class="dep-btn dep-btn-danger" disabled>Mark Inactive</button>
-                  <button type="button" id="depDeleteOne" class="dep-btn dep-btn-del-solid" disabled>Delete</button>
-                </div>
-                <div class="dep-act-right">
-                  <button type="submit" id="depSaveBtn" class="dep-btn dep-btn-primary">Save Department [Ctrl+S]</button>
-                </div>
-              </div>
-            </form>
+            <aside class="fcn-nav-panel" id="depFcnNav"></aside>
           </div>
         </div>
 
@@ -323,6 +376,47 @@
       n.hidden = false;
     };
 
+    const DEP_COMPLETION_SECTIONS = [
+      {
+        id: "depSec1",
+        num: "01",
+        label: "Department Identity",
+        fields: [
+          { key: "department_code", label: "Department Code", required: true, selector: "#department_code" },
+          { key: "department_name", label: "Department Name", required: true, selector: "#department_name" },
+          { key: "description", label: "Description", required: false, selector: "#description" }
+        ]
+      },
+      {
+        id: "depSec2",
+        num: "02",
+        label: "Department Head",
+        fields: [
+          { key: "department_head_name", label: "Department Head", required: false, selector: "#department_head_name" }
+        ]
+      },
+      {
+        id: "depSec3",
+        num: "03",
+        label: "Status & Remarks",
+        fields: [
+          { key: "status", label: "Status", required: true, selector: "#dep_status" },
+          { key: "remarks", label: "Remarks", required: false, selector: "#dep_remarks" }
+        ]
+      }
+    ];
+
+    const completionNav = window.erpFormCompletionNav?.create
+      ? window.erpFormCompletionNav.create({
+          formTitle: "Department Master",
+          formEl: $("depForm"),
+          scrollContainer: $("depFormScroll"),
+          summaryMount: $("depFcnSummary"),
+          navMount: $("depFcnNav"),
+          sections: DEP_COMPLETION_SECTIONS
+        })
+      : null;
+
     const switchView = (view, focusInput = false) => {
       activeView = view === "form" ? "form" : "register";
       const isForm = activeView === "form";
@@ -332,8 +426,11 @@
       $("depTabForm").setAttribute("aria-selected", isForm ? "true" : "false");
       $("depTabReg").classList.toggle("is-active", !isForm);
       $("depTabReg").setAttribute("aria-selected", !isForm ? "true" : "false");
-      if (isForm && focusInput) {
-        setTimeout(() => $("department_code")?.focus(), 20);
+      if (isForm) {
+        completionNav?.refresh();
+        if (focusInput) {
+          setTimeout(() => $("department_code")?.focus(), 20);
+        }
       }
     };
 
@@ -390,7 +487,7 @@
       }
       panel.hidden = false;
       panel.innerHTML = `
-        <div class="dep-deps-title">Supporting Master Dependencies</div>
+        <div class="dep-deps-title">Supporting Master Dependencies · Master Availability (${depsList.length})</div>
         <div class="dep-deps-grid">
           ${depsList.map((d) => {
             const cls = d.status === "CONNECTED" ? "is-ok" : "is-warn";
@@ -447,6 +544,7 @@
       $("depTableBody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
         tr.classList.toggle("is-selected", Number(tr.dataset.id) === Number(row?.department_id));
       });
+      completionNav?.reset({ revealMissing: false });
     };
 
     const renderTable = () => {
@@ -586,6 +684,7 @@
             updateHeadHint();
             box.hidden = true;
             input.setAttribute("aria-expanded", "false");
+            completionNav?.refresh();
           };
           box.append(b);
         });
@@ -638,6 +737,7 @@
           input.value = v;
           box.hidden = true;
           input.setAttribute("aria-expanded", "false");
+          completionNav?.refresh();
         };
         box.append(b);
       });
@@ -658,6 +758,7 @@
             input.value = qRaw;
             box.hidden = true;
             input.setAttribute("aria-expanded", "false");
+            completionNav?.refresh();
             notice(`Saved option "${qRaw}". Complete and save the department when ready.`);
           } catch (err) {
             notice(err.message, true);
@@ -753,6 +854,7 @@
         fill(saved);
         notice(`Department saved: ${saved.department_code} — ${saved.department_name}`);
       } catch (err) {
+        if ($("dep_status").value !== "DRAFT") completionNav?.revealMissing();
         notice(err.message, true);
       }
     };
@@ -838,7 +940,10 @@
       notice("");
       $("department_code").focus();
     };
-    $("depClose").onclick = () => wm.close("DEP-01");
+    $("depClose").onclick = () => {
+      completionNav?.destroy();
+      wm.close("DEP-01");
+    };
     $("depForm").onsubmit = (e) => {
       e.preventDefault();
       saveDepartment();

@@ -805,6 +805,7 @@
   .emp-doc-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 820px) {
+  .emp-form-layout { flex-direction: column-reverse; }
   .emp-form-nav { display: none; }
   .emp-grid, .emp-grid-2, .emp-kv-grid { grid-template-columns: 1fr; }
   .emp-basic-flex { flex-direction: column; }

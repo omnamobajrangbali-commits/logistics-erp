@@ -621,6 +621,75 @@ document.addEventListener("DOMContentLoaded", function () {
         companyCreationPanel.addEventListener("input", refreshCompanyProgress);
         companyCreationPanel.addEventListener("change", refreshCompanyProgress);
         refreshCompanyProgress();
+
+        // Mount reusable Form Completion & Right-Side Section Navigation on CMP-01
+        if (window.erpFormCompletionNav?.create && sections.length) {
+            const cmpSummaryMount = document.createElement("div");
+            cmpSummaryMount.id = "cmpFcnSummary";
+            const cmpLayout = document.createElement("div");
+            cmpLayout.className = "fcn-layout cmp-fcn-layout";
+            const cmpMainScroll = document.createElement("div");
+            cmpMainScroll.className = "fcn-main-scroll";
+            cmpMainScroll.id = "cmpFcnScroll";
+            const cmpNavMount = document.createElement("aside");
+            cmpNavMount.className = "fcn-nav-panel";
+            cmpNavMount.id = "cmpFcnNav";
+
+            // Move sections (and save action bar if inside panel) into main scroll container
+            const nodesToMove = Array.from(companyCreationPanel.children).filter(
+                el => !el.classList.contains("company-form-toolbar") && el !== progress
+            );
+            nodesToMove.forEach(el => cmpMainScroll.appendChild(el));
+            progress.hidden = true;
+            cmpLayout.append(cmpMainScroll, cmpNavMount);
+            const toolbarEl = companyCreationPanel.querySelector(".company-form-toolbar");
+            if (toolbarEl) {
+                toolbarEl.after(cmpSummaryMount, cmpLayout);
+            } else {
+                companyCreationPanel.prepend(cmpSummaryMount, cmpLayout);
+            }
+
+            const cmpSectionsCfg = sections.map((sec, idx) => {
+                const secId = sec.id || `cmpSec${idx + 1}`;
+                sec.id = secId;
+                const titleText = (sec.querySelector(".company-toggle-title")?.textContent || `Section ${idx + 1}`).trim();
+                const badgeNum = (sec.querySelector(".company-toggle-badge")?.textContent || String(idx + 1).padStart(2, "0")).trim();
+                const fields = Array.from(sec.querySelectorAll("input, select, textarea"))
+                    .filter(f => f.type !== "button" && f.type !== "submit" && f.type !== "reset" && f.id)
+                    .map(f => {
+                        const lbl = sec.querySelector(`label[for="${f.id}"]`)?.textContent?.replace(/\*/g, "").trim() || f.name || f.id;
+                        return {
+                            key: f.id,
+                            label: lbl,
+                            required: Boolean(f.required),
+                            exclude: Boolean(f.readOnly || f.disabled),
+                            selector: `#${f.id}`
+                        };
+                    });
+                return { id: secId, num: badgeNum, label: titleText, fields };
+            });
+
+            const cmpCompletionNav = window.erpFormCompletionNav.create({
+                formTitle: "Company Master",
+                formEl: cmpMainScroll,
+                scrollContainer: cmpMainScroll,
+                summaryMount: cmpSummaryMount,
+                navMount: cmpNavMount,
+                sections: cmpSectionsCfg,
+                onNavigate(sectionId) {
+                    const target = document.getElementById(sectionId);
+                    if (target && typeof setCompanySectionOpen === "function") {
+                        setCompanySectionOpen(target, true);
+                    }
+                }
+            });
+
+            const origRefreshCmp = refreshCompanyProgress;
+            refreshCompanyProgress = () => {
+                origRefreshCmp();
+                cmpCompletionNav.refresh();
+            };
+        }
     }
 
     // 2. SAVE COMPANY BUTTON

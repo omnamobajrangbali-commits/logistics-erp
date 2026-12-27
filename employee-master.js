@@ -274,18 +274,6 @@
       excelBase64: ""
     };
 
-    const SECTIONS = [
-      { id: "empSec1", num: "01", label: "Basic Information" },
-      { id: "empSec2", num: "02", label: "Employment Information" },
-      { id: "empSec3", num: "03", label: "Contact Information" },
-      { id: "empSec4", num: "04", label: "Address Information" },
-      { id: "empSec5", num: "05", label: "Identity & Statutory" },
-      { id: "empSec6", num: "06", label: "Bank Information" },
-      { id: "empSec7", num: "07", label: "Salary Information" },
-      { id: "empSec8", num: "08", label: "Documents & Attachments" },
-      { id: "empSec9", num: "09", label: "Additional Information" }
-    ];
-
     host.innerHTML = `
       <section class="emp-window" id="empMasterRoot" data-form-code="EMP-01">
         <header class="emp-topbar">
@@ -398,16 +386,8 @@
 
         <!-- ========== VIEW 2: ENTRY FORM [F4] ========== -->
         <div class="emp-view" id="empViewForm" hidden>
+          <div id="empCompletionSummary"></div>
           <div class="emp-form-layout">
-            <nav class="emp-form-nav" aria-label="Employee Form Sections">
-              <div class="emp-form-nav-title">Sections (1–9)</div>
-              ${SECTIONS.map((s, idx) => `
-                <button type="button" class="emp-nav-item ${idx === 0 ? "is-active" : ""}" data-target="${s.id}">
-                  <span class="emp-nav-num">${s.num}</span>
-                  <span>${esc(s.label)}</span>
-                </button>`).join("")}
-            </nav>
-
             <form class="emp-form-scroll" id="empForm" autocomplete="off" novalidate>
               <div class="emp-form-header">
                 <div class="emp-form-header-left">
@@ -882,6 +862,8 @@
                 </div>
               </section>
             </form>
+
+            <aside class="fcn-nav-panel" id="empCompletionNav" aria-label="Employee Form Sections (1–9)"></aside>
           </div>
 
           <div class="emp-form-footer">
@@ -1000,7 +982,10 @@
       el("empTabReg").classList.toggle("is-active", v === "register");
       el("empTabForm").classList.toggle("is-active", v === "form");
       if (v === "register") renderTable();
-      if (v === "form") renderDocs();
+      if (v === "form") {
+        renderDocs();
+        completionNav?.refresh();
+      }
     }
 
     function getOptionList(key) {
@@ -1088,7 +1073,7 @@
       }
       panel.hidden = false;
       panel.innerHTML = `
-        <div class="emp-deps-title">Supporting Master Dependencies (${list.length})</div>
+        <div class="emp-deps-title">Supporting Master Dependencies · Master Availability (${list.length})</div>
         <div class="emp-deps-grid">
           ${list.map((d, idx) => {
             const isWarn = d.status !== "CONNECTED";
@@ -1201,11 +1186,13 @@
         input.value = name;
         updateFkHint(key);
         menu.hidden = true;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
       }
 
       async function pickLocalOption(val, isCreate) {
         input.value = val;
         menu.hidden = true;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
         if (isCreate && draftKey) {
           try {
             await api(`${API_BASE}/draft-value`, {
@@ -1334,6 +1321,7 @@
       updateAllFkHints();
       updatePhotoPreview();
       renderDocs();
+      completionNav?.reset({ revealMissing: false });
     }
 
     function readFormPayload(extra = {}) {
@@ -1411,6 +1399,7 @@
               notify(`Queued "${file.name}" — it will upload automatically when you save.`, "info");
             }
             renderDocs();
+            completionNav?.markSectionTouched("empSec8");
           } catch (e) {
             notify(e.message, "error");
           }
@@ -1430,6 +1419,7 @@
             await api(`${API_BASE}/${empId}/documents/${btn.dataset.docDel}`, { method: "DELETE" });
             state.documents = state.documents.filter((d) => String(d.doc_id) !== String(btn.dataset.docDel));
             renderDocs();
+            completionNav?.markSectionTouched("empSec8");
             notify("Document removed.", "ok");
           } catch (e) {
             notify(e.message, "error");
@@ -1442,6 +1432,7 @@
           const idx = state.pendingDocs.findIndex((d) => d.doc_type === t);
           if (idx >= 0) state.pendingDocs.splice(idx, 1);
           renderDocs();
+          completionNav?.markSectionTouched("empSec8");
         };
       });
     }
@@ -1595,8 +1586,8 @@
     async function saveEmployee(saveAsDraft = false) {
       const payload = readFormPayload({ save_as_draft: saveAsDraft });
       if (!saveAsDraft && !payload.employee_name?.trim()) {
+        completionNav?.revealMissing();
         notify("Employee Name is required.", "error");
-        el("emp_name").focus();
         return;
       }
       el("empSaveBtn").disabled = true;
@@ -1615,6 +1606,7 @@
         await loadRegister();
         notify(`${saved.employee_name} (${saved.employee_code}) ${res.mode === "updated" ? "updated" : "saved"}${saveAsDraft ? " as DRAFT" : ""}.`, "ok");
       } catch (e) {
+        if (!saveAsDraft) completionNav?.revealMissing();
         notify(e.message, "error");
       } finally {
         el("empSaveBtn").disabled = false;
@@ -1843,6 +1835,7 @@
     // Event bindings
     el("empNoticeClose").onclick = () => { el("empNotice").hidden = true; };
     el("empCloseBtn").onclick = () => {
+      completionNav?.destroy();
       if (typeof opts.onClose === "function") opts.onClose();
       else wm.close("EMP-01");
     };
@@ -1990,20 +1983,142 @@
     el("empViewApproveBtn").onclick = async () => { el("empViewModal").hidden = true; await approveIds([activeViewEmployeeId]); };
     ["empImportRegCloseX", "empImportRegCloseBtn"].forEach((id) => { el(id).onclick = () => { el("empImportRegModal").hidden = true; }; });
 
-    // Form actions & nav
-    host.querySelectorAll(".emp-nav-item").forEach((btn) => {
-      btn.onclick = () => {
-        host.querySelectorAll(".emp-nav-item").forEach((b) => b.classList.remove("is-active"));
-        btn.classList.add("is-active");
-        const target = el(btn.dataset.target);
-        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
-      };
-    });
+    // Reusable Form Completion & Right-Side Section Navigation System (EMP-01 config)
+    const EMP_COMPLETION_SECTIONS = [
+      {
+        id: "empSec1", num: "01", label: "Basic Information",
+        fields: [
+          { key: "employee_id_disp", label: "Employee ID", selector: "#emp_id_disp", exclude: true },
+          { key: "profile_photo", label: "Profile Photo", required: false, isFilled: () => Boolean(state.form.profile_photo) },
+          { key: "employee_code", label: "Employee Code", selector: "#emp_code", required: true },
+          { key: "employee_name", label: "Employee Name", selector: "#emp_name", required: true },
+          { key: "father_name", label: "Father's Name", required: false },
+          { key: "date_of_birth", label: "Date of Birth", required: false },
+          { key: "gender", label: "Gender", required: false },
+          { key: "marital_status", label: "Marital Status", required: false },
+          { key: "blood_group", label: "Blood Group", required: false }
+        ]
+      },
+      {
+        id: "empSec2", num: "02", label: "Employment Information",
+        fields: [
+          { key: "department", label: "Department", selector: "#emp_department", required: true },
+          { key: "designation", label: "Designation", selector: "#emp_designation", required: true },
+          { key: "business_unit", label: "Business Unit", required: false },
+          { key: "division", label: "Division", required: false },
+          { key: "branch_name", label: "Branch", selector: "#emp_branch", required: false },
+          { key: "location_name", label: "Location", required: false },
+          { key: "shift_name", label: "Shift", required: false },
+          { key: "holiday_calendar", label: "Holiday Calendar", required: false },
+          { key: "employee_type", label: "Employee Type", required: false },
+          { key: "employment_category", label: "Employment Category", required: false },
+          { key: "date_of_joining", label: "Date of Joining", selector: "#emp_doj", required: true },
+          { key: "reporting_manager_name", label: "Reporting Manager", selector: "#emp_manager", required: false },
+          { key: "work_location", label: "Work Location", required: false },
+          { key: "probation_months", label: "Probation Period", required: false },
+          { key: "confirmation_date", label: "Confirmation Date", required: false },
+          { key: "status", label: "Employee Status", required: false }
+        ]
+      },
+      {
+        id: "empSec3", num: "03", label: "Contact Information",
+        fields: [
+          { key: "mobile_number", label: "Mobile Number", selector: "#emp_mobile", required: true },
+          { key: "alternate_mobile", label: "Alternate Mobile", required: false },
+          { key: "personal_email", label: "Personal Email", required: false },
+          { key: "email", label: "Official Email", required: false },
+          { key: "emergency_contact_name", label: "Emergency Contact Person", required: false },
+          { key: "emergency_contact_mobile", label: "Emergency Contact Number", required: false },
+          { key: "emergency_contact_relation", label: "Emergency Relation", required: false }
+        ]
+      },
+      {
+        id: "empSec4", num: "04", label: "Address Information",
+        fields: [
+          { key: "address_type", label: "Address Type", required: false },
+          { key: "address_line1", label: "Address Line 1", required: false },
+          { key: "address_line2", label: "Address Line 2", required: false },
+          { key: "country", label: "Country", required: false },
+          { key: "state", label: "State", required: false },
+          { key: "district", label: "District", required: false },
+          { key: "city", label: "City", required: false },
+          { key: "pin_code", label: "PIN Code", required: false }
+        ]
+      },
+      {
+        id: "empSec5", num: "05", label: "Identity & Statutory",
+        fields: [
+          { key: "pan_number", label: "PAN Number", required: false },
+          { key: "aadhaar_number", label: "Aadhaar Number", required: false },
+          { key: "uan_number", label: "UAN Number", required: false },
+          { key: "pf_applicable", label: "PF Applicable", required: false },
+          { key: "esic_applicable", label: "ESIC Applicable", required: false },
+          { key: "esic_number", label: "ESIC Number", required: false },
+          { key: "pt_applicable", label: "PT Applicable", required: false },
+          { key: "lwf_applicable", label: "LWF Applicable", required: false }
+        ]
+      },
+      {
+        id: "empSec6", num: "06", label: "Bank Information",
+        fields: [
+          { key: "bank_name", label: "Bank Name", required: false },
+          { key: "account_holder_name", label: "Account Holder Name", required: false },
+          { key: "account_number", label: "Account Number", required: false },
+          { key: "ifsc_code", label: "IFSC Code", required: false },
+          { key: "bank_branch_name", label: "Branch Name", required: false },
+          { key: "account_type", label: "Account Type", required: false }
+        ]
+      },
+      {
+        id: "empSec7", num: "07", label: "Salary Information",
+        fields: [
+          { key: "salary_type", label: "Salary Type", required: false },
+          { key: "salary_structure", label: "Salary Structure", required: false },
+          { key: "basic_salary", label: "Basic Salary", required: false },
+          { key: "salary_effective_from", label: "Effective From Date", required: false },
+          { key: "payment_mode", label: "Payment Mode", required: false },
+          { key: "payroll_applicable", label: "Payroll Applicable", required: false }
+        ]
+      },
+      {
+        id: "empSec8", num: "08", label: "Documents & Attachments",
+        fields: [
+          {
+            key: "documents",
+            label: "Uploaded Documents",
+            required: false,
+            isFilled: () => (state.documents.length + state.pendingDocs.length) > 0
+          }
+        ]
+      },
+      {
+        id: "empSec9", num: "09", label: "Additional Information",
+        fields: [
+          { key: "remarks", label: "Employee Remarks", required: false },
+          { key: "created_at_disp", label: "Created Date", exclude: true },
+          { key: "created_by_disp", label: "Created By", exclude: true },
+          { key: "updated_at_disp", label: "Last Updated Date", exclude: true },
+          { key: "updated_by_disp", label: "Updated By", exclude: true },
+          { key: "approval_status_disp", label: "Approval Status", exclude: true }
+        ]
+      }
+    ];
+
+    const completionNav = window.erpFormCompletionNav?.create({
+      formEl: el("empForm"),
+      scrollContainer: el("empForm"),
+      navMount: el("empCompletionNav"),
+      summaryMount: el("empCompletionSummary"),
+      formCode: "EMP-01",
+      formTitle: "Employee Master",
+      sections: EMP_COMPLETION_SECTIONS
+    }) || null;
 
     el("empAutoCodeBtn").onclick = async () => {
       try {
         const res = await api(`${API_BASE}/next-code`);
         el("emp_code").value = res.employee_code;
+        el("emp_code").dispatchEvent(new Event("change", { bubbles: true }));
       } catch (e) {
         notify(e.message, "error");
       }
@@ -2022,6 +2137,7 @@
         state.form.profile_photo = await fileToDataUrl(file);
         state.photoDirty = true;
         updatePhotoPreview();
+        completionNav?.markSectionTouched("empSec1");
       } catch (e) {
         notify(e.message, "error");
       }
@@ -2031,6 +2147,7 @@
       state.form.profile_photo = "";
       state.photoDirty = true;
       updatePhotoPreview();
+      completionNav?.markSectionTouched("empSec1");
     };
 
     el("empSaveBtn").onclick = () => saveEmployee(false);
