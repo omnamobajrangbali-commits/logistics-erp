@@ -19,12 +19,67 @@
   const SCHEMAS = [
     // ==================== 01 · ORGANIZATION & ADMINISTRATION ====================
     {
+      slug: "business_unit", code: "BU-01", group: "01", title: "Business Unit Master",
+      idLabel: "Business Unit ID", codeField: "business_unit_code", nameField: "business_unit_name",
+      fields: [
+        f("business_unit_code", "Business Unit Code", "text", { req: true, placeholder: "e.g. BU-TRN, BU-LOG", sample: "BU-LOG" }),
+        f("business_unit_name", "Business Unit Name", "text", { req: true, placeholder: "e.g. Fleet Logistics Unit", sample: "Fleet Logistics" }),
+        f("business_unit_type", "Business Unit Type", "combo", { req: true, options: ["Transport", "Logistics", "Construction", "Trading", "Service", "Warehousing", "Infrastructure"], sample: "Logistics" }),
+        f("business_unit_head", "Business Unit Head", "combo", { lookup: "employee", placeholder: "Select responsible person or + Create", sample: "" }),
+        f("contact_number", "Contact Number", "text", { placeholder: "10-digit mobile number", sample: "9876543210" }),
+        f("email_id", "Email ID", "text", { placeholder: "Official email address", sample: "logistics@company.com" }),
+        f("address", "Address", "textarea", { wide: true, placeholder: "Business unit office address", sample: "Head Office, Industrial Area" })
+      ]
+    },
+    {
+      slug: "division", code: "DIV-01", group: "01", title: "Division Master",
+      idLabel: "Division ID", codeField: "division_code", nameField: "division_name",
+      fields: [
+        f("division_code", "Division Code", "text", { req: true, placeholder: "e.g. DIV-NORTH, DIV-BULK", sample: "DIV-BULK" }),
+        f("division_name", "Division Name", "text", { req: true, placeholder: "e.g. Bulk Freight Division", sample: "Bulk Freight" }),
+        f("business_unit", "Business Unit", "combo", { req: true, lookup: "business_unit", placeholder: "Link with Business Unit Master", sample: "Fleet Logistics" }),
+        f("division_head", "Division Head", "combo", { lookup: "employee", placeholder: "Select responsible person or + Create", sample: "" }),
+        f("contact_number", "Contact Number", "text", { placeholder: "10-digit mobile number", sample: "9876543211" }),
+        f("email_id", "Email ID", "text", { placeholder: "Official email address", sample: "bulk@company.com" }),
+        f("description", "Description", "textarea", { wide: true, placeholder: "Short description", sample: "Handles long-haul bulk cargo operations" })
+      ]
+    },
+    {
       slug: "designation", code: "DES-01", group: "01", title: "Designation Master",
       idLabel: "Designation ID", codeField: "designation_code", nameField: "designation_name",
       fields: [
         f("designation_code", "Designation Code", "text", { req: true, placeholder: "e.g. MGR, ACC, DRV", sample: "MGR" }),
         f("designation_name", "Designation Name", "text", { req: true, placeholder: "e.g. Operations Manager", sample: "Operations Manager" }),
+        f("department", "Department", "combo", { lookup: "department", placeholder: "Link with Department Master", sample: "Operations" }),
         f("description", "Description", "textarea", { wide: true, placeholder: "Short description", sample: "Manages daily branch fleet operations" })
+      ]
+    },
+    {
+      slug: "financial_year", code: "FY-01", group: "01", title: "Financial Year Master",
+      idLabel: "Financial Year ID", codeField: "financial_year_code", nameField: "financial_year_name",
+      fields: [
+        f("financial_year_code", "Financial Year Code", "text", { req: true, placeholder: "e.g. FY2026-27", sample: "FY2026-27" }),
+        f("financial_year_name", "Financial Year Name", "text", { req: true, placeholder: "e.g. 2026-2027", sample: "2026-2027" }),
+        f("start_date", "Start Date", "date", { req: true, sample: "2026-04-01" }),
+        f("end_date", "End Date", "date", { req: true, sample: "2027-03-31" }),
+        f("books_opening_date", "Books Opening Date", "date", { req: true, sample: "2026-04-01" }),
+        f("books_closing_date", "Books Closing Date", "date", { req: true, sample: "2027-03-31" }),
+        f("current_financial_year", "Current Financial Year", "select", { req: true, options: YES_NO, def: "No", sample: "Yes" }),
+        f("fy_status", "Period Status (Open / Closed)", "select", { req: true, options: ["Open", "Closed"], def: "Open", sample: "Open" })
+      ]
+    },
+    {
+      slug: "holiday_calendar", code: "HOL-01", group: "01", title: "Holiday Calendar Master",
+      idLabel: "Holiday ID", codeField: "holiday_code", nameField: "holiday_name",
+      fields: [
+        f("holiday_code", "Holiday Code", "text", { req: true, placeholder: "e.g. HOL-REP26", sample: "HOL-REP26" }),
+        f("holiday_name", "Holiday Name", "text", { req: true, placeholder: "e.g. Republic Day", sample: "Republic Day" }),
+        f("holiday_date", "Holiday Date", "date", { req: true, sample: "2027-01-26" }),
+        f("holiday_type", "Holiday Type", "combo", { req: true, options: ["National", "State", "Festival", "Company Holiday"], sample: "National" }),
+        f("business_unit", "Business Unit (Optional)", "combo", { lookup: "business_unit", placeholder: "Link with Business Unit Master", sample: "" }),
+        f("division", "Division (Optional)", "combo", { lookup: "division", placeholder: "Link with Division Master", sample: "" }),
+        f("applicable_location", "Applicable Location (Optional)", "combo", { lookup: "location", placeholder: "Link with Location Master", sample: "" }),
+        f("description", "Description", "textarea", { wide: true, placeholder: "Short description", sample: "National public holiday across locations" })
       ]
     },
     {
@@ -33,6 +88,8 @@
       fields: [
         f("shift_code", "Shift Code", "text", { req: true, placeholder: "e.g. GEN, NGHT", sample: "GEN" }),
         f("shift_name", "Shift Name", "text", { req: true, placeholder: "e.g. General Shift", sample: "General Shift" }),
+        f("business_unit", "Business Unit (Optional)", "combo", { lookup: "business_unit", placeholder: "Link with Business Unit Master", sample: "" }),
+        f("applicable_branch", "Branch (Optional)", "combo", { lookup: "branch", placeholder: "Link with Branch Master", sample: "" }),
         f("start_time", "Start Time", "time", { req: true, sample: "09:00" }),
         f("end_time", "End Time", "time", { req: true, sample: "18:00" }),
         f("break_duration_min", "Break Duration (Minutes)", "number", { req: true, min: 0, def: "60", sample: "60" }),
@@ -47,9 +104,30 @@
         f("workflow_name", "Workflow Name", "text", { req: true, placeholder: "e.g. Purchase Approval L1", sample: "Purchase Approval L1" }),
         f("module_name", "Module Name", "combo", { req: true, options: ["Purchase", "Finance", "HR", "Operations", "Maintenance", "Fuel", "Billing", "Admin"], sample: "Purchase" }),
         f("document_type", "Document Type", "combo", { req: true, options: ["Purchase Requisition", "Purchase Order", "Payment Voucher", "Sales Invoice", "Expense Claim", "Trip Advance", "Leave Request"], sample: "Payment Voucher" }),
+        f("business_unit", "Business Unit (Optional)", "combo", { lookup: "business_unit", sample: "" }),
+        f("division", "Division (Optional)", "combo", { lookup: "division", sample: "" }),
+        f("department", "Department (Optional)", "combo", { lookup: "department", sample: "" }),
         f("approval_level", "Approval Level", "combo", { req: true, options: ["1", "2", "3", "4", "5"], sample: "1" }),
         f("approver_designation", "Approver Designation", "multicombo", { req: true, lookup: "designation", options: ["Manager", "Department Head", "Finance Head", "Director"], wide: true, sample: "Operations Manager" }),
         f("description", "Description", "textarea", { wide: true, placeholder: "Approval rule description", sample: "Level 1 approval for vouchers" })
+      ]
+    },
+    {
+      slug: "numbering_series", code: "NUM-01", group: "01", title: "Numbering Series Master",
+      idLabel: "Series ID", codeField: "series_code", nameField: "series_name",
+      fields: [
+        f("series_code", "Series Code", "text", { req: true, placeholder: "e.g. SER-INV-26", sample: "SER-INV-26" }),
+        f("series_name", "Series Name", "text", { req: true, placeholder: "e.g. Sales Invoice FY26-27", sample: "Sales Invoice" }),
+        f("document_type", "Document Type", "combo", { req: true, options: ["Sales Invoice", "Purchase Invoice", "Purchase Order", "Sales Order", "LR (Lorry Receipt)", "Trip", "Payment Voucher", "Receipt Voucher", "Journal Voucher", "Debit Note", "Credit Note", "Gate Pass", "Work Order"], sample: "Sales Invoice" }),
+        f("prefix", "Prefix", "text", { req: true, placeholder: "e.g. INV / PO / LR", sample: "INV/" }),
+        f("starting_number", "Starting Number", "number", { req: true, min: 1, def: "1", sample: "1" }),
+        f("current_number", "Current Number", "number", { req: true, min: 0, def: "0", sample: "0" }),
+        f("number_length", "Number Length (Total Digits)", "number", { req: true, min: 1, max: 12, def: "5", sample: "5" }),
+        f("suffix", "Suffix (Optional)", "text", { placeholder: "e.g. /26-27", sample: "/26-27" }),
+        f("financial_year_wise", "Financial Year Wise", "select", { req: true, options: YES_NO, def: "Yes", sample: "Yes" }),
+        f("reset_frequency", "Reset Frequency", "combo", { req: true, options: ["Never", "Yearly", "Monthly"], def: "Yearly", sample: "Yearly" }),
+        f("effective_from_date", "Effective From Date", "date", { req: true, sample: "2026-04-01" }),
+        f("effective_to_date", "Effective To Date", "date", { sample: "2027-03-31" })
       ]
     },
 
@@ -81,8 +159,10 @@
       fields: [
         f("cost_centre_code", "Cost Centre Code", "text", { req: true, placeholder: "e.g. CC-OPS", sample: "CC-OPS" }),
         f("cost_centre_name", "Cost Centre Name", "text", { req: true, placeholder: "e.g. Fleet Operations", sample: "Fleet Operations" }),
-        f("cost_centre_type", "Cost Centre Type", "combo", { req: true, options: ["Department", "Project", "Branch", "Vehicle", "Other"], sample: "Department" }),
+        f("cost_centre_type", "Cost Centre Type", "combo", { req: true, options: ["Department", "Project", "Branch", "Business Unit", "Division", "Vehicle", "Other"], sample: "Department" }),
         f("parent_cost_centre", "Parent Cost Centre", "combo", { lookup: "cost_center", sample: "" }),
+        f("business_unit", "Business Unit", "combo", { lookup: "business_unit", sample: "" }),
+        f("division", "Division", "combo", { lookup: "division", sample: "" }),
         f("department", "Department", "combo", { lookup: "department", sample: "Operations" }),
         f("description", "Description", "textarea", { wide: true, sample: "Tracks operational fleet expenses" })
       ]
@@ -93,8 +173,10 @@
       fields: [
         f("profit_centre_code", "Profit Centre Code", "text", { req: true, placeholder: "e.g. PC-NORTH", sample: "PC-NORTH" }),
         f("profit_centre_name", "Profit Centre Name", "text", { req: true, placeholder: "e.g. North Zone Logistics", sample: "North Zone Logistics" }),
-        f("profit_centre_type", "Profit Centre Type", "combo", { req: true, options: ["Project", "Business Unit", "Branch", "Zone", "Other"], sample: "Branch" }),
+        f("profit_centre_type", "Profit Centre Type", "combo", { req: true, options: ["Project", "Business Unit", "Division", "Branch", "Zone", "Other"], sample: "Branch" }),
         f("parent_profit_centre", "Parent Profit Centre", "combo", { lookup: "profit_center", sample: "" }),
+        f("business_unit", "Business Unit", "combo", { lookup: "business_unit", sample: "" }),
+        f("division", "Division", "combo", { lookup: "division", sample: "" }),
         f("description", "Description", "textarea", { wide: true, sample: "Profit tracking for zone/branch" })
       ]
     },
@@ -149,6 +231,7 @@
         f("voucher_name", "Voucher Name", "text", { req: true, placeholder: "e.g. Purchase Voucher", sample: "Purchase Voucher" }),
         f("voucher_category", "Voucher Category", "combo", { req: true, options: ["Accounting", "Sales", "Purchase", "Inventory", "Banking"], sample: "Purchase" }),
         f("voucher_nature", "Voucher Nature", "combo", { req: true, options: ["Debit", "Credit", "Both"], sample: "Both" }),
+        f("numbering_series", "Numbering Series", "combo", { lookup: "numbering_series", placeholder: "Link with Numbering Series Master", sample: "" }),
         f("prefix", "Prefix", "text", { placeholder: "e.g. PUR/26-27/", sample: "PUR/" }),
         f("numbering_method", "Numbering Method", "combo", { req: true, options: ["Automatic", "Manual"], sample: "Automatic" }),
         f("description", "Description", "textarea", { wide: true, sample: "Standard vendor purchase booking voucher" })
@@ -172,6 +255,9 @@
         f("budget_head_name", "Budget Head Name", "text", { req: true, placeholder: "e.g. Fleet Diesel Budget", sample: "Fleet Diesel Budget" }),
         f("budget_head_type", "Budget Head Type", "combo", { req: true, options: ["Income", "Expense", "Capital Expenditure"], sample: "Expense" }),
         f("parent_budget_head", "Parent Budget Head", "combo", { lookup: "budget_head", sample: "" }),
+        f("financial_year", "Financial Year", "combo", { lookup: "financial_year", placeholder: "Link with Financial Year Master", sample: "2026-2027" }),
+        f("business_unit", "Business Unit", "combo", { lookup: "business_unit", sample: "" }),
+        f("department", "Department", "combo", { lookup: "department", sample: "" }),
         f("description", "Description", "textarea", { wide: true, sample: "Annual diesel expenditure control head" })
       ]
     },
@@ -205,6 +291,7 @@
       fields: [
         f("category_code", "Category Code", "text", { req: true, placeholder: "e.g. CC-FMCG", sample: "CC-FMCG" }),
         f("category_name", "Category Name", "text", { req: true, placeholder: "e.g. FMCG Clients", sample: "FMCG Clients" }),
+        f("customer_group", "Customer Group", "combo", { lookup: "customer_group", placeholder: "Link with Customer Group Master", sample: "Corporate Accounts" }),
         f("description", "Description", "textarea", { wide: true, sample: "Fast moving consumer goods sector" })
       ]
     },
@@ -214,6 +301,7 @@
       fields: [
         f("customer_type_code", "Customer Type Code", "text", { req: true, placeholder: "e.g. IND, CORP, GOV, DEALER", sample: "CORP" }),
         f("customer_type_name", "Customer Type Name", "text", { req: true, placeholder: "e.g. Corporate", sample: "Corporate" }),
+        f("customer_category", "Customer Category", "combo", { lookup: "customer_category", placeholder: "Link with Customer Category Master", sample: "FMCG Clients" }),
         f("description", "Description", "textarea", { wide: true, sample: "Individual, Corporate, Government, Dealer, Contractor" })
       ]
     },
@@ -345,6 +433,7 @@
       fields: [
         f("vendor_category_code", "Vendor Category Code", "text", { req: true, placeholder: "e.g. VC-GOODS", sample: "VC-GOODS" }),
         f("vendor_category_name", "Vendor Category Name", "text", { req: true, placeholder: "e.g. Goods Supplier", sample: "Goods Supplier" }),
+        f("vendor_group", "Vendor Group", "combo", { lookup: "vendor_group", placeholder: "Link with Vendor Group Master", sample: "Service Providers" }),
         f("parent_category", "Parent Category", "combo", { lookup: "vendor_category", sample: "" }),
         f("description", "Description", "textarea", { wide: true, sample: "Goods Supplier, Service Provider, Contractor" })
       ]
@@ -355,6 +444,7 @@
       fields: [
         f("vendor_type_code", "Vendor Type Code", "text", { req: true, placeholder: "e.g. MFR, WHS, DLR, RTL", sample: "DLR" }),
         f("vendor_type_name", "Vendor Type Name", "text", { req: true, placeholder: "e.g. Authorized Dealer", sample: "Authorized Dealer" }),
+        f("vendor_category", "Vendor Category", "combo", { lookup: "vendor_category", placeholder: "Link with Vendor Category Master", sample: "Goods Supplier" }),
         f("description", "Description", "textarea", { wide: true, sample: "Manufacturer, Wholesaler, Distributor, Dealer, Retailer" })
       ]
     },
@@ -994,6 +1084,7 @@
       fields: [
         f("category_code", "Category Code", "text", { req: true, placeholder: "e.g. LOC, INT, NAT", sample: "NAT" }),
         f("category_name", "Category Name", "text", { req: true, placeholder: "e.g. National Highway Route", sample: "National Route" }),
+        f("business_unit", "Business Unit (Optional)", "combo", { lookup: "business_unit", sample: "" }),
         f("description", "Description", "textarea", { wide: true, sample: "Local, Interstate, National, Project route" })
       ]
     },
@@ -1071,6 +1162,7 @@
       fields: [
         f("trip_type_code", "Trip Type Code", "text", { req: true, placeholder: "e.g. OW, RT, MP", sample: "OW" }),
         f("trip_type_name", "Trip Type Name", "text", { req: true, placeholder: "e.g. One-Way, Round Trip, Multi-Point", sample: "One-Way" }),
+        f("trip_category", "Trip Category", "combo", { lookup: "trip_category", placeholder: "Link with Trip Category Master", sample: "Commercial Freight" }),
         f("description", "Description", "textarea", { wide: true, sample: "Trip movement pattern classification" })
       ]
     },
@@ -1313,6 +1405,7 @@
       fields: [
         f("type_code", "Type Code", "text", { req: true, placeholder: "e.g. PREV, BRKD, CORR", sample: "PREV" }),
         f("type_name", "Type Name", "text", { req: true, placeholder: "e.g. Preventive, Breakdown, Corrective", sample: "Preventive Maintenance" }),
+        f("maint_category", "Maintenance Category", "combo", { lookup: "maint_category", placeholder: "Link with Maintenance Category Master", sample: "Engine & Powertrain" }),
         f("description", "Description", "textarea", { wide: true, sample: "Maintenance job execution nature" })
       ]
     },
@@ -1511,6 +1604,7 @@
       fields: [
         f("category_code", "Category Code", "text", { req: true, placeholder: "e.g. STR, DRV, TRL, ALL", sample: "STR" }),
         f("category_name", "Category Name", "text", { req: true, placeholder: "e.g. Steering, Drive, Trailer, All-Position", sample: "Steering" }),
+        f("tyre_type", "Tyre Type", "combo", { lookup: "tyre_type", placeholder: "Link with Tyre Type Master", sample: "Radial" }),
         f("description", "Description", "textarea", { wide: true, sample: "Axle-purpose tyre category" })
       ]
     },
@@ -2129,6 +2223,7 @@
       fields: [
         f("attachment_type_code", "Attachment Type Code", "text", { req: true, placeholder: "e.g. PHOTO, SCAN, SIGN", sample: "SCAN" }),
         f("attachment_type_name", "Attachment Type Name", "text", { req: true, placeholder: "e.g. Photo / Scanned Document / Signature", sample: "Scanned Document" }),
+        f("document_category", "Document Category", "combo", { lookup: "document_category", placeholder: "Link with Document Category Master", sample: "Vehicle Compliance" }),
         f("allowed_extensions", "Allowed Extensions", "multicombo", { options: ["PDF", "JPG", "JPEG", "PNG", "DOCX", "XLSX", "CSV", "TXT"], sample: "PDF" }),
         f("max_file_size_mb", "Maximum File Size (MB)", "number", { min: 1, max: 50, def: "5", sample: "5" }),
         f("description", "Description", "textarea", { wide: true, sample: "Standard scanned PDF/image upload" })
@@ -2140,6 +2235,7 @@
       fields: [
         f("notification_type_code", "Notification Type Code", "text", { req: true, placeholder: "e.g. EML, SMS, SYS, PUSH", sample: "SYS" }),
         f("notification_type_name", "Notification Type Name", "text", { req: true, placeholder: "e.g. Email / SMS / System / Push Notification", sample: "System Notification" }),
+        f("applicable_module", "Applicable Module", "combo", { options: ["All Modules", "Operations", "Vehicle", "Driver", "Maintenance", "Finance", "HR", "Compliance"], sample: "All Modules" }),
         f("channel", "Channel", "multicombo", { options: ["Email", "SMS", "System Notification", "Push Notification", "WhatsApp"], sample: "System Notification" }),
         f("description", "Description", "textarea", { wide: true, sample: "In-app alert bell notification" })
       ]
@@ -2150,6 +2246,7 @@
       fields: [
         f("alert_type_code", "Alert Type Code", "text", { req: true, placeholder: "e.g. DOC-EXP, PAY-DUE, SVC-DUE", sample: "DOC-EXP" }),
         f("alert_type_name", "Alert Type Name", "text", { req: true, placeholder: "e.g. Document Expiry / Payment Due / Service Due", sample: "Document Expiry" }),
+        f("notification_type", "Notification Type", "combo", { lookup: "notification_type", placeholder: "Link with Notification Type Master", sample: "System Notification" }),
         f("alert_priority", "Alert Priority", "combo", { req: true, options: ["Low", "Medium", "High", "Critical"], sample: "High" }),
         f("trigger_basis", "Alert Trigger Basis", "combo", { options: ["Date", "Time", "Quantity", "Status", "Amount", "KM"], sample: "Date" }),
         f("description", "Description", "textarea", { wide: true, sample: "Triggers before insurance/permit/FC expiry" })

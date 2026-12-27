@@ -1457,19 +1457,19 @@ function renderCentralizedMasterWorkspace(host){
    items:[
     ["Company Master","CMP-01"],
     ["Branch Master","BRN-01"],
-    ["Business Unit Master"],
+    ["Business Unit Master","BU-01","Linked with Employee Head + Division / Holiday / Cost & Profit Center"],
     ["Department Master","DEP-01"],
-    ["Division Master"],
+    ["Division Master","DIV-01","Linked with Business Unit Master & Employee Head"],
     ["Employee Master","EMP-01"],
-    ["Designation Master","DES-01","Master-Detail split form + Excel import/export"],
+    ["Designation Master","DES-01","Linked with Department Master"],
     ["User Master","ADM-01","Opens Administration (System Admin login required)"],
     ["Role Master","ADM-01","Opens Administration (System Admin login required)"],
     ["Permission Master","ADM-01","Opens Administration (System Admin login required)"],
-    ["Financial Year Master"],
-    ["Holiday Calendar Master"],
-    ["Shift Master","SHF-01","Master-Detail split form + Excel import/export"],
-    ["Approval Workflow Master","APW-01","Master-Detail split form + Excel import/export"],
-    ["Numbering Series Master"]
+    ["Financial Year Master","FY-01","Linked with Budget Head & Open/Closed period tracking"],
+    ["Holiday Calendar Master","HOL-01","Linked with Business Unit, Division & Location Masters"],
+    ["Shift Master","SHF-01","Linked with Business Unit & Branch Masters"],
+    ["Approval Workflow Master","APW-01","Linked with Business Unit, Division, Department & Designation"],
+    ["Numbering Series Master","NUM-01","Linked with Voucher Type Master"]
    ]
   },
   {
