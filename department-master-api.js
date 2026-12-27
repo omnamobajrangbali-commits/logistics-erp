@@ -12,6 +12,7 @@ async function ensureSchema(pool){
    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
    UNIQUE(company_id,department_code))`);
   await pool.query("ALTER TABLE public.erp_department_master ADD COLUMN IF NOT EXISTS department_head_employee_id BIGINT");
+  await pool.query(`CREATE TABLE IF NOT EXISTS public.erp_department_pending_values(pending_id BIGSERIAL PRIMARY KEY,company_id BIGINT NOT NULL,field_key VARCHAR(40) NOT NULL,field_value VARCHAR(1000) NOT NULL,created_by VARCHAR(120),created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),UNIQUE(company_id,field_key,field_value))`);
   await pool.query("CREATE INDEX IF NOT EXISTS idx_erp_department_company_name ON public.erp_department_master(company_id,LOWER(department_name))");
  })().catch(e=>{schemaReady=null;throw e;});
  return schemaReady;
@@ -36,6 +37,7 @@ async function handle(ctx){
  try{
   await ensureSchema(pool);
   if(req.method==="GET"){
+   if(urlPath.endsWith("/pending-values")){const d=await pool.query("SELECT field_key,field_value FROM public.erp_department_pending_values WHERE company_id=$1 ORDER BY field_value",[cid]);return sendJson(res,200,{success:true,rows:d.rows});}
    const q=new URL(req.url,"http://localhost").searchParams;
    if(q.get("format")==="xlsx"){
     const data=await pool.query("SELECT department_code,department_name,description,department_head_name,status,remarks FROM public.erp_department_master WHERE company_id=$1 ORDER BY department_code",[cid]);
@@ -56,6 +58,7 @@ async function handle(ctx){
   }
   if(req.method==="POST"){
    const body=await readBody(req,10*1024*1024);
+   if(urlPath.endsWith("/pending-values")){const field=clean(body.field_key,40),value=clean(body.field_value,1000);if(!["department_code","department_name","description","department_head_name"].includes(field)||!value)return deny(res,400,"INVALID PENDING VALUE");await pool.query("INSERT INTO public.erp_department_pending_values(company_id,field_key,field_value,created_by) VALUES($1,$2,$3,$4) ON CONFLICT(company_id,field_key,field_value) DO NOTHING",[cid,field,value,String(user?.user_id||"")]);return sendJson(res,200,{success:true});}
    if(urlPath.endsWith("/import")){
     let rows=Array.isArray(body.rows)?body.rows:[];
     if(body.workbookBase64){
