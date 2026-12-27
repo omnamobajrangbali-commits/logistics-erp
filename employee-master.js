@@ -407,7 +407,8 @@
             </div>
           </div>
           <div class="emp-form-layout">
-            <form class="emp-form-scroll erp-uni-matrix" id="empForm" autocomplete="off" novalidate>
+            <div class="emp-form-scroll" id="empFormScroll">
+            <form class="erp-uni-matrix" id="empForm" autocomplete="off" novalidate>
               <div class="emp-form-header" hidden>
                 <div class="emp-form-header-left">
                   <div>
@@ -881,6 +882,7 @@
                 </div>
               </section>
             </form>
+            </div>
 
             <aside class="fcn-nav-panel" id="empCompletionNav" aria-label="Employee Form Sections (1–9)" hidden></aside>
           </div>
