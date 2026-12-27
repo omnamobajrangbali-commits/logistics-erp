@@ -2703,6 +2703,19 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
+    if (window.erpStdMasterSchemas?.BY_CODE?.[code]) {
+      const sc = window.erpStdMasterSchemas.BY_CODE[code];
+      prepareWorkspaceModuleScreen("MASTER · " + sc.title.toUpperCase(), code);
+      const opened = window.erpStdMasters?.openByCode?.(code, { forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      if (opened) {
+        setTcodeStatus("OPENED MASTER · " + code + " " + sc.title.toUpperCase(), "success");
+        if (input) input.value = code;
+      } else {
+        setTcodeStatus(code + " COULD NOT OPEN — ACTIVE COMPANY MISSING", "error");
+      }
+      return;
+    }
+
     if (code === "EMP-01") {
       prepareWorkspaceModuleScreen("MASTER · EMPLOYEE MASTER", "EMP-01");
       window.erpForms?.openEmployeeMaster?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });

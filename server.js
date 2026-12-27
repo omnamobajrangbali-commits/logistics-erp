@@ -19,6 +19,7 @@ const taxMasterApi = require("./tax-master-api");
 const gstModuleApi = require("./gst-module-api");
 const taxComplianceApi = require("./tax-compliance-master-api");
 const departmentMasterApi = require("./department-master-api");
+const stdMastersApi = require("./std-masters-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
@@ -481,6 +482,7 @@ if (req.method === "GET" && urlPath === "/health") {
         if(urlPath.startsWith("/api/finance/gst-classifications") || urlPath.startsWith("/api/finance/vouchers")) return await gstModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/tax-compliance")) return await taxComplianceApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/department-master")) return await departmentMasterApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
+        if(urlPath.startsWith("/api/std-masters")) return await stdMastersApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
         if (user?.is_super_admin !== true) {
@@ -1295,6 +1297,9 @@ const allowedFiles = [
     "bulk-select.js",
     "department-master.js",
     "department-master.css",
+    "std-masters-schema.js",
+    "std-masters.js",
+    "std-masters.css",
     "bulk-select.css"
 
 ];
