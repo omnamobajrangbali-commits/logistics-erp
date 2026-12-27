@@ -387,11 +387,28 @@
       onDelete: async (ids) => {
         try {
           const d = await req(API + "/bulk-delete", { ids }, "POST");
-          const msg = d.message || `Deleted ${d.deletedCount || 0} record(s).`;
-          setStatus(msg, d.skipped?.length ? "warn" : "success");
-          await load();
+          const skipped = Array.isArray(d.skipped) ? d.skipped : [];
+          const skippedCodes = skipped
+            .map(item => {
+              const code = item.code || item.gl_code || "Unknown GL code";
+              const reason = item.reason ? ` (${item.reason})` : "";
+              return `${code}${reason}`;
+            });
+
+          // Clear the bulk selector after a successful API response, including partial deletes.
+          // The selector is shared by GL-01 and Ledger Master, so this fixes both tabs.
+          glBulk?.clear();
+          await load(); // Re-fetch persisted rows and redraw both KPI counters.
+
+          const summary = d.message || `Deleted ${d.deletedCount || 0} record(s).`;
+          const skippedNote = skippedCodes.length
+            ? ` Skipped GL code(s): ${skippedCodes.join(", ")}.`
+            : "";
+          msg(root, summary + skippedNote, skipped.length ? "" : "success");
+          return true;
         } catch (e) {
-          setStatus(e.message, "error");
+          msg(root, e.message || "Bulk delete failed.", "error");
+          return false;
         }
       }
     }) : null;
