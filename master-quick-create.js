@@ -1,0 +1,517 @@
+"use strict";
+/**
+ * REUSABLE QUICK-CREATE PARENT MASTER MODAL / SLIDE-OVER PANEL
+ * Single engine handling "+ Create New <Parent>" from ANY Child form across all 16 Master Groups.
+ * Supports nested grandparent creation (safe stack depth limit = 4) and broadcasts
+ * `erp:master-updated` so every open dependent form refreshes automatically.
+ */
+(() => {
+  const esc = (s) =>
+    String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    }[c]));
+
+  async function apiFetch(url, opts = {}) {
+    const cid = document.documentElement.dataset.activeCompanyId || "";
+    const headers = { ...(opts.headers || {}) };
+    if (cid) headers["x-company-id"] = cid;
+    if (opts.body && typeof opts.body === "string") headers["Content-Type"] = "application/json";
+    const r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || d.success === false) {
+      throw new Error(d.message || d.error || "Request failed");
+    }
+    return d;
+  }
+
+  function broadcastUpdate(target, record) {
+    try {
+      window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target, record } }));
+    } catch {}
+  }
+
+  function buildSpecialSchema(canon) {
+    if (canon === "department") {
+      return {
+        slug: "department",
+        code: "DEP-01",
+        title: "Department Master",
+        endpoint: "/api/department-master",
+        codeField: "department_code",
+        nameField: "department_name",
+        isDepartment: true,
+        fields: [
+          { key: "department_code", label: "Department Code", type: "text", req: true, placeholder: "e.g. OPS, FIN, HR, FLEET" },
+          { key: "department_name", label: "Department Name", type: "text", req: true, placeholder: "e.g. Operations" },
+          { key: "description", label: "Description", type: "textarea", wide: true, placeholder: "Short description (optional)" },
+          { key: "department_head_name", label: "Department Head (Optional)", type: "combo", lookup: "employee", req: false, placeholder: "Optional — Employee Head" }
+        ]
+      };
+    }
+    if (canon === "employee") {
+      return {
+        slug: "employee",
+        code: "EMP-01",
+        title: "Employee Master",
+        endpoint: "/api/emp-master",
+        codeField: "employee_code",
+        nameField: "employee_name",
+        isEmployee: true,
+        fields: [
+          { key: "employee_code", label: "Employee Code", type: "text", req: true, placeholder: "e.g. EMP-2026-0001" },
+          { key: "employee_name", label: "Employee Name", type: "text", req: true, placeholder: "Full legal name" },
+          { key: "department", label: "Department", type: "combo", lookup: "department", req: true, placeholder: "Select or create Department" },
+          { key: "designation", label: "Designation", type: "combo", lookup: "designation", req: true, placeholder: "Select or create Designation" },
+          { key: "date_of_joining", label: "Date of Joining", type: "date", req: true, def: new Date().toISOString().slice(0, 10) },
+          { key: "mobile_number", label: "Mobile Number", type: "text", req: true, placeholder: "10-digit mobile" }
+        ]
+      };
+    }
+    return null;
+  }
+
+  const stack = [];
+  const MAX_DEPTH = 4;
+
+  async function resolveParentSchema(target) {
+    const engine = window.erpMasterRelEngine;
+    const cap = engine?.getCreateCapability?.(target) || { allowed: false, mode: "none", target };
+    const canon = cap.canonicalSlug || target;
+
+    if (cap.mode === "window") {
+      return { cap, schema: null };
+    }
+
+    const special = buildSpecialSchema(canon);
+    if (special) return { cap, schema: special };
+
+    const localStd = window.erpStdMasterSchemas?.BY_SLUG?.[canon];
+    if (localStd) {
+      return { cap, schema: { ...localStd, endpoint: `/api/std-masters/${localStd.slug}` } };
+    }
+
+    try {
+      const res = await apiFetch(`/api/master-relationships/schema/${encodeURIComponent(target)}`);
+      if (res.schema) {
+        return { cap: res.createCapability || cap, schema: { ...res.schema, endpoint: `/api/std-masters/${res.schema.slug}` } };
+      }
+    } catch {}
+    return { cap, schema: null };
+  }
+
+  function openExternalWindow(cap) {
+    if (cap?.code && window.erpTcodeRouter?.open) {
+      window.erpTcodeRouter.open(cap.code, { forceSameTab: true });
+      return true;
+    }
+    if (cap?.slug && window.erpStdMasters?.open) {
+      window.erpStdMasters.open(cap.slug, { forceSameTab: true });
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Opens the real Parent Master creation slide-over panel.
+   *
+   * @param {string} target - Lookup target slug/alias (e.g. "department", "designation", "state", "bank_master")
+   * @param {Object} [opts]
+   * @param {string} [opts.initialName] - Prefill name field from typed dropdown text
+   * @param {string} [opts.parentContext] - e.g. "Employee Master → Department"
+   * @param {Function} [opts.onCreated] - Callback receiving { id, code, name, status, display, raw }
+   */
+  async function open(target, opts = {}) {
+    if (!target) return null;
+    if (stack.length >= MAX_DEPTH) {
+      return null;
+    }
+
+    const { cap, schema } = await resolveParentSchema(target);
+    if (!cap?.allowed) {
+      return null;
+    }
+    if (!schema) {
+      // Dedicated multi-tab Master (e.g. GL-01, PRT-01, VHC-01, BRN-01, CMP-01)
+      openExternalWindow(cap);
+      return { openedWindow: true, code: cap.code, title: cap.title };
+    }
+
+    return new Promise((resolve) => {
+      const uid = `mqc_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+      const backdrop = document.createElement("div");
+      backdrop.className = "mqc-backdrop";
+      backdrop.style.zIndex = String(12000 + stack.length * 10);
+
+      const fieldState = {};
+      const fields = schema.fields || [];
+
+      const renderField = (f) => {
+        const fid = `${uid}_${f.key}`;
+        const wideCls = f.wide || f.type === "textarea" ? " is-wide" : "";
+        const reqMark = f.req ? `<span class="mqc-req">*</span>` : "";
+        const canSubCreate = f.lookup && window.erpMasterRelEngine?.getCreateCapability?.(f.lookup)?.allowed;
+        const miniBtn = canSubCreate && stack.length < MAX_DEPTH - 1
+          ? `<button type="button" class="mqc-mini-add" data-mqc-add="${esc(f.lookup)}" data-mqc-for="${esc(f.key)}">+ Create New</button>`
+          : "";
+        const labelHtml = `<label for="${fid}"><span>${esc(f.label)}${reqMark}</span>${miniBtn}</label>`;
+
+        if (f.type === "textarea") {
+          return `<div class="mqc-field${wideCls}">${labelHtml}<textarea id="${fid}" class="mqc-textarea" rows="2" placeholder="${esc(f.placeholder || "")}"></textarea></div>`;
+        }
+        if (f.type === "select") {
+          const optsHtml = (f.options || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+          return `<div class="mqc-field${wideCls}">${labelHtml}<select id="${fid}" class="mqc-select">${optsHtml}</select></div>`;
+        }
+        if (f.type === "combo" || f.type === "multicombo") {
+          return `
+            <div class="mqc-field${wideCls}">
+              ${labelHtml}
+              <div class="mqc-combo-wrap">
+                <input type="text" id="${fid}" class="mqc-input" autocomplete="off" placeholder="${esc(f.placeholder || `Search ${f.label}...`)}">
+                <div class="mqc-dd" id="${fid}_dd" hidden></div>
+              </div>
+              <div class="mqc-fk-hint" id="${fid}_fk" hidden></div>
+            </div>`;
+        }
+        const typeAttr = f.type === "number" ? "number" : f.type === "date" ? "date" : "text";
+        const valAttr = f.def ? ` value="${esc(f.def)}"` : "";
+        return `<div class="mqc-field${wideCls}">${labelHtml}<input type="${typeAttr}" id="${fid}" class="mqc-input"${valAttr} placeholder="${esc(f.placeholder || "")}"></div>`;
+      };
+
+      const ctxText = opts.parentContext
+        ? `Creating Parent record for: ${opts.parentContext}. After saving, you will return automatically and it will be selected.`
+        : `Creating a real record in ${schema.title} (${schema.code}).`;
+
+      backdrop.innerHTML = `
+        <div class="mqc-panel" role="dialog" aria-modal="true" aria-label="Create New ${esc(schema.title)}">
+          <div class="mqc-head">
+            <div class="mqc-head-info">
+              <span class="mqc-kicker">${esc(schema.code)} · QUICK-CREATE PARENT MASTER</span>
+              <h3 class="mqc-title">+ Create New ${esc(schema.title)}</h3>
+            </div>
+            <button type="button" class="mqc-close" id="${uid}_close" aria-label="Close">×</button>
+          </div>
+          <div class="mqc-context">${esc(ctxText)}</div>
+          <div class="mqc-notice" id="${uid}_notice" hidden role="status"></div>
+          <form class="mqc-body" id="${uid}_form" novalidate>
+            <div class="mqc-grid">
+              ${fields.map(renderField).join("")}
+              <div class="mqc-field">
+                <label for="${uid}_status"><span>Status<span class="mqc-req">*</span></span></label>
+                <select id="${uid}_status" class="mqc-select">
+                  <option value="ACTIVE" selected>Active</option>
+                  <option value="DRAFT">Draft</option>
+                </select>
+              </div>
+            </div>
+          </form>
+          <div class="mqc-foot">
+            <button type="button" class="mqc-btn" id="${uid}_openFull">Open Full Form ↗</button>
+            <div class="mqc-foot-right">
+              <button type="button" class="mqc-btn" id="${uid}_cancel">Cancel</button>
+              <button type="submit" form="${uid}_form" class="mqc-btn is-primary" id="${uid}_save">Save &amp; Select</button>
+            </div>
+          </div>
+        </div>`;
+
+      document.body.appendChild(backdrop);
+      const $q = (id) => document.getElementById(`${uid}_${id}`);
+
+      const showMsg = (msg, isErr = true) => {
+        const box = $q("notice");
+        if (!box) return;
+        if (!msg) { box.hidden = true; box.textContent = ""; return; }
+        box.textContent = msg;
+        box.className = `mqc-notice ${isErr ? "is-err" : "is-ok"}`;
+        box.hidden = false;
+      };
+
+      const close = (result = null) => {
+        const idx = stack.indexOf(close);
+        if (idx >= 0) stack.splice(idx, 1);
+        document.removeEventListener("keydown", onEsc);
+        backdrop.remove();
+        resolve(result);
+      };
+      stack.push(close);
+
+      const onEsc = (e) => {
+        if (e.key === "Escape" && stack[stack.length - 1] === close) {
+          e.preventDefault();
+          e.stopPropagation();
+          close(null);
+        }
+      };
+      document.addEventListener("keydown", onEsc);
+
+      $q("close").onclick = () => close(null);
+      $q("cancel").onclick = () => close(null);
+      backdrop.onclick = (e) => {
+        if (e.target === backdrop) close(null);
+      };
+      $q("openFull").onclick = () => {
+        close(null);
+        openExternalWindow(cap);
+      };
+
+      // Prefill typed name into nameField (and suggest a clean code if codeField is blank)
+      if (opts.initialName) {
+        const nameEl = $q(schema.nameField);
+        if (nameEl) nameEl.value = String(opts.initialName).trim();
+        const codeEl = $q(schema.codeField);
+        if (codeEl && !codeEl.value) {
+          const suggested = String(opts.initialName)
+            .toUpperCase()
+            .replace(/[^A-Z0-9]+/g, "-")
+            .replace(/^-|-$/g, "")
+            .slice(0, 16);
+          if (suggested.length >= 2) codeEl.value = suggested;
+        }
+      }
+
+      // Wire nested lookup dropdowns inside the Quick-Create panel
+      const bindLookupField = (f) => {
+        const inp = $q(f.key);
+        const dd = $q(`${f.key}_dd`);
+        const fk = $q(`${f.key}_fk`);
+        if (!inp || !dd) return;
+
+        const setFkHint = () => {
+          if (!fk) return;
+          const id = fieldState[`${f.key}_id`];
+          const code = fieldState[`${f.key}_code`];
+          if (id || code) {
+            fk.textContent = `Linked FK: ${[id ? `#${id}` : "", code || ""].filter(Boolean).join(" · ")}`;
+            fk.hidden = false;
+          } else {
+            fk.textContent = "";
+            fk.hidden = true;
+          }
+        };
+
+        const applyRec = (rec) => {
+          fieldState[f.key] = rec.name;
+          fieldState[`${f.key}_id`] = String(rec.id);
+          fieldState[`${f.key}_code`] = rec.code || "";
+          inp.value = rec.name;
+          setFkHint();
+          dd.hidden = true;
+        };
+
+        const loadDd = async () => {
+          const qRaw = inp.value.trim();
+          dd.replaceChildren();
+          if (f.lookup) {
+            try {
+              const res = await apiFetch(`/api/master-relationships/lookup/${encodeURIComponent(f.lookup)}?q=${encodeURIComponent(qRaw)}&includeInactive=1`);
+              const recs = res.records || [];
+              recs.slice(0, 18).forEach((r) => {
+                const isInact = r.status === "INACTIVE";
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = `mqc-dd-opt${isInact ? " is-disabled" : ""}`;
+                b.textContent = `${r.display} [#${r.id}]${isInact ? " · INACTIVE" : ""}`;
+                b.onmousedown = (e) => e.preventDefault();
+                b.onclick = () => { if (!isInact) applyRec(r); };
+                dd.appendChild(b);
+              });
+              if (!recs.length) {
+                const empty = document.createElement("div");
+                empty.className = "mqc-dd-opt is-disabled";
+                empty.textContent = qRaw ? `No matches for "${qRaw}"` : "No records yet.";
+                dd.appendChild(empty);
+              }
+              if (res.createCapability?.allowed && stack.length < MAX_DEPTH) {
+                const cb = document.createElement("button");
+                cb.type = "button";
+                cb.className = "mqc-dd-opt is-create";
+                cb.textContent = `+ Create New ${res.createCapability.title}${qRaw ? ` ("${qRaw}")` : ""}`;
+                cb.onmousedown = (e) => e.preventDefault();
+                cb.onclick = async () => {
+                  dd.hidden = true;
+                  const created = await open(f.lookup, {
+                    initialName: qRaw,
+                    parentContext: `${schema.title} → ${f.label}`
+                  });
+                  if (created?.id) applyRec(created);
+                };
+                dd.appendChild(cb);
+              }
+              dd.hidden = dd.children.length === 0;
+            } catch (err) {
+              const eDiv = document.createElement("div");
+              eDiv.className = "mqc-dd-opt is-disabled";
+              eDiv.textContent = err.message;
+              dd.appendChild(eDiv);
+              dd.hidden = false;
+            }
+          } else {
+            const q = qRaw.toLowerCase();
+            (f.options || [])
+              .filter((o) => !q || String(o).toLowerCase().includes(q))
+              .slice(0, 15)
+              .forEach((o) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "mqc-dd-opt";
+                b.textContent = o;
+                b.onmousedown = (e) => e.preventDefault();
+                b.onclick = () => {
+                  fieldState[f.key] = o;
+                  inp.value = o;
+                  dd.hidden = true;
+                };
+                dd.appendChild(b);
+              });
+            dd.hidden = dd.children.length === 0;
+          }
+        };
+
+        let timer = null;
+        inp.addEventListener("focus", loadDd);
+        inp.addEventListener("input", () => {
+          fieldState[f.key] = inp.value.trim();
+          fieldState[`${f.key}_id`] = "";
+          fieldState[`${f.key}_code`] = "";
+          setFkHint();
+          clearTimeout(timer);
+          timer = setTimeout(loadDd, 140);
+        });
+        inp.addEventListener("blur", () => setTimeout(() => { dd.hidden = true; }, 160));
+      };
+
+      fields.forEach((f) => {
+        if (f.type === "combo" || f.type === "multicombo") bindLookupField(f);
+      });
+
+      backdrop.querySelectorAll("[data-mqc-add]").forEach((btn) => {
+        btn.onclick = async () => {
+          const subTarget = btn.dataset.mqcAdd;
+          const fKey = btn.dataset.mqcFor;
+          const inp = $q(fKey);
+          const created = await open(subTarget, {
+            initialName: inp?.value?.trim() || "",
+            parentContext: `${schema.title} → ${fKey}`
+          });
+          if (created?.id && inp) {
+            fieldState[fKey] = created.name;
+            fieldState[`${fKey}_id`] = String(created.id);
+            fieldState[`${fKey}_code`] = created.code || "";
+            inp.value = created.name;
+            const fk = $q(`${fKey}_fk`);
+            if (fk) {
+              fk.textContent = `Linked FK: #${created.id}${created.code ? " · " + created.code : ""}`;
+              fk.hidden = false;
+            }
+          }
+        };
+      });
+
+      $q("form").onsubmit = async (e) => {
+        e.preventDefault();
+        const saveBtn = $q("save");
+        saveBtn.disabled = true;
+        showMsg("");
+        try {
+          let payload;
+          const statusVal = $q("status").value || "ACTIVE";
+          if (schema.isDepartment) {
+            payload = {
+              department_code: ($q("department_code")?.value || "").trim().toUpperCase(),
+              department_name: ($q("department_name")?.value || "").trim(),
+              description: ($q("description")?.value || "").trim(),
+              department_head_name: ($q("department_head_name")?.value || "").trim(),
+              department_head_employee_id: fieldState.department_head_name_id ? Number(fieldState.department_head_name_id) : null,
+              department_head_employee_code: fieldState.department_head_name_code || "",
+              status: statusVal
+            };
+          } else if (schema.isEmployee) {
+            payload = {
+              employee_code: ($q("employee_code")?.value || "").trim().toUpperCase(),
+              employee_name: ($q("employee_name")?.value || "").trim(),
+              department: ($q("department")?.value || "").trim(),
+              department_id: fieldState.department_id ? Number(fieldState.department_id) : null,
+              department_code: fieldState.department_code || "",
+              designation: ($q("designation")?.value || "").trim(),
+              designation_std_id: fieldState.designation_id ? Number(fieldState.designation_id) : null,
+              designation_code: fieldState.designation_code || "",
+              date_of_joining: ($q("date_of_joining")?.value || "").trim(),
+              mobile_number: ($q("mobile_number")?.value || "").trim(),
+              status: statusVal === "DRAFT" ? "Active" : "Active",
+              approval_status: statusVal === "DRAFT" ? "DRAFT" : "APPROVED"
+            };
+          } else {
+            const data = {};
+            for (const f of fields) {
+              const rawVal = ($q(f.key)?.value || "").trim();
+              if (f.type === "multicombo") {
+                data[f.key] = rawVal ? [rawVal] : [];
+              } else {
+                data[f.key] = rawVal;
+              }
+              if (f.lookup) {
+                if (fieldState[`${f.key}_id`]) data[`${f.key}_id`] = fieldState[`${f.key}_id`];
+                if (fieldState[`${f.key}_code`]) data[`${f.key}_code`] = fieldState[`${f.key}_code`];
+              }
+            }
+            payload = { data, status: statusVal };
+          }
+
+          const res = await apiFetch(schema.endpoint, {
+            method: "POST",
+            body: JSON.stringify(payload)
+          });
+
+          let rec;
+          if (schema.isDepartment) {
+            const row = res.row || {};
+            rec = {
+              id: Number(row.department_id),
+              code: row.department_code || payload.department_code,
+              name: row.department_name || payload.department_name,
+              status: row.status || statusVal,
+              raw: row
+            };
+          } else if (schema.isEmployee) {
+            const row = res.row || res.employee || {};
+            rec = {
+              id: Number(row.employee_id),
+              code: row.employee_code || payload.employee_code,
+              name: row.employee_name || payload.employee_name,
+              status: row.status || "Active",
+              raw: row
+            };
+          } else {
+            const row = res.row || {};
+            rec = {
+              id: Number(row.record_id),
+              code: row.record_code || "",
+              name: row.record_name || "",
+              status: row.status || statusVal,
+              raw: row
+            };
+          }
+          rec.display = rec.code && rec.name && rec.code !== rec.name ? `${rec.code} | ${rec.name}` : (rec.name || rec.code);
+
+          broadcastUpdate(target, rec);
+          if (typeof opts.onCreated === "function") opts.onCreated(rec);
+          close(rec);
+        } catch (err) {
+          showMsg(err.message || "Could not create record.", true);
+          saveBtn.disabled = false;
+        }
+      };
+
+      setTimeout(() => {
+        const first = $q(fields[0]?.key);
+        if (first && typeof first.focus === "function") first.focus();
+      }, 40);
+    });
+  }
+
+  window.erpMasterQuickCreate = { open, resolveParentSchema, broadcastUpdate };
+})();

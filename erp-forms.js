@@ -1823,6 +1823,7 @@ function renderCentralizedMasterWorkspace(host){
      <button type="button" role="tab" aria-selected="true" class="mst2-seg-btn is-on" data-mst-filter="ALL">All (${totalFolders})</button>
      <button type="button" role="tab" aria-selected="false" class="mst2-seg-btn" data-mst-filter="PLANNED">Reserved (${reservedFolders})</button>
     </div>
+    <button type="button" id="efMstRelMapBtn" class="mst2-seg-btn" style="border:1px solid #38bdf8;border-radius:2px;background:#0284c7;color:#ffffff;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open interactive Master Relationship Map (MRM-01)">⇄ Relationship Map</button>
     <button type="button" id="efMstDepMapBtn" class="mst2-seg-btn" style="border:1px solid #486680;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;" title="Download full 16-Module Master Dependency Map as Excel">↓ Dependency Map</button>
    </header>
 
@@ -2075,6 +2076,9 @@ function renderCentralizedMasterWorkspace(host){
   renderAll();
  }
 
+ document.getElementById("efMstRelMapBtn")?.addEventListener("click",()=>{
+  window.erpMasterRelMap?.open?.();
+ });
  document.getElementById("efMstDepMapBtn")?.addEventListener("click",()=>{
   window.erpMasterLookup?.downloadDependencyMap?.().catch(e=>showInfo?.(e.message));
  });

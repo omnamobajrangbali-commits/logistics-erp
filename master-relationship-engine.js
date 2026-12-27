@@ -1,0 +1,530 @@
+"use strict";
+/**
+ * CENTRALIZED MASTER RELATIONSHIP ENGINE
+ * Single source of truth for ALL Master-to-Master relationships across the 16 Master Groups.
+ * Works identically in Node.js (backend APIs, audit exports, validation) and browser (dropdowns,
+ * Supporting Master Dependencies panels, Quick-Create Parent modal, and Master Relationship Map).
+ *
+ * ZERO fabricated relationships: every edge is derived strictly from:
+ *   1. Actual `f.lookup` field definitions in std-masters-schema.js (194 Standard Masters)
+ *   2. Actual implemented foreign-key / lookup schemas in the dedicated core ERP modules
+ *      (CMP-01, BRN-01, DEP-01, EMP-01, GL-01, TAX-01, GST-001, TCM-01, PRT-01, CST-01,
+ *       LSM-01, VHC-01..04, VHC-REG, ADM-01)
+ */
+(function (root, factory) {
+  let stdSchema = null;
+  if (typeof module === "object" && module.exports) {
+    try { stdSchema = require("./std-masters-schema"); } catch { stdSchema = null; }
+  }
+  const api = factory(() => stdSchema || (typeof window !== "undefined" ? window.erpStdMasterSchemas : null));
+  if (typeof module === "object" && module.exports) {
+    module.exports = api;
+  }
+  if (typeof window !== "undefined") {
+    window.erpMasterRelEngine = api;
+  }
+})(typeof globalThis !== "undefined" ? globalThis : this, function (getStdSchema) {
+  const GROUP_NAMES = {
+    "01": "Organization & Administration",
+    "02": "Accounting & Finance",
+    "03": "Customer & Business Partner",
+    "04": "Vendor & Supplier",
+    "05": "Vehicle & Fleet",
+    "06": "Vehicle Compliance",
+    "07": "Driver & Manpower",
+    "08": "Transport & Trip",
+    "09": "Fuel Management",
+    "10": "Maintenance & Repair",
+    "11": "Tyre Management",
+    "12": "Inventory & Stores",
+    "13": "Toll & Expense",
+    "14": "Location & Infrastructure",
+    "15": "Accident, Claims & Risk",
+    "16": "Document & Notification"
+  };
+
+  // Dedicated & shared core ERP Masters (real PostgreSQL tables & actual implemented links only).
+  // `sharedGroups` records where a single physical Master appears in multiple Master Directory groups.
+  const CORE_MASTERS = [
+    {
+      slug: "company",
+      code: "CMP-01",
+      title: "Company Master",
+      group: "01",
+      fkTable: "public.company_master(company_id)",
+      storageType: "dedicated",
+      createMode: "window",
+      links: [
+        { fieldKey: "registeredState", fieldLabel: "Registered State", target: "state", req: false, cardinality: "N:1" },
+        { fieldKey: "registeredCountry", fieldLabel: "Registered Country", target: "country", req: false, cardinality: "N:1" }
+      ]
+    },
+    {
+      slug: "branch",
+      code: "BRN-01",
+      title: "Branch Master",
+      group: "01",
+      fkTable: "public.branch_master(branch_id)",
+      storageType: "dedicated",
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" }
+      ]
+    },
+    {
+      slug: "department",
+      code: "DEP-01",
+      title: "Department Master",
+      group: "01",
+      fkTable: "public.erp_department_master(department_id)",
+      storageType: "dedicated",
+      createMode: "modal",
+      links: [
+        // Optional link to Employee Head — MUST NEVER block creating a Department!
+        { fieldKey: "department_head_name", fieldLabel: "Department Head", target: "employee", req: false, cardinality: "N:1", optionalCycleSafe: true }
+      ]
+    },
+    {
+      slug: "employee",
+      code: "EMP-01",
+      title: "Employee Master",
+      group: "01",
+      fkTable: "public.employees(employee_id)",
+      storageType: "dedicated",
+      createMode: "modal",
+      links: [
+        { fieldKey: "department", fieldLabel: "Department", target: "department", req: true, cardinality: "N:1" },
+        { fieldKey: "designation", fieldLabel: "Designation", target: "designation", req: true, cardinality: "N:1" },
+        { fieldKey: "business_unit", fieldLabel: "Business Unit", target: "business_unit", req: false, cardinality: "N:1" },
+        { fieldKey: "division", fieldLabel: "Division", target: "division", req: false, cardinality: "N:1" },
+        { fieldKey: "assigned_branch_id", fieldLabel: "Branch", target: "branch", req: false, cardinality: "N:1" },
+        { fieldKey: "location_name", fieldLabel: "Location", target: "location", req: false, cardinality: "N:1" },
+        { fieldKey: "shift_name", fieldLabel: "Shift", target: "shift", req: false, cardinality: "N:1" },
+        { fieldKey: "holiday_calendar", fieldLabel: "Holiday Calendar", target: "holiday_calendar", req: false, cardinality: "N:1" },
+        { fieldKey: "reporting_manager_id", fieldLabel: "Reporting Manager", target: "employee", req: false, cardinality: "N:1", selfRef: true, optionalCycleSafe: true },
+        { fieldKey: "country", fieldLabel: "Country", target: "country", req: false, cardinality: "N:1" },
+        { fieldKey: "state", fieldLabel: "State", target: "state", req: false, cardinality: "N:1" },
+        { fieldKey: "district", fieldLabel: "District", target: "district", req: false, cardinality: "N:1" },
+        { fieldKey: "city", fieldLabel: "City", target: "city", req: false, cardinality: "N:1" },
+        { fieldKey: "pin_code", fieldLabel: "PIN Code", target: "pin_code", req: false, cardinality: "N:1" },
+        { fieldKey: "bank_name", fieldLabel: "Bank Name", target: "bank_master", req: false, cardinality: "N:1" },
+        { fieldKey: "payment_mode", fieldLabel: "Payment Mode", target: "payment_mode", req: false, cardinality: "N:1" },
+        { fieldKey: "document_type", fieldLabel: "Document Type (Attachments)", target: "document_type", req: false, cardinality: "M:N" },
+        { fieldKey: "attachment_type", fieldLabel: "Attachment Type", target: "attachment_type", req: false, cardinality: "M:N" }
+      ]
+    },
+    {
+      slug: "admin_rbac",
+      code: "ADM-01",
+      title: "User / Role / Permission Master",
+      group: "01",
+      fkTable: "public.erp_users / erp_roles",
+      storageType: "shared",
+      sharedGroups: ["01"],
+      directorySlots: ["User Master", "Role Master", "Permission Master"],
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: false, cardinality: "M:N" },
+        { fieldKey: "branch_id", fieldLabel: "Branch", target: "branch", req: false, cardinality: "M:N" }
+      ]
+    },
+    {
+      slug: "gl_account",
+      code: "GL-01",
+      title: "Chart of Accounts (GL) Master",
+      group: "02",
+      fkTable: "public.gl_accounts(id)",
+      storageType: "dedicated",
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" },
+        { fieldKey: "parent_gl_id", fieldLabel: "Parent Account Group", target: "gl_account", req: false, cardinality: "N:1", selfRef: true, optionalCycleSafe: true }
+      ]
+    },
+    {
+      slug: "tax_classification",
+      code: "TCM-01",
+      title: "Tax Classification Hub",
+      group: "02",
+      fkTable: "public.tcm_tax_classifications",
+      storageType: "dedicated",
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" }
+      ]
+    },
+    {
+      slug: "gst_rate",
+      code: "GST-001",
+      title: "GST Rate & HSN/SAC Master",
+      group: "02",
+      fkTable: "public.tcm_gst_service_item(id)",
+      storageType: "shared",
+      directorySlots: ["GST Rate Master", "HSN / SAC Master"],
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" }
+      ]
+    },
+    {
+      slug: "tax_tds_tcs",
+      code: "TAX-01",
+      title: "Income Tax (TDS / TCS) Master",
+      group: "02",
+      fkTable: "public.tax_master_rules",
+      storageType: "shared",
+      directorySlots: ["TDS Section Master", "TCS Master"],
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" }
+      ]
+    },
+    {
+      slug: "party_master",
+      code: "PRT-01",
+      title: "Party Master (Unified Partner)",
+      group: "03",
+      sharedGroups: ["03", "04"],
+      fkTable: "public.party_master(party_id)",
+      storageType: "shared",
+      directorySlots: ["Customer Master", "Consignor Master", "Consignee Master", "Vendor Master", "Transport Contractor Master"],
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" }
+      ]
+    },
+    {
+      slug: "lead_source",
+      code: "LSM-01",
+      title: "Lead Source Master",
+      group: "03",
+      fkTable: "public.lead_sources(source_id)",
+      storageType: "dedicated",
+      createMode: "window",
+      links: []
+    },
+    {
+      slug: "vehicle",
+      code: "VHC-01",
+      title: "Vehicle Master (Basic & Body)",
+      group: "05",
+      fkTable: "public.erp_vehicles(vehicle_id)",
+      storageType: "dedicated",
+      createMode: "window",
+      links: [
+        { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" },
+        { fieldKey: "vehicle_class", fieldLabel: "Vehicle Category", target: "vehicle_category", req: false, cardinality: "N:1" },
+        { fieldKey: "fuel_type", fieldLabel: "Fuel Type", target: "fuel_type", req: false, cardinality: "N:1" },
+        { fieldKey: "manufacturer", fieldLabel: "Vehicle Make", target: "vehicle_make", req: false, cardinality: "N:1" },
+        { fieldKey: "variant_model", fieldLabel: "Vehicle Model", target: "vehicle_model", req: false, cardinality: "N:1" }
+      ]
+    },
+    {
+      slug: "vehicle_register",
+      code: "VHC-REG",
+      title: "Vehicle Register (Unified View)",
+      group: "05",
+      fkTable: "public.erp_vehicles(vehicle_id)",
+      storageType: "dedicated",
+      createMode: "window",
+      links: [
+        { fieldKey: "vehicle_id", fieldLabel: "Vehicle Master", target: "vehicle", req: true, cardinality: "1:1" }
+      ]
+    }
+  ];
+
+  // Role-specific lookup aliases pointing to unified Party Master (PRT-01) and Driver/Employee (EMP-01)
+  const TARGET_ALIASES = {
+    party_customer: { canonicalSlug: "party_master", code: "PRT-01", title: "Customer (Party) Master", roleCode: "CUSTOMER", fkTable: "public.party_master(party_id)" },
+    party_vendor: { canonicalSlug: "party_master", code: "PRT-01", title: "Vendor / Supplier (Party) Master", roleCode: "SUPPLIER", fkTable: "public.party_master(party_id)" },
+    party_consignor: { canonicalSlug: "party_master", code: "PRT-01", title: "Consignor (Party) Master", roleCode: "CONSIGNOR", fkTable: "public.party_master(party_id)" },
+    party_consignee: { canonicalSlug: "party_master", code: "PRT-01", title: "Consignee (Party) Master", roleCode: "CONSIGNEE", fkTable: "public.party_master(party_id)" },
+    party_transporter: { canonicalSlug: "party_master", code: "PRT-01", title: "Transporter (Party) Master", roleCode: "TRANSPORTER", fkTable: "public.party_master(party_id)" },
+    driver: { canonicalSlug: "employee", code: "EMP-01", title: "Driver / Employee Master", fkTable: "public.employees(employee_id)" }
+  };
+
+  // Standard Masters intentionally listed across two groups in the Master Directory (shared without duplication!)
+  const STD_SHARED_GROUPS = {
+    insurance_provider: ["04", "06"],
+    fuel_type: ["05", "09"],
+    warehouse: ["12", "14"]
+  };
+
+  function resolveCanonicalTarget(target) {
+    if (!target) return null;
+    if (TARGET_ALIASES[target]) {
+      return {
+        rawTarget: target,
+        canonicalSlug: TARGET_ALIASES[target].canonicalSlug,
+        aliasTitle: TARGET_ALIASES[target].title,
+        roleCode: TARGET_ALIASES[target].roleCode || null
+      };
+    }
+    return { rawTarget: target, canonicalSlug: target, aliasTitle: null, roleCode: null };
+  }
+
+  function getCreateCapability(target) {
+    const res = resolveCanonicalTarget(target);
+    if (!res) return { allowed: false, mode: "none", target, reason: "Unknown target" };
+    const canon = res.canonicalSlug;
+    const std = getStdSchema?.();
+    if (std?.BY_SLUG?.[canon]) {
+      const sc = std.BY_SLUG[canon];
+      return {
+        allowed: true,
+        mode: "modal",
+        target,
+        canonicalSlug: canon,
+        code: sc.code,
+        title: sc.title,
+        slug: sc.slug,
+        endpoint: `/api/std-masters/${sc.slug}`
+      };
+    }
+    const core = CORE_MASTERS.find((m) => m.slug === canon);
+    if (core) {
+      return {
+        allowed: true,
+        mode: core.createMode === "modal" ? "modal" : "window",
+        target,
+        canonicalSlug: canon,
+        code: core.code,
+        title: res.aliasTitle || core.title,
+        slug: core.slug,
+        roleCode: res.roleCode || null,
+        endpoint:
+          canon === "department" ? "/api/department-master"
+            : canon === "employee" ? "/api/emp-master"
+              : null
+      };
+    }
+    return { allowed: false, mode: "none", target, reason: "Target not registered" };
+  }
+
+  /**
+   * Builds the complete Master Relationship Graph dynamically from real schemas.
+   */
+  function buildGraph() {
+    const std = getStdSchema?.();
+    const schemas = Array.isArray(std?.SCHEMAS) ? std.SCHEMAS : [];
+
+    const masters = [];
+    const bySlug = new Map();
+    const byCode = new Map();
+
+    // 1. Register Core Dedicated / Shared Masters
+    for (const cm of CORE_MASTERS) {
+      const node = {
+        slug: cm.slug,
+        code: cm.code,
+        title: cm.title,
+        group: cm.group,
+        groupName: GROUP_NAMES[cm.group] || `Group ${cm.group}`,
+        sharedGroups: Array.isArray(cm.sharedGroups) && cm.sharedGroups.length ? [...new Set(cm.sharedGroups)] : [cm.group],
+        directorySlots: cm.directorySlots || [cm.title],
+        storageType: cm.storageType,
+        isExternal: true,
+        fkTable: cm.fkTable,
+        createMode: cm.createMode,
+        fieldCount: cm.links.length,
+        parents: [],
+        children: [],
+        isShared: false,
+        role: "independent"
+      };
+      masters.push(node);
+      bySlug.set(node.slug, node);
+      byCode.set(node.code, node);
+    }
+
+    // 2. Register all 194 Standard Masters dynamically from std-masters-schema.js
+    for (const sc of schemas) {
+      const sg = STD_SHARED_GROUPS[sc.slug] || [sc.group];
+      const node = {
+        slug: sc.slug,
+        code: sc.code,
+        title: sc.title,
+        group: sc.group,
+        groupName: GROUP_NAMES[sc.group] || `Group ${sc.group}`,
+        sharedGroups: sg,
+        directorySlots: [sc.title],
+        storageType: sg.length > 1 ? "shared" : "std",
+        isExternal: false,
+        fkTable: `public.erp_std_master_records(${sc.slug})`,
+        createMode: "modal",
+        fieldCount: (sc.fields || []).length,
+        parents: [],
+        children: [],
+        isShared: sg.length > 1,
+        role: "independent"
+      };
+      masters.push(node);
+      bySlug.set(node.slug, node);
+      byCode.set(node.code, node);
+    }
+
+    // 3. Build ALL real directed edges: Child (source) -> Parent (target)
+    const edges = [];
+    let edgeSeq = 1;
+
+    const addEdge = (sourceNode, link) => {
+      const resolved = resolveCanonicalTarget(link.target);
+      if (!resolved) return;
+      const targetNode = bySlug.get(resolved.canonicalSlug);
+      if (!targetNode) return;
+
+      const cap = getCreateCapability(link.target);
+      const edge = {
+        id: `E-${String(edgeSeq++).padStart(4, "0")}`,
+        sourceSlug: sourceNode.slug,
+        sourceCode: sourceNode.code,
+        sourceTitle: sourceNode.title,
+        sourceGroup: sourceNode.group,
+        targetRaw: link.target,
+        targetSlug: targetNode.slug,
+        targetCode: targetNode.code,
+        targetTitle: resolved.aliasTitle || targetNode.title,
+        targetGroup: targetNode.group,
+        fieldKey: link.fieldKey,
+        fieldLabel: link.fieldLabel,
+        required: Boolean(link.req),
+        cardinality: link.cardinality || "N:1",
+        selfRef: Boolean(link.selfRef || sourceNode.slug === targetNode.slug),
+        optionalCycleSafe: Boolean(link.optionalCycleSafe),
+        crossGroup: sourceNode.group !== targetNode.group,
+        fkTable: targetNode.fkTable,
+        roleCode: resolved.roleCode || null,
+        canCreateParent: Boolean(cap.allowed),
+        createMode: cap.mode
+      };
+      edges.push(edge);
+      sourceNode.parents.push(edge);
+      if (!edge.selfRef) {
+        targetNode.children.push(edge);
+      } else {
+        targetNode.children.push({ ...edge, isSelfChild: true });
+      }
+    };
+
+    // Add core master edges
+    for (const cm of CORE_MASTERS) {
+      const src = bySlug.get(cm.slug);
+      for (const link of cm.links || []) addEdge(src, link);
+    }
+
+    // Add all Standard Master edges derived straight from f.lookup
+    for (const sc of schemas) {
+      const src = bySlug.get(sc.slug);
+      for (const f of sc.fields || []) {
+        if (!f.lookup) continue;
+        addEdge(src, {
+          fieldKey: f.key,
+          fieldLabel: f.label || f.key,
+          target: f.lookup,
+          req: Boolean(f.req),
+          cardinality: f.type === "multicombo" ? "M:N" : "N:1",
+          selfRef: f.lookup === sc.slug
+        });
+      }
+    }
+
+    // 4. Compute role & shared flags automatically from actual graph topology
+    for (const node of masters) {
+      const nonSelfChildren = node.children.filter((e) => !e.selfRef);
+      const nonSelfParents = node.parents.filter((e) => !e.selfRef);
+      if (nonSelfParents.length > 0 && nonSelfChildren.length > 0) node.role = "bridge";
+      else if (nonSelfChildren.length > 0) node.role = "parent";
+      else if (nonSelfParents.length > 0) node.role = "child";
+      else node.role = "independent";
+
+      const referencingMasters = new Set(nonSelfChildren.map((e) => e.sourceSlug));
+      node.dependentMasterCount = referencingMasters.size;
+      node.parentMasterCount = new Set(nonSelfParents.map((e) => e.targetSlug)).size;
+      node.isShared = node.sharedGroups.length > 1 || referencingMasters.size >= 2 || node.directorySlots.length > 1;
+    }
+
+    const groups = Object.entries(GROUP_NAMES).map(([num, name]) => {
+      const members = masters.filter((m) => m.group === num || m.sharedGroups.includes(num));
+      return { num, name, count: members.length, primaryCount: masters.filter((m) => m.group === num).length };
+    });
+
+    const summary = {
+      totalGroups: Object.keys(GROUP_NAMES).length,
+      totalUniqueMasters: masters.length,
+      totalDirectoryEntries: masters.reduce((acc, m) => acc + Math.max(1, m.directorySlots.length) + (m.sharedGroups.length > 1 ? 1 : 0), 0),
+      prescribedTarget: 225,
+      actualStdMasters: schemas.length,
+      actualCoreMasters: CORE_MASTERS.length,
+      totalRelationships: edges.length,
+      mandatoryRelationships: edges.filter((e) => e.required).length,
+      optionalRelationships: edges.filter((e) => !e.required).length,
+      crossGroupRelationships: edges.filter((e) => e.crossGroup).length,
+      sharedMasters: masters.filter((m) => m.isShared).length,
+      rootParents: masters.filter((m) => m.role === "parent").length,
+      bridgeMasters: masters.filter((m) => m.role === "bridge").length,
+      leafChildren: masters.filter((m) => m.role === "child").length,
+      independentMasters: masters.filter((m) => m.role === "independent").length
+    };
+
+    const byTarget = {};
+    for (const [alias, meta] of Object.entries(TARGET_ALIASES)) {
+      byTarget[alias] = bySlug.get(meta.canonicalSlug) || null;
+    }
+    for (const m of masters) {
+      byTarget[m.slug] = m;
+    }
+
+    return { summary, groups, masters, edges, bySlug, byCode, byTarget };
+  }
+
+  function getMasterProfile(codeOrSlug) {
+    const g = buildGraph();
+    const key = String(codeOrSlug || "").trim();
+    const node = g.bySlug.get(key) || g.byCode.get(key) || g.byTarget[key] || null;
+    if (!node) return null;
+    return {
+      master: node,
+      parents: node.parents,
+      children: node.children
+    };
+  }
+
+  function serializeGraph(graph) {
+    const g = graph || buildGraph();
+    return {
+      summary: g.summary,
+      groups: g.groups,
+      masters: g.masters.map((m) => ({
+        slug: m.slug,
+        code: m.code,
+        title: m.title,
+        group: m.group,
+        groupName: m.groupName,
+        sharedGroups: m.sharedGroups,
+        directorySlots: m.directorySlots,
+        storageType: m.storageType,
+        isExternal: m.isExternal,
+        fkTable: m.fkTable,
+        createMode: m.createMode,
+        fieldCount: m.fieldCount,
+        isShared: m.isShared,
+        role: m.role,
+        dependentMasterCount: m.dependentMasterCount,
+        parentMasterCount: m.parentMasterCount,
+        counts: m.counts || null
+      })),
+      edges: g.edges
+    };
+  }
+
+  return {
+    GROUP_NAMES,
+    CORE_MASTERS,
+    TARGET_ALIASES,
+    resolveCanonicalTarget,
+    getCreateCapability,
+    buildGraph,
+    serializeGraph,
+    getMasterProfile
+  };
+});

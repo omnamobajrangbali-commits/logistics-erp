@@ -21,6 +21,7 @@ const taxComplianceApi = require("./tax-compliance-master-api");
 const departmentMasterApi = require("./department-master-api");
 const employeeMasterApi = require("./employee-master-api");
 const stdMastersApi = require("./std-masters-api");
+const masterRelationshipApi = require("./master-relationship-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
@@ -485,6 +486,7 @@ if (req.method === "GET" && urlPath === "/health") {
         if(urlPath.startsWith("/api/department-master")) return await departmentMasterApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/emp-master")) return await employeeMasterApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess,securityEngine});
         if(urlPath.startsWith("/api/std-masters")) return await stdMastersApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
+        if(urlPath.startsWith("/api/master-relationships")) return await masterRelationshipApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
         if (user?.is_super_admin !== true) {
@@ -1303,6 +1305,11 @@ const allowedFiles = [
     "employee-master.css",
     "form-completion-nav.js",
     "form-completion-nav.css",
+    "master-relationship-engine.js",
+    "master-quick-create.js",
+    "master-quick-create.css",
+    "master-relationship-map.js",
+    "master-relationship-map.css",
     "std-masters-schema.js",
     "std-masters.js",
     "std-masters.css",

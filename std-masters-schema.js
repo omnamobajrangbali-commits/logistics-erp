@@ -593,7 +593,7 @@
       fields: [
         f("make_code", "Make Code", "text", { req: true, placeholder: "e.g. TATA, AL, M&M, VOLVO", sample: "TATA" }),
         f("make_name", "Make Name", "text", { req: true, placeholder: "e.g. Tata Motors", sample: "Tata Motors" }),
-        f("country_of_origin", "Country of Origin", "combo", { options: ["India", "Sweden", "Germany", "Japan", "South Korea", "USA"], sample: "India" }),
+        f("country_of_origin", "Country of Origin", "combo", { lookup: "country", sample: "India" }),
         f("description", "Description", "textarea", { wide: true, sample: "Commercial vehicle OEM" })
       ]
     },
@@ -796,7 +796,7 @@
       fields: [
         f("permit_code", "Permit Code", "text", { req: true, placeholder: "e.g. SP-MH, SP-GJ", sample: "SP-MH" }),
         f("permit_name", "Permit Name", "text", { req: true, placeholder: "e.g. Maharashtra State Permit", sample: "Maharashtra State Permit" }),
-        f("applicable_state", "State", "combo", { options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("applicable_state", "State", "combo", { lookup: "state", sample: "Maharashtra" }),
         f("vehicle_category", "Vehicle Category", "combo", { lookup: "vehicle_category", sample: "Heavy Commercial Vehicle" }),
         f("validity_period", "Validity Period", "text", { sample: "5 Years" }),
         f("description", "Description", "textarea", { wide: true, sample: "State-specific transport permit" })
@@ -830,7 +830,7 @@
       fields: [
         f("tax_type_code", "Tax Type Code", "text", { req: true, placeholder: "e.g. RT-QTR, RT-ANN, RT-LIFE", sample: "RT-QTR" }),
         f("tax_type_name", "Tax Type Name", "text", { req: true, placeholder: "e.g. One-Time / Quarterly / Annual", sample: "Quarterly Road Tax" }),
-        f("applicable_state", "State", "combo", { options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("applicable_state", "State", "combo", { lookup: "state", sample: "Maharashtra" }),
         f("tax_period", "Tax Period", "select", { options: ["Monthly", "Quarterly", "Half-Yearly", "Annual", "Lifetime"], sample: "Quarterly" }),
         f("description", "Description", "textarea", { wide: true, sample: "State motor vehicle road tax structure" })
       ]
@@ -842,7 +842,7 @@
         f("green_tax_code", "Green Tax Code", "text", { req: true, placeholder: "e.g. GTX-OLD8", sample: "GTX-OLD8" }),
         f("green_tax_name", "Green Tax Name", "text", { req: true, placeholder: "e.g. Commercial Environmental Tax", sample: "Commercial Environmental Tax" }),
         f("vehicle_category", "Vehicle Category", "combo", { lookup: "vehicle_category", sample: "Heavy Commercial Vehicle" }),
-        f("applicable_state", "State", "combo", { options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("applicable_state", "State", "combo", { lookup: "state", sample: "Maharashtra" }),
         f("tax_period", "Tax Period", "select", { options: ["Annual", "3 Years", "5 Years"], sample: "Annual" }),
         f("description", "Description", "textarea", { wide: true, sample: "Environmental levy on older vehicles" })
       ]
@@ -1862,7 +1862,7 @@
       idLabel: "Bank ID", codeField: "bank_code", nameField: "bank_name",
       fields: [
         f("bank_code", "Bank Code", "text", { req: true, placeholder: "e.g. HDFC-FT, ICICI-FT", sample: "ICICI-FT" }),
-        f("bank_name", "Bank Name", "combo", { req: true, options: ["ICICI Bank", "HDFC Bank", "State Bank of India", "Axis Bank", "Kotak Mahindra Bank", "IDFC First Bank", "IndusInd Bank", "Airtel Payments Bank"], sample: "ICICI Bank" }),
+        f("bank_name", "Bank Name", "combo", { req: true, lookup: "bank_master", sample: "ICICI Bank" }),
         f("bank_type", "Bank Type", "select", { options: ["Public Sector", "Private Sector", "Payments Bank", "Other"], sample: "Private Sector" }),
         f("contact_number", "Support Number", "text", { sample: "18002100104" }),
         f("email_id", "Email ID", "text", { sample: "fastag@example.com" })

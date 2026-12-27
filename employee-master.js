@@ -1062,36 +1062,118 @@
       }
     }
 
-    function renderDependencies(depsList) {
+    let childDepsState = [];
+    let empChildrenExpanded = false;
+
+    function applyCreatedToField(fieldKey, rec) {
+      const link = EMP_COMBO_LINKS[fieldKey];
+      if (!link || !rec) return;
+      state.form[link.idCol] = String(rec.id);
+      state.form[link.codeCol] = rec.code || "";
+      state.form[link.nameCol] = rec.name || "";
+      const wrap = host.querySelector(`.emp-field[data-combo="${fieldKey}"]`);
+      const input = wrap?.querySelector(".emp-input");
+      if (input) {
+        input.value = rec.name || "";
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      updateFkHint(fieldKey);
+      completionNav?.refresh();
+    }
+
+    async function launchEmpQuickCreate(target, fieldKey, label, initialName = "") {
+      const cap = window.erpMasterRelEngine?.getCreateCapability?.(target);
+      if (!cap?.allowed || !window.erpMasterQuickCreate?.open) {
+        openSupportingMaster({ target, masterCode: cap?.code });
+        return null;
+      }
+      const created = await window.erpMasterQuickCreate.open(target, {
+        initialName,
+        parentContext: `Employee Master → ${label || cap.title}`
+      });
+      if (created?.id) {
+        if (fieldKey && EMP_COMBO_LINKS[fieldKey]) {
+          applyCreatedToField(fieldKey, created);
+        }
+        await loadOptions();
+        notify(`Created & linked ${cap.title}: ${created.display || created.name}`, "ok");
+      }
+      return created;
+    }
+
+    function renderDependencies(depsList, childrenList = childDepsState) {
       const panel = el("empDepsPanel");
       if (!panel) return;
       const list = Array.isArray(depsList) ? depsList : [];
-      if (!list.length) {
+      const kids = Array.isArray(childrenList) ? childrenList : [];
+      childDepsState = kids;
+      if (!list.length && !kids.length) {
         panel.hidden = true;
         panel.innerHTML = "";
         return;
       }
       panel.hidden = false;
+      const childrenHtml = kids.length
+        ? `<div class="mre-children-wrap">
+            <div class="mre-children-head">
+              <span>Dependent Child Masters · Used By (${kids.length})</span>
+              <button type="button" class="emp-btn emp-btn-sm" id="empChildrenToggle">${empChildrenExpanded ? "Hide Children" : "Show Children"}</button>
+            </div>
+            ${empChildrenExpanded ? `<div class="mre-children-list">
+              ${kids.map((c, idx) => `
+                <div class="mre-child-chip">
+                  <span><strong>${esc(c.masterTitle)}</strong> <small>(${esc(c.masterCode || "")}) · ${esc(c.fieldLabel)} · ${c.required ? "Mandatory" : "Optional"}</small></span>
+                  <button type="button" class="emp-btn emp-btn-sm" data-open-child="${idx}">Open →</button>
+                </div>`).join("")}
+            </div>` : ""}
+          </div>`
+        : "";
       panel.innerHTML = `
-        <div class="emp-deps-title">Supporting Master Dependencies · Master Availability (${list.length})</div>
+        <div class="emp-deps-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span>Supporting Master Dependencies · ${list.length} Parent${list.length === 1 ? "" : "s"}${kids.length ? ` · ${kids.length} Child Dependent${kids.length === 1 ? "" : "s"}` : ""}</span>
+          <button type="button" class="mre-map-link" id="empOpenRelMapBtn" title="Open live Master Relationship Map">⇄ Relationship Map</button>
+        </div>
         <div class="emp-deps-grid">
           ${list.map((d, idx) => {
-            const isWarn = d.status !== "CONNECTED";
+            const isWarn = d.status !== "CONNECTED" && !d.optionalCycleSafe;
             const rel = d.required ? "Mandatory" : "Optional";
-            const canOpen = d.masterCode && d.masterCode !== "BRN-01";
+            const card = d.cardinality || "N:1";
+            const canOpen = Boolean(d.masterCode);
+            const canCreate = Boolean(d.canCreateParent && d.createMode === "modal");
             return `
               <div class="emp-dep-card ${isWarn ? "is-warn" : ""}">
                 <div class="emp-dep-head">
                   <strong>${esc(d.masterTitle || d.fieldLabel)}</strong>
-                  ${canOpen ? `<button type="button" class="emp-btn emp-btn-sm" data-open-dep="${idx}">Open →</button>` : ""}
+                  <div class="mre-dep-actions">
+                    ${canCreate ? `<button type="button" class="mre-btn-create" data-create-dep="${idx}" title="Create a new ${esc(d.masterTitle)} record and auto-select it">+ Create</button>` : ""}
+                    ${canOpen ? `<button type="button" class="emp-btn emp-btn-sm" data-open-dep="${idx}">Open →</button>` : ""}
+                  </div>
                 </div>
-                <div class="emp-dep-meta">${esc(d.fieldLabel)} · ${rel} · ${d.totalCount ?? 0} total (${d.activeCount ?? 0} active)</div>
+                <div class="emp-dep-meta">${esc(d.fieldLabel)} · Parent (${esc(card)}) · ${rel} · ${d.activeCount ?? 0} active / ${d.totalCount ?? 0} total</div>
                 ${d.warning ? `<div class="emp-dep-warn">${esc(d.warning)}</div>` : ""}
               </div>`;
           }).join("")}
-        </div>`;
+        </div>
+        ${childrenHtml}`;
+      el("empOpenRelMapBtn")?.addEventListener("click", () => {
+        window.erpMasterRelMap?.open?.({ focusCode: "EMP-01" });
+      });
+      el("empChildrenToggle")?.addEventListener("click", () => {
+        empChildrenExpanded = !empChildrenExpanded;
+        renderDependencies(list, kids);
+      });
       panel.querySelectorAll("[data-open-dep]").forEach((btn) => {
         btn.onclick = () => openSupportingMaster(list[Number(btn.dataset.openDep)]);
+      });
+      panel.querySelectorAll("[data-create-dep]").forEach((btn) => {
+        btn.onclick = () => {
+          const d = list[Number(btn.dataset.createDep)];
+          if (!d) return;
+          launchEmpQuickCreate(d.target, d.fieldKey, d.fieldLabel, "");
+        };
+      });
+      panel.querySelectorAll("[data-open-child]").forEach((btn) => {
+        btn.onclick = () => openSupportingMaster(kids[Number(btn.dataset.openChild)]);
       });
     }
 
@@ -1136,6 +1218,10 @@
           if (!html) {
             html = `<div class="emp-combo-empty">${qRaw ? `No matching records for "${esc(qRaw)}" (searched ID, Code & Name)` : "No records found in supporting master."}</div>`;
           }
+          const cap = window.erpMasterRelEngine?.getCreateCapability?.(link.target);
+          if (cap?.allowed) {
+            html += `<div class="emp-combo-opt is-create" data-create-parent="${esc(link.target)}" data-create-q="${esc(qRaw)}">+ Create New ${esc(cap.title)}${qRaw ? ` ("${esc(qRaw)}")` : ""}</div>`;
+          }
           menu.innerHTML = html;
           hiIdx = -1;
           closeAllCombos(menu);
@@ -1177,6 +1263,12 @@
 
       async function pickLinkedOption(opt) {
         if (opt.dataset.inactive === "1") return;
+        if (opt.dataset.createParent) {
+          menu.hidden = true;
+          const lbl = wrap.querySelector("label")?.textContent?.replace("*", "").trim() || key.replace(/_/g, " ");
+          await launchEmpQuickCreate(opt.dataset.createParent, key, lbl, opt.dataset.createQ || "");
+          return;
+        }
         const id = opt.dataset.id || "";
         const code = opt.dataset.code || "";
         const name = opt.dataset.name || "";
@@ -1274,6 +1366,18 @@
       }
     };
     document.addEventListener("click", onDocClick);
+
+    const onEmpMasterUpdated = (ev) => {
+      const root = el("empMasterRoot");
+      if (!root || !document.body.contains(root)) {
+        window.removeEventListener("erp:master-updated", onEmpMasterUpdated);
+        return;
+      }
+      const updated = ev?.detail?.target;
+      if (!updated || updated === "employee") return;
+      loadOptions();
+    };
+    window.addEventListener("erp:master-updated", onEmpMasterUpdated);
 
     function updatePhotoPreview() {
       const box = el("empPhotoPreview");
@@ -1539,11 +1643,20 @@
 
     async function loadOptions() {
       try {
-        const res = await api(`${API_BASE}/options`);
+        const [res, relRes] = await Promise.all([
+          api(`${API_BASE}/options`),
+          api(`/api/master-relationships/dependencies?code=EMP-01`).catch(() => null)
+        ]);
         state.options = { ...state.options, ...(res.options || {}) };
-        state.dependencies = Array.isArray(res.dependencies) ? res.dependencies : [];
+        if (relRes && Array.isArray(relRes.parents)) {
+          state.dependencies = relRes.parents;
+          childDepsState = Array.isArray(relRes.children) ? relRes.children : [];
+        } else {
+          state.dependencies = Array.isArray(res.dependencies) ? res.dependencies : [];
+          childDepsState = [];
+        }
         populateStaticSelects();
-        renderDependencies(state.dependencies);
+        renderDependencies(state.dependencies, childDepsState);
       } catch (e) {
         notify(`Could not load master dropdowns: ${e.message}`, "error");
       }
@@ -1604,6 +1717,9 @@
         fillForm(saved);
         await loadOptions();
         await loadRegister();
+        try {
+          window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target: "employee", record: saved } }));
+        } catch {}
         notify(`${saved.employee_name} (${saved.employee_code}) ${res.mode === "updated" ? "updated" : "saved"}${saveAsDraft ? " as DRAFT" : ""}.`, "ok");
       } catch (e) {
         if (!saveAsDraft) completionNav?.revealMissing();

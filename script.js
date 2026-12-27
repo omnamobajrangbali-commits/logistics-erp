@@ -2210,6 +2210,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CRM", group: "CRM", title: "CRM Workspace", module: "CRM", desc: "Lead Management and prospect verification", aliases: "crm customer relationship follow up feedback leads" },
     { code: "LDM-01", group: "CRM", title: "Lead Management", module: "CRM", desc: "Lead Entry, Lead Register, Follow-up, Field Visit, Status & Duplicate Review", aliases: "lead leads excel import duplicate review field visit follow up" },
     { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Party Master Group, Lead Sources, Employee and Branch registers", aliases: "master masters hub central" },
+    { code: "MRM-01", group: "MASTER", title: "Master Relationship Map", module: "MST", desc: "Interactive Parent–Child diagram & audit across all 16 Master Groups", aliases: "relationship map dependency map erd graph ecosystem master map mrm" },
     { code: "PRT-01", group: "MASTER", title: "Party Master", module: "MST", desc: "Reusable business party identity with Customer, Supplier, Transporter, Consignor and Consignee roles", aliases: "party parties vendor supplier transporter consignor consignee customer register" },
     { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Customer Master (maintained separately)", aliases: "customer customers client master kyc pan gst" },
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
@@ -2250,6 +2251,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
+    if (compact === "MRM01" || compact === "MRM" || compact === "RELATIONSHIPMAP" || compact === "MASTERMAP" || compact === "DEPENDENCYMAP") return "MRM-01";
     if (compact === "TCM01" || compact === "TCM" || compact === "TAXCLASSIFICATION" || compact === "TAXCOMPLIANCE" || compact === "TAXCOMPLIANCEMASTER") return "TCM-01";
     if (compact === "GL01" || compact === "GL" || compact === "COA" || compact === "CHARTOFACCOUNTS") return "GL-01";
     if (compact === "TAX01" || compact === "TDS" || compact === "TCS" || compact === "TDSTCS" || compact === "TAXMASTER" || compact === "INCOMETAX") return "TAX-01";
@@ -2768,6 +2770,18 @@ document.addEventListener("DOMContentLoaded", function () {
         if (input) input.value = "DEP-01";
       } else {
         setTcodeStatus("DEP-01 COULD NOT OPEN — ACTIVE COMPANY OR WINDOW MANAGER IS MISSING", "error");
+      }
+      return;
+    }
+
+    if (code === "MRM-01") {
+      prepareWorkspaceModuleScreen("MASTER · RELATIONSHIP MAP", "MRM-01");
+      const opened = window.erpMasterRelMap?.open?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      if (opened) {
+        setTcodeStatus("OPENED MASTER · MRM-01 RELATIONSHIP MAP", "success");
+        if (input) input.value = "MRM-01";
+      } else {
+        setTcodeStatus("MRM-01 COULD NOT OPEN — ACTIVE COMPANY OR WINDOW MANAGER IS MISSING", "error");
       }
       return;
     }

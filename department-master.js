@@ -478,46 +478,120 @@
       }
     };
 
-    const renderDependencies = (depsList) => {
+    let depChildrenExpanded = false;
+    let depLastParents = [];
+    let depLastChildren = [];
+
+    const openRelMaster = (m) => {
+      if (!m) return;
+      if ((m.target === "employee" || m.masterCode === "EMP-01") && window.erpEmployeeMaster?.open) {
+        window.erpEmployeeMaster.open();
+      } else if (m.masterSlug && window.erpStdMasters?.open) {
+        window.erpStdMasters.open(m.masterSlug);
+      } else if (m.masterCode && window.erpTcodeRouter?.open) {
+        window.erpTcodeRouter.open(m.masterCode, { forceSameTab: true });
+      } else {
+        notice(`Open ${m.masterTitle || m.masterCode || "Master"} from the Master Directory.`);
+      }
+    };
+
+    const launchQuickCreateEmployee = async (initialName = "") => {
+      if (!window.erpMasterQuickCreate?.open) {
+        if (window.erpEmployeeMaster?.open) window.erpEmployeeMaster.open();
+        return null;
+      }
+      const created = await window.erpMasterQuickCreate.open("employee", {
+        initialName,
+        parentContext: "Department Master → Department Head (Optional)"
+      });
+      if (created?.id) {
+        headRef = { id: String(created.id), code: created.code || "", name: created.name || "" };
+        const inp = $("department_head_name");
+        if (inp) inp.value = created.name || "";
+        updateHeadHint();
+        completionNav?.refresh();
+        loadDependencies();
+        notice(`Created & linked Employee: ${created.display || created.name}`);
+      }
+      return created;
+    };
+
+    const renderDependencies = (depsList, childrenList = depLastChildren) => {
       const panel = $("depDepsPanel");
       if (!panel) return;
-      if (!depsList || !depsList.length) {
+      depLastParents = Array.isArray(depsList) ? depsList : [];
+      depLastChildren = Array.isArray(childrenList) ? childrenList : [];
+      if (!depLastParents.length && !depLastChildren.length) {
         panel.hidden = true;
         return;
       }
       panel.hidden = false;
+      const childrenHtml = depLastChildren.length
+        ? `<div class="mre-children-wrap">
+            <div class="mre-children-head">
+              <span>Dependent Child Masters · Used By (${depLastChildren.length})</span>
+              <button type="button" class="dep-btn dep-btn-sm" id="depChildrenToggle">${depChildrenExpanded ? "Hide Children" : "Show Children"}</button>
+            </div>
+            ${depChildrenExpanded ? `<div class="mre-children-list">
+              ${depLastChildren.map((c, idx) => `
+                <div class="mre-child-chip">
+                  <span><strong>${esc(c.masterTitle)}</strong> <small>(${esc(c.masterCode || "")}) · ${esc(c.fieldLabel)} · ${c.required ? "Mandatory" : "Optional"}</small></span>
+                  <button type="button" class="dep-btn dep-btn-sm" data-open-child="${idx}">Open →</button>
+                </div>`).join("")}
+            </div>` : ""}
+          </div>`
+        : "";
       panel.innerHTML = `
-        <div class="dep-deps-title">Supporting Master Dependencies · Master Availability (${depsList.length})</div>
+        <div class="dep-deps-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span>Supporting Master Dependencies · ${depLastParents.length} Parent${depLastParents.length === 1 ? "" : "s"}${depLastChildren.length ? ` · ${depLastChildren.length} Child Dependent${depLastChildren.length === 1 ? "" : "s"}` : ""}</span>
+          <button type="button" class="mre-map-link" id="depOpenRelMapBtn" title="Open live Master Relationship Map">⇄ Relationship Map</button>
+        </div>
         <div class="dep-deps-grid">
-          ${depsList.map((d) => {
-            const cls = d.status === "CONNECTED" ? "is-ok" : "is-warn";
+          ${depLastParents.map((d, idx) => {
+            const cls = d.status === "CONNECTED" ? "is-ok" : (d.optionalCycleSafe ? "" : "is-warn");
             const statusLbl = d.status === "LOOKUP_ERROR" ? "Lookup Error" : d.status === "EMPTY" ? "No Records" : d.status === "INACTIVE_ONLY" ? "Inactive Only" : "Connected";
+            const canCreate = Boolean(d.canCreateParent && d.createMode === "modal");
             return `<div class="dep-dep-card ${cls}">
               <div class="dep-dep-head">
                 <strong>${esc(d.masterTitle)} (${esc(d.masterCode || "EMP")})</strong>
-                <button type="button" class="dep-btn dep-btn-sm" data-open-dep="${esc(d.target)}">Open →</button>
+                <div class="mre-dep-actions">
+                  ${canCreate ? `<button type="button" class="mre-btn-create" data-create-dep="${idx}">+ Create</button>` : ""}
+                  <button type="button" class="dep-btn dep-btn-sm" data-open-dep="${idx}">Open →</button>
+                </div>
               </div>
-              <div class="dep-dep-meta">Field: ${esc(d.fieldLabel)} · ${d.required ? "Mandatory" : "Optional"} · Total: ${d.totalCount} · Active: ${d.activeCount} · ${statusLbl}</div>
+              <div class="dep-dep-meta">Field: ${esc(d.fieldLabel)} · Parent (${esc(d.cardinality || "N:1")}) · ${d.required ? "Mandatory" : "Optional"} · ${d.activeCount} active / ${d.totalCount} total · ${statusLbl}</div>
               ${d.warning ? `<div class="dep-dep-warn">${esc(d.warning)}</div>` : ""}
             </div>`;
           }).join("")}
         </div>
+        ${childrenHtml}
       `;
+      $("depOpenRelMapBtn")?.addEventListener("click", () => {
+        window.erpMasterRelMap?.open?.({ focusCode: "DEP-01" });
+      });
+      $("depChildrenToggle")?.addEventListener("click", () => {
+        depChildrenExpanded = !depChildrenExpanded;
+        renderDependencies(depLastParents, depLastChildren);
+      });
       panel.querySelectorAll("[data-open-dep]").forEach((btn) => {
-        btn.onclick = () => {
-          if (btn.dataset.openDep === "employee" && window.erpEmployeeMaster?.open) {
-            window.erpEmployeeMaster.open();
-          } else {
-            notice("Open Employee Master (EMP-01) from the Organization & Administration menu.");
-          }
-        };
+        btn.onclick = () => openRelMaster(depLastParents[Number(btn.dataset.openDep)]);
+      });
+      panel.querySelectorAll("[data-create-dep]").forEach((btn) => {
+        btn.onclick = () => launchQuickCreateEmployee("");
+      });
+      panel.querySelectorAll("[data-open-child]").forEach((btn) => {
+        btn.onclick = () => openRelMaster(depLastChildren[Number(btn.dataset.openChild)]);
       });
     };
 
     const loadDependencies = () => {
-      api("/api/department-master/dependencies")
-        .then((d) => renderDependencies(d.dependencies || []))
-        .catch(() => {});
+      api("/api/master-relationships/dependencies?code=DEP-01")
+        .then((d) => renderDependencies(d.parents || [], d.children || []))
+        .catch(() => {
+          api("/api/department-master/dependencies")
+            .then((d) => renderDependencies(d.dependencies || [], []))
+            .catch(() => {});
+        });
     };
 
     const fill = (row) => {
@@ -693,9 +767,20 @@
           empty.className = "dep-dd-empty";
           empty.textContent = qRaw
             ? `No matching employees for "${qRaw}" (searched ID, Code & Name)`
-            : "No records in Employee Master yet.";
+            : "No records in Employee Master yet (optional — does not block saving).";
           box.append(empty);
         }
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "dep-create-parent";
+        addBtn.textContent = `+ Create New Employee${qRaw ? ` ("${qRaw}")` : ""}`;
+        addBtn.onmousedown = (e) => e.preventDefault();
+        addBtn.onclick = () => {
+          box.hidden = true;
+          input.setAttribute("aria-expanded", "false");
+          launchQuickCreateEmployee(qRaw);
+        };
+        box.append(addBtn);
         box.hidden = false;
         input.setAttribute("aria-expanded", "true");
         box.querySelector("button:not(:disabled)")?.classList.add("is-hi");
@@ -852,6 +937,9 @@
         loadDependencies();
         const saved = rows.find((r) => Number(r.department_id) === Number(d.row.department_id)) || d.row;
         fill(saved);
+        try {
+          window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target: "department", record: saved } }));
+        } catch {}
         notice(`Department saved: ${saved.department_code} — ${saved.department_name}`);
       } catch (err) {
         if ($("dep_status").value !== "DRAFT") completionNav?.revealMissing();
@@ -1237,6 +1325,16 @@
       }
     };
     document.addEventListener("keydown", onKeyDown);
+
+    const onDepMasterUpdated = (ev) => {
+      const root = $("depMaster");
+      if (!root || !root.isConnected) {
+        window.removeEventListener("erp:master-updated", onDepMasterUpdated);
+        return;
+      }
+      if (ev?.detail?.target === "employee") loadDependencies();
+    };
+    window.addEventListener("erp:master-updated", onDepMasterUpdated);
 
     api("/api/department-master/pending-values")
       .then((d) => {
