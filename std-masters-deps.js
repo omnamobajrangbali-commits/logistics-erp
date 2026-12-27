@@ -106,6 +106,42 @@ const EXTERNAL_LOOKUPS = {
     title: "Vehicle Master",
     fkTable: "public.erp_vehicles(vehicle_id)",
     sheetName: "VEHICLE_LOOKUP"
+  },
+  vehicle_register: {
+    code: "VHC-REG",
+    title: "Vehicle Register",
+    fkTable: "public.erp_vehicles(vehicle_id)",
+    sheetName: "VEHICLE_REG_LOOKUP"
+  },
+  party_master: {
+    code: "PRT-01",
+    title: "Party Master (Unified Partner)",
+    fkTable: "public.party_master(party_id)",
+    sheetName: "PARTY_LOOKUP"
+  },
+  tax_tds_tcs: {
+    code: "TAX-01",
+    title: "Income Tax (TDS / TCS) Master",
+    fkTable: "public.tax_section_master(id)",
+    sheetName: "TAX_TDS_TCS_LOOKUP"
+  },
+  tax_classification: {
+    code: "TCM-01",
+    title: "Tax Classification Hub",
+    fkTable: "public.tcm_gst_service_item(id)",
+    sheetName: "TAX_CLASS_LOOKUP"
+  },
+  lead_source: {
+    code: "LSM-01",
+    title: "Lead Source Master",
+    fkTable: "public.lead_sources(source_id)",
+    sheetName: "LEAD_SOURCE_LOOKUP"
+  },
+  admin_rbac: {
+    code: "ADM-01",
+    title: "User / Role / Permission Master",
+    fkTable: "public.erp_roles(role_id)",
+    sheetName: "ROLE_LOOKUP"
   }
 };
 
@@ -270,7 +306,7 @@ async function fetchLookupResult(pool, cid, target, opts = {}) {
       [cid, role],
       target
     );
-  } else if (target === "vehicle") {
+  } else if (target === "vehicle" || target === "vehicle_register") {
     res = await safeQuery(
       pool,
       `SELECT v.vehicle_id AS id,
@@ -281,6 +317,70 @@ async function fetchLookupResult(pool, cid, target, opts = {}) {
        LEFT JOIN public.erp_vehicle_compliance c ON c.company_id=v.company_id AND c.vehicle_id=v.vehicle_id
        WHERE v.company_id=$1
        ORDER BY code, name LIMIT 800`,
+      [cid],
+      target
+    );
+  } else if (target === "party_master") {
+    res = await safeQuery(
+      pool,
+      `SELECT pm.party_id AS id,
+              COALESCE(NULLIF(pm.party_code,''), 'PRT-' || pm.party_id::text) AS code,
+              pm.legal_name AS name,
+              COALESCE(pm.party_status, 'Active') AS status
+       FROM public.party_master pm
+       WHERE pm.company_id=$1
+       ORDER BY pm.legal_name LIMIT 800`,
+      [cid],
+      target
+    );
+  } else if (target === "tax_tds_tcs") {
+    res = await safeQuery(
+      pool,
+      `SELECT id,
+              code,
+              COALESCE(NULLIF(TRIM(CONCAT(COALESCE(old_section,''), CASE WHEN COALESCE(new_section_2025,'') <> '' THEN ' / ' || new_section_2025 ELSE '' END)), ''), NULLIF(nature_of_payment,''), code) AS name,
+              CASE WHEN COALESCE(is_active, TRUE) THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
+       FROM public.tax_section_master
+       ORDER BY category, code LIMIT 800`,
+      [],
+      target
+    );
+  } else if (target === "tax_classification") {
+    res = await safeQuery(
+      pool,
+      `SELECT id,
+              record_code AS code,
+              COALESCE(NULLIF(classification_name,''), record_code) AS name,
+              CASE WHEN COALESCE(is_active, TRUE) THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
+       FROM public.tcm_gst_service_item
+       WHERE company_id=$1
+       ORDER BY record_code LIMIT 800`,
+      [cid],
+      target
+    );
+  } else if (target === "lead_source") {
+    res = await safeQuery(
+      pool,
+      `SELECT source_id AS id,
+              source_code AS code,
+              source_name AS name,
+              COALESCE(status, 'Active') AS status
+       FROM public.lead_sources
+       WHERE company_id=$1
+       ORDER BY source_name LIMIT 500`,
+      [cid],
+      target
+    );
+  } else if (target === "admin_rbac") {
+    res = await safeQuery(
+      pool,
+      `SELECT role_id AS id,
+              'ROLE-' || role_id::text AS code,
+              role_name AS name,
+              CASE WHEN COALESCE(is_active, TRUE) THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
+       FROM public.erp_roles
+       WHERE company_id=$1
+       ORDER BY role_name LIMIT 500`,
       [cid],
       target
     );

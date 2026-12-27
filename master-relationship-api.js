@@ -102,7 +102,24 @@ async function fetchAllMasterCounts(pool, cid) {
               COUNT(*) FILTER (WHERE COALESCE(is_active,TRUE)=TRUE)::int AS active,
               0::int AS draft,
               COUNT(*) FILTER (WHERE COALESCE(is_active,TRUE)=FALSE)::int AS inactive
-       FROM public.tax_master_rules WHERE company_id=$1`
+       FROM public.tax_section_master`,
+      []
+    ),
+    safeAgg(
+      "tax_classification",
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE COALESCE(is_active,TRUE)=TRUE)::int AS active,
+              0::int AS draft,
+              COUNT(*) FILTER (WHERE COALESCE(is_active,TRUE)=FALSE)::int AS inactive
+       FROM public.tcm_gst_service_item WHERE company_id=$1`
+    ),
+    safeAgg(
+      "admin_rbac",
+      `SELECT COUNT(*)::int AS total,
+              COUNT(*) FILTER (WHERE COALESCE(is_active,TRUE)=TRUE)::int AS active,
+              0::int AS draft,
+              COUNT(*) FILTER (WHERE COALESCE(is_active,TRUE)=FALSE)::int AS inactive
+       FROM public.erp_roles WHERE company_id=$1`
     ),
     safeAgg(
       "party_master",

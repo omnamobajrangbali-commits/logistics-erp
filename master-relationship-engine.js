@@ -146,7 +146,7 @@
       code: "TCM-01",
       title: "Tax Classification Hub",
       group: "02",
-      fkTable: "public.tcm_tax_classifications",
+      fkTable: "public.tcm_gst_service_item(id)",
       storageType: "dedicated",
       createMode: "window",
       links: [
@@ -171,7 +171,7 @@
       code: "TAX-01",
       title: "Income Tax (TDS / TCS) Master",
       group: "02",
-      fkTable: "public.tax_master_rules",
+      fkTable: "public.tax_section_master(id)",
       storageType: "shared",
       directorySlots: ["TDS Section Master", "TCS Master"],
       createMode: "window",

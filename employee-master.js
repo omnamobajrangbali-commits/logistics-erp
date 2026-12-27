@@ -1050,13 +1050,17 @@
     function openSupportingMaster(dep) {
       if (!dep) return;
       if (dep.target === "department" || dep.masterCode === "DEP-01") {
-        window.erpDepartmentMaster?.open();
+        window.erpDepartmentMaster?.open?.({ forceSameTab: true });
       } else if (dep.target === "employee" || dep.masterCode === "EMP-01") {
-        window.erpEmployeeMaster?.open();
-      } else if (dep.masterCode && window.erpStdMasters?.openByCode) {
-        window.erpStdMasters.openByCode(dep.masterCode);
+        window.erpEmployeeMaster?.open?.({ forceSameTab: true });
+      } else if (dep.masterSlug && window.erpStdMasterSchemas?.BY_SLUG?.[dep.masterSlug] && window.erpStdMasters?.open) {
+        window.erpStdMasters.open(dep.masterSlug, { forceSameTab: true });
+      } else if (dep.masterCode && window.erpStdMasterSchemas?.BY_CODE?.[dep.masterCode] && window.erpStdMasters?.openByCode) {
+        window.erpStdMasters.openByCode(dep.masterCode, { forceSameTab: true });
+      } else if (dep.masterCode && window.erpTcodeRouter?.open) {
+        window.erpTcodeRouter.open(dep.masterCode, { forceSameTab: true });
       } else if (dep.masterSlug && window.erpStdMasters?.open) {
-        window.erpStdMasters.open(dep.masterSlug);
+        window.erpStdMasters.open(dep.masterSlug, { forceSameTab: true });
       } else {
         notify(`Open ${dep.masterTitle || dep.masterCode} from the Master Directory.`, "info");
       }
@@ -1227,7 +1231,11 @@
           closeAllCombos(menu);
           menu.hidden = false;
         } catch (e) {
-          menu.innerHTML = `<div class="emp-combo-empty" style="color:#b91c1c;">Lookup error: ${esc(e.message)}</div>`;
+          const cap = window.erpMasterRelEngine?.getCreateCapability?.(link.target);
+          const createHtml = cap?.allowed
+            ? `<div class="emp-combo-opt is-create" data-create-parent="${esc(link.target)}" data-create-q="${esc(qRaw)}">+ Create New ${esc(cap.title)}${qRaw ? ` ("${esc(qRaw)}")` : ""}</div>`
+            : "";
+          menu.innerHTML = `<div class="emp-combo-empty" style="color:#b91c1c;">Lookup error: ${esc(e.message)}</div>${createHtml}`;
           hiIdx = -1;
           closeAllCombos(menu);
           menu.hidden = false;
