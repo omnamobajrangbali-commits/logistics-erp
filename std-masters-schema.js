@@ -118,6 +118,9 @@
       fields: [
         f("series_code", "Series Code", "text", { req: true, placeholder: "e.g. SER-INV-26", sample: "SER-INV-26" }),
         f("series_name", "Series Name", "text", { req: true, placeholder: "e.g. Sales Invoice FY26-27", sample: "Sales Invoice" }),
+        f("company", "Company", "combo", { lookup: "company", placeholder: "Link with Company Master", sample: "" }),
+        f("branch", "Branch (Optional)", "combo", { lookup: "branch", placeholder: "Link with Branch Master", sample: "" }),
+        f("financial_year", "Financial Year", "combo", { lookup: "financial_year", placeholder: "Link with Financial Year Master", sample: "2026-2027" }),
         f("document_type", "Document Type", "combo", { req: true, options: ["Sales Invoice", "Purchase Invoice", "Purchase Order", "Sales Order", "LR (Lorry Receipt)", "Trip", "Payment Voucher", "Receipt Voucher", "Journal Voucher", "Debit Note", "Credit Note", "Gate Pass", "Work Order"], sample: "Sales Invoice" }),
         f("prefix", "Prefix", "text", { req: true, placeholder: "e.g. INV / PO / LR", sample: "INV/" }),
         f("starting_number", "Starting Number", "number", { req: true, min: 1, def: "1", sample: "1" }),

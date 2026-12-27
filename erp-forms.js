@@ -3164,6 +3164,9 @@ function customerMaster(opts={}){
    MASTER -> EMPLOYEE MASTER (EMP-01)
    ======================================================== */
 function employeeMaster(opts={}){
+ if(window.erpEmployeeMaster&&typeof window.erpEmployeeMaster.open==="function"){
+  return window.erpEmployeeMaster.open(opts);
+ }
  if(!cid())return;
  if(erpWindowManager.shouldAutoNewTab("EMP-01",opts)){
   window.erpLaunchInNewTab?.("EMP-01");
