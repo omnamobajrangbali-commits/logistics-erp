@@ -33,8 +33,8 @@
   flex-direction: column;
   height: calc(100vh - 96px);
   min-height: 540px;
-  background: #f1f5f9 !important;
-  border: 1px solid #cbd5e1 !important;
+  background: #f5f6f7 !important;
+  border: 1px solid #d9d9d9 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   overflow: hidden;
@@ -357,7 +357,7 @@
   flex-direction: column !important;
   min-height: 0 !important;
   overflow: hidden !important;
-  background: #f1f5f9 !important;
+  background: #f5f6f7 !important;
 }
 
 #empViewForm[hidden],
@@ -383,8 +383,8 @@
   flex: 1 1 auto !important;
   min-width: 0 !important;
   overflow-y: auto !important;
-  padding: 0 0 16px !important;
-  background: #f1f5f9 !important;
+  padding: 0 0 24px !important;
+  background: #f5f6f7 !important;
 }
 
 .smx-edit-wrap,
@@ -402,167 +402,32 @@
   display: none !important;
 }
 
-/* ---- 3. SINGLE PARENT-ONLY STRIP (COLLAPSED 32px ROW BY DEFAULT) ---- */
+/* ---- 3. HIDE REDUNDANT PARENTS QUICK-LINKS STRIP ---- */
 .erp-uni-parent-strip,
 .smx-deps-panel.erp-uni-parent-strip,
 .emp-deps.erp-uni-parent-strip,
 .dep-deps.erp-uni-parent-strip {
-  position: relative;
-  width: 94%;
-  max-width: 1520px;
-  height: 32px !important;
-  min-height: 32px !important;
-  max-height: 32px !important;
-  margin: 10px auto 0 !important;
-  padding: 0 132px 0 12px !important;
-  background: #ffffff !important;
-  border: 1px solid #cbd5e1 !important;
-  border-left: 3px solid #193247 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  display: flex;
-  align-items: flex-start;
-  align-content: flex-start;
-  flex-wrap: wrap;
-  gap: 0 6px;
-  overflow: hidden !important;
-  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
-  font-size: 12px;
-  line-height: 30px;
-  color: #334155;
-}
-
-.erp-uni-parent-strip::after,
-.smx-deps-panel.erp-uni-parent-strip::after,
-.emp-deps.erp-uni-parent-strip::after,
-.dep-deps.erp-uni-parent-strip::after {
-  content: "Show quick links ▾";
-  position: absolute;
-  top: 0;
-  right: 10px;
-  height: 30px;
-  line-height: 30px;
-  padding-left: 18px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, #ffffff 22%, #ffffff 100%);
-  color: #1d4ed8;
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.erp-uni-parent-strip:hover,
-.erp-uni-parent-strip:focus-within,
-.smx-deps-panel.erp-uni-parent-strip:hover,
-.smx-deps-panel.erp-uni-parent-strip:focus-within,
-.emp-deps.erp-uni-parent-strip:hover,
-.emp-deps.erp-uni-parent-strip:focus-within,
-.dep-deps.erp-uni-parent-strip:hover,
-.dep-deps.erp-uni-parent-strip:focus-within {
-  height: auto !important;
-  max-height: 240px !important;
-  overflow: visible !important;
-  padding: 4px 132px 6px 12px !important;
-  line-height: 22px;
-  gap: 4px 8px;
-}
-
-.erp-uni-parent-strip:hover::after,
-.erp-uni-parent-strip:focus-within::after,
-.smx-deps-panel.erp-uni-parent-strip:hover::after,
-.smx-deps-panel.erp-uni-parent-strip:focus-within::after,
-.emp-deps.erp-uni-parent-strip:hover::after,
-.emp-deps.erp-uni-parent-strip:focus-within::after,
-.dep-deps.erp-uni-parent-strip:hover::after,
-.dep-deps.erp-uni-parent-strip:focus-within::after {
-  content: "Quick links ▴";
-  color: #475569;
-  background: transparent;
-}
-
-.erp-uni-parent-strip[hidden] {
   display: none !important;
 }
 
-.erp-uni-parent-lbl {
-  font-weight: 700;
-  color: #193247;
-  white-space: nowrap;
-  margin-right: 2px;
-  line-height: inherit;
-}
-
-.erp-uni-parent-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-  line-height: inherit;
-}
-
-.erp-uni-parent-sep {
-  color: #cbd5e1;
-  user-select: none;
-  line-height: inherit;
-}
-
-.erp-uni-parent-link {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  color: #0f172a;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  text-decoration: none;
-  line-height: inherit;
-}
-
-.erp-uni-parent-link:hover {
-  color: #1d4ed8;
-  text-decoration: underline;
-}
-
-.erp-uni-parent-create {
-  border: 0 !important;
-  background: transparent !important;
-  color: #1d4ed8 !important;
-  font-family: inherit;
-  font-size: 12px !important;
-  font-weight: 500 !important;
-  padding: 0 4px !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  cursor: pointer;
-  line-height: inherit;
-  white-space: nowrap;
-}
-
-.erp-uni-parent-create:hover {
-  background: transparent !important;
-  color: #1e40af !important;
-  text-decoration: underline !important;
-}
-
-/* ---- 4. UNIFIED EXCEL + SAP 2-COLUMN MATRIX ---- */
+/* ---- 4. SAP S/4HANA FIORI HORIZON 2-COLUMN FORM CARD ---- */
 .erp-uni-matrix,
 .unified-erp-matrix {
-  width: 94%;
-  max-width: 1520px;
-  margin: 10px auto;
+  width: 92%;
+  max-width: 1320px;
+  margin: 16px auto;
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 0 !important;
-  border-top: 1px solid #cbd5e1;
-  border-left: 1px solid #cbd5e1;
-  background: #ffffff;
-  border-radius: 0 !important;
+  column-gap: 40px !important;
+  row-gap: 12px !important;
+  background: #ffffff !important;
+  border: 1px solid #d9d9d9 !important;
+  border-radius: 8px !important;
   box-shadow: none !important;
-  padding: 0 !important;
+  padding: 16px 24px !important;
 }
 
-/* Flatten legacy section cards so dividers live inside ONE continuous grid */
+/* Flatten legacy section cards so headers & fields share ONE clean 2-col grid */
 .erp-uni-matrix .fcn-sec-card,
 .erp-uni-matrix .emp-section {
   display: contents !important;
@@ -585,53 +450,52 @@
   background: transparent !important;
 }
 
-/* Full-width section divider bars (#e2e8f0) for multi-section forms (> 12 fields) */
+/* Full-width Fiori Horizon section headers */
 .erp-uni-sec-div,
 .erp-uni-matrix .emp-section-head {
   grid-column: 1 / -1 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  padding: 5px 12px !important;
-  background: #e2e8f0 !important;
-  border: none !important;
-  border-right: 1px solid #cbd5e1 !important;
-  border-bottom: 1px solid #cbd5e1 !important;
+  padding: 14px 0 6px !important;
+  margin: 0 0 10px !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid #e5e7eb !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  color: #193247 !important;
+  color: #1d2d3e !important;
   font-family: "Plus Jakarta Sans", system-ui, sans-serif !important;
-  font-size: 11px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.05em !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
   text-transform: uppercase !important;
-  margin: 0 !important;
   cursor: default !important;
 }
 
 .erp-uni-matrix .emp-section-head h4 {
   margin: 0 !important;
-  font-size: 11px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.05em !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
   text-transform: uppercase !important;
-  color: #193247 !important;
+  color: #1d2d3e !important;
 }
 
-/* Field cell: SAP right-aligned colon label (195px) + flat input cell */
+/* Field row: borderless 185px right-aligned label + Horizon input */
 .erp-uni-matrix .smx-field,
 .erp-uni-matrix .emp-field,
 .erp-uni-matrix .dep-field {
   display: grid !important;
-  grid-template-columns: 195px minmax(0, 1fr) !important;
-  align-items: stretch !important;
-  gap: 0 !important;
+  grid-template-columns: 185px minmax(0, 1fr) !important;
+  align-items: center !important;
+  column-gap: 12px !important;
+  row-gap: 0 !important;
   min-width: 0 !important;
   min-height: 36px !important;
-  border-right: 1px solid #cbd5e1 !important;
-  border-bottom: 1px solid #cbd5e1 !important;
+  border: 0 !important;
   border-radius: 0 !important;
-  background: #ffffff !important;
+  background: transparent !important;
   box-shadow: none !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -652,13 +516,13 @@
 .erp-uni-matrix .smx-field > label,
 .erp-uni-matrix .emp-field > label,
 .erp-uni-matrix .dep-field > label {
-  background: #f8fafc !important;
-  border-right: 1px solid #cbd5e1 !important;
-  color: #334155 !important;
-  font-size: 12.5px !important;
-  font-weight: 600 !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: #556b82 !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
   text-align: right !important;
-  padding: 6px 10px !important;
+  padding: 0 !important;
   margin: 0 !important;
   display: block !important;
   align-content: center !important;
@@ -668,7 +532,7 @@
   overflow-wrap: break-word !important;
   text-transform: none !important;
   letter-spacing: 0 !important;
-  min-height: 36px !important;
+  min-height: 0 !important;
 }
 
 .erp-uni-matrix .smx-field > label::after,
@@ -677,8 +541,8 @@
   content: ":";
   display: inline !important;
   white-space: nowrap !important;
-  color: #475569;
-  font-weight: 700;
+  color: #556b82;
+  font-weight: 400;
   margin-left: 1px;
 }
 
@@ -689,21 +553,21 @@
   white-space: nowrap !important;
   color: #b91c1c !important;
   margin-left: 2px !important;
-  font-weight: 800;
+  font-weight: 700;
 }
 
-/* Keep FK badge inline inside cell without crowding label */
+/* Keep FK badge subtle directly below input without adding heavy borders */
 .erp-uni-matrix .smx-fk-hint,
 .erp-uni-matrix .emp-fk-hint,
 .erp-uni-matrix .dep-fk-hint {
   grid-column: 2 / 3 !important;
-  margin: 0 !important;
-  padding: 1px 10px 3px !important;
-  background: #f8fafc !important;
-  border-top: 1px dotted #e2e8f0;
+  margin: 2px 0 0 !important;
+  padding: 0 2px !important;
+  background: transparent !important;
+  border: 0 !important;
   font-family: "Roboto Mono", monospace !important;
-  font-size: 10px !important;
-  color: #0369a1 !important;
+  font-size: 10.5px !important;
+  color: #0070f2 !important;
 }
 
 .erp-uni-matrix .smx-fk-hint:empty,
@@ -720,7 +584,7 @@
   display: none !important;
 }
 
-/* Input cell controls */
+/* SAP Fiori Horizon input, select & textarea controls */
 .erp-uni-matrix .smx-input,
 .erp-uni-matrix .smx-select,
 .erp-uni-matrix .smx-textarea,
@@ -733,22 +597,24 @@
   width: 100% !important;
   min-height: 36px !important;
   border: 0 !important;
-  border-radius: 0 !important;
+  border-bottom: 1px solid #556b81 !important;
+  border-radius: 4px 4px 0 0 !important;
   background: #ffffff !important;
-  color: #0f172a !important;
+  color: #1d2d3e !important;
   font-family: "Plus Jakarta Sans", system-ui, sans-serif !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  padding: 5px 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 400 !important;
+  padding: 6px 10px !important;
   margin: 0 !important;
   box-shadow: none !important;
   outline: none !important;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .erp-uni-matrix .smx-textarea,
 .erp-uni-matrix .emp-textarea,
 .erp-uni-matrix .dep-textarea {
-  min-height: 52px !important;
+  min-height: 56px !important;
   resize: vertical !important;
 }
 
@@ -757,8 +623,9 @@
 .erp-uni-matrix select:disabled,
 .erp-uni-matrix textarea[readonly],
 .erp-uni-matrix [data-auto-generated] {
-  background: #eef2f6 !important;
-  color: #475569 !important;
+  background: #eaecee !important;
+  color: #556b82 !important;
+  border-bottom-color: #9aa5b1 !important;
   cursor: default;
 }
 
@@ -771,29 +638,31 @@
 .erp-uni-matrix .dep-input:focus,
 .erp-uni-matrix .dep-select:focus,
 .erp-uni-matrix .dep-textarea:focus {
-  background: #eff6ff !important;
-  box-shadow: inset 0 -2px 0 #193247 !important;
+  background: #f5f9ff !important;
   border: 0 !important;
+  border-bottom: 2px solid #0070f2 !important;
+  box-shadow: none !important;
 }
 
 /* Missing required field highlight preserved on validation failure */
 .erp-uni-matrix .fcn-field-missing > label {
-  background: #fef2f2 !important;
-  color: #991b1b !important;
+  background: transparent !important;
+  color: #b91c1c !important;
 }
 
 .erp-uni-matrix .fcn-field-missing input,
 .erp-uni-matrix .fcn-field-missing select,
 .erp-uni-matrix .fcn-field-missing textarea {
   background: #fef2f2 !important;
-  box-shadow: inset 0 -2px 0 #dc2626 !important;
+  border-bottom: 2px solid #dc2626 !important;
+  box-shadow: none !important;
 }
 
 .erp-uni-matrix .fcn-field-msg {
   grid-column: 2 / 3 !important;
-  margin: 0 !important;
-  padding: 2px 10px 4px !important;
-  background: #fef2f2 !important;
+  margin: 2px 0 0 !important;
+  padding: 0 2px !important;
+  background: transparent !important;
   font-size: 11px !important;
   color: #b91c1c !important;
 }
@@ -810,7 +679,7 @@
   min-width: 0 !important;
   width: 100% !important;
   gap: 0 !important;
-  background: #ffffff;
+  background: transparent;
 }
 
 .erp-uni-matrix .emp-code-row {
@@ -923,11 +792,11 @@
   align-items: center !important;
   flex-wrap: nowrap !important;
   gap: 10px !important;
-  padding: 6px 12px !important;
+  padding: 4px 0 8px !important;
   min-height: 0 !important;
-  border-right: 1px solid #cbd5e1 !important;
-  border-bottom: 1px solid #cbd5e1 !important;
-  background: #f8fafc !important;
+  border: 0 !important;
+  border-bottom: 1px solid #f0f1f3 !important;
+  background: transparent !important;
   width: 100% !important;
 }
 
@@ -935,16 +804,16 @@
   width: 40px !important;
   height: 40px !important;
   min-height: 40px !important;
-  border: 1px solid #cbd5e1 !important;
-  background: #ffffff !important;
-  color: #64748b !important;
+  border: 1px solid #d9d9d9 !important;
+  background: #f5f6f7 !important;
+  color: #556b82 !important;
   font-size: 9.5px !important;
   line-height: 1.1 !important;
   text-align: center !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  border-radius: 0 !important;
+  border-radius: 4px !important;
   flex-shrink: 0;
   overflow: hidden;
 }
@@ -958,21 +827,21 @@
 .erp-uni-matrix .emp-photo-col .emp-btn,
 .erp-uni-matrix #empPhotoBtn {
   height: 28px !important;
-  padding: 0 10px !important;
+  padding: 0 12px !important;
   border: 1px solid #cbd5e1 !important;
   background: #ffffff !important;
-  color: #334155 !important;
+  color: #1d2d3e !important;
   font-size: 12px !important;
-  font-weight: 600 !important;
-  border-radius: 0 !important;
+  font-weight: 500 !important;
+  border-radius: 4px !important;
   box-shadow: none !important;
 }
 
 .erp-uni-matrix .emp-photo-col .emp-btn:hover,
 .erp-uni-matrix #empPhotoBtn:hover {
-  background: #e2e8f0 !important;
-  border-color: #94a3b8 !important;
-  color: #0f172a !important;
+  background: #f5f9ff !important;
+  border-color: #0070f2 !important;
+  color: #0070f2 !important;
 }
 
 .erp-uni-matrix #empPhotoClearBtn {
@@ -988,10 +857,9 @@
 
 .erp-uni-matrix .emp-doc-grid {
   grid-column: 1 / -1 !important;
-  padding: 10px 14px !important;
-  border-right: 1px solid #cbd5e1 !important;
-  border-bottom: 1px solid #cbd5e1 !important;
-  background: #ffffff !important;
+  padding: 8px 0 4px !important;
+  border: 0 !important;
+  background: transparent !important;
 }
 
 /* Hide legacy inline form action strips (actions live in fixed bottom Tally bar) */
@@ -1093,17 +961,18 @@
 
 /* ---- Responsive collapse for narrow screens ---- */
 @media (max-width: 860px) {
-  .erp-uni-matrix {
+  .erp-uni-matrix,
+  .unified-erp-matrix {
     width: 96%;
+    padding: 12px 14px !important;
     grid-template-columns: 1fr !important;
+    column-gap: 0 !important;
   }
   .erp-uni-matrix .smx-field,
   .erp-uni-matrix .emp-field,
   .erp-uni-matrix .dep-field {
-    grid-template-columns: 130px minmax(0, 1fr) !important;
-  }
-  .erp-uni-parent-strip {
-    width: 96%;
+    grid-template-columns: 135px minmax(0, 1fr) !important;
+    column-gap: 10px !important;
   }
   .erp-uni-tcode-form {
     flex: 0 1 180px;
@@ -1179,20 +1048,7 @@
     border-bottom: 2px solid #0f172a !important;
   }
   .erp-uni-parent-strip {
-    width: 100% !important;
-    max-width: none !important;
-    height: auto !important;
-    max-height: none !important;
-    overflow: visible !important;
-    margin: 0 0 8px !important;
-    padding: 5px 8px !important;
-    border: 1px solid #94a3b8 !important;
-    font-size: 10px !important;
-    line-height: 1.4 !important;
-  }
-  .erp-uni-parent-strip::after {
     display: none !important;
-    content: none !important;
   }
   .erp-uni-matrix {
     width: 100% !important;
