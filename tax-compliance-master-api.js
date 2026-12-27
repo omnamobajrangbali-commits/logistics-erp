@@ -81,12 +81,13 @@ const SECTION_DEFS = {
       { key: "record_code", header: "ID", hint: "Auto GSG/GSI", width: 12, readOnly: true },
       { key: "supply_type", header: "Type of Supply *", hint: "SERVICES / GOODS", width: 15, required: true, options: ["SERVICES", "GOODS"] },
       { key: "internal_code", header: "Mapping Code", hint: "Search/Add code", width: 15 },
+      { key: "applicable_tags", header: "Applicable Ledgers / Tags", hint: "Comma-separated tags", width: 24 },
       { key: "classification_name", header: "Classification Name *", hint: "Search/Add name", width: 28, required: true },
       { key: "tax_type", header: "Tax Type *", hint: "Search/Add type", width: 20, required: true },
-      { key: "hsn_sac_code", header: "HSN / SAC Code", hint: "e.g. 996511 / 8708", width: 14 },
+      { key: "hsn_sac_code", header: "HSN / SAC Code", hint: "e.g. 996511 / 8708", width: 15 },
       { key: "description", header: "Description of Goods / Services", hint: "Searchable & addable", width: 34 },
       { key: "taxability_status", header: "Taxability Status *", hint: "TAXABLE/EXEMPT/NIL_RATED/NON_GST/NEITHER_SUPPLY", width: 19, required: true, options: TAXABILITY_CODES },
-      { key: "charge_mechanism", header: "Charge (FCM/RCM)", hint: "FCM/RCM if TAXABLE else NA", width: 15, options: CHARGE_CODES },
+      { key: "charge_mechanism", header: "RCM / Charge (FCM/RCM)", hint: "FCM/RCM if TAXABLE else NA", width: 17, options: CHARGE_CODES },
       { key: "schedule_iii_para", header: "Schedule III Para", hint: "Required if NEITHER_SUPPLY (PARA_1..PARA_10)", width: 18, options: ["", ...SCH_III_CODES] },
       { key: "non_gst_reason", header: "Non-GST Reason", hint: "Required if NON_GST", width: 26, options: ["", ...NON_GST_CODES] },
       { key: "effective_from", header: "Applicable From (YYYY-MM-DD) *", hint: "ISO YYYY-MM-DD", width: 18, required: true, date: true },
@@ -373,6 +374,12 @@ function validateSectionPayload(sectionKey, raw = {}) {
     const taxability = normalizeTaxability(raw);
     const taxTypeLabel = cleanText(raw.tax_type, 120) || (st === "GOODS" ? "Goods" : "Services");
     const hsn = cleanText(raw.hsn_sac_code, 20);
+    if (hsn && !/^\d{2}(\d{2}(\d{2}(\d{2})?)?)?$/.test(hsn)) {
+      throw httpErr(400, "HSN / SAC CODE MUST BE 2, 4, 6, OR 8 DIGITS ONLY");
+    }
+    if (taxability !== "NEITHER_SUPPLY" && !hsn) {
+      throw httpErr(400, "HSN / SAC CODE IS REQUIRED (2, 4, 6, OR 8 DIGITS)");
+    }
 
     const isTaxable = taxability === "TAXABLE";
     const needsNotif = ["TAXABLE", "EXEMPT", "NIL_RATED"].includes(taxability);
@@ -418,9 +425,25 @@ function validateSectionPayload(sectionKey, raw = {}) {
 
     const rawIgst = toNum(raw.igst_rate, 0);
     const rawCess = toNum(raw.cess_rate, 0);
+    const rawCgstSupplied = raw.cgst_rate !== undefined && raw.cgst_rate !== null && String(raw.cgst_rate).trim() !== "";
+    const rawSgstSupplied = raw.sgst_rate !== undefined && raw.sgst_rate !== null && String(raw.sgst_rate).trim() !== "";
     if (Number.isNaN(rawIgst) || rawIgst < 0 || rawIgst > 100) throw httpErr(400, "IGST % MUST BE 0–100");
     if (Number.isNaN(rawCess) || rawCess < 0 || rawCess > 400) throw httpErr(400, "CESS % MUST BE 0–400");
+    if (isTaxable && (rawCgstSupplied || rawSgstSupplied)) {
+      const cVal = toNum(raw.cgst_rate, 0);
+      const sVal = toNum(raw.sgst_rate, 0);
+      if (Number.isNaN(cVal) || Number.isNaN(sVal)) throw httpErr(400, "CGST % AND SGST % MUST BE VALID NUMBERS");
+      if (Math.abs((cVal + sVal) - rawIgst) > 0.02) {
+        throw httpErr(400, `GST RATE MISMATCH: CGST (${cVal}) + SGST (${sVal}) must equal IGST (${rawIgst})`);
+      }
+    }
     const split = isTaxable ? autoSplitGst(rawIgst) : { igst_rate: 0, cgst_rate: 0, sgst_rate: 0 };
+
+    // Applicable tags / ledgers (multi-select comma-separated)
+    const rawTags = Array.isArray(raw.applicable_tags)
+      ? raw.applicable_tags
+      : String(raw.applicable_tags ?? "").split(",");
+    const applicableTags = Array.from(new Set(rawTags.map(t => cleanText(t, 80)).filter(Boolean))).join(", ");
 
     // Backward-compat derived columns
     const gstApplicable = (taxability === "NON_GST" || taxability === "NEITHER_SUPPLY") ? "NO" : "YES";
@@ -428,13 +451,15 @@ function validateSectionPayload(sectionKey, raw = {}) {
       : taxability === "NON_GST" ? (nonGstReason === "SEC_9_1_ALCOHOLIC_LIQUOR" ? "ALCOHOLIC_LIQUOR" : "SEC_9_2_PETROLEUM_FIVE")
       : taxability === "EXEMPT" ? "NOTIFICATION_EXEMPT" : "NONE";
     const derivedRef = notifNo || (schPara ? `Schedule III ${schPara.replace("_", " ")}` : nonGstReason) || sectionNo;
-    const verificationStatus = derivedRef ? "APPROVED" : "DRAFT";
+    const reqStatus = cleanText(raw.verification_status, 24).toUpperCase();
+    const verificationStatus = VERIFY_STATUSES.includes(reqStatus) ? reqStatus : (derivedRef ? "APPROVED" : "DRAFT");
 
     return {
       gst_applicable: gstApplicable,
       exclusion_section: exclusionSection,
       supply_type: st,
       internal_code: cleanText(raw.internal_code, 60).toUpperCase(),
+      applicable_tags: applicableTags,
       classification_name: name,
       tax_type: taxTypeLabel,
       hsn_sac_code: hsn,
@@ -556,19 +581,29 @@ function attachRateStatus(rows, asOfDate = new Date().toISOString().slice(0, 10)
   return out;
 }
 
-function buildSuggestions(rows) {
+function buildSuggestions(rows, draftOpts = []) {
   const uniq = arr => Array.from(new Set(arr.map(x => String(x || "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+  const draftsByKey = {};
+  for (const d of (draftOpts || [])) {
+    if (!draftsByKey[d.field_key]) draftsByKey[d.field_key] = [];
+    draftsByKey[d.field_key].push(d.field_value);
+  }
+  const tagVals = [];
+  for (const r of rows) {
+    String(r.applicable_tags || "").split(",").forEach(t => { if (t.trim()) tagVals.push(t.trim()); });
+  }
   return {
-    mappingCodes: uniq(rows.map(r => r.internal_code)),
-    classificationNames: uniq(rows.map(r => r.classification_name)),
-    taxTypes: uniq(["Goods", "Services", "GTA Freight Service", "Warehousing Service", "Vehicle Spare Parts", "Tyres & Tubes", "Petroleum Fuel (Non-GST)", "Schedule III Non-Supply", "Exempt Goods", "Exempt Services", "Repair & Maintenance", "Insurance", "Consultancy / Audit", "Rent / Lease", ...rows.map(r => r.tax_type)]),
-    hsnCodes: uniq(rows.map(r => r.hsn_sac_code)),
-    descriptions: uniq(rows.map(r => r.description)),
-    acts: uniq(["CGST Act, 2017", "IGST Act, 2017", "UTGST Act, 2017", "GST (Compensation to States) Act, 2017", ...rows.map(r => r.act_name)]),
-    sections: uniq(["Sec 9(1)", "Sec 9(2)", "Sec 9(3)", "Sec 9(4)", "Sec 9(5)", "Sec 11(1)", "Sec 7(2) r/w Schedule III, Para 1", "Sec 16(1) IGST", ...rows.map(r => r.section_no)]),
-    notifications: uniq(["01/2017-CT(R)", "02/2017-CT(R)", "11/2017-CT(R)", "12/2017-CT(R)", "13/2017-CT(R)", "03/2022-CT(R)", ...rows.map(r => r.notification_no)]),
-    scheduleSlNos: uniq(["Heading 9965 Sl. 9(iii)", "Heading 9965 Sl. 9(iii) / Sl. 1", "Heading 9967 Sl. 11(ii)", "Schedule III, Para 1", "Schedule IV Sl. 170", "Schedule IV Sl. 46", "Exempt Sch. Sl. 104", ...rows.map(r => r.schedule_sl_no)]),
-    circulars: uniq(["177/09/2022-TRU", ...rows.map(r => r.circular_no)])
+    mappingCodes: uniq([...rows.map(r => r.internal_code), ...(draftsByKey.internal_code || [])]),
+    applicableTags: uniq(["Freight Income", "Fuel Expense", "Vehicle Repair", "Tyre Purchase", "Godown Rent", "Salary & Wages", "Insurance Premium", "Driver Welfare", ...tagVals, ...(draftsByKey.applicable_tags || [])]),
+    classificationNames: uniq([...rows.map(r => r.classification_name), ...(draftsByKey.classification_name || [])]),
+    taxTypes: uniq(["Goods", "Services", "GTA Freight Service", "Warehousing Service", "Vehicle Spare Parts", "Tyres & Tubes", "Petroleum Fuel (Non-GST)", "Schedule III Non-Supply", "Exempt Goods", "Exempt Services", "Repair & Maintenance", "Insurance", "Consultancy / Audit", "Rent / Lease", ...rows.map(r => r.tax_type), ...(draftsByKey.tax_type || [])]),
+    hsnCodes: uniq([...rows.map(r => r.hsn_sac_code), ...(draftsByKey.hsn_sac_code || [])]),
+    descriptions: uniq([...rows.map(r => r.description), ...(draftsByKey.description || [])]),
+    acts: uniq(["CGST Act, 2017", "IGST Act, 2017", "UTGST Act, 2017", "GST (Compensation to States) Act, 2017", ...rows.map(r => r.act_name), ...(draftsByKey.act_name || [])]),
+    sections: uniq(["Sec 9(1)", "Sec 9(2)", "Sec 9(3)", "Sec 9(4)", "Sec 9(5)", "Sec 11(1)", "Sec 7(2) r/w Schedule III, Para 1", "Sec 16(1) IGST", ...rows.map(r => r.section_no), ...(draftsByKey.section_no || [])]),
+    notifications: uniq(["01/2017-CT(R)", "02/2017-CT(R)", "11/2017-CT(R)", "12/2017-CT(R)", "13/2017-CT(R)", "03/2022-CT(R)", ...rows.map(r => r.notification_no), ...(draftsByKey.notification_no || [])]),
+    scheduleSlNos: uniq(["Heading 9965 Sl. 9(iii)", "Heading 9965 Sl. 9(iii) / Sl. 1", "Heading 9967 Sl. 11(ii)", "Schedule III, Para 1", "Schedule IV Sl. 170", "Schedule IV Sl. 46", "Exempt Sch. Sl. 104", ...rows.map(r => r.schedule_sl_no), ...(draftsByKey.schedule_sl_no || [])]),
+    circulars: uniq(["177/09/2022-TRU", ...rows.map(r => r.circular_no), ...(draftsByKey.circular_no || [])])
   };
 }
 
@@ -666,81 +701,259 @@ async function buildWorkbook(sectionKey, rows = [], mode = "template") {
   if (!def) throw httpErr(404, `UNKNOWN SECTION "${sectionKey}"`);
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA LOGISTICS ERP";
-  const meta = wb.addWorksheet("_TCM_META", { state: "veryHidden" });
-  meta.addRow(["module", "TCM-01"]);
-  meta.addRow(["section_key", sectionKey]);
-  const ws = wb.addWorksheet(def.label.replace(/[^\w\s-]/g, "").slice(0, 30), { views: [{ state: "frozen", ySplit: 2 }] });
-  ws.columns = def.columns.map(c => ({ width: c.width || 18 }));
-  const h = ws.getRow(1);
-  def.columns.forEach((c, i) => {
-    const cell = h.getCell(i + 1);
-    cell.value = c.header;
-    cell.font = { bold: true, size: 10, color: { argb: "FF0F2942" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.readOnly ? "FFE2E8F0" : "FFDCEBFA" } };
-    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
-  });
-  h.height = 30;
-  const hi = ws.getRow(2);
-  def.columns.forEach((c, i) => {
-    const cell = hi.getCell(i + 1);
-    cell.value = c.hint || "";
-    cell.font = { italic: true, size: 9, color: { argb: "FF475569" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
-  });
-  const listWs = wb.addWorksheet("_LISTS", { state: "veryHidden" });
-  def.columns.forEach((c, i) => {
-    if (Array.isArray(c.options) && c.options.length) {
-      c.options.forEach((opt, rIdx) => { listWs.getCell(rIdx + 1, i + 1).value = opt; });
-      const colL = ws.getColumn(i + 1).letter;
-      for (let r = 3; r <= Math.max(200, rows.length + 50); r++) {
-        ws.getCell(r, i + 1).dataValidation = { type: "list", allowBlank: !c.required, formulae: [`_LISTS!$${colL}$1:$${colL}$${c.options.length}`] };
-      }
-    }
-  });
-  if (mode === "export" && rows.length) {
-    rows.forEach((rec, i) => {
-      const dr = ws.getRow(i + 3);
-      def.columns.forEach((c, idx) => {
-        const val = rec[c.key];
-        dr.getCell(idx + 1).value = c.numeric ? Number(val || 0) : sanitizeExcelText(c.date ? (toIsoDate(val) || "") : (val ?? ""));
+  const isGst = sectionKey === "gst_service_item";
+  const sheetName = isGst ? "GST_Master_Upload" : def.label.replace(/[^\w\s-]/g, "").slice(0, 30);
+
+  if (mode === "template") {
+    const ins = wb.addWorksheet("Instructions");
+    ins.columns = [{ header: "Section", key: "k", width: 30 }, { header: "Details / Rule", key: "v", width: 84 }];
+    ins.getRow(1).eachCell(cell => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      cell.alignment = { vertical: "middle", horizontal: "left" };
+    });
+    ins.getRow(1).height = 24;
+    const guide = [
+      ["Screen", `${def.label} (TCM-01)`],
+      ["Upload Sheet", `Fill your data in the '${sheetName}' sheet starting from Row 2. Do not rename column headers.`],
+      ["Mandatory Fields (*)", def.columns.filter(c => c.required).map(c => c.header).join(", ")],
+      ["Nature of Supply Dropdown", "SERVICES or GOODS (use dropdown in sheet)."],
+      ["Taxability Dropdown", "TAXABLE | EXEMPT | NIL_RATED | NON_GST | NEITHER_SUPPLY"],
+      ["RCM / Charge Dropdown", "FCM (Forward Charge) | RCM (Reverse Charge) | NA (Non-Taxable)"],
+      ["HSN / SAC Format", "Digits only — 2, 4, 6, or 8 digits (e.g. 996511 or 8708). Required unless NEITHER_SUPPLY."],
+      ["Date Format", "ISO YYYY-MM-DD (e.g. 2026-04-01) or DD-MM-YYYY."],
+      ["GST Rate Rule", "IGST % must be 0–100. If CGST/SGST are provided, CGST + SGST must equal IGST."],
+      ["Applicable Ledgers / Tags", "Optional comma-separated tags (e.g. Freight Income, GTA Expense)."],
+      ["Import Behavior", "Valid rows are validated in preview and imported as DRAFT status by default."]
+    ];
+    guide.forEach(([k, v]) => ins.addRow({ k, v }));
+    ins.eachRow((row, idx) => {
+      if (idx === 1) return;
+      row.eachCell(cell => {
+        cell.border = { top: { style: "thin", color: { argb: "FFCBD5E1" } }, bottom: { style: "thin", color: { argb: "FFCBD5E1" } }, left: { style: "thin", color: { argb: "FFCBD5E1" } }, right: { style: "thin", color: { argb: "FFCBD5E1" } } };
+        cell.alignment = { vertical: "middle", wrapText: true };
       });
     });
   }
+
+  const exportCols = mode === "export"
+    ? [...def.columns,
+        { key: "verification_status", header: "Status", width: 16 },
+        { key: "effective_from", header: "Effective Date", width: 15, date: true },
+        { key: "evidence_ref_no", header: "Evidence Ref", width: 26 }
+      ]
+    : def.columns.filter(c => !c.readOnly || c.key === "cgst_rate" || c.key === "sgst_rate");
+
+  const ws = wb.addWorksheet(sheetName, { views: [{ state: "frozen", ySplit: 1 }] });
+  const colsToWrite = exportCols;
+
+  const h = ws.getRow(1);
+  colsToWrite.forEach((c, i) => {
+    const cell = h.getCell(i + 1);
+    cell.value = c.header;
+    cell.font = { bold: true, size: 10.5, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: c.readOnly ? "FF334155" : "FF193247" } };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = { top: { style: "thin", color: { argb: "FF0F2130" } }, bottom: { style: "medium", color: { argb: "FF0F2130" } }, left: { style: "thin", color: { argb: "FF334155" } }, right: { style: "thin", color: { argb: "FF334155" } } };
+  });
+  h.height = 30;
+
+  if (mode === "template") {
+    const sample = isGst ? {
+      supply_type: "SERVICES",
+      internal_code: "SRV-SAMPLE-18",
+      applicable_tags: "Freight Income, Logistics",
+      classification_name: "Sample Logistics Service",
+      tax_type: "GTA Freight Service",
+      hsn_sac_code: "996511",
+      description: "Sample road freight service row — replace or delete before uploading",
+      taxability_status: "TAXABLE",
+      charge_mechanism: "FCM",
+      schedule_iii_para: "",
+      non_gst_reason: "",
+      effective_from: "2026-04-01",
+      igst_rate: 18,
+      cgst_rate: 9,
+      sgst_rate: 9,
+      cess_rate: 0,
+      act_name: "CGST Act, 2017",
+      section_no: "Sec 9(1)",
+      notification_no: "11/2017-CT(R)",
+      schedule_sl_no: "Heading 9965 Sl. 9(iii)",
+      circular_no: "",
+      evidence_date: "2026-04-01"
+    } : (PRESETS[sectionKey]?.[0] || {});
+    const sr = ws.getRow(2);
+    colsToWrite.forEach((c, idx) => {
+      const val = sample[c.key];
+      const cell = sr.getCell(idx + 1);
+      cell.value = c.numeric ? Number(val || 0) : (val ?? "");
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF0F9FF" } };
+      cell.font = { size: 10, color: { argb: "FF0F2130" } };
+      cell.border = { bottom: { style: "thin", color: { argb: "FFCBD5E1" } }, left: { style: "thin", color: { argb: "FFE2E8F0" } }, right: { style: "thin", color: { argb: "FFE2E8F0" } } };
+    });
+  } else if (rows.length) {
+    rows.forEach((rec, i) => {
+      const dr = ws.getRow(i + 2);
+      const stripe = i % 2 === 1 ? "FFF8FAFC" : "FFFFFFFF";
+      colsToWrite.forEach((c, idx) => {
+        const val = rec[c.key];
+        const cell = dr.getCell(idx + 1);
+        cell.value = c.numeric ? Number(val || 0) : sanitizeExcelText(c.date ? (toIsoDate(val) || "") : (val ?? ""));
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: stripe } };
+        cell.font = { size: 10, color: { argb: "FF0F2130" } };
+        cell.border = { bottom: { style: "thin", color: { argb: "FFE2E8F0" } }, left: { style: "thin", color: { argb: "FFE2E8F0" } }, right: { style: "thin", color: { argb: "FFE2E8F0" } } };
+      });
+    });
+  }
+
+  // Auto-fit column widths
+  colsToWrite.forEach((c, i) => {
+    let maxLen = String(c.header || "").length + 2;
+    for (let r = 2; r <= Math.min(ws.rowCount, 500); r++) {
+      const v = ws.getRow(r).getCell(i + 1).value;
+      const len = String(v ?? "").length;
+      if (len > maxLen) maxLen = len;
+    }
+    ws.getColumn(i + 1).width = Math.max(c.width || 12, Math.min(48, maxLen + 2));
+  });
+
+  // Hidden lists for Excel dropdown validations (Nature of Supply, Taxability, RCM, etc.)
+  const listWs = wb.addWorksheet("_LISTS", { state: "veryHidden" });
+  colsToWrite.forEach((c, i) => {
+    if (Array.isArray(c.options) && c.options.length) {
+      c.options.forEach((opt, rIdx) => { listWs.getCell(rIdx + 1, i + 1).value = opt; });
+      const colL = ws.getColumn(i + 1).letter;
+      for (let r = 2; r <= Math.max(250, rows.length + 50); r++) {
+        ws.getCell(r, i + 1).dataValidation = {
+          type: "list",
+          allowBlank: !c.required,
+          formulae: [`_LISTS!$${colL}$1:$${colL}$${c.options.length}`]
+        };
+      }
+    }
+  });
+
+  const meta = wb.addWorksheet("_TCM_META", { state: "veryHidden" });
+  meta.addRow(["module", "TCM-01"]);
+  meta.addRow(["section_key", sectionKey]);
+  meta.addRow(["version", "2"]);
   return wb;
 }
 
-async function parseWorkbook(sectionKey, buf) {
+async function buildErrorReportWorkbook(def, invalidRows = []) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "RAJA LOGISTICS ERP";
+  const ws = wb.addWorksheet("Import_Errors", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.columns = [
+    { header: "Excel Row #", key: "rowNum", width: 14 },
+    { header: "HSN / SAC", key: "hsn", width: 16 },
+    { header: "Classification Name", key: "name", width: 32 },
+    { header: "Validation Error Message", key: "reason", width: 70 }
+  ];
+  ws.getRow(1).eachCell(cell => {
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF8C1D18" } };
+    cell.alignment = { vertical: "middle", horizontal: "left" };
+  });
+  ws.getRow(1).height = 24;
+  invalidRows.forEach(err => {
+    ws.addRow({
+      rowNum: err.rowNum || err.row || "",
+      hsn: err.hsn || "",
+      name: err.name || "",
+      reason: err.reason || err.message || "Validation error"
+    });
+  });
+  return wb;
+}
+
+async function parseWorkbook(sectionKey, buf, opts = {}) {
   const def = SECTION_DEFS[sectionKey];
   if (!def) throw httpErr(404, `UNKNOWN SECTION "${sectionKey}"`);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   const meta = wb.getWorksheet("_TCM_META");
-  if (!meta) throw httpErr(400, `INVALID EXCEL TEMPLATE. Download the official "${def.label}" template first.`);
-  let found = "";
-  meta.eachRow(row => {
-    if (String(row.getCell(1).value || "").trim().toLowerCase() === "section_key") found = String(row.getCell(2).value || "").trim().toLowerCase();
-  });
-  if (found !== sectionKey) throw httpErr(400, `WRONG TEMPLATE! Expected "${sectionKey}", got "${found || "UNKNOWN"}".`);
+  if (meta) {
+    let found = "";
+    meta.eachRow(row => {
+      if (String(row.getCell(1).value || "").trim().toLowerCase() === "section_key") found = String(row.getCell(2).value || "").trim().toLowerCase();
+    });
+    if (found && found !== sectionKey) throw httpErr(400, `WRONG TEMPLATE! Expected "${sectionKey}", got "${found}".`);
+  }
 
-  const ws = wb.worksheets.find(s => !s.name.startsWith("_")) || wb.worksheets[0];
+  const ws = wb.getWorksheet("GST_Master_Upload")
+    || wb.worksheets.find(s => !s.name.startsWith("_") && s.name.toLowerCase() !== "instructions")
+    || wb.worksheets[0];
+  if (!ws) throw httpErr(400, "No data worksheet found inside Excel file.");
+
+  // Map headers flexibly (supports new 1-row template, export sheet, and legacy 2-header template)
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const headerMap = {};
+  const colAliases = {};
+  def.columns.forEach(c => {
+    colAliases[norm(c.key)] = c.key;
+    colAliases[norm(c.header)] = c.key;
+  });
+  colAliases["natureofsupply"] = "supply_type";
+  colAliases["natureofsupplyservicesgoods"] = "supply_type";
+  colAliases["typeofsupply"] = "supply_type";
+  colAliases["taxability"] = "taxability_status";
+  colAliases["rcm"] = "charge_mechanism";
+  colAliases["chargefcmrcm"] = "charge_mechanism";
+  colAliases["rcmchargefcmrcm"] = "charge_mechanism";
+  colAliases["hsnsac"] = "hsn_sac_code";
+  colAliases["hsncode"] = "hsn_sac_code";
+  colAliases["applicablefrom"] = "effective_from";
+  colAliases["effectivedate"] = "effective_from";
+  colAliases["applicableledgerstags"] = "applicable_tags";
+
+  const hdrRow = ws.getRow(1);
+  hdrRow.eachCell((cell, colNum) => {
+    const key = colAliases[norm(cell.value)];
+    if (key) headerMap[colNum] = key;
+  });
+
+  // Detect legacy 2-header-row template (row 2 has hint text like "ISO YYYY-MM-DD")
+  const row2Text = String(ws.getRow(2).values?.join(" ") || "");
+  const startRow = /Search\/Add|Auto GSG|Editable if TAXABLE/i.test(row2Text) ? 3 : 2;
+  const forceDraft = String(opts.importStatus || "DRAFT").toUpperCase() === "DRAFT";
+
   const validRows = [], invalidRows = [];
-  for (let r = 3; r <= ws.rowCount; r++) {
+  for (let r = startRow; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const obj = {};
     let hasAny = false;
-    def.columns.forEach((c, idx) => {
-      const raw = row.getCell(idx + 1).value;
-      const val = raw instanceof Date ? raw.toISOString().slice(0, 10) : (raw && typeof raw === "object" && raw.result !== undefined ? raw.result : raw);
-      const s = val === null || val === undefined ? "" : String(val).trim();
-      if (s !== "" && !c.readOnly) hasAny = true;
-      obj[c.key] = s;
-    });
+    if (Object.keys(headerMap).length >= 3) {
+      Object.entries(headerMap).forEach(([colNum, key]) => {
+        const raw = row.getCell(Number(colNum)).value;
+        const val = raw instanceof Date ? raw.toISOString().slice(0, 10) : (raw && typeof raw === "object" && raw.result !== undefined ? raw.result : raw);
+        const s = val === null || val === undefined ? "" : String(val).trim();
+        if (s !== "" && key !== "record_code") hasAny = true;
+        obj[key] = s;
+      });
+    } else {
+      def.columns.forEach((c, idx) => {
+        const raw = row.getCell(idx + 1).value;
+        const val = raw instanceof Date ? raw.toISOString().slice(0, 10) : (raw && typeof raw === "object" && raw.result !== undefined ? raw.result : raw);
+        const s = val === null || val === undefined ? "" : String(val).trim();
+        if (s !== "" && !c.readOnly) hasAny = true;
+        obj[c.key] = s;
+      });
+    }
     if (!hasAny) continue;
     if (validRows.length + invalidRows.length >= MAX_IMPORT_ROWS) break;
     try {
-      validRows.push({ rowNum: r, data: validateSectionPayload(sectionKey, obj) });
+      const checked = validateSectionPayload(sectionKey, obj);
+      if (forceDraft && sectionKey === "gst_service_item") checked.verification_status = "DRAFT";
+      validRows.push({ rowNum: r, data: checked });
     } catch (e) {
-      invalidRows.push({ rowNum: r, reason: e.message });
+      invalidRows.push({
+        rowNum: r,
+        hsn: cleanText(obj.hsn_sac_code, 20),
+        name: cleanText(obj.classification_name || obj.title, 120),
+        reason: e.message
+      });
     }
   }
   return { section_key: sectionKey, validRows, invalidRows, summary: { total: validRows.length + invalidRows.length, valid: validRows.length, invalid: invalidRows.length } };
@@ -779,7 +992,7 @@ function ensureDemoTcm(cid) {
         });
       }
     }
-    demoStores.set(cid, { sections, seq });
+    demoStores.set(cid, { sections, seq, draftValues: [] });
   }
   return demoStores.get(cid);
 }
@@ -808,7 +1021,17 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       return sendJson(res, 200, { success: true, items: mergeHsnLookup(u.searchParams.get("q") || "", u.searchParams.get("supply_type") || "", st.sections.gst_service_item) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-suggestions") {
-      return sendJson(res, 200, { success: true, ...buildSuggestions(st.sections.gst_service_item) });
+      return sendJson(res, 200, { success: true, ...buildSuggestions(st.sections.gst_service_item, st.draftValues) });
+    }
+    if (req.method === "POST" && urlPath === base + "/draft-value") {
+      const d = await readBody(req);
+      const fk = cleanText(d.field_key, 80);
+      const fv = cleanText(d.field_value, 400);
+      if (!fk || !fv) return deny(res, 400, "FIELD KEY AND VALUE REQUIRED");
+      if (!st.draftValues.some(x => x.field_key === fk && x.field_value.toLowerCase() === fv.toLowerCase())) {
+        st.draftValues.push({ field_key: fk, field_value: fv, status: "DRAFT" });
+      }
+      return sendJson(res, 200, { success: true, field_key: fk, field_value: fv, status: "DRAFT" });
     }
     if (req.method === "GET" && urlPath === base + "/gst-rate-lookup") {
       const u = new URL(req.url, "http://localhost");
@@ -847,7 +1070,7 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       return sendJson(res, 200, { success: true, row: tx });
     }
 
-    const m = urlPath.match(/^\/api\/tax-compliance\/([a-z_]+)(?:\/(\d+)(?:\/(clone))?|\/(bulk-delete|template\.xlsx|export\.xlsx|import\.xlsx))?$/);
+    const m = urlPath.match(/^\/api\/tax-compliance\/([a-z_]+)(?:\/(\d+)(?:\/(clone))?|\/(bulk-delete|template\.xlsx|export\.xlsx|import\.xlsx|error-report\.xlsx))?$/);
     if (!m) return deny(res, 404, "TAX CLASSIFICATION ENDPOINT NOT FOUND");
     const sectionKey = m[1];
     const def = SECTION_DEFS[sectionKey];
@@ -860,30 +1083,36 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       const wb = await buildWorkbook(sectionKey, [], "template");
       return sendXlsx(res, `${def.exportFile}-Template.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
     }
-    if (req.method === "POST" && sub === "export.xlsx") {
-      const d = await readBody(req).catch(() => ({}));
+    if ((req.method === "POST" || req.method === "GET") && sub === "export.xlsx") {
+      const d = req.method === "POST" ? await readBody(req).catch(() => ({})) : {};
       const idSet = Array.isArray(d?.ids) && d.ids.length ? new Set(d.ids.map(Number)) : null;
       const list = idSet ? rows.filter(r => idSet.has(Number(r.id))) : rows;
       const wb = await buildWorkbook(sectionKey, sectionKey === "gst_service_item" ? attachRateStatus(list) : list, "export");
       return sendXlsx(res, `${def.exportFile}-Export.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
     }
+    if (req.method === "POST" && sub === "error-report.xlsx") {
+      const d = await readBody(req).catch(() => ({}));
+      const wb = await buildErrorReportWorkbook(def, Array.isArray(d?.errors) ? d.errors : []);
+      return sendXlsx(res, `${def.exportFile}-Error-Report.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
+    }
     if (req.method === "POST" && sub === "import.xlsx") {
       const d = await readBody(req, 7 * 1024 * 1024);
       const mode = String(d?.mode || "preview").toLowerCase();
+      const importStatus = String(d?.importStatus || "DRAFT").toUpperCase() === "APPROVED" ? "APPROVED" : "DRAFT";
       const b64 = String(d?.base64 || "").replace(/^data:[^;]+;base64,/, "");
       if (!b64) return deny(res, 400, "EXCEL FILE CONTENT REQUIRED");
       const buf = Buffer.from(b64, "base64");
       if (!buf.length || buf.length > 5 * 1024 * 1024) return deny(res, 400, "EXCEL FILE MUST BE UNDER 5 MB");
-      const parsed = await parseWorkbook(sectionKey, buf);
+      const parsed = await parseWorkbook(sectionKey, buf, { importStatus });
       if (mode === "preview") return sendJson(res, 200, { success: true, mode: "preview", ...parsed });
       const now = new Date().toISOString();
       let importedCount = 0;
       for (const vr of parsed.validRows) {
         const code = nextDemoCode(rows, codePrefixFor(sectionKey, vr.data));
-        rows.unshift({ id: st.seq[sectionKey]++, company_id: cid, record_code: code, ...vr.data, verified_by: actor, verified_at: now, is_system_preset: false, version: 1, created_by: actor, updated_by: actor, created_at: now, updated_at: now });
+        rows.unshift({ id: st.seq[sectionKey]++, company_id: cid, record_code: code, ...vr.data, verification_status: importStatus, verified_by: actor, verified_at: now, is_system_preset: false, version: 1, created_by: actor, updated_by: actor, created_at: now, updated_at: now });
         importedCount++;
       }
-      return sendJson(res, 201, { success: true, mode: "commit", importedCount, invalidRows: parsed.invalidRows, message: `Uploaded ${importedCount} row(s) into ${def.label}.` });
+      return sendJson(res, 201, { success: true, mode: "commit", importedCount, importStatus, invalidRows: parsed.invalidRows, message: `Imported ${importedCount} row(s) as ${importStatus} into ${def.label}.` });
     }
     if (req.method === "POST" && sub === "bulk-delete") {
       const d = await readBody(req);
@@ -905,7 +1134,7 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
       const outRows = sectionKey === "gst_service_item" ? attachRateStatus(rows, asOf) : rows;
       return sendJson(res, 200, {
         success: true, section_key: sectionKey, label: def.label, as_of: asOf, rows: outRows,
-        suggestions: sectionKey === "gst_service_item" ? buildSuggestions(rows) : null,
+        suggestions: sectionKey === "gst_service_item" ? buildSuggestions(rows, st.draftValues) : null,
         counts: {
           total: outRows.length,
           active: sectionKey === "gst_service_item" ? outRows.filter(r => r.rate_status === "ACTIVE").length : outRows.length,
@@ -953,7 +1182,7 @@ async function handleDemo({ req, res, urlPath, cid, actor, gstStore, readBody, s
 // =====================================================================
 const PG_COLS = {
   gst_service_item: [
-    "gst_applicable","exclusion_section","supply_type","internal_code","classification_name",
+    "gst_applicable","exclusion_section","supply_type","internal_code","applicable_tags","classification_name",
     "description","hsn_sac_code","taxability_status","charge_mechanism","schedule_iii_para",
     "non_gst_reason","act_name","section_no","notification_no","schedule_sl_no","circular_no",
     "evidence_source_type","evidence_ref_no","evidence_date","evidence_link","evidence_summary",
@@ -970,7 +1199,8 @@ async function ensureSchema(pool) {
   const ddl = [
     `CREATE TABLE IF NOT EXISTS public.tcm_accounting_standards (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, standard_type TEXT NOT NULL, standard_number TEXT NOT NULL, title TEXT NOT NULL, applicability TEXT NOT NULL DEFAULT 'ALL', effective_from DATE NOT NULL, authority_ref TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '', is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
     `CREATE TABLE IF NOT EXISTS public.tcm_companies_act (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, category TEXT NOT NULL, section_no TEXT NOT NULL, title TEXT NOT NULL, applicability TEXT NOT NULL DEFAULT 'ALL_COMPANIES', filing_form TEXT NOT NULL DEFAULT '', effective_from DATE NOT NULL, description TEXT NOT NULL DEFAULT '', is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
-    `CREATE TABLE IF NOT EXISTS public.tcm_gst_service_item (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, gst_applicable TEXT NOT NULL, exclusion_section TEXT NOT NULL DEFAULT 'NONE', supply_type TEXT NOT NULL, internal_code TEXT NOT NULL DEFAULT '', classification_name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', hsn_sac_code TEXT NOT NULL DEFAULT '', taxability_status TEXT NOT NULL DEFAULT 'TAXABLE', charge_mechanism TEXT NOT NULL DEFAULT 'FCM', schedule_iii_para TEXT NOT NULL DEFAULT '', non_gst_reason TEXT NOT NULL DEFAULT '', act_name TEXT NOT NULL DEFAULT 'CGST Act, 2017', section_no TEXT NOT NULL DEFAULT '', notification_no TEXT NOT NULL DEFAULT '', schedule_sl_no TEXT NOT NULL DEFAULT '', circular_no TEXT NOT NULL DEFAULT '', evidence_source_type TEXT NOT NULL DEFAULT 'NOTIFICATION', evidence_ref_no TEXT NOT NULL DEFAULT '', evidence_date DATE NULL, evidence_link TEXT NOT NULL DEFAULT '', evidence_summary TEXT NOT NULL DEFAULT '', verification_status TEXT NOT NULL DEFAULT 'DRAFT', verified_by TEXT NOT NULL DEFAULT '', verified_at TIMESTAMPTZ NULL, approval_remarks TEXT NOT NULL DEFAULT '', tax_type TEXT NOT NULL DEFAULT 'Goods', igst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, sgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cess_rate NUMERIC(8,4) NOT NULL DEFAULT 0, rate_notification_no TEXT NOT NULL DEFAULT '', effective_from DATE NOT NULL, is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
+    `CREATE TABLE IF NOT EXISTS public.tcm_gst_service_item (id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, record_code TEXT NOT NULL, gst_applicable TEXT NOT NULL, exclusion_section TEXT NOT NULL DEFAULT 'NONE', supply_type TEXT NOT NULL, internal_code TEXT NOT NULL DEFAULT '', applicable_tags TEXT NOT NULL DEFAULT '', classification_name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', hsn_sac_code TEXT NOT NULL DEFAULT '', taxability_status TEXT NOT NULL DEFAULT 'TAXABLE', charge_mechanism TEXT NOT NULL DEFAULT 'FCM', schedule_iii_para TEXT NOT NULL DEFAULT '', non_gst_reason TEXT NOT NULL DEFAULT '', act_name TEXT NOT NULL DEFAULT 'CGST Act, 2017', section_no TEXT NOT NULL DEFAULT '', notification_no TEXT NOT NULL DEFAULT '', schedule_sl_no TEXT NOT NULL DEFAULT '', circular_no TEXT NOT NULL DEFAULT '', evidence_source_type TEXT NOT NULL DEFAULT 'NOTIFICATION', evidence_ref_no TEXT NOT NULL DEFAULT '', evidence_date DATE NULL, evidence_link TEXT NOT NULL DEFAULT '', evidence_summary TEXT NOT NULL DEFAULT '', verification_status TEXT NOT NULL DEFAULT 'DRAFT', verified_by TEXT NOT NULL DEFAULT '', verified_at TIMESTAMPTZ NULL, approval_remarks TEXT NOT NULL DEFAULT '', tax_type TEXT NOT NULL DEFAULT 'Goods', igst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, sgst_rate NUMERIC(8,4) NOT NULL DEFAULT 0, cess_rate NUMERIC(8,4) NOT NULL DEFAULT 0, rate_notification_no TEXT NOT NULL DEFAULT '', effective_from DATE NOT NULL, is_system_preset BOOLEAN NOT NULL DEFAULT FALSE, is_active BOOLEAN NOT NULL DEFAULT TRUE, version INTEGER NOT NULL DEFAULT 1, created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, record_code))`,
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS applicable_tags TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS taxability_status TEXT NOT NULL DEFAULT 'TAXABLE'`,
     `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS charge_mechanism TEXT NOT NULL DEFAULT 'FCM'`,
     `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS schedule_iii_para TEXT NOT NULL DEFAULT ''`,
@@ -979,7 +1209,8 @@ async function ensureSchema(pool) {
     `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS section_no TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS notification_no TEXT NOT NULL DEFAULT ''`,
     `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS schedule_sl_no TEXT NOT NULL DEFAULT ''`,
-    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS circular_no TEXT NOT NULL DEFAULT ''`
+    `ALTER TABLE public.tcm_gst_service_item ADD COLUMN IF NOT EXISTS circular_no TEXT NOT NULL DEFAULT ''`,
+    `CREATE TABLE IF NOT EXISTS public.erp_tcm_draft_values (draft_id BIGSERIAL PRIMARY KEY, company_id BIGINT NOT NULL, field_key VARCHAR(80) NOT NULL, field_value VARCHAR(400) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'DRAFT', created_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE (company_id, field_key, field_value))`
   ];
   for (const s of ddl) await pool.query(s);
   schemaReady = true;
@@ -1045,8 +1276,23 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
       return sendJson(res, 200, { success: true, items: mergeHsnLookup(u.searchParams.get("q") || "", u.searchParams.get("supply_type") || "", r.rows) });
     }
     if (req.method === "GET" && urlPath === base + "/gst-suggestions") {
-      const r = await pool.query("SELECT internal_code, classification_name, tax_type, hsn_sac_code, description, act_name, section_no, notification_no, schedule_sl_no, circular_no, evidence_ref_no FROM public.tcm_gst_service_item WHERE company_id=$1 LIMIT 2000", [cid]);
-      return sendJson(res, 200, { success: true, ...buildSuggestions(r.rows) });
+      const r = await pool.query("SELECT internal_code, applicable_tags, classification_name, tax_type, hsn_sac_code, description, act_name, section_no, notification_no, schedule_sl_no, circular_no, evidence_ref_no FROM public.tcm_gst_service_item WHERE company_id=$1 LIMIT 2000", [cid]);
+      const dv = await pool.query("SELECT field_key, field_value FROM public.erp_tcm_draft_values WHERE company_id=$1 ORDER BY field_value", [cid]).catch(() => ({ rows: [] }));
+      return sendJson(res, 200, { success: true, ...buildSuggestions(r.rows, dv.rows) });
+    }
+    if (req.method === "POST" && urlPath === base + "/draft-value") {
+      const d = await readBody(req);
+      const fk = cleanText(d.field_key, 80);
+      const fv = cleanText(d.field_value, 400);
+      const allowedKeys = new Set(["internal_code","applicable_tags","classification_name","tax_type","hsn_sac_code","description","act_name","section_no","notification_no","schedule_sl_no","circular_no"]);
+      if (!allowedKeys.has(fk) || !fv) return deny(res, 400, "INVALID FIELD KEY OR EMPTY VALUE");
+      await pool.query(
+        `INSERT INTO public.erp_tcm_draft_values (company_id, field_key, field_value, status, created_by)
+         VALUES ($1,$2,$3,'DRAFT',$4)
+         ON CONFLICT (company_id, field_key, field_value) DO NOTHING`,
+        [cid, fk, fv, actor]
+      );
+      return sendJson(res, 200, { success: true, field_key: fk, field_value: fv, status: "DRAFT" });
     }
     if (req.method === "GET" && urlPath === base + "/gst-rate-lookup") {
       const u = new URL(req.url, "http://localhost");
@@ -1094,7 +1340,7 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
       return sendJson(res, 200, { success: true, row: upd.rows[0] });
     }
 
-    const m = urlPath.match(/^\/api\/tax-compliance\/([a-z_]+)(?:\/(\d+)(?:\/(clone))?|\/(bulk-delete|template\.xlsx|export\.xlsx|import\.xlsx))?$/);
+    const m = urlPath.match(/^\/api\/tax-compliance\/([a-z_]+)(?:\/(\d+)(?:\/(clone))?|\/(bulk-delete|template\.xlsx|export\.xlsx|import\.xlsx|error-report\.xlsx))?$/);
     if (!m) return deny(res, 404, "TAX CLASSIFICATION ENDPOINT NOT FOUND");
     const sectionKey = m[1];
     const def = SECTION_DEFS[sectionKey];
@@ -1107,8 +1353,8 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
       const wb = await buildWorkbook(sectionKey, [], "template");
       return sendXlsx(res, `${def.exportFile}-Template.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
     }
-    if (req.method === "POST" && sub === "export.xlsx") {
-      const d = await readBody(req).catch(() => ({}));
+    if ((req.method === "POST" || req.method === "GET") && sub === "export.xlsx") {
+      const d = req.method === "POST" ? await readBody(req).catch(() => ({})) : {};
       const ids = Array.isArray(d?.ids) && d.ids.length ? d.ids.map(Number).filter(n => Number.isSafeInteger(n) && n > 0) : null;
       const r = ids
         ? await pool.query(`SELECT * FROM ${def.table} WHERE company_id=$1 AND id = ANY($2::bigint[]) ORDER BY id DESC`, [cid, ids])
@@ -1117,25 +1363,33 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
       const wb = await buildWorkbook(sectionKey, outRows, "export");
       return sendXlsx(res, `${def.exportFile}-Export.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
     }
+    if (req.method === "POST" && sub === "error-report.xlsx") {
+      const d = await readBody(req).catch(() => ({}));
+      const wb = await buildErrorReportWorkbook(def, Array.isArray(d?.errors) ? d.errors : []);
+      return sendXlsx(res, `${def.exportFile}-Error-Report.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
+    }
     if (req.method === "POST" && sub === "import.xlsx") {
       const d = await readBody(req, 7 * 1024 * 1024);
       const mode = String(d?.mode || "preview").toLowerCase();
+      const importStatus = String(d?.importStatus || "DRAFT").toUpperCase() === "APPROVED" ? "APPROVED" : "DRAFT";
       const b64 = String(d?.base64 || "").replace(/^data:[^;]+;base64,/, "");
       if (!b64) return deny(res, 400, "EXCEL FILE CONTENT REQUIRED");
       const buf = Buffer.from(b64, "base64");
       if (!buf.length || buf.length > 5 * 1024 * 1024) return deny(res, 400, "EXCEL FILE MUST BE UNDER 5 MB");
-      const parsed = await parseWorkbook(sectionKey, buf);
+      const parsed = await parseWorkbook(sectionKey, buf, { importStatus });
       if (mode === "preview") return sendJson(res, 200, { success: true, mode: "preview", ...parsed });
       let importedCount = 0;
       for (const vr of parsed.validRows) {
         const code = await nextPgCode(pool, def, cid, codePrefixFor(sectionKey, vr.data));
+        const rowData = { ...vr.data };
+        if (sectionKey === "gst_service_item") rowData.verification_status = importStatus;
         const allCols = ["company_id", "record_code", ...cols, "is_system_preset", "created_by", "updated_by"];
-        const vals = [cid, code, ...cols.map(c => vr.data[c]), false, actor, actor];
+        const vals = [cid, code, ...cols.map(c => rowData[c]), false, actor, actor];
         const ph = vals.map((_, i) => `$${i + 1}`).join(",");
         await pool.query(`INSERT INTO ${def.table} (${allCols.join(",")}) VALUES (${ph})`, vals);
         importedCount++;
       }
-      return sendJson(res, 201, { success: true, mode: "commit", importedCount, invalidRows: parsed.invalidRows, message: `Uploaded ${importedCount} row(s) into ${def.label}.` });
+      return sendJson(res, 201, { success: true, mode: "commit", importedCount, importStatus, invalidRows: parsed.invalidRows, message: `Imported ${importedCount} row(s) as ${importStatus} into ${def.label}.` });
     }
     if (req.method === "POST" && sub === "bulk-delete") {
       const d = await readBody(req);
@@ -1149,10 +1403,13 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
       const u = new URL(req.url, "http://localhost");
       const asOf = toIsoDate(u.searchParams.get("as_of")) || new Date().toISOString().slice(0, 10);
       const r = await pool.query(`SELECT * FROM ${def.table} WHERE company_id=$1 ORDER BY is_system_preset DESC, id DESC`, [cid]);
+      const dv = sectionKey === "gst_service_item"
+        ? await pool.query("SELECT field_key, field_value FROM public.erp_tcm_draft_values WHERE company_id=$1 ORDER BY field_value", [cid]).catch(() => ({ rows: [] }))
+        : { rows: [] };
       const outRows = sectionKey === "gst_service_item" ? attachRateStatus(r.rows, asOf) : r.rows;
       return sendJson(res, 200, {
         success: true, section_key: sectionKey, label: def.label, as_of: asOf, rows: outRows,
-        suggestions: sectionKey === "gst_service_item" ? buildSuggestions(r.rows) : null,
+        suggestions: sectionKey === "gst_service_item" ? buildSuggestions(r.rows, dv.rows) : null,
         counts: {
           total: outRows.length,
           active: sectionKey === "gst_service_item" ? outRows.filter(x => x.rate_status === "ACTIVE").length : outRows.length,
@@ -1201,4 +1458,4 @@ async function handle({ req, res, urlPath, user, session, pool, readBody, sendJs
   }
 }
 
-module.exports = { SECTION_DEFS, getMeta, ensureSchema, ensureDemoTcm, handle, handleDemo };
+module.exports = { SECTION_DEFS, getMeta, ensureSchema, ensureDemoTcm, buildWorkbook, parseWorkbook, buildErrorReportWorkbook, handle, handleDemo };

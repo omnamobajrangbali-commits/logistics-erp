@@ -213,10 +213,27 @@
     return copy;
   }
 
+  const parseTagList = v => {
+    const arr = Array.isArray(v) ? v : String(v ?? "").split(",");
+    const seen = new Set();
+    const out = [];
+    for (const raw of arr) {
+      const s = String(raw || "").trim();
+      if (!s) continue;
+      const k = s.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(s);
+    }
+    return out;
+  };
+  const HSN_RE = /^\d{2}(\d{2}(\d{2}(\d{2})?)?)?$/;
+
   function emptyDraft() {
     return {
       supply_type: "SERVICES",
       internal_code: "",
+      applicable_tags: [],
       classification_name: "",
       tax_type: "",
       hsn_sac_code: "",
@@ -235,7 +252,8 @@
       notification_no: "",
       schedule_sl_no: "",
       circular_no: "",
-      evidence_date: ""
+      evidence_date: "",
+      verification_status: "APPROVED"
     };
   }
 
@@ -256,27 +274,56 @@
     }
   }
 
-  function validateDraft(d) {
-    if (!["SERVICES", "GOODS"].includes(d.supply_type)) return "Type of Supply must be SERVICES or GOODS.";
-    if (!d.classification_name.trim()) return "Classification Name is required.";
-    if (!d.tax_type.trim()) return "Tax Type is required.";
-    if (d.taxability_status !== "NEITHER_SUPPLY" && !d.hsn_sac_code.trim()) return "HSN / SAC Code is required.";
-    if (!toIso(d.effective_from)) return "Applicable From date is required (ISO YYYY-MM-DD).";
-    if (d.evidence_date && !toIso(d.evidence_date)) return "Source / Notif. Date must be valid (ISO YYYY-MM-DD).";
-    if (d.taxability_status === "TAXABLE" && !["FCM", "RCM"].includes(d.charge_mechanism)) {
-      return "Charge Mechanism (FCM or RCM) is required for TAXABLE supplies.";
+  function validateStep(step, d) {
+    if (step === 1) {
+      if (!["SERVICES", "GOODS"].includes(d.supply_type)) return "Type of Supply must be SERVICES or GOODS.";
+      if (!d.classification_name.trim()) return "Classification Name is required.";
+      if (!d.tax_type.trim()) return "Tax Type is required.";
+      const hsn = String(d.hsn_sac_code || "").trim();
+      if (d.taxability_status !== "NEITHER_SUPPLY" && !hsn) return "HSN / SAC Code is required.";
+      if (hsn && !HSN_RE.test(hsn)) return "HSN / SAC Code must be 2, 4, 6, or 8 digits.";
+      return "";
     }
-    if (d.taxability_status === "NEITHER_SUPPLY" && !d.schedule_iii_para) {
-      return "Schedule III Para (Para 1–10) is required for NEITHER_SUPPLY.";
+    if (step === 2) {
+      if (!toIso(d.effective_from)) return "Applicable From date is required (ISO YYYY-MM-DD).";
+      if (d.taxability_status === "TAXABLE" && !["FCM", "RCM"].includes(d.charge_mechanism)) {
+        return "Charge Mechanism (FCM or RCM) is required for TAXABLE supplies.";
+      }
+      if (d.taxability_status === "NEITHER_SUPPLY" && !d.schedule_iii_para) {
+        return "Schedule III Para (Para 1–10) is required for NEITHER_SUPPLY.";
+      }
+      if (d.taxability_status === "NON_GST" && !d.non_gst_reason) {
+        return "Non-GST Reason is required for NON_GST.";
+      }
+      if (d.taxability_status === "TAXABLE") {
+        const ig = Number(d.igst_rate);
+        if (!Number.isFinite(ig) || ig < 0 || ig > 100) return "IGST % must be between 0 and 100.";
+      }
+      return "";
     }
-    if (d.taxability_status === "NON_GST" && !d.non_gst_reason) {
-      return "Non-GST Reason is required for NON_GST.";
-    }
-    if (["TAXABLE", "EXEMPT", "NIL_RATED"].includes(d.taxability_status)) {
-      if (!d.notification_no.trim()) return `Notification No. is required for ${d.taxability_status}.`;
-      if (!d.schedule_sl_no.trim()) return `Schedule & Sl. No. is required for ${d.taxability_status}.`;
+    if (step === 3) {
+      if (d.evidence_date && !toIso(d.evidence_date)) return "Source / Notif. Date must be valid (ISO YYYY-MM-DD).";
+      if (["TAXABLE", "EXEMPT", "NIL_RATED"].includes(d.taxability_status)) {
+        if (!d.notification_no.trim()) return `Notification No. is required for ${d.taxability_status}.`;
+        if (!d.schedule_sl_no.trim()) return `Schedule & Sl. No. is required for ${d.taxability_status}.`;
+      }
+      return "";
     }
     return "";
+  }
+
+  function validateDraft(d, isDraftSave = false) {
+    const s1 = validateStep(1, d);
+    if (s1) return { step: 1, message: s1 };
+    const s2 = validateStep(2, d);
+    if (s2) return { step: 2, message: s2 };
+    if (!isDraftSave) {
+      const s3 = validateStep(3, d);
+      if (s3) return { step: 3, message: s3 };
+    } else if (d.evidence_date && !toIso(d.evidence_date)) {
+      return { step: 3, message: "Source / Notif. Date must be valid (ISO YYYY-MM-DD)." };
+    }
+    return null;
   }
 
   function labelForOption(list, value) {
@@ -300,11 +347,12 @@
 
     const state = {
       activeView: opts.view === "register" ? "register" : "entry",
+      wizardStep: 1,
       rawRows: [],
       rows: [],
       activeCount: 0,
       suggestions: {
-        mappingCodes: [], classificationNames: [], taxTypes: [], hsnCodes: [],
+        mappingCodes: [], applicableTags: [], classificationNames: [], taxTypes: [], hsnCodes: [],
         descriptions: [], acts: [], sections: [], notifications: [], scheduleSlNos: [], circulars: []
       },
       customOpts: loadCustomOpts(),
@@ -314,13 +362,18 @@
       editingCode: "",
       editingIsPreset: false,
       draft: emptyDraft(),
+      tagSearch: "",
       search: "",
       supplyFilter: "",
       asOfDate: todayIso(),
       hsnResults: [],
+      importModalOpen: false,
+      importStatus: "DRAFT",
+      importFileName: "",
+      importBusy: false,
       pendingImport: null,
       confirmDelete: false,
-      openCombo: null // { field, hi, options }
+      openCombo: null // { field, hi, opts }
     };
 
     const comboFieldHtml = ({ id, name, dataF, label, placeholder, reqClass = "", mono = false, wide = false }) => `
@@ -367,26 +420,55 @@
               <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-clone-current>Clone to Editable Copy</button>
             </div>
 
-            <!-- BLOCK 1: ITEM & HSN -->
-            <div class="gtr-block">
-              <h3 class="gtr-block-title">1. Item &amp; HSN</h3>
+            <!-- STEPPER WIZARD BAR (Step 1 → 2 → 3) -->
+            <div class="gtr-stepper" role="tablist" aria-label="GST Entry Wizard Steps">
+              <button type="button" role="tab" class="gtr-step is-active" data-gtr-step-tab="1" aria-selected="true">
+                <span class="gtr-step-num">1</span>
+                <span class="gtr-step-txt"><strong>Item, Tags &amp; HSN</strong><small>Supply, mapping, tags &amp; HSN/SAC</small></span>
+              </button>
+              <button type="button" role="tab" class="gtr-step" data-gtr-step-tab="2" aria-selected="false">
+                <span class="gtr-step-num">2</span>
+                <span class="gtr-step-txt"><strong>Taxability, Charge &amp; Rates</strong><small>Taxability, FCM/RCM, dates &amp; %</small></span>
+              </button>
+              <button type="button" role="tab" class="gtr-step" data-gtr-step-tab="3" aria-selected="false">
+                <span class="gtr-step-num">3</span>
+                <span class="gtr-step-txt"><strong>Legal Source &amp; Save</strong><small>Act, notification &amp; schedule ref</small></span>
+              </button>
+            </div>
+
+            <!-- STEP 1: ITEM, TAGS & HSN -->
+            <div class="gtr-block" data-gtr-step-pane="1">
+              <h3 class="gtr-block-title">Step 1 · Item, Tags &amp; HSN</h3>
               <div class="gtr-row gtr-row-2">
                 ${comboFieldHtml({ id: "supply_type", name: "supply_type", dataF: "supply_type", label: "Type of Supply *", placeholder: "Select SERVICES or GOODS", reqClass: "is-req-emph" })}
-                ${comboFieldHtml({ id: "mapping_code", name: "mapping_code", dataF: "internal_code", label: "Mapping Code", placeholder: "Search or add code (e.g. SRV-GTA-12)", mono: true })}
+                ${comboFieldHtml({ id: "mapping_code", name: "mapping_code", dataF: "internal_code", label: "Mapping Code", placeholder: "Search or create code (e.g. SRV-GTA-12)", mono: true })}
               </div>
               <div class="gtr-row gtr-row-2">
-                ${comboFieldHtml({ id: "classification_name", name: "classification_name", dataF: "classification_name", label: "Classification Name *", placeholder: "Search or add classification name", reqClass: "is-req-emph" })}
-                ${comboFieldHtml({ id: "tax_type", name: "tax_type", dataF: "tax_type", label: "Tax Type *", placeholder: "Search or add tax type", reqClass: "is-req-emph" })}
+                ${comboFieldHtml({ id: "classification_name", name: "classification_name", dataF: "classification_name", label: "Classification Name *", placeholder: "Search or create classification name", reqClass: "is-req-emph" })}
+                ${comboFieldHtml({ id: "tax_type", name: "tax_type", dataF: "tax_type", label: "Tax Type *", placeholder: "Search or create tax type", reqClass: "is-req-emph" })}
               </div>
               <div class="gtr-row gtr-row-2">
-                ${comboFieldHtml({ id: "hsn_sac_code", name: "hsn_sac_code", dataF: "hsn_sac_code", label: "HSN / SAC Code *", placeholder: "Search CBIC catalog or add code", reqClass: "is-req-emph", mono: true, wide: true })}
+                ${comboFieldHtml({ id: "hsn_sac_code", name: "hsn_sac_code", dataF: "hsn_sac_code", label: "HSN / SAC Code *", placeholder: "Search CBIC catalog or create 2–8 digit code", reqClass: "is-req-emph", mono: true, wide: true })}
                 ${comboFieldHtml({ id: "goods_description", name: "goods_description", dataF: "description", label: "Description", placeholder: "Auto-filled from HSN/SAC or add custom" })}
+              </div>
+              <div class="gtr-row gtr-row-1">
+                <div class="gtr-field" data-wrap="applicable_tags">
+                  <label for="${esc(idOf("applicable_tags"))}">Applicable Ledgers / Tags (Multi-Select &amp; Creatable)</label>
+                  <div class="gtr-multi-wrap" data-gtr-multi-wrap>
+                    <div class="gtr-chips" data-gtr-tag-chips></div>
+                    <div class="gtr-combo-wrap" data-combo="applicable_tags">
+                      <input type="text" id="${esc(idOf("applicable_tags"))}" name="applicable_tags" data-combo-input="applicable_tags" class="gtr-input" placeholder="Search ledger/tag or type to + Create new tag (saved as draft)..." autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false">
+                      <button type="button" class="gtr-combo-toggle" data-combo-toggle="applicable_tags" tabindex="-1" aria-label="Show Applicable Ledgers or Tags options">▾</button>
+                      <div class="gtr-combo-menu is-wide" data-combo-menu="applicable_tags" role="listbox" hidden></div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <!-- BLOCK 2: TAX & DATE -->
-            <div class="gtr-block">
-              <h3 class="gtr-block-title">2. Tax &amp; Date</h3>
+            <!-- STEP 2: TAXABILITY, CHARGE & RATES -->
+            <div class="gtr-block" data-gtr-step-pane="2" hidden>
+              <h3 class="gtr-block-title">Step 2 · Taxability, Charge &amp; Rates</h3>
               <div class="gtr-row gtr-row-2">
                 ${comboFieldHtml({ id: "taxability_status", name: "taxability_status", dataF: "taxability_status", label: "Taxability Status *", placeholder: "Select taxability status", reqClass: "is-req-emph" })}
                 <div class="gtr-field">
@@ -397,6 +479,12 @@
               </div>
               <div class="gtr-row gtr-row-1" data-wrap-charge>
                 ${comboFieldHtml({ id: "charge_mechanism", name: "charge_mechanism", dataF: "charge_mechanism", label: "Charge (FCM / RCM) *", placeholder: "Select Forward Charge (FCM) or Reverse Charge (RCM)", reqClass: "is-req-emph" })}
+              </div>
+              <div class="gtr-row gtr-row-1" data-wrap-sch3 hidden>
+                ${comboFieldHtml({ id: "schedule_iii_para", name: "schedule_iii_para", dataF: "schedule_iii_para", label: "Schedule III Para *", placeholder: "Select Schedule III Para (Para 1 to Para 10)", reqClass: "is-req-emph" })}
+              </div>
+              <div class="gtr-row gtr-row-1" data-wrap-nongst hidden>
+                ${comboFieldHtml({ id: "non_gst_reason", name: "non_gst_reason", dataF: "non_gst_reason", label: "Non-GST Reason *", placeholder: "Select Sec 9(1) Liquor/ENA or Sec 9(2) Petroleum", reqClass: "is-req-emph" })}
               </div>
               <div class="gtr-row gtr-row-4">
                 <div class="gtr-field">
@@ -418,9 +506,9 @@
               </div>
             </div>
 
-            <!-- BLOCK 3: LEGAL SOURCE -->
-            <div class="gtr-block">
-              <h3 class="gtr-block-title">3. Legal Source</h3>
+            <!-- STEP 3: LEGAL SOURCE & AUDIT -->
+            <div class="gtr-block" data-gtr-step-pane="3" hidden>
+              <h3 class="gtr-block-title">Step 3 · Legal Source &amp; Audit</h3>
               <div class="gtr-row gtr-row-2">
                 ${comboFieldHtml({ id: "act_name", name: "act_name", dataF: "act_name", label: "Act", placeholder: "CGST Act, 2017" })}
                 ${comboFieldHtml({ id: "section_no", name: "section_no", dataF: "section_no", label: "Section", placeholder: "e.g. Sec 9(1) or Sec 7(2)" })}
@@ -437,11 +525,16 @@
                 </div>
                 ${comboFieldHtml({ id: "circular_no", name: "circular_no", dataF: "circular_no", label: "Circular No. (Opt.)", placeholder: "e.g. 177/09/2022-TRU" })}
               </div>
-              <div class="gtr-row gtr-row-1" data-wrap-sch3 hidden>
-                ${comboFieldHtml({ id: "schedule_iii_para", name: "schedule_iii_para", dataF: "schedule_iii_para", label: "Schedule III Para *", placeholder: "Select Schedule III Para (Para 1 to Para 10)", reqClass: "is-req-emph" })}
-              </div>
-              <div class="gtr-row gtr-row-1" data-wrap-nongst hidden>
-                ${comboFieldHtml({ id: "non_gst_reason", name: "non_gst_reason", dataF: "non_gst_reason", label: "Non-GST Reason *", placeholder: "Select Sec 9(1) Liquor/ENA or Sec 9(2) Petroleum", reqClass: "is-req-emph" })}
+            </div>
+
+            <!-- WIZARD BACK / NEXT / SAVE BAR -->
+            <div class="gtr-step-nav">
+              <span class="gtr-step-hint" data-gtr-step-hint>Step 1 of 3</span>
+              <div class="gtr-step-nav-right">
+                <button type="button" class="gtr-btn" data-gtr-step-prev hidden>← Back</button>
+                <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-step-next>Next Step →</button>
+                <button type="button" class="gtr-btn gtr-btn-draft" data-gtr-save-draft hidden>Save as Draft</button>
+                <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-save-final hidden>Save Record (Ctrl+A)</button>
               </div>
             </div>
           </div>
@@ -474,15 +567,13 @@
 
             <div class="gtr-reg-filter-right">
               <button type="button" class="gtr-btn" data-gtr-refresh>↻ Refresh</button>
-              <button type="button" class="gtr-btn" data-gtr-tpl>↓ Template</button>
-              <label for="${idOf("import_excel_file")}" class="gtr-btn" style="cursor:pointer;">↑ Import Excel</label>
-              <input type="file" id="${idOf("import_excel_file")}" name="import_excel_file" data-gtr-file accept=".xlsx" hidden>
-              <button type="button" class="gtr-btn" data-gtr-exp>↓ Export</button>
+              <button type="button" class="gtr-btn" data-gtr-tpl>↓ Download Template</button>
+              <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-imp-open>↑ Upload Excel</button>
+              <button type="button" class="gtr-btn" data-gtr-exp>↓ Export Data</button>
               <button type="button" class="gtr-btn gtr-btn-danger" data-gtr-del>Delete (<span data-gtr-sel-count>0</span>)</button>
             </div>
           </div>
 
-          <div class="gtr-reg-strip is-imp" data-gtr-imp-box hidden></div>
           <div class="gtr-reg-strip is-del" data-gtr-del-box hidden></div>
 
           <div class="gtr-table-wrap">
@@ -494,18 +585,31 @@
                   <th>Supply</th>
                   <th>HSN/SAC</th>
                   <th>Classification</th>
-                  <th>Status</th>
+                  <th>Taxability</th>
                   <th>Charge</th>
                   <th class="is-num">IGST %</th>
                   <th class="is-num">CGST %</th>
                   <th class="is-num">SGST %</th>
                   <th>From</th>
                   <th>Notification</th>
+                  <th>Workflow</th>
                   <th>Rate State</th>
                 </tr>
               </thead>
               <tbody data-gtr-tbody></tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- DRAG-AND-DROP EXCEL UPLOAD MODAL -->
+        <div class="gtr-modal-bg" data-gtr-imp-modal hidden role="dialog" aria-modal="true" aria-labelledby="${idOf("imp_modal_title")}">
+          <div class="gtr-modal">
+            <header class="gtr-modal-head">
+              <h4 id="${idOf("imp_modal_title")}">Upload Excel · GST Rate Classification</h4>
+              <button type="button" class="gtr-modal-close" data-gtr-imp-close aria-label="Close Upload Excel modal">×</button>
+            </header>
+            <div class="gtr-modal-body" data-gtr-imp-body></div>
+            <footer class="gtr-modal-foot" data-gtr-imp-foot></footer>
           </div>
         </div>
 
@@ -520,7 +624,7 @@
     const root = host.querySelector("[data-gtr-root]");
     const stEl = root.querySelector("[data-gtr-status]");
     const setSt = (m, k = "") => { stEl.textContent = m; stEl.className = "gtr-status" + (k ? ` ${k}` : ""); };
-    const impBox = root.querySelector("[data-gtr-imp-box]");
+    const impModal = root.querySelector("[data-gtr-imp-modal]");
     const delBox = root.querySelector("[data-gtr-del-box]");
 
     // Field configuration: fixed (searchable only) vs addable (searchable + persistent custom add)
@@ -533,6 +637,11 @@
       internal_code: {
         fixed: false,
         options: () => mergeUniqueStrings(state.suggestions.mappingCodes, state.customOpts.internal_code).map(v => ({ value: v, label: v }))
+      },
+      applicable_tags: {
+        fixed: false,
+        isMulti: true,
+        options: () => mergeUniqueStrings(state.suggestions.applicableTags, state.customOpts.applicable_tags).map(v => ({ value: v, label: v }))
       },
       classification_name: {
         fixed: false,
@@ -576,7 +685,7 @@
             sub: `${it.type} · ${fmtRate(it.defaultRate)}%`,
             raw: it
           }));
-          const fromCustom = (state.customOpts.hsn_sac_code || []).map(v => ({ value: v, label: v, sub: "CUSTOM" }));
+          const fromCustom = mergeUniqueStrings(state.suggestions.hsnCodes, state.customOpts.hsn_sac_code).map(v => ({ value: v, label: v, sub: "SAVED" }));
           const seen = new Set();
           return [...fromResults, ...fromCustom].filter(o => {
             const k = o.value.toLowerCase();
@@ -588,9 +697,40 @@
       }
     };
 
+    const SUGGESTION_KEY_MAP = {
+      internal_code: "mappingCodes",
+      applicable_tags: "applicableTags",
+      classification_name: "classificationNames",
+      tax_type: "taxTypes",
+      hsn_sac_code: "hsnCodes",
+      description: "descriptions",
+      act_name: "acts",
+      section_no: "sections",
+      notification_no: "notifications",
+      schedule_sl_no: "scheduleSlNos",
+      circular_no: "circulars"
+    };
+
+    async function saveDraftOption(fieldKey, rawVal) {
+      const clean = String(rawVal || "").trim();
+      if (!clean) return;
+      saveCustomOpt(fieldKey, clean);
+      state.customOpts = loadCustomOpts();
+      const sKey = SUGGESTION_KEY_MAP[fieldKey];
+      if (sKey) {
+        state.suggestions[sKey] = mergeUniqueStrings(state.suggestions[sKey], [clean]);
+      }
+      try {
+        await apiJson(`${API}/draft-value`, { field_key: fieldKey, field_value: clean }, "POST");
+      } catch (e) {
+        setSt(`Saved "${clean}" locally (server sync warning: ${e.message}).`, "warn");
+      }
+    }
+
     function displayValueForCombo(field) {
-      const val = state.draft[field] ?? "";
       const cfg = FIELD_CONFIG[field];
+      if (cfg?.isMulti) return state.tagSearch;
+      const val = state.draft[field] ?? "";
       if (cfg?.fixed) return labelForOption(cfg.options(), val);
       return String(val);
     }
@@ -656,10 +796,20 @@
         ? rawList.filter(o => o.value.toLowerCase().includes(qLow) || o.label.toLowerCase().includes(qLow))
         : rawList;
 
-      const exactMatch = q && rawList.some(o => o.value.toLowerCase() === qLow || o.label.toLowerCase() === qLow);
-      const opts = filtered.slice(0, 60).map(o => ({ kind: "pick", ...o }));
+      const selectedTagSet = cfg.isMulti
+        ? new Set((state.draft.applicable_tags || []).map(t => t.toLowerCase()))
+        : null;
+      const visibleList = selectedTagSet
+        ? filtered.filter(o => !selectedTagSet.has(o.value.toLowerCase()))
+        : filtered;
+
+      const exactMatch = q && (
+        rawList.some(o => o.value.toLowerCase() === qLow || o.label.toLowerCase() === qLow) ||
+        (selectedTagSet && selectedTagSet.has(qLow))
+      );
+      const opts = visibleList.slice(0, 60).map(o => ({ kind: "pick", ...o }));
       if (!cfg.fixed && q && !exactMatch) {
-        opts.push({ kind: "add", value: q, label: `+ Add "${q}"`, sub: "SAVE" });
+        opts.push({ kind: "add", value: q, label: `+ Create "${q}"`, sub: "DRAFT DB" });
       }
 
       state.openCombo = { field, hi: opts.length ? 0 : -1, opts };
@@ -687,13 +837,41 @@
       if (activeEl) activeEl.scrollIntoView({ block: "nearest" });
     }
 
+    function paintTagChips() {
+      const box = root.querySelector("[data-gtr-tag-chips]");
+      const wrap = root.querySelector("[data-gtr-multi-wrap]");
+      if (wrap) wrap.classList.toggle("is-disabled", Boolean(state.editingIsPreset));
+      if (!box) return;
+      const tags = Array.isArray(state.draft.applicable_tags) ? state.draft.applicable_tags : [];
+      box.innerHTML = tags.map((t, idx) => `
+        <span class="gtr-chip">${esc(t)}${state.editingIsPreset ? "" : `<button type="button" class="gtr-chip-x" data-gtr-tag-rm="${idx}" aria-label="Remove tag ${esc(t)}">×</button>`}</span>
+      `).join("");
+    }
+
     function commitComboSelection(field, opt) {
       const cfg = FIELD_CONFIG[field];
       if (!cfg || !opt) return;
+      if (cfg.isMulti) {
+        const val = String(opt.value || "").trim();
+        if (!val) return;
+        if (!Array.isArray(state.draft.applicable_tags)) state.draft.applicable_tags = [];
+        if (!state.draft.applicable_tags.some(t => t.toLowerCase() === val.toLowerCase())) {
+          state.draft.applicable_tags.push(val);
+        }
+        state.tagSearch = "";
+        if (opt.kind === "add") {
+          saveDraftOption("applicable_tags", val);
+          setSt(`Created draft option "${val}" in database and added to tags.`, "success");
+        }
+        closeAllCombos();
+        paintForm();
+        const inp = root.querySelector('[data-combo-input="applicable_tags"]');
+        if (inp) inp.focus();
+        return;
+      }
       if (opt.kind === "add" && !cfg.fixed) {
-        saveCustomOpt(field, opt.value);
-        state.customOpts = loadCustomOpts();
-        setSt(`Added "${opt.value}" permanently to ${field.replace(/_/g, " ")} list.`, "success");
+        saveDraftOption(field, opt.value);
+        setSt(`Created draft option "${opt.value}" in database for ${field.replace(/_/g, " ")}.`, "success");
       }
       state.draft[field] = opt.value;
       if (cfg.isHsn && opt.raw) {
@@ -766,6 +944,9 @@
       root.querySelector("[data-hint-eff]").textContent = d.effective_from ? `Display: ${fmtDisplayDate(d.effective_from)} (stored ISO: ${toIso(d.effective_from)})` : "";
       root.querySelector("[data-hint-src]").textContent = d.evidence_date ? `Display: ${fmtDisplayDate(d.evidence_date)}` : "Optional ISO date";
 
+      paintTagChips();
+      paintWizard();
+
       const modeEl = root.querySelector("[data-gtr-form-mode]");
       const presetNote = root.querySelector("[data-gtr-preset-note]");
       const saveBtn = root.querySelector("[data-gtr-save]");
@@ -778,7 +959,8 @@
         saveBtn.hidden = true;
         cloneBtns.forEach(b => { b.hidden = false; });
       } else if (state.editingId) {
-        modeEl.textContent = `EDITING · ${state.editingCode}`;
+        const wf = String(state.draft.verification_status || "APPROVED").toUpperCase();
+        modeEl.textContent = `EDITING · ${state.editingCode} (${wf})`;
         presetNote.hidden = true;
         saveBtn.hidden = false;
         saveBtn.textContent = "Update Record (Ctrl+A)";
@@ -790,6 +972,41 @@
         saveBtn.textContent = "Save Record (Ctrl+A)";
         cloneBtns.forEach(b => { b.hidden = true; });
       }
+    }
+
+    function paintWizard() {
+      const s = state.wizardStep;
+      const locked = state.editingIsPreset;
+      root.querySelectorAll("[data-gtr-step-pane]").forEach(p => {
+        p.hidden = Number(p.dataset.gtrStepPane) !== s;
+      });
+      root.querySelectorAll("[data-gtr-step-tab]").forEach(b => {
+        const n = Number(b.dataset.gtrStepTab);
+        const active = n === s;
+        const done = n < s;
+        b.classList.toggle("is-active", active);
+        b.classList.toggle("is-done", done);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      root.querySelector("[data-gtr-step-hint]").textContent = `Step ${s} of 3`;
+      root.querySelector("[data-gtr-step-prev]").hidden = s <= 1;
+      root.querySelector("[data-gtr-step-next]").hidden = s >= 3;
+      root.querySelector("[data-gtr-save-draft]").hidden = locked || s < 3;
+      root.querySelector("[data-gtr-save-final]").hidden = locked || s < 3;
+      const finalBtn = root.querySelector("[data-gtr-save-final]");
+      if (finalBtn) finalBtn.textContent = state.editingId ? "Update Record (Ctrl+A)" : "Save Record (Ctrl+A)";
+    }
+
+    function goToStep(nextStep, validateCurrent = false) {
+      const target = Math.max(1, Math.min(3, Number(nextStep) || 1));
+      if (validateCurrent && target > state.wizardStep && !state.editingIsPreset) {
+        syncInputsToDraft();
+        const err = validateStep(state.wizardStep, state.draft);
+        if (err) { setSt(err, "error"); return; }
+      }
+      closeAllCombos();
+      state.wizardStep = target;
+      paintWizard();
     }
 
     function filteredRows() {
@@ -826,6 +1043,8 @@
         const chargeTxt = r.taxability_status === "TAXABLE" ? (r.charge_mechanism || "FCM") : "—";
         const statusTxt = String(r.taxability_status || "—").toUpperCase();
         const notifTxt = r.notification_no || (r.schedule_iii_para ? `Sch III ${r.schedule_iii_para.replace("PARA_", "Para ")}` : (r.non_gst_reason === "SEC_9_2_PETROLEUM_FIVE" ? "Sec 9(2)" : (r.non_gst_reason === "SEC_9_1_ALCOHOLIC_LIQUOR" ? "Sec 9(1)" : "—")));
+        const wfRaw = String(r.verification_status || "APPROVED").toUpperCase();
+        const wfCls = wfRaw === "DRAFT" ? "gtr-wf-draft" : (wfRaw === "PENDING_REVIEW" ? "gtr-wf-pending" : (wfRaw === "REJECTED" ? "gtr-wf-rejected" : "gtr-wf-approved"));
         return `
           <tr data-gtr-row="${rid}" class="${r.rate_status === "HISTORY" ? "is-history " : ""}${isChecked ? "is-checked " : ""}${isCursor ? "is-cursor" : ""}">
             <td class="is-chk">
@@ -842,10 +1061,11 @@
             <td class="is-num">${fmtRate(r.sgst_rate)}</td>
             <td class="gtr-mono">${esc(toIso(r.effective_from) || "—")}</td>
             <td title="${esc(notifTxt)}">${esc(notifTxt)}</td>
+            <td class="gtr-mono ${wfCls}">${esc(wfRaw)}</td>
             <td class="gtr-mono">${esc(r.rate_status || "—")}</td>
           </tr>
         `;
-      }).join("") || `<tr><td colspan="13" class="gtr-empty">No matching GST rate records. Press F4 to add a new record or import Excel.</td></tr>`;
+      }).join("") || `<tr><td colspan="14" class="gtr-empty">No matching GST rate records. Press F4 to add a new record or click Upload Excel.</td></tr>`;
 
       paintShortcuts();
       paintDeleteStrip();
@@ -876,19 +1096,97 @@
         </div>`;
     }
 
-    function paintImportStrip() {
-      if (!state.pendingImport) { impBox.hidden = true; return; }
-      const { preview } = state.pendingImport;
-      impBox.hidden = false;
-      impBox.innerHTML = `
-        <div>
-          <strong>Excel Preview:</strong> ${preview.summary.valid} valid, ${preview.summary.invalid} invalid row(s)
-          ${preview.invalidRows.length ? ` — <span style="color:#8c1d18;">${preview.invalidRows.slice(0, 4).map(x => `Row ${x.rowNum}: ${esc(x.reason)}`).join(" | ")}</span>` : ""}
+    function paintImportModal() {
+      impModal.hidden = !state.importModalOpen;
+      if (!state.importModalOpen) return;
+      const body = impModal.querySelector("[data-gtr-imp-body]");
+      const foot = impModal.querySelector("[data-gtr-imp-foot]");
+      const p = state.pendingImport?.preview || null;
+      const invalidRows = p?.invalidRows || [];
+      const validCount = p?.summary?.valid || 0;
+      const invalidCount = p?.summary?.invalid || 0;
+      const totalCount = p?.summary?.total ?? (validCount + invalidCount);
+      const stId = idOf("upload_import_status");
+      const fileId = idOf("upload_excel_file");
+
+      body.innerHTML = `
+        <div class="gtr-modal-row">
+          <div>
+            <label for="${esc(stId)}">Import Rows As</label>
+            <select id="${esc(stId)}" name="upload_import_status" data-gtr-imp-status class="gtr-input gtr-input-plain" style="width:200px;font-size:12.5px;">
+              <option value="DRAFT"${state.importStatus === "DRAFT" ? " selected" : ""}>DRAFT (Recommended)</option>
+              <option value="APPROVED"${state.importStatus === "APPROVED" ? " selected" : ""}>APPROVED</option>
+            </select>
+          </div>
+          <button type="button" class="gtr-btn" data-gtr-tpl>↓ Download Template (.xlsx)</button>
         </div>
-        <div style="display:flex;gap:6px;">
-          <button type="button" class="gtr-btn" data-gtr-imp-cancel>Cancel</button>
-          ${preview.summary.valid > 0 ? `<button type="button" class="gtr-btn gtr-btn-primary" data-gtr-imp-commit>Upload (${preview.summary.valid})</button>` : ""}
-        </div>`;
+
+        <label for="${esc(fileId)}" class="gtr-dropzone" data-gtr-dropzone>
+          <strong>${state.importBusy ? "Validating Excel file…" : (state.importFileName ? esc(state.importFileName) : "Drag & Drop .xlsx File Here (or Click to Browse)")}</strong>
+          <span>Use the 2-sheet Template (Instructions + GST_Master_Upload). Validates mandatory fields, HSN/SAC format, dates &amp; IGST = CGST + SGST.</span>
+          <input type="file" id="${esc(fileId)}" name="upload_excel_file" data-gtr-file accept=".xlsx" hidden>
+        </label>
+
+        ${p ? `
+          <div class="gtr-imp-summary">
+            <div class="gtr-imp-card"><b>${totalCount}</b><span>Total Rows</span></div>
+            <div class="gtr-imp-card is-valid"><b>${validCount}</b><span>Valid (Ready)</span></div>
+            <div class="gtr-imp-card is-err"><b>${invalidCount}</b><span>Errors Found</span></div>
+          </div>
+          ${invalidRows.length ? `
+            <div class="gtr-err-wrap">
+              <table class="gtr-err-table">
+                <thead>
+                  <tr><th>Row #</th><th>HSN / SAC</th><th>Classification</th><th>Validation Error</th></tr>
+                </thead>
+                <tbody>
+                  ${invalidRows.map(er => `
+                    <tr>
+                      <td class="gtr-mono">${esc(er.rowNum)}</td>
+                      <td class="gtr-mono">${esc(er.hsn || "—")}</td>
+                      <td>${esc(er.name || "—")}</td>
+                      <td class="is-err-msg">${esc(er.reason)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : `<div style="font-size:12.5px;color:#164e2e;font-weight:600;">All ${validCount} row(s) passed validation and are ready to import as ${esc(state.importStatus)}.</div>`}
+        ` : ""}
+      `;
+
+      foot.innerHTML = `
+        <div>
+          ${invalidRows.length ? `<button type="button" class="gtr-btn" data-gtr-imp-err-dl>↓ Download Error Report (.xlsx)</button>` : ""}
+        </div>
+        <div class="gtr-modal-foot-right">
+          <button type="button" class="gtr-btn" data-gtr-imp-close>Cancel</button>
+          ${validCount > 0 ? `<button type="button" class="gtr-btn gtr-btn-primary" data-gtr-imp-commit>Import Valid Rows (${validCount}) as ${esc(state.importStatus)}</button>` : ""}
+        </div>
+      `;
+    }
+
+    async function handleExcelFile(f) {
+      if (!f) return;
+      state.importFileName = f.name;
+      state.importBusy = true;
+      paintImportModal();
+      try {
+        const base64 = await fileToBase64(f);
+        const preview = await apiJson(`${API}/gst_service_item/import.xlsx`, {
+          mode: "preview",
+          base64,
+          importStatus: state.importStatus
+        }, "POST");
+        state.pendingImport = { base64, preview };
+        setSt(`Excel preview ready: ${preview.summary.valid} valid, ${preview.summary.invalid} error(s).`, preview.summary.invalid ? "warn" : "success");
+      } catch (e) {
+        state.pendingImport = null;
+        setSt(e.message, "error");
+      } finally {
+        state.importBusy = false;
+        paintImportModal();
+      }
     }
 
     function applyAsOf() {
@@ -922,6 +1220,8 @@
       state.editingId = null;
       state.editingCode = "";
       state.editingIsPreset = false;
+      state.wizardStep = 1;
+      state.tagSearch = "";
       state.draft = emptyDraft();
       closeAllCombos();
       paintForm();
@@ -933,9 +1233,12 @@
       state.editingId = Number(rec.id);
       state.editingCode = rec.record_code;
       state.editingIsPreset = Boolean(rec.is_system_preset);
+      state.wizardStep = 1;
+      state.tagSearch = "";
       state.draft = {
         supply_type: rec.supply_type || "SERVICES",
         internal_code: rec.internal_code || "",
+        applicable_tags: parseTagList(rec.applicable_tags),
         classification_name: rec.classification_name || "",
         tax_type: rec.tax_type || "",
         hsn_sac_code: rec.hsn_sac_code || "",
@@ -954,7 +1257,8 @@
         notification_no: rec.notification_no || "",
         schedule_sl_no: rec.schedule_sl_no || "",
         circular_no: rec.circular_no || "",
-        evidence_date: toIso(rec.evidence_date) || ""
+        evidence_date: toIso(rec.evidence_date) || "",
+        verification_status: String(rec.verification_status || "APPROVED").toUpperCase()
       };
       paintForm();
       switchView("entry");
@@ -974,36 +1278,54 @@
       } catch (e) { setSt(e.message, "error"); }
     }
 
-    async function saveForm() {
-      if (state.editingIsPreset) {
-        setSt("Locked system presets cannot be modified. Click Clone to Editable Copy first.", "warn");
-        return;
-      }
-      // Sync plain inputs before saving
+    function syncInputsToDraft() {
       ["effective_from", "igst_rate", "cess_rate", "evidence_date"].forEach(k => {
         const el = root.querySelector(`[data-f="${k}"]`);
         if (el) state.draft[k] = el.value;
       });
-      // Sync addable combobox typed text even if user didn't click "+ Add"
       Object.keys(FIELD_CONFIG).forEach(f => {
         const cfg = FIELD_CONFIG[f];
-        if (cfg.fixed) return;
+        if (cfg.fixed || cfg.isMulti) return;
         const inp = root.querySelector(`[data-combo-input="${f}"]`);
         if (inp) {
           const val = inp.value.trim();
           state.draft[f] = val;
-          if (val) saveCustomOpt(f, val);
         }
       });
-      state.customOpts = loadCustomOpts();
       syncRateMath(state.draft);
+    }
 
-      const err = validateDraft(state.draft);
-      if (err) { setSt(err, "error"); return; }
+    async function saveForm(targetStatus = "APPROVED") {
+      if (state.editingIsPreset) {
+        setSt("Locked system presets cannot be modified. Click Clone to Editable Copy first.", "warn");
+        return;
+      }
+      syncInputsToDraft();
+      const isDraftSave = targetStatus === "DRAFT";
+      const errObj = validateDraft(state.draft, isDraftSave);
+      if (errObj) {
+        if (state.wizardStep !== errObj.step) {
+          state.wizardStep = errObj.step;
+          paintWizard();
+        }
+        setSt(errObj.message, "error");
+        return;
+      }
+      // Persist any newly typed creatable options into DB as draft values
+      const persistJobs = [];
+      Object.keys(FIELD_CONFIG).forEach(f => {
+        const cfg = FIELD_CONFIG[f];
+        if (cfg.fixed || cfg.isMulti) return;
+        const val = String(state.draft[f] || "").trim();
+        if (val) persistJobs.push(saveDraftOption(f, val));
+      });
+      if (persistJobs.length) await Promise.allSettled(persistJobs);
 
       try {
         const payload = {
           ...state.draft,
+          applicable_tags: Array.isArray(state.draft.applicable_tags) ? state.draft.applicable_tags.join(", ") : "",
+          verification_status: isDraftSave ? "DRAFT" : "APPROVED",
           effective_from: toIso(state.draft.effective_from),
           evidence_date: state.draft.evidence_date ? toIso(state.draft.evidence_date) : ""
         };
@@ -1011,12 +1333,12 @@
           const res = await apiJson(`${API}/gst_service_item/${state.editingId}`, payload, "PATCH");
           clearForm();
           await load();
-          setSt(res.message || "Record updated.", "success");
+          setSt(res.message || `Record updated (${payload.verification_status}).`, "success");
         } else {
           const res = await apiJson(`${API}/gst_service_item`, payload, "POST");
           clearForm();
           await load();
-          setSt(res.message || "Record saved.", "success");
+          setSt(res.message || `Record saved as ${payload.verification_status}.`, "success");
         }
       } catch (e) { setSt(e.message, "error"); }
     }
@@ -1058,7 +1380,8 @@
       if (inp) {
         const f = inp.dataset.comboInput;
         const cfg = FIELD_CONFIG[f];
-        if (!cfg.fixed) state.draft[f] = inp.value;
+        if (cfg.isMulti) state.tagSearch = inp.value;
+        else if (!cfg.fixed) state.draft[f] = inp.value;
         if (f === "hsn_sac_code") queryHsn(inp.value);
         openCombo(f, inp.value);
         return;
@@ -1132,24 +1455,55 @@
         paintRegister();
         return;
       }
+      if (ev.target.matches("[data-gtr-imp-status]")) {
+        state.importStatus = ev.target.value === "APPROVED" ? "APPROVED" : "DRAFT";
+        paintImportModal();
+        return;
+      }
       if (ev.target.matches("[data-gtr-file]")) {
         const f = ev.target.files?.[0];
         ev.target.value = "";
-        if (!f) return;
-        (async () => {
-          try {
-            setSt("Validating Excel file…");
-            const base64 = await fileToBase64(f);
-            const preview = await apiJson(`${API}/gst_service_item/import.xlsx`, { mode: "preview", base64 }, "POST");
-            state.pendingImport = { base64, preview };
-            paintImportStrip();
-            setSt(`Excel preview ready: ${preview.summary.valid} valid, ${preview.summary.invalid} invalid.`, preview.summary.invalid ? "warn" : "success");
-          } catch (e) { setSt(e.message, "error"); }
-        })();
+        handleExcelFile(f);
       }
     });
 
+    // Drag-and-drop listeners for the Excel Upload Modal
+    root.addEventListener("dragover", ev => {
+      const dz = ev.target.closest("[data-gtr-dropzone]");
+      if (!dz) return;
+      ev.preventDefault();
+      dz.classList.add("is-drag");
+    });
+    root.addEventListener("dragleave", ev => {
+      const dz = ev.target.closest("[data-gtr-dropzone]");
+      if (dz && !dz.contains(ev.relatedTarget)) dz.classList.remove("is-drag");
+    });
+    root.addEventListener("drop", ev => {
+      const dz = ev.target.closest("[data-gtr-dropzone]");
+      if (!dz) return;
+      ev.preventDefault();
+      dz.classList.remove("is-drag");
+      const f = ev.dataTransfer?.files?.[0];
+      if (f) handleExcelFile(f);
+    });
+
     root.addEventListener("click", async ev => {
+      // Remove multi-select tag chip
+      const rmTag = ev.target.closest("[data-gtr-tag-rm]");
+      if (rmTag && !state.editingIsPreset) {
+        const idx = Number(rmTag.dataset.gtrTagRm);
+        if (Array.isArray(state.draft.applicable_tags) && idx >= 0) {
+          state.draft.applicable_tags.splice(idx, 1);
+          paintTagChips();
+        }
+        return;
+      }
+      // Stepper wizard tabs / buttons
+      const stepTab = ev.target.closest("[data-gtr-step-tab]");
+      if (stepTab) { goToStep(Number(stepTab.dataset.gtrStepTab), false); return; }
+      if (ev.target.closest("[data-gtr-step-prev]")) { goToStep(state.wizardStep - 1, false); return; }
+      if (ev.target.closest("[data-gtr-step-next]")) { goToStep(state.wizardStep + 1, true); return; }
+
       // Combo toggle button
       const tgl = ev.target.closest("[data-combo-toggle]");
       if (tgl) {
@@ -1175,7 +1529,8 @@
       if (tabBtn) { switchView(tabBtn.dataset.gtrTab); return; }
       if (ev.target.closest("[data-gtr-back]")) { opts.onBack?.(); return; }
       if (ev.target.closest("[data-gtr-clear]")) { clearForm(); return; }
-      if (ev.target.closest("[data-gtr-save]")) { await saveForm(); return; }
+      if (ev.target.closest("[data-gtr-save]") || ev.target.closest("[data-gtr-save-final]")) { await saveForm("APPROVED"); return; }
+      if (ev.target.closest("[data-gtr-save-draft]")) { await saveForm("DRAFT"); return; }
       if (ev.target.closest("[data-gtr-clone-current]")) { await cloneCurrentPreset(); return; }
       if (ev.target.closest("[data-gtr-refresh]")) { await load(); return; }
       if (ev.target.closest("[data-gtr-tpl]")) {
@@ -1184,6 +1539,47 @@
         return;
       }
       if (ev.target.closest("[data-gtr-exp]")) { await exportExcel(); return; }
+      if (ev.target.closest("[data-gtr-imp-open]")) {
+        state.importModalOpen = true;
+        state.importStatus = "DRAFT";
+        state.importFileName = "";
+        state.pendingImport = null;
+        paintImportModal();
+        return;
+      }
+      if (ev.target.closest("[data-gtr-imp-close]") || ev.target === impModal) {
+        state.importModalOpen = false;
+        state.pendingImport = null;
+        paintImportModal();
+        return;
+      }
+      if (ev.target.closest("[data-gtr-imp-err-dl]")) {
+        const errs = state.pendingImport?.preview?.invalidRows || [];
+        if (!errs.length) return;
+        try {
+          await downloadXlsx(`${API}/gst_service_item/error-report.xlsx`, { errors: errs }, "GST-Rate-Import-Error-Report.xlsx");
+          setSt("Error report downloaded.", "success");
+        } catch (e) { setSt(e.message, "error"); }
+        return;
+      }
+      if (ev.target.closest("[data-gtr-imp-commit]")) {
+        if (!state.pendingImport) return;
+        try {
+          const { base64 } = state.pendingImport;
+          const res = await apiJson(`${API}/gst_service_item/import.xlsx`, {
+            mode: "commit",
+            base64,
+            importStatus: state.importStatus
+          }, "POST");
+          state.importModalOpen = false;
+          state.pendingImport = null;
+          state.importFileName = "";
+          paintImportModal();
+          await load();
+          setSt(res.message, "success");
+        } catch (e) { setSt(e.message, "error"); }
+        return;
+      }
       if (ev.target.closest("[data-gtr-del]")) {
         if (!state.selected.size) { setSt("Select one or more rows first using the checkboxes.", "warn"); return; }
         state.confirmDelete = true;
@@ -1201,22 +1597,10 @@
         } catch (e) { setSt(e.message, "error"); }
         return;
       }
-      if (ev.target.closest("[data-gtr-imp-cancel]")) { state.pendingImport = null; paintImportStrip(); return; }
-      if (ev.target.closest("[data-gtr-imp-commit]")) {
-        try {
-          const { base64 } = state.pendingImport;
-          const res = await apiJson(`${API}/gst_service_item/import.xlsx`, { mode: "commit", base64 }, "POST");
-          state.pendingImport = null;
-          paintImportStrip();
-          await load();
-          setSt(res.message, "success");
-        } catch (e) { setSt(e.message, "error"); }
-        return;
-      }
       const scBtn = ev.target.closest("[data-sc]");
       if (scBtn) {
         const k = scBtn.dataset.sc;
-        if (k === "save") await saveForm();
+        if (k === "save") await saveForm("APPROVED");
         else if (k === "clear") clearForm();
         else if (k === "register") switchView("register");
         else if (k === "new") { clearForm(); switchView("entry"); }
@@ -1258,10 +1642,17 @@
         switchView("register");
         return;
       }
+      if (ev.key === "Escape" && state.importModalOpen) {
+        ev.preventDefault();
+        state.importModalOpen = false;
+        state.pendingImport = null;
+        paintImportModal();
+        return;
+      }
       if (state.activeView === "entry") {
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a") {
           ev.preventDefault();
-          saveForm();
+          saveForm("APPROVED");
           return;
         }
         if (ev.key === "Escape") {

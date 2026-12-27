@@ -1858,7 +1858,354 @@
   .gtr-shell { max-height: none; min-height: 600px; }
   .gtr-row-2, .gtr-row-4 { grid-template-columns: 1fr; }
   .gtr-form-sheet { padding: 16px 14px 28px; }
+  .gtr-stepper { flex-direction: column; }
+  .gtr-step + .gtr-step { border-left: none; border-top: 1px solid #cbd5e1; }
+  .gtr-imp-summary { grid-template-columns: 1fr; }
 }
+
+/* =========================================================================
+   STEPPER WIZARD (Step 1 → 2 → 3)
+   ========================================================================= */
+.gtr-stepper {
+  display: flex;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  margin-bottom: 18px;
+}
+.gtr-step {
+  flex: 1;
+  appearance: none;
+  background: #f8fafc;
+  border: none;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  color: #475569;
+  font-family: inherit;
+  transition: background 0.12s, color 0.12s;
+}
+.gtr-step + .gtr-step { border-left: 1px solid #cbd5e1; }
+.gtr-step:hover { background: #eef4fa; color: #0f2130; }
+.gtr-step.is-active {
+  background: #193247;
+  color: #ffffff;
+}
+.gtr-step.is-done {
+  background: #eef6f0;
+  color: #164e2e;
+}
+.gtr-step-num {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Roboto Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid #94a3b8;
+  color: #334155;
+  background: #ffffff;
+}
+.gtr-step.is-active .gtr-step-num {
+  border-color: #f8d486;
+  color: #193247;
+  background: #f8d486;
+}
+.gtr-step.is-done .gtr-step-num {
+  border-color: #1f6b3f;
+  color: #ffffff;
+  background: #1f6b3f;
+}
+.gtr-step-txt { display: flex; flex-direction: column; min-width: 0; }
+.gtr-step-txt strong { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gtr-step-txt small { font-size: 10.5px; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.gtr-step-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #cbd5e1;
+  flex-wrap: wrap;
+}
+.gtr-step-nav-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gtr-step-hint {
+  font-family: "Roboto Mono", monospace;
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* =========================================================================
+   SEARCHABLE, CREATABLE MULTI-SELECT CHIP COMBOBOX
+   ========================================================================= */
+.gtr-multi-wrap {
+  position: relative;
+  border-bottom: 1px solid #94a3b8;
+  background: transparent;
+  padding: 2px 0 4px;
+}
+.gtr-multi-wrap:focus-within {
+  border-bottom: 2px solid #193247;
+  padding-bottom: 3px;
+}
+.gtr-multi-wrap.is-disabled {
+  opacity: 0.65;
+  pointer-events: none;
+}
+.gtr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.gtr-chips:empty { display: none; }
+.gtr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #0f2130;
+  background: #e0f2fe;
+  border: 1px solid #93c5fd;
+  line-height: 1.4;
+}
+.gtr-chip-x {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #193247;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.gtr-chip-x:hover { color: #8c1d18; }
+.gtr-multi-wrap .gtr-combo-wrap .gtr-input {
+  border-bottom: none !important;
+  padding-left: 0;
+  padding-right: 26px;
+}
+
+/* Register workflow status label */
+.gtr-wf-draft {
+  color: #9a5b00;
+  font-weight: 700;
+}
+.gtr-wf-approved {
+  color: #164e2e;
+  font-weight: 700;
+}
+.gtr-wf-pending {
+  color: #1e40af;
+  font-weight: 700;
+}
+.gtr-wf-rejected {
+  color: #8c1d18;
+  font-weight: 700;
+}
+
+/* =========================================================================
+   EXCEL IMPORT DRAG-AND-DROP MODAL
+   ========================================================================= */
+.gtr-modal-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 300050;
+  background: rgba(15, 33, 48, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.gtr-modal-bg[hidden] { display: none !important; }
+.gtr-modal {
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #f4f6f9;
+  border: 1px solid #193247;
+  box-shadow: 0 18px 42px rgba(15, 33, 48, 0.28);
+}
+.gtr-modal-head {
+  background: #193247;
+  color: #ffffff;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.gtr-modal-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.gtr-modal-close {
+  appearance: none;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  cursor: pointer;
+}
+.gtr-modal-close:hover { background: rgba(255, 255, 255, 0.16); }
+.gtr-modal-body {
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.gtr-modal-foot {
+  padding: 10px 16px;
+  background: #ffffff;
+  border-top: 1px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.gtr-modal-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gtr-modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 10px 12px;
+}
+.gtr-modal-row label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #193247;
+  margin-right: 8px;
+}
+.gtr-dropzone {
+  border: 2px dashed #94a3b8;
+  background: #ffffff;
+  padding: 26px 18px;
+  text-align: center;
+  cursor: pointer;
+  color: #334155;
+  transition: border-color 0.12s, background 0.12s;
+}
+.gtr-dropzone:hover,
+.gtr-dropzone.is-drag {
+  border-color: #193247;
+  background: #e0f2fe;
+}
+.gtr-dropzone strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0f2130;
+  margin-bottom: 4px;
+}
+.gtr-dropzone span {
+  font-size: 12px;
+  color: #64748b;
+}
+.gtr-imp-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.gtr-imp-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gtr-imp-card b {
+  font-family: "Roboto Mono", monospace;
+  font-size: 20px;
+  line-height: 1.1;
+  color: #0f2130;
+}
+.gtr-imp-card span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+.gtr-imp-card.is-valid { border-left: 4px solid #1f6b3f; }
+.gtr-imp-card.is-valid b { color: #164e2e; }
+.gtr-imp-card.is-err { border-left: 4px solid #8c1d18; }
+.gtr-imp-card.is-err b { color: #8c1d18; }
+.gtr-err-wrap {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  max-height: 220px;
+  overflow: auto;
+}
+.gtr-err-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.gtr-err-table th {
+  position: sticky;
+  top: 0;
+  background: #e9eff5;
+  color: #193247;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 7px 9px;
+  border-bottom: 1px solid #cbd5e1;
+}
+.gtr-err-table td {
+  padding: 6px 9px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #0f2130;
+  vertical-align: top;
+}
+.gtr-err-table td.is-err-msg { color: #8c1d18; font-weight: 600; }
+.gtr-btn-draft {
+  background: #fff8eb;
+  border-color: #c98a1c;
+  color: #7c4d00;
+}
+.gtr-btn-draft:hover {
+  background: #ffefd1;
+  border-color: #9a5b00;
+}
+
 
 
 
