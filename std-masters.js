@@ -248,7 +248,10 @@
 
     const $el = (id) => document.getElementById(`${uid}_${id}`);
     const notice = (msg, kind = "info") => {
+      // The window may be closed/replaced while an async request is still pending.
+      // Ignore late UI updates when its notice node is no longer in the document.
       const n = $el("notice");
+      if (!n || !n.isConnected) return;
       if (!msg) { n.hidden = true; return; }
       n.textContent = msg;
       n.className = `smx-notice${kind === "ok" ? " is-ok" : kind === "err" ? " is-err" : ""}`;
