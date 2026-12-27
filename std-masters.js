@@ -107,12 +107,15 @@
     let selectedIds = new Set();
     let lastCheckedIdx = -1;
     let optionsMap = {};
+    let dependencies = [];
+    let depsExpanded = true;
     let activeView = "register";
     const fieldValues = {};
 
     const fieldHtml = (f) => {
       const fid = `${uid}_${f.key}`;
-      const lbl = `<label for="${fid}">${esc(f.label)}${f.req ? '<span class="smx-req">*</span>' : ""}</label>`;
+      const fkHint = f.lookup ? `<span class="smx-fk-hint" id="${fid}_fkHint" hidden></span>` : "";
+      const lbl = `<label for="${fid}">${esc(f.label)}${f.req ? '<span class="smx-req">*</span>' : ""}${fkHint}</label>`;
       const wideCls = f.wide || f.type === "textarea" ? " is-wide" : "";
       if (f.type === "textarea") {
         return `<div class="smx-field${wideCls}">${lbl}<textarea id="${fid}" name="${esc(f.key)}" class="smx-textarea" rows="2" placeholder="${esc(f.placeholder || "")}"></textarea></div>`;
@@ -185,9 +188,19 @@
               <button type="button" class="smx-btn is-del-solid" id="${uid}_bulkDelBtn" disabled>Delete Selected (0)</button>
             </div>
             <div class="smx-reg-actions">
-              <button type="button" class="smx-btn" id="${uid}_tplBtn">↓ Template (.xlsx)</button>
-              <button type="button" class="smx-btn is-excel" id="${uid}_expBtn">↓ Export Excel</button>
+              <button type="button" class="smx-btn" id="${uid}_tplBlankBtn">↓ Blank Template</button>
+              <button type="button" class="smx-btn" id="${uid}_tplBtn">↓ Sample Template</button>
+              <div class="smx-exp-wrap">
+                <button type="button" class="smx-btn is-excel" id="${uid}_expBtn">↓ Export Excel ▾</button>
+                <div class="smx-exp-menu" id="${uid}_expMenu" hidden>
+                  <button type="button" data-exp-scope="all">Export All Records</button>
+                  <button type="button" data-exp-scope="active">Export Active Records</button>
+                  <button type="button" data-exp-scope="inactive">Export Inactive Records</button>
+                  <button type="button" data-exp-scope="filtered">Export Filtered Records</button>
+                </div>
+              </div>
               <button type="button" class="smx-btn" id="${uid}_impBtn">↑ Upload Excel</button>
+              <button type="button" class="smx-btn" id="${uid}_histBtn">Import History</button>
               <button type="button" class="smx-btn is-save" id="${uid}_addFromRegBtn">+ New Record [F4]</button>
             </div>
           </div>
@@ -245,6 +258,8 @@
                 <button type="button" class="smx-btn" id="${uid}_backToRegBtn">← Back to Register [F5]</button>
               </div>
             </div>
+
+            <div class="smx-deps-panel" id="${uid}_depsPanel" hidden></div>
 
             <form id="${uid}_form" novalidate>
               <div class="smx-form-grid">
@@ -320,6 +335,13 @@
                     <option value="ACTIVE">ACTIVE</option>
                   </select>
                 </label>
+                <label for="${uid}_conflictMode">
+                  Duplicate Codes:
+                  <select id="${uid}_conflictMode" name="conflict_mode_${esc(slug)}" class="smx-imp-status-sel">
+                    <option value="skip" selected>Skip Existing (Safe)</option>
+                    <option value="update">Update Existing</option>
+                  </select>
+                </label>
                 <button type="button" class="smx-btn" id="${uid}_errDlBtn" hidden>↓ Download Error Report (.xlsx)</button>
               </div>
               <div id="${uid}_previewBox" hidden></div>
@@ -327,6 +349,19 @@
             <div class="smx-modal-foot">
               <button type="button" class="smx-btn" id="${uid}_modalCancel">Cancel</button>
               <button type="button" class="smx-btn is-save" id="${uid}_confirmImpBtn" disabled>Import Valid Rows</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="smx-modal-bg" id="${uid}_histModal" hidden>
+          <div class="smx-modal smx-modal-wide" role="dialog" aria-modal="true" aria-label="Import History for ${esc(schema.title)}">
+            <div class="smx-modal-head">
+              <span>Import History Register · ${esc(schema.title)} (${esc(schema.code)})</span>
+              <button type="button" class="smx-modal-x" id="${uid}_histX" aria-label="Close modal">×</button>
+            </div>
+            <div class="smx-modal-body" id="${uid}_histBody">Loading...</div>
+            <div class="smx-modal-foot">
+              <button type="button" class="smx-btn" id="${uid}_histClose">Close</button>
             </div>
           </div>
         </div>
@@ -418,12 +453,196 @@
       });
     }
 
-    function openComboDropdown(field) {
+    function updateFkHint(field) {
+      if (!field.lookup) return;
+      const hint = $el(`${field.key}_fkHint`);
+      if (!hint) return;
+      const fkId = fieldValues[`${field.key}_id`];
+      const fkCode = fieldValues[`${field.key}_code`];
+      if (fkId || fkCode) {
+        hint.textContent = `[${[fkId ? `#${fkId}` : "", fkCode || ""].filter(Boolean).join(" · ")}]`;
+        hint.hidden = false;
+      } else {
+        hint.textContent = "";
+        hint.hidden = true;
+      }
+    }
+
+    function openSupportingMaster(dep) {
+      if (!dep) return;
+      if (dep.masterSlug) {
+        open(dep.masterSlug, { forceSameTab: true });
+      } else if (dep.masterCode) {
+        window.erpTcodeRouter?.open?.(dep.masterCode, { forceSameTab: true });
+      }
+    }
+
+    function renderDependenciesPanel() {
+      const panel = $el("depsPanel");
+      if (!panel) return;
+      if (!dependencies.length) {
+        panel.hidden = true;
+        panel.replaceChildren();
+        return;
+      }
+      const warnings = dependencies.filter((d) => d.status !== "CONNECTED");
+      const warnHtml = warnings
+        .map((w) => `<div class="smx-deps-warn">⚠ ${esc(w.warning)}</div>`)
+        .join("");
+      const bodyHtml = depsExpanded
+        ? `<table class="smx-deps-table">
+            <thead>
+              <tr>
+                <th>Supporting Master</th>
+                <th>Connected Field</th>
+                <th>Status</th>
+                <th>Available Records</th>
+                <th>Requirement</th>
+                <th style="width:92px;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${dependencies
+                .map((d, i) => {
+                  const stCls = d.status === "CONNECTED" ? "is-ok" : d.status === "EMPTY" ? "is-empty" : "is-inact";
+                  const stTxt = d.status === "CONNECTED" ? "Connected" : d.status === "EMPTY" ? "No Records" : "Inactive Only";
+                  const recTxt = `${d.activeCount} active / ${d.totalCount} total`;
+                  return `<tr>
+                    <td><strong>${esc(d.masterTitle)}</strong> ${d.masterCode ? `<span class="smx-fk-hint">(${esc(d.masterCode)})</span>` : ""}</td>
+                    <td>${esc(d.fieldLabel)}</td>
+                    <td><span class="smx-dep-badge ${stCls}">${stTxt}</span></td>
+                    <td style="font-family:'Roboto Mono',monospace;font-size:11.5px;">${esc(recTxt)}</td>
+                    <td>${d.required ? "Mandatory" : "Optional"}</td>
+                    <td><button type="button" class="smx-dep-open" data-dep-idx="${i}">Open →</button></td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>`
+        : "";
+      panel.innerHTML = `
+        <div class="smx-deps-head">
+          <span>Supporting Master Dependencies (${dependencies.length})</span>
+          <button type="button" class="smx-deps-toggle" id="${uid}_depsToggle">${depsExpanded ? "Hide Table" : "Show Table"}</button>
+        </div>
+        ${warnHtml}
+        ${bodyHtml}`;
+      panel.hidden = false;
+      $el("depsToggle")?.addEventListener("click", () => {
+        depsExpanded = !depsExpanded;
+        renderDependenciesPanel();
+      });
+      panel.querySelectorAll(".smx-dep-open").forEach((btn) => {
+        btn.onclick = () => openSupportingMaster(dependencies[Number(btn.dataset.depIdx)]);
+      });
+    }
+
+    const lookupTimers = new Map();
+
+    async function openComboDropdown(field) {
       const input = $el(field.key);
       const dd = $el(`${field.key}_dd`);
       if (!input || !dd) return;
       const qRaw = input.value.trim();
       const q = qRaw.toLowerCase();
+
+      // Dynamic server-side ID / Code / Name lookup for supporting master fields
+      if (field.lookup) {
+        try {
+          const res = await apiFetch(`/api/std-masters/lookup/${encodeURIComponent(field.lookup)}?q=${encodeURIComponent(qRaw)}&includeInactive=1`);
+          const recs = Array.isArray(res.records) ? res.records : [];
+          if (dd.closest(".smx-shell") && document.activeElement !== input && dd.hidden) return;
+          const currentSelected =
+            field.type === "multicombo"
+              ? new Set((fieldValues[field.key] || []).map((x) => String(x).toLowerCase()))
+              : new Set();
+
+          dd.replaceChildren();
+          recs
+            .filter((r) => !currentSelected.has(String(r.name).toLowerCase()))
+            .slice(0, 20)
+            .forEach((r) => {
+              const isInact = r.status === "INACTIVE";
+              const b = document.createElement("button");
+              b.type = "button";
+              b.className = `smx-dd-opt is-rich${isInact ? " is-disabled" : ""}`;
+              b.innerHTML = `<span class="smx-dd-main"><span class="smx-dd-code">${esc(r.code || "#" + r.id)}</span>| ${esc(r.name)}</span><span class="smx-dd-meta">#${esc(r.id)}${isInact ? " · INACTIVE" : ""}</span>`;
+              b.onmousedown = (e) => e.preventDefault();
+              b.onclick = () => {
+                if (isInact) {
+                  notice(`"${r.display}" is INACTIVE. Please select an Active record or activate it first.`, "err");
+                  return;
+                }
+                if (field.type === "multicombo") {
+                  if (!Array.isArray(fieldValues[field.key])) fieldValues[field.key] = [];
+                  if (!fieldValues[field.key].includes(r.name)) fieldValues[field.key].push(r.name);
+                  input.value = "";
+                  renderChips(field);
+                } else {
+                  fieldValues[field.key] = r.name;
+                  fieldValues[`${field.key}_id`] = String(r.id);
+                  fieldValues[`${field.key}_code`] = r.code;
+                  input.value = r.name;
+                  updateFkHint(field);
+                }
+                dd.hidden = true;
+                input.setAttribute("aria-expanded", "false");
+              };
+              dd.append(b);
+            });
+
+          if (!recs.length && qRaw) {
+            const empty = document.createElement("div");
+            empty.className = "smx-dd-opt is-disabled";
+            empty.textContent = `No matching records for "${qRaw}" (searched ID, Code & Name)`;
+            dd.append(empty);
+          }
+
+          const exactExists = recs.some((r) => String(r.name).toLowerCase() === q || String(r.code).toLowerCase() === q);
+          if (qRaw && !exactExists && !field.req) {
+            const cb = document.createElement("button");
+            cb.type = "button";
+            cb.className = "smx-dd-opt is-create";
+            cb.textContent = `+ Create "${qRaw}" (save as draft option)`;
+            cb.onmousedown = (e) => e.preventDefault();
+            cb.onclick = async () => {
+              try {
+                await apiFetch(`/api/std-masters/${slug}/draft-value`, {
+                  method: "POST",
+                  body: JSON.stringify({ field_key: field.key, field_value: qRaw })
+                });
+                fieldValues[field.key] = qRaw;
+                fieldValues[`${field.key}_id`] = "";
+                fieldValues[`${field.key}_code`] = "";
+                if (field.type === "multicombo") {
+                  if (!Array.isArray(fieldValues[field.key])) fieldValues[field.key] = [];
+                  if (!fieldValues[field.key].includes(qRaw)) fieldValues[field.key].push(qRaw);
+                  input.value = "";
+                  renderChips(field);
+                } else {
+                  input.value = qRaw;
+                  updateFkHint(field);
+                }
+                dd.hidden = true;
+                input.setAttribute("aria-expanded", "false");
+                notice(`Added draft option "${qRaw}" to ${field.label}.`, "ok");
+              } catch (err) {
+                notice(err.message, "err");
+              }
+            };
+            dd.append(cb);
+          }
+
+          const hasItems = dd.children.length > 0;
+          dd.hidden = !hasItems;
+          input.setAttribute("aria-expanded", hasItems ? "true" : "false");
+          if (hasItems) dd.querySelector(".smx-dd-opt:not(.is-disabled)")?.classList.add("is-hi");
+          return;
+        } catch {
+          // fallback cleanly to local optionsMap below
+        }
+      }
+
       const source = optionsMap[field.key] || field.options || [];
       const currentSelected =
         field.type === "multicombo"
@@ -515,8 +734,16 @@
         }
         inp.addEventListener("focus", () => openComboDropdown(f));
         inp.addEventListener("input", () => {
-          if (f.type === "combo") fieldValues[f.key] = inp.value.trim();
-          openComboDropdown(f);
+          if (f.type === "combo") {
+            fieldValues[f.key] = inp.value.trim();
+            if (f.lookup) {
+              fieldValues[`${f.key}_id`] = "";
+              fieldValues[`${f.key}_code`] = "";
+              updateFkHint(f);
+            }
+          }
+          clearTimeout(lookupTimers.get(f.key));
+          lookupTimers.set(f.key, setTimeout(() => openComboDropdown(f), f.lookup ? 160 : 0));
         });
         inp.addEventListener("blur", () =>
           setTimeout(() => {
@@ -577,7 +804,10 @@
           renderChips(f);
         } else if (f.type === "combo") {
           fieldValues[f.key] = val || "";
+          fieldValues[`${f.key}_id`] = row ? (row.data?.[`${f.key}_id`] || "") : "";
+          fieldValues[`${f.key}_code`] = row ? (row.data?.[`${f.key}_code`] || "") : "";
           if (el) el.value = val || "";
+          updateFkHint(f);
         } else if (el) {
           el.value = val ?? "";
         }
@@ -604,6 +834,10 @@
         } else if (f.type === "combo") {
           const inp = $el(f.key);
           data[f.key] = (inp?.value ?? fieldValues[f.key] ?? "").trim();
+          if (f.lookup) {
+            if (fieldValues[`${f.key}_id`]) data[`${f.key}_id`] = fieldValues[`${f.key}_id`];
+            if (fieldValues[`${f.key}_code`]) data[`${f.key}_code`] = fieldValues[`${f.key}_code`];
+          }
         } else {
           data[f.key] = ($el(f.key)?.value ?? "").trim();
         }
@@ -715,8 +949,12 @@
       try {
         const d = await apiFetch(`/api/std-masters/${slug}/options`);
         optionsMap = d.options || {};
+        dependencies = Array.isArray(d.dependencies) ? d.dependencies : [];
+        renderDependenciesPanel();
       } catch {
         optionsMap = {};
+        dependencies = [];
+        renderDependenciesPanel();
       }
     }
 
@@ -876,18 +1114,80 @@
     $el("statusFilter").onchange = () => loadList();
     $el("closeBtn").onclick = () => wm.close(winCode);
 
-    // Excel Template & Export
-    $el("tplBtn").onclick = () =>
-      downloadFile(`/api/std-masters/${slug}/excel/template`, `${schema.code}_${slug}_Template.xlsx`).catch((e) =>
+    // Excel Template (Blank & Sample), 4-Mode Export & Import History
+    $el("tplBlankBtn").onclick = () =>
+      downloadFile(`/api/std-masters/${slug}/excel/template?mode=blank`, `${schema.code}_${slug}_Blank_Template.xlsx`).catch((e) =>
         notice(e.message, "err")
       );
-    $el("expBtn").onclick = () => {
-      const q = encodeURIComponent($el("search").value.trim());
-      const st = encodeURIComponent($el("statusFilter").value);
-      downloadFile(`/api/std-masters/${slug}/excel/export?q=${q}&status=${st}`, `${schema.code}_${slug}_Export.xlsx`).catch(
-        (e) => notice(e.message, "err")
+    $el("tplBtn").onclick = () =>
+      downloadFile(`/api/std-masters/${slug}/excel/template?mode=sample`, `${schema.code}_${slug}_Sample_Template.xlsx`).catch((e) =>
+        notice(e.message, "err")
       );
+
+    const expMenu = $el("expMenu");
+    $el("expBtn").onclick = (e) => {
+      e.stopPropagation();
+      expMenu.hidden = !expMenu.hidden;
     };
+    expMenu.querySelectorAll("button[data-exp-scope]").forEach((btn) => {
+      btn.onclick = () => {
+        expMenu.hidden = true;
+        const scope = btn.dataset.expScope;
+        const q = encodeURIComponent($el("search").value.trim());
+        const st = encodeURIComponent($el("statusFilter").value);
+        const lbl = scope.charAt(0).toUpperCase() + scope.slice(1);
+        downloadFile(
+          `/api/std-masters/${slug}/excel/export?scope=${scope}&q=${q}&status=${st}`,
+          `${schema.code}_${slug}_${lbl}_Export.xlsx`
+        ).catch((err) => notice(err.message, "err"));
+      };
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest?.(".smx-exp-wrap")) expMenu.hidden = true;
+    });
+
+    const histModal = $el("histModal");
+    const openHistory = async () => {
+      histModal.hidden = false;
+      $el("histBody").innerHTML = "Loading import history...";
+      try {
+        const res = await apiFetch(`/api/std-masters/${slug}/import-history`);
+        const hRows = res.rows || [];
+        if (!hRows.length) {
+          $el("histBody").innerHTML = `<div style="padding:20px;text-align:center;color:#64748b;">No Excel imports recorded for ${esc(schema.title)} yet.</div>`;
+          return;
+        }
+        $el("histBody").innerHTML = `
+          <table class="smx-hist-table">
+            <thead><tr>
+              <th>Date</th><th>File</th><th>Mode</th><th>Status</th><th>Total</th><th>Added</th><th>Updated</th><th>Skipped</th><th>Errors</th><th>By</th>
+            </tr></thead>
+            <tbody>
+              ${hRows
+                .map(
+                  (h) => `<tr>
+                    <td style="white-space:nowrap;font-family:'Roboto Mono',monospace;font-size:11px;">${esc(new Date(h.created_at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }))}</td>
+                    <td><strong>${esc(h.file_name)}</strong></td>
+                    <td>${esc(h.import_mode)}</td>
+                    <td>${esc(h.batch_status)}</td>
+                    <td>${esc(h.total_rows)}</td>
+                    <td style="color:#15803d;font-weight:700;">${esc(h.inserted_count)}</td>
+                    <td style="color:#0369a1;font-weight:700;">${esc(h.updated_count)}</td>
+                    <td>${esc(h.skipped_count)}</td>
+                    <td style="color:${h.error_count ? "#b91c1c" : "#64748b"};font-weight:700;">${esc(h.error_count)}</td>
+                    <td>${esc(h.imported_by || "—")}</td>
+                  </tr>`
+                )
+                .join("")}
+            </tbody>
+          </table>`;
+      } catch (err) {
+        $el("histBody").innerHTML = `<div class="smx-notice is-err">${esc(err.message)}</div>`;
+      }
+    };
+    $el("histBtn").onclick = openHistory;
+    $el("histX").onclick = () => { histModal.hidden = true; };
+    $el("histClose").onclick = () => { histModal.hidden = true; };
 
     // Drag-and-Drop Upload Modal
     let lastParsed = null;
@@ -921,19 +1221,23 @@
           method: "POST",
           body: JSON.stringify({ workbookBase64: b64, importStatus: impStatus })
         });
-        lastParsed = { ...parsed, importStatus: impStatus };
+        lastParsed = { ...parsed, importStatus: impStatus, fileName: file.name };
         previewBox.hidden = false;
         let html = `<div class="smx-preview-summary">
           <span>File: ${esc(file.name)} (${parsed.totalRows} rows)</span>
-          <span class="ok">Valid: ${parsed.validCount}</span>
+          <span class="ok">New: ${parsed.newCount ?? parsed.validCount}</span>
+          <span style="color:#0369a1;">Existing: ${parsed.existingCount ?? 0}</span>
           <span class="err">Errors: ${parsed.errorCount}</span>
         </div>`;
         if (parsed.errors?.length) {
           html +=
-            `<table class="smx-err-table"><thead><tr><th>Row #</th><th>Code</th><th>Error Message</th></tr></thead><tbody>` +
+            `<table class="smx-err-table"><thead><tr><th>Row #</th><th>Field</th><th>Entered Value</th><th>Error Description</th><th>Suggested Correction</th></tr></thead><tbody>` +
             parsed.errors
               .slice(0, 50)
-              .map((e) => `<tr><td>${esc(e.row)}</td><td>${esc(e.code || "—")}</td><td>${esc(e.message)}</td></tr>`)
+              .map(
+                (e) =>
+                  `<tr><td>${esc(e.row)}</td><td>${esc(e.field || "—")}</td><td>${esc(e.enteredValue || e.code || "—")}</td><td>${esc(e.description || e.message)}</td><td>${esc(e.suggestion || "—")}</td></tr>`
+              )
               .join("") +
             `</tbody></table>`;
           errDlBtn.hidden = false;
@@ -982,13 +1286,20 @@
       if (!lastParsed?.validRows?.length) return;
       confirmImpBtn.disabled = true;
       try {
+        const conflictMode = $el("conflictMode").value;
         const res = await apiFetch(`/api/std-masters/${slug}/excel/import`, {
           method: "POST",
-          body: JSON.stringify({ rows: lastParsed.validRows, importStatus: $el("impStatus").value })
+          body: JSON.stringify({
+            rows: lastParsed.validRows,
+            errors: lastParsed.errors || [],
+            importStatus: $el("impStatus").value,
+            conflictMode,
+            fileName: lastParsed.fileName || "upload.xlsx"
+          })
         });
         await loadOptions();
         await loadList();
-        const impMsg = `Excel import done: ${res.inserted} added, ${res.updated} updated (${$el("impStatus").value}).`;
+        const impMsg = `Excel import done: ${res.inserted} added, ${res.updated} updated, ${res.skipped || 0} skipped, ${res.errorCount || 0} errors.`;
         closeModal();
         notice(impMsg, "ok");
       } catch (err) {
@@ -1033,6 +1344,14 @@
     if (!schema) return false;
     return open(schema.slug, opts);
   }
+
+  window.erpMasterLookup = {
+    search: (target, q = "", includeInactive = false) =>
+      apiFetch(`/api/std-masters/lookup/${encodeURIComponent(target)}?q=${encodeURIComponent(q)}&includeInactive=${includeInactive ? "1" : "0"}`),
+    downloadDependencyMap: () =>
+      downloadFile(`/api/std-masters/dependency-map/export`, `RAJA_ERP_Master_Dependency_Map.xlsx`),
+    getDependencyMap: () => apiFetch(`/api/std-masters/dependency-map`)
+  };
 
   window.erpStdMasters = { open, openByCode };
 })();

@@ -1006,6 +1006,179 @@
   background: #f8fafc;
 }
 
+/* =========================================================
+   SUPPORTING MASTER DEPENDENCIES PANEL
+   ========================================================= */
+.smx-deps-panel {
+  margin-bottom: 14px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-left: 3px solid #193247;
+}
+.smx-deps-panel[hidden] { display: none !important; }
+
+.smx-deps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 12px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #193247;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.smx-deps-toggle {
+  border: none;
+  background: transparent;
+  color: #0369a1;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-transform: none;
+}
+.smx-deps-warn {
+  padding: 7px 12px;
+  background: #fffbeb;
+  border-bottom: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 12px;
+  font-weight: 600;
+}
+.smx-deps-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.smx-deps-table th {
+  text-align: left;
+  padding: 6px 10px;
+  background: #f8fafc;
+  color: #475569;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 11px;
+}
+.smx-deps-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #0f172a;
+  vertical-align: middle;
+}
+.smx-deps-table tr:last-child td { border-bottom: none; }
+.smx-dep-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.smx-dep-badge.is-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.smx-dep-badge.is-empty { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+.smx-dep-badge.is-inact { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+.smx-dep-open {
+  padding: 2px 8px;
+  border: 1px solid #0369a1;
+  background: #eff6ff;
+  color: #0369a1;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 2px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.smx-dep-open:hover { background: #0369a1; color: #ffffff; }
+
+/* Rich ID / Code / Name lookup indicator & options */
+.smx-fk-hint {
+  margin-left: 6px;
+  font-family: "Roboto Mono", monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #0369a1;
+}
+.smx-dd-opt.is-rich {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.smx-dd-opt.is-disabled {
+  color: #94a3b8;
+  background: #f8fafc;
+}
+.smx-dd-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.smx-dd-code {
+  font-family: "Roboto Mono", monospace;
+  font-weight: 700;
+  color: #193247;
+  margin-right: 4px;
+}
+.smx-dd-meta {
+  flex: 0 0 auto;
+  font-family: "Roboto Mono", monospace;
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+/* Export scope dropdown */
+.smx-exp-wrap {
+  position: relative;
+  display: inline-block;
+}
+.smx-exp-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 2px);
+  z-index: 40;
+  min-width: 195px;
+  background: #ffffff;
+  border: 1px solid #193247;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+}
+.smx-exp-menu[hidden] { display: none !important; }
+.smx-exp-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 7px 11px;
+  border: none;
+  border-bottom: 1px solid #f1f5f9;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.smx-exp-menu button:hover { background: #e0f2fe; color: #193247; }
+.smx-exp-menu button:last-child { border-bottom: none; }
+
+.smx-modal-wide { width: min(940px, 96vw); }
+.smx-hist-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.smx-hist-table th, .smx-hist-table td {
+  border: 1px solid #cbd5e1;
+  padding: 6px 8px;
+  text-align: left;
+}
+.smx-hist-table th {
+  background: #e9eff5;
+  color: #1e293b;
+  font-weight: 700;
+}
+
 @media (max-width: 960px) {
   .smx-topbar {
     flex-wrap: wrap;
