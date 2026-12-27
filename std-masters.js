@@ -52,6 +52,20 @@
     return btoa(binary);
   }
 
+  function pickRegisterColumns(schema) {
+    const skip = new Set([schema.codeField, schema.nameField]);
+    const candidates = (schema.fields || []).filter((f) => !skip.has(f.key));
+    const preferred = candidates.filter((f) => f.type !== "textarea");
+    const rest = candidates.filter((f) => f.type === "textarea");
+    return [...preferred, ...rest].slice(0, 6);
+  }
+
+  function formatCellValue(val) {
+    if (Array.isArray(val)) return val.length ? val.join(", ") : "—";
+    if (val === null || val === undefined || String(val).trim() === "") return "—";
+    return String(val);
+  }
+
   function open(slug, opts = {}) {
     const schemas = window.erpStdMasterSchemas;
     const schema = schemas?.BY_SLUG?.[slug];
@@ -84,9 +98,15 @@
     if (!host) return false;
 
     const uid = `smx_${slug}_${Math.random().toString(36).slice(2, 7)}`;
+    const regCols = pickRegisterColumns(schema);
+    const shortName = schema.title.replace(/ Master$/i, "");
+    const totalColCount = 4 + regCols.length + 5; // # + chk + code + name + data + status + eff + ev + rem + action
+
     let rows = [];
     let selected = null;
+    let selectedIds = new Set();
     let optionsMap = {};
+    let activeView = "register";
     const fieldValues = {};
 
     const fieldHtml = (f) => {
@@ -103,13 +123,14 @@
         return `<div class="smx-field${wideCls}">${lbl}<select id="${fid}" name="${esc(f.key)}" class="smx-select">${optsHtml}</select></div>`;
       }
       if (f.type === "combo" || f.type === "multicombo") {
+        const isMulti = f.type === "multicombo";
         return `
           <div class="smx-field${wideCls}">
             ${lbl}
-            <div class="smx-combo" data-combo-key="${esc(f.key)}" data-combo-multi="${f.type === "multicombo" ? "1" : "0"}">
-              <div class="smx-chips" id="${fid}_chips"></div>
+            <div class="smx-combo" data-combo-key="${esc(f.key)}" data-combo-multi="${isMulti ? "1" : "0"}">
+              ${isMulti ? `<div class="smx-chips" id="${fid}_chips"></div>` : ""}
               <div class="smx-combo-row">
-                <input type="text" id="${fid}" name="${esc(f.key)}" class="smx-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(f.placeholder || (f.type === "multicombo" ? "Search or + Create multiple..." : "Search or + Create..."))}">
+                <input type="text" id="${fid}" name="${esc(f.key)}" class="smx-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(f.placeholder || (isMulti ? "Search or + Create multiple..." : "Search or + Create..."))}">
                 <button type="button" class="smx-combo-btn" id="${fid}_btn" tabindex="-1" aria-label="Show ${esc(f.label)} options">▾</button>
               </div>
               <div class="smx-dd" id="${fid}_dd" role="listbox" hidden></div>
@@ -123,47 +144,93 @@
       return `<div class="smx-field${wideCls}">${lbl}<input type="${typeAttr}" id="${fid}" name="${esc(f.key)}" class="smx-input"${minAttr}${maxAttr}${stepAttr} placeholder="${esc(f.placeholder || "")}"></div>`;
     };
 
+    const dataThHtml = regCols
+      .map((f) => `<th class="${f.type === "number" ? "is-num" : ""}">${esc(f.label)}</th>`)
+      .join("");
+
     host.innerHTML = `
-      <section class="ef-window smx-shell" data-std-slug="${esc(slug)}" id="${uid}_shell">
+      <section class="smx-shell" data-std-slug="${esc(slug)}" id="${uid}_shell" aria-label="${esc(schema.title)}">
         <header class="smx-topbar">
           <div class="smx-title-group">
             <span class="smx-code">${esc(schema.code)}</span>
             <h2>${esc(schema.title)}</h2>
-            <span class="smx-count" id="${uid}_topCount">0 RECORDS</span>
+            <span class="smx-top-sep" aria-hidden="true">|</span>
+            <span class="smx-count" id="${uid}_topCount">0 Records</span>
           </div>
           <div class="smx-top-actions">
-            <button type="button" class="smx-btn-top" id="${uid}_tplBtn">↓ Template (.xlsx)</button>
-            <button type="button" class="smx-btn-top is-xls" id="${uid}_expBtn">↓ Export Data (.xlsx)</button>
-            <button type="button" class="smx-btn-top" id="${uid}_impBtn">↑ Upload Excel</button>
+            <div class="smx-view-tabs" role="tablist" aria-label="${esc(schema.title)} views">
+              <button type="button" class="smx-vtab" id="${uid}_tabForm" role="tab" aria-selected="false">[F4] Entry Form</button>
+              <button type="button" class="smx-vtab is-active" id="${uid}_tabReg" role="tab" aria-selected="true">[F5] Register</button>
+            </div>
             <button type="button" class="smx-btn-top is-close" id="${uid}_closeBtn">Close ×</button>
           </div>
         </header>
 
-        <div class="smx-body">
-          <aside class="smx-list-pane" aria-label="${esc(schema.title)} register">
-            <div class="smx-list-filter">
-              <input type="search" id="${uid}_search" name="std_search_${esc(slug)}" aria-label="Search ${esc(schema.title)}" placeholder="Search code or name...">
-              <select id="${uid}_statusFilter" name="std_status_${esc(slug)}" aria-label="Filter by status">
+        <div class="smx-notice" id="${uid}_notice" hidden role="status" aria-live="polite"></div>
+
+        <!-- VIEW 1: [F5] FULL-WIDTH TABULAR REGISTER -->
+        <div class="smx-view" id="${uid}_regView" role="tabpanel" aria-labelledby="${uid}_tabReg">
+          <div class="smx-reg-toolbar">
+            <div class="smx-reg-filters">
+              <input type="search" id="${uid}_search" name="std_search_${esc(slug)}" class="smx-search-input" aria-label="Search ${esc(schema.title)}" placeholder="Search code or name...">
+              <select id="${uid}_statusFilter" name="std_status_${esc(slug)}" class="smx-filter-select" aria-label="Filter by status">
                 <option value="">All Status</option>
                 <option value="ACTIVE">Active</option>
                 <option value="DRAFT">Draft</option>
                 <option value="INACTIVE">Inactive</option>
               </select>
+              <button type="button" class="smx-btn" id="${uid}_refreshBtn">Refresh</button>
+              <button type="button" class="smx-btn is-danger" id="${uid}_bulkDeactBtn" disabled>Mark Inactive (0)</button>
             </div>
-            <div class="smx-list-rows" id="${uid}_rows"></div>
-            <div class="smx-list-foot" id="${uid}_foot">0 record(s)</div>
-          </aside>
+            <div class="smx-reg-actions">
+              <button type="button" class="smx-btn" id="${uid}_tplBtn">↓ Template (.xlsx)</button>
+              <button type="button" class="smx-btn is-excel" id="${uid}_expBtn">↓ Export Excel</button>
+              <button type="button" class="smx-btn" id="${uid}_impBtn">↑ Upload Excel</button>
+              <button type="button" class="smx-btn is-save" id="${uid}_addFromRegBtn">+ New Record [F4]</button>
+            </div>
+          </div>
 
-          <main class="smx-edit-pane">
+          <div class="smx-table-wrap">
+            <table class="smx-table" aria-label="${esc(schema.title)} Register">
+              <thead>
+                <tr>
+                  <th class="col-num">#</th>
+                  <th class="col-chk">
+                    <input type="checkbox" id="${uid}_checkAll" name="std_check_all_${esc(slug)}" aria-label="Select all records">
+                  </th>
+                  <th class="col-code">Code</th>
+                  <th class="col-name">Name</th>
+                  ${dataThHtml}
+                  <th class="col-status">Status</th>
+                  <th>Effective Date</th>
+                  <th>Evidence Ref</th>
+                  <th>Remarks</th>
+                  <th class="col-actions">Action</th>
+                </tr>
+              </thead>
+              <tbody id="${uid}_tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="smx-reg-foot">
+            <span id="${uid}_foot">0 record(s) in register</span>
+            <span>Click any row or Edit to open in Entry Form [F4]</span>
+          </div>
+        </div>
+
+        <!-- VIEW 2: [F4] FLAT TALLY ENTRY FORM -->
+        <div class="smx-view smx-edit-pane" id="${uid}_formView" role="tabpanel" aria-labelledby="${uid}_tabForm" hidden>
+          <div class="smx-edit-wrap">
             <div class="smx-edit-head">
               <div>
-                <span class="smx-mode" id="${uid}_mode">NEW RECORD</span>
-                <h3 id="${uid}_heading">New ${esc(schema.title.replace(/ Master$/i, ""))}</h3>
+                <span class="smx-mode" id="${uid}_mode">New Record</span>
+                <h3 id="${uid}_heading">New ${esc(shortName)}</h3>
               </div>
-              <span class="smx-id-box" id="${uid}_idBox">${esc(schema.idLabel.toUpperCase())}: AUTO</span>
+              <div class="smx-edit-head-right">
+                <span class="smx-id-box" id="${uid}_idBox">${esc(schema.idLabel)}: Auto</span>
+                <button type="button" class="smx-btn" id="${uid}_backToRegBtn">← Back to Register [F5]</button>
+              </div>
             </div>
-
-            <div class="smx-notice" id="${uid}_notice" hidden role="status" aria-live="polite"></div>
 
             <form id="${uid}_form" novalidate>
               <div class="smx-form-grid">
@@ -199,26 +266,30 @@
                 </div>
                 <div class="smx-act-right">
                   <button type="button" class="smx-btn is-draft" id="${uid}_draftBtn">Save as Draft</button>
-                  <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn">Save Record</button>
+                  <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn">Save Record [Ctrl+S]</button>
                 </div>
               </div>
             </form>
-          </main>
+          </div>
         </div>
 
         <footer class="smx-footer">
-          <span>${esc(schema.code)} · GROUP ${esc(schema.group)}</span>
-          <span>|</span>
-          <span>Creatable Combo: type new value &rarr; + Create</span>
-          <span>|</span>
+          <span>${esc(schema.code)} · Group ${esc(schema.group)}</span>
+          <span aria-hidden="true">|</span>
+          <span>F4 Entry Form</span>
+          <span aria-hidden="true">|</span>
+          <span>F5 Register</span>
+          <span aria-hidden="true">|</span>
+          <span>Ctrl+S Save</span>
+          <span aria-hidden="true">|</span>
           <span>Excel Import validates &amp; saves as DRAFT</span>
         </footer>
 
         <div class="smx-modal-bg" id="${uid}_modal" hidden>
           <div class="smx-modal" role="dialog" aria-modal="true" aria-label="Upload Excel to ${esc(schema.title)}">
             <div class="smx-modal-head">
-              <span>Upload Excel &middot; ${esc(schema.title)} (${esc(schema.code)})</span>
-              <button type="button" class="smx-modal-x" id="${uid}_modalX" aria-label="Close modal">&times;</button>
+              <span>Upload Excel · ${esc(schema.title)} (${esc(schema.code)})</span>
+              <button type="button" class="smx-modal-x" id="${uid}_modalX" aria-label="Close modal">×</button>
             </div>
             <div class="smx-modal-body">
               <div class="smx-dropzone" id="${uid}_drop" tabindex="0">
@@ -229,7 +300,7 @@
               <div class="smx-modal-opts">
                 <label for="${uid}_impStatus">
                   Import valid rows as:
-                  <select id="${uid}_impStatus" name="import_status_${esc(slug)}" class="smx-select" style="width:auto;display:inline-block;margin-left:6px;padding:3px 6px;border:1px solid #94a3b8;">
+                  <select id="${uid}_impStatus" name="import_status_${esc(slug)}" class="smx-imp-status-sel">
                     <option value="DRAFT" selected>DRAFT (Recommended)</option>
                     <option value="ACTIVE">ACTIVE</option>
                   </select>
@@ -247,24 +318,54 @@
       </section>`;
 
     const $el = (id) => document.getElementById(`${uid}_${id}`);
+
     const notice = (msg, kind = "info") => {
-      // The window may be closed/replaced while an async request is still pending.
-      // Ignore late UI updates when its notice node is no longer in the document.
       const n = $el("notice");
-      if (!n || !n.isConnected) return;
-      if (!msg) { n.hidden = true; return; }
+      if (!n) return;
+      if (!msg) {
+        n.hidden = true;
+        n.textContent = "";
+        return;
+      }
       n.textContent = msg;
       n.className = `smx-notice${kind === "ok" ? " is-ok" : kind === "err" ? " is-err" : ""}`;
       n.hidden = false;
     };
 
-    // Combobox chips rendering & creatable draft save
+    const switchView = (view, focusFirst = false) => {
+      activeView = view === "form" ? "form" : "register";
+      const isForm = activeView === "form";
+      $el("formView").hidden = !isForm;
+      $el("regView").hidden = isForm;
+      $el("tabForm").classList.toggle("is-active", isForm);
+      $el("tabForm").setAttribute("aria-selected", isForm ? "true" : "false");
+      $el("tabReg").classList.toggle("is-active", !isForm);
+      $el("tabReg").setAttribute("aria-selected", !isForm ? "true" : "false");
+      if (isForm && focusFirst) {
+        const firstKey = schema.fields[0]?.key;
+        if (firstKey) setTimeout(() => $el(firstKey)?.focus(), 20);
+      }
+    };
+
+    const updateBulkBtn = () => {
+      const btn = $el("bulkDeactBtn");
+      if (!btn) return;
+      const count = selectedIds.size;
+      btn.textContent = `Mark Inactive (${count})`;
+      btn.disabled = count === 0;
+      const allChk = $el("checkAll");
+      if (allChk) {
+        allChk.checked = rows.length > 0 && rows.every((r) => selectedIds.has(Number(r.record_id)));
+      }
+    };
+
+    // Chips are rendered STRICTLY for multicombo fields — never duplicate under single-value inputs!
     function renderChips(field) {
+      if (field.type !== "multicombo") return;
       const box = $el(`${field.key}_chips`);
       if (!box) return;
       box.replaceChildren();
-      const val = fieldValues[field.key];
-      const arr = field.type === "multicombo" ? (Array.isArray(val) ? val : []) : (val ? [val] : []);
+      const arr = Array.isArray(fieldValues[field.key]) ? fieldValues[field.key] : [];
       arr.forEach((v) => {
         const chip = document.createElement("span");
         chip.className = "smx-chip";
@@ -274,12 +375,7 @@
         rm.textContent = "×";
         rm.setAttribute("aria-label", `Remove ${v}`);
         rm.onclick = () => {
-          if (field.type === "multicombo") {
-            fieldValues[field.key] = (fieldValues[field.key] || []).filter((x) => x !== v);
-          } else {
-            fieldValues[field.key] = "";
-            $el(field.key).value = "";
-          }
+          fieldValues[field.key] = (fieldValues[field.key] || []).filter((x) => x !== v);
           renderChips(field);
         };
         chip.append(rm);
@@ -294,9 +390,10 @@
       const qRaw = input.value.trim();
       const q = qRaw.toLowerCase();
       const source = optionsMap[field.key] || field.options || [];
-      const currentSelected = field.type === "multicombo"
-        ? new Set((fieldValues[field.key] || []).map((x) => x.toLowerCase()))
-        : new Set();
+      const currentSelected =
+        field.type === "multicombo"
+          ? new Set((fieldValues[field.key] || []).map((x) => x.toLowerCase()))
+          : new Set();
       const matches = source
         .filter((o) => !currentSelected.has(String(o).toLowerCase()) && (!q || String(o).toLowerCase().includes(q)))
         .slice(0, 12);
@@ -313,12 +410,13 @@
             if (!Array.isArray(fieldValues[field.key])) fieldValues[field.key] = [];
             if (!fieldValues[field.key].includes(val)) fieldValues[field.key].push(val);
             input.value = "";
+            renderChips(field);
           } else {
             fieldValues[field.key] = val;
             input.value = val;
           }
-          renderChips(field);
           dd.hidden = true;
+          input.setAttribute("aria-expanded", "false");
         };
         dd.append(b);
       });
@@ -342,12 +440,13 @@
               if (!Array.isArray(fieldValues[field.key])) fieldValues[field.key] = [];
               if (!fieldValues[field.key].includes(qRaw)) fieldValues[field.key].push(qRaw);
               input.value = "";
+              renderChips(field);
             } else {
               fieldValues[field.key] = qRaw;
               input.value = qRaw;
             }
-            renderChips(field);
             dd.hidden = true;
+            input.setAttribute("aria-expanded", "false");
             notice(`Added draft option "${qRaw}" to ${field.label}. Form preserved.`, "ok");
           } catch (err) {
             notice(err.message, "err");
@@ -359,9 +458,7 @@
       const hasItems = dd.children.length > 0;
       dd.hidden = !hasItems;
       input.setAttribute("aria-expanded", hasItems ? "true" : "false");
-      if (hasItems) {
-        dd.querySelector(".smx-dd-opt")?.classList.add("is-hi");
-      }
+      if (hasItems) dd.querySelector(".smx-dd-opt")?.classList.add("is-hi");
     }
 
     schema.fields.forEach((f) => {
@@ -372,7 +469,11 @@
         if (btn) {
           btn.onmousedown = (e) => e.preventDefault();
           btn.onclick = () => {
-            if (!dd.hidden) { dd.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
+            if (!dd.hidden) {
+              dd.hidden = true;
+              inp.setAttribute("aria-expanded", "false");
+              return;
+            }
             inp.focus();
             openComboDropdown(f);
           };
@@ -382,12 +483,18 @@
           if (f.type === "combo") fieldValues[f.key] = inp.value.trim();
           openComboDropdown(f);
         });
-        inp.addEventListener("blur", () => setTimeout(() => {
-          if (dd) dd.hidden = true;
-          inp.setAttribute("aria-expanded", "false");
-        }, 160));
+        inp.addEventListener("blur", () =>
+          setTimeout(() => {
+            if (dd) dd.hidden = true;
+            inp.setAttribute("aria-expanded", "false");
+          }, 160)
+        );
         inp.addEventListener("keydown", (e) => {
-          if (e.key === "Escape" && dd) { dd.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
+          if (e.key === "Escape" && dd) {
+            dd.hidden = true;
+            inp.setAttribute("aria-expanded", "false");
+            return;
+          }
           if (dd && !dd.hidden) {
             const items = [...dd.querySelectorAll(".smx-dd-opt")];
             if (!items.length) return;
@@ -421,15 +528,21 @@
       selected = row || null;
       schema.fields.forEach((f) => {
         const el = $el(f.key);
-        const val = row ? row.data?.[f.key] : (f.def ?? "");
+        const val = row ? row.data?.[f.key] : f.def ?? "";
         if (f.type === "multicombo") {
-          fieldValues[f.key] = Array.isArray(val) ? [...val] : (val ? String(val).split(",").map((x) => x.trim()).filter(Boolean) : []);
+          fieldValues[f.key] = Array.isArray(val)
+            ? [...val]
+            : val
+              ? String(val)
+                  .split(",")
+                  .map((x) => x.trim())
+                  .filter(Boolean)
+              : [];
           if (el) el.value = "";
           renderChips(f);
         } else if (f.type === "combo") {
           fieldValues[f.key] = val || "";
           if (el) el.value = val || "";
-          renderChips(f);
         } else if (el) {
           el.value = val ?? "";
         }
@@ -438,12 +551,12 @@
       $el("effective_date").value = row?.effective_date || "";
       $el("evidence_ref").value = row?.evidence_ref || "";
       $el("remarks").value = row?.remarks || "";
-      $el("mode").textContent = row ? "EDIT RECORD" : "NEW RECORD";
-      $el("heading").textContent = row ? `Edit: ${row.record_name}` : `New ${schema.title.replace(/ Master$/i, "")}`;
-      $el("idBox").textContent = row ? `${schema.idLabel.toUpperCase()}: #${row.record_id}` : `${schema.idLabel.toUpperCase()}: AUTO`;
+      $el("mode").textContent = row ? "Edit Record" : "New Record";
+      $el("heading").textContent = row ? `Edit: ${row.record_name}` : `New ${shortName}`;
+      $el("idBox").textContent = row ? `${schema.idLabel}: #${row.record_id}` : `${schema.idLabel}: Auto`;
       $el("delBtn").disabled = !row || row.status === "INACTIVE";
-      $el("rows").querySelectorAll(".smx-row").forEach((b) => {
-        b.classList.toggle("is-active", Number(b.dataset.id) === Number(row?.record_id));
+      $el("tbody")?.querySelectorAll("tr[data-id]").forEach((tr) => {
+        tr.classList.toggle("is-active", Number(tr.dataset.id) === Number(row?.record_id));
       });
     }
 
@@ -469,32 +582,83 @@
       };
     }
 
-    function renderList() {
-      const box = $el("rows");
-      box.replaceChildren();
-      $el("topCount").textContent = `${rows.length} RECORD${rows.length === 1 ? "" : "S"}`;
-      $el("foot").textContent = `${rows.length} record(s) in register`;
+    function renderTable() {
+      const tbody = $el("tbody");
+      if (!tbody) return;
+      tbody.replaceChildren();
+      const activeCount = rows.filter((r) => r.status === "ACTIVE").length;
+      const draftCount = rows.filter((r) => r.status === "DRAFT").length;
+      $el("topCount").textContent = `${rows.length} Record${rows.length === 1 ? "" : "s"}`;
+      $el("foot").textContent = `${rows.length} record(s) · ${activeCount} active${draftCount ? ` · ${draftCount} draft` : ""}`;
+
       if (!rows.length) {
-        const empty = document.createElement("div");
-        empty.className = "smx-list-empty";
-        empty.textContent = "No records found. Add one using the form or upload an Excel file.";
-        box.append(empty);
+        const tr = document.createElement("tr");
+        tr.className = "smx-empty-row";
+        tr.innerHTML = `<td colspan="${totalColCount}"><p>No records found. Add a record using the Entry Form or upload an Excel file.</p><button type="button" class="smx-btn is-save" id="${uid}_emptyAddBtn">+ Add First Record</button></td>`;
+        tbody.append(tr);
+        $el("emptyAddBtn")?.addEventListener("click", () => {
+          notice("");
+          fillForm(null);
+          switchView("form", true);
+        });
+        updateBulkBtn();
         return;
       }
-      rows.forEach((r) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `smx-row${selected && selected.record_id === r.record_id ? " is-active" : ""}`;
-        btn.dataset.id = r.record_id;
-        btn.innerHTML = `
-          <span class="smx-row-top">
-            <span class="smx-row-code">${esc(r.record_code)}</span>
-            <span class="smx-status is-${esc(r.status)}">${esc(r.status)}</span>
-          </span>
-          <span class="smx-row-name">${esc(r.record_name)}</span>`;
-        btn.onclick = () => { notice(""); fillForm(r); };
-        box.append(btn);
+
+      rows.forEach((r, idx) => {
+        const idNum = Number(r.record_id);
+        const tr = document.createElement("tr");
+        tr.dataset.id = String(idNum);
+        tr.tabIndex = 0;
+        if (selected && Number(selected.record_id) === idNum) tr.classList.add("is-active");
+        const dataCells = regCols
+          .map((f) => {
+            const raw = formatCellValue(r.data?.[f.key]);
+            return `<td class="${f.type === "number" ? "is-num" : ""}" title="${esc(raw)}">${esc(raw)}</td>`;
+          })
+          .join("");
+        const statusVal = r.status || "ACTIVE";
+        tr.innerHTML = `
+          <td class="col-num">${idx + 1}</td>
+          <td class="col-chk"><input type="checkbox" id="select_smx_${esc(slug)}_${idNum}" name="select_smx_${esc(slug)}_${idNum}" class="smx-row-chk" aria-label="Select record ${esc(r.record_code)}" ${selectedIds.has(idNum) ? "checked" : ""}></td>
+          <td class="col-code" title="${esc(r.record_code)}">${esc(r.record_code)}</td>
+          <td class="col-name" title="${esc(r.record_name)}">${esc(r.record_name)}</td>
+          ${dataCells}
+          <td class="col-status smx-st-${esc(statusVal)}">${esc(statusVal)}</td>
+          <td>${esc(r.effective_date || "—")}</td>
+          <td title="${esc(r.evidence_ref || "")}">${esc(r.evidence_ref || "—")}</td>
+          <td title="${esc(r.remarks || "")}">${esc(r.remarks || "—")}</td>
+          <td class="col-actions"><button type="button" class="smx-btn smx-btn-sm" data-edit="${idNum}" aria-label="Edit ${esc(r.record_name)}">Edit</button></td>
+        `;
+        const chk = tr.querySelector(".smx-row-chk");
+        chk.addEventListener("click", (e) => e.stopPropagation());
+        chk.addEventListener("change", () => {
+          if (chk.checked) selectedIds.add(idNum);
+          else selectedIds.delete(idNum);
+          updateBulkBtn();
+        });
+        tr.querySelector(`[data-edit="${idNum}"]`).addEventListener("click", (e) => {
+          e.stopPropagation();
+          notice("");
+          fillForm(r);
+          switchView("form", true);
+        });
+        tr.addEventListener("click", () => {
+          notice("");
+          fillForm(r);
+          switchView("form", true);
+        });
+        tr.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            notice("");
+            fillForm(r);
+            switchView("form", true);
+          }
+        });
+        tbody.append(tr);
       });
+      updateBulkBtn();
     }
 
     async function loadOptions() {
@@ -512,7 +676,9 @@
         const st = encodeURIComponent($el("statusFilter").value);
         const d = await apiFetch(`/api/std-masters/${slug}?q=${q}&status=${st}`);
         rows = d.rows || [];
-        renderList();
+        const valid = new Set(rows.map((r) => Number(r.record_id)));
+        selectedIds = new Set([...selectedIds].filter((id) => valid.has(id)));
+        renderTable();
       } catch (err) {
         notice(err.message, "err");
       }
@@ -527,17 +693,66 @@
         });
         await loadOptions();
         await loadList();
-        const saved = rows.find((x) => x.record_id === res.row.record_id) || res.row;
+        const saved = rows.find((x) => Number(x.record_id) === Number(res.row.record_id)) || res.row;
         fillForm(saved);
-        notice(`${overrideStatus === "DRAFT" ? "Draft saved" : "Record saved"}: ${saved.record_code} — ${saved.record_name}`, "ok");
+        notice(
+          `${overrideStatus === "DRAFT" ? "Draft saved" : "Record saved"}: ${saved.record_code} — ${saved.record_name}`,
+          "ok"
+        );
       } catch (err) {
         notice(err.message, "err");
       }
     }
 
-    $el("form").onsubmit = (e) => { e.preventDefault(); saveRecord(null); };
+    // View switches & toolbar actions
+    $el("tabForm").onclick = () => switchView("form", true);
+    $el("tabReg").onclick = () => switchView("register");
+    $el("backToRegBtn").onclick = () => switchView("register");
+    $el("addFromRegBtn").onclick = () => {
+      notice("");
+      fillForm(null);
+      switchView("form", true);
+    };
+    $el("refreshBtn").onclick = () => {
+      notice("");
+      loadList();
+    };
+    $el("checkAll").onchange = (e) => {
+      if (e.target.checked) rows.forEach((r) => selectedIds.add(Number(r.record_id)));
+      else selectedIds.clear();
+      $el("tbody").querySelectorAll(".smx-row-chk").forEach((c) => {
+        c.checked = e.target.checked;
+      });
+      updateBulkBtn();
+    };
+    $el("bulkDeactBtn").onclick = async () => {
+      const ids = [...selectedIds];
+      if (!ids.length) return;
+      try {
+        let done = 0;
+        for (const id of ids) {
+          await apiFetch(`/api/std-masters/${slug}?id=${id}`, { method: "DELETE" });
+          done++;
+        }
+        selectedIds.clear();
+        await loadList();
+        notice(`${done} record(s) marked INACTIVE.`, "ok");
+      } catch (err) {
+        notice(err.message, "err");
+      }
+    };
+
+    $el("form").onsubmit = (e) => {
+      e.preventDefault();
+      saveRecord(null);
+    };
     $el("draftBtn").onclick = () => saveRecord("DRAFT");
-    $el("newBtn").onclick = () => { notice(""); fillForm(null); };
+    $el("newBtn").onclick = () => {
+      notice("");
+      fillForm(null);
+      const firstKey = schema.fields[0]?.key;
+      if (firstKey) $el(firstKey)?.focus();
+    };
     $el("delBtn").onclick = async () => {
       if (!selected) return;
       try {
@@ -555,11 +770,15 @@
 
     // Excel Template & Export
     $el("tplBtn").onclick = () =>
-      downloadFile(`/api/std-masters/${slug}/excel/template`, `${schema.code}_${slug}_Template.xlsx`).catch((e) => notice(e.message, "err"));
+      downloadFile(`/api/std-masters/${slug}/excel/template`, `${schema.code}_${slug}_Template.xlsx`).catch((e) =>
+        notice(e.message, "err")
+      );
     $el("expBtn").onclick = () => {
       const q = encodeURIComponent($el("search").value.trim());
       const st = encodeURIComponent($el("statusFilter").value);
-      downloadFile(`/api/std-masters/${slug}/excel/export?q=${q}&status=${st}`, `${schema.code}_${slug}_Export.xlsx`).catch((e) => notice(e.message, "err"));
+      downloadFile(`/api/std-masters/${slug}/excel/export?q=${q}&status=${st}`, `${schema.code}_${slug}_Export.xlsx`).catch(
+        (e) => notice(e.message, "err")
+      );
     };
 
     // Drag-and-Drop Upload Modal
@@ -602,8 +821,12 @@
           <span class="err">Errors: ${parsed.errorCount}</span>
         </div>`;
         if (parsed.errors?.length) {
-          html += `<table class="smx-err-table"><thead><tr><th>Row #</th><th>Code</th><th>Error Message</th></tr></thead><tbody>` +
-            parsed.errors.slice(0, 50).map((e) => `<tr><td>${esc(e.row)}</td><td>${esc(e.code || "—")}</td><td>${esc(e.message)}</td></tr>`).join("") +
+          html +=
+            `<table class="smx-err-table"><thead><tr><th>Row #</th><th>Code</th><th>Error Message</th></tr></thead><tbody>` +
+            parsed.errors
+              .slice(0, 50)
+              .map((e) => `<tr><td>${esc(e.row)}</td><td>${esc(e.code || "—")}</td><td>${esc(e.message)}</td></tr>`)
+              .join("") +
             `</tbody></table>`;
           errDlBtn.hidden = false;
         } else {
@@ -618,19 +841,34 @@
       }
     }
 
-    $el("impBtn").onclick = () => { modal.hidden = false; };
+    $el("impBtn").onclick = () => {
+      modal.hidden = false;
+    };
     $el("modalX").onclick = closeModal;
     $el("modalCancel").onclick = closeModal;
     drop.onclick = () => fileInput.click();
-    drop.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); } };
-    drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("is-over"); };
+    drop.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        fileInput.click();
+      }
+    };
+    drop.ondragover = (e) => {
+      e.preventDefault();
+      drop.classList.add("is-over");
+    };
     drop.ondragleave = () => drop.classList.remove("is-over");
-    drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("is-over"); handleFile(e.dataTransfer?.files?.[0]); };
+    drop.ondrop = (e) => {
+      e.preventDefault();
+      drop.classList.remove("is-over");
+      handleFile(e.dataTransfer?.files?.[0]);
+    };
     fileInput.onchange = () => handleFile(fileInput.files?.[0]);
     errDlBtn.onclick = () => {
       if (!lastParsed?.errors?.length) return;
-      downloadFile(`/api/std-masters/${slug}/excel/error-report`, `${schema.code}_Import_Errors.xlsx`, { errors: lastParsed.errors })
-        .catch((e) => notice(e.message, "err"));
+      downloadFile(`/api/std-masters/${slug}/excel/error-report`, `${schema.code}_Import_Errors.xlsx`, {
+        errors: lastParsed.errors
+      }).catch((e) => notice(e.message, "err"));
     };
     confirmImpBtn.onclick = async () => {
       if (!lastParsed?.validRows?.length) return;
@@ -651,9 +889,34 @@
       }
     };
 
+    // Scoped keyboard shortcuts (only for currently visible master tab)
+    const onKeyDown = (e) => {
+      const shell = $el("shell");
+      if (!shell || !shell.isConnected) {
+        document.removeEventListener("keydown", onKeyDown);
+        return;
+      }
+      if (shell.offsetParent === null) return;
+      if (e.key === "F4") {
+        e.preventDefault();
+        switchView("form", true);
+      } else if (e.key === "F5") {
+        e.preventDefault();
+        switchView("register");
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && activeView === "form") {
+        e.preventDefault();
+        saveRecord(null);
+      } else if (e.key === "Escape" && !modal.hidden) {
+        e.preventDefault();
+        closeModal();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+
     fillForm(null);
     loadOptions();
     loadList();
+    switchView("register");
     return true;
   }
 
