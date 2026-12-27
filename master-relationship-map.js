@@ -1,8 +1,16 @@
 "use strict";
 /**
  * EXTERNAL MASTER RELATIONSHIP MAP SCREEN (MRM-01)
- * 100% live interactive diagram powered directly by GET /api/master-relationships/graph
- * (same single-source-of-truth engine as every form's Supporting Master Dependencies panel).
+ * Top-to-Bottom Organogram / Hierarchy Tree powered live by
+ * GET /api/master-relationships/graph + window.erpMasterRelEngine.
+ *
+ * Views:
+ *   1. Group Organogram (DEFAULT) — Shows ONE Master Group at a time (starting with 01)
+ *      in crisp full-size readable vertical tiers with orthogonal SVG connectors.
+ *   2. Master Focus (Ego) Organogram — Triggered on clicking ANY box:
+ *      PARENTS (Required/Optional) -> [SELECTED MASTER] -> CHILDREN (Used By),
+ *      with exact connecting field names printed directly on each card.
+ *   3. All 16 Groups (Optional Secondary Tab) — Readable 16-card summary matrix.
  */
 (() => {
   const esc = (s) =>
@@ -53,6 +61,14 @@
     }
   }
 
+  const TIER_LABELS = [
+    { title: "Tier 1 · Root Parents", sub: "Create first — referenced by downstream Masters" },
+    { title: "Tier 2 · Structural / Mid Masters", sub: "Link to Tier 1 Parents and feed Tier 3" },
+    { title: "Tier 3 · Operational / Downstream Masters", sub: "Depend on Tier 1 & Tier 2 Masters" },
+    { title: "Tier 4 · Specialized Leaf Masters", sub: "Deepest dependent level in this group" },
+    { title: "Tier 5 · Extended Dependents", sub: "Additional downstream dependencies" }
+  ];
+
   function open(opts = {}) {
     const cid = document.documentElement.dataset.activeCompanyId;
     if (!cid || !window.erpWindowManager?.mount) return false;
@@ -69,12 +85,12 @@
     const $el = (id) => document.getElementById(`${uid}_${id}`);
 
     host.innerHTML = `
-      <section class="mrm-shell" id="${uid}_shell" data-form-code="MRM-01" aria-label="Master Relationship Map">
+      <section class="mrm-shell" id="${uid}_shell" data-form-code="MRM-01" aria-label="Master Relationship Organogram">
         <header class="mrm-topbar">
           <div class="mrm-brand">
             <span class="mrm-brand-code">MRM-01</span>
-            <span class="mrm-brand-title">MASTER RELATIONSHIP MAP</span>
-            <span class="mrm-brand-sub">Live Interconnected Ecosystem across all 16 Master Groups</span>
+            <span class="mrm-brand-title">MASTER RELATIONSHIP ORGANOGRAM</span>
+            <span class="mrm-brand-sub">Top-to-Bottom Hierarchy Tree · Same live engine as all 16 Master Groups</span>
           </div>
           <div class="mrm-top-actions">
             <button type="button" class="mrm-tbtn" id="${uid}_refreshBtn">↻ Refresh</button>
@@ -94,54 +110,35 @@
         </div>
 
         <div class="mrm-toolbar">
-          <div class="mrm-seg" role="tablist" aria-label="Diagram View Mode">
-            <button type="button" class="mrm-seg-btn is-active" data-mrm-view="group">Group View</button>
-            <button type="button" class="mrm-seg-btn" data-mrm-view="hierarchy">Relationship View</button>
+          <div class="mrm-seg" role="tablist" aria-label="Organogram View Mode">
+            <button type="button" class="mrm-seg-btn is-active" data-mrm-mode="group">Group Organogram</button>
+            <button type="button" class="mrm-seg-btn" data-mrm-mode="all">Show All 16 Groups</button>
           </div>
-          <input type="search" id="${uid}_search" class="mrm-search" placeholder="Search code, master name, or field..." aria-label="Search masters">
-          <select id="${uid}_groupFilter" class="mrm-select" aria-label="Filter by group">
-            <option value="">All 16 Groups</option>
-          </select>
-          <select id="${uid}_roleFilter" class="mrm-select" aria-label="Filter by role">
-            <option value="">All Roles</option>
-            <option value="parent">Root Parents</option>
-            <option value="bridge">Bridge Masters</option>
-            <option value="child">Leaf Children</option>
-            <option value="shared">Shared Masters</option>
-            <option value="independent">Independent</option>
-          </select>
-          <select id="${uid}_linkFilter" class="mrm-select" aria-label="Filter by link type">
-            <option value="">All Links</option>
+          <select id="${uid}_groupSelect" class="mrm-select" aria-label="Select Master Group"></select>
+          <button type="button" class="mrm-back-btn" id="${uid}_backToGroupBtn" hidden>← Back to Group Organogram</button>
+          <div class="mrm-search-wrap">
+            <input type="search" id="${uid}_search" class="mrm-search" autocomplete="off" placeholder="Jump to any Master (code, name, field)..." aria-label="Jump to any Master">
+            <div class="mrm-search-dd" id="${uid}_searchDd" hidden></div>
+          </div>
+          <select id="${uid}_linkFilter" class="mrm-select" style="min-width:140px;max-width:160px;" aria-label="Filter connector lines">
+            <option value="">All Connectors</option>
             <option value="mandatory">Mandatory Only</option>
             <option value="optional">Optional Only</option>
           </select>
-          <div class="mrm-zoom">
-            <button type="button" class="mrm-zbtn" id="${uid}_zoomOut" title="Zoom out">−</button>
-            <span class="mrm-zpct" id="${uid}_zoomPct">85%</span>
-            <button type="button" class="mrm-zbtn" id="${uid}_zoomIn" title="Zoom in">+</button>
-            <button type="button" class="mrm-zbtn" id="${uid}_zoomFit" title="Fit diagram">Fit</button>
-            <button type="button" class="mrm-zbtn" id="${uid}_zoomReset" title="Clear selection & reset">Reset</button>
-          </div>
         </div>
 
         <div class="mrm-body">
-          <div class="mrm-viewport" id="${uid}_viewport">
-            <div class="mrm-stage" id="${uid}_stage">
-              <svg class="mrm-edges-svg" id="${uid}_svg"></svg>
-              <div id="${uid}_groupsLayer"></div>
-              <div id="${uid}_nodesLayer"></div>
-            </div>
-          </div>
+          <div class="mrm-canvas-scroll" id="${uid}_canvas"></div>
 
           <aside class="mrm-inspector" id="${uid}_inspector">
             <div class="mrm-insp-head">
               <div class="mrm-insp-kicker" id="${uid}_inspKicker">INSPECTOR</div>
-              <h3 class="mrm-insp-title" id="${uid}_inspTitle">Select a Master Node</h3>
+              <h3 class="mrm-insp-title" id="${uid}_inspTitle">Select a Master Box</h3>
               <div class="mrm-insp-badges" id="${uid}_inspBadges"></div>
             </div>
             <div class="mrm-insp-body" id="${uid}_inspBody">
               <div class="mrm-insp-empty">
-                Click any Master box in the diagram to highlight its connected Parent and Child Masters, inspect connected fields and cardinality, create missing Parent records, or open the Master Form directly.
+                Click any Master box in the Organogram to open its <strong>3-row Ego Hierarchy</strong>: Parents above, Selected Master in center, and Children below — with exact connecting field names, <strong>+ Create Parent</strong>, and <strong>Open Form</strong>.
               </div>
             </div>
             <div class="mrm-insp-foot" id="${uid}_inspFoot" hidden>
@@ -153,14 +150,13 @@
         <footer class="mrm-legend">
           <div class="mrm-legend-items">
             <span class="mrm-leg-item"><span class="mrm-leg-line"></span> Mandatory (Parent → Child)</span>
-            <span class="mrm-leg-item"><span class="mrm-leg-line is-opt"></span> Optional (Parent → Child)</span>
-            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#15803d;"></span> Parent</span>
-            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#d97706;"></span> Bridge</span>
-            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#0284c7;"></span> Child</span>
-            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#7c3aed;"></span> Shared</span>
-            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#94a3b8;"></span> Independent</span>
+            <span class="mrm-leg-item"><span class="mrm-leg-line is-opt"></span> Optional / Cycle-Safe (Parent → Child)</span>
+            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#15803d;"></span> Tier 1 Root Parent</span>
+            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#d97706;"></span> Tier 2 Mid Master</span>
+            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#0284c7;"></span> Tier 3+ Downstream</span>
+            <span class="mrm-leg-item"><span class="mrm-leg-dot" style="background:#6d28d9;"></span> Shared</span>
           </div>
-          <span id="${uid}_statusNote">Loading live graph from Centralized Relationship Engine…</span>
+          <span id="${uid}_statusNote">Loading live Organogram…</span>
         </footer>
       </section>
     `;
@@ -169,312 +165,410 @@
     let groupNamesMap = {};
     let mastersBySlug = new Map();
     let mastersByCode = new Map();
-    let viewMode = "group";
-    let selectedSlug = "";
-    let searchQ = "";
-    let groupFilter = "";
-    let roleFilter = "";
+    let viewMode = "group"; // "group" | "focus" | "all"
+    let activeGroup = opts.focusGroup || "01";
+    let focusedSlug = "";
+    let hoveredSlug = "";
     let linkFilter = "";
-    let stageW = 1800;
-    let stageH = 1200;
-    let panX = 20;
-    let panY = 20;
-    let zoom = 0.72;
-    let posMap = new Map();
 
-    const applyTransform = () => {
-      const stage = $el("stage");
-      if (stage) stage.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
-      const pct = $el("zoomPct");
-      if (pct) pct.textContent = `${Math.round(zoom * 100)}%`;
-    };
-
-    const fitDiagram = () => {
-      const vp = $el("viewport");
-      if (!vp || !stageW || !stageH) return;
-      const z = Math.min((vp.clientWidth - 28) / stageW, (vp.clientHeight - 28) / stageH, 1.0);
-      zoom = Math.max(0.28, Number(z.toFixed(2)));
-      panX = Math.max(12, Math.round((vp.clientWidth - stageW * zoom) / 2));
-      panY = 14;
-      applyTransform();
-    };
-
-    const centerOnNode = (slug) => {
-      const pos = posMap.get(slug);
-      const vp = $el("viewport");
-      if (!pos || !vp) return;
-      zoom = Math.max(zoom, 0.85);
-      panX = Math.round(vp.clientWidth / 2 - (pos.x + pos.w / 2) * zoom);
-      panY = Math.round(vp.clientHeight / 2 - (pos.y + pos.h / 2) * zoom);
-      applyTransform();
-    };
-
-    function getVisibleMasters() {
-      if (!graph) return [];
-      const q = searchQ.trim().toLowerCase();
-      return graph.masters.filter((m) => {
-        if (groupFilter) {
-          const inGroup = m.group === groupFilter || (Array.isArray(m.sharedGroups) && m.sharedGroups.includes(groupFilter));
-          if (!inGroup) return false;
-        }
-        if (roleFilter === "shared" && !m.isShared) return false;
-        if (roleFilter && roleFilter !== "shared" && m.role !== roleFilter) return false;
-        if (!q) return true;
-        const hay = `${m.code} ${m.title} ${m.group} ${m.groupName || ""} ${m.slug}`.toLowerCase();
-        if (hay.includes(q)) return true;
-        // Also match if any connected edge field matches query
-        return graph.edges.some(
-          (e) =>
-            (e.sourceSlug === m.slug || e.targetSlug === m.slug) &&
-            `${e.fieldKey} ${e.fieldLabel}`.toLowerCase().includes(q)
-        );
-      });
-    }
-
-    function computeLayout(visMasters) {
-      posMap = new Map();
-      const groupsLayer = $el("groupsLayer");
-      groupsLayer.replaceChildren();
-      const NODE_W = 162;
-      const NODE_H = 48;
-      const GAP_X = 10;
-      const GAP_Y = 8;
-
-      if (viewMode === "group") {
-        const byGroup = new Map();
-        visMasters.forEach((m) => {
-          const g = m.group || "01";
-          if (!byGroup.has(g)) byGroup.set(g, []);
-          byGroup.get(g).push(m);
-        });
-        const gKeys = [...byGroup.keys()].sort();
-        const colsPerRow = gKeys.length <= 2 ? gKeys.length : 4;
-        const innerCols = 3;
-        const BOX_W = innerCols * NODE_W + (innerCols - 1) * GAP_X + 20;
-        const COL_GAP = 34;
-        const ROW_GAP = 32;
-        const rowHeights = [];
-        const rowCount = Math.ceil(gKeys.length / colsPerRow);
-
-        for (let r = 0; r < rowCount; r++) {
-          let maxH = 120;
-          for (let c = 0; c < colsPerRow; c++) {
-            const idx = r * colsPerRow + c;
-            if (idx >= gKeys.length) break;
-            const list = byGroup.get(gKeys[idx]);
-            const rowsInBox = Math.ceil(list.length / innerCols);
-            const h = 38 + rowsInBox * (NODE_H + GAP_Y) + 12;
-            if (h > maxH) maxH = h;
-          }
-          rowHeights.push(maxH);
-        }
-
-        let curY = 20;
-        let maxW = 0;
-        for (let r = 0; r < rowCount; r++) {
-          let curX = 20;
-          for (let c = 0; c < colsPerRow; c++) {
-            const idx = r * colsPerRow + c;
-            if (idx >= gKeys.length) break;
-            const gCode = gKeys[idx];
-            const list = byGroup.get(gCode).sort((a, b) => a.code.localeCompare(b.code));
-            const boxH = rowHeights[r];
-
-            const gDiv = document.createElement("div");
-            gDiv.className = "mrm-group-box";
-            gDiv.style.left = `${curX}px`;
-            gDiv.style.top = `${curY}px`;
-            gDiv.style.width = `${BOX_W}px`;
-            gDiv.style.height = `${boxH}px`;
-            const gName = groupNamesMap[gCode] || `Group ${gCode}`;
-            gDiv.innerHTML = `<div class="mrm-group-box-head"><span>${esc(gCode)} · ${esc(gName)}</span><small>${list.length}</small></div>`;
-            groupsLayer.appendChild(gDiv);
-
-            list.forEach((m, i) => {
-              const ic = i % innerCols;
-              const ir = Math.floor(i / innerCols);
-              posMap.set(m.slug, {
-                x: curX + 10 + ic * (NODE_W + GAP_X),
-                y: curY + 38 + ir * (NODE_H + GAP_Y),
-                w: NODE_W,
-                h: NODE_H
-              });
-            });
-
-            curX += BOX_W + COL_GAP;
-            if (curX > maxW) maxW = curX;
-          }
-          curY += rowHeights[r] + ROW_GAP;
-        }
-        stageW = Math.max(800, maxW);
-        stageH = Math.max(500, curY);
-      } else {
-        // Hierarchy View: 4 directional columns (Root Parents -> Bridge Masters -> Leaf Children -> Independent)
-        const lanes = [
-          { key: "parent", title: "ROOT PARENTS (Referenced By Others)", color: "#15803d", items: [] },
-          { key: "bridge", title: "BRIDGE MASTERS (Have Parents & Children)", color: "#d97706", items: [] },
-          { key: "child", title: "LEAF CHILDREN (Depend on Parents)", color: "#0284c7", items: [] },
-          { key: "independent", title: "INDEPENDENT MASTERS", color: "#64748b", items: [] }
-        ];
-        const laneMap = Object.fromEntries(lanes.map((l) => [l.key, l]));
-        visMasters.forEach((m) => {
-          (laneMap[m.role] || laneMap.independent).items.push(m);
-        });
-        const laneCols = 2;
-        const laneW = laneCols * NODE_W + (laneCols - 1) * GAP_X + 24;
-        let curX = 24;
-        let maxH = 520;
-        lanes.forEach((lane) => {
-          lane.items.sort((a, b) => (b.dependentMasterCount || 0) - (a.dependentMasterCount || 0) || a.code.localeCompare(b.code));
-          const rowsInLane = Math.max(1, Math.ceil(lane.items.length / laneCols));
-          const laneH = 42 + rowsInLane * (NODE_H + GAP_Y) + 16;
-          if (laneH + 40 > maxH) maxH = laneH + 40;
-
-          const box = document.createElement("div");
-          box.className = "mrm-group-box";
-          box.style.left = `${curX}px`;
-          box.style.top = "20px";
-          box.style.width = `${laneW}px`;
-          box.style.height = `${laneH}px`;
-          box.style.borderTopColor = lane.color;
-          box.innerHTML = `<div class="mrm-group-box-head"><span>${esc(lane.title)}</span><small>${lane.items.length}</small></div>`;
-          groupsLayer.appendChild(box);
-
-          lane.items.forEach((m, i) => {
-            const ic = i % laneCols;
-            const ir = Math.floor(i / laneCols);
-            posMap.set(m.slug, {
-              x: curX + 12 + ic * (NODE_W + GAP_X),
-              y: 62 + ir * (NODE_H + GAP_Y),
-              w: NODE_W,
-              h: NODE_H
-            });
-          });
-          curX += laneW + 90;
-        });
-        stageW = curX;
-        stageH = maxH;
+    function computeHierarchy(groupCode) {
+      if (window.erpMasterRelEngine?.computeGroupHierarchy) {
+        return window.erpMasterRelEngine.computeGroupHierarchy(graph, groupCode);
       }
-
-      const stage = $el("stage");
-      stage.style.width = `${stageW}px`;
-      stage.style.height = `${stageH}px`;
+      // Fallback only if engine not yet loaded
+      const members = graph.masters.filter((m) => m.group === groupCode || (m.sharedGroups || []).includes(groupCode));
+      return { groupCode, members, intraEdges: [], dagEdges: [], tiers: [members] };
     }
 
-    function renderEdges() {
-      const svg = $el("svg");
-      svg.setAttribute("width", String(stageW));
-      svg.setAttribute("height", String(stageH));
+    function drawOrthogonalConnectors(stageEl, svgEl, edgesToDraw, highlightSlug = "") {
+      if (!stageEl || !svgEl) return;
+      const stageRect = stageEl.getBoundingClientRect();
+      const w = Math.max(stageEl.scrollWidth, Math.ceil(stageRect.width));
+      const h = Math.max(stageEl.scrollHeight, Math.ceil(stageRect.height));
+      svgEl.setAttribute("width", String(w));
+      svgEl.setAttribute("height", String(h));
 
-      const filteredEdges = (graph?.edges || []).filter((e) => {
-        if (linkFilter === "mandatory" && !e.required) return false;
-        if (linkFilter === "optional" && e.required) return false;
-        return posMap.has(e.sourceSlug) && posMap.has(e.targetSlug);
+      const cardMap = new Map();
+      stageEl.querySelectorAll("[data-node-id]").forEach((el) => {
+        cardMap.set(el.dataset.nodeId, el);
       });
 
-      const paths = filteredEdges.map((e) => {
-        const pFrom = posMap.get(e.targetSlug); // Arrow direction: Parent -> Child
-        const pTo = posMap.get(e.sourceSlug);
-        const x1 = pFrom.x + pFrom.w;
-        const y1 = pFrom.y + pFrom.h / 2;
-        const x2 = pTo.x;
-        const y2 = pTo.y + pTo.h / 2;
-        const dx = Math.max(36, Math.abs(x2 - x1) * 0.45);
+      const paths = [];
+      edgesToDraw.forEach((e, idx) => {
+        if (linkFilter === "mandatory" && !e.required) return;
+        if (linkFilter === "optional" && e.required) return;
+        const fromEl = cardMap.get(e.fromId);
+        const toEl = cardMap.get(e.toId);
+        if (!fromEl || !toEl) return;
+
+        const r1 = fromEl.getBoundingClientRect();
+        const r2 = toEl.getBoundingClientRect();
+        const x1 = r1.left - stageRect.left + r1.width / 2;
+        const y1 = r1.bottom - stageRect.top;
+        const x2 = r2.left - stageRect.left + r2.width / 2;
+        const y2 = r2.top - stageRect.top;
+
+        // Slight horizontal lane offset so parallel orthogonal trunks stay cleanly separated
+        const laneOffset = ((idx % 5) - 2) * 4;
         const d =
-          e.sourceSlug === e.targetSlug
-            ? `M ${pTo.x + pTo.w - 14} ${pTo.y} C ${pTo.x + pTo.w + 20} ${pTo.y - 34}, ${pTo.x + pTo.w + 34} ${pTo.y + 18}, ${pTo.x + pTo.w} ${pTo.y + 14}`
-            : `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+          y2 > y1 + 8
+            ? `M ${x1} ${y1} V ${Math.round(y1 + (y2 - y1) / 2 + laneOffset)} H ${x2} V ${y2 - 2}`
+            : `M ${x1} ${r1.top - stageRect.top} V ${Math.round(Math.min(r1.top, r2.top) - stageRect.top - 16 - (idx % 4) * 5)} H ${x2} V ${r2.top - stageRect.top}`;
 
-        let cls = `mrm-edge ${e.required ? "is-mand" : "is-opt"}`;
-        let marker = e.required ? `url(#${uid}_arrMand)` : `url(#${uid}_arrOpt)`;
-        if (selectedSlug) {
-          const isConn = e.sourceSlug === selectedSlug || e.targetSlug === selectedSlug;
-          cls += isConn ? " is-hi" : " is-dim";
-        } else {
-          cls += " is-idle";
+        let cls = `mrm-ortho-edge ${e.required ? "is-mand" : "is-opt"}`;
+        if (highlightSlug) {
+          const hit = e.sourceSlug === highlightSlug || e.targetSlug === highlightSlug;
+          cls += hit ? " is-hi" : " is-dim";
         }
-        return `<path class="${cls}" d="${d}" marker-end="${marker}"></path>`;
+        const marker = e.required ? `url(#${uid}_arrMand)` : `url(#${uid}_arrOpt)`;
+        paths.push(`<path class="${cls}" d="${d}" marker-end="${marker}"></path>`);
       });
 
-      svg.innerHTML = `
+      svgEl.innerHTML = `
         <defs>
-          <marker id="${uid}_arrMand" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-            <path d="M0,0 L7,3.5 L0,7 z" fill="#b91c1c"></path>
+          <marker id="${uid}_arrMand" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#b91c1c"></path>
           </marker>
-          <marker id="${uid}_arrOpt" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
-            <path d="M0,0 L7,3.5 L0,7 z" fill="#0369a1"></path>
+          <marker id="${uid}_arrOpt" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#0369a1"></path>
           </marker>
         </defs>
         ${paths.join("")}
       `;
     }
 
-    function renderNodes(visMasters) {
-      const layer = $el("nodesLayer");
-      layer.replaceChildren();
-      const connectedSet = new Set();
-      if (selectedSlug && graph) {
-        connectedSet.add(selectedSlug);
-        graph.edges.forEach((e) => {
-          if (e.sourceSlug === selectedSlug) connectedSet.add(e.targetSlug);
-          if (e.targetSlug === selectedSlug) connectedSet.add(e.sourceSlug);
-        });
-      }
-      const hasSearch = searchQ.trim().length > 0;
-
-      visMasters.forEach((m) => {
-        const pos = posMap.get(m.slug);
-        if (!pos) return;
-        const div = document.createElement("div");
-        const roleCls = `role-${m.role || "independent"}`;
-        const classes = ["mrm-node", roleCls];
-        if (selectedSlug) {
-          if (m.slug === selectedSlug) classes.push("is-selected");
-          else if (connectedSet.has(m.slug)) classes.push("is-connected");
-          else classes.push("is-dim");
-        } else if (hasSearch) {
-          classes.push("is-match");
-        }
-        div.className = classes.join(" ");
-        div.style.left = `${pos.x}px`;
-        div.style.top = `${pos.y}px`;
-        div.style.width = `${pos.w}px`;
-        div.style.height = `${pos.h}px`;
-        div.dataset.slug = m.slug;
-        div.title = `${m.code} · ${m.title}\nParents: ${m.parentMasterCount || 0} | Children: ${m.dependentMasterCount || 0}`;
-        const active = m.counts?.active ?? 0;
-        const total = m.counts?.total ?? 0;
-        div.innerHTML = `
-          <div class="mrm-node-top">
-            <span class="mrm-node-code">${esc(m.code)}</span>
-            ${m.isShared ? `<span class="mrm-node-tag">SHARED</span>` : ""}
-          </div>
-          <div class="mrm-node-title">${esc(m.title)}</div>
-          <div class="mrm-node-meta">
-            <span>P:${m.parentMasterCount || 0} C:${m.dependentMasterCount || 0}</span>
-            <span>${active}/${total}</span>
-          </div>
-        `;
-        div.onclick = (e) => {
-          e.stopPropagation();
-          selectNode(m.slug, false);
-        };
-        layer.appendChild(div);
+    function syncToolbarUi() {
+      host.querySelectorAll("[data-mrm-mode]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.mrmMode === (viewMode === "all" ? "all" : "group"));
       });
+      const gSel = $el("groupSelect");
+      if (gSel) gSel.value = activeGroup;
+      const backBtn = $el("backToGroupBtn");
+      if (backBtn) backBtn.hidden = viewMode !== "focus";
+    }
+
+    function renderGroupOrganogram() {
+      const canvas = $el("canvas");
+      const hier = computeHierarchy(activeGroup);
+      const gTitle = groupNamesMap[activeGroup] || `Group ${activeGroup}`;
+      const mandCnt = hier.intraEdges.filter((e) => e.required).length;
+      const optCnt = hier.intraEdges.length - mandCnt;
+
+      const tiersHtml = hier.tiers
+        .map((list, tIdx) => {
+          const meta = TIER_LABELS[tIdx] || TIER_LABELS[TIER_LABELS.length - 1];
+          const cardsHtml = list
+            .map((m) => {
+              const active = m.counts?.active ?? 0;
+              const total = m.counts?.total ?? 0;
+              const inGroupFields = hier.intraEdges
+                .filter((e) => e.sourceSlug === m.slug)
+                .map((e) => e.fieldKey);
+              const fieldLine = inGroupFields.length
+                ? `<div class="mrm-card-field">Links: <strong>${esc(inGroupFields.slice(0, 3).join(", "))}</strong>${inGroupFields.length > 3 ? ` +${inGroupFields.length - 3}` : ""}</div>`
+                : `<div class="mrm-card-field" style="color:#64748b;">Root / Independent in Group ${esc(activeGroup)}</div>`;
+              return `
+                <button type="button" class="mrm-card tier-${tIdx}" data-node-id="${esc(m.slug)}" data-slug="${esc(m.slug)}" title="Click to open 3-row Ego Organogram for ${esc(m.title)}">
+                  <div class="mrm-card-top">
+                    <span class="mrm-card-code">${esc(m.code)}</span>
+                    ${m.isShared ? `<span class="mrm-card-badge">SHARED</span>` : ""}
+                  </div>
+                  <div class="mrm-card-title">${esc(m.title)}</div>
+                  ${fieldLine}
+                  <div class="mrm-card-foot">
+                    <span>P:${m.parentMasterCount || 0} · C:${m.dependentMasterCount || 0}</span>
+                    <span>${active}/${total} rec</span>
+                  </div>
+                </button>`;
+            })
+            .join("");
+
+          return `
+            <div class="mrm-tier-band tier-${tIdx}">
+              <div class="mrm-tier-head">
+                <span>${esc(meta.title)} (${list.length})</span>
+                <span class="mrm-tier-sub">${esc(meta.sub)}</span>
+              </div>
+              <div class="mrm-tier-cards">${cardsHtml}</div>
+            </div>`;
+        })
+        .join("");
+
+      canvas.innerHTML = `
+        <div class="mrm-org-banner">
+          <div>
+            <h2>${esc(activeGroup)} · ${esc(gTitle)} (${hier.members.length} Masters)</h2>
+            <p>${hier.intraEdges.length} intra-group hierarchy links (${mandCnt} mandatory · ${optCnt} optional). Click any Master box to open its 3-row Parents → Master → Children Organogram.</p>
+          </div>
+          <div style="font-family:'Roboto Mono',monospace;font-size:11px;color:#334155;">
+            ${hier.tiers.length} Tier${hier.tiers.length === 1 ? "" : "s"} · Full-Size View
+          </div>
+        </div>
+        <div class="mrm-tree-stage" id="${uid}_stage">
+          <svg class="mrm-tree-svg" id="${uid}_svg"></svg>
+          <div class="mrm-tiers-col">${tiersHtml || `<div class="mrm-empty-tier">No masters found in this group.</div>`}</div>
+        </div>
+      `;
+
+      const stage = $el("stage");
+      const svg = $el("svg");
+      const connectorEdges = hier.intraEdges.map((e) => ({
+        ...e,
+        fromId: e.targetSlug, // Parent (top)
+        toId: e.sourceSlug    // Child (bottom)
+      }));
+
+      const paintLines = (hiSlug = "") => {
+        drawOrthogonalConnectors(stage, svg, connectorEdges, hiSlug);
+        stage.querySelectorAll(".mrm-card").forEach((c) => {
+          const sl = c.dataset.slug;
+          if (!hiSlug) {
+            c.classList.remove("is-dim", "is-connected");
+            return;
+          }
+          const isConn =
+            sl === hiSlug ||
+            connectorEdges.some((e) => (e.sourceSlug === hiSlug && e.targetSlug === sl) || (e.targetSlug === hiSlug && e.sourceSlug === sl));
+          c.classList.toggle("is-connected", isConn && sl !== hiSlug);
+          c.classList.toggle("is-dim", !isConn);
+        });
+      };
+
+      canvas.querySelectorAll(".mrm-card[data-slug]").forEach((card) => {
+        const sl = card.dataset.slug;
+        card.addEventListener("mouseenter", () => {
+          hoveredSlug = sl;
+          paintLines(sl);
+        });
+        card.addEventListener("mouseleave", () => {
+          hoveredSlug = "";
+          paintLines("");
+        });
+        card.addEventListener("click", () => {
+          openFocusOrganogram(sl);
+        });
+      });
+
+      requestAnimationFrame(() => paintLines(hoveredSlug));
+      $el("statusNote").textContent = `Group ${activeGroup} Organogram · ${hier.members.length} Masters across ${hier.tiers.length} readable vertical tiers`;
+    }
+
+    function renderFocusOrganogram() {
+      const m = mastersBySlug.get(focusedSlug);
+      if (!m) {
+        viewMode = "group";
+        renderActiveView();
+        return;
+      }
+      const canvas = $el("canvas");
+      const parents = graph.edges.filter((e) => e.sourceSlug === m.slug);
+      const children = graph.edges.filter((e) => e.targetSlug === m.slug && !e.selfRef);
+      const selfLoops = graph.edges.filter((e) => e.sourceSlug === m.slug && e.selfRef);
+
+      const parentCardsHtml = parents.length
+        ? parents
+            .map((e, i) => {
+              const pNode = mastersBySlug.get(e.targetSlug);
+              const nodeId = `P_${i}_${e.targetSlug}`;
+              const canCreate = Boolean(e.canCreateParent && e.createMode === "modal");
+              return `
+                <div class="mrm-card ${e.required ? "is-mand-card" : "is-opt-card"}" data-node-id="${esc(nodeId)}" data-jump-slug="${esc(e.targetSlug)}" role="button" tabindex="0">
+                  <div class="mrm-card-top">
+                    <span class="mrm-card-code">${esc(e.targetCode)}</span>
+                    <span class="mrm-card-badge ${e.required ? "is-mand" : "is-opt"}">${e.required ? "REQUIRED" : "OPTIONAL"}</span>
+                  </div>
+                  <div class="mrm-card-title">${esc(e.targetTitle)}</div>
+                  <div class="mrm-card-field">Field: <strong>${esc(e.fieldKey)}</strong></div>
+                  <div class="mrm-card-foot">
+                    <span>Grp ${esc(e.targetGroup)} · ${esc(e.cardinality || "N:1")}</span>
+                    <span>${pNode?.counts?.active ?? 0}/${pNode?.counts?.total ?? 0}</span>
+                  </div>
+                  ${canCreate ? `<div class="mrm-card-actions"><button type="button" class="mrm-mini-btn is-create" data-card-create="${esc(e.targetRaw)}" data-card-ctx="${esc(`${m.title} → ${e.fieldLabel}`)}">+ Create New</button></div>` : ""}
+                </div>`;
+            })
+            .join("")
+        : `<div class="mrm-empty-tier">No Parent dependencies — this is a Root / Independent Master.</div>`;
+
+      const childCardsHtml = children.length
+        ? children
+            .map((e, i) => {
+              const cNode = mastersBySlug.get(e.sourceSlug);
+              const nodeId = `C_${i}_${e.sourceSlug}`;
+              return `
+                <div class="mrm-card ${e.required ? "is-mand-card" : "is-opt-card"}" data-node-id="${esc(nodeId)}" data-jump-slug="${esc(e.sourceSlug)}" role="button" tabindex="0">
+                  <div class="mrm-card-top">
+                    <span class="mrm-card-code">${esc(e.sourceCode)}</span>
+                    <span class="mrm-card-badge ${e.required ? "is-mand" : "is-opt"}">${e.required ? "REQUIRED" : "OPTIONAL"}</span>
+                  </div>
+                  <div class="mrm-card-title">${esc(e.sourceTitle)}</div>
+                  <div class="mrm-card-field">Field: <strong>${esc(e.fieldKey)}</strong></div>
+                  <div class="mrm-card-foot">
+                    <span>Grp ${esc(e.sourceGroup)} · ${esc(e.cardinality || "N:1")}</span>
+                    <span>${cNode?.counts?.active ?? 0}/${cNode?.counts?.total ?? 0}</span>
+                  </div>
+                </div>`;
+            })
+            .join("")
+        : `<div class="mrm-empty-tier">No Child Masters currently reference ${esc(m.title)}.</div>`;
+
+      const selfNote = selfLoops.length
+        ? `<div class="mrm-card-field" style="text-align:center;">Self-Link: <strong>${esc(selfLoops.map((x) => x.fieldKey).join(", "))}</strong> (Optional · Cycle-Safe)</div>`
+        : "";
+
+      canvas.innerHTML = `
+        <div class="mrm-org-banner">
+          <div>
+            <h2>Ego Organogram · ${esc(m.code)} ${esc(m.title)}</h2>
+            <p>Group ${esc(m.group)} · ${esc(m.groupName || "")} — Showing ${parents.length} Parent${parents.length === 1 ? "" : "s"} above and ${children.length} Child Dependent${children.length === 1 ? "" : "s"} below.</p>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="mrm-mini-btn" id="${uid}_egoGroupBtn">View Group ${esc(m.group)} Tree</button>
+            <button type="button" class="mrm-mini-btn is-create" id="${uid}_egoOpenFormBtn">Open Master Form →</button>
+          </div>
+        </div>
+        <div class="mrm-tree-stage" id="${uid}_stage">
+          <svg class="mrm-tree-svg" id="${uid}_svg"></svg>
+          <div class="mrm-tiers-col">
+            <div class="mrm-tier-band tier-0">
+              <div class="mrm-tier-head">
+                <span>▲ Parents · Required / Optional (${parents.length})</span>
+                <span class="mrm-tier-sub">Must exist or be created before linking</span>
+              </div>
+              <div class="mrm-tier-cards">${parentCardsHtml}</div>
+            </div>
+
+            <div class="mrm-tier-band is-center-band">
+              <div class="mrm-tier-head" style="color:#193247;">
+                <span>● Selected Master</span>
+                <span class="mrm-tier-sub">${esc(m.fkTable || m.slug)}</span>
+              </div>
+              <div class="mrm-tier-cards">
+                <div class="mrm-card is-focal" data-node-id="CENTER_${esc(m.slug)}">
+                  <div class="mrm-card-top">
+                    <span class="mrm-card-code">${esc(m.code)}</span>
+                    ${m.isShared ? `<span class="mrm-card-badge">SHARED</span>` : `<span class="mrm-card-badge is-opt">${esc((m.role || "").toUpperCase())}</span>`}
+                  </div>
+                  <div class="mrm-card-title" style="font-size:15px;">${esc(m.title)}</div>
+                  ${selfNote}
+                  <div class="mrm-card-foot">
+                    <span>Parents: ${parents.length} · Children: ${children.length}</span>
+                    <span>${m.counts?.active ?? 0}/${m.counts?.total ?? 0} rec</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="mrm-tier-band tier-2">
+              <div class="mrm-tier-head">
+                <span>▼ Children · Used By (${children.length})</span>
+                <span class="mrm-tier-sub">Masters that reference ${esc(m.code)}</span>
+              </div>
+              <div class="mrm-tier-cards">${childCardsHtml}</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const centerId = `CENTER_${m.slug}`;
+      const egoEdges = [
+        ...parents.map((e, i) => ({ ...e, fromId: `P_${i}_${e.targetSlug}`, toId: centerId })),
+        ...children.map((e, i) => ({ ...e, fromId: centerId, toId: `C_${i}_${e.sourceSlug}` }))
+      ];
+
+      requestAnimationFrame(() => drawOrthogonalConnectors($el("stage"), $el("svg"), egoEdges, ""));
+
+      $el("egoGroupBtn")?.addEventListener("click", () => {
+        activeGroup = m.group;
+        viewMode = "group";
+        renderActiveView();
+      });
+      $el("egoOpenFormBtn")?.addEventListener("click", () => openMasterForm(m));
+
+      canvas.querySelectorAll("[data-jump-slug]").forEach((card) => {
+        card.addEventListener("click", (ev) => {
+          if (ev.target.closest("[data-card-create]")) return;
+          openFocusOrganogram(card.dataset.jumpSlug);
+        });
+      });
+      canvas.querySelectorAll("[data-card-create]").forEach((btn) => {
+        btn.addEventListener("click", async (ev) => {
+          ev.stopPropagation();
+          if (!window.erpMasterQuickCreate?.open) return;
+          const created = await window.erpMasterQuickCreate.open(btn.dataset.cardCreate, {
+            parentContext: btn.dataset.cardCtx || m.title
+          });
+          if (created?.id) loadGraph(false);
+        });
+      });
+      $el("statusNote").textContent = `Ego Organogram · ${m.code} (${parents.length} Parents → Center → ${children.length} Children)`;
+    }
+
+    function renderAllGroupsTab() {
+      const canvas = $el("canvas");
+      const groupKeys = Object.keys(groupNamesMap).sort();
+      const cardsHtml = groupKeys
+        .map((gCode) => {
+          const hier = computeHierarchy(gCode);
+          const gName = groupNamesMap[gCode] || `Group ${gCode}`;
+          const crossCnt = graph.edges.filter((e) => {
+            const sM = mastersBySlug.get(e.sourceSlug);
+            const tM = mastersBySlug.get(e.targetSlug);
+            return e.crossGroup && (sM?.group === gCode || tM?.group === gCode);
+          }).length;
+          const roots = (hier.tiers[0] || []).slice(0, 4).map((m) => m.title.replace(/ Master$/i, ""));
+          return `
+            <div class="mrm-gcard">
+              <div class="mrm-gcard-head">
+                <div>
+                  <span class="mrm-gcard-num">GROUP ${esc(gCode)}</span>
+                  <h3 class="mrm-gcard-title">${esc(gName)}</h3>
+                </div>
+              </div>
+              <div class="mrm-gcard-stats">
+                <div><strong>${hier.members.length}</strong>Masters</div>
+                <div><strong>${hier.intraEdges.length}</strong>Intra Links</div>
+                <div><strong>${crossCnt}</strong>Cross-Grp</div>
+              </div>
+              <div class="mrm-gcard-roots">
+                <strong>Tier 1 Roots:</strong> ${esc(roots.join(", "))}${(hier.tiers[0] || []).length > 4 ? "…" : ""}
+              </div>
+              <button type="button" class="mrm-gcard-btn" data-open-group="${esc(gCode)}">Open Group ${esc(gCode)} Organogram →</button>
+            </div>`;
+        })
+        .join("");
+
+      canvas.innerHTML = `
+        <div class="mrm-org-banner">
+          <div>
+            <h2>All 16 Master Groups Overview (${graph.summary?.totalUniqueMasters ?? 207} Unique Masters · ${graph.summary?.totalRelationships ?? 273} Relationships)</h2>
+            <p>Select any Master Group below to view its clean full-size Top-to-Bottom Organogram Hierarchy Tree.</p>
+          </div>
+        </div>
+        <div class="mrm-groups-grid">${cardsHtml}</div>
+      `;
+
+      canvas.querySelectorAll("[data-open-group]").forEach((btn) => {
+        btn.onclick = () => {
+          activeGroup = btn.dataset.openGroup;
+          viewMode = "group";
+          renderActiveView();
+        };
+      });
+      $el("statusNote").textContent = `Showing all 16 Master Groups (${graph.summary?.totalUniqueMasters ?? 207} unique Masters)`;
     }
 
     function renderInspector() {
-      const m = selectedSlug ? mastersBySlug.get(selectedSlug) : null;
+      const m = focusedSlug ? mastersBySlug.get(focusedSlug) : null;
       const kicker = $el("inspKicker");
       const title = $el("inspTitle");
       const badges = $el("inspBadges");
       const body = $el("inspBody");
       const foot = $el("inspFoot");
       if (!m) {
-        kicker.textContent = "INSPECTOR";
-        title.textContent = "Select a Master Node";
+        kicker.textContent = `GROUP ${activeGroup}`;
+        title.textContent = groupNamesMap[activeGroup] || "Select a Master Box";
         badges.innerHTML = "";
-        body.innerHTML = `<div class="mrm-insp-empty">Click any Master box in the diagram to highlight its connected Parent and Child Masters, inspect connected fields and cardinality, create missing Parent records, or open the Master Form directly.</div>`;
+        body.innerHTML = `<div class="mrm-insp-empty">Click any Master box in the Organogram to open its <strong>3-row Ego Hierarchy</strong>: Parents above, Selected Master in center, and Children below — with exact connecting field names, <strong>+ Create Parent</strong>, and <strong>Open Form</strong>.</div>`;
         foot.hidden = true;
         return;
       }
@@ -490,48 +584,51 @@
       `;
 
       const parentItems = parents.length
-        ? parents.map((e, i) => {
-            const pNode = mastersBySlug.get(e.targetSlug);
-            const canCreate = Boolean(e.canCreateParent && e.createMode === "modal");
-            return `
-              <div class="mrm-rel-item ${e.required ? "is-mand" : ""}">
-                <div class="mrm-rel-item-head">
-                  <strong>${esc(e.targetTitle)}</strong>
-                  <span>${e.required ? "Mandatory" : "Optional"}</span>
-                </div>
-                <div class="mrm-rel-item-meta">${esc(e.targetCode)} · Field: ${esc(e.fieldLabel)} · ${esc(e.cardinality || "N:1")}</div>
-                <div class="mrm-rel-item-actions">
-                  <button type="button" class="mrm-mini-btn" data-jump-slug="${esc(e.targetSlug)}">Focus Node</button>
-                  ${canCreate ? `<button type="button" class="mrm-mini-btn is-create" data-create-parent="${esc(e.targetRaw)}" data-create-ctx="${esc(`${m.title} → ${e.fieldLabel}`)}">+ Create Parent</button>` : ""}
-                  ${pNode ? `<button type="button" class="mrm-mini-btn" data-open-slug="${esc(pNode.slug)}">Open →</button>` : ""}
-                </div>
-              </div>`;
-          }).join("")
-        : `<div style="font-size:11.5px;color:#64748b;">No Parent dependencies (root / independent).</div>`;
+        ? parents
+            .map((e) => {
+              const pNode = mastersBySlug.get(e.targetSlug);
+              const canCreate = Boolean(e.canCreateParent && e.createMode === "modal");
+              return `
+                <div class="mrm-rel-item ${e.required ? "is-mand" : ""}">
+                  <div class="mrm-rel-item-head">
+                    <strong>${esc(e.targetTitle)}</strong>
+                    <span>${e.required ? "Mandatory" : "Optional"}</span>
+                  </div>
+                  <div class="mrm-rel-item-meta">${esc(e.targetCode)} · Field: ${esc(e.fieldKey)} · ${esc(e.cardinality || "N:1")}</div>
+                  <div class="mrm-rel-item-actions">
+                    <button type="button" class="mrm-mini-btn" data-jump-slug="${esc(e.targetSlug)}">Focus Tree</button>
+                    ${canCreate ? `<button type="button" class="mrm-mini-btn is-create" data-create-parent="${esc(e.targetRaw)}" data-create-ctx="${esc(`${m.title} → ${e.fieldLabel}`)}">+ Create Parent</button>` : ""}
+                    ${pNode ? `<button type="button" class="mrm-mini-btn" data-open-slug="${esc(pNode.slug)}">Open →</button>` : ""}
+                  </div>
+                </div>`;
+            })
+            .join("")
+        : `<div style="font-size:11.5px;color:#64748b;">No Parent dependencies (Root / Independent).</div>`;
 
       const childItems = children.length
-        ? children.map((e) => {
-            const cNode = mastersBySlug.get(e.sourceSlug);
-            return `
-              <div class="mrm-rel-item ${e.required ? "is-mand" : ""}">
-                <div class="mrm-rel-item-head">
-                  <strong>${esc(e.sourceTitle)}</strong>
-                  <span>${e.required ? "Mandatory" : "Optional"}</span>
-                </div>
-                <div class="mrm-rel-item-meta">${esc(e.sourceCode)} · Field: ${esc(e.fieldLabel)} · ${esc(e.cardinality || "N:1")}</div>
-                <div class="mrm-rel-item-actions">
-                  <button type="button" class="mrm-mini-btn" data-jump-slug="${esc(e.sourceSlug)}">Focus Node</button>
-                  ${cNode ? `<button type="button" class="mrm-mini-btn" data-open-slug="${esc(cNode.slug)}">Open →</button>` : ""}
-                </div>
-              </div>`;
-          }).join("")
+        ? children
+            .map((e) => {
+              const cNode = mastersBySlug.get(e.sourceSlug);
+              return `
+                <div class="mrm-rel-item ${e.required ? "is-mand" : ""}">
+                  <div class="mrm-rel-item-head">
+                    <strong>${esc(e.sourceTitle)}</strong>
+                    <span>${e.required ? "Mandatory" : "Optional"}</span>
+                  </div>
+                  <div class="mrm-rel-item-meta">${esc(e.sourceCode)} · Field: ${esc(e.fieldKey)} · ${esc(e.cardinality || "N:1")}</div>
+                  <div class="mrm-rel-item-actions">
+                    <button type="button" class="mrm-mini-btn" data-jump-slug="${esc(e.sourceSlug)}">Focus Tree</button>
+                    ${cNode ? `<button type="button" class="mrm-mini-btn" data-open-slug="${esc(cNode.slug)}">Open →</button>` : ""}
+                  </div>
+                </div>`;
+            })
+            .join("")
         : `<div style="font-size:11.5px;color:#64748b;">No Child Masters reference this Master yet.</div>`;
 
       body.innerHTML = `
         <div class="mrm-insp-meta">
           <div><span>Group</span><strong>${esc(m.group)} · ${esc(m.groupName || "")}</strong></div>
           <div><span>DB Key</span><code>${esc(m.fkTable || m.slug)}</code></div>
-          <div><span>Storage</span><code>${esc(m.storageType || "std_jsonb")}</code></div>
           <div><span>Counts</span><code>${m.counts?.active ?? 0} act · ${m.counts?.draft ?? 0} drf · ${m.counts?.inactive ?? 0} ina</code></div>
         </div>
         <div class="mrm-insp-sec-title"><span>Parent Dependencies</span><span>${parents.length}</span></div>
@@ -541,7 +638,7 @@
       `;
 
       body.querySelectorAll("[data-jump-slug]").forEach((btn) => {
-        btn.onclick = () => selectNode(btn.dataset.jumpSlug, true);
+        btn.onclick = () => openFocusOrganogram(btn.dataset.jumpSlug);
       });
       body.querySelectorAll("[data-open-slug]").forEach((btn) => {
         btn.onclick = () => openMasterForm(mastersBySlug.get(btn.dataset.openSlug));
@@ -552,7 +649,7 @@
           const created = await window.erpMasterQuickCreate.open(btn.dataset.createParent, {
             parentContext: btn.dataset.createCtx || m.title
           });
-          if (created?.id) loadGraph();
+          if (created?.id) loadGraph(false);
         };
       });
 
@@ -560,36 +657,35 @@
       $el("inspOpenBtn").onclick = () => openMasterForm(m);
     }
 
-    function selectNode(slug, center) {
-      selectedSlug = slug || "";
-      const vis = getVisibleMasters();
-      renderEdges();
-      renderNodes(vis);
-      renderInspector();
-      if (center && selectedSlug) centerOnNode(selectedSlug);
+    function openFocusOrganogram(slug) {
+      const m = mastersBySlug.get(slug);
+      if (!m) return;
+      focusedSlug = m.slug;
+      activeGroup = m.group;
+      viewMode = "focus";
+      renderActiveView();
+      $el("canvas").scrollTo({ top: 0, behavior: "auto" });
     }
 
-    function renderAll(doFit = false) {
+    function renderActiveView() {
       if (!graph) return;
-      const vis = getVisibleMasters();
-      computeLayout(vis);
-      renderEdges();
-      renderNodes(vis);
+      syncToolbarUi();
+      if (viewMode === "focus") renderFocusOrganogram();
+      else if (viewMode === "all") renderAllGroupsTab();
+      else renderGroupOrganogram();
       renderInspector();
-      $el("statusNote").textContent = `Showing ${vis.length} of ${graph.masters.length} Masters · ${graph.edges.length} live relationships (single source of truth)`;
-      if (doFit) fitDiagram();
     }
 
     function renderKpis() {
       const s = graph?.summary || {};
-      const dirTotal = s.totalDirectoryEntries ?? s.directorySlots ?? 218;
+      const dirTotal = s.totalDirectoryEntries ?? 219;
       const target = s.prescribedTarget ?? 225;
       const pending = Math.max(0, target - dirTotal);
       const kpis = [
         { val: s.totalGroups ?? 16, lbl: "Master Groups", cls: "" },
-        { val: s.totalUniqueMasters ?? s.totalMasters ?? 0, lbl: "Unique Masters", cls: "" },
+        { val: s.totalUniqueMasters ?? 207, lbl: "Unique Masters", cls: "" },
         { val: `${dirTotal}/${target}`, lbl: pending ? `Directory (${pending} Gap)` : "Directory Slots", cls: "" },
-        { val: s.totalRelationships ?? 0, lbl: "Relationships", cls: "" },
+        { val: s.totalRelationships ?? 273, lbl: "Relationships", cls: "" },
         { val: s.mandatoryRelationships ?? 0, lbl: "Mandatory Links", cls: "is-mand" },
         { val: s.optionalRelationships ?? 0, lbl: "Optional Links", cls: "is-opt" },
         { val: s.sharedMasters ?? 0, lbl: "Shared Masters", cls: "is-shared" },
@@ -601,7 +697,7 @@
     }
 
     async function loadGraph(initial = false) {
-      $el("statusNote").textContent = "Loading live graph from Centralized Relationship Engine…";
+      $el("statusNote").textContent = "Loading live Organogram…";
       try {
         const res = await apiFetch("/api/master-relationships/graph");
         graph = res;
@@ -617,9 +713,8 @@
         mastersBySlug = new Map(graph.masters.map((m) => [m.slug, m]));
         mastersByCode = new Map(graph.masters.map((m) => [m.code, m]));
 
-        // Populate group filter once
-        const gSel = $el("groupFilter");
-        if (gSel && gSel.options.length <= 1) {
+        const gSel = $el("groupSelect");
+        if (gSel && gSel.options.length === 0) {
           Object.entries(groupNamesMap)
             .sort((a, b) => a[0].localeCompare(b[0]))
             .forEach(([code, name]) => {
@@ -632,108 +727,109 @@
 
         renderKpis();
         if (initial && opts.focusCode && mastersByCode.has(opts.focusCode)) {
-          selectedSlug = mastersByCode.get(opts.focusCode).slug;
-          renderAll(false);
-          setTimeout(() => centerOnNode(selectedSlug), 30);
-        } else {
-          renderAll(initial);
+          const target = mastersByCode.get(opts.focusCode);
+          activeGroup = target.group;
+          focusedSlug = target.slug;
+          viewMode = "focus";
         }
+        renderActiveView();
       } catch (err) {
         $el("statusNote").textContent = `Error: ${err.message}`;
       }
     }
 
-    // Pan & Zoom interactions
-    const vp = $el("viewport");
-    let panning = false;
-    let startX = 0;
-    let startY = 0;
-    let origPanX = 0;
-    let origPanY = 0;
-
-    vp.addEventListener("mousedown", (e) => {
-      if (e.target.closest(".mrm-node")) return;
-      panning = true;
-      startX = e.clientX;
-      startY = e.clientY;
-      origPanX = panX;
-      origPanY = panY;
-      vp.classList.add("is-panning");
-    });
-    vp.addEventListener("click", (e) => {
-      if (!e.target.closest(".mrm-node") && selectedSlug && Math.abs(e.clientX - startX) < 4 && Math.abs(e.clientY - startY) < 4) {
-        selectNode("", false);
+    // Search spotlight dropdown (jump straight to any Master's Ego Organogram)
+    const searchInp = $el("search");
+    const searchDd = $el("searchDd");
+    const renderSearchMatches = () => {
+      if (!graph) return;
+      const q = searchInp.value.trim().toLowerCase();
+      if (!q) {
+        searchDd.hidden = true;
+        searchDd.replaceChildren();
+        return;
       }
-    });
-    const onMouseMove = (e) => {
-      if (!panning) return;
-      panX = origPanX + (e.clientX - startX);
-      panY = origPanY + (e.clientY - startY);
-      applyTransform();
+      const hits = graph.masters
+        .filter((m) => {
+          const hay = `${m.code} ${m.title} ${m.group} ${m.groupName || ""} ${m.slug}`.toLowerCase();
+          if (hay.includes(q)) return true;
+          return graph.edges.some(
+            (e) =>
+              (e.sourceSlug === m.slug || e.targetSlug === m.slug) &&
+              `${e.fieldKey} ${e.fieldLabel}`.toLowerCase().includes(q)
+          );
+        })
+        .slice(0, 14);
+      searchDd.replaceChildren();
+      if (!hits.length) {
+        const empty = document.createElement("div");
+        empty.className = "mrm-search-opt";
+        empty.textContent = `No masters match "${searchInp.value.trim()}"`;
+        searchDd.append(empty);
+      } else {
+        hits.forEach((m) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mrm-search-opt";
+          btn.innerHTML = `<span><code>${esc(m.code)}</code> ${esc(m.title)}</span><small>Grp ${esc(m.group)}</small>`;
+          btn.onmousedown = (e) => e.preventDefault();
+          btn.onclick = () => {
+            searchDd.hidden = true;
+            searchInp.value = "";
+            openFocusOrganogram(m.slug);
+          };
+          searchDd.append(btn);
+        });
+      }
+      searchDd.hidden = false;
     };
-    const onMouseUp = () => {
-      if (!panning) return;
-      panning = false;
-      vp.classList.remove("is-panning");
-    };
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-
-    vp.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.1 : -0.1;
-      zoom = Math.min(2.0, Math.max(0.25, Number((zoom + delta).toFixed(2))));
-      applyTransform();
-    }, { passive: false });
+    searchInp.addEventListener("input", renderSearchMatches);
+    searchInp.addEventListener("focus", renderSearchMatches);
+    searchInp.addEventListener("blur", () => setTimeout(() => { searchDd.hidden = true; }, 160));
 
     // Toolbar controls
-    host.querySelectorAll("[data-mrm-view]").forEach((btn) => {
+    host.querySelectorAll("[data-mrm-mode]").forEach((btn) => {
       btn.onclick = () => {
-        viewMode = btn.dataset.mrmView;
-        host.querySelectorAll("[data-mrm-view]").forEach((b) => b.classList.toggle("is-active", b === btn));
-        renderAll(true);
+        viewMode = btn.dataset.mrmMode === "all" ? "all" : "group";
+        focusedSlug = "";
+        renderActiveView();
       };
     });
-    $el("search").addEventListener("input", (e) => {
-      searchQ = e.target.value;
-      renderAll(false);
+    $el("groupSelect").addEventListener("change", (e) => {
+      activeGroup = e.target.value;
+      focusedSlug = "";
+      viewMode = "group";
+      renderActiveView();
     });
-    $el("groupFilter").addEventListener("change", (e) => {
-      groupFilter = e.target.value;
-      renderAll(true);
-    });
-    $el("roleFilter").addEventListener("change", (e) => {
-      roleFilter = e.target.value;
-      renderAll(true);
-    });
+    $el("backToGroupBtn").onclick = () => {
+      focusedSlug = "";
+      viewMode = "group";
+      renderActiveView();
+    };
     $el("linkFilter").addEventListener("change", (e) => {
       linkFilter = e.target.value;
-      renderEdges();
+      renderActiveView();
     });
-    $el("zoomIn").onclick = () => { zoom = Math.min(2.0, Number((zoom + 0.15).toFixed(2))); applyTransform(); };
-    $el("zoomOut").onclick = () => { zoom = Math.max(0.25, Number((zoom - 0.15).toFixed(2))); applyTransform(); };
-    $el("zoomFit").onclick = fitDiagram;
-    $el("zoomReset").onclick = () => {
-      selectedSlug = "";
-      searchQ = "";
-      groupFilter = "";
-      roleFilter = "";
-      linkFilter = "";
-      $el("search").value = "";
-      $el("groupFilter").value = "";
-      $el("roleFilter").value = "";
-      $el("linkFilter").value = "";
-      renderAll(true);
-    };
     $el("refreshBtn").onclick = () => loadGraph(false);
     $el("exportBtn").onclick = () => downloadExcel().catch((e) => { $el("statusNote").textContent = e.message; });
+
+    // Re-draw orthogonal SVG lines on window resize
+    const onResize = () => {
+      const shell = $el("shell");
+      if (!shell || !shell.isConnected) {
+        window.removeEventListener("resize", onResize);
+        return;
+      }
+      if (viewMode === "group") renderGroupOrganogram();
+      else if (viewMode === "focus") renderFocusOrganogram();
+    };
+    window.addEventListener("resize", onResize);
 
     const onUpdated = () => {
       const shell = $el("shell");
       if (!shell || !shell.isConnected) {
         window.removeEventListener("erp:master-updated", onUpdated);
-        window.removeEventListener("mousemove", onMouseMove);
-        window.removeEventListener("mouseup", onMouseUp);
+        window.removeEventListener("resize", onResize);
         return;
       }
       loadGraph(false);

@@ -1982,6 +1982,29 @@ function renderCentralizedMasterWorkspace(host){
   }
 
   let bodyHtml="";
+  if(!q && window.erpMasterRelEngine?.buildGraph && window.erpMasterRelEngine?.computeGroupHierarchy){
+   const grp=standardMasterGroups.find(g=>g.id===selectedGroupId)||standardMasterGroups[0];
+   const relGraph=window.erpMasterRelEngine.buildGraph();
+   const hier=window.erpMasterRelEngine.computeGroupHierarchy(relGraph,grp.num);
+   if(hier.tiers.length){
+    const tierNames=["Tier 1 · Roots","Tier 2 · Mid","Tier 3 · Downstream","Tier 4 · Leaf","Tier 5 · Ext"];
+    const tiersHtml=hier.tiers.map((list,tIdx)=>{
+     const rowHtml=`<div class="mst-org-tier-row">
+      <div class="mst-org-tier-lbl t-${tIdx}"><span>${escHtml(tierNames[tIdx]||`Tier ${tIdx+1}`)}</span><small>${list.length} master${list.length===1?"":"s"}</small></div>
+      <div class="mst-org-nodes">${list.map(m=>`<button type="button" class="mst-org-node t-${tIdx}" data-org-code="${escHtml(m.code)}" data-org-grp="${escHtml(grp.num)}" title="Open Ego Organogram for ${escHtml(m.title)}"><span class="mst-org-code">${escHtml(m.code)}</span><span>${escHtml(m.title.replace(/ Master$/i,""))}</span></button>`).join("")}</div>
+     </div>`;
+     return tIdx<hier.tiers.length-1?rowHtml+`<div class="mst-org-arrow" aria-hidden="true">▼</div>`:rowHtml;
+    }).join("");
+    bodyHtml+=`
+     <section class="mst-org-preview" aria-label="Group hierarchy organogram preview">
+      <div class="mst-org-head">
+       <div><span class="mst-org-title">Group ${escHtml(grp.num)} Hierarchy Organogram</span><span class="mst-org-sub">${hier.members.length} masters · ${hier.intraEdges.length} intra-group links · Click any box to inspect</span></div>
+       <button type="button" class="mst-org-open-btn" id="efMstMiniOrgOpenBtn" data-org-grp="${escHtml(grp.num)}">Open Full Organogram →</button>
+      </div>
+      <div class="mst-org-tiers">${tiersHtml}</div>
+     </section>`;
+   }
+  }
   if(activeList.length){
    bodyHtml+=`
     <section class="mst2-section" aria-label="Active masters">
@@ -2023,6 +2046,14 @@ function renderCentralizedMasterWorkspace(host){
   }
 
   content.innerHTML=bodyHtml;
+  content.querySelector("#efMstMiniOrgOpenBtn")?.addEventListener("click",(ev)=>{
+   window.erpMasterRelMap?.open?.({focusGroup:ev.currentTarget.dataset.orgGrp});
+  });
+  content.querySelectorAll("[data-org-code]").forEach(btn=>{
+   btn.addEventListener("click",()=>{
+    window.erpMasterRelMap?.open?.({focusCode:btn.dataset.orgCode,focusGroup:btn.dataset.orgGrp});
+   });
+  });
   content.querySelectorAll("[data-mst-key]").forEach(btn=>{
    btn.addEventListener("click",()=>{
     const item=allItems.find(x=>x.key===btn.dataset.mstKey);

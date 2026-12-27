@@ -808,6 +808,20 @@
           errDiv.className = "smx-dd-opt is-disabled";
           errDiv.textContent = `Lookup error: ${err?.message || "Unable to load supporting master records"}`;
           dd.append(errDiv);
+          const cap = window.erpMasterRelEngine?.getCreateCapability?.(field.lookup);
+          if (cap?.allowed) {
+            const cb = document.createElement("button");
+            cb.type = "button";
+            cb.className = "smx-dd-opt is-create";
+            cb.textContent = `+ Create New ${cap.title}${qRaw ? ` ("${qRaw}")` : ""}`;
+            cb.onmousedown = (e) => e.preventDefault();
+            cb.onclick = () => {
+              dd.hidden = true;
+              input.setAttribute("aria-expanded", "false");
+              launchQuickCreateForField(field, qRaw, null);
+            };
+            dd.append(cb);
+          }
           dd.hidden = false;
           input.setAttribute("aria-expanded", "true");
           return;

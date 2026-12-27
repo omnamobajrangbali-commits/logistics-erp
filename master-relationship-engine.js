@@ -428,6 +428,16 @@
       }
     }
 
+    // 3b. Automatically detect ALL self-loops & 2-node cycles and mark optional edges cycle-safe
+    const pairKeySet = new Set(edges.map((e) => `${e.sourceSlug}->${e.targetSlug}`));
+    for (const e of edges) {
+      if (e.selfRef && !e.required) {
+        e.optionalCycleSafe = true;
+      } else if (!e.selfRef && pairKeySet.has(`${e.targetSlug}->${e.sourceSlug}`) && !e.required) {
+        e.optionalCycleSafe = true;
+      }
+    }
+
     // 4. Compute role & shared flags automatically from actual graph topology
     for (const node of masters) {
       const nonSelfChildren = node.children.filter((e) => !e.selfRef);
@@ -517,6 +527,59 @@
     };
   }
 
+  /**
+   * Computes crisp top-to-bottom Organogram tiers (Tier 1 Root Parents -> Tier 2 Middle -> Tier 3 Downstream)
+   * for a single Master Group using only intra-group edges and ignoring optional cycle-safe back-edges.
+   */
+  function computeGroupHierarchy(graph, groupCode) {
+    const g = graph || buildGraph();
+    const members = g.masters.filter((m) => m.group === groupCode || (Array.isArray(m.sharedGroups) && m.sharedGroups.includes(groupCode)));
+    const memberSet = new Set(members.map((m) => m.slug));
+    const intraEdges = g.edges.filter(
+      (e) => memberSet.has(e.sourceSlug) && memberSet.has(e.targetSlug) && !e.selfRef
+    );
+    // Use non-cycle-safe edges first for clean top-down parent -> child layering
+    const dagEdges = intraEdges.filter((e) => !e.optionalCycleSafe);
+    const parentMap = new Map(); // childSlug -> Set(parentSlug)
+    const childMap = new Map();  // parentSlug -> Set(childSlug)
+    members.forEach((m) => {
+      parentMap.set(m.slug, new Set());
+      childMap.set(m.slug, new Set());
+    });
+    dagEdges.forEach((e) => {
+      parentMap.get(e.sourceSlug).add(e.targetSlug);
+      childMap.get(e.targetSlug).add(e.sourceSlug);
+    });
+
+    // Kahn-style longest-path depth (capped safely against any remaining cycle)
+    const depth = new Map();
+    members.forEach((m) => depth.set(m.slug, 0));
+    for (let pass = 0; pass < members.length; pass++) {
+      let changed = false;
+      for (const e of dagEdges) {
+        const nextD = Math.min(4, (depth.get(e.targetSlug) || 0) + 1);
+        if (nextD > (depth.get(e.sourceSlug) || 0)) {
+          depth.set(e.sourceSlug, nextD);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+
+    // Group into clean visual tiers (0..maxTier)
+    let maxTier = 0;
+    depth.forEach((d) => { if (d > maxTier) maxTier = d; });
+    const tiers = [];
+    for (let t = 0; t <= maxTier; t++) {
+      const items = members
+        .filter((m) => (depth.get(m.slug) || 0) === t)
+        .sort((a, b) => (childMap.get(b.slug).size - childMap.get(a.slug).size) || a.code.localeCompare(b.code));
+      if (items.length) tiers.push(items);
+    }
+
+    return { groupCode, members, intraEdges, dagEdges, tiers, depth };
+  }
+
   return {
     GROUP_NAMES,
     CORE_MASTERS,
@@ -525,6 +588,7 @@
     getCreateCapability,
     buildGraph,
     serializeGraph,
-    getMasterProfile
+    getMasterProfile,
+    computeGroupHierarchy
   };
 });

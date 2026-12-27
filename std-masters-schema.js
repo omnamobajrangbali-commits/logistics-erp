@@ -14,7 +14,11 @@
   ];
 
   // Field helper: { key, label, type, req, options, lookup, multi, placeholder, wide, def, sample, min, max, step }
-  const f = (key, label, type, extra) => Object.assign({ key, label, type: type || "text", req: false }, extra || {});
+  const f = (key, label, type, extra) => {
+    const def = Object.assign({ key, label, type: type || "text", req: false }, extra || {});
+    if (def.lookup) delete def.options;
+    return def;
+  };
 
   const SCHEMAS = [
     // ==================== 01 · ORGANIZATION & ADMINISTRATION ====================
