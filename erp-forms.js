@@ -1721,48 +1721,48 @@ function renderCentralizedMasterWorkspace(host){
    id:"LOC_INFRA",num:"14",title:"Location & Infrastructure",tone:"#0284c7",defaultOpen:false,
    subtitle:"Warehouses, godowns, parking, loading/unloading points, check posts & transit hubs.",
    items:[
-    ["Warehouse Master"],
-    ["Godown Master"],
-    ["Parking Location Master"],
-    ["Loading Point Master"],
-    ["Unloading Point Master"],
-    ["Workshop Location Master"],
-    ["Fuel Station Location Master"],
-    ["Check Post Master"],
-    ["Border Check Post Master"],
-    ["Transit Point Master"]
+    ["Warehouse Master","WHS-01"],
+    ["Godown Master","GDN-01"],
+    ["Parking Location Master","PRK-01"],
+    ["Loading Point Master","LDP-01"],
+    ["Unloading Point Master","ULP-01"],
+    ["Workshop Location Master","WKL-01"],
+    ["Fuel Station Location Master","FSL-01"],
+    ["Check Post Master","CKP-01"],
+    ["Border Check Post Master","BCP-01"],
+    ["Transit Point Master","TRP-01"]
    ]
   },
   {
    id:"RISK_CLAIMS",num:"15",title:"Accident, Claims & Risk",tone:"#be123c",defaultOpen:false,
    subtitle:"Accident/incident classification, damages, insurance claims, police & recovery agencies.",
    items:[
-    ["Accident Type Master"],
-    ["Accident Reason Master"],
-    ["Incident Category Master"],
-    ["Damage Type Master"],
-    ["Insurance Claim Type Master"],
-    ["Insurance Claim Status Master"],
-    ["Police Station Master"],
-    ["Recovery Agency Master"],
-    ["Claim Settlement Type Master"],
-    ["Breakdown Assistance Type Master"]
+    ["Accident Type Master","ACT-01"],
+    ["Accident Reason Master","ACR-01"],
+    ["Incident Category Master","INC-01"],
+    ["Damage Type Master","DMG-01"],
+    ["Insurance Claim Type Master","ICT-01"],
+    ["Insurance Claim Status Master","ICS-01"],
+    ["Police Station Master","PLS-01"],
+    ["Recovery Agency Master","RCV-01"],
+    ["Claim Settlement Type Master","CST-02"],
+    ["Breakdown Assistance Type Master","BAT-01"]
    ]
   },
   {
    id:"DOC_NOTIFY",num:"16",title:"Document & Notification",tone:"#475569",defaultOpen:false,
    subtitle:"Document types, attachment rules, alerts, reminders, email & SMS templates.",
    items:[
-    ["Document Type Master"],
-    ["Document Category Master"],
-    ["Document Subcategory Master"],
-    ["Attachment Type Master"],
-    ["Notification Type Master"],
-    ["Alert Type Master"],
-    ["Reminder Frequency Master"],
-    ["Email Template Master"],
-    ["SMS Template Master"],
-    ["Notification Template Master"]
+    ["Document Type Master","DCT-01"],
+    ["Document Category Master","DCC-01"],
+    ["Document Subcategory Master","DCS-01"],
+    ["Attachment Type Master","ATT-01"],
+    ["Notification Type Master","NFT-01"],
+    ["Alert Type Master","ALT-01"],
+    ["Reminder Frequency Master","RMF-01"],
+    ["Email Template Master","EMT-01"],
+    ["SMS Template Master","SMT-01"],
+    ["Notification Template Master","NTM-01"]
    ]
   }
  ];

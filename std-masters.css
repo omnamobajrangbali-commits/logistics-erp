@@ -347,6 +347,35 @@
   flex-direction: column;
   gap: 4px;
 }
+.smx-combo-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.smx-combo-row .smx-input {
+  width: 100%;
+  padding-right: 26px;
+}
+.smx-combo-btn {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.smx-combo-btn:hover {
+  color: #193247;
+  background: #e2e8f0;
+}
 .smx-chips {
   display: flex;
   flex-wrap: wrap;
@@ -405,7 +434,8 @@
   text-align: left;
   cursor: pointer;
 }
-.smx-dd-opt:hover {
+.smx-dd-opt:hover,
+.smx-dd-opt.is-hi {
   background: #e0f2fe;
 }
 .smx-dd-opt.is-create {
@@ -413,7 +443,8 @@
   font-weight: 800;
   background: #f0fdf4;
 }
-.smx-dd-opt.is-create:hover {
+.smx-dd-opt.is-create:hover,
+.smx-dd-opt.is-create.is-hi {
   background: #dcfce7;
 }
 .smx-audit-row {

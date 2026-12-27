@@ -178,8 +178,35 @@ async function fetchLookupValues(pool, cid, lookup) {
       );
       return r.rows.map((x) => x.val).filter(Boolean);
     }
-    if (lookup === "party_customer" || lookup === "party_vendor") {
-      const role = lookup === "party_customer" ? "CUSTOMER" : "SUPPLIER";
+    if (lookup === "company") {
+      const r = await pool.query(
+        "SELECT company_legal_name AS val FROM public.company_master ORDER BY company_legal_name LIMIT 100"
+      );
+      return r.rows.map((x) => x.val).filter(Boolean);
+    }
+    if (lookup === "branch") {
+      const r = await pool.query(
+        "SELECT branch_name AS val FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE ORDER BY branch_name LIMIT 200",
+        [cid]
+      );
+      return r.rows.map((x) => x.val).filter(Boolean);
+    }
+    if (lookup === "gst_rate") {
+      const r = await pool.query(
+        "SELECT DISTINCT TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM igst_rate::text)) AS val FROM public.tcm_gst_service_item WHERE company_id=$1 AND igst_rate IS NOT NULL ORDER BY val",
+        [cid]
+      );
+      return r.rows.map((x) => x.val).filter(Boolean);
+    }
+    if (lookup === "party_customer" || lookup === "party_vendor" || lookup === "party_consignor" || lookup === "party_consignee" || lookup === "party_transporter") {
+      const roleMap = {
+        party_customer: "CUSTOMER",
+        party_vendor: "SUPPLIER",
+        party_consignor: "CONSIGNOR",
+        party_consignee: "CONSIGNEE",
+        party_transporter: "TRANSPORTER"
+      };
+      const role = roleMap[lookup];
       const r = await pool.query(
         `SELECT DISTINCT pm.legal_name AS val
          FROM public.party_master pm
@@ -283,18 +310,25 @@ async function sendTemplateWorkbook(res, schema) {
   sampleRow.remarks = "Sample row (replace or delete before upload)";
   ws.addRow(sampleRow);
 
-  // Add Excel dropdown validations for select/status columns (rows 2..200)
+  // Add Excel dropdown validations for select, combo (with preset options), and status columns (rows 2..200)
   cols.forEach((c, idx) => {
     const letter = colLetter(idx + 1);
     let opts = null;
+    let isCombo = false;
     if (c.key === "status") opts = STATUS_OPTS;
     else if (c.field && c.field.type === "select" && Array.isArray(c.field.options)) opts = c.field.options;
+    else if (c.field && c.field.type === "combo" && Array.isArray(c.field.options) && c.field.options.length) {
+      opts = c.field.options;
+      isCombo = true;
+    }
     if (opts && opts.length) {
       const listStr = `"${opts.join(",").slice(0, 240)}"`;
       for (let r = 2; r <= 200; r++) {
         ws.getCell(`${letter}${r}`).dataValidation = {
           type: "list",
           allowBlank: !c.field?.req,
+          showErrorMessage: !isCombo,
+          errorStyle: isCombo ? "information" : "stop",
           formulae: [listStr]
         };
       }

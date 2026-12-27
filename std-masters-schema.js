@@ -47,7 +47,7 @@
         f("workflow_name", "Workflow Name", "text", { req: true, placeholder: "e.g. Purchase Approval L1", sample: "Purchase Approval L1" }),
         f("module_name", "Module Name", "combo", { req: true, options: ["Purchase", "Finance", "HR", "Operations", "Maintenance", "Fuel", "Billing", "Admin"], sample: "Purchase" }),
         f("document_type", "Document Type", "combo", { req: true, options: ["Purchase Requisition", "Purchase Order", "Payment Voucher", "Sales Invoice", "Expense Claim", "Trip Advance", "Leave Request"], sample: "Payment Voucher" }),
-        f("approval_level", "Approval Level", "select", { req: true, options: ["1", "2", "3", "4", "5"], sample: "1" }),
+        f("approval_level", "Approval Level", "combo", { req: true, options: ["1", "2", "3", "4", "5"], sample: "1" }),
         f("approver_designation", "Approver Designation", "multicombo", { req: true, lookup: "designation", options: ["Manager", "Department Head", "Finance Head", "Director"], wide: true, sample: "Operations Manager" }),
         f("description", "Description", "textarea", { wide: true, placeholder: "Approval rule description", sample: "Level 1 approval for vouchers" })
       ]
@@ -61,7 +61,7 @@
         f("group_code", "Group Code", "text", { req: true, placeholder: "e.g. CUR-AST", sample: "CUR-AST" }),
         f("group_name", "Group Name", "text", { req: true, placeholder: "e.g. Current Assets", sample: "Current Assets" }),
         f("parent_group", "Parent Group", "combo", { lookup: "account_group", placeholder: "Optional parent group", sample: "" }),
-        f("account_nature", "Account Nature", "select", { req: true, options: ["Asset", "Liability", "Income", "Expense"], sample: "Asset" }),
+        f("account_nature", "Account Nature", "combo", { req: true, options: ["Asset", "Liability", "Income", "Expense", "Equity"], sample: "Asset" }),
         f("description", "Description", "textarea", { wide: true, sample: "Short-term operational assets" })
       ]
     },
@@ -81,7 +81,7 @@
       fields: [
         f("cost_centre_code", "Cost Centre Code", "text", { req: true, placeholder: "e.g. CC-OPS", sample: "CC-OPS" }),
         f("cost_centre_name", "Cost Centre Name", "text", { req: true, placeholder: "e.g. Fleet Operations", sample: "Fleet Operations" }),
-        f("cost_centre_type", "Cost Centre Type", "select", { req: true, options: ["Department", "Project", "Branch", "Vehicle", "Other"], sample: "Department" }),
+        f("cost_centre_type", "Cost Centre Type", "combo", { req: true, options: ["Department", "Project", "Branch", "Vehicle", "Other"], sample: "Department" }),
         f("parent_cost_centre", "Parent Cost Centre", "combo", { lookup: "cost_center", sample: "" }),
         f("department", "Department", "combo", { lookup: "department", sample: "Operations" }),
         f("description", "Description", "textarea", { wide: true, sample: "Tracks operational fleet expenses" })
@@ -93,7 +93,7 @@
       fields: [
         f("profit_centre_code", "Profit Centre Code", "text", { req: true, placeholder: "e.g. PC-NORTH", sample: "PC-NORTH" }),
         f("profit_centre_name", "Profit Centre Name", "text", { req: true, placeholder: "e.g. North Zone Logistics", sample: "North Zone Logistics" }),
-        f("profit_centre_type", "Profit Centre Type", "select", { req: true, options: ["Project", "Business Unit", "Branch", "Zone", "Other"], sample: "Branch" }),
+        f("profit_centre_type", "Profit Centre Type", "combo", { req: true, options: ["Project", "Business Unit", "Branch", "Zone", "Other"], sample: "Branch" }),
         f("parent_profit_centre", "Parent Profit Centre", "combo", { lookup: "profit_center", sample: "" }),
         f("description", "Description", "textarea", { wide: true, sample: "Profit tracking for zone/branch" })
       ]
@@ -115,10 +115,10 @@
       fields: [
         f("cash_account_code", "Cash Account Code", "text", { req: true, placeholder: "e.g. CASH-HO", sample: "CASH-HO" }),
         f("cash_account_name", "Cash Account Name", "text", { req: true, placeholder: "e.g. Head Office Petty Cash", sample: "Head Office Petty Cash" }),
-        f("cash_account_type", "Cash Account Type", "select", { req: true, options: ["Main Cash", "Petty Cash", "Site Cash", "Trip Cash"], sample: "Petty Cash" }),
+        f("cash_account_type", "Cash Account Type", "combo", { req: true, options: ["Main Cash", "Petty Cash", "Site Cash", "Trip Cash"], sample: "Petty Cash" }),
         f("linked_ledger_account", "Linked Ledger Account", "combo", { req: true, lookup: "gl_account", placeholder: "Select GL Ledger Account", sample: "Cash in Hand" }),
         f("responsible_person", "Responsible Person", "combo", { lookup: "employee", sample: "" }),
-        f("location", "Location", "text", { placeholder: "e.g. HO Accounts Desk", sample: "Head Office" })
+        f("location", "Location", "combo", { lookup: "location", placeholder: "Link Location or branch desk", sample: "Head Office" })
       ]
     },
     {
@@ -147,10 +147,10 @@
       fields: [
         f("voucher_code", "Voucher Code", "text", { req: true, placeholder: "e.g. PV, SV, JV, PMT", sample: "PV" }),
         f("voucher_name", "Voucher Name", "text", { req: true, placeholder: "e.g. Purchase Voucher", sample: "Purchase Voucher" }),
-        f("voucher_category", "Voucher Category", "select", { req: true, options: ["Accounting", "Sales", "Purchase", "Inventory", "Banking"], sample: "Purchase" }),
-        f("voucher_nature", "Voucher Nature", "select", { req: true, options: ["Debit", "Credit", "Both"], sample: "Both" }),
+        f("voucher_category", "Voucher Category", "combo", { req: true, options: ["Accounting", "Sales", "Purchase", "Inventory", "Banking"], sample: "Purchase" }),
+        f("voucher_nature", "Voucher Nature", "combo", { req: true, options: ["Debit", "Credit", "Both"], sample: "Both" }),
         f("prefix", "Prefix", "text", { placeholder: "e.g. PUR/26-27/", sample: "PUR/" }),
-        f("numbering_method", "Numbering Method", "select", { req: true, options: ["Automatic", "Manual"], sample: "Automatic" }),
+        f("numbering_method", "Numbering Method", "combo", { req: true, options: ["Automatic", "Manual"], sample: "Automatic" }),
         f("description", "Description", "textarea", { wide: true, sample: "Standard vendor purchase booking voucher" })
       ]
     },
@@ -170,7 +170,7 @@
       fields: [
         f("budget_head_code", "Budget Head Code", "text", { req: true, placeholder: "e.g. BH-FUEL", sample: "BH-FUEL" }),
         f("budget_head_name", "Budget Head Name", "text", { req: true, placeholder: "e.g. Fleet Diesel Budget", sample: "Fleet Diesel Budget" }),
-        f("budget_head_type", "Budget Head Type", "select", { req: true, options: ["Income", "Expense", "Capital Expenditure"], sample: "Expense" }),
+        f("budget_head_type", "Budget Head Type", "combo", { req: true, options: ["Income", "Expense", "Capital Expenditure"], sample: "Expense" }),
         f("parent_budget_head", "Parent Budget Head", "combo", { lookup: "budget_head", sample: "" }),
         f("description", "Description", "textarea", { wide: true, sample: "Annual diesel expenditure control head" })
       ]
@@ -184,7 +184,7 @@
         f("credit_limit", "Credit Limit (₹)", "number", { req: true, min: 0, step: "0.01", sample: "500000" }),
         f("credit_days", "Credit Days", "number", { req: true, min: 0, sample: "30" }),
         f("credit_hold", "Credit Hold", "select", { req: true, options: YES_NO, def: "No", sample: "No" }),
-        f("overdue_action", "Overdue Action", "select", { req: true, options: ["Warning", "Block Sales", "Require Approval"], sample: "Warning" }),
+        f("overdue_action", "Overdue Action", "combo", { req: true, options: ["Warning", "Block Sales", "Require Approval"], sample: "Warning" }),
         f("description", "Description", "textarea", { wide: true, sample: "Standard credit cap policy" })
       ]
     },
@@ -223,14 +223,14 @@
       fields: [
         f("address_code", "Address Code", "text", { req: true, placeholder: "e.g. CAD-001", sample: "CAD-001" }),
         f("customer_name", "Customer", "combo", { req: true, lookup: "party_customer", placeholder: "Link Customer from Party Master", sample: "ABC Logistics Pvt Ltd" }),
-        f("address_type", "Address Type", "select", { req: true, options: ["Registered Office", "Billing", "Shipping", "Branch", "Other"], sample: "Billing" }),
+        f("address_type", "Address Type", "combo", { req: true, options: ["Registered Office", "Billing", "Shipping", "Branch", "Other"], sample: "Billing" }),
         f("address_line_1", "Address Line 1", "text", { req: true, wide: true, sample: "Plot 12, Sector 18" }),
         f("address_line_2", "Address Line 2", "text", { wide: true, sample: "Vashi Industrial Area" }),
-        f("country", "Country", "combo", { req: true, options: ["India", "Nepal", "Bhutan", "Bangladesh"], def: "India", sample: "India" }),
-        f("state", "State", "combo", { req: true, options: INDIAN_STATES, sample: "Maharashtra" }),
-        f("district", "District", "text", { req: true, sample: "Thane" }),
-        f("city", "City", "text", { req: true, sample: "Navi Mumbai" }),
-        f("pin_code", "PIN Code", "text", { req: true, sample: "400703" }),
+        f("country", "Country", "combo", { req: true, lookup: "country", options: ["India", "Nepal", "Bhutan", "Bangladesh"], def: "India", sample: "India" }),
+        f("state", "State", "combo", { req: true, lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("district", "District", "combo", { req: true, lookup: "district", placeholder: "Search or create district", sample: "Thane" }),
+        f("city", "City", "combo", { req: true, lookup: "city", placeholder: "Search or create city", sample: "Navi Mumbai" }),
+        f("pin_code", "PIN Code", "combo", { req: true, lookup: "pin_code", placeholder: "Search or create PIN code", sample: "400703" }),
         f("contact_person", "Contact Person", "text", { sample: "Rajesh Sharma" }),
         f("mobile_number", "Mobile Number", "text", { sample: "9876543210" }),
         f("email_id", "Email ID", "text", { sample: "billing@example.com" }),
@@ -250,7 +250,7 @@
         f("mobile_number", "Mobile Number", "text", { req: true, sample: "9876543210" }),
         f("alternate_mobile", "Alternate Mobile Number", "text", { sample: "" }),
         f("email_id", "Email ID", "text", { sample: "amit@example.com" }),
-        f("contact_type", "Contact Type", "select", { req: true, options: ["Primary", "Accounts", "Purchase", "Sales", "Other"], sample: "Primary" })
+        f("contact_type", "Contact Type", "combo", { req: true, options: ["Primary", "Accounts", "Purchase", "Sales", "Other"], sample: "Primary" })
       ]
     },
     {
@@ -273,15 +273,15 @@
         f("contract_date", "Contract Date", "date", { req: true, sample: "2026-04-01" }),
         f("valid_from_date", "Valid From Date", "date", { req: true, sample: "2026-04-01" }),
         f("valid_to_date", "Valid To Date", "date", { req: true, sample: "2027-03-31" }),
-        f("product_service", "Product / Service", "combo", { req: true, options: ["GTA Road Freight", "FTL Container", "PTL Cargo", "ODC Transport", "Warehousing"], sample: "GTA Road Freight" }),
+        f("product_service", "Product / Service", "combo", { req: true, lookup: "goods_material", options: ["GTA Road Freight", "FTL Container", "PTL Cargo", "ODC Transport", "Warehousing"], sample: "GTA Road Freight" }),
         f("rate", "Agreed Rate", "number", { req: true, min: 0, step: "0.01", sample: "42000" }),
-        f("uom", "UOM", "combo", { req: true, options: ["TRIP", "MT", "KM", "KG", "CFT", "DAY", "MONTH"], sample: "TRIP" }),
+        f("uom", "UOM", "combo", { req: true, lookup: "uom", options: ["TRIP", "MT", "KM", "KG", "CFT", "DAY", "MONTH"], sample: "TRIP" }),
         f("currency", "Currency", "combo", { req: true, lookup: "currency", options: ["INR", "USD", "EUR"], def: "INR", sample: "INR" }),
         f("discount_pct", "Discount (%)", "number", { min: 0, max: 100, step: "0.01", def: "0", sample: "0" }),
         f("gst_applicable", "GST Applicable", "select", { req: true, options: YES_NO, def: "Yes", sample: "Yes" }),
-        f("gst_rate_pct", "GST Rate (%)", "select", { options: ["0", "5", "12", "18", "28"], sample: "12" }),
+        f("gst_rate_pct", "GST Rate (%)", "combo", { lookup: "gst_rate", options: ["0", "5", "12", "18", "28"], sample: "12" }),
         f("payment_terms", "Payment Terms", "combo", { lookup: "customer_credit_terms", sample: "30 Days Credit" }),
-        f("contract_status", "Contract Status", "select", { req: true, options: ["Draft", "Active", "Expired", "Cancelled"], def: "Draft", sample: "Draft" })
+        f("contract_status", "Contract Status", "combo", { req: true, options: ["Draft", "Active", "Expired", "Cancelled"], def: "Draft", sample: "Draft" })
       ]
     },
     {
@@ -290,14 +290,14 @@
       fields: [
         f("broker_code", "Broker Code", "text", { req: true, placeholder: "e.g. BRK-001", sample: "BRK-001" }),
         f("broker_name", "Broker Name", "text", { req: true, sample: "Shree Transport Brokers" }),
-        f("broker_type", "Broker Type", "select", { req: true, options: ["Individual", "Company", "Firm"], sample: "Firm" }),
+        f("broker_type", "Broker Type", "combo", { req: true, options: ["Individual", "Company", "Firm"], sample: "Firm" }),
         f("contact_person", "Contact Person", "text", { sample: "Mahesh Patel" }),
         f("mobile_number", "Mobile Number", "text", { req: true, sample: "9876543210" }),
         f("alternate_mobile", "Alternate Mobile Number", "text", { sample: "" }),
         f("email_id", "Email ID", "text", { sample: "broker@example.com" }),
         f("pan", "PAN", "text", { sample: "ABCDE1234F" }),
         f("gstin", "GSTIN", "text", { sample: "" }),
-        f("commission_type", "Commission Type", "select", { req: true, options: ["Percentage", "Fixed Amount"], sample: "Percentage" }),
+        f("commission_type", "Commission Type", "combo", { req: true, options: ["Percentage", "Fixed Amount"], sample: "Percentage" }),
         f("commission_rate", "Commission Rate", "number", { min: 0, step: "0.01", sample: "2" }),
         f("bank_name", "Bank Name", "combo", { lookup: "bank_master", sample: "" }),
         f("account_number", "Account Number", "text", { sample: "" }),
@@ -311,15 +311,15 @@
       fields: [
         f("agent_code", "Agent Code", "text", { req: true, placeholder: "e.g. AGT-001", sample: "AGT-001" }),
         f("agent_name", "Agent Name", "text", { req: true, sample: "Vikram Business Agency" }),
-        f("agent_type", "Agent Type", "select", { req: true, options: ["Individual", "Company", "Firm"], sample: "Individual" }),
+        f("agent_type", "Agent Type", "combo", { req: true, options: ["Individual", "Company", "Firm"], sample: "Individual" }),
         f("contact_person", "Contact Person", "text", { sample: "Vikram Singh" }),
         f("mobile_number", "Mobile Number", "text", { req: true, sample: "9876543210" }),
         f("alternate_mobile", "Alternate Mobile Number", "text", { sample: "" }),
         f("email_id", "Email ID", "text", { sample: "agent@example.com" }),
         f("pan", "PAN", "text", { sample: "ABCDE1234F" }),
         f("gstin", "GSTIN", "text", { sample: "" }),
-        f("assigned_territory", "Assigned Area / Territory", "combo", { options: ["North Zone", "South Zone", "East Zone", "West Zone", "Central Zone"], sample: "West Zone" }),
-        f("commission_type", "Commission Type", "select", { req: true, options: ["Percentage", "Fixed Amount"], sample: "Percentage" }),
+        f("assigned_territory", "Assigned Area / Territory", "combo", { lookup: "state", options: ["North Zone", "South Zone", "East Zone", "West Zone", "Central Zone"], sample: "West Zone" }),
+        f("commission_type", "Commission Type", "combo", { req: true, options: ["Percentage", "Fixed Amount"], sample: "Percentage" }),
         f("commission_rate", "Commission Rate", "number", { min: 0, step: "0.01", sample: "3" }),
         f("bank_name", "Bank Name", "combo", { lookup: "bank_master", sample: "" }),
         f("account_number", "Account Number", "text", { sample: "" }),
@@ -393,11 +393,11 @@
         f("address_type", "Address Type", "select", { req: true, options: ["Registered Office", "Billing", "Pickup", "Branch", "Other"], sample: "Billing" }),
         f("address_line_1", "Address Line 1", "text", { req: true, wide: true, sample: "NH-48 Highway Complex" }),
         f("address_line_2", "Address Line 2", "text", { wide: true, sample: "" }),
-        f("country", "Country", "combo", { req: true, options: ["India", "Nepal", "Bhutan", "Bangladesh"], def: "India", sample: "India" }),
-        f("state", "State", "combo", { req: true, options: INDIAN_STATES, sample: "Gujarat" }),
-        f("district", "District", "text", { req: true, sample: "Surat" }),
-        f("city", "City", "text", { req: true, sample: "Surat" }),
-        f("pin_code", "PIN Code", "text", { req: true, sample: "395001" }),
+        f("country", "Country", "combo", { req: true, lookup: "country", options: ["India", "Nepal", "Bhutan", "Bangladesh"], def: "India", sample: "India" }),
+        f("state", "State", "combo", { req: true, lookup: "state", options: INDIAN_STATES, sample: "Gujarat" }),
+        f("district", "District", "combo", { req: true, lookup: "district", sample: "Surat" }),
+        f("city", "City", "combo", { req: true, lookup: "city", sample: "Surat" }),
+        f("pin_code", "PIN Code", "combo", { req: true, lookup: "pin_code", sample: "395001" }),
         f("default_billing", "Default Billing Address", "select", { req: true, options: YES_NO, def: "Yes", sample: "Yes" }),
         f("default_pickup", "Default Pickup Address", "select", { req: true, options: YES_NO, def: "No", sample: "No" })
       ]
@@ -435,7 +435,7 @@
       fields: [
         f("supplier_code", "Supplier Code", "text", { req: true, placeholder: "e.g. TS-MRF-01", sample: "TS-MRF-01" }),
         f("supplier_name", "Supplier Name", "text", { req: true, sample: "Bharat Tyre House" }),
-        f("tyre_brand", "Tyre Brand", "multicombo", { options: ["MRF", "Apollo", "CEAT", "JK Tyre", "Bridgestone", "Michelin", "Birla"], sample: "MRF" }),
+        f("tyre_brand", "Tyre Brand", "multicombo", { lookup: "tyre_brand", options: ["MRF", "Apollo", "CEAT", "JK Tyre", "Bridgestone", "Michelin", "Birla"], sample: "MRF" }),
         f("contact_person", "Contact Person", "text", { sample: "" }),
         f("mobile_number", "Mobile Number", "text", { sample: "" }),
         f("email_id", "Email ID", "text", { sample: "" }),
@@ -784,7 +784,7 @@
         f("authority_code", "Authority Code", "text", { req: true, placeholder: "e.g. RTO-MH01, DTO-DL", sample: "RTO-MH01" }),
         f("authority_name", "Authority Name", "text", { req: true, placeholder: "e.g. RTO, DTO, Transport Department", sample: "RTO Mumbai Central" }),
         f("authority_type", "Authority Type", "select", { options: ["Government", "Private", "Statutory Board", "Insurance Company"], sample: "Government" }),
-        f("state", "State", "combo", { options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
         f("city", "City", "combo", { lookup: "city", sample: "Mumbai" }),
         f("contact_number", "Contact Number", "text", { sample: "022-24944600" }),
         f("email_id", "Email ID", "text", { sample: "rto@example.gov.in" }),
@@ -1008,7 +1008,7 @@
         f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
         f("district", "District", "combo", { lookup: "district", sample: "Thane" }),
         f("city", "City", "combo", { lookup: "city", sample: "Navi Mumbai" }),
-        f("pin_code", "PIN Code", "text", { sample: "400703" }),
+        f("pin_code", "PIN Code", "combo", { lookup: "pin_code", sample: "400703" }),
         f("address", "Address", "textarea", { wide: true, sample: "Plot 12, Sector 18, Vashi" })
       ]
     },
@@ -1636,11 +1636,12 @@
       fields: [
         f("warehouse_code", "Warehouse Code", "text", { req: true, placeholder: "e.g. WH-MUM-01", sample: "WH-MUM-01" }),
         f("warehouse_name", "Warehouse Name", "text", { req: true, sample: "Mumbai Central Hub Warehouse" }),
-        f("warehouse_type", "Warehouse Type", "select", { options: ["Main", "Project", "Regional", "Transit", "Bonded"], sample: "Main" }),
+        f("warehouse_type", "Warehouse Type", "combo", { options: ["Main", "Project", "Regional", "Transit", "Bonded"], sample: "Main" }),
         f("contact_person", "Contact Person", "combo", { lookup: "employee", sample: "" }),
         f("mobile_number", "Mobile Number", "text", { sample: "9876543210" }),
         f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
         f("city", "City", "combo", { lookup: "city", sample: "Navi Mumbai" }),
+        f("pin_code", "PIN Code", "combo", { lookup: "pin_code", sample: "410218" }),
         f("address", "Address", "textarea", { wide: true, sample: "MIDC Kalamboli, Navi Mumbai" })
       ]
     },
@@ -1650,10 +1651,10 @@
       fields: [
         f("store_code", "Store Code", "text", { req: true, placeholder: "e.g. STR-SPARE-01", sample: "STR-SPARE-01" }),
         f("store_name", "Store Name", "text", { req: true, sample: "Workshop Spare Parts Store" }),
-        f("store_type", "Store Type", "select", { options: ["Main Store", "Spare Parts Store", "Consumables Store", "Site Store", "Scrap Yard"], sample: "Spare Parts Store" }),
+        f("store_type", "Store Type", "combo", { options: ["Main Store", "Spare Parts Store", "Consumables Store", "Site Store", "Scrap Yard"], sample: "Spare Parts Store" }),
         f("warehouse", "Linked Warehouse", "combo", { lookup: "warehouse", sample: "Mumbai Central Hub Warehouse" }),
         f("incharge", "Store Incharge", "combo", { lookup: "employee", sample: "" }),
-        f("location", "Store Location", "text", { sample: "Workshop Bay A" })
+        f("location", "Store Location", "combo", { lookup: "location", sample: "Workshop Bay A" })
       ]
     },
     {
@@ -1846,6 +1847,361 @@
         f("allocation_name", "Allocation Type Name", "text", { req: true, placeholder: "e.g. Vehicle-wise, Trip-wise, Project-wise, Dept-wise", sample: "Trip-wise" }),
         f("allocation_basis", "Allocation Basis", "select", { options: ["Fixed Amount", "Percentage", "Quantity", "KM", "Equal"], sample: "Fixed Amount" }),
         f("description", "Description", "textarea", { wide: true, sample: "Cost allocation method across fleet/branches" })
+      ]
+    },
+
+    // ==================== 14 · LOCATION & INFRASTRUCTURE ====================
+    // 14-01 Warehouse Master reuses WHS-01 (slug: warehouse)
+    {
+      slug: "godown", code: "GDN-01", group: "14", title: "Godown Master",
+      idLabel: "Godown ID", codeField: "godown_code", nameField: "godown_name",
+      fields: [
+        f("godown_code", "Godown Code", "text", { req: true, placeholder: "e.g. GDN-MUM-01", sample: "GDN-MUM-01" }),
+        f("godown_name", "Godown Name", "text", { req: true, placeholder: "e.g. Kalamboli Finished Goods Godown", sample: "Kalamboli Godown A" }),
+        f("warehouse", "Linked Warehouse", "combo", { req: true, lookup: "warehouse", sample: "Mumbai Central Hub Warehouse" }),
+        f("godown_type", "Godown Type", "combo", { req: true, options: ["Finished Goods", "Spare Parts", "General", "Cold Storage", "Bonded"], sample: "General" }),
+        f("incharge", "Godown In-charge", "combo", { lookup: "employee", sample: "" }),
+        f("storage_capacity", "Storage Capacity", "text", { placeholder: "e.g. 5000 Sq.Ft. / 800 MT", sample: "5000 Sq.Ft." }),
+        f("address", "Address", "textarea", { wide: true, sample: "Plot 22, Kalamboli Hub" })
+      ]
+    },
+    {
+      slug: "parking_location", code: "PRK-01", group: "14", title: "Parking Location Master",
+      idLabel: "Parking Location ID", codeField: "parking_code", nameField: "parking_name",
+      fields: [
+        f("parking_code", "Parking Code", "text", { req: true, placeholder: "e.g. PRK-VASHI", sample: "PRK-VASHI" }),
+        f("parking_name", "Parking Name", "text", { req: true, sample: "Vashi Fleet Parking Yard" }),
+        f("parking_type", "Parking Type", "combo", { req: true, options: ["Own", "Rented", "Public", "Private"], sample: "Own" }),
+        f("parking_capacity", "Parking Capacity (Vehicles)", "number", { min: 0, sample: "60" }),
+        f("city", "City", "combo", { lookup: "city", sample: "Navi Mumbai" }),
+        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("pin_code", "PIN Code", "combo", { lookup: "pin_code", sample: "400703" }),
+        f("contact_number", "Contact Number", "text", { sample: "9876543210" }),
+        f("address", "Address", "textarea", { wide: true, sample: "Truck Terminal Road, Vashi" })
+      ]
+    },
+    {
+      slug: "loading_point", code: "LDP-01", group: "14", title: "Loading Point Master",
+      idLabel: "Loading Point ID", codeField: "loading_point_code", nameField: "loading_point_name",
+      fields: [
+        f("loading_point_code", "Loading Point Code", "text", { req: true, placeholder: "e.g. LDP-01", sample: "LDP-01" }),
+        f("loading_point_name", "Loading Point Name", "text", { req: true, sample: "Bay 1 Steel Loading Dock" }),
+        f("location", "Linked Location", "combo", { lookup: "location", sample: "Vashi Logistics Hub" }),
+        f("loading_type", "Loading Type", "combo", { req: true, options: ["Manual", "Mechanical", "Crane", "Forklift", "Conveyor"], sample: "Forklift" }),
+        f("loading_capacity", "Maximum Loading Capacity", "text", { placeholder: "e.g. 40 MT / Shift", sample: "40 MT" }),
+        f("contact_person", "Contact Person", "combo", { lookup: "employee", sample: "" }),
+        f("contact_number", "Contact Number", "text", { sample: "9876543210" }),
+        f("address", "Address", "textarea", { wide: true, sample: "Dock Area Gate 2" })
+      ]
+    },
+    {
+      slug: "unloading_point", code: "ULP-01", group: "14", title: "Unloading Point Master",
+      idLabel: "Unloading Point ID", codeField: "unloading_point_code", nameField: "unloading_point_name",
+      fields: [
+        f("unloading_point_code", "Unloading Point Code", "text", { req: true, placeholder: "e.g. ULP-01", sample: "ULP-01" }),
+        f("unloading_point_name", "Unloading Point Name", "text", { req: true, sample: "Plant North Unloading Bay" }),
+        f("location", "Linked Location", "combo", { lookup: "location", sample: "Vashi Logistics Hub" }),
+        f("unloading_type", "Unloading Type", "combo", { req: true, options: ["Manual", "Mechanical", "Crane", "Forklift", "Conveyor"], sample: "Crane" }),
+        f("unloading_capacity", "Maximum Unloading Capacity", "text", { placeholder: "e.g. 35 MT / Shift", sample: "35 MT" }),
+        f("contact_person", "Contact Person", "combo", { lookup: "employee", sample: "" }),
+        f("contact_number", "Contact Number", "text", { sample: "9876543210" }),
+        f("address", "Address", "textarea", { wide: true, sample: "Receiving Gate 4" })
+      ]
+    },
+    {
+      slug: "workshop_location", code: "WKL-01", group: "14", title: "Workshop Location Master",
+      idLabel: "Workshop Location ID", codeField: "location_code", nameField: "workshop_name",
+      fields: [
+        f("location_code", "Location Code", "text", { req: true, placeholder: "e.g. WKL-01", sample: "WKL-01" }),
+        f("workshop_name", "Linked Workshop", "combo", { req: true, lookup: "workshop", sample: "Raja Main Yard Workshop" }),
+        f("workshop_type", "Workshop Type", "combo", { req: true, options: ["Internal", "External", "Authorized"], sample: "Internal" }),
+        f("city", "City", "combo", { lookup: "city", sample: "Navi Mumbai" }),
+        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("pin_code", "PIN Code", "combo", { lookup: "pin_code", sample: "410218" }),
+        f("contact_person", "Contact Person", "combo", { lookup: "employee", sample: "" }),
+        f("contact_number", "Contact Number", "text", { sample: "9876543210" }),
+        f("address", "Address", "textarea", { wide: true, sample: "Transport Hub Bay 4" })
+      ]
+    },
+    {
+      slug: "fuel_station_location", code: "FSL-01", group: "14", title: "Fuel Station Location Master",
+      idLabel: "Station Location ID", codeField: "location_code", nameField: "fuel_station",
+      fields: [
+        f("location_code", "Location Code", "text", { req: true, placeholder: "e.g. FSL-NH48", sample: "FSL-NH48" }),
+        f("fuel_station", "Linked Fuel Station", "combo", { req: true, lookup: "fuel_station", sample: "Highway IOCL Pump" }),
+        f("city", "City", "combo", { lookup: "city", sample: "Surat" }),
+        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Gujarat" }),
+        f("pin_code", "PIN Code", "combo", { lookup: "pin_code", sample: "395001" }),
+        f("contact_person", "Contact Person", "text", { sample: "" }),
+        f("contact_number", "Contact Number", "text", { sample: "9876543210" }),
+        f("address", "Address", "textarea", { wide: true, sample: "NH-48 Highway Complex" })
+      ]
+    },
+    {
+      slug: "check_post", code: "CKP-01", group: "14", title: "Check Post Master",
+      idLabel: "Check Post ID", codeField: "check_post_code", nameField: "check_post_name",
+      fields: [
+        f("check_post_code", "Check Post Code", "text", { req: true, placeholder: "e.g. CKP-VAPI", sample: "CKP-VAPI" }),
+        f("check_post_name", "Check Post Name", "text", { req: true, sample: "Vapi RTO Check Post" }),
+        f("check_post_type", "Check Post Type", "combo", { req: true, options: ["Government", "Police", "Transport", "Commercial", "RTO", "Forest"], sample: "RTO" }),
+        f("location", "Linked Location", "combo", { lookup: "location", sample: "" }),
+        f("highway_road", "Highway / Road Name", "text", { placeholder: "e.g. NH-48", sample: "NH-48" }),
+        f("city", "City", "combo", { lookup: "city", sample: "Vapi" }),
+        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Gujarat" }),
+        f("contact_number", "Contact Number", "text", { sample: "" })
+      ]
+    },
+    {
+      slug: "border_check_post", code: "BCP-01", group: "14", title: "Border Check Post Master",
+      idLabel: "Border Check Post ID", codeField: "border_post_code", nameField: "border_post_name",
+      fields: [
+        f("border_post_code", "Border Post Code", "text", { req: true, placeholder: "e.g. BCP-MH-GJ", sample: "BCP-MH-GJ" }),
+        f("border_post_name", "Border Check Post Name", "text", { req: true, sample: "Talasari MH-GJ Border Post" }),
+        f("border_type", "Border Type", "combo", { req: true, options: ["State Border", "International Border"], sample: "State Border" }),
+        f("from_state", "From State / Country", "combo", { req: true, lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("to_state", "To State / Country", "combo", { req: true, lookup: "state", options: INDIAN_STATES, sample: "Gujarat" }),
+        f("location", "Linked Location", "combo", { lookup: "location", sample: "" }),
+        f("highway_road", "Highway / Road Name", "text", { placeholder: "e.g. NH-48", sample: "NH-48" }),
+        f("contact_number", "Contact Number", "text", { sample: "" })
+      ]
+    },
+    {
+      slug: "transit_point", code: "TRP-01", group: "14", title: "Transit Point Master",
+      idLabel: "Transit Point ID", codeField: "transit_point_code", nameField: "transit_point_name",
+      fields: [
+        f("transit_point_code", "Transit Point Code", "text", { req: true, placeholder: "e.g. TRP-SUR", sample: "TRP-SUR" }),
+        f("transit_point_name", "Transit Point Name", "text", { req: true, sample: "Surat Cross-Dock Hub" }),
+        f("transit_point_type", "Transit Point Type", "combo", { req: true, options: ["Warehouse", "Hub", "Transport Yard", "Check Post", "Cross-Dock"], sample: "Hub" }),
+        f("location", "Linked Location", "combo", { lookup: "location", sample: "" }),
+        f("city", "City", "combo", { lookup: "city", sample: "Surat" }),
+        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Gujarat" }),
+        f("contact_person", "Contact Person", "combo", { lookup: "employee", sample: "" }),
+        f("contact_number", "Contact Number", "text", { sample: "" }),
+        f("operating_hours", "Operating Hours", "text", { placeholder: "e.g. 24x7 or 06:00-22:00", sample: "24x7" })
+      ]
+    },
+
+    // ==================== 15 · ACCIDENT, CLAIMS & RISK ====================
+    {
+      slug: "accident_type", code: "ACT-01", group: "15", title: "Accident Type Master",
+      idLabel: "Accident Type ID", codeField: "accident_type_code", nameField: "accident_type_name",
+      fields: [
+        f("accident_type_code", "Accident Type Code", "text", { req: true, placeholder: "e.g. COLL, ROLL, FIRE", sample: "COLL" }),
+        f("accident_type_name", "Accident Type Name", "text", { req: true, placeholder: "e.g. Road Accident / Collision / Rollover / Fire", sample: "Collision" }),
+        f("accident_severity", "Accident Severity", "combo", { req: true, options: ["Minor", "Major", "Critical", "Fatal"], sample: "Major" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Vehicle-to-vehicle or object collision" })
+      ]
+    },
+    {
+      slug: "accident_reason", code: "ACR-01", group: "15", title: "Accident Reason Master",
+      idLabel: "Accident Reason ID", codeField: "accident_reason_code", nameField: "accident_reason_name",
+      fields: [
+        f("accident_reason_code", "Accident Reason Code", "text", { req: true, placeholder: "e.g. OVRSPD, MECH, WTH", sample: "OVRSPD" }),
+        f("accident_reason_name", "Accident Reason Name", "text", { req: true, placeholder: "e.g. Overspeeding / Driver Error / Road Condition", sample: "Overspeeding" }),
+        f("accident_type", "Linked Accident Type", "combo", { lookup: "accident_type", sample: "Collision" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Exceeding highway safe speed limit" })
+      ]
+    },
+    {
+      slug: "incident_category", code: "INC-01", group: "15", title: "Incident Category Master",
+      idLabel: "Incident Category ID", codeField: "category_code", nameField: "category_name",
+      fields: [
+        f("category_code", "Category Code", "text", { req: true, placeholder: "e.g. THEFT, FIRE, CARGO", sample: "CARGO" }),
+        f("category_name", "Category Name", "text", { req: true, placeholder: "e.g. Accident / Theft / Fire / Goods Damage", sample: "Goods Damage" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Transit cargo shortage or physical damage" })
+      ]
+    },
+    {
+      slug: "damage_type", code: "DMG-01", group: "15", title: "Damage Type Master",
+      idLabel: "Damage Type ID", codeField: "damage_type_code", nameField: "damage_type_name",
+      fields: [
+        f("damage_type_code", "Damage Type Code", "text", { req: true, placeholder: "e.g. BODY, ENG, TYRE, TP", sample: "BODY" }),
+        f("damage_type_name", "Damage Type Name", "text", { req: true, placeholder: "e.g. Vehicle Damage / Goods Damage / Third Party", sample: "Vehicle Body Damage" }),
+        f("damage_area", "Damage Area", "combo", { options: ["Body", "Engine", "Glass", "Tyre", "Electrical", "Cargo", "Third Party", "Other"], sample: "Body" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Cabin, chassis or container exterior damage" })
+      ]
+    },
+    {
+      slug: "insurance_claim_type", code: "ICT-01", group: "15", title: "Insurance Claim Type Master",
+      idLabel: "Claim Type ID", codeField: "claim_type_code", nameField: "claim_type_name",
+      fields: [
+        f("claim_type_code", "Claim Type Code", "text", { req: true, placeholder: "e.g. OD, TP, THEFT, GIT", sample: "OD" }),
+        f("claim_type_name", "Claim Type Name", "text", { req: true, placeholder: "e.g. Own Damage / Third Party / Theft / Goods in Transit", sample: "Own Damage" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Claim for damage to insured vehicle" })
+      ]
+    },
+    {
+      slug: "insurance_claim_status", code: "ICS-01", group: "15", title: "Insurance Claim Status Master",
+      idLabel: "Claim Status ID", codeField: "claim_status_code", nameField: "claim_status_name",
+      fields: [
+        f("claim_status_code", "Claim Status Code", "text", { req: true, placeholder: "e.g. DRF, SUB, REV, APR, STL", sample: "SUB" }),
+        f("claim_status_name", "Claim Status Name", "text", { req: true, placeholder: "e.g. Draft / Submitted / Under Review / Settled", sample: "Submitted" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Claim submitted to insurer awaiting surveyor" })
+      ]
+    },
+    {
+      slug: "police_station", code: "PLS-01", group: "15", title: "Police Station Master",
+      idLabel: "Police Station ID", codeField: "station_code", nameField: "station_name",
+      fields: [
+        f("station_code", "Police Station Code", "text", { req: true, placeholder: "e.g. PS-VASHI", sample: "PS-VASHI" }),
+        f("station_name", "Police Station Name", "text", { req: true, sample: "Vashi Police Station" }),
+        f("district", "District", "combo", { lookup: "district", sample: "Thane" }),
+        f("city", "City", "combo", { lookup: "city", sample: "Navi Mumbai" }),
+        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
+        f("pin_code", "PIN Code", "combo", { lookup: "pin_code", sample: "400703" }),
+        f("contact_number", "Contact Number", "text", { sample: "022-27890001" }),
+        f("email_id", "Email ID", "text", { sample: "" }),
+        f("address", "Address", "textarea", { wide: true, sample: "Sector 17, Vashi, Navi Mumbai" })
+      ]
+    },
+    {
+      slug: "recovery_agency", code: "RCV-01", group: "15", title: "Recovery Agency Master",
+      idLabel: "Recovery Agency ID", codeField: "agency_code", nameField: "agency_name",
+      fields: [
+        f("agency_code", "Agency Code", "text", { req: true, placeholder: "e.g. RCV-01", sample: "RCV-01" }),
+        f("agency_name", "Agency Name", "text", { req: true, sample: "Highway Express Towing" }),
+        f("agency_type", "Agency Type", "combo", { req: true, options: ["Vehicle Recovery", "Roadside Assistance", "Towing Service", "Crane Service"], sample: "Towing Service" }),
+        f("contact_person", "Contact Person", "text", { sample: "Suresh Yadav" }),
+        f("mobile_number", "Mobile Number", "text", { req: true, sample: "9876543210" }),
+        f("alternate_mobile", "Alternate Number", "text", { sample: "" }),
+        f("email_id", "Email ID", "text", { sample: "" }),
+        f("service_area", "Service Area", "combo", { lookup: "city", sample: "Surat" }),
+        f("address", "Address", "textarea", { wide: true, sample: "NH-48 Recovery Yard" })
+      ]
+    },
+    {
+      slug: "claim_settlement_type", code: "CST-02", group: "15", title: "Claim Settlement Type Master",
+      idLabel: "Settlement Type ID", codeField: "settlement_type_code", nameField: "settlement_type_name",
+      fields: [
+        f("settlement_type_code", "Settlement Type Code", "text", { req: true, placeholder: "e.g. CASH, REPR, TLOSS", sample: "CASH" }),
+        f("settlement_type_name", "Settlement Type Name", "text", { req: true, placeholder: "e.g. Cash Settlement / Repair / Replacement / Total Loss", sample: "Cash Settlement" }),
+        f("settlement_basis", "Settlement Basis", "combo", { options: ["Cash", "Repair", "Replacement", "Cashless", "Total Loss"], sample: "Cash" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Direct payout after insurer assessment" })
+      ]
+    },
+    {
+      slug: "breakdown_assistance_type", code: "BAT-01", group: "15", title: "Breakdown Assistance Type Master",
+      idLabel: "Assistance Type ID", codeField: "assistance_type_code", nameField: "assistance_type_name",
+      fields: [
+        f("assistance_type_code", "Assistance Type Code", "text", { req: true, placeholder: "e.g. TOW, OSR, BATT, TYRE", sample: "TOW" }),
+        f("assistance_type_name", "Assistance Type Name", "text", { req: true, placeholder: "e.g. Towing / On-site Repair / Battery / Tyre", sample: "Highway Towing" }),
+        f("assistance_category", "Assistance Category", "combo", { options: ["Emergency", "Routine", "Highway"], sample: "Emergency" }),
+        f("description", "Description", "textarea", { wide: true, sample: "24x7 breakdown towing support" })
+      ]
+    },
+
+    // ==================== 16 · DOCUMENT & NOTIFICATION ====================
+    {
+      slug: "document_category", code: "DCC-01", group: "16", title: "Document Category Master",
+      idLabel: "Document Category ID", codeField: "category_code", nameField: "category_name",
+      fields: [
+        f("category_code", "Category Code", "text", { req: true, placeholder: "e.g. FIN, TAX, VEH, DRV, EMP", sample: "VEH" }),
+        f("category_name", "Category Name", "text", { req: true, placeholder: "e.g. Finance / Tax / Vehicle / Driver / Legal", sample: "Vehicle Compliance" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Statutory vehicle registration and permit documents" })
+      ]
+    },
+    {
+      slug: "document_subcategory", code: "DCS-01", group: "16", title: "Document Subcategory Master",
+      idLabel: "Document Subcategory ID", codeField: "subcategory_code", nameField: "subcategory_name",
+      fields: [
+        f("subcategory_code", "Subcategory Code", "text", { req: true, placeholder: "e.g. PRMT, INS, PUC", sample: "PRMT" }),
+        f("subcategory_name", "Subcategory Name", "text", { req: true, sample: "Permits & Authorizations" }),
+        f("document_category", "Document Category", "combo", { req: true, lookup: "document_category", sample: "Vehicle Compliance" }),
+        f("description", "Description", "textarea", { wide: true, sample: "National, State & Goods Carriage permits" })
+      ]
+    },
+    {
+      slug: "document_type", code: "DCT-01", group: "16", title: "Document Type Master",
+      idLabel: "Document Type ID", codeField: "document_type_code", nameField: "document_type_name",
+      fields: [
+        f("document_type_code", "Document Type Code", "text", { req: true, placeholder: "e.g. INV, PO, LR, EWB, RC, DL", sample: "EWB" }),
+        f("document_type_name", "Document Type Name", "text", { req: true, placeholder: "e.g. Invoice / LR / E-Way Bill / RC / Insurance", sample: "E-Way Bill" }),
+        f("document_category", "Document Category", "combo", { req: true, lookup: "document_category", sample: "Vehicle Compliance" }),
+        f("file_format", "Allowed File Formats", "multicombo", { options: ["PDF", "JPG", "JPEG", "PNG", "XLSX", "DOCX", "CSV", "Other"], sample: "PDF" }),
+        f("expiry_applicable", "Expiry Applicable", "select", { options: YES_NO, def: "No", sample: "Yes" }),
+        f("mandatory", "Mandatory", "select", { options: YES_NO, def: "No", sample: "Yes" }),
+        f("description", "Description", "textarea", { wide: true, sample: "GST E-Way Bill for goods movement" })
+      ]
+    },
+    {
+      slug: "attachment_type", code: "ATT-01", group: "16", title: "Attachment Type Master",
+      idLabel: "Attachment Type ID", codeField: "attachment_type_code", nameField: "attachment_type_name",
+      fields: [
+        f("attachment_type_code", "Attachment Type Code", "text", { req: true, placeholder: "e.g. PHOTO, SCAN, SIGN", sample: "SCAN" }),
+        f("attachment_type_name", "Attachment Type Name", "text", { req: true, placeholder: "e.g. Photo / Scanned Document / Signature", sample: "Scanned Document" }),
+        f("allowed_extensions", "Allowed Extensions", "multicombo", { options: ["PDF", "JPG", "JPEG", "PNG", "DOCX", "XLSX", "CSV", "TXT"], sample: "PDF" }),
+        f("max_file_size_mb", "Maximum File Size (MB)", "number", { min: 1, max: 50, def: "5", sample: "5" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Standard scanned PDF/image upload" })
+      ]
+    },
+    {
+      slug: "notification_type", code: "NFT-01", group: "16", title: "Notification Type Master",
+      idLabel: "Notification Type ID", codeField: "notification_type_code", nameField: "notification_type_name",
+      fields: [
+        f("notification_type_code", "Notification Type Code", "text", { req: true, placeholder: "e.g. EML, SMS, SYS, PUSH", sample: "SYS" }),
+        f("notification_type_name", "Notification Type Name", "text", { req: true, placeholder: "e.g. Email / SMS / System / Push Notification", sample: "System Notification" }),
+        f("channel", "Channel", "multicombo", { options: ["Email", "SMS", "System Notification", "Push Notification", "WhatsApp"], sample: "System Notification" }),
+        f("description", "Description", "textarea", { wide: true, sample: "In-app alert bell notification" })
+      ]
+    },
+    {
+      slug: "alert_type", code: "ALT-01", group: "16", title: "Alert Type Master",
+      idLabel: "Alert Type ID", codeField: "alert_type_code", nameField: "alert_type_name",
+      fields: [
+        f("alert_type_code", "Alert Type Code", "text", { req: true, placeholder: "e.g. DOC-EXP, PAY-DUE, SVC-DUE", sample: "DOC-EXP" }),
+        f("alert_type_name", "Alert Type Name", "text", { req: true, placeholder: "e.g. Document Expiry / Payment Due / Service Due", sample: "Document Expiry" }),
+        f("alert_priority", "Alert Priority", "combo", { req: true, options: ["Low", "Medium", "High", "Critical"], sample: "High" }),
+        f("trigger_basis", "Alert Trigger Basis", "combo", { options: ["Date", "Time", "Quantity", "Status", "Amount", "KM"], sample: "Date" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Triggers before insurance/permit/FC expiry" })
+      ]
+    },
+    {
+      slug: "reminder_frequency", code: "RMF-01", group: "16", title: "Reminder Frequency Master",
+      idLabel: "Frequency ID", codeField: "frequency_code", nameField: "frequency_name",
+      fields: [
+        f("frequency_code", "Frequency Code", "text", { req: true, placeholder: "e.g. ONCE, DAILY, WKLY, MTHLY", sample: "WKLY" }),
+        f("frequency_name", "Frequency Name", "text", { req: true, placeholder: "e.g. Once / Daily / Weekly / Monthly / Yearly", sample: "Weekly" }),
+        f("interval_value", "Interval Value", "number", { req: true, min: 1, def: "1", sample: "1" }),
+        f("interval_unit", "Interval Unit", "combo", { req: true, options: ["Minutes", "Hours", "Days", "Weeks", "Months", "Years"], sample: "Weeks" }),
+        f("repeat_reminder", "Repeat Reminder", "select", { options: YES_NO, def: "Yes", sample: "Yes" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Repeats reminder once every week" })
+      ]
+    },
+    {
+      slug: "email_template", code: "EMT-01", group: "16", title: "Email Template Master",
+      idLabel: "Email Template ID", codeField: "template_code", nameField: "template_name",
+      fields: [
+        f("template_code", "Template Code", "text", { req: true, placeholder: "e.g. EML-INV-01", sample: "EML-INV-01" }),
+        f("template_name", "Template Name", "text", { req: true, sample: "Invoice Dispatch Email" }),
+        f("email_subject", "Email Subject", "text", { req: true, wide: true, sample: "Invoice {{doc_no}} dated {{date}}" }),
+        f("email_category", "Email Category", "combo", { options: ["Reminder", "Alert", "Approval", "Information", "Invoice", "Compliance"], sample: "Invoice" }),
+        f("email_body", "Email Body", "textarea", { req: true, wide: true, sample: "Dear {{name}}, please find attached invoice {{doc_no}} for ₹{{amount}}." }),
+        f("available_variables", "Available Variables", "textarea", { wide: true, placeholder: "e.g. {{name}}, {{date}}, {{amount}}, {{doc_no}}", sample: "{{name}}, {{date}}, {{amount}}, {{doc_no}}" })
+      ]
+    },
+    {
+      slug: "sms_template", code: "SMT-01", group: "16", title: "SMS Template Master",
+      idLabel: "SMS Template ID", codeField: "template_code", nameField: "template_name",
+      fields: [
+        f("template_code", "Template Code", "text", { req: true, placeholder: "e.g. SMS-LR-01", sample: "SMS-LR-01" }),
+        f("template_name", "Template Name", "text", { req: true, sample: "LR Dispatch SMS" }),
+        f("sms_category", "SMS Category", "combo", { options: ["Reminder", "Alert", "Approval", "Information", "OTP", "Dispatch"], sample: "Dispatch" }),
+        f("character_limit", "Character Limit", "number", { min: 1, max: 1000, def: "160", sample: "160" }),
+        f("sms_message", "SMS Message", "textarea", { req: true, wide: true, sample: "Shipment {{doc_no}} dispatched on {{date}}. Vehicle: {{vehicle_no}}." }),
+        f("available_variables", "Available Variables", "textarea", { wide: true, placeholder: "e.g. {{name}}, {{date}}, {{doc_no}}, {{vehicle_no}}", sample: "{{doc_no}}, {{date}}, {{vehicle_no}}" })
+      ]
+    },
+    {
+      slug: "notification_template", code: "NTM-01", group: "16", title: "Notification Template Master",
+      idLabel: "Notification Template ID", codeField: "template_code", nameField: "template_name",
+      fields: [
+        f("template_code", "Template Code", "text", { req: true, placeholder: "e.g. NTF-EXP-01", sample: "NTF-EXP-01" }),
+        f("template_name", "Template Name", "text", { req: true, sample: "Document Expiry Alert" }),
+        f("notification_type", "Notification Type", "combo", { req: true, lookup: "notification_type", sample: "System Notification" }),
+        f("notification_category", "Notification Category", "combo", { options: ["Reminder", "Alert", "Approval", "Information", "Expiry"], sample: "Expiry" }),
+        f("notification_title", "Notification Title", "text", { req: true, wide: true, sample: "Compliance Document Expiring Soon" }),
+        f("notification_message", "Notification Message", "textarea", { req: true, wide: true, sample: "{{doc_no}} for {{vehicle_no}} expires on {{date}}. Please renew." }),
+        f("available_variables", "Available Variables", "textarea", { wide: true, placeholder: "e.g. {{name}}, {{date}}, {{doc_no}}, {{vehicle_no}}", sample: "{{doc_no}}, {{date}}, {{vehicle_no}}" })
       ]
     }
   ];

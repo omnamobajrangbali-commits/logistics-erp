@@ -108,8 +108,11 @@
             ${lbl}
             <div class="smx-combo" data-combo-key="${esc(f.key)}" data-combo-multi="${f.type === "multicombo" ? "1" : "0"}">
               <div class="smx-chips" id="${fid}_chips"></div>
-              <input type="text" id="${fid}" name="${esc(f.key)}" class="smx-input" autocomplete="off" placeholder="${esc(f.placeholder || (f.type === "multicombo" ? "Type to search or add multiple..." : "Type to search or + Create..."))}">
-              <div class="smx-dd" id="${fid}_dd" hidden></div>
+              <div class="smx-combo-row">
+                <input type="text" id="${fid}" name="${esc(f.key)}" class="smx-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(f.placeholder || (f.type === "multicombo" ? "Search or + Create multiple..." : "Search or + Create..."))}">
+                <button type="button" class="smx-combo-btn" id="${fid}_btn" tabindex="-1" aria-label="Show ${esc(f.label)} options">▾</button>
+              </div>
+              <div class="smx-dd" id="${fid}_dd" role="listbox" hidden></div>
             </div>
           </div>`;
       }
@@ -350,20 +353,64 @@
         dd.append(cb);
       }
 
-      dd.hidden = dd.children.length === 0;
+      const hasItems = dd.children.length > 0;
+      dd.hidden = !hasItems;
+      input.setAttribute("aria-expanded", hasItems ? "true" : "false");
+      if (hasItems) {
+        dd.querySelector(".smx-dd-opt")?.classList.add("is-hi");
+      }
     }
 
     schema.fields.forEach((f) => {
       if (f.type === "combo" || f.type === "multicombo") {
         const inp = $el(f.key);
+        const btn = $el(`${f.key}_btn`);
         const dd = $el(`${f.key}_dd`);
+        if (btn) {
+          btn.onmousedown = (e) => e.preventDefault();
+          btn.onclick = () => {
+            if (!dd.hidden) { dd.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
+            inp.focus();
+            openComboDropdown(f);
+          };
+        }
         inp.addEventListener("focus", () => openComboDropdown(f));
         inp.addEventListener("input", () => {
           if (f.type === "combo") fieldValues[f.key] = inp.value.trim();
           openComboDropdown(f);
         });
-        inp.addEventListener("blur", () => setTimeout(() => { if (dd) dd.hidden = true; }, 160));
-        inp.addEventListener("keydown", (e) => { if (e.key === "Escape" && dd) dd.hidden = true; });
+        inp.addEventListener("blur", () => setTimeout(() => {
+          if (dd) dd.hidden = true;
+          inp.setAttribute("aria-expanded", "false");
+        }, 160));
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Escape" && dd) { dd.hidden = true; inp.setAttribute("aria-expanded", "false"); return; }
+          if (dd && !dd.hidden) {
+            const items = [...dd.querySelectorAll(".smx-dd-opt")];
+            if (!items.length) return;
+            const curIdx = items.findIndex((el) => el.classList.contains("is-hi"));
+            if (e.key === "ArrowDown") {
+              e.preventDefault();
+              items.forEach((el) => el.classList.remove("is-hi"));
+              const next = items[(curIdx + 1) % items.length];
+              next.classList.add("is-hi");
+              next.scrollIntoView({ block: "nearest" });
+              return;
+            }
+            if (e.key === "ArrowUp") {
+              e.preventDefault();
+              items.forEach((el) => el.classList.remove("is-hi"));
+              const prev = items[(curIdx - 1 + items.length) % items.length];
+              prev.classList.add("is-hi");
+              prev.scrollIntoView({ block: "nearest" });
+              return;
+            }
+            if (e.key === "Enter" && curIdx >= 0) {
+              e.preventDefault();
+              items[curIdx].click();
+            }
+          }
+        });
       }
     });
 
