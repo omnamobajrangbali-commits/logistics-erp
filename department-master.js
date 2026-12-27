@@ -85,6 +85,7 @@
               <select id="depFilter" name="dep_status_filter" class="dep-filter-select" aria-label="Filter departments by status">
                 <option value="">All Status</option>
                 <option value="ACTIVE">Active</option>
+                <option value="DRAFT">Draft</option>
                 <option value="INACTIVE">Inactive</option>
               </select>
               <button type="button" id="depRefresh" class="dep-btn">Refresh</button>
@@ -92,9 +93,19 @@
               <button type="button" id="depBulkDel" class="dep-btn dep-btn-del-solid" disabled>Delete Selected (0)</button>
             </div>
             <div class="dep-reg-actions">
-              <button type="button" id="depTemplate" class="dep-btn">↓ Template (.xlsx)</button>
-              <button type="button" id="depExport" class="dep-btn dep-btn-excel">↓ Export Excel</button>
+              <button type="button" id="depTemplateBlank" class="dep-btn">↓ Blank Template</button>
+              <button type="button" id="depTemplate" class="dep-btn">↓ Sample Template</button>
+              <div class="dep-exp-wrap">
+                <button type="button" id="depExport" class="dep-btn dep-btn-excel">↓ Export Excel ▾</button>
+                <div class="dep-exp-menu" id="depExpMenu" hidden>
+                  <button type="button" data-dep-scope="all">All Records</button>
+                  <button type="button" data-dep-scope="active">Active Only</button>
+                  <button type="button" data-dep-scope="inactive">Inactive Only</button>
+                  <button type="button" data-dep-scope="filtered">Current Filtered</button>
+                </div>
+              </div>
               <button type="button" id="depOpenUpload" class="dep-btn">↑ Upload Excel</button>
+              <button type="button" id="depHistBtn" class="dep-btn">Import History</button>
               <button type="button" id="depAddFromReg" class="dep-btn dep-btn-primary">+ New Department [F4]</button>
             </div>
           </div>
@@ -152,6 +163,8 @@
               </div>
             </div>
 
+            <div id="depDepsPanel" class="dep-deps" hidden></div>
+
             <form id="depForm" novalidate>
               <div class="dep-sheet">
                 <div class="dep-grid">
@@ -183,18 +196,20 @@
                   </div>
 
                   <div class="dep-field">
-                    <label for="department_head_name">Department Head (Optional)</label>
+                    <label for="department_head_name">Department Head (Optional · Employee Master)</label>
                     <div class="dep-combo">
-                      <input type="text" id="department_head_name" name="department_head_name" class="dep-input" maxlength="180" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search employee or + Create new">
-                      <button type="button" class="dep-combo-btn" data-toggle="department_head_name" tabindex="-1" aria-label="Show department head options">▾</button>
+                      <input type="text" id="department_head_name" name="department_head_name" class="dep-input" maxlength="180" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Search Employee ID, Code or Name">
+                      <button type="button" class="dep-combo-btn" data-toggle="department_head_name" tabindex="-1" aria-label="Show employee options">▾</button>
                       <div class="dep-suggest" data-for="department_head_name" role="listbox" hidden></div>
                     </div>
+                    <div class="dep-fk-hint" id="depHeadHint"></div>
                   </div>
 
                   <div class="dep-field">
                     <label for="dep_status">Status<span class="dep-req">*</span></label>
                     <select id="dep_status" name="status" class="dep-select">
                       <option value="ACTIVE">Active</option>
+                      <option value="DRAFT">Draft</option>
                       <option value="INACTIVE">Inactive</option>
                     </select>
                   </div>
@@ -240,15 +255,45 @@
               <button type="button" class="dep-modal-x" id="depModalX" aria-label="Close upload modal">×</button>
             </div>
             <div class="dep-modal-body">
+              <div class="dep-imp-controls">
+                <label>Save Imported As
+                  <select id="depImpStatus" class="dep-filter-select">
+                    <option value="DRAFT">Draft (Recommended)</option>
+                    <option value="ACTIVE">Active</option>
+                  </select>
+                </label>
+                <label>Duplicate Code Handling
+                  <select id="depImpConflict" class="dep-filter-select">
+                    <option value="skip">Skip Existing (Safe Default)</option>
+                    <option value="update">Update Existing</option>
+                  </select>
+                </label>
+              </div>
               <div class="dep-dropzone" id="depDrop" tabindex="0">
                 <strong>Drag &amp; drop .xlsx, .xls, or .csv file here, or click to choose</strong>
-                <span>Columns: department_code, department_name, description, department_head_name, status, remarks</span>
+                <span>Columns: Department Code*, Department Name*, Description, Department Head ID, Department Head Code, Department Head Name, Status, Remarks</span>
                 <input type="file" id="depUpload" name="dep_excel_upload" aria-label="Choose Department Excel or CSV file" accept=".xlsx,.xls,.csv" hidden>
               </div>
               <div id="depImpResult" class="dep-imp-result" hidden></div>
             </div>
             <div class="dep-modal-foot">
+              <button type="button" class="dep-btn" id="depErrReportBtn" hidden>↓ Download Error Report (.xlsx)</button>
+              <button type="button" class="dep-btn dep-btn-primary" id="depConfirmImp" disabled>Confirm Import</button>
               <button type="button" class="dep-btn" id="depModalClose">Close</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Import History Modal -->
+        <div class="dep-modal-bg" id="depHistModal" hidden>
+          <div class="dep-modal" role="dialog" aria-modal="true" aria-label="Department Master Import History">
+            <div class="dep-modal-head">
+              <span>Import History · Department Master (DEP-01)</span>
+              <button type="button" class="dep-modal-x" id="depHistX" aria-label="Close history modal">×</button>
+            </div>
+            <div class="dep-modal-body" id="depHistBody">Loading…</div>
+            <div class="dep-modal-foot">
+              <button type="button" class="dep-btn" id="depHistClose">Close</button>
             </div>
           </div>
         </div>
@@ -259,9 +304,11 @@
     let selected = null;
     let selectedIds = new Set();
     let lastCheckedIdx = -1;
-    let employees = [];
     let pendingValues = [];
     let activeView = "register";
+    let headRef = { id: "", code: "", name: "" };
+    let pendingImport = null;
+    let lastImportErrors = [];
 
     const notice = (msg, bad = false) => {
       const n = $("depNotice");
@@ -322,12 +369,74 @@
       });
     };
 
+    const updateHeadHint = () => {
+      const hint = $("depHeadHint");
+      if (!hint) return;
+      if (headRef.id || headRef.code) {
+        hint.textContent = `Linked FK: #${headRef.id || "—"} · ${headRef.code || "—"}`;
+        hint.className = "dep-fk-hint is-linked";
+      } else {
+        hint.textContent = "";
+        hint.className = "dep-fk-hint";
+      }
+    };
+
+    const renderDependencies = (depsList) => {
+      const panel = $("depDepsPanel");
+      if (!panel) return;
+      if (!depsList || !depsList.length) {
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = false;
+      panel.innerHTML = `
+        <div class="dep-deps-title">Supporting Master Dependencies</div>
+        <div class="dep-deps-grid">
+          ${depsList.map((d) => {
+            const cls = d.status === "CONNECTED" ? "is-ok" : "is-warn";
+            const statusLbl = d.status === "LOOKUP_ERROR" ? "Lookup Error" : d.status === "EMPTY" ? "No Records" : d.status === "INACTIVE_ONLY" ? "Inactive Only" : "Connected";
+            return `<div class="dep-dep-card ${cls}">
+              <div class="dep-dep-head">
+                <strong>${esc(d.masterTitle)} (${esc(d.masterCode || "EMP")})</strong>
+                <button type="button" class="dep-btn dep-btn-sm" data-open-dep="${esc(d.target)}">Open →</button>
+              </div>
+              <div class="dep-dep-meta">Field: ${esc(d.fieldLabel)} · ${d.required ? "Mandatory" : "Optional"} · Total: ${d.totalCount} · Active: ${d.activeCount} · ${statusLbl}</div>
+              ${d.warning ? `<div class="dep-dep-warn">${esc(d.warning)}</div>` : ""}
+            </div>`;
+          }).join("")}
+        </div>
+      `;
+      panel.querySelectorAll("[data-open-dep]").forEach((btn) => {
+        btn.onclick = () => {
+          if (btn.dataset.openDep === "employee" && window.erpEmployeeMaster?.open) {
+            window.erpEmployeeMaster.open();
+          } else {
+            notice("Open Employee Master (EMP-01) from the Organization & Administration menu.");
+          }
+        };
+      });
+    };
+
+    const loadDependencies = () => {
+      api("/api/department-master/dependencies")
+        .then((d) => renderDependencies(d.dependencies || []))
+        .catch(() => {});
+    };
+
     const fill = (row) => {
       selected = row || null;
       comboFields.forEach((k) => {
         const inp = $(k);
         if (inp) inp.value = row?.[k] || "";
       });
+      headRef = row && (row.department_head_employee_id || row.department_head_employee_code)
+        ? {
+            id: String(row.department_head_employee_id || ""),
+            code: String(row.department_head_employee_code || ""),
+            name: String(row.department_head_name || "")
+          }
+        : { id: "", code: "", name: "" };
+      updateHeadHint();
       $("dep_remarks").value = row?.remarks || "";
       $("dep_status").value = row?.status || "ACTIVE";
       $("depId").textContent = row ? `ID: #${row.department_id}` : "ID: Auto on save";
@@ -369,13 +478,16 @@
         tr.dataset.id = String(idNum);
         tr.tabIndex = 0;
         if (selected && Number(selected.department_id) === idNum) tr.classList.add("is-selected");
-        const stCls = row.status === "ACTIVE" ? "dep-st-active" : "dep-st-inactive";
+        const stCls = row.status === "ACTIVE" ? "dep-st-active" : (row.status === "DRAFT" ? "dep-st-draft" : "dep-st-inactive");
+        const headDisplay = row.department_head_name
+          ? (row.department_head_employee_code ? `${row.department_head_employee_code} | ${row.department_head_name}` : row.department_head_name)
+          : "—";
         tr.innerHTML = `
           <td class="col-num">${idx + 1}</td>
           <td class="col-chk"><input type="checkbox" id="select_dep_${idNum}" name="select_dep_${idNum}" class="dep-row-chk" aria-label="Select department ${esc(row.department_code)}" ${selectedIds.has(idNum) ? "checked" : ""}></td>
           <td class="col-code">${esc(row.department_code)}</td>
           <td class="col-name">${esc(row.department_name)}</td>
-          <td class="col-head">${esc(row.department_head_name || "—")}</td>
+          <td class="col-head">${esc(headDisplay)}</td>
           <td class="col-desc">${esc(row.description || "—")}</td>
           <td class="col-status ${stCls}">${esc(row.status)}</td>
           <td class="col-remarks">${esc(row.remarks || "—")}</td>
@@ -450,16 +562,67 @@
       });
     };
 
+    let empSearchTimer = null;
+    const showEmployeeSuggestions = async (input) => {
+      const box = $("depMaster").querySelector(`[data-for="department_head_name"]`);
+      if (!box) return;
+      const qRaw = input.value.trim();
+      try {
+        const res = await api(`/api/std-masters/lookup/employee?q=${encodeURIComponent(qRaw)}&includeInactive=1`);
+        const recs = res.records || [];
+        box.replaceChildren();
+        recs.slice(0, 25).forEach((r) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          const inactive = r.status === "INACTIVE";
+          b.disabled = inactive;
+          if (inactive) b.className = "is-disabled";
+          b.textContent = `${r.display}  [#${r.id}]${inactive ? " · INACTIVE" : ""}`;
+          b.onmousedown = (e) => e.preventDefault();
+          b.onclick = () => {
+            if (inactive) return;
+            headRef = { id: String(r.id), code: r.code, name: r.name };
+            input.value = r.name;
+            updateHeadHint();
+            box.hidden = true;
+            input.setAttribute("aria-expanded", "false");
+          };
+          box.append(b);
+        });
+        if (!recs.length) {
+          const empty = document.createElement("div");
+          empty.className = "dep-dd-empty";
+          empty.textContent = qRaw
+            ? `No matching employees for "${qRaw}" (searched ID, Code & Name)`
+            : "No records in Employee Master yet.";
+          box.append(empty);
+        }
+        box.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        box.querySelector("button:not(:disabled)")?.classList.add("is-hi");
+      } catch (err) {
+        box.replaceChildren();
+        const errDiv = document.createElement("div");
+        errDiv.className = "dep-dd-empty";
+        errDiv.textContent = `Lookup error: ${err.message}`;
+        box.append(errDiv);
+        box.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+      }
+    };
+
     const showSuggestions = (input) => {
       const key = input.id;
+      if (key === "department_head_name") {
+        clearTimeout(empSearchTimer);
+        empSearchTimer = setTimeout(() => showEmployeeSuggestions(input), 120);
+        return;
+      }
       const box = $("depMaster").querySelector(`[data-for="${key}"]`);
       if (!box) return;
       const qRaw = input.value.trim();
       const q = qRaw.toLowerCase();
-      const source =
-        key === "department_head_name"
-          ? employees.map((x) => x.employee_name)
-          : rows.map((r) => r[key]);
+      const source = rows.map((r) => r[key]);
       source.push(...pendingValues.filter((x) => x.field_key === key).map((x) => x.field_value));
       const vals = [...new Set(source.filter(Boolean))]
         .filter((v) => !q || String(v).toLowerCase().includes(q))
@@ -514,7 +677,13 @@
       const box = $("depMaster").querySelector(`[data-for="${k}"]`);
       const toggle = $("depMaster").querySelector(`[data-toggle="${k}"]`);
       if (!input || !box) return;
-      input.addEventListener("input", () => showSuggestions(input));
+      input.addEventListener("input", () => {
+        if (k === "department_head_name" && input.value.trim().toLowerCase() !== (headRef.name || "").toLowerCase()) {
+          headRef = { id: "", code: "", name: "" };
+          updateHeadHint();
+        }
+        showSuggestions(input);
+      });
       input.addEventListener("focus", () => showSuggestions(input));
       input.addEventListener("blur", () => {
         setTimeout(() => {
@@ -571,20 +740,15 @@
         body[k] = $(k).value.trim();
       });
       body.department_id = selected?.department_id || null;
-      const emp = employees.find(
-        (x) => String(x.employee_name || "").toLowerCase() === body.department_head_name.toLowerCase()
-      );
-      body.department_head_employee_id =
-        emp?.employee_id ||
-        (selected && selected.department_head_name === body.department_head_name
-          ? selected.department_head_employee_id
-          : null);
+      body.department_head_employee_id = headRef.id ? Number(headRef.id) : null;
+      body.department_head_employee_code = headRef.code || "";
       body.status = $("dep_status").value;
       body.remarks = $("dep_remarks").value.trim();
 
       try {
         const d = await api("/api/department-master", { method: "POST", body: JSON.stringify(body) });
         await load();
+        loadDependencies();
         const saved = rows.find((r) => Number(r.department_id) === Number(d.row.department_id)) || d.row;
         fill(saved);
         notice(`Department saved: ${saved.department_code} — ${saved.department_name}`);
@@ -728,68 +892,96 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(u), 1500);
     };
+    $("depTemplateBlank").onclick = () =>
+      downloadBlob("/api/department-master?format=template&mode=blank", "DEP-01_Department_Blank_Template.xlsx").catch((e) =>
+        notice(e.message, true)
+      );
     $("depTemplate").onclick = () =>
-      downloadBlob("/api/department-master?format=template", "Department_Master_Template.xlsx").catch((e) =>
+      downloadBlob("/api/department-master?format=template&mode=sample", "DEP-01_Department_Sample_Template.xlsx").catch((e) =>
         notice(e.message, true)
       );
-    $("depExport").onclick = () =>
-      downloadBlob("/api/department-master?format=xlsx", "Department_Register.xlsx").catch((e) =>
-        notice(e.message, true)
-      );
+
+    const expMenu = $("depExpMenu");
+    $("depExport").onclick = (e) => {
+      e.stopPropagation();
+      expMenu.hidden = !expMenu.hidden;
+    };
+    expMenu.querySelectorAll("button[data-dep-scope]").forEach((btn) => {
+      btn.onclick = () => {
+        expMenu.hidden = true;
+        const scope = btn.dataset.depScope;
+        const q = encodeURIComponent($("depSearch").value.trim());
+        const st = encodeURIComponent($("depFilter").value);
+        const lbl = scope.charAt(0).toUpperCase() + scope.slice(1);
+        downloadBlob(
+          `/api/department-master?format=xlsx&scope=${scope}&q=${q}&status=${st}`,
+          `DEP-01_Department_${lbl}_Export.xlsx`
+        ).catch((err) => notice(err.message, true));
+      };
+    });
+    const onDocClick = (e) => {
+      const root = $("depMaster");
+      if (!root || !root.isConnected) {
+        document.removeEventListener("click", onDocClick);
+        return;
+      }
+      if (!e.target.closest?.(".dep-exp-wrap")) expMenu.hidden = true;
+    };
+    document.addEventListener("click", onDocClick);
 
     const modal = $("depModal");
     const drop = $("depDrop");
     const uploadInput = $("depUpload");
     const impResult = $("depImpResult");
+    const confirmImpBtn = $("depConfirmImp");
+    const errReportBtn = $("depErrReportBtn");
     const closeModal = () => {
       modal.hidden = true;
       uploadInput.value = "";
+      pendingImport = null;
+      confirmImpBtn.disabled = true;
+    };
+    const renderParseSummary = (parsed, fileName) => {
+      lastImportErrors = parsed.errors || [];
+      errReportBtn.hidden = !lastImportErrors.length;
+      let html = `<strong>${esc(fileName)}:</strong> ${esc(parsed.validCount)} valid row(s), ${esc(parsed.errorCount)} error(s)${parsed.duplicateCount ? `, ${esc(parsed.duplicateCount)} duplicate(s)` : ""}.`;
+      if (lastImportErrors.length) {
+        html += `<table class="dep-err-table"><thead><tr><th>Row #</th><th>Code</th><th>Field</th><th>Error</th></tr></thead><tbody>` +
+          lastImportErrors.slice(0, 40).map((er) => `<tr><td>${esc(er.row)}</td><td>${esc(er.code || "")}</td><td>${esc(er.field || "")}</td><td>${esc(er.description || er.message)}</td></tr>`).join("") +
+          `</tbody></table>`;
+      }
+      impResult.innerHTML = html;
     };
     const processUploadFile = async (file) => {
       if (!file) return;
       impResult.hidden = false;
-      impResult.textContent = `Uploading ${file.name}…`;
+      confirmImpBtn.disabled = true;
+      errReportBtn.hidden = true;
+      impResult.textContent = `Validating ${file.name}…`;
       try {
-        let result;
+        const importStatus = $("depImpStatus").value;
+        let payload;
         if (file.name.toLowerCase().endsWith(".csv")) {
           const txt = await file.text();
           const lines = txt
             .split(/\r?\n/)
             .filter(Boolean)
-            .map(
-              (line) =>
-                line.match(/(".*?"|[^,]+)(?=,|$)/g)?.map((v) => v.replace(/^"|"$/g, "").replace(/""/g, '"')) || []
-            );
-          const hs = (lines.shift() || []).map((x) => x.trim().toLowerCase());
+            .map((line) => line.match(/(".*?"|[^,]+)(?=,|$)/g)?.map((v) => v.replace(/^"|"$/g, "").replace(/""/g, '"')) || []);
+          const hs = (lines.shift() || []).map((x) => x.trim());
           const data = lines.map((line) => Object.fromEntries(hs.map((h, i) => [h, line[i] || ""])));
-          result = await api("/api/department-master/import", {
-            method: "POST",
-            body: JSON.stringify({ rows: data })
-          });
+          payload = { rows: data, fileName: file.name, importStatus };
         } else {
-          const b64 = arrayBufferToBase64(await file.arrayBuffer());
-          result = await api("/api/department-master/import", {
-            method: "POST",
-            body: JSON.stringify({ workbookBase64: b64 })
-          });
+          payload = { workbookBase64: arrayBufferToBase64(await file.arrayBuffer()), fileName: file.name, importStatus };
         }
-        await load();
-        let html = `<strong>Import complete:</strong> ${esc(result.inserted)} added, ${esc(result.updated)} updated, ${esc(result.errors.length)} row error(s).`;
-        if (result.errors.length) {
-          html +=
-            `<table class="dep-err-table"><thead><tr><th>Row #</th><th>Message</th></tr></thead><tbody>` +
-            result.errors
-              .slice(0, 40)
-              .map((er) => `<tr><td>${esc(er.row)}</td><td>${esc(er.message)}</td></tr>`)
-              .join("") +
-            `</tbody></table>`;
-        }
-        impResult.innerHTML = html;
-        notice(
-          `Import done: ${result.inserted} added, ${result.updated} updated, ${result.errors.length} error(s).`,
-          result.errors.length > 0 && result.inserted === 0 && result.updated === 0
-        );
+        const parsed = await api("/api/department-master/excel/parse", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        pendingImport = payload;
+        renderParseSummary(parsed, file.name);
+        confirmImpBtn.disabled = !parsed.validCount;
       } catch (err) {
+        pendingImport = null;
         impResult.textContent = err.message;
         notice(err.message, true);
       } finally {
@@ -797,9 +989,66 @@
       }
     };
 
+    confirmImpBtn.onclick = async () => {
+      if (!pendingImport) return;
+      confirmImpBtn.disabled = true;
+      try {
+        const result = await api("/api/department-master/import", {
+          method: "POST",
+          body: JSON.stringify({
+            ...pendingImport,
+            importStatus: $("depImpStatus").value,
+            conflictMode: $("depImpConflict").value
+          })
+        });
+        lastImportErrors = result.errors || [];
+        errReportBtn.hidden = !lastImportErrors.length;
+        await load();
+        loadDependencies();
+        const msg = `Import done: ${result.inserted} added, ${result.updated} updated, ${result.skipped || 0} skipped, ${result.errorCount || 0} error(s).`;
+        impResult.innerHTML = `<strong>${esc(msg)}</strong>` + (lastImportErrors.length
+          ? `<table class="dep-err-table"><thead><tr><th>Row #</th><th>Code</th><th>Error</th></tr></thead><tbody>` +
+            lastImportErrors.slice(0, 40).map((er) => `<tr><td>${esc(er.row)}</td><td>${esc(er.code || "")}</td><td>${esc(er.description || er.message)}</td></tr>`).join("") +
+            `</tbody></table>`
+          : "");
+        pendingImport = null;
+        notice(msg, result.errorCount > 0 && result.inserted === 0 && result.updated === 0);
+      } catch (err) {
+        notice(err.message, true);
+        confirmImpBtn.disabled = false;
+      }
+    };
+
+    errReportBtn.onclick = async () => {
+      if (!lastImportErrors.length) return;
+      try {
+        const cid = document.documentElement.dataset.activeCompanyId || "";
+        const r = await fetch("/api/department-master/excel/error-report", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", ...(cid ? { "x-company-id": cid } : {}) },
+          body: JSON.stringify({ errors: lastImportErrors })
+        });
+        if (!r.ok) throw Error("Error report download failed");
+        const blob = await r.blob();
+        const a = document.createElement("a");
+        const u = URL.createObjectURL(blob);
+        a.href = u;
+        a.download = "DEP-01_Import_Errors.xlsx";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(u), 1500);
+      } catch (err) {
+        notice(err.message, true);
+      }
+    };
+
     $("depOpenUpload").onclick = () => {
       impResult.hidden = true;
       impResult.replaceChildren();
+      pendingImport = null;
+      lastImportErrors = [];
+      confirmImpBtn.disabled = true;
+      errReportBtn.hidden = true;
       modal.hidden = false;
     };
     $("depModalX").onclick = closeModal;
@@ -823,6 +1072,42 @@
     };
     uploadInput.onchange = () => processUploadFile(uploadInput.files?.[0]);
 
+    // Import History modal
+    const histModal = $("depHistModal");
+    const closeHist = () => { histModal.hidden = true; };
+    $("depHistBtn").onclick = async () => {
+      histModal.hidden = false;
+      $("depHistBody").textContent = "Loading import history…";
+      try {
+        const res = await api("/api/department-master/import-history");
+        const hRows = res.rows || [];
+        if (!hRows.length) {
+          $("depHistBody").innerHTML = `<div style="padding:20px;text-align:center;color:#64748b;">No Excel imports recorded for Department Master yet.</div>`;
+          return;
+        }
+        $("depHistBody").innerHTML = `<table class="dep-hist-table">
+          <thead><tr><th>Date</th><th>File</th><th>Mode</th><th>Save As</th><th>Status</th><th>Total</th><th>Added</th><th>Updated</th><th>Skipped</th><th>Errors</th><th>By</th></tr></thead>
+          <tbody>${hRows.map((h) => `<tr>
+            <td style="white-space:nowrap;">${esc(new Date(h.created_at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }))}</td>
+            <td><strong>${esc(h.file_name)}</strong></td>
+            <td>${esc(h.import_mode)}</td>
+            <td>${esc(h.import_status)}</td>
+            <td>${esc(h.batch_status)}</td>
+            <td>${esc(h.total_rows)}</td>
+            <td>${esc(h.inserted_count)}</td>
+            <td>${esc(h.updated_count)}</td>
+            <td>${esc(h.skipped_count)}</td>
+            <td>${esc(h.error_count)}</td>
+            <td>${esc(h.imported_by)}</td>
+          </tr>`).join("")}</tbody>
+        </table>`;
+      } catch (err) {
+        $("depHistBody").textContent = err.message;
+      }
+    };
+    $("depHistX").onclick = closeHist;
+    $("depHistClose").onclick = closeHist;
+
     // Scoped keyboard shortcuts (F4 Entry Form, F5 Register, Ctrl+S Save)
     const onKeyDown = (e) => {
       const root = $("depMaster");
@@ -840,18 +1125,14 @@
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && activeView === "form") {
         e.preventDefault();
         saveDepartment();
-      } else if (e.key === "Escape" && !modal.hidden) {
+      } else if (e.key === "Escape" && (!modal.hidden || !histModal.hidden)) {
         e.preventDefault();
         closeModal();
+        closeHist();
       }
     };
     document.addEventListener("keydown", onKeyDown);
 
-    api("/api/employees")
-      .then((ed) => {
-        employees = ed.employees || [];
-      })
-      .catch(() => {});
     api("/api/department-master/pending-values")
       .then((d) => {
         pendingValues = d.rows || [];
@@ -860,6 +1141,7 @@
 
     fill(null);
     load();
+    loadDependencies();
     switchView("register");
     return true;
   }

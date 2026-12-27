@@ -1,6 +1,7 @@
 "use strict";
 
 const ExcelJS = require("exceljs");
+const deps = require("./std-masters-deps");
 
 let schemaReady = null;
 
@@ -32,23 +33,42 @@ const ALLOWED_PHOTO_MIME = new Set([
 const MAX_PHOTO_DATAURL_LEN = 2 * 1024 * 1024; // ~1.5 MB image
 const MAX_DOC_DATAURL_LEN = 4 * 1024 * 1024;   // ~3 MB attachment
 
+// Only salary_structure stays free-text creatable per project decision; all other linked fields use Supporting Masters.
 const DRAFT_FIELDS = new Set([
-  "department",
-  "designation",
-  "business_unit",
-  "division",
-  "location_name",
-  "shift_name",
-  "holiday_calendar",
-  "country",
-  "state",
-  "district",
-  "city",
-  "pin_code",
-  "bank_name",
-  "salary_structure",
-  "payment_mode"
+  "salary_structure"
 ]);
+
+const EMP_MASTER_LINKS = [
+  { key: "department", label: "Department", target: "department", idCol: "department_id", codeCol: "department_code", nameCol: "department", req: true, excelIdHeader: "Department ID", excelCodeHeader: "Department Code" },
+  { key: "designation", label: "Designation", target: "designation", idCol: "designation_std_id", codeCol: "designation_code", nameCol: "designation", req: true, excelIdHeader: "Designation ID", excelCodeHeader: "Designation Code" },
+  { key: "business_unit", label: "Business Unit", target: "business_unit", idCol: "business_unit_std_id", codeCol: "business_unit_code", nameCol: "business_unit", req: false, excelIdHeader: "Business Unit ID", excelCodeHeader: "Business Unit Code" },
+  { key: "division", label: "Division", target: "division", idCol: "division_std_id", codeCol: "division_code", nameCol: "division", req: false, excelIdHeader: "Division ID", excelCodeHeader: "Division Code" },
+  { key: "assigned_branch_id", label: "Branch", target: "branch", idCol: "assigned_branch_id", codeCol: "assigned_branch_code", nameCol: "branch_name", req: false, excelIdHeader: "Branch ID", excelCodeHeader: "Branch Code" },
+  { key: "location_name", label: "Location", target: "location", idCol: "location_std_id", codeCol: "location_code", nameCol: "location_name", req: false, excelIdHeader: "Location ID", excelCodeHeader: "Location Code" },
+  { key: "shift_name", label: "Shift", target: "shift", idCol: "shift_std_id", codeCol: "shift_code", nameCol: "shift_name", req: false, excelIdHeader: "Shift ID", excelCodeHeader: "Shift Code" },
+  { key: "holiday_calendar", label: "Holiday Calendar", target: "holiday_calendar", idCol: "holiday_calendar_std_id", codeCol: "holiday_calendar_code", nameCol: "holiday_calendar", req: false, excelIdHeader: "Holiday Calendar ID", excelCodeHeader: "Holiday Calendar Code" },
+  { key: "reporting_manager_id", label: "Reporting Manager", target: "employee", idCol: "reporting_manager_id", codeCol: "reporting_manager_code", nameCol: "reporting_manager_name", req: false, excelIdHeader: "Reporting Manager ID", excelCodeHeader: "Reporting Manager Code" },
+  { key: "country", label: "Country", target: "country", idCol: "country_std_id", codeCol: "country_code", nameCol: "country", req: false, excelIdHeader: "Country ID", excelCodeHeader: "Country Code" },
+  { key: "state", label: "State", target: "state", idCol: "state_std_id", codeCol: "state_code", nameCol: "state", req: false, excelIdHeader: "State ID", excelCodeHeader: "State Code" },
+  { key: "district", label: "District", target: "district", idCol: "district_std_id", codeCol: "district_code", nameCol: "district", req: false, excelIdHeader: "District ID", excelCodeHeader: "District Code" },
+  { key: "city", label: "City", target: "city", idCol: "city_std_id", codeCol: "city_code", nameCol: "city", req: false, excelIdHeader: "City ID", excelCodeHeader: "City Code" },
+  { key: "pin_code", label: "PIN Code", target: "pin_code", idCol: "pin_code_std_id", codeCol: "pin_code_code", nameCol: "pin_code", req: false, excelIdHeader: "PIN Code ID", excelCodeHeader: "PIN Code Code" },
+  { key: "bank_name", label: "Bank Name", target: "bank_master", idCol: "bank_std_id", codeCol: "bank_code", nameCol: "bank_name", req: false, excelIdHeader: "Bank ID", excelCodeHeader: "Bank Code" },
+  { key: "payment_mode", label: "Payment Mode", target: "payment_mode", idCol: "payment_mode_std_id", codeCol: "payment_mode_code", nameCol: "payment_mode", req: false, excelIdHeader: "Payment Mode ID", excelCodeHeader: "Payment Mode Code" }
+];
+
+const EMP_LINK_BY_KEY = Object.fromEntries(EMP_MASTER_LINKS.map((l) => [l.key, l]));
+
+const EMP_DEP_SCHEMA = {
+  slug: "employee",
+  code: "EMP-01",
+  title: "Employee Master",
+  fields: [
+    ...EMP_MASTER_LINKS.map((l) => ({ key: l.key, label: l.label, type: "combo", lookup: l.target, req: l.req })),
+    { key: "document_type", label: "Document Type (Attachments)", type: "combo", lookup: "document_type", req: false },
+    { key: "attachment_type", label: "Attachment Type", type: "combo", lookup: "attachment_type", req: false }
+  ]
+};
 
 const EXCEL_COLUMNS = [
   { key: "employee_code", header: "Employee Code *", width: 18, required: true, sample: ["EMP-2026-0001", "EMP-2026-0002"], note: "Unique code (e.g. EMP-2026-0001). Leave blank only to auto-generate." },
@@ -299,7 +319,54 @@ const HEADER_ALIAS = {
   payment_mode: "payment_mode",
   payroll_applicable: "payroll_applicable",
   remarks: "remarks",
-  employee_remarks: "remarks"
+  employee_remarks: "remarks",
+  department_id: "department_id",
+  department_code: "department_code",
+  designation_id: "designation_std_id",
+  designation_std_id: "designation_std_id",
+  designation_code: "designation_code",
+  business_unit_id: "business_unit_std_id",
+  business_unit_std_id: "business_unit_std_id",
+  business_unit_code: "business_unit_code",
+  division_id: "division_std_id",
+  division_std_id: "division_std_id",
+  division_code: "division_code",
+  branch_id: "assigned_branch_id",
+  assigned_branch_id: "assigned_branch_id",
+  branch_code: "assigned_branch_code",
+  assigned_branch_code: "assigned_branch_code",
+  location_id: "location_std_id",
+  location_std_id: "location_std_id",
+  location_code: "location_code",
+  shift_id: "shift_std_id",
+  shift_std_id: "shift_std_id",
+  shift_code: "shift_code",
+  holiday_calendar_id: "holiday_calendar_std_id",
+  holiday_calendar_std_id: "holiday_calendar_std_id",
+  holiday_calendar_code: "holiday_calendar_code",
+  reporting_manager_id: "reporting_manager_id",
+  reporting_manager_code: "reporting_manager_code",
+  country_id: "country_std_id",
+  country_std_id: "country_std_id",
+  country_code: "country_code",
+  state_id: "state_std_id",
+  state_std_id: "state_std_id",
+  state_code: "state_code",
+  district_id: "district_std_id",
+  district_std_id: "district_std_id",
+  district_code: "district_code",
+  city_id: "city_std_id",
+  city_std_id: "city_std_id",
+  city_code: "city_code",
+  pin_code_id: "pin_code_std_id",
+  pin_code_std_id: "pin_code_std_id",
+  pin_code_code: "pin_code_code",
+  bank_id: "bank_std_id",
+  bank_std_id: "bank_std_id",
+  bank_code: "bank_code",
+  payment_mode_id: "payment_mode_std_id",
+  payment_mode_std_id: "payment_mode_std_id",
+  payment_mode_code: "payment_mode_code"
 };
 
 async function ensureSchema(pool) {
@@ -381,11 +448,86 @@ async function ensureSchema(pool) {
       "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS remarks TEXT",
       "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) NOT NULL DEFAULT 'APPROVED'",
       "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS approved_by VARCHAR(120)",
-      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ"
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS approved_at TIMESTAMPTZ",
+      // Additive Supporting Master FK ID & Code columns (backward-compatible)
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS department_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS department_code VARCHAR(40)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS designation_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS designation_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS business_unit_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS business_unit_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS division_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS division_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS assigned_branch_code VARCHAR(40)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS location_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS location_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS shift_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS shift_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS holiday_calendar_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS holiday_calendar_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS reporting_manager_code VARCHAR(40)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS country_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS country_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS state_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS state_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS district_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS district_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS city_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS city_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS pin_code_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS pin_code_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS bank_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS bank_code VARCHAR(80)",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS payment_mode_std_id BIGINT",
+      "ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS payment_mode_code VARCHAR(80)"
     ];
     for (const sql of alterCols) {
       await pool.query(sql);
     }
+
+    await pool.query(`
+      DO $$
+      BEGIN
+        IF to_regclass('public.erp_department_master') IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_emp_department_id'
+        ) THEN
+          ALTER TABLE public.employees
+            ADD CONSTRAINT fk_emp_department_id
+            FOREIGN KEY (department_id) REFERENCES public.erp_department_master(department_id)
+            ON DELETE RESTRICT NOT VALID;
+        END IF;
+        IF to_regclass('public.branch_master') IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_emp_branch_id'
+        ) THEN
+          ALTER TABLE public.employees
+            ADD CONSTRAINT fk_emp_branch_id
+            FOREIGN KEY (assigned_branch_id) REFERENCES public.branch_master(branch_id)
+            ON DELETE RESTRICT NOT VALID;
+        END IF;
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint WHERE conname = 'fk_emp_reporting_mgr_id'
+        ) THEN
+          ALTER TABLE public.employees
+            ADD CONSTRAINT fk_emp_reporting_mgr_id
+            FOREIGN KEY (reporting_manager_id) REFERENCES public.employees(employee_id)
+            ON DELETE RESTRICT NOT VALID;
+        END IF;
+        IF to_regclass('public.erp_std_master_records') IS NOT NULL THEN
+          PERFORM 1;
+          ${[
+            "designation_std_id", "business_unit_std_id", "division_std_id", "location_std_id",
+            "shift_std_id", "holiday_calendar_std_id", "country_std_id", "state_std_id",
+            "district_std_id", "city_std_id", "pin_code_std_id", "bank_std_id", "payment_mode_std_id"
+          ].map((col) => `
+          IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_emp_${col}') THEN
+            ALTER TABLE public.employees
+              ADD CONSTRAINT fk_emp_${col}
+              FOREIGN KEY (${col}) REFERENCES public.erp_std_master_records(record_id)
+              ON DELETE RESTRICT NOT VALID;
+          END IF;`).join("")}
+        END IF;
+      END $$;
+    `);
 
     await pool.query(`
       CREATE TABLE IF NOT EXISTS public.employee_documents (
@@ -408,16 +550,22 @@ async function ensureSchema(pool) {
         batch_id BIGSERIAL PRIMARY KEY,
         company_id BIGINT NOT NULL,
         file_name VARCHAR(200) NOT NULL DEFAULT 'employees.xlsx',
+        import_mode VARCHAR(24) NOT NULL DEFAULT 'skip',
         total_rows INTEGER NOT NULL DEFAULT 0,
         inserted_count INTEGER NOT NULL DEFAULT 0,
         updated_count INTEGER NOT NULL DEFAULT 0,
+        skipped_count INTEGER NOT NULL DEFAULT 0,
         error_count INTEGER NOT NULL DEFAULT 0,
         import_status VARCHAR(24) NOT NULL DEFAULT 'COMPLETED',
+        batch_status VARCHAR(24) NOT NULL DEFAULT 'COMPLETED',
         error_details JSONB NOT NULL DEFAULT '[]'::jsonb,
         imported_by VARCHAR(120),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
+    await pool.query("ALTER TABLE public.employee_import_batches ADD COLUMN IF NOT EXISTS import_mode VARCHAR(24) NOT NULL DEFAULT 'skip'");
+    await pool.query("ALTER TABLE public.employee_import_batches ADD COLUMN IF NOT EXISTS skipped_count INTEGER NOT NULL DEFAULT 0");
+    await pool.query("ALTER TABLE public.employee_import_batches ADD COLUMN IF NOT EXISTS batch_status VARCHAR(24) NOT NULL DEFAULT 'COMPLETED'");
     await pool.query("CREATE INDEX IF NOT EXISTS idx_employee_import_batches_co ON public.employee_import_batches (company_id, created_at DESC)");
 
     await pool.query(`
@@ -467,24 +615,24 @@ async function safeQuery(pool, sql, params) {
 
 async function fetchOptions(pool, cid) {
   const [
-    departments,
-    branches,
-    companies,
-    managers,
+    deptRes,
+    branchRes,
+    companyRes,
+    mgrRes,
     stdRows,
     draftRows,
-    existingRows
+    existingSalRows
   ] = await Promise.all([
-    safeQuery(pool, "SELECT department_name AS val FROM public.erp_department_master WHERE company_id=$1 AND status='ACTIVE' ORDER BY department_name LIMIT 300", [cid]),
-    safeQuery(pool, "SELECT branch_id, branch_code, branch_name, city, state, is_default FROM public.branch_master WHERE company_id=$1 AND is_active=TRUE ORDER BY is_default DESC, branch_name LIMIT 200", [cid]),
-    safeQuery(pool, "SELECT company_id, company_legal_name FROM public.company_master ORDER BY company_legal_name LIMIT 100", []),
-    safeQuery(pool, "SELECT employee_id, employee_code, employee_name, department, designation FROM public.employees WHERE company_id=$1 AND COALESCE(status,'Active') NOT ILIKE 'inactive' ORDER BY employee_name LIMIT 400", [cid]),
-    safeQuery(pool, "SELECT master_slug, record_name FROM public.erp_std_master_records WHERE company_id=$1 AND status<>'INACTIVE' AND master_slug = ANY($2::text[]) ORDER BY record_name LIMIT 2500", [
+    deps.fetchLookupResult(pool, cid, "department", { activeOnly: true, limit: 500 }),
+    deps.fetchLookupResult(pool, cid, "branch", { activeOnly: true, limit: 500 }),
+    deps.fetchLookupResult(pool, cid, "company", { activeOnly: true, limit: 200 }),
+    deps.fetchLookupResult(pool, cid, "employee", { activeOnly: true, limit: 800 }),
+    safeQuery(pool, "SELECT record_id, record_code, master_slug, record_name FROM public.erp_std_master_records WHERE company_id=$1 AND status<>'INACTIVE' AND master_slug = ANY($2::text[]) ORDER BY record_name LIMIT 3000", [
       cid,
-      ["business_unit", "division", "designation", "shift", "holiday_calendar", "location", "country", "state", "district", "city", "pin_code", "bank_master", "payment_mode", "salary_structure"]
+      ["business_unit", "division", "designation", "shift", "holiday_calendar", "location", "country", "state", "district", "city", "pin_code", "bank_master", "payment_mode"]
     ]),
-    safeQuery(pool, "SELECT field_key, field_value FROM public.employee_draft_values WHERE company_id=$1 ORDER BY field_value", [cid]),
-    safeQuery(pool, "SELECT DISTINCT department, designation, business_unit, division, location_name, shift_name, holiday_calendar, country, state, district, city, pin_code, bank_name, salary_structure, payment_mode FROM public.employees WHERE company_id=$1 LIMIT 300", [cid])
+    safeQuery(pool, "SELECT field_key, field_value FROM public.employee_draft_values WHERE company_id=$1 AND field_key='salary_structure' ORDER BY field_value", [cid]),
+    safeQuery(pool, "SELECT DISTINCT salary_structure FROM public.employees WHERE company_id=$1 AND salary_structure IS NOT NULL AND salary_structure<>'' LIMIT 200", [cid])
   ]);
 
   const bySlug = {};
@@ -493,67 +641,137 @@ async function fetchOptions(pool, cid) {
     if (r.record_name) bySlug[r.master_slug].add(String(r.record_name));
   }
 
-  const drafts = {};
-  for (const r of draftRows) {
-    if (!drafts[r.field_key]) drafts[r.field_key] = new Set();
-    if (r.field_value) drafts[r.field_key].add(String(r.field_value));
-  }
+  const salSet = new Set();
+  for (const r of draftRows) if (r.field_value) salSet.add(String(r.field_value));
+  for (const r of existingSalRows) if (r.salary_structure) salSet.add(String(r.salary_structure));
 
-  const mergeList = (base, extraArrays) => {
-    const set = new Set();
-    for (const v of base) if (v) set.add(String(v));
-    for (const arr of extraArrays) {
-      if (!arr) continue;
-      for (const v of arr) if (v) set.add(String(v));
-    }
-    return [...set].sort((a, b) => a.localeCompare(b));
-  };
-
-  const fromExisting = (key) => existingRows.map((x) => x[key]).filter(Boolean);
+  const sortedSet = (s) => (s ? [...s].sort((a, b) => a.localeCompare(b)) : []);
 
   return {
-    departments: mergeList(departments.map((d) => d.val), [drafts.department, fromExisting("department")]),
-    designations: mergeList([], [bySlug.designation, drafts.designation, fromExisting("designation")]),
-    business_units: mergeList([], [bySlug.business_unit, drafts.business_unit, fromExisting("business_unit")]),
-    divisions: mergeList([], [bySlug.division, drafts.division, fromExisting("division")]),
-    locations: mergeList([], [bySlug.location, drafts.location_name, fromExisting("location_name")]),
-    shifts: mergeList(["General Shift", "Morning Shift", "Evening Shift", "Night Shift"], [bySlug.shift, drafts.shift_name, fromExisting("shift_name")]),
-    holiday_calendars: mergeList([], [bySlug.holiday_calendar, drafts.holiday_calendar, fromExisting("holiday_calendar")]),
-    countries: mergeList(["India"], [bySlug.country, drafts.country, fromExisting("country")]),
-    states: mergeList([
-      "Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Delhi", "Goa", "Gujarat",
-      "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh",
-      "Maharashtra", "Odisha", "Punjab", "Rajasthan", "Tamil Nadu", "Telangana",
-      "Uttar Pradesh", "Uttarakhand", "West Bengal"
-    ], [bySlug.state, drafts.state, fromExisting("state")]),
-    districts: mergeList([], [bySlug.district, drafts.district, fromExisting("district")]),
-    cities: mergeList([], [bySlug.city, drafts.city, fromExisting("city")]),
-    pin_codes: mergeList([], [bySlug.pin_code, drafts.pin_code, fromExisting("pin_code")]),
-    banks: mergeList([
-      "State Bank of India", "HDFC Bank", "ICICI Bank", "Axis Bank", "Kotak Mahindra Bank",
-      "Punjab National Bank", "Bank of Baroda", "Canara Bank", "Union Bank of India", "IndusInd Bank"
-    ], [bySlug.bank_master, drafts.bank_name, fromExisting("bank_name")]),
-    payment_modes: mergeList(["Bank Transfer", "Cash", "Other"], [bySlug.payment_mode, drafts.payment_mode, fromExisting("payment_mode")]),
-    salary_structures: mergeList([], [bySlug.salary_structure, drafts.salary_structure, fromExisting("salary_structure")]),
-    branches: branches.map((b) => ({
-      branch_id: Number(b.branch_id),
-      branch_code: b.branch_code || "",
-      branch_name: b.branch_name || "",
-      label: [b.branch_code, b.branch_name, b.city].filter(Boolean).join(" · ") + (b.is_default ? " (HO)" : "")
+    departments: deptRes.records.map((r) => r.name),
+    designations: sortedSet(bySlug.designation),
+    business_units: sortedSet(bySlug.business_unit),
+    divisions: sortedSet(bySlug.division),
+    locations: sortedSet(bySlug.location),
+    shifts: sortedSet(bySlug.shift),
+    holiday_calendars: sortedSet(bySlug.holiday_calendar),
+    countries: sortedSet(bySlug.country),
+    states: sortedSet(bySlug.state),
+    districts: sortedSet(bySlug.district),
+    cities: sortedSet(bySlug.city),
+    pin_codes: sortedSet(bySlug.pin_code),
+    banks: sortedSet(bySlug.bank_master),
+    payment_modes: sortedSet(bySlug.payment_mode),
+    salary_structures: sortedSet(salSet),
+    branches: branchRes.records.map((b) => ({
+      branch_id: Number(b.id),
+      branch_code: b.code || "",
+      branch_name: b.name || "",
+      label: b.display
     })),
-    companies: companies.map((c) => ({
-      company_id: Number(c.company_id),
-      company_legal_name: c.company_legal_name || ""
+    companies: companyRes.records.map((c) => ({
+      company_id: Number(c.id),
+      company_legal_name: c.name || ""
     })),
-    managers: managers.map((m) => ({
-      employee_id: Number(m.employee_id),
-      employee_code: m.employee_code || "",
-      employee_name: m.employee_name || "",
-      department: m.department || "",
-      designation: m.designation || "",
-      label: `${m.employee_name}${m.employee_code ? ` (${m.employee_code})` : ""}`
+    managers: mgrRes.records.map((m) => ({
+      employee_id: Number(m.id),
+      employee_code: m.code || "",
+      employee_name: m.name || "",
+      label: m.display
     }))
   };
+}
+
+/**
+ * Resolves and strictly validates all 16 Supporting Master FK links on Employee Master.
+ * Checks ID-Code consistency when BOTH are supplied, blocks INACTIVE records, and surfaces DB lookup errors.
+ */
+async function resolveEmployeeMasterLinks(pool, cid, rawInput, normData, lookupCache, mode = "strict", currentEmpId = 0, isDraft = false) {
+  const errors = [];
+  const resolved = {};
+
+  for (const link of EMP_MASTER_LINKS) {
+    const rawId = clean(rawInput[link.idCol] ?? rawInput[`${link.key}_id`], 64);
+    const rawCode = clean(rawInput[link.codeCol] ?? rawInput[`${link.key}_code`], 80);
+    const rawName = (link.key === "assigned_branch_id" || link.key === "reporting_manager_id")
+      ? clean(rawInput[link.nameCol], 240)
+      : clean(normData[link.key] ?? rawInput[link.key], 240);
+
+    resolved[link.idCol] = null;
+    resolved[link.codeCol] = null;
+
+    if (!rawId && !rawCode && !rawName) continue;
+
+    if (!lookupCache.has(link.target)) {
+      const lr = await deps.fetchLookupResult(pool, cid, link.target, { activeOnly: false, limit: 1000 });
+      lookupCache.set(link.target, lr);
+    }
+    const entry = lookupCache.get(link.target) || { records: [], error: null };
+    const recs = entry.records || [];
+    const meta = deps.describeLookupTarget(link.target);
+
+    if (entry.error) {
+      errors.push(`Unable to validate ${link.label} (${meta.title}): ${entry.error.message}`);
+      continue;
+    }
+
+    if (!recs.length) {
+      if (mode === "excel" || rawId || rawCode || (link.req && !isDraft) || rawName) {
+        errors.push(`No records exist in ${meta.title} for ${link.label} ("${rawId || rawCode || rawName}"). Create records in ${meta.title} first.`);
+      }
+      continue;
+    }
+
+    const byId = new Map(recs.map((r) => [String(r.id), r]));
+    const byCode = new Map(recs.map((r) => [String(r.code || "").toLowerCase(), r]));
+    const byName = new Map(recs.map((r) => [String(r.name || "").toLowerCase(), r]));
+
+    const hitById = rawId ? byId.get(rawId) : null;
+    const hitByCode = rawCode ? byCode.get(rawCode.toLowerCase()) : null;
+    const hitByName = rawName ? (byName.get(rawName.toLowerCase()) || byCode.get(rawName.toLowerCase()) || byId.get(rawName)) : null;
+
+    if (rawId && !hitById) {
+      errors.push(`Invalid ${link.label} ID "${rawId}" (not found in ${meta.title})`);
+      continue;
+    }
+    if (rawCode && !hitByCode) {
+      errors.push(`Invalid ${link.label} Code "${rawCode}" (not found in ${meta.title})`);
+      continue;
+    }
+    if (hitById && hitByCode && String(hitById.id) !== String(hitByCode.id)) {
+      errors.push(`${link.label} ID "${rawId}" (${hitById.code}) does not match Code "${rawCode}" (ID=${hitByCode.id})`);
+      continue;
+    }
+
+    const matched = hitById || hitByCode || hitByName;
+    if (!matched) {
+      errors.push(`${link.label} "${rawName || rawCode || rawId}" not found in ${meta.title}`);
+      continue;
+    }
+    if (matched.status === "INACTIVE") {
+      errors.push(`${link.label} "${matched.display}" in ${meta.title} is INACTIVE`);
+      continue;
+    }
+    if (link.key === "reporting_manager_id" && currentEmpId && Number(matched.id) === Number(currentEmpId)) {
+      errors.push("Employee cannot be their own Reporting Manager");
+      continue;
+    }
+
+    const numId = Number(matched.id);
+    resolved[link.idCol] = Number.isSafeInteger(numId) && numId > 0 ? numId : null;
+    resolved[link.codeCol] = matched.code || null;
+
+    if (link.key === "assigned_branch_id") {
+      normData.assigned_branch_id = resolved.assigned_branch_id;
+    } else if (link.key === "reporting_manager_id") {
+      normData.reporting_manager_id = resolved.reporting_manager_id;
+      normData.reporting_manager_name = matched.name;
+    } else {
+      normData[link.nameCol] = matched.name;
+    }
+  }
+
+  return { errors, resolved };
 }
 
 function validateAndNormalizeEmployee(raw, opts = {}) {
@@ -691,7 +909,7 @@ function validateAndNormalizeEmployee(raw, opts = {}) {
       address_type: nullStr(raw.address_type, 20) || "Present",
       address_line1: nullStr(raw.address_line1, 240),
       address_line2: nullStr(raw.address_line2, 240),
-      country: nullStr(raw.country, 100) || "India",
+      country: nullStr(raw.country, 100),
       state: nullStr(raw.state, 100),
       district: nullStr(raw.district, 100),
       city: nullStr(raw.city, 100),
@@ -784,82 +1002,150 @@ async function sendWorkbook(res, filename, wb) {
   res.end(Buffer.from(buf));
 }
 
-async function buildTemplateWorkbook(includeSamples, options) {
+function getExcelTemplateColumns() {
+  const cols = [];
+  for (const c of EXCEL_COLUMNS) {
+    const link = EMP_LINK_BY_KEY[c.key] || (c.key === "branch_name" ? EMP_LINK_BY_KEY.assigned_branch_id : (c.key === "reporting_manager_name" ? EMP_LINK_BY_KEY.reporting_manager_id : null));
+    if (link) {
+      cols.push({
+        key: link.idCol,
+        header: link.excelIdHeader,
+        width: 16,
+        lookupTarget: link.target,
+        lookupCol: "A",
+        note: `ID from ${deps.describeLookupTarget(link.target).sheetName} sheet (optional if Code/Name given; must match Code if both entered).`
+      });
+      cols.push({
+        key: link.codeCol,
+        header: link.excelCodeHeader,
+        width: 18,
+        lookupTarget: link.target,
+        lookupCol: "B",
+        note: `Code from ${deps.describeLookupTarget(link.target).sheetName} sheet.`
+      });
+      cols.push({
+        ...c,
+        lookupTarget: link.target,
+        lookupCol: "C"
+      });
+    } else {
+      cols.push(c);
+    }
+  }
+  return cols;
+}
+
+async function buildTemplateWorkbook(includeSamples, options, pool, cid) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA LOGISTICS ERP";
   wb.created = new Date();
+  const tmplCols = getExcelTemplateColumns();
+  const usedSheets = new Set(["INSTRUCTIONS", "EMPLOYEES_UPLOAD"]);
+
+  // Fetch all 16 lookup sheets from real DB tables via std-masters-deps
+  const uniqueTargets = [...new Set(EMP_MASTER_LINKS.map((l) => l.target))];
+  const lookupSheets = new Map();
+  if (pool && cid) {
+    for (const t of uniqueTargets) {
+      const meta = deps.describeLookupTarget(t);
+      const res = await deps.fetchLookupResult(pool, cid, t, { activeOnly: false, limit: 500 });
+      const sName = deps.safeSheetName(meta.sheetName, usedSheets);
+      lookupSheets.set(t, { sheetName: sName, meta, records: res.records || [], error: res.error });
+    }
+  }
 
   // Sheet 1: Instructions
   const inst = wb.addWorksheet("Instructions");
   inst.columns = [
-    { header: "Column Header", key: "header", width: 28 },
+    { header: "Column Header", key: "header", width: 30 },
     { header: "Required", key: "req", width: 12 },
-    { header: "Allowed / Guidance", key: "note", width: 52 }
+    { header: "Allowed / Guidance", key: "note", width: 64 }
   ];
   inst.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   inst.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
-  EXCEL_COLUMNS.forEach((c) => {
+  inst.addRow({ header: "Template Mode", req: "INFO", note: includeSamples ? "Sample Template (1 sample row — replace before upload)" : "Blank Template (ready for clean entry)" });
+  inst.addRow({ header: "ID & Code Rule", req: "INFO", note: "For linked Masters, pick ID/Code/Name from the matching *_LOOKUP sheet. If BOTH ID and Code are supplied, they must match the same record. Inactive records are blocked." });
+  tmplCols.forEach((c) => {
     inst.addRow({ header: c.header, req: c.required ? "YES (*)" : "Optional", note: c.note || "" });
   });
   inst.views = [{ state: "frozen", ySplit: 1 }];
 
-  // Hidden Lists sheet for long dropdown validations
-  const listSheet = wb.addWorksheet("Lists");
-  listSheet.state = "veryHidden";
-  const listMap = {};
-  const addList = (key, values) => {
-    const vals = [...new Set((values || []).map((x) => clean(x, 120)).filter(Boolean))].slice(0, 200);
-    if (!vals.length) return;
-    const colIdx = Object.keys(listMap).length + 1;
-    vals.forEach((v, i) => {
-      listSheet.getCell(i + 1, colIdx).value = v;
-    });
-    const L = colLetter(colIdx);
-    listMap[key] = `Lists!$${L}$1:$${L}$${vals.length}`;
-  };
-  if (options) {
-    addList("department", options.departments);
-    addList("designation", options.designations);
-    addList("business_unit", options.business_units);
-    addList("division", options.divisions);
-    addList("shift_name", options.shifts);
-    addList("holiday_calendar", options.holiday_calendars);
-    addList("state", options.states);
-    addList("bank_name", options.banks);
-    addList("payment_mode", options.payment_modes);
-  }
-
   // Sheet 2: Employees_Upload
   const ws = wb.addWorksheet("Employees_Upload");
-  ws.columns = EXCEL_COLUMNS.map((c) => ({ header: c.header, key: c.key, width: c.width }));
+  ws.columns = tmplCols.map((c) => ({ header: c.header, key: c.key, width: c.width }));
   const hdr = ws.getRow(1);
   hdr.height = 24;
   hdr.eachCell((cell, colNum) => {
-    const col = EXCEL_COLUMNS[colNum - 1];
+    const col = tmplCols[colNum - 1];
     cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: col?.required ? "FF193247" : "FF334155" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: col?.required ? "FF193247" : (col?.lookupTarget ? "FF1E40AF" : "FF334155") } };
     cell.alignment = { vertical: "middle", horizontal: "left" };
     cell.border = { bottom: { style: "thin", color: { argb: "FF0F2130" } } };
   });
   ws.views = [{ state: "frozen", ySplit: 1 }];
-  ws.autoFilter = { from: "A1", to: `${colLetter(EXCEL_COLUMNS.length)}1` };
+  ws.autoFilter = { from: "A1", to: `${colLetter(tmplCols.length)}1` };
 
+  // Include EXACTLY 1 sample row when includeSamples is true
   if (includeSamples) {
-    for (let s = 0; s < 2; s++) {
-      const rowObj = {};
-      EXCEL_COLUMNS.forEach((c) => {
-        rowObj[c.key] = Array.isArray(c.sample) ? (c.sample[s] ?? "") : "";
-      });
-      ws.addRow(rowObj);
+    const rowObj = {};
+    tmplCols.forEach((c) => {
+      if (c.lookupTarget) {
+        const ls = lookupSheets.get(c.lookupTarget);
+        const firstActive = ls?.records?.find((r) => r.status !== "INACTIVE");
+        if (firstActive) {
+          if (c.lookupCol === "A") rowObj[c.key] = firstActive.id;
+          else if (c.lookupCol === "B") rowObj[c.key] = firstActive.code;
+          else rowObj[c.key] = firstActive.name;
+          return;
+        }
+      }
+      rowObj[c.key] = Array.isArray(c.sample) ? (c.sample[0] ?? "") : "";
+    });
+    ws.addRow(rowObj);
+  }
+
+  // Visible *_LOOKUP sheets (ID | Code | Name | Status)
+  for (const [, ls] of lookupSheets.entries()) {
+    const lws = wb.addWorksheet(ls.sheetName);
+    lws.columns = [
+      { header: "ID", key: "id", width: 12 },
+      { header: "Code", key: "code", width: 20 },
+      { header: "Name", key: "name", width: 34 },
+      { header: "Status", key: "status", width: 14 }
+    ];
+    lws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    lws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF14532D" } };
+    lws.views = [{ state: "frozen", ySplit: 1 }];
+    if (ls.records.length) {
+      ls.records.forEach((r) => lws.addRow({ id: r.id, code: r.code, name: r.name, status: r.status }));
+    } else {
+      lws.addRow({ id: "", code: "", name: ls.error ? `Lookup Error: ${ls.error.message}` : `No ${ls.meta.title} records found`, status: "" });
     }
   }
 
+  // Fallback hidden sheet only for salary_structure if options present
+  let salFormula = null;
+  if (options?.salary_structures?.length) {
+    const salSheet = wb.addWorksheet("SALARY_STRUCT_LIST");
+    salSheet.state = "hidden";
+    options.salary_structures.slice(0, 200).forEach((v, i) => { salSheet.getCell(i + 1, 1).value = v; });
+    salFormula = `'SALARY_STRUCT_LIST'!$A$1:$A$${Math.min(options.salary_structures.length, 200)}`;
+  }
+
   // Apply data validations to rows 2..501
-  EXCEL_COLUMNS.forEach((c, idx) => {
+  tmplCols.forEach((c, idx) => {
     const L = colLetter(idx + 1);
-    const formula = c.list
-      ? `"${c.list.join(",")}"`
-      : (listMap[c.key] ? listMap[c.key] : null);
+    let formula = null;
+    if (c.list && !c.lookupTarget) {
+      formula = `"${c.list.join(",")}"`;
+    } else if (c.lookupTarget) {
+      const ls = lookupSheets.get(c.lookupTarget);
+      if (ls?.records?.length) {
+        formula = `'${ls.sheetName}'!$${c.lookupCol}$2:$${c.lookupCol}$${ls.records.length + 1}`;
+      }
+    } else if (c.key === "salary_structure" && salFormula) {
+      formula = salFormula;
+    }
     if (!formula) return;
     ws.dataValidations.add(`${L}2:${L}501`, {
       type: "list",
@@ -875,9 +1161,10 @@ async function buildTemplateWorkbook(includeSamples, options) {
 async function buildExportWorkbook(rows) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Employees_Register");
+  const tmplCols = getExcelTemplateColumns();
   const cols = [
     { key: "employee_id", header: "Employee ID", width: 12 },
-    ...EXCEL_COLUMNS.map((c) => ({ key: c.key, header: c.header.replace(" *", ""), width: c.width })),
+    ...tmplCols.map((c) => ({ key: c.key, header: c.header.replace(" *", ""), width: c.width })),
     { key: "approval_status", header: "Approval Status", width: 16 },
     { key: "approved_by", header: "Approved By", width: 16 },
     { key: "created_by", header: "Created By", width: 16 },
@@ -937,7 +1224,9 @@ async function buildErrorReportWorkbook(errors) {
 async function parseExcelBase64(workbookBase64, pool, cid) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(String(workbookBase64 || ""), "base64"));
-  const ws = wb.getWorksheet("Employees_Upload") || wb.worksheets.find((s) => s.name !== "Instructions" && s.state !== "veryHidden") || wb.worksheets[0];
+  const ws = wb.getWorksheet("Employees_Upload") ||
+    wb.worksheets.find((s) => !/^(instructions|lists|salary_struct_list|.*_lookup)$/i.test(s.name) && s.state !== "veryHidden") ||
+    wb.worksheets[0];
   if (!ws) throw Object.assign(new Error("Excel workbook has no data worksheet"), { statusCode: 400 });
 
   const headerMap = {};
@@ -951,17 +1240,10 @@ async function parseExcelBase64(workbookBase64, pool, cid) {
     throw Object.assign(new Error("Missing 'Employee Name' column in header row. Please use the provided template."), { statusCode: 400 });
   }
 
-  // Build branch name lookup map
-  const branches = await safeQuery(pool, "SELECT branch_id, branch_code, branch_name FROM public.branch_master WHERE company_id=$1", [cid]);
-  const branchByName = new Map();
-  for (const b of branches) {
-    if (b.branch_name) branchByName.set(clean(b.branch_name, 120).toLowerCase(), Number(b.branch_id));
-    if (b.branch_code) branchByName.set(clean(b.branch_code, 60).toLowerCase(), Number(b.branch_id));
-  }
-
   const validRows = [];
   const errors = [];
   const seenCodes = new Set();
+  const lookupCache = new Map();
 
   const rowCount = ws.rowCount;
   if (rowCount > 1002) {
@@ -984,13 +1266,17 @@ async function parseExcelBase64(workbookBase64, pool, cid) {
     }
     if (!hasAny) continue;
 
-    if (raw.branch_name) {
-      const matched = branchByName.get(raw.branch_name.toLowerCase());
-      if (matched) raw.assigned_branch_id = matched;
-    }
+    // Allow ID/Code-only department/designation to pass basic required check before link resolution
+    const rawForBasic = { ...raw };
+    if (!rawForBasic.department && (raw.department_id || raw.department_code)) rawForBasic.department = raw.department_code || raw.department_id;
+    if (!rawForBasic.designation && (raw.designation_std_id || raw.designation_code)) rawForBasic.designation = raw.designation_code || raw.designation_std_id;
 
-    const resVal = validateAndNormalizeEmployee(raw, { isDraft: false, allowAutoCode: true });
+    const resVal = validateAndNormalizeEmployee(rawForBasic, { isDraft: false, allowAutoCode: true });
     const rowErrs = [...resVal.errors];
+
+    // Resolve & validate all Supporting Master FKs (ID/Code consistency + Inactive block)
+    const linkRes = await resolveEmployeeMasterLinks(pool, cid, raw, resVal.data, lookupCache, "excel", 0, false);
+    if (linkRes.errors.length) rowErrs.push(...linkRes.errors);
 
     if (resVal.data.employee_code) {
       if (seenCodes.has(resVal.data.employee_code)) {
@@ -1008,7 +1294,7 @@ async function parseExcelBase64(workbookBase64, pool, cid) {
         messages: rowErrs
       });
     } else {
-      validRows.push({ row: r, ...resVal.data });
+      validRows.push({ row: r, ...resVal.data, ...linkRes.resolved });
     }
   }
 
@@ -1048,9 +1334,17 @@ async function handle(ctx) {
 
     // ==================== GET ====================
     if (req.method === "GET") {
+      if (sub === "dependencies") {
+        const dependencies = await deps.getMasterDependencies(pool, cid, EMP_DEP_SCHEMA);
+        return sendJson(res, 200, { success: true, dependencies });
+      }
+
       if (sub === "options") {
-        const options = await fetchOptions(pool, cid);
-        return sendJson(res, 200, { success: true, options });
+        const [options, dependencies] = await Promise.all([
+          fetchOptions(pool, cid),
+          deps.getMasterDependencies(pool, cid, EMP_DEP_SCHEMA)
+        ]);
+        return sendJson(res, 200, { success: true, options, dependencies });
       }
 
       if (sub === "next-code") {
@@ -1060,7 +1354,7 @@ async function handle(ctx) {
 
       if (sub === "import-history") {
         const r = await pool.query(
-          "SELECT batch_id, file_name, total_rows, inserted_count, updated_count, error_count, import_status, error_details, imported_by, created_at FROM public.employee_import_batches WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100",
+          "SELECT batch_id, file_name, import_mode, total_rows, inserted_count, updated_count, skipped_count, error_count, import_status, batch_status, error_details, imported_by, created_at FROM public.employee_import_batches WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100",
           [cid]
         );
         return sendJson(res, 200, { success: true, rows: r.rows });
@@ -1069,15 +1363,20 @@ async function handle(ctx) {
       if (sub === "excel/template" || sub === "excel/sample") {
         const options = await fetchOptions(pool, cid);
         const isSample = sub === "excel/sample";
-        const wb = await buildTemplateWorkbook(isSample, options);
-        return await sendWorkbook(res, isSample ? "Employee_Master_Sample.xlsx" : "Employee_Master_Template.xlsx", wb);
+        const wb = await buildTemplateWorkbook(isSample, options, pool, cid);
+        return await sendWorkbook(res, isSample ? "EMP-01_Employee_Sample_Template.xlsx" : "EMP-01_Employee_Blank_Template.xlsx", wb);
       }
 
       if (sub === "excel/export") {
-        const q = clean(urlObj.searchParams.get("q"), 120);
-        const status = clean(urlObj.searchParams.get("status"), 24);
-        const approval = clean(urlObj.searchParams.get("approval"), 20).toUpperCase();
-        const dept = clean(urlObj.searchParams.get("dept"), 120);
+        const scope = clean(urlObj.searchParams.get("scope"), 16).toLowerCase();
+        let q = clean(urlObj.searchParams.get("q"), 120);
+        let status = clean(urlObj.searchParams.get("status"), 24);
+        let approval = clean(urlObj.searchParams.get("approval"), 20).toUpperCase();
+        let dept = clean(urlObj.searchParams.get("dept"), 120);
+        let scopeLabel = "Filtered";
+        if (scope === "all") { q = ""; status = ""; approval = ""; dept = ""; scopeLabel = "All"; }
+        else if (scope === "active") { q = ""; status = "Active"; approval = ""; dept = ""; scopeLabel = "Active"; }
+        else if (scope === "inactive") { q = ""; status = "Inactive"; approval = ""; dept = ""; scopeLabel = "Inactive"; }
         const r = await pool.query(
           `SELECT e.*, b.branch_name
            FROM public.employees e
@@ -1091,7 +1390,7 @@ async function handle(ctx) {
           [cid, q, status, approval, dept]
         );
         const wb = await buildExportWorkbook(r.rows);
-        return await sendWorkbook(res, "Employee_Master_Register.xlsx", wb);
+        return await sendWorkbook(res, `EMP-01_Employee_${scopeLabel}_Export.xlsx`, wb);
       }
 
       // Download a single employee document: /api/emp-master/:id/documents/:docId
@@ -1198,6 +1497,7 @@ async function handle(ctx) {
 
       if (sub === "excel/import") {
         const fileName = clean(body.file_name || "employees.xlsx", 200);
+        const conflictMode = clean(body.conflictMode || body.conflict_mode || "skip", 16).toLowerCase() === "update" ? "update" : "skip";
         const targetApproval = ALLOWED_APPROVAL.has(clean(body.approval_status, 20).toUpperCase())
           ? clean(body.approval_status, 20).toUpperCase()
           : "DRAFT";
@@ -1216,99 +1516,104 @@ async function handle(ctx) {
           return deny(res, 400, "Maximum 1000 rows can be imported at once");
         }
 
+        const lookupCache = new Map();
         let inserted = 0;
         let updated = 0;
+        let skipped = 0;
         const runtimeErrors = [...parseErrors];
+
+        const fkCols = [
+          "department_id", "department_code", "designation_std_id", "designation_code",
+          "business_unit_std_id", "business_unit_code", "division_std_id", "division_code",
+          "assigned_branch_code", "location_std_id", "location_code", "shift_std_id", "shift_code",
+          "holiday_calendar_std_id", "holiday_calendar_code", "reporting_manager_code",
+          "country_std_id", "country_code", "state_std_id", "state_code",
+          "district_std_id", "district_code", "city_std_id", "city_code",
+          "pin_code_std_id", "pin_code_code", "bank_std_id", "bank_code",
+          "payment_mode_std_id", "payment_mode_code"
+        ];
 
         for (let i = 0; i < validRows.length; i++) {
           const raw = validRows[i];
           const resVal = validateAndNormalizeEmployee(raw, { isDraft: targetApproval === "DRAFT", allowAutoCode: true });
-          if (resVal.errors.length) {
+          const linkRes = await resolveEmployeeMasterLinks(pool, cid, raw, resVal.data, lookupCache, "excel", 0, targetApproval === "DRAFT");
+          const rowErrs = [...resVal.errors, ...linkRes.errors];
+          if (rowErrs.length) {
             runtimeErrors.push({
               row: raw.row || i + 2,
               employee_code: raw.employee_code || "",
               employee_name: raw.employee_name || "",
-              messages: resVal.errors
+              messages: rowErrs
             });
             continue;
           }
           const d = resVal.data;
+          const fk = linkRes.resolved;
           if (!d.employee_code) d.employee_code = await generateNextEmployeeCode(pool, cid);
           d.approval_status = targetApproval;
 
+          const baseCols = [
+            "company_id", "employee_code", "employee_name", "father_name", "date_of_birth", "gender", "marital_status", "blood_group",
+            "department", "designation", "business_unit", "division", "assigned_branch_id", "location_name", "shift_name", "holiday_calendar",
+            "employee_type", "employment_category", "date_of_joining", "reporting_manager_id", "reporting_manager_name", "work_location",
+            "probation_months", "confirmation_date", "status",
+            "mobile_number", "alternate_mobile", "personal_email", "email",
+            "emergency_contact_name", "emergency_contact_mobile", "emergency_contact_relation",
+            "address_type", "address_line1", "address_line2", "country", "state", "district", "city", "pin_code",
+            "pan_number", "aadhaar_number", "uan_number", "pf_applicable", "esic_applicable", "esic_number", "pt_applicable", "lwf_applicable",
+            "bank_name", "account_holder_name", "account_number", "ifsc_code", "bank_branch_name", "account_type",
+            "salary_type", "salary_structure", "basic_salary", "salary_effective_from", "payment_mode", "payroll_applicable",
+            "remarks", "approval_status", "created_by", "updated_by", "approved_by", "approved_at",
+            ...fkCols
+          ];
+          const baseVals = [
+            cid, d.employee_code, d.employee_name, d.father_name, d.date_of_birth, d.gender, d.marital_status, d.blood_group,
+            d.department, d.designation, d.business_unit, d.division, d.assigned_branch_id, d.location_name, d.shift_name, d.holiday_calendar,
+            d.employee_type, d.employment_category, d.date_of_joining, d.reporting_manager_id, d.reporting_manager_name, d.work_location,
+            d.probation_months, d.confirmation_date, d.status,
+            d.mobile_number, d.alternate_mobile, d.personal_email, d.email,
+            d.emergency_contact_name, d.emergency_contact_mobile, d.emergency_contact_relation,
+            d.address_type, d.address_line1, d.address_line2, d.country, d.state, d.district, d.city, d.pin_code,
+            d.pan_number, d.aadhaar_number, d.uan_number, d.pf_applicable, d.esic_applicable, d.esic_number, d.pt_applicable, d.lwf_applicable,
+            d.bank_name, d.account_holder_name, d.account_number, d.ifsc_code, d.bank_branch_name, d.account_type,
+            d.salary_type, d.salary_structure, d.basic_salary, d.salary_effective_from, d.payment_mode, d.payroll_applicable,
+            d.remarks, d.approval_status, actor, actor,
+            d.approval_status === "APPROVED" ? actor : null,
+            d.approval_status === "APPROVED" ? new Date().toISOString() : null,
+            ...fkCols.map((c) => fk[c] ?? null)
+          ];
+          const ph = baseCols.map((_, idx) => `$${idx + 1}`).join(",");
+
           try {
-            const up = await pool.query(
-              `INSERT INTO public.employees (
-                company_id, employee_code, employee_name, father_name, date_of_birth, gender, marital_status, blood_group,
-                department, designation, business_unit, division, assigned_branch_id, location_name, shift_name, holiday_calendar,
-                employee_type, employment_category, date_of_joining, reporting_manager_name, work_location,
-                probation_months, confirmation_date, status,
-                mobile_number, alternate_mobile, personal_email, email,
-                emergency_contact_name, emergency_contact_mobile, emergency_contact_relation,
-                address_type, address_line1, address_line2, country, state, district, city, pin_code,
-                pan_number, aadhaar_number, uan_number, pf_applicable, esic_applicable, esic_number, pt_applicable, lwf_applicable,
-                bank_name, account_holder_name, account_number, ifsc_code, bank_branch_name, account_type,
-                salary_type, salary_structure, basic_salary, salary_effective_from, payment_mode, payroll_applicable,
-                remarks, approval_status, created_by, updated_by, approved_by, approved_at
-              ) VALUES (
-                $1,$2,$3,$4,$5,$6,$7,$8,
-                $9,$10,$11,$12,$13,$14,$15,$16,
-                $17,$18,$19,$20,$21,
-                $22,$23,$24,
-                $25,$26,$27,$28,
-                $29,$30,$31,
-                $32,$33,$34,$35,$36,$37,$38,$39,
-                $40,$41,$42,$43,$44,$45,$46,$47,
-                $48,$49,$50,$51,$52,$53,
-                $54,$55,$56,$57,$58,$59,
-                $60,$61,$62,$62,$63,$64
-              )
-              ON CONFLICT (company_id, employee_code) DO UPDATE SET
-                employee_name=EXCLUDED.employee_name, father_name=EXCLUDED.father_name, date_of_birth=EXCLUDED.date_of_birth,
-                gender=EXCLUDED.gender, marital_status=EXCLUDED.marital_status, blood_group=EXCLUDED.blood_group,
-                department=EXCLUDED.department, designation=EXCLUDED.designation, business_unit=EXCLUDED.business_unit,
-                division=EXCLUDED.division, assigned_branch_id=COALESCE(EXCLUDED.assigned_branch_id, public.employees.assigned_branch_id),
-                location_name=EXCLUDED.location_name, shift_name=EXCLUDED.shift_name, holiday_calendar=EXCLUDED.holiday_calendar,
-                employee_type=EXCLUDED.employee_type, employment_category=EXCLUDED.employment_category,
-                date_of_joining=EXCLUDED.date_of_joining, reporting_manager_name=EXCLUDED.reporting_manager_name,
-                work_location=EXCLUDED.work_location, probation_months=EXCLUDED.probation_months,
-                confirmation_date=EXCLUDED.confirmation_date, status=EXCLUDED.status,
-                mobile_number=EXCLUDED.mobile_number, alternate_mobile=EXCLUDED.alternate_mobile,
-                personal_email=EXCLUDED.personal_email, email=EXCLUDED.email,
-                emergency_contact_name=EXCLUDED.emergency_contact_name, emergency_contact_mobile=EXCLUDED.emergency_contact_mobile,
-                emergency_contact_relation=EXCLUDED.emergency_contact_relation,
-                address_type=EXCLUDED.address_type, address_line1=EXCLUDED.address_line1, address_line2=EXCLUDED.address_line2,
-                country=EXCLUDED.country, state=EXCLUDED.state, district=EXCLUDED.district, city=EXCLUDED.city, pin_code=EXCLUDED.pin_code,
-                pan_number=EXCLUDED.pan_number, aadhaar_number=COALESCE(EXCLUDED.aadhaar_number, public.employees.aadhaar_number),
-                uan_number=EXCLUDED.uan_number, pf_applicable=EXCLUDED.pf_applicable, esic_applicable=EXCLUDED.esic_applicable,
-                esic_number=EXCLUDED.esic_number, pt_applicable=EXCLUDED.pt_applicable, lwf_applicable=EXCLUDED.lwf_applicable,
-                bank_name=EXCLUDED.bank_name, account_holder_name=EXCLUDED.account_holder_name,
-                account_number=EXCLUDED.account_number, ifsc_code=EXCLUDED.ifsc_code,
-                bank_branch_name=EXCLUDED.bank_branch_name, account_type=EXCLUDED.account_type,
-                salary_type=EXCLUDED.salary_type, salary_structure=EXCLUDED.salary_structure,
-                basic_salary=EXCLUDED.basic_salary, salary_effective_from=EXCLUDED.salary_effective_from,
-                payment_mode=EXCLUDED.payment_mode, payroll_applicable=EXCLUDED.payroll_applicable,
-                remarks=EXCLUDED.remarks, approval_status=EXCLUDED.approval_status,
-                updated_by=EXCLUDED.updated_by, updated_at=NOW()
-              RETURNING (xmax = 0) AS inserted`,
-              [
-                cid, d.employee_code, d.employee_name, d.father_name, d.date_of_birth, d.gender, d.marital_status, d.blood_group,
-                d.department, d.designation, d.business_unit, d.division, d.assigned_branch_id, d.location_name, d.shift_name, d.holiday_calendar,
-                d.employee_type, d.employment_category, d.date_of_joining, d.reporting_manager_name, d.work_location,
-                d.probation_months, d.confirmation_date, d.status,
-                d.mobile_number, d.alternate_mobile, d.personal_email, d.email,
-                d.emergency_contact_name, d.emergency_contact_mobile, d.emergency_contact_relation,
-                d.address_type, d.address_line1, d.address_line2, d.country, d.state, d.district, d.city, d.pin_code,
-                d.pan_number, d.aadhaar_number, d.uan_number, d.pf_applicable, d.esic_applicable, d.esic_number, d.pt_applicable, d.lwf_applicable,
-                d.bank_name, d.account_holder_name, d.account_number, d.ifsc_code, d.bank_branch_name, d.account_type,
-                d.salary_type, d.salary_structure, d.basic_salary, d.salary_effective_from, d.payment_mode, d.payroll_applicable,
-                d.remarks, d.approval_status, actor,
-                d.approval_status === "APPROVED" ? actor : null,
-                d.approval_status === "APPROVED" ? new Date().toISOString() : null
-              ]
-            );
-            if (up.rows[0]?.inserted) inserted++;
-            else updated++;
+            if (conflictMode === "skip") {
+              const ins = await pool.query(
+                `INSERT INTO public.employees (${baseCols.join(",")})
+                 VALUES (${ph})
+                 ON CONFLICT (company_id, employee_code) DO NOTHING
+                 RETURNING employee_id`,
+                baseVals
+              );
+              if (ins.rowCount) inserted++;
+              else skipped++;
+            } else {
+              const updateSet = baseCols
+                .filter((c) => !["company_id", "employee_code", "created_by", "approved_by", "approved_at"].includes(c))
+                .map((c) => {
+                  if (c === "assigned_branch_id") return `assigned_branch_id=COALESCE(EXCLUDED.assigned_branch_id, public.employees.assigned_branch_id)`;
+                  if (c === "aadhaar_number") return `aadhaar_number=COALESCE(EXCLUDED.aadhaar_number, public.employees.aadhaar_number)`;
+                  return `${c}=EXCLUDED.${c}`;
+                })
+                .join(", ");
+              const up = await pool.query(
+                `INSERT INTO public.employees (${baseCols.join(",")})
+                 VALUES (${ph})
+                 ON CONFLICT (company_id, employee_code) DO UPDATE SET ${updateSet}, updated_at=NOW()
+                 RETURNING (xmax = 0) AS inserted`,
+                baseVals
+              );
+              if (up.rows[0]?.inserted) inserted++;
+              else updated++;
+            }
           } catch (e) {
             runtimeErrors.push({
               row: raw.row || i + 2,
@@ -1319,19 +1624,20 @@ async function handle(ctx) {
           }
         }
 
-        const totalRows = inserted + updated + runtimeErrors.length;
-        const importStatus = runtimeErrors.length === 0 ? "COMPLETED" : (inserted + updated > 0 ? "PARTIAL" : "FAILED");
+        const totalRows = inserted + updated + skipped + runtimeErrors.length;
+        const batchStatus = runtimeErrors.length === 0 ? "COMPLETED" : (inserted + updated > 0 ? "PARTIAL" : "FAILED");
         await pool.query(
           `INSERT INTO public.employee_import_batches
-           (company_id, file_name, total_rows, inserted_count, updated_count, error_count, import_status, error_details, imported_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,
-          [cid, fileName, totalRows, inserted, updated, runtimeErrors.length, importStatus, JSON.stringify(runtimeErrors.slice(0, 200)), actor]
+           (company_id, file_name, import_mode, total_rows, inserted_count, updated_count, skipped_count, error_count, import_status, batch_status, error_details, imported_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12)`,
+          [cid, fileName, conflictMode, totalRows, inserted, updated, skipped, runtimeErrors.length, batchStatus, batchStatus, JSON.stringify(runtimeErrors.slice(0, 200)), actor]
         );
 
         return sendJson(res, 200, {
           success: true,
           inserted,
           updated,
+          skipped,
           errorCount: runtimeErrors.length,
           errors: runtimeErrors
         });
@@ -1413,122 +1719,91 @@ async function handle(ctx) {
       if (sub === "save" || sub === "") {
         const empId = Number(body.employee_id) || 0;
         const isDraft = Boolean(body.save_as_draft) || clean(body.approval_status, 20).toUpperCase() === "DRAFT";
-        const resVal = validateAndNormalizeEmployee(body, { isDraft, allowAutoCode: empId === 0 });
+        const bodyForBasic = { ...body };
+        if (!bodyForBasic.department && (body.department_id || body.department_code)) bodyForBasic.department = body.department_code || body.department_id;
+        if (!bodyForBasic.designation && (body.designation_std_id || body.designation_code)) bodyForBasic.designation = body.designation_code || body.designation_std_id;
+
+        const resVal = validateAndNormalizeEmployee(bodyForBasic, { isDraft, allowAutoCode: empId === 0 });
         if (resVal.errors.length) {
           return deny(res, 400, resVal.errors[0]);
         }
         const d = resVal.data;
         if (!d.employee_code) d.employee_code = await generateNextEmployeeCode(pool, cid);
 
-        if (d.reporting_manager_id) {
-          if (empId && d.reporting_manager_id === empId) {
-            return deny(res, 400, "Employee cannot be their own Reporting Manager");
-          }
-          const mgr = await pool.query(
-            "SELECT employee_name FROM public.employees WHERE company_id=$1 AND employee_id=$2",
-            [cid, d.reporting_manager_id]
-          );
-          if (mgr.rowCount) d.reporting_manager_name = mgr.rows[0].employee_name;
+        const lookupCache = new Map();
+        const linkRes = await resolveEmployeeMasterLinks(pool, cid, body, d, lookupCache, "strict", empId, isDraft);
+        if (linkRes.errors.length) {
+          return deny(res, 400, linkRes.errors[0]);
         }
+        const fk = linkRes.resolved;
+
+        const fkCols = [
+          "department_id", "department_code", "designation_std_id", "designation_code",
+          "business_unit_std_id", "business_unit_code", "division_std_id", "division_code",
+          "assigned_branch_code", "location_std_id", "location_code", "shift_std_id", "shift_code",
+          "holiday_calendar_std_id", "holiday_calendar_code", "reporting_manager_code",
+          "country_std_id", "country_code", "state_std_id", "state_code",
+          "district_std_id", "district_code", "city_std_id", "city_code",
+          "pin_code_std_id", "pin_code_code", "bank_std_id", "bank_code",
+          "payment_mode_std_id", "payment_mode_code"
+        ];
+
+        const baseCols = [
+          "employee_code", "employee_name", "father_name", "date_of_birth", "gender", "marital_status", "blood_group",
+          "department", "designation", "business_unit", "division", "assigned_branch_id", "location_name", "shift_name", "holiday_calendar",
+          "employee_type", "employment_category", "date_of_joining", "reporting_manager_id", "reporting_manager_name", "work_location",
+          "probation_months", "confirmation_date", "status",
+          "mobile_number", "alternate_mobile", "personal_email", "email",
+          "emergency_contact_name", "emergency_contact_mobile", "emergency_contact_relation",
+          "address_type", "address_line1", "address_line2", "country", "state", "district", "city", "pin_code",
+          "pan_number", "aadhaar_number", "uan_number", "pf_applicable", "esic_applicable", "esic_number", "pt_applicable", "lwf_applicable",
+          "bank_name", "account_holder_name", "account_number", "ifsc_code", "bank_branch_name", "account_type",
+          "salary_type", "salary_structure", "basic_salary", "salary_effective_from", "payment_mode", "payroll_applicable",
+          ...fkCols, "remarks", "approval_status"
+        ];
+        const baseVals = [
+          d.employee_code, d.employee_name, d.father_name, d.date_of_birth, d.gender, d.marital_status, d.blood_group,
+          d.department, d.designation, d.business_unit, d.division, d.assigned_branch_id, d.location_name, d.shift_name, d.holiday_calendar,
+          d.employee_type, d.employment_category, d.date_of_joining, d.reporting_manager_id, d.reporting_manager_name, d.work_location,
+          d.probation_months, d.confirmation_date, d.status,
+          d.mobile_number, d.alternate_mobile, d.personal_email, d.email,
+          d.emergency_contact_name, d.emergency_contact_mobile, d.emergency_contact_relation,
+          d.address_type, d.address_line1, d.address_line2, d.country, d.state, d.district, d.city, d.pin_code,
+          d.pan_number, d.aadhaar_number, d.uan_number, d.pf_applicable, d.esic_applicable, d.esic_number, d.pt_applicable, d.lwf_applicable,
+          d.bank_name, d.account_holder_name, d.account_number, d.ifsc_code, d.bank_branch_name, d.account_type,
+          d.salary_type, d.salary_structure, d.basic_salary, d.salary_effective_from, d.payment_mode, d.payroll_applicable,
+          ...fkCols.map((c) => fk[c] ?? null), d.remarks, d.approval_status
+        ];
 
         if (empId > 0) {
-          const photoUpdate = d.profile_photo === undefined ? "" : ", profile_photo=$60";
-          const params = [
-            d.employee_code, d.employee_name, d.father_name, d.date_of_birth, d.gender, d.marital_status, d.blood_group,
-            d.department, d.designation, d.business_unit, d.division, d.assigned_branch_id, d.location_name, d.shift_name, d.holiday_calendar,
-            d.employee_type, d.employment_category, d.date_of_joining, d.reporting_manager_id, d.reporting_manager_name, d.work_location,
-            d.probation_months, d.confirmation_date, d.status,
-            d.mobile_number, d.alternate_mobile, d.personal_email, d.email,
-            d.emergency_contact_name, d.emergency_contact_mobile, d.emergency_contact_relation,
-            d.address_type, d.address_line1, d.address_line2, d.country, d.state, d.district, d.city, d.pin_code,
-            d.pan_number, d.aadhaar_number, d.uan_number, d.pf_applicable, d.esic_applicable, d.esic_number, d.pt_applicable, d.lwf_applicable,
-            d.bank_name, d.account_holder_name, d.account_number, d.ifsc_code, d.bank_branch_name, d.account_type,
-            d.salary_type, d.salary_structure, d.basic_salary, d.salary_effective_from, d.payment_mode, d.payroll_applicable,
-          ];
-          // Shift extra params cleanly
-          const extra = [d.remarks, d.approval_status, actor, cid, empId];
-          let sql;
-          if (d.profile_photo === undefined) {
-            sql = `UPDATE public.employees SET
-              employee_code=$1, employee_name=$2, father_name=$3, date_of_birth=$4, gender=$5, marital_status=$6, blood_group=$7,
-              department=$8, designation=$9, business_unit=$10, division=$11, assigned_branch_id=$12, location_name=$13, shift_name=$14, holiday_calendar=$15,
-              employee_type=$16, employment_category=$17, date_of_joining=$18, reporting_manager_id=$19, reporting_manager_name=$20, work_location=$21,
-              probation_months=$22, confirmation_date=$23, status=$24,
-              mobile_number=$25, alternate_mobile=$26, personal_email=$27, email=$28,
-              emergency_contact_name=$29, emergency_contact_mobile=$30, emergency_contact_relation=$31,
-              address_type=$32, address_line1=$33, address_line2=$34, country=$35, state=$36, district=$37, city=$38, pin_code=$39,
-              pan_number=$40, aadhaar_number=$41, uan_number=$42, pf_applicable=$43, esic_applicable=$44, esic_number=$45, pt_applicable=$46, lwf_applicable=$47,
-              bank_name=$48, account_holder_name=$49, account_number=$50, ifsc_code=$51, bank_branch_name=$52, account_type=$53,
-              salary_type=$54, salary_structure=$55, basic_salary=$56, salary_effective_from=$57, payment_mode=$58, payroll_applicable=$59,
-              remarks=$60, approval_status=$61, updated_by=$62, updated_at=NOW()
-              WHERE company_id=$63 AND employee_id=$64
-              RETURNING *`;
-            params.push(...extra);
-          } else {
-            sql = `UPDATE public.employees SET
-              employee_code=$1, employee_name=$2, father_name=$3, date_of_birth=$4, gender=$5, marital_status=$6, blood_group=$7,
-              department=$8, designation=$9, business_unit=$10, division=$11, assigned_branch_id=$12, location_name=$13, shift_name=$14, holiday_calendar=$15,
-              employee_type=$16, employment_category=$17, date_of_joining=$18, reporting_manager_id=$19, reporting_manager_name=$20, work_location=$21,
-              probation_months=$22, confirmation_date=$23, status=$24,
-              mobile_number=$25, alternate_mobile=$26, personal_email=$27, email=$28,
-              emergency_contact_name=$29, emergency_contact_mobile=$30, emergency_contact_relation=$31,
-              address_type=$32, address_line1=$33, address_line2=$34, country=$35, state=$36, district=$37, city=$38, pin_code=$39,
-              pan_number=$40, aadhaar_number=$41, uan_number=$42, pf_applicable=$43, esic_applicable=$44, esic_number=$45, pt_applicable=$46, lwf_applicable=$47,
-              bank_name=$48, account_holder_name=$49, account_number=$50, ifsc_code=$51, bank_branch_name=$52, account_type=$53,
-              salary_type=$54, salary_structure=$55, basic_salary=$56, salary_effective_from=$57, payment_mode=$58, payroll_applicable=$59,
-              profile_photo=$60, remarks=$61, approval_status=$62, updated_by=$63, updated_at=NOW()
-              WHERE company_id=$64 AND employee_id=$65
-              RETURNING *`;
-            params.push(d.profile_photo, ...extra);
-          }
-          const upd = await pool.query(sql, params);
+          const cols = d.profile_photo === undefined ? [...baseCols] : [...baseCols, "profile_photo"];
+          const vals = d.profile_photo === undefined ? [...baseVals] : [...baseVals, d.profile_photo];
+          const setClause = cols.map((c, idx) => `${c}=$${idx + 1}`).join(", ");
+          const updatedByIdx = vals.length + 1;
+          const cidIdx = vals.length + 2;
+          const empIdIdx = vals.length + 3;
+          vals.push(actor, cid, empId);
+          const upd = await pool.query(
+            `UPDATE public.employees SET ${setClause}, updated_by=$${updatedByIdx}, updated_at=NOW()
+             WHERE company_id=$${cidIdx} AND employee_id=$${empIdIdx}
+             RETURNING *`,
+            vals
+          );
           if (!upd.rowCount) return deny(res, 404, "Employee not found");
-          void photoUpdate;
           return sendJson(res, 200, { success: true, employee: serializeFullRow(upd.rows[0]), mode: "updated" });
         }
 
+        const insCols = ["company_id", "profile_photo", ...baseCols, "approved_by", "approved_at", "created_by", "updated_by"];
+        const insVals = [
+          cid, d.profile_photo ?? null, ...baseVals,
+          d.approval_status === "APPROVED" ? actor : null,
+          d.approval_status === "APPROVED" ? new Date().toISOString() : null,
+          actor, actor
+        ];
+        const insPh = insCols.map((_, idx) => `$${idx + 1}`).join(",");
         const ins = await pool.query(
-          `INSERT INTO public.employees (
-            company_id, employee_code, employee_name, father_name, date_of_birth, gender, marital_status, blood_group, profile_photo,
-            department, designation, business_unit, division, assigned_branch_id, location_name, shift_name, holiday_calendar,
-            employee_type, employment_category, date_of_joining, reporting_manager_id, reporting_manager_name, work_location,
-            probation_months, confirmation_date, status,
-            mobile_number, alternate_mobile, personal_email, email,
-            emergency_contact_name, emergency_contact_mobile, emergency_contact_relation,
-            address_type, address_line1, address_line2, country, state, district, city, pin_code,
-            pan_number, aadhaar_number, uan_number, pf_applicable, esic_applicable, esic_number, pt_applicable, lwf_applicable,
-            bank_name, account_holder_name, account_number, ifsc_code, bank_branch_name, account_type,
-            salary_type, salary_structure, basic_salary, salary_effective_from, payment_mode, payroll_applicable,
-            remarks, approval_status, approved_by, approved_at, created_by, updated_by
-          ) VALUES (
-            $1,$2,$3,$4,$5,$6,$7,$8,$9,
-            $10,$11,$12,$13,$14,$15,$16,$17,
-            $18,$19,$20,$21,$22,$23,
-            $24,$25,$26,
-            $27,$28,$29,$30,
-            $31,$32,$33,
-            $34,$35,$36,$37,$38,$39,$40,$41,
-            $42,$43,$44,$45,$46,$47,$48,$49,
-            $50,$51,$52,$53,$54,$55,
-            $56,$57,$58,$59,$60,$61,
-            $62,$63,$64,$65,$66,$66
-          ) RETURNING *`,
-          [
-            cid, d.employee_code, d.employee_name, d.father_name, d.date_of_birth, d.gender, d.marital_status, d.blood_group, d.profile_photo ?? null,
-            d.department, d.designation, d.business_unit, d.division, d.assigned_branch_id, d.location_name, d.shift_name, d.holiday_calendar,
-            d.employee_type, d.employment_category, d.date_of_joining, d.reporting_manager_id, d.reporting_manager_name, d.work_location,
-            d.probation_months, d.confirmation_date, d.status,
-            d.mobile_number, d.alternate_mobile, d.personal_email, d.email,
-            d.emergency_contact_name, d.emergency_contact_mobile, d.emergency_contact_relation,
-            d.address_type, d.address_line1, d.address_line2, d.country, d.state, d.district, d.city, d.pin_code,
-            d.pan_number, d.aadhaar_number, d.uan_number, d.pf_applicable, d.esic_applicable, d.esic_number, d.pt_applicable, d.lwf_applicable,
-            d.bank_name, d.account_holder_name, d.account_number, d.ifsc_code, d.bank_branch_name, d.account_type,
-            d.salary_type, d.salary_structure, d.basic_salary, d.salary_effective_from, d.payment_mode, d.payroll_applicable,
-            d.remarks, d.approval_status,
-            d.approval_status === "APPROVED" ? actor : null,
-            d.approval_status === "APPROVED" ? new Date().toISOString() : null,
-            actor
-          ]
+          `INSERT INTO public.employees (${insCols.join(",")}) VALUES (${insPh}) RETURNING *`,
+          insVals
         );
         return sendJson(res, 200, { success: true, employee: serializeFullRow(ins.rows[0]), mode: "created" });
       }
@@ -1579,4 +1854,4 @@ async function handle(ctx) {
   }
 }
 
-module.exports = { handle, ensureSchema, EXCEL_COLUMNS, validateAndNormalizeEmployee };
+module.exports = { handle, ensureSchema, EXCEL_COLUMNS, EMP_MASTER_LINKS, validateAndNormalizeEmployee, resolveEmployeeMasterLinks, buildTemplateWorkbook, buildExportWorkbook, parseExcelBase64 };

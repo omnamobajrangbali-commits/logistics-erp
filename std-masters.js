@@ -599,7 +599,7 @@
           }
 
           const exactExists = recs.some((r) => String(r.name).toLowerCase() === q || String(r.code).toLowerCase() === q);
-          if (qRaw && !exactExists && !field.req) {
+          if (qRaw && !exactExists && !field.req && !field.lookup) {
             const cb = document.createElement("button");
             cb.type = "button";
             cb.className = "smx-dd-opt is-create";
@@ -638,8 +638,15 @@
           input.setAttribute("aria-expanded", hasItems ? "true" : "false");
           if (hasItems) dd.querySelector(".smx-dd-opt:not(.is-disabled)")?.classList.add("is-hi");
           return;
-        } catch {
-          // fallback cleanly to local optionsMap below
+        } catch (err) {
+          dd.replaceChildren();
+          const errDiv = document.createElement("div");
+          errDiv.className = "smx-dd-opt is-disabled";
+          errDiv.textContent = `Lookup error: ${err?.message || "Unable to load supporting master records"}`;
+          dd.append(errDiv);
+          dd.hidden = false;
+          input.setAttribute("aria-expanded", "true");
+          return;
         }
       }
 
@@ -1142,9 +1149,15 @@
         ).catch((err) => notice(err.message, "err"));
       };
     });
-    document.addEventListener("click", (e) => {
+    const onDocClick = (e) => {
+      const shell = $el("shell");
+      if (!shell || !shell.isConnected) {
+        document.removeEventListener("click", onDocClick);
+        return;
+      }
       if (!e.target.closest?.(".smx-exp-wrap")) expMenu.hidden = true;
-    });
+    };
+    document.addEventListener("click", onDocClick);
 
     const histModal = $el("histModal");
     const openHistory = async () => {

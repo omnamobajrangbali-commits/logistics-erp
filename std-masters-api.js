@@ -65,6 +65,30 @@ async function ensureSchema(pool) {
         ON public.erp_master_relations (company_id, target_master, target_id)
       `);
       await pool.query(`
+        DO $$
+        BEGIN
+          DELETE FROM public.erp_master_relations a
+          USING public.erp_master_relations b
+          WHERE a.relation_id > b.relation_id
+            AND a.company_id = b.company_id
+            AND a.source_slug = b.source_slug
+            AND a.source_record_id = b.source_record_id
+            AND a.field_key = b.field_key
+            AND a.target_master = b.target_master
+            AND a.target_id = b.target_id;
+          CREATE UNIQUE INDEX IF NOT EXISTS uq_erp_master_rel_edge
+          ON public.erp_master_relations (company_id, source_slug, source_record_id, field_key, target_master, target_id);
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_constraint WHERE conname = 'fk_erp_master_rel_source'
+          ) THEN
+            ALTER TABLE public.erp_master_relations
+              ADD CONSTRAINT fk_erp_master_rel_source
+              FOREIGN KEY (source_record_id) REFERENCES public.erp_std_master_records(record_id)
+              ON DELETE CASCADE NOT VALID;
+          END IF;
+        END $$;
+      `);
+      await pool.query(`
         CREATE TABLE IF NOT EXISTS public.erp_std_master_import_batches (
           batch_id BIGSERIAL PRIMARY KEY,
           company_id BIGINT NOT NULL,
@@ -244,10 +268,12 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
   const relations = [];
   for (const field of lookupFields) {
     if (!lookupCache.has(field.lookup)) {
-      const recs = await deps.fetchLookupRecords(pool, cid, field.lookup, { activeOnly: false, limit: 1000 });
-      lookupCache.set(field.lookup, recs);
+      const result = await deps.fetchLookupResult(pool, cid, field.lookup, { activeOnly: false, limit: 1000 });
+      lookupCache.set(field.lookup, result);
     }
-    const recs = lookupCache.get(field.lookup) || [];
+    const cached = lookupCache.get(field.lookup);
+    const recs = Array.isArray(cached) ? cached : (cached?.records || []);
+    const lookupError = Array.isArray(cached) ? null : (cached?.error || null);
     const byId = new Map(recs.map((r) => [String(r.id), r]));
     const byCode = new Map(recs.map((r) => [String(r.code || "").toLowerCase(), r]));
     const byName = new Map(recs.map((r) => [String(r.name || "").toLowerCase(), r]));
@@ -255,9 +281,54 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
 
     if (field.type === "multicombo") {
       const vals = Array.isArray(dataObj[field.key]) ? dataObj[field.key] : [];
+      if (!vals.length) continue;
+      if (lookupError) {
+        fieldErrs.push({
+          field: field.label,
+          enteredValue: vals.join(", "),
+          description: `Unable to validate ${meta.title}: ${lookupError.message}`,
+          suggestion: `Check database connectivity for ${meta.title} and retry.`
+        });
+        continue;
+      }
+      if (recs.length === 0) {
+        if (mode === "excel" || field.req) {
+          fieldErrs.push({
+            field: field.label,
+            enteredValue: vals.join(", "),
+            description: `No records exist in ${meta.title}`,
+            suggestion: `Create records in ${meta.title} (${meta.code || field.lookup}) first.`
+          });
+        }
+        continue;
+      }
+      const normalizedVals = [];
+      const seenRel = new Set();
       for (const v of vals) {
-        const hit = byId.get(String(v)) || byCode.get(String(v).toLowerCase()) || byName.get(String(v).toLowerCase());
-        if (hit) {
+        const s = clean(v, 240);
+        if (!s) continue;
+        const hit = byId.get(s) || byCode.get(s.toLowerCase()) || byName.get(s.toLowerCase());
+        if (!hit) {
+          fieldErrs.push({
+            field: field.label,
+            enteredValue: s,
+            description: `"${s}" not found in ${meta.title}`,
+            suggestion: `Select valid ID, Code, or Name values from ${meta.sheetName}.`
+          });
+          continue;
+        }
+        if (hit.status === "INACTIVE") {
+          fieldErrs.push({
+            field: field.label,
+            enteredValue: hit.display,
+            description: `${meta.title} record "${hit.display}" is INACTIVE`,
+            suggestion: `Select only ACTIVE records from ${meta.title}.`
+          });
+          continue;
+        }
+        normalizedVals.push(hit.name);
+        if (!seenRel.has(String(hit.id))) {
+          seenRel.add(String(hit.id));
           relations.push({
             field_key: field.key,
             target_master: field.lookup,
@@ -267,6 +338,7 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
           });
         }
       }
+      dataObj[field.key] = [...new Set(normalizedVals)];
       continue;
     }
 
@@ -276,9 +348,18 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
 
     if (!rawId && !rawCode && !rawName) continue;
 
-    // Only enforce strict lookup match when records exist OR explicit ID/Code was entered
+    if (lookupError) {
+      fieldErrs.push({
+        field: field.label,
+        enteredValue: rawId || rawCode || rawName,
+        description: `Unable to validate ${meta.title}: ${lookupError.message}`,
+        suggestion: `Check database availability for ${meta.title} and retry.`
+      });
+      continue;
+    }
+
     if (recs.length === 0) {
-      if (mode === "excel" && (rawId || rawCode || (field.req && rawName))) {
+      if (mode === "excel" || rawId || rawCode || field.req) {
         fieldErrs.push({
           field: field.label,
           enteredValue: rawId || rawCode || rawName,
@@ -342,7 +423,7 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
         target_code: matched.code,
         target_name: matched.name
       });
-    } else if (mode === "excel" && rawName && !(Array.isArray(field.options) && field.options.some((o) => o.toLowerCase() === rawName.toLowerCase()))) {
+    } else if (rawName && !(Array.isArray(field.options) && field.options.some((o) => o.toLowerCase() === rawName.toLowerCase()))) {
       fieldErrs.push({
         field: field.label,
         enteredValue: rawName,
@@ -821,16 +902,26 @@ async function handle(ctx) {
       const sp = new URL(req.url, "http://localhost").searchParams;
       const q = clean(sp.get("q"), 120);
       const includeInactive = sp.get("includeInactive") === "1";
-      const records = await deps.fetchLookupRecords(pool, cid, sub, {
+      const lookupRes = await deps.fetchLookupResult(pool, cid, sub, {
         q,
         activeOnly: !includeInactive,
         limit: 100
       });
+      if (lookupRes.error) {
+        return sendJson(res, 503, {
+          success: false,
+          target: sub,
+          meta: deps.describeLookupTarget(sub),
+          error: lookupRes.error.message,
+          message: `Lookup failed for ${deps.describeLookupTarget(sub).title}: ${lookupRes.error.message}`,
+          records: []
+        });
+      }
       return sendJson(res, 200, {
         success: true,
         target: sub,
         meta: deps.describeLookupTarget(sub),
-        records
+        records: lookupRes.records
       });
     }
 
@@ -904,20 +995,45 @@ async function handle(ctx) {
         const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
         if (!ids.length) return deny(res, 400, "Select at least one record to delete");
         if (ids.length > 500) return deny(res, 400, "Maximum 500 records can be deleted at once");
-        await pool.query(
-          "DELETE FROM public.erp_master_relations WHERE company_id=$1 AND source_slug=$2 AND source_record_id=ANY($3::bigint[])",
-          [cid, slug, ids]
+        const refRes = await pool.query(
+          `SELECT target_id, source_slug, COUNT(*)::int AS ref_count
+           FROM public.erp_master_relations
+           WHERE company_id=$1 AND target_master=$2 AND target_id=ANY($3::text[])
+           GROUP BY target_id, source_slug`,
+          [cid, slug, ids.map(String)]
         );
-        const del = await pool.query(
-          "DELETE FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[]) RETURNING record_id, record_code",
-          [cid, slug, ids]
-        );
+        const blockedById = new Map();
+        for (const rr of refRes.rows || []) {
+          const k = Number(rr.target_id);
+          if (!blockedById.has(k)) blockedById.set(k, []);
+          blockedById.get(k).push(`${BY_SLUG[rr.source_slug]?.title || rr.source_slug} (${rr.ref_count})`);
+        }
+        const deletableIds = ids.filter((id) => !blockedById.has(id));
+        const skipped = ids
+          .filter((id) => blockedById.has(id))
+          .map((id) => ({ id, reason: `Referenced by: ${blockedById.get(id).join(", ")}` }));
+        let deletedCount = 0;
+        let deletedCodes = [];
+        if (deletableIds.length) {
+          await pool.query(
+            "DELETE FROM public.erp_master_relations WHERE company_id=$1 AND source_slug=$2 AND source_record_id=ANY($3::bigint[])",
+            [cid, slug, deletableIds]
+          );
+          const del = await pool.query(
+            "DELETE FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[]) RETURNING record_id, record_code",
+            [cid, slug, deletableIds]
+          );
+          deletedCount = del.rowCount;
+          deletedCodes = del.rows.map((x) => x.record_code);
+        }
         return sendJson(res, 200, {
           success: true,
-          deletedCount: del.rowCount,
-          deletedCodes: del.rows.map((x) => x.record_code),
-          skipped: [],
-          message: `Deleted ${del.rowCount} record(s).`
+          deletedCount,
+          deletedCodes,
+          skipped,
+          message: skipped.length
+            ? `Deleted ${deletedCount} record(s); skipped ${skipped.length} referenced record(s).`
+            : `Deleted ${deletedCount} record(s).`
         });
       }
 
@@ -1080,6 +1196,17 @@ async function handle(ctx) {
       const hard = sp.get("hard") === "1";
       if (!Number.isSafeInteger(id) || id < 1) return deny(res, 400, "INVALID RECORD ID");
       if (hard) {
+        const refRes = await pool.query(
+          `SELECT source_slug, COUNT(*)::int AS ref_count
+           FROM public.erp_master_relations
+           WHERE company_id=$1 AND target_master=$2 AND target_id=$3
+           GROUP BY source_slug`,
+          [cid, slug, String(id)]
+        );
+        if (refRes.rows && refRes.rows.length) {
+          const usedBy = refRes.rows.map((rr) => `${BY_SLUG[rr.source_slug]?.title || rr.source_slug} (${rr.ref_count})`).join(", ");
+          return deny(res, 409, `Cannot delete: record is referenced by ${usedBy}. Deactivate it instead.`);
+        }
         await pool.query(
           "DELETE FROM public.erp_master_relations WHERE company_id=$1 AND source_slug=$2 AND source_record_id=$3",
           [cid, slug, id]

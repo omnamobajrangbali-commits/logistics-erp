@@ -133,17 +133,34 @@
       blood_group: "",
       profile_photo: "",
       department: "",
+      department_id: "",
+      department_code: "",
       designation: "",
+      designation_std_id: "",
+      designation_code: "",
       business_unit: "",
+      business_unit_std_id: "",
+      business_unit_code: "",
       division: "",
+      division_std_id: "",
+      division_code: "",
       assigned_branch_id: "",
+      assigned_branch_code: "",
+      branch_name: "",
       location_name: "",
+      location_std_id: "",
+      location_code: "",
       shift_name: "",
+      shift_std_id: "",
+      shift_code: "",
       holiday_calendar: "",
+      holiday_calendar_std_id: "",
+      holiday_calendar_code: "",
       employee_type: "Permanent",
       employment_category: "Staff",
       date_of_joining: new Date().toISOString().slice(0, 10),
       reporting_manager_id: "",
+      reporting_manager_code: "",
       reporting_manager_name: "",
       work_location: "Office",
       probation_months: "",
@@ -159,11 +176,21 @@
       address_type: "Present",
       address_line1: "",
       address_line2: "",
-      country: "India",
+      country: "",
+      country_std_id: "",
+      country_code: "",
       state: "",
+      state_std_id: "",
+      state_code: "",
       district: "",
+      district_std_id: "",
+      district_code: "",
       city: "",
+      city_std_id: "",
+      city_code: "",
       pin_code: "",
+      pin_code_std_id: "",
+      pin_code_code: "",
       pan_number: "",
       aadhaar_number: "",
       uan_number: "",
@@ -173,6 +200,8 @@
       pt_applicable: "No",
       lwf_applicable: "No",
       bank_name: "",
+      bank_std_id: "",
+      bank_code: "",
       account_holder_name: "",
       account_number: "",
       ifsc_code: "",
@@ -182,7 +211,9 @@
       salary_structure: "",
       basic_salary: "",
       salary_effective_from: "",
-      payment_mode: "Bank Transfer",
+      payment_mode: "",
+      payment_mode_std_id: "",
+      payment_mode_code: "",
       payroll_applicable: "Yes",
       remarks: "",
       approval_status: "APPROVED",
@@ -228,11 +259,12 @@
       lastCheckedIdx: -1,
       options: {
         departments: [], designations: [], business_units: [], divisions: [],
-        locations: [], shifts: [], holiday_calendars: [], countries: ["India"],
+        locations: [], shifts: [], holiday_calendars: [], countries: [],
         states: [], districts: [], cities: [], pin_codes: [], banks: [],
-        payment_modes: ["Bank Transfer", "Cash", "Other"], salary_structures: [],
+        payment_modes: [], salary_structures: [],
         branches: [], companies: [], managers: []
       },
+      dependencies: [],
       form: emptyForm(),
       photoDirty: false,
       documents: [],
@@ -310,7 +342,15 @@
               <button type="button" class="emp-btn emp-btn-sm" id="empDlTemplateBtn">Download Template</button>
               <button type="button" class="emp-btn emp-btn-sm" id="empSampleTemplateBtn">Sample Template</button>
               <button type="button" class="emp-btn emp-btn-sm emp-btn-primary" id="empUploadExcelBtn">Upload Excel</button>
-              <button type="button" class="emp-btn emp-btn-sm" id="empExportExcelBtn">Export Excel</button>
+              <div class="emp-exp-wrap">
+                <button type="button" class="emp-btn emp-btn-sm" id="empExportExcelBtn">Export Excel ▾</button>
+                <div class="emp-exp-menu" id="empExpMenu" hidden>
+                  <button type="button" data-emp-scope="all">All Records</button>
+                  <button type="button" data-emp-scope="active">Active Only</button>
+                  <button type="button" data-emp-scope="inactive">Inactive Only</button>
+                  <button type="button" data-emp-scope="filtered">Current Filtered</button>
+                </div>
+              </div>
               <button type="button" class="emp-btn emp-btn-sm" id="empImportRegBtn">Import Register</button>
             </div>
             <span class="emp-footer-hint">Shift+Click to select range</span>
@@ -379,6 +419,8 @@
                 <div id="empFormApprovalBadge"></div>
               </div>
 
+              <div class="emp-deps" id="empDepsPanel" hidden></div>
+
               <!-- 1. Basic Information -->
               <section class="emp-section" id="empSec1">
                 <div class="emp-section-head"><h4>1. Basic Information</h4></div>
@@ -442,67 +484,77 @@
               <section class="emp-section" id="empSec2">
                 <div class="emp-section-head"><h4>2. Employment Information</h4></div>
                 <div class="emp-section-body emp-grid">
-                  <div class="emp-field" data-combo="department" data-draft="department">
+                  <div class="emp-field" data-combo="department">
                     <label for="emp_department">Department <span class="req">*</span></label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_department" name="department" placeholder="Search or add department">
+                      <input class="emp-input" id="emp_department" name="department" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle department list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="department"></div>
                   </div>
-                  <div class="emp-field" data-combo="designation" data-draft="designation">
+                  <div class="emp-field" data-combo="designation">
                     <label for="emp_designation">Designation <span class="req">*</span></label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_designation" name="designation" placeholder="Search or add designation">
+                      <input class="emp-input" id="emp_designation" name="designation" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle designation list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="designation"></div>
                   </div>
-                  <div class="emp-field" data-combo="business_unit" data-draft="business_unit">
+                  <div class="emp-field" data-combo="business_unit">
                     <label for="emp_business_unit">Business Unit</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_business_unit" name="business_unit" placeholder="Linked with Business Unit">
+                      <input class="emp-input" id="emp_business_unit" name="business_unit" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle business unit list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="business_unit"></div>
                   </div>
-                  <div class="emp-field" data-combo="division" data-draft="division">
+                  <div class="emp-field" data-combo="division">
                     <label for="emp_division">Division</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_division" name="division" placeholder="Linked with Division Master">
+                      <input class="emp-input" id="emp_division" name="division" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle division list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="division"></div>
                   </div>
-                  <div class="emp-field">
+                  <div class="emp-field" data-combo="assigned_branch_id">
                     <label for="emp_branch">Branch</label>
-                    <select class="emp-select" id="emp_branch" name="assigned_branch_id">
-                      <option value="">Select Branch</option>
-                    </select>
+                    <div class="emp-combo">
+                      <input class="emp-input" id="emp_branch" name="branch_name" placeholder="Search Branch ID, Code or Name">
+                      <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle branch list">▾</button>
+                      <div class="emp-combo-menu" hidden></div>
+                    </div>
+                    <div class="emp-fk-hint" data-fk-hint="assigned_branch_id"></div>
                   </div>
-                  <div class="emp-field" data-combo="location_name" data-draft="location_name">
+                  <div class="emp-field" data-combo="location_name">
                     <label for="emp_location">Location</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_location" name="location_name" placeholder="Linked with Location Master">
+                      <input class="emp-input" id="emp_location" name="location_name" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle location list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="location_name"></div>
                   </div>
-                  <div class="emp-field" data-combo="shift_name" data-draft="shift_name">
+                  <div class="emp-field" data-combo="shift_name">
                     <label for="emp_shift">Shift</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_shift" name="shift_name" placeholder="Linked with Shift Master">
+                      <input class="emp-input" id="emp_shift" name="shift_name" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle shift list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="shift_name"></div>
                   </div>
-                  <div class="emp-field" data-combo="holiday_calendar" data-draft="holiday_calendar">
+                  <div class="emp-field" data-combo="holiday_calendar">
                     <label for="emp_holiday">Holiday Calendar</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_holiday" name="holiday_calendar" placeholder="Linked with Holiday Calendar">
+                      <input class="emp-input" id="emp_holiday" name="holiday_calendar" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle holiday calendar list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="holiday_calendar"></div>
                   </div>
                   <div class="emp-field">
                     <label for="emp_type">Employee Type</label>
@@ -522,11 +574,14 @@
                     <label for="emp_doj">Date of Joining <span class="req">*</span></label>
                     <input type="date" class="emp-input" id="emp_doj" name="date_of_joining">
                   </div>
-                  <div class="emp-field">
+                  <div class="emp-field" data-combo="reporting_manager_id">
                     <label for="emp_manager">Reporting Manager</label>
-                    <select class="emp-select" id="emp_manager" name="reporting_manager_id">
-                      <option value="">Select Reporting Manager</option>
-                    </select>
+                    <div class="emp-combo">
+                      <input class="emp-input" id="emp_manager" name="reporting_manager_name" placeholder="Search Employee ID, Code or Name">
+                      <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle reporting manager list">▾</button>
+                      <div class="emp-combo-menu" hidden></div>
+                    </div>
+                    <div class="emp-fk-hint" data-fk-hint="reporting_manager_id"></div>
                   </div>
                   <div class="emp-field">
                     <label for="emp_work_loc">Work Location</label>
@@ -608,45 +663,50 @@
                     <label for="emp_addr2">Address Line 2</label>
                     <input class="emp-input" id="emp_addr2" name="address_line2" placeholder="Area / Locality">
                   </div>
-                  <div class="emp-field" data-combo="country" data-draft="country">
+                  <div class="emp-field" data-combo="country">
                     <label for="emp_country">Country</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_country" name="country" placeholder="Linked with Country Master">
+                      <input class="emp-input" id="emp_country" name="country" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle country list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="country"></div>
                   </div>
-                  <div class="emp-field" data-combo="state" data-draft="state">
+                  <div class="emp-field" data-combo="state">
                     <label for="emp_state">State</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_state" name="state" placeholder="Linked with State Master">
+                      <input class="emp-input" id="emp_state" name="state" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle state list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="state"></div>
                   </div>
-                  <div class="emp-field" data-combo="district" data-draft="district">
+                  <div class="emp-field" data-combo="district">
                     <label for="emp_district">District</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_district" name="district" placeholder="Linked with District Master">
+                      <input class="emp-input" id="emp_district" name="district" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle district list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="district"></div>
                   </div>
-                  <div class="emp-field" data-combo="city" data-draft="city">
+                  <div class="emp-field" data-combo="city">
                     <label for="emp_city">City</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_city" name="city" placeholder="Linked with City Master">
+                      <input class="emp-input" id="emp_city" name="city" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle city list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="city"></div>
                   </div>
-                  <div class="emp-field" data-combo="pin_code" data-draft="pin_code">
+                  <div class="emp-field" data-combo="pin_code">
                     <label for="emp_pin">PIN Code</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_pin" name="pin_code" placeholder="6-digit PIN" maxlength="6">
+                      <input class="emp-input" id="emp_pin" name="pin_code" placeholder="Search PIN ID, Code or Name" maxlength="12">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle PIN list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="pin_code"></div>
                   </div>
                 </div>
               </section>
@@ -702,13 +762,14 @@
               <section class="emp-section" id="empSec6">
                 <div class="emp-section-head"><h4>6. Bank Information</h4></div>
                 <div class="emp-section-body emp-grid">
-                  <div class="emp-field" data-combo="bank_name" data-draft="bank_name">
+                  <div class="emp-field" data-combo="bank_name">
                     <label for="emp_bank">Bank Name</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_bank" name="bank_name" placeholder="Search or add bank">
+                      <input class="emp-input" id="emp_bank" name="bank_name" placeholder="Search Bank ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle bank list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="bank_name"></div>
                   </div>
                   <div class="emp-field">
                     <label for="emp_acct_holder">Account Holder Name</label>
@@ -761,13 +822,14 @@
                     <label for="emp_sal_eff">Effective From Date</label>
                     <input type="date" class="emp-input" id="emp_sal_eff" name="salary_effective_from">
                   </div>
-                  <div class="emp-field" data-combo="payment_mode" data-draft="payment_mode">
+                  <div class="emp-field" data-combo="payment_mode">
                     <label for="emp_pay_mode">Payment Mode</label>
                     <div class="emp-combo">
-                      <input class="emp-input" id="emp_pay_mode" name="payment_mode" placeholder="Bank Transfer / Cash / Other">
+                      <input class="emp-input" id="emp_pay_mode" name="payment_mode" placeholder="Search ID, Code or Name">
                       <button type="button" class="emp-combo-toggle" tabindex="-1" aria-label="Toggle payment mode list">▾</button>
                       <div class="emp-combo-menu" hidden></div>
                     </div>
+                    <div class="emp-fk-hint" data-fk-hint="payment_mode"></div>
                   </div>
                   <div class="emp-field">
                     <label for="emp_payroll_app">Payroll Applicable</label>
@@ -875,14 +937,23 @@
                   <button type="button" class="emp-btn emp-btn-primary" id="empValidateBtn" disabled>Validate Excel</button>
                   <button type="button" class="emp-btn emp-btn-danger" id="empDlErrorReportBtn" hidden>Download Error Report (.xlsx)</button>
                 </div>
-                <label style="font-size:12px;font-weight:600;color:#334155;">
-                  Import As:
-                  <select id="empImportStatusSel" name="import_approval_status" class="emp-filter-select" style="margin-left:6px;">
-                    <option value="DRAFT">DRAFT (Review later)</option>
-                    <option value="APPROVED">APPROVED</option>
-                    <option value="PENDING">PENDING</option>
-                  </select>
-                </label>
+                <div class="emp-toolbar-group" style="gap:10px;">
+                  <label style="font-size:12px;font-weight:600;color:#334155;">
+                    Duplicate Code Handling:
+                    <select id="empImportConflictSel" name="conflict_mode" class="emp-filter-select" style="margin-left:6px;">
+                      <option value="skip">Skip Existing (Safe Default)</option>
+                      <option value="update">Update Existing</option>
+                    </select>
+                  </label>
+                  <label style="font-size:12px;font-weight:600;color:#334155;">
+                    Import As:
+                    <select id="empImportStatusSel" name="import_approval_status" class="emp-filter-select" style="margin-left:6px;">
+                      <option value="DRAFT">DRAFT (Review later)</option>
+                      <option value="APPROVED">APPROVED</option>
+                      <option value="PENDING">PENDING</option>
+                    </select>
+                  </label>
+                </div>
               </div>
               <div id="empExcelPreview"></div>
             </div>
@@ -953,29 +1024,101 @@
       return Array.isArray(map[key]) ? map[key] : [];
     }
 
+    const EMP_COMBO_LINKS = {
+      department: { target: "department", idCol: "department_id", codeCol: "department_code", nameCol: "department" },
+      designation: { target: "designation", idCol: "designation_std_id", codeCol: "designation_code", nameCol: "designation" },
+      business_unit: { target: "business_unit", idCol: "business_unit_std_id", codeCol: "business_unit_code", nameCol: "business_unit" },
+      division: { target: "division", idCol: "division_std_id", codeCol: "division_code", nameCol: "division" },
+      assigned_branch_id: { target: "branch", idCol: "assigned_branch_id", codeCol: "assigned_branch_code", nameCol: "branch_name" },
+      location_name: { target: "location", idCol: "location_std_id", codeCol: "location_code", nameCol: "location_name" },
+      shift_name: { target: "shift", idCol: "shift_std_id", codeCol: "shift_code", nameCol: "shift_name" },
+      holiday_calendar: { target: "holiday_calendar", idCol: "holiday_calendar_std_id", codeCol: "holiday_calendar_code", nameCol: "holiday_calendar" },
+      reporting_manager_id: { target: "employee", idCol: "reporting_manager_id", codeCol: "reporting_manager_code", nameCol: "reporting_manager_name" },
+      country: { target: "country", idCol: "country_std_id", codeCol: "country_code", nameCol: "country" },
+      state: { target: "state", idCol: "state_std_id", codeCol: "state_code", nameCol: "state" },
+      district: { target: "district", idCol: "district_std_id", codeCol: "district_code", nameCol: "district" },
+      city: { target: "city", idCol: "city_std_id", codeCol: "city_code", nameCol: "city" },
+      pin_code: { target: "pin_code", idCol: "pin_code_std_id", codeCol: "pin_code_code", nameCol: "pin_code" },
+      bank_name: { target: "bank_master", idCol: "bank_std_id", codeCol: "bank_code", nameCol: "bank_name" },
+      payment_mode: { target: "payment_mode", idCol: "payment_mode_std_id", codeCol: "payment_mode_code", nameCol: "payment_mode" }
+    };
+
+    function updateFkHint(key) {
+      const link = EMP_COMBO_LINKS[key];
+      const hint = host.querySelector(`[data-fk-hint="${key}"]`);
+      if (!link || !hint) return;
+      const id = state.form[link.idCol];
+      const code = state.form[link.codeCol];
+      if (id || code) {
+        hint.textContent = `Linked FK: ${id ? `#${id}` : ""}${id && code ? " · " : ""}${code || ""}`;
+        hint.classList.add("is-linked");
+      } else {
+        hint.textContent = "";
+        hint.classList.remove("is-linked");
+      }
+    }
+
+    function updateAllFkHints() {
+      Object.keys(EMP_COMBO_LINKS).forEach(updateFkHint);
+    }
+
+    function openSupportingMaster(dep) {
+      if (!dep) return;
+      if (dep.target === "department" || dep.masterCode === "DEP-01") {
+        window.erpDepartmentMaster?.open();
+      } else if (dep.target === "employee" || dep.masterCode === "EMP-01") {
+        window.erpEmployeeMaster?.open();
+      } else if (dep.masterCode && window.erpStdMasters?.openByCode) {
+        window.erpStdMasters.openByCode(dep.masterCode);
+      } else if (dep.masterSlug && window.erpStdMasters?.open) {
+        window.erpStdMasters.open(dep.masterSlug);
+      } else {
+        notify(`Open ${dep.masterTitle || dep.masterCode} from the Master Directory.`, "info");
+      }
+    }
+
+    function renderDependencies(depsList) {
+      const panel = el("empDepsPanel");
+      if (!panel) return;
+      const list = Array.isArray(depsList) ? depsList : [];
+      if (!list.length) {
+        panel.hidden = true;
+        panel.innerHTML = "";
+        return;
+      }
+      panel.hidden = false;
+      panel.innerHTML = `
+        <div class="emp-deps-title">Supporting Master Dependencies (${list.length})</div>
+        <div class="emp-deps-grid">
+          ${list.map((d, idx) => {
+            const isWarn = d.status !== "CONNECTED";
+            const rel = d.required ? "Mandatory" : "Optional";
+            const canOpen = d.masterCode && d.masterCode !== "BRN-01";
+            return `
+              <div class="emp-dep-card ${isWarn ? "is-warn" : ""}">
+                <div class="emp-dep-head">
+                  <strong>${esc(d.masterTitle || d.fieldLabel)}</strong>
+                  ${canOpen ? `<button type="button" class="emp-btn emp-btn-sm" data-open-dep="${idx}">Open →</button>` : ""}
+                </div>
+                <div class="emp-dep-meta">${esc(d.fieldLabel)} · ${rel} · ${d.totalCount ?? 0} total (${d.activeCount ?? 0} active)</div>
+                ${d.warning ? `<div class="emp-dep-warn">${esc(d.warning)}</div>` : ""}
+              </div>`;
+          }).join("")}
+        </div>`;
+      panel.querySelectorAll("[data-open-dep]").forEach((btn) => {
+        btn.onclick = () => openSupportingMaster(list[Number(btn.dataset.openDep)]);
+      });
+    }
+
     function populateStaticSelects() {
-      const brSel = el("emp_branch");
-      const curBr = brSel.value || state.form.assigned_branch_id || "";
-      brSel.innerHTML = `<option value="">Select Branch</option>` +
-        state.options.branches.map((b) => `<option value="${b.branch_id}">${esc(b.label)}</option>`).join("");
-      brSel.value = curBr ? String(curBr) : "";
-
-      const mgSel = el("emp_manager");
-      const curMg = mgSel.value || state.form.reporting_manager_id || "";
-      mgSel.innerHTML = `<option value="">Select Reporting Manager</option>` +
-        state.options.managers
-          .filter((m) => m.employee_id !== Number(state.form.employee_id || 0))
-          .map((m) => `<option value="${m.employee_id}">${esc(m.label)}</option>`).join("");
-      mgSel.value = curMg ? String(curMg) : "";
-
       const dFilter = el("empFilterDept");
       const curDept = dFilter.value || "";
       dFilter.innerHTML = `<option value="">All Departments</option>` +
-        state.options.departments.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
+        (state.options.departments || []).map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join("");
       dFilter.value = curDept;
     }
 
-    // Wire searchable/creatable single-value comboboxes (zero duplicate pill chips)
+    // Wire searchable live FK lookup comboboxes (and keep draft-create ONLY for salary_structure)
     function closeAllCombos(except) {
       host.querySelectorAll(".emp-combo-menu").forEach((m) => {
         if (m !== except) m.hidden = true;
@@ -984,13 +1127,43 @@
 
     host.querySelectorAll(".emp-field[data-combo]").forEach((wrap) => {
       const key = wrap.dataset.combo;
-      const draftKey = wrap.dataset.draft;
+      const draftKey = wrap.dataset.draft; // Only present on salary_structure
+      const link = EMP_COMBO_LINKS[key] || null;
       const input = wrap.querySelector(".emp-input");
       const toggle = wrap.querySelector(".emp-combo-toggle");
       const menu = wrap.querySelector(".emp-combo-menu");
       let hiIdx = -1;
+      let searchTimer = null;
 
-      function renderMenu(filterText) {
+      async function renderLinkedMenu(filterText) {
+        const qRaw = String(filterText || "").trim();
+        try {
+          const res = await api(`/api/std-masters/lookup/${encodeURIComponent(link.target)}?q=${encodeURIComponent(qRaw)}&includeInactive=1`);
+          let recs = Array.isArray(res.records) ? res.records : [];
+          if (key === "reporting_manager_id" && Number(state.form.employee_id) > 0) {
+            recs = recs.filter((r) => String(r.id) !== String(state.form.employee_id));
+          }
+          let html = recs.slice(0, 40).map((r) => {
+            const inactive = String(r.status || "").toUpperCase() === "INACTIVE";
+            const label = `${r.display || (r.code ? `${r.code} | ${r.name}` : r.name)}  [#${r.id}]${inactive ? " · INACTIVE" : ""}`;
+            return `<div class="emp-combo-opt ${inactive ? "is-disabled" : ""}" data-id="${esc(r.id)}" data-code="${esc(r.code || "")}" data-name="${esc(r.name || "")}" data-inactive="${inactive ? "1" : "0"}">${esc(label)}</div>`;
+          }).join("");
+          if (!html) {
+            html = `<div class="emp-combo-empty">${qRaw ? `No matching records for "${esc(qRaw)}" (searched ID, Code & Name)` : "No records found in supporting master."}</div>`;
+          }
+          menu.innerHTML = html;
+          hiIdx = -1;
+          closeAllCombos(menu);
+          menu.hidden = false;
+        } catch (e) {
+          menu.innerHTML = `<div class="emp-combo-empty" style="color:#b91c1c;">Lookup error: ${esc(e.message)}</div>`;
+          hiIdx = -1;
+          closeAllCombos(menu);
+          menu.hidden = false;
+        }
+      }
+
+      function renderLocalMenu(filterText) {
         const q = String(filterText || "").trim().toLowerCase();
         const list = getOptionList(key);
         const matches = q ? list.filter((x) => String(x).toLowerCase().includes(q)) : list.slice(0, 60);
@@ -1008,7 +1181,29 @@
         menu.hidden = false;
       }
 
-      async function pickOption(val, isCreate) {
+      function scheduleMenu(text) {
+        if (link) {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(() => renderLinkedMenu(text), 110);
+        } else {
+          renderLocalMenu(text);
+        }
+      }
+
+      async function pickLinkedOption(opt) {
+        if (opt.dataset.inactive === "1") return;
+        const id = opt.dataset.id || "";
+        const code = opt.dataset.code || "";
+        const name = opt.dataset.name || "";
+        state.form[link.idCol] = id;
+        state.form[link.codeCol] = code;
+        state.form[link.nameCol] = name;
+        input.value = name;
+        updateFkHint(key);
+        menu.hidden = true;
+      }
+
+      async function pickLocalOption(val, isCreate) {
         input.value = val;
         menu.hidden = true;
         if (isCreate && draftKey) {
@@ -1026,13 +1221,20 @@
         }
       }
 
-      input.addEventListener("focus", () => renderMenu(input.value));
-      input.addEventListener("input", () => renderMenu(input.value));
+      input.addEventListener("focus", () => scheduleMenu(input.value));
+      input.addEventListener("input", () => {
+        if (link) {
+          state.form[link.idCol] = "";
+          state.form[link.codeCol] = "";
+          updateFkHint(key);
+        }
+        scheduleMenu(input.value);
+      });
       input.addEventListener("keydown", (e) => {
-        const optsEls = [...menu.querySelectorAll(".emp-combo-opt")];
+        const optsEls = [...menu.querySelectorAll(".emp-combo-opt:not(.is-disabled)")];
         if (e.key === "ArrowDown") {
           e.preventDefault();
-          if (menu.hidden) { renderMenu(input.value); return; }
+          if (menu.hidden) { scheduleMenu(input.value); return; }
           hiIdx = Math.min(optsEls.length - 1, hiIdx + 1);
           optsEls.forEach((o, i) => o.classList.toggle("is-hi", i === hiIdx));
           optsEls[hiIdx]?.scrollIntoView({ block: "nearest" });
@@ -1044,8 +1246,9 @@
         } else if (e.key === "Enter" && !menu.hidden && hiIdx >= 0 && optsEls[hiIdx]) {
           e.preventDefault();
           const opt = optsEls[hiIdx];
-          if (opt.dataset.create) pickOption(opt.dataset.create, true);
-          else pickOption(opt.dataset.val, false);
+          if (link) pickLinkedOption(opt);
+          else if (opt.dataset.create) pickLocalOption(opt.dataset.create, true);
+          else pickLocalOption(opt.dataset.val, false);
         } else if (e.key === "Escape") {
           menu.hidden = true;
         }
@@ -1053,22 +1256,37 @@
       toggle.addEventListener("click", (e) => {
         e.stopPropagation();
         if (!menu.hidden) menu.hidden = true;
-        else { renderMenu(""); input.focus(); }
+        else {
+          if (link) renderLinkedMenu("");
+          else renderLocalMenu("");
+          input.focus();
+        }
       });
       menu.addEventListener("mousedown", (e) => {
         const opt = e.target.closest(".emp-combo-opt");
-        if (!opt) return;
+        if (!opt || opt.classList.contains("is-disabled")) return;
         e.preventDefault();
-        if (opt.dataset.create) pickOption(opt.dataset.create, true);
-        else pickOption(opt.dataset.val, false);
+        if (link) pickLinkedOption(opt);
+        else if (opt.dataset.create) pickLocalOption(opt.dataset.create, true);
+        else pickLocalOption(opt.dataset.val, false);
       });
     });
 
-    document.addEventListener("click", (e) => {
+    const onDocClick = (e) => {
+      const root = el("empMasterRoot");
+      if (!root || !document.body.contains(root)) {
+        document.removeEventListener("click", onDocClick);
+        return;
+      }
+      if (!e.target.closest(".emp-exp-wrap")) {
+        const expMenu = el("empExpMenu");
+        if (expMenu) expMenu.hidden = true;
+      }
       if (!host.contains(e.target) || !e.target.closest(".emp-combo")) {
         closeAllCombos(null);
       }
-    });
+    };
+    document.addEventListener("click", onDocClick);
 
     function updatePhotoPreview() {
       const box = el("empPhotoPreview");
@@ -1090,6 +1308,13 @@
         const inp = f.elements.namedItem(k);
         if (inp && inp.type !== "file") inp.value = v ?? "";
       });
+      // Populate display values for FK-backed branch & manager combos
+      if (el("emp_branch")) {
+        el("emp_branch").value = state.form.branch_name || "";
+      }
+      if (el("emp_manager")) {
+        el("emp_manager").value = state.form.reporting_manager_name || "";
+      }
       const isEdit = Number(state.form.employee_id) > 0;
       el("emp_id_disp").value = isEdit ? String(state.form.employee_id) : "";
       el("emp_created_at_disp").value = isEdit ? fmtDateTime(state.form.created_at) : "Auto on save";
@@ -1106,6 +1331,7 @@
       el("empFormDeleteBtn").hidden = !isEdit;
       el("empFormApproveBtn").hidden = !isEdit || state.form.approval_status === "APPROVED";
       populateStaticSelects();
+      updateAllFkHints();
       updatePhotoPreview();
       renderDocs();
     }
@@ -1117,12 +1343,11 @@
         if (!inp.name || inp.type === "file" || inp.name.endsWith("_disp")) continue;
         data[inp.name] = inp.value;
       }
+      Object.values(EMP_COMBO_LINKS).forEach((link) => {
+        data[link.idCol] = state.form[link.idCol] || "";
+        data[link.codeCol] = state.form[link.codeCol] || "";
+      });
       if (state.photoDirty) data.profile_photo = state.form.profile_photo || "";
-      const mgrSel = el("emp_manager");
-      if (mgrSel.value) {
-        const mgr = state.options.managers.find((m) => String(m.employee_id) === String(mgrSel.value));
-        if (mgr) data.reporting_manager_name = mgr.employee_name;
-      }
       return { ...data, ...extra };
     }
 
@@ -1325,7 +1550,9 @@
       try {
         const res = await api(`${API_BASE}/options`);
         state.options = { ...state.options, ...(res.options || {}) };
+        state.dependencies = Array.isArray(res.dependencies) ? res.dependencies : [];
         populateStaticSelects();
+        renderDependencies(state.dependencies);
       } catch (e) {
         notify(`Could not load master dropdowns: ${e.message}`, "error");
       }
@@ -1555,22 +1782,28 @@
           return;
         }
         el("empImportRegBody").innerHTML = `
-          <table class="emp-table" style="min-width:720px;">
+          <table class="emp-table" style="min-width:820px;">
             <thead><tr>
-              <th>Date &amp; Time</th><th>File Name</th><th>Total</th><th>Inserted</th><th>Updated</th><th>Errors</th><th>Status</th><th>Imported By</th>
+              <th>Date &amp; Time</th><th>File Name</th><th>Mode</th><th>Total</th><th>Inserted</th><th>Updated</th><th>Skipped</th><th>Errors</th><th>Status</th><th>Imported By</th>
             </tr></thead>
             <tbody>
-              ${rows.map((r) => `
+              ${rows.map((r) => {
+                const st = r.batch_status || r.import_status || "COMPLETED";
+                const tagCls = st === "COMPLETED" ? "APPROVED" : st === "PARTIAL" ? "PENDING" : "DRAFT";
+                return `
                 <tr>
                   <td style="white-space:nowrap;font-family:'Roboto Mono',monospace;font-size:12px;">${fmtDateTime(r.created_at)}</td>
                   <td><strong>${esc(r.file_name)}</strong></td>
-                  <td class="num">${r.total_rows}</td>
-                  <td class="num" style="color:#15803d;font-weight:700;">${r.inserted_count}</td>
-                  <td class="num" style="color:#0369a1;font-weight:700;">${r.updated_count}</td>
-                  <td class="num" style="color:${r.error_count ? "#b91c1c" : "#64748b"};font-weight:700;">${r.error_count}</td>
-                  <td>${approvalTag(r.import_status === "COMPLETED" ? "APPROVED" : r.import_status === "PARTIAL" ? "PENDING" : "DRAFT").replace(/>[^<]+</, `>${esc(r.import_status)}<`)}</td>
+                  <td style="text-transform:uppercase;font-size:11px;font-weight:700;">${esc(r.import_mode || "skip")}</td>
+                  <td class="num">${r.total_rows ?? 0}</td>
+                  <td class="num" style="color:#15803d;font-weight:700;">${r.inserted_count ?? 0}</td>
+                  <td class="num" style="color:#0369a1;font-weight:700;">${r.updated_count ?? 0}</td>
+                  <td class="num" style="color:#b45309;font-weight:700;">${r.skipped_count ?? 0}</td>
+                  <td class="num" style="color:${r.error_count ? "#b91c1c" : "#64748b"};font-weight:700;">${r.error_count ?? 0}</td>
+                  <td>${approvalTag(tagCls).replace(/>[^<]+</, `>${esc(st)}<`)}</td>
                   <td>${esc(r.imported_by || "—")}</td>
-                </tr>`).join("")}
+                </tr>`;
+              }).join("")}
             </tbody>
           </table>`;
       } catch (e) {
@@ -1648,14 +1881,26 @@
     // Excel buttons
     el("empDlTemplateBtn").onclick = () => downloadWithAuth(`${API_BASE}/excel/template`, "Employee_Master_Template.xlsx").catch((e) => notify(e.message, "error"));
     el("empSampleTemplateBtn").onclick = () => downloadWithAuth(`${API_BASE}/excel/sample`, "Employee_Master_Sample.xlsx").catch((e) => notify(e.message, "error"));
-    el("empExportExcelBtn").onclick = () => {
-      const p = new URLSearchParams();
-      if (el("empSearch").value.trim()) p.set("q", el("empSearch").value.trim());
-      if (el("empFilterDept").value) p.set("dept", el("empFilterDept").value);
-      if (el("empFilterStatus").value) p.set("status", el("empFilterStatus").value);
-      if (el("empFilterApproval").value) p.set("approval", el("empFilterApproval").value);
-      downloadWithAuth(`${API_BASE}/excel/export?${p.toString()}`, "Employee_Master_Register.xlsx").catch((e) => notify(e.message, "error"));
+    el("empExportExcelBtn").onclick = (e) => {
+      e.stopPropagation();
+      const m = el("empExpMenu");
+      if (m) m.hidden = !m.hidden;
     };
+    host.querySelectorAll("[data-emp-scope]").forEach((btn) => {
+      btn.onclick = () => {
+        const scope = btn.dataset.empScope || "all";
+        const m = el("empExpMenu");
+        if (m) m.hidden = true;
+        const p = new URLSearchParams({ scope });
+        if (scope === "filtered") {
+          if (el("empSearch").value.trim()) p.set("q", el("empSearch").value.trim());
+          if (el("empFilterDept").value) p.set("dept", el("empFilterDept").value);
+          if (el("empFilterStatus").value) p.set("status", el("empFilterStatus").value);
+          if (el("empFilterApproval").value) p.set("approval", el("empFilterApproval").value);
+        }
+        downloadWithAuth(`${API_BASE}/excel/export?${p.toString()}`, `Employee_Master_${scope}.xlsx`).catch((e) => notify(e.message, "error"));
+      };
+    });
     el("empUploadExcelBtn").onclick = () => { resetExcelModal(); el("empExcelModal").hidden = false; };
     el("empImportRegBtn").onclick = openImportRegister;
 
@@ -1724,6 +1969,7 @@
           body: JSON.stringify({
             file_name: state.excelFileName || "employees.xlsx",
             approval_status: el("empImportStatusSel").value,
+            conflictMode: el("empImportConflictSel")?.value || "skip",
             rows: state.excelParsed.validRows,
             errors: state.excelParsed.errors
           })
@@ -1731,7 +1977,7 @@
         el("empExcelModal").hidden = true;
         await loadOptions();
         await loadRegister();
-        notify(`Import complete: ${res.inserted} inserted, ${res.updated} updated, ${res.errorCount} errors.`, "ok");
+        notify(`Import complete: ${res.inserted} inserted, ${res.updated} updated, ${res.skipped || 0} skipped, ${res.errorCount} errors.`, "ok");
       } catch (e) {
         notify(e.message, "error");
         el("empImportBtn").disabled = false;

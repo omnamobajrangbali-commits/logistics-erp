@@ -11,15 +11,15 @@ const GROUP_NAMES = {
   "05": "Vehicle & Fleet",
   "06": "Vehicle Compliance",
   "07": "Driver & Manpower",
-  "08": "Operations & Logistics",
+  "08": "Transport & Trip",
   "09": "Fuel Management",
-  "10": "Maintenance & Workshop",
+  "10": "Maintenance & Repair",
   "11": "Tyre Management",
-  "12": "Inventory & Spare Parts",
-  "13": "Route, Toll & Expense",
-  "14": "Warehouse & Yard",
-  "15": "Insurance & Accident",
-  "16": "Document & System"
+  "12": "Inventory & Stores",
+  "13": "Toll & Expense",
+  "14": "Location & Infrastructure",
+  "15": "Accident, Claims & Risk",
+  "16": "Document & Notification"
 };
 
 // External core ERP master lookup definitions (mapped to real PostgreSQL tables)
@@ -57,7 +57,7 @@ const EXTERNAL_LOOKUPS = {
   gl_account: {
     code: "GL-01",
     title: "Chart of Accounts (GL) Master",
-    fkTable: "public.gl_accounts(gl_account_id)",
+    fkTable: "public.gl_accounts(id)",
     sheetName: "GL_ACCOUNT_LOOKUP"
   },
   gst_rate: {
@@ -166,12 +166,14 @@ function describeLookupTarget(target) {
   };
 }
 
-async function safeQuery(pool, sql, params) {
+async function safeQuery(pool, sql, params, label = "lookup") {
   try {
     const r = await pool.query(sql, params);
-    return r.rows || [];
-  } catch {
-    return [];
+    return { rows: r.rows || [], error: null };
+  } catch (err) {
+    const msg = err?.message || String(err);
+    console.warn(`LOOKUP QUERY WARNING [${label}]:`, err?.code || "", msg);
+    return { rows: [], error: { code: err?.code || "QUERY_ERROR", message: msg } };
   }
 }
 
@@ -194,54 +196,54 @@ function filterLookupRecords(records, q) {
 }
 
 /**
- * Returns rich lookup records: [{ id, code, name, status, display }]
- * Supports ID, Code, and Name partial search.
+ * Returns rich lookup result: { records: [{ id, code, name, status, display }], error }
+ * Supports ID, Code, and Name partial search and surfaces SQL errors cleanly.
  */
-async function fetchLookupRecords(pool, cid, target, opts = {}) {
+async function fetchLookupResult(pool, cid, target, opts = {}) {
   const q = clean(opts.q, 120);
   const activeOnly = Boolean(opts.activeOnly);
   const limit = Math.min(Math.max(Number(opts.limit) || 500, 1), 1000);
-  let rows = [];
+  let res = { rows: [], error: null };
 
   if (target === "company") {
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
-      "SELECT company_id AS id, COALESCE(company_short_name, 'CMP-' || company_id::text) AS code, company_legal_name AS name, 'ACTIVE' AS status FROM public.company_master ORDER BY company_legal_name LIMIT 300",
-      []
+      "SELECT company_id AS id, COALESCE(NULLIF(trade_display_name,''), 'CMP-' || company_id::text) AS code, company_legal_name AS name, 'ACTIVE' AS status FROM public.company_master ORDER BY company_legal_name LIMIT 300",
+      [],
+      target
     );
-    rows = raw;
   } else if (target === "branch") {
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
       "SELECT branch_id AS id, COALESCE(branch_code, 'BRN-' || branch_id::text) AS code, branch_name AS name, CASE WHEN is_active THEN 'ACTIVE' ELSE 'INACTIVE' END AS status FROM public.branch_master WHERE company_id=$1 ORDER BY is_default DESC, branch_name LIMIT 500",
-      [cid]
+      [cid],
+      target
     );
-    rows = raw;
   } else if (target === "department") {
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
       "SELECT department_id AS id, department_code AS code, department_name AS name, status FROM public.erp_department_master WHERE company_id=$1 ORDER BY department_name LIMIT 500",
-      [cid]
+      [cid],
+      target
     );
-    rows = raw;
   } else if (target === "employee" || target === "driver") {
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
       `SELECT employee_id AS id, employee_code AS code, employee_name AS name,
               COALESCE(status, 'Active') AS status, COALESCE(designation,'') AS meta
        FROM public.employees WHERE company_id=$1 ORDER BY employee_name LIMIT 800`,
-      [cid]
+      [cid],
+      target
     );
-    rows = raw;
   } else if (target === "gl_account") {
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
-      "SELECT gl_account_id AS id, gl_code AS code, account_name AS name, status FROM public.gl_accounts WHERE company_id=$1 AND is_group=FALSE ORDER BY gl_code LIMIT 800",
-      [cid]
+      "SELECT id, gl_code AS code, account_name AS name, status FROM public.gl_accounts WHERE company_id=$1 AND is_group=FALSE ORDER BY gl_code LIMIT 800",
+      [cid],
+      target
     );
-    rows = raw;
   } else if (target === "gst_rate") {
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
       `SELECT MIN(id) AS id,
               'GST-' || TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM igst_rate::text)) AS code,
@@ -250,64 +252,77 @@ async function fetchLookupRecords(pool, cid, target, opts = {}) {
        FROM public.tcm_gst_service_item
        WHERE company_id=$1 AND igst_rate IS NOT NULL
        GROUP BY igst_rate ORDER BY igst_rate LIMIT 100`,
-      [cid]
+      [cid],
+      target
     );
-    rows = raw;
   } else if (EXTERNAL_LOOKUPS[target]?.roleCode) {
     const role = EXTERNAL_LOOKUPS[target].roleCode;
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
       `SELECT DISTINCT pm.party_id AS id,
               COALESCE(NULLIF(pm.party_code,''), 'PRT-' || pm.party_id::text) AS code,
               pm.legal_name AS name,
               COALESCE(pm.party_status, 'Active') AS status
        FROM public.party_master pm
-       LEFT JOIN public.party_roles pr ON pr.company_id=pm.company_id AND pr.party_id=pm.party_id AND pr.is_active=TRUE
-       WHERE pm.company_id=$1 AND (pr.role_code=$2 OR pr.role_code IS NULL)
+       INNER JOIN public.party_roles pr ON pr.company_id=pm.company_id AND pr.party_id=pm.party_id AND pr.is_active=TRUE
+       WHERE pm.company_id=$1 AND pr.role_code=$2
        ORDER BY pm.legal_name LIMIT 800`,
-      [cid, role]
+      [cid, role],
+      target
     );
-    rows = raw;
   } else if (target === "vehicle") {
-    let raw = await safeQuery(
+    res = await safeQuery(
       pool,
-      "SELECT vehicle_id AS id, registration_no AS code, COALESCE(NULLIF(vehicle_name,''), registration_no) AS name, COALESCE(status,'ACTIVE') AS status FROM public.erp_vehicles WHERE company_id=$1 ORDER BY registration_no LIMIT 800",
-      [cid]
+      `SELECT v.vehicle_id AS id,
+              COALESCE(NULLIF(c.reg_no,''), NULLIF(v.vehicle_code,''), 'VHC-' || v.vehicle_id::text) AS code,
+              COALESCE(NULLIF(TRIM(CONCAT(COALESCE(v.manufacturer,''), ' ', COALESCE(v.variant_model,''))),''), NULLIF(c.reg_no,''), v.vehicle_code) AS name,
+              CASE WHEN COALESCE(v.is_active, TRUE) THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
+       FROM public.erp_vehicles v
+       LEFT JOIN public.erp_vehicle_compliance c ON c.company_id=v.company_id AND c.vehicle_id=v.vehicle_id
+       WHERE v.company_id=$1
+       ORDER BY code, name LIMIT 800`,
+      [cid],
+      target
     );
-    if (!raw.length) {
-      raw = await safeQuery(
-        pool,
-        "SELECT id, registration_number AS code, COALESCE(NULLIF(vehicle_make,''), registration_number) AS name, COALESCE(status,'ACTIVE') AS status FROM public.vehicles WHERE company_id=$1 ORDER BY registration_number LIMIT 800",
-        [cid]
-      );
-    }
-    rows = raw;
   } else if (BY_SLUG[target]) {
-    const raw = await safeQuery(
+    res = await safeQuery(
       pool,
       "SELECT record_id AS id, record_code AS code, record_name AS name, status FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 ORDER BY record_name, record_code LIMIT 1000",
-      [cid, target]
+      [cid, target],
+      target
     );
-    rows = raw;
+  } else {
+    return { records: [], error: { code: "UNKNOWN_TARGET", message: `Unknown lookup target "${target}"` } };
   }
 
-  let normalized = rows.map((r) => {
-    const id = Number(r.id);
+  let normalized = (res.rows || []).map((r) => {
+    const rawIdStr = String(r.id ?? "").trim();
+    const isIntId = /^\d+$/.test(rawIdStr) && Number.isSafeInteger(Number(rawIdStr));
+    const normId = isIntId ? Number(rawIdStr) : rawIdStr;
     const code = clean(r.code, 80);
     const name = clean(r.name, 240);
     const status = normalizeStatus(r.status);
     return {
-      id: Number.isFinite(id) ? id : String(r.id || ""),
+      id: normId,
       code,
       name,
       status,
-      display: code && name && code !== name ? `${code} | ${name}` : (name || code || String(id))
+      display: code && name && code !== name ? `${code} | ${name}` : (name || code || rawIdStr)
     };
   });
 
   if (activeOnly) normalized = normalized.filter((r) => r.status !== "INACTIVE");
   if (q) normalized = filterLookupRecords(normalized, q);
-  return normalized.slice(0, limit);
+  return { records: normalized.slice(0, limit), error: res.error };
+}
+
+/**
+ * Returns rich lookup records: [{ id, code, name, status, display }]
+ * Backward-compatible array wrapper around fetchLookupResult.
+ */
+async function fetchLookupRecords(pool, cid, target, opts = {}) {
+  const result = await fetchLookupResult(pool, cid, target, opts);
+  return result.records;
 }
 
 /**
@@ -323,14 +338,15 @@ async function getMasterDependencies(pool, cid, schema) {
   const cache = new Map();
   await Promise.all(
     uniqueTargets.map(async (t) => {
-      const records = await fetchLookupRecords(pool, cid, t, { activeOnly: false, limit: 1000 });
-      cache.set(t, records);
+      const result = await fetchLookupResult(pool, cid, t, { activeOnly: false, limit: 1000 });
+      cache.set(t, result);
     })
   );
 
   return lookupFields.map((f) => {
     const meta = describeLookupTarget(f.lookup);
-    const recs = cache.get(f.lookup) || [];
+    const entry = cache.get(f.lookup) || { records: [], error: null };
+    const recs = entry.records || [];
     const totalCount = recs.length;
     const activeCount = recs.filter((r) => r.status === "ACTIVE").length;
     const draftCount = recs.filter((r) => r.status === "DRAFT").length;
@@ -338,7 +354,10 @@ async function getMasterDependencies(pool, cid, schema) {
     const usableCount = activeCount + draftCount;
     let status = "CONNECTED";
     let warning = "";
-    if (totalCount === 0) {
+    if (entry.error) {
+      status = "LOOKUP_ERROR";
+      warning = `Unable to read ${meta.title}: ${entry.error.message}`;
+    } else if (totalCount === 0) {
       status = "EMPTY";
       warning = `Please create records in ${meta.title} before using the ${f.label} field.`;
     } else if (usableCount === 0) {
@@ -361,7 +380,8 @@ async function getMasterDependencies(pool, cid, schema) {
       draftCount,
       inactiveCount,
       status,
-      warning
+      warning,
+      lookupError: entry.error ? entry.error.message : null
     };
   });
 }
@@ -473,6 +493,7 @@ module.exports = {
   EXTERNAL_LOOKUPS,
   describeLookupTarget,
   safeSheetName,
+  fetchLookupResult,
   fetchLookupRecords,
   getMasterDependencies,
   buildDependencyMap,

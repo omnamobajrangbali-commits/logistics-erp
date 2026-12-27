@@ -1352,7 +1352,10 @@ async function runStartupSchemas() {
         ["TAX MASTER", () => taxMasterApi.ensureSchema(pool).then(() => taxMasterApi.seedFromDefaultFile(pool))],
         ["GST-001", () => gstModuleApi.ensureSchema(pool)],
         ["TAX-COMPLIANCE-MASTER", () => taxComplianceApi.ensureSchema(pool)],
-        ["VHC-01", () => vhcBasicApi.ensureSchema(pool)]
+        ["VHC-01", () => vhcBasicApi.ensureSchema(pool)],
+        ["STD MASTERS", () => stdMastersApi.ensureSchema(pool)],
+        ["DEPARTMENT MASTER", () => departmentMasterApi.ensureSchema(pool)],
+        ["EMPLOYEE MASTER", () => employeeMasterApi.ensureSchema(pool)]
     ];
     for (const [label, fn] of tasks) {
         try {
