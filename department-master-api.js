@@ -88,11 +88,16 @@ async function handle(ctx){
     if(!h.rowCount)return deny(res,400,"Selected Department Head is not an employee in this company");
     body.department_head_name=h.rows[0].employee_name;
    }
-   const r=await pool.query(`INSERT INTO public.erp_department_master(company_id,department_code,department_name,description,department_head_employee_id,department_head_name,status,remarks,created_by,updated_by)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)
-    ON CONFLICT(company_id,department_code) DO UPDATE SET department_name=EXCLUDED.department_name,description=EXCLUDED.description,department_head_employee_id=EXCLUDED.department_head_employee_id,department_head_name=EXCLUDED.department_head_name,status=EXCLUDED.status,remarks=EXCLUDED.remarks,updated_by=EXCLUDED.updated_by,updated_at=NOW()
-    RETURNING department_id,department_code,department_name,description,department_head_employee_id,department_head_name,status,remarks,created_at,updated_at`,
-    [cid,code,name,clean(body.description,1000),headId,clean(body.department_head_name,180)||null,body.status==="INACTIVE"?"INACTIVE":"ACTIVE",clean(body.remarks,1000),user?.user_id||null]);
+   const values=[code,name,clean(body.description,1000),headId,clean(body.department_head_name,180)||null,body.status==="INACTIVE"?"INACTIVE":"ACTIVE",clean(body.remarks,1000),user?.user_id||null,cid];
+   let r;
+   if(Number(body.department_id)>0){
+    r=await pool.query(`UPDATE public.erp_department_master SET department_code=$1,department_name=$2,description=$3,department_head_employee_id=$4,department_head_name=$5,status=$6,remarks=$7,updated_by=$8,updated_at=NOW() WHERE company_id=$9 AND department_id=$10 RETURNING department_id,department_code,department_name,description,department_head_employee_id,department_head_name,status,remarks,created_at,updated_at`,[...values,Number(body.department_id)]);
+    if(!r.rowCount)return deny(res,404,"DEPARTMENT NOT FOUND");
+   }else{
+    r=await pool.query(`INSERT INTO public.erp_department_master(department_code,department_name,description,department_head_employee_id,department_head_name,status,remarks,created_by,updated_by,company_id)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$8,$9)
+     RETURNING department_id,department_code,department_name,description,department_head_employee_id,department_head_name,status,remarks,created_at,updated_at`,values);
+   }
    return sendJson(res,200,{success:true,row:r.rows[0]});
   }
   if(req.method==="DELETE"){
