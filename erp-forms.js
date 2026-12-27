@@ -1454,7 +1454,7 @@ function renderCentralizedMasterWorkspace(host){
     ["Company Master","CMP-01"],
     ["Branch Master","BRN-01"],
     ["Business Unit Master"],
-    ["Department Master"],
+    ["Department Master","DEP-01"],
     ["Division Master"],
     ["Employee Master","EMP-01"],
     ["Designation Master"],
