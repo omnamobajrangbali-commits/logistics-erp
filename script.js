@@ -2683,9 +2683,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (code === "DEP-01") {
       prepareWorkspaceModuleScreen("MASTER · DEPARTMENT MASTER", "DEP-01");
-      window.erpDepartmentMaster?.open?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
-      setTcodeStatus("OPENED MASTER · DEP-01 DEPARTMENT MASTER", "success");
-      if (input) input.value = "DEP-01";
+      const opened = window.erpDepartmentMaster?.open?.({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      if (opened) {
+        setTcodeStatus("OPENED MASTER · DEP-01 DEPARTMENT MASTER", "success");
+        if (input) input.value = "DEP-01";
+      } else {
+        setTcodeStatus("DEP-01 COULD NOT OPEN — ACTIVE COMPANY OR WINDOW MANAGER IS MISSING", "error");
+      }
       return;
     }
 
