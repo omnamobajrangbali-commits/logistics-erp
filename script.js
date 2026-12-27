@@ -430,7 +430,7 @@ document.addEventListener("DOMContentLoaded", function () {
             if (opts.fyContext.from) document.documentElement.dataset.periodFrom = String(opts.fyContext.from);
             if (opts.fyContext.to) document.documentElement.dataset.periodTo = String(opts.fyContext.to);
         }
-        initializeFinancialPeriod(companyId, { preserveDataset: Boolean(opts.quietFy) });
+        const financialPeriodReady = initializeFinancialPeriod(companyId, { preserveDataset: Boolean(opts.quietFy) });
 
         window.__erpBranchBeforeFY = false;
         window.__erpBranchFromFY = false;
@@ -442,7 +442,17 @@ document.addEventListener("DOMContentLoaded", function () {
             if (moduleScreen) moduleScreen.hidden = false;
             if (moduleExplorer) moduleExplorer.hidden = true;
             if (explorerFrame) explorerFrame.hidden = true;
-            setTimeout(() => window.erpTcodeRouter?.open(pendingTcode, { forceSameTab: true }), 0);
+            Promise.resolve(financialPeriodReady).then(() => {
+                setTimeout(() => {
+                    const router = window.erpTcodeRouter;
+                    if (router?.open) router.open(pendingTcode, { forceSameTab: true });
+                    else console.error("[ERP] T-Code router is unavailable after financial period initialization:", pendingTcode);
+                }, 0);
+            }).catch(error => {
+                console.error("[ERP] Financial period initialization failed before opening T-Code:", error);
+                const status = document.getElementById("globalTcodeStatus");
+                if (status) { status.textContent = "FINANCIAL PERIOD COULD NOT INITIALIZE — " + pendingTcode + " NOT OPENED"; status.className = "tcode-status is-error"; }
+            });
         } else {
             window.erpWindowManager?.clearAll?.();
             if (moduleWorkspace) moduleWorkspace.hidden = true;
