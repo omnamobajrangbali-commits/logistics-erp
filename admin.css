@@ -46,3 +46,7 @@
 @keyframes erpRefreshCircleSpin{to{transform:rotate(360deg)}}
 @media(max-width:520px){.erp-refresh-circle-btn{width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;max-height:42px!important;flex-basis:42px!important}.erp-refresh-circle-btn .erp-refresh-icon{width:19px!important;height:19px!important;flex-basis:19px!important}}
 @media(prefers-reduced-motion:reduce){.erp-refresh-circle-btn,.erp-refresh-circle-btn .erp-refresh-icon{transition:none!important;animation:none!important}.erp-refresh-circle-btn.is-refreshing .erp-refresh-icon,.erp-refresh-circle-btn:active .erp-refresh-icon{animation:none!important}}
+
+/* Keep delegated click handlers targeting the original button, not its decorative children. */
+.erp-refresh-circle-btn .erp-refresh-icon,.erp-refresh-circle-btn .erp-refresh-label{pointer-events:none!important}
+.erp-refresh-circle-btn::after{content:none!important}
