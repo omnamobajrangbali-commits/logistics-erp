@@ -2107,3 +2107,71 @@
 #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-time{flex:0 0 auto;margin-top:2px;padding:0;font-size:14px;line-height:1.15;background:transparent!important;border:0!important;box-shadow:none!important}
 #erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-date{flex:0 0 auto;margin-top:2px;font-size:7px;line-height:1.2;text-align:center;background:transparent!important;border:0!important;box-shadow:none!important}
 @media(max-height:820px){#erpLoginPanel.raja-security-panel .raja-security-panel__left .grand-clock-stage{height:94px}}
+
+
+/* RAJA ERP · seamless contact marquee below the Admin Login actions */
+#erpLoginPanel.raja-security-panel .raja-security-marquee {
+  width: 100%;
+  min-width: 0;
+  min-height: 58px;
+  margin: clamp(18px, 3vh, 30px) 0 2px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid #c4d8eb;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #f8fcff 0%, #e8f3fc 48%, #dcecf9 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.95), 0 3px 9px rgba(30,75,112,.07);
+}
+#erpLoginPanel.raja-security-panel .raja-security-marquee__track {
+  display: flex;
+  flex: 0 0 auto;
+  width: max-content;
+  min-width: 200%;
+  align-items: center;
+  animation: rajaSecurityMarqueeScroll 24s linear infinite;
+  will-change: transform;
+}
+#erpLoginPanel.raja-security-panel .raja-security-marquee__group {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: clamp(22px, 3vw, 38px);
+  padding-right: clamp(22px, 3vw, 38px);
+  white-space: nowrap;
+}
+#erpLoginPanel.raja-security-panel .raja-security-marquee__group span {
+  flex: 0 0 auto;
+  color: #174f7a;
+  font-size: clamp(11px, 1.15vw, 13px);
+  font-weight: 900;
+  letter-spacing: .14em;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255,255,255,.9);
+}
+#erpLoginPanel.raja-security-panel .raja-security-marquee:hover .raja-security-marquee__track {
+  animation-play-state: paused;
+}
+@keyframes rajaSecurityMarqueeScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (max-width: 600px) {
+  #erpLoginPanel.raja-security-panel .raja-security-marquee {
+    min-height: 52px;
+    margin-top: 16px;
+    padding: 0 9px;
+  }
+  #erpLoginPanel.raja-security-panel .raja-security-marquee__group {
+    gap: 20px;
+    padding-right: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #erpLoginPanel.raja-security-panel .raja-security-marquee__track {
+    animation: none;
+    transform: none;
+  }
+}
