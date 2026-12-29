@@ -289,8 +289,8 @@
           </form>
           <div class="erp-uni-top-right emp-top-actions">
             <div class="emp-view-tabs" role="tablist" aria-label="Employee Master Views">
-              <button type="button" class="emp-vtab" data-view="form" id="empTabForm" role="tab">[F4] Entry Form</button>
-              <button type="button" class="emp-vtab is-active" data-view="register" id="empTabReg" role="tab">[F5] Register</button>
+              <button type="button" class="emp-vtab" data-view="form" id="empTabForm" role="tab" title="Entry Form (F4)">Entry Form</button>
+              <button type="button" class="emp-vtab is-active" data-view="register" id="empTabReg" role="tab" title="Register (F5)">Register</button>
             </div>
             <button type="button" class="emp-close-btn" id="empCloseBtn" aria-label="Close Employee Master">Close</button>
           </div>
@@ -324,7 +324,7 @@
             <div class="emp-toolbar-group">
               <button type="button" class="emp-btn emp-btn-ok" id="empBulkApproveTop" disabled>Approve Selected (0)</button>
               <button type="button" class="emp-btn emp-btn-danger" id="empBulkDeleteTop" disabled>Delete Selected (0)</button>
-              <button type="button" class="emp-btn emp-btn-primary" id="empNewBtn">+ New Employee [F4]</button>
+              <button type="button" class="emp-btn emp-btn-primary" id="empNewBtn" title="New Employee (F4)">+ New Employee</button>
             </div>
           </div>
 
@@ -403,7 +403,7 @@
             <div class="erp-uni-sub-right">
               <button type="button" class="erp-uni-sub-btn" id="empSubTplBtn">Excel Template</button>
               <button type="button" class="erp-uni-sub-btn" id="empSubImpBtn">Import</button>
-              <button type="button" class="erp-uni-sub-btn is-back" id="empSubBackBtn">Back to Register [F5]</button>
+              <button type="button" class="erp-uni-sub-btn is-back" id="empSubBackBtn" title="Back to Register (F5)">Back to Register</button>
             </div>
           </div>
           <div class="emp-form-layout">
@@ -894,7 +894,7 @@
             </div>
             <div class="emp-toolbar-group">
               <button type="button" class="emp-btn" id="empSaveDraftBtn">Save as Draft</button>
-              <button type="button" class="emp-btn emp-btn-primary" id="empSaveBtn">Save Employee [Ctrl+S]</button>
+              <button type="button" class="emp-btn emp-btn-primary" id="empSaveBtn" title="Save Employee (Ctrl+S)">Save Employee</button>
             </div>
           </div>
         </div>
@@ -1462,7 +1462,8 @@
         idText: isEdit ? `ID: ${state.form.employee_id}` : "ID: Auto",
         status: pillStatus
       });
-      el("empSaveBtn").textContent = isEdit ? "Update Employee [Ctrl+S]" : "Save Employee [Ctrl+S]";
+      el("empSaveBtn").textContent = isEdit ? "Update Employee" : "Save Employee";
+      el("empSaveBtn").title = isEdit ? "Update Employee (Ctrl+S)" : "Save Employee (Ctrl+S)";
       if (el("empScSaveBtn")) el("empScSaveBtn").textContent = isEdit ? "[Ctrl+S] Update" : "[Ctrl+S] Save";
       el("empFormDeleteBtn").hidden = !isEdit;
       el("empFormApproveBtn").hidden = !isEdit || state.form.approval_status === "APPROVED";
@@ -2350,44 +2351,42 @@
       if (id > 0) approveIds([id]);
     };
 
-    // Scoped keyboard shortcuts (cleaned up when detached)
-    const onKey = (e) => {
-      if (!document.body.contains(el("empMasterRoot"))) {
-        document.removeEventListener("keydown", onKey);
-        return;
+    // Unified keyboard shortcuts via window.erpShortcuts (syncs with .emp-statusbar)
+    if (window.erpShortcuts) {
+      const rootEl = el("empMasterRoot");
+      if (rootEl) {
+        window.erpShortcuts.register("EMP-01", rootEl, {
+          showStrip: false,
+          closeDropdown: () => {
+            const openCombo = rootEl.querySelector(".emp-combo-menu:not([hidden])");
+            if (!openCombo) return false;
+            closeAllCombos(null);
+            return true;
+          },
+          closeModal: () => {
+            if (!el("empViewModal").hidden) { el("empViewModal").hidden = true; return true; }
+            if (!el("empExcelModal").hidden) { el("empExcelModal").hidden = true; return true; }
+            if (!el("empImportRegModal").hidden) { el("empImportRegModal").hidden = true; return true; }
+            return false;
+          },
+          onEscape: () => {
+            if (state.view === "form") { clearEmpForm(); return true; }
+            return false;
+          },
+          items: [
+            { combo: "F4", run: () => setView("form") },
+            { combo: "F5", run: () => { setView("register"); loadRegister(); } },
+            { combo: "F2", run: () => { clearEmpForm(); setView("form"); el("emp_code")?.focus(); } },
+            { combo: "Alt+N", run: () => { clearEmpForm(); setView("form"); el("emp_code")?.focus(); } },
+            { combo: "Ctrl+S", when: () => state.view === "form", run: () => saveEmployee(false) },
+            { combo: "Alt+D", run: () => { if (state.view !== "form") setView("form"); saveEmployee(true); } },
+            { combo: "Alt+P", run: () => { if (state.view !== "form") setView("form"); window.erpFormCompletionNav?.printMasterSheet?.(); } },
+            { combo: "Alt+E", run: () => el("empExportExcelBtn")?.click() },
+            { combo: "Alt+I", run: () => el("empUploadExcelBtn")?.click() }
+          ]
+        });
       }
-      if (e.key === "Escape") {
-        if (!el("empViewModal").hidden) { el("empViewModal").hidden = true; return; }
-        if (!el("empExcelModal").hidden) { el("empExcelModal").hidden = true; return; }
-        if (!el("empImportRegModal").hidden) { el("empImportRegModal").hidden = true; return; }
-        const openCombo = el("empMasterRoot").querySelector(".emp-combo-menu:not([hidden])");
-        if (openCombo) { closeAllCombos(null); return; }
-        if (state.view === "form") { e.preventDefault(); clearEmpForm(); }
-        return;
-      }
-      const winActive = el("empMasterRoot").closest(".erp-win-tab-pane")?.style.display !== "none";
-      if (!winActive) return;
-      if (e.key === "F4") { e.preventDefault(); setView("form"); }
-      else if (e.key === "F5") { e.preventDefault(); setView("register"); loadRegister(); }
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && state.view === "form") {
-        e.preventDefault();
-        saveEmployee(false);
-      } else if (e.altKey && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        if (state.view !== "form") setView("form");
-        saveEmployee(true);
-      } else if (e.altKey && e.key.toLowerCase() === "n") {
-        e.preventDefault();
-        clearEmpForm();
-        setView("form");
-        el("emp_code")?.focus();
-      } else if (e.altKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        if (state.view !== "form") setView("form");
-        window.erpFormCompletionNav?.printMasterSheet?.();
-      }
-    };
-    document.addEventListener("keydown", onKey);
+    }
 
     // Initial load
     fillForm(emptyForm());

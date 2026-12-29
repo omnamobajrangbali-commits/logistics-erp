@@ -201,6 +201,18 @@
     $("fy").addEventListener("change",load);
     $("budgetType").addEventListener("change",()=>setPeriodDates($("budgetType").value,true));
     $("periodFrom").addEventListener("change",()=>{if($("budgetType").value!=="CUSTOM")setPeriodDates($("budgetType").value,true);});
+    if(window.erpShortcuts){
+      const saveBtn=$("save");
+      if(saveBtn)window.erpShortcuts.setTitleHint(saveBtn,"Save Draft","Ctrl+S");
+      window.erpShortcuts.register("BUD-01",root,{
+        showStrip:true,
+        meta:"BUD-01",
+        items:[
+          {combo:"Ctrl+S",label:"Save Draft",when:()=>!isLocked,run:()=>save()},
+          {combo:"Alt+N",label:"Focus Source",when:()=>!isLocked,run:()=>{const inp=tbody.querySelector("input.expected-leads:not(:disabled)");if(inp){inp.focus();inp.select();}else message("No Lead Sources available. Add sources in Master first.",true);}}
+        ]
+      });
+    }
     load();
   }
   window.erpBudgetModule={render};

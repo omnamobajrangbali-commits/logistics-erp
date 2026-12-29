@@ -2960,7 +2960,25 @@ function partyMaster(opts={}){
  });
  all("[data-party-tab]").forEach(n=>n.addEventListener("click",()=>switchTab(n.dataset.partyTab)));
  $("#partyNewBtn").onclick=()=>showForm(null);$("#partyRefreshBtn").onclick=()=>window.runWithButtonRefresh($("#partyRefreshBtn"),load);$("#partyBackBtn").onclick=()=>{$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;load();};$("#partyCloseBtn").onclick=()=>erpWindowManager.close("PRT-01");$("#partyTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- const search=document.createElement("input");search.type="search";search.id="partySearch";search.placeholder="Search party name, PAN, GSTIN, phone...";search.className="ef-search-input";$("#partyRegisterView .ef-register-card-head").appendChild(search);search.addEventListener("input",()=>load());load();
+ const search=document.createElement("input");search.type="search";search.id="partySearch";search.placeholder="Search party name, PAN, GSTIN, phone...";search.className="ef-search-input";$("#partyRegisterView .ef-register-card-head").appendChild(search);search.addEventListener("input",()=>load());
+ if(window.erpShortcuts){
+  const rootEl=$("#efPartyMaster")||host;
+  const tabKeys=["identity","contact","statutory","commercial"];
+  window.erpShortcuts.register("PRT-01",rootEl,{
+   showStrip:true,
+   meta:"PRT-01",
+   items:[
+    {combo:"F4",label:"Entry",run:()=>{if($("#partyFormView").hidden)showForm(editingId);}},
+    {combo:"F5",label:"Register",run:()=>{$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;load();}},
+    {combo:"Ctrl+S",label:"Save",when:()=>!$("#partyFormView").hidden,run:()=>$("#partyMainForm")?.requestSubmit()},
+    {combo:"Alt+1",inStrip:false,when:()=>!$("#partyFormView").hidden,run:()=>switchTab(tabKeys[0])},
+    {combo:"Alt+2",inStrip:false,when:()=>!$("#partyFormView").hidden,run:()=>switchTab(tabKeys[1])},
+    {combo:"Alt+3",inStrip:false,when:()=>!$("#partyFormView").hidden,run:()=>switchTab(tabKeys[2])},
+    {combo:"Alt+4",inStrip:false,when:()=>!$("#partyFormView").hidden,run:()=>switchTab(tabKeys[3])}
+   ]
+  });
+ }
+ load();
 }
 
 function customerMaster(opts={}){
@@ -3226,6 +3244,27 @@ function customerMaster(opts={}){
   });
  });
 
+ if(window.erpShortcuts){
+  const switchCstTab=idx=>{
+   const tabs=Array.from(root.querySelectorAll("[data-cst-tab]"));
+   const target=tabs[idx];
+   if(target)target.click();
+  };
+  window.erpShortcuts.register("CST-01",root,{
+   showStrip:true,
+   meta:"CST-01",
+   items:[
+    {combo:"F4",label:"Entry",run:()=>{if(formView.hidden)openCstForm(null);}},
+    {combo:"F5",label:"Register",run:()=>{formView.hidden=true;regView.hidden=false;loadCst();}},
+    {combo:"Ctrl+S",label:"Save",when:()=>!formView.hidden,run:()=>$("cstMainForm")?.requestSubmit()},
+    {combo:"Alt+1",inStrip:false,when:()=>!formView.hidden,run:()=>switchCstTab(0)},
+    {combo:"Alt+2",inStrip:false,when:()=>!formView.hidden,run:()=>switchCstTab(1)},
+    {combo:"Alt+3",inStrip:false,when:()=>!formView.hidden,run:()=>switchCstTab(2)},
+    {combo:"Alt+4",inStrip:false,when:()=>!formView.hidden,run:()=>switchCstTab(3)},
+    {combo:"Alt+5",inStrip:false,when:()=>!formView.hidden,run:()=>switchCstTab(4)}
+   ]
+  });
+ }
  loadCst();
 }
 

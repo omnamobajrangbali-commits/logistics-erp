@@ -613,6 +613,17 @@
 
         });
 
+        if (window.erpShortcuts) {
+            window.erpShortcuts.register("ADM-01-TCA", adminPanel, {
+                showStrip: true,
+                meta: "ADM-01",
+                items: [
+                    { combo: "Ctrl+S", label: "Save", when: () => !busy, run: () => $("tcaForm")?.requestSubmit() },
+                    { combo: "F2", label: "New / Reset", run: () => reset() }
+                ]
+            });
+        }
+
         if (!adminPanel.hidden) {
 
             load();

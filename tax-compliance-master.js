@@ -409,9 +409,9 @@
             <div class="gtr-form-meta">
               <div class="gtr-form-mode" data-gtr-form-mode>NEW RECORD</div>
               <div class="gtr-form-meta-actions">
-                <button type="button" class="gtr-btn" data-gtr-clear>Clear Form (Esc)</button>
+                <button type="button" class="gtr-btn" data-gtr-clear title="Clear Form (Esc)">Clear Form</button>
                 <button type="button" class="gtr-btn" data-gtr-clone-current hidden>Clone to Editable Copy</button>
-                <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-save>Save Record (Ctrl+A)</button>
+                <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-save title="Save Record (Ctrl+S)">Save Record</button>
               </div>
             </div>
 
@@ -534,7 +534,7 @@
                 <button type="button" class="gtr-btn" data-gtr-step-prev hidden>← Back</button>
                 <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-step-next>Next Step →</button>
                 <button type="button" class="gtr-btn gtr-btn-draft" data-gtr-save-draft hidden>Save as Draft</button>
-                <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-save-final hidden>Save Record (Ctrl+A)</button>
+                <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-save-final hidden title="Save Record (Ctrl+S)">Save Record</button>
               </div>
             </div>
           </div>
@@ -739,19 +739,25 @@
       const sc = root.querySelector("[data-gtr-shortcuts]");
       if (state.activeView === "entry") {
         sc.innerHTML = `
-          <button type="button" class="gtr-sc-btn" data-sc="save"><kbd>Ctrl+A</kbd>Save Record</button>
+          <button type="button" class="gtr-sc-btn" data-sc="save" title="Save Record (Ctrl+S)"><kbd>Ctrl+S</kbd>Save</button>
           <span class="gtr-sc-sep">|</span>
-          <button type="button" class="gtr-sc-btn" data-sc="clear"><kbd>Esc</kbd>Clear Form</button>
+          <button type="button" class="gtr-sc-btn" data-sc="clear" title="Clear Form (Esc)"><kbd>Esc</kbd>Clear</button>
           <span class="gtr-sc-sep">|</span>
-          <button type="button" class="gtr-sc-btn" data-sc="register"><kbd>F5</kbd>Open Register</button>
+          <button type="button" class="gtr-sc-btn" data-sc="register" title="Open Rate Register (F5)"><kbd>F5</kbd>Register</button>
+          <span class="gtr-sc-sep">|</span>
+          <button type="button" class="gtr-sc-btn" data-sc="step1" title="Wizard Step 1 (Alt+1)"><kbd>Alt+1</kbd>Step 1</button>
+          <button type="button" class="gtr-sc-btn" data-sc="step2" title="Wizard Step 2 (Alt+2)"><kbd>Alt+2</kbd>Step 2</button>
+          <button type="button" class="gtr-sc-btn" data-sc="step3" title="Wizard Step 3 (Alt+3)"><kbd>Alt+3</kbd>Step 3</button>
         `;
       } else {
         sc.innerHTML = `
-          <button type="button" class="gtr-sc-btn" data-sc="edit"><kbd>Enter</kbd>Edit Selection</button>
+          <button type="button" class="gtr-sc-btn" data-sc="edit" title="Edit Selection (Enter)"><kbd>Enter</kbd>Edit</button>
           <span class="gtr-sc-sep">|</span>
-          <button type="button" class="gtr-sc-btn" data-sc="new"><kbd>F4</kbd>New Entry</button>
+          <button type="button" class="gtr-sc-btn" data-sc="new" title="Entry Form (F4)"><kbd>F4</kbd>Entry</button>
           <span class="gtr-sc-sep">|</span>
-          <button type="button" class="gtr-sc-btn" data-sc="export"><kbd>Alt+E</kbd>Export to Excel</button>
+          <button type="button" class="gtr-sc-btn" data-sc="export" title="Export Excel (Alt+E)"><kbd>Alt+E</kbd>Export</button>
+          <span class="gtr-sc-sep">|</span>
+          <button type="button" class="gtr-sc-btn" data-sc="import" title="Upload Excel (Alt+I)"><kbd>Alt+I</kbd>Import</button>
         `;
       }
       root.querySelector("[data-gtr-footer-meta]").textContent = `${state.rows.length} TOTAL · ${state.activeCount} ACTIVE AS OF ${fmtDisplayDate(state.asOfDate)}`;
@@ -963,13 +969,15 @@
         modeEl.textContent = `EDITING · ${state.editingCode} (${wf})`;
         presetNote.hidden = true;
         saveBtn.hidden = false;
-        saveBtn.textContent = "Update Record (Ctrl+A)";
+        saveBtn.textContent = "Update Record";
+        saveBtn.title = "Update Record (Ctrl+S)";
         cloneBtns.forEach(b => { b.hidden = true; });
       } else {
         modeEl.textContent = "NEW RECORD";
         presetNote.hidden = true;
         saveBtn.hidden = false;
-        saveBtn.textContent = "Save Record (Ctrl+A)";
+        saveBtn.textContent = "Save Record";
+        saveBtn.title = "Save Record (Ctrl+S)";
         cloneBtns.forEach(b => { b.hidden = true; });
       }
     }
@@ -994,7 +1002,10 @@
       root.querySelector("[data-gtr-save-draft]").hidden = locked || s < 3;
       root.querySelector("[data-gtr-save-final]").hidden = locked || s < 3;
       const finalBtn = root.querySelector("[data-gtr-save-final]");
-      if (finalBtn) finalBtn.textContent = state.editingId ? "Update Record (Ctrl+A)" : "Save Record (Ctrl+A)";
+      if (finalBtn) {
+        finalBtn.textContent = state.editingId ? "Update Record" : "Save Record";
+        finalBtn.title = state.editingId ? "Update Record (Ctrl+S)" : "Save Record (Ctrl+S)";
+      }
     }
 
     function goToStep(nextStep, validateCurrent = false) {
@@ -1264,7 +1275,7 @@
       switchView("entry");
       setSt(rec.is_system_preset
         ? `Viewing locked preset ${rec.record_code}. Click "Clone to Editable Copy" to edit or delete.`
-        : `Editing ${rec.record_code}. Press Ctrl+A to save changes.`);
+        : `Editing ${rec.record_code}. Press Ctrl+S to save changes.`);
     }
 
     async function cloneCurrentPreset() {
@@ -1605,6 +1616,16 @@
         else if (k === "register") switchView("register");
         else if (k === "new") { clearForm(); switchView("entry"); }
         else if (k === "export") await exportExcel();
+        else if (k === "import") {
+          state.importModalOpen = true;
+          state.importStatus = "DRAFT";
+          state.importFileName = "";
+          state.pendingImport = null;
+          paintImportModal();
+        }
+        else if (k === "step1") goToStep(1, false);
+        else if (k === "step2") goToStep(2, false);
+        else if (k === "step3") goToStep(3, false);
         else if (k === "edit") {
           const rec = state.rows.find(r => Number(r.id) === state.cursorId);
           if (rec) loadRowIntoEntry(rec);
@@ -1626,74 +1647,80 @@
       if (rec) loadRowIntoEntry(rec);
     });
 
-    // Global keyboard shortcuts (auto-detached if screen unmounts)
-    const onKeyDown = ev => {
-      if (!root.isConnected) { window.removeEventListener("keydown", onKeyDown, true); return; }
-      // Ignore if hidden inside an inactive tab
-      if (root.offsetParent === null) return;
-
-      if (ev.key === "F4") {
-        ev.preventDefault();
-        switchView("entry");
-        return;
-      }
-      if (ev.key === "F5") {
-        ev.preventDefault();
-        switchView("register");
-        return;
-      }
-      if (ev.key === "Escape" && state.importModalOpen) {
-        ev.preventDefault();
-        state.importModalOpen = false;
-        state.pendingImport = null;
-        paintImportModal();
-        return;
-      }
-      if (state.activeView === "entry") {
-        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "a") {
-          ev.preventDefault();
-          saveForm("APPROVED");
-          return;
-        }
-        if (ev.key === "Escape") {
-          if (state.openCombo) { closeAllCombos(); return; }
-          ev.preventDefault();
-          clearForm();
-          return;
-        }
-      } else {
-        if (ev.altKey && ev.key.toLowerCase() === "e") {
-          ev.preventDefault();
-          exportExcel();
-          return;
-        }
-        const rows = filteredRows();
-        if (ev.key === "ArrowDown" && rows.length) {
-          ev.preventDefault();
-          const idx = rows.findIndex(r => Number(r.id) === state.cursorId);
-          state.cursorId = Number(rows[(idx + 1) % rows.length].id);
-          paintRegister();
-          root.querySelector(`[data-gtr-row="${state.cursorId}"]`)?.scrollIntoView({ block: "nearest" });
-          return;
-        }
-        if (ev.key === "ArrowUp" && rows.length) {
-          ev.preventDefault();
-          const idx = rows.findIndex(r => Number(r.id) === state.cursorId);
-          state.cursorId = Number(rows[(idx - 1 + rows.length) % rows.length].id);
-          paintRegister();
-          root.querySelector(`[data-gtr-row="${state.cursorId}"]`)?.scrollIntoView({ block: "nearest" });
-          return;
-        }
-        if (ev.key === "Enter" && !ev.target.matches("button,a,input,select")) {
-          const rec = rows.find(r => Number(r.id) === state.cursorId);
-          if (rec) { ev.preventDefault(); loadRowIntoEntry(rec); }
-        } else if (ev.key === "Enter" && ev.target.matches("[data-gtr-search]")) {
-          const rec = rows.find(r => Number(r.id) === state.cursorId) || rows[0];
-          if (rec) { ev.preventDefault(); loadRowIntoEntry(rec); }
-        }
-      }
+    // Unified keyboard shortcuts via window.erpShortcuts (replaces standalone window listener)
+    const openImportModal = () => {
+      state.importModalOpen = true;
+      state.importStatus = "DRAFT";
+      state.importFileName = "";
+      state.pendingImport = null;
+      paintImportModal();
     };
-    window.addEventListener("keydown", onKeyDown, true);
+    const closeImportModal = () => {
+      if (!state.importModalOpen) return false;
+      state.importModalOpen = false;
+      state.pendingImport = null;
+      paintImportModal();
+      return true;
+    };
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register("GST-001", root, {
+        showStrip: false, // Syncs with existing .gtr-footer
+        closeDropdown: () => {
+          if (!state.openCombo) return false;
+          closeAllCombos();
+          return true;
+        },
+        closeModal: () => closeImportModal(),
+        onEscape: () => {
+          if (state.activeView === "entry") { clearForm(); return true; }
+          return false;
+        },
+        items: [
+          { combo: "F4", run: () => switchView("entry") },
+          { combo: "F5", run: () => switchView("register") },
+          { combo: "Ctrl+S", when: () => state.activeView === "entry" && !state.editingIsPreset && !state.importModalOpen, run: () => saveForm("APPROVED") },
+          { combo: "Alt+1", when: () => state.activeView === "entry", run: () => goToStep(1, false) },
+          { combo: "Alt+2", when: () => state.activeView === "entry", run: () => goToStep(2, false) },
+          { combo: "Alt+3", when: () => state.activeView === "entry", run: () => goToStep(3, false) },
+          { combo: "Alt+E", run: () => exportExcel() },
+          { combo: "Alt+I", run: () => openImportModal() },
+          {
+            combo: "ArrowDown",
+            allowInInput: false,
+            when: () => state.activeView === "register" && filteredRows().length > 0,
+            run: () => {
+              const rows = filteredRows();
+              const idx = rows.findIndex(r => Number(r.id) === state.cursorId);
+              state.cursorId = Number(rows[(idx + 1) % rows.length].id);
+              paintRegister();
+              root.querySelector(`[data-gtr-row="${state.cursorId}"]`)?.scrollIntoView({ block: "nearest" });
+            }
+          },
+          {
+            combo: "ArrowUp",
+            allowInInput: false,
+            when: () => state.activeView === "register" && filteredRows().length > 0,
+            run: () => {
+              const rows = filteredRows();
+              const idx = rows.findIndex(r => Number(r.id) === state.cursorId);
+              state.cursorId = Number(rows[(idx - 1 + rows.length) % rows.length].id);
+              paintRegister();
+              root.querySelector(`[data-gtr-row="${state.cursorId}"]`)?.scrollIntoView({ block: "nearest" });
+            }
+          },
+          {
+            combo: "Enter",
+            allowInInput: false,
+            when: () => state.activeView === "register",
+            run: () => {
+              const rows = filteredRows();
+              const rec = rows.find(r => Number(r.id) === state.cursorId);
+              if (rec) loadRowIntoEntry(rec);
+            }
+          }
+        ]
+      });
+    }
 
     paintForm();
     paintShortcuts();

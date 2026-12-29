@@ -1825,6 +1825,32 @@
     updateGpsUI();
     combo.bindAll();
     att.bindPickers();
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register("VHC-01", root, {
+        showStrip: true,
+        meta: "VHC-01",
+        items: [
+          { combo: "Alt+1", label: "Basic", run: () => switchTab("basic") },
+          { combo: "Alt+2", label: "Body", run: () => switchTab("body") },
+          { combo: "Alt+3", label: "Register", run: () => switchTab("register") },
+          { combo: "F5", inStrip: false, run: () => switchTab("register") },
+          { combo: "F4", inStrip: false, run: () => switchTab("basic") },
+          { combo: "F2", label: "New", run: () => { resetBasicForm(); switchTab("basic"); } },
+          {
+            combo: "Ctrl+S",
+            label: "Save",
+            run: () => {
+              const form = state.tab === "body"
+                ? document.getElementById(`${uid}_bodyForm`)
+                : document.getElementById(`${uid}_basicForm`);
+              if (form) form.requestSubmit();
+            }
+          },
+          { combo: "Alt+E", label: "Export", run: () => root.querySelector(`[data-xls-exp]`)?.click() },
+          { combo: "Alt+I", inStrip: false, run: () => root.querySelector(`[data-xls-up]`)?.click() }
+        ]
+      });
+    }
     refresh();
   };
 
@@ -2449,6 +2475,24 @@
 
     updateRegUI();
     combo.bindAll();
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register("VHC-02", root, {
+        showStrip: true,
+        meta: "VHC-02",
+        onEscape: () => {
+          if (addCompBar && !addCompBar.hidden) { addCompBar.hidden = true; return true; }
+          return false;
+        },
+        items: [
+          { combo: "F4", label: "Form", run: () => switchTab("form") },
+          { combo: "F5", label: "Register", run: () => switchTab("register") },
+          { combo: "Alt+N", label: "Add Item", run: () => { switchTab("form"); document.getElementById(`${uid}_toggleAddCompBtn`)?.click(); } },
+          { combo: "Ctrl+S", label: "Save", run: () => document.getElementById(`${uid}_compForm`)?.requestSubmit() },
+          { combo: "Alt+E", label: "Export", run: () => root.querySelector(`[data-xls-exp]`)?.click() },
+          { combo: "Alt+I", label: "Import", run: () => root.querySelector(`[data-xls-up]`)?.click() }
+        ]
+      });
+    }
     refresh();
   };
 
@@ -2717,6 +2761,29 @@
     document.getElementById(`${uid}_refreshBtn`).onclick = loadList;
     combo.bindAll();
     att.bindPickers();
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register("VHC-03", root, {
+        showStrip: true,
+        meta: "VHC-03",
+        items: [
+          { combo: "Alt+N", label: "Add Plan Row", run: () => document.getElementById(`${uid}_addPlan`)?.click() },
+          {
+            combo: "Ctrl+S",
+            label: "Save",
+            run: () => {
+              const ae = document.activeElement;
+              const planSec = document.getElementById(`${uid}_planRows`)?.closest("section");
+              const histSec = document.getElementById(`${uid}_historyRows`)?.closest("section");
+              if (ae && histSec?.contains(ae)) document.getElementById(`${uid}_saveHistory`)?.click();
+              else if (ae && planSec?.contains(ae)) document.getElementById(`${uid}_savePlan`)?.click();
+              else document.getElementById(`${uid}_form`)?.requestSubmit();
+            }
+          },
+          { combo: "Alt+E", label: "Export", run: () => root.querySelector(`[data-xls-exp]`)?.click() },
+          { combo: "Alt+I", label: "Import", run: () => root.querySelector(`[data-xls-up]`)?.click() }
+        ]
+      });
+    }
     loadList();
   };
 
@@ -3633,6 +3700,20 @@
     combo.bindAll();
     att.bindPickers();
     recalcDepreciation(false, false);
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register("VHC-04", root, {
+        showStrip: true,
+        meta: "VHC-04",
+        items: [
+          { combo: "F4", label: "Form", run: () => switchTab("form") },
+          { combo: "F5", label: "Register", run: () => switchTab("register") },
+          { combo: "Alt+N", label: "Add Body", run: () => { switchTab("form"); document.getElementById(`${uid}_addBodyBtn`)?.click(); } },
+          { combo: "Ctrl+S", label: "Save", run: () => document.getElementById(`${uid}_acctForm`)?.requestSubmit() },
+          { combo: "Alt+E", label: "Export", run: () => root.querySelector(`[data-xls-exp]`)?.click() },
+          { combo: "Alt+I", label: "Import", run: () => root.querySelector(`[data-xls-up]`)?.click() }
+        ]
+      });
+    }
     refresh();
   };
 
@@ -3836,6 +3917,17 @@
       }
     }
     document.getElementById(`${uid}_refreshBtn`).onclick = refresh;
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register("VHC-REG", root, {
+        showStrip: true,
+        meta: "VHC-REG",
+        items: [
+          { combo: "F5", label: "Refresh", run: () => refresh() },
+          { combo: "Alt+E", label: "Export Excel", run: () => document.getElementById(`${uid}_exportAllBtn`)?.click() },
+          { combo: "/", label: "Search", allowInInput: false, run: () => { const s = document.getElementById(`${uid}_search`); if (s) { s.focus(); s.select(); } } }
+        ]
+      });
+    }
     refresh();
   };
 

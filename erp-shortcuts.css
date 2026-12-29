@@ -1,0 +1,135 @@
+/* RAJA ERP — Unified slim bottom keyboard shortcut strip */
+.erp-sc-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0 12px;
+  background: #193247;
+  color: #cbd5e1;
+  border-top: 1px solid #264761;
+  font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  box-sizing: border-box;
+  width: 100%;
+  flex: 0 0 28px;
+  z-index: 20;
+}
+
+.erp-sc-strip::-webkit-scrollbar {
+  height: 0;
+  width: 0;
+}
+
+.erp-sc-strip-items {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.erp-sc-item {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 1;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.erp-sc-item:hover,
+.erp-sc-item:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  outline: none;
+}
+
+.erp-sc-item:active {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.erp-sc-key {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(203, 213, 225, 0.28);
+  color: #f1f5f9;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.erp-sc-lbl {
+  color: #cbd5e1;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.erp-sc-meta {
+  color: #94a3b8;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+/* Ensure bottom bar never stacks above the host poorly on fixed admin page */
+body.erp-has-sc-strip {
+  padding-bottom: 28px;
+}
+
+.erp-sc-strip.is-fixed {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+}
+
+@media (max-width: 768px) {
+  .erp-sc-strip,
+  .erp-uni-shortcut-bar,
+  .gtr-footer,
+  .smx-footer,
+  .dep-footer,
+  .emp-statusbar {
+    display: none !important;
+  }
+  body.erp-has-sc-strip {
+    padding-bottom: 0;
+  }
+}
+
+@media print {
+  .erp-sc-strip,
+  .erp-uni-shortcut-bar,
+  .gtr-footer,
+  .smx-footer,
+  .dep-footer,
+  .emp-statusbar {
+    display: none !important;
+  }
+  body.erp-has-sc-strip {
+    padding-bottom: 0;
+  }
+}

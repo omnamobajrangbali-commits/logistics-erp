@@ -257,8 +257,8 @@
           </form>
           <div class="erp-uni-top-right smx-top-actions">
             <div class="smx-view-tabs" role="tablist" aria-label="${esc(schema.title)} views">
-              <button type="button" class="smx-vtab" id="${uid}_tabForm" role="tab" aria-selected="false">[F4] Entry Form</button>
-              <button type="button" class="smx-vtab is-active" id="${uid}_tabReg" role="tab" aria-selected="true">[F5] Register</button>
+              <button type="button" class="smx-vtab" id="${uid}_tabForm" role="tab" aria-selected="false" title="Entry Form (F4)">Entry Form</button>
+              <button type="button" class="smx-vtab is-active" id="${uid}_tabReg" role="tab" aria-selected="true" title="Register (F5)">Register</button>
             </div>
             <button type="button" class="smx-btn-top is-close" id="${uid}_closeBtn">Close</button>
           </div>
@@ -295,7 +295,7 @@
               </div>
               <button type="button" class="smx-btn" id="${uid}_impBtn">↑ Upload Excel</button>
               <button type="button" class="smx-btn" id="${uid}_histBtn">Import History</button>
-              <button type="button" class="smx-btn is-save" id="${uid}_addFromRegBtn">+ New Record [F4]</button>
+              <button type="button" class="smx-btn is-save" id="${uid}_addFromRegBtn" title="New Record (F4)">+ New Record</button>
             </div>
           </div>
 
@@ -354,7 +354,7 @@
             <div class="erp-uni-sub-right">
               <button type="button" class="erp-uni-sub-btn" id="${uid}_subTplBtn">Excel Template</button>
               <button type="button" class="erp-uni-sub-btn" id="${uid}_subImpBtn">Import</button>
-              <button type="button" class="erp-uni-sub-btn is-back" id="${uid}_backToRegBtn">Back to Register [F5]</button>
+              <button type="button" class="erp-uni-sub-btn is-back" id="${uid}_backToRegBtn" title="Back to Register (F5)">Back to Register</button>
             </div>
           </div>
 
@@ -375,7 +375,7 @@
                   <div class="smx-form-actions" hidden>
                     <button type="button" class="smx-btn" id="${uid}_newBtn">+ New Record</button>
                     <button type="button" class="smx-btn is-draft" id="${uid}_draftBtn">Save as Draft</button>
-                    <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn">Save Record [Ctrl+S]</button>
+                    <button type="submit" class="smx-btn is-save" id="${uid}_saveBtn" title="Save Record (Ctrl+S)">Save Record</button>
                   </div>
                 </form>
               </div>
@@ -1546,59 +1546,41 @@
       }
     };
 
-    // Scoped keyboard shortcuts (only for currently visible master tab)
-    const onKeyDown = (e) => {
+    // Unified keyboard shortcuts via window.erpShortcuts (syncs with .smx-footer)
+    if (window.erpShortcuts) {
       const shell = $el("shell");
-      if (!shell || !shell.isConnected) {
-        document.removeEventListener("keydown", onKeyDown);
-        return;
+      if (shell) {
+        window.erpShortcuts.register(`SMX-${slug}-${uid}`, shell, {
+          showStrip: false,
+          closeDropdown: () => {
+            const openDd = shell.querySelector(".smx-dd:not([hidden])");
+            if (!openDd) return false;
+            openDd.hidden = true;
+            return true;
+          },
+          closeModal: () => {
+            if (!modal.hidden) { closeModal(); return true; }
+            if (!histModal.hidden) { histModal.hidden = true; return true; }
+            return false;
+          },
+          onEscape: () => {
+            if (activeView === "form") { clearFormAndFocus(); return true; }
+            return false;
+          },
+          items: [
+            { combo: "F4", run: () => switchView("form", true) },
+            { combo: "F5", run: () => switchView("register") },
+            { combo: "F2", run: () => { switchView("form", true); clearFormAndFocus(); } },
+            { combo: "Alt+N", run: () => { switchView("form", true); clearFormAndFocus(); } },
+            { combo: "Ctrl+S", when: () => activeView === "form", run: () => saveRecord(null) },
+            { combo: "Alt+D", run: () => { if (activeView !== "form") switchView("form", true); saveRecord("DRAFT"); } },
+            { combo: "Alt+P", run: () => { if (activeView !== "form") switchView("form", true); fcnApi?.printMasterSheet?.(); } },
+            { combo: "Alt+E", run: () => $el("expBtn")?.click() },
+            { combo: "Alt+I", run: () => $el("impBtn")?.click() }
+          ]
+        });
       }
-      if (shell.offsetParent === null) return;
-      if (e.key === "F4") {
-        e.preventDefault();
-        switchView("form", true);
-      } else if (e.key === "F5") {
-        e.preventDefault();
-        switchView("register");
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && activeView === "form") {
-        e.preventDefault();
-        saveRecord(null);
-      } else if (e.altKey && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        if (activeView !== "form") switchView("form", true);
-        saveRecord("DRAFT");
-      } else if (e.altKey && e.key.toLowerCase() === "n") {
-        e.preventDefault();
-        switchView("form", true);
-        clearFormAndFocus();
-      } else if (e.altKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        if (activeView !== "form") switchView("form", true);
-        fcnApi?.printMasterSheet?.();
-      } else if (e.key === "Escape") {
-        if (!modal.hidden) {
-          e.preventDefault();
-          closeModal();
-          return;
-        }
-        if (!histModal.hidden) {
-          e.preventDefault();
-          histModal.hidden = true;
-          return;
-        }
-        const openDd = shell.querySelector(".smx-dd:not([hidden])");
-        if (openDd) {
-          e.preventDefault();
-          openDd.hidden = true;
-          return;
-        }
-        if (activeView === "form") {
-          e.preventDefault();
-          clearFormAndFocus();
-        }
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
+    }
 
     const onMasterUpdated = (ev) => {
       const shell = $el("shell");

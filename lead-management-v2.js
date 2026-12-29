@@ -1418,6 +1418,24 @@
         ["ldmV2DoneFromDate","ldmV2DoneToDate","ldmV2DoneSearch"].forEach(id=>$(id).addEventListener("input",renderActionDone));
         ["ldmV2DoneBatchFilter","ldmV2DoneStageFilter"].forEach(id=>$(id).addEventListener("change",renderActionDone));
         $("ldmV2RefreshDone").addEventListener("click",loadActionDone);
+        if (window.erpShortcuts) {
+            const rootEl = $("efLeadManagementV2") || host;
+            const saveBtn = $("ldmV2Save");
+            if (saveBtn) window.erpShortcuts.setTitleHint(saveBtn, "Save Lead", "Ctrl+S");
+            window.erpShortcuts.register("LDM-01", rootEl, {
+                showStrip: true,
+                meta: "LDM-01",
+                items: [
+                    { combo: "Alt+1", label: "New Lead", run: () => switchView("entry") },
+                    { combo: "Alt+2", label: "Excel Upload", run: () => switchView("upload") },
+                    { combo: "Alt+3", label: "Review", run: () => switchView("history") },
+                    { combo: "Alt+4", label: "Calls", run: () => switchView("calls") },
+                    { combo: "Alt+5", label: "Done", run: () => switchView("done") },
+                    { combo: "F2", label: "Clear", run: () => { switchView("entry"); resetEntry(); } },
+                    { combo: "Ctrl+S", inStrip: false, run: () => { switchView("entry"); $("ldmV2EntryForm")?.requestSubmit(); } }
+                ]
+            });
+        }
         metaPromise = loadMeta().catch(error => message(error.message || "Lead Source list could not be loaded.", "is-error"));
     };
 })();

@@ -72,8 +72,8 @@
           </form>
           <div class="erp-uni-top-right dep-top-actions">
             <div class="dep-view-tabs" role="tablist" aria-label="Department Master views">
-              <button type="button" class="dep-vtab" id="depTabForm" role="tab" aria-selected="false">[F4] Entry Form</button>
-              <button type="button" class="dep-vtab is-active" id="depTabReg" role="tab" aria-selected="true">[F5] Register</button>
+              <button type="button" class="dep-vtab" id="depTabForm" role="tab" aria-selected="false" title="Entry Form (F4)">Entry Form</button>
+              <button type="button" class="dep-vtab is-active" id="depTabReg" role="tab" aria-selected="true" title="Register (F5)">Register</button>
             </div>
             <button type="button" id="depClose" class="dep-close-btn">Close</button>
           </div>
@@ -110,7 +110,7 @@
               </div>
               <button type="button" id="depOpenUpload" class="dep-btn">↑ Upload Excel</button>
               <button type="button" id="depHistBtn" class="dep-btn">Import History</button>
-              <button type="button" id="depAddFromReg" class="dep-btn dep-btn-primary">+ New Department [F4]</button>
+              <button type="button" id="depAddFromReg" class="dep-btn dep-btn-primary" title="New Department (F4)">+ New Department</button>
             </div>
           </div>
 
@@ -168,7 +168,7 @@
             <div class="erp-uni-sub-right">
               <button type="button" class="erp-uni-sub-btn" id="depSubTplBtn">Excel Template</button>
               <button type="button" class="erp-uni-sub-btn" id="depSubImpBtn">Import</button>
-              <button type="button" class="erp-uni-sub-btn is-back" id="depBackToReg">Back to Register [F5]</button>
+              <button type="button" class="erp-uni-sub-btn is-back" id="depBackToReg" title="Back to Register (F5)">Back to Register</button>
             </div>
           </div>
 
@@ -292,7 +292,7 @@
 
                   <div class="dep-form-actions" hidden>
                     <button type="button" id="depNew" class="dep-btn">+ New Department</button>
-                    <button type="submit" id="depSaveBtn" class="dep-btn dep-btn-primary">Save Department [Ctrl+S]</button>
+                    <button type="submit" id="depSaveBtn" class="dep-btn dep-btn-primary" title="Save Department (Ctrl+S)">Save Department</button>
                   </div>
                 </form>
               </div>
@@ -1351,56 +1351,40 @@
     $("depHistX").onclick = closeHist;
     $("depHistClose").onclick = closeHist;
 
-    // Scoped keyboard shortcuts (F4 Entry Form, F5 Register, Ctrl+S Save)
-    const onKeyDown = (e) => {
-      const root = $("depMaster");
-      if (!root || !root.isConnected) {
-        document.removeEventListener("keydown", onKeyDown);
-        return;
+    // Unified keyboard shortcuts via window.erpShortcuts (syncs with .dep-footer)
+    if (window.erpShortcuts) {
+      const rootEl = $("depMaster");
+      if (rootEl) {
+        window.erpShortcuts.register("DEP-01", rootEl, {
+          showStrip: false,
+          closeDropdown: () => {
+            const openSug = rootEl.querySelector(".dep-suggest:not([hidden])");
+            if (!openSug) return false;
+            hideAllSuggests();
+            return true;
+          },
+          closeModal: () => {
+            if (!modal.hidden || !histModal.hidden) { closeModal(); closeHist(); return true; }
+            return false;
+          },
+          onEscape: () => {
+            if (activeView === "form") { clearDepForm(); return true; }
+            return false;
+          },
+          items: [
+            { combo: "F4", run: () => switchView("form", true) },
+            { combo: "F5", run: () => switchView("register") },
+            { combo: "F2", run: () => { switchView("form", true); clearDepForm(); } },
+            { combo: "Alt+N", run: () => { switchView("form", true); clearDepForm(); } },
+            { combo: "Ctrl+S", when: () => activeView === "form", run: () => saveDepartment() },
+            { combo: "Alt+D", run: () => { if (activeView !== "form") switchView("form", true); $("dep_status").value = "DRAFT"; saveDepartment(); } },
+            { combo: "Alt+P", run: () => { if (activeView !== "form") switchView("form", true); window.erpFormCompletionNav?.printMasterSheet?.(); } },
+            { combo: "Alt+E", run: () => $("depExport")?.click() },
+            { combo: "Alt+I", run: () => $("depOpenUpload")?.click() }
+          ]
+        });
       }
-      if (root.offsetParent === null) return;
-      if (e.key === "F4") {
-        e.preventDefault();
-        switchView("form", true);
-      } else if (e.key === "F5") {
-        e.preventDefault();
-        switchView("register");
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && activeView === "form") {
-        e.preventDefault();
-        saveDepartment();
-      } else if (e.altKey && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        if (activeView !== "form") switchView("form", true);
-        $("dep_status").value = "DRAFT";
-        saveDepartment();
-      } else if (e.altKey && e.key.toLowerCase() === "n") {
-        e.preventDefault();
-        switchView("form", true);
-        clearDepForm();
-      } else if (e.altKey && e.key.toLowerCase() === "p") {
-        e.preventDefault();
-        if (activeView !== "form") switchView("form", true);
-        window.erpFormCompletionNav?.printMasterSheet?.();
-      } else if (e.key === "Escape") {
-        if (!modal.hidden || !histModal.hidden) {
-          e.preventDefault();
-          closeModal();
-          closeHist();
-          return;
-        }
-        const openSug = root.querySelector(".dep-suggest:not([hidden])");
-        if (openSug) {
-          e.preventDefault();
-          hideAllSuggests();
-          return;
-        }
-        if (activeView === "form") {
-          e.preventDefault();
-          clearDepForm();
-        }
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
+    }
 
     const onDepMasterUpdated = (ev) => {
       const root = $("depMaster");

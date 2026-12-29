@@ -678,6 +678,32 @@
       }
     });
 
+    if (window.erpShortcuts) {
+      const hintBtn = (sel, lbl, combo) => {
+        const el = root.querySelector(sel);
+        if (el) window.erpShortcuts.setTitleHint(el, lbl, combo);
+      };
+      hintBtn('[data-action="refresh"]', "Refresh", "F5");
+      hintBtn('[data-action="export-xlsx"]', "Export Excel", "Alt+E");
+      hintBtn('[data-action="open-import"]', "Upload Excel", "Alt+I");
+
+      window.erpShortcuts.register("TAX-01", root, {
+        showStrip: true,
+        meta: "TAX-01",
+        closeModal: () => {
+          if (importModal && !importModal.hidden) { importModal.hidden = true; return true; }
+          if (detailModal && !detailModal.hidden) { detailModal.hidden = true; selectedId = null; return true; }
+          return false;
+        },
+        items: [
+          { combo: "F5", label: "Refresh", run: () => load() },
+          { combo: "Alt+E", label: "Export Excel", run: () => { downloadXlsx(true).then(() => setMsg("Excel export downloaded (edit & re-upload safe).", "success")).catch(e => setMsg(e.message, "error")); } },
+          { combo: "Alt+I", label: "Upload Excel", when: () => canManage, run: () => { switchImpTab("xlsx"); importModal.hidden = false; } },
+          { combo: "Escape", label: "Close Modal", when: () => !importModal.hidden || !detailModal.hidden, run: () => { if (!importModal.hidden) importModal.hidden = true; else if (!detailModal.hidden) { detailModal.hidden = true; selectedId = null; } } }
+        ]
+      });
+    }
+
     load();
   }
 

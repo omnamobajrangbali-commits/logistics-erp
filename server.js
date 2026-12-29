@@ -1314,7 +1314,9 @@ const allowedFiles = [
     "std-masters.js",
     "std-masters.css",
     "bulk-select.css",
-    "unified-erp-form.css"
+    "unified-erp-form.css",
+    "erp-shortcuts.js",
+    "erp-shortcuts.css"
 
 ];
 if (urlPath.startsWith("/api/")) {

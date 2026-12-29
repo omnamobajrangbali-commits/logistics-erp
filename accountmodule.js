@@ -965,6 +965,33 @@
       }
     });
 
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register("GL-01", root, {
+        showStrip: true,
+        meta: "GL-01",
+        closeModal: () => {
+          if (!structModal.hidden) { structModal.hidden = true; editingStruct = null; return true; }
+          if (!ledgerModal.hidden) { ledgerModal.hidden = true; editingLedger = null; return true; }
+          return false;
+        },
+        items: [
+          { combo: "Alt+1", label: "Structure", run: () => { modTab = "structure"; draw(); } },
+          { combo: "Alt+2", label: "Ledgers", run: () => { modTab = "ledgers"; draw(); } },
+          { combo: "F2", label: "Add New", run: () => { if (modTab === "structure") openStructModal(null); else openLedgerModal(null); } },
+          {
+            combo: "Ctrl+S",
+            label: "Save",
+            when: () => !structModal.hidden || !ledgerModal.hidden,
+            run: () => {
+              const form = !structModal.hidden ? structModal.querySelector("form") : ledgerModal.querySelector("form");
+              if (form) form.requestSubmit();
+            }
+          },
+          { combo: "Escape", label: "Close Modal", when: () => !structModal.hidden || !ledgerModal.hidden, run: () => { if (!structModal.hidden) { structModal.hidden = true; editingStruct = null; } else if (!ledgerModal.hidden) { ledgerModal.hidden = true; editingLedger = null; } } }
+        ]
+      });
+    }
+
     load();
   }
 

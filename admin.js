@@ -115,5 +115,33 @@ document.addEventListener("DOMContentLoaded",()=>{
   finally{button.disabled=false;}
  });
  $("adminLogout").addEventListener("click",async()=>{try{await (window.erpPreviewDemo?.fetch||window.fetch)("/api/auth/logout",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:"{}"});}finally{location.href="/";}});
+ if(window.erpShortcuts){
+  const mainEl=document.querySelector(".admin-content")||document.body;
+  const activeViewId=()=>document.querySelector(".view:not([hidden])")?.id||"view-users";
+  window.erpShortcuts.register("ADM-01",mainEl,{
+   showStrip:true,
+   fixed:true,
+   meta:"ADM-01",
+   closeModal:()=>{
+    if(!$("twofaActionForm").hidden){$("twofaActionForm").hidden=true;$("twofaCurrentPassword").value="";return true;}
+    if(!$("twofaEnrollment").hidden){$("twofaEnrollment").hidden=true;return true;}
+    return false;
+   },
+   items:[
+    {combo:"Ctrl+S",label:"Save",run:()=>{
+     const v=activeViewId();
+     if(v==="view-users")$("userForm")?.requestSubmit();
+     else if(v==="view-roles")$("roleForm")?.requestSubmit();
+     else if(v==="view-permissions")$("saveUserPermissions")?.click();
+    }},
+    {combo:"F2",label:"New / Reset",run:()=>{
+     const v=activeViewId();
+     if(v==="view-users"){$("userForm").reset();$("userId").value="";$("fullName")?.focus();}
+     else if(v==="view-roles"){$("roleForm").reset();$("roleId").value="";$("roleName")?.focus();}
+    }},
+    {combo:"Escape",label:"Close",when:()=>!$("twofaActionForm").hidden||!$("twofaEnrollment").hidden,run:()=>{if(!$("twofaActionForm").hidden){$("twofaActionForm").hidden=true;$("twofaCurrentPassword").value="";}else if(!$("twofaEnrollment").hidden){$("twofaEnrollment").hidden=true;}}}
+   ]
+  });
+ }
  load();
 });
