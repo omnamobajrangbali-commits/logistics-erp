@@ -2560,7 +2560,8 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
     const launchMode = window.erpWindowManager?.getLaunchMode?.() || "tab";
-    if (!opts.forceSameTab && !opts.inSplit && (opts.newTab || (launchMode === "newtab" && (activeCid || isLoggedIn)))) {
+    const compactDevice = Boolean(window.matchMedia?.("(max-width: 768px), (pointer: coarse)")?.matches);
+    if (!compactDevice && !opts.forceSameTab && !opts.inSplit && (opts.newTab || (launchMode === "newtab" && (activeCid || isLoggedIn)))) {
       launchInNewTab(code);
       if (input) input.value = code;
       return;
