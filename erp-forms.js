@@ -96,7 +96,15 @@ const erpWindowManager=(()=>{
  let wired=false;
  let splitPickerPane=null;
 
+ function isCompactDevice(){
+  try{
+   return Boolean(window.matchMedia?.("(max-width: 768px), (pointer: coarse)")?.matches);
+  }catch{return false;}
+ }
+
  function getLaunchMode(){
+  // Keep mobile modules inside the current workspace so company/FY context is retained.
+  if(isCompactDevice())return "tab";
   try{
    const v=localStorage.getItem(LAUNCH_MODE_KEY);
    if(v==="newtab"||v==="split"||v==="tab")return v;
@@ -106,7 +114,7 @@ const erpWindowManager=(()=>{
 
  function setLaunchMode(mode){
   wireControls();
-  const m=(mode==="newtab"||mode==="split"||mode==="tab")?mode:"newtab";
+  const m=isCompactDevice()?"tab":((mode==="newtab"||mode==="split"||mode==="tab")?mode:"newtab");
   try{localStorage.setItem(LAUNCH_MODE_KEY,m);}catch{}
   if(m==="split"){
    splitMode=true;
