@@ -585,23 +585,31 @@ if(document.readyState==="loading"){
 }
 
 
+/* Refresh feedback: visible, accessible state for async register reloads. */
+.ef-refresh-note{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:11px;font-weight:700;line-height:1.35;vertical-align:middle;color:#64748b}
+.ef-refresh-note.is-loading{color:#2563eb}.ef-refresh-note.is-success{color:#15803d}.ef-refresh-note.is-error{color:#b91c1c;max-width:min(260px,55vw);white-space:normal}
+.ef-refresh-spinner{display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:efRefreshSpin .7s linear infinite;vertical-align:middle}
+.erp-btn.is-refreshing,.ldm-btn-secondary.is-refreshing,.ef-icon-btn.is-refreshing{opacity:.85;cursor:wait}
+@keyframes efRefreshSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.ef-refresh-spinner{animation-duration:1.8s}}
+
 /* ========================================================
    BUTTON LOCK HELPER (single-click responsiveness)
    ======================================================== */
 async function withBtnLock(btn,busyText,fn){
  if(!btn)return fn();
  if(btn.dataset.busy==="1")return;
- const prevHtml=btn.innerHTML;
- const prevDis=btn.disabled;
- btn.dataset.busy="1";
- btn.disabled=true;
- if(busyText)btn.textContent=busyText;
- try{return await fn();}
- finally{
-  btn.dataset.busy="";
-  btn.disabled=prevDis;
-  if(busyText)btn.innerHTML=prevHtml;
- }
+ const prevHtml=btn.innerHTML,prevDis=btn.disabled;
+ let note=btn.parentElement?.querySelector(`[data-refresh-note-for="${btn.id}"]`);
+ if(!note){note=document.createElement("span");note.className="ef-refresh-note";note.dataset.refreshNoteFor=btn.id||"refresh";note.setAttribute("role","status");note.setAttribute("aria-live","polite");btn.insertAdjacentElement("afterend",note);}
+ btn.dataset.busy="1";btn.disabled=true;btn.setAttribute("aria-busy","true");btn.classList.add("is-refreshing");
+ if(busyText)btn.innerHTML='<span class="ef-refresh-spinner" aria-hidden="true"></span><span>'+busyText+'</span>';
+ note.className="ef-refresh-note is-loading";note.textContent="Please wait…";
+ try{
+  const result=await fn();if(result===false)throw Error("One or more records could not be loaded");
+  note.className="ef-refresh-note is-success";note.textContent="✓ Updated just now";
+  clearTimeout(note._hideTimer);note._hideTimer=setTimeout(()=>{if(note?.isConnected){note.textContent="";note.className="ef-refresh-note";}},5000);return result;
+ }catch(error){note.className="ef-refresh-note is-error";note.textContent="⚠ Refresh failed · "+String(error?.message||"Please retry").slice(0,110);clearTimeout(note._hideTimer);return false;}
+ finally{btn.dataset.busy="";btn.disabled=prevDis;btn.removeAttribute("aria-busy");btn.classList.remove("is-refreshing");btn.innerHTML=prevHtml;}
 }
 
 function setBanner(box,msg,type="error"){
@@ -1083,9 +1091,11 @@ function renderReportWorkspace(host){
    followups:fuRes.status==="fulfilled"?(fuRes.value.followups||[]):[]
   };
   renderAllCalculations();
+  const failed=[cRes,eRes,chRes,empRes,brRes,fuRes].filter(x=>x.status==="rejected").length;
+  if(failed)throw Error(`${failed} of 6 report data sources could not be refreshed`);
  }
 
- $("rptRefreshBtn").onclick=loadReportData;
+ $("rptRefreshBtn").onclick=()=>withBtnLock($("rptRefreshBtn"),"Refreshing…",loadReportData);
  $("efRptTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("rptExportCsvBtn").onclick=()=>{
   let rows=[["Metric","Value"]];
@@ -2761,7 +2771,7 @@ function branchMaster(opts={}){
    if(active)selectBranchForAccess(active);
    refreshBranchProgress();
    if(!preserveStatus)status(root,"BRANCH REGISTER LOADED","success");
-  }catch(error){status(root,error.message,"error");}
+  }catch(error){status(root,error.message,"error");throw error;}
  }
  async function selectBranch(branch,button){
   try{button.disabled=true;await api("/api/branch/select",{branchId:Number(branch.branch_id)});if(window.erpBranch)await window.erpBranch.refresh();
@@ -2830,7 +2840,7 @@ function branchMaster(opts={}){
    applyBranchValues(editingBranchSnapshot);syncAddressMode();selectBranchForAccess(editingBranchSnapshot);tabOrder.forEach(applyBranchTabLock);refreshBranchProgress();status(root,"RESTORED SAVED BRANCH DETAILS");
   }else{reset();}
  };
- $("efBranchRefresh").onclick=()=>load();
+ $("efBranchRefresh").onclick=()=>withBtnLock($("efBranchRefresh"),"Refreshing…",()=>load());
  $("efBranchTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("efBackToMaster").onclick=()=>{erpWindowManager.close("BRN-01");};
  load();
