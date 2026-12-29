@@ -2934,7 +2934,7 @@ function partyMaster(opts={}){
    if(!body.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.textContent="No parties found. Use NEW PARTY to create the first record.";tr.appendChild(td);body.appendChild(tr);}
    partyBulk?.bindTable(tbl,{anchorEl:wrap,validIds:parties.map(p=>p.party_id)});
    message("PARTY REGISTER LOADED");
-  }catch(e){message(e.message,true);}
+  }catch(e){message(e.message,true);throw e;}
  };
  $("#partyMainForm").addEventListener("submit",async ev=>{
   ev.preventDefault();
@@ -2955,7 +2955,7 @@ function partyMaster(opts={}){
   try{const d=await api("/api/party-master/save",payload);message("PARTY SAVED SUCCESSFULLY · "+(d.party?.party_code||""));$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;await load();}catch(e){message(e.message,true);}
  });
  all("[data-party-tab]").forEach(n=>n.addEventListener("click",()=>switchTab(n.dataset.partyTab)));
- $("#partyNewBtn").onclick=()=>showForm(null);$("#partyRefreshBtn").onclick=load;$("#partyBackBtn").onclick=()=>{$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;load();};$("#partyCloseBtn").onclick=()=>erpWindowManager.close("PRT-01");$("#partyTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("#partyNewBtn").onclick=()=>showForm(null);$("#partyRefreshBtn").onclick=()=>withBtnLock($("#partyRefreshBtn"),"Refreshing…",load);$("#partyBackBtn").onclick=()=>{$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;load();};$("#partyCloseBtn").onclick=()=>erpWindowManager.close("PRT-01");$("#partyTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  const search=document.createElement("input");search.type="search";search.id="partySearch";search.placeholder="Search party name, PAN, GSTIN, phone...";search.className="ef-search-input";$("#partyRegisterView .ef-register-card-head").appendChild(search);search.addEventListener("input",()=>load());load();
 }
 
