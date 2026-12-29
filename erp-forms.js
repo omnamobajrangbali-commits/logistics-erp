@@ -833,7 +833,7 @@ function renderReportWorkspace(host){
   <header class="ef-title">
    <span>REPORT · EXECUTIVE ANALYTICS &amp; SUMMARY CALCULATIONS</span>
    <div class="ef-header-actions">
-    <button type="button" id="rptRefreshBtn" class="erp-btn erp-btn-secondary erp-icon-btn is-dark erp-refresh-circle-btn" aria-label="Refresh Report Data" data-tip="Recalculate all KPIs &amp; summaries from live ERP data"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
+    <button type="button" id="rptRefreshBtn" class="" aria-label="Refresh Report Data" data-tip="Recalculate all KPIs &amp; summaries from live ERP data">${ic("refresh")}</button>
     <button type="button" id="rptExportCsvBtn" class="erp-btn erp-btn-primary erp-icon-btn is-pill is-save" data-tip="Download current report tab summary as CSV">${ic("doc")}<span>EXPORT CSV</span></button>
     <button type="button" id="efRptTcodeJump" class="ef-tcode-jump-btn erp-icon-btn is-dark" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
    </div>
@@ -2363,7 +2363,7 @@ function branchMaster(opts={}){
   <div id="efBranchRegisterView" class="ef-branch-register-view">
    <div class="ef-toolbar">
     <button id="efBranchNew" class="erp-icon-btn is-pill is-save" data-security-resource="MST_BRANCH" data-security-action="CREATE" data-action-code="MST-BRANCH-CREATE-001" data-tip="Create a new Branch location (BRN-01)">${ic("plus")}<span>NEW BRANCH</span></button>
-    <button id="efBranchRefresh" class="erp-icon-btn erp-refresh-circle-btn" aria-label="Refresh Branch Register" data-tip="Reload Branch Register from server"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
+    <button id="efBranchRefresh" class="" aria-label="Refresh Branch Register" data-tip="Reload Branch Register from server">${ic("refresh")}</button>
    </div>
    <div class="ef-register ef-register-full">
     <h3>BRANCH REGISTER</h3>
