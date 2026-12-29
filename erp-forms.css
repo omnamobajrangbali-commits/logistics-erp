@@ -4580,3 +4580,75 @@
  #companyModuleContainer #efCrmHub .ef-crm-form-actions button{flex:1 1 140px}
  #companyModuleContainer #efEnqHub .ef-register-card-head .ldm-inline-actions{width:100%;justify-content:flex-start;margin-left:0}
 }
+
+
+/* RAJA ERP · mobile form/window ergonomics */
+@media(max-width:768px){
+ #companyModuleContainer.ef-fullscreen-host{
+  inset:0 !important; width:100% !important; max-width:100% !important;
+  height:100dvh !important; padding:0 !important; overflow:auto !important;
+  overscroll-behavior:contain;
+ }
+ #companyModuleContainer.ef-fullscreen-host .ef-window{
+  width:100% !important; max-width:100% !important; min-height:100dvh !important;
+  border-radius:0 !important;
+ }
+ #companyModuleContainer.ef-fullscreen-host .ef-title{
+  position:sticky; top:0; z-index:40; min-height:50px;
+  padding:10px 12px !important; gap:8px; font-size:13px;
+ }
+ #companyModuleContainer.ef-fullscreen-host .ef-toolbar{
+  position:sticky; top:50px; z-index:35; padding:7px 9px !important;
+  gap:6px; max-width:100%; overflow-x:auto; flex-wrap:nowrap;
+  -webkit-overflow-scrolling:touch;
+ }
+ #companyModuleContainer.ef-fullscreen-host .ef-toolbar button{
+  flex:0 0 auto; min-height:38px; padding:8px 11px !important;
+  font-size:10px !important; white-space:nowrap;
+ }
+ #companyModuleContainer.ef-fullscreen-host .ef-layout{
+  display:grid !important; grid-template-columns:minmax(0,1fr) !important;
+  gap:9px !important; padding:9px !important; min-height:0 !important;
+ }
+ #companyModuleContainer.ef-fullscreen-host .ef-register,
+ #companyModuleContainer.ef-fullscreen-host .ef-editor{
+  width:100%; min-width:0; min-height:0; border-radius:8px;
+ }
+ #companyModuleContainer .ef-body,
+ #companyModuleContainer .ef-page { padding:11px !important; }
+ #companyModuleContainer .ef-section { padding:11px !important; margin-bottom:9px; }
+ #companyModuleContainer .ef-field input,
+ #companyModuleContainer .ef-field select,
+ #companyModuleContainer .ef-field textarea,
+ #companyModuleContainer .ef-register input{
+  min-height:43px; border-radius:7px; font-size:16px !important;
+ }
+ #companyModuleContainer .ef-route,
+ #companyModuleContainer .ef-doc-row { grid-template-columns:minmax(0,1fr) !important; }
+ #companyModuleContainer .ef-tabs{
+  flex-wrap:nowrap !important; overflow-x:auto; -webkit-overflow-scrolling:touch;
+ }
+ #companyModuleContainer .ef-tabs button{flex:0 0 auto !important; min-height:39px;}
+ #companyModuleContainer .ef-table-wrap,
+ #companyModuleContainer .ef-branch-register-wrap{
+  max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;
+ }
+ #companyModuleContainer .ef-branch-register{min-width:680px;}
+ #companyModuleContainer .erp-win-viewport,
+ #companyModuleContainer .erp-win-viewport.is-split{
+  display:grid !important; grid-template-columns:minmax(0,1fr) !important;
+  min-width:0 !important; width:100% !important;
+ }
+ #companyModuleContainer .erp-win-viewport > *{min-width:0; max-width:100%;}
+ #companyModuleContainer .erp-split-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+ #companyModuleContainer .ef-mst-grid{grid-template-columns:minmax(0,1fr) !important;}
+ #companyModuleContainer .ef-mst-groups-stack{gap:12px; padding:8px 0;}
+ #companyModuleContainer .ef-mst-folder-group{padding:10px;}
+}
+@media(max-width:420px){
+ #companyModuleContainer.ef-fullscreen-host .ef-title{padding:9px !important;}
+ #companyModuleContainer.ef-fullscreen-host .ef-layout{padding:6px !important;}
+ #companyModuleContainer .ef-body,
+ #companyModuleContainer .ef-page{padding:8px !important;}
+ #companyModuleContainer .ef-split-picker-grid{grid-template-columns:1fr;}
+}
