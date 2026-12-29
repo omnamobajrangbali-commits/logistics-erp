@@ -1346,6 +1346,8 @@ const allowedFiles = [
     "master-quick-create.css",
     "master-relationship-map.js",
     "master-relationship-map.css",
+    "master-guide.js",
+    "master-guide.css",
     "std-masters-schema.js",
     "std-masters.js",
     "std-masters.css",

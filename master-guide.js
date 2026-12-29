@@ -1,0 +1,782 @@
+"use strict";
+(() => {
+  const esc = (v) =>
+    String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const GROUP_NAMES = {
+    "01": "Organization & Administration",
+    "02": "Accounting & Finance",
+    "03": "Customer & Business Partner",
+    "04": "Vendor & Supplier",
+    "05": "Vehicle & Fleet",
+    "06": "Vehicle Compliance",
+    "07": "Driver & Manpower",
+    "08": "Transport & Trip",
+    "09": "Fuel Management",
+    "10": "Maintenance & Repair",
+    "11": "Tyre Management",
+    "12": "Inventory & Stores",
+    "13": "Toll & Expense",
+    "14": "Location & Infrastructure",
+    "15": "Accident, Claims & Risk",
+    "16": "Document & Notification"
+  };
+
+  function activeCid() {
+    return document.documentElement.dataset.activeCompanyId || "";
+  }
+
+  async function apiGet(url) {
+    const headers = {};
+    const cid = activeCid();
+    if (cid) headers["x-company-id"] = cid;
+    const res = await fetch(url, { credentials: "same-origin", cache: "no-store", headers });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || data?.success === false) {
+      throw new Error(data?.message || data?.error || `Request failed (${res.status})`);
+    }
+    return data || {};
+  }
+
+  async function downloadExcel(url, filename) {
+    const headers = {};
+    const cid = activeCid();
+    if (cid) headers["x-company-id"] = cid;
+    const res = await fetch(url, { credentials: "same-origin", cache: "no-store", headers });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.message || err.error || `Export failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    const u = URL.createObjectURL(blob);
+    a.href = u;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(u), 1500);
+  }
+
+  function deriveLocalRules(f) {
+    const rules = [];
+    if (f.req || f.required) rules.push("Mandatory");
+    const t = String(f.type || "text").toLowerCase();
+    if (t === "number") {
+      if (f.min !== undefined) rules.push(`min: ${f.min}`);
+      if (f.max !== undefined) rules.push(`max: ${f.max}`);
+      if (f.step !== undefined) rules.push(`step: ${f.step}`);
+      if (!rules.some((r) => r.startsWith("min:"))) rules.push("Numeric");
+    } else if (t === "date") rules.push("YYYY-MM-DD");
+    else if (t === "time") rules.push("HH:MM");
+    else if (/email/i.test(f.key || "")) rules.push("Email format");
+    else if (/phone|mobile|contact_number/i.test(f.key || "")) rules.push("10-digit phone");
+    else if (/gstin/i.test(f.key || "")) rules.push("15-char GSTIN");
+    else if (/\bpan\b|_pan/i.test(f.key || "")) rules.push("10-char PAN");
+    else if (/_code$/i.test(f.key || "")) rules.push("Unique uppercase code");
+    if (f.lookup) rules.push(f.multi ? "Active master lookup(s)" : "Active master lookup");
+    return rules.length ? rules.join(" · ") : "Free text";
+  }
+
+  function buildLocalGuide(graph, codeOrSlug) {
+    const eng = window.erpMasterRelEngine;
+    const schemas = window.erpStdMasterSchemas;
+    const profile = eng?.getMasterProfile?.(codeOrSlug);
+    const std = schemas?.BY_SLUG?.[codeOrSlug] || schemas?.BY_CODE?.[String(codeOrSlug || "").toUpperCase()];
+    const m = profile?.master || (std ? {
+      slug: std.slug,
+      code: std.code,
+      title: std.title,
+      group: std.group,
+      groupName: GROUP_NAMES[std.group] || `Group ${std.group}`,
+      storageType: "std",
+      role: "root",
+      fkTable: `public.erp_std_master_records(${std.slug})`,
+      counts: { total: 0, active: 0, draft: 0, inactive: 0 }
+    } : null);
+    if (!m) return null;
+
+    const schemaObj = schemas?.BY_SLUG?.[m.slug] || std || null;
+    const fields = schemaObj?.fields
+      ? schemaObj.fields.map((f, i) => ({
+          order: i + 1,
+          key: f.key,
+          label: f.label,
+          type: f.type || "text",
+          required: Boolean(f.req),
+          rules: deriveLocalRules(f),
+          defaultVal: f.def !== undefined ? String(f.def) : "",
+          sampleVal: f.sample !== undefined ? String(f.sample) : "",
+          options: Array.isArray(f.options) ? f.options : [],
+          lookup: f.lookup || null,
+          lookupMeta: f.lookup ? { code: String(f.lookup).toUpperCase(), title: f.lookup, slug: f.lookup, excelLookupSheet: `${String(f.lookup).toUpperCase().slice(0, 20)}_LOOKUP` } : null
+        }))
+      : (profile?.parents || []).map((e, i) => ({
+          order: i + 1,
+          key: e.fieldKey || `ref_${i + 1}`,
+          label: e.fieldLabel || e.targetTitle,
+          type: e.cardinality === "M:N" ? "multicombo" : "combo",
+          required: Boolean(e.required),
+          rules: deriveLocalRules({ req: e.required, lookup: e.targetRaw }),
+          defaultVal: "",
+          sampleVal: "",
+          options: [],
+          lookup: e.targetRaw,
+          lookupMeta: { code: e.targetCode, title: e.targetTitle, slug: e.targetSlug, excelLookupSheet: `${e.targetCode}_LOOKUP` }
+        }));
+
+    const excelDataSheet = `${String(m.code || "MASTER").replace(/[^A-Z0-9]/gi, "_").toUpperCase()}_DATA`.slice(0, 31);
+    const upstreamParents = (profile?.parents || []).map((e) => ({
+      code: e.targetCode,
+      slug: e.targetSlug,
+      targetRaw: e.targetRaw,
+      title: e.targetTitle,
+      group: e.targetGroup,
+      fieldKey: e.fieldKey,
+      fieldLabel: e.fieldLabel,
+      required: Boolean(e.required),
+      cardinality: e.cardinality,
+      selfRef: Boolean(e.selfRef),
+      optionalCycleSafe: Boolean(e.optionalCycleSafe),
+      canCreateParent: Boolean(e.canCreateParent),
+      excelLookupSheet: `${e.targetCode}_LOOKUP`,
+      counts: graph?.bySlug?.get?.(e.targetSlug)?.counts || { total: 0, active: 0, draft: 0, inactive: 0 },
+      status: "READY",
+      warning: ""
+    }));
+    const downstreamChildren = (profile?.children || []).map((e) => ({
+      code: e.sourceCode,
+      slug: e.sourceSlug,
+      title: e.sourceTitle,
+      group: e.sourceGroup,
+      fieldKey: e.fieldKey,
+      fieldLabel: e.fieldLabel,
+      required: Boolean(e.required),
+      cardinality: e.cardinality,
+      counts: graph?.bySlug?.get?.(e.sourceSlug)?.counts || { total: 0, active: 0, draft: 0, inactive: 0 },
+      linkedRowsCount: 0
+    }));
+
+    return {
+      identity: {
+        code: m.code,
+        slug: m.slug,
+        title: m.title,
+        groupNumber: m.group,
+        groupName: m.groupName || GROUP_NAMES[m.group] || `Group ${m.group}`,
+        idLabel: schemaObj?.idLabel || `${m.title.replace(/ Master$/i, "")} ID`,
+        codeField: schemaObj?.codeField || `${m.slug}_code`,
+        nameField: schemaObj?.nameField || `${m.slug}_name`,
+        dbTable: m.fkTable || "",
+        storageType: m.storageType || "std",
+        role: m.role || "root",
+        excelDataSheet,
+        currentRecordCount: m.counts?.total || 0,
+        activeCount: m.counts?.active || 0,
+        draftCount: m.counts?.draft || 0,
+        inactiveCount: m.counts?.inactive || 0
+      },
+      fields,
+      upstreamParents,
+      downstreamChildren,
+      recommendedOrder: [],
+      fillChecklist: [
+        { step: 1, title: "Fill Parent Masters First", detail: upstreamParents.length ? `Complete: ${upstreamParents.map((p) => `${p.code} ${p.title}`).join(", ")}.` : "Independent root master — ready to fill directly." },
+        { step: 2, title: "Enter Mandatory (*) Fields", detail: fields.filter((f) => f.required).map((f) => f.label).join(", ") || "Complete core required fields." },
+        { step: 3, title: "Excel Upload Mapping", detail: `Fill sheet "${excelDataSheet}" starting at Row 2.` },
+        { step: 4, title: "Downstream Usage", detail: downstreamChildren.length ? `Feeds: ${downstreamChildren.map((c) => c.code).join(", ")}.` : "Reference/leaf master." }
+      ],
+      commonErrors: [
+        { title: "ID-Code Mismatch", cause: "Parent name/code not found in lookup sheet.", fix: "Pick exact Code/Name from *_LOOKUP sheet." },
+        { title: "Inactive Reference", cause: "Referenced parent record is INACTIVE.", fix: "Use an ACTIVE parent record." },
+        { title: "Duplicate Code", cause: "Code already exists in company or file.", fix: "Use unique code or Update mode." }
+      ]
+    };
+  }
+
+  function openMasterTarget(code, slug, title) {
+    if (window.openSupportingMasterTarget) {
+      const ok = window.openSupportingMasterTarget(slug || code, { inSplit: false });
+      if (ok !== false) return;
+    }
+    if (window.erpStdMasters?.openByCode && window.erpStdMasterSchemas?.BY_CODE?.[code]) {
+      window.erpStdMasters.openByCode(code, { forceSameTab: true });
+      return;
+    }
+    if (window.erpTcodeRouter?.open) {
+      window.erpTcodeRouter.open(code);
+      return;
+    }
+    console.warn("[DOC-01] Could not open target:", code, slug, title);
+  }
+
+  function quickCreateTarget(target, title) {
+    if (window.openQuickCreateMaster) {
+      window.openQuickCreateMaster(target, { title: title || target });
+    } else {
+      openMasterTarget(target, target, title);
+    }
+  }
+
+  function renderHub(host, opts = {}) {
+    if (!host) return;
+    const uid = `mg_${Math.random().toString(36).slice(2, 7)}`;
+    const eng = window.erpMasterRelEngine;
+    const schemas = window.erpStdMasterSchemas;
+
+    const baseGraph = eng?.buildGraph ? eng.buildGraph() : { masters: [], edges: [], bySlug: new Map() };
+    let liveCounts = {};
+    let selectedKey = opts.focusCode || opts.focusSlug || "";
+    let activeTab = opts.tab || "fields"; // "fields" | "connections" | "howto" | "matrix"
+    let searchQuery = "";
+    let openGroups = new Set();
+    let matrixGroup = "ALL";
+    let matrixFilter = "all"; // "all" | "independent" | "missing"
+    let activeGuide = null;
+    let isLoadingGuide = false;
+
+    const getMasters = () => {
+      if (baseGraph.masters && baseGraph.masters.length) return baseGraph.masters;
+      return (schemas?.SCHEMAS || []).map((s) => ({
+        slug: s.slug,
+        code: s.code,
+        title: s.title,
+        group: s.group,
+        groupName: GROUP_NAMES[s.group] || `Group ${s.group}`,
+        storageType: "std",
+        fkTable: `public.erp_std_master_records(${s.slug})`,
+        parents: [],
+        children: []
+      }));
+    };
+
+    const allMasters = getMasters();
+    if (!selectedKey && allMasters.length) selectedKey = allMasters[0].code;
+    const findMaster = (key) => {
+      const k = String(key || "").trim();
+      const ku = k.toUpperCase();
+      return allMasters.find((m) => m.code === ku || m.slug === k.toLowerCase() || m.slug === k) || allMasters[0] || null;
+    };
+
+    const initialMaster = findMaster(selectedKey);
+    if (initialMaster) openGroups.add(initialMaster.group);
+
+    host.innerHTML = `
+      <section class="mg-shell" id="${uid}_shell" aria-label="Master Form Guide and Connection Analyzer">
+        <header class="mg-topbar">
+          <div class="mg-top-left">
+            <button type="button" class="mg-top-btn is-rail-toggle" id="${uid}_railBtn">☰ Forms</button>
+            <span class="mg-brand">RAJA ERP</span>
+            <span class="mg-code-badge">DOC-01</span>
+            <span class="mg-top-title">Master Form Guide &amp; Connection Analyzer (${allMasters.length} Forms)</span>
+          </div>
+          <div class="mg-top-actions">
+            <button type="button" class="mg-top-btn is-primary" id="${uid}_exportBtn">↓ Data Dictionary (.xlsx)</button>
+            <button type="button" class="mg-top-btn" id="${uid}_printBtn">Print Sheet</button>
+            ${opts.hideClose ? "" : `<button type="button" class="mg-top-btn is-close" id="${uid}_closeBtn">Close</button>`}
+          </div>
+        </header>
+
+        <div class="mg-body">
+          <aside class="mg-rail" id="${uid}_rail" aria-label="Master groups and forms">
+            <div class="mg-rail-head">
+              <input type="search" id="${uid}_search" class="mg-search" placeholder="Search code, name, field, DB table..." autocomplete="off">
+              <div class="mg-rail-legend">
+                <span><i class="mg-dot is-ready"></i> Ready</span>
+                <span><i class="mg-dot is-warn"></i> Missing Parent</span>
+                <span><i class="mg-dot is-indep"></i> Independent</span>
+              </div>
+            </div>
+            <div class="mg-rail-list" id="${uid}_railList"></div>
+          </aside>
+
+          <main class="mg-main">
+            <div class="mg-hero" id="${uid}_hero"></div>
+            <div class="mg-tabs" role="tablist" aria-label="Guide sections">
+              <button type="button" class="mg-tab is-active" data-mg-tab="fields" role="tab">01 · Field Criteria <span class="mg-tab-kbd">Alt+1</span></button>
+              <button type="button" class="mg-tab" data-mg-tab="connections" role="tab">02 · Connections <span class="mg-tab-kbd">Alt+2</span></button>
+              <button type="button" class="mg-tab" data-mg-tab="howto" role="tab">03 · How to Fill <span class="mg-tab-kbd">Alt+3</span></button>
+              <button type="button" class="mg-tab" data-mg-tab="matrix" role="tab">04 · Full 218 Matrix Export <span class="mg-tab-kbd">Alt+4</span></button>
+            </div>
+            <div class="mg-panel" id="${uid}_panel"></div>
+          </main>
+        </div>
+      </section>
+    `;
+
+    const $ = (id) => document.getElementById(`${uid}_${id}`);
+    const shell = $("shell");
+
+    const hasMissingParent = (m) =>
+      (m.parents || []).some((e) => !e.selfRef && !e.optionalCycleSafe && ((liveCounts[e.targetSlug]?.active || 0) + (liveCounts[e.targetSlug]?.draft || 0)) === 0);
+
+    const statusDotClass = (m) => {
+      const nonSelfParents = (m.parents || []).filter((e) => !e.selfRef);
+      if (!nonSelfParents.length) return "is-indep";
+      return hasMissingParent(m) ? "is-warn" : "is-ready";
+    };
+
+    const matchesSearch = (m, q) => {
+      if (!q) return true;
+      const ql = q.toLowerCase();
+      if (`${m.code} ${m.title} ${m.slug} ${m.fkTable || ""} ${m.group} ${m.groupName || ""}`.toLowerCase().includes(ql)) return true;
+      const sc = schemas?.BY_SLUG?.[m.slug];
+      if (sc?.fields?.some((f) => `${f.key} ${f.label} ${f.lookup || ""}`.toLowerCase().includes(ql))) return true;
+      return false;
+    };
+
+    function renderRail() {
+      const list = $("railList");
+      const q = searchQuery.trim();
+      const groupNums = Object.keys(GROUP_NAMES).sort();
+      list.innerHTML = groupNums.map((num) => {
+        const items = allMasters.filter((m) => m.group === num && matchesSearch(m, q));
+        if (q && !items.length) return "";
+        const isOpen = Boolean(q) || openGroups.has(num);
+        return `
+          <div class="mg-grp ${isOpen ? "is-open" : ""}">
+            <button type="button" class="mg-grp-btn" data-mg-grp="${num}">
+              <span class="mg-grp-num">${num}</span>
+              <span class="mg-grp-name">${esc(GROUP_NAMES[num])}</span>
+              <span class="mg-grp-cnt">${items.length}</span>
+            </button>
+            <div class="mg-grp-items">
+              ${items.map((m) => {
+                const isAct = activeGuide?.identity?.code === m.code || selectedKey === m.code;
+                const dot = statusDotClass(m);
+                const c = liveCounts[m.slug]?.active;
+                return `
+                  <button type="button" class="mg-item-btn ${isAct ? "is-active" : ""}" data-mg-code="${esc(m.code)}" title="${esc(m.title)}">
+                    <i class="mg-dot ${dot}"></i>
+                    <span class="mg-item-code">${esc(m.code)}</span>
+                    <span class="mg-item-title">${esc(m.title)}</span>
+                    ${typeof c === "number" ? `<span class="mg-grp-cnt">${c}</span>` : ""}
+                  </button>`;
+              }).join("")}
+            </div>
+          </div>`;
+      }).join("") || `<div class="mg-empty">No master forms match "${esc(q)}".</div>`;
+
+      list.querySelectorAll("[data-mg-grp]").forEach((b) => {
+        b.onclick = () => {
+          const g = b.dataset.mgGrp;
+          if (openGroups.has(g)) openGroups.delete(g);
+          else openGroups.add(g);
+          renderRail();
+        };
+      });
+      list.querySelectorAll("[data-mg-code]").forEach((b) => {
+        b.onclick = () => {
+          shell.classList.remove("is-rail-open");
+          selectMaster(b.dataset.mgCode);
+        };
+      });
+    }
+
+    function renderHero() {
+      const hero = $("hero");
+      const id = activeGuide?.identity;
+      if (!id) {
+        hero.innerHTML = `<div><h2>Select a Master Form</h2></div>`;
+        return;
+      }
+      hero.innerHTML = `
+        <div>
+          <div class="mg-hero-title">
+            <span class="mg-code-badge">${esc(id.code)}</span>
+            <h2>${esc(id.title)}</h2>
+            <span class="mg-badge is-info">Group ${esc(id.groupNumber)} · ${esc(id.groupName)}</span>
+            <button type="button" class="mg-link-btn" data-mg-open="${esc(id.code)}" data-mg-slug="${esc(id.slug)}">Open Form →</button>
+          </div>
+          <div class="mg-hero-meta">
+            <span>Table: <code>${esc(id.dbTable || "—")}</code></span>
+            <span>Excel Sheet: <code>${esc(id.excelDataSheet || "—")}</code></span>
+            <span>Role: <code>${esc(id.role || "—")}</code></span>
+            ${isLoadingGuide ? `<span style="color:#0369a1;font-weight:700;">Refreshing live counts…</span>` : ""}
+          </div>
+        </div>
+        <div class="mg-hero-kpis">
+          <div class="mg-kpi"><strong>${id.currentRecordCount ?? 0}</strong><span>Total</span></div>
+          <div class="mg-kpi is-green"><strong>${id.activeCount ?? 0}</strong><span>Active</span></div>
+          <div class="mg-kpi is-amber"><strong>${id.draftCount ?? 0}</strong><span>Draft</span></div>
+          <div class="mg-kpi is-red"><strong>${id.inactiveCount ?? 0}</strong><span>Inactive</span></div>
+        </div>
+      `;
+      hero.querySelector("[data-mg-open]")?.addEventListener("click", (e) => {
+        openMasterTarget(e.currentTarget.dataset.mgOpen, e.currentTarget.dataset.mgSlug, id.title);
+      });
+    }
+
+    function renderTabButtons() {
+      shell.querySelectorAll("[data-mg-tab]").forEach((b) => {
+        const on = b.dataset.mgTab === activeTab;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    }
+
+    function renderFieldsTab(g) {
+      const fields = g.fields || [];
+      return `
+        <div class="mg-card">
+          <div class="mg-card-head">
+            <span>Field Criteria &amp; Validation Rules (${fields.length} Fields)</span>
+            <span class="mg-mono">ID: ${esc(g.identity.idLabel)} · Code: ${esc(g.identity.codeField)}</span>
+          </div>
+          <div class="mg-table-wrap">
+            <table class="mg-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Field Key</th>
+                  <th>Label</th>
+                  <th>Type</th>
+                  <th>Mandatory</th>
+                  <th>Validation Rules</th>
+                  <th>Options / Lookup Ref</th>
+                  <th>Sample</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${fields.map((f) => `
+                  <tr>
+                    <td class="mg-mono">${f.order}</td>
+                    <td class="mg-mono">${esc(f.key)}</td>
+                    <td><strong>${esc(f.label)}</strong></td>
+                    <td class="mg-mono">${esc(f.type)}</td>
+                    <td>${f.required ? `<span class="mg-badge is-req">Yes *</span>` : `<span class="mg-badge is-opt">Optional</span>`}</td>
+                    <td>${esc(f.rules)}</td>
+                    <td>${f.lookupMeta
+                      ? `<button type="button" class="mg-link-btn" data-mg-jump="${esc(f.lookupMeta.code || f.lookupMeta.slug)}">FK → ${esc(f.lookupMeta.code)} ${esc(f.lookupMeta.title)}</button><div class="mg-mono" style="margin-top:3px;color:#64748b;">Sheet: ${esc(f.lookupMeta.excelLookupSheet)}</div>`
+                      : (f.options?.length ? esc(f.options.join(", ")) : "—")}</td>
+                    <td class="mg-mono">${esc(f.sampleVal || f.defaultVal || "—")}</td>
+                  </tr>
+                `).join("") || `<tr><td colspan="8" class="mg-empty">No field metadata found.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderConnectionsTab(g) {
+      const up = g.upstreamParents || [];
+      const down = g.downstreamChildren || [];
+      const order = g.recommendedOrder || [];
+      return `
+        ${order.length ? `
+          <div class="mg-card">
+            <div class="mg-card-head"><span>Recommended Parent-First Fill Order</span></div>
+            <div class="mg-order-strip">
+              ${order.map((o) => `<button type="button" class="mg-order-step" data-mg-jump="${esc(o.code)}">${o.step}. ${esc(o.code)} ${esc(o.title)}</button>`).join(" → ")}
+              <span class="mg-badge is-info">Then: ${esc(g.identity.code)}</span>
+            </div>
+          </div>` : ""}
+
+        <div class="mg-flow-grid">
+          <section class="mg-band is-up">
+            <div class="mg-band-head">Upstream Parents — Fill First (${up.length})</div>
+            <div class="mg-band-body">
+              ${up.length ? up.map((p) => `
+                <div class="mg-node ${p.status === "READY" ? "is-ready" : "is-warn"}">
+                  <div class="mg-node-top">
+                    <span class="mg-node-title">${esc(p.code)} · ${esc(p.title)}</span>
+                    <span class="mg-badge ${p.status === "READY" ? "is-ready" : "is-warn"}">${p.counts?.active ?? 0} Act</span>
+                  </div>
+                  <div class="mg-node-sub">Via: <strong>${esc(p.fieldLabel)}</strong> (${p.required ? "Mandatory" : "Optional"}) · Sheet: <span class="mg-mono">${esc(p.excelLookupSheet)}</span></div>
+                  ${p.warning ? `<div class="mg-node-sub" style="color:#b45309;font-weight:600;">⚠ ${esc(p.warning)}</div>` : ""}
+                  <div class="mg-node-actions">
+                    <button type="button" class="mg-link-btn" data-mg-open="${esc(p.code)}" data-mg-slug="${esc(p.slug)}">Open Form</button>
+                    ${p.canCreateParent ? `<button type="button" class="mg-link-btn is-create" data-mg-qc="${esc(p.targetRaw || p.slug)}" data-mg-title="${esc(p.title)}">+ Quick Create</button>` : ""}
+                    <button type="button" class="mg-link-btn" data-mg-jump="${esc(p.code)}">Guide</button>
+                  </div>
+                </div>`).join("") : `<div class="mg-empty">Independent root master — no upstream parent forms required.</div>`}
+            </div>
+          </section>
+
+          <div class="mg-flow-arrow" aria-hidden="true">→</div>
+
+          <section class="mg-band is-cur">
+            <div class="mg-band-head">Selected Form (Live Count)</div>
+            <div class="mg-band-body">
+              <div class="mg-center-box">
+                <span class="mg-code-badge">${esc(g.identity.code)}</span>
+                <h3>${esc(g.identity.title)}</h3>
+                <div class="mg-mono" style="font-size:11px;color:#334155;">${esc(g.identity.dbTable)}</div>
+                <div style="display:flex;justify-content:center;gap:8px;margin-top:10px;">
+                  <span class="mg-badge is-ready">${g.identity.activeCount ?? 0} Active</span>
+                  <span class="mg-badge is-warn">${g.identity.draftCount ?? 0} Draft</span>
+                  <span class="mg-badge is-opt">${g.identity.currentRecordCount ?? 0} Total</span>
+                </div>
+                <div style="margin-top:10px;">
+                  <button type="button" class="mg-link-btn" data-mg-open="${esc(g.identity.code)}" data-mg-slug="${esc(g.identity.slug)}">Open ${esc(g.identity.code)}</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div class="mg-flow-arrow" aria-hidden="true">→</div>
+
+          <section class="mg-band is-down">
+            <div class="mg-band-head">Downstream Children — Where Used (${down.length})</div>
+            <div class="mg-band-body">
+              ${down.length ? down.map((c) => `
+                <div class="mg-node">
+                  <div class="mg-node-top">
+                    <span class="mg-node-title">${esc(c.code)} · ${esc(c.title)}</span>
+                    <span class="mg-badge is-info">${c.linkedRowsCount || 0} Links</span>
+                  </div>
+                  <div class="mg-node-sub">Uses via: <strong>${esc(c.fieldLabel)}</strong> · Group ${esc(c.group)} · ${c.counts?.total ?? 0} records</div>
+                  <div class="mg-node-actions">
+                    <button type="button" class="mg-link-btn" data-mg-open="${esc(c.code)}" data-mg-slug="${esc(c.slug)}">Open Form</button>
+                    <button type="button" class="mg-link-btn" data-mg-jump="${esc(c.code)}">Guide</button>
+                  </div>
+                </div>`).join("") : `<div class="mg-empty">No downstream master forms reference this master yet.</div>`}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    function renderHowToTab(g) {
+      const steps = g.fillChecklist || [];
+      const errs = g.commonErrors || [];
+      const lookupSheets = [...new Set((g.fields || []).filter((f) => f.lookupMeta).map((f) => f.lookupMeta.excelLookupSheet))];
+      return `
+        <div class="mg-card">
+          <div class="mg-card-head"><span>Step-by-Step Prerequisite Checklist</span></div>
+          <div class="mg-checklist">
+            ${steps.map((s) => `
+              <div class="mg-step-row">
+                <div class="mg-step-num">${s.step}</div>
+                <div class="mg-step-body"><strong>${esc(s.title)}</strong><p>${esc(s.detail)}</p></div>
+              </div>`).join("")}
+          </div>
+        </div>
+
+        <div class="mg-card">
+          <div class="mg-card-head"><span>Excel Bulk Upload Sheet Mapping</span></div>
+          <div class="mg-checklist">
+            <div class="mg-step-row">
+              <div class="mg-step-num">XL</div>
+              <div class="mg-step-body">
+                <strong>Data Sheet: <code>${esc(g.identity.excelDataSheet)}</code></strong>
+                <p>Enter records starting at <strong>Row 2</strong> (never rename Row 1 headers). ${lookupSheets.length ? `Attached Lookup Sheets: ${lookupSheets.map((s) => `<code>${esc(s)}</code>`).join(", ")}.` : "No external lookup sheets required."}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mg-card">
+          <div class="mg-card-head"><span>Common Validation Errors &amp; Quick Fix</span></div>
+          <div class="mg-table-wrap">
+            <table class="mg-table">
+              <thead><tr><th>Error Type</th><th>Cause</th><th>How to Fix</th></tr></thead>
+              <tbody>
+                ${errs.map((er) => `<tr><td><strong>${esc(er.title)}</strong></td><td>${esc(er.cause)}</td><td>${esc(er.fix)}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMatrixTab() {
+      const filtered = allMasters.filter((m) => {
+        if (matrixGroup !== "ALL" && m.group !== matrixGroup) return false;
+        const nonSelf = (m.parents || []).filter((e) => !e.selfRef);
+        if (matrixFilter === "independent") return nonSelf.length === 0;
+        if (matrixFilter === "missing") return hasMissingParent(m);
+        return true;
+      });
+      return `
+        <div class="mg-card">
+          <div class="mg-matrix-bar">
+            <select id="${uid}_mGrp" aria-label="Filter by group">
+              <option value="ALL">All 16 Groups (${allMasters.length})</option>
+              ${Object.keys(GROUP_NAMES).sort().map((num) => `<option value="${num}" ${matrixGroup === num ? "selected" : ""}>${num} · ${esc(GROUP_NAMES[num])}</option>`).join("")}
+            </select>
+            <select id="${uid}_mFlt" aria-label="Filter by dependency state">
+              <option value="all" ${matrixFilter === "all" ? "selected" : ""}>All Forms</option>
+              <option value="independent" ${matrixFilter === "independent" ? "selected" : ""}>Independent Only (No Parents)</option>
+              <option value="missing" ${matrixFilter === "missing" ? "selected" : ""}>Has Missing Parent Warning</option>
+            </select>
+            <button type="button" class="mg-top-btn is-primary" id="${uid}_mExpBtn">↓ Export Filtered Data Dictionary (.xlsx)</button>
+            <span class="mg-mono" style="margin-left:auto;color:#475569;">Showing ${filtered.length} / ${allMasters.length}</span>
+          </div>
+          <div class="mg-table-wrap">
+            <table class="mg-table">
+              <thead><tr><th>Grp</th><th>Code</th><th>Master Name</th><th>Role</th><th>Parents</th><th>Children</th><th>Active</th><th>Status</th><th>Action</th></tr></thead>
+              <tbody>
+                ${filtered.map((m) => {
+                  const dot = statusDotClass(m);
+                  const badgeCls = dot === "is-warn" ? "is-warn" : (dot === "is-ready" ? "is-ready" : "is-info");
+                  const label = dot === "is-warn" ? "Missing Parent" : (dot === "is-ready" ? "Ready" : "Independent");
+                  return `<tr>
+                    <td class="mg-mono">${esc(m.group)}</td>
+                    <td class="mg-mono">${esc(m.code)}</td>
+                    <td><strong>${esc(m.title)}</strong></td>
+                    <td class="mg-mono">${esc(m.role || "—")}</td>
+                    <td class="mg-mono">${(m.parents || []).length}</td>
+                    <td class="mg-mono">${(m.children || []).length}</td>
+                    <td class="mg-mono">${liveCounts[m.slug]?.active ?? 0}</td>
+                    <td><span class="mg-badge ${badgeCls}">${label}</span></td>
+                    <td><button type="button" class="mg-link-btn" data-mg-jump="${esc(m.code)}">View Guide</button></td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPanel() {
+      const panel = $("panel");
+      if (!activeGuide && activeTab !== "matrix") {
+        panel.innerHTML = `<div class="mg-empty">Loading form guide…</div>`;
+        return;
+      }
+      if (activeTab === "fields") panel.innerHTML = renderFieldsTab(activeGuide);
+      else if (activeTab === "connections") panel.innerHTML = renderConnectionsTab(activeGuide);
+      else if (activeTab === "howto") panel.innerHTML = renderHowToTab(activeGuide);
+      else panel.innerHTML = renderMatrixTab();
+
+      panel.querySelectorAll("[data-mg-jump]").forEach((b) => {
+        b.onclick = () => {
+          activeTab = "fields";
+          renderTabButtons();
+          selectMaster(b.dataset.mgJump);
+        };
+      });
+      panel.querySelectorAll("[data-mg-open]").forEach((b) => {
+        b.onclick = () => openMasterTarget(b.dataset.mgOpen, b.dataset.mgSlug, b.dataset.mgOpen);
+      });
+      panel.querySelectorAll("[data-mg-qc]").forEach((b) => {
+        b.onclick = () => quickCreateTarget(b.dataset.mgQc, b.dataset.mgTitle);
+      });
+      $("mGrp")?.addEventListener("change", (e) => { matrixGroup = e.target.value; renderPanel(); });
+      $("mFlt")?.addEventListener("change", (e) => { matrixFilter = e.target.value; renderPanel(); });
+      $("mExpBtn")?.addEventListener("click", () => exportDictionary());
+    }
+
+    async function exportDictionary() {
+      const btn = $("exportBtn");
+      const orig = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Generating .xlsx…";
+      try {
+        const qs = new URLSearchParams({ group: matrixGroup, filter: matrixFilter }).toString();
+        await downloadExcel(`/api/master-relationships/guide-export?${qs}`, `RAJA_ERP_Master_Data_Dictionary.xlsx`);
+      } catch (err) {
+        window.erpMasterQuickCreate?.showGlobalError?.(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+      }
+    }
+
+    async function selectMaster(key) {
+      const m = findMaster(key);
+      if (!m) return;
+      selectedKey = m.code;
+      openGroups.add(m.group);
+      activeGuide = buildLocalGuide(baseGraph, m.code);
+      isLoadingGuide = true;
+      renderRail();
+      renderHero();
+      renderPanel();
+      try {
+        const data = await apiGet(`/api/master-relationships/guide/${encodeURIComponent(m.code)}`);
+        if (selectedKey === m.code) {
+          activeGuide = data;
+          liveCounts[m.slug] = {
+            total: data.identity.currentRecordCount || 0,
+            active: data.identity.activeCount || 0,
+            draft: data.identity.draftCount || 0,
+            inactive: data.identity.inactiveCount || 0
+          };
+        }
+      } catch {
+        // Keep metadata-driven local guide active if server/DB is temporarily busy
+      } finally {
+        if (selectedKey === m.code) {
+          isLoadingGuide = false;
+          renderRail();
+          renderHero();
+          renderPanel();
+        }
+      }
+    }
+
+    async function loadGraphCounts() {
+      try {
+        const data = await apiGet(`/api/master-relationships/graph`);
+        (data.masters || []).forEach((m) => {
+          liveCounts[m.slug] = m.counts || { total: 0, active: 0, draft: 0, inactive: 0 };
+        });
+        renderRail();
+        if (activeTab === "matrix") renderPanel();
+      } catch {}
+    }
+
+    // Bind controls
+    $("railBtn").onclick = () => shell.classList.toggle("is-rail-open");
+    $("search").oninput = (e) => { searchQuery = e.target.value; renderRail(); };
+    $("exportBtn").onclick = () => exportDictionary();
+    $("printBtn").onclick = () => window.print();
+    $("closeBtn")?.addEventListener("click", () => {
+      if (typeof opts.onClose === "function") opts.onClose();
+      else window.erpWindowManager?.close?.("DOC-01");
+    });
+    shell.querySelectorAll("[data-mg-tab]").forEach((b) => {
+      b.onclick = () => {
+        activeTab = b.dataset.mgTab;
+        renderTabButtons();
+        renderPanel();
+      };
+    });
+
+    if (window.erpShortcuts) {
+      window.erpShortcuts.register(`DOC-01-${uid}`, shell, {
+        showStrip: true,
+        onEscape: () => {
+          if (searchQuery) { searchQuery = ""; $("search").value = ""; renderRail(); return true; }
+          if (shell.classList.contains("is-rail-open")) { shell.classList.remove("is-rail-open"); return true; }
+          return false;
+        },
+        items: [
+          { combo: "Alt+1", label: "Fields", run: () => { activeTab = "fields"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+2", label: "Connections", run: () => { activeTab = "connections"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+3", label: "How to Fill", run: () => { activeTab = "howto"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+4", label: "218 Matrix", run: () => { activeTab = "matrix"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+P", label: "Print", run: () => window.print() }
+        ]
+      });
+    }
+
+    renderTabButtons();
+    selectMaster(selectedKey);
+    loadGraphCounts();
+    return true;
+  }
+
+  function open(codeOrSlug, opts = {}) {
+    const wm = window.erpWindowManager;
+    if (!wm) {
+      console.error("[DOC-01] Window manager unavailable.");
+      return false;
+    }
+    const host = wm.mount("DOC-01", {
+      title: "Master Form Guide (DOC-01)",
+      tcode: "DOC-01",
+      module: "MST",
+      fresh: true
+    });
+    if (!host) return false;
+    return renderHub(host, {
+      ...opts,
+      focusCode: codeOrSlug || opts.focusCode || ""
+    });
+  }
+
+  window.erpMasterGuide = { open, renderHub };
+})();

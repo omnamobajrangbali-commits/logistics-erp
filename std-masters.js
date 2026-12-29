@@ -325,6 +325,7 @@
               <button type="button" class="smx-vtab" id="${uid}_tabForm" role="tab" aria-selected="false" title="Entry Form (F4)">Entry Form</button>
               <button type="button" class="smx-vtab is-active" id="${uid}_tabReg" role="tab" aria-selected="true" title="Register (F5)">Register</button>
             </div>
+            <button type="button" class="smx-btn-top" id="${uid}_guideBtn" title="Open Form Guide &amp; Connection Analyzer (DOC-01)">? Guide</button>
             <button type="button" class="smx-btn-top is-close" id="${uid}_closeBtn">Close</button>
           </div>
         </header>
@@ -1416,6 +1417,9 @@
     $el("search").oninput = () => loadList();
     $el("statusFilter").onchange = () => loadList();
     const cleanupTcodeJump = fcnApi?.mountUnifiedTcodeJump?.($el("tcodeForm"), $el("shell")) || null;
+    $el("guideBtn")?.addEventListener("click", () => {
+      window.erpMasterGuide?.open?.(schema.code);
+    });
     $el("closeBtn").onclick = () => {
       try {
         const prev = JSON.parse(sessionStorage.getItem("raja_erp_last_master") || "null");

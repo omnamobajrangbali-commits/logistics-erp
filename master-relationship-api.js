@@ -3,9 +3,585 @@ const ExcelJS = require("exceljs");
 const relEngine = require("./master-relationship-engine");
 const deps = require("./std-masters-deps");
 const { BY_SLUG } = require("./std-masters-schema");
+let vehicleV2Schema = null;
+try { vehicleV2Schema = require("./vehicle-master-v2-schema"); } catch {}
 
 function clean(v, max = 200) {
   return String(v ?? "").trim().slice(0, max);
+}
+
+function safeExcelCell(v) {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "number" || typeof v === "boolean") return v;
+  const s = String(v);
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
+function deriveExcelDataSheet(code) {
+  const c = String(code || "MASTER").replace(/[^A-Z0-9]/gi, "_").toUpperCase();
+  return `${c}_DATA`.slice(0, 31);
+}
+
+function deriveFieldRules(f) {
+  const rules = [];
+  if (f.req || f.required) rules.push("Mandatory");
+  const t = String(f.type || "text").toLowerCase();
+  if (t === "number") {
+    if (f.min !== undefined) rules.push(`min: ${f.min}`);
+    if (f.max !== undefined) rules.push(`max: ${f.max}`);
+    if (f.step !== undefined) rules.push(`step: ${f.step}`);
+    if (!rules.some((r) => r.startsWith("min:"))) rules.push("Numeric value");
+  } else if (t === "date") {
+    rules.push("Date format: YYYY-MM-DD");
+  } else if (t === "time") {
+    rules.push("Time format: HH:MM (24h)");
+  } else if (t === "email" || /email/i.test(f.key || "")) {
+    rules.push("Valid email format");
+  } else if (/phone|mobile|contact_number/i.test(f.key || "")) {
+    rules.push("10-digit mobile / phone format");
+  } else if (/gstin/i.test(f.key || "")) {
+    rules.push("15-char GSTIN pattern");
+  } else if (/\bpan\b|_pan/i.test(f.key || "")) {
+    rules.push("10-char PAN (AAAAA9999A)");
+  } else if (/ifsc/i.test(f.key || "")) {
+    rules.push("11-char IFSC code");
+  } else if (/pin_?code/i.test(f.key || "")) {
+    rules.push("6-digit PIN code");
+  } else if (/_code$/i.test(f.key || "")) {
+    rules.push("Unique uppercase code (no duplicates)");
+  }
+  if (f.lookup) rules.push(f.multi ? "Valid active master lookup(s)" : "Valid active master lookup");
+  if (Array.isArray(f.options) && f.options.length && !f.lookup) {
+    rules.push(t === "select" ? "Must match fixed dropdown option" : "Pick option or enter custom value");
+  }
+  return rules.length ? rules.join(" · ") : "Free text";
+}
+
+function buildFieldsGuide(master, profile, graph) {
+  const stdSchema = BY_SLUG[master.slug] || null;
+  const usedSheets = new Set();
+  const makeLookupMeta = (lookupTarget) => {
+    if (!lookupTarget) return null;
+    const desc = deps.describeLookupTarget(lookupTarget);
+    const resolved = relEngine.resolveCanonicalTarget(lookupTarget);
+    const tgtMaster = resolved?.canonicalSlug ? graph.bySlug.get(resolved.canonicalSlug) : null;
+    return {
+      target: lookupTarget,
+      code: tgtMaster?.code || desc.code || "",
+      title: tgtMaster?.title || desc.title || lookupTarget,
+      slug: tgtMaster?.slug || resolved?.canonicalSlug || lookupTarget,
+      fkTable: tgtMaster?.fkTable || desc.fkTable || "",
+      excelLookupSheet: deps.safeSheetName(desc.sheetName || `${desc.code || lookupTarget}_LOOKUP`, usedSheets)
+    };
+  };
+
+  if (stdSchema && Array.isArray(stdSchema.fields)) {
+    return stdSchema.fields.map((f, idx) => ({
+      order: idx + 1,
+      key: f.key,
+      label: f.label,
+      type: f.type || "text",
+      required: Boolean(f.req),
+      multi: Boolean(f.multi),
+      rules: deriveFieldRules(f),
+      defaultVal: f.def !== undefined ? String(f.def) : "",
+      sampleVal: f.sample !== undefined ? String(f.sample) : "",
+      placeholder: f.placeholder || "",
+      options: Array.isArray(f.options) ? f.options : [],
+      lookup: f.lookup || null,
+      lookupMeta: f.lookup ? makeLookupMeta(f.lookup) : null
+    }));
+  }
+
+  if (master.slug === "vehicle" && vehicleV2Schema && Array.isArray(vehicleV2Schema.FIELDS)) {
+    return vehicleV2Schema.FIELDS.map((f, idx) => ({
+      order: idx + 1,
+      key: f.key,
+      label: f.label,
+      type: f.type || "text",
+      required: Boolean(f.required || f.req),
+      multi: Boolean(f.multi),
+      rules: deriveFieldRules(f),
+      defaultVal: f.defaultValue !== undefined ? String(f.defaultValue) : "",
+      sampleVal: f.sample !== undefined ? String(f.sample) : "",
+      placeholder: f.placeholder || "",
+      options: Array.isArray(f.options) ? f.options : [],
+      lookup: f.lookup || null,
+      lookupMeta: f.lookup ? makeLookupMeta(f.lookup) : null
+    }));
+  }
+
+  // Fallback for other dedicated core masters: derive dynamically from relationship engine edges
+  const out = [
+    {
+      order: 1,
+      key: `${master.slug}_code`,
+      label: `${master.title.replace(/ Master$/i, "")} Code`,
+      type: "text",
+      required: true,
+      multi: false,
+      rules: "Mandatory · Unique master code",
+      defaultVal: "",
+      sampleVal: `${master.code}-001`,
+      placeholder: `e.g. ${master.code}-001`,
+      options: [],
+      lookup: null,
+      lookupMeta: null
+    },
+    {
+      order: 2,
+      key: `${master.slug}_name`,
+      label: `${master.title.replace(/ Master$/i, "")} Name`,
+      type: "text",
+      required: true,
+      multi: false,
+      rules: "Mandatory · Display name",
+      defaultVal: "",
+      sampleVal: `Sample ${master.title.replace(/ Master$/i, "")}`,
+      placeholder: `Enter ${master.title.replace(/ Master$/i, "")} name`,
+      options: [],
+      lookup: null,
+      lookupMeta: null
+    }
+  ];
+  (profile.parents || []).forEach((edge, i) => {
+    out.push({
+      order: out.length + 1,
+      key: edge.fieldKey || `ref_${i + 1}`,
+      label: edge.fieldLabel || edge.targetTitle,
+      type: edge.cardinality === "M:N" ? "multicombo" : "combo",
+      required: Boolean(edge.required),
+      multi: edge.cardinality === "M:N",
+      rules: deriveFieldRules({ req: edge.required, lookup: edge.targetRaw, multi: edge.cardinality === "M:N" }),
+      defaultVal: "",
+      sampleVal: "",
+      placeholder: `Link to ${edge.targetTitle}`,
+      options: [],
+      lookup: edge.targetRaw,
+      lookupMeta: makeLookupMeta(edge.targetRaw)
+    });
+  });
+  return out;
+}
+
+function computeRecommendedFillOrder(graph, targetSlug) {
+  const visited = new Set();
+  const visiting = new Set();
+  const ordered = [];
+  const visit = (slug) => {
+    if (visited.has(slug) || visiting.has(slug)) return;
+    visiting.add(slug);
+    const m = graph.bySlug.get(slug);
+    if (m) {
+      for (const e of (m.parents || [])) {
+        if (e.selfRef || e.optionalCycleSafe) continue;
+        if (e.targetSlug && e.targetSlug !== slug) visit(e.targetSlug);
+      }
+    }
+    visiting.delete(slug);
+    visited.add(slug);
+    if (slug !== targetSlug && m) {
+      ordered.push({ step: ordered.length + 1, code: m.code, slug: m.slug, title: m.title, group: m.group });
+    }
+  };
+  visit(targetSlug);
+  return ordered;
+}
+
+async function fetchRelationLinkCounts(pool, cid, masterSlug, masterCode) {
+  const incoming = {};
+  const outgoing = {};
+  if (!pool) return { incoming, outgoing };
+  try {
+    const r = await pool.query(
+      `SELECT source_slug, field_key, COUNT(*)::int AS cnt
+       FROM public.erp_master_relations
+       WHERE company_id=$1 AND (target_master=$2 OR LOWER(target_master)=LOWER($3))
+       GROUP BY source_slug, field_key`,
+      [cid, masterSlug, masterCode || masterSlug]
+    );
+    for (const row of r.rows || []) {
+      const k = `${row.source_slug}::${row.field_key}`;
+      incoming[k] = (incoming[k] || 0) + Number(row.cnt || 0);
+      incoming[row.source_slug] = (incoming[row.source_slug] || 0) + Number(row.cnt || 0);
+    }
+  } catch {}
+  try {
+    const r = await pool.query(
+      `SELECT field_key, target_master, COUNT(*)::int AS cnt
+       FROM public.erp_master_relations
+       WHERE company_id=$1 AND source_slug=$2
+       GROUP BY field_key, target_master`,
+      [cid, masterSlug]
+    );
+    for (const row of r.rows || []) {
+      outgoing[row.field_key] = (outgoing[row.field_key] || 0) + Number(row.cnt || 0);
+    }
+  } catch {}
+  return { incoming, outgoing };
+}
+
+async function buildMasterGuideData(pool, cid, targetKey) {
+  const graph = relEngine.buildGraph();
+  const profile = relEngine.getMasterProfile(targetKey);
+  if (!profile) return null;
+
+  const master = profile.master;
+  const stdSchema = BY_SLUG[master.slug] || null;
+  const [counts, linkCounts] = await Promise.all([
+    pool ? fetchAllMasterCounts(pool, cid) : Promise.resolve({}),
+    fetchRelationLinkCounts(pool, cid, master.slug, master.code)
+  ]);
+
+  const selfCnt = counts[master.slug] || { total: 0, active: 0, draft: 0, inactive: 0 };
+  const excelDataSheet = deriveExcelDataSheet(master.code);
+  const fields = buildFieldsGuide(master, profile, graph);
+  const usedSheets = new Set();
+
+  const upstreamParents = (profile.parents || []).map((edge) => {
+    const pc = counts[edge.targetSlug] || { total: 0, active: 0, draft: 0, inactive: 0 };
+    const usable = pc.active + pc.draft;
+    let status = "READY";
+    let warning = "";
+    if (pc.total === 0) {
+      status = "EMPTY";
+      warning = edge.optionalCycleSafe
+        ? `No ${edge.targetTitle} records yet (optional — won't block saving).`
+        : `No ${edge.targetTitle} records found. Fill this parent before creating records here.`;
+    } else if (usable === 0) {
+      status = "INACTIVE_ONLY";
+      warning = `All records in ${edge.targetTitle} are Inactive. Activate or add one.`;
+    }
+    const desc = deps.describeLookupTarget(edge.targetRaw);
+    return {
+      edgeId: edge.id,
+      fieldKey: edge.fieldKey,
+      fieldLabel: edge.fieldLabel,
+      code: edge.targetCode,
+      slug: edge.targetSlug,
+      targetRaw: edge.targetRaw,
+      title: edge.targetTitle,
+      group: edge.targetGroup,
+      groupName: deps.GROUP_NAMES[edge.targetGroup] || `Group ${edge.targetGroup}`,
+      required: Boolean(edge.required),
+      cardinality: edge.cardinality,
+      selfRef: Boolean(edge.selfRef),
+      optionalCycleSafe: Boolean(edge.optionalCycleSafe),
+      crossGroup: Boolean(edge.crossGroup),
+      fkTable: edge.fkTable,
+      canCreateParent: Boolean(edge.canCreateParent),
+      createMode: edge.createMode,
+      excelLookupSheet: deps.safeSheetName(desc.sheetName || `${edge.targetCode}_LOOKUP`, usedSheets),
+      counts: pc,
+      linkedRowsCount: linkCounts.outgoing[edge.fieldKey] || 0,
+      status,
+      warning
+    };
+  });
+
+  const downstreamChildren = (profile.children || []).map((edge) => {
+    const cc = counts[edge.sourceSlug] || { total: 0, active: 0, draft: 0, inactive: 0 };
+    const linked = linkCounts.incoming[`${edge.sourceSlug}::${edge.fieldKey}`] || linkCounts.incoming[edge.sourceSlug] || 0;
+    return {
+      edgeId: edge.id,
+      fieldKey: edge.fieldKey,
+      fieldLabel: edge.fieldLabel,
+      code: edge.sourceCode,
+      slug: edge.sourceSlug,
+      title: edge.sourceTitle,
+      group: edge.sourceGroup,
+      groupName: deps.GROUP_NAMES[edge.sourceGroup] || `Group ${edge.sourceGroup}`,
+      required: Boolean(edge.required),
+      cardinality: edge.cardinality,
+      selfRef: Boolean(edge.selfRef),
+      crossGroup: Boolean(edge.crossGroup),
+      fkTable: edge.fkTable,
+      counts: cc,
+      linkedRowsCount: linked
+    };
+  });
+
+  const recommendedOrder = computeRecommendedFillOrder(graph, master.slug);
+  const mandatoryFields = fields.filter((f) => f.required);
+  const lookupFields = fields.filter((f) => f.lookupMeta);
+  const missingParents = upstreamParents.filter((p) => p.status !== "READY" && !p.selfRef && !p.optionalCycleSafe);
+
+  const fillChecklist = [
+    {
+      step: 1,
+      title: "Fill Parent Masters First",
+      detail: upstreamParents.length
+        ? (missingParents.length
+            ? `Pending parent(s): ${missingParents.map((p) => `${p.code} ${p.title}`).join(", ")}. Create active records there before saving.`
+            : `All ${upstreamParents.length} parent master(s) already have active/usable records (${upstreamParents.map((p) => p.code).join(", ")}).`)
+        : "Independent root master — no prerequisite parent masters needed. You can start directly!"
+    },
+    {
+      step: 2,
+      title: "Enter Mandatory (*) Fields",
+      detail: mandatoryFields.length
+        ? `Required fields (${mandatoryFields.length}): ${mandatoryFields.map((f) => f.label).join(", ")}.`
+        : "Complete code, name, and active status fields."
+    },
+    {
+      step: 3,
+      title: "Excel Bulk Upload Mapping",
+      detail: stdSchema
+        ? `Download Template → fill rows starting at Row 2 of sheet "${excelDataSheet}".${lookupFields.length ? ` Use attached dropdown lookup sheets: ${[...new Set(lookupFields.map((f) => f.lookupMeta.excelLookupSheet))].join(", ")}.` : ""}`
+        : `Dedicated core form — use the form's own Excel template/export inside ${master.code}.`
+    },
+    {
+      step: 4,
+      title: "Use in Downstream Modules",
+      detail: downstreamChildren.length
+        ? `Active records here automatically appear in dropdowns of: ${downstreamChildren.slice(0, 8).map((c) => `${c.code} ${c.title}`).join(", ")}${downstreamChildren.length > 8 ? ` +${downstreamChildren.length - 8} more` : ""}.`
+        : "Currently a leaf/reference master — ready for operational transactions and reporting."
+    }
+  ];
+
+  const commonErrors = [
+    {
+      title: "ID-Code Mismatch / Not Found",
+      cause: "Excel upload contains a parent name or code that does not exist in the lookup sheet.",
+      fix: "Copy exact Code/Name from the attached *_LOOKUP sheet in the downloaded template."
+    },
+    {
+      title: "Inactive Master Reference",
+      cause: "Selected parent master record has status INACTIVE.",
+      fix: "Pick an ACTIVE parent record, or reactivate it in the parent master first."
+    },
+    {
+      title: "Duplicate Record Code",
+      cause: `${stdSchema?.codeField || "Code"} already exists for this company or repeats inside the same Excel file.`,
+      fix: "Use a unique code or choose 'Update Existing' during Excel import."
+    },
+    {
+      title: "Missing Mandatory / Format Error",
+      cause: "Required (*) field left blank, wrong date format (not YYYY-MM-DD), or invalid number/GSTIN/PAN/email.",
+      fix: "Check Tab 01 (Field Criteria) for exact rules and sample values."
+    }
+  ];
+
+  return {
+    identity: {
+      code: master.code,
+      slug: master.slug,
+      title: master.title,
+      groupNumber: master.group,
+      groupName: master.groupName,
+      idLabel: stdSchema?.idLabel || `${master.title.replace(/ Master$/i, "")} ID`,
+      codeField: stdSchema?.codeField || `${master.slug}_code`,
+      nameField: stdSchema?.nameField || `${master.slug}_name`,
+      dbTable: master.fkTable,
+      storageType: master.storageType,
+      role: master.role,
+      isShared: Boolean(master.isShared),
+      sharedGroups: master.sharedGroups || [master.group],
+      excelDataSheet,
+      currentRecordCount: selfCnt.total,
+      activeCount: selfCnt.active,
+      draftCount: selfCnt.draft,
+      inactiveCount: selfCnt.inactive
+    },
+    fields,
+    upstreamParents,
+    downstreamChildren,
+    recommendedOrder,
+    fillChecklist,
+    commonErrors
+  };
+}
+
+async function sendGuideDictionaryWorkbook(res, pool, cid, sp) {
+  const filterGroup = clean(sp?.get("group"), 8);
+  const filterMode = clean(sp?.get("filter"), 24).toLowerCase() || "all";
+
+  const graph = relEngine.buildGraph();
+  const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "RAJA Logistics ERP";
+
+  const styleHeader = (ws, colCount) => {
+    const row = ws.getRow(1);
+    row.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    row.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+    row.alignment = { vertical: "middle", horizontal: "left" };
+    row.height = 22;
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    if (colCount > 0) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: colCount } };
+  };
+
+  const filteredMasters = graph.masters.filter((m) => {
+    if (filterGroup && filterGroup !== "ALL" && m.group !== filterGroup.padStart(2, "0")) return false;
+    const missingParents = (m.parents || []).some((e) => !e.selfRef && !e.optionalCycleSafe && ((counts[e.targetSlug]?.active || 0) + (counts[e.targetSlug]?.draft || 0)) === 0);
+    if (filterMode === "independent") return (m.parents || []).filter((e) => !e.selfRef).length === 0;
+    if (filterMode === "missing") return missingParents;
+    return true;
+  });
+  const allowedSlugs = new Set(filteredMasters.map((m) => m.slug));
+
+  // Sheet 1: Summary_16_Groups
+  const gWs = wb.addWorksheet("Summary_16_Groups");
+  gWs.columns = [
+    { header: "Group #", key: "num", width: 10 },
+    { header: "Group Name", key: "name", width: 32 },
+    { header: "Total Forms", key: "total", width: 13 },
+    { header: "Standard Forms", key: "std", width: 15 },
+    { header: "Core Forms", key: "core", width: 12 },
+    { header: "Independent Forms", key: "indep", width: 18 },
+    { header: "Missing Parent Warnings", key: "missing", width: 22 },
+    { header: "Live Active Records", key: "activeRecs", width: 19 },
+    { header: "Total Records", key: "totalRecs", width: 14 }
+  ];
+  styleHeader(gWs, 9);
+  for (const num of Object.keys(deps.GROUP_NAMES).sort()) {
+    const members = graph.masters.filter((m) => m.group === num);
+    const missingCnt = members.filter((m) => (m.parents || []).some((e) => !e.selfRef && !e.optionalCycleSafe && ((counts[e.targetSlug]?.active || 0) + (counts[e.targetSlug]?.draft || 0)) === 0)).length;
+    gWs.addRow({
+      num: safeExcelCell(num),
+      name: safeExcelCell(deps.GROUP_NAMES[num]),
+      total: members.length,
+      std: members.filter((m) => m.storageType === "std").length,
+      core: members.filter((m) => m.storageType !== "std").length,
+      indep: members.filter((m) => (m.parents || []).filter((e) => !e.selfRef).length === 0).length,
+      missing: missingCnt,
+      activeRecs: members.reduce((s, m) => s + (counts[m.slug]?.active || 0), 0),
+      totalRecs: members.reduce((s, m) => s + (counts[m.slug]?.total || 0), 0)
+    });
+  }
+
+  // Sheet 2: All_218_Forms
+  const fWs = wb.addWorksheet("All_218_Forms");
+  fWs.columns = [
+    { header: "Group #", key: "group", width: 9 },
+    { header: "Group Name", key: "groupName", width: 28 },
+    { header: "Code", key: "code", width: 13 },
+    { header: "Slug", key: "slug", width: 26 },
+    { header: "Master Title", key: "title", width: 34 },
+    { header: "Storage", key: "storageType", width: 11 },
+    { header: "Role", key: "role", width: 13 },
+    { header: "Excel Data Sheet", key: "sheet", width: 20 },
+    { header: "Field Count", key: "fieldCount", width: 12 },
+    { header: "Parents", key: "parentCount", width: 10 },
+    { header: "Children", key: "childCount", width: 10 },
+    { header: "Missing Parents", key: "missingParents", width: 15 },
+    { header: "Active Recs", key: "active", width: 12 },
+    { header: "Draft Recs", key: "draft", width: 11 },
+    { header: "Inactive Recs", key: "inactive", width: 13 },
+    { header: "DB Table / FK", key: "dbTable", width: 42 }
+  ];
+  styleHeader(fWs, 16);
+
+  // Sheet 3: All_Fields_Criteria
+  const fldWs = wb.addWorksheet("All_Fields_Criteria");
+  fldWs.columns = [
+    { header: "Master Code", key: "code", width: 13 },
+    { header: "Master Title", key: "title", width: 30 },
+    { header: "Group #", key: "group", width: 9 },
+    { header: "#", key: "order", width: 6 },
+    { header: "Field Key", key: "key", width: 24 },
+    { header: "Label", key: "label", width: 28 },
+    { header: "Type", key: "type", width: 13 },
+    { header: "Mandatory", key: "req", width: 11 },
+    { header: "Validation Rules", key: "rules", width: 38 },
+    { header: "Options / Lookup Ref", key: "opts", width: 36 },
+    { header: "Default", key: "def", width: 14 },
+    { header: "Sample", key: "sample", width: 20 },
+    { header: "Excel Lookup Sheet", key: "lkpSheet", width: 24 }
+  ];
+  styleHeader(fldWs, 13);
+
+  for (const m of filteredMasters) {
+    const profile = relEngine.getMasterProfile(m.slug) || { parents: m.parents || [], children: m.children || [] };
+    const fields = buildFieldsGuide(m, profile, graph);
+    const c = counts[m.slug] || { total: 0, active: 0, draft: 0, inactive: 0 };
+    const missingCnt = (m.parents || []).filter((e) => !e.selfRef && !e.optionalCycleSafe && ((counts[e.targetSlug]?.active || 0) + (counts[e.targetSlug]?.draft || 0)) === 0).length;
+
+    fWs.addRow({
+      group: safeExcelCell(m.group),
+      groupName: safeExcelCell(m.groupName),
+      code: safeExcelCell(m.code),
+      slug: safeExcelCell(m.slug),
+      title: safeExcelCell(m.title),
+      storageType: safeExcelCell(m.storageType),
+      role: safeExcelCell(m.role),
+      sheet: safeExcelCell(deriveExcelDataSheet(m.code)),
+      fieldCount: fields.length,
+      parentCount: (m.parents || []).length,
+      childCount: (m.children || []).length,
+      missingParents: missingCnt,
+      active: c.active,
+      draft: c.draft,
+      inactive: c.inactive,
+      dbTable: safeExcelCell(m.fkTable)
+    });
+
+    for (const fl of fields) {
+      fldWs.addRow({
+        code: safeExcelCell(m.code),
+        title: safeExcelCell(m.title),
+        group: safeExcelCell(m.group),
+        order: fl.order,
+        key: safeExcelCell(fl.key),
+        label: safeExcelCell(fl.label),
+        type: safeExcelCell(fl.type),
+        req: fl.required ? "YES" : "NO",
+        rules: safeExcelCell(fl.rules),
+        opts: safeExcelCell(fl.lookupMeta ? `FK → ${fl.lookupMeta.code} (${fl.lookupMeta.title})` : (fl.options || []).join(", ")),
+        def: safeExcelCell(fl.defaultVal),
+        sample: safeExcelCell(fl.sampleVal),
+        lkpSheet: safeExcelCell(fl.lookupMeta ? fl.lookupMeta.excelLookupSheet : "")
+      });
+    }
+  }
+
+  // Sheet 4: All_Connections
+  const cWs = wb.addWorksheet("All_Connections");
+  cWs.columns = [
+    { header: "Edge ID", key: "id", width: 10 },
+    { header: "Child Code", key: "sourceCode", width: 13 },
+    { header: "Child Master", key: "sourceTitle", width: 32 },
+    { header: "Child Group", key: "sourceGroup", width: 11 },
+    { header: "Field Key", key: "fieldKey", width: 24 },
+    { header: "Field Label", key: "fieldLabel", width: 26 },
+    { header: "Parent Code", key: "targetCode", width: 13 },
+    { header: "Parent Master", key: "targetTitle", width: 32 },
+    { header: "Parent Group", key: "targetGroup", width: 11 },
+    { header: "Requirement", key: "req", width: 12 },
+    { header: "Cardinality", key: "card", width: 12 },
+    { header: "Parent Active Recs", key: "pAct", width: 17 },
+    { header: "Cross-Group", key: "cross", width: 12 },
+    { header: "Target DB FK", key: "fk", width: 42 }
+  ];
+  styleHeader(cWs, 14);
+  for (const e of graph.edges) {
+    if (!allowedSlugs.has(e.sourceSlug) && !allowedSlugs.has(e.targetSlug)) continue;
+    cWs.addRow({
+      id: safeExcelCell(e.id),
+      sourceCode: safeExcelCell(e.sourceCode),
+      sourceTitle: safeExcelCell(e.sourceTitle),
+      sourceGroup: safeExcelCell(e.sourceGroup),
+      fieldKey: safeExcelCell(e.fieldKey),
+      fieldLabel: safeExcelCell(e.fieldLabel),
+      targetCode: safeExcelCell(e.targetCode),
+      targetTitle: safeExcelCell(e.targetTitle),
+      targetGroup: safeExcelCell(e.targetGroup),
+      req: e.required ? "Mandatory" : "Optional",
+      card: safeExcelCell(e.cardinality),
+      pAct: counts[e.targetSlug]?.active || 0,
+      cross: e.crossGroup ? "Yes" : "No",
+      fk: safeExcelCell(e.fkTable)
+    });
+  }
+
+  const buf = await wb.xlsx.writeBuffer();
+  res.writeHead(200, {
+    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "Content-Disposition": `attachment; filename="RAJA_ERP_Master_Data_Dictionary.xlsx"`,
+    "Content-Length": buf.length,
+    "Cache-Control": "no-store"
+  });
+  res.end(Buffer.from(buf));
 }
 
 /**
@@ -415,6 +991,19 @@ async function handle(ctx) {
       });
     }
 
+    if (req.method === "GET" && sub.startsWith("guide/")) {
+      const target = clean(decodeURIComponent(sub.slice("guide/".length)), 80);
+      if (!target) return deny(res, 400, "MASTER CODE OR SLUG REQUIRED");
+      const guide = await buildMasterGuideData(pool, cid, target);
+      if (!guide) return deny(res, 404, `MASTER "${target}" NOT FOUND`);
+      return sendJson(res, 200, { success: true, ...guide });
+    }
+
+    if (req.method === "GET" && sub === "guide-export") {
+      const sp = new URL(req.url, "http://localhost").searchParams;
+      return await sendGuideDictionaryWorkbook(res, pool, cid, sp);
+    }
+
     if (req.method === "GET" && sub === "export") {
       const graph = await buildEnrichedGraph(pool, cid);
       return await sendAuditWorkbook(res, graph);
@@ -427,4 +1016,4 @@ async function handle(ctx) {
   }
 }
 
-module.exports = { handle, buildEnrichedGraph, getMasterDependenciesUnified, fetchAllMasterCounts };
+module.exports = { handle, buildEnrichedGraph, getMasterDependenciesUnified, fetchAllMasterCounts, buildMasterGuideData, sendGuideDictionaryWorkbook };
