@@ -22,15 +22,32 @@
     "16": "Document & Notification"
   };
 
-  function activeCid() {
-    return document.documentElement.dataset.activeCompanyId || "";
+  const mountedByHost = new WeakMap();
+  const activeInstances = new Set();
+
+  function isAbortError(err) {
+    return Boolean(err && (err.name === "AbortError" || err.code === 20 || /aborted/i.test(String(err.message || ""))));
   }
 
-  async function apiGet(url) {
+  function sweepDisconnectedInstances() {
+    for (const inst of [...activeInstances]) {
+      if (!inst.rootEl || !inst.rootEl.isConnected) {
+        inst.destroy();
+      }
+    }
+  }
+
+  function activeCid() {
+    return document.documentElement?.dataset?.activeCompanyId || "";
+  }
+
+  async function apiGet(url, signal) {
     const headers = {};
     const cid = activeCid();
     if (cid) headers["x-company-id"] = cid;
-    const res = await fetch(url, { credentials: "same-origin", cache: "no-store", headers });
+    const fetchOpts = { credentials: "same-origin", cache: "no-store", headers };
+    if (signal) fetchOpts.signal = signal;
+    const res = await fetch(url, fetchOpts);
     const data = await res.json().catch(() => null);
     if (!res.ok || data?.success === false) {
       throw new Error(data?.message || data?.error || `Request failed (${res.status})`);
@@ -217,10 +234,57 @@
   }
 
   function renderHub(host, opts = {}) {
-    if (!host) return;
+    if (!host) return false;
+
+    // Cleanly tear down any previous instance mounted on this host or already detached from DOM
+    const prev = mountedByHost.get(host);
+    if (prev) prev.destroy();
+    sweepDisconnectedInstances();
+
     const uid = `mg_${Math.random().toString(36).slice(2, 7)}`;
     const eng = window.erpMasterRelEngine;
     const schemas = window.erpStdMasterSchemas;
+
+    const state = {
+      rootEl: null,
+      hostEl: host,
+      uid,
+      selectSeq: 0,
+      graphSeq: 0,
+      guideAbort: null,
+      graphAbort: null,
+      destroyed: false,
+      destroy() {
+        if (state.destroyed) return;
+        state.destroyed = true;
+        state.selectSeq++;
+        state.graphSeq++;
+        if (state.guideAbort) {
+          try { state.guideAbort.abort(); } catch (_) {}
+          state.guideAbort = null;
+        }
+        if (state.graphAbort) {
+          try { state.graphAbort.abort(); } catch (_) {}
+          state.graphAbort = null;
+        }
+        if (mountedByHost.get(host) === state) mountedByHost.delete(host);
+        activeInstances.delete(state);
+        state.rootEl = null;
+      }
+    };
+
+    const isAlive = () =>
+      !state.destroyed &&
+      Boolean(state.rootEl) &&
+      Boolean(state.rootEl.isConnected) &&
+      Boolean(state.hostEl) &&
+      Boolean(state.hostEl.isConnected);
+
+    const resolveEl = (id) => {
+      if (!isAlive()) return null;
+      const el = state.rootEl.querySelector(`#${uid}_${id}`);
+      return el && el.isConnected ? el : null;
+    };
 
     const baseGraph = eng?.buildGraph ? eng.buildGraph() : { masters: [], edges: [], bySlug: new Map() };
     let liveCounts = {};
@@ -261,6 +325,7 @@
     const initialMaster = findMaster(selectedKey);
     if (initialMaster) openGroups.add(initialMaster.group);
 
+    if (!host.isConnected) return false;
     host.innerHTML = `
       <section class="mg-shell" id="${uid}_shell" aria-label="Master Form Guide and Connection Analyzer">
         <header class="mg-topbar">
@@ -302,8 +367,11 @@
       </section>
     `;
 
-    const $ = (id) => document.getElementById(`${uid}_${id}`);
-    const shell = $("shell");
+    const shell = host.querySelector(`#${uid}_shell`);
+    if (!shell || !shell.isConnected) return false;
+    state.rootEl = shell;
+    mountedByHost.set(host, state);
+    activeInstances.add(state);
 
     const hasMissingParent = (m) =>
       (m.parents || []).some((e) => !e.selfRef && !e.optionalCycleSafe && ((liveCounts[e.targetSlug]?.active || 0) + (liveCounts[e.targetSlug]?.draft || 0)) === 0);
@@ -324,7 +392,8 @@
     };
 
     function renderRail() {
-      const list = $("railList");
+      const list = resolveEl("railList");
+      if (!list) return;
       const q = searchQuery.trim();
       const groupNums = Object.keys(GROUP_NAMES).sort();
       list.innerHTML = groupNums.map((num) => {
@@ -361,6 +430,7 @@
 
       list.querySelectorAll("[data-mg-grp]").forEach((b) => {
         b.onclick = () => {
+          if (!isAlive()) return;
           const g = b.dataset.mgGrp;
           if (openGroups.has(g)) openGroups.delete(g);
           else openGroups.add(g);
@@ -369,17 +439,19 @@
       });
       list.querySelectorAll("[data-mg-code]").forEach((b) => {
         b.onclick = () => {
-          shell.classList.remove("is-rail-open");
+          if (!isAlive()) return;
+          state.rootEl.classList.remove("is-rail-open");
           selectMaster(b.dataset.mgCode);
         };
       });
     }
 
     function renderHero() {
-      const hero = $("hero");
+      const hero = resolveEl("hero");
+      if (!hero) return;
       const id = activeGuide?.identity;
       if (!id) {
-        hero.innerHTML = `<div><h2>Select a Master Form</h2></div>`;
+        hero.innerHTML = `<div class="mg-hero-info"><h2>Select a Master Form</h2></div>`;
         return;
       }
       hero.innerHTML = `
@@ -405,16 +477,23 @@
         </div>
       `;
       hero.querySelector("[data-mg-open]")?.addEventListener("click", (e) => {
+        if (!isAlive()) return;
         openMasterTarget(e.currentTarget.dataset.mgOpen, e.currentTarget.dataset.mgSlug, id.title);
       });
     }
 
+    function renderDetail() {
+      renderHero();
+      renderPanel();
+    }
+
     function renderTabButtons() {
+      if (!isAlive()) return;
       const isMatrix = activeTab === "matrix";
-      shell.classList.toggle("is-matrix-tab", isMatrix);
-      const heroEl = $("hero");
+      state.rootEl.classList.toggle("is-matrix-tab", isMatrix);
+      const heroEl = resolveEl("hero");
       if (heroEl) heroEl.hidden = isMatrix;
-      shell.querySelectorAll("[data-mg-tab]").forEach((b) => {
+      state.rootEl.querySelectorAll("[data-mg-tab]").forEach((b) => {
         const on = b.dataset.mgTab === activeTab;
         b.classList.toggle("is-active", on);
         b.setAttribute("aria-selected", on ? "true" : "false");
@@ -661,7 +740,8 @@
     }
 
     function renderPanel() {
-      const panel = $("panel");
+      const panel = resolveEl("panel");
+      if (!panel) return;
       if (!activeGuide && activeTab !== "matrix") {
         panel.innerHTML = `<div class="mg-empty">Loading form guide…</div>`;
         return;
@@ -673,93 +753,157 @@
 
       panel.querySelectorAll("[data-mg-jump]").forEach((b) => {
         b.onclick = () => {
+          if (!isAlive()) return;
           activeTab = "fields";
           renderTabButtons();
           selectMaster(b.dataset.mgJump);
         };
       });
       panel.querySelectorAll("[data-mg-open]").forEach((b) => {
-        b.onclick = () => openMasterTarget(b.dataset.mgOpen, b.dataset.mgSlug, b.dataset.mgOpen);
+        b.onclick = () => {
+          if (!isAlive()) return;
+          openMasterTarget(b.dataset.mgOpen, b.dataset.mgSlug, b.dataset.mgOpen);
+        };
       });
       panel.querySelectorAll("[data-mg-qc]").forEach((b) => {
-        b.onclick = () => quickCreateTarget(b.dataset.mgQc, b.dataset.mgTitle);
+        b.onclick = () => {
+          if (!isAlive()) return;
+          quickCreateTarget(b.dataset.mgQc, b.dataset.mgTitle);
+        };
       });
-      $("mGrp")?.addEventListener("change", (e) => { matrixGroup = e.target.value; renderPanel(); });
-      $("mFlt")?.addEventListener("change", (e) => { matrixFilter = e.target.value; renderPanel(); });
-      $("mExpBtn")?.addEventListener("click", () => exportDictionary());
+      resolveEl("mGrp")?.addEventListener("change", (e) => {
+        if (!isAlive()) return;
+        matrixGroup = e.target.value;
+        renderPanel();
+      });
+      resolveEl("mFlt")?.addEventListener("change", (e) => {
+        if (!isAlive()) return;
+        matrixFilter = e.target.value;
+        renderPanel();
+      });
+      resolveEl("mExpBtn")?.addEventListener("click", () => {
+        if (!isAlive()) return;
+        exportDictionary();
+      });
     }
 
     async function exportDictionary() {
-      const btn = $("exportBtn");
-      const orig = btn.textContent;
-      btn.disabled = true;
-      btn.textContent = "Generating .xlsx…";
+      if (!isAlive()) return;
+      const btn = resolveEl("exportBtn");
+      const orig = btn ? btn.textContent : "";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Generating .xlsx…";
+      }
+      const mountedRoot = state.rootEl;
       try {
         const qs = new URLSearchParams({ group: matrixGroup, filter: matrixFilter }).toString();
         await downloadExcel(`/api/master-relationships/guide-export?${qs}`, `RAJA_ERP_Master_Data_Dictionary.xlsx`);
       } catch (err) {
-        window.erpMasterQuickCreate?.showGlobalError?.(err.message);
+        if (!isAbortError(err)) {
+          window.erpMasterQuickCreate?.showGlobalError?.(err.message);
+        }
       } finally {
-        btn.disabled = false;
-        btn.textContent = orig;
+        if (mountedRoot && mountedRoot.isConnected && state.rootEl === mountedRoot && isAlive()) {
+          const curBtn = resolveEl("exportBtn");
+          if (curBtn) {
+            curBtn.disabled = false;
+            if (orig) curBtn.textContent = orig;
+          }
+        }
       }
     }
 
     async function selectMaster(key) {
+      if (!isAlive()) return;
       const m = findMaster(key);
       if (!m) return;
+
+      if (state.guideAbort) {
+        try { state.guideAbort.abort(); } catch (_) {}
+      }
+      const ac = typeof AbortController === "function" ? new AbortController() : null;
+      state.guideAbort = ac;
+      const seq = ++state.selectSeq;
+      const mountedRoot = state.rootEl;
+
       selectedKey = m.code;
       openGroups.add(m.group);
       activeGuide = buildLocalGuide(baseGraph, m.code);
       isLoadingGuide = true;
       renderRail();
-      renderHero();
-      renderPanel();
+      renderDetail();
+
       try {
-        const data = await apiGet(`/api/master-relationships/guide/${encodeURIComponent(m.code)}`);
-        if (selectedKey === m.code) {
-          activeGuide = data;
-          liveCounts[m.slug] = {
-            total: data.identity.currentRecordCount || 0,
-            active: data.identity.activeCount || 0,
-            draft: data.identity.draftCount || 0,
-            inactive: data.identity.inactiveCount || 0
-          };
+        const data = await apiGet(`/api/master-relationships/guide/${encodeURIComponent(m.code)}`, ac?.signal);
+        if (seq !== state.selectSeq || !mountedRoot || !mountedRoot.isConnected || state.rootEl !== mountedRoot || !isAlive()) {
+          return;
         }
-      } catch {
+        activeGuide = data;
+        liveCounts[m.slug] = {
+          total: data.identity.currentRecordCount || 0,
+          active: data.identity.activeCount || 0,
+          draft: data.identity.draftCount || 0,
+          inactive: data.identity.inactiveCount || 0
+        };
+      } catch (err) {
+        if (isAbortError(err)) return;
         // Keep metadata-driven local guide active if server/DB is temporarily busy
       } finally {
-        if (selectedKey === m.code) {
-          isLoadingGuide = false;
-          renderRail();
-          renderHero();
-          renderPanel();
+        if (state.guideAbort === ac) state.guideAbort = null;
+        if (seq !== state.selectSeq || !mountedRoot || !mountedRoot.isConnected || state.rootEl !== mountedRoot || !isAlive()) {
+          return;
         }
+        isLoadingGuide = false;
+        renderRail();
+        renderDetail();
       }
     }
 
     async function loadGraphCounts() {
+      if (!isAlive()) return;
+      if (state.graphAbort) {
+        try { state.graphAbort.abort(); } catch (_) {}
+      }
+      const ac = typeof AbortController === "function" ? new AbortController() : null;
+      state.graphAbort = ac;
+      const seq = ++state.graphSeq;
+      const mountedRoot = state.rootEl;
+
       try {
-        const data = await apiGet(`/api/master-relationships/graph`);
+        const data = await apiGet(`/api/master-relationships/graph`, ac?.signal);
+        if (seq !== state.graphSeq || !mountedRoot || !mountedRoot.isConnected || state.rootEl !== mountedRoot || !isAlive()) {
+          return;
+        }
         (data.masters || []).forEach((m) => {
           liveCounts[m.slug] = m.counts || { total: 0, active: 0, draft: 0, inactive: 0 };
         });
         renderRail();
         if (activeTab === "matrix") renderPanel();
-      } catch {}
+      } catch (err) {
+        if (isAbortError(err)) return;
+      } finally {
+        if (state.graphAbort === ac) state.graphAbort = null;
+      }
     }
 
-    // Bind controls
-    $("railBtn").onclick = () => shell.classList.toggle("is-rail-open");
-    $("search").oninput = (e) => { searchQuery = e.target.value; renderRail(); };
-    $("exportBtn").onclick = () => exportDictionary();
-    $("printBtn").onclick = () => window.print();
-    $("closeBtn")?.addEventListener("click", () => {
+    // Bind controls (all strictly scoped & null-guarded)
+    const railBtn = resolveEl("railBtn");
+    if (railBtn) railBtn.onclick = () => { if (isAlive()) state.rootEl.classList.toggle("is-rail-open"); };
+    const searchEl = resolveEl("search");
+    if (searchEl) searchEl.oninput = (e) => { if (!isAlive()) return; searchQuery = e.target.value; renderRail(); };
+    const exportBtn = resolveEl("exportBtn");
+    if (exportBtn) exportBtn.onclick = () => exportDictionary();
+    const printBtn = resolveEl("printBtn");
+    if (printBtn) printBtn.onclick = () => { if (isAlive()) window.print(); };
+    resolveEl("closeBtn")?.addEventListener("click", () => {
+      state.destroy();
       if (typeof opts.onClose === "function") opts.onClose();
       else window.erpWindowManager?.close?.("DOC-01");
     });
-    shell.querySelectorAll("[data-mg-tab]").forEach((b) => {
+    state.rootEl.querySelectorAll("[data-mg-tab]").forEach((b) => {
       b.onclick = () => {
+        if (!isAlive()) return;
         activeTab = b.dataset.mgTab;
         renderTabButtons();
         renderPanel();
@@ -767,19 +911,29 @@
     });
 
     if (window.erpShortcuts) {
-      window.erpShortcuts.register(`DOC-01-${uid}`, shell, {
+      window.erpShortcuts.register(`DOC-01-${uid}`, state.rootEl, {
         showStrip: true,
         onEscape: () => {
-          if (searchQuery) { searchQuery = ""; $("search").value = ""; renderRail(); return true; }
-          if (shell.classList.contains("is-rail-open")) { shell.classList.remove("is-rail-open"); return true; }
+          if (!isAlive()) return false;
+          if (searchQuery) {
+            searchQuery = "";
+            const s = resolveEl("search");
+            if (s) s.value = "";
+            renderRail();
+            return true;
+          }
+          if (state.rootEl.classList.contains("is-rail-open")) {
+            state.rootEl.classList.remove("is-rail-open");
+            return true;
+          }
           return false;
         },
         items: [
-          { combo: "Alt+1", label: "Fields", run: () => { activeTab = "fields"; renderTabButtons(); renderPanel(); } },
-          { combo: "Alt+2", label: "Connections", run: () => { activeTab = "connections"; renderTabButtons(); renderPanel(); } },
-          { combo: "Alt+3", label: "How to Fill", run: () => { activeTab = "howto"; renderTabButtons(); renderPanel(); } },
-          { combo: "Alt+4", label: "218 Matrix", run: () => { activeTab = "matrix"; renderTabButtons(); renderPanel(); } },
-          { combo: "Alt+P", label: "Print", run: () => window.print() }
+          { combo: "Alt+1", label: "Fields", run: () => { if (!isAlive()) return; activeTab = "fields"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+2", label: "Connections", run: () => { if (!isAlive()) return; activeTab = "connections"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+3", label: "How to Fill", run: () => { if (!isAlive()) return; activeTab = "howto"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+4", label: "218 Matrix", run: () => { if (!isAlive()) return; activeTab = "matrix"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+P", label: "Print", run: () => { if (isAlive()) window.print(); } }
         ]
       });
     }
@@ -787,7 +941,12 @@
     renderTabButtons();
     selectMaster(selectedKey);
     loadGraphCounts();
-    return true;
+    return {
+      ok: true,
+      selectMaster,
+      loadGraphCounts,
+      destroy: state.destroy
+    };
   }
 
   function open(codeOrSlug, opts = {}) {

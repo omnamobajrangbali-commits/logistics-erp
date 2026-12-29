@@ -256,15 +256,285 @@ function validateRecordInput(schema, rawData, statusVal, effDateVal, opts = {}) 
   };
 }
 
+function isSelfLookupField(schema, field) {
+  if (!schema || !field || !field.lookup) return false;
+  const target = String(field.lookup).trim().toLowerCase();
+  if (!target) return false;
+  return target === String(schema.slug || "").trim().toLowerCase()
+    || target === String(schema.code || "").trim().toLowerCase();
+}
+
+function getSelfLookupFields(schema) {
+  return (schema?.fields || []).filter((f) => (f.type === "combo" || f.type === "multicombo") && isSelfLookupField(schema, f));
+}
+
+function buildLookupIndex(recs) {
+  const byId = new Map();
+  const byCode = new Map();
+  const byName = new Map();
+  for (const r of recs || []) {
+    const idStr = r.id !== undefined && r.id !== null ? String(r.id).trim() : "";
+    const codeStr = String(r.code || "").trim().toLowerCase();
+    const nameStr = String(r.name || "").trim().toLowerCase();
+    if (idStr) byId.set(idStr, r);
+    if (codeStr) byCode.set(codeStr, r);
+    if (nameStr && !byName.has(nameStr)) byName.set(nameStr, r);
+  }
+  return { byId, byCode, byName };
+}
+
+function mergeSelfLookupPool(dbRecords, inFileRows) {
+  const mergedByCode = new Map();
+  const extras = [];
+  for (const r of dbRecords || []) {
+    const codeKey = String(r.code || "").trim().toUpperCase();
+    const rec = {
+      id: r.id !== undefined && r.id !== null ? String(r.id) : "",
+      code: String(r.code || "").trim(),
+      name: String(r.name || "").trim(),
+      status: String(r.status || "ACTIVE").trim().toUpperCase(),
+      display: r.display || `${r.code || ""} - ${r.name || ""}`,
+      inFile: false
+    };
+    if (codeKey) mergedByCode.set(codeKey, rec);
+    else extras.push(rec);
+  }
+  for (const row of inFileRows || []) {
+    const codeKey = String(row.record_code || "").trim().toUpperCase();
+    if (!codeKey) continue;
+    const existing = mergedByCode.get(codeKey);
+    const effStatus = String(row.effective_status || row.status || "ACTIVE").trim().toUpperCase();
+    mergedByCode.set(codeKey, {
+      id: existing ? existing.id : "",
+      code: row.record_code,
+      name: row.record_name || row.record_code,
+      status: effStatus,
+      display: `${row.record_code} - ${row.record_name || row.record_code}`,
+      inFile: true
+    });
+  }
+  return [...extras, ...mergedByCode.values()];
+}
+
+function extractParentRefsFromData(field, dataObj, index) {
+  const out = [];
+  if (field.type === "multicombo") {
+    const vals = Array.isArray(dataObj?.[field.key]) ? dataObj[field.key] : [];
+    for (const v of vals) {
+      const s = clean(v, 240);
+      if (!s) continue;
+      const hit = index.byId.get(s) || index.byCode.get(s.toLowerCase()) || index.byName.get(s.toLowerCase());
+      if (hit && hit.code) out.push(String(hit.code).trim().toUpperCase());
+    }
+    return [...new Set(out)];
+  }
+  const rawId = clean(dataObj?.[`${field.key}_id`], 64);
+  const rawCode = clean(dataObj?.[`${field.key}_code`], 80);
+  const rawName = clean(dataObj?.[field.key], 240);
+  const hit = (rawId && index.byId.get(rawId))
+    || (rawCode && index.byCode.get(rawCode.toLowerCase()))
+    || (rawName && (index.byCode.get(rawName.toLowerCase()) || index.byName.get(rawName.toLowerCase()) || index.byId.get(rawName)));
+  if (hit && hit.code) out.push(String(hit.code).trim().toUpperCase());
+  else if (rawCode) out.push(rawCode.toUpperCase());
+  return [...new Set(out)];
+}
+
 /**
- * Resolves supplied supporting master references against actual DB lookup records.
- * Verifies ID-Code consistency when BOTH are supplied, and blocks Inactive records.
+ * Detects direct (A -> A) and multi-step (A -> B -> A) cycles across self-referencing rows
+ * and untouched existing DB records. Returns Map<UPPER_CODE, { isSelf, path, field }>.
  */
-async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache, mode = "strict") {
+function detectSelfCycles(rows, schema, selfFields, dbExistingRows = []) {
+  const cycles = new Map();
+  if (!selfFields || !selfFields.length || !rows || !rows.length) return cycles;
+
+  const rowByCode = new Map();
+  const poolRecs = [];
+  for (const r of dbExistingRows || []) {
+    const code = String(r.record_code || r.code || "").trim().toUpperCase();
+    if (!code) continue;
+    poolRecs.push({
+      id: r.record_id !== undefined ? String(r.record_id) : String(r.id || ""),
+      code,
+      name: String(r.record_name || r.name || code).trim()
+    });
+  }
+  for (const r of rows) {
+    const code = String(r.record_code || "").trim().toUpperCase();
+    if (!code) continue;
+    rowByCode.set(code, r);
+    poolRecs.push({ id: "", code, name: String(r.record_name || code).trim() });
+  }
+  const index = buildLookupIndex(poolRecs);
+
+  // Build adjacency: code -> [{ parentCode, field }]
+  const adj = new Map();
+  const addEdge = (srcCode, parentCode, field) => {
+    if (!adj.has(srcCode)) adj.set(srcCode, []);
+    adj.get(srcCode).push({ parentCode, field });
+  };
+
+  for (const r of dbExistingRows || []) {
+    const code = String(r.record_code || r.code || "").trim().toUpperCase();
+    if (!code || rowByCode.has(code)) continue;
+    const d = r.data && typeof r.data === "object" ? r.data : {};
+    for (const field of selfFields) {
+      for (const pCode of extractParentRefsFromData(field, d, index)) {
+        addEdge(code, pCode, field);
+      }
+    }
+  }
+
+  for (const r of rows) {
+    const code = String(r.record_code || "").trim().toUpperCase();
+    if (!code) continue;
+    const d = r.data && typeof r.data === "object" ? r.data : {};
+    for (const field of selfFields) {
+      for (const pCode of extractParentRefsFromData(field, d, index)) {
+        addEdge(code, pCode, field);
+      }
+    }
+  }
+
+  // Flag direct self-cycles first
+  for (const [code, edges] of adj.entries()) {
+    for (const edge of edges) {
+      if (edge.parentCode === code && rowByCode.has(code)) {
+        cycles.set(code, { isSelf: true, path: [code, code], field: edge.field });
+      }
+    }
+  }
+
+  // DFS for multi-step cycles
+  const state = new Map(); // 0=unvisited, 1=visiting, 2=done
+  const stack = [];
+  const stackField = [];
+
+  const dfs = (node) => {
+    state.set(node, 1);
+    stack.push(node);
+    const edges = adj.get(node) || [];
+    for (const edge of edges) {
+      const next = edge.parentCode;
+      if (next === node) continue; // direct self-cycle already recorded
+      const st = state.get(next) || 0;
+      if (st === 1) {
+        const idx = stack.indexOf(next);
+        const cycleNodes = stack.slice(idx);
+        const path = [...cycleNodes, next];
+        for (let i = 0; i < cycleNodes.length; i++) {
+          const cn = cycleNodes[i];
+          if (rowByCode.has(cn) && !cycles.has(cn)) {
+            cycles.set(cn, { isSelf: false, path, field: stackField[idx + i] || edge.field });
+          }
+        }
+      } else if (st === 0 && adj.has(next)) {
+        stackField.push(edge.field);
+        dfs(next);
+        stackField.pop();
+      }
+    }
+    stack.pop();
+    state.set(node, 2);
+  };
+
+  for (const r of rows) {
+    const code = String(r.record_code || "").trim().toUpperCase();
+    if (!code || (state.get(code) || 0) !== 0) continue;
+    dfs(code);
+  }
+  return cycles;
+}
+
+/**
+ * Topologically sorts self-referencing rows in strict parent-first order (roots -> depth 1 -> depth 2...).
+ * Ties preserve original Excel row number. Any remaining nodes indicate a cycle.
+ */
+function topologicalSortSelfRows(rows, schema, selfFields) {
+  if (!selfFields || !selfFields.length || !rows || rows.length <= 1) {
+    return { orderedRows: [...(rows || [])], cycleCodes: new Set() };
+  }
+  const byCode = new Map();
+  const poolRecs = [];
+  for (const r of rows) {
+    const code = String(r.record_code || "").trim().toUpperCase();
+    if (!code) continue;
+    byCode.set(code, r);
+    poolRecs.push({ id: "", code, name: String(r.record_name || code).trim() });
+  }
+  const index = buildLookupIndex(poolRecs);
+
+  const inDegree = new Map();
+  const childrenMap = new Map();
+  for (const r of rows) {
+    const code = String(r.record_code || "").trim().toUpperCase();
+    inDegree.set(code, 0);
+    childrenMap.set(code, new Set());
+  }
+
+  for (const r of rows) {
+    const code = String(r.record_code || "").trim().toUpperCase();
+    const d = r.data && typeof r.data === "object" ? r.data : {};
+    const parentSet = new Set();
+    for (const field of selfFields) {
+      for (const pCode of extractParentRefsFromData(field, d, index)) {
+        if (byCode.has(pCode)) parentSet.add(pCode);
+      }
+    }
+    inDegree.set(code, parentSet.size);
+    for (const pCode of parentSet) {
+      childrenMap.get(pCode).add(code);
+    }
+  }
+
+  const rowOrder = (a, b) => (Number(a.row) || 0) - (Number(b.row) || 0);
+  const queue = rows
+    .filter((r) => (inDegree.get(String(r.record_code || "").trim().toUpperCase()) || 0) === 0)
+    .sort(rowOrder);
+
+  const orderedRows = [];
+  const visited = new Set();
+  while (queue.length) {
+    const cur = queue.shift();
+    const code = String(cur.record_code || "").trim().toUpperCase();
+    if (visited.has(code)) continue;
+    visited.add(code);
+    orderedRows.push(cur);
+    const nextReady = [];
+    for (const childCode of childrenMap.get(code) || []) {
+      const nextDeg = (inDegree.get(childCode) || 0) - 1;
+      inDegree.set(childCode, nextDeg);
+      if (nextDeg === 0 && !visited.has(childCode)) {
+        nextReady.push(byCode.get(childCode));
+      }
+    }
+    if (nextReady.length) {
+      nextReady.sort(rowOrder);
+      queue.push(...nextReady);
+    }
+  }
+
+  const cycleCodes = new Set();
+  if (orderedRows.length < rows.length) {
+    for (const r of rows) {
+      const code = String(r.record_code || "").trim().toUpperCase();
+      if (!visited.has(code)) cycleCodes.add(code);
+    }
+  }
+  return { orderedRows, cycleCodes };
+}
+
+/**
+ * Resolves supplied supporting master references against actual DB lookup records
+ * (plus same-file rows for self-referencing masters during Excel parse).
+ * Verifies ID-Code consistency when multiple identifiers are supplied, blocks Inactive records,
+ * and rejects direct self-references.
+ */
+async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache, mode = "strict", opts = {}) {
   const fieldErrs = [];
   const lookupFields = (schema.fields || []).filter((f) => f.lookup && (f.type === "combo" || f.type === "multicombo"));
   if (!lookupFields.length) return { fieldErrs, relations: [] };
 
+  const currentCode = clean(opts.currentCode || dataObj?.[schema.codeField] || "", 80).toUpperCase();
   const relations = [];
   for (const field of lookupFields) {
     if (!lookupCache.has(field.lookup)) {
@@ -274,10 +544,9 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
     const cached = lookupCache.get(field.lookup);
     const recs = Array.isArray(cached) ? cached : (cached?.records || []);
     const lookupError = Array.isArray(cached) ? null : (cached?.error || null);
-    const byId = new Map(recs.map((r) => [String(r.id), r]));
-    const byCode = new Map(recs.map((r) => [String(r.code || "").toLowerCase(), r]));
-    const byName = new Map(recs.map((r) => [String(r.name || "").toLowerCase(), r]));
+    const { byId, byCode, byName } = buildLookupIndex(recs);
     const meta = deps.describeLookupTarget(field.lookup);
+    const isSelf = isSelfLookupField(schema, field);
 
     if (field.type === "multicombo") {
       const vals = Array.isArray(dataObj[field.key]) ? dataObj[field.key] : [];
@@ -317,6 +586,15 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
           });
           continue;
         }
+        if (isSelf && currentCode && String(hit.code || "").toUpperCase() === currentCode) {
+          fieldErrs.push({
+            field: field.label,
+            enteredValue: s,
+            description: `Self-reference cycle detected: "${currentCode}" cannot reference itself`,
+            suggestion: `Remove "${currentCode}" from its own ${field.label} field.`
+          });
+          continue;
+        }
         if (hit.status === "INACTIVE") {
           fieldErrs.push({
             field: field.label,
@@ -327,8 +605,9 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
           continue;
         }
         normalizedVals.push(hit.name);
-        if (!seenRel.has(String(hit.id))) {
-          seenRel.add(String(hit.id));
+        const relKey = String(hit.id || hit.code || "");
+        if (hit.id && !seenRel.has(relKey)) {
+          seenRel.add(relKey);
           relations.push({
             field_key: field.key,
             target_master: field.lookup,
@@ -392,18 +671,45 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
       });
       continue;
     }
-    if (hitById && hitByCode && String(hitById.id) !== String(hitByCode.id)) {
+    if (hitById && hitByCode && String(hitById.code || "").toUpperCase() !== String(hitByCode.code || "").toUpperCase()) {
       fieldErrs.push({
         field: field.label,
         enteredValue: `ID=${rawId}, Code=${rawCode}`,
-        description: `ID "${rawId}" (${hitById.code}) does not match Code "${rawCode}" (ID=${hitByCode.id})`,
+        description: `ID "${rawId}" (${hitById.code}) does not match Code "${rawCode}" (ID=${hitByCode.id || "pending"})`,
         suggestion: `Use matching ID & Code from ${meta.sheetName} (e.g. ID=${hitById.id}, Code=${hitById.code}).`
+      });
+      continue;
+    }
+    if (hitById && hitByName && String(hitById.code || "").toUpperCase() !== String(hitByName.code || "").toUpperCase()) {
+      fieldErrs.push({
+        field: field.label,
+        enteredValue: `ID=${rawId}, Value=${rawName}`,
+        description: `ID "${rawId}" (${hitById.code}) does not match "${rawName}" (${hitByName.code})`,
+        suggestion: `Use matching ID, Code, and Name from ${meta.sheetName}.`
+      });
+      continue;
+    }
+    if (hitByCode && hitByName && String(hitByCode.code || "").toUpperCase() !== String(hitByName.code || "").toUpperCase()) {
+      fieldErrs.push({
+        field: field.label,
+        enteredValue: `Code=${rawCode}, Value=${rawName}`,
+        description: `Code "${rawCode}" does not match "${rawName}" (${hitByName.code})`,
+        suggestion: `Use matching Code and Name from ${meta.sheetName}.`
       });
       continue;
     }
 
     const matched = hitById || hitByCode || hitByName;
     if (matched) {
+      if (isSelf && currentCode && String(matched.code || "").toUpperCase() === currentCode) {
+        fieldErrs.push({
+          field: field.label,
+          enteredValue: rawId || rawCode || rawName,
+          description: `Self-reference cycle detected: "${currentCode}" cannot be its own parent`,
+          suggestion: `Leave ${field.label} blank for a root record, or choose a different parent Code.`
+        });
+        continue;
+      }
       if (matched.status === "INACTIVE") {
         fieldErrs.push({
           field: field.label,
@@ -413,16 +719,18 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
         });
         continue;
       }
-      dataObj[`${field.key}_id`] = String(matched.id);
+      dataObj[`${field.key}_id`] = matched.id ? String(matched.id) : "";
       dataObj[`${field.key}_code`] = matched.code;
       dataObj[field.key] = matched.name;
-      relations.push({
-        field_key: field.key,
-        target_master: field.lookup,
-        target_id: String(matched.id),
-        target_code: matched.code,
-        target_name: matched.name
-      });
+      if (matched.id) {
+        relations.push({
+          field_key: field.key,
+          target_master: field.lookup,
+          target_id: String(matched.id),
+          target_code: matched.code,
+          target_name: matched.name
+        });
+      }
     } else if (rawName && !(Array.isArray(field.options) && field.options.some((o) => o.toLowerCase() === rawName.toLowerCase()))) {
       fieldErrs.push({
         field: field.label,
@@ -435,22 +743,19 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
   return { fieldErrs, relations };
 }
 
-async function syncRelations(pool, cid, slug, recordId, relations) {
-  try {
-    await pool.query(
-      "DELETE FROM public.erp_master_relations WHERE company_id=$1 AND source_slug=$2 AND source_record_id=$3",
-      [cid, slug, recordId]
+async function syncRelations(dbClient, cid, slug, recordId, relations) {
+  await dbClient.query(
+    "DELETE FROM public.erp_master_relations WHERE company_id=$1 AND source_slug=$2 AND source_record_id=$3",
+    [cid, slug, recordId]
+  );
+  for (const rel of relations || []) {
+    if (!rel.target_id) continue;
+    await dbClient.query(
+      `INSERT INTO public.erp_master_relations
+       (company_id, source_slug, source_record_id, field_key, target_master, target_id, target_code, target_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [cid, slug, recordId, rel.field_key, rel.target_master, rel.target_id, rel.target_code, rel.target_name]
     );
-    for (const rel of relations || []) {
-      await pool.query(
-        `INSERT INTO public.erp_master_relations
-         (company_id, source_slug, source_record_id, field_key, target_master, target_id, target_code, target_name)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [cid, slug, recordId, rel.field_key, rel.target_master, rel.target_id, rel.target_code, rel.target_name]
-      );
-    }
-  } catch (e) {
-    console.warn("RELATIONS SYNC WARNING:", e.message);
   }
 }
 
@@ -870,11 +1175,14 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     rawItems.push({ rowNum, raw });
   });
 
+  // Pass 1: base field validation & in-file duplicate check
+  const candidates = [];
+  const baseValidForPool = [];
   for (const { rowNum, raw } of rawItems) {
     const checked = validateRecordInput(schema, raw, raw.status || defaultStatus, raw.effective_date, { defaultStatus });
     const details = [...checked.fieldErrors];
-
-    if (checked.record_code && seenInFile.has(checked.record_code)) {
+    const isDuplicate = Boolean(checked.record_code && seenInFile.has(checked.record_code));
+    if (isDuplicate) {
       details.push({
         field: schema.codeField,
         enteredValue: checked.record_code,
@@ -883,8 +1191,55 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
       });
     }
     if (checked.record_code) seenInFile.add(checked.record_code);
+    const effectiveStatus = defaultStatus === "DRAFT" ? "DRAFT" : checked.status;
+    const cand = { rowNum, raw, checked, details, isDuplicate, effectiveStatus };
+    candidates.push(cand);
+    if (!details.length && checked.record_code) {
+      baseValidForPool.push({
+        record_code: checked.record_code,
+        record_name: checked.record_name,
+        effective_status: effectiveStatus,
+        status: effectiveStatus
+      });
+    }
+  }
 
-    const fkCheck = await resolveAndValidateLookups(pool, cid, schema, checked.data, lookupCache, "excel");
+  // Pass 2: for self-referencing masters, pre-seed lookup cache with (DB records + same-file rows)
+  const selfFields = getSelfLookupFields(schema);
+  let existingDbSelfRows = [];
+  if (selfFields.length) {
+    const targetKeys = [...new Set(selfFields.map((f) => f.lookup))];
+    const dbRes = await deps.fetchLookupResult(pool, cid, targetKeys[0], { activeOnly: false, limit: 5000 });
+    const dbRecs = Array.isArray(dbRes) ? dbRes : (dbRes?.records || []);
+    const dbErr = Array.isArray(dbRes) ? null : (dbRes?.error || null);
+    if (!dbErr) {
+      // Also load existing DB data JSONB for cross-batch cycle detection
+      try {
+        const dbFull = await pool.query(
+          "SELECT record_id, record_code, record_name, data, status FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2",
+          [cid, schema.slug]
+        );
+        existingDbSelfRows = dbFull?.rows || [];
+      } catch {
+        existingDbSelfRows = [];
+      }
+      const mergedRecs = mergeSelfLookupPool(dbRecs, baseValidForPool);
+      for (const tk of targetKeys) {
+        lookupCache.set(tk, { records: mergedRecs, error: null });
+      }
+    } else {
+      for (const tk of targetKeys) {
+        lookupCache.set(tk, { records: [], error: dbErr });
+      }
+    }
+  }
+
+  // Pass 3: resolve and validate lookups for every row
+  for (const cand of candidates) {
+    const { rowNum, raw, checked, details, effectiveStatus } = cand;
+    const fkCheck = await resolveAndValidateLookups(pool, cid, schema, checked.data, lookupCache, "excel", {
+      currentCode: checked.record_code
+    });
     if (fkCheck.fieldErrs.length) details.push(...fkCheck.fieldErrs);
 
     if (details.length) {
@@ -904,7 +1259,7 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
         record_code: checked.record_code,
         record_name: checked.record_name,
         data: checked.data,
-        status: defaultStatus === "DRAFT" ? "DRAFT" : checked.status,
+        status: effectiveStatus,
         effective_date: checked.effective_date,
         evidence_ref: clean(raw.evidence_ref, 160),
         remarks: clean(raw.remarks, 1500),
@@ -914,16 +1269,272 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     }
   }
 
-  const existingCount = validRows.filter((r) => r.exists).length;
+  // Pass 4: strict multi-step cycle detection & topological sort for self-referencing masters
+  let finalValidRows = validRows;
+  if (selfFields.length && validRows.length) {
+    const cycleMap = detectSelfCycles(validRows, schema, selfFields, existingDbSelfRows);
+    if (cycleMap.size) {
+      const acyclic = [];
+      for (const r of validRows) {
+        const code = String(r.record_code || "").trim().toUpperCase();
+        const cyc = cycleMap.get(code);
+        if (cyc) {
+          const fldLabel = cyc.field?.label || selfFields[0].label;
+          const desc = cyc.isSelf
+            ? `Self-reference cycle detected: "${code}" cannot be its own parent`
+            : `Circular parent reference detected: ${cyc.path.join(" -> ")}`;
+          const sug = cyc.isSelf
+            ? `Leave ${fldLabel} blank for a root record, or choose a different parent.`
+            : `Break the parent-child loop so at least one record is a root with a blank ${fldLabel}.`;
+          errors.push({
+            row: r.row,
+            code: r.record_code,
+            field: fldLabel,
+            enteredValue: r.data?.[cyc.field?.key || selfFields[0].key] || code,
+            description: desc,
+            suggestion: sug,
+            message: desc,
+            details: [{ field: fldLabel, enteredValue: r.data?.[cyc.field?.key || selfFields[0].key] || code, description: desc, suggestion: sug }]
+          });
+        } else {
+          acyclic.push(r);
+        }
+      }
+      finalValidRows = acyclic;
+    }
+    const sorted = topologicalSortSelfRows(finalValidRows, schema, selfFields);
+    finalValidRows = sorted.orderedRows;
+  }
+
+  errors.sort((a, b) => (Number(a.row) || 0) - (Number(b.row) || 0));
+  const existingCount = finalValidRows.filter((r) => r.exists).length;
   return {
     totalRows: rowCount,
-    validCount: validRows.length,
-    newCount: validRows.length - existingCount,
+    validCount: finalValidRows.length,
+    newCount: finalValidRows.length - existingCount,
     existingCount,
     errorCount: errors.length,
-    validRows,
+    validRows: finalValidRows,
     errors
   };
+}
+
+/**
+ * Atomically imports parsed rows inside a single PostgreSQL transaction.
+ * For self-referencing masters, rows are topologically sorted parent-first so
+ * newly inserted parent record_ids are immediately resolved for child rows and
+ * erp_master_relations edges are written in the same pass.
+ */
+async function importParsedRows(pool, cid, schema, opts = {}) {
+  const mode = clean(opts.importStatus || "DRAFT", 16).toUpperCase() === "ACTIVE" ? "ACTIVE" : "DRAFT";
+  const conflictMode = clean(opts.conflictMode || "skip", 16).toLowerCase() === "update" ? "update" : "skip";
+  const fileName = clean(opts.fileName || "upload.xlsx", 200);
+  const userId = opts.userId || null;
+  const importedBy = clean(opts.importedBy || "system", 120);
+  const slug = schema.slug;
+  const errors = Array.isArray(opts.errors) ? [...opts.errors] : [];
+  let rowsToSave = Array.isArray(opts.rows) ? opts.rows : [];
+
+  const selfFields = getSelfLookupFields(schema);
+  const hasConnect = typeof pool.connect === "function";
+  const client = hasConnect ? await pool.connect() : pool;
+  let txOpen = false;
+  let inserted = 0;
+  let updated = 0;
+  let skipped = 0;
+  const insertOrder = [];
+
+  try {
+    await client.query("BEGIN");
+    txOpen = true;
+
+    const lookupCache = new Map();
+    let existingDbSelfRows = [];
+    if (selfFields.length) {
+      const targetKeys = [...new Set(selfFields.map((f) => f.lookup))];
+      const dbFull = await client.query(
+        "SELECT record_id, record_code, record_name, data, status FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2",
+        [cid, slug]
+      );
+      existingDbSelfRows = dbFull?.rows || [];
+      const dbRecs = existingDbSelfRows.map((r) => ({
+        id: String(r.record_id),
+        code: r.record_code,
+        name: r.record_name,
+        status: r.status || "ACTIVE",
+        display: `${r.record_code} - ${r.record_name}`
+      }));
+      for (const tk of targetKeys) {
+        lookupCache.set(tk, { records: dbRecs, error: null });
+      }
+
+      // Base-validate and reject any cycles before inserting
+      const prepared = [];
+      for (const item of rowsToSave) {
+        const checked = validateRecordInput(schema, item.data || item, item.status || mode, item.effective_date, { defaultStatus: mode });
+        if (checked.errors.length) {
+          const allDetails = [...checked.fieldErrors];
+          errors.push({
+            row: item.row || "",
+            code: checked.record_code,
+            field: allDetails[0]?.field || "",
+            enteredValue: allDetails[0]?.enteredValue || "",
+            description: allDetails.map((d) => d.description).join("; "),
+            suggestion: allDetails[0]?.suggestion || "",
+            message: allDetails.map((d) => d.description).join("; "),
+            details: allDetails
+          });
+          continue;
+        }
+        prepared.push({
+          row: item.row || 0,
+          record_code: checked.record_code,
+          record_name: checked.record_name,
+          data: checked.data,
+          status: mode === "DRAFT" ? "DRAFT" : checked.status,
+          effective_date: checked.effective_date,
+          evidence_ref: clean(item.evidence_ref, 160),
+          remarks: clean(item.remarks, 1500),
+          checked
+        });
+      }
+
+      const cycleMap = detectSelfCycles(prepared, schema, selfFields, existingDbSelfRows);
+      const acyclic = [];
+      for (const p of prepared) {
+        const cyc = cycleMap.get(String(p.record_code || "").toUpperCase());
+        if (cyc) {
+          const fldLabel = cyc.field?.label || selfFields[0].label;
+          const desc = cyc.isSelf
+            ? `Self-reference cycle detected: "${p.record_code}" cannot be its own parent`
+            : `Circular parent reference detected: ${cyc.path.join(" -> ")}`;
+          const sug = `Break the parent-child loop so at least one record is a root.`;
+          errors.push({
+            row: p.row,
+            code: p.record_code,
+            field: fldLabel,
+            enteredValue: p.data?.[cyc.field?.key || selfFields[0].key] || p.record_code,
+            description: desc,
+            suggestion: sug,
+            message: desc,
+            details: [{ field: fldLabel, enteredValue: p.data?.[cyc.field?.key || selfFields[0].key] || p.record_code, description: desc, suggestion: sug }]
+          });
+        } else {
+          acyclic.push(p);
+        }
+      }
+      const sorted = topologicalSortSelfRows(acyclic, schema, selfFields);
+      rowsToSave = sorted.orderedRows;
+    }
+
+    const upsertLookupCache = (recordId, code, name, statusVal) => {
+      if (!selfFields.length || !recordId) return;
+      const targetKeys = [...new Set(selfFields.map((f) => f.lookup))];
+      const rec = {
+        id: String(recordId),
+        code,
+        name,
+        status: statusVal,
+        display: `${code} - ${name}`
+      };
+      for (const tk of targetKeys) {
+        const cur = lookupCache.get(tk) || { records: [], error: null };
+        const idx = cur.records.findIndex((r) => String(r.code || "").toUpperCase() === code.toUpperCase());
+        if (idx >= 0) cur.records[idx] = rec;
+        else cur.records.push(rec);
+        lookupCache.set(tk, cur);
+      }
+    };
+
+    for (const item of rowsToSave) {
+      const checked = item.checked || validateRecordInput(schema, item.data || item, item.status || mode, item.effective_date, { defaultStatus: mode });
+      const fkCheck = await resolveAndValidateLookups(client, cid, schema, checked.data, lookupCache, "excel", {
+        currentCode: checked.record_code
+      });
+      if (checked.errors.length || fkCheck.fieldErrs.length) {
+        const allDetails = [...checked.fieldErrors, ...fkCheck.fieldErrs];
+        errors.push({
+          row: item.row || "",
+          code: checked.record_code,
+          field: allDetails[0]?.field || "",
+          enteredValue: allDetails[0]?.enteredValue || "",
+          description: allDetails.map((d) => d.description).join("; "),
+          suggestion: allDetails[0]?.suggestion || "",
+          message: allDetails.map((d) => d.description).join("; "),
+          details: allDetails
+        });
+        continue;
+      }
+      const finalStatus = mode === "DRAFT" ? "DRAFT" : checked.status;
+
+      if (conflictMode === "skip") {
+        const ins = await client.query(
+          `INSERT INTO public.erp_std_master_records
+           (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
+           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
+           ON CONFLICT (company_id, master_slug, record_code) DO NOTHING
+           RETURNING record_id`,
+          [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), finalStatus, checked.effective_date, clean(item.evidence_ref, 160), clean(item.remarks, 1500), userId]
+        );
+        if (ins.rowCount) {
+          const recId = ins.rows[0].record_id;
+          inserted++;
+          insertOrder.push(checked.record_code);
+          await syncRelations(client, cid, slug, recId, fkCheck.relations);
+          upsertLookupCache(recId, checked.record_code, checked.record_name, finalStatus);
+        } else {
+          skipped++;
+        }
+      } else {
+        const up = await client.query(
+          `INSERT INTO public.erp_std_master_records
+           (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
+           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
+           ON CONFLICT (company_id, master_slug, record_code) DO UPDATE SET
+             record_name=EXCLUDED.record_name,
+             data=EXCLUDED.data,
+             status=EXCLUDED.status,
+             effective_date=EXCLUDED.effective_date,
+             evidence_ref=EXCLUDED.evidence_ref,
+             remarks=EXCLUDED.remarks,
+             updated_by=EXCLUDED.updated_by,
+             updated_at=NOW()
+           RETURNING record_id, (xmax = 0) AS inserted`,
+          [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), finalStatus, checked.effective_date, clean(item.evidence_ref, 160), clean(item.remarks, 1500), userId]
+        );
+        const recId = up.rows[0]?.record_id;
+        if (up.rows[0]?.inserted) inserted++;
+        else updated++;
+        if (recId) {
+          insertOrder.push(checked.record_code);
+          await syncRelations(client, cid, slug, recId, fkCheck.relations);
+          upsertLookupCache(recId, checked.record_code, checked.record_name, finalStatus);
+        }
+      }
+    }
+
+    const totalProcessed = inserted + updated + skipped + errors.length;
+    const batchStatus = errors.length === 0 ? "COMPLETED" : (inserted + updated > 0 ? "PARTIAL" : "FAILED");
+    await client.query(
+      `INSERT INTO public.erp_std_master_import_batches
+       (company_id, master_slug, file_name, import_mode, import_status, total_rows, inserted_count, updated_count, skipped_count, error_count, batch_status, error_details, imported_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13)`,
+      [cid, slug, fileName, conflictMode, mode, totalProcessed, inserted, updated, skipped, errors.length, batchStatus, JSON.stringify(errors.slice(0, 100)), importedBy]
+    );
+
+    await client.query("COMMIT");
+    txOpen = false;
+    return { inserted, updated, skipped, errorCount: errors.length, errors, insertOrder };
+  } catch (err) {
+    if (txOpen) {
+      try { await client.query("ROLLBACK"); } catch {}
+    }
+    throw err;
+  } finally {
+    if (hasConnect && client && typeof client.release === "function") {
+      client.release();
+    }
+  }
 }
 
 async function handle(ctx) {
@@ -1129,80 +1740,24 @@ async function handle(ctx) {
         }
         if (!rowsToSave.length) return deny(res, 400, "No valid rows to import");
 
-        const lookupCache = new Map();
-        let inserted = 0;
-        let updated = 0;
-        let skipped = 0;
+        const result = await importParsedRows(pool, cid, schema, {
+          rows: rowsToSave,
+          errors,
+          importStatus: mode,
+          conflictMode,
+          fileName,
+          userId: user?.user_id || null,
+          importedBy: actorLabel(user)
+        });
 
-        for (const item of rowsToSave) {
-          const checked = validateRecordInput(schema, item.data || item, item.status || mode, item.effective_date, { defaultStatus: mode });
-          const fkCheck = await resolveAndValidateLookups(pool, cid, schema, checked.data, lookupCache, "excel");
-          if (checked.errors.length || fkCheck.fieldErrs.length) {
-            const allDetails = [...checked.fieldErrors, ...fkCheck.fieldErrs];
-            errors.push({
-              row: item.row || "",
-              code: checked.record_code,
-              field: allDetails[0]?.field || "",
-              enteredValue: allDetails[0]?.enteredValue || "",
-              description: allDetails.map((d) => d.description).join("; "),
-              suggestion: allDetails[0]?.suggestion || "",
-              message: allDetails.map((d) => d.description).join("; "),
-              details: allDetails
-            });
-            continue;
-          }
-          const finalStatus = mode === "DRAFT" ? "DRAFT" : checked.status;
-
-          if (conflictMode === "skip") {
-            const ins = await pool.query(
-              `INSERT INTO public.erp_std_master_records
-               (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
-               VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
-               ON CONFLICT (company_id, master_slug, record_code) DO NOTHING
-               RETURNING record_id`,
-              [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), finalStatus, checked.effective_date, clean(item.evidence_ref, 160), clean(item.remarks, 1500), user?.user_id || null]
-            );
-            if (ins.rowCount) {
-              inserted++;
-              await syncRelations(pool, cid, slug, ins.rows[0].record_id, fkCheck.relations);
-            } else {
-              skipped++;
-            }
-          } else {
-            const up = await pool.query(
-              `INSERT INTO public.erp_std_master_records
-               (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
-               VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
-               ON CONFLICT (company_id, master_slug, record_code) DO UPDATE SET
-                 record_name=EXCLUDED.record_name,
-                 data=EXCLUDED.data,
-                 status=EXCLUDED.status,
-                 effective_date=EXCLUDED.effective_date,
-                 evidence_ref=EXCLUDED.evidence_ref,
-                 remarks=EXCLUDED.remarks,
-                 updated_by=EXCLUDED.updated_by,
-                 updated_at=NOW()
-               RETURNING record_id, (xmax = 0) AS inserted`,
-              [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), finalStatus, checked.effective_date, clean(item.evidence_ref, 160), clean(item.remarks, 1500), user?.user_id || null]
-            );
-            if (up.rows[0]?.inserted) inserted++;
-            else updated++;
-            if (up.rows[0]?.record_id) {
-              await syncRelations(pool, cid, slug, up.rows[0].record_id, fkCheck.relations);
-            }
-          }
-        }
-
-        const totalProcessed = inserted + updated + skipped + errors.length;
-        const batchStatus = errors.length === 0 ? "COMPLETED" : (inserted + updated > 0 ? "PARTIAL" : "FAILED");
-        await pool.query(
-          `INSERT INTO public.erp_std_master_import_batches
-           (company_id, master_slug, file_name, import_mode, import_status, total_rows, inserted_count, updated_count, skipped_count, error_count, batch_status, error_details, imported_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13)`,
-          [cid, slug, fileName, conflictMode, mode, totalProcessed, inserted, updated, skipped, errors.length, batchStatus, JSON.stringify(errors.slice(0, 100)), actorLabel(user)]
-        );
-
-        return sendJson(res, 200, { success: true, inserted, updated, skipped, errorCount: errors.length, errors });
+        return sendJson(res, 200, {
+          success: true,
+          inserted: result.inserted,
+          updated: result.updated,
+          skipped: result.skipped,
+          errorCount: result.errorCount,
+          errors: result.errors
+        });
       }
 
       // Single record create / update
@@ -1210,7 +1765,9 @@ async function handle(ctx) {
       if (checked.errors.length) return deny(res, 400, checked.errors.join(" · "));
 
       const lookupCache = new Map();
-      const fkCheck = await resolveAndValidateLookups(pool, cid, schema, checked.data, lookupCache, "strict");
+      const fkCheck = await resolveAndValidateLookups(pool, cid, schema, checked.data, lookupCache, "strict", {
+        currentCode: checked.record_code
+      });
       if (fkCheck.fieldErrs.length) {
         return deny(res, 400, fkCheck.fieldErrs.map((e) => e.description).join(" · "));
       }
@@ -1238,7 +1795,11 @@ async function handle(ctx) {
           [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), checked.status, checked.effective_date, evidenceRef, remarks, user?.user_id || null]
         );
       }
-      await syncRelations(pool, cid, slug, r.rows[0].record_id, fkCheck.relations);
+      try {
+        await syncRelations(pool, cid, slug, r.rows[0].record_id, fkCheck.relations);
+      } catch (relErr) {
+        console.warn("RELATIONS SYNC WARNING:", relErr.message);
+      }
       return sendJson(res, 200, { success: true, row: serializeRow(r.rows[0]) });
     }
 
@@ -1291,4 +1852,12 @@ async function handle(ctx) {
   }
 }
 
-module.exports = { handle, ensureSchema, parseUploadedWorkbook };
+module.exports = {
+  handle,
+  ensureSchema,
+  parseUploadedWorkbook,
+  importParsedRows,
+  detectSelfCycles,
+  topologicalSortSelfRows,
+  isSelfLookupField
+};
