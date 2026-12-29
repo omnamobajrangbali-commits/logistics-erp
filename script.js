@@ -870,6 +870,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (viewCompaniesBtn && companyListContainer) {
         viewCompaniesBtn.addEventListener("click", async function () {
+            await window.runWithButtonRefresh(viewCompaniesBtn, async function () {
             try {
                 viewCompaniesBtn.disabled = true;
                 if (companyListStatus) companyListStatus.textContent = "LOADING COMPANY RECORDS...";
@@ -1044,9 +1045,11 @@ companyListContainer.appendChild(wrapper);
 renderCompanyRows(result.companies);
             } catch (error) {
                 if (companyListStatus) companyListStatus.textContent = error.message;
+                throw error;
             } finally {
                 viewCompaniesBtn.disabled = false;
             }
+            });
         });
     }
 
