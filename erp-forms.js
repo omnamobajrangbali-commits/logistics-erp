@@ -1153,16 +1153,120 @@ function renderReportWorkspace(host){
    04 · OPERATION EXECUTION WORKSPACE
    ======================================================== */
 function renderOpsWorkspace(host){
- if(window.erpFunctionalModules?.renderHub){window.erpFunctionalModules.renderHub(host,"OPS");return;}
- host.textContent="Operation module is loading. Please reload the page.";
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efOpsHub" data-form-code="OPS-HUB">
+  <header class="ef-title">
+   <span>OPERATION · FLEET DISPATCH &amp; TRIP EXECUTION</span>
+   <span class="erp-form-id-badge">MODULE: OPS</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efOpsTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div>
+     <strong>OPERATIONS EXECUTION WORKSPACE</strong>
+     <p>Operation handles vehicle placement, LR, live transit tracking, POD execution, and operational fleet Compliance (VHC-02) &amp; Maintenance (VHC-03) linked to Vehicle Master (VHC-01).</p>
+    </div>
+   </div>
+   <div class="ef-ops-grid">
+    <div class="ef-ops-card is-blue">
+     <span>01 · DISPATCH</span>
+     <h3>Vehicle Placement &amp; Indent</h3>
+     <p>Assign market / own fleet, verify driver license &amp; match loading point gate slots for confirmed CRM orders.</p>
+     <strong id="opsConfirmedOrders">0 Confirmed Orders Ready</strong>
+    </div>
+    <div class="ef-ops-card is-teal">
+     <span>02 · CONSIGNMENT</span>
+     <h3>Lorry Receipt (LR / Bilty)</h3>
+     <p>Generate consignment notes, attach E-Way Bill numbers, cargo weight &amp; consignor/consignee tax particulars.</p>
+     <strong>Branch-Locked LR Series</strong>
+    </div>
+    <div class="ef-ops-card is-amber">
+     <span>03 · TRANSIT</span>
+     <h3>Fleet Tracking &amp; Detention</h3>
+     <p>Monitor loaded trips, border check-posts, unloading slot delays &amp; multi-point delivery progress.</p>
+     <strong>Live Route Supervision</strong>
+    </div>
+    <div class="ef-ops-card is-purple">
+     <span>04 · CLOSURE</span>
+     <h3>POD &amp; Billing Handover</h3>
+     <p>Upload clean signed POD copies, record shortage/damage remarks &amp; push verified trips to Finance billing.</p>
+     <strong>Audit-Ready POD Desk</strong>
+    </div>
+    <article class="ef-ops-card is-blue">
+     <span>05 · FLEET COMPLIANCE (VHC-02)</span>
+     <h3>Vehicle Compliance</h3>
+     <p>Registration, RTO, Hypothecation, Insurance, Fitness, Permit &amp; statutory compliance entry/mapping linked to Vehicle Master.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpsOpenVhcComp">OPEN VEHICLE COMPLIANCE →</button>
+    </article>
+    <article class="ef-ops-card is-amber">
+     <span>06 · FLEET MAINTENANCE (VHC-03)</span>
+     <h3>Vehicle Maintenance</h3>
+     <p>Service, repair, tyre &amp; maintenance tracking linked directly to Vehicle Master ID.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpsOpenVhcMaint">OPEN VEHICLE MAINTENANCE →</button>
+    </article>
+   </div>
+  </div>
+ </section>`;
+
+ $("efOpsTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efOpsOpenVhcComp").onclick=()=>vehicleComplianceMaster({forceReload:true});
+ $("efOpsOpenVhcMaint").onclick=()=>vehicleMaintenanceMaster({forceReload:true});
 }
 
 /* ========================================================
    07 · HRA WORKSPACE
    ======================================================== */
 function renderHraWorkspace(host){
- if(window.erpFunctionalModules?.renderHub){window.erpFunctionalModules.renderHub(host,"HRA");return;}
- host.textContent="HRA module is loading. Please reload the page.";
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efHraHub" data-form-code="HRA-HUB">
+  <header class="ef-title">
+   <span>HRA · HUMAN RESOURCES &amp; ADMINISTRATION</span>
+   <span class="erp-form-id-badge">MODULE: HRA</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efHraTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice ef-hra-notice">
+    <div>
+     <strong>HR ADMINISTRATION DESK (ATTENDANCE, PAYROLL &amp; STATUTORY COMPLIANCE)</strong>
+     <p>Attendance, leave management, payroll &amp; statutory compliance desk.</p>
+    </div>
+   </div>
+   <div class="ef-ops-grid">
+    <div class="ef-ops-card is-blue">
+     <span>01 · ATTENDANCE</span>
+     <h3>Daily Attendance &amp; Shift Roster</h3>
+     <p>Track branch check-ins, field executive attendance logs, overtime shifts &amp; holiday schedules per branch.</p>
+     <strong>Branch Shift Control</strong>
+    </div>
+    <div class="ef-ops-card is-teal">
+     <span>02 · LEAVE DESK</span>
+     <h3>Leave &amp; Travel Expense Claims</h3>
+     <p>Approve employee casual/earned leave applications, driver TA/DA allowances &amp; field visit reimbursements.</p>
+     <strong>Approval Workflow Ready</strong>
+    </div>
+    <div class="ef-ops-card is-amber">
+     <span>03 · PAYROLL</span>
+     <h3>Monthly Salary &amp; Payslip Run</h3>
+     <p>Calculate basic pay, HRA, conveyance, advances &amp; generate branch-wise monthly salary registers.</p>
+     <strong>FY Locked Payroll</strong>
+    </div>
+    <div class="ef-ops-card is-purple">
+     <span>04 · STATUTORY</span>
+     <h3>PF, ESIC &amp; Professional Tax</h3>
+     <p>Maintain monthly EPFO ECR challans, ESIC employer contributions &amp; statutory compliance filings.</p>
+     <strong>Audit Compliance Desk</strong>
+    </div>
+   </div>
+  </div>
+ </section>`;
+
+ $("efHraTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
 }
 
 /* ========================================================
@@ -1269,13 +1373,77 @@ function openSalesVoucher(opts={}) {
  }
 }
 function renderFinanceWorkspace(host){
- if(window.erpFunctionalModules?.renderHub){window.erpFunctionalModules.renderHub(host,"FIN");return;}
- host.textContent="Finance module is loading. Please reload the page.";
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efFinHub" data-form-code="FIN-HUB">
+  <header class="ef-title">
+   <span>FINANCE · ACCOUNTING &amp; VOUCHERS</span>
+   <span class="erp-form-id-badge">MODULE: 05 · FINANCE (FIN)</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efFinTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div><strong>FINANCE</strong><p>Pure accounting module: Chart of Accounts (GL-01), Purchase Vouchers (VCH-PUR) and Sales Vouchers (VCH-SAL). Tax rules live in <b>03 · MASTER → Tax Classification (TCM-01)</b>.</p></div>
+   </div>
+   <div class="ef-ops-grid">
+    <article class="ef-ops-card is-blue">
+     <span>01 · GENERAL LEDGER (GL-01)</span><h3>Chart of Accounts &amp; Ledger Master</h3>
+     <p>Create and maintain Assets, Liabilities, Equity, Income and Expense groups (GL-01) and posting ledgers with linked GST classifications.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenGlMaster">OPEN CHART OF ACCOUNTS →</button>
+    </article>
+    <article class="ef-ops-card is-amber">
+     <span>02 · PURCHASE VOUCHER (VCH-PUR)</span><h3>Purchase Voucher</h3>
+     <p>Record inward bills with auto-fetched GST defaults, RCM/ITC calculation and balanced double-entry journal postings.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenPurchaseVch">OPEN PURCHASE VOUCHER →</button>
+    </article>
+    <article class="ef-ops-card is-emerald">
+     <span>03 · SALES VOUCHER (VCH-SAL)</span><h3>Sales Voucher</h3>
+     <p>Record outward invoices with auto-fetched GST defaults, Place of Supply evaluation and balanced journal postings.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenSalesVch">OPEN SALES VOUCHER →</button>
+    </article>
+    <article class="ef-ops-card is-purple">
+     <span>04 · VEHICLE ACCOUNTING (VHC-04)</span><h3>Vehicle Accounting Mapping</h3>
+     <p>Purchase invoice, supplier, asset GL mapping, loan/hypothecation and Companies Act / IT depreciation linked to Vehicle Master.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenVhcAcct">OPEN VEHICLE ACCOUNTING →</button>
+    </article>
+   </div>
+  </div>
+ </section>`;
+ $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efOpenGlMaster").onclick=()=>openGlMaster();
+ $("efOpenPurchaseVch").onclick=()=>openPurchaseVoucher();
+ $("efOpenSalesVch").onclick=()=>openSalesVoucher();
+ $("efOpenVhcAcct").onclick=()=>vehicleAccountingMaster({forceReload:true});
 }
 
 function renderTaxRegulatoryWorkspace(host){
- if(window.erpFunctionalModules?.renderHub){window.erpFunctionalModules.renderHub(host,"TAX");return;}
- host.textContent="Tax & Regulatory module is loading. Please reload the page.";
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub" id="efTaxHub" data-form-code="TAX-HUB">
+  <header class="ef-title">
+   <span>TAX &amp; REGULATORY</span>
+   <span class="erp-form-id-badge">MODULE: 06 · TAX &amp; REGULATORY (TAX)</span>
+   <div class="ef-header-actions">
+    <button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efTaxTcodeJump" aria-label="T-Code Quick Jump" data-tip="Quick jump via T-Code (Ctrl+K)">${ic("tcode")}</button>
+   </div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div><strong>06 · TAX &amp; REGULATORY</strong><p>All tax masters &amp; classifications live under <b>03 · MASTER → Tax Classification</b>. Only the live GST transaction display register is kept here.</p></div>
+   </div>
+   <div class="ef-ops-grid">
+    <article class="ef-ops-card is-emerald">
+     <span>GST-REG · TRANSACTION REGISTER</span><h3>GST Transaction Display Register</h3>
+     <p>Live outward &amp; inward GST transactions posted from Purchase &amp; Sales Vouchers with reconciliation status.</p>
+     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenGstReg">OPEN GST DISPLAY REGISTER →</button>
+    </article>
+   </div>
+  </div>
+ </section>`;
+ $("efTaxTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("efTaxOpenGstReg").onclick=()=>openGstDisplayRegister();
 }
 
 /* ========================================================
@@ -2055,18 +2223,36 @@ function renderCentralizedMasterWorkspace(host){
 }
 
 function renderNewCrmWorkspace(host){
- if(window.erpFunctionalModules?.renderHub){window.erpFunctionalModules.renderHub(host,"CRM");return;}
- host.textContent="CRM module is loading. Please reload the page.";
-}
+ const ic=k=>window.erpIcons?.[k]||"";
+ host.innerHTML=`
+ <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
+  <header class="ef-title">
+   <span>CRM · LEAD MANAGEMENT WORKSPACE</span>
+   <span class="erp-form-id-badge">CRM</span>
+   <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
+  </header>
+  <div class="ef-crm-body">
+   <div class="ef-ops-notice">
+    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>Generate, verify and manage prospect leads and call outcomes here.</p></div>
+   </div>
 
-function renderReportHubWorkspace(host){
- if(window.erpFunctionalModules?.renderHub){window.erpFunctionalModules.renderHub(host,"RPT");return;}
- renderReportWorkspace(host);
-}
-
-function renderBudgetHubWorkspace(host){
- if(window.erpFunctionalModules?.renderHub){window.erpFunctionalModules.renderHub(host,"BUD");return;}
- window.erpBudgetModule?.render(host);
+   <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Generation &amp; Verification</strong>
+     <span class="ef-section-pill">LDM-01 · CRM</span>
+    </div>
+    <div class="ef-ops-grid">
+     <article class="ef-ops-card is-blue">
+      <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
+      <p>Generate leads, verify company and contact details, and manage call outcomes and follow-ups.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
+     </article>
+    </div>
+   </div>
+  </div>
+ </section>`;
+ const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
+ const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true,forceSameTab:true});
 }
 
 function home(code,opts={}){
@@ -2078,9 +2264,9 @@ function home(code,opts={}){
   OPS:{title:"OPERATION",tcode:"OPS",module:"OPS",render:renderOpsWorkspace},
   FIN:{title:"Finance",tcode:"FIN",module:"FIN",render:renderFinanceWorkspace},
   TAX:{title:"Tax & Regulatory",tcode:"TAX",module:"TAX",render:renderTaxRegulatoryWorkspace},
-  RPT:{title:"REPORT (22 REPORTS)",tcode:"RPT",module:"RPT",render:renderReportHubWorkspace},
+  RPT:{title:"REPORT (RPT-01)",tcode:"RPT-01",module:"RPT",render:renderReportWorkspace},
   HRA:{title:"HRA",tcode:"HRA",module:"HRA",render:renderHraWorkspace},
-  BUD:{title:"BUDGET & PERFORMANCE",tcode:"BUD",module:"BUD",render:renderBudgetHubWorkspace}
+  BUD:{title:"BUDGET & PERFORMANCE (BUD-01)",tcode:"BUD-01",module:"BUD",render:host=>window.erpBudgetModule?.render(host)}
  };
  if(code==="LDM"){leadMaster(opts);return;}
  const cfg=map[code];
@@ -3237,12 +3423,6 @@ function vehicleMaintenanceMaster(opts={}){return openVehicleSubForm("VHC-03","O
 function vehicleAccountingMaster(opts={}){return openVehicleSubForm("VHC-04","FINANCE · VHC-04 VEHICLE ACCOUNTING","erpVehicleAccountingForm",{forceSameTab:true,module:"FIN",...opts});}
 function vehicleMasterRegister(opts={}){return openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister",{forceSameTab:true,module:"MST",...opts});}
 
-function openLegacyBudget(opts={}){
- if(!cid())return;
- const host=erpWindowManager.mount("BUD-LEGACY",{title:"BUDGET & PERFORMANCE · SALES LEAD BUDGET (BUD-01)",tcode:"BUD-01",module:"BUD",fresh:true,inSplit:Boolean(opts.inSplit)});
- if(host)window.erpBudgetModule?.render?.(host);
-}
-
 window.erpForms={
  openVehicleMaster:vehicleBasicMaster,
  openVehicleCompliance:vehicleComplianceMaster,
@@ -3255,8 +3435,6 @@ window.erpForms={
  openCustomerMaster:customerMaster,
  openPartyMaster:partyMaster,
  openEmployeeMaster:employeeMaster,
- openDepartmentMaster:opts=>window.erpDepartmentMaster?.open?.({forceSameTab:true,...opts}),
- openLegacyBudget:openLegacyBudget,
  openReportWorkspace:reportWorkspace,
  openModuleHome:home,
  openGlMaster:openGlMaster,
