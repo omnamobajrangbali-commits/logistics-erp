@@ -618,6 +618,10 @@ async function withBtnLock(btn,busyText,fn){
  finally{btn.dataset.busy="";btn.disabled=prevDis;btn.removeAttribute("aria-busy");btn.classList.remove("is-refreshing");btn.innerHTML=prevHtml;}
 }
 
+window.runWithButtonRefresh = function(button, action) {
+ return withBtnLock(button, "Refreshing…", action);
+};
+
 function setBanner(box,msg,type="error"){
  if(!box)return;
  box.replaceChildren();
@@ -1101,7 +1105,7 @@ function renderReportWorkspace(host){
   if(failed)throw Error(`${failed} of 6 report data sources could not be refreshed`);
  }
 
- $("rptRefreshBtn").onclick=()=>withBtnLock($("rptRefreshBtn"),"Refreshing…",loadReportData);
+ $("rptRefreshBtn").onclick=()=>window.runWithButtonRefresh($("rptRefreshBtn"),loadReportData);
  $("efRptTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("rptExportCsvBtn").onclick=()=>{
   let rows=[["Metric","Value"]];
@@ -2846,7 +2850,7 @@ function branchMaster(opts={}){
    applyBranchValues(editingBranchSnapshot);syncAddressMode();selectBranchForAccess(editingBranchSnapshot);tabOrder.forEach(applyBranchTabLock);refreshBranchProgress();status(root,"RESTORED SAVED BRANCH DETAILS");
   }else{reset();}
  };
- $("efBranchRefresh").onclick=()=>withBtnLock($("efBranchRefresh"),"Refreshing…",()=>load());
+ $("efBranchRefresh").onclick=()=>window.runWithButtonRefresh($("efBranchRefresh"),()=>load());
  $("efBranchTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("efBackToMaster").onclick=()=>{erpWindowManager.close("BRN-01");};
  load();
@@ -2955,7 +2959,7 @@ function partyMaster(opts={}){
   try{const d=await api("/api/party-master/save",payload);message("PARTY SAVED SUCCESSFULLY · "+(d.party?.party_code||""));$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;await load();}catch(e){message(e.message,true);}
  });
  all("[data-party-tab]").forEach(n=>n.addEventListener("click",()=>switchTab(n.dataset.partyTab)));
- $("#partyNewBtn").onclick=()=>showForm(null);$("#partyRefreshBtn").onclick=()=>withBtnLock($("#partyRefreshBtn"),"Refreshing…",load);$("#partyBackBtn").onclick=()=>{$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;load();};$("#partyCloseBtn").onclick=()=>erpWindowManager.close("PRT-01");$("#partyTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
+ $("#partyNewBtn").onclick=()=>showForm(null);$("#partyRefreshBtn").onclick=()=>window.runWithButtonRefresh($("#partyRefreshBtn"),load);$("#partyBackBtn").onclick=()=>{$("#partyFormView").hidden=true;$("#partyRegisterView").hidden=false;load();};$("#partyCloseBtn").onclick=()=>erpWindowManager.close("PRT-01");$("#partyTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  const search=document.createElement("input");search.type="search";search.id="partySearch";search.placeholder="Search party name, PAN, GSTIN, phone...";search.className="ef-search-input";$("#partyRegisterView .ef-register-card-head").appendChild(search);search.addEventListener("input",()=>load());load();
 }
 
