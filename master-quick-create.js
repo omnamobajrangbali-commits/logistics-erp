@@ -270,6 +270,7 @@
         tax_tds_tcs: ["openTaxMaster", "Income Tax (TDS/TCS) Master (TAX-01)"],
         tax_classification: ["openTaxComplianceMaster", "Tax Classification Hub (TCM-01)"],
         lead_source: ["openLeadSourceMaster", "Lead Source Master (LSM-01)"],
+        vehicle: ["openVehicleMaster", "Vehicle Master (VHC-01)"],
         vehicle_register: ["openVehicleRegister", "Vehicle Register (VHC-REG)"]
       };
       if (efMap[canon]) {

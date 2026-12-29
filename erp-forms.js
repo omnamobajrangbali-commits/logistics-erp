@@ -1470,6 +1470,7 @@ function renderCentralizedMasterWorkspace(host){
   "TAX-01":()=>openTaxMaster({forceReload:true}),
   "PRT-01":()=>partyMaster({forceSameTab:true}),
   "LSM-01":()=>leadSourceMaster(),
+  "VHC-01":()=>vehicleMasterV2({forceReload:true}),
   "VHC-REG":()=>vehicleMasterRegister({forceReload:true})
  };
  (window.erpStdMasterSchemas?.SCHEMAS||[]).forEach(sc=>{
@@ -1565,8 +1566,9 @@ function renderCentralizedMasterWorkspace(host){
   },
   {
    id:"VEHICLE_FLEET",num:"05",title:"Vehicle & Fleet",tone:"#047857",defaultOpen:true,
-   subtitle:"Vehicle Register & all 17 fleet specification masters.",
+   subtitle:"Vehicle Master (12-Section Toggle), Vehicle Register & all 17 fleet specification masters.",
    items:[
+    ["Vehicle Master","VHC-01","12-section Toggle Form + Register + Excel"],
     ["Vehicle Register","VHC-REG","Existing Vehicle Master Register + Excel export"],
     ["Vehicle Category Master","VHC-CAT"],
     ["Vehicle Type Master","VHC-TYP"],
@@ -3488,12 +3490,14 @@ function openVehicleSubForm(code,title,fnName,opts={}){
  fn({host,api,cid,home,onClose:opts.onClose||(()=>erpWindowManager.close(code)),...opts});
 }
 
+function vehicleMasterV2(opts={}){return window.erpVehicleMasterV2?.open?.({forceSameTab:true,...opts});}
 function vehicleComplianceMaster(opts={}){return openVehicleSubForm("VHC-02","OPERATION · VHC-02 VEHICLE COMPLIANCE","erpVehicleComplianceForm",{forceSameTab:true,module:"OPS",...opts});}
 function vehicleMaintenanceMaster(opts={}){return openVehicleSubForm("VHC-03","OPERATION · VHC-03 VEHICLE MAINTENANCE","erpVehicleMaintenanceForm",{forceSameTab:true,module:"OPS",...opts});}
 function vehicleAccountingMaster(opts={}){return openVehicleSubForm("VHC-04","FINANCE · VHC-04 VEHICLE ACCOUNTING","erpVehicleAccountingForm",{forceSameTab:true,module:"FIN",...opts});}
 function vehicleMasterRegister(opts={}){return openVehicleSubForm("VHC-REG","MASTER · VHC-REG VEHICLE REGISTER","erpVehicleMasterRegister",{forceSameTab:true,module:"MST",...opts});}
 
 window.erpForms={
+ openVehicleMaster:vehicleMasterV2,
  openVehicleCompliance:vehicleComplianceMaster,
  openVehicleMaintenance:vehicleMaintenanceMaster,
  openVehicleAccounting:vehicleAccountingMaster,
