@@ -2220,7 +2220,6 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
     { code: "DEP-01", group: "MASTER", title: "Department Master", module: "MST", desc: "Department register and maintenance", aliases: "department dept accounts finance hr gst register" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
-    { code: "VHC-01", group: "MASTER", title: "Vehicle Master", module: "MST", desc: "Auto Vehicle ID, Basic Details & Body Details (2 tabs)", aliases: "vehicle master physical basic body engine chassis" },
     { code: "VHC-02", group: "OPERATION", title: "Vehicle Compliance", module: "OPS", desc: "Registration, RTO, Hypothecation, Insurance & statutory checks (Operations)", aliases: "vehicle compliance rc insurance puc fitness permit hsrp vltd ops" },
     { code: "VHC-03", group: "OPERATION", title: "Vehicle Maintenance", module: "OPS", desc: "Maintenance records linked to Vehicle Master ID (Operations)", aliases: "vehicle maintenance service repair tyre ops" },
     { code: "VHC-04", group: "FINANCE", title: "Vehicle Accounting Mapping", module: "FIN", desc: "Asset GL, Invoice, Loan & Depreciation mapping linked to Vehicle Master (Finance)", aliases: "vehicle accounting asset ledger cost finance" },
@@ -2245,7 +2244,6 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "ADM01" || compact === "ADMIN" || compact === "ADMINISTRATION") return "ADM-01";
     if (compact === "CMP01" || compact === "CMP") return "CMP-01";
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
-    if (compact === "VHC01" || compact === "VHC" || compact === "VEHICLE" || compact === "VEHICLEMASTER") return "VHC-01";
     if (compact === "VHC02" || compact === "VHC2" || compact === "COMPLIANCE") return "VHC-02";
     if (compact === "VHC03" || compact === "VHC3" || compact === "MAINTENANCE") return "VHC-03";
     if (compact === "VHC04" || compact === "VHC4") return "VHC-04";
@@ -2718,9 +2716,8 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
-    if (code === "VHC-01" || code === "VHC-02" || code === "VHC-03" || code === "VHC-04" || code === "VHC-REG") {
+    if (code === "VHC-02" || code === "VHC-03" || code === "VHC-04" || code === "VHC-REG") {
       const map = {
-        "VHC-01": { fn: "openVehicleMaster", mod: "MASTER", label: "VHC-01 VEHICLE MASTER" },
         "VHC-02": { fn: "openVehicleCompliance", mod: "OPERATION", label: "VHC-02 VEHICLE COMPLIANCE" },
         "VHC-03": { fn: "openVehicleMaintenance", mod: "OPERATION", label: "VHC-03 VEHICLE MAINTENANCE" },
         "VHC-04": { fn: "openVehicleAccounting", mod: "FINANCE", label: "VHC-04 VEHICLE ACCOUNTING" },
