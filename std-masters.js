@@ -153,12 +153,22 @@
       return true;
     }
     const host = wm.mount(winCode, {
-      title: `MASTER · ${schema.title.toUpperCase()}`,
+      title: schema.title,
       tcode: winCode,
       module: "MST",
       fresh: true
     });
     if (!host) return false;
+    try {
+      const prev = JSON.parse(sessionStorage.getItem("raja_erp_last_master") || "null");
+      sessionStorage.setItem("raja_erp_last_master", JSON.stringify({
+        code: schema.code,
+        slug: schema.slug,
+        group: prev && prev.code === schema.code ? prev.group : String(schema.group || ""),
+        title: schema.title,
+        closedAt: null
+      }));
+    } catch {}
 
     const uid = `smx_${slug}_${Math.random().toString(36).slice(2, 7)}`;
     const regCols = pickRegisterColumns(schema);
@@ -302,6 +312,7 @@
           <div class="erp-uni-top-left">
             <span class="erp-uni-brand">RAJA ERP</span>
             <span class="erp-uni-top-code">${esc(schema.code)}</span>
+            <span class="erp-uni-top-title" title="${esc(schema.title)}">${esc(schema.title)}</span>
             <span class="erp-uni-top-count" id="${uid}_topCount">0 Records</span>
           </div>
           <form class="erp-uni-tcode-form" id="${uid}_tcodeForm" autocomplete="off" role="search" aria-label="Jump to T-Code or Master">
@@ -1406,6 +1417,16 @@
     $el("statusFilter").onchange = () => loadList();
     const cleanupTcodeJump = fcnApi?.mountUnifiedTcodeJump?.($el("tcodeForm"), $el("shell")) || null;
     $el("closeBtn").onclick = () => {
+      try {
+        const prev = JSON.parse(sessionStorage.getItem("raja_erp_last_master") || "null");
+        sessionStorage.setItem("raja_erp_last_master", JSON.stringify({
+          code: schema.code,
+          slug: schema.slug,
+          group: (prev && prev.code === schema.code && prev.group) ? prev.group : String(schema.group || ""),
+          title: schema.title,
+          closedAt: Date.now()
+        }));
+      } catch {}
       cleanupTcodeJump?.();
       completionNav?.destroy();
       wm.close(winCode);

@@ -3585,6 +3585,45 @@
  overflow:hidden;
  text-overflow:ellipsis;
 }
+#companyModuleContainer .mst2-row.is-active.is-last-opened{
+ border:2px solid #0369a1 !important;
+ background:#eff6ff !important;
+ box-shadow:0 0 0 2px rgba(3,105,161,0.12);
+}
+#companyModuleContainer .mst2-last-badge{
+ display:inline-block;
+ margin-left:6px;
+ padding:1px 5px;
+ font-size:9px;
+ font-weight:800;
+ letter-spacing:0.04em;
+ text-transform:uppercase;
+ background:#0369a1;
+ color:#ffffff;
+ border-radius:2px;
+ vertical-align:middle;
+}
+#companyModuleContainer .mst2-last-pill{
+ display:inline-flex;
+ align-items:center;
+ gap:4px;
+ margin-bottom:4px;
+ padding:3px 9px;
+ background:#eff6ff;
+ border:1px solid #0369a1;
+ border-radius:3px;
+ color:#0c4a6e;
+ font-size:11px;
+ font-weight:700;
+ cursor:pointer;
+ white-space:nowrap;
+ max-width:300px;
+ overflow:hidden;
+ text-overflow:ellipsis;
+}
+#companyModuleContainer .mst2-last-pill:hover{
+ background:#dbeafe;
+}
 #companyModuleContainer .mst2-empty{
  padding:28px 18px;
  text-align:center;

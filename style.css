@@ -3225,7 +3225,7 @@ body.erp-fullscreen-lock {
 .erp-hover-tip {
  position: fixed;
  z-index: 250000;
- max-width: 260px;
+ max-width: min(240px, calc(100vw - 24px));
  padding: 6px 10px;
  border-radius: 7px;
  background: linear-gradient(180deg, #16243a, #0f172a);
@@ -3249,7 +3249,7 @@ body.erp-fullscreen-lock {
 .erp-hover-tip::after {
  content: "";
  position: absolute;
- left: 50%;
+ left: var(--tip-arrow-x, 50%);
  bottom: -5px;
  width: 8px;
  height: 8px;
@@ -4026,7 +4026,7 @@ body.erp-fullscreen-lock {
  white-space: nowrap;
  overflow: hidden;
  text-overflow: ellipsis;
- max-width: 145px;
+ max-width: 220px;
 }
 .erp-win-tab-close {
  display: inline-flex;

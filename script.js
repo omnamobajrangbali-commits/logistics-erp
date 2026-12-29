@@ -3077,11 +3077,14 @@ document.addEventListener("DOMContentLoaded", function () {
       top = rect.bottom + margin;
       below = true;
     }
-    let left = rect.left + rect.width / 2 - tipRect.width / 2;
-    left = Math.max(10, Math.min(left, window.innerWidth - tipRect.width - 10));
+    const targetCenterX = rect.left + rect.width / 2;
+    let left = targetCenterX - tipRect.width / 2;
+    left = Math.max(12, Math.min(left, window.innerWidth - tipRect.width - 14));
+    const arrowX = Math.max(12, Math.min(tipRect.width - 12, targetCenterX - left));
     tip.classList.toggle("is-below", below);
     tip.style.top = `${Math.round(top)}px`;
     tip.style.left = `${Math.round(left)}px`;
+    tip.style.setProperty("--tip-arrow-x", `${Math.round(arrowX)}px`);
   }
 
   function hideTip() {

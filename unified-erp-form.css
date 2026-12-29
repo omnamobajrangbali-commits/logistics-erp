@@ -67,7 +67,8 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 
 .erp-uni-brand {
@@ -77,6 +78,7 @@
   color: #ffffff;
   text-transform: uppercase;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .erp-uni-top-code {
@@ -91,6 +93,17 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   border-radius: 0;
+  flex: 0 0 auto;
+}
+
+.erp-uni-top-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .erp-uni-top-count {
@@ -99,12 +112,13 @@
   color: #cbd5e1;
   font-weight: 600;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .erp-uni-tcode-form {
   position: relative;
-  flex: 0 1 320px;
-  min-width: 150px;
+  flex: 0 1 250px;
+  min-width: 140px;
   display: flex;
   align-items: center;
   margin: 0 auto;

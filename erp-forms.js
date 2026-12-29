@@ -361,9 +361,10 @@ const erpWindowManager=(()=>{
 
     const mainBtn=el("button","erp-win-tab-btn");
     mainBtn.type="button";
-    mainBtn.dataset.tip=`Switch to ${meta.tcode} · ${meta.title}`;
+    const cleanTitle=String(meta.title||key).replace(/^MASTER\s*[·\-–]\s*/i,"");
+    mainBtn.dataset.tip=`Switch to ${meta.tcode} · ${cleanTitle}`;
     const codeSpan=el("span","erp-win-tab-code",meta.tcode||key);
-    const titleSpan=el("span","erp-win-tab-title",meta.title||key);
+    const titleSpan=el("span","erp-win-tab-title",cleanTitle);
     mainBtn.append(codeSpan,titleSpan);
     mainBtn.onclick=()=>focus(key);
 
@@ -522,6 +523,15 @@ const erpWindowManager=(()=>{
   const meta=panes.get(winKey);
   if(!meta)return;
   const customOnClose=meta.onClose;
+  let closedMasterDetail=null;
+  try{
+   const saved=JSON.parse(sessionStorage.getItem("raja_erp_last_master")||"null");
+   if(saved && (saved.code===winKey || saved.code===meta.tcode)){
+    saved.closedAt=Date.now();
+    sessionStorage.setItem("raja_erp_last_master",JSON.stringify(saved));
+    closedMasterDetail=saved;
+   }
+  }catch{}
   meta.pane.remove();
   panes.delete(winKey);
   order=order.filter(k=>k!==winKey);
@@ -535,6 +545,9 @@ const erpWindowManager=(()=>{
    customOnClose();
   }else if(panes.size===0){
    showExplorerShell();
+  }
+  if(closedMasterDetail){
+   try{window.dispatchEvent(new CustomEvent("erp:master-closed",{detail:closedMasterDetail}));}catch{}
   }
  }
 
@@ -1829,11 +1842,34 @@ function renderCentralizedMasterWorkspace(host){
   window.__efMstKeyCleanup=null;
  }
 
+ const LAST_MASTER_KEY="raja_erp_last_master";
+ const readLastMaster=()=>{
+  try{
+   const raw=JSON.parse(sessionStorage.getItem(LAST_MASTER_KEY)||"null");
+   return raw && (raw.code||raw.slug||raw.title)?raw:null;
+  }catch{return null;}
+ };
+ const saveLastMaster=entry=>{
+  try{sessionStorage.setItem(LAST_MASTER_KEY,JSON.stringify(entry));}catch{}
+ };
+ const resolveLastMasterItem=last=>{
+  if(!last)return null;
+  const codeU=String(last.code||"").toUpperCase();
+  return allItems.find(it=>codeU && (String(it.activeCode||"").toUpperCase()===codeU || String(it.seqCode||"").toUpperCase()===codeU))
+   || (last.title?allItems.find(it=>String(it.name||"").toLowerCase()===String(last.title).toLowerCase()):null)
+   || null;
+ };
+
  const firstActiveGroup=standardMasterGroups.find(g=>allItems.some(x=>x.groupId===g.id&&x.ready))||standardMasterGroups[0];
- let selectedGroupId=firstActiveGroup?firstActiveGroup.id:"";
+ const initialLast=readLastMaster();
+ const initialLastItem=resolveLastMasterItem(initialLast);
+ const initialLastGroup=initialLastItem
+  ?standardMasterGroups.find(g=>g.id===initialLastItem.groupId)
+  :(initialLast?.group?standardMasterGroups.find(g=>g.id===initialLast.group||g.num===String(initialLast.group).padStart(2,"0")):null);
+ let selectedGroupId=(initialLastGroup||firstActiveGroup)?(initialLastGroup||firstActiveGroup).id:"";
  let activeFilter="ALL"; // "ALL" | "ACTIVE" | "PLANNED"
  let searchQuery="";
- let focusedActiveKey="";
+ let focusedActiveKey=initialLastItem?.key||"";
 
  host.innerHTML=`
   <section class="ef-window mst2-shell" id="efMstHub" data-form-code="MST-HUB" aria-label="Master Directory">
@@ -1914,6 +1950,15 @@ function renderCentralizedMasterWorkspace(host){
   if(!item)return;
   if(item.ready&&actions[item.activeCode]){
    infoBar.hidden=true;
+   const stdSchema=window.erpStdMasterSchemas?.BY_CODE?.[String(item.activeCode||"").toUpperCase()]||null;
+   saveLastMaster({
+    code:item.activeCode||item.seqCode,
+    slug:stdSchema?.slug||String(item.activeCode||item.seqCode||"").toLowerCase(),
+    group:item.groupId,
+    title:stdSchema?.title||item.name,
+    closedAt:null
+   });
+   focusedActiveKey=item.key;
    actions[item.activeCode]();
    return;
   }
@@ -1978,6 +2023,13 @@ function renderCentralizedMasterWorkspace(host){
   const reservedList=visible.filter(x=>!x.ready);
   const showGroupTag=Boolean(q);
 
+  const lastMaster=readLastMaster();
+  const lastMasterItem=resolveLastMasterItem(lastMaster);
+  const lastPillHtml=lastMasterItem?`
+   <button type="button" class="mst2-last-pill" id="efMstLastPill" title="Re-open last visited master">
+    Last: ${escHtml(lastMasterItem.activeCode||lastMasterItem.seqCode)} · ${escHtml(lastMasterItem.name)}
+   </button>`:"";
+
   if(q){
    groupHeader.innerHTML=`
     <div class="mst2-gh-left">
@@ -1988,6 +2040,7 @@ function renderCentralizedMasterWorkspace(host){
      </div>
     </div>
     <div class="mst2-gh-right">
+     ${lastPillHtml}
      <strong>${activeList.length} Active / ${visible.length} Matched</strong>
      <span>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</span>
     </div>`;
@@ -2004,10 +2057,14 @@ function renderCentralizedMasterWorkspace(host){
      </div>
     </div>
     <div class="mst2-gh-right">
+     ${lastPillHtml}
      <strong>${grpAct} Active / ${grpAll.length} Total</strong>
      <span>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</span>
     </div>`;
   }
+  groupHeader.querySelector("#efMstLastPill")?.addEventListener("click",()=>{
+   if(lastMasterItem)openMasterItem(lastMasterItem);
+  });
 
   let bodyHtml="";
   let activeHier=null;
@@ -2039,14 +2096,15 @@ function renderCentralizedMasterWorkspace(host){
   if(activeList.length){
    const renderActiveCard=(it,idx,tIdx,parentLabels,codeLabel)=>{
     const isFocused=focusedActiveKey?it.key===focusedActiveKey:idx===0;
+    const isLastOpened=Boolean(lastMasterItem && it.key===lastMasterItem.key);
     const depText=parentLabels&&parentLabels.length
      ?`Needs: ${parentLabels.slice(0,2).join(", ")}${parentLabels.length>2?` +${parentLabels.length-2}`:""}`
      :(tIdx===0?"Independent / Create first":"");
     const tip=`${it.name} [${codeLabel||it.activeCode}]${parentLabels?.length?" · Requires: "+parentLabels.join(", "):""}${it.note?" — "+it.note:""}`;
     return `
-     <button type="button" class="mst2-row is-active ${tIdx!==null?`t-${tIdx}`:""} ${isFocused?"is-enter-target":""}" data-mst-key="${it.key}" title="${escHtml(tip)}">
+     <button type="button" class="mst2-row is-active ${tIdx!==null?`t-${tIdx}`:""} ${isFocused?"is-enter-target":""} ${isLastOpened?"is-last-opened":""}" data-mst-key="${it.key}" title="${escHtml(tip)}">
       <span class="mst2-row-main">
-       <span class="mst2-row-name">${codeLabel?`<span class="mst2-row-code">${escHtml(codeLabel)}</span>`:""}${escHtml(it.name)}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
+       <span class="mst2-row-name">${codeLabel?`<span class="mst2-row-code">${escHtml(codeLabel)}</span>`:""}${escHtml(it.name)}${isLastOpened?`<span class="mst2-last-badge">LAST OPENED</span>`:""}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
        ${depText?`<small class="mst2-row-meta">${escHtml(depText)}</small>`:""}
       </span>
       <span class="mst2-row-action">Open [Enter]</span>
@@ -2286,13 +2344,42 @@ function renderCentralizedMasterWorkspace(host){
    }
   }
  };
+ const scrollToLastOpenedCard=()=>{
+  requestAnimationFrame(()=>{
+   requestAnimationFrame(()=>{
+    const card=content.querySelector(".mst2-row.is-last-opened");
+    if(card && typeof card.scrollIntoView==="function"){
+     card.scrollIntoView({block:"center",behavior:"smooth"});
+    }
+   });
+  });
+ };
+ const onMasterClosed=()=>{
+  if(!hub.isConnected){
+   window.removeEventListener("erp:master-closed",onMasterClosed);
+   return;
+  }
+  const latest=readLastMaster();
+  const matched=resolveLastMasterItem(latest);
+  if(!matched)return;
+  selectedGroupId=matched.groupId;
+  focusedActiveKey=matched.key;
+  if(searchQuery){searchQuery="";searchEl.value="";}
+  renderAll();
+  scrollToLastOpenedCard();
+ };
  const cleanup=()=>{
   window.removeEventListener("keydown",onKeyDown,true);
+  window.removeEventListener("erp:master-closed",onMasterClosed);
  };
  window.addEventListener("keydown",onKeyDown,true);
+ window.addEventListener("erp:master-closed",onMasterClosed);
  window.__efMstKeyCleanup=cleanup;
 
  renderAll();
+ if(initialLastItem && initialLast?.closedAt){
+  scrollToLastOpenedCard();
+ }
 }
 
 function renderNewCrmWorkspace(host){
