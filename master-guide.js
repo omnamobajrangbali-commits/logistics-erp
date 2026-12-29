@@ -249,7 +249,9 @@
     };
 
     const allMasters = getMasters();
-    if (!selectedKey && allMasters.length) selectedKey = allMasters[0].code;
+    if (!selectedKey && allMasters.length) {
+      selectedKey = allMasters.some((m) => m.code === "VHC-MOD") ? "VHC-MOD" : allMasters[0].code;
+    }
     const findMaster = (key) => {
       const k = String(key || "").trim();
       const ku = k.toUpperCase();
@@ -275,30 +277,28 @@
           </div>
         </header>
 
-        <div class="mg-body">
-          <aside class="mg-rail" id="${uid}_rail" aria-label="Master groups and forms">
-            <div class="mg-rail-head">
-              <input type="search" id="${uid}_search" class="mg-search" placeholder="Search code, name, field, DB table..." autocomplete="off">
-              <div class="mg-rail-legend">
-                <span><i class="mg-dot is-ready"></i> Ready</span>
-                <span><i class="mg-dot is-warn"></i> Missing Parent</span>
-                <span><i class="mg-dot is-indep"></i> Independent</span>
-              </div>
+        <aside class="mg-rail" id="${uid}_rail" aria-label="Master groups and forms">
+          <div class="mg-rail-head">
+            <input type="search" id="${uid}_search" class="mg-search" placeholder="Search code, name, field, DB table..." autocomplete="off">
+            <div class="mg-rail-legend">
+              <span><i class="mg-dot is-ready"></i> Ready</span>
+              <span><i class="mg-dot is-warn"></i> Missing Parent</span>
+              <span><i class="mg-dot is-indep"></i> Independent</span>
             </div>
-            <div class="mg-rail-list" id="${uid}_railList"></div>
-          </aside>
+          </div>
+          <div class="mg-rail-list" id="${uid}_railList"></div>
+        </aside>
 
-          <main class="mg-main">
-            <div class="mg-hero" id="${uid}_hero"></div>
-            <div class="mg-tabs" role="tablist" aria-label="Guide sections">
-              <button type="button" class="mg-tab is-active" data-mg-tab="fields" role="tab">01 · Field Criteria <span class="mg-tab-kbd">Alt+1</span></button>
-              <button type="button" class="mg-tab" data-mg-tab="connections" role="tab">02 · Connections <span class="mg-tab-kbd">Alt+2</span></button>
-              <button type="button" class="mg-tab" data-mg-tab="howto" role="tab">03 · How to Fill <span class="mg-tab-kbd">Alt+3</span></button>
-              <button type="button" class="mg-tab" data-mg-tab="matrix" role="tab">04 · Full 218 Matrix Export <span class="mg-tab-kbd">Alt+4</span></button>
-            </div>
-            <div class="mg-panel" id="${uid}_panel"></div>
-          </main>
-        </div>
+        <main class="mg-main">
+          <div class="mg-hero" id="${uid}_hero"></div>
+          <div class="mg-tabs" role="tablist" aria-label="Guide sections">
+            <button type="button" class="mg-tab is-active" data-mg-tab="fields" role="tab">01 · Field Criteria <span class="mg-tab-kbd">Alt+1</span></button>
+            <button type="button" class="mg-tab" data-mg-tab="connections" role="tab">02 · Connections <span class="mg-tab-kbd">Alt+2</span></button>
+            <button type="button" class="mg-tab" data-mg-tab="howto" role="tab">03 · How to Fill <span class="mg-tab-kbd">Alt+3</span></button>
+            <button type="button" class="mg-tab" data-mg-tab="matrix" role="tab">04 · Full 218 Matrix Export <span class="mg-tab-kbd">Alt+4</span></button>
+          </div>
+          <div class="mg-panel" id="${uid}_panel"></div>
+        </main>
       </section>
     `;
 
@@ -334,8 +334,10 @@
         return `
           <div class="mg-grp ${isOpen ? "is-open" : ""}">
             <button type="button" class="mg-grp-btn" data-mg-grp="${num}">
-              <span class="mg-grp-num">${num}</span>
-              <span class="mg-grp-name">${esc(GROUP_NAMES[num])}</span>
+              <span class="mg-row-lead">
+                <span class="mg-grp-num">${num}</span>
+                <span class="mg-grp-name">${esc(GROUP_NAMES[num])}</span>
+              </span>
               <span class="mg-grp-cnt">${items.length}</span>
             </button>
             <div class="mg-grp-items">
@@ -345,10 +347,12 @@
                 const c = liveCounts[m.slug]?.active;
                 return `
                   <button type="button" class="mg-item-btn ${isAct ? "is-active" : ""}" data-mg-code="${esc(m.code)}" title="${esc(m.title)}">
-                    <i class="mg-dot ${dot}"></i>
-                    <span class="mg-item-code">${esc(m.code)}</span>
-                    <span class="mg-item-title">${esc(m.title)}</span>
-                    ${typeof c === "number" ? `<span class="mg-grp-cnt">${c}</span>` : ""}
+                    <span class="mg-row-lead">
+                      <i class="mg-dot ${dot}"></i>
+                      <span class="mg-item-code">${esc(m.code)}</span>
+                      <span class="mg-item-title">${esc(m.title)}</span>
+                    </span>
+                    <span class="mg-grp-cnt">${typeof c === "number" ? c : ""}</span>
                   </button>`;
               }).join("")}
             </div>
@@ -379,7 +383,7 @@
         return;
       }
       hero.innerHTML = `
-        <div>
+        <div class="mg-hero-info">
           <div class="mg-hero-title">
             <span class="mg-code-badge">${esc(id.code)}</span>
             <h2>${esc(id.title)}</h2>
@@ -406,6 +410,10 @@
     }
 
     function renderTabButtons() {
+      const isMatrix = activeTab === "matrix";
+      shell.classList.toggle("is-matrix-tab", isMatrix);
+      const heroEl = $("hero");
+      if (heroEl) heroEl.hidden = isMatrix;
       shell.querySelectorAll("[data-mg-tab]").forEach((b) => {
         const on = b.dataset.mgTab === activeTab;
         b.classList.toggle("is-active", on);
@@ -500,13 +508,13 @@
               <div class="mg-center-box">
                 <span class="mg-code-badge">${esc(g.identity.code)}</span>
                 <h3>${esc(g.identity.title)}</h3>
-                <div class="mg-mono" style="font-size:11px;color:#334155;">${esc(g.identity.dbTable)}</div>
-                <div style="display:flex;justify-content:center;gap:8px;margin-top:10px;">
+                <div class="mg-mono mg-center-db">${esc(g.identity.dbTable)}</div>
+                <div class="mg-center-pills">
                   <span class="mg-badge is-ready">${g.identity.activeCount ?? 0} Active</span>
                   <span class="mg-badge is-warn">${g.identity.draftCount ?? 0} Draft</span>
                   <span class="mg-badge is-opt">${g.identity.currentRecordCount ?? 0} Total</span>
                 </div>
-                <div style="margin-top:10px;">
+                <div class="mg-center-actions">
                   <button type="button" class="mg-link-btn" data-mg-open="${esc(g.identity.code)}" data-mg-slug="${esc(g.identity.slug)}">Open ${esc(g.identity.code)}</button>
                 </div>
               </div>
@@ -603,23 +611,46 @@
             <span class="mg-mono" style="margin-left:auto;color:#475569;">Showing ${filtered.length} / ${allMasters.length}</span>
           </div>
           <div class="mg-table-wrap">
-            <table class="mg-table">
-              <thead><tr><th>Grp</th><th>Code</th><th>Master Name</th><th>Role</th><th>Parents</th><th>Children</th><th>Active</th><th>Status</th><th>Action</th></tr></thead>
+            <table class="mg-table mg-matrix-table">
+              <colgroup>
+                <col style="width:52px">
+                <col style="width:90px">
+                <col>
+                <col style="width:84px">
+                <col style="width:74px">
+                <col style="width:78px">
+                <col style="width:68px">
+                <col style="width:128px">
+                <col style="width:104px">
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="is-center">Grp</th>
+                  <th>Code</th>
+                  <th>Master Name</th>
+                  <th>Role</th>
+                  <th class="is-num">Parents</th>
+                  <th class="is-num">Children</th>
+                  <th class="is-num">Active</th>
+                  <th class="is-center">Status</th>
+                  <th class="is-center">Action</th>
+                </tr>
+              </thead>
               <tbody>
                 ${filtered.map((m) => {
                   const dot = statusDotClass(m);
                   const badgeCls = dot === "is-warn" ? "is-warn" : (dot === "is-ready" ? "is-ready" : "is-info");
                   const label = dot === "is-warn" ? "Missing Parent" : (dot === "is-ready" ? "Ready" : "Independent");
                   return `<tr>
-                    <td class="mg-mono">${esc(m.group)}</td>
-                    <td class="mg-mono">${esc(m.code)}</td>
-                    <td><strong>${esc(m.title)}</strong></td>
-                    <td class="mg-mono">${esc(m.role || "—")}</td>
-                    <td class="mg-mono">${(m.parents || []).length}</td>
-                    <td class="mg-mono">${(m.children || []).length}</td>
-                    <td class="mg-mono">${liveCounts[m.slug]?.active ?? 0}</td>
-                    <td><span class="mg-badge ${badgeCls}">${label}</span></td>
-                    <td><button type="button" class="mg-link-btn" data-mg-jump="${esc(m.code)}">View Guide</button></td>
+                    <td class="mg-mono is-center">${esc(m.group)}</td>
+                    <td class="mg-mono is-nowrap">${esc(m.code)}</td>
+                    <td class="mg-cell-title" title="${esc(m.title)}"><strong>${esc(m.title)}</strong></td>
+                    <td class="mg-mono is-nowrap">${esc(m.role || "—")}</td>
+                    <td class="mg-mono is-num">${(m.parents || []).length}</td>
+                    <td class="mg-mono is-num">${(m.children || []).length}</td>
+                    <td class="mg-mono is-num">${liveCounts[m.slug]?.active ?? 0}</td>
+                    <td class="is-center is-nowrap"><span class="mg-badge ${badgeCls}">${label}</span></td>
+                    <td class="is-center is-nowrap"><button type="button" class="mg-link-btn" data-mg-jump="${esc(m.code)}">View Guide</button></td>
                   </tr>`;
                 }).join("")}
               </tbody>
