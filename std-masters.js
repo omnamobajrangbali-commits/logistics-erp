@@ -1200,10 +1200,10 @@
       fillForm(null);
       switchView("form", true);
     };
-    $el("refreshBtn").onclick = () => {
+    $el("refreshBtn").onclick = () => window.runWithButtonRefresh($el("refreshBtn"), () => {
       notice("");
-      loadList();
-    };
+      return loadList();
+    });
     const bulkDeactivate = async () => {
       const ids = [...selectedIds];
       if (!ids.length) return;
