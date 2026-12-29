@@ -586,11 +586,17 @@ if(document.readyState==="loading"){
 
 
 /* Refresh feedback: visible, accessible state for async register reloads. */
+(function(){
+ const style=document.createElement("style");
+ style.textContent=`
 .ef-refresh-note{display:inline-flex;align-items:center;gap:6px;margin-left:8px;font-size:11px;font-weight:700;line-height:1.35;vertical-align:middle;color:#64748b}
 .ef-refresh-note.is-loading{color:#2563eb}.ef-refresh-note.is-success{color:#15803d}.ef-refresh-note.is-error{color:#b91c1c;max-width:min(260px,55vw);white-space:normal}
 .ef-refresh-spinner{display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:efRefreshSpin .7s linear infinite;vertical-align:middle}
 .erp-btn.is-refreshing,.ldm-btn-secondary.is-refreshing,.ef-icon-btn.is-refreshing{opacity:.85;cursor:wait}
 @keyframes efRefreshSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.ef-refresh-spinner{animation-duration:1.8s}}
+`;
+ (document.head||document.documentElement).appendChild(style);
+})();
 
 /* ========================================================
    BUTTON LOCK HELPER (single-click responsiveness)
