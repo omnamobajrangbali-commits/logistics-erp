@@ -5049,3 +5049,121 @@ body.erp-fullscreen-lock {
 #companyModuleContainer #efLeadMaster .ldm-icon-action{
  flex-shrink:0 !important;
 }
+
+
+/* =========================================================
+   RAJA ERP · MOBILE-FIRST GLOBAL SHELL
+   Responsive-only overrides; desktop rules remain untouched.
+   ========================================================= */
+@media (max-width: 768px) {
+  html, body { width:100%; max-width:100%; overflow-x:hidden; }
+  body { font-size:13px; -webkit-text-size-adjust:100%; }
+  .top-header {
+    display:flex; flex-direction:column; align-items:stretch; gap:10px;
+    padding:12px 14px; border-bottom-width:2px;
+  }
+  .top-header h1 { font-size:19px; line-height:1.15; margin:0; }
+  .top-header p { font-size:10px; margin:2px 0 0; }
+  .global-tcode-bar { width:100%; min-width:0; margin:0; }
+  .global-tcode-bar .tcode-input-wrap { display:flex; width:100%; gap:6px; }
+  .global-tcode-bar .tcode-input-wrap input { flex:1 1 auto; min-width:0; width:1%; font-size:16px; }
+  .global-tcode-bar .tcode-go-btn { flex:0 0 auto; min-width:48px; min-height:42px; padding:8px 12px; }
+  .tcode-chips { display:flex; max-width:100%; overflow-x:auto; flex-wrap:nowrap; gap:6px; padding:5px 0 7px; scrollbar-width:thin; }
+  .tcode-chips .tcode-chip { flex:0 0 auto; min-height:34px; padding:7px 10px; font-size:10px; }
+  .active-branch-control { width:100%; min-width:0; flex-wrap:wrap; gap:6px; }
+  .main-container { width:100%; max-width:100%; padding:10px 8px 24px; }
+  .welcome-section,.company-section { padding:15px 12px; margin-bottom:12px; }
+  button, input, select, textarea { max-width:100%; }
+  button { touch-action:manipulation; }
+  input, select, textarea { font-size:16px !important; }
+  #financialPeriodScreen,#erpModuleWorkspace,#erpModuleScreen {
+    width:100%; max-width:100%; min-width:0; padding:6px !important;
+    margin:0; box-sizing:border-box;
+  }
+  #financialPeriodScreen .financial-period-bar {
+    width:100%; max-width:100%; margin:4px 0; padding:13px 11px;
+    border-radius:10px;
+  }
+  .erp-explorer-frame { width:100%; max-width:100%; border-radius:10px; }
+  .erp-explorer-header {
+    display:flex; flex-direction:column; align-items:stretch; gap:10px;
+    padding:12px;
+  }
+  .erp-explorer-title-block { width:100%; }
+  .erp-explorer-title-block h2 { font-size:18px; }
+  .erp-explorer-context-pills { display:grid; grid-template-columns:1fr; gap:5px; }
+  .erp-ctx-pill { width:100%; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .erp-explorer-actions { display:flex; align-items:stretch; gap:7px; width:100%; }
+  .erp-launch-mode-group { display:flex; flex:1 1 auto; min-width:0; gap:4px; }
+  .erp-launch-mode-label { display:none !important; }
+  .erp-launch-mode-btn { flex:1 1 0; min-width:0; min-height:38px; padding:7px 5px !important; font-size:9px !important; }
+  #erpExplorerLaunchMode [data-launch-mode="newtab"],
+  #erpExplorerLaunchMode [data-launch-mode="split"] { display:none !important; }
+  .erp-open-wins-btn { flex:1 1 auto; min-width:0; }
+  #explorerTcodeJump,#backToFinancialPeriod { flex:0 0 40px; width:40px; min-height:40px; padding:0 !important; }
+  #erpModuleWorkspace .erp-module-grid,
+  #erpModuleWorkspace #erpModuleExplorer {
+    grid-template-columns:minmax(0,1fr) !important;
+    gap:9px !important; padding:10px !important;
+  }
+  #erpModuleWorkspace .erp-module-card {
+    min-height:68px !important; padding:10px !important;
+    grid-template-columns:29px 34px minmax(0,1fr) 22px !important;
+    gap:8px !important; border-radius:9px !important;
+  }
+  #erpModuleWorkspace .module-card-number { width:29px !important; height:29px !important; font-size:10px !important; }
+  #erpModuleWorkspace .module-card-icon { width:34px !important; height:34px !important; min-width:34px !important; }
+  #erpModuleWorkspace .module-card-copy strong { font-size:12px !important; overflow-wrap:anywhere; }
+  #erpModuleWorkspace .module-card-copy small { font-size:10px !important; }
+  #erpModuleScreen { min-width:0; width:100%; }
+  #erpModuleScreen .erp-module-content { min-width:0; width:100%; }
+  #erpWinBar {
+    display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+    padding:7px !important; min-width:0; max-width:100%;
+  }
+  #erpWinTabs {
+    order:2; flex:1 1 100%; width:100%; min-width:0;
+    display:flex; overflow-x:auto; flex-wrap:nowrap; gap:5px;
+    padding:3px 0 5px; scrollbar-width:thin;
+  }
+  #erpWinTabs > * { flex:0 0 auto; max-width:75vw; }
+  #erpWinBar .erp-win-bar-actions { order:3; width:100%; display:flex; gap:6px; flex-wrap:wrap; }
+  #erpWinBar .erp-launch-mode-group,
+  #erpWinBar #erpSplitToggleBtn,
+  #erpWinBar #erpPopoutTabBtn { display:none !important; }
+  #erpWinBar #erpWinTcodeBtn { min-height:36px; margin-left:auto; }
+  #erpBackToModules { min-height:38px; }
+  #companyModuleContainer { min-width:0; width:100%; max-width:100%; overflow-x:hidden; }
+  #companyModuleContainer .ef-window,
+  #companyModuleContainer .ef-body,
+  #companyModuleContainer .ef-page { min-width:0; max-width:100%; }
+  #companyModuleContainer .ef-toolbar { gap:6px; padding:9px; }
+  #companyModuleContainer .ef-toolbar button { min-height:40px; padding:9px 11px; font-size:11px; }
+  #companyModuleContainer .ef-grid { grid-template-columns:minmax(0,1fr) !important; }
+  #companyModuleContainer .ef-layout { grid-template-columns:minmax(0,1fr) !important; padding:9px; gap:9px; }
+  #companyModuleContainer .ef-register,
+  #companyModuleContainer .ef-editor { min-width:0; width:100%; }
+  #companyModuleContainer .ef-tabs { overflow-x:auto; flex-wrap:nowrap; }
+  #companyModuleContainer .ef-tabs button { flex:0 0 auto; min-height:38px; }
+  #companyModuleContainer .ef-table-wrap,
+  #companyModuleContainer .table-wrap,
+  #companyModuleContainer .register-table-wrap { max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  #companyModuleContainer table { max-width:none; }
+  #companyModuleContainer input,
+  #companyModuleContainer select,
+  #companyModuleContainer textarea { min-width:0; }
+  .erp-sticky-footer { position:sticky; bottom:0; z-index:30; }
+}
+@media (max-width: 420px) {
+  .top-header { padding:10px; }
+  .main-container { padding-left:5px; padding-right:5px; }
+  #financialPeriodScreen,#erpModuleWorkspace,#erpModuleScreen { padding:4px !important; }
+  .erp-explorer-header { padding:9px; }
+  .erp-explorer-actions { flex-wrap:wrap; }
+  #erpExplorerLaunchMode { flex:1 1 100%; }
+  #erpExplorerLaunchMode [data-launch-mode="tab"] { width:100%; }
+  #erpExplorerActions button { min-height:38px; }
+  #erpModuleWorkspace .erp-module-card { grid-template-columns:26px 30px minmax(0,1fr) 20px !important; gap:7px !important; }
+  #erpModuleWorkspace .module-card-number { width:26px !important; height:26px !important; }
+  #erpModuleWorkspace .module-card-icon { width:30px !important; height:30px !important; min-width:30px !important; }
+}
