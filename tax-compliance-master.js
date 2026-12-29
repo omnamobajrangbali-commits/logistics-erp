@@ -566,7 +566,7 @@
             </div>
 
             <div class="gtr-reg-filter-right">
-              <button type="button" class="gtr-btn" data-gtr-refresh>↻ Refresh</button>
+              <button type="button" class="gtr-btn erp-refresh-circle-btn" data-gtr-refresh><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
               <button type="button" class="gtr-btn" data-gtr-tpl>↓ Download Template</button>
               <button type="button" class="gtr-btn gtr-btn-primary" data-gtr-imp-open>↑ Upload Excel</button>
               <button type="button" class="gtr-btn" data-gtr-exp>↓ Export Data</button>
@@ -1810,7 +1810,7 @@
             <p>FY ${esc(fy())} · Live unified view of Outward &amp; Inward GST voucher transactions</p>
           </div>
           <div class="gst-header-actions">
-            <button type="button" class="gst-btn" data-reg-refresh>↻ Refresh</button>
+            <button type="button" class="gst-btn erp-refresh-circle-btn" data-reg-refresh><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
           </div>
         </header>
         <div class="gst-status" data-reg-status role="status" aria-live="polite"></div>
