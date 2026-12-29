@@ -2008,23 +2008,26 @@ function renderCentralizedMasterWorkspace(host){
   }
 
   let bodyHtml="";
+  let activeHier=null;
+  let activeGraph=null;
+  const tierNames=["Tier 1 · Roots","Tier 2 · Mid","Tier 3 · Downstream","Tier 4 · Leaf","Tier 5 · Ext"];
+  const tierHints=["Independent / create first","Links to Tier 1","Links to Tier 1–2","Deepest dependent masters","Extended / unified views"];
   if(!q && window.erpMasterRelEngine?.buildGraph && window.erpMasterRelEngine?.computeGroupHierarchy){
    const grp=standardMasterGroups.find(g=>g.id===selectedGroupId)||standardMasterGroups[0];
-   const relGraph=window.erpMasterRelEngine.buildGraph();
-   const hier=window.erpMasterRelEngine.computeGroupHierarchy(relGraph,grp.num);
-   if(hier.tiers.length){
-    const tierNames=["Tier 1 · Roots","Tier 2 · Mid","Tier 3 · Downstream","Tier 4 · Leaf","Tier 5 · Ext"];
-    const tiersHtml=hier.tiers.map((list,tIdx)=>{
+   activeGraph=window.erpMasterRelEngine.buildGraph();
+   activeHier=window.erpMasterRelEngine.computeGroupHierarchy(activeGraph,grp.num);
+   if(activeHier.tiers.length){
+    const tiersHtml=activeHier.tiers.map((list,tIdx)=>{
      const rowHtml=`<div class="mst-org-tier-row">
       <div class="mst-org-tier-lbl t-${tIdx}"><span>${escHtml(tierNames[tIdx]||`Tier ${tIdx+1}`)}</span><small>${list.length} master${list.length===1?"":"s"}</small></div>
       <div class="mst-org-nodes">${list.map(m=>`<button type="button" class="mst-org-node t-${tIdx}" data-org-code="${escHtml(m.code)}" data-org-grp="${escHtml(grp.num)}" title="Open Ego Organogram for ${escHtml(m.title)}"><span class="mst-org-code">${escHtml(m.code)}</span><span>${escHtml(m.title.replace(/ Master$/i,""))}</span></button>`).join("")}</div>
      </div>`;
-     return tIdx<hier.tiers.length-1?rowHtml+`<div class="mst-org-arrow" aria-hidden="true">▼</div>`:rowHtml;
+     return tIdx<activeHier.tiers.length-1?rowHtml+`<div class="mst-org-arrow" aria-hidden="true">▼</div>`:rowHtml;
     }).join("");
     bodyHtml+=`
      <section class="mst-org-preview" aria-label="Group hierarchy organogram preview">
       <div class="mst-org-head">
-       <div><span class="mst-org-title">Group ${escHtml(grp.num)} Hierarchy Organogram</span><span class="mst-org-sub">${hier.members.length} masters · ${hier.intraEdges.length} intra-group links · Click any box to inspect</span></div>
+       <div><span class="mst-org-title">Group ${escHtml(grp.num)} Hierarchy Organogram</span><span class="mst-org-sub">${activeHier.members.length} masters · ${activeHier.intraEdges.length} intra-group links · Click any box to inspect</span></div>
        <button type="button" class="mst-org-open-btn" id="efMstMiniOrgOpenBtn" data-org-grp="${escHtml(grp.num)}">Open Full Organogram →</button>
       </div>
       <div class="mst-org-tiers">${tiersHtml}</div>
@@ -2032,21 +2035,91 @@ function renderCentralizedMasterWorkspace(host){
    }
   }
   if(activeList.length){
-   bodyHtml+=`
-    <section class="mst2-section" aria-label="Active masters">
-     <div class="mst2-sec-label is-active">ACTIVE MASTERS (${activeList.length})</div>
-     <div class="mst2-grid">
-      ${activeList.map((it,idx)=>{
-       const isFocused=focusedActiveKey?it.key===focusedActiveKey:idx===0;
-       const tip=`${it.name} [${it.activeCode}]${it.note?" — "+it.note:""}`;
-       return `
-        <button type="button" class="mst2-row is-active ${isFocused?"is-enter-target":""}" data-mst-key="${it.key}" title="${escHtml(tip)}">
-         <span class="mst2-row-name">${escHtml(it.name)}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
-         <span class="mst2-row-action">Open [Enter]</span>
-        </button>`;
-      }).join("")}
-     </div>
-    </section>`;
+   const renderActiveCard=(it,idx,tIdx,parentLabels,codeLabel)=>{
+    const isFocused=focusedActiveKey?it.key===focusedActiveKey:idx===0;
+    const depText=parentLabels&&parentLabels.length
+     ?`Needs: ${parentLabels.slice(0,2).join(", ")}${parentLabels.length>2?` +${parentLabels.length-2}`:""}`
+     :(tIdx===0?"Independent / Create first":"");
+    const tip=`${it.name} [${codeLabel||it.activeCode}]${parentLabels?.length?" · Requires: "+parentLabels.join(", "):""}${it.note?" — "+it.note:""}`;
+    return `
+     <button type="button" class="mst2-row is-active ${tIdx!==null?`t-${tIdx}`:""} ${isFocused?"is-enter-target":""}" data-mst-key="${it.key}" title="${escHtml(tip)}">
+      <span class="mst2-row-main">
+       <span class="mst2-row-name">${codeLabel?`<span class="mst2-row-code">${escHtml(codeLabel)}</span>`:""}${escHtml(it.name)}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
+       ${depText?`<small class="mst2-row-meta">${escHtml(depText)}</small>`:""}
+      </span>
+      <span class="mst2-row-action">Open [Enter]</span>
+     </button>`;
+   };
+
+   if(!q && activeHier && activeHier.tiers.length){
+    const normTitle=s=>String(s||"").toLowerCase().replace(/\([^)]*\)/g,"").replace(/\bmaster\b/g,"").replace(/[^a-z0-9]+/g," ").trim();
+    const bySlug=new Map();
+    const byTitle=new Map();
+    const byCode=new Map();
+    const parentsBySlug=new Map();
+    activeHier.members.forEach(m=>{
+     bySlug.set(m.slug,m);
+     const nt=normTitle(m.title);
+     if(nt && !byTitle.has(nt)) byTitle.set(nt,m);
+     if(m.code && !byCode.has(m.code)) byCode.set(m.code,m);
+     parentsBySlug.set(m.slug,[]);
+    });
+    (activeHier.intraEdges||[]).forEach(e=>{
+     if(e.selfRef||e.optionalCycleSafe) return;
+     const src=bySlug.get(e.sourceSlug);
+     const tgt=bySlug.get(e.targetSlug);
+     if(src && tgt){
+      const arr=parentsBySlug.get(src.slug)||[];
+      const lbl=tgt.title.replace(/\s*\([^)]*\)/g,"").replace(/ Master$/i,"");
+      if(!arr.includes(lbl)) arr.push(lbl);
+      parentsBySlug.set(src.slug,arr);
+     }
+    });
+
+    const tierBuckets=new Map();
+    activeList.forEach(it=>{
+     const nt=normTitle(it.name);
+     const matched=byTitle.get(nt)||byCode.get(it.activeCode)||byCode.get(it.seqCode)||null;
+     const tIdx=matched?(activeHier.depth?.get(matched.slug)??0):0;
+     const parents=matched?(parentsBySlug.get(matched.slug)||[]):[];
+     const codeLbl=matched?.code||it.activeCode||it.seqCode||"";
+     if(!tierBuckets.has(tIdx)) tierBuckets.set(tIdx,[]);
+     tierBuckets.get(tIdx).push({it,tIdx,parents,codeLbl});
+    });
+
+    const sortedTiers=[...tierBuckets.keys()].sort((a,b)=>a-b);
+    let globalIdx=0;
+    const groupedHtml=sortedTiers.map(tIdx=>{
+     const entries=tierBuckets.get(tIdx);
+     entries.sort((a,b)=>a.codeLbl.localeCompare(b.codeLbl)||a.it.name.localeCompare(b.it.name));
+     const tLabel=tierNames[tIdx]||`Tier ${tIdx+1}`;
+     const tSub=tierHints[tIdx]||"";
+     const cards=entries.map(e=>renderActiveCard(e.it,globalIdx++,tIdx,e.parents,e.codeLbl)).join("");
+     return `
+      <div class="mst2-tier-group t-${tIdx}">
+       <div class="mst2-tier-head t-${tIdx}">
+        <span class="mst2-tier-badge t-${tIdx}">${escHtml(tLabel)}</span>
+        <span class="mst2-tier-count">${entries.length} master${entries.length===1?"":"s"}</span>
+        ${tSub?`<span class="mst2-tier-hint">${escHtml(tSub)}</span>`:""}
+       </div>
+       <div class="mst2-grid">${cards}</div>
+      </div>`;
+    }).join("");
+
+    bodyHtml+=`
+     <section class="mst2-section" aria-label="Active masters grouped by tier">
+      <div class="mst2-sec-label is-active">ACTIVE MASTERS (${activeList.length}) · TIER-WISE (${sortedTiers.length} TIER${sortedTiers.length===1?"":"S"})</div>
+      <div class="mst2-tier-stack">${groupedHtml}</div>
+     </section>`;
+   }else{
+    bodyHtml+=`
+     <section class="mst2-section" aria-label="Active masters">
+      <div class="mst2-sec-label is-active">ACTIVE MASTERS (${activeList.length})</div>
+      <div class="mst2-grid">
+       ${activeList.map((it,idx)=>renderActiveCard(it,idx,null,[],it.activeCode)).join("")}
+      </div>
+     </section>`;
+   }
   }else if(activeFilter==="ACTIVE"){
    bodyHtml+=`<div class="mst2-empty">${q?`No active masters match &ldquo;${escHtml(q)}&rdquo;.`:`No active masters linked in this group yet.`}</div>`;
   }
