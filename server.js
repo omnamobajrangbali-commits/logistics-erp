@@ -21,6 +21,7 @@ const taxComplianceApi = require("./tax-compliance-master-api");
 const departmentMasterApi = require("./department-master-api");
 const employeeMasterApi = require("./employee-master-api");
 const stdMastersApi = require("./std-masters-api");
+const erpModulesApi = require("./erp-modules-api");
 const masterRelationshipApi = require("./master-relationship-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
@@ -486,6 +487,7 @@ if (req.method === "GET" && urlPath === "/health") {
         if(urlPath.startsWith("/api/department-master")) return await departmentMasterApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/emp-master")) return await employeeMasterApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess,securityEngine});
         if(urlPath.startsWith("/api/std-masters")) return await stdMastersApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
+        if(urlPath.startsWith("/api/erp-modules")) return await erpModulesApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/master-relationships")) return await masterRelationshipApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
@@ -1317,6 +1319,9 @@ const allowedFiles = [
     "unified-erp-form.css",
     "erp-shortcuts.js",
     "erp-shortcuts.css",
+    "erp-modules-schema.js",
+    "erp-modules.js",
+    "erp-modules.css",
     "refresh-feedback.js"
 
 ];

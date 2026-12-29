@@ -2271,25 +2271,56 @@ document.addEventListener("DOMContentLoaded", function () {
       const matched = stdSchemas.SCHEMAS.find(sc => String(sc.code || "").replace(/[^A-Z0-9]/g, "") === compact);
       if (matched) return matched.code;
     }
+    const modSchemas = window.erpModuleSchemas;
+    if (modSchemas?.BY_ALIAS?.[s]) return s;
+    if (modSchemas?.BY_CODE?.[s]) return s;
+    if (Array.isArray(modSchemas?.FORMS)) {
+      const matched = modSchemas.FORMS.find(fm => {
+        const aliasC = String(fm.aliasTcode || "").replace(/[^A-Z0-9]/g, "");
+        const codeC = String(fm.code || "").replace(/[^A-Z0-9]/g, "");
+        return (aliasC && aliasC === compact) || codeC === compact;
+      });
+      if (matched) return matched.aliasTcode || matched.code;
+    }
     return s;
   }
 
   function getAllTcodeEntries() {
     const stdSchemas = window.erpStdMasterSchemas?.SCHEMAS;
-    if (!Array.isArray(stdSchemas) || !stdSchemas.length) return TCODE_DIRECTORY;
+    const modForms = window.erpModuleSchemas?.FORMS;
+    if ((!Array.isArray(stdSchemas) || !stdSchemas.length) && (!Array.isArray(modForms) || !modForms.length)) {
+      return TCODE_DIRECTORY;
+    }
     const seen = new Set(TCODE_DIRECTORY.map(item => item.code));
     const extras = [];
-    for (const sc of stdSchemas) {
-      if (!sc?.code || seen.has(sc.code)) continue;
-      seen.add(sc.code);
-      extras.push({
-        code: sc.code,
-        module: "MST",
-        group: `STANDARD MASTERS · GROUP ${sc.group || "00"}`,
-        title: sc.title || sc.code,
-        desc: `Standard Master (${sc.slug})`,
-        aliases: `${sc.slug || ""} ${String(sc.code).replace(/-/g, "")} standard master group ${sc.group || ""}`
-      });
+    if (Array.isArray(stdSchemas)) {
+      for (const sc of stdSchemas) {
+        if (!sc?.code || seen.has(sc.code)) continue;
+        seen.add(sc.code);
+        extras.push({
+          code: sc.code,
+          module: "MST",
+          group: `STANDARD MASTERS · GROUP ${sc.group || "00"}`,
+          title: sc.title || sc.code,
+          desc: `Standard Master (${sc.slug})`,
+          aliases: `${sc.slug || ""} ${String(sc.code).replace(/-/g, "")} standard master group ${sc.group || ""}`
+        });
+      }
+    }
+    if (Array.isArray(modForms)) {
+      for (const fm of modForms) {
+        const tc = fm?.aliasTcode || fm?.code;
+        if (!tc || seen.has(tc)) continue;
+        seen.add(tc);
+        extras.push({
+          code: tc,
+          module: fm.module || "MOD",
+          group: `${fm.module || "MODULE"} · ${String(fm.group || "").toUpperCase()}`,
+          title: fm.title || fm.code,
+          desc: `${fm.code}${fm.aliasTcode ? " (" + fm.aliasTcode + ")" : ""} · ${fm.kind === "report" ? "Live Report" : "Functional Form"}`,
+          aliases: `${fm.code} ${fm.aliasTcode || ""} ${String(fm.code).replace(/-/g, "")} ${fm.group || ""} ${fm.module || ""}`
+        });
+      }
     }
     return TCODE_DIRECTORY.concat(extras);
   }
@@ -2299,7 +2330,8 @@ document.addEventListener("DOMContentLoaded", function () {
     return Boolean(
       TCODE_DIRECTORY.find(t => t.code === code) ||
       MODULE_CODES.has(code) ||
-      window.erpStdMasterSchemas?.BY_CODE?.[code]
+      window.erpStdMasterSchemas?.BY_CODE?.[code] ||
+      window.erpModuleSchemas?.getByCode?.(code)
     );
   }
 
@@ -2864,6 +2896,20 @@ document.addEventListener("DOMContentLoaded", function () {
       window.erpForms.openReportWorkspace({ forceSameTab: true, inSplit: Boolean(opts.inSplit) });
       setTcodeStatus("OPENED RPT-01 · SUMMARY REPORTS & KPIS", "success");
       if (input) input.value = "RPT-01";
+      return;
+    }
+
+    const modForm = window.erpModuleSchemas?.BY_ALIAS?.[code] || window.erpModuleSchemas?.BY_CODE?.[code];
+    if (modForm) {
+      prepareWorkspaceModuleScreen(modForm.module + " · " + modForm.title.toUpperCase(), code);
+      const opened = window.erpFunctionalModules?.open?.(modForm.code, { forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+      if (opened) {
+        setTcodeStatus("OPENED " + modForm.module + " · " + modForm.code + " " + modForm.title.toUpperCase(), "success");
+        if (input) input.value = code;
+      } else {
+        setTcodeStatus(code + " COULD NOT OPEN — ACTIVE COMPANY MISSING", "error");
+      }
+      return;
     }
   }
 
