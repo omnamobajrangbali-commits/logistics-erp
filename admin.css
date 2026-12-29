@@ -50,3 +50,53 @@
 /* Keep delegated click handlers targeting the original button, not its decorative children. */
 .erp-refresh-circle-btn .erp-refresh-icon,.erp-refresh-circle-btn .erp-refresh-label{pointer-events:none!important}
 .erp-refresh-circle-btn::after{content:none!important}
+
+/* Tactile press + short-lived click burst for every shared Refresh control. */
+.erp-refresh-circle-btn:active:not(:disabled){
+  transform:scale(.91)!important;
+  box-shadow:inset 0 3px 8px rgba(0,20,65,.42),inset 0 1px 3px rgba(255,255,255,.24),0 1px 3px rgba(0,35,90,.22)!important;
+}
+.erp-refresh-circle-btn.is-refresh-burst:not(:disabled){
+  animation:erpRefreshBurstPulse 600ms cubic-bezier(.22,1,.36,1) both!important;
+}
+.erp-refresh-circle-btn.is-refresh-burst .erp-refresh-icon{
+  animation:erpRefreshBurstSpin 600ms cubic-bezier(.22,1,.36,1) both!important;
+}
+.erp-refresh-circle-btn.is-refreshing .erp-refresh-icon{
+  animation:erpRefreshLoadingSpin .85s linear infinite!important;
+}
+.erp-refresh-circle-btn.is-refresh-burst::before{
+  border:2px solid rgba(76,162,255,.65)!important;
+  width:100%!important;height:100%!important;top:-2px!important;left:-2px!important;
+  border-radius:50%!important;filter:none!important;
+  animation:erpRefreshPulseRing 600ms cubic-bezier(.22,1,.36,1) both!important;
+}
+.erp-refresh-circle-btn.is-refresh-burst::after{
+  content:""!important;position:absolute!important;inset:-35% auto -35% -75%!important;width:48%!important;
+  display:block!important;pointer-events:none!important;border-radius:50%!important;
+  background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,0) 25%,rgba(255,255,255,.48) 50%,rgba(255,255,255,0) 76%,transparent 100%)!important;
+  transform:translateX(0) skewX(-18deg)!important;opacity:0!important;
+  animation:erpRefreshGlossSweep 600ms cubic-bezier(.22,1,.36,1) both!important;
+}
+@keyframes erpRefreshBurstPulse{
+  0%{box-shadow:inset 0 3px 8px rgba(0,20,65,.36),0 0 0 0 rgba(76,162,255,.65)}
+  45%{box-shadow:inset 0 1px 3px rgba(0,20,65,.18),0 0 0 7px rgba(76,162,255,.22)}
+  100%{box-shadow:inset 0 1px 2px rgba(255,255,255,.58),inset 0 -3px 6px rgba(0,24,75,.28),0 2px 7px rgba(13,98,201,.28),0 0 0 12px rgba(76,162,255,0)}
+}
+@keyframes erpRefreshBurstSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes erpRefreshLoadingSpin{to{transform:rotate(360deg)}}
+@keyframes erpRefreshPulseRing{
+  0%{opacity:.95;transform:scale(.92)}
+  100%{opacity:0;transform:scale(1.28)}
+}
+@keyframes erpRefreshGlossSweep{
+  0%{opacity:0;transform:translateX(0) skewX(-18deg)}
+  22%{opacity:1}
+  100%{opacity:0;transform:translateX(360%) skewX(-18deg)}
+}
+@media(prefers-reduced-motion:reduce){
+  .erp-refresh-circle-btn:active:not(:disabled){transform:none!important}
+  .erp-refresh-circle-btn.is-refresh-burst,.erp-refresh-circle-btn.is-refresh-burst .erp-refresh-icon,
+  .erp-refresh-circle-btn.is-refresh-burst::before,.erp-refresh-circle-btn.is-refresh-burst::after,
+  .erp-refresh-circle-btn.is-refreshing .erp-refresh-icon{animation:none!important}
+}
