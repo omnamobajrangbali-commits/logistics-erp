@@ -777,13 +777,59 @@ function mapHeaderToKey(headerText, schema) {
   return null;
 }
 
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+function isDbUnavailableError(err) {
+  const code = String(err?.code || "").toUpperCase();
+  return [
+    "ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EPIPE",
+    "57P01", "57P02", "57P03", "08000", "08001", "08003", "08004",
+    "08006", "53300", "53400", "57014"
+  ].includes(code) || /connection terminated|connection refused|too many clients|server closed the connection/i.test(String(err?.message || ""));
+}
+
 async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatus = "DRAFT") {
+  const b64 = String(base64Data || "").trim();
+  if (!b64) return { error: "Missing Excel file content." };
+  const rawBase64 = b64.includes(",") ? b64.split(",").pop() : b64;
+  if (rawBase64.length > Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 1024) {
+    return { error: "Excel file is too large. Maximum allowed size is 5 MB." };
+  }
+  let buf;
+  try {
+    buf = Buffer.from(rawBase64, "base64");
+  } catch {
+    return { error: "Invalid base64 file encoding." };
+  }
+  if (!buf.length) return { error: "Uploaded Excel file is empty." };
+  if (buf.length > MAX_UPLOAD_BYTES) {
+    return { error: "Excel file is too large. Maximum allowed size is 5 MB." };
+  }
+
   const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(Buffer.from(base64Data, "base64"));
-  const ws = wb.worksheets.find((s) => s.name.endsWith("_DATA"))
-    || wb.getWorksheet("Master_Upload")
-    || wb.worksheets.find((s) => s.name !== "Instructions" && !s.name.endsWith("_LOOKUP"))
-    || wb.worksheets[0];
+  try {
+    await wb.xlsx.load(buf);
+  } catch (err) {
+    return { error: `Unable to read .xlsx workbook (file may be corrupted or password-protected): ${clean(err?.message || "Invalid Excel format", 160)}` };
+  }
+  if (!wb.worksheets.length) return { error: "Excel workbook has no worksheets." };
+
+  const targetSheetName = `${String(schema.code || "").replace(/[^A-Z0-9]/gi, "_").toUpperCase()}_DATA`;
+  const dataSheets = wb.worksheets.filter((s) => String(s.name || "").toUpperCase().endsWith("_DATA"));
+  let ws = wb.worksheets.find((s) => String(s.name || "").trim().toUpperCase() === targetSheetName)
+    || wb.getWorksheet("Master_Upload");
+  if (!ws) {
+    if (dataSheets.length === 1) {
+      ws = dataSheets[0];
+    } else if (dataSheets.length > 1) {
+      return {
+        error: `Sheet "${targetSheetName}" was not found in this multi-sheet workbook. Available data sheets: ${dataSheets.map((s) => s.name).slice(0, 12).join(", ")}.`
+      };
+    } else {
+      ws = wb.worksheets.find((s) => s.name !== "Instructions" && !String(s.name || "").toUpperCase().endsWith("_LOOKUP"))
+        || wb.worksheets[0];
+    }
+  }
   if (!ws) return { error: "Excel workbook has no data worksheet." };
 
   const headerMap = {};
@@ -792,7 +838,7 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     if (k) headerMap[col] = k;
   });
   if (!Object.keys(headerMap).length) {
-    return { error: "Could not recognize any column headers. Download the template first." };
+    return { error: `Could not recognize any column headers on sheet "${ws.name}". Download the ${schema.code} template first.` };
   }
 
   const existingCodesRes = await pool.query(
@@ -890,8 +936,14 @@ async function handle(ctx) {
   const sub = parts[1] || "";
   const sub2 = parts[2] || "";
 
+  let schema = null;
   try {
-    await ensureSchema(pool);
+    try {
+      await ensureSchema(pool);
+    } catch (schemaErr) {
+      console.error(`STD MASTER SCHEMA ERROR [${slug}]:`, schemaErr?.code || "", schemaErr?.message || schemaErr);
+      return deny(res, 503, "Database temporarily unavailable. Please retry in a few seconds.");
+    }
 
     // Global cross-master endpoints (not tied to a single slug)
     if (req.method === "GET" && slug === "dependency-map") {
@@ -926,7 +978,7 @@ async function handle(ctx) {
     }
 
     if (!slug || !BY_SLUG[slug]) return deny(res, 404, "STANDARD MASTER NOT FOUND");
-    const schema = BY_SLUG[slug];
+    schema = BY_SLUG[slug];
 
     if (req.method === "GET") {
       if (sub === "dependencies") {
@@ -1228,10 +1280,15 @@ async function handle(ctx) {
 
     return deny(res, 405, "METHOD NOT ALLOWED");
   } catch (e) {
-    if (e.code === "23505") return deny(res, 409, `${schema.codeField} already exists for this master.`);
-    console.error(`STD MASTER API [${slug}]:`, e);
+    if (e?.code === "23505") return deny(res, 409, `${schema?.codeField || "Record Code"} already exists for this master.`);
+    if (e?.statusCode && e.statusCode >= 400 && e.statusCode < 500) return deny(res, e.statusCode, e.message || "INVALID REQUEST");
+    if (isDbUnavailableError(e)) {
+      console.error(`STD MASTER DB UNAVAILABLE [${slug}]:`, e?.code || "", e?.message || e);
+      return deny(res, 503, "Database temporarily unavailable. Please retry in a few seconds.");
+    }
+    console.error(`STD MASTER API [${slug}]:`, e?.code || "", e?.message || e);
     return deny(res, 500, "STANDARD MASTER REQUEST FAILED");
   }
 }
 
-module.exports = { handle, ensureSchema };
+module.exports = { handle, ensureSchema, parseUploadedWorkbook };

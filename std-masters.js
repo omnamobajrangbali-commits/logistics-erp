@@ -7,15 +7,69 @@
     return document.documentElement.dataset.activeCompanyId || "";
   }
 
+  const MAX_EXCEL_UPLOAD_BYTES = 5 * 1024 * 1024;
+  const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
   async function apiFetch(url, opts = {}) {
-    const headers = { ...(opts.headers || {}) };
-    const cid = activeCid();
-    if (cid) headers["x-company-id"] = cid;
-    if (opts.body && typeof opts.body === "string") headers["Content-Type"] = "application/json";
-    const res = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.success === false) throw new Error(data.message || `Request failed (${res.status})`);
-    return data;
+    const method = String(opts.method || "GET").toUpperCase();
+    const isGet = method === "GET";
+    const maxAttempts = isGet ? 2 : 1;
+    const timeoutMs = isGet ? 25000 : 60000;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const headers = { ...(opts.headers || {}) };
+      const cid = activeCid();
+      if (cid) headers["x-company-id"] = cid;
+      if (opts.body && typeof opts.body === "string") headers["Content-Type"] = "application/json";
+
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      let res;
+      try {
+        res = await fetch(url, {
+          credentials: "same-origin",
+          cache: "no-store",
+          ...opts,
+          method,
+          headers,
+          signal: opts.signal || ctrl?.signal
+        });
+      } catch (netErr) {
+        if (timer) clearTimeout(timer);
+        if (attempt < maxAttempts && netErr?.name !== "AbortError") {
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        throw new Error(
+          netErr?.name === "AbortError"
+            ? "Request timed out. Please retry in a few seconds."
+            : "Network error or server restarting. Please retry in a few seconds."
+        );
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+
+      const contentType = String(res.headers.get("content-type") || "").toLowerCase();
+      const isJson = contentType.includes("application/json");
+      const data = isJson ? await res.json().catch(() => null) : null;
+
+      if (!res.ok || data?.success === false) {
+        if (attempt < maxAttempts && TRANSIENT_STATUSES.has(res.status)) {
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        if (!isJson && TRANSIENT_STATUSES.has(res.status)) {
+          throw new Error(`Server restarting or timed out (HTTP ${res.status}). Please retry in a few seconds.`);
+        }
+        const msg = data?.message || data?.error || (
+          TRANSIENT_STATUSES.has(res.status)
+            ? `Server restarting or timed out (HTTP ${res.status}). Please retry in a few seconds.`
+            : `Request failed (${res.status})`
+        );
+        throw new Error(msg);
+      }
+      return data || {};
+    }
   }
 
   async function downloadFile(url, fallbackName, postBody = null) {
@@ -1162,8 +1216,10 @@
         const valid = new Set(rows.map((r) => Number(r.record_id)));
         selectedIds = new Set([...selectedIds].filter((id) => valid.has(id)));
         renderTable();
+        return true;
       } catch (err) {
         notice(err.message, "err");
+        return false;
       }
     }
 
@@ -1200,10 +1256,19 @@
       fillForm(null);
       switchView("form", true);
     };
-    $el("refreshBtn").onclick = () => window.runWithButtonRefresh($el("refreshBtn"), () => {
-      notice("");
-      return loadList();
-    });
+    $el("refreshBtn").onclick = () => {
+      const btn = $el("refreshBtn");
+      return Promise.resolve(window.runWithButtonRefresh(btn, () => {
+        notice("");
+        return loadList();
+      })).finally(() => {
+        if (!btn) return;
+        btn.disabled = false;
+        btn.dataset.busy = "";
+        btn.removeAttribute("aria-busy");
+        btn.classList.remove("is-refreshing", "is-refresh-burst");
+      });
+    };
     const bulkDeactivate = async () => {
       const ids = [...selectedIds];
       if (!ids.length) return;
@@ -1446,12 +1511,35 @@
       fileInput.value = "";
     }
 
+    let uploadBusy = false;
     async function handleFile(file) {
-      if (!file) return;
+      if (!file || uploadBusy) return;
       if (!file.name.toLowerCase().endsWith(".xlsx")) {
         notice("Please select a valid .xlsx Excel file.", "err");
+        fileInput.value = "";
         return;
       }
+      if (file.size > MAX_EXCEL_UPLOAD_BYTES) {
+        const msg = "Excel file exceeds 5 MB limit. Please split it into smaller files and retry.";
+        previewBox.hidden = false;
+        previewBox.innerHTML = `<div class="smx-notice is-err">${esc(msg)}</div>`;
+        notice(msg, "err");
+        fileInput.value = "";
+        confirmImpBtn.disabled = true;
+        return;
+      }
+      const impBtn = $el("impBtn");
+      uploadBusy = true;
+      drop.classList.add("is-loading");
+      drop.setAttribute("aria-busy", "true");
+      fileInput.disabled = true;
+      confirmImpBtn.disabled = true;
+      if (impBtn) {
+        impBtn.disabled = true;
+        impBtn.classList.add("is-refreshing");
+      }
+      previewBox.hidden = false;
+      previewBox.innerHTML = `<div class="smx-notice">Reading and validating ${esc(file.name)}…</div>`;
       try {
         const b64 = arrayBufferToBase64(await file.arrayBuffer());
         const impStatus = $el("impStatus").value;
@@ -1485,9 +1573,21 @@
         previewBox.innerHTML = html;
         confirmImpBtn.disabled = !(parsed.validCount > 0);
       } catch (err) {
+        lastParsed = null;
+        errDlBtn.hidden = true;
         previewBox.hidden = false;
         previewBox.innerHTML = `<div class="smx-notice is-err">${esc(err.message)}</div>`;
         confirmImpBtn.disabled = true;
+      } finally {
+        uploadBusy = false;
+        fileInput.value = "";
+        fileInput.disabled = false;
+        drop.classList.remove("is-loading", "is-over");
+        drop.removeAttribute("aria-busy");
+        if (impBtn) {
+          impBtn.disabled = false;
+          impBtn.classList.remove("is-refreshing");
+        }
       }
     }
 

@@ -121,27 +121,57 @@ const mimeTypes = {
 
 function sendJson(res, status, data) {
     if (res.headersSent || res.destroyed) return;
-    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+    res.writeHead(status, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store"
+    });
     res.end(JSON.stringify(data));
+}
+
+function isDbUnavailableError(err) {
+    const code = String(err?.code || "").toUpperCase();
+    return [
+        "ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EPIPE",
+        "57P01", "57P02", "57P03", "08000", "08001", "08003", "08004",
+        "08006", "53300", "53400", "57014"
+    ].includes(code) || /connection terminated|connection refused|too many clients|server closed the connection/i.test(String(err?.message || ""));
 }
 
 function readBody(req, maxBytes = 65536) {
     return new Promise((resolve, reject) => {
-        let body = "";
-        let failed = false;
+        const chunks = [];
+        let totalBytes = 0;
+        let settled = false;
+        const fail = (err) => {
+            if (settled) return;
+            settled = true;
+            chunks.length = 0;
+            reject(err);
+        };
         req.on("data", chunk => {
-            body += chunk.toString();
-            if (body.length > maxBytes) {
-                failed = true;
-                reject(Object.assign(new Error("REQUEST TOO LARGE"), { statusCode: 413 }));
+            if (settled) return;
+            const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            totalBytes += buf.length;
+            if (totalBytes > maxBytes) {
+                fail(Object.assign(new Error("REQUEST TOO LARGE"), { statusCode: 413 }));
                 req.destroy();
+                return;
             }
+            chunks.push(buf);
         });
-        req.on("error", err => { if (!failed) reject(err); });
+        req.on("error", err => fail(err));
+        req.on("aborted", () => fail(Object.assign(new Error("REQUEST ABORTED"), { statusCode: 400 })));
         req.on("end", () => {
-            if (failed) return;
-            if (!body.trim()) return resolve({});
-            try { resolve(JSON.parse(body)); } catch { reject(Object.assign(new Error("INVALID JSON BODY"), { statusCode: 400 })); }
+            if (settled) return;
+            settled = true;
+            const raw = chunks.length ? Buffer.concat(chunks, totalBytes).toString("utf8") : "";
+            chunks.length = 0;
+            if (!raw.trim()) return resolve({});
+            try {
+                resolve(JSON.parse(raw));
+            } catch {
+                reject(Object.assign(new Error("INVALID JSON BODY"), { statusCode: 400 }));
+            }
         });
     });
 }
@@ -329,6 +359,10 @@ const server = http.createServer(async (req, res) => {
         }
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
+    if (urlPath.includes("/excel/parse") || urlPath.includes("/excel/import")) {
+        const rssMb = (process.memoryUsage().rss / (1024 * 1024)).toFixed(1);
+        console.log(`[EXCEL MEM] ${req.method} ${urlPath} rss=${rssMb}MB`);
+    }
         // ============================================
 // ERP LAUNCHER - SERVER HEALTH CHECK
 // ============================================
@@ -1329,18 +1363,33 @@ if (urlPath.startsWith("/api/")) {
     return deny(res, 404, "API ENDPOINT NOT FOUND");
 }
 if (!allowedFiles.includes(file)) {
-    res.writeHead(404);
+    res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
     return res.end("Not found");
 }
 
-        fs.readFile(path.join(__dirname, file), (err, content) => {
-        if (err) { res.writeHead(404); return res.end("Not found"); }
-        res.writeHead(200, { "Content-Type": mimeTypes[path.extname(file)] || "text/plain" });
-        res.end(content);
+const fullStaticPath = path.join(__dirname, file);
+const ext = path.extname(file).toLowerCase();
+const staticCache = (ext === ".css" || ext === ".js") ? "public, max-age=300" : "no-store";
+fs.readFile(fullStaticPath, (err, content) => {
+    if (res.headersSent || res.destroyed) return;
+    if (err) {
+        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end("Not found");
+    }
+    res.writeHead(200, {
+        "Content-Type": mimeTypes[ext] || "application/octet-stream",
+        "Cache-Control": staticCache
     });
+    res.end(content);
+});
     } catch (err) {
-        console.error("REQUEST FAILED:",err.message);
-        if (!res.headersSent && !res.destroyed) deny(res,err.statusCode||500,err.statusCode?err.message:"REQUEST FAILED");
+        const isDbDown = isDbUnavailableError(err);
+        const statusCode = err?.statusCode || (isDbDown ? 503 : 500);
+        const msg = err?.statusCode
+            ? err.message
+            : (isDbDown ? "DATABASE TEMPORARILY UNAVAILABLE. PLEASE RETRY." : "REQUEST FAILED");
+        console.error("REQUEST FAILED:", statusCode, err?.code || "", err?.message || err);
+        if (!res.headersSent && !res.destroyed) deny(res, statusCode, msg);
     }
 });
 
