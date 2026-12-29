@@ -152,7 +152,7 @@
           </div>
           <div class="gst-header-actions">
             <button type="button" class="gst-btn" data-act="legacy-view">Legacy Unified View</button>
-            <button type="button" class="gst-btn" data-act="refresh">↻ Refresh Tab</button>
+            <button type="button" class="gst-btn erp-refresh-circle-btn" data-act="refresh"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
           </div>
         </header>
 
