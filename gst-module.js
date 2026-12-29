@@ -288,7 +288,7 @@
                 <button type="button" data-export-scope="selected" data-export-sel-btn disabled>Export Selected (0)</button>
               </div>
             </div>
-            <button type="button" class="gst-btn" data-action="refresh">↻ Refresh</button>
+            <button type="button" class="gst-btn erp-refresh-circle-btn" data-action="refresh"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
           </div>
         </header>
 
@@ -1451,7 +1451,7 @@
               <button type="button" data-mode="PURCHASE" class="${mode === "PURCHASE" ? "is-active" : ""}">Purchase (VCH-PUR)</button>
               <button type="button" data-mode="SALES" class="${mode === "SALES" ? "is-active" : ""}">Sales (VCH-SAL)</button>
             </div>
-            <button type="button" class="gst-btn" data-action="refresh">↻ Refresh</button>
+            <button type="button" class="gst-btn erp-refresh-circle-btn" data-action="refresh"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
           </div>
         </header>
 
