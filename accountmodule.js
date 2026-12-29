@@ -840,7 +840,7 @@
         return;
       }
       if (b.dataset.siSave !== undefined) { saveInlineGroup(); return; }
-      if (b.dataset.action === "refresh") { load(); return; }
+      if (b.dataset.action === "refresh") { await window.runWithButtonRefresh(b, load); return; }
       if (b.dataset.action === "csv") {
         exportCsv(modTab === "structure" ? filteredGroups() : filteredLedgers(), modTab);
         return;
