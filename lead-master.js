@@ -261,7 +261,7 @@
                         </select>
                     </div>
                     <div class="ef-toolbar-actions">
-                        <button type="button" id="lsmRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                        <button type="button" id="lsmRefreshBtn" class="ldm-btn-secondary erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
                     </div>
                 </div>
 
@@ -549,7 +549,7 @@
                         </select>
                     </div>
                     <div class="ef-toolbar-actions erp-act-dock">
-                        <button type="button" id="ldmRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                        <button type="button" id="ldmRefreshBtn" class="ldm-btn-secondary erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
                         <button type="button" id="ldmGoImportBtn" class="ldm-btn-secondary">Excel / CSV Import</button>
                     </div>
                 </div>
@@ -687,7 +687,7 @@
                         </div>
                         <div class="ldm-inline-actions ldm-source-actions">
                             <button type="submit" id="ldmTabFuSaveBtn" class="ldm-btn-primary">Save Lead Follow-up</button>
-                            <button type="button" id="ldmTabFuRefreshBtn" class="ldm-btn-secondary">Refresh Register</button>
+                            <button type="button" id="ldmTabFuRefreshBtn" class="ldm-btn-secondary erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
                         </div>
                     </form>
                 </div>
@@ -877,7 +877,7 @@
                             <h3>ALL RECORDED FIELD VISITS (REGISTER)</h3>
                             <p>Latest field visits across all leads for this company.</p>
                         </div>
-                        <button type="button" id="ldmAllVisitsRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                        <button type="button" id="ldmAllVisitsRefreshBtn" class="ldm-btn-secondary erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
                     </div>
                     <div class="ef-table-wrap">
                         <table class="ef-table ef-saas-table">
@@ -1013,7 +1013,7 @@
                             <h3>LEAD STATUS &amp; CONVERSION TRACKING</h3>
                             <p>Read-only snapshot from live Lead Register records. No automatic conversion rules are invented — leads are never auto-converted to Enquiries, Quotations, or Orders.</p>
                         </div>
-                        <button type="button" id="ldmStatusRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                        <button type="button" id="ldmStatusRefreshBtn" class="ldm-btn-secondary erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
                     </div>
                     <div id="ldmStatusGrid" class="ldm-status-cards"></div>
                 </div>
@@ -1027,7 +1027,7 @@
                             <h3>DUPLICATE REVIEW &amp; VERIFICATION QUEUE</h3>
                             <p>Suspected matches (phone or company name word) are never auto-deleted. Confirm whether each lead is genuinely separate, should be merged, or is a duplicate.</p>
                         </div>
-                        <button type="button" id="ldmDupRefreshBtn" class="ldm-btn-secondary">Refresh</button>
+                        <button type="button" id="ldmDupRefreshBtn" class="ldm-btn-secondary erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
                     </div>
                     <div id="ldmDupList" class="ldm-dup-list"></div>
                 </div>
