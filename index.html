@@ -39,7 +39,7 @@
 <header class="top-header">
     <div class="header-brand">
         <h1>RAJA ERP 2.0</h1>
-        <p>ROYAL EXECUTIVE EDITION · COMPANY MANAGEMENT SYSTEM</p>
+        <p>ENTERPRISE MANAGEMENT SYSTEM</p>
     </div>
 
     <form id="globalTcodeBar" class="global-tcode-bar" autocomplete="off" novalidate>
@@ -981,11 +981,14 @@
                 <div class="company-card-head-row">
                     <div class="section-heading">
                         <div class="company-register-title-row">
-                            <h2>COMPANY MASTER RECORDS</h2>
+                            <h2>COMPANY DIRECTORY</h2>
                         </div>
                         <p>View, inspect, edit or open any company registered in the ERP system</p>
                     </div>
-                    <button type="button" id="viewCompaniesBtn" class="erp-btn erp-btn-primary">VIEW SAVED COMPANIES</button>
+                    <div class="company-directory-actions">
+                        <button type="button" id="companyDirectoryNewBtn" class="erp-btn erp-btn-primary company-directory-new">+ NEW COMPANY</button>
+                        <button type="button" id="viewCompaniesBtn" class="erp-btn erp-btn-primary">VIEW SAVED COMPANIES</button>
+                    </div>
                 </div>
                 <div id="companyListStatus" aria-live="polite"></div>
                 <div id="companyListContainer"></div>
