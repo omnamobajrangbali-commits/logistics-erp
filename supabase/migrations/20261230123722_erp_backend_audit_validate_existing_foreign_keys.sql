@@ -1,0 +1,21 @@
+SET LOCAL lock_timeout = '3s';
+SET LOCAL statement_timeout = '30s';
+-- Existing data was checked for orphan references before validating constraints.
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_bank_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_branch_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_business_unit_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_city_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_country_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_department_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_designation_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_district_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_division_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_holiday_calendar_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_location_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_payment_mode_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_pin_code_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_reporting_mgr_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_shift_std_id;
+ALTER TABLE public.employees VALIDATE CONSTRAINT fk_emp_state_std_id;
+ALTER TABLE public.erp_department_master VALIDATE CONSTRAINT fk_erp_dept_head_emp;
+ALTER TABLE public.erp_master_relations VALIDATE CONSTRAINT fk_erp_master_rel_source;
