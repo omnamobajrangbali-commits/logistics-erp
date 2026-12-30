@@ -4809,23 +4809,23 @@
  gap:5px;
  height:26px;
  padding:0 10px;
- border:1px solid #0284c7;
+ border:1px solid #047857;
  border-radius:4px;
- background:#0369a1;
+ background:#059669;
  color:#fff;
  font-size:11.5px;
  font-weight:700;
  cursor:pointer;
  white-space:nowrap;
 }
-#companyModuleContainer .mst2-grp-xlsx-btn:hover{background:#075985;}
-#companyModuleContainer .mst2-grp-xlsx-btn:focus-visible{outline:2px solid #38bdf8;outline-offset:1px;}
+#companyModuleContainer .mst2-grp-xlsx-btn:hover{background:#047857;}
+#companyModuleContainer .mst2-grp-xlsx-btn:focus-visible{outline:2px solid #34d399;outline-offset:1px;}
 
 .ef-gxm-backdrop{
  position:fixed;
  inset:0;
- z-index:9980;
- background:rgba(15,23,42,.58);
+ z-index:10050;
+ background:rgba(15,23,42,.62);
  display:flex;
  align-items:center;
  justify-content:center;
@@ -5030,6 +5030,59 @@
 }
 .ef-gxm-secondary:hover:not(:disabled){background:#115e59;}
 .ef-gxm-secondary:disabled{opacity:.55;cursor:not-allowed;}
+.ef-gxm-scope-switch{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:8px;
+}
+.ef-gxm-dl-grid{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:10px;
+}
+.ef-gxm-dl-box{
+ border:1px solid #cbd5e1;
+ border-radius:6px;
+ padding:10px 12px;
+ background:#f8fafc;
+ display:flex;
+ flex-direction:column;
+ gap:8px;
+ justify-content:space-between;
+}
+.ef-gxm-dl-box.is-data{border-color:#86efac;background:#f0fdf4;}
+.ef-gxm-dl-box.is-guide{border-color:#bae6fd;background:#f0f9ff;}
+.ef-gxm-dl-box h4{margin:0;font-size:12.5px;font-weight:800;color:#0f172a;}
+.ef-gxm-dl-box p{margin:0;font-size:11px;color:#475569;line-height:1.35;}
+.ef-gxm-dl-ctrl{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ flex-wrap:wrap;
+}
+.ef-gxm-dl-ctrl select{
+ border:1px solid #94a3b8;
+ border-radius:4px;
+ padding:6px 8px;
+ font-size:12px;
+ background:#fff;
+ color:#0f172a;
+ flex:1 1 auto;
+ min-width:120px;
+}
+.ef-gxm-data-btn{
+ border:1px solid #047857;
+ background:#059669;
+ color:#fff;
+ padding:7px 12px;
+ border-radius:4px;
+ font-size:12.5px;
+ font-weight:700;
+ cursor:pointer;
+ width:100%;
+}
+.ef-gxm-data-btn:hover:not(:disabled){background:#047857;}
+.ef-gxm-data-btn:disabled{opacity:.55;cursor:not-allowed;}
 .ef-gxm-primary{
  border:1px solid #0369a1;
  background:#0284c7;
@@ -5042,7 +5095,11 @@
 }
 .ef-gxm-primary:hover:not(:disabled){background:#0369a1;}
 .ef-gxm-primary:disabled{opacity:.55;cursor:not-allowed;}
-@media (max-width:640px){.ef-gxm-opts{grid-template-columns:1fr;}}
+.erp-bp-toc-link{color:#0369a1;text-decoration:underline;font-weight:700;}
+.erp-bp-back-link{font-size:8.5pt;color:#0369a1;text-decoration:none;font-weight:700;float:right;}
+@media (max-width:640px){
+ .ef-gxm-opts,.ef-gxm-scope-switch,.ef-gxm-dl-grid{grid-template-columns:1fr;}
+}
 
 /* === Bulk Form Guide A4 Print / PDF Overlay === */
 .erp-bp-overlay{

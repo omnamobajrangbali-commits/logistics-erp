@@ -1223,9 +1223,9 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     return uniqueSheetName(raw, used);
   };
 
-  // Reserve sheet names in logical order: INDEX first, then GROUP_GUIDE/GUIDE_*, then mapped data sheets, then *_LOOKUP
+  // Reserve sheet names in logical order: INDEX first, then GUIDE_INDEX/G_*, then mapped data sheets, then *_LOOKUP
   const dataIndexName = includeData ? uniqueSheetName("INDEX", usedSheets) : null;
-  const groupGuideName = includeGuide ? uniqueSheetName(includeData ? "GUIDE_INDEX" : "GROUP_GUIDE", usedSheets) : null;
+  const groupGuideName = includeGuide ? uniqueSheetName("GUIDE_INDEX", usedSheets) : null;
   const guideSheetNames = new Map();
   const dataSheetNames = new Map();
   if (includeGuide) {
@@ -1258,7 +1258,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       { header: "Full Form Name", key: "title", width: 38 },
       { header: "Mapped Sheet Tab", key: "sheet", width: 32 },
       { header: "Record Count", key: "count", width: 15 },
-      { header: "Data Status", key: "status", width: 22 }
+      { header: "Status", key: "status", width: 18 }
     ];
     idxWs.mergeCells("A1:F1");
     const banner = idxWs.getCell("A1");
@@ -1269,7 +1269,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     idxWs.getRow(1).height = 28;
 
     const hRow = idxWs.getRow(2);
-    hRow.values = ["Sr", "Form Code", "Full Form Name", "Mapped Sheet Tab", "Record Count", "Data Status"];
+    hRow.values = ["Sr", "Form Code", "Full Form Name", "Mapped Sheet Tab", "Record Count", "Status"];
     hRow.height = 24;
     hRow.eachCell((cell) => {
       cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
@@ -1283,7 +1283,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       const sheetName = dataSheetNames.get(m.slug) || "";
       const dbRows = existingBySlug.get(m.slug) || [];
       const recCnt = dataScope === "existing" ? dbRows.length : (dataScope === "sample" ? 1 : 0);
-      const statusTxt = recCnt > 0 ? "HAS DATA" : "NO DATA";
+      const statusTxt = recCnt > 0 ? "HAS DATA" : "EMPTY";
       const safeTarget = String(sheetName || "").replace(/'/g, "''");
       const r = idxWs.addRow({
         sr: idx + 1,
@@ -1313,23 +1313,23 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     });
   }
 
-  // 1. GROUP_GUIDE summary sheet
+  // 1. GUIDE_INDEX summary sheet (with mapped upstream/downstream codes + clickable tabs)
   if (includeGuide && groupGuideName) {
     const gWs = wb.addWorksheet(groupGuideName);
     gWs.columns = [
       { header: "Fill Order", key: "order", width: 11 },
       { header: "Group #", key: "group", width: 9 },
-      { header: "Code", key: "code", width: 13 },
-      { header: "Master Name", key: "title", width: 34 },
-      { header: "Storage", key: "storage", width: 11 },
+      { header: "Form Code", key: "code", width: 13 },
+      { header: "Full Form Name", key: "title", width: 34 },
+      { header: "Mapped Guide Tab", key: "guideSheet", width: 28 },
+      { header: "Field Count", key: "fieldCount", width: 12 },
+      { header: "Upstream Parents", key: "parents", width: 34 },
+      { header: "Downstream Children", key: "children", width: 34 },
       { header: "Live Total", key: "total", width: 11 },
       { header: "Active", key: "active", width: 10 },
       { header: "Status", key: "status", width: 18 },
-      { header: "Missing Parent(s)", key: "missing", width: 34 },
-      { header: "Field Count", key: "fieldCount", width: 12 },
-      { header: "Data Sheet", key: "dataSheet", width: 20 },
-      { header: "Guide Sheet", key: "guideSheet", width: 20 },
-      { header: "DB Table / FK", key: "dbTable", width: 36 }
+      { header: "Missing Parent(s)", key: "missing", width: 30 },
+      { header: "Data Sheet", key: "dataSheet", width: 24 }
     ];
     styleHeaderRow(gWs, 13, "FF0F172A", 25);
 
@@ -1342,33 +1342,39 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         const pc = counts[e.targetSlug] || { active: 0, draft: 0 };
         return (pc.active + pc.draft) === 0;
       });
+      const parentsTxt = (profile.parents || []).map((p) => `${p.targetCode} ${p.targetTitle}`).join(" · ") || "None (Root)";
+      const childrenTxt = (profile.children || []).slice(0, 10).map((ch) => `${ch.sourceCode} ${ch.sourceTitle}`).join(" · ") || "None";
       const statusTxt = missingParents.length ? "Missing Parent" : "Ready";
+      const gTab = guideSheetNames.get(m.slug);
       const row = gWs.addRow({
         order: idx + 1,
         group: safeExcelCell(groupNumber),
         code: safeExcelCell(m.code),
         title: safeExcelCell(m.title),
-        storage: safeExcelCell(m.storageType),
+        guideSheet: gTab ? { text: gTab, hyperlink: `#'${String(gTab).replace(/'/g, "''")}'!A1` } : "",
+        fieldCount: fields.length,
+        parents: safeExcelCell(parentsTxt),
+        children: safeExcelCell(childrenTxt),
         total: c.total,
         active: c.active,
         status: safeExcelCell(statusTxt),
         missing: safeExcelCell(missingParents.map((p) => `${p.targetCode} ${p.targetTitle}`).join(", ") || "—"),
-        fieldCount: fields.length,
-        dataSheet: safeExcelCell(dataSheetNames.get(m.slug) || deriveExcelDataSheet(m.code)),
-        guideSheet: guideSheetNames.get(m.slug)
-          ? { text: guideSheetNames.get(m.slug), hyperlink: `#'${String(guideSheetNames.get(m.slug)).replace(/'/g, "''")}'!A1` }
-          : "",
-        dbTable: safeExcelCell(m.fkTable || "")
+        dataSheet: dataSheetNames.get(m.slug)
+          ? { text: dataSheetNames.get(m.slug), hyperlink: `#'${String(dataSheetNames.get(m.slug)).replace(/'/g, "''")}'!A1` }
+          : safeExcelCell(deriveExcelDataSheet(m.code))
       });
-      if (guideSheetNames.get(m.slug)) {
+      if (gTab) {
         row.getCell("guideSheet").font = { color: { argb: "FF0369A1" }, underline: true, bold: true };
+      }
+      if (dataSheetNames.get(m.slug)) {
+        row.getCell("dataSheet").font = { color: { argb: "FF047857" }, underline: true, bold: true };
       }
       const stCell = row.getCell("status");
       stCell.font = { bold: true, color: { argb: missingParents.length ? "FF991B1B" : "FF166534" } };
       stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: missingParents.length ? "FFFEE2E2" : "FFDCFCE7" } };
     });
 
-    // Per-form GUIDE_<CODE> sheets
+    // Per-form G_<CODE>_<ShortName> sheets with Back to GUIDE_INDEX link
     for (let i = 0; i < orderedMasters.length; i++) {
       const m = orderedMasters[i];
       const profile = relEngine.getMasterProfile(m.slug) || { parents: m.parents || [], children: m.children || [] };
@@ -1384,14 +1390,19 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         { header: "Validation Rules", key: "rules", width: 38 },
         { header: "Lookup Sheet / Options", key: "lookup", width: 34 },
         { header: "Default", key: "defaultVal", width: 14 },
-        { header: "Sample Value", key: "sampleVal", width: 22 }
+        { header: "Sample Value", key: "sampleVal", width: 24 }
       ];
-      ws.mergeCells("A1:I1");
+      ws.mergeCells("A1:H1");
       const titleCell = ws.getCell("A1");
-      titleCell.value = safeExcelCell(`Group ${groupNumber} · ${deps.GROUP_NAMES[groupNumber]} — ${m.code} ${m.title} (Fill Step #${i + 1})`);
+      titleCell.value = safeExcelCell(`${m.code} — ${m.title} | Group ${groupNumber}: ${deps.GROUP_NAMES[groupNumber]} (Fill Step #${i + 1})`);
       titleCell.font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
       titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
       titleCell.alignment = { vertical: "middle", horizontal: "left" };
+      const backG = ws.getCell("I1");
+      backG.value = { text: "← Back to GUIDE_INDEX", hyperlink: `#'${String(groupGuideName).replace(/'/g, "''")}'!A1` };
+      backG.font = { bold: true, size: 10, color: { argb: "FF7DD3FC" }, underline: true };
+      backG.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      backG.alignment = { vertical: "middle", horizontal: "right" };
       ws.getRow(1).height = 26;
 
       const parentsText = (profile.parents || []).map((p) => `${p.targetCode} ${p.targetTitle}${p.required ? " (*)" : ""}`).join(" · ") || "None (Independent root master)";
@@ -1555,17 +1566,28 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       const effRecCount = dataScope === "existing" ? dbRows.length : (dataScope === "sample" ? 1 : 0);
 
       ws.columns = cols.map((c) => ({ key: c.key, width: c.width }));
-      // Row 1: Clear form identity banner
-      ws.mergeCells(1, 1, 1, Math.max(1, cols.length));
+      // Row 1: Clear form identity banner + clickable Back to INDEX link
+      const totalCols = Math.max(1, cols.length);
+      const bannerColor = effRecCount > 0 ? "FF0F172A" : "FF92400E";
+      if (totalCols >= 2) {
+        ws.mergeCells(1, 1, 1, totalCols - 1);
+      }
       const formBanner = ws.getCell(1, 1);
       formBanner.value = safeExcelCell(
         effRecCount > 0
-          ? `${m.code} — ${m.title} | Saved Records: ${effRecCount}`
-          : `${m.code} — ${m.title} | Saved Records: 0 | NO DATA IN DB`
+          ? `${m.code} — ${m.title} | Records: ${effRecCount}`
+          : `${m.code} — ${m.title} | Records: 0 | EMPTY`
       );
       formBanner.font = { bold: true, size: 11.5, color: { argb: "FFFFFFFF" } };
-      formBanner.fill = { type: "pattern", pattern: "solid", fgColor: { argb: effRecCount > 0 ? "FF0F172A" : "FF92400E" } };
+      formBanner.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bannerColor } };
       formBanner.alignment = { vertical: "middle", horizontal: "left" };
+      const backColIdx = totalCols >= 2 ? totalCols : 2;
+      const backIdxCell = ws.getCell(1, backColIdx);
+      backIdxCell.value = { text: "← Back to INDEX", hyperlink: `#'${String(dataIndexName || "INDEX").replace(/'/g, "''")}'!A1` };
+      backIdxCell.font = { bold: true, size: 10, color: { argb: "FF7DD3FC" }, underline: true };
+      backIdxCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bannerColor } };
+      backIdxCell.alignment = { vertical: "middle", horizontal: "right" };
+      if (totalCols === 1) ws.getColumn(2).width = 18;
       ws.getRow(1).height = 26;
 
       // Row 2: Exact Register / Template column headers
@@ -1850,13 +1872,13 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
       { header: "Sr", key: "sr", width: 7 },
       { header: "Group #", key: "grp", width: 9 },
       { header: "Form Code", key: "code", width: 14 },
-      { header: "Full Form Name", key: "title", width: 38 },
-      { header: "Mapped Guide Tab", key: "tab", width: 32 },
+      { header: "Full Form Name", key: "title", width: 36 },
+      { header: "Mapped Guide Tab", key: "tab", width: 30 },
       { header: "Field Count", key: "flds", width: 12 },
-      { header: "Parents", key: "parents", width: 10 },
-      { header: "Children", key: "children", width: 10 },
+      { header: "Upstream Parents", key: "parents", width: 36 },
+      { header: "Downstream Children", key: "children", width: 36 },
       { header: "Live Records", key: "recs", width: 13 },
-      { header: "Status", key: "status", width: 18 }
+      { header: "Status", key: "status", width: 16 }
     ];
     idxWs.mergeCells("A1:J1");
     const bCell = idxWs.getCell("A1");
@@ -1866,7 +1888,7 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
     bCell.alignment = { vertical: "middle", horizontal: "left" };
     idxWs.getRow(1).height = 28;
     const hRow = idxWs.getRow(2);
-    hRow.values = ["Sr", "Group #", "Form Code", "Full Form Name", "Mapped Guide Tab", "Field Count", "Parents", "Children", "Live Records", "Status"];
+    hRow.values = ["Sr", "Group #", "Form Code", "Full Form Name", "Mapped Guide Tab", "Field Count", "Upstream Parents", "Downstream Children", "Live Records", "Status"];
     hRow.height = 24;
     hRow.eachCell((cell) => {
       cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
@@ -1885,8 +1907,8 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
         title: safeExcelCell(g.title),
         tab: { text: tab, hyperlink: `#'${String(tab).replace(/'/g, "''")}'!A1` },
         flds: g.fields.length,
-        parents: g.upstreamParents.length,
-        children: g.downstreamChildren.length,
+        parents: safeExcelCell(g.upstreamParents.map((p) => `${p.code} ${p.title}`).join(" · ") || "None (Root)"),
+        children: safeExcelCell(g.downstreamChildren.slice(0, 12).map((c) => `${c.code} ${c.title}`).join(" · ") || "None"),
         recs: g.counts.total,
         status: safeExcelCell(g.status)
       });
@@ -1900,13 +1922,19 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
       const ws = wb.addWorksheet(sheetNameBySlug.get(g.slug));
       ws.columns = [
         { width: 8 }, { width: 22 }, { width: 26 }, { width: 13 }, { width: 13 },
-        { width: 34 }, { width: 30 }, { width: 14 }, { width: 22 }
+        { width: 34 }, { width: 30 }, { width: 14 }, { width: 24 }
       ];
-      ws.mergeCells("A1:I1");
+      ws.mergeCells("A1:H1");
       const tCell = ws.getCell("A1");
       tCell.value = safeExcelCell(`#${g.sectionNumber} · ${g.code} — ${g.title} (Group ${g.group}: ${g.groupName})`);
       tCell.font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
       tCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      tCell.alignment = { vertical: "middle", horizontal: "left" };
+      const backG = ws.getCell("I1");
+      backG.value = { text: "← Back to GUIDE_INDEX", hyperlink: `#'${String(indexName).replace(/'/g, "''")}'!A1` };
+      backG.font = { bold: true, size: 10, color: { argb: "FF7DD3FC" }, underline: true };
+      backG.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      backG.alignment = { vertical: "middle", horizontal: "right" };
       ws.getRow(1).height = 26;
 
       // Identity
@@ -1949,7 +1977,7 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
   }
 
   // format === "docx"
-  const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, HeadingLevel, PageBreak, AlignmentType, ShadingType } = docx;
+  const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, HeadingLevel, PageBreak, AlignmentType, ShadingType, Bookmark, InternalHyperlink } = docx;
   const makeCell = (text, optsCell = {}) => new TableCell({
     width: optsCell.width ? { size: optsCell.width, type: WidthType.PERCENTAGE } : undefined,
     shading: optsCell.fill ? { type: ShadingType.CLEAR, color: "auto", fill: optsCell.fill } : undefined,
@@ -1957,12 +1985,21 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
       children: [new TextRun({ text: String(text ?? ""), bold: Boolean(optsCell.bold), size: optsCell.size || 16, color: optsCell.color || "0F172A" })]
     })]
   });
+  const makeLinkCell = (text, anchorId, optsCell = {}) => new TableCell({
+    width: optsCell.width ? { size: optsCell.width, type: WidthType.PERCENTAGE } : undefined,
+    children: [new Paragraph({
+      children: [new InternalHyperlink({
+        anchor: anchorId,
+        children: [new TextRun({ text: String(text ?? ""), bold: Boolean(optsCell.bold), size: optsCell.size || 16, color: "0369A1", underline: {} })]
+      })]
+    })]
+  });
 
   const children = [
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 400, after: 120 },
-      children: [new TextRun({ text: "RAJA LOGISTICS ERP", bold: true, size: 42, color: "193247" })]
+      children: [new Bookmark({ id: "toc_top", children: [new TextRun({ text: "RAJA LOGISTICS ERP", bold: true, size: 42, color: "193247" })] })]
     }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -1972,7 +2009,7 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
     new Paragraph({
       heading: HeadingLevel.HEADING_2,
       spacing: { before: 200, after: 100 },
-      children: [new TextRun({ text: "Table of Contents", bold: true, color: "193247" })]
+      children: [new TextRun({ text: "Table of Contents (click any form to jump)", bold: true, color: "193247" })]
     }),
     new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1989,9 +2026,9 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
         }),
         ...guideItems.map((g) => new TableRow({
           children: [
-            makeCell(g.sectionNumber),
-            makeCell(g.code, { bold: true }),
-            makeCell(g.title),
+            makeLinkCell(`Sec ${g.sectionNumber}`, `sec_${g.sectionNumber}`, { bold: true }),
+            makeLinkCell(g.code, `sec_${g.sectionNumber}`, { bold: true }),
+            makeLinkCell(g.title, `sec_${g.sectionNumber}`),
             makeCell(`${g.group} · ${g.groupName}`),
             makeCell(g.fields.length)
           ]
@@ -2006,7 +2043,17 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
       new Paragraph({
         heading: HeadingLevel.HEADING_1,
         spacing: { after: 100 },
-        children: [new TextRun({ text: `Section ${g.sectionNumber}: ${g.code} — ${g.title}`, bold: true, size: 28, color: "193247" })]
+        children: [
+          new Bookmark({
+            id: `sec_${g.sectionNumber}`,
+            children: [new TextRun({ text: `Section ${g.sectionNumber}: ${g.code} — ${g.title}`, bold: true, size: 28, color: "193247" })]
+          }),
+          new TextRun({ text: "   " }),
+          new InternalHyperlink({
+            anchor: "toc_top",
+            children: [new TextRun({ text: "↑ Back to TOC", size: 16, color: "0369A1", underline: {} })]
+          })
+        ]
       }),
       new Paragraph({
         spacing: { after: 140 },
