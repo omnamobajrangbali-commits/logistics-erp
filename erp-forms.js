@@ -294,6 +294,8 @@ const erpWindowManager=(()=>{
   syncLaunchModeUi();
   document.addEventListener("keydown",ev=>{
    if(ev.altKey&&!ev.ctrlKey&&!ev.metaKey&&ev.key==="ArrowLeft"){
+    const detail=$("erpModuleScreen");
+    if(!detail||detail.hidden)return;
     ev.preventDefault();
     ev.stopPropagation();
     back();
