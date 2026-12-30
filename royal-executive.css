@@ -1393,3 +1393,175 @@ body{background:radial-gradient(ellipse at 50% -20%,#1b4057 0%,#0b2538 62%)!impo
 #erpGateway .gw-action::after{
   content:none!important;
 }
+
+
+/* RAJA bright royal-petrol refresh — visual-only overrides. */
+:root{
+  --rex-canvas:#eef3f8;
+  --rex-petrol:#123d5c;
+  --rex-petrol-deep:#0d2f47;
+  --rex-card:#ffffff;
+  --rex-card-border:#d8e3ee;
+  --rex-card-shadow:0 10px 28px rgba(15,45,68,.08);
+}
+html,body{
+  min-height:100%;
+  background:#eef3f8!important;
+  color:#183247!important;
+}
+body{
+  background:linear-gradient(180deg,#eef3f8 0%,#f5f8fb 100%)!important;
+}
+#app,#appRoot,#erpApp,.app-shell,.erp-app,.main-content,#mainContent,
+main#mainERPWorkspace,.erp-main-workspace{
+  background:transparent!important;
+}
+.top-header{
+  color:#f8fbff!important;
+  background:linear-gradient(112deg,#123d5c 0%,#0d2f47 100%)!important;
+  border-bottom:3px solid #b9955b!important;
+  box-shadow:0 8px 24px rgba(15,45,68,.16)!important;
+}
+#erpGateway{
+  box-shadow:0 10px 28px rgba(15,45,68,.12)!important;
+}
+#companyModuleContainer :is(.panel,.card,.section-card,.form-card,.form-section,.register-card,.register-panel,.table-panel,.summary-card,.kpi-card,.master-card,.master-panel,.module-panel,.content-card,.ef-mst-folder-tile,.ef-mst-sub-folder,.vm2-sec,.vm2-sec-body,.vm2-kpi,.vm2-table-wrap),
+#companyAccessPanel :is(.welcome-section,.company-section,.company-list-section,.company-save-section),
+#financialPeriodScreen .fy-horizon-card{
+  color:#183247!important;
+  background:#ffffff!important;
+  border:1px solid #d8e3ee!important;
+  box-shadow:0 10px 28px rgba(15,45,68,.08)!important;
+}
+
+/* Module Explorer: bright shell with nine colourful, tactile tiles. */
+#erpModuleWorkspace{
+  color:#183247!important;
+  background:transparent!important;
+}
+#erpModuleWorkspace .erp-explorer-frame{
+  color:#183247!important;
+  background:#ffffff!important;
+  border:1px solid #d8e3ee!important;
+  border-radius:18px!important;
+  padding:0!important;
+  box-shadow:0 10px 28px rgba(15,45,68,.08)!important;
+  overflow:hidden!important;
+}
+#erpModuleWorkspace .erp-explorer-header{
+  color:#f8fbff!important;
+  background:linear-gradient(112deg,#123d5c 0%,#0d2f47 100%)!important;
+  border:0!important;
+  border-bottom:1px solid rgba(255,255,255,.12)!important;
+}
+#erpModuleWorkspace .erp-explorer-header :is(h1,h2,h3,.erp-screen-kicker,.erp-ctx-pill){
+  color:#f8fbff!important;
+}
+#erpModuleWorkspace .erp-module-grid{
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:18px!important;
+  padding:24px!important;
+  background:#f7f9fc!important;
+}
+#erpModuleWorkspace .erp-module-card{
+  box-sizing:border-box!important;
+  min-width:0!important;
+  min-height:176px!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  justify-content:flex-start!important;
+  gap:16px!important;
+  padding:22px 24px!important;
+  color:#183247!important;
+  text-align:left!important;
+  white-space:normal!important;
+  background:#ffffff!important;
+  border:1px solid #e2e8f0!important;
+  border-radius:14px!important;
+  box-shadow:0 5px 16px rgba(15,45,68,.045)!important;
+  transition:all .2s ease!important;
+  transform:translateY(0);
+}
+#erpModuleWorkspace .erp-module-card:hover,
+#erpModuleWorkspace .erp-module-card:focus-visible{
+  transform:translateY(-4px)!important;
+  box-shadow:0 12px 24px rgba(15,45,68,.11)!important;
+  outline:none!important;
+}
+#erpModuleWorkspace .erp-module-card .module-card-number,
+#erpModuleWorkspace .erp-module-card .module-card-open{
+  display:none!important;
+}
+#erpModuleWorkspace .erp-module-card .module-card-icon{
+  box-sizing:border-box!important;
+  display:flex!important;
+  flex:0 0 44px!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:44px!important;
+  height:44px!important;
+  min-width:44px!important;
+  padding:10px!important;
+  border:0!important;
+  border-radius:12px!important;
+  transition:transform .2s ease!important;
+}
+#erpModuleWorkspace .erp-module-card .module-card-icon svg{
+  display:block!important;
+  width:24px!important;
+  height:24px!important;
+  fill:none!important;
+  stroke:currentColor!important;
+  stroke-width:2.3!important;
+  stroke-linecap:round!important;
+  stroke-linejoin:round!important;
+}
+#erpModuleWorkspace .erp-module-card:hover .module-card-icon,
+#erpModuleWorkspace .erp-module-card:focus-visible .module-card-icon{
+  transform:scale(1.08)!important;
+}
+#erpModuleWorkspace .erp-module-card .module-card-copy{
+  display:block!important;
+  width:100%!important;
+  margin:0!important;
+  padding:0!important;
+}
+#erpModuleWorkspace .erp-module-card .module-card-copy strong{
+  display:block!important;
+  color:inherit!important;
+  font-family:"Plus Jakarta Sans","Segoe UI",Arial,sans-serif!important;
+  font-size:16px!important;
+  font-weight:600!important;
+  line-height:1.35!important;
+  letter-spacing:0!important;
+}
+#erpModuleWorkspace .erp-module-card:nth-child(1){--tile-accent:#2563eb;--tile-soft:#eff6ff;--tile-hover:#93c5fd;--tile-glow:rgba(37,99,235,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(2){--tile-accent:#0d9488;--tile-soft:#f0fdfa;--tile-hover:#5eead4;--tile-glow:rgba(13,148,136,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(3){--tile-accent:#0284c7;--tile-soft:#f0f9ff;--tile-hover:#7dd3fc;--tile-glow:rgba(2,132,199,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(4){--tile-accent:#d97706;--tile-soft:#fffbeb;--tile-hover:#fcd34d;--tile-glow:rgba(217,119,6,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(5){--tile-accent:#4338ca;--tile-soft:#eef2ff;--tile-hover:#a5b4fc;--tile-glow:rgba(67,56,202,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(6){--tile-accent:#0f766e;--tile-soft:#ecfdf5;--tile-hover:#6ee7b7;--tile-glow:rgba(15,118,110,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(7){--tile-accent:#dc2626;--tile-soft:#fef2f2;--tile-hover:#fca5a5;--tile-glow:rgba(220,38,38,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(8){--tile-accent:#4f46e5;--tile-soft:#f5f3ff;--tile-hover:#c4b5fd;--tile-glow:rgba(79,70,229,.14)}
+#erpModuleWorkspace .erp-module-card:nth-child(9){--tile-accent:#0369a1;--tile-soft:#f0f9ff;--tile-hover:#7dd3fc;--tile-glow:rgba(3,105,161,.14)}
+#erpModuleWorkspace .erp-module-card .module-card-icon{
+  color:var(--tile-accent)!important;
+  background:var(--tile-soft)!important;
+}
+#erpModuleWorkspace .erp-module-card .module-card-copy strong{
+  color:var(--tile-accent)!important;
+}
+#erpModuleWorkspace .erp-module-card:hover,
+#erpModuleWorkspace .erp-module-card:focus-visible{
+  border-color:var(--tile-hover)!important;
+  box-shadow:0 12px 26px var(--tile-glow)!important;
+}
+@media(max-width:900px){
+  #erpModuleWorkspace .erp-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important;padding:18px!important}
+}
+@media(max-width:560px){
+  #erpModuleWorkspace .erp-module-grid{grid-template-columns:1fr!important;padding:14px!important}
+  #erpModuleWorkspace .erp-module-card{min-height:150px!important;padding:20px!important}
+}
