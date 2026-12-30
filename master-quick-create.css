@@ -65,19 +65,28 @@
 }
 
 .mqc-close {
-  border: 1px solid #486680;
-  background: #0f2232;
-  color: #ffffff;
-  font-size: 18px;
-  line-height: 1;
-  width: 30px;
-  height: 30px;
-  border-radius: 2px;
+  border: 1px solid #486680 !important;
+  background: #0f2232 !important;
+  color: #ffffff !important;
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 30px !important;
+  height: 30px !important;
+  min-width: 30px !important;
+  min-height: 30px !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   cursor: pointer;
   flex-shrink: 0;
 }
 .mqc-close:hover {
-  background: #274864;
+  background: #274864 !important;
 }
 
 .mqc-context {
@@ -137,13 +146,16 @@
 }
 
 .mqc-field > label {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  min-height: 20px;
 }
 .mqc-req {
   color: #b91c1c;
@@ -227,22 +239,42 @@
 .mqc-fk-hint {
   font-family: "Roboto Mono", monospace;
   font-size: 10.5px;
-  color: #15803d;
+  font-weight: 600;
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  padding: 2px 6px;
+  border-radius: 2px;
+  width: fit-content;
 }
 
 .mqc-mini-add {
-  border: none;
-  background: transparent;
-  color: #0369a1;
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
+  border: 1px solid #93c5fd !important;
+  background: #f0f9ff !important;
+  color: #0369a1 !important;
+  font-family: inherit !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
   cursor: pointer;
-  padding: 0;
+  padding: 3px 7px !important;
+  margin: 0 !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .mqc-mini-add:hover {
-  text-decoration: underline;
+  background: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  text-decoration: none;
 }
 
 .mqc-foot {
@@ -263,27 +295,35 @@
 }
 
 .mqc-btn {
-  height: 32px;
-  padding: 0 13px;
-  border: 1px solid #94a3b8;
-  border-radius: 2px;
-  background: #ffffff;
-  color: #0f172a;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
+  height: 32px !important;
+  min-height: 32px !important;
+  line-height: 1 !important;
+  padding: 0 13px !important;
+  margin: 0 !important;
+  border: 1px solid #94a3b8 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font-family: inherit !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  white-space: nowrap;
   cursor: pointer;
 }
 .mqc-btn:hover:not(:disabled) {
-  background: #f1f5f9;
+  background: #f1f5f9 !important;
 }
 .mqc-btn.is-primary {
-  background: #193247;
-  border-color: #193247;
-  color: #ffffff;
+  background: #193247 !important;
+  border-color: #193247 !important;
+  color: #ffffff !important;
 }
 .mqc-btn.is-primary:hover:not(:disabled) {
-  background: #244763;
+  background: #244763 !important;
 }
 .mqc-btn:disabled {
   opacity: 0.55;

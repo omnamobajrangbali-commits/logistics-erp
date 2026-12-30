@@ -402,7 +402,7 @@
             <div class="mqc-field${wideCls}">
               ${labelHtml}
               <div class="mqc-combo-wrap">
-                <input type="text" id="${fid}" class="mqc-input" autocomplete="off" placeholder="${esc(f.placeholder || `Search ${f.label}...`)}">
+                <input type="text" id="${fid}" class="mqc-input" autocomplete="off" placeholder="${esc(f.placeholder || (f.lookup ? `Search ${f.label} by ID, Code or Name...` : `Search ${f.label}...`))}">
                 <div class="mqc-dd" id="${fid}_dd" hidden></div>
               </div>
               <div class="mqc-fk-hint" id="${fid}_fk" hidden></div>
@@ -443,11 +443,14 @@
                 <label for="${uid}_effective_date"><span>Effective Date</span></label>
                 <input type="date" id="${uid}_effective_date" class="mqc-input">
               </div>
-              ${!fields.some((f) => f.key === "description" || f.key === "remarks") ? `
               <div class="mqc-field is-wide">
-                <label for="${uid}_remarks"><span>Description / Remarks</span></label>
-                <textarea id="${uid}_remarks" class="mqc-textarea" rows="2" placeholder="Optional description or remarks"></textarea>
-              </div>` : ""}
+                <label for="${uid}_evidence_ref"><span>Evidence Ref</span></label>
+                <input type="text" id="${uid}_evidence_ref" class="mqc-input" placeholder="Approval / Doc Ref (Optional)">
+              </div>
+              <div class="mqc-field is-wide">
+                <label for="${uid}_remarks"><span>Remarks (Optional)</span></label>
+                <textarea id="${uid}_remarks" class="mqc-textarea" rows="2" placeholder="Optional remarks"></textarea>
+              </div>
             </div>
           </form>
           <div class="mqc-foot">
@@ -526,7 +529,7 @@
           const id = fieldState[`${f.key}_id`];
           const code = fieldState[`${f.key}_code`];
           if (id || code) {
-            fk.textContent = `Linked FK: ${[id ? `#${id}` : "", code || ""].filter(Boolean).join(" · ")}`;
+            fk.textContent = [id ? `ID: #${id}` : "", code ? `Code: ${code}` : ""].filter(Boolean).join("  ·  ");
             fk.hidden = false;
           } else {
             fk.textContent = "";
@@ -662,6 +665,7 @@
           let payload;
           const statusVal = $q("status").value || "ACTIVE";
           const effDateVal = ($q("effective_date")?.value || "").trim();
+          const evidenceRefVal = ($q("evidence_ref")?.value || "").trim();
           const remarksVal = ($q("remarks")?.value || "").trim();
           if (schema.isDepartment) {
             payload = {
@@ -708,6 +712,7 @@
               data,
               status: statusVal,
               effective_date: effDateVal,
+              evidence_ref: evidenceRefVal,
               remarks: remarksVal
             };
           }

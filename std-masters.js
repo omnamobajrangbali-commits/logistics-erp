@@ -215,7 +215,7 @@
             <div class="smx-combo" data-combo-key="${esc(f.key)}" data-combo-multi="${isMulti ? "1" : "0"}">
               ${isMulti ? `<div class="smx-chips" id="${fid}_chips"></div>` : ""}
               <div class="smx-combo-row${f.lookup ? " has-uni-fk-tools" : ""}">
-                <input type="text" id="${fid}" name="${esc(f.key)}" class="smx-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(f.placeholder || (isMulti ? "Search or + Create multiple..." : "Search or + Create..."))}">
+                <input type="text" id="${fid}" name="${esc(f.key)}" class="smx-input" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="${esc(f.placeholder || (isMulti ? "Search ID, Code or Name..." : (f.lookup ? "Search ID, Code or Name..." : "Search or select...")))}">
                 ${fkToolsHtml}
                 <button type="button" class="smx-combo-btn" id="${fid}_btn" tabindex="-1" aria-label="Show ${esc(f.label)} options">▾</button>
               </div>
@@ -648,7 +648,7 @@
       const fkId = fieldValues[`${field.key}_id`];
       const fkCode = fieldValues[`${field.key}_code`];
       if (fkId || fkCode) {
-        hint.textContent = `[${[fkId ? `#${fkId}` : "", fkCode || ""].filter(Boolean).join(" · ")}]`;
+        hint.textContent = `[${[fkId ? `ID #${fkId}` : "", fkCode ? `Code: ${fkCode}` : ""].filter(Boolean).join(" · ")}]`;
         hint.hidden = false;
       } else {
         hint.textContent = "";
