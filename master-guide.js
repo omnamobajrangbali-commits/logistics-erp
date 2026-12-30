@@ -689,8 +689,9 @@
               <option value="missing" ${matrixFilter === "missing" ? "selected" : ""}>Has Missing Parent Warning</option>
             </select>
             <button type="button" class="mg-top-btn" id="${uid}_mSelGrp">Select All Shown (${filtered.length})</button>
+            <button type="button" class="mg-top-btn" id="${uid}_mSelData">Select Only With Data</button>
             <button type="button" class="mg-top-btn" id="${uid}_mSelAll16">Select All 16 Groups (${allMasters.length})</button>
-            <button type="button" class="mg-top-btn" id="${uid}_mClrSel">Clear (${selectedCodes.size})</button>
+            <button type="button" class="mg-top-btn" id="${uid}_mClrSel">Clear Selection (${selectedCodes.size})</button>
             <button type="button" class="mg-top-btn is-primary" id="${uid}_mBulkXlsx">↓ Guide .xlsx</button>
             <button type="button" class="mg-top-btn is-primary" id="${uid}_mBulkDocx" style="background:#0f766e;border-color:#14b8a6;">↓ Guide .docx</button>
             <button type="button" class="mg-top-btn" id="${uid}_mBulkPrint">Print / PDF</button>
@@ -808,6 +809,18 @@
         }).forEach((m) => selectedCodes.add(m.code));
         renderPanel();
       });
+      resolveEl("mSelData")?.addEventListener("click", () => {
+        if (!isAlive()) return;
+        selectedCodes.clear();
+        allMasters.filter((m) => {
+          if (matrixGroup !== "ALL" && m.group !== matrixGroup) return false;
+          const nonSelf = (m.parents || []).filter((e) => !e.selfRef);
+          if (matrixFilter === "independent" && nonSelf.length !== 0) return false;
+          if (matrixFilter === "missing" && !hasMissingParent(m)) return false;
+          return Number(liveCounts[m.slug]?.total ?? liveCounts[m.slug]?.active ?? 0) > 0;
+        }).forEach((m) => selectedCodes.add(m.code));
+        renderPanel();
+      });
       resolveEl("mSelAll16")?.addEventListener("click", () => {
         if (!isAlive()) return;
         allMasters.forEach((m) => selectedCodes.add(m.code));
@@ -832,7 +845,7 @@
           if (chk.checked) selectedCodes.add(chk.dataset.mgSel);
           else selectedCodes.delete(chk.dataset.mgSel);
           const clr = resolveEl("mClrSel");
-          if (clr) clr.textContent = `Clear (${selectedCodes.size})`;
+          if (clr) clr.textContent = `Clear Selection (${selectedCodes.size})`;
         });
       });
       resolveEl("mBulkXlsx")?.addEventListener("click", () => runBulkGuideExport("xlsx", resolveEl("mBulkXlsx")));

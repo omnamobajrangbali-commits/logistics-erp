@@ -994,6 +994,20 @@ function topologicalSortGroupMasters(members) {
   return ordered;
 }
 
+const SENSITIVE_EXPORT_KEY_RE = /password|passwd|secret|token|hash|salt|totp|two_factor|private_key|api_key/i;
+
+function isSafeExportKey(k) {
+  return typeof k === "string" && k.length > 0 && !SENSITIVE_EXPORT_KEY_RE.test(k);
+}
+
+function formatExportDate(val) {
+  if (!val) return "";
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? "" : val.toISOString().slice(0, 19).replace("T", " ");
+  const s = String(val);
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 19).replace("T", " ");
+  return s;
+}
+
 async function fetchGroupExistingRecords(pool, cid, selectedMasters) {
   const bySlug = new Map();
   if (!pool) return bySlug;
@@ -1018,17 +1032,64 @@ async function fetchGroupExistingRecords(pool, cid, selectedMasters) {
     }
   }
 
-  if (selectedMasters.some((m) => m.slug === "vehicle")) {
+  const wantsVehicle = selectedMasters.some((m) => m.slug === "vehicle" || m.slug === "vehicle_register");
+  if (wantsVehicle) {
+    let loaded = false;
     try {
       const r = await pool.query(
-        `SELECT * FROM public.erp_vehicle_master_v2 WHERE company_id = $1 ORDER BY id ASC LIMIT 2000`,
+        `SELECT * FROM public.erp_vehicle_master_v2 WHERE company_id = $1 ORDER BY vehicle_pk ASC LIMIT 2000`,
         [cid]
       );
-      if (r.rows?.length) bySlug.set("vehicle", r.rows);
+      if (r.rows?.length) {
+        if (selectedMasters.some((m) => m.slug === "vehicle")) bySlug.set("vehicle", r.rows);
+        if (selectedMasters.some((m) => m.slug === "vehicle_register")) bySlug.set("vehicle_register", r.rows);
+        loaded = true;
+      }
     } catch (err) {
-      console.warn("GROUP EXPORT [vehicle rows]:", err?.message || err);
+      console.warn("GROUP EXPORT [vehicle_v2 rows]:", err?.message || err);
+    }
+    if (!loaded) {
+      try {
+        const r = await pool.query(
+          `SELECT * FROM public.erp_vehicles WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`,
+          [cid]
+        );
+        if (r.rows?.length) {
+          if (selectedMasters.some((m) => m.slug === "vehicle")) bySlug.set("vehicle", r.rows);
+          if (selectedMasters.some((m) => m.slug === "vehicle_register")) bySlug.set("vehicle_register", r.rows);
+        }
+      } catch (err) {
+        console.warn("GROUP EXPORT [erp_vehicles rows]:", err?.message || err);
+      }
     }
   }
+
+  // Core dedicated tables (company-scoped parameterized queries)
+  const dedicatedQueries = [
+    { slug: "company", sql: `SELECT * FROM public.company_master WHERE company_id = $1 ORDER BY 1 ASC LIMIT 500`, scoped: true },
+    { slug: "branch", sql: `SELECT * FROM public.branch_master WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "department", sql: `SELECT * FROM public.erp_department_master WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "employee", sql: `SELECT * FROM public.employees WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "gl_account", sql: `SELECT * FROM public.gl_accounts WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "gst_rate", sql: `SELECT * FROM public.tcm_gst_service_item WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "tax_classification", sql: `SELECT * FROM public.tcm_gst_service_item WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "tax_tds_tcs", sql: `SELECT * FROM public.tax_section_master ORDER BY 1 ASC LIMIT 2000`, scoped: false },
+    { slug: "admin_rbac", sql: `SELECT * FROM public.erp_roles WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "party_master", sql: `SELECT * FROM public.party_master WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true },
+    { slug: "lead_source", sql: `SELECT * FROM public.lead_sources WHERE company_id = $1 ORDER BY 1 ASC LIMIT 2000`, scoped: true }
+  ];
+
+  const neededDedicated = dedicatedQueries.filter((dq) => !bySlug.has(dq.slug) && selectedMasters.some((m) => m.slug === dq.slug));
+  await Promise.all(
+    neededDedicated.map(async (dq) => {
+      try {
+        const r = await pool.query(dq.sql, dq.scoped ? [cid] : []);
+        if (r.rows?.length) bySlug.set(dq.slug, r.rows);
+      } catch (err) {
+        console.warn(`GROUP EXPORT [${dq.slug} rows]:`, err?.message || err);
+      }
+    })
+  );
 
   return bySlug;
 }
@@ -1086,6 +1147,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
   const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
   const includeGuide = mode === "guide" || mode === "combined";
   const includeData = mode === "data" || mode === "combined";
+  const includeEmpty = opts.includeEmpty === undefined ? true : Boolean(opts.includeEmpty);
 
   const [existingBySlug] = await Promise.all([
     includeData && dataScope === "existing" ? fetchGroupExistingRecords(pool, cid, orderedMasters) : Promise.resolve(new Map())
@@ -1173,7 +1235,11 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
   }
   if (includeData) {
     for (const m of orderedMasters) {
-      dataSheetNames.set(m.slug, makeMappedSheetName("", m.code, m.title, usedSheets));
+      const dbRows = existingBySlug.get(m.slug) || [];
+      const shouldCreateSheet = dataScope !== "existing" || includeEmpty || dbRows.length > 0;
+      if (shouldCreateSheet) {
+        dataSheetNames.set(m.slug, makeMappedSheetName("", m.code, m.title, usedSheets));
+      }
     }
     for (const target of lookupDataMap.keys()) {
       const desc = deps.describeLookupTarget(target);
@@ -1190,9 +1256,9 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       { header: "Sr", key: "sr", width: 7 },
       { header: "Form Code", key: "code", width: 14 },
       { header: "Full Form Name", key: "title", width: 38 },
-      { header: "Sheet Tab Name", key: "sheet", width: 30 },
+      { header: "Mapped Sheet Tab", key: "sheet", width: 32 },
       { header: "Record Count", key: "count", width: 15 },
-      { header: "Status", key: "status", width: 24 }
+      { header: "Data Status", key: "status", width: 22 }
     ];
     idxWs.mergeCells("A1:F1");
     const banner = idxWs.getCell("A1");
@@ -1203,7 +1269,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     idxWs.getRow(1).height = 28;
 
     const hRow = idxWs.getRow(2);
-    hRow.values = ["Sr", "Form Code", "Full Form Name", "Sheet Tab Name", "Record Count", "Status"];
+    hRow.values = ["Sr", "Form Code", "Full Form Name", "Mapped Sheet Tab", "Record Count", "Data Status"];
     hRow.height = 24;
     hRow.eachCell((cell) => {
       cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
@@ -1214,24 +1280,36 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     idxWs.autoFilter = { from: "A2", to: "F2" };
 
     orderedMasters.forEach((m, idx) => {
-      const sheetName = dataSheetNames.get(m.slug);
+      const sheetName = dataSheetNames.get(m.slug) || "";
       const dbRows = existingBySlug.get(m.slug) || [];
       const recCnt = dataScope === "existing" ? dbRows.length : (dataScope === "sample" ? 1 : 0);
-      const statusTxt = recCnt > 0 ? "Has Data" : "Empty - Headers Only";
+      const statusTxt = recCnt > 0 ? "HAS DATA" : "NO DATA";
       const safeTarget = String(sheetName || "").replace(/'/g, "''");
       const r = idxWs.addRow({
         sr: idx + 1,
         code: safeExcelCell(m.code),
         title: safeExcelCell(m.title),
-        sheet: { text: sheetName, hyperlink: `#'${safeTarget}'!A1` },
+        sheet: sheetName ? { text: sheetName, hyperlink: `#'${safeTarget}'!A1` } : safeExcelCell("Skipped (Empty)"),
         count: recCnt,
         status: safeExcelCell(statusTxt)
       });
       const linkCell = r.getCell("sheet");
-      linkCell.font = { color: { argb: "FF0369A1" }, underline: true, bold: true };
+      if (sheetName) {
+        linkCell.font = { color: { argb: "FF0369A1" }, underline: true, bold: true };
+      } else {
+        linkCell.font = { color: { argb: "FF64748B" }, italic: true };
+      }
       const stCell = r.getCell("status");
-      stCell.font = { bold: true, color: { argb: recCnt > 0 ? "FF166534" : "FF92400E" } };
-      stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: recCnt > 0 ? "FFDCFCE7" : "FFFEF3C7" } };
+      if (recCnt > 0) {
+        stCell.font = { bold: true, color: { argb: "FF166534" } };
+        stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFDCFCE7" } };
+      } else if (sheetName) {
+        stCell.font = { bold: true, color: { argb: "FF92400E" } };
+        stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
+      } else {
+        stCell.font = { bold: true, color: { argb: "FF64748B" } };
+        stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+      }
     });
   }
 
@@ -1367,62 +1445,123 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     }
   }
 
-  // 2. Per-form ${CODE}_DATA sheets
+  // 2. Per-form <CODE>_<ShortFormName> data sheets (Register parity)
   if (includeData) {
     const STATUS_OPTS = ["DRAFT", "ACTIVE", "INACTIVE"];
     for (const m of orderedMasters) {
       const sheetName = dataSheetNames.get(m.slug);
+      if (!sheetName) continue; // Skipped empty form when includeEmpty === false
       const ws = wb.addWorksheet(sheetName);
       const stdSchema = BY_SLUG[m.slug] || null;
-      const isVehV2 = m.slug === "vehicle" && vehicleV2Schema && Array.isArray(vehicleV2Schema.FIELDS);
-      const schemaFields = stdSchema?.fields
-        ? stdSchema.fields
-        : isVehV2
-          ? vehicleV2Schema.FIELDS
-          : buildFieldsGuide(m, relEngine.getMasterProfile(m.slug) || { parents: m.parents || [] }, graph).map((f) => ({
-              key: f.key,
-              label: f.label,
-              type: f.type,
-              req: f.required,
-              multi: f.multi,
-              lookup: f.lookup,
-              options: f.options,
-              def: f.defaultVal,
-              sample: f.sampleVal
-            }));
-
-      const cols = [];
-      for (const f of schemaFields) {
-        if (f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
-          cols.push({ key: `${f.key}_id`, header: `${f.label} ID`, width: 14, role: "fk_id", field: f });
-          cols.push({ key: `${f.key}_code`, header: `${f.label} Code`, width: 16, role: "fk_code", field: f });
-          cols.push({ key: f.key, header: `${f.label}${f.req || f.required ? " *" : ""}`, width: Math.max(18, String(f.label || "").length + 6), role: "fk_name", field: f });
-        } else {
-          cols.push({
-            key: f.key,
-            header: `${f.label}${f.req || f.required ? " *" : ""}`,
-            width: Math.max(16, String(f.label || "").length + 6),
-            role: "data",
-            field: f
-          });
-        }
-      }
-      cols.push({ key: "status", header: "Status *", width: 13, role: "status" });
-      cols.push({ key: "effective_date", header: "Effective Date", width: 15, role: "meta" });
-      cols.push({ key: "evidence_ref", header: "Evidence Ref", width: 20, role: "meta" });
-      cols.push({ key: "remarks", header: "Remarks", width: 26, role: "meta" });
-
+      const isVehV2 = (m.slug === "vehicle" || m.slug === "vehicle_register") && vehicleV2Schema && Array.isArray(vehicleV2Schema.FIELDS);
       const dbRows = existingBySlug.get(m.slug) || [];
+      const hasRawDedicatedRows = !stdSchema && !isVehV2 && dataScope === "existing" && dbRows.length > 0 && !dbRows[0].payload;
+
+      let cols = [];
+      if (stdSchema && Array.isArray(stdSchema.fields)) {
+        // Exact std-masters-api.js Register Export parity
+        cols.push({ key: "record_id", header: stdSchema.idLabel || "Record ID", width: 14, role: "record_id" });
+        for (const f of stdSchema.fields) {
+          if (f.lookup && f.type === "combo" && !f.multi) {
+            cols.push({ key: `${f.key}_id`, header: `${f.label} ID`, width: 14, role: "fk_id", field: f });
+            cols.push({ key: `${f.key}_code`, header: `${f.label} Code`, width: 16, role: "fk_code", field: f });
+            cols.push({ key: f.key, header: `${f.label}${dataScope !== "existing" && (f.req || f.required) ? " *" : ""}`, width: Math.max(18, String(f.label || "").length + 6), role: "fk_name", field: f });
+          } else {
+            cols.push({
+              key: f.key,
+              header: `${f.label}${dataScope !== "existing" && (f.req || f.required) ? " *" : ""}`,
+              width: Math.max(16, String(f.label || "").length + 6),
+              role: "data",
+              field: f
+            });
+          }
+        }
+        cols.push(
+          { key: "status", header: dataScope === "existing" ? "Status" : "Status *", width: 13, role: "status" },
+          { key: "effective_date", header: "Effective Date", width: 15, role: "meta" },
+          { key: "evidence_ref", header: "Evidence Ref", width: 20, role: "meta" },
+          { key: "remarks", header: "Remarks", width: 26, role: "meta" },
+          { key: "updated_at", header: "Updated At", width: 20, role: "meta" }
+        );
+      } else if (isVehV2 && (!dbRows.length || dbRows[0].data)) {
+        // Exact vehicle-master-v2-api.js Register Export parity
+        cols.push(
+          { key: "vehicle_code", header: "Vehicle ID", width: 14, role: "record_id" },
+          { key: "status", header: dataScope === "existing" ? "Status" : "Status *", width: 12, role: "status" }
+        );
+        for (const f of vehicleV2Schema.FIELDS) {
+          if (f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
+            cols.push({ key: `${f.key}_id`, header: `${f.label} ID`, width: 14, role: "fk_id", field: f });
+            cols.push({ key: `${f.key}_code`, header: `${f.label} Code`, width: 16, role: "fk_code", field: f });
+            cols.push({ key: f.key, header: `${f.label}${dataScope !== "existing" && (f.req || f.required) ? " *" : ""}`, width: Math.max(18, String(f.label || "").length + 6), role: "fk_name", field: f });
+          } else {
+            cols.push({
+              key: f.key,
+              header: `${f.label}${dataScope !== "existing" && (f.req || f.required) ? " *" : ""}`,
+              width: Math.max(16, String(f.label || "").length + 6),
+              role: "data",
+              field: f
+            });
+          }
+        }
+      } else if (hasRawDedicatedRows) {
+        const keySet = [];
+        for (const row of dbRows.slice(0, 25)) {
+          for (const k of Object.keys(row || {})) {
+            if (isSafeExportKey(k) && !keySet.includes(k)) keySet.push(k);
+          }
+        }
+        cols = keySet.map((k) => ({
+          key: k,
+          header: k.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
+          width: Math.min(34, Math.max(14, k.length + 5)),
+          role: k.toLowerCase() === "status" ? "status" : "data"
+        }));
+      } else {
+        const schemaFields = buildFieldsGuide(m, relEngine.getMasterProfile(m.slug) || { parents: m.parents || [] }, graph).map((f) => ({
+          key: f.key,
+          label: f.label,
+          type: f.type,
+          req: f.required,
+          multi: f.multi,
+          lookup: f.lookup,
+          options: f.options,
+          def: f.defaultVal,
+          sample: f.sampleVal
+        }));
+        for (const f of schemaFields) {
+          if (f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
+            cols.push({ key: `${f.key}_id`, header: `${f.label} ID`, width: 14, role: "fk_id", field: f });
+            cols.push({ key: `${f.key}_code`, header: `${f.label} Code`, width: 16, role: "fk_code", field: f });
+            cols.push({ key: f.key, header: `${f.label}${dataScope !== "existing" && (f.req || f.required) ? " *" : ""}`, width: Math.max(18, String(f.label || "").length + 6), role: "fk_name", field: f });
+          } else {
+            cols.push({
+              key: f.key,
+              header: `${f.label}${dataScope !== "existing" && (f.req || f.required) ? " *" : ""}`,
+              width: Math.max(16, String(f.label || "").length + 6),
+              role: "data",
+              field: f
+            });
+          }
+        }
+        cols.push(
+          { key: "status", header: dataScope === "existing" ? "Status" : "Status *", width: 13, role: "status" },
+          { key: "effective_date", header: "Effective Date", width: 15, role: "meta" },
+          { key: "evidence_ref", header: "Evidence Ref", width: 20, role: "meta" },
+          { key: "remarks", header: "Remarks", width: 26, role: "meta" }
+        );
+      }
+
       const effRecCount = dataScope === "existing" ? dbRows.length : (dataScope === "sample" ? 1 : 0);
 
       ws.columns = cols.map((c) => ({ key: c.key, width: c.width }));
-      // Row 1: Clear form banner (with NO RECORDS IN DB indicator when empty)
+      // Row 1: Clear form identity banner
       ws.mergeCells(1, 1, 1, Math.max(1, cols.length));
       const formBanner = ws.getCell(1, 1);
       formBanner.value = safeExcelCell(
         effRecCount > 0
-          ? `${m.code} — ${m.title} | Records: ${effRecCount}`
-          : `${m.code} — ${m.title} | Records: 0 | NO RECORDS IN DB`
+          ? `${m.code} — ${m.title} | Saved Records: ${effRecCount}`
+          : `${m.code} — ${m.title} | Saved Records: 0 | NO DATA IN DB`
       );
       formBanner.font = { bold: true, size: 11.5, color: { argb: "FFFFFFFF" } };
       formBanner.fill = { type: "pattern", pattern: "solid", fgColor: { argb: effRecCount > 0 ? "FF0F172A" : "FF92400E" } };
@@ -1431,14 +1570,14 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
 
       // Row 2: Exact Register / Template column headers
       const hdr = ws.getRow(2);
-      hdr.values = cols.map((c) => c.header);
+      hdr.values = cols.map((c) => safeExcelCell(c.header));
       hdr.height = 24;
       hdr.eachCell((cell, idx) => {
         const col = cols[idx - 1];
         cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
         const color = col?.role === "fk_id" || col?.role === "fk_code"
           ? "FF0369A1"
-          : (col?.field?.req || col?.field?.required || col?.role === "status" ? "FF193247" : "FF334155");
+          : (col?.role === "record_id" || col?.field?.req || col?.field?.required || col?.role === "status" ? "FF193247" : "FF334155");
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: color } };
         cell.alignment = { vertical: "middle", horizontal: "left" };
       });
@@ -1448,25 +1587,37 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       // Row 3+: Records (or sample row if requested)
       if (dataScope === "existing" && dbRows.length) {
         for (const r of dbRows) {
-          const payload = r.payload && typeof r.payload === "object" ? r.payload : r;
+          const payload = (r.payload && typeof r.payload === "object")
+            ? r.payload
+            : ((r.data && typeof r.data === "object") ? r.data : r);
           const rowVals = cols.map((c) => {
+            if (c.key === "record_id") return safeExcelCell(r.record_id ?? r.record_code ?? "");
+            if (c.key === "vehicle_code") return safeExcelCell(r.vehicle_code ?? r.reg_no ?? "");
             if (c.role === "status") {
               return safeExcelCell(r.status || (r.is_active === false ? "INACTIVE" : "ACTIVE"));
             }
-            if (c.key === "effective_date") return safeExcelCell(r.effective_date || payload.effective_date || "");
+            if (c.key === "effective_date") return safeExcelCell(formatExportDate(r.effective_date || payload.effective_date || ""));
             if (c.key === "evidence_ref") return safeExcelCell(r.evidence_ref || payload.evidence_ref || "");
             if (c.key === "remarks") return safeExcelCell(r.remarks || payload.remarks || "");
-            const rawVal = payload[c.key] ?? r[c.key] ?? "";
-            return safeExcelCell(Array.isArray(rawVal) ? rawVal.join(", ") : rawVal);
+            if (c.key === "updated_at") return safeExcelCell(formatExportDate(r.updated_at || ""));
+            const rawVal = payload[c.key] !== undefined ? payload[c.key] : (r[c.key] ?? "");
+            if (c.field?.type === "toggle") return rawVal ? "YES" : "NO";
+            if (rawVal instanceof Date) return safeExcelCell(formatExportDate(rawVal));
+            if (Array.isArray(rawVal)) return safeExcelCell(rawVal.join(", "));
+            if (rawVal && typeof rawVal === "object") return safeExcelCell(JSON.stringify(rawVal));
+            return safeExcelCell(rawVal);
           });
           ws.addRow(rowVals);
         }
       } else if (dataScope === "sample") {
         const rowVals = cols.map((c) => {
+          if (c.key === "record_id") return "AUTO";
+          if (c.key === "vehicle_code") return "VHC-SAMPLE-01";
           if (c.role === "status") return "DRAFT";
           if (c.key === "effective_date") return "2026-04-01";
           if (c.key === "evidence_ref") return "";
           if (c.key === "remarks") return "Sample row (replace before importing)";
+          if (c.key === "updated_at") return "";
           const f = c.field;
           if (f && f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
             const recs = (lookupDataMap.get(f.lookup) || []).filter((r) => String(r.status || "ACTIVE").toUpperCase() === "ACTIVE");
@@ -1700,8 +1851,8 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
       { header: "Group #", key: "grp", width: 9 },
       { header: "Form Code", key: "code", width: 14 },
       { header: "Full Form Name", key: "title", width: 38 },
-      { header: "Sheet Tab Name", key: "tab", width: 30 },
-      { header: "Fields", key: "flds", width: 10 },
+      { header: "Mapped Guide Tab", key: "tab", width: 32 },
+      { header: "Field Count", key: "flds", width: 12 },
       { header: "Parents", key: "parents", width: 10 },
       { header: "Children", key: "children", width: 10 },
       { header: "Live Records", key: "recs", width: 13 },
@@ -1715,7 +1866,7 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
     bCell.alignment = { vertical: "middle", horizontal: "left" };
     idxWs.getRow(1).height = 28;
     const hRow = idxWs.getRow(2);
-    hRow.values = ["Sr", "Group #", "Form Code", "Full Form Name", "Sheet Tab Name", "Fields", "Parents", "Children", "Live Records", "Status"];
+    hRow.values = ["Sr", "Group #", "Form Code", "Full Form Name", "Mapped Guide Tab", "Field Count", "Parents", "Children", "Live Records", "Status"];
     hRow.height = 24;
     hRow.eachCell((cell) => {
       cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
@@ -1829,9 +1980,9 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
         new TableRow({
           tableHeader: true,
           children: [
-            makeCell("Sec #", { bold: true, fill: "193247", color: "FFFFFF", width: 8 }),
+            makeCell("Section #", { bold: true, fill: "193247", color: "FFFFFF", width: 10 }),
             makeCell("Form Code", { bold: true, fill: "193247", color: "FFFFFF", width: 15 }),
-            makeCell("Full Form Name", { bold: true, fill: "193247", color: "FFFFFF", width: 42 }),
+            makeCell("Full Form Name", { bold: true, fill: "193247", color: "FFFFFF", width: 40 }),
             makeCell("Group", { bold: true, fill: "193247", color: "FFFFFF", width: 25 }),
             makeCell("Fields", { bold: true, fill: "193247", color: "FFFFFF", width: 10 })
           ]
@@ -2015,9 +2166,10 @@ async function handle(ctx) {
     if (req.method === "POST" && sub === "group-export") {
       const body = typeof readBody === "function" ? await readBody(req, 512 * 1024) : {};
       const out = await buildGroupExportWorkbook(pool, cid, body || {});
+      const safeFile = String(out.fileName || "group_export.xlsx").replace(/[^A-Za-z0-9._-]/g, "_");
       res.writeHead(200, {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": `attachment; filename="${out.fileName}"`,
+        "Content-Disposition": `attachment; filename="${safeFile}"`,
         "Content-Length": out.buffer.length,
         "Cache-Control": "no-store"
       });
@@ -2031,9 +2183,10 @@ async function handle(ctx) {
       if (out.format === "json") {
         return sendJson(res, 200, { success: true, ...out });
       }
+      const safeFile = String(out.fileName || `form_guides.${out.format}`).replace(/[^A-Za-z0-9._-]/g, "_");
       res.writeHead(200, {
         "Content-Type": out.contentType,
-        "Content-Disposition": `attachment; filename="${out.fileName}"`,
+        "Content-Disposition": `attachment; filename="${safeFile}"`,
         "Content-Length": out.buffer.length,
         "Cache-Control": "no-store"
       });

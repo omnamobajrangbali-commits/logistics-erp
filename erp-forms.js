@@ -2300,9 +2300,17 @@ function renderCentralizedMasterWorkspace(host){
 
    let forms=getGroupExportBaseForms(grp);
    const selected=new Set(forms.map(f=>f.code));
-   let outputChoice="combined"; // "data" | "guide" | "combined" | "all_group"
+   let outputChoice="combined"; // "data" | "guide" | "combined" | "all_16_guide"
    let dataScope="existing";    // "existing" | "blank" | "sample"
+   let includeEmpty=true;
    let busy=false;
+
+   const relHeaders=(extra={})=>{
+    const h={...extra};
+    const activeCid=cid();
+    if(/^\d+$/.test(activeCid)&&Number(activeCid)>0)h["x-company-id"]=activeCid;
+    return h;
+   };
 
    backdrop.innerHTML=`
     <div class="ef-gxm-modal">
@@ -2317,9 +2325,9 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-gxm-err" id="efGxmErr" role="alert" hidden></div>
       <div class="ef-gxm-toolbar">
        <div class="ef-gxm-tb-btns">
-        <button type="button" class="ef-gxm-btn-sm" id="efGxmSelAll">Select All</button>
+        <button type="button" class="ef-gxm-btn-sm" id="efGxmSelAll">Select All in Group</button>
         <button type="button" class="ef-gxm-btn-sm" id="efGxmSelWithData">Select Only With Data</button>
-        <button type="button" class="ef-gxm-btn-sm" id="efGxmClearAll">Clear</button>
+        <button type="button" class="ef-gxm-btn-sm" id="efGxmClearAll">Clear Selection</button>
        </div>
        <span class="ef-gxm-count" id="efGxmCount">${selected.size} of ${forms.length} selected</span>
       </div>
@@ -2330,7 +2338,7 @@ function renderCentralizedMasterWorkspace(host){
           <th style="width:34px;"><input type="checkbox" id="efGxmMasterChk" aria-label="Toggle all forms in group" checked></th>
           <th style="width:94px;">Code</th>
           <th>Full Form Name</th>
-          <th style="width:122px;text-align:right;">DB Records</th>
+          <th style="width:138px;text-align:right;">DB Records</th>
           <th style="width:118px;">Parent Status</th>
          </tr>
         </thead>
@@ -2340,7 +2348,7 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-gxm-opts" role="radiogroup" aria-label="Workbook output mode">
        <label class="ef-gxm-radio">
         <input type="radio" name="efGxmMode" value="data">
-        <span><strong>Data Workbook (.xlsx)</strong><small>Clickable INDEX + &lt;CODE&gt;_&lt;ShortName&gt; tabs (Row 1 banner, Row 2 headers, empty forms kept).</small></span>
+        <span><strong>Data Workbook (.xlsx)</strong><small>Clickable INDEX + &lt;CODE&gt;_&lt;ShortName&gt; tabs (Row 1 banner, Row 2 exact Register headers).</small></span>
        </label>
        <label class="ef-gxm-radio">
         <input type="radio" name="efGxmMode" value="guide">
@@ -2372,11 +2380,18 @@ function renderCentralizedMasterWorkspace(host){
          <option value="print">Print / PDF (A4)</option>
         </select>
        </div>
+       <label class="ef-gxm-chk-empty" id="efGxmIncEmptyWrap">
+        <input type="checkbox" id="efGxmIncEmpty" checked>
+        <span>Include empty forms (headers only)</span>
+       </label>
       </div>
      </div>
      <div class="ef-gxm-foot">
       <button type="button" class="ef-gxm-btn-sm" id="efGxmCancel">Cancel</button>
-      <button type="button" class="ef-gxm-primary" id="efGxmDownload">Download Export</button>
+      <div class="ef-gxm-foot-actions">
+       <button type="button" class="ef-gxm-secondary" id="efGxmDownloadAll" title="One-click form-wise export for every form in Group ${escHtml(gNum)}">Export All in Group</button>
+       <button type="button" class="ef-gxm-primary" id="efGxmDownload">Export Selected</button>
+      </div>
      </div>
     </div>`;
 
@@ -2388,6 +2403,8 @@ function renderCentralizedMasterWorkspace(host){
    const masterChk=backdrop.querySelector("#efGxmMasterChk");
    const scopeSel=backdrop.querySelector("#efGxmDataScope");
    const fmtSel=backdrop.querySelector("#efGxmGuideFmt");
+   const incEmptyChk=backdrop.querySelector("#efGxmIncEmpty");
+   const dlAllBtn=backdrop.querySelector("#efGxmDownloadAll");
    const dlBtn=backdrop.querySelector("#efGxmDownload");
 
    const showErr=(msg)=>{
@@ -2401,11 +2418,15 @@ function renderCentralizedMasterWorkspace(host){
     const isGuideOnly=outputChoice==="guide"||isAll16;
     scopeSel.disabled=isGuideOnly;
     fmtSel.disabled=!isGuideOnly;
+    incEmptyChk.disabled=isGuideOnly||dataScope!=="existing";
     const effCount=isAll16?218:selected.size;
     countEl.textContent=isAll16?`All 16 Groups selected`:`${selected.size} of ${forms.length} selected`;
     masterChk.checked=forms.length>0&&selected.size===forms.length;
     masterChk.indeterminate=selected.size>0&&selected.size<forms.length;
+    dlAllBtn.disabled=busy||isAll16||forms.length===0;
+    dlAllBtn.hidden=isAll16;
     dlBtn.disabled=busy||effCount===0;
+    dlBtn.textContent=isAll16?"Export All 16 Groups":(isGuideOnly?`Export Selected Guide (${selected.size})`:`Export Selected (${selected.size})`);
    };
 
    const renderRows=()=>{
@@ -2418,8 +2439,8 @@ function renderCentralizedMasterWorkspace(host){
      const checked=selected.has(f.code)?"checked":"";
      const cnt=Number(f.total||0);
      const cntHtml=cnt>0
-      ?`<span style="color:#166534;font-weight:700;">${cnt} row${cnt===1?"":"s"}</span>`
-      :`<span style="color:#92400e;font-weight:600;">0 rows — Empty</span>`;
+      ?`<span class="ef-gxm-cnt-pill has-data">${cnt} row${cnt===1?"":"s"}</span>`
+      :`<span class="ef-gxm-cnt-pill no-data">0 rows — No Data</span>`;
      const badge=f.missingParent
       ?`<span class="ef-gxm-badge is-missing" title="Missing: ${escHtml(f.missingNames.join(", "))}">Missing Parent</span>`
       :`<span class="ef-gxm-badge is-ready">Ready</span>`;
@@ -2450,7 +2471,7 @@ function renderCentralizedMasterWorkspace(host){
    backdrop.addEventListener("click",(e)=>{if(e.target===backdrop)closeModal();});
    backdrop.querySelector("#efGxmClose").onclick=closeModal;
    backdrop.querySelector("#efGxmCancel").onclick=closeModal;
-   backdrop.querySelector("#efGxmSelAll").onclick=()=>{forms.forEach(f=>selected.add(f.code));renderRows();};
+   backdrop.querySelector("#efGxmSelAll").onclick=()=>{forms.forEach(f=>selected.add(f.code));showErr("");renderRows();};
    backdrop.querySelector("#efGxmSelWithData").onclick=()=>{
     selected.clear();
     const withData=forms.filter(f=>Number(f.total||0)>0);
@@ -2470,14 +2491,15 @@ function renderCentralizedMasterWorkspace(host){
      syncControls();
     });
    });
-   scopeSel.onchange=()=>{dataScope=scopeSel.value;};
+   scopeSel.onchange=()=>{dataScope=scopeSel.value;syncControls();};
+   incEmptyChk.onchange=()=>{includeEmpty=incEmptyChk.checked;};
 
    // Background hydrate live record counts & parent readiness badges from relationship API
    (async()=>{
     const ac=new AbortController();
     const tid=setTimeout(()=>ac.abort(),30000);
     try{
-     const resp=await fetch("/api/master-relationships/graph",{cache:"no-store",credentials:"same-origin",signal:ac.signal});
+     const resp=await fetch("/api/master-relationships/graph",{cache:"no-store",credentials:"same-origin",headers:relHeaders(),signal:ac.signal});
      if(!resp.ok||!backdrop.isConnected)return;
      const data=await resp.json();
      const nodes=(data.masters||[]).filter(m=>String(m.group||"").padStart(2,"0")===gNum);
@@ -2512,21 +2534,23 @@ function renderCentralizedMasterWorkspace(host){
     finally{clearTimeout(tid);}
    })();
 
-   dlBtn.onclick=async()=>{
+   const runExport=async(forceAllInGroup)=>{
     if(busy)return;
     showErr("");
-    const isAll16=outputChoice==="all_16_guide";
+    const isAll16=!forceAllInGroup&&outputChoice==="all_16_guide";
     const isGuideOnly=outputChoice==="guide"||isAll16;
     const guideFmt=fmtSel.value||"xlsx";
-    const formCodes=isAll16?["ALL"]:[...selected];
-    if(!isAll16&&!formCodes.length){
+    const formCodes=(isAll16||forceAllInGroup)?["ALL"]:[...selected];
+    if(!isAll16&&!forceAllInGroup&&!formCodes.length){
      showErr("Please select at least one form.");
      return;
     }
     busy=true;
-    const prevText=dlBtn.textContent;
+    const triggerBtn=forceAllInGroup?dlAllBtn:dlBtn;
+    const prevText=triggerBtn.textContent;
     dlBtn.disabled=true;
-    dlBtn.textContent="Generating…";
+    dlAllBtn.disabled=true;
+    triggerBtn.textContent="Generating…";
     const ac=new AbortController();
     const tid=setTimeout(()=>ac.abort(),60000);
     try{
@@ -2536,7 +2560,7 @@ function renderCentralizedMasterWorkspace(host){
        method:"POST",
        credentials:"same-origin",
        cache:"no-store",
-       headers:{"Content-Type":"application/json"},
+       headers:relHeaders({"Content-Type":"application/json"}),
        signal:ac.signal,
        body:JSON.stringify({groupNumber:isAll16?"ALL":gNum,formCodes,format:apiFmt})
       });
@@ -2565,13 +2589,14 @@ function renderCentralizedMasterWorkspace(host){
       method:"POST",
       credentials:"same-origin",
       cache:"no-store",
-      headers:{"Content-Type":"application/json"},
+      headers:relHeaders({"Content-Type":"application/json"}),
       signal:ac.signal,
       body:JSON.stringify({
        groupNumber:gNum,
        formCodes,
        mode:outputChoice,
-       dataScope
+       dataScope,
+       includeEmpty:Boolean(includeEmpty)
       })
      });
      if(!resp.ok){
@@ -2602,12 +2627,15 @@ function renderCentralizedMasterWorkspace(host){
     }finally{
      clearTimeout(tid);
      busy=false;
-     if(dlBtn.isConnected){
-      dlBtn.textContent=prevText;
+     if(triggerBtn.isConnected){
+      triggerBtn.textContent=prevText;
       syncControls();
      }
     }
    };
+
+   dlAllBtn.onclick=()=>runExport(true);
+   dlBtn.onclick=()=>runExport(false);
   }
 
   window.erpPrintBulkGuides=function(payload){
