@@ -2051,12 +2051,23 @@ if (document.readyState === "loading") {
 
 function updateErpWatch() {
   const now = new Date();
+  const timeParts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(now).map(part => [part.type, part.value])
+  );
+  const dateParts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'long', day: '2-digit', month: 'short', year: 'numeric'
+    }).formatToParts(now).map(part => [part.type, part.value])
+  );
 
-  // Analog Hands Rotation
-  const sec = now.getSeconds();
-  const min = now.getMinutes();
-  const hr = now.getHours();
-
+  const sec = Number(timeParts.second);
+  const min = Number(timeParts.minute);
+  const hr = Number(timeParts.hour);
   const secDeg = sec * 6;
   const minDeg = min * 6 + sec * 0.1;
   const hrDeg = (hr % 12) * 30 + min * 0.5;
@@ -2064,44 +2075,38 @@ function updateErpWatch() {
   const hourHand = document.getElementById('hourHand');
   const minuteHand = document.getElementById('minuteHand');
   const secondHand = document.getElementById('secondHand');
-
   if (hourHand && minuteHand && secondHand) {
     hourHand.style.transform = `rotate(${hrDeg}deg)`;
     minuteHand.style.transform = `rotate(${minDeg}deg)`;
     secondHand.style.transform = `rotate(${secDeg}deg)`;
   }
 
-  // Day & Date Update
-  const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-
+  const displayTime = `${String(hr % 12 || 12).padStart(2, '0')}:${timeParts.minute}:${timeParts.second} ${hr >= 12 ? 'PM' : 'AM'}`;
   const dayEl = document.getElementById('watchDay');
   const dateEl = document.getElementById('watchDate');
+  const timeEl = document.getElementById('watchTime');
+  if (dayEl) dayEl.textContent = String(dateParts.weekday || '').toUpperCase();
+  if (dateEl) dateEl.textContent = `${dateParts.day} ${String(dateParts.month || '').toUpperCase()} ${dateParts.year}`;
+  if (timeEl) timeEl.textContent = displayTime;
 
-  if (dayEl) dayEl.textContent = days[now.getDay()];
-  if (dateEl) {
-    const d = String(now.getDate()).padStart(2, '0');
-    const m = months[now.getMonth()];
-    const y = now.getFullYear();
-    dateEl.textContent = `${d} ${m} ${y}`;
-  }
-
-  // Security Gate: live grandfather pendulum clock (separate IDs; no effect on ERP clocks).
+  // Keep the separate security-panel grandfather clock on the same explicit IST source.
   const securityHour = document.getElementById('securityClockHour');
   const securityMinute = document.getElementById('securityClockMinute');
   const securitySecond = document.getElementById('securityClockSecond');
   const securityTime = document.getElementById('securityClockTime');
   const securityDate = document.getElementById('securityClockDate');
   if (securityHour && securityMinute && securitySecond) {
-    const securitySec = now.getSeconds();
-    const securityMin = now.getMinutes();
-    const securityHr = now.getHours();
-    securityHour.style.transform = `rotate(${(securityHr % 12) * 30 + securityMin * 0.5}deg)`;
-    securityMinute.style.transform = `rotate(${securityMin * 6 + securitySec * 0.1}deg)`;
-    securitySecond.style.transform = `rotate(${securitySec * 6}deg)`;
+    securityHour.style.transform = `rotate(${hrDeg}deg)`;
+    securityMinute.style.transform = `rotate(${minDeg}deg)`;
+    securitySecond.style.transform = `rotate(${secDeg}deg)`;
   }
-  if (securityTime) securityTime.textContent = now.toLocaleTimeString('en-IN', {hour12:true});
-  if (securityDate) securityDate.textContent = now.toLocaleDateString('en-IN', {weekday:'long', day:'2-digit', month:'long', year:'numeric'}).toUpperCase();
+  if (securityTime) securityTime.textContent = displayTime;
+  if (securityDate) {
+    securityDate.textContent = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
+    }).format(now).toUpperCase();
+  }
 }
 
 setInterval(updateErpWatch, 1000);
@@ -2146,6 +2151,7 @@ document.addEventListener("DOMContentLoaded", function () {
           </div>
 
           <div class="m-telemetry">
+            <div class="m-time" id="watchTime">--:--:-- AM</div>
             <div class="m-day" id="watchDay">THURSDAY</div>
             <div class="m-date" id="watchDate">10 DEC 2026</div>
             <div class="m-divider"></div>
