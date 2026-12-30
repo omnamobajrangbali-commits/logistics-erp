@@ -87,7 +87,7 @@ function fmtINR(val){
    MULTI-WINDOW & SPLIT-SCREEN WORKSPACE MANAGER
    ======================================================== */
 const erpWindowManager=(()=>{
- const LAUNCH_MODE_KEY="raja_erp_launch_mode";
+ const LAUNCH_MODE_KEY="raja_erp_launch_mode_v2";
  const panes=new Map();
  let order=[];
  let activeKey=null;
@@ -109,12 +109,12 @@ const erpWindowManager=(()=>{
    const v=localStorage.getItem(LAUNCH_MODE_KEY);
    if(v==="newtab"||v==="split"||v==="tab")return v;
   }catch{}
-  return "newtab";
+  return "tab";
  }
 
  function setLaunchMode(mode){
   wireControls();
-  const m=isCompactDevice()?"tab":((mode==="newtab"||mode==="split"||mode==="tab")?mode:"newtab");
+  const m=isCompactDevice()?"tab":((mode==="newtab"||mode==="split"||mode==="tab")?mode:"tab");
   try{localStorage.setItem(LAUNCH_MODE_KEY,m);}catch{}
   if(m==="split"){
    splitMode=true;

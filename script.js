@@ -1466,7 +1466,7 @@ function initializeERPMainNavigation() {
         const screen = card.dataset.screenCode;
         const item = info[code];
         if (!item || !detail || !explorer) return;
-        const launchMode = window.erpWindowManager?.getLaunchMode?.() || "newtab";
+        const launchMode = window.erpWindowManager?.getLaunchMode?.() || "tab";
         if (launchMode === "newtab") {
             return;
         }
