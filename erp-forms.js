@@ -94,6 +94,7 @@ function fmtINR(val){
 const erpWindowManager=(()=>{
  const LAUNCH_MODE_KEY="raja_erp_launch_mode_v2";
  const panes=new Map();
+ const navigationHistory=[];
  let order=[];
  let activeKey=null;
  let secondaryKey=null;
@@ -256,6 +257,26 @@ const erpWindowManager=(()=>{
   if(btn)btn.hidden=panes.size===0;
  }
 
+ function rememberNavigation(fromKey,toKey){
+  if(!fromKey||fromKey===toKey||!panes.has(fromKey))return;
+  if(navigationHistory[navigationHistory.length-1]!==fromKey)navigationHistory.push(fromKey);
+ }
+
+ function back(){
+  while(navigationHistory.length){
+   const previous=navigationHistory.pop();
+   if(!panes.has(previous))continue;
+   const current=activeKey;
+   activeKey=previous;
+   if(splitMode&&current&&current!==previous)secondaryKey=current;
+   showScreenShell();
+   renderLayout();
+   return true;
+  }
+  showExplorerShell();
+  return false;
+ }
+
  function swapPanes(){
   if(!activeKey||!secondaryKey)return;
   const tmp=activeKey;
@@ -268,6 +289,15 @@ const erpWindowManager=(()=>{
   if(wired)return;
   wired=true;
   syncLaunchModeUi();
+  document.addEventListener("keydown",ev=>{
+   if(ev.altKey&&!ev.ctrlKey&&!ev.metaKey&&ev.key==="ArrowLeft"){
+    ev.preventDefault();
+    ev.stopPropagation();
+    back();
+   }
+  },true);
+  const historyBackBtn=$("erpBackHistoryBtn");
+  if(historyBackBtn)historyBackBtn.addEventListener("click",back);
   document.addEventListener("click",ev=>{
    const modeBtn=ev.target.closest?.(".erp-launch-mode-btn[data-launch-mode]");
    if(modeBtn){
@@ -431,6 +461,7 @@ const erpWindowManager=(()=>{
    return existing.body;
   }
 
+  rememberNavigation(activeKey,winKey);
   const pane=el("div","erp-win-pane");
   pane.dataset.winKey=winKey;
 
@@ -507,6 +538,7 @@ const erpWindowManager=(()=>{
 
  function focus(winKey){
   if(!panes.has(winKey))return false;
+  if(activeKey!==winKey)rememberNavigation(activeKey,winKey);
   showScreenShell();
   if(splitMode&&activeKey&&activeKey!==winKey){
    if(winKey===secondaryKey){
@@ -561,6 +593,7 @@ const erpWindowManager=(()=>{
   panes.forEach(meta=>meta.pane.remove());
   panes.clear();
   order=[];
+  navigationHistory.length=0;
   activeKey=null;
   secondaryKey=null;
   splitMode=false;
@@ -578,6 +611,7 @@ const erpWindowManager=(()=>{
  return{
   mount,
   focus,
+  back,
   close,
   clearAll,
   showExplorerShell,
@@ -1173,7 +1207,7 @@ function renderReportWorkspace(host){
 function renderOpsWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
- <section class="ef-window ef-ops-hub" id="efOpsHub" data-form-code="OPS-HUB">
+ <section class="ef-window ef-ops-hub ef-ops-workspace" id="efOpsHub" data-form-code="OPS-HUB">
   <header class="ef-title">
    <span>OPERATION · FLEET DISPATCH &amp; TRIP EXECUTION</span>
    <span class="erp-form-id-badge">MODULE: OPS</span>
@@ -1185,7 +1219,7 @@ function renderOpsWorkspace(host){
    <div class="ef-ops-notice">
     <div>
      <strong>OPERATIONS EXECUTION WORKSPACE</strong>
-     <p>Operation handles vehicle placement, LR, live transit tracking, POD execution, and operational fleet Compliance (VHC-02) &amp; Maintenance (VHC-03) linked to Vehicle Master (VHC-01).</p>
+     <p>Operation handles vehicle placement, LR / Bilty, live transit tracking, and POD execution.</p>
     </div>
    </div>
    <div class="ef-ops-grid">
@@ -1213,25 +1247,11 @@ function renderOpsWorkspace(host){
      <p>Upload clean signed POD copies, record shortage/damage remarks &amp; push verified trips to Finance billing.</p>
      <strong>Audit-Ready POD Desk</strong>
     </div>
-    <article class="ef-ops-card is-blue">
-     <span>05 · FLEET COMPLIANCE (VHC-02)</span>
-     <h3>Vehicle Compliance</h3>
-     <p>Registration, RTO, Hypothecation, Insurance, Fitness, Permit &amp; statutory compliance entry/mapping linked to Vehicle Master.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpsOpenVhcComp">OPEN VEHICLE COMPLIANCE →</button>
-    </article>
-    <article class="ef-ops-card is-amber">
-     <span>06 · FLEET MAINTENANCE (VHC-03)</span>
-     <h3>Vehicle Maintenance</h3>
-     <p>Service, repair, tyre &amp; maintenance tracking linked directly to Vehicle Master ID.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpsOpenVhcMaint">OPEN VEHICLE MAINTENANCE →</button>
-    </article>
    </div>
   </div>
  </section>`;
 
  $("efOpsTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efOpsOpenVhcComp").onclick=()=>vehicleComplianceMaster({forceReload:true});
- $("efOpsOpenVhcMaint").onclick=()=>vehicleMaintenanceMaster({forceReload:true});
 }
 
 /* ========================================================
@@ -1393,7 +1413,7 @@ function openSalesVoucher(opts={}) {
 function renderFinanceWorkspace(host){
  const ic=k=>window.erpIcons?.[k]||"";
  host.innerHTML=`
- <section class="ef-window ef-ops-hub" id="efFinHub" data-form-code="FIN-HUB">
+ <section class="ef-window ef-ops-hub ef-finance-workspace" id="efFinHub" data-form-code="FIN-HUB">
   <header class="ef-title">
    <span>FINANCE · ACCOUNTING &amp; VOUCHERS</span>
    <span class="erp-form-id-badge">MODULE: 05 · FINANCE (FIN)</span>
@@ -1421,11 +1441,6 @@ function renderFinanceWorkspace(host){
      <p>Record outward invoices with auto-fetched GST defaults, Place of Supply evaluation and balanced journal postings.</p>
      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenSalesVch">OPEN SALES VOUCHER →</button>
     </article>
-    <article class="ef-ops-card is-purple">
-     <span>04 · VEHICLE ACCOUNTING (VHC-04)</span><h3>Vehicle Accounting Mapping</h3>
-     <p>Purchase invoice, supplier, asset GL mapping, loan/hypothecation and Companies Act / IT depreciation linked to Vehicle Master.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenVhcAcct">OPEN VEHICLE ACCOUNTING →</button>
-    </article>
    </div>
   </div>
  </section>`;
@@ -1433,7 +1448,6 @@ function renderFinanceWorkspace(host){
  $("efOpenGlMaster").onclick=()=>openGlMaster();
  $("efOpenPurchaseVch").onclick=()=>openPurchaseVoucher();
  $("efOpenSalesVch").onclick=()=>openSalesVoucher();
- $("efOpenVhcAcct").onclick=()=>vehicleAccountingMaster({forceReload:true});
 }
 
 function renderTaxRegulatoryWorkspace(host){

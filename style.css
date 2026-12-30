@@ -5245,3 +5245,42 @@ body.erp-fullscreen-lock {
   .erp-refresh-circle-btn.is-refresh-burst::before,.erp-refresh-circle-btn.is-refresh-burst::after,
   .erp-refresh-circle-btn.is-refreshing .erp-refresh-icon{animation:none!important}
 }
+
+
+/* RAJA ERP · clean Finance/Operations workspace grids and shared history Back */
+#companyModuleContainer .ef-finance-workspace .ef-ops-grid{
+ display:grid!important;
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ align-items:stretch!important;
+}
+#companyModuleContainer .ef-ops-workspace .ef-ops-grid{
+ display:grid!important;
+ grid-template-columns:repeat(4,minmax(0,1fr))!important;
+ align-items:stretch!important;
+}
+@media(max-width:1100px){
+ #companyModuleContainer .ef-finance-workspace .ef-ops-grid,
+ #companyModuleContainer .ef-ops-workspace .ef-ops-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+}
+@media(max-width:650px){
+ #companyModuleContainer .ef-finance-workspace .ef-ops-grid,
+ #companyModuleContainer .ef-ops-workspace .ef-ops-grid{
+  grid-template-columns:minmax(0,1fr)!important;
+ }
+}
+.erp-win-back-btn{
+ min-width:68px;
+ justify-content:center;
+ padding:0 9px!important;
+ text-transform:none;
+ letter-spacing:0!important;
+}
+@media(max-width:768px){
+ #erpWinBar .erp-win-back-btn{
+  flex:0 0 auto;
+  min-width:68px;
+  min-height:36px;
+ }
+}
