@@ -27,6 +27,8 @@ const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
 const { DEMO_USER, handleDemoRequest } = require("./preview-demo");
+const { getReadiness } = require("./backend-audit-guards");
+let startupSchemaState = "pending";
 
 const PORT = process.env.PORT || 3000;
 
@@ -368,25 +370,10 @@ const server = http.createServer(async (req, res) => {
 // ============================================
 
 if (req.method === "GET" && urlPath === "/health") {
-
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "no-store");
-
-    try {
-
-        await pool.query("SELECT 1");
-
-        return sendJson(res, 200, {
-            ready: true
-        });
-
-    } catch (error) {
-
-        return sendJson(res, 503, {
-            ready: false
-        });
-
-    }
+    const health = await getReadiness({ pool, mockPool, hasDatabaseConfig, schemaState: startupSchemaState });
+    return sendJson(res, health.status, health.body);
 }
     if (req.method === "GET" && urlPath === "/favicon.ico") {
         res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=86400" });
@@ -1409,7 +1396,11 @@ server.keepAliveTimeout = 65000;
 server.headersTimeout = 66000;
 
 async function runStartupSchemas() {
-    if (!hasDatabaseConfig) return;
+    if (!hasDatabaseConfig || pool === mockPool) {
+        startupSchemaState = "degraded";
+        return;
+    }
+    let failures = 0;
     const tasks = [
         ["CRM/EMP", () => crmEmpApi.ensureSchema(pool)],
         ["ENQUIRY DB", () => enquiryDbApi.ensureSchema(pool)],
@@ -1430,9 +1421,11 @@ async function runStartupSchemas() {
         try {
             await fn();
         } catch (err) {
+            failures++;
             console.warn(`${label} schema check warning:`, err?.code || "", err?.message || err);
         }
     }
+    startupSchemaState = failures ? "degraded" : "ready";
 }
 
 server.listen(PORT, "0.0.0.0", () => {
