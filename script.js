@@ -2061,7 +2061,7 @@ function updateErpWatch() {
   const dateParts = Object.fromEntries(
     new Intl.DateTimeFormat('en-IN', {
       timeZone: 'Asia/Kolkata',
-      weekday: 'long', day: '2-digit', month: 'short', year: 'numeric'
+      weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
     }).formatToParts(now).map(part => [part.type, part.value])
   );
 
@@ -2086,7 +2086,7 @@ function updateErpWatch() {
   const dateEl = document.getElementById('watchDate');
   const timeEl = document.getElementById('watchTime');
   if (dayEl) dayEl.textContent = String(dateParts.weekday || '').toUpperCase();
-  if (dateEl) dateEl.textContent = `${dateParts.day} ${String(dateParts.month || '').toUpperCase()} ${dateParts.year}`;
+  if (dateEl) dateEl.textContent = `${String(dateParts.weekday || '').toUpperCase()} - ${dateParts.day} - ${String(dateParts.month || '').toUpperCase()} - ${dateParts.year}`;
   if (timeEl) timeEl.textContent = displayTime;
 
   // Keep the separate security-panel grandfather clock on the same explicit IST source.
@@ -2101,12 +2101,7 @@ function updateErpWatch() {
     securitySecond.style.transform = `rotate(${secDeg}deg)`;
   }
   if (securityTime) securityTime.textContent = displayTime;
-  if (securityDate) {
-    securityDate.textContent = new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
-    }).format(now).toUpperCase();
-  }
+  if (securityDate) securityDate.textContent = `${String(dateParts.weekday || '').toUpperCase()} - ${dateParts.day} - ${String(dateParts.month || '').toUpperCase()} - ${dateParts.year}`;
 }
 
 setInterval(updateErpWatch, 1000);
@@ -2140,10 +2135,18 @@ document.addEventListener("DOMContentLoaded", function () {
           
           <div class="analog-watch-4d">
             <div class="watch-ring"></div>
-            <span class="c-num n12">12</span>
+            <span class="c-num n1">1</span>
+            <span class="c-num n2">2</span>
             <span class="c-num n3">3</span>
+            <span class="c-num n4">4</span>
+            <span class="c-num n5">5</span>
             <span class="c-num n6">6</span>
+            <span class="c-num n7">7</span>
+            <span class="c-num n8">8</span>
             <span class="c-num n9">9</span>
+            <span class="c-num n10">10</span>
+            <span class="c-num n11">11</span>
+            <span class="c-num n12">12</span>
             <div class="c-hand h-hand" id="hourHand"></div>
             <div class="c-hand m-hand" id="minuteHand"></div>
             <div class="c-hand s-hand" id="secondHand"></div>
@@ -2152,8 +2155,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
           <div class="m-telemetry">
             <div class="m-time" id="watchTime">--:--:-- AM</div>
-            <div class="m-day" id="watchDay">THURSDAY</div>
-            <div class="m-date" id="watchDate">10 DEC 2026</div>
+            <div class="m-date" id="watchDate">WEDNESDAY - 30 - DECEMBER - 2026</div>
+            <div class="m-timezone">INDIAN STANDARD TIME</div>
             <div class="m-divider"></div>
             <div class="m-status-row">
               <span class="pulse-dot"></span> SERVER ACTIVE
@@ -2175,30 +2178,23 @@ document.addEventListener("DOMContentLoaded", function () {
 
   gwMain.appendChild(rightBox);
 
-  // Instant Analog Clock Engine
+  // All hands and digital display share the explicit Asia/Kolkata time source.
   function run4dClock() {
     const now = new Date();
-    const sec = now.getSeconds();
-    const min = now.getMinutes();
-    const hr = now.getHours();
-
-    const sEl = document.getElementById("secondHand");
-    const mEl = document.getElementById("minuteHand");
-    const hEl = document.getElementById("hourHand");
-
-    if (sEl) sEl.style.transform = `rotate(${sec * 6}deg)`;
-    if (mEl) mEl.style.transform = `rotate(${min * 6 + sec * 0.1}deg)`;
-    if (hEl) hEl.style.transform = `rotate(${(hr % 12) * 30 + min * 0.5}deg)`;
-
-    const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
-    const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-    const dEl = document.getElementById("watchDay");
-    const dtEl = document.getElementById("watchDate");
-
-    if (dEl) dEl.textContent = days[now.getDay()];
-    if (dtEl) {
-      dtEl.textContent = `${String(now.getDate()).padStart(2, "0")} ${months[now.getMonth()]} ${now.getFullYear()}`;
-    }
+    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
+      timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"
+    }).formatToParts(now).map(p=>[p.type,p.value]));
+    const date = Object.fromEntries(new Intl.DateTimeFormat("en-IN", {
+      timeZone:"Asia/Kolkata",weekday:"long",day:"2-digit",month:"long",year:"numeric"
+    }).formatToParts(now).map(p=>[p.type,p.value]));
+    const sec=Number(parts.second),min=Number(parts.minute),hr=Number(parts.hour);
+    const s=document.getElementById("secondHand"),m=document.getElementById("minuteHand"),h=document.getElementById("hourHand");
+    if(s)s.style.transform=`rotate(${sec*6}deg)`;
+    if(m)m.style.transform=`rotate(${min*6+sec*.1}deg)`;
+    if(h)h.style.transform=`rotate(${(hr%12)*30+min*.5}deg)`;
+    const t=document.getElementById("watchTime"),d=document.getElementById("watchDate");
+    if(t)t.textContent=`${String(hr%12||12).padStart(2,"0")}:${parts.minute}:${parts.second} ${hr>=12?"PM":"AM"}`;
+    if(d)d.textContent=`${String(date.weekday).toUpperCase()} - ${date.day} - ${String(date.month).toUpperCase()} - ${date.year}`;
   }
   setInterval(run4dClock, 1000);
   run4dClock();
