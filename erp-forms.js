@@ -1979,19 +1979,37 @@ function renderCentralizedMasterWorkspace(host){
   return standardMasterGroups;
  }
 
+ const mstClusterDefs=[
+  {key:"core",label:"Core & Finance",nums:["01","02"]},
+  {key:"partner",label:"Partners",nums:["03","04"]},
+  {key:"fleet",label:"Fleet & Operations",nums:["05","06","07","08"]},
+  {key:"maint",label:"Fuel, Maint & Stores",nums:["09","10","11","12"]},
+  {key:"infra",label:"Infra, Risk & Docs",nums:["13","14","15","16"]}
+ ];
+ const mstClusterByNum={};
+ mstClusterDefs.forEach(c=>c.nums.forEach(n=>{mstClusterByNum[n]=c;}));
+
  function renderSidebar(){
   const q=searchQuery.trim().toLowerCase();
+  let lastClusterKey="";
   sideList.innerHTML=standardMasterGroups.map(grp=>{
    const grpAll=allItems.filter(x=>x.groupId===grp.id);
    const grpAct=grpAll.filter(x=>x.ready).length;
    const isSelected=!q&&grp.id===selectedGroupId;
    const hasMatches=q?grpAll.some(it=>(`${grp.num} ${grp.title} ${it.name} ${it.subCode} ${it.seqCode} ${it.note}`).toLowerCase().includes(q)):true;
    const isMuted=(activeFilter==="ACTIVE"&&grpAct===0)||(activeFilter==="PLANNED"&&grpAct===grpAll.length)||(q&&!hasMatches);
-   return `
-    <button type="button" role="option" aria-selected="${isSelected?"true":"false"}" class="mst2-side-item ${isSelected?"is-selected":""} ${isMuted?"is-muted":""}" data-grp-id="${grp.id}">
+   const numStr=String(grp.num||"").padStart(2,"0");
+   const cl=mstClusterByNum[numStr]||{key:"core",label:"Other"};
+   const clusterHead=cl.key!==lastClusterKey
+    ?`<div class="mst2-side-cluster" data-cluster="${cl.key}">${escHtml(cl.label)}</div>`
+    :"";
+   lastClusterKey=cl.key;
+   const isFull=grpAll.length>0&&grpAct===grpAll.length;
+   return `${clusterHead}
+    <button type="button" role="option" aria-selected="${isSelected?"true":"false"}" class="mst2-side-item ${isSelected?"is-selected":""} ${isMuted?"is-muted":""}" data-grp-id="${grp.id}" data-mst-cluster="${cl.key}">
      <span class="mst2-side-num">${grp.num}</span>
      <span class="mst2-side-name">${escHtml(grp.title)}</span>
-     <span class="mst2-side-count ${grpAct>0?"has-act":""}">${grpAct}/${grpAll.length}</span>
+     <span class="mst2-side-count ${grpAct>0?"has-act":""} ${isFull?"is-full":""}">${grpAct}/${grpAll.length}</span>
     </button>`;
   }).join("");
 

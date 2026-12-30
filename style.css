@@ -5284,3 +5284,625 @@ body.erp-fullscreen-lock {
   min-height:36px;
  }
 }
+
+/* ==========================================================================
+   RAJA ERP · EXECUTIVE CONSOLE REDESIGN (2026-12-30)
+   1. Module Explorer (01–09) · 2. FY & Period Control · 3. Company Register
+   ========================================================================== */
+
+/* --- 1. MODULE EXPLORER (01–09) --- */
+#erpModuleWorkspace{
+ background:#e8eef5!important;
+}
+#erpModuleWorkspace .erp-explorer-frame{
+ max-width:1360px;
+ border:1px solid #c2cfde;
+ border-top:0;
+ border-radius:12px;
+ box-shadow:0 14px 36px rgba(15,34,54,.12);
+ background:#f4f7fb;
+}
+#erpModuleWorkspace .erp-explorer-header{
+ background:#0f2236;
+ border-bottom:1px solid #091726;
+ padding:18px 24px;
+ color:#ffffff;
+}
+#erpModuleWorkspace .erp-screen-kicker{
+ background:transparent;
+ border:0;
+ padding:0;
+ border-radius:0;
+ color:#93c5fd;
+ font-size:10px;
+ font-weight:800;
+ letter-spacing:.1em;
+}
+#erpModuleWorkspace .erp-explorer-title-block h2{
+ color:#ffffff;
+ font-size:22px;
+ letter-spacing:.01em;
+ margin:2px 0 4px;
+}
+#erpModuleWorkspace .erp-explorer-context-pills{
+ gap:0;
+ color:#c5d6e8;
+ font-size:11.5px;
+ font-weight:600;
+}
+#erpModuleWorkspace .erp-ctx-pill{
+ background:transparent;
+ border:0;
+ padding:0;
+ border-radius:0;
+ color:#cbd9e8;
+ font-size:11.5px;
+ font-weight:600;
+ letter-spacing:.02em;
+}
+#erpModuleWorkspace .erp-ctx-pill + .erp-ctx-pill::before{
+ content:"·";
+ margin:0 9px;
+ color:#64809e;
+ font-weight:800;
+}
+#erpModuleWorkspace .erp-launch-mode-group{
+ background:rgba(255,255,255,.08);
+ border:1px solid rgba(255,255,255,.18);
+ border-radius:8px;
+}
+#erpModuleWorkspace .erp-launch-mode-label{
+ color:#c5d6e8;
+}
+#erpModuleWorkspace .erp-launch-mode-btn{
+ color:#e2ecf6;
+}
+#erpModuleWorkspace .erp-launch-mode-btn.is-active,
+#erpModuleWorkspace .erp-launch-mode-btn[aria-pressed="true"]{
+ background:#ffffff;
+ color:#0f2236;
+}
+#erpModuleWorkspace #explorerTcodeJump,
+#erpModuleWorkspace #backToFinancialPeriod{
+ background:rgba(255,255,255,.12)!important;
+ border:1px solid rgba(255,255,255,.26)!important;
+ color:#ffffff!important;
+ box-shadow:none!important;
+}
+#erpModuleWorkspace #explorerTcodeJump:hover,
+#erpModuleWorkspace #backToFinancialPeriod:hover{
+ background:rgba(255,255,255,.22)!important;
+}
+#erpModuleWorkspace .erp-module-grid,
+#erpModuleWorkspace #erpModuleExplorer{
+ display:grid!important;
+ grid-template-columns:repeat(3,minmax(0,1fr))!important;
+ gap:16px!important;
+ padding:22px 24px 26px!important;
+ background:#eef2f7!important;
+}
+#erpModuleWorkspace .erp-module-card{
+ --mod-accent:#1d4ed8;
+ --mod-dark:#0f2236;
+ --mod-tint:#eff6ff;
+ --mod-border:#cbd5e1;
+ position:relative!important;
+ display:grid!important;
+ grid-template-columns:1fr auto!important;
+ grid-template-rows:auto 1fr!important;
+ align-items:start!important;
+ gap:14px 12px!important;
+ min-height:132px!important;
+ padding:18px 18px 16px!important;
+ border:1px solid #d1dce8!important;
+ border-top:4px solid var(--mod-accent)!important;
+ border-left:1px solid #d1dce8!important;
+ border-radius:10px!important;
+ background:#ffffff!important;
+ box-shadow:0 2px 8px rgba(15,34,54,.05)!important;
+ color:#0f2236!important;
+ transition:transform .16s cubic-bezier(.16,1,.3,1),box-shadow .16s ease,border-color .16s ease!important;
+}
+#erpModuleWorkspace .erp-module-card[data-module-code="DB"]{--mod-accent:#1d4ed8;--mod-tint:#dbeafe;--mod-dark:#1e3a8a;}
+#erpModuleWorkspace .erp-module-card[data-module-code="CRM"]{--mod-accent:#0e7490;--mod-tint:#cffafe;--mod-dark:#155e75;}
+#erpModuleWorkspace .erp-module-card[data-module-code="MST"]{--mod-accent:#047857;--mod-tint:#d1fae5;--mod-dark:#065f46;}
+#erpModuleWorkspace .erp-module-card[data-module-code="OPS"]{--mod-accent:#c2410c;--mod-tint:#ffedd5;--mod-dark:#9a3412;}
+#erpModuleWorkspace .erp-module-card[data-module-code="FIN"]{--mod-accent:#6d28d9;--mod-tint:#ede9fe;--mod-dark:#5b21b6;}
+#erpModuleWorkspace .erp-module-card[data-module-code="TAX"]{--mod-accent:#be123c;--mod-tint:#ffe4e6;--mod-dark:#9f1239;}
+#erpModuleWorkspace .erp-module-card[data-module-code="RPT"]{--mod-accent:#4338ca;--mod-tint:#e0e7ff;--mod-dark:#3730a3;}
+#erpModuleWorkspace .erp-module-card[data-module-code="HRA"]{--mod-accent:#0369a1;--mod-tint:#e0f2fe;--mod-dark:#0c4a6e;}
+#erpModuleWorkspace .erp-module-card[data-module-code="BUD"]{--mod-accent:#15803d;--mod-tint:#dcfce7;--mod-dark:#14532d;}
+
+#erpModuleWorkspace .module-card-number{
+ grid-column:1;
+ grid-row:1;
+ width:auto!important;
+ height:auto!important;
+ justify-self:start;
+ padding:3px 8px!important;
+ border-radius:4px!important;
+ background:var(--mod-tint)!important;
+ color:var(--mod-dark)!important;
+ font-family:"Roboto Mono",monospace!important;
+ font-size:11px!important;
+ font-weight:800!important;
+ letter-spacing:.04em!important;
+ box-shadow:none!important;
+ font-variant-numeric:tabular-nums;
+}
+#erpModuleWorkspace .module-card-icon{
+ grid-column:2;
+ grid-row:1;
+ width:42px!important;
+ height:42px!important;
+ min-width:42px!important;
+ max-width:42px!important;
+ border-radius:8px!important;
+ background:var(--mod-tint)!important;
+ border:0!important;
+ box-shadow:none!important;
+}
+#erpModuleWorkspace .module-card-icon svg{
+ width:22px!important;
+ height:22px!important;
+ min-width:22px!important;
+ max-width:22px!important;
+ min-height:22px!important;
+ max-height:22px!important;
+ stroke:var(--mod-dark)!important;
+}
+#erpModuleWorkspace .module-card-copy{
+ grid-column:1;
+ grid-row:2;
+ align-self:end;
+ gap:4px!important;
+}
+#erpModuleWorkspace .module-card-copy strong{
+ font-size:15px!important;
+ font-weight:800!important;
+ color:#0f2236!important;
+ letter-spacing:.01em!important;
+}
+#erpModuleWorkspace .module-card-copy small{
+ font-size:12px!important;
+ font-weight:500!important;
+ color:#52667a!important;
+ line-height:1.35!important;
+}
+#erpModuleWorkspace .module-card-open{
+ grid-column:2;
+ grid-row:2;
+ align-self:end;
+ justify-self:end;
+ width:32px!important;
+ height:32px!important;
+ border-radius:7px!important;
+ background:#f1f5f9!important;
+ border:1px solid #d5dfe9!important;
+}
+#erpModuleWorkspace .module-card-open svg{
+ stroke:#334e68!important;
+}
+#erpModuleWorkspace .erp-module-card:hover{
+ border-color:var(--mod-accent)!important;
+ border-top-color:var(--mod-accent)!important;
+ box-shadow:0 12px 26px rgba(15,34,54,.12)!important;
+ transform:translateY(-2px)!important;
+}
+#erpModuleWorkspace .erp-module-card:hover .module-card-open{
+ background:var(--mod-accent)!important;
+ border-color:var(--mod-accent)!important;
+ transform:translateX(2px)!important;
+}
+#erpModuleWorkspace .erp-module-card:hover .module-card-open svg{
+ stroke:#ffffff!important;
+}
+@media(max-width:1024px){
+ #erpModuleWorkspace .erp-module-grid,
+ #erpModuleWorkspace #erpModuleExplorer{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+ }
+}
+@media(max-width:650px){
+ #erpModuleWorkspace .erp-module-grid,
+ #erpModuleWorkspace #erpModuleExplorer{
+  grid-template-columns:1fr!important;
+  padding:14px!important;
+ }
+ #erpModuleWorkspace .erp-module-card{
+  min-height:112px!important;
+ }
+}
+
+/* --- 2. FINANCIAL YEAR & PERIOD SELECTION (FY-CTRL-001) --- */
+#financialPeriodScreen{
+ background:#e8eef5!important;
+ padding:26px 20px!important;
+}
+#financialPeriodScreen .financial-period-bar{
+ max-width:1080px;
+ margin:2.5vh auto 0;
+ padding:0!important;
+ background:#ffffff!important;
+ border:1px solid #c2cfde!important;
+ border-top:0!important;
+ border-radius:12px!important;
+ box-shadow:0 16px 40px rgba(15,34,54,.12)!important;
+ overflow:hidden;
+}
+#financialPeriodScreen .fy-horizon-card .financial-period-heading{
+ margin:0!important;
+ padding:18px 24px!important;
+ background:#0f2236;
+ border-bottom:1px solid #091726;
+ color:#ffffff;
+}
+#financialPeriodScreen .fy-horizon-badge{
+ background:transparent;
+ border:0;
+ padding:0;
+ border-radius:0;
+ color:#93c5fd;
+ font-size:10px;
+ letter-spacing:.09em;
+}
+#financialPeriodScreen .fy-heading-title-row h3{
+ color:#ffffff!important;
+ font-size:20px!important;
+ font-weight:800;
+ letter-spacing:.01em;
+}
+#financialPeriodScreen .erp-screen-code{
+ color:#9bb3cc;
+ font-family:"Roboto Mono",monospace;
+ font-size:11px;
+ font-weight:600;
+}
+#financialPeriodScreen .fy-status-chip{
+ background:rgba(52,211,153,.16);
+ border:1px solid rgba(52,211,153,.4);
+ color:#86efac!important;
+ border-radius:5px;
+}
+#financialPeriodScreen .fy-manage-branches-btn{
+ background:rgba(255,255,255,.12)!important;
+ border:1px solid rgba(255,255,255,.28)!important;
+ color:#ffffff!important;
+ height:34px!important;
+ min-height:34px!important;
+}
+#financialPeriodScreen .fy-manage-branches-btn:hover{
+ background:rgba(255,255,255,.22)!important;
+}
+#financialPeriodScreen .erp-back-button{
+ background:rgba(255,255,255,.12)!important;
+ border:1px solid rgba(255,255,255,.28)!important;
+ color:#ffffff!important;
+ box-shadow:none!important;
+}
+#financialPeriodScreen .erp-back-button:hover{
+ background:rgba(255,255,255,.22)!important;
+}
+#financialPeriodScreen .fy-context-strip{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:0;
+ margin:0!important;
+ background:#f4f7fb;
+ border-bottom:1px solid #d5e0ec;
+}
+#financialPeriodScreen .fy-ctx-item{
+ padding:14px 24px;
+ border-radius:0;
+ background:transparent;
+ border:0;
+ border-right:1px solid #d5e0ec;
+}
+#financialPeriodScreen .fy-ctx-item:last-child{
+ border-right:0;
+}
+#financialPeriodScreen .fy-ctx-item span{
+ color:#5a7086;
+ font-size:10px;
+ font-weight:800;
+ letter-spacing:.08em;
+}
+#financialPeriodScreen .fy-ctx-item strong{
+ color:#0f2236;
+ font-size:14px;
+ font-weight:800;
+ margin-top:3px;
+}
+#financialPeriodScreen .fy-presets-bar{
+ margin:20px 24px 0!important;
+ padding:8px;
+ border-radius:8px;
+ background:#eef3f8;
+ border:1px solid #d1dce8;
+ gap:6px;
+}
+#financialPeriodScreen .fy-presets-label{
+ color:#486079;
+ padding:0 6px;
+}
+#financialPeriodScreen .fy-preset-btn{
+ min-height:32px;
+ padding:6px 12px;
+ border-radius:6px;
+ border:1px solid transparent;
+ background:transparent;
+ color:#243e59;
+ font-size:11px;
+ font-weight:700;
+}
+#financialPeriodScreen .fy-preset-btn:hover{
+ background:#ffffff;
+ border-color:#cbd5e1;
+ color:#0f2236;
+}
+#financialPeriodScreen .fy-preset-btn.active{
+ background:#0f2236;
+ border-color:#0f2236;
+ color:#ffffff;
+ box-shadow:0 2px 6px rgba(15,34,54,.2);
+}
+#financialPeriodScreen .financial-period-grid{
+ padding:20px 24px 22px;
+ gap:14px;
+}
+#financialPeriodScreen .period-field label{
+ color:#334e68;
+ font-size:11px;
+ font-weight:800;
+ letter-spacing:.05em;
+}
+#financialPeriodScreen .period-field input,
+#financialPeriodScreen .period-field select{
+ height:42px;
+ padding:8px 12px;
+ border-radius:7px;
+ border:1px solid #b5c4d6;
+ background:#f9fbfd;
+ color:#0f2236;
+ font-size:13px;
+ font-weight:700;
+ font-variant-numeric:tabular-nums;
+}
+#financialPeriodScreen .period-field input:focus,
+#financialPeriodScreen .period-field select:focus{
+ background:#ffffff;
+ border-color:#0f2236;
+ box-shadow:0 0 0 3px rgba(15,34,54,.12);
+}
+#financialPeriodScreen .period-actions button{
+ height:42px;
+ padding:0 18px;
+ border-radius:7px;
+ font-size:12px;
+ font-weight:800;
+ letter-spacing:.04em;
+}
+#financialPeriodScreen #applyPeriodBtn{
+ background:#047857!important;
+ border:1px solid #065f46!important;
+ color:#ffffff!important;
+}
+#financialPeriodScreen #applyPeriodBtn:hover:not(:disabled){
+ background:#065f46!important;
+}
+#financialPeriodScreen #resetPeriodBtn{
+ background:#ffffff!important;
+ border:1px solid #b5c4d6!important;
+ color:#1e3a5f!important;
+}
+#financialPeriodScreen #resetPeriodBtn:hover:not(:disabled){
+ background:#f1f5f9!important;
+}
+#financialPeriodScreen .active-period-info{
+ margin:0!important;
+ padding:14px 24px!important;
+ background:#172f47;
+ border-top:1px solid #0f2236;
+ color:#cbd9e8;
+}
+#financialPeriodScreen .active-period-info span{
+ color:#9db4ca;
+ font-size:11px;
+ letter-spacing:.06em;
+}
+#financialPeriodScreen #activePeriodDisplay{
+ color:#6ee7b7;
+ font-family:"Roboto Mono",monospace;
+ font-size:14px;
+ font-weight:800;
+ font-variant-numeric:tabular-nums;
+}
+#financialPeriodScreen #periodMessage{
+ color:#e2ecf6;
+ margin-top:0;
+}
+@media(max-width:720px){
+ #financialPeriodScreen .fy-context-strip{grid-template-columns:1fr;}
+ #financialPeriodScreen .fy-ctx-item{border-right:0;border-bottom:1px solid #d5e0ec;}
+ #financialPeriodScreen .fy-ctx-item:last-child{border-bottom:0;}
+ #financialPeriodScreen .fy-presets-bar{margin:14px 14px 0!important;}
+ #financialPeriodScreen .financial-period-grid{padding:14px;}
+}
+
+/* --- 3. COMPANY MASTER REGISTER (#companyAccessPanel) --- */
+#companyAccessPanel{
+ max-width:1360px;
+ margin:0 auto;
+}
+#companyAccessPanel .company-setup-topbar{
+ padding:16px 22px;
+ margin-bottom:16px;
+ background:#0f2236;
+ border:1px solid #091726;
+ border-left:1px solid #091726;
+ border-radius:10px;
+ box-shadow:0 8px 24px rgba(15,34,54,.14);
+}
+#companyAccessPanel .company-setup-eyebrow{
+ color:#93c5fd;
+ font-size:10px;
+ letter-spacing:.1em;
+}
+#companyAccessPanel .company-setup-title{
+ color:#ffffff;
+ font-size:18px;
+ letter-spacing:.01em;
+ margin-top:2px;
+}
+#companyAccessPanel #backToGatewayBtn{
+ background:rgba(255,255,255,.12)!important;
+ border:1px solid rgba(255,255,255,.28)!important;
+ color:#ffffff!important;
+ box-shadow:none!important;
+}
+#companyAccessPanel #backToGatewayBtn:hover{
+ background:rgba(255,255,255,.22)!important;
+}
+#companyAccessPanel .welcome-section,
+#companyAccessPanel .company-list-section{
+ background:#ffffff;
+ border:1px solid #cbd6e3;
+ border-radius:10px;
+ padding:18px 22px;
+ box-shadow:0 3px 12px rgba(15,34,54,.05);
+}
+#companyAccessPanel .welcome-section{
+ background:#f4f7fb;
+ margin-bottom:14px;
+}
+#companyAccessPanel .company-card-head-row .section-heading h2{
+ font-size:16px;
+ font-weight:800;
+ color:#0f2236;
+ letter-spacing:.01em;
+}
+#companyAccessPanel .company-card-head-row .section-heading p{
+ font-size:12.5px;
+ color:#52667a;
+}
+#companyAccessPanel #startButton{
+ height:38px;
+ min-height:38px;
+ padding:0 18px;
+ background:#047857!important;
+ border:1px solid #065f46!important;
+ color:#ffffff!important;
+ border-radius:7px;
+ font-size:12px;
+ font-weight:800;
+ box-shadow:none;
+}
+#companyAccessPanel #startButton:hover{
+ background:#065f46!important;
+}
+#companyAccessPanel #viewCompaniesBtn{
+ height:38px;
+ min-height:38px;
+ padding:0 18px;
+ background:#0f2236!important;
+ border:1px solid #0f2236!important;
+ color:#ffffff!important;
+ border-radius:7px;
+ font-size:12px;
+ font-weight:800;
+ box-shadow:none;
+}
+#companyAccessPanel #viewCompaniesBtn:hover{
+ background:#1b3856!important;
+}
+#companyAccessPanel #companyListStatus{
+ font-size:11.5px;
+ font-weight:700;
+ color:#486079;
+ margin:10px 0 4px;
+ font-variant-numeric:tabular-nums;
+}
+#companyAccessPanel .company-register-search{
+ min-height:42px;
+ padding:9px 14px;
+ margin:10px 0 14px;
+ border:1px solid #b5c4d6;
+ border-radius:8px;
+ background:#f8fafc;
+ color:#0f2236;
+ font-size:13px;
+ font-weight:500;
+}
+#companyAccessPanel .company-register-search:focus{
+ background:#ffffff;
+ border-color:#0f2236;
+ box-shadow:0 0 0 3px rgba(15,34,54,.12);
+}
+#companyAccessPanel .company-register-wrap{
+ border:1px solid #c5d1df;
+ border-radius:9px;
+ box-shadow:0 2px 8px rgba(15,34,54,.04);
+ overflow-x:auto;
+}
+#companyAccessPanel .company-register-table{
+ font-size:13px;
+}
+#companyAccessPanel .company-register-table th,
+#companyListContainer table th{
+ background:#0f2236!important;
+ color:#e9f1f8!important;
+ padding:12px 15px!important;
+ font-size:11px!important;
+ font-weight:800!important;
+ letter-spacing:.06em!important;
+ border-bottom:1px solid #091726!important;
+}
+#companyAccessPanel .company-register-table td{
+ padding:12px 15px;
+ border-bottom:1px solid #e2e9f1;
+ color:#132a42;
+ font-weight:600;
+}
+#companyAccessPanel .company-register-table td.is-code{
+ font-family:"Roboto Mono",monospace;
+ font-size:12px;
+ font-weight:800;
+ color:#1e40af;
+ font-variant-numeric:tabular-nums;
+}
+#companyAccessPanel .company-register-table tr.is-odd td{
+ background:#f6f9fc;
+}
+#companyAccessPanel .company-register-table tr:hover td{
+ background:#e8f1fb;
+}
+#companyAccessPanel .company-register-actions{
+ gap:7px;
+}
+#companyAccessPanel .company-row-action{
+ min-width:34px;
+ height:32px;
+ border-radius:6px;
+ border:1px solid #c2cfde;
+ background:#ffffff;
+ color:#0f2236;
+ box-shadow:none;
+}
+#companyAccessPanel .company-row-action.company-select-action{
+ background:#047857;
+ border-color:#065f46;
+ color:#ffffff;
+}
+#companyAccessPanel .company-row-action.company-select-action:hover{
+ background:#065f46;
+}
+#companyAccessPanel .company-row-action.company-edit-action:hover{
+ background:#eff6ff;
+ border-color:#1d4ed8;
+ color:#1d4ed8;
+}
+#companyAccessPanel .company-row-action.company-view-action:hover{
+ background:#f1f5f9;
+ border-color:#0f2236;
+}
+
