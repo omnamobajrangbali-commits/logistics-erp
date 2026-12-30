@@ -2,6 +2,7 @@
 const gstEngine = require("./gst-engine");
 const { buildGstTemplateWorkbook, parseGstWorkbook } = require("./gst-excel-service");
 const gstTabsApi = require("./gst-tabs-api");
+const { legacyRuleReviewError } = require("./backend-audit-guards");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let schemaPromise = null;
@@ -1002,6 +1003,8 @@ async function handle(ctx) {
           const oldRes = await pool.query("SELECT * FROM public.gst_einvoice_eway_rules WHERE company_id = $1 AND id = $2", [cid, eieId]);
           if (!oldRes.rowCount) return deny(res, 404, "E-INVOICE/E-WAY RULE NOT FOUND");
           const d = await readBody(req);
+          const reviewError = legacyRuleReviewError(oldRes.rows[0], d);
+          if (reviewError) return deny(res, 400, reviewError);
           const v = validateEieRulePayload({ ...oldRes.rows[0], ...d });
           const upd = await pool.query(
             `UPDATE public.gst_einvoice_eway_rules
