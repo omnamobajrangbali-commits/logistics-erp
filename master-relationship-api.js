@@ -938,8 +938,552 @@ async function sendAuditWorkbook(res, graphData) {
   res.end(Buffer.from(buf));
 }
 
+function colLetter(n) {
+  let s = "";
+  let num = n;
+  while (num > 0) {
+    const r = (num - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    num = Math.floor((num - 1) / 26);
+  }
+  return s || "A";
+}
+
+function uniqueSheetName(raw, usedSheets) {
+  const base = String(raw || "SHEET")
+    .replace(/[\\/*?:\[\]']/g, "_")
+    .replace(/\s+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 31) || "SHEET";
+  if (!usedSheets.has(base.toLowerCase())) {
+    usedSheets.add(base.toLowerCase());
+    return base;
+  }
+  for (let i = 2; i < 999; i++) {
+    const suf = `_${i}`;
+    const candidate = `${base.slice(0, 31 - suf.length)}${suf}`;
+    if (!usedSheets.has(candidate.toLowerCase())) {
+      usedSheets.add(candidate.toLowerCase());
+      return candidate;
+    }
+  }
+  return `${base.slice(0, 26)}_${Date.now().toString(36).slice(-4)}`;
+}
+
+function topologicalSortGroupMasters(members) {
+  const bySlug = new Map(members.map((m) => [m.slug, m]));
+  const visited = new Set();
+  const visiting = new Set();
+  const ordered = [];
+  const sortedSeed = [...members].sort((a, b) => String(a.code).localeCompare(String(b.code)));
+  const visit = (m) => {
+    if (!m || visited.has(m.slug) || visiting.has(m.slug)) return;
+    visiting.add(m.slug);
+    for (const edge of (m.parents || [])) {
+      if (edge.selfRef || edge.optionalCycleSafe) continue;
+      const parent = bySlug.get(edge.targetSlug);
+      if (parent && parent.slug !== m.slug) visit(parent);
+    }
+    visiting.delete(m.slug);
+    visited.add(m.slug);
+    ordered.push(m);
+  };
+  for (const m of sortedSeed) visit(m);
+  return ordered;
+}
+
+async function fetchGroupExistingRecords(pool, cid, selectedMasters) {
+  const bySlug = new Map();
+  if (!pool) return bySlug;
+
+  const stdSlugs = selectedMasters.filter((m) => m.storageType === "std" && BY_SLUG[m.slug]).map((m) => m.slug);
+  if (stdSlugs.length) {
+    try {
+      const r = await pool.query(
+        `SELECT master_slug, record_id, record_code, record_name, payload, status, effective_date, evidence_ref, remarks, updated_at
+         FROM public.erp_std_master_records
+         WHERE company_id = $1 AND master_slug = ANY($2::text[])
+         ORDER BY master_slug ASC, record_id ASC
+         LIMIT 10000`,
+        [cid, stdSlugs]
+      );
+      for (const row of r.rows || []) {
+        if (!bySlug.has(row.master_slug)) bySlug.set(row.master_slug, []);
+        bySlug.get(row.master_slug).push(row);
+      }
+    } catch (err) {
+      console.warn("GROUP EXPORT [std rows]:", err?.message || err);
+    }
+  }
+
+  if (selectedMasters.some((m) => m.slug === "vehicle")) {
+    try {
+      const r = await pool.query(
+        `SELECT * FROM public.erp_vehicle_master_v2 WHERE company_id = $1 ORDER BY id ASC LIMIT 2000`,
+        [cid]
+      );
+      if (r.rows?.length) bySlug.set("vehicle", r.rows);
+    } catch (err) {
+      console.warn("GROUP EXPORT [vehicle rows]:", err?.message || err);
+    }
+  }
+
+  return bySlug;
+}
+
+async function buildGroupExportWorkbook(pool, cid, opts = {}) {
+  const rawGroup = String(opts.groupNumber ?? opts.group ?? "").trim();
+  const groupNumber = /^\d{1,2}$/.test(rawGroup) ? rawGroup.padStart(2, "0") : "";
+  if (!groupNumber || !deps.GROUP_NAMES[groupNumber]) {
+    const e = new Error("Invalid groupNumber. Expected 01 through 16.");
+    e.statusCode = 400;
+    throw e;
+  }
+
+  let mode = clean(opts.mode, 24).toLowerCase() || "combined";
+  if (mode === "all") mode = "combined";
+  if (!["data", "guide", "combined"].includes(mode)) {
+    const e = new Error("Invalid mode. Expected data, guide, or combined.");
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const dataScope = clean(opts.dataScope, 24).toLowerCase() || "existing";
+  if (!["existing", "blank", "sample"].includes(dataScope)) {
+    const e = new Error("Invalid dataScope. Expected existing, blank, or sample.");
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const graph = relEngine.buildGraph();
+  const groupMembers = graph.masters.filter((m) => m.group === groupNumber);
+  if (!groupMembers.length) {
+    const e = new Error(`No masters registered for Group ${groupNumber}.`);
+    e.statusCode = 404;
+    throw e;
+  }
+
+  const requestedList = Array.isArray(opts.formCodes)
+    ? opts.formCodes.map((x) => clean(x, 80)).filter(Boolean)
+    : [];
+  const wantsAll = !requestedList.length || requestedList.some((x) => x.toUpperCase() === "ALL");
+  let selectedMembers;
+  if (wantsAll) {
+    selectedMembers = groupMembers;
+  } else {
+    const reqSet = new Set(requestedList.map((x) => x.toUpperCase()));
+    selectedMembers = groupMembers.filter((m) => reqSet.has(String(m.code || "").toUpperCase()) || reqSet.has(String(m.slug || "").toUpperCase()));
+    if (!selectedMembers.length) {
+      const e = new Error(`None of the selected formCodes belong to Group ${groupNumber}.`);
+      e.statusCode = 400;
+      throw e;
+    }
+  }
+
+  const orderedMasters = topologicalSortGroupMasters(selectedMembers);
+  const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
+  const includeGuide = mode === "guide" || mode === "combined";
+  const includeData = mode === "data" || mode === "combined";
+
+  const [existingBySlug] = await Promise.all([
+    includeData && dataScope === "existing" ? fetchGroupExistingRecords(pool, cid, orderedMasters) : Promise.resolve(new Map())
+  ]);
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "RAJA Logistics ERP";
+  wb.created = new Date();
+  const usedSheets = new Set();
+
+  const styleHeaderRow = (ws, colCount, argb = "FF193247", height = 24) => {
+    const hdr = ws.getRow(1);
+    hdr.height = height;
+    hdr.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+    hdr.fill = { type: "pattern", pattern: "solid", fgColor: { argb } };
+    hdr.alignment = { vertical: "middle", horizontal: "left" };
+    ws.views = [{ state: "frozen", ySplit: 1 }];
+    if (colCount > 0) ws.autoFilter = { from: "A1", to: `${colLetter(colCount)}1` };
+  };
+
+  // Pre-collect unique lookup targets for data sheets
+  const lookupDataMap = new Map();
+  const lookupSheetMap = new Map();
+  if (includeData) {
+    const lookupTargets = new Set();
+    for (const m of orderedMasters) {
+      const stdSchema = BY_SLUG[m.slug];
+      if (stdSchema && Array.isArray(stdSchema.fields)) {
+        for (const f of stdSchema.fields) {
+          if (f.lookup) lookupTargets.add(f.lookup);
+        }
+      } else if (m.slug === "vehicle" && vehicleV2Schema && Array.isArray(vehicleV2Schema.FIELDS)) {
+        for (const f of vehicleV2Schema.FIELDS) {
+          if (f.lookup) lookupTargets.add(f.lookup);
+        }
+      } else {
+        for (const edge of (m.parents || [])) {
+          if (edge.targetRaw) lookupTargets.add(edge.targetRaw);
+        }
+      }
+    }
+    const targetArr = [...lookupTargets];
+    await Promise.all(
+      targetArr.map(async (target) => {
+        try {
+          if (!pool) {
+            lookupDataMap.set(target, []);
+            return;
+          }
+          const resLkp = await deps.fetchLookupResult(pool, cid, target, { activeOnly: false, limit: 500 });
+          lookupDataMap.set(target, Array.isArray(resLkp?.records) ? resLkp.records : []);
+        } catch {
+          lookupDataMap.set(target, []);
+        }
+      })
+    );
+    // Reserve lookup sheet names after reserving data/guide sheets later? Better reserve consistently:
+    // We reserve GROUP_GUIDE first, then GUIDE_*, then *_DATA, then *_LOOKUP so names never collide.
+  }
+
+  // Reserve sheet names in logical order
+  const groupGuideName = includeGuide ? uniqueSheetName("GROUP_GUIDE", usedSheets) : null;
+  const guideSheetNames = new Map();
+  const dataSheetNames = new Map();
+  if (includeGuide) {
+    for (const m of orderedMasters) {
+      const code = String(m.code || m.slug).replace(/[^A-Z0-9_-]/gi, "_").toUpperCase();
+      guideSheetNames.set(m.slug, uniqueSheetName(`GUIDE_${code}`, usedSheets));
+    }
+  }
+  if (includeData) {
+    for (const m of orderedMasters) {
+      dataSheetNames.set(m.slug, uniqueSheetName(deriveExcelDataSheet(m.code), usedSheets));
+    }
+    for (const target of lookupDataMap.keys()) {
+      const desc = deps.describeLookupTarget(target);
+      const rawName = desc.sheetName || `${desc.code || target}_LOOKUP`;
+      const sheetName = uniqueSheetName(rawName, usedSheets);
+      lookupSheetMap.set(target, { sheetName, desc, recs: lookupDataMap.get(target) || [] });
+    }
+  }
+
+  // 1. GROUP_GUIDE summary sheet
+  if (includeGuide && groupGuideName) {
+    const gWs = wb.addWorksheet(groupGuideName);
+    gWs.columns = [
+      { header: "Fill Order", key: "order", width: 11 },
+      { header: "Group #", key: "group", width: 9 },
+      { header: "Code", key: "code", width: 13 },
+      { header: "Master Name", key: "title", width: 34 },
+      { header: "Storage", key: "storage", width: 11 },
+      { header: "Live Total", key: "total", width: 11 },
+      { header: "Active", key: "active", width: 10 },
+      { header: "Status", key: "status", width: 18 },
+      { header: "Missing Parent(s)", key: "missing", width: 34 },
+      { header: "Field Count", key: "fieldCount", width: 12 },
+      { header: "Data Sheet", key: "dataSheet", width: 20 },
+      { header: "Guide Sheet", key: "guideSheet", width: 20 },
+      { header: "DB Table / FK", key: "dbTable", width: 36 }
+    ];
+    styleHeaderRow(gWs, 13, "FF0F172A", 25);
+
+    orderedMasters.forEach((m, idx) => {
+      const profile = relEngine.getMasterProfile(m.slug) || { parents: m.parents || [], children: m.children || [] };
+      const fields = buildFieldsGuide(m, profile, graph);
+      const c = counts[m.slug] || { total: 0, active: 0, draft: 0, inactive: 0 };
+      const missingParents = (profile.parents || []).filter((e) => {
+        if (e.selfRef || e.optionalCycleSafe) return false;
+        const pc = counts[e.targetSlug] || { active: 0, draft: 0 };
+        return (pc.active + pc.draft) === 0;
+      });
+      const statusTxt = missingParents.length ? "Missing Parent" : "Ready";
+      const row = gWs.addRow({
+        order: idx + 1,
+        group: safeExcelCell(groupNumber),
+        code: safeExcelCell(m.code),
+        title: safeExcelCell(m.title),
+        storage: safeExcelCell(m.storageType),
+        total: c.total,
+        active: c.active,
+        status: safeExcelCell(statusTxt),
+        missing: safeExcelCell(missingParents.map((p) => `${p.targetCode} ${p.targetTitle}`).join(", ") || "—"),
+        fieldCount: fields.length,
+        dataSheet: safeExcelCell(dataSheetNames.get(m.slug) || deriveExcelDataSheet(m.code)),
+        guideSheet: safeExcelCell(guideSheetNames.get(m.slug) || ""),
+        dbTable: safeExcelCell(m.fkTable || "")
+      });
+      const stCell = row.getCell("status");
+      stCell.font = { bold: true, color: { argb: missingParents.length ? "FF991B1B" : "FF166534" } };
+      stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: missingParents.length ? "FFFEE2E2" : "FFDCFCE7" } };
+    });
+
+    // Per-form GUIDE_<CODE> sheets
+    for (let i = 0; i < orderedMasters.length; i++) {
+      const m = orderedMasters[i];
+      const profile = relEngine.getMasterProfile(m.slug) || { parents: m.parents || [], children: m.children || [] };
+      const fields = buildFieldsGuide(m, profile, graph);
+      const fillOrder = computeRecommendedFillOrder(graph, m.slug);
+      const ws = wb.addWorksheet(guideSheetNames.get(m.slug));
+      ws.columns = [
+        { header: "Order", key: "order", width: 8 },
+        { header: "Field Key", key: "key", width: 24 },
+        { header: "Field Label", key: "label", width: 28 },
+        { header: "Mandatory", key: "mandatory", width: 12 },
+        { header: "Input Type", key: "type", width: 14 },
+        { header: "Validation Rules", key: "rules", width: 38 },
+        { header: "Lookup Sheet / Options", key: "lookup", width: 34 },
+        { header: "Default", key: "defaultVal", width: 14 },
+        { header: "Sample Value", key: "sampleVal", width: 22 }
+      ];
+      ws.mergeCells("A1:I1");
+      const titleCell = ws.getCell("A1");
+      titleCell.value = safeExcelCell(`Group ${groupNumber} · ${deps.GROUP_NAMES[groupNumber]} — ${m.code} ${m.title} (Fill Step #${i + 1})`);
+      titleCell.font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+      titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      titleCell.alignment = { vertical: "middle", horizontal: "left" };
+      ws.getRow(1).height = 26;
+
+      const parentsText = (profile.parents || []).map((p) => `${p.targetCode} ${p.targetTitle}${p.required ? " (*)" : ""}`).join(" · ") || "None (Independent root master)";
+      const childrenText = (profile.children || []).map((ch) => `${ch.sourceCode} ${ch.sourceTitle}`).slice(0, 12).join(" · ") || "None (Leaf / transaction reference)";
+      const fillText = fillOrder.length ? fillOrder.map((s) => `${s.step}. ${s.code} ${s.title}`).join(" → ") + ` → ${m.code}` : `1. ${m.code} (Start here)`;
+
+      const metaRows = [
+        ["DB Table / Scope", m.fkTable || "Standard", "Excel Data Sheet", dataSheetNames.get(m.slug) || deriveExcelDataSheet(m.code)],
+        ["Upstream Parents", parentsText, "Downstream Children", childrenText],
+        ["Recommended Fill Order", fillText, "Common Error Fixes", "Copy exact Code/Name from *_LOOKUP sheet · Use ACTIVE parents · Date YYYY-MM-DD · Unique Code"]
+      ];
+      metaRows.forEach((mr) => {
+        const r = ws.addRow([mr[0], safeExcelCell(mr[1]), mr[2], safeExcelCell(mr[3])]);
+        r.getCell(1).font = { bold: true, color: { argb: "FF193247" } };
+        r.getCell(3).font = { bold: true, color: { argb: "FF193247" } };
+        r.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+      });
+      ws.addRow([]);
+
+      const headerRow = ws.addRow(["#", "Field Key", "Field Label", "Mandatory (*)", "Input Type", "Validation Rules", "Lookup Sheet / Options", "Default", "Sample Value"]);
+      headerRow.height = 23;
+      headerRow.eachCell((cell) => {
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0369A1" } };
+        cell.alignment = { vertical: "middle", horizontal: "left" };
+      });
+      ws.views = [{ state: "frozen", ySplit: 6 }];
+
+      for (const fl of fields) {
+        const lkpInfo = fl.lookup ? lookupSheetMap.get(fl.lookup) : null;
+        const lkpDesc = lkpInfo
+          ? `Sheet: ${lkpInfo.sheetName} (${lkpInfo.recs.length} recs)`
+          : fl.lookupMeta
+            ? `FK → ${fl.lookupMeta.code} (${fl.lookupMeta.excelLookupSheet})`
+            : (fl.options || []).join(", ");
+        const fr = ws.addRow([
+          fl.order,
+          safeExcelCell(fl.key),
+          safeExcelCell(fl.label),
+          fl.required ? "YES *" : "Optional",
+          safeExcelCell(fl.type),
+          safeExcelCell(fl.rules),
+          safeExcelCell(lkpDesc),
+          safeExcelCell(fl.defaultVal),
+          safeExcelCell(fl.sampleVal)
+        ]);
+        if (fl.required) {
+          fr.getCell(4).font = { bold: true, color: { argb: "FFB91C1C" } };
+        }
+      }
+    }
+  }
+
+  // 2. Per-form ${CODE}_DATA sheets
+  if (includeData) {
+    const STATUS_OPTS = ["DRAFT", "ACTIVE", "INACTIVE"];
+    for (const m of orderedMasters) {
+      const sheetName = dataSheetNames.get(m.slug);
+      const ws = wb.addWorksheet(sheetName);
+      const stdSchema = BY_SLUG[m.slug] || null;
+      const isVehV2 = m.slug === "vehicle" && vehicleV2Schema && Array.isArray(vehicleV2Schema.FIELDS);
+      const schemaFields = stdSchema?.fields
+        ? stdSchema.fields
+        : isVehV2
+          ? vehicleV2Schema.FIELDS
+          : buildFieldsGuide(m, relEngine.getMasterProfile(m.slug) || { parents: m.parents || [] }, graph).map((f) => ({
+              key: f.key,
+              label: f.label,
+              type: f.type,
+              req: f.required,
+              multi: f.multi,
+              lookup: f.lookup,
+              options: f.options,
+              def: f.defaultVal,
+              sample: f.sampleVal
+            }));
+
+      const cols = [];
+      for (const f of schemaFields) {
+        if (f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
+          cols.push({ key: `${f.key}_id`, header: `${f.label} ID`, width: 14, role: "fk_id", field: f });
+          cols.push({ key: `${f.key}_code`, header: `${f.label} Code`, width: 16, role: "fk_code", field: f });
+          cols.push({ key: f.key, header: `${f.label}${f.req || f.required ? " *" : ""}`, width: Math.max(18, String(f.label || "").length + 6), role: "fk_name", field: f });
+        } else {
+          cols.push({
+            key: f.key,
+            header: `${f.label}${f.req || f.required ? " *" : ""}`,
+            width: Math.max(16, String(f.label || "").length + 6),
+            role: "data",
+            field: f
+          });
+        }
+      }
+      cols.push({ key: "status", header: "Status *", width: 13, role: "status" });
+      cols.push({ key: "effective_date", header: "Effective Date", width: 15, role: "meta" });
+      cols.push({ key: "evidence_ref", header: "Evidence Ref", width: 20, role: "meta" });
+      cols.push({ key: "remarks", header: "Remarks", width: 26, role: "meta" });
+
+      ws.columns = cols.map((c) => ({ header: c.header, key: c.key, width: c.width }));
+      const hdr = ws.getRow(1);
+      hdr.height = 25;
+      hdr.eachCell((cell, idx) => {
+        const col = cols[idx - 1];
+        cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+        const color = col?.role === "fk_id" || col?.role === "fk_code"
+          ? "FF0369A1"
+          : (col?.field?.req || col?.field?.required || col?.role === "status" ? "FF193247" : "FF334155");
+        cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: color } };
+        cell.alignment = { vertical: "middle", horizontal: "left" };
+      });
+      ws.views = [{ state: "frozen", ySplit: 1 }];
+      ws.autoFilter = { from: "A1", to: `${colLetter(cols.length)}1` };
+
+      const dbRows = existingBySlug.get(m.slug) || [];
+      if (dataScope === "existing" && dbRows.length) {
+        for (const r of dbRows) {
+          const payload = r.payload && typeof r.payload === "object" ? r.payload : r;
+          const rowObj = {};
+          for (const c of cols) {
+            if (c.role === "status") {
+              rowObj[c.key] = safeExcelCell(r.status || (r.is_active === false ? "INACTIVE" : "ACTIVE"));
+            } else if (c.key === "effective_date") {
+              rowObj[c.key] = safeExcelCell(r.effective_date || payload.effective_date || "");
+            } else if (c.key === "evidence_ref") {
+              rowObj[c.key] = safeExcelCell(r.evidence_ref || payload.evidence_ref || "");
+            } else if (c.key === "remarks") {
+              rowObj[c.key] = safeExcelCell(r.remarks || payload.remarks || "");
+            } else {
+              const rawVal = payload[c.key] ?? r[c.key] ?? "";
+              rowObj[c.key] = safeExcelCell(Array.isArray(rawVal) ? rawVal.join(", ") : rawVal);
+            }
+          }
+          ws.addRow(rowObj);
+        }
+      } else if (dataScope === "sample") {
+        const sampleRow = {};
+        for (const f of schemaFields) {
+          if (f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
+            const recs = (lookupDataMap.get(f.lookup) || []).filter((r) => String(r.status || "ACTIVE").toUpperCase() === "ACTIVE");
+            if (recs.length) {
+              sampleRow[`${f.key}_id`] = safeExcelCell(recs[0].id);
+              sampleRow[`${f.key}_code`] = safeExcelCell(recs[0].code);
+              sampleRow[f.key] = safeExcelCell(recs[0].name);
+            } else {
+              sampleRow[f.key] = safeExcelCell(f.sample ?? "");
+            }
+          } else {
+            sampleRow[f.key] = safeExcelCell(f.sample ?? f.def ?? f.defaultValue ?? "");
+          }
+        }
+        sampleRow.status = "DRAFT";
+        sampleRow.effective_date = "2026-04-01";
+        sampleRow.evidence_ref = "";
+        sampleRow.remarks = "Sample row (replace before importing)";
+        ws.addRow(sampleRow);
+      }
+
+      // Attach Excel Data Validation dropdown lists (rows 2..300)
+      cols.forEach((c, idx) => {
+        const letter = colLetter(idx + 1);
+        let formula = null;
+        let stopOnInvalid = true;
+        if (c.role === "fk_id" && lookupSheetMap.has(c.field.lookup)) {
+          const info = lookupSheetMap.get(c.field.lookup);
+          const last = Math.max(2, info.recs.length + 1);
+          formula = `'${info.sheetName}'!$A$2:$A$${last}`;
+        } else if (c.role === "fk_code" && lookupSheetMap.has(c.field.lookup)) {
+          const info = lookupSheetMap.get(c.field.lookup);
+          const last = Math.max(2, info.recs.length + 1);
+          formula = `'${info.sheetName}'!$B$2:$B$${last}`;
+        } else if (c.role === "fk_name" && lookupSheetMap.has(c.field.lookup)) {
+          const info = lookupSheetMap.get(c.field.lookup);
+          if (info.recs.length) {
+            const last = Math.max(2, info.recs.length + 1);
+            formula = `'${info.sheetName}'!$C$2:$C$${last}`;
+            stopOnInvalid = false;
+          }
+        } else if (c.role === "status") {
+          formula = `"${STATUS_OPTS.join(",")}"`;
+        } else if (c.field?.type === "select" && Array.isArray(c.field.options) && c.field.options.length) {
+          formula = `"${c.field.options.join(",").slice(0, 240)}"`;
+        } else if (c.field?.type === "combo" && !c.field.lookup && Array.isArray(c.field.options) && c.field.options.length) {
+          formula = `"${c.field.options.join(",").slice(0, 240)}"`;
+          stopOnInvalid = false;
+        }
+        if (formula) {
+          ws.dataValidations.add(`${letter}2:${letter}300`, {
+            type: "list",
+            allowBlank: !(c.field?.req || c.field?.required || c.role === "status"),
+            showErrorMessage: stopOnInvalid,
+            errorStyle: stopOnInvalid ? "stop" : "information",
+            formulae: [formula]
+          });
+        }
+      });
+    }
+
+    // 3. Supporting <PARENT>_LOOKUP sheets
+    for (const [, info] of lookupSheetMap) {
+      const ls = wb.addWorksheet(info.sheetName);
+      ls.columns = [
+        { header: "ID", key: "id", width: 12 },
+        { header: "Code", key: "code", width: 20 },
+        { header: "Name", key: "name", width: 32 },
+        { header: "Status", key: "status", width: 13 }
+      ];
+      ls.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+      ls.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      ls.views = [{ state: "frozen", ySplit: 1 }];
+      ls.autoFilter = { from: "A1", to: "D1" };
+      if (info.recs.length) {
+        info.recs.forEach((r) => ls.addRow({
+          id: safeExcelCell(r.id),
+          code: safeExcelCell(r.code),
+          name: safeExcelCell(r.name),
+          status: safeExcelCell(r.status)
+        }));
+      } else {
+        ls.addRow({
+          id: "",
+          code: "",
+          name: safeExcelCell(`No records in ${info.desc.title || "parent master"} yet`),
+          status: "EMPTY"
+        });
+      }
+    }
+  }
+
+  const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+  const fileName = `Group_${groupNumber}_${mode}.xlsx`;
+  return {
+    buffer,
+    fileName,
+    groupNumber,
+    mode,
+    dataScope,
+    sheetNames: wb.worksheets.map((s) => s.name),
+    formCount: orderedMasters.length
+  };
+}
+
 async function handle(ctx) {
-  const { req, res, urlPath, user, session, pool, sendJson, deny, resolveAuthorizedCompanyId } = ctx;
+  const { req, res, urlPath, user, session, pool, readBody, sendJson, deny, resolveAuthorizedCompanyId } = ctx;
   const sub = urlPath.replace(/^\/api\/master-relationships\/?/, "").replace(/\/+$/, "");
 
   const cid = await resolveAuthorizedCompanyId(req, user, session);
@@ -1004,6 +1548,19 @@ async function handle(ctx) {
       return await sendGuideDictionaryWorkbook(res, pool, cid, sp);
     }
 
+    if (req.method === "POST" && sub === "group-export") {
+      const body = typeof readBody === "function" ? await readBody(req, 512 * 1024) : {};
+      const out = await buildGroupExportWorkbook(pool, cid, body || {});
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${out.fileName}"`,
+        "Content-Length": out.buffer.length,
+        "Cache-Control": "no-store"
+      });
+      res.end(out.buffer);
+      return;
+    }
+
     if (req.method === "GET" && sub === "export") {
       const graph = await buildEnrichedGraph(pool, cid);
       return await sendAuditWorkbook(res, graph);
@@ -1011,9 +1568,20 @@ async function handle(ctx) {
 
     return deny(res, 404, "MASTER RELATIONSHIP ENDPOINT NOT FOUND");
   } catch (err) {
+    if (err && err.statusCode >= 400 && err.statusCode < 500) {
+      return deny(res, err.statusCode, err.message || "INVALID GROUP EXPORT REQUEST");
+    }
     console.error("MASTER RELATIONSHIP API ERROR:", err);
     return deny(res, 500, "MASTER RELATIONSHIP REQUEST FAILED");
   }
 }
 
-module.exports = { handle, buildEnrichedGraph, getMasterDependenciesUnified, fetchAllMasterCounts, buildMasterGuideData, sendGuideDictionaryWorkbook };
+module.exports = {
+  handle,
+  buildEnrichedGraph,
+  getMasterDependenciesUnified,
+  fetchAllMasterCounts,
+  buildMasterGuideData,
+  sendGuideDictionaryWorkbook,
+  buildGroupExportWorkbook
+};

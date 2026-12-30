@@ -1,0 +1,178 @@
+/* Global Missing-Field Highlight & Tab-to-Tab Missing Toggle (Manual + Excel Upload) */
+
+.erp-field-missing {
+  border: 2px solid #dc2626 !important;
+  background-color: #fef2f2 !important;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.14) !important;
+  outline-color: #dc2626 !important;
+}
+
+.erp-field-missing-wrap {
+  border: 2px solid #dc2626 !important;
+  background-color: #fef2f2 !important;
+  border-radius: 4px !important;
+}
+
+.erp-field-missing-msg {
+  display: inline-block;
+  margin-top: 2px;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+.erp-tab-miss-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.erp-miss-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  margin-left: 8px;
+  border: 1px solid #dc2626;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  line-height: 1;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.erp-miss-pill:hover {
+  background: #fee2e2;
+}
+
+.erp-miss-pill:focus-visible {
+  outline: 2px solid #dc2626;
+  outline-offset: 2px;
+}
+
+.erp-miss-pill.is-ok {
+  border-color: #16a34a;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.erp-miss-pill .erp-miss-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.erp-miss-pulse {
+  animation: erpMissPulse 0.75s ease-out 1;
+}
+
+@keyframes erpMissPulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+  100% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
+}
+
+/* Excel Upload Preview Filter Bar & Red Cell Highlight */
+.erp-xl-miss-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 6px 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+.erp-xl-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.erp-xl-filter-btn:hover {
+  background: #f1f5f9;
+}
+
+.erp-xl-filter-btn.is-active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.erp-xl-filter-btn.is-err-toggle.is-active {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.erp-xl-jump-btn {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid #dc2626;
+  border-radius: 4px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.erp-xl-jump-btn:hover {
+  background: #fee2e2;
+}
+
+.erp-xl-jump-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.erp-xl-cell-missing {
+  background-color: #fee2e2 !important;
+  border: 2px solid #dc2626 !important;
+  color: #991b1b !important;
+  font-weight: 600 !important;
+  position: relative;
+}
+
+tr.erp-xl-row-hidden {
+  display: none !important;
+}

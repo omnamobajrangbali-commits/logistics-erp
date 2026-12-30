@@ -2054,23 +2054,30 @@ function renderCentralizedMasterWorkspace(host){
    const grp=standardMasterGroups.find(g=>g.id===selectedGroupId)||standardMasterGroups[0];
    const grpAll=allItems.filter(x=>x.groupId===grp.id);
    const grpAct=grpAll.filter(x=>x.ready).length;
-   groupHeader.innerHTML=`
-    <div class="mst2-gh-left">
-     <span class="mst2-gh-num">${grp.num}</span>
-     <div>
-      <h2>${escHtml(grp.title)}</h2>
-      <p>${escHtml(grp.subtitle)}</p>
+    groupHeader.innerHTML=`
+     <div class="mst2-gh-left">
+      <span class="mst2-gh-num">${grp.num}</span>
+      <div>
+       <h2>${escHtml(grp.title)}</h2>
+       <p>${escHtml(grp.subtitle)}</p>
+      </div>
      </div>
-    </div>
-    <div class="mst2-gh-right">
-     ${lastPillHtml}
-     <strong>${grpAct} Active / ${grpAll.length} Total</strong>
-     <span>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</span>
-    </div>`;
-  }
-  groupHeader.querySelector("#efMstLastPill")?.addEventListener("click",()=>{
-   if(lastMasterItem)openMasterItem(lastMasterItem);
-  });
+     <div class="mst2-gh-right">
+      <div class="mst2-gh-actions">
+       ${lastPillHtml}
+       <button type="button" class="mst2-grp-xlsx-btn" id="efMstGrpExcelBtn" data-grp-num="${escHtml(grp.num)}" title="Download Selective Excel Data &amp; Guide Workbook for Group ${escHtml(grp.num)} (${escHtml(grp.title)})">Group Excel &amp; Guide</button>
+      </div>
+      <strong>${grpAct} Active / ${grpAll.length} Total</strong>
+      <span>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</span>
+     </div>`;
+   }
+   groupHeader.querySelector("#efMstLastPill")?.addEventListener("click",()=>{
+    if(lastMasterItem)openMasterItem(lastMasterItem);
+   });
+   groupHeader.querySelector("#efMstGrpExcelBtn")?.addEventListener("click",()=>{
+    const grp=standardMasterGroups.find(g=>g.id===selectedGroupId)||standardMasterGroups[0];
+    if(grp)openGroupExcelModal(grp);
+   });
 
   let bodyHtml="";
   let activeHier=null;
@@ -2230,6 +2237,305 @@ function renderCentralizedMasterWorkspace(host){
    });
   });
  }
+
+  function getGroupExportBaseForms(grp){
+   const gNum=String(grp.num||"").padStart(2,"0");
+   let graphMasters=[];
+   try{
+    if(window.erpMasterRelEngine?.buildGraph){
+     const g=window.erpMasterRelEngine.buildGraph();
+     graphMasters=(g.masters||[]).filter(m=>String(m.group||"").padStart(2,"0")===gNum);
+    }
+   }catch{}
+   if(graphMasters.length){
+    return graphMasters.map(m=>({
+     code:m.code||m.slug,
+     slug:m.slug,
+     title:m.title||m.code,
+     total:0,
+     active:0,
+     missingParent:false,
+     missingNames:[]
+    }));
+   }
+   return allItems.filter(x=>x.groupId===grp.id&&x.ready).map(x=>({
+    code:x.activeCode||x.seqCode,
+    slug:String(x.activeCode||x.seqCode||"").toLowerCase(),
+    title:x.name,
+    total:0,
+    active:0,
+    missingParent:false,
+    missingNames:[]
+   }));
+  }
+
+  async function openGroupExcelModal(grp){
+   const gNum=String(grp.num||"").padStart(2,"0");
+   document.getElementById("efGroupExcelModal")?.remove();
+   const backdrop=document.createElement("div");
+   backdrop.id="efGroupExcelModal";
+   backdrop.className="ef-gxm-backdrop";
+   backdrop.setAttribute("role","dialog");
+   backdrop.setAttribute("aria-modal","true");
+   backdrop.setAttribute("aria-labelledby","efGxmTitle");
+
+   let forms=getGroupExportBaseForms(grp);
+   const selected=new Set(forms.map(f=>f.code));
+   let outputChoice="combined"; // "data" | "guide" | "combined" | "all_group"
+   let dataScope="existing";    // "existing" | "blank" | "sample"
+   let busy=false;
+
+   backdrop.innerHTML=`
+    <div class="ef-gxm-modal">
+     <div class="ef-gxm-head">
+      <div>
+       <h3 id="efGxmTitle">Group ${escHtml(gNum)} · ${escHtml(grp.title)} — Excel &amp; Guide</h3>
+       <small>Select forms in this group to export Data sheets (with *_LOOKUP dropdowns), Form Guide, or Combined workbook.</small>
+      </div>
+      <button type="button" class="ef-gxm-x" id="efGxmClose" aria-label="Close modal">&times;</button>
+     </div>
+     <div class="ef-gxm-body">
+      <div class="ef-gxm-err" id="efGxmErr" role="alert" hidden></div>
+      <div class="ef-gxm-toolbar">
+       <div class="ef-gxm-tb-btns">
+        <button type="button" class="ef-gxm-btn-sm" id="efGxmSelAll">Select All in Group</button>
+        <button type="button" class="ef-gxm-btn-sm" id="efGxmClearAll">Clear Selection</button>
+       </div>
+       <span class="ef-gxm-count" id="efGxmCount">${selected.size} of ${forms.length} selected</span>
+      </div>
+      <div class="ef-gxm-list">
+       <table class="ef-gxm-table">
+        <thead>
+         <tr>
+          <th style="width:34px;"><input type="checkbox" id="efGxmMasterChk" aria-label="Toggle all forms in group" checked></th>
+          <th style="width:94px;">Code</th>
+          <th>Form Name</th>
+          <th style="width:76px;text-align:right;">Records</th>
+          <th style="width:128px;">Parent Status</th>
+         </tr>
+        </thead>
+        <tbody id="efGxmRows"></tbody>
+       </table>
+      </div>
+      <div class="ef-gxm-opts" role="radiogroup" aria-label="Workbook output mode">
+       <label class="ef-gxm-radio">
+        <input type="radio" name="efGxmMode" value="data">
+        <span><strong>Selected Forms — Data Workbook (.xlsx)</strong><small>Each selected form gets &lt;CODE&gt;_DATA + *_LOOKUP dropdowns.</small></span>
+       </label>
+       <label class="ef-gxm-radio">
+        <input type="radio" name="efGxmMode" value="guide">
+        <span><strong>Selected Forms — Form Guide Workbook (.xlsx)</strong><small>Field criteria, mandatory *, rules, parents, children &amp; fill order.</small></span>
+       </label>
+       <label class="ef-gxm-radio">
+        <input type="radio" name="efGxmMode" value="combined" checked>
+        <span><strong>Selected Forms — Combined Data + Guide (.xlsx)</strong><small>GROUP_GUIDE, GUIDE_*, *_DATA &amp; *_LOOKUP sheets together.</small></span>
+       </label>
+       <label class="ef-gxm-radio">
+        <input type="radio" name="efGxmMode" value="all_group">
+        <span><strong>All Forms in This Group (.xlsx)</strong><small>All ${forms.length} forms in Group ${escHtml(gNum)} ordered parent-first.</small></span>
+       </label>
+      </div>
+      <div class="ef-gxm-scope-row" id="efGxmScopeRow">
+       <div>
+        <label for="efGxmDataScope">Data Sheet Rows:</label>
+        <select id="efGxmDataScope" name="efGxmDataScope">
+         <option value="existing" selected>Existing DB Records</option>
+         <option value="blank">Blank Template (Headers + Dropdowns)</option>
+         <option value="sample">Sample Row Template</option>
+        </select>
+       </div>
+       <span style="color:#475569;font-size:11px;" id="efGxmHint">Ordered topologically parent-first with formula-injection protection.</span>
+      </div>
+     </div>
+     <div class="ef-gxm-foot">
+      <button type="button" class="ef-gxm-btn-sm" id="efGxmCancel">Cancel</button>
+      <button type="button" class="ef-gxm-primary" id="efGxmDownload">Download Workbook (.xlsx)</button>
+     </div>
+    </div>`;
+
+   document.body.appendChild(backdrop);
+
+   const errEl=backdrop.querySelector("#efGxmErr");
+   const rowsEl=backdrop.querySelector("#efGxmRows");
+   const countEl=backdrop.querySelector("#efGxmCount");
+   const masterChk=backdrop.querySelector("#efGxmMasterChk");
+   const scopeSel=backdrop.querySelector("#efGxmDataScope");
+   const dlBtn=backdrop.querySelector("#efGxmDownload");
+
+   const showErr=(msg)=>{
+    if(!msg){errEl.hidden=true;errEl.textContent="";return;}
+    errEl.hidden=false;
+    errEl.textContent=msg;
+   };
+
+   const syncControls=()=>{
+    const isAllGroup=outputChoice==="all_group";
+    const needData=outputChoice!=="guide";
+    scopeSel.disabled=!needData;
+    const effCount=isAllGroup?forms.length:selected.size;
+    countEl.textContent=isAllGroup?`All ${forms.length} forms selected`:`${selected.size} of ${forms.length} selected`;
+    masterChk.checked=forms.length>0&&selected.size===forms.length;
+    masterChk.indeterminate=selected.size>0&&selected.size<forms.length;
+    dlBtn.disabled=busy||effCount===0;
+   };
+
+   const renderRows=()=>{
+    if(!forms.length){
+     rowsEl.innerHTML=`<tr><td colspan="5" style="text-align:center;color:#64748b;padding:14px;">No active forms registered in Group ${escHtml(gNum)}.</td></tr>`;
+     syncControls();
+     return;
+    }
+    rowsEl.innerHTML=forms.map(f=>{
+     const checked=selected.has(f.code)?"checked":"";
+     const badge=f.missingParent
+      ?`<span class="ef-gxm-badge is-missing" title="Missing: ${escHtml(f.missingNames.join(", "))}">Missing Parent</span>`
+      :`<span class="ef-gxm-badge is-ready">Ready</span>`;
+     return `
+      <tr>
+       <td><input type="checkbox" data-gxm-code="${escHtml(f.code)}" aria-label="Select ${escHtml(f.code)} ${escHtml(f.title)}" ${checked}></td>
+       <td style="font-family:'Roboto Mono',monospace;font-weight:700;color:#0f172a;">${escHtml(f.code)}</td>
+       <td style="color:#1e293b;font-weight:600;">${escHtml(f.title)}</td>
+       <td style="text-align:right;font-variant-numeric:tabular-nums;color:#334155;">${Number(f.total||0)}</td>
+       <td>${badge}</td>
+      </tr>`;
+    }).join("");
+    rowsEl.querySelectorAll("[data-gxm-code]").forEach(chk=>{
+     chk.addEventListener("change",()=>{
+      const c=chk.dataset.gxmCode;
+      if(chk.checked)selected.add(c);else selected.delete(c);
+      syncControls();
+     });
+    });
+    syncControls();
+   };
+
+   renderRows();
+
+   const closeModal=()=>{backdrop.remove();document.removeEventListener("keydown",onEsc);};
+   const onEsc=(e)=>{if(e.key==="Escape")closeModal();};
+   document.addEventListener("keydown",onEsc);
+   backdrop.addEventListener("click",(e)=>{if(e.target===backdrop)closeModal();});
+   backdrop.querySelector("#efGxmClose").onclick=closeModal;
+   backdrop.querySelector("#efGxmCancel").onclick=closeModal;
+   backdrop.querySelector("#efGxmSelAll").onclick=()=>{forms.forEach(f=>selected.add(f.code));renderRows();};
+   backdrop.querySelector("#efGxmClearAll").onclick=()=>{selected.clear();renderRows();};
+   masterChk.onchange=()=>{
+    if(masterChk.checked)forms.forEach(f=>selected.add(f.code));else selected.clear();
+    renderRows();
+   };
+   backdrop.querySelectorAll("input[name='efGxmMode']").forEach(r=>{
+    r.addEventListener("change",()=>{
+     if(r.checked)outputChoice=r.value;
+     syncControls();
+    });
+   });
+   scopeSel.onchange=()=>{dataScope=scopeSel.value;};
+
+   // Background hydrate live record counts & parent readiness badges from relationship API
+   (async()=>{
+    const ac=new AbortController();
+    const tid=setTimeout(()=>ac.abort(),30000);
+    try{
+     const resp=await fetch("/api/master-relationships/graph",{cache:"no-store",credentials:"same-origin",signal:ac.signal});
+     if(!resp.ok||!backdrop.isConnected)return;
+     const data=await resp.json();
+     const nodes=(data.masters||[]).filter(m=>String(m.group||"").padStart(2,"0")===gNum);
+     if(!nodes.length||!backdrop.isConnected)return;
+     const countsMap=new Map();
+     (data.masters||[]).forEach(m=>{
+      countsMap.set(m.slug,m.counts||{total:0,active:0,draft:0,inactive:0});
+     });
+     const prevSel=new Set(selected);
+     const allPrev=forms.length===prevSel.size;
+     forms=nodes.map(m=>{
+      const cnt=m.counts||countsMap.get(m.slug)||{total:0,active:0,draft:0,inactive:0};
+      const missEdges=(m.parents||[]).filter(e=>{
+       if(e.selfRef||e.optionalCycleSafe)return false;
+       const pc=countsMap.get(e.targetSlug)||{active:0,draft:0};
+       return (Number(pc.active||0)+Number(pc.draft||0))===0;
+      });
+      return{
+       code:m.code||m.slug,
+       slug:m.slug,
+       title:m.title||m.code,
+       total:Number(cnt.total||0),
+       active:Number(cnt.active||0),
+       missingParent:Boolean(m.missingParentWarning)||missEdges.length>0,
+       missingNames:missEdges.map(e=>`${e.targetCode} ${e.targetTitle}`)
+      };
+     });
+     selected.clear();
+     forms.forEach(f=>{if(allPrev||prevSel.has(f.code))selected.add(f.code);});
+     renderRows();
+    }catch{}
+    finally{clearTimeout(tid);}
+   })();
+
+   dlBtn.onclick=async()=>{
+    if(busy)return;
+    showErr("");
+    const isAllGroup=outputChoice==="all_group";
+    const apiMode=isAllGroup?"combined":outputChoice;
+    const formCodes=isAllGroup?["ALL"]:[...selected];
+    if(!isAllGroup&&!formCodes.length){
+     showErr("Please select at least one form in this group.");
+     return;
+    }
+    busy=true;
+    const prevText=dlBtn.textContent;
+    dlBtn.disabled=true;
+    dlBtn.textContent="Generating Excel…";
+    const ac=new AbortController();
+    const tid=setTimeout(()=>ac.abort(),45000);
+    try{
+     const resp=await fetch("/api/master-relationships/group-export",{
+      method:"POST",
+      credentials:"same-origin",
+      cache:"no-store",
+      headers:{"Content-Type":"application/json"},
+      signal:ac.signal,
+      body:JSON.stringify({
+       groupNumber:gNum,
+       formCodes,
+       mode:apiMode,
+       dataScope:apiMode==="guide"?"blank":dataScope
+      })
+     });
+     if(!resp.ok){
+      let msg=`Export failed (HTTP ${resp.status})`;
+      try{
+       const j=await resp.json();
+       if(j?.error||j?.message)msg=j.error||j.message;
+      }catch{}
+      throw new Error(msg);
+     }
+     const blob=await resp.blob();
+     const fname=`Group_${gNum}_${apiMode}.xlsx`;
+     const url=URL.createObjectURL(blob);
+     const a=document.createElement("a");
+     a.href=url;
+     a.download=fname;
+     document.body.appendChild(a);
+     a.click();
+     a.remove();
+     setTimeout(()=>URL.revokeObjectURL(url),4000);
+     closeModal();
+    }catch(err){
+     if(err&&(err.name==="AbortError"||/abort/i.test(String(err.message||"")))){
+      showErr("Export request timed out after 45 seconds. Select fewer forms or retry.");
+     }else{
+      showErr(err?.message||"Could not generate Group Excel workbook.");
+     }
+    }finally{
+     clearTimeout(tid);
+     busy=false;
+     if(dlBtn.isConnected){
+      dlBtn.textContent=prevText;
+      syncControls();
+     }
+    }
+   };
+  }
 
  function renderAll(){
   syncFilterButtons();

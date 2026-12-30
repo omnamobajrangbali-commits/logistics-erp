@@ -1434,6 +1434,8 @@ const allowedFiles = [
     "vehicle-master-v2-schema.js",
     "vehicle-master-v2.js",
     "vehicle-master-v2.css",
+    "missing-field-tracker.js",
+    "missing-field-tracker.css",
     "refresh-feedback.js"
 
 ];
