@@ -2306,8 +2306,8 @@ function renderCentralizedMasterWorkspace(host){
     <div class="ef-gxm-modal">
      <div class="ef-gxm-head">
       <div>
-       <h3 id="efGxmTitle">Group ${escHtml(gNum)} · ${escHtml(grp.title)} — Excel &amp; Guide</h3>
-       <small>Select forms in this group to export Data sheets (with *_LOOKUP dropdowns), Form Guide, or Combined workbook.</small>
+       <h3 id="efGxmTitle">Group ${escHtml(gNum)} · ${escHtml(grp.title)} — Bulk Data &amp; Guide Export</h3>
+       <small>Export Data (.xlsx with clickable INDEX &amp; mapped sheets) or merged Form Guides (.xlsx, .docx, Print/PDF).</small>
       </div>
       <button type="button" class="ef-gxm-x" id="efGxmClose" aria-label="Close modal">&times;</button>
      </div>
@@ -2315,8 +2315,9 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-gxm-err" id="efGxmErr" role="alert" hidden></div>
       <div class="ef-gxm-toolbar">
        <div class="ef-gxm-tb-btns">
-        <button type="button" class="ef-gxm-btn-sm" id="efGxmSelAll">Select All in Group</button>
-        <button type="button" class="ef-gxm-btn-sm" id="efGxmClearAll">Clear Selection</button>
+        <button type="button" class="ef-gxm-btn-sm" id="efGxmSelAll">Select All</button>
+        <button type="button" class="ef-gxm-btn-sm" id="efGxmSelWithData">Select Only With Data</button>
+        <button type="button" class="ef-gxm-btn-sm" id="efGxmClearAll">Clear</button>
        </div>
        <span class="ef-gxm-count" id="efGxmCount">${selected.size} of ${forms.length} selected</span>
       </div>
@@ -2326,9 +2327,9 @@ function renderCentralizedMasterWorkspace(host){
          <tr>
           <th style="width:34px;"><input type="checkbox" id="efGxmMasterChk" aria-label="Toggle all forms in group" checked></th>
           <th style="width:94px;">Code</th>
-          <th>Form Name</th>
-          <th style="width:76px;text-align:right;">Records</th>
-          <th style="width:128px;">Parent Status</th>
+          <th>Full Form Name</th>
+          <th style="width:122px;text-align:right;">DB Records</th>
+          <th style="width:118px;">Parent Status</th>
          </tr>
         </thead>
         <tbody id="efGxmRows"></tbody>
@@ -2337,36 +2338,43 @@ function renderCentralizedMasterWorkspace(host){
       <div class="ef-gxm-opts" role="radiogroup" aria-label="Workbook output mode">
        <label class="ef-gxm-radio">
         <input type="radio" name="efGxmMode" value="data">
-        <span><strong>Selected Forms — Data Workbook (.xlsx)</strong><small>Each selected form gets &lt;CODE&gt;_DATA + *_LOOKUP dropdowns.</small></span>
+        <span><strong>Data Workbook (.xlsx)</strong><small>Clickable INDEX + &lt;CODE&gt;_&lt;ShortName&gt; tabs (Row 1 banner, Row 2 headers, empty forms kept).</small></span>
        </label>
        <label class="ef-gxm-radio">
         <input type="radio" name="efGxmMode" value="guide">
-        <span><strong>Selected Forms — Form Guide Workbook (.xlsx)</strong><small>Field criteria, mandatory *, rules, parents, children &amp; fill order.</small></span>
+        <span><strong>Merged Form Guide (Selected)</strong><small>Choose .xlsx (GUIDE_INDEX), .docx (Word), or A4 Print / PDF.</small></span>
        </label>
        <label class="ef-gxm-radio">
         <input type="radio" name="efGxmMode" value="combined" checked>
-        <span><strong>Selected Forms — Combined Data + Guide (.xlsx)</strong><small>GROUP_GUIDE, GUIDE_*, *_DATA &amp; *_LOOKUP sheets together.</small></span>
+        <span><strong>Combined Data + Guide (.xlsx)</strong><small>INDEX, GUIDE_INDEX, G_*, data sheets &amp; *_LOOKUP dropdowns.</small></span>
        </label>
        <label class="ef-gxm-radio">
-        <input type="radio" name="efGxmMode" value="all_group">
-        <span><strong>All Forms in This Group (.xlsx)</strong><small>All ${forms.length} forms in Group ${escHtml(gNum)} ordered parent-first.</small></span>
+        <input type="radio" name="efGxmMode" value="all_16_guide">
+        <span><strong>All 16 Groups — Form Guide</strong><small>Merge guides across all 218 slots in .xlsx, .docx, or Print / PDF.</small></span>
        </label>
       </div>
       <div class="ef-gxm-scope-row" id="efGxmScopeRow">
        <div>
-        <label for="efGxmDataScope">Data Sheet Rows:</label>
+        <label for="efGxmDataScope">Data Rows:</label>
         <select id="efGxmDataScope" name="efGxmDataScope">
          <option value="existing" selected>Existing DB Records</option>
          <option value="blank">Blank Template (Headers + Dropdowns)</option>
          <option value="sample">Sample Row Template</option>
         </select>
        </div>
-       <span style="color:#475569;font-size:11px;" id="efGxmHint">Ordered topologically parent-first with formula-injection protection.</span>
+       <div>
+        <label for="efGxmGuideFmt">Guide Format:</label>
+        <select id="efGxmGuideFmt" name="efGxmGuideFmt">
+         <option value="xlsx" selected>Excel (.xlsx)</option>
+         <option value="docx">Word (.docx)</option>
+         <option value="print">Print / PDF (A4)</option>
+        </select>
+       </div>
       </div>
      </div>
      <div class="ef-gxm-foot">
       <button type="button" class="ef-gxm-btn-sm" id="efGxmCancel">Cancel</button>
-      <button type="button" class="ef-gxm-primary" id="efGxmDownload">Download Workbook (.xlsx)</button>
+      <button type="button" class="ef-gxm-primary" id="efGxmDownload">Download Export</button>
      </div>
     </div>`;
 
@@ -2377,6 +2385,7 @@ function renderCentralizedMasterWorkspace(host){
    const countEl=backdrop.querySelector("#efGxmCount");
    const masterChk=backdrop.querySelector("#efGxmMasterChk");
    const scopeSel=backdrop.querySelector("#efGxmDataScope");
+   const fmtSel=backdrop.querySelector("#efGxmGuideFmt");
    const dlBtn=backdrop.querySelector("#efGxmDownload");
 
    const showErr=(msg)=>{
@@ -2386,11 +2395,12 @@ function renderCentralizedMasterWorkspace(host){
    };
 
    const syncControls=()=>{
-    const isAllGroup=outputChoice==="all_group";
-    const needData=outputChoice!=="guide";
-    scopeSel.disabled=!needData;
-    const effCount=isAllGroup?forms.length:selected.size;
-    countEl.textContent=isAllGroup?`All ${forms.length} forms selected`:`${selected.size} of ${forms.length} selected`;
+    const isAll16=outputChoice==="all_16_guide";
+    const isGuideOnly=outputChoice==="guide"||isAll16;
+    scopeSel.disabled=isGuideOnly;
+    fmtSel.disabled=!isGuideOnly;
+    const effCount=isAll16?218:selected.size;
+    countEl.textContent=isAll16?`All 16 Groups selected`:`${selected.size} of ${forms.length} selected`;
     masterChk.checked=forms.length>0&&selected.size===forms.length;
     masterChk.indeterminate=selected.size>0&&selected.size<forms.length;
     dlBtn.disabled=busy||effCount===0;
@@ -2404,6 +2414,10 @@ function renderCentralizedMasterWorkspace(host){
     }
     rowsEl.innerHTML=forms.map(f=>{
      const checked=selected.has(f.code)?"checked":"";
+     const cnt=Number(f.total||0);
+     const cntHtml=cnt>0
+      ?`<span style="color:#166534;font-weight:700;">${cnt} row${cnt===1?"":"s"}</span>`
+      :`<span style="color:#92400e;font-weight:600;">0 rows — Empty</span>`;
      const badge=f.missingParent
       ?`<span class="ef-gxm-badge is-missing" title="Missing: ${escHtml(f.missingNames.join(", "))}">Missing Parent</span>`
       :`<span class="ef-gxm-badge is-ready">Ready</span>`;
@@ -2412,7 +2426,7 @@ function renderCentralizedMasterWorkspace(host){
        <td><input type="checkbox" data-gxm-code="${escHtml(f.code)}" aria-label="Select ${escHtml(f.code)} ${escHtml(f.title)}" ${checked}></td>
        <td style="font-family:'Roboto Mono',monospace;font-weight:700;color:#0f172a;">${escHtml(f.code)}</td>
        <td style="color:#1e293b;font-weight:600;">${escHtml(f.title)}</td>
-       <td style="text-align:right;font-variant-numeric:tabular-nums;color:#334155;">${Number(f.total||0)}</td>
+       <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${cntHtml}</td>
        <td>${badge}</td>
       </tr>`;
     }).join("");
@@ -2435,7 +2449,15 @@ function renderCentralizedMasterWorkspace(host){
    backdrop.querySelector("#efGxmClose").onclick=closeModal;
    backdrop.querySelector("#efGxmCancel").onclick=closeModal;
    backdrop.querySelector("#efGxmSelAll").onclick=()=>{forms.forEach(f=>selected.add(f.code));renderRows();};
-   backdrop.querySelector("#efGxmClearAll").onclick=()=>{selected.clear();renderRows();};
+   backdrop.querySelector("#efGxmSelWithData").onclick=()=>{
+    selected.clear();
+    const withData=forms.filter(f=>Number(f.total||0)>0);
+    withData.forEach(f=>selected.add(f.code));
+    if(!withData.length)showErr("No forms in this group currently have saved DB rows.");
+    else showErr("");
+    renderRows();
+   };
+   backdrop.querySelector("#efGxmClearAll").onclick=()=>{selected.clear();showErr("");renderRows();};
    masterChk.onchange=()=>{
     if(masterChk.checked)forms.forEach(f=>selected.add(f.code));else selected.clear();
     renderRows();
@@ -2491,20 +2513,52 @@ function renderCentralizedMasterWorkspace(host){
    dlBtn.onclick=async()=>{
     if(busy)return;
     showErr("");
-    const isAllGroup=outputChoice==="all_group";
-    const apiMode=isAllGroup?"combined":outputChoice;
-    const formCodes=isAllGroup?["ALL"]:[...selected];
-    if(!isAllGroup&&!formCodes.length){
-     showErr("Please select at least one form in this group.");
+    const isAll16=outputChoice==="all_16_guide";
+    const isGuideOnly=outputChoice==="guide"||isAll16;
+    const guideFmt=fmtSel.value||"xlsx";
+    const formCodes=isAll16?["ALL"]:[...selected];
+    if(!isAll16&&!formCodes.length){
+     showErr("Please select at least one form.");
      return;
     }
     busy=true;
     const prevText=dlBtn.textContent;
     dlBtn.disabled=true;
-    dlBtn.textContent="Generating Excel…";
+    dlBtn.textContent="Generating…";
     const ac=new AbortController();
-    const tid=setTimeout(()=>ac.abort(),45000);
+    const tid=setTimeout(()=>ac.abort(),60000);
     try{
+     if(isGuideOnly){
+      const apiFmt=guideFmt==="print"?"json":guideFmt;
+      const resp=await fetch("/api/master-relationships/bulk-guide-export",{
+       method:"POST",
+       credentials:"same-origin",
+       cache:"no-store",
+       headers:{"Content-Type":"application/json"},
+       signal:ac.signal,
+       body:JSON.stringify({groupNumber:isAll16?"ALL":gNum,formCodes,format:apiFmt})
+      });
+      if(!resp.ok){
+       let msg=`Guide export failed (HTTP ${resp.status})`;
+       try{const j=await resp.json();if(j?.error||j?.message)msg=j.error||j.message;}catch{}
+       throw new Error(msg);
+      }
+      if(guideFmt==="print"){
+       const payload=await resp.json();
+       closeModal();
+       window.erpPrintBulkGuides?.(payload);
+       return;
+      }
+      const blob=await resp.blob();
+      const fname=`RAJA_ERP_Form_Guides_${isAll16?"AllGroups":`Group_${gNum}`}.${apiFmt}`;
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a");
+      a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);
+      closeModal();
+      return;
+     }
+
      const resp=await fetch("/api/master-relationships/group-export",{
       method:"POST",
       credentials:"same-origin",
@@ -2514,8 +2568,8 @@ function renderCentralizedMasterWorkspace(host){
       body:JSON.stringify({
        groupNumber:gNum,
        formCodes,
-       mode:apiMode,
-       dataScope:apiMode==="guide"?"blank":dataScope
+       mode:outputChoice,
+       dataScope
       })
      });
      if(!resp.ok){
@@ -2527,7 +2581,7 @@ function renderCentralizedMasterWorkspace(host){
       throw new Error(msg);
      }
      const blob=await resp.blob();
-     const fname=`Group_${gNum}_${apiMode}.xlsx`;
+     const fname=`Group_${gNum}_${outputChoice}.xlsx`;
      const url=URL.createObjectURL(blob);
      const a=document.createElement("a");
      a.href=url;
@@ -2539,9 +2593,9 @@ function renderCentralizedMasterWorkspace(host){
      closeModal();
     }catch(err){
      if(err&&(err.name==="AbortError"||/abort/i.test(String(err.message||"")))){
-      showErr("Export request timed out after 45 seconds. Select fewer forms or retry.");
+      showErr("Export request timed out. Select fewer forms or retry.");
      }else{
-      showErr(err?.message||"Could not generate Group Excel workbook.");
+      showErr(err?.message||"Could not generate export.");
      }
     }finally{
      clearTimeout(tid);
@@ -2553,6 +2607,68 @@ function renderCentralizedMasterWorkspace(host){
     }
    };
   }
+
+  window.erpPrintBulkGuides=function(payload){
+   const guides=Array.isArray(payload?.guides)?payload.guides:[];
+   if(!guides.length)return;
+   document.getElementById("erpBulkPrintOverlay")?.remove();
+   const wrap=document.createElement("div");
+   wrap.id="erpBulkPrintOverlay";
+   wrap.className="erp-bp-overlay";
+   const tocRows=guides.map(g=>`
+    <tr>
+     <td>${g.sectionNumber}</td>
+     <td><strong>${escHtml(g.code)}</strong></td>
+     <td>${escHtml(g.title)}</td>
+     <td>${escHtml(g.group)} · ${escHtml(g.groupName)}</td>
+     <td style="text-align:right;">${(g.fields||[]).length}</td>
+     <td>Sec ${g.sectionNumber}</td>
+    </tr>`).join("");
+   const sectionsHtml=guides.map(g=>`
+    <section class="erp-bp-section">
+     <div class="erp-bp-sec-head">
+      <h2>Section ${g.sectionNumber}: ${escHtml(g.code)} — ${escHtml(g.title)}</h2>
+      <p>Group ${escHtml(g.group)} · ${escHtml(g.groupName)} | Table: ${escHtml(g.dbTable||"Standard")} | Sheet: ${escHtml(g.excelDataSheet||"")} | Live Records: ${Number(g.counts?.total||0)} | Status: ${escHtml(g.status||"Ready")}</p>
+     </div>
+     <h3>1. Field Criteria</h3>
+     <table class="erp-bp-table">
+      <thead><tr><th>#</th><th>Field Label / Key</th><th>Type</th><th>Mandatory</th><th>Validation Rules</th><th>Lookup / Sample</th></tr></thead>
+      <tbody>${(g.fields||[]).map(fl=>`<tr><td>${fl.order}</td><td><strong>${escHtml(fl.label)}</strong><br><small>${escHtml(fl.key)}</small></td><td>${escHtml(fl.type)}</td><td>${fl.required?"<b style='color:#b91c1c;'>YES *</b>":"Opt"}</td><td>${escHtml(fl.rules)}</td><td>${escHtml(fl.lookupMeta?`FK → ${fl.lookupMeta.code}`:(fl.sampleVal||(fl.options||[]).join(", ")))}</td></tr>`).join("")}</tbody>
+     </table>
+     <h3>2. Connections</h3>
+     <p><strong>Upstream Parents:</strong> ${escHtml((g.upstreamParents||[]).map(p=>`${p.code} ${p.title} (${p.status})`).join(" · ")||"None (Independent root master)")}</p>
+     <p><strong>Downstream Children:</strong> ${escHtml((g.downstreamChildren||[]).slice(0,18).map(c=>`${c.code} ${c.title}`).join(" · ")||"None (Leaf / transaction reference)")}</p>
+     <h3>3. How to Fill &amp; Common Errors</h3>
+     <ol>${(g.checklist||[]).map(st=>`<li><strong>${escHtml(st.title)}:</strong> ${escHtml(st.detail)}</li>`).join("")}</ol>
+     <table class="erp-bp-table">
+      <thead><tr><th>Error</th><th>Cause</th><th>Fix</th></tr></thead>
+      <tbody>${(g.commonErrors||[]).map(er=>`<tr><td><strong>${escHtml(er.title)}</strong></td><td>${escHtml(er.cause)}</td><td>${escHtml(er.fix)}</td></tr>`).join("")}</tbody>
+     </table>
+    </section>`).join("");
+   wrap.innerHTML=`
+    <div class="erp-bp-toolbar no-print">
+     <strong>Print / PDF Preview — ${guides.length} Form Guide${guides.length===1?"":"s"} (${escHtml(payload?.scopeLabel||"Selected")})</strong>
+     <div>
+      <button type="button" class="ef-gxm-primary" id="erpBpPrintBtn">Print / Save PDF (A4)</button>
+      <button type="button" class="ef-gxm-btn-sm" id="erpBpCloseBtn">Close</button>
+     </div>
+    </div>
+    <div class="erp-bp-sheet">
+     <div class="erp-bp-cover">
+      <h1>RAJA LOGISTICS ERP</h1>
+      <p>Bulk Form Guide &amp; Connection Specification — ${escHtml(payload?.scopeLabel||"Selected Forms")} (${guides.length} Forms)</p>
+      <h3>Table of Contents</h3>
+      <table class="erp-bp-table">
+       <thead><tr><th>#</th><th>Form Code</th><th>Full Form Name</th><th>Group</th><th>Fields</th><th>Page / Sec</th></tr></thead>
+       <tbody>${tocRows}</tbody>
+      </table>
+     </div>
+     ${sectionsHtml}
+    </div>`;
+   document.body.appendChild(wrap);
+   wrap.querySelector("#erpBpPrintBtn").onclick=()=>window.print();
+   wrap.querySelector("#erpBpCloseBtn").onclick=()=>wrap.remove();
+  };
 
  function renderAll(){
   syncFilterButtons();

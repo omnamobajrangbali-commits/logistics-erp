@@ -1,5 +1,5 @@
-/* Global Missing-Field Highlight & Tab-to-Tab Missing Toggle (Manual + Excel Upload)
- * Works across ALL 16 Master Groups, Standard Masters, Core Masters, Fleet, Finance/GST/Tax, CRM & Mode 1 OPS forms.
+/* Global All-Field Completion, Highlight & Register Audit (Manual + Register + Excel Upload)
+ * Tracks EVERY editable input, select, lookup combobox & textarea across ALL tabs & sections of ALL ERP forms.
  */
 (function () {
   "use strict";
@@ -12,7 +12,7 @@
   const RE_IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/i;
   const RE_DATE = /^(\d{4}-\d{2}-\d{2}|\d{2}[-/]\d{2}[-/]\d{4})$/;
 
-  const SKIP_INPUT_TYPES = new Set(["hidden", "button", "submit", "reset", "image", "file"]);
+  const SKIP_INPUT_TYPES = new Set(["hidden", "button", "submit", "reset", "image", "file", "checkbox", "radio"]);
   const FORM_HOST_SELECTORS = [
     ".smx-shell",
     ".vm2-shell",
@@ -23,11 +23,23 @@
     ".otc-shell",
     ".enq-shell",
     ".ldm-shell",
+    ".glm-shell",
     "#companyModuleContainer form",
     "#companyModuleContainer .ef-window"
   ];
+  const REGISTER_TABLE_SELECTORS = [
+    "table.smx-table",
+    "table.vm2-table",
+    "table.dep-table",
+    "table.emp-table",
+    "table.glm-table",
+    "table.gst-table",
+    "table.txm-table",
+    "table.otc-table"
+  ];
   const PREVIEW_TABLE_SELECTORS = [
     ".smx-err-table",
+    ".dep-err-table",
     ".gst-imp-table",
     ".vm2-imp-table",
     "[data-excel-preview] table",
@@ -38,10 +50,24 @@
     ".em-modal table",
     ".tax-modal table"
   ];
+  const SECTION_SELECTORS = [
+    "details",
+    ".vm2-sec",
+    ".vm2-section",
+    ".smx-sec",
+    ".smx-section",
+    ".emp-section",
+    ".dep-section",
+    ".gst-section",
+    ".tax-section",
+    ".otc-section",
+    ".ef-section",
+    "fieldset"
+  ];
 
   const formCursor = new WeakMap();
   const xlCursor = new WeakMap();
-  const xlFilterMode = new WeakMap(); // "all" | "valid" | "error"
+  const xlFilterMode = new WeakMap();
   let activeScanRaf = 0;
   let internalMutation = false;
 
@@ -50,30 +76,29 @@
     const el = node.nodeType === 1 ? node : node.parentElement;
     if (!el || !el.closest) return false;
     return Boolean(
-      el.closest(".erp-field-missing-msg, .erp-tab-miss-badge, .erp-miss-pill, .erp-xl-miss-bar")
+      el.closest(".erp-field-state-tag, .erp-tab-miss-badge, .erp-miss-pill, .erp-sec-fill-pill, .erp-xl-miss-bar, .erp-reg-comp-th, .erp-reg-comp-td")
     );
   }
 
   function findLabelTextFor(field) {
     const id = field.id;
     if (id) {
-      const lbl = document.querySelector(`label[for="${CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\\"')}"]`);
+      const escId = window.CSS && CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\\"');
+      const lbl = document.querySelector(`label[for="${escId}"]`);
       if (lbl && lbl.textContent) return lbl.textContent.trim();
     }
     const wrapLbl = field.closest("label");
     if (wrapLbl && wrapLbl.textContent) return wrapLbl.textContent.trim();
 
-    // Table-cell Excel Sheet layout (e.g., VHC-MOD)
     const td = field.closest("td");
     if (td && td.previousElementSibling && /label|th/i.test(td.previousElementSibling.tagName + " " + (td.previousElementSibling.className || ""))) {
       return td.previousElementSibling.textContent.trim();
     }
 
-    // Sibling label inside field group
-    const grp = field.closest(".smx-field, .vm2-field, .dm-field, .em-field, .gst-field, .tax-field, .otc-field, .enq-field, .ef-field, .form-group, .field-row, div");
+    const grp = field.closest(".smx-field, .vm2-field, .dm-field, .em-field, .emp-field, .dep-field, .gst-field, .tax-field, .otc-field, .enq-field, .ef-field, .form-group, .field-row, div");
     if (grp) {
       const firstLbl = grp.querySelector(":scope > label, :scope > .label, :scope > span");
-      if (firstLbl && !firstLbl.contains(field) && firstLbl.textContent) {
+      if (firstLbl && !firstLbl.contains(field) && !firstLbl.classList.contains("erp-field-state-tag") && firstLbl.textContent) {
         return firstLbl.textContent.trim();
       }
     }
@@ -81,7 +106,6 @@
   }
 
   function isFieldRequired(field, labelText) {
-    if (field.disabled || field.readOnly) return false;
     if (field.hasAttribute("required")) return true;
     if (field.getAttribute("aria-required") === "true") return true;
     if (field.dataset?.required === "true" || field.dataset?.req === "1") return true;
@@ -90,49 +114,110 @@
     return false;
   }
 
-  function validateField(field) {
-    if (!field || SKIP_INPUT_TYPES.has(String(field.type || "").toLowerCase())) return null;
-    if (field.disabled || field.readOnly) return null;
-    // Skip search/filter inputs and modal checklist controls
-    const nm = `${field.name || ""} ${field.id || ""} ${field.placeholder || ""}`.toLowerCase();
-    if (/search|filter|quick.?jump|t.?code|master_folder_search|efgxm|conflictmode|impstatus/.test(nm)) return null;
-    if (field.closest(".mst2-topbar, .mst2-footer, .ef-gxm-modal, .erp-xl-miss-bar, thead")) return null;
-    if (field.type === "checkbox" || field.type === "radio") return null;
+  function isExcludedControl(field) {
+    if (!field || SKIP_INPUT_TYPES.has(String(field.type || "").toLowerCase())) return true;
+    if (field.disabled || field.readOnly) return true;
+    // Skip auto-generated ID fields displaying AUTO or marked readonly/auto
+    const valUpper = String(field.value ?? "").trim().toUpperCase();
+    const nm = `${field.name || ""} ${field.id || ""} ${field.placeholder || ""} ${field.className || ""}`.toLowerCase();
+    if (/^auto(\s+generated)?$/.test(valUpper) && /id|code|pk|auto/.test(nm)) return true;
+    if (/search|filter|quick.?jump|t.?code|master_folder_search|efgxm|conflictmode|impstatus|smx-q|vm2_q|dep.*search|emp.*search|reg.*filter/.test(nm)) return true;
+    if (field.closest(".mst2-topbar, .mst2-footer, .ef-gxm-modal, .erp-xl-miss-bar, thead, .smx-toolbar, .vm2-toolbar-reg, .smx-reg-head, .vm2-reg-head, .emp-reg-bar, .dep-reg-bar, .smx-view-reg, .vm2-view-reg")) return true;
+    if (field.closest('[role="tabpanel"][data-reg="1"]')) return true;
+    // Exclude hidden Register view inside Standard Masters / VHC-01 / DEP / EMP shells
+    const regView = field.closest('[id$="_regView"], [id$="_registerView"], .smx-reg-shell, .vm2-reg-shell, .emp-reg-shell, .dep-reg-shell');
+    if (regView) return true;
+    // Exclude hidden Excel/modal overlays when scanning the main entry form
+    if (field.closest(".smx-modal, .vm2-modal, .vm2-modal-bg, .gst-modal, .dm-modal, .em-modal, .tax-modal, .mg-shell")) return true;
+    // Exclude hidden native input backing an app-select/searchable combo if sibling combo is tracked
+    if (field.classList.contains("app-select-native")) return true;
+    return false;
+  }
 
+  /**
+   * Evaluates every editable field and returns:
+   *  - { state: "req" | "invalid" | "blank" | "valid", reason, tag, field, labelText }
+   */
+  function evaluateField(field) {
+    if (isExcludedControl(field)) return null;
     const labelText = findLabelTextFor(field);
     const val = String(field.value ?? "").trim();
     const required = isFieldRequired(field, labelText);
 
     if (field.dataset?.lookupInvalid === "true" || field.dataset?.inactiveRef === "true" || field.getAttribute("aria-invalid") === "true") {
-      return { field, reason: "Select active parent", labelText };
+      return { field, state: "invalid", reason: "Select active parent", tag: "INVALID", labelText, required };
     }
 
-    if (required && !val) {
-      return { field, reason: "Required", labelText };
+    if (!val) {
+      if (required) return { field, state: "req", reason: "Required", tag: "REQUIRED", labelText, required: true };
+      return { field, state: "blank", reason: "Blank (optional)", tag: "BLANK", labelText, required: false };
     }
-    if (!val) return null;
 
     const type = String(field.type || "").toLowerCase();
     const keyHint = `${field.name || ""} ${field.id || ""} ${labelText}`.toLowerCase();
 
     if (type === "email" || /\bemail\b/.test(keyHint)) {
-      if (!RE_EMAIL.test(val)) return { field, reason: "Invalid format", labelText };
+      if (!RE_EMAIL.test(val)) return { field, state: "invalid", reason: "Invalid email", tag: "INVALID EMAIL", labelText, required };
     } else if (type === "date" || (/\bdate\b/.test(keyHint) && /\d{2,4}[-/]\d{2}[-/]\d{2,4}/.test(val))) {
-      if (!RE_DATE.test(val)) return { field, reason: "Invalid format", labelText };
+      if (!RE_DATE.test(val)) return { field, state: "invalid", reason: "Invalid date", tag: "INVALID DATE", labelText, required };
     } else if (type === "number") {
       const n = Number(val);
-      if (Number.isNaN(n)) return { field, reason: "Invalid format", labelText };
-      if (field.min !== "" && field.min !== undefined && n < Number(field.min)) return { field, reason: "Invalid format", labelText };
-      if (field.max !== "" && field.max !== undefined && n > Number(field.max)) return { field, reason: "Invalid format", labelText };
+      if (Number.isNaN(n)) return { field, state: "invalid", reason: "Invalid number", tag: "INVALID", labelText, required };
+      if (field.min !== "" && field.min !== undefined && n < Number(field.min)) return { field, state: "invalid", reason: `Min ${field.min}`, tag: `MIN ${field.min}`, labelText, required };
+      if (field.max !== "" && field.max !== undefined && n > Number(field.max)) return { field, state: "invalid", reason: `Max ${field.max}`, tag: `MAX ${field.max}`, labelText, required };
     } else if (/gstin/.test(keyHint) && !RE_GSTIN.test(val)) {
-      return { field, reason: "Invalid format", labelText };
+      return { field, state: "invalid", reason: "Invalid GSTIN", tag: "INVALID GSTIN", labelText, required };
     } else if (/\bpan\b/.test(keyHint) && !/company|panel|span|expand/.test(keyHint) && !RE_PAN.test(val)) {
-      return { field, reason: "Invalid format", labelText };
+      return { field, state: "invalid", reason: "Invalid PAN", tag: "INVALID PAN", labelText, required };
     } else if (/\bifsc\b/.test(keyHint) && !RE_IFSC.test(val)) {
-      return { field, reason: "Invalid format", labelText };
+      return { field, state: "invalid", reason: "Invalid IFSC", tag: "INVALID IFSC", labelText, required };
     }
 
-    return null;
+    return { field, state: "valid", reason: "", tag: "", labelText, required };
+  }
+
+  function findComboWrap(field) {
+    return field.closest(".app-select-wrap, .smx-combo, .smx-lookup, .vm2-combo, .mqc-wrap");
+  }
+
+  function applyFieldVisual(ev) {
+    const { field, state, tag, reason } = ev;
+    const comboWrap = findComboWrap(field);
+    const anchor = comboWrap || field;
+
+    field.classList.remove("erp-field-missing", "erp-field-blank", "erp-field-valid");
+    if (comboWrap) comboWrap.classList.remove("erp-field-missing-wrap", "erp-field-blank-wrap");
+    field.dataset.erpFieldState = state;
+
+    const existing = anchor.nextElementSibling;
+    const hasTag = existing && existing.classList.contains("erp-field-state-tag");
+
+    if (state === "req" || state === "invalid") {
+      field.classList.add("erp-field-missing");
+      if (comboWrap) comboWrap.classList.add("erp-field-missing-wrap");
+      const chip = hasTag ? existing : document.createElement("span");
+      chip.className = "erp-field-state-tag is-req";
+      chip.textContent = tag || "REQUIRED";
+      chip.title = reason || tag;
+      if (!hasTag) {
+        chip.setAttribute("role", "note");
+        anchor.insertAdjacentElement("afterend", chip);
+      }
+    } else if (state === "blank") {
+      field.classList.add("erp-field-blank");
+      if (comboWrap) comboWrap.classList.add("erp-field-blank-wrap");
+      const chip = hasTag ? existing : document.createElement("span");
+      chip.className = "erp-field-state-tag is-blank";
+      chip.textContent = "BLANK";
+      chip.title = "Optional editable field is blank";
+      if (!hasTag) {
+        chip.setAttribute("role", "note");
+        anchor.insertAdjacentElement("afterend", chip);
+      }
+    } else {
+      field.classList.add("erp-field-valid");
+      if (hasTag) existing.remove();
+    }
   }
 
   function findTabContext(host, field) {
@@ -149,37 +234,43 @@
     return { pane, tabBtn };
   }
 
-  function clearFieldDecoration(field) {
-    field.classList.remove("erp-field-missing");
-    const comboWrap = field.closest(".app-select-wrap, .smx-combo, .smx-lookup, .vm2-combo, .mqc-wrap");
-    if (comboWrap) comboWrap.classList.remove("erp-field-missing-wrap");
-    const host = comboWrap || field;
-    const next = host.nextElementSibling;
-    if (next && next.classList.contains("erp-field-missing-msg")) next.remove();
-  }
+  function updateSectionCompletionPills(host, evaluations) {
+    const sections = host.querySelectorAll(SECTION_SELECTORS.join(","));
+    for (const sec of sections) {
+      if (sec.closest(".smx-modal, .vm2-modal, .vm2-modal-bg, .ef-gxm-modal")) continue;
+      const head = sec.querySelector(":scope > summary, :scope > .vm2-sec-head, :scope > .smx-sec-head, :scope > .emp-section-head, :scope > .dep-section-head, :scope > .gst-sec-head, :scope > legend, :scope > h3, :scope > h4");
+      if (!head) continue;
+      const secEvals = evaluations.filter((ev) => sec.contains(ev.field));
+      if (!secEvals.length) continue;
+      const filled = secEvals.filter((ev) => ev.state === "valid").length;
+      const total = secEvals.length;
+      const hasReq = secEvals.some((ev) => ev.state === "req" || ev.state === "invalid");
 
-  function applyFieldDecoration(field, reason) {
-    field.classList.add("erp-field-missing");
-    const comboWrap = field.closest(".app-select-wrap, .smx-combo, .smx-lookup, .vm2-combo, .mqc-wrap");
-    if (comboWrap) comboWrap.classList.add("erp-field-missing-wrap");
-    const anchor = comboWrap || field;
-    const existing = anchor.nextElementSibling;
-    if (existing && existing.classList.contains("erp-field-missing-msg")) {
-      if (existing.textContent !== reason) existing.textContent = reason;
-      return;
+      // Replace static "15 FIELDS" badge if present
+      head.querySelectorAll("span, small, .vm2-badge, .smx-badge").forEach((el) => {
+        if (el.classList.contains("erp-sec-fill-pill")) return;
+        if (/^\d+\s+FIELDS?$/i.test(el.textContent.trim())) {
+          el.style.display = "none";
+        }
+      });
+
+      let pill = head.querySelector(":scope > .erp-sec-fill-pill");
+      if (!pill) {
+        pill = document.createElement("span");
+        pill.className = "erp-sec-fill-pill";
+        head.appendChild(pill);
+      }
+      pill.textContent = `${filled} / ${total} FILLED`;
+      pill.classList.toggle("is-done", filled === total);
+      pill.classList.toggle("is-has-req", filled < total && hasReq);
     }
-    const chip = document.createElement("span");
-    chip.className = "erp-field-missing-msg";
-    chip.textContent = reason;
-    chip.setAttribute("role", "note");
-    anchor.insertAdjacentElement("afterend", chip);
   }
 
   function findFormBar(host) {
-    return host.querySelector(".smx-topbar, .smx-subbar, .vm2-tabs, .vm2-toolbar, .dm-tabs, .em-tabs, .gst-tabs, .tax-tabs, .otc-head, .enq-head, .ef-head, [role='tablist'], .ef-toolbar");
+    return host.querySelector(".erp-uni-sub-right, .smx-topbar, .smx-subbar, .vm2-tabs, .vm2-toolbar, .dm-tabs, .em-tabs, .gst-tabs, .tax-tabs, .otc-head, .enq-head, .ef-head, [role='tablist'], .ef-toolbar");
   }
 
-  function ensureMissingPill(host, count, issues) {
+  function ensureJumpPill(host, filled, total, blankCount, reqCount) {
     let pill = host.querySelector(':scope .erp-miss-pill[data-erp-miss-pill="1"]');
     const bar = findFormBar(host);
     if (!bar) return;
@@ -188,7 +279,7 @@
       pill.type = "button";
       pill.className = "erp-miss-pill";
       pill.dataset.erpMissPill = "1";
-      pill.title = "Cycle to the next missing or invalid field across all tabs (Alt+M)";
+      pill.title = "Jump to next blank or required field across all tabs & sections (Alt+M)";
       pill.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -196,84 +287,105 @@
       });
       bar.appendChild(pill);
     }
-    if (count > 0) {
+    pill.hidden = total === 0;
+    if (blankCount > 0) {
       pill.classList.remove("is-ok");
-      pill.innerHTML = `<span class="erp-miss-dot" aria-hidden="true"></span><span>Missing: ${count} &middot; Next Missing</span>`;
-      pill.hidden = false;
+      pill.classList.toggle("is-req", reqCount > 0);
+      pill.innerHTML = `<span class="erp-miss-dot" aria-hidden="true"></span><span>Filled: ${filled} / ${total} &middot; Blank: ${blankCount} &middot; Next</span>`;
     } else {
+      pill.classList.remove("is-req");
       pill.classList.add("is-ok");
-      pill.innerHTML = `<span class="erp-miss-dot" aria-hidden="true"></span><span>All Required Ready</span>`;
-      pill.hidden = !issues;
+      pill.innerHTML = `<span class="erp-miss-dot" aria-hidden="true"></span><span>Filled: ${filled} / ${total} &middot; Complete</span>`;
     }
   }
 
   function scanFormHost(host) {
     if (!host || !host.isConnected) return;
-    // Skip Master Directory hub itself (not an entry form)
-    if (host.id === "efMstHub" || host.dataset?.formCode === "MST-HUB") return;
+    if (host.id === "efMstHub" || host.dataset?.formCode === "MST-HUB" || host.classList.contains("mg-shell")) return;
+
     const fields = host.querySelectorAll("input, select, textarea");
     if (!fields.length) return;
 
-    const issues = [];
-    const tabCounts = new Map();
+    const evaluations = [];
+    const tabStats = new Map();
     const allTabs = host.querySelectorAll('[role="tab"], .vm2-tab, .smx-tab, .dm-tab, .em-tab, .gst-tab, .tax-tab, [data-tab]');
-    let hasReqFields = false;
 
     for (const f of fields) {
-      const lbl = findLabelTextFor(f);
-      if (isFieldRequired(f, lbl)) hasReqFields = true;
-      const issue = validateField(f);
-      if (issue) {
-        issues.push(issue);
-        applyFieldDecoration(f, issue.reason);
+      const ev = evaluateField(f);
+      if (!ev) continue;
+      evaluations.push(ev);
+      applyFieldVisual(ev);
+      if (ev.state !== "valid") {
         const ctx = findTabContext(host, f);
         if (ctx?.tabBtn) {
-          tabCounts.set(ctx.tabBtn, (tabCounts.get(ctx.tabBtn) || 0) + 1);
+          const cur = tabStats.get(ctx.tabBtn) || { count: 0, hasReq: false };
+          cur.count += 1;
+          if (ev.state === "req" || ev.state === "invalid") cur.hasReq = true;
+          tabStats.set(ctx.tabBtn, cur);
         }
-      } else {
-        clearFieldDecoration(f);
       }
     }
 
-    if (!hasReqFields && issues.length === 0) return;
+    if (!evaluations.length) return;
+
+    const total = evaluations.length;
+    const filled = evaluations.filter((e) => e.state === "valid").length;
+    const blankCount = total - filled;
+    const reqCount = evaluations.filter((e) => e.state === "req" || e.state === "invalid").length;
 
     // Update tab badges
     for (const btn of allTabs) {
-      const cnt = tabCounts.get(btn) || 0;
+      const st = tabStats.get(btn);
       let badge = btn.querySelector(":scope > .erp-tab-miss-badge");
-      if (cnt > 0) {
+      if (st && st.count > 0) {
         if (!badge) {
           badge = document.createElement("span");
           badge.className = "erp-tab-miss-badge";
-          badge.setAttribute("aria-label", `${cnt} missing field${cnt === 1 ? "" : "s"}`);
           btn.appendChild(badge);
         }
-        badge.textContent = String(cnt);
-        badge.title = `${cnt} missing or invalid field${cnt === 1 ? "" : "s"} in this tab`;
+        badge.textContent = String(st.count);
+        badge.classList.toggle("is-req", st.hasReq);
+        badge.title = `${st.count} blank/missing field${st.count === 1 ? "" : "s"} in this tab`;
       } else if (badge) {
         badge.remove();
       }
     }
 
-    ensureMissingPill(host, issues.length, hasReqFields);
+    updateSectionCompletionPills(host, evaluations);
+    ensureJumpPill(host, filled, total, blankCount, reqCount);
   }
 
   function jumpNextMissing(host) {
     const targetHost = host || document.querySelector("#companyModuleContainer .smx-shell, #companyModuleContainer .vm2-shell, #companyModuleContainer .dm-shell, #companyModuleContainer .em-shell, #companyModuleContainer .gst-shell, #companyModuleContainer .otc-shell, #companyModuleContainer form");
     if (!targetHost) return false;
-    const missing = [...targetHost.querySelectorAll(".erp-field-missing")];
-    if (!missing.length) return false;
+    const candidates = [...targetHost.querySelectorAll(".erp-field-missing, .erp-field-blank")];
+    if (!candidates.length) return false;
     let idx = formCursor.get(targetHost) ?? -1;
-    idx = (idx + 1) % missing.length;
+    idx = (idx + 1) % candidates.length;
     formCursor.set(targetHost, idx);
-    const field = missing[idx];
+    const field = candidates[idx];
+
+    // 1. Switch hidden tab if needed
     const ctx = findTabContext(targetHost, field);
     if (ctx?.tabBtn) {
-      const isHidden = field.offsetParent === null || ctx.pane.hidden || getComputedStyle(ctx.pane).display === "none";
-      if (isHidden) {
-        ctx.tabBtn.click();
-      }
+      const paneHidden = field.offsetParent === null || ctx.pane.hidden || getComputedStyle(ctx.pane).display === "none";
+      if (paneHidden) ctx.tabBtn.click();
     }
+
+    // 2. Auto-expand any collapsed <details> or accordion wrapping this field
+    let node = field.parentElement;
+    while (node && targetHost.contains(node)) {
+      if (node.tagName === "DETAILS" && !node.open) {
+        node.open = true;
+      }
+      if (node.classList?.contains("is-collapsed") || node.classList?.contains("collapsed")) {
+        const toggler = node.querySelector(":scope > .vm2-sec-head, :scope > .smx-sec-head, :scope > button, :scope > .accordion-header");
+        if (toggler) toggler.click();
+        else node.classList.remove("is-collapsed", "collapsed");
+      }
+      node = node.parentElement;
+    }
+
     requestAnimationFrame(() => {
       setTimeout(() => {
         try { field.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
@@ -281,9 +393,117 @@
         field.classList.remove("erp-miss-pulse");
         void field.offsetWidth;
         field.classList.add("erp-miss-pulse");
-      }, 40);
+      }, 45);
     });
     return true;
+  }
+
+  // === SCHEMA-EXACT RECORD COMPLETENESS HELPER (Register <-> Entry Form Parity) ===
+  function computeRecordCompleteness(schemaFields, record, extraMetaKeys) {
+    const fields = Array.isArray(schemaFields) ? schemaFields : [];
+    const dataObj = record?.data && typeof record.data === "object"
+      ? record.data
+      : (record?.payload && typeof record.payload === "object" ? record.payload : (record || {}));
+
+    let total = 0;
+    let filled = 0;
+    let reqMissing = 0;
+    for (const f of fields) {
+      if (!f || !f.key) continue;
+      if (f.readonly || f.auto || f.type === "hidden" || f.type === "checkbox" || f.type === "radio") continue;
+      total += 1;
+      const v = dataObj[f.key] ?? record?.[f.key];
+      const str = Array.isArray(v) ? v.join(",").trim() : String(v ?? "").trim();
+      if (str && str !== "—" && str !== "-") {
+        filled += 1;
+      } else if (f.req || f.required) {
+        reqMissing += 1;
+      }
+    }
+    if (Array.isArray(extraMetaKeys)) {
+      for (const mk of extraMetaKeys) {
+        total += 1;
+        const v = record?.[mk] ?? dataObj[mk];
+        const str = String(v ?? "").trim();
+        if (str && str !== "—" && str !== "-") filled += 1;
+      }
+    }
+    return { filled, total, blank: Math.max(0, total - filled), reqMissing };
+  }
+
+  // === REGISTER TABLE COMPLETENESS AUDIT COLUMN ===
+  function enhanceRegisterTable(table) {
+    if (!table || !table.isConnected) return;
+    if (table.closest(".ef-gxm-modal, .mg-shell, .erp-bp-overlay")) return;
+    const theadRow = table.querySelector("thead tr");
+    const tbody = table.querySelector("tbody");
+    if (!theadRow || !tbody) return;
+    const ths = [...theadRow.querySelectorAll("th")];
+    if (ths.length < 3) return;
+
+    // Insert Completeness header right before Action(s) column (or append at end)
+    let compIdx = ths.findIndex((th) => th.classList.contains("erp-reg-comp-th"));
+    if (compIdx === -1) {
+      const actionIdx = ths.findIndex((th) => /action/i.test(th.textContent.trim()));
+      const newTh = document.createElement("th");
+      newTh.className = "erp-reg-comp-th";
+      newTh.textContent = "Completeness";
+      if (actionIdx >= 0) {
+        theadRow.insertBefore(newTh, ths[actionIdx]);
+        compIdx = actionIdx;
+      } else {
+        theadRow.appendChild(newTh);
+        compIdx = ths.length;
+      }
+    }
+
+    const rows = [...tbody.querySelectorAll("tr")];
+    const headerCount = theadRow.querySelectorAll("th").length;
+    for (const tr of rows) {
+      const tds = [...tr.querySelectorAll("td")];
+      if (!tds.length) continue;
+      // Handle empty-state colspan rows cleanly
+      if (tds.length === 1 && tds[0].hasAttribute("colspan")) {
+        tds[0].setAttribute("colspan", String(headerCount));
+        continue;
+      }
+
+      let filled = Number(tr.dataset.erpFilled);
+      let total = Number(tr.dataset.erpTotal);
+      let reqMissing = Number(tr.dataset.erpReqMissing || 0);
+
+      if (Number.isNaN(total) || total <= 0) {
+        // Fallback generic calculation from visible data cells
+        const dataCells = tds.filter((td) => {
+          if (td.classList.contains("erp-reg-comp-td")) return false;
+          if (td.classList.contains("col-num") || td.classList.contains("col-chk") || td.classList.contains("col-actions")) return false;
+          if (td.querySelector("input[type='checkbox'], button[data-edit], button[data-edit-btn], button[data-del]")) return false;
+          return true;
+        });
+        total = dataCells.length;
+        filled = dataCells.filter((td) => {
+          const t = td.textContent.trim();
+          return Boolean(t && t !== "—" && t !== "-" && t.toUpperCase() !== "N/A");
+        }).length;
+        reqMissing = 0;
+      }
+
+      const blank = Math.max(0, total - filled);
+      const badgeCls = blank === 0 ? "is-complete" : (reqMissing > 0 ? "is-req" : "is-blank");
+      const label = blank === 0 ? `Complete (${filled}/${total})` : `${filled}/${total} · ${blank} Blank`;
+
+      let compTd = tr.querySelector(":scope > td.erp-reg-comp-td");
+      if (!compTd) {
+        compTd = document.createElement("td");
+        compTd.className = "erp-reg-comp-td";
+        const refTd = tr.children[compIdx] || null;
+        tr.insertBefore(compTd, refTd);
+      }
+      const curBadge = compTd.querySelector(".erp-reg-comp-badge");
+      if (!curBadge || curBadge.textContent !== label) {
+        compTd.innerHTML = `<span class="erp-reg-comp-badge ${badgeCls}" title="${blank === 0 ? "All editable fields complete" : `${blank} blank/missing editable field(s) — click Edit to complete`}">${label}</span>`;
+      }
+    }
   }
 
   // === PART B: EXCEL UPLOAD PREVIEW MODALS ===
@@ -295,7 +515,7 @@
     if (!rows.length) return;
 
     const headers = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim().toLowerCase());
-    const isErrReportTable = table.classList.contains("smx-err-table") || (headers.includes("error description") && headers.some((h) => h.includes("field")));
+    const isErrReportTable = table.classList.contains("smx-err-table") || table.classList.contains("dep-err-table") || (headers.includes("error description") && headers.some((h) => h.includes("field")));
     const statusIdx = headers.findIndex((h) => h.includes("status") || h.includes("error") || h.includes("valid"));
 
     let errorRowCount = 0;
@@ -317,7 +537,6 @@
           targetCell.title = descText;
         }
       } else {
-        // Highlight empty required columns or explicitly marked error cells
         tds.forEach((td, cIdx) => {
           const hText = headers[cIdx] || "";
           const val = td.textContent.trim();
@@ -339,7 +558,6 @@
       else validRowCount++;
     }
 
-    // Create/refresh compact filter toggle bar directly above the table
     let bar = table.previousElementSibling;
     if (!bar || !bar.classList.contains("erp-xl-miss-bar")) {
       bar = document.createElement("div");
@@ -415,6 +633,15 @@
           scanFormHost(el);
         });
       }
+      const seenRegTables = new Set();
+      for (const sel of REGISTER_TABLE_SELECTORS) {
+        document.querySelectorAll(sel).forEach((tbl) => {
+          if (seenRegTables.has(tbl)) return;
+          if (tbl.closest(".smx-modal, .vm2-modal, .gst-modal, .ef-gxm-modal")) return;
+          seenRegTables.add(tbl);
+          enhanceRegisterTable(tbl);
+        });
+      }
       const seenTables = new Set();
       for (const sel of PREVIEW_TABLE_SELECTORS) {
         document.querySelectorAll(sel).forEach((tbl) => {
@@ -437,7 +664,6 @@
     });
   }
 
-  // Live updates on user typing/selecting
   document.addEventListener("input", (e) => {
     const host = e.target?.closest?.(FORM_HOST_SELECTORS.join(","));
     if (host) scheduleScan();
@@ -448,14 +674,18 @@
     if (host) scheduleScan();
   }, true);
 
-  // Alt+M shortcut to jump to next missing field in the active form
+  document.addEventListener("click", (e) => {
+    if (e.target?.closest?.('[role="tab"], [data-tab], [data-edit], [data-edit-btn], .vm2-tab, .smx-tab, .emp-tab, .dep-tab, summary')) {
+      setTimeout(scheduleScan, 60);
+    }
+  }, true);
+
   document.addEventListener("keydown", (e) => {
     if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "m") {
       if (jumpNextMissing()) e.preventDefault();
     }
   });
 
-  // Throttled MutationObserver (ignores our own badge/chip/bar mutations)
   const observer = new MutationObserver((mutations) => {
     if (internalMutation) return;
     for (const m of mutations) {
@@ -482,6 +712,8 @@
   window.erpMissingTracker = {
     scanNow: runScan,
     jumpNextMissing,
-    enhanceExcelPreviewTable
+    enhanceRegisterTable,
+    enhanceExcelPreviewTable,
+    computeRecordCompleteness
   };
 })();

@@ -4994,3 +4994,61 @@
 .ef-gxm-primary:hover:not(:disabled){background:#0369a1;}
 .ef-gxm-primary:disabled{opacity:.55;cursor:not-allowed;}
 @media (max-width:640px){.ef-gxm-opts{grid-template-columns:1fr;}}
+
+/* === Bulk Form Guide A4 Print / PDF Overlay === */
+.erp-bp-overlay{
+ position:fixed;
+ inset:0;
+ z-index:9995;
+ background:#e2e8f0;
+ overflow:auto;
+ font-family:"Plus Jakarta Sans",system-ui,sans-serif;
+}
+.erp-bp-toolbar{
+ position:sticky;
+ top:0;
+ z-index:2;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:12px;
+ padding:10px 20px;
+ background:#193247;
+ color:#fff;
+ box-shadow:0 2px 8px rgba(15,23,42,.25);
+}
+.erp-bp-toolbar>div{display:flex;gap:8px;align-items:center;}
+.erp-bp-sheet{
+ width:min(210mm,96vw);
+ margin:16px auto 32px;
+ background:#fff;
+ padding:16mm;
+ box-shadow:0 12px 32px rgba(15,23,42,.18);
+ color:#0f172a;
+}
+.erp-bp-cover h1{margin:0;font-size:24pt;color:#193247;}
+.erp-bp-cover p{margin:4px 0 14px;color:#475569;font-size:11pt;}
+.erp-bp-section{
+ page-break-before:always;
+ break-before:page;
+ padding-top:8px;
+}
+.erp-bp-sec-head{
+ border-bottom:2px solid #193247;
+ margin-bottom:10px;
+ padding-bottom:6px;
+}
+.erp-bp-sec-head h2{margin:0;font-size:14pt;color:#193247;}
+.erp-bp-sec-head p{margin:3px 0 0;font-size:8.5pt;color:#475569;}
+.erp-bp-section h3{margin:12px 0 5px;font-size:10.5pt;color:#0369a1;}
+.erp-bp-table{width:100%;border-collapse:collapse;font-size:8.5pt;margin-bottom:8px;}
+.erp-bp-table th{background:#193247;color:#fff;text-align:left;padding:5px 6px;border:1px solid #cbd5e1;}
+.erp-bp-table td{padding:4px 6px;border:1px solid #cbd5e1;vertical-align:top;}
+@media print{
+ body>*:not(#erpBulkPrintOverlay){display:none !important;}
+ #erpBulkPrintOverlay{position:static !important;background:#fff !important;overflow:visible !important;}
+ #erpBulkPrintOverlay .no-print{display:none !important;}
+ .erp-bp-sheet{width:100% !important;margin:0 !important;padding:0 !important;box-shadow:none !important;}
+ .erp-bp-section{page-break-before:always;break-before:page;}
+ @page{size:A4;margin:12mm;}
+}

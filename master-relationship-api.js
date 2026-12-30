@@ -1,5 +1,6 @@
 "use strict";
 const ExcelJS = require("exceljs");
+const docx = require("docx");
 const relEngine = require("./master-relationship-engine");
 const deps = require("./std-masters-deps");
 const { BY_SLUG } = require("./std-masters-schema");
@@ -1145,19 +1146,34 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     // We reserve GROUP_GUIDE first, then GUIDE_*, then *_DATA, then *_LOOKUP so names never collide.
   }
 
-  // Reserve sheet names in logical order
-  const groupGuideName = includeGuide ? uniqueSheetName("GROUP_GUIDE", usedSheets) : null;
+  const makeShortName = (title) => String(title || "")
+    .replace(/\bmaster\b/gi, "")
+    .replace(/\([^)]*\)/g, "")
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  const makeMappedSheetName = (prefix, code, title, used) => {
+    const cleanCode = String(code || "FORM").replace(/[^A-Za-z0-9-]/g, "_").replace(/_+/g, "_").toUpperCase();
+    const shortTitle = makeShortName(title);
+    const pfx = prefix ? `${prefix}_` : "";
+    const raw = shortTitle ? `${pfx}${cleanCode}_${shortTitle}` : `${pfx}${cleanCode}`;
+    return uniqueSheetName(raw, used);
+  };
+
+  // Reserve sheet names in logical order: INDEX first, then GROUP_GUIDE/GUIDE_*, then mapped data sheets, then *_LOOKUP
+  const dataIndexName = includeData ? uniqueSheetName("INDEX", usedSheets) : null;
+  const groupGuideName = includeGuide ? uniqueSheetName(includeData ? "GUIDE_INDEX" : "GROUP_GUIDE", usedSheets) : null;
   const guideSheetNames = new Map();
   const dataSheetNames = new Map();
   if (includeGuide) {
     for (const m of orderedMasters) {
-      const code = String(m.code || m.slug).replace(/[^A-Z0-9_-]/gi, "_").toUpperCase();
-      guideSheetNames.set(m.slug, uniqueSheetName(`GUIDE_${code}`, usedSheets));
+      guideSheetNames.set(m.slug, makeMappedSheetName("G", m.code, m.title, usedSheets));
     }
   }
   if (includeData) {
     for (const m of orderedMasters) {
-      dataSheetNames.set(m.slug, uniqueSheetName(deriveExcelDataSheet(m.code), usedSheets));
+      dataSheetNames.set(m.slug, makeMappedSheetName("", m.code, m.title, usedSheets));
     }
     for (const target of lookupDataMap.keys()) {
       const desc = deps.describeLookupTarget(target);
@@ -1165,6 +1181,58 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       const sheetName = uniqueSheetName(rawName, usedSheets);
       lookupSheetMap.set(target, { sheetName, desc, recs: lookupDataMap.get(target) || [] });
     }
+  }
+
+  // 0. Clickable INDEX sheet FIRST whenever Data is exported
+  if (includeData && dataIndexName) {
+    const idxWs = wb.addWorksheet(dataIndexName);
+    idxWs.columns = [
+      { header: "Sr", key: "sr", width: 7 },
+      { header: "Form Code", key: "code", width: 14 },
+      { header: "Full Form Name", key: "title", width: 38 },
+      { header: "Sheet Tab Name", key: "sheet", width: 30 },
+      { header: "Record Count", key: "count", width: 15 },
+      { header: "Status", key: "status", width: 24 }
+    ];
+    idxWs.mergeCells("A1:F1");
+    const banner = idxWs.getCell("A1");
+    banner.value = safeExcelCell(`RAJA LOGISTICS ERP — GROUP ${groupNumber}: ${deps.GROUP_NAMES[groupNumber]} — DATA EXPORT INDEX (${orderedMasters.length} Form${orderedMasters.length === 1 ? "" : "s"})`);
+    banner.font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+    banner.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
+    banner.alignment = { vertical: "middle", horizontal: "left" };
+    idxWs.getRow(1).height = 28;
+
+    const hRow = idxWs.getRow(2);
+    hRow.values = ["Sr", "Form Code", "Full Form Name", "Sheet Tab Name", "Record Count", "Status"];
+    hRow.height = 24;
+    hRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      cell.alignment = { vertical: "middle", horizontal: "left" };
+    });
+    idxWs.views = [{ state: "frozen", ySplit: 2 }];
+    idxWs.autoFilter = { from: "A2", to: "F2" };
+
+    orderedMasters.forEach((m, idx) => {
+      const sheetName = dataSheetNames.get(m.slug);
+      const dbRows = existingBySlug.get(m.slug) || [];
+      const recCnt = dataScope === "existing" ? dbRows.length : (dataScope === "sample" ? 1 : 0);
+      const statusTxt = recCnt > 0 ? "Has Data" : "Empty - Headers Only";
+      const safeTarget = String(sheetName || "").replace(/'/g, "''");
+      const r = idxWs.addRow({
+        sr: idx + 1,
+        code: safeExcelCell(m.code),
+        title: safeExcelCell(m.title),
+        sheet: { text: sheetName, hyperlink: `#'${safeTarget}'!A1` },
+        count: recCnt,
+        status: safeExcelCell(statusTxt)
+      });
+      const linkCell = r.getCell("sheet");
+      linkCell.font = { color: { argb: "FF0369A1" }, underline: true, bold: true };
+      const stCell = r.getCell("status");
+      stCell.font = { bold: true, color: { argb: recCnt > 0 ? "FF166534" : "FF92400E" } };
+      stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: recCnt > 0 ? "FFDCFCE7" : "FFFEF3C7" } };
+    });
   }
 
   // 1. GROUP_GUIDE summary sheet
@@ -1209,9 +1277,14 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         missing: safeExcelCell(missingParents.map((p) => `${p.targetCode} ${p.targetTitle}`).join(", ") || "—"),
         fieldCount: fields.length,
         dataSheet: safeExcelCell(dataSheetNames.get(m.slug) || deriveExcelDataSheet(m.code)),
-        guideSheet: safeExcelCell(guideSheetNames.get(m.slug) || ""),
+        guideSheet: guideSheetNames.get(m.slug)
+          ? { text: guideSheetNames.get(m.slug), hyperlink: `#'${String(guideSheetNames.get(m.slug)).replace(/'/g, "''")}'!A1` }
+          : "",
         dbTable: safeExcelCell(m.fkTable || "")
       });
+      if (guideSheetNames.get(m.slug)) {
+        row.getCell("guideSheet").font = { color: { argb: "FF0369A1" }, underline: true, bold: true };
+      }
       const stCell = row.getCell("status");
       stCell.font = { bold: true, color: { argb: missingParents.length ? "FF991B1B" : "FF166534" } };
       stCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: missingParents.length ? "FFFEE2E2" : "FFDCFCE7" } };
@@ -1339,9 +1412,27 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       cols.push({ key: "evidence_ref", header: "Evidence Ref", width: 20, role: "meta" });
       cols.push({ key: "remarks", header: "Remarks", width: 26, role: "meta" });
 
-      ws.columns = cols.map((c) => ({ header: c.header, key: c.key, width: c.width }));
-      const hdr = ws.getRow(1);
-      hdr.height = 25;
+      const dbRows = existingBySlug.get(m.slug) || [];
+      const effRecCount = dataScope === "existing" ? dbRows.length : (dataScope === "sample" ? 1 : 0);
+
+      ws.columns = cols.map((c) => ({ key: c.key, width: c.width }));
+      // Row 1: Clear form banner (with NO RECORDS IN DB indicator when empty)
+      ws.mergeCells(1, 1, 1, Math.max(1, cols.length));
+      const formBanner = ws.getCell(1, 1);
+      formBanner.value = safeExcelCell(
+        effRecCount > 0
+          ? `${m.code} — ${m.title} | Records: ${effRecCount}`
+          : `${m.code} — ${m.title} | Records: 0 | NO RECORDS IN DB`
+      );
+      formBanner.font = { bold: true, size: 11.5, color: { argb: "FFFFFFFF" } };
+      formBanner.fill = { type: "pattern", pattern: "solid", fgColor: { argb: effRecCount > 0 ? "FF0F172A" : "FF92400E" } };
+      formBanner.alignment = { vertical: "middle", horizontal: "left" };
+      ws.getRow(1).height = 26;
+
+      // Row 2: Exact Register / Template column headers
+      const hdr = ws.getRow(2);
+      hdr.values = cols.map((c) => c.header);
+      hdr.height = 24;
       hdr.eachCell((cell, idx) => {
         const col = cols[idx - 1];
         cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
@@ -1351,54 +1442,46 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: color } };
         cell.alignment = { vertical: "middle", horizontal: "left" };
       });
-      ws.views = [{ state: "frozen", ySplit: 1 }];
-      ws.autoFilter = { from: "A1", to: `${colLetter(cols.length)}1` };
+      ws.views = [{ state: "frozen", ySplit: 2 }];
+      ws.autoFilter = { from: "A2", to: `${colLetter(cols.length)}2` };
 
-      const dbRows = existingBySlug.get(m.slug) || [];
+      // Row 3+: Records (or sample row if requested)
       if (dataScope === "existing" && dbRows.length) {
         for (const r of dbRows) {
           const payload = r.payload && typeof r.payload === "object" ? r.payload : r;
-          const rowObj = {};
-          for (const c of cols) {
+          const rowVals = cols.map((c) => {
             if (c.role === "status") {
-              rowObj[c.key] = safeExcelCell(r.status || (r.is_active === false ? "INACTIVE" : "ACTIVE"));
-            } else if (c.key === "effective_date") {
-              rowObj[c.key] = safeExcelCell(r.effective_date || payload.effective_date || "");
-            } else if (c.key === "evidence_ref") {
-              rowObj[c.key] = safeExcelCell(r.evidence_ref || payload.evidence_ref || "");
-            } else if (c.key === "remarks") {
-              rowObj[c.key] = safeExcelCell(r.remarks || payload.remarks || "");
-            } else {
-              const rawVal = payload[c.key] ?? r[c.key] ?? "";
-              rowObj[c.key] = safeExcelCell(Array.isArray(rawVal) ? rawVal.join(", ") : rawVal);
+              return safeExcelCell(r.status || (r.is_active === false ? "INACTIVE" : "ACTIVE"));
             }
-          }
-          ws.addRow(rowObj);
+            if (c.key === "effective_date") return safeExcelCell(r.effective_date || payload.effective_date || "");
+            if (c.key === "evidence_ref") return safeExcelCell(r.evidence_ref || payload.evidence_ref || "");
+            if (c.key === "remarks") return safeExcelCell(r.remarks || payload.remarks || "");
+            const rawVal = payload[c.key] ?? r[c.key] ?? "";
+            return safeExcelCell(Array.isArray(rawVal) ? rawVal.join(", ") : rawVal);
+          });
+          ws.addRow(rowVals);
         }
       } else if (dataScope === "sample") {
-        const sampleRow = {};
-        for (const f of schemaFields) {
-          if (f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
+        const rowVals = cols.map((c) => {
+          if (c.role === "status") return "DRAFT";
+          if (c.key === "effective_date") return "2026-04-01";
+          if (c.key === "evidence_ref") return "";
+          if (c.key === "remarks") return "Sample row (replace before importing)";
+          const f = c.field;
+          if (f && f.lookup && (f.type === "combo" || f.type === "lookup") && !f.multi) {
             const recs = (lookupDataMap.get(f.lookup) || []).filter((r) => String(r.status || "ACTIVE").toUpperCase() === "ACTIVE");
             if (recs.length) {
-              sampleRow[`${f.key}_id`] = safeExcelCell(recs[0].id);
-              sampleRow[`${f.key}_code`] = safeExcelCell(recs[0].code);
-              sampleRow[f.key] = safeExcelCell(recs[0].name);
-            } else {
-              sampleRow[f.key] = safeExcelCell(f.sample ?? "");
+              if (c.role === "fk_id") return safeExcelCell(recs[0].id);
+              if (c.role === "fk_code") return safeExcelCell(recs[0].code);
+              return safeExcelCell(recs[0].name);
             }
-          } else {
-            sampleRow[f.key] = safeExcelCell(f.sample ?? f.def ?? f.defaultValue ?? "");
           }
-        }
-        sampleRow.status = "DRAFT";
-        sampleRow.effective_date = "2026-04-01";
-        sampleRow.evidence_ref = "";
-        sampleRow.remarks = "Sample row (replace before importing)";
-        ws.addRow(sampleRow);
+          return safeExcelCell(f?.sample ?? f?.def ?? f?.defaultValue ?? "");
+        });
+        ws.addRow(rowVals);
       }
 
-      // Attach Excel Data Validation dropdown lists (rows 2..300)
+      // Attach Excel Data Validation dropdown lists (rows 3..302)
       cols.forEach((c, idx) => {
         const letter = colLetter(idx + 1);
         let formula = null;
@@ -1427,7 +1510,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
           stopOnInvalid = false;
         }
         if (formula) {
-          ws.dataValidations.add(`${letter}2:${letter}300`, {
+          ws.dataValidations.add(`${letter}3:${letter}302`, {
             type: "list",
             allowBlank: !(c.field?.req || c.field?.required || c.role === "status"),
             showErrorMessage: stopOnInvalid,
@@ -1479,6 +1562,387 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     dataScope,
     sheetNames: wb.worksheets.map((s) => s.name),
     formCount: orderedMasters.length
+  };
+}
+
+async function buildBulkGuideExport(pool, cid, opts = {}) {
+  const rawGroup = String(opts.groupNumber ?? opts.group ?? "ALL").trim();
+  const groupFilter = rawGroup.toUpperCase() === "ALL" || !rawGroup
+    ? "ALL"
+    : (/^\d{1,2}$/.test(rawGroup) ? rawGroup.padStart(2, "0") : "");
+  if (groupFilter !== "ALL" && !deps.GROUP_NAMES[groupFilter]) {
+    const e = new Error("Invalid groupNumber. Expected 01-16 or ALL.");
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const format = clean(opts.format, 16).toLowerCase() || "xlsx";
+  if (!["xlsx", "docx", "json"].includes(format)) {
+    const e = new Error("Invalid format. Expected xlsx, docx, or json.");
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const graph = relEngine.buildGraph();
+  const basePool = groupFilter === "ALL"
+    ? graph.masters
+    : graph.masters.filter((m) => m.group === groupFilter);
+
+  const reqCodes = Array.isArray(opts.formCodes)
+    ? opts.formCodes.map((x) => clean(x, 80)).filter(Boolean)
+    : [];
+  const wantsAll = !reqCodes.length || reqCodes.some((x) => x.toUpperCase() === "ALL");
+  let selected;
+  if (wantsAll) {
+    selected = basePool;
+  } else {
+    const set = new Set(reqCodes.map((x) => x.toUpperCase()));
+    // Search full graph when custom subset spans multiple groups
+    const searchPool = groupFilter === "ALL" ? graph.masters : basePool;
+    selected = searchPool.filter((m) => set.has(String(m.code || "").toUpperCase()) || set.has(String(m.slug || "").toUpperCase()));
+    if (!selected.length) {
+      selected = graph.masters.filter((m) => set.has(String(m.code || "").toUpperCase()) || set.has(String(m.slug || "").toUpperCase()));
+    }
+  }
+  if (!selected.length) {
+    const e = new Error("No matching forms found for guide export.");
+    e.statusCode = 400;
+    throw e;
+  }
+
+  const ordered = topologicalSortGroupMasters(selected);
+  const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
+  const scopeLabel = groupFilter === "ALL" ? "AllGroups" : `Group_${groupFilter}`;
+
+  const guideItems = ordered.map((m, idx) => {
+    const profile = relEngine.getMasterProfile(m.slug) || { parents: m.parents || [], children: m.children || [] };
+    const fields = buildFieldsGuide(m, profile, graph);
+    const fillOrder = computeRecommendedFillOrder(graph, m.slug);
+    const c = counts[m.slug] || { total: 0, active: 0, draft: 0, inactive: 0 };
+    const missingParents = (profile.parents || []).filter((e) => {
+      if (e.selfRef || e.optionalCycleSafe) return false;
+      const pc = counts[e.targetSlug] || { active: 0, draft: 0 };
+      return (pc.active + pc.draft) === 0;
+    });
+    const checklist = [
+      { step: 1, title: "Fill Parent Masters First", detail: (profile.parents || []).length ? (missingParents.length ? `Pending parent(s): ${missingParents.map((p) => `${p.targetCode} ${p.targetTitle}`).join(", ")}.` : `All parent master(s) ready: ${profile.parents.map((p) => p.targetCode).join(", ")}.`) : "Independent root master — no prerequisite parent needed." },
+      { step: 2, title: "Complete All Fields", detail: `Mandatory (*): ${fields.filter((f) => f.required).map((f) => f.label).join(", ") || "Code, Name, Status"}. Complete optional fields too for 100% audit readiness.` },
+      { step: 3, title: "Excel Bulk Upload Mapping", detail: `Download template, keep Row 1/Row 2 headers intact, fill sheet "${deriveExcelDataSheet(m.code)}", and copy exact parent codes from *_LOOKUP sheets.` },
+      { step: 4, title: "Verify Downstream Links", detail: (profile.children || []).length ? `Used by: ${profile.children.slice(0, 10).map((ch) => `${ch.sourceCode} ${ch.sourceTitle}`).join(", ")}.` : "Reference/leaf master ready for operations & reports." }
+    ];
+    const commonErrors = [
+      { title: "ID-Code Mismatch", cause: "Parent name or code does not exist in *_LOOKUP sheet.", fix: "Copy exact Code/Name from the attached lookup sheet." },
+      { title: "Inactive Reference", cause: "Selected parent record is INACTIVE.", fix: "Use an ACTIVE parent record or reactivate it first." },
+      { title: "Duplicate Code", cause: "Code already exists for this company or repeats in file.", fix: "Use a unique code or select Update Existing." },
+      { title: "Missing / Format Error", cause: "Required (*) field blank, invalid date (YYYY-MM-DD), GSTIN, PAN, email, or number.", fix: "Follow Field Criteria rules strictly." }
+    ];
+    return {
+      sectionNumber: idx + 1,
+      code: m.code,
+      slug: m.slug,
+      title: m.title,
+      group: m.group,
+      groupName: deps.GROUP_NAMES[m.group] || m.groupName || `Group ${m.group}`,
+      storageType: m.storageType,
+      role: m.role || "master",
+      dbTable: m.fkTable || "",
+      excelDataSheet: deriveExcelDataSheet(m.code),
+      counts: c,
+      status: missingParents.length ? "Missing Parent" : "Ready",
+      fields,
+      upstreamParents: (profile.parents || []).map((p) => ({
+        code: p.targetCode,
+        title: p.targetTitle,
+        group: p.targetGroup,
+        fieldLabel: p.fieldLabel || p.fieldKey,
+        required: Boolean(p.required),
+        status: ((counts[p.targetSlug]?.active || 0) + (counts[p.targetSlug]?.draft || 0)) > 0 ? "READY" : "MISSING"
+      })),
+      downstreamChildren: (profile.children || []).map((ch) => ({
+        code: ch.sourceCode,
+        title: ch.sourceTitle,
+        group: ch.sourceGroup,
+        fieldLabel: ch.fieldLabel || ch.fieldKey,
+        required: Boolean(ch.required)
+      })),
+      recommendedOrder: fillOrder,
+      checklist,
+      commonErrors
+    };
+  });
+
+  if (format === "json") {
+    return {
+      format: "json",
+      scopeLabel,
+      generatedAt: new Date().toISOString(),
+      formCount: guideItems.length,
+      guides: guideItems
+    };
+  }
+
+  if (format === "xlsx") {
+    const wb = new ExcelJS.Workbook();
+    wb.creator = "RAJA Logistics ERP";
+    const usedSheets = new Set();
+    const indexName = uniqueSheetName("GUIDE_INDEX", usedSheets);
+    const shortClean = (t) => String(t || "").replace(/\bmaster\b/gi, "").replace(/\([^)]*\)/g, "").replace(/[^A-Za-z0-9]+/g, "_").replace(/_+/g, "_").replace(/^_+|_+$/g, "");
+    const sheetNameBySlug = new Map();
+    guideItems.forEach((g) => {
+      const cleanCode = String(g.code || g.slug).replace(/[^A-Za-z0-9-]/g, "_").toUpperCase();
+      const sName = uniqueSheetName(`G_${cleanCode}_${shortClean(g.title)}`, usedSheets);
+      sheetNameBySlug.set(g.slug, sName);
+    });
+
+    const idxWs = wb.addWorksheet(indexName);
+    idxWs.columns = [
+      { header: "Sr", key: "sr", width: 7 },
+      { header: "Group #", key: "grp", width: 9 },
+      { header: "Form Code", key: "code", width: 14 },
+      { header: "Full Form Name", key: "title", width: 38 },
+      { header: "Sheet Tab Name", key: "tab", width: 30 },
+      { header: "Fields", key: "flds", width: 10 },
+      { header: "Parents", key: "parents", width: 10 },
+      { header: "Children", key: "children", width: 10 },
+      { header: "Live Records", key: "recs", width: 13 },
+      { header: "Status", key: "status", width: 18 }
+    ];
+    idxWs.mergeCells("A1:J1");
+    const bCell = idxWs.getCell("A1");
+    bCell.value = safeExcelCell(`RAJA LOGISTICS ERP — BULK FORM GUIDE INDEX (${scopeLabel} · ${guideItems.length} Forms)`);
+    bCell.font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+    bCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F172A" } };
+    bCell.alignment = { vertical: "middle", horizontal: "left" };
+    idxWs.getRow(1).height = 28;
+    const hRow = idxWs.getRow(2);
+    hRow.values = ["Sr", "Group #", "Form Code", "Full Form Name", "Sheet Tab Name", "Fields", "Parents", "Children", "Live Records", "Status"];
+    hRow.height = 24;
+    hRow.eachCell((cell) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      cell.alignment = { vertical: "middle", horizontal: "left" };
+    });
+    idxWs.views = [{ state: "frozen", ySplit: 2 }];
+    idxWs.autoFilter = { from: "A2", to: "J2" };
+
+    guideItems.forEach((g) => {
+      const tab = sheetNameBySlug.get(g.slug);
+      const r = idxWs.addRow({
+        sr: g.sectionNumber,
+        grp: safeExcelCell(g.group),
+        code: safeExcelCell(g.code),
+        title: safeExcelCell(g.title),
+        tab: { text: tab, hyperlink: `#'${String(tab).replace(/'/g, "''")}'!A1` },
+        flds: g.fields.length,
+        parents: g.upstreamParents.length,
+        children: g.downstreamChildren.length,
+        recs: g.counts.total,
+        status: safeExcelCell(g.status)
+      });
+      r.getCell("tab").font = { color: { argb: "FF0369A1" }, underline: true, bold: true };
+      const st = r.getCell("status");
+      st.font = { bold: true, color: { argb: g.status === "Ready" ? "FF166534" : "FF991B1B" } };
+      st.fill = { type: "pattern", pattern: "solid", fgColor: { argb: g.status === "Ready" ? "FFDCFCE7" : "FFFEE2E2" } };
+    });
+
+    for (const g of guideItems) {
+      const ws = wb.addWorksheet(sheetNameBySlug.get(g.slug));
+      ws.columns = [
+        { width: 8 }, { width: 22 }, { width: 26 }, { width: 13 }, { width: 13 },
+        { width: 34 }, { width: 30 }, { width: 14 }, { width: 22 }
+      ];
+      ws.mergeCells("A1:I1");
+      const tCell = ws.getCell("A1");
+      tCell.value = safeExcelCell(`#${g.sectionNumber} · ${g.code} — ${g.title} (Group ${g.group}: ${g.groupName})`);
+      tCell.font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+      tCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+      ws.getRow(1).height = 26;
+
+      // Identity
+      ws.addRow(["Code", safeExcelCell(g.code), "DB Table", safeExcelCell(g.dbTable), "Role", safeExcelCell(g.role), "Data Sheet", safeExcelCell(g.excelDataSheet), `Records: ${g.counts.total}`]).font = { size: 10 };
+      ws.addRow(["Status", safeExcelCell(g.status), "Upstream Parents", safeExcelCell(g.upstreamParents.map((p) => `${p.code} ${p.title}`).join(", ") || "None"), "", "Downstream Children", safeExcelCell(g.downstreamChildren.slice(0, 10).map((c) => `${c.code} ${c.title}`).join(", ") || "None"), "", ""]);
+      ws.addRow([]);
+
+      // Field Criteria
+      const fh = ws.addRow(["#", "Field Key", "Label", "Type", "Mandatory", "Rules", "Lookup Ref / Options", "Default", "Sample"]);
+      fh.eachCell((c) => {
+        c.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+        c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0369A1" } };
+      });
+      g.fields.forEach((fl) => {
+        const lkp = fl.lookupMeta ? `FK → ${fl.lookupMeta.code} (${fl.lookupMeta.excelLookupSheet})` : (fl.options || []).join(", ");
+        const fr = ws.addRow([fl.order, safeExcelCell(fl.key), safeExcelCell(fl.label), safeExcelCell(fl.type), fl.required ? "YES *" : "Optional", safeExcelCell(fl.rules), safeExcelCell(lkp), safeExcelCell(fl.defaultVal), safeExcelCell(fl.sampleVal)]);
+        if (fl.required) fr.getCell(5).font = { bold: true, color: { argb: "FFB91C1C" } };
+      });
+
+      ws.addRow([]);
+      const chHdr = ws.addRow(["Step", "How to Fill", "Details"]);
+      chHdr.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } }; });
+      g.checklist.forEach((st) => ws.addRow([st.step, safeExcelCell(st.title), safeExcelCell(st.detail)]));
+
+      ws.addRow([]);
+      const erHdr = ws.addRow(["#", "Common Upload Error", "Cause", "How to Fix"]);
+      erHdr.eachCell((c) => { c.font = { bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF991B1B" } }; });
+      g.commonErrors.forEach((er, i) => ws.addRow([i + 1, safeExcelCell(er.title), safeExcelCell(er.cause), safeExcelCell(er.fix)]));
+    }
+
+    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    return {
+      format: "xlsx",
+      buffer,
+      fileName: `RAJA_ERP_Form_Guides_${scopeLabel}.xlsx`,
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      sheetNames: wb.worksheets.map((s) => s.name),
+      formCount: guideItems.length
+    };
+  }
+
+  // format === "docx"
+  const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, HeadingLevel, PageBreak, AlignmentType, ShadingType } = docx;
+  const makeCell = (text, optsCell = {}) => new TableCell({
+    width: optsCell.width ? { size: optsCell.width, type: WidthType.PERCENTAGE } : undefined,
+    shading: optsCell.fill ? { type: ShadingType.CLEAR, color: "auto", fill: optsCell.fill } : undefined,
+    children: [new Paragraph({
+      children: [new TextRun({ text: String(text ?? ""), bold: Boolean(optsCell.bold), size: optsCell.size || 16, color: optsCell.color || "0F172A" })]
+    })]
+  });
+
+  const children = [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 400, after: 120 },
+      children: [new TextRun({ text: "RAJA LOGISTICS ERP", bold: true, size: 42, color: "193247" })]
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 280 },
+      children: [new TextRun({ text: `Master Form Guide & Connection Specification (${scopeLabel} · ${guideItems.length} Form${guideItems.length === 1 ? "" : "s"})`, size: 22, color: "475569" })]
+    }),
+    new Paragraph({
+      heading: HeadingLevel.HEADING_2,
+      spacing: { before: 200, after: 100 },
+      children: [new TextRun({ text: "Table of Contents", bold: true, color: "193247" })]
+    }),
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: [
+        new TableRow({
+          tableHeader: true,
+          children: [
+            makeCell("Sec #", { bold: true, fill: "193247", color: "FFFFFF", width: 8 }),
+            makeCell("Form Code", { bold: true, fill: "193247", color: "FFFFFF", width: 15 }),
+            makeCell("Full Form Name", { bold: true, fill: "193247", color: "FFFFFF", width: 42 }),
+            makeCell("Group", { bold: true, fill: "193247", color: "FFFFFF", width: 25 }),
+            makeCell("Fields", { bold: true, fill: "193247", color: "FFFFFF", width: 10 })
+          ]
+        }),
+        ...guideItems.map((g) => new TableRow({
+          children: [
+            makeCell(g.sectionNumber),
+            makeCell(g.code, { bold: true }),
+            makeCell(g.title),
+            makeCell(`${g.group} · ${g.groupName}`),
+            makeCell(g.fields.length)
+          ]
+        }))
+      ]
+    })
+  ];
+
+  for (const g of guideItems) {
+    children.push(
+      new Paragraph({ children: [new PageBreak()] }),
+      new Paragraph({
+        heading: HeadingLevel.HEADING_1,
+        spacing: { after: 100 },
+        children: [new TextRun({ text: `Section ${g.sectionNumber}: ${g.code} — ${g.title}`, bold: true, size: 28, color: "193247" })]
+      }),
+      new Paragraph({
+        spacing: { after: 140 },
+        children: [new TextRun({ text: `Group ${g.group} · ${g.groupName}  |  DB Table: ${g.dbTable || "Standard"}  |  Excel Sheet: ${g.excelDataSheet}  |  Records: ${g.counts.total}  |  Status: ${g.status}`, size: 17, color: "475569" })]
+      }),
+      new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 120, after: 60 }, children: [new TextRun({ text: "1. Field Criteria", bold: true, size: 20, color: "0369A1" })] }),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: [
+              makeCell("#", { bold: true, fill: "0369A1", color: "FFFFFF", width: 6 }),
+              makeCell("Field Label", { bold: true, fill: "0369A1", color: "FFFFFF", width: 24 }),
+              makeCell("Type", { bold: true, fill: "0369A1", color: "FFFFFF", width: 12 }),
+              makeCell("Req", { bold: true, fill: "0369A1", color: "FFFFFF", width: 10 }),
+              makeCell("Rules", { bold: true, fill: "0369A1", color: "FFFFFF", width: 28 }),
+              makeCell("Sample / Lookup", { bold: true, fill: "0369A1", color: "FFFFFF", width: 20 })
+            ]
+          }),
+          ...g.fields.map((fl) => new TableRow({
+            children: [
+              makeCell(fl.order),
+              makeCell(`${fl.label}\n(${fl.key})`, { bold: Boolean(fl.required) }),
+              makeCell(fl.type),
+              makeCell(fl.required ? "YES *" : "Opt", { bold: Boolean(fl.required), color: fl.required ? "B91C1C" : "334155" }),
+              makeCell(fl.rules),
+              makeCell(fl.lookupMeta ? `FK → ${fl.lookupMeta.code}` : (fl.sampleVal || (fl.options || []).join(", ")))
+            ]
+          }))
+        ]
+      }),
+      new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 160, after: 60 }, children: [new TextRun({ text: "2. Connections (Upstream Parents & Downstream Children)", bold: true, size: 20, color: "0369A1" })] }),
+      new Paragraph({
+        spacing: { after: 60 },
+        children: [
+          new TextRun({ text: "Upstream Parents: ", bold: true, size: 17 }),
+          new TextRun({ text: g.upstreamParents.map((p) => `${p.code} ${p.title} (${p.status})`).join("  ·  ") || "None (Independent root master)", size: 17 })
+        ]
+      }),
+      new Paragraph({
+        spacing: { after: 100 },
+        children: [
+          new TextRun({ text: "Downstream Children: ", bold: true, size: 17 }),
+          new TextRun({ text: g.downstreamChildren.slice(0, 15).map((c) => `${c.code} ${c.title}`).join("  ·  ") || "None (Leaf / transaction reference)", size: 17 })
+        ]
+      }),
+      new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 120, after: 60 }, children: [new TextRun({ text: "3. Step-by-Step How to Fill & Error Fixes", bold: true, size: 20, color: "0F766E" })] }),
+      ...g.checklist.map((st) => new Paragraph({
+        spacing: { after: 40 },
+        children: [
+          new TextRun({ text: `Step ${st.step} — ${st.title}: `, bold: true, size: 17 }),
+          new TextRun({ text: st.detail, size: 17 })
+        ]
+      })),
+      new Paragraph({ spacing: { before: 80, after: 40 }, children: [new TextRun({ text: "Common Upload Errors:", bold: true, size: 17, color: "991B1B" })] }),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        rows: [
+          new TableRow({
+            tableHeader: true,
+            children: [
+              makeCell("Error", { bold: true, fill: "991B1B", color: "FFFFFF", width: 25 }),
+              makeCell("Cause", { bold: true, fill: "991B1B", color: "FFFFFF", width: 35 }),
+              makeCell("How to Fix", { bold: true, fill: "991B1B", color: "FFFFFF", width: 40 })
+            ]
+          }),
+          ...g.commonErrors.map((er) => new TableRow({
+            children: [makeCell(er.title, { bold: true }), makeCell(er.cause), makeCell(er.fix)]
+          }))
+        ]
+      })
+    );
+  }
+
+  const doc = new Document({
+    creator: "RAJA Logistics ERP",
+    title: `RAJA ERP Form Guides (${scopeLabel})`,
+    sections: [{ properties: {}, children }]
+  });
+  const buffer = await Packer.toBuffer(doc);
+  return {
+    format: "docx",
+    buffer,
+    fileName: `RAJA_ERP_Form_Guides_${scopeLabel}.docx`,
+    contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    formCount: guideItems.length
   };
 }
 
@@ -1561,6 +2025,22 @@ async function handle(ctx) {
       return;
     }
 
+    if (req.method === "POST" && sub === "bulk-guide-export") {
+      const body = typeof readBody === "function" ? await readBody(req, 512 * 1024) : {};
+      const out = await buildBulkGuideExport(pool, cid, body || {});
+      if (out.format === "json") {
+        return sendJson(res, 200, { success: true, ...out });
+      }
+      res.writeHead(200, {
+        "Content-Type": out.contentType,
+        "Content-Disposition": `attachment; filename="${out.fileName}"`,
+        "Content-Length": out.buffer.length,
+        "Cache-Control": "no-store"
+      });
+      res.end(out.buffer);
+      return;
+    }
+
     if (req.method === "GET" && sub === "export") {
       const graph = await buildEnrichedGraph(pool, cid);
       return await sendAuditWorkbook(res, graph);
@@ -1583,5 +2063,6 @@ module.exports = {
   fetchAllMasterCounts,
   buildMasterGuideData,
   sendGuideDictionaryWorkbook,
-  buildGroupExportWorkbook
+  buildGroupExportWorkbook,
+  buildBulkGuideExport
 };

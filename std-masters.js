@@ -1136,6 +1136,12 @@
         const tr = document.createElement("tr");
         tr.dataset.id = String(idNum);
         tr.tabIndex = 0;
+        if (window.erpMissingTracker?.computeRecordCompleteness) {
+          const comp = window.erpMissingTracker.computeRecordCompleteness(schema.fields, r, ["status", "effective_date", "evidence_ref", "remarks"]);
+          tr.dataset.erpFilled = String(comp.filled);
+          tr.dataset.erpTotal = String(comp.total);
+          tr.dataset.erpReqMissing = String(comp.reqMissing);
+        }
         if (selected && Number(selected.record_id) === idNum) tr.classList.add("is-active");
         const dataCells = regCols
           .map((f) => {

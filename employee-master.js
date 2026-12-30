@@ -1663,10 +1663,20 @@
         updateBulkBar();
         return;
       }
+      const empCompFields = [
+        { key: "employee_code", req: true }, { key: "employee_name", req: true }, { key: "department", req: true },
+        { key: "designation", req: true }, { key: "business_unit" }, { key: "branch_name" }, { key: "mobile_number" },
+        { key: "email" }, { key: "employee_type" }, { key: "date_of_joining" }, { key: "status", req: true },
+        { key: "pan_number" }, { key: "aadhaar_number" }, { key: "bank_account_number" }, { key: "ifsc_code" }, { key: "address" }
+      ];
       tbody.innerHTML = state.rows.map((r, i) => {
         const checked = state.selectedIds.has(r.employee_id);
+        const comp = window.erpMissingTracker?.computeRecordCompleteness
+          ? window.erpMissingTracker.computeRecordCompleteness(empCompFields, r)
+          : null;
+        const cAttr = comp ? `data-erp-filled="${comp.filled}" data-erp-total="${comp.total}" data-erp-req-missing="${comp.reqMissing}"` : "";
         return `
-          <tr class="${checked ? "is-selected" : ""}" data-id="${r.employee_id}" data-idx="${i}">
+          <tr class="${checked ? "is-selected" : ""}" data-id="${r.employee_id}" data-idx="${i}" ${cAttr}>
             <td class="num">${i + 1}</td>
             <td style="text-align:center;">
               <input type="checkbox" class="emp-row-chk" data-id="${r.employee_id}" data-idx="${i}" ${checked ? "checked" : ""} aria-label="Select ${esc(r.employee_name)}">

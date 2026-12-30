@@ -689,6 +689,24 @@
         const tr = document.createElement("tr");
         tr.dataset.id = String(idNum);
         tr.tabIndex = 0;
+        {
+          const depFields = [
+            { key: "department_code", req: true },
+            { key: "department_name", req: true },
+            { key: "department_head_name", req: false },
+            { key: "description", req: false },
+            { key: "status", req: true },
+            { key: "remarks", req: false }
+          ];
+          const comp = window.erpMissingTracker?.computeRecordCompleteness
+            ? window.erpMissingTracker.computeRecordCompleteness(depFields, row)
+            : null;
+          if (comp) {
+            tr.dataset.erpFilled = String(comp.filled);
+            tr.dataset.erpTotal = String(comp.total);
+            tr.dataset.erpReqMissing = String(comp.reqMissing);
+          }
+        }
         if (selected && Number(selected.department_id) === idNum) tr.classList.add("is-selected");
         const stCls = row.status === "ACTIVE" ? "dep-st-active" : (row.status === "DRAFT" ? "dep-st-draft" : "dep-st-inactive");
         const headDisplay = row.department_head_name

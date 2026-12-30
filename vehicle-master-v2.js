@@ -568,8 +568,13 @@
         syncBulkBar();
         return;
       }
-      tbody.innerHTML = rows.map((r, i) => `
-        <tr>
+      tbody.innerHTML = rows.map((r, i) => {
+        const comp = window.erpMissingTracker?.computeRecordCompleteness
+          ? window.erpMissingTracker.computeRecordCompleteness(S.FIELDS, r)
+          : null;
+        const cAttr = comp ? `data-erp-filled="${comp.filled}" data-erp-total="${comp.total}" data-erp-req-missing="${comp.reqMissing}"` : "";
+        return `
+        <tr ${cAttr}>
           <td><input type="checkbox" data-rchk="${r.vehicle_pk}" data-ridx="${i}" ${selectedIds.has(r.vehicle_pk) ? "checked" : ""}></td>
           <td class="vm2-mono"><strong>${esc(r.vehicle_code)}</strong></td>
           <td class="vm2-mono">${esc(r.reg_no)}</td>
@@ -584,7 +589,8 @@
             <button type="button" class="vm2-btn vm2-btn-sm" data-clone="${r.vehicle_pk}" title="Clone record">Clone</button>
             <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-danger" data-del="${r.vehicle_pk}">Del</button>
           </td>
-        </tr>`).join("");
+        </tr>`;
+      }).join("");
       syncBulkBar();
     }
 

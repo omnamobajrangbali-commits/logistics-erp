@@ -294,6 +294,7 @@
     let openGroups = new Set();
     let matrixGroup = "ALL";
     let matrixFilter = "all"; // "all" | "independent" | "missing"
+    const selectedCodes = new Set();
     let activeGuide = null;
     let isLoadingGuide = false;
 
@@ -336,6 +337,7 @@
             <span class="mg-top-title">Master Form Guide &amp; Connection Analyzer (${allMasters.length} Forms)</span>
           </div>
           <div class="mg-top-actions">
+            <button type="button" class="mg-top-btn" id="${uid}_bulkOpenBtn" title="Select forms across 1 or all 16 groups and export merged .xlsx / .docx / PDF">Bulk Guides</button>
             <button type="button" class="mg-top-btn is-primary" id="${uid}_exportBtn">↓ Data Dictionary (.xlsx)</button>
             <button type="button" class="mg-top-btn" id="${uid}_printBtn">Print Sheet</button>
             ${opts.hideClose ? "" : `<button type="button" class="mg-top-btn is-close" id="${uid}_closeBtn">Close</button>`}
@@ -676,7 +678,7 @@
       });
       return `
         <div class="mg-card">
-          <div class="mg-matrix-bar">
+          <div class="mg-matrix-bar" style="flex-wrap:wrap;gap:6px;">
             <select id="${uid}_mGrp" aria-label="Filter by group">
               <option value="ALL">All 16 Groups (${allMasters.length})</option>
               ${Object.keys(GROUP_NAMES).sort().map((num) => `<option value="${num}" ${matrixGroup === num ? "selected" : ""}>${num} · ${esc(GROUP_NAMES[num])}</option>`).join("")}
@@ -686,12 +688,19 @@
               <option value="independent" ${matrixFilter === "independent" ? "selected" : ""}>Independent Only (No Parents)</option>
               <option value="missing" ${matrixFilter === "missing" ? "selected" : ""}>Has Missing Parent Warning</option>
             </select>
-            <button type="button" class="mg-top-btn is-primary" id="${uid}_mExpBtn">↓ Export Filtered Data Dictionary (.xlsx)</button>
-            <span class="mg-mono" style="margin-left:auto;color:#475569;">Showing ${filtered.length} / ${allMasters.length}</span>
+            <button type="button" class="mg-top-btn" id="${uid}_mSelGrp">Select All Shown (${filtered.length})</button>
+            <button type="button" class="mg-top-btn" id="${uid}_mSelAll16">Select All 16 Groups (${allMasters.length})</button>
+            <button type="button" class="mg-top-btn" id="${uid}_mClrSel">Clear (${selectedCodes.size})</button>
+            <button type="button" class="mg-top-btn is-primary" id="${uid}_mBulkXlsx">↓ Guide .xlsx</button>
+            <button type="button" class="mg-top-btn is-primary" id="${uid}_mBulkDocx" style="background:#0f766e;border-color:#14b8a6;">↓ Guide .docx</button>
+            <button type="button" class="mg-top-btn" id="${uid}_mBulkPrint">Print / PDF</button>
+            <button type="button" class="mg-top-btn" id="${uid}_mExpBtn">↓ Dictionary .xlsx</button>
+            <span class="mg-mono" style="margin-left:auto;color:#475569;">${selectedCodes.size} selected / ${filtered.length} shown</span>
           </div>
           <div class="mg-table-wrap">
             <table class="mg-table mg-matrix-table">
               <colgroup>
+                <col style="width:36px">
                 <col style="width:52px">
                 <col style="width:90px">
                 <col>
@@ -704,6 +713,7 @@
               </colgroup>
               <thead>
                 <tr>
+                  <th class="is-center"><input type="checkbox" id="${uid}_mChkAll" aria-label="Toggle all visible forms" ${filtered.length && filtered.every((m) => selectedCodes.has(m.code)) ? "checked" : ""}></th>
                   <th class="is-center">Grp</th>
                   <th>Code</th>
                   <th>Master Name</th>
@@ -720,7 +730,9 @@
                   const dot = statusDotClass(m);
                   const badgeCls = dot === "is-warn" ? "is-warn" : (dot === "is-ready" ? "is-ready" : "is-info");
                   const label = dot === "is-warn" ? "Missing Parent" : (dot === "is-ready" ? "Ready" : "Independent");
+                  const chk = selectedCodes.has(m.code) ? "checked" : "";
                   return `<tr>
+                    <td class="is-center"><input type="checkbox" data-mg-sel="${esc(m.code)}" aria-label="Select ${esc(m.code)}" ${chk}></td>
                     <td class="mg-mono is-center">${esc(m.group)}</td>
                     <td class="mg-mono is-nowrap">${esc(m.code)}</td>
                     <td class="mg-cell-title" title="${esc(m.title)}"><strong>${esc(m.title)}</strong></td>
@@ -785,6 +797,105 @@
         if (!isAlive()) return;
         exportDictionary();
       });
+      resolveEl("mSelGrp")?.addEventListener("click", () => {
+        if (!isAlive()) return;
+        allMasters.filter((m) => {
+          if (matrixGroup !== "ALL" && m.group !== matrixGroup) return false;
+          const nonSelf = (m.parents || []).filter((e) => !e.selfRef);
+          if (matrixFilter === "independent") return nonSelf.length === 0;
+          if (matrixFilter === "missing") return hasMissingParent(m);
+          return true;
+        }).forEach((m) => selectedCodes.add(m.code));
+        renderPanel();
+      });
+      resolveEl("mSelAll16")?.addEventListener("click", () => {
+        if (!isAlive()) return;
+        allMasters.forEach((m) => selectedCodes.add(m.code));
+        renderPanel();
+      });
+      resolveEl("mClrSel")?.addEventListener("click", () => {
+        if (!isAlive()) return;
+        selectedCodes.clear();
+        renderPanel();
+      });
+      resolveEl("mChkAll")?.addEventListener("change", (e) => {
+        if (!isAlive()) return;
+        const on = e.target.checked;
+        allMasters.filter((m) => matrixGroup === "ALL" || m.group === matrixGroup).forEach((m) => {
+          if (on) selectedCodes.add(m.code);
+          else selectedCodes.delete(m.code);
+        });
+        renderPanel();
+      });
+      panel.querySelectorAll("[data-mg-sel]").forEach((chk) => {
+        chk.addEventListener("change", () => {
+          if (chk.checked) selectedCodes.add(chk.dataset.mgSel);
+          else selectedCodes.delete(chk.dataset.mgSel);
+          const clr = resolveEl("mClrSel");
+          if (clr) clr.textContent = `Clear (${selectedCodes.size})`;
+        });
+      });
+      resolveEl("mBulkXlsx")?.addEventListener("click", () => runBulkGuideExport("xlsx", resolveEl("mBulkXlsx")));
+      resolveEl("mBulkDocx")?.addEventListener("click", () => runBulkGuideExport("docx", resolveEl("mBulkDocx")));
+      resolveEl("mBulkPrint")?.addEventListener("click", () => runBulkGuideExport("print", resolveEl("mBulkPrint")));
+    }
+
+    async function runBulkGuideExport(fmt, triggerBtn) {
+      if (!isAlive()) return;
+      const formCodes = selectedCodes.size ? [...selectedCodes] : (matrixGroup === "ALL" ? ["ALL"] : allMasters.filter((m) => m.group === matrixGroup).map((m) => m.code));
+      const orig = triggerBtn ? triggerBtn.textContent : "";
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.textContent = "Generating…";
+      }
+      const ac = new AbortController();
+      const tid = setTimeout(() => ac.abort(), 60000);
+      try {
+        const headers = { "Content-Type": "application/json" };
+        const cid = activeCid();
+        if (cid) headers["x-company-id"] = cid;
+        const apiFmt = fmt === "print" ? "json" : fmt;
+        const resp = await fetch("/api/master-relationships/bulk-guide-export", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers,
+          signal: ac.signal,
+          body: JSON.stringify({
+            groupNumber: selectedCodes.size ? "ALL" : matrixGroup,
+            formCodes,
+            format: apiFmt
+          })
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.message || err.error || `Export failed (${resp.status})`);
+        }
+        if (fmt === "print") {
+          const payload = await resp.json();
+          window.erpPrintBulkGuides?.(payload);
+          return;
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `RAJA_ERP_Form_Guides_${selectedCodes.size ? "Selected" : (matrixGroup === "ALL" ? "AllGroups" : `Group_${matrixGroup}`)}.${apiFmt}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch (err) {
+        if (!isAbortError(err)) {
+          window.erpMasterQuickCreate?.showGlobalError?.(err.message);
+        }
+      } finally {
+        clearTimeout(tid);
+        if (triggerBtn && triggerBtn.isConnected) {
+          triggerBtn.disabled = false;
+          if (orig) triggerBtn.textContent = orig;
+        }
+      }
     }
 
     async function exportDictionary() {
@@ -894,6 +1005,13 @@
     if (searchEl) searchEl.oninput = (e) => { if (!isAlive()) return; searchQuery = e.target.value; renderRail(); };
     const exportBtn = resolveEl("exportBtn");
     if (exportBtn) exportBtn.onclick = () => exportDictionary();
+    const bulkOpenBtn = resolveEl("bulkOpenBtn");
+    if (bulkOpenBtn) bulkOpenBtn.onclick = () => {
+      if (!isAlive()) return;
+      activeTab = "matrix";
+      renderTabButtons();
+      renderPanel();
+    };
     const printBtn = resolveEl("printBtn");
     if (printBtn) printBtn.onclick = () => { if (isAlive()) window.print(); };
     resolveEl("closeBtn")?.addEventListener("click", () => {
