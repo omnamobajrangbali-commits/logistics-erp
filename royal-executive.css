@@ -1275,3 +1275,13 @@ body{background:radial-gradient(ellipse at 50% -20%,#1b4057 0%,#0b2538 62%)!impo
 #companyModuleContainer :is(table,.table){color:#172c3b!important;background:#fffefa!important}#companyModuleContainer :is(th,thead td){color:#17364a!important;background:#f1eadc!important;border-color:#e1d4bd!important}#companyModuleContainer :is(td,tbody th){color:#263d4a!important;background:#fffefa!important;border-color:#ece6dc!important}#companyModuleContainer :is(tr:hover td){background:#f8f4eb!important}
 @media(max-width:900px){.top-header{flex-wrap:wrap!important}.global-tcode-bar{width:100%!important;max-width:none!important;margin-left:0!important}#erpGateway .gw-main,#erpLoginPanel .gw-login-layout{grid-template-columns:1fr!important}#erpGateway .gw-visual.gw-4d-stage{min-height:470px!important}#erpLoginPanel .raja-security-panel__grand-clock{grid-column:1!important;grid-row:auto!important}#erpLoginPanel .raja-security-panel__card-head,#erpLoginPanel #erpLoginForm{grid-column:1!important;grid-row:auto!important}#erpModuleWorkspace .erp-module-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 @media(max-width:560px){#erpModuleWorkspace .erp-module-grid{grid-template-columns:1fr!important}#erpGateway .gw-left{padding:22px!important}#erpGateway .gw-visual.gw-4d-stage{padding:12px!important;min-height:400px!important}#erpGateway .analog-watch-4d{width:250px!important}}
+
+/* Directory toolbar and search field */
+#companyAccessPanel .company-directory-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#companyAccessPanel .company-directory-new{color:#fff!important;background:#0b2538!important;border:1px solid #b9955b!important;border-radius:999px!important;padding:11px 20px!important}
+#companyAccessPanel .company-register-search{width:100%!important;min-height:44px!important;margin:14px 0!important;padding:11px 14px!important;background:#fff!important;color:#172c3b!important;border:1px solid #d6dce0!important;border-radius:10px!important}
+#companyAccessPanel .company-register-wrap{overflow:auto!important;border:1px solid #e5e0d6!important;border-radius:12px!important;background:#fff!important}
+#companyAccessPanel .company-register-table{width:100%!important;border-collapse:separate!important;border-spacing:0!important}
+#companyAccessPanel .company-register-table thead th{background:#f1eadc!important;color:#17364a!important}
+#companyAccessPanel .company-register-table tbody td{background:#fff!important;color:#263d4a!important}
+#companyAccessPanel .company-register-table tbody tr:hover td{background:#fbf8f0!important}
