@@ -705,9 +705,12 @@
                             <tr><td>Financial Administration</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
                             <tr><td>Security Policy Manager</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
                             <tr><td>User &amp; Role Provisioning</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
-                            <tr><td>Audit Trail &amp; Logs</td><td>Super Admin</td><td>Session</td><td><b>PROTECTED</b></td></tr>
+                            <tr><td>Audit Trail &amp; Logs</td><td>Super Admin</td><td>Session</td><td><b>AUD-01 (AFTER LOGIN)</b></td></tr>
                         </tbody>
                     </table>
+                    <div style="margin:10px 12px 2px;padding:9px 12px;border-radius:7px;background:#e8f6ee;border:1px solid #b4dec5;color:#115e38;font-size:12px;font-weight:700;">
+                        Sign in on the left to open the Security Console &rarr; click the green <strong>Login &amp; Activity Tracker (AUD-01)</strong> button for date-wise &amp; time-wise tracking.
+                    </div>
                 </div>
             </section>
 
@@ -1230,6 +1233,7 @@
                                 <span>NEW TAB</span>
                             </a>
                             <button type="button" id="erpWinTcodeBtn" class="erp-win-util-btn" aria-label="Open T-Code" data-tip="Open another screen via T-Code (Ctrl+K)">T-CODE</button>
+                            <button type="button" id="erpWinAudBtn" class="erp-win-util-btn" style="background:#147a4b;border-color:#0f623c;color:#fff;font-weight:800;" aria-label="Open Login and Activity Tracker AUD-01" data-tip="Open Login &amp; Activity Tracker (AUD-01)">AUD-01</button>
                         </div>
                     </div>
                     <span id="erpActiveScreenCode" hidden></span>
@@ -1253,7 +1257,7 @@
     <script src="/form-completion-nav.js?v=20261227-uni-02"></script>
     <script src="/erp-shortcuts.js?v=20261229-sc-01"></script>
     <script src="/activity-audit-ui.js?v=20261230-aud-02"></script>
-    <script src="script.js?v=20261230-aud-02"></script>
+    <script src="script.js?v=20261230-aud-03"></script>
     <script src="/workspace-security.js?v=20261230-perf-01"></script>
     <script src="/branch-context.js?v=20261230-perf-01"></script>
     <script src="/lead-master.js?v=20261227-fcn-02"></script>

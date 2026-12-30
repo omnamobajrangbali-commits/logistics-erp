@@ -190,6 +190,19 @@ document.addEventListener("DOMContentLoaded", function () {
             window.ErpActivityAudit?.openModal?.({ scope: "me", initialTab: "logins" });
         });
     }
+    const erpWinAudBtn = document.getElementById("erpWinAudBtn");
+    if (erpWinAudBtn) {
+        erpWinAudBtn.addEventListener("click", () => {
+            if (!window.erpCurrentUser) {
+                document.getElementById("gatewayAdminBtn")?.click();
+                return;
+            }
+            window.ErpActivityAudit?.openModal?.({
+                scope: window.erpCurrentUser.is_super_admin ? "admin" : "me",
+                initialTab: "logins"
+            });
+        });
+    }
 
     async function loadAdminLoginSummary() {
         const activeEl = document.getElementById("adminLoginActiveCount");
