@@ -1285,3 +1285,111 @@ body{background:radial-gradient(ellipse at 50% -20%,#1b4057 0%,#0b2538 62%)!impo
 #companyAccessPanel .company-register-table thead th{background:#f1eadc!important;color:#17364a!important}
 #companyAccessPanel .company-register-table tbody td{background:#fff!important;color:#263d4a!important}
 #companyAccessPanel .company-register-table tbody tr:hover td{background:#fbf8f0!important}
+
+
+/* RAJA UI contrast and spacing corrections — CSS-only; preserve all app behaviour. */
+
+/* 1) Login form: readable navy labels/headings and unclipped ticker. */
+#erpLoginPanel .raja-security-panel__card-head,
+#erpLoginPanel .raja-security-panel__card-head :is(h1,h2,h3,h4,p,small,span),
+#erpLoginPanel #erpLoginForm :is(h1,h2,h3,h4,p,small,label,.gw-login-field label,.raja-security-panel__card-sub),
+#erpLoginPanel .gw-login-field label,
+#erpLoginPanel .raja-security-panel__card-sub,
+#erpLoginPanel #loginTitle{
+  color:#0b2538!important;
+  font-weight:600!important;
+}
+#erpLoginPanel .gw-login-field input,
+#erpLoginPanel #erpLoginForm input:not([type=checkbox]):not([type=radio]){
+  color:#0b2538!important;
+  background:#ffffff!important;
+  caret-color:#0b2538!important;
+  border:1px solid #cbd5e1!important;
+}
+#erpLoginPanel .gw-login-field input::placeholder,
+#erpLoginPanel #erpLoginForm input::placeholder{
+  color:#64748b!important;
+  opacity:1!important;
+}
+#erpLoginPanel .raja-marquee-slot{
+  box-sizing:border-box!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  overflow:hidden!important;
+  padding:8px 12px!important;
+  border-radius:8px!important;
+  contain:paint!important;
+}
+#erpLoginPanel .raja-marquee-track{max-width:100%!important;overflow:visible!important}
+#erpLoginPanel .raja-security-panel__footer{box-sizing:border-box!important;max-width:100%!important;overflow:hidden!important;padding-inline:14px!important}
+#erpLoginPanel .raja-security-panel__footer>*{min-width:0!important;overflow-wrap:anywhere!important}
+
+/* 2) Financial Year & Period Selection: keep card below top chrome and make KPI text legible. */
+#financialPeriodScreen{
+  position:relative!important;
+  z-index:1!important;
+  margin-top:24px!important;
+  padding-top:8px!important;
+}
+#financialPeriodPanel.fy-horizon-card{
+  position:relative!important;
+  z-index:1!important;
+  margin-top:24px!important;
+  padding-top:24px!important;
+}
+#financialPeriodPanel .fy-context-strip .fy-ctx-item,
+#financialPeriodPanel .fy-context-strip .fy-ctx-item :is(span,strong,b,small){
+  color:#ffffff!important;
+}
+#financialPeriodPanel .fy-context-strip .fy-ctx-item span,
+#financialPeriodPanel .fy-context-strip .fy-ctx-item small{
+  color:#cbd5e1!important;
+  font-weight:600!important;
+}
+#financialPeriodPanel .fy-context-strip .fy-ctx-item strong,
+#financialPeriodPanel #fyActiveCompanyChip,
+#financialPeriodPanel #fyActiveBranchChip{
+  color:#ffffff!important;
+  font-weight:700!important;
+}
+
+/* 3) Module Explorer: dark outer shell, clear gold index badges and OPEN IN controls. */
+#erpModuleWorkspace .erp-explorer-frame{
+  color:#f8fafc!important;
+  background:#0b2538!important;
+  border:1px solid #b9955b!important;
+  border-radius:20px!important;
+  padding:22px!important;
+  box-shadow:0 14px 36px #020d1640!important;
+}
+#erpModuleWorkspace .erp-explorer-frame :is(.erp-explorer-title-block h2,.erp-explorer-title-block p,.erp-explorer-title-block small){color:#ffffff!important}
+#erpModuleWorkspace .erp-module-card .module-card-number{
+  color:#0b2538!important;
+  font-weight:700!important;
+  background:linear-gradient(145deg,#f0dfb8,#b99558)!important;
+  border:1px solid #ead4a5!important;
+}
+#erpModuleWorkspace .erp-launch-mode-label{
+  color:#0b2538!important;
+  font-weight:700!important;
+  background:#e8d4ad!important;
+  border:1px solid #c5a36a!important;
+  border-radius:999px!important;
+  padding:6px 10px!important;
+}
+#erpModuleWorkspace .erp-launch-mode-btn,
+#erpModuleWorkspace .erp-open-wins-btn,
+#erpModuleWorkspace .erp-explorer-actions .erp-btn-secondary{
+  color:#0b2538!important;
+  font-weight:700!important;
+}
+
+/* 4) Gateway: remove legacy numbered/yellow step badges, keep the action icon. */
+#erpGateway .gw-action :is(.gw-action-number,.gw-action-no,.gw-action-index,.gw-action-step,.gw-action-badge,.gw-step-badge,.gw-number-badge,.gw-option-number,.gw-option-badge,.gw-step-number,.gw-index-badge){
+  display:none!important;
+}
+#erpGateway .gw-action::before,
+#erpGateway .gw-action::after{
+  content:none!important;
+}
