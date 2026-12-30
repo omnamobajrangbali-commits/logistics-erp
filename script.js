@@ -3417,3 +3417,10 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 })();
 
+
+/* Company Directory quick-create button delegates to the existing Create Company handler. */
+document.addEventListener("DOMContentLoaded", function () {
+  const quickCreate = document.getElementById("companyDirectoryNewBtn");
+  const existingCreate = document.getElementById("startButton");
+  if (quickCreate && existingCreate) quickCreate.addEventListener("click", () => existingCreate.click());
+});
