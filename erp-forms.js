@@ -1428,31 +1428,11 @@ function renderFinanceWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>FINANCE</strong><p>Pure accounting module: Chart of Accounts (GL-01), Purchase Vouchers (VCH-PUR) and Sales Vouchers (VCH-SAL). Tax rules live in <b>03 · MASTER → Tax Classification (TCM-01)</b>.</p></div>
-   </div>
-   <div class="ef-ops-grid">
-    <article class="ef-ops-card is-blue">
-     <span>01 · GENERAL LEDGER (GL-01)</span><h3>Chart of Accounts &amp; Ledger Master</h3>
-     <p>Create and maintain Assets, Liabilities, Equity, Income and Expense groups (GL-01) and posting ledgers with linked GST classifications.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenGlMaster">OPEN CHART OF ACCOUNTS →</button>
-    </article>
-    <article class="ef-ops-card is-amber">
-     <span>02 · PURCHASE VOUCHER (VCH-PUR)</span><h3>Purchase Voucher</h3>
-     <p>Record inward bills with auto-fetched GST defaults, RCM/ITC calculation and balanced double-entry journal postings.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenPurchaseVch">OPEN PURCHASE VOUCHER →</button>
-    </article>
-    <article class="ef-ops-card is-emerald">
-     <span>03 · SALES VOUCHER (VCH-SAL)</span><h3>Sales Voucher</h3>
-     <p>Record outward invoices with auto-fetched GST defaults, Place of Supply evaluation and balanced journal postings.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efOpenSalesVch">OPEN SALES VOUCHER →</button>
-    </article>
+    <div><strong>FINANCE</strong><p>No form cards are listed in this workspace. Tax rules remain in <b>03 · MASTER → Tax Classification (TCM-01)</b>.</p></div>
    </div>
   </div>
  </section>`;
  $("efFinTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efOpenGlMaster").onclick=()=>openGlMaster();
- $("efOpenPurchaseVch").onclick=()=>openPurchaseVoucher();
- $("efOpenSalesVch").onclick=()=>openSalesVoucher();
 }
 
 function renderTaxRegulatoryWorkspace(host){
@@ -1468,19 +1448,11 @@ function renderTaxRegulatoryWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>06 · TAX &amp; REGULATORY</strong><p>All tax masters &amp; classifications live under <b>03 · MASTER → Tax Classification</b>. Only the live GST transaction display register is kept here.</p></div>
-   </div>
-   <div class="ef-ops-grid">
-    <article class="ef-ops-card is-emerald">
-     <span>GST-REG · TRANSACTION REGISTER</span><h3>GST Transaction Display Register</h3>
-     <p>Live outward &amp; inward GST transactions posted from Purchase &amp; Sales Vouchers with reconciliation status.</p>
-     <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efTaxOpenGstReg">OPEN GST DISPLAY REGISTER →</button>
-    </article>
+    <div><strong>06 · TAX &amp; REGULATORY</strong><p>No form cards are listed in this workspace. Tax masters &amp; classifications remain in <b>03 · MASTER → Tax Classification</b>.</p></div>
    </div>
   </div>
  </section>`;
  $("efTaxTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
- $("efTaxOpenGstReg").onclick=()=>openGstDisplayRegister();
 }
 
 /* ========================================================
