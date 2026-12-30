@@ -99,19 +99,45 @@
   async function req(path, body, method, signal) {
     const reqMethod = method || (body === undefined ? "GET" : "POST");
     const h = { "x-company-id": cid(), "x-financial-year": fy() };
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    let timedOut = false;
+    const timer = ctrl ? setTimeout(() => { timedOut = true; ctrl.abort(); }, 30000) : null;
+    const onCallerAbort = () => ctrl && ctrl.abort();
+    if (signal && ctrl) {
+      if (signal.aborted) ctrl.abort();
+      else signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
     const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
-    if (signal) o.signal = signal;
+    if (ctrl) o.signal = ctrl.signal;
+    else if (signal) o.signal = signal;
     if (body !== undefined) {
       h["Content-Type"] = "application/json";
       o.body = JSON.stringify(body);
     }
-    const r = await httpFetch(path, o);
-    const raw = await r.text();
+    let r, raw;
+    try {
+      r = await httpFetch(path, o);
+      raw = await r.text();
+    } catch (e) {
+      if (timedOut) {
+        throw Error("Request timed out after 30 seconds. Database or server is busy — please try again.");
+      }
+      if (e?.name === "AbortError") {
+        throw Error("Request was cancelled.");
+      }
+      throw e;
+    } finally {
+      if (timer) clearTimeout(timer);
+      if (signal && ctrl) signal.removeEventListener("abort", onCallerAbort);
+    }
     let d = null;
     if (raw) {
       try { d = JSON.parse(raw); } catch { d = null; }
     }
     if (!d || typeof d !== "object") {
+      if (r.status === 502 || r.status === 503 || r.status === 504) {
+        throw Error(`Server temporarily unavailable (HTTP ${r.status}). Please retry in a few seconds.`);
+      }
       throw Error(r.status === 404
         ? "Finance GST API endpoint not found (HTTP 404). Redeploy latest backend."
         : `Unexpected server response (HTTP ${r.status || "ERR"}).`);
@@ -1259,7 +1285,9 @@
       if (b.dataset.action === "imp-preview") {
         const file = impFileInput.files?.[0];
         if (!file) { setStatus(root, "Choose an .xlsx file first.", "warn"); return; }
+        const prevLabel = b.textContent;
         b.disabled = true;
+        b.textContent = "Previewing...";
         try {
           impFileBase64 = await fileToBase64(file);
           const res = await req(`${GST_API}/import-xlsx`, { mode: "preview", base64: impFileBase64 }, "POST");
@@ -1269,12 +1297,17 @@
         } catch (e) {
           impResultHost.innerHTML = `<div class="gst-inline-note" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;">${esc(e.message)}</div>`;
           impCommitBtn.disabled = true;
-        } finally { b.disabled = false; }
+        } finally {
+          b.disabled = false;
+          b.textContent = prevLabel;
+        }
         return;
       }
       if (b.dataset.action === "imp-commit") {
         if (!impFileBase64 || !impPreviewData?.validRows?.length) return;
+        const prevLabel = b.textContent;
         b.disabled = true;
+        b.textContent = "Importing...";
         try {
           const res = await req(`${GST_API}/import-xlsx`, { mode: "commit", base64: impFileBase64 }, "POST");
           invalidateLookup();
@@ -1282,8 +1315,12 @@
           impModal.hidden = true;
           await loadList(1);
         } catch (e) {
+          impResultHost.innerHTML = `<div class="gst-inline-note" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;">${esc(e.message)}</div>`;
           setStatus(root, e.message, "error");
-        } finally { b.disabled = false; }
+        } finally {
+          b.disabled = false;
+          b.textContent = prevLabel;
+        }
         return;
       }
 

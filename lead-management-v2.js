@@ -1025,8 +1025,10 @@
             const originalLabel = button.textContent;
             button.disabled = true;
             button.textContent = "Preparing template...";
+            const dlCtrl = typeof AbortController === "function" ? new AbortController() : null;
+            const dlTimer = dlCtrl ? setTimeout(() => dlCtrl.abort(), 30000) : null;
             try {
-                const response = await fetch("/api/leads/template.xlsx", { credentials: "same-origin" });
+                const response = await fetch("/api/leads/template.xlsx", { credentials: "same-origin", signal: dlCtrl?.signal });
                 if (!response.ok) {
                     let detail = null;
                     try { detail = await response.json(); } catch {}
@@ -1043,8 +1045,12 @@
                 URL.revokeObjectURL(objectUrl);
                 message("Lead Import Excel template downloaded.", "is-success");
             } catch (error) {
-                message(error.message || "Unable to download the Excel template.", "is-error");
+                const msg = error?.name === "AbortError"
+                    ? "Request timed out after 30 seconds. Server is busy — please try again."
+                    : (error.message || "Unable to download the Excel template.");
+                message(msg, "is-error");
             } finally {
+                if (dlTimer) clearTimeout(dlTimer);
                 button.disabled = false;
                 button.textContent = originalLabel;
             }

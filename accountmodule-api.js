@@ -336,6 +336,7 @@ async function handle(ctx){
    const client=await pool.connect();
    try{
     await client.query("BEGIN");
+    await client.query("SET LOCAL statement_timeout = '20000'");
     // Sort so child/deeper rows (longer codes) are evaluated before parents
     const found=await client.query("SELECT id,gl_code,account_name FROM public.gl_accounts WHERE company_id=$1 AND id=ANY($2::uuid[]) ORDER BY length(gl_code) DESC, gl_code DESC",[cid,ids]);
     for(const row of found.rows){
@@ -351,6 +352,14 @@ async function handle(ctx){
    }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release();}
   }
   return deny(res,404,"GL MASTER ENDPOINT NOT FOUND");
- }catch(e){console.error("[GL MASTER API]",e);return deny(res,e.statusCode||500,e.message||"GL MASTER REQUEST FAILED");}
+ }catch(e){
+  const code=String(e?.code||"");
+  if(code==="57014"||code==="55P03"||code==="57P03"||code==="08006"||code==="08001"||code==="ECONNREFUSED"||code==="ETIMEDOUT"){
+   console.error("[GL MASTER API TIMEOUT/DB]",code,e?.message||e);
+   return deny(res,503,"Database timed out or temporarily busy. No partial data was saved. Please retry.");
+  }
+  console.error("[GL MASTER API]",e);
+  return deny(res,e.statusCode||500,e.message||"GL MASTER REQUEST FAILED");
+ }
 }
 module.exports={handle,ensureSchema,DEFAULT_COA_ROWS,BALANCE,TYPES,ROOT_TYPES};

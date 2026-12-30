@@ -31,9 +31,23 @@
     const headers = { ...(opts.headers || {}) };
     if (cid) headers["x-company-id"] = cid;
     if (opts.body && typeof opts.body === "string") headers["Content-Type"] = "application/json";
-    const r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.success) throw new Error(d.message || "Request failed");
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+    let r;
+    try {
+      r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers, signal: opts.signal || ctrl?.signal });
+    } catch (netErr) {
+      throw new Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    const isJson = ct.includes("application/json");
+    const d = isJson ? await r.json().catch(() => ({})) : null;
+    if (!isJson && (r.status === 502 || r.status === 503 || r.status === 504)) {
+      throw new Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+    }
+    if (!r.ok || !d?.success) throw new Error(d?.message || d?.error || `Request failed (HTTP ${r.status})`);
     return d;
   }
 
@@ -2119,7 +2133,11 @@
 
     el("empImportBtn").onclick = async () => {
       if (!state.excelParsed?.validRows?.length) return;
-      el("empImportBtn").disabled = true;
+      const btn = el("empImportBtn");
+      const prevLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Importing...";
+      let ok = false;
       try {
         const res = await api(`${API_BASE}/excel/import`, {
           method: "POST",
@@ -2131,13 +2149,16 @@
             errors: state.excelParsed.errors
           })
         });
+        ok = true;
         el("empExcelModal").hidden = true;
         await loadOptions();
         await loadRegister();
         notify(`Import complete: ${res.inserted} inserted, ${res.updated} updated, ${res.skipped || 0} skipped, ${res.errorCount} errors.`, "ok");
       } catch (e) {
-        notify(e.message, "error");
-        el("empImportBtn").disabled = false;
+        notify(e?.message || "Employee import failed. Please retry.", "error");
+      } finally {
+        btn.textContent = prevLabel;
+        btn.disabled = ok ? true : !(state.excelParsed?.validRows?.length > 0);
       }
     };
 

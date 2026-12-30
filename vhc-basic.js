@@ -213,7 +213,7 @@
     const cidVal = typeof cidFn === "function" ? String(cidFn() || "") : "";
     if (/^\d+$/.test(cidVal) && Number(cidVal) > 0) headers["x-company-id"] = cidVal;
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 40000) : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
     let resp;
     try {
       resp = await fetchFn(url, {
@@ -224,7 +224,7 @@
       });
     } catch (err) {
       if (err?.name === "AbortError") {
-        throw new Error("Download timed out after 40s. Server may be busy — please try again.");
+        throw new Error("Download timed out after 30s. Server may be busy — please try again.");
       }
       throw new Error(err?.message || "Network error during download.");
     } finally {

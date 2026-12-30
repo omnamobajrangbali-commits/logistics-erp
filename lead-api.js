@@ -1282,6 +1282,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const body=await readBody(req,2*1024*1024),client=await pool.connect();
                 try{
                     await client.query("BEGIN");
+                    await client.query("SET LOCAL statement_timeout = '20000'");
                     await client.query("SELECT pg_advisory_xact_lock(hashtext('cust_foundation:' || $1::text))",[companyId]);
                     const oldRes=await client.query("SELECT lead_id,lead_code,source_id,lead_source,company_name,contact_person_name,contact_number,address,COALESCE(lead_stage,'OPEN') AS lead_stage FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE",[companyId,leadId]);
                     if(!oldRes.rowCount){await client.query("ROLLBACK");return deny(res,404,"OPEN LEAD NOT FOUND");}
@@ -1335,6 +1336,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const client=await pool.connect();
                 try{
                     await client.query("BEGIN");
+                    await client.query("SET LOCAL statement_timeout = '20000'");
                     const existing=await client.query("SELECT business_profile_id,lead_id FROM public.lead_business_profiles WHERE company_id=$1 AND lead_id=$2 FOR UPDATE",[companyId,leadId]);
                     if(!existing.rowCount){await client.query("ROLLBACK");return deny(res,404,"BUSINESS PROFILE ENTRY NOT FOUND");}
                     const bpId=existing.rows[0].business_profile_id;
@@ -1354,6 +1356,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client=await pool.connect();
             try{
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const ids=(await client.query("SELECT batch_id FROM public.lead_import_batches WHERE company_id=$1 FOR UPDATE",[companyId])).rows.map(x=>Number(x.batch_id));
                 let staging=0;
                 if(ids.length)staging=(await client.query("DELETE FROM public.lead_import_errors WHERE company_id=$1 AND batch_id=ANY($2::bigint[])",[companyId,ids])).rowCount;
@@ -1412,6 +1415,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 const client = await pool.connect();
                 try {
                     await client.query("BEGIN");
+                    await client.query("SET LOCAL statement_timeout = '20000'");
                     if (body.source_id) {
                         const sourceId = Number(body.source_id);
                         if (!Number.isSafeInteger(sourceId) || sourceId < 1) {
@@ -1679,6 +1683,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
                 const pending = await client.query(
                     `SELECT * FROM public.lead_import_errors
@@ -1880,6 +1885,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const deleted = await client.query(
                     `UPDATE public.lead_import_errors SET review_status='Deleted', reviewed_at=NOW(), reviewed_by=$1
                      WHERE company_id=$2 AND batch_id=$3 AND review_status='Pending' RETURNING error_id`,
@@ -1909,6 +1915,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const owned = await client.query(
                     `SELECT batch_id, upload_code FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2 FOR UPDATE`,
                     [companyId, batchId]
@@ -1954,6 +1961,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))",[companyId]);
                 const owned = await client.query(`SELECT batch_id, upload_code FROM public.lead_import_batches WHERE company_id=$1 AND batch_id=$2 FOR UPDATE`,[companyId,batchId]);
                 if (!owned.rows.length) { await client.query("ROLLBACK"); return deny(res,404,"UPLOAD NOT FOUND"); }
@@ -2099,6 +2107,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const current = await client.query("SELECT lead_id, lead_stage FROM public.leads WHERE company_id=$1 AND lead_id=$2 AND COALESCE(is_archived,FALSE)=FALSE FOR UPDATE", [companyId, leadId]);
                 if (!current.rowCount) { await client.query("ROLLBACK"); return deny(res, 404, "LEAD NOT FOUND."); }
                 if (current.rows[0].lead_stage === "OPEN" || current.rows[0].lead_stage === "CLOSED") { await client.query("ROLLBACK"); return deny(res, 409, "LEAD HAS ALREADY LEFT CALL VERIFICATION."); }
@@ -2162,6 +2171,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const targetIds = candidates.map(c => c.leadId);
                 const currentRes = await client.query(
                     `SELECT lead_id, lead_code, lead_stage
@@ -2542,6 +2552,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const foundRes = codes.length
                     ? await client.query(
                         `SELECT l.lead_id, l.lead_code, COALESCE(l.lead_stage, 'CALL_VERIFICATION') AS lead_stage,
@@ -2885,6 +2896,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const cur = await client.query(
                     `SELECT lead_id, lead_code FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
                     [companyId, leadId]
@@ -3013,6 +3025,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const existing = await client.query(
                     `SELECT lead_id, lead_code, verification_status
                      FROM public.leads
@@ -3090,6 +3103,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const existing = await client.query(
                     `SELECT lead_id, lead_code, verification_status, is_archived FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
                     [companyId, leadId]
@@ -3180,6 +3194,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
 
                 let existingLead = null;
@@ -3396,6 +3411,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
                 const dailyCounter = await client.query(
                     `INSERT INTO public.lead_import_daily_counters (company_id, upload_date, last_number)
@@ -3530,6 +3546,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const cur = await client.query(
                     `SELECT * FROM public.leads WHERE company_id = $1 AND lead_id = $2`,
                     [companyId, leadId]
@@ -3585,6 +3602,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const selected = await client.query(
                     `SELECT dr.review_id, dr.lead_id, dr.matched_lead_id,
                             l.company_name, l.contact_person_name, l.contact_number, l.address,
@@ -3662,6 +3680,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
+                await client.query("SET LOCAL statement_timeout = '20000'");
                 const revRes = await client.query(
                     `SELECT * FROM public.lead_duplicate_reviews WHERE company_id = $1 AND review_id = $2`,
                     [companyId, reviewId]
@@ -3775,8 +3794,9 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         if (err?.statusCode) {
             return deny(res, err.statusCode, err.message);
         }
-        if (isDbConnectionError(err)) {
-            return deny(res, 503, "DATABASE CONNECTION UNAVAILABLE. PLEASE VERIFY POSTGRESQL/SUPABASE SETTINGS.");
+        const code = String(err?.code || "");
+        if (code === "57014" || code === "55P03" || isDbConnectionError(err)) {
+            return deny(res, 503, "DATABASE TIMED OUT OR TEMPORARILY UNAVAILABLE. PLEASE RETRY.");
         }
         return deny(res, 500, `LEAD API ERROR: ${cleanStr(err?.message || "DATABASE REQUEST FAILED", 180)}`);
     }

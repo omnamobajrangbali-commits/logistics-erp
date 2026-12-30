@@ -9,9 +9,23 @@
     const headers = { ...(opts.headers || {}) };
     if (cid) headers["x-company-id"] = cid;
     if (opts.body && typeof opts.body === "string") headers["Content-Type"] = "application/json";
-    const r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.success) throw Error(d.message || "Request failed");
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+    let r;
+    try {
+      r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers, signal: opts.signal || ctrl?.signal });
+    } catch (netErr) {
+      throw Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    const isJson = ct.includes("application/json");
+    const d = isJson ? await r.json().catch(() => ({})) : null;
+    if (!isJson && (r.status === 502 || r.status === 503 || r.status === 504)) {
+      throw Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+    }
+    if (!r.ok || !d?.success) throw Error(d?.message || d?.error || `Request failed (HTTP ${r.status})`);
     return d;
   };
 
@@ -1125,8 +1139,18 @@
     const downloadBlob = async (url, fallback) => {
       const cid = document.documentElement.dataset.activeCompanyId || "";
       const headers = cid ? { "x-company-id": cid } : {};
-      const r = await fetch(url, { credentials: "same-origin", cache: "no-store", headers });
-      if (!r.ok) throw Error("Excel download failed");
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+      let r;
+      try {
+        r = await fetch(url, { credentials: "same-origin", cache: "no-store", headers, signal: ctrl?.signal });
+      } catch (err) {
+        if (err?.name === "AbortError") throw Error("Request timed out after 30 seconds. Server is busy — please try again.");
+        throw err;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (!r.ok) throw Error(`Excel download failed (HTTP ${r.status})`);
       const blob = await r.blob();
       const a = document.createElement("a");
       const u = URL.createObjectURL(blob);
@@ -1234,7 +1258,10 @@
 
     confirmImpBtn.onclick = async () => {
       if (!pendingImport) return;
+      const prevLabel = confirmImpBtn.textContent;
       confirmImpBtn.disabled = true;
+      confirmImpBtn.textContent = "Importing...";
+      let ok = false;
       try {
         const result = await api("/api/department-master/import", {
           method: "POST",
@@ -1244,6 +1271,7 @@
             conflictMode: $("depImpConflict").value
           })
         });
+        ok = true;
         lastImportErrors = result.errors || [];
         errReportBtn.hidden = !lastImportErrors.length;
         await load();
@@ -1257,22 +1285,30 @@
         pendingImport = null;
         notice(msg, result.errorCount > 0 && result.inserted === 0 && result.updated === 0);
       } catch (err) {
-        notice(err.message, true);
-        confirmImpBtn.disabled = false;
+        notice(err?.message || "Import failed. Please retry.", true);
+      } finally {
+        confirmImpBtn.textContent = prevLabel;
+        confirmImpBtn.disabled = ok ? true : !pendingImport;
       }
     };
 
     errReportBtn.onclick = async () => {
       if (!lastImportErrors.length) return;
+      const prevLabel = errReportBtn.textContent;
+      errReportBtn.disabled = true;
+      errReportBtn.textContent = "Generating...";
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
       try {
         const cid = document.documentElement.dataset.activeCompanyId || "";
         const r = await fetch("/api/department-master/excel/error-report", {
           method: "POST",
           credentials: "same-origin",
           headers: { "Content-Type": "application/json", ...(cid ? { "x-company-id": cid } : {}) },
-          body: JSON.stringify({ errors: lastImportErrors })
+          body: JSON.stringify({ errors: lastImportErrors }),
+          signal: ctrl?.signal
         });
-        if (!r.ok) throw Error("Error report download failed");
+        if (!r.ok) throw Error(`Error report download failed (HTTP ${r.status})`);
         const blob = await r.blob();
         const a = document.createElement("a");
         const u = URL.createObjectURL(blob);
@@ -1281,7 +1317,14 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(u), 1500);
       } catch (err) {
-        notice(err.message, true);
+        const msg = err?.name === "AbortError"
+          ? "Request timed out after 30 seconds. Server is busy — please try again."
+          : err.message;
+        notice(msg, true);
+      } finally {
+        if (timer) clearTimeout(timer);
+        errReportBtn.disabled = false;
+        errReportBtn.textContent = prevLabel;
       }
     };
 

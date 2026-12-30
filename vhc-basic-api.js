@@ -1431,6 +1431,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '20000'");
         await client.query("SELECT pg_advisory_xact_lock($1)", [88020000 + (cid % 100000)]);
         if (costCenter) await upsertDropdownOption(client, cid, "COST_CENTER", costCenter, null, actor);
 
@@ -2070,6 +2071,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '20000'");
         await client.query("SELECT pg_advisory_xact_lock($1)", [88010000 + (cid % 100000)]);
         if (data.manufacturer) await upsertDropdownOption(client, cid, "MANUFACTURER", data.manufacturer, null, actor);
         if (data.variant_model) await upsertDropdownOption(client, cid, "MODEL", data.variant_model, data.manufacturer, actor);
@@ -2105,6 +2107,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '20000'");
         if (data.manufacturer) await upsertDropdownOption(client, cid, "MANUFACTURER", data.manufacturer, null, actor);
         if (data.variant_model) await upsertDropdownOption(client, cid, "MODEL", data.variant_model, data.manufacturer, actor);
         if (data.agreement_type) await upsertDropdownOption(client, cid, "AGREEMENT_TYPE", data.agreement_type, null, actor);
@@ -2268,6 +2271,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '20000'");
         if (data.body_type) await upsertDropdownOption(client, cid, "BODY_TYPE", data.body_type, null, actor);
         if (data.body_builder) await upsertDropdownOption(client, cid, "BODY_BUILDER", data.body_builder, null, actor);
         if (data.body_material) await upsertDropdownOption(client, cid, "BODY_MATERIAL", data.body_material, null, actor);
@@ -2350,6 +2354,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '20000'");
         if (data.insurance_type) await upsertDropdownOption(client, cid, "INSURANCE_TYPE", data.insurance_type, null, actor);
         if (data.owner_name) await upsertDropdownOption(client, cid, "OWNER_NAME", data.owner_name, null, actor);
         if (data.rto_authority) await upsertDropdownOption(client, cid, "RTO_AUTHORITY", data.rto_authority, null, actor);
@@ -2434,6 +2439,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '20000'");
         const [assetGlRef, accumGlRef, depGlRef, loanGlRef] = await Promise.all([
           resolveGlAccountRef(client, cid, data.asset_gl_account_id, data.asset_gl_code, "ASSET"),
           resolveGlAccountRef(client, cid, data.accum_dep_gl_account_id, data.accum_dep_gl_code, "ASSET"),
@@ -2534,6 +2540,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query("SET LOCAL statement_timeout = '20000'");
           for (const item of rows) {
             const group_code = optStr(item?.group_code, 40);
             const item_name = optStr(item?.item_name, 180);
@@ -2607,6 +2614,7 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
         const client=await pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query("SET LOCAL statement_timeout = '20000'");
           const ledgerRaw=optStr(body?.expense_gl_code,180);
           const ledger=ledgerRaw ? await resolveGlAccountRef(client,cid,null,ledgerRaw,"EXPENSE") : {label:null,id:null};
           const r=await client.query(

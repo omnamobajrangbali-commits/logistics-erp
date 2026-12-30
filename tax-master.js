@@ -20,13 +20,26 @@
       h["Content-Type"] = "application/json";
       o.body = JSON.stringify(body);
     }
-    const r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+    if (ctrl) o.signal = ctrl.signal;
+    let r;
+    try {
+      r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
+    } catch (netErr) {
+      throw Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     const raw = await r.text();
     let d = null;
     if (raw) {
       try { d = JSON.parse(raw); } catch { d = null; }
     }
     if (!d || typeof d !== "object") {
+      if (r.status === 502 || r.status === 503 || r.status === 504) {
+        throw Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+      }
       throw Error(`Unexpected response from Tax Master API (HTTP ${r.status || "ERR"}).`);
     }
     if (!r.ok || !d.success) throw Error(d.message || `TAX MASTER REQUEST FAILED (HTTP ${r.status})`);

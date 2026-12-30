@@ -17,9 +17,24 @@
       headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(body);
     }
-    const r = await httpFetch(path, opts);
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok || !data.success) throw new Error(data.message || `HTTP ${r.status}`);
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+    if (ctrl) opts.signal = ctrl.signal;
+    let r;
+    try {
+      r = await httpFetch(path, opts);
+    } catch (netErr) {
+      throw new Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    const isJson = ct.includes("application/json");
+    const data = isJson ? await r.json().catch(() => ({})) : null;
+    if (!isJson && (r.status === 502 || r.status === 503 || r.status === 504)) {
+      throw new Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+    }
+    if (!r.ok || !data?.success) throw new Error(data?.message || data?.error || `HTTP ${r.status}`);
     return data;
   }
 

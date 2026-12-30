@@ -28,7 +28,17 @@
       h["Content-Type"] = "application/json";
       o.body = JSON.stringify(body);
     }
-    const r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+    if (ctrl) o.signal = ctrl.signal;
+    let r;
+    try {
+      r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
+    } catch (netErr) {
+      throw Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     if (reqMethod === "GET" && _retry < 1 && (r.status === 502 || r.status === 503 || r.status === 504)) {
       await new Promise(res => setTimeout(res, 450));
       return req(path, body, method, _retry + 1);

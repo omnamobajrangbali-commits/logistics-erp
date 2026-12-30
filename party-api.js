@@ -99,7 +99,8 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
   for(const group of Object.keys(specs))if(d[group]?.some(x=>!x||typeof x!=="object"||Array.isArray(x)))return deny(res,400,"INVALID "+group.toUpperCase());
   const db=await pool.connect();
   try{
-   await db.query("BEGIN");await db.query("SELECT pg_advisory_xact_lock($1::int,$2::int)",[62105,cid]);
+   await db.query("BEGIN");
+   await db.query("SET LOCAL statement_timeout = '20000'");await db.query("SELECT pg_advisory_xact_lock($1::int,$2::int)",[62105,cid]);
    const old=id===null?null:(await db.query("SELECT * FROM public.party_master WHERE company_id=$1 AND party_id=$2 FOR UPDATE",[cid,id])).rows[0];
    if(id!==null&&!old)throw Object.assign(Error("PARTY NOT FOUND"),{statusCode:404});
    const next={...old,...patch};if(!clean(next.legal_name,240))throw Object.assign(Error("LEGAL NAME REQUIRED"),{statusCode:400});
@@ -164,7 +165,7 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
     }
    }
    const p=await getProfile(db,cid,saved.party_id,fp);await db.query("COMMIT");return sendJson(res,id===null?201:200,{success:true,...p});
-  }catch(e){try{await db.query("ROLLBACK")}catch{};if(e.code==="23505")return deny(res,409,"DUPLICATE PARTY / REGISTRATION");if(e.statusCode)return deny(res,e.statusCode,e.message);console.error("PARTY MASTER SAVE FAILED",e.code||e.message);return deny(res,500,"PARTY MASTER SAVE FAILED")}finally{db.release()}
+  }catch(e){try{await db.query("ROLLBACK")}catch{};const code=String(e?.code||"");if(code==="57014"||code==="55P03"||code==="57P03"||code==="08006"||code==="08001"||code==="ECONNREFUSED"||code==="ETIMEDOUT")return deny(res,503,"Database timed out or temporarily busy. Please retry.");if(e.code==="23505")return deny(res,409,"DUPLICATE PARTY / REGISTRATION");if(e.statusCode)return deny(res,e.statusCode,e.message);console.error("PARTY MASTER SAVE FAILED",e.code||e.message);return deny(res,500,"PARTY MASTER SAVE FAILED")}finally{db.release()}
  }
  if(req.method==="POST"&&match&&match[2]){
   const fp=await authorize(pool,user,cid,RESOURCE,"DELETE");if(fp.party_status?.can_edit!==true)return deny(res,403,"FIELD ACCESS DENIED: party_status");

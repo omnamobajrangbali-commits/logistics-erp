@@ -1347,6 +1347,7 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
   try {
     await client.query("BEGIN");
     txOpen = true;
+    await client.query("SET LOCAL statement_timeout = '20000'");
 
     const lookupCache = new Map();
     let existingDbSelfRows = [];

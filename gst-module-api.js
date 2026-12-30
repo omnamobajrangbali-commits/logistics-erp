@@ -1179,6 +1179,7 @@ async function handle(ctx) {
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query("SET LOCAL statement_timeout = '20000'");
           await client.query("SELECT pg_advisory_xact_lock($1)", [88050000 + (cid % 100000)]);
           const maxRes = await client.query(
             `SELECT COALESCE(MAX(NULLIF(regexp_replace(classification_code, '\\D', '', 'g'), '')::BIGINT), 0) AS max_num
@@ -1275,6 +1276,7 @@ async function handle(ctx) {
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query("SET LOCAL statement_timeout = '20000'");
           const [txRefs, mapRefs, glRefs, found] = await Promise.all([
             client.query("SELECT DISTINCT gst_classification_id AS id FROM public.gst_transaction_details WHERE company_id = $1 AND gst_classification_id = ANY($2::bigint[])", [cid, ids]),
             client.query("SELECT DISTINCT gst_classification_id AS id FROM public.ledger_gst_mappings WHERE company_id = $1 AND gst_classification_id = ANY($2::bigint[]) AND is_active = TRUE", [cid, ids]),
@@ -1349,6 +1351,7 @@ async function handle(ctx) {
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query("SET LOCAL statement_timeout = '20000'");
           await client.query("SELECT pg_advisory_xact_lock($1)", [88050000 + (cid % 100000)]);
           const maxRes = await client.query(
             `SELECT COALESCE(MAX(NULLIF(regexp_replace(classification_code, '\\D', '', 'g'), '')::BIGINT), 0) AS max_num
@@ -1428,6 +1431,7 @@ async function handle(ctx) {
           const client = await pool.connect();
           try {
             await client.query("BEGIN");
+            await client.query("SET LOCAL statement_timeout = '20000'");
             const cRes = await client.query("SELECT id FROM public.gst_classifications WHERE company_id=$1 AND id=$2", [cid, clsId]);
             if (!cRes.rowCount) throw httpErr(404, "GST CLASSIFICATION NOT FOUND");
             const rIns = await client.query(
@@ -1455,6 +1459,7 @@ async function handle(ctx) {
           const client = await pool.connect();
           try {
             await client.query("BEGIN");
+            await client.query("SET LOCAL statement_timeout = '20000'");
             const oldRes = await client.query("SELECT * FROM public.gst_classifications WHERE company_id=$1 AND id=$2", [cid, clsId]);
             if (!oldRes.rowCount) throw httpErr(404, "GST CLASSIFICATION NOT FOUND");
             const prev = oldRes.rows[0];
@@ -1593,6 +1598,7 @@ async function handle(ctx) {
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query("SET LOCAL statement_timeout = '20000'");
           await client.query("SELECT pg_advisory_xact_lock($1)", [88060000 + (cid % 100000)]);
           const prefix = `${calc.voucher_type === "PURCHASE" ? "PUR" : "SAL"}-${fy}-`;
           const maxRes = await client.query(
@@ -1699,6 +1705,11 @@ async function handle(ctx) {
 
     return false;
   } catch (e) {
+    const code = String(e?.code || "");
+    if (code === "57014" || code === "55P03" || code === "57P03" || code === "08006" || code === "08001" || code === "ECONNREFUSED" || code === "ETIMEDOUT") {
+      console.error("[GST MODULE API TIMEOUT/DB]", code, e?.message || e);
+      return deny(res, 503, "Database timed out or temporarily busy. No partial data was saved. Please retry.");
+    }
     console.error("[GST MODULE API]", e?.code || "", e?.message || e);
     return deny(res, e.statusCode || 500, e.message || "GST MODULE REQUEST FAILED");
   }

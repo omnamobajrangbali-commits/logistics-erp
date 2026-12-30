@@ -80,6 +80,7 @@ async function upsertSections(pool, sections, warnings = []) {
   const flaggedForReview = [];
   try {
     await client.query("BEGIN");
+    await client.query("SET LOCAL statement_timeout = '20000'");
     for (const s of sections) {
       const secRes = await client.query(
         `INSERT INTO public.tax_section_master (
@@ -380,6 +381,7 @@ async function handle(ctx) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
+        await client.query("SET LOCAL statement_timeout = '20000'");
         await client.query("DELETE FROM public.tax_rate_rules WHERE tax_section_id = ANY($1::bigint[])", [ids]);
         const del = await client.query("DELETE FROM public.tax_section_master WHERE id = ANY($1::bigint[]) RETURNING id, code", [ids]);
         await client.query("COMMIT");
@@ -459,6 +461,11 @@ async function handle(ctx) {
 
     return deny(res, 404, "TAX MASTER ENDPOINT NOT FOUND");
   } catch (e) {
+    const code = String(e?.code || "");
+    if (code === "57014" || code === "55P03" || code === "57P03" || code === "08006" || code === "08001" || code === "ECONNREFUSED" || code === "ETIMEDOUT") {
+      console.error("[TAX MASTER API TIMEOUT/DB]", code, e?.message || e);
+      return deny(res, 503, "Database timed out or temporarily busy. No partial data was saved. Please retry.");
+    }
     console.error("[TAX MASTER API]", e);
     return deny(res, e.statusCode || 500, e.message || "TAX MASTER REQUEST FAILED");
   }

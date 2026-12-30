@@ -18,7 +18,7 @@ async function api(url,body,methodOverride){
  if(Object.keys(headers).length)options.headers=headers;
  const canRetry=m==="GET"||m==="HEAD";
  const retryDelays=canRetry?[800,1600]:[];
- const timeoutMs=/\/excel\/import\/|\/bulk-delete\b/.test(url)?60000:35000;
+ const timeoutMs=30000;
  const fetchFn=window.erpPreviewDemo?.fetch||window.fetch;
  let response=null;
  let lastErr=null;

@@ -14,7 +14,7 @@
     const method = String(opts.method || "GET").toUpperCase();
     const isGet = method === "GET";
     const maxAttempts = isGet ? 2 : 1;
-    const timeoutMs = isGet ? 25000 : 60000;
+    const timeoutMs = isGet ? 25000 : 30000;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const headers = { ...(opts.headers || {}) };
@@ -1647,7 +1647,10 @@
     };
     confirmImpBtn.onclick = async () => {
       if (!lastParsed?.validRows?.length) return;
+      const prevLabel = confirmImpBtn.textContent;
       confirmImpBtn.disabled = true;
+      confirmImpBtn.textContent = "Importing...";
+      let ok = false;
       try {
         const conflictMode = $el("conflictMode").value;
         const res = await apiFetch(`/api/std-masters/${slug}/excel/import`, {
@@ -1660,14 +1663,17 @@
             fileName: lastParsed.fileName || "upload.xlsx"
           })
         });
+        ok = true;
         await loadOptions();
         await loadList();
         const impMsg = `Excel import done: ${res.inserted} added, ${res.updated} updated, ${res.skipped || 0} skipped, ${res.errorCount || 0} errors.`;
         closeModal();
         notice(impMsg, "ok");
       } catch (err) {
-        notice(err.message, "err");
-        confirmImpBtn.disabled = false;
+        notice(err?.message || "Excel import failed. Please retry.", "err");
+      } finally {
+        confirmImpBtn.textContent = prevLabel;
+        confirmImpBtn.disabled = ok ? true : !(lastParsed?.validRows?.length > 0);
       }
     };
 

@@ -1038,6 +1038,7 @@ module.exports = async function handleCstEnqApi({
         const db = await pool.connect();
         try {
             await db.query("BEGIN");
+            await db.query("SET LOCAL statement_timeout = '20000'");
             await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71401, cid]);
 
             const resolvedBranch = await resolveCompanyBranchId(db, d.branch_id);
@@ -1244,6 +1245,7 @@ module.exports = async function handleCstEnqApi({
         const db = await pool.connect();
         try {
             await db.query("BEGIN");
+            await db.query("SET LOCAL statement_timeout = '20000'");
             const curRes = await db.query("SELECT * FROM public.customers WHERE company_id = $1 AND customer_id = $2 FOR UPDATE", [cid, custId]);
             if (!curRes.rowCount) {
                 await db.query("ROLLBACK");
@@ -1851,6 +1853,7 @@ module.exports = async function handleCstEnqApi({
         const db = await pool.connect();
         try {
             await db.query("BEGIN");
+            await db.query("SET LOCAL statement_timeout = '20000'");
             await db.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [71402, cid]);
 
             let existingEnq = null;
@@ -2213,8 +2216,8 @@ module.exports = async function handleCstEnqApi({
             return deny(res, 404, "REQUIRED TABLE NOT INITIALIZED IN DATABASE");
         }
         const code = String(err?.code || "");
-        if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "08006" || code === "08001" || code === "57P03") {
-            return deny(res, 503, "DATABASE CONNECTION UNAVAILABLE");
+        if (code === "57014" || code === "55P03" || code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "08006" || code === "08001" || code === "57P03") {
+            return deny(res, 503, "DATABASE TIMED OUT OR TEMPORARILY UNAVAILABLE");
         }
         return deny(res, err?.statusCode || 500, err?.statusCode ? err.message : `DATABASE ERROR: ${cleanStr(err?.message || "REQUEST FAILED", 160)}`);
     }
