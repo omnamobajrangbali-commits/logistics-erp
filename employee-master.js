@@ -27,28 +27,47 @@
   const SALARY_TYPE_OPTIONS = ["Monthly", "Daily", "Hourly", "Per Trip"];
 
   async function api(url, opts = {}) {
+    const method = String(opts.method || "GET").toUpperCase();
+    const isGet = method === "GET" || method === "HEAD";
+    const isPreview = !isGet && /\/(preview|parse)/i.test(String(url));
+    const isCommit = !isGet && !isPreview && /\/(import|commit)/i.test(String(url));
+    const timeoutMs = isCommit ? 120000 : (isPreview ? 45000 : 30000);
+    const maxAttempts = isGet ? 2 : 1;
     const cid = document.documentElement.dataset.activeCompanyId || "";
     const headers = { ...(opts.headers || {}) };
     if (cid) headers["x-company-id"] = cid;
     if (opts.body && typeof opts.body === "string") headers["Content-Type"] = "application/json";
-    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
-    let r;
-    try {
-      r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers, signal: opts.signal || ctrl?.signal });
-    } catch (netErr) {
-      throw new Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
-    } finally {
-      if (timer) clearTimeout(timer);
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      let r;
+      try {
+        r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, method, headers, signal: opts.signal || ctrl?.signal });
+      } catch (netErr) {
+        if (timer) clearTimeout(timer);
+        if (netErr?.name === "AbortError") {
+          throw new Error(isCommit
+            ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
+            : `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please retry.`);
+        }
+        throw new Error(netErr?.message || "Network error. Please retry.");
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (isGet && attempt < maxAttempts && (r.status === 502 || r.status === 503 || r.status === 504)) {
+        await new Promise((res) => setTimeout(res, 800));
+        continue;
+      }
+      const ct = String(r.headers.get("content-type") || "").toLowerCase();
+      const isJson = ct.includes("application/json");
+      const d = isJson ? await r.json().catch(() => ({})) : null;
+      if (!isJson && (r.status === 502 || r.status === 503 || r.status === 504)) {
+        throw new Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+      }
+      if (!r.ok || !d?.success) throw new Error(d?.message || d?.error || `Request failed (HTTP ${r.status})`);
+      return d;
     }
-    const ct = String(r.headers.get("content-type") || "").toLowerCase();
-    const isJson = ct.includes("application/json");
-    const d = isJson ? await r.json().catch(() => ({})) : null;
-    if (!isJson && (r.status === 502 || r.status === 503 || r.status === 504)) {
-      throw new Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
-    }
-    if (!r.ok || !d?.success) throw new Error(d?.message || d?.error || `Request failed (HTTP ${r.status})`);
-    return d;
   }
 
   async function downloadWithAuth(url, filename, postBody) {

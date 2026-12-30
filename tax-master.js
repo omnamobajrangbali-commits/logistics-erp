@@ -13,37 +13,55 @@
   const fy = () => document.documentElement.dataset.financialYear || document.getElementById("financialYear")?.value || "2026-27";
 
   async function req(path, body, method) {
-    const reqMethod = method || (body === undefined ? "GET" : "POST");
-    const h = { "x-company-id": cid(), "x-financial-year": fy() };
-    const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
-    if (body !== undefined) {
-      h["Content-Type"] = "application/json";
-      o.body = JSON.stringify(body);
-    }
-    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
-    if (ctrl) o.signal = ctrl.signal;
-    let r;
-    try {
-      r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
-    } catch (netErr) {
-      throw Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    const raw = await r.text();
-    let d = null;
-    if (raw) {
-      try { d = JSON.parse(raw); } catch { d = null; }
-    }
-    if (!d || typeof d !== "object") {
-      if (r.status === 502 || r.status === 503 || r.status === 504) {
-        throw Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+    const reqMethod = String(method || (body === undefined ? "GET" : "POST")).toUpperCase();
+    const isGet = reqMethod === "GET" || reqMethod === "HEAD";
+    const isPreview = !isGet && (String(body?.mode || "").toLowerCase() === "preview" || /preview|parse/i.test(String(path)));
+    const isCommit = !isGet && !isPreview && (String(body?.mode || "").toLowerCase() === "commit" || /import|commit|upload/i.test(String(path)));
+    const timeoutMs = isCommit ? 120000 : (isPreview ? 45000 : 30000);
+    const maxAttempts = isGet ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const h = { "x-company-id": cid(), "x-financial-year": fy() };
+      const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
+      if (body !== undefined) {
+        h["Content-Type"] = "application/json";
+        o.body = JSON.stringify(body);
       }
-      throw Error(`Unexpected response from Tax Master API (HTTP ${r.status || "ERR"}).`);
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      if (ctrl) o.signal = ctrl.signal;
+      let r;
+      try {
+        r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
+      } catch (netErr) {
+        if (timer) clearTimeout(timer);
+        if (netErr?.name === "AbortError") {
+          throw Error(isCommit
+            ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
+            : `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please retry.`);
+        }
+        throw Error(netErr?.message || "Network error. Please retry.");
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (isGet && attempt < maxAttempts && (r.status === 502 || r.status === 503 || r.status === 504)) {
+        await new Promise((res) => setTimeout(res, 800));
+        continue;
+      }
+      const raw = await r.text();
+      let d = null;
+      if (raw) {
+        try { d = JSON.parse(raw); } catch { d = null; }
+      }
+      if (!d || typeof d !== "object") {
+        if (r.status === 502 || r.status === 503 || r.status === 504) {
+          throw Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+        }
+        throw Error(`Unexpected response from Tax Master API (HTTP ${r.status || "ERR"}).`);
+      }
+      if (!r.ok || !d.success) throw Error(d.message || `TAX MASTER REQUEST FAILED (HTTP ${r.status})`);
+      return d;
     }
-    if (!r.ok || !d.success) throw Error(d.message || `TAX MASTER REQUEST FAILED (HTTP ${r.status})`);
-    return d;
   }
 
   async function downloadXlsx(includeExisting) {

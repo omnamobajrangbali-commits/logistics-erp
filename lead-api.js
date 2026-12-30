@@ -3411,7 +3411,8 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
-                await client.query("SET LOCAL statement_timeout = '20000'");
+                await client.query("SET LOCAL lock_timeout = '5000'");
+                await client.query("SET LOCAL statement_timeout = '90000'");
                 await client.query("SELECT pg_advisory_xact_lock(hashtext('lead_identity:' || $1::text))", [companyId]);
                 const dailyCounter = await client.query(
                     `INSERT INTO public.lead_import_daily_counters (company_id, upload_date, last_number)

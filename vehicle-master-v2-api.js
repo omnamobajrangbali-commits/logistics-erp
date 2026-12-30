@@ -651,10 +651,11 @@ async function handle(ctx) {
 
       let inserted = 0, updated = 0, skipped = 0;
       const client = await pool.connect();
+      const CHUNK_SIZE = 50;
       try {
         await client.query("BEGIN");
         await client.query("SET LOCAL lock_timeout = '5000'");
-        await client.query("SET LOCAL statement_timeout = '20000'");
+        await client.query("SET LOCAL statement_timeout = '90000'");
 
         const uniqueRegNos = [...new Set(valid.map((item) => item.parsed.reg_no).filter(Boolean))];
         const existingMap = new Map();
@@ -690,19 +691,26 @@ async function handle(ctx) {
           nextAutoSeq = endNo - plannedNewAuto.size + 1;
         }
 
+        // Partition rows into deduplicated updates vs inserts (preserving last-wins for duplicates inside file)
+        const toInsertByReg = new Map();
+        const toUpdateByPk = new Map();
+        const seenInsertRegs = new Set();
         for (const item of valid) {
           const p = item.parsed;
           const existingPk = existingMap.get(p.reg_no);
           if (existingPk) {
             if (conflictMode === "update") {
-              await client.query(
-                `UPDATE public.erp_vehicle_master_v2
-                 SET display_name=$3, category_name=$4, make_name=$5, ownership_name=$6, branch_name=$7,
-                     status=$8, data=$9::jsonb, remarks=$10, updated_by=$11, updated_by_label=$12, updated_at=NOW()
-                 WHERE company_id=$1 AND vehicle_pk=$2`,
-                [cid, existingPk, p.display_name, p.category_name, p.make_name, p.ownership_name, p.branch_name, p.status, JSON.stringify(p.data), p.remarks, actorId, actorName]
-              );
-              updated++;
+              toUpdateByPk.set(existingPk, p);
+            } else {
+              skipped++;
+            }
+          } else if (seenInsertRegs.has(p.reg_no)) {
+            if (conflictMode === "update") {
+              const prev = toInsertByReg.get(p.reg_no);
+              if (prev) {
+                p.data.vehicle_id = prev.code;
+                toInsertByReg.set(p.reg_no, { code: prev.code, p });
+              }
             } else {
               skipped++;
             }
@@ -710,18 +718,81 @@ async function handle(ctx) {
             const explicitCode = clean(p.data.vehicle_code, 40).toUpperCase();
             const code = explicitCode || `VEH-${String(nextAutoSeq++).padStart(4, "0")}`;
             p.data.vehicle_id = code;
-            const insRes = await client.query(
-              `INSERT INTO public.erp_vehicle_master_v2
-                (company_id, vehicle_code, reg_no, display_name, category_name, make_name, ownership_name, branch_name, status, data, remarks, created_by, created_by_label, updated_by, updated_by_label)
-               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$12,$13)
-               RETURNING vehicle_pk`,
-              [cid, code, p.reg_no, p.display_name, p.category_name, p.make_name, p.ownership_name, p.branch_name, p.status, JSON.stringify(p.data), p.remarks, actorId, actorName]
-            );
-            if (insRes.rows?.[0]?.vehicle_pk) {
-              existingMap.set(p.reg_no, insRes.rows[0].vehicle_pk);
-            }
-            inserted++;
+            seenInsertRegs.add(p.reg_no);
+            toInsertByReg.set(p.reg_no, { code, p });
           }
+        }
+
+        const insertList = [...toInsertByReg.values()];
+        for (let i = 0; i < insertList.length; i += CHUNK_SIZE) {
+          const chunk = insertList.slice(i, i + CHUNK_SIZE);
+          const params = [cid, actorId, actorName];
+          const valuesSql = chunk.map(({ code, p }) => {
+            const b = params.length;
+            params.push(
+              code,
+              p.reg_no,
+              p.display_name,
+              p.category_name,
+              p.make_name,
+              p.ownership_name,
+              p.branch_name,
+              p.status,
+              JSON.stringify(p.data),
+              p.remarks
+            );
+            return `($1,$${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},$${b + 9}::jsonb,$${b + 10},$2,$3,$2,$3)`;
+          });
+          const insRes = await client.query(
+            `INSERT INTO public.erp_vehicle_master_v2
+              (company_id, vehicle_code, reg_no, display_name, category_name, make_name, ownership_name, branch_name, status, data, remarks, created_by, created_by_label, updated_by, updated_by_label)
+             VALUES ${valuesSql.join(",")}
+             RETURNING vehicle_pk, reg_no`,
+            params
+          );
+          inserted += insRes.rowCount || 0;
+          for (const row of insRes.rows || []) {
+            existingMap.set(row.reg_no, row.vehicle_pk);
+          }
+        }
+
+        const updateList = [...toUpdateByPk.entries()];
+        for (let i = 0; i < updateList.length; i += CHUNK_SIZE) {
+          const chunk = updateList.slice(i, i + CHUNK_SIZE);
+          const params = [cid, actorId, actorName];
+          const valuesSql = chunk.map(([pk, p]) => {
+            const b = params.length;
+            params.push(
+              pk,
+              p.display_name,
+              p.category_name,
+              p.make_name,
+              p.ownership_name,
+              p.branch_name,
+              p.status,
+              JSON.stringify(p.data),
+              p.remarks
+            );
+            return `($${b + 1}::bigint,$${b + 2}::text,$${b + 3}::text,$${b + 4}::text,$${b + 5}::text,$${b + 6}::text,$${b + 7}::text,$${b + 8}::jsonb,$${b + 9}::text)`;
+          });
+          const updRes = await client.query(
+            `UPDATE public.erp_vehicle_master_v2 AS t
+             SET display_name = v.display_name,
+                 category_name = v.category_name,
+                 make_name = v.make_name,
+                 ownership_name = v.ownership_name,
+                 branch_name = v.branch_name,
+                 status = v.status,
+                 data = v.data,
+                 remarks = v.remarks,
+                 updated_by = $2,
+                 updated_by_label = $3,
+                 updated_at = NOW()
+             FROM (VALUES ${valuesSql.join(",")}) AS v(vehicle_pk, display_name, category_name, make_name, ownership_name, branch_name, status, data, remarks)
+             WHERE t.company_id = $1 AND t.vehicle_pk = v.vehicle_pk`,
+            params
+          );
+          updated += updRes.rowCount || 0;
         }
 
         await client.query(

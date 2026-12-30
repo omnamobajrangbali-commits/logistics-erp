@@ -10,32 +10,50 @@
   const httpFetch = (p, o) => (window.erpPreviewDemo?.fetch || window.fetch)(p, o);
 
   async function apiJson(path, body, method) {
-    const reqMethod = method || (body === undefined ? "GET" : "POST");
-    const headers = { "x-company-id": cid(), "x-financial-year": fy() };
-    const opts = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers };
-    if (body !== undefined) {
-      headers["Content-Type"] = "application/json";
-      opts.body = JSON.stringify(body);
+    const reqMethod = String(method || (body === undefined ? "GET" : "POST")).toUpperCase();
+    const isGet = reqMethod === "GET" || reqMethod === "HEAD";
+    const isPreview = !isGet && (String(body?.mode || "").toLowerCase() === "preview" || /preview|parse/i.test(String(path)));
+    const isCommit = !isGet && !isPreview && (String(body?.mode || "").toLowerCase() === "commit" || /import|commit/i.test(String(path)));
+    const timeoutMs = isCommit ? 120000 : (isPreview ? 45000 : 30000);
+    const maxAttempts = isGet ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const headers = { "x-company-id": cid(), "x-financial-year": fy() };
+      const opts = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers };
+      if (body !== undefined) {
+        headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      if (ctrl) opts.signal = ctrl.signal;
+      let r;
+      try {
+        r = await httpFetch(path, opts);
+      } catch (netErr) {
+        if (timer) clearTimeout(timer);
+        if (netErr?.name === "AbortError") {
+          throw new Error(isCommit
+            ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
+            : `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please retry.`);
+        }
+        throw new Error(netErr?.message || "Network error. Please retry.");
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (isGet && attempt < maxAttempts && (r.status === 502 || r.status === 503 || r.status === 504)) {
+        await new Promise((res) => setTimeout(res, 800));
+        continue;
+      }
+      const ct = String(r.headers.get("content-type") || "").toLowerCase();
+      const isJson = ct.includes("application/json");
+      const data = isJson ? await r.json().catch(() => ({})) : null;
+      if (!isJson && (r.status === 502 || r.status === 503 || r.status === 504)) {
+        throw new Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
+      }
+      if (!r.ok || !data?.success) throw new Error(data?.message || data?.error || `HTTP ${r.status}`);
+      return data;
     }
-    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
-    if (ctrl) opts.signal = ctrl.signal;
-    let r;
-    try {
-      r = await httpFetch(path, opts);
-    } catch (netErr) {
-      throw new Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    const ct = String(r.headers.get("content-type") || "").toLowerCase();
-    const isJson = ct.includes("application/json");
-    const data = isJson ? await r.json().catch(() => ({})) : null;
-    if (!isJson && (r.status === 502 || r.status === 503 || r.status === 504)) {
-      throw new Error(`Server busy or restarting (HTTP ${r.status}). Please retry in a few seconds.`);
-    }
-    if (!r.ok || !data?.success) throw new Error(data?.message || data?.error || `HTTP ${r.status}`);
-    return data;
   }
 
   async function downloadBlob(path, body, fallbackName) {

@@ -1179,7 +1179,8 @@ async function handle(ctx) {
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
-          await client.query("SET LOCAL statement_timeout = '20000'");
+          await client.query("SET LOCAL lock_timeout = '5000'");
+          await client.query("SET LOCAL statement_timeout = '90000'");
           await client.query("SELECT pg_advisory_xact_lock($1)", [88050000 + (cid % 100000)]);
           const maxRes = await client.query(
             `SELECT COALESCE(MAX(NULLIF(regexp_replace(classification_code, '\\D', '', 'g'), '')::BIGINT), 0) AS max_num

@@ -23,6 +23,7 @@ const employeeMasterApi = require("./employee-master-api");
 const stdMastersApi = require("./std-masters-api");
 const vehicleMasterV2Api = require("./vehicle-master-v2-api");
 const masterRelationshipApi = require("./master-relationship-api");
+const transportOtcApi = require("./transport-otc-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
@@ -554,6 +555,7 @@ if (req.method === "GET" && urlPath === "/api/health") {
         if(urlPath.startsWith("/api/std-masters")) return await stdMastersApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/vehicle-master-v2")) return await vehicleMasterV2Api.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         if(urlPath.startsWith("/api/master-relationships")) return await masterRelationshipApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
+        if(urlPath.startsWith("/api/otc")) return await transportOtcApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
         // Enforce the temporary Superadmin-only policy for every protected API,
         // including direct module/API requests and sessions created before this change.
         if (user?.is_super_admin !== true) {
@@ -1388,8 +1390,10 @@ const allowedFiles = [
     "app-select.css",
     "app-select.js",
     "master-options.js",
-    // ENQ-01 UI (enquiry-entry.js / enquiry-entry.css) intentionally archived off-route;
-    // backend APIs remain active via cst-enq-api.js.
+    "enquiry-entry.js",
+    "enquiry-entry.css",
+    "transport-otc.js",
+    "transport-otc.css",
     "lead-management-v2.css",
     "branch-context.js",
     "branch.css",

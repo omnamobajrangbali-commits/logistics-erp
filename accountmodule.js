@@ -21,7 +21,11 @@
   const fy = () => document.documentElement.dataset.financialYear || document.getElementById("financialYear")?.value || "2026-27";
 
   async function req(path, body, method, _retry = 0) {
-    const reqMethod = method || (body === undefined ? "GET" : "POST");
+    const reqMethod = String(method || (body === undefined ? "GET" : "POST")).toUpperCase();
+    const isGet = reqMethod === "GET" || reqMethod === "HEAD";
+    const isPreview = !isGet && (String(body?.mode || "").toLowerCase() === "preview" || /preview|parse/i.test(String(path)));
+    const isCommit = !isGet && !isPreview && (String(body?.mode || "").toLowerCase() === "commit" || /import|commit/i.test(String(path)));
+    const timeoutMs = isCommit ? 120000 : (isPreview ? 45000 : 30000);
     const h = { "x-company-id": cid(), "x-financial-year": fy() };
     const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
     if (body !== undefined) {
@@ -29,18 +33,23 @@
       o.body = JSON.stringify(body);
     }
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     if (ctrl) o.signal = ctrl.signal;
     let r;
     try {
       r = await (window.erpPreviewDemo?.fetch || window.fetch)(path, o);
     } catch (netErr) {
-      throw Error(netErr?.name === "AbortError" ? "Request timed out after 30s. Please retry." : (netErr?.message || "Network error. Please retry."));
+      if (netErr?.name === "AbortError") {
+        throw Error(isCommit
+          ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
+          : `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please retry.`);
+      }
+      throw Error(netErr?.message || "Network error. Please retry.");
     } finally {
       if (timer) clearTimeout(timer);
     }
-    if (reqMethod === "GET" && _retry < 1 && (r.status === 502 || r.status === 503 || r.status === 504)) {
-      await new Promise(res => setTimeout(res, 450));
+    if (isGet && _retry < 1 && (r.status === 502 || r.status === 503 || r.status === 504)) {
+      await new Promise(res => setTimeout(res, 800));
       return req(path, body, method, _retry + 1);
     }
     const raw = await r.text();

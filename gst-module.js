@@ -97,53 +97,67 @@
   }
 
   async function req(path, body, method, signal) {
-    const reqMethod = method || (body === undefined ? "GET" : "POST");
-    const h = { "x-company-id": cid(), "x-financial-year": fy() };
-    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-    let timedOut = false;
-    const timer = ctrl ? setTimeout(() => { timedOut = true; ctrl.abort(); }, 30000) : null;
-    const onCallerAbort = () => ctrl && ctrl.abort();
-    if (signal && ctrl) {
-      if (signal.aborted) ctrl.abort();
-      else signal.addEventListener("abort", onCallerAbort, { once: true });
-    }
-    const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
-    if (ctrl) o.signal = ctrl.signal;
-    else if (signal) o.signal = signal;
-    if (body !== undefined) {
-      h["Content-Type"] = "application/json";
-      o.body = JSON.stringify(body);
-    }
-    let r, raw;
-    try {
-      r = await httpFetch(path, o);
-      raw = await r.text();
-    } catch (e) {
-      if (timedOut) {
-        throw Error("Request timed out after 30 seconds. Database or server is busy — please try again.");
+    const reqMethod = String(method || (body === undefined ? "GET" : "POST")).toUpperCase();
+    const isGet = reqMethod === "GET" || reqMethod === "HEAD";
+    const isPreview = !isGet && (String(body?.mode || "").toLowerCase() === "preview" || /preview|parse/i.test(String(path)));
+    const isCommit = !isGet && !isPreview && (String(body?.mode || "").toLowerCase() === "commit" || /import|commit/i.test(String(path)));
+    const timeoutMs = isCommit ? 120000 : (isPreview ? 45000 : 30000);
+    const maxAttempts = isGet ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const h = { "x-company-id": cid(), "x-financial-year": fy() };
+      const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+      let timedOut = false;
+      const timer = ctrl ? setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs) : null;
+      const onCallerAbort = () => ctrl && ctrl.abort();
+      if (signal && ctrl) {
+        if (signal.aborted) ctrl.abort();
+        else signal.addEventListener("abort", onCallerAbort, { once: true });
       }
-      if (e?.name === "AbortError") {
-        throw Error("Request was cancelled.");
+      const o = { method: reqMethod, credentials: "same-origin", cache: "no-store", headers: h };
+      if (ctrl) o.signal = ctrl.signal;
+      else if (signal) o.signal = signal;
+      if (body !== undefined) {
+        h["Content-Type"] = "application/json";
+        o.body = JSON.stringify(body);
       }
-      throw e;
-    } finally {
-      if (timer) clearTimeout(timer);
-      if (signal && ctrl) signal.removeEventListener("abort", onCallerAbort);
-    }
-    let d = null;
-    if (raw) {
-      try { d = JSON.parse(raw); } catch { d = null; }
-    }
-    if (!d || typeof d !== "object") {
-      if (r.status === 502 || r.status === 503 || r.status === 504) {
-        throw Error(`Server temporarily unavailable (HTTP ${r.status}). Please retry in a few seconds.`);
+      let r, raw;
+      try {
+        r = await httpFetch(path, o);
+        raw = await r.text();
+      } catch (e) {
+        if (timedOut) {
+          throw Error(isCommit
+            ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
+            : `Request timed out after ${Math.round(timeoutMs / 1000)} seconds. Database or server is busy — please try again.`);
+        }
+        if (e?.name === "AbortError") {
+          throw Error("Request was cancelled.");
+        }
+        throw e;
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (signal && ctrl) signal.removeEventListener("abort", onCallerAbort);
       }
-      throw Error(r.status === 404
-        ? "Finance GST API endpoint not found (HTTP 404). Redeploy latest backend."
-        : `Unexpected server response (HTTP ${r.status || "ERR"}).`);
+      if (isGet && attempt < maxAttempts && (r.status === 502 || r.status === 503 || r.status === 504)) {
+        await new Promise((res) => setTimeout(res, 800));
+        continue;
+      }
+      let d = null;
+      if (raw) {
+        try { d = JSON.parse(raw); } catch { d = null; }
+      }
+      if (!d || typeof d !== "object") {
+        if (r.status === 502 || r.status === 503 || r.status === 504) {
+          throw Error(`Server temporarily unavailable (HTTP ${r.status}). Please retry in a few seconds.`);
+        }
+        throw Error(r.status === 404
+          ? "Finance GST API endpoint not found (HTTP 404). Redeploy latest backend."
+          : `Unexpected server response (HTTP ${r.status || "ERR"}).`);
+      }
+      if (!r.ok || !d.success) throw Error(d.message || `Request failed (HTTP ${r.status})`);
+      return d;
     }
-    if (!r.ok || !d.success) throw Error(d.message || `Request failed (HTTP ${r.status})`);
-    return d;
   }
 
   async function downloadBinary(path, fallbackName, body, method = "GET") {

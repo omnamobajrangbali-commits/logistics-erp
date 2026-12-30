@@ -80,7 +80,8 @@ async function upsertSections(pool, sections, warnings = []) {
   const flaggedForReview = [];
   try {
     await client.query("BEGIN");
-    await client.query("SET LOCAL statement_timeout = '20000'");
+    await client.query("SET LOCAL lock_timeout = '5000'");
+    await client.query("SET LOCAL statement_timeout = '90000'");
     for (const s of sections) {
       const secRes = await client.query(
         `INSERT INTO public.tax_section_master (

@@ -487,30 +487,33 @@ function topologicalSortSelfRows(rows, schema, selfFields) {
   }
 
   const rowOrder = (a, b) => (Number(a.row) || 0) - (Number(b.row) || 0);
-  const queue = rows
+  let currentWave = rows
     .filter((r) => (inDegree.get(String(r.record_code || "").trim().toUpperCase()) || 0) === 0)
     .sort(rowOrder);
 
   const orderedRows = [];
+  const levels = [];
   const visited = new Set();
-  while (queue.length) {
-    const cur = queue.shift();
-    const code = String(cur.record_code || "").trim().toUpperCase();
-    if (visited.has(code)) continue;
-    visited.add(code);
-    orderedRows.push(cur);
+  while (currentWave.length) {
+    const waveOut = [];
     const nextReady = [];
-    for (const childCode of childrenMap.get(code) || []) {
-      const nextDeg = (inDegree.get(childCode) || 0) - 1;
-      inDegree.set(childCode, nextDeg);
-      if (nextDeg === 0 && !visited.has(childCode)) {
-        nextReady.push(byCode.get(childCode));
+    for (const cur of currentWave) {
+      const code = String(cur.record_code || "").trim().toUpperCase();
+      if (visited.has(code)) continue;
+      visited.add(code);
+      orderedRows.push(cur);
+      waveOut.push(cur);
+      for (const childCode of childrenMap.get(code) || []) {
+        const nextDeg = (inDegree.get(childCode) || 0) - 1;
+        inDegree.set(childCode, nextDeg);
+        if (nextDeg === 0 && !visited.has(childCode)) {
+          nextReady.push(byCode.get(childCode));
+        }
       }
     }
-    if (nextReady.length) {
-      nextReady.sort(rowOrder);
-      queue.push(...nextReady);
-    }
+    if (waveOut.length) levels.push(waveOut);
+    nextReady.sort(rowOrder);
+    currentWave = nextReady;
   }
 
   const cycleCodes = new Set();
@@ -520,7 +523,7 @@ function topologicalSortSelfRows(rows, schema, selfFields) {
       if (!visited.has(code)) cycleCodes.add(code);
     }
   }
-  return { orderedRows, cycleCodes };
+  return { orderedRows, levels, cycleCodes };
 }
 
 /**
@@ -755,6 +758,39 @@ async function syncRelations(dbClient, cid, slug, recordId, relations) {
        (company_id, source_slug, source_record_id, field_key, target_master, target_id, target_code, target_name)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
       [cid, slug, recordId, rel.field_key, rel.target_master, rel.target_id, rel.target_code, rel.target_name]
+    );
+  }
+}
+
+async function syncRelationsBatch(dbClient, cid, slug, entries) {
+  const validIds = entries.map((e) => e.recordId).filter(Boolean);
+  if (!validIds.length) return;
+  await dbClient.query(
+    "DELETE FROM public.erp_master_relations WHERE company_id=$1 AND source_slug=$2 AND source_record_id = ANY($3)",
+    [cid, slug, validIds]
+  );
+  const relRows = [];
+  for (const e of entries) {
+    if (!e.recordId || !Array.isArray(e.relations)) continue;
+    for (const rel of e.relations) {
+      if (!rel?.target_id) continue;
+      relRows.push([e.recordId, rel.field_key, rel.target_master, rel.target_id, rel.target_code, rel.target_name]);
+    }
+  }
+  const REL_CHUNK = 100;
+  for (let i = 0; i < relRows.length; i += REL_CHUNK) {
+    const chunk = relRows.slice(i, i + REL_CHUNK);
+    const params = [cid, slug];
+    const vals = chunk.map((rr) => {
+      const b = params.length;
+      params.push(rr[0], rr[1], rr[2], rr[3], rr[4], rr[5]);
+      return `($1,$2,$${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6})`;
+    });
+    await dbClient.query(
+      `INSERT INTO public.erp_master_relations
+       (company_id, source_slug, source_record_id, field_key, target_master, target_id, target_code, target_name)
+       VALUES ${vals.join(",")}`,
+      params
     );
   }
 }
@@ -1344,13 +1380,16 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
   let skipped = 0;
   const insertOrder = [];
 
+  const CHUNK_SIZE = 50;
   try {
     await client.query("BEGIN");
     txOpen = true;
-    await client.query("SET LOCAL statement_timeout = '20000'");
+    await client.query("SET LOCAL lock_timeout = '5000'");
+    await client.query("SET LOCAL statement_timeout = '90000'");
 
     const lookupCache = new Map();
     let existingDbSelfRows = [];
+    let waves = null;
     if (selfFields.length) {
       const targetKeys = [...new Set(selfFields.map((f) => f.lookup))];
       const dbFull = await client.query(
@@ -1426,6 +1465,9 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
       }
       const sorted = topologicalSortSelfRows(acyclic, schema, selfFields);
       rowsToSave = sorted.orderedRows;
+      waves = Array.isArray(sorted.levels) && sorted.levels.length ? sorted.levels : (rowsToSave.length ? [rowsToSave] : []);
+    } else {
+      waves = rowsToSave.length ? [rowsToSave] : [];
     }
 
     const upsertLookupCache = (recordId, code, name, statusVal) => {
@@ -1447,69 +1489,118 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
       }
     };
 
-    for (const item of rowsToSave) {
-      const checked = item.checked || validateRecordInput(schema, item.data || item, item.status || mode, item.effective_date, { defaultStatus: mode });
-      const fkCheck = await resolveAndValidateLookups(client, cid, schema, checked.data, lookupCache, "excel", {
-        currentCode: checked.record_code
-      });
-      if (checked.errors.length || fkCheck.fieldErrs.length) {
-        const allDetails = [...checked.fieldErrors, ...fkCheck.fieldErrs];
-        errors.push({
-          row: item.row || "",
-          code: checked.record_code,
-          field: allDetails[0]?.field || "",
-          enteredValue: allDetails[0]?.enteredValue || "",
-          description: allDetails.map((d) => d.description).join("; "),
-          suggestion: allDetails[0]?.suggestion || "",
-          message: allDetails.map((d) => d.description).join("; "),
-          details: allDetails
+    for (const wave of waves) {
+      const waveReady = [];
+      for (const item of wave) {
+        const checked = item.checked || validateRecordInput(schema, item.data || item, item.status || mode, item.effective_date, { defaultStatus: mode });
+        const fkCheck = await resolveAndValidateLookups(client, cid, schema, checked.data, lookupCache, "excel", {
+          currentCode: checked.record_code
         });
-        continue;
-      }
-      const finalStatus = mode === "DRAFT" ? "DRAFT" : checked.status;
-
-      if (conflictMode === "skip") {
-        const ins = await client.query(
-          `INSERT INTO public.erp_std_master_records
-           (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
-           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
-           ON CONFLICT (company_id, master_slug, record_code) DO NOTHING
-           RETURNING record_id`,
-          [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), finalStatus, checked.effective_date, clean(item.evidence_ref, 160), clean(item.remarks, 1500), userId]
-        );
-        if (ins.rowCount) {
-          const recId = ins.rows[0].record_id;
-          inserted++;
-          insertOrder.push(checked.record_code);
-          await syncRelations(client, cid, slug, recId, fkCheck.relations);
-          upsertLookupCache(recId, checked.record_code, checked.record_name, finalStatus);
-        } else {
-          skipped++;
+        if (checked.errors.length || fkCheck.fieldErrs.length) {
+          const allDetails = [...checked.fieldErrors, ...fkCheck.fieldErrs];
+          errors.push({
+            row: item.row || "",
+            code: checked.record_code,
+            field: allDetails[0]?.field || "",
+            enteredValue: allDetails[0]?.enteredValue || "",
+            description: allDetails.map((d) => d.description).join("; "),
+            suggestion: allDetails[0]?.suggestion || "",
+            message: allDetails.map((d) => d.description).join("; "),
+            details: allDetails
+          });
+          continue;
         }
-      } else {
-        const up = await client.query(
-          `INSERT INTO public.erp_std_master_records
-           (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
-           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
-           ON CONFLICT (company_id, master_slug, record_code) DO UPDATE SET
-             record_name=EXCLUDED.record_name,
-             data=EXCLUDED.data,
-             status=EXCLUDED.status,
-             effective_date=EXCLUDED.effective_date,
-             evidence_ref=EXCLUDED.evidence_ref,
-             remarks=EXCLUDED.remarks,
-             updated_by=EXCLUDED.updated_by,
-             updated_at=NOW()
-           RETURNING record_id, (xmax = 0) AS inserted`,
-          [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), finalStatus, checked.effective_date, clean(item.evidence_ref, 160), clean(item.remarks, 1500), userId]
-        );
-        const recId = up.rows[0]?.record_id;
-        if (up.rows[0]?.inserted) inserted++;
-        else updated++;
-        if (recId) {
-          insertOrder.push(checked.record_code);
-          await syncRelations(client, cid, slug, recId, fkCheck.relations);
-          upsertLookupCache(recId, checked.record_code, checked.record_name, finalStatus);
+        waveReady.push({
+          checked,
+          finalStatus: mode === "DRAFT" ? "DRAFT" : checked.status,
+          evidence_ref: clean(item.evidence_ref, 160),
+          remarks: clean(item.remarks, 1500),
+          relations: fkCheck.relations
+        });
+      }
+
+      // Deduplicate by record_code inside each chunk (PostgreSQL forbids updating the same row twice in one ON CONFLICT DO UPDATE statement)
+      const deduped = [];
+      const codeIndex = new Map();
+      for (const r of waveReady) {
+        const k = r.checked.record_code;
+        if (codeIndex.has(k)) {
+          if (conflictMode === "update") {
+            deduped[codeIndex.get(k)] = r;
+          } else {
+            skipped++;
+          }
+        } else {
+          codeIndex.set(k, deduped.length);
+          deduped.push(r);
+        }
+      }
+
+      for (let i = 0; i < deduped.length; i += CHUNK_SIZE) {
+        const chunk = deduped.slice(i, i + CHUNK_SIZE);
+        const byCode = new Map(chunk.map((c) => [c.checked.record_code, c]));
+        const params = [cid, slug, userId];
+        const valuesSql = chunk.map((c) => {
+          const b = params.length;
+          params.push(
+            c.checked.record_code,
+            c.checked.record_name,
+            JSON.stringify(c.checked.data),
+            c.finalStatus,
+            c.checked.effective_date,
+            c.evidence_ref,
+            c.remarks
+          );
+          return `($1,$2,$${b + 1},$${b + 2},$${b + 3}::jsonb,$${b + 4},$${b + 5},$${b + 6},$${b + 7},$3,$3)`;
+        });
+
+        if (conflictMode === "skip") {
+          const ins = await client.query(
+            `INSERT INTO public.erp_std_master_records
+             (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
+             VALUES ${valuesSql.join(",")}
+             ON CONFLICT (company_id, master_slug, record_code) DO NOTHING
+             RETURNING record_id, record_code, record_name, status`,
+            params
+          );
+          const returnedRows = ins.rows || [];
+          inserted += returnedRows.length;
+          skipped += (chunk.length - returnedRows.length);
+          const relEntries = [];
+          for (const row of returnedRows) {
+            insertOrder.push(row.record_code);
+            const src = byCode.get(row.record_code);
+            relEntries.push({ recordId: row.record_id, relations: src?.relations || [] });
+            upsertLookupCache(row.record_id, row.record_code, row.record_name, row.status);
+          }
+          if (relEntries.length) await syncRelationsBatch(client, cid, slug, relEntries);
+        } else {
+          const up = await client.query(
+            `INSERT INTO public.erp_std_master_records
+             (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
+             VALUES ${valuesSql.join(",")}
+             ON CONFLICT (company_id, master_slug, record_code) DO UPDATE SET
+               record_name=EXCLUDED.record_name,
+               data=EXCLUDED.data,
+               status=EXCLUDED.status,
+               effective_date=EXCLUDED.effective_date,
+               evidence_ref=EXCLUDED.evidence_ref,
+               remarks=EXCLUDED.remarks,
+               updated_by=EXCLUDED.updated_by,
+               updated_at=NOW()
+             RETURNING record_id, record_code, record_name, status, (xmax = 0) AS inserted`,
+            params
+          );
+          const relEntries = [];
+          for (const row of up.rows || []) {
+            if (row.inserted) inserted++;
+            else updated++;
+            insertOrder.push(row.record_code);
+            const src = byCode.get(row.record_code);
+            relEntries.push({ recordId: row.record_id, relations: src?.relations || [] });
+            upsertLookupCache(row.record_id, row.record_code, row.record_name, row.status);
+          }
+          if (relEntries.length) await syncRelationsBatch(client, cid, slug, relEntries);
         }
       }
     }

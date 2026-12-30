@@ -13,8 +13,10 @@
   async function apiFetch(url, opts = {}) {
     const method = String(opts.method || "GET").toUpperCase();
     const isGet = method === "GET";
+    const isPreview = !isGet && /\/(preview|parse)/i.test(String(url));
+    const isCommit = !isGet && !isPreview && /\/(import|commit)/i.test(String(url));
     const maxAttempts = isGet ? 2 : 1;
-    const timeoutMs = isGet ? 25000 : 30000;
+    const timeoutMs = isCommit ? 120000 : (isPreview ? 45000 : 30000);
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const headers = { ...(opts.headers || {}) };
@@ -40,11 +42,14 @@
           await new Promise((r) => setTimeout(r, 800));
           continue;
         }
-        throw new Error(
-          netErr?.name === "AbortError"
-            ? "Request timed out. Please retry in a few seconds."
-            : "Network error or server restarting. Please retry in a few seconds."
-        );
+        if (netErr?.name === "AbortError") {
+          throw new Error(
+            isCommit
+              ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
+              : `Request timed out after ${Math.round(timeoutMs / 1000)}s. Please retry in a few seconds.`
+          );
+        }
+        throw new Error("Network error or server restarting. Please retry in a few seconds.");
       } finally {
         if (timer) clearTimeout(timer);
       }

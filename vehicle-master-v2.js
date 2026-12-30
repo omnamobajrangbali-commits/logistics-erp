@@ -117,39 +117,41 @@
       const hiddenCls = fld.showWhen && !formData[fld.showWhen] ? "is-hidden" : "";
       const spanCls = fld.span === 3 ? "span-3" : (fld.span === 2 ? "span-2" : "");
       const reqMark = fld.required ? `<span class="vm2-req">*</span>` : "";
+      const fid = `${uid}_f_${esc(fld.key)}`;
+      const fname = esc(fld.key);
 
       if (fld.type === "toggle") {
         const on = Boolean(formData[fld.key]);
         return `
-          <div class="vm2-field ${spanCls}" data-fwrap="${esc(fld.key)}">
-            <label>${esc(fld.label)}</label>
-            <div class="vm2-toggle-card ${on ? "is-on" : ""}" data-tgl-card="${esc(fld.key)}">
-              <span class="vm2-toggle-lbl" data-tgl-lbl="${esc(fld.key)}">${on ? "YES" : "NO"}</span>
-              <button type="button" class="vm2-switch" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${esc(fld.label)}" data-tgl="${esc(fld.key)}"></button>
+          <div class="vm2-field ${spanCls}" data-fwrap="${fname}">
+            <span class="vm2-static-lbl" id="${fid}_lbl">${esc(fld.label)}</span>
+            <div class="vm2-toggle-card ${on ? "is-on" : ""}" data-tgl-card="${fname}">
+              <span class="vm2-toggle-lbl" data-tgl-lbl="${fname}">${on ? "YES" : "NO"}</span>
+              <button type="button" id="${fid}" class="vm2-switch" role="switch" aria-checked="${on ? "true" : "false"}" aria-labelledby="${fid}_lbl" data-tgl="${fname}"></button>
             </div>
           </div>`;
       }
 
       if (fld.type === "auto") {
         return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${esc(fld.key)}">
-            <label>${esc(fld.label)}</label>
-            <input type="text" class="vm2-input" data-inp="${esc(fld.key)}" value="${esc(formData[fld.key] || "")}" readonly placeholder="AUTO">
+          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
+            <label for="${fid}">${esc(fld.label)}</label>
+            <input type="text" id="${fid}" name="${fname}" class="vm2-input" data-inp="${fname}" value="${esc(formData[fld.key] || "")}" readonly placeholder="AUTO">
             ${fld.hint ? `<span class="vm2-hint">${esc(fld.hint)}</span>` : ""}
           </div>`;
       }
 
       if (fld.type === "lookup") {
         return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${esc(fld.key)}">
-            <label>${esc(fld.label)}${reqMark}</label>
-            <div class="vm2-lkp-wrap" data-lkp-wrap="${esc(fld.key)}" data-lkp-target="${esc(fld.lookup)}">
-              <input type="text" class="vm2-input" data-lkp-inp="${esc(fld.key)}" value="${esc(formData[fld.key] || "")}" placeholder="Search ${esc(fld.label)}..." autocomplete="off">
+          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
+            <label for="${fid}">${esc(fld.label)}${reqMark}</label>
+            <div class="vm2-lkp-wrap" data-lkp-wrap="${fname}" data-lkp-target="${esc(fld.lookup)}">
+              <input type="text" id="${fid}" name="${fname}" class="vm2-input" data-lkp-inp="${fname}" value="${esc(formData[fld.key] || "")}" placeholder="Search ${esc(fld.label)}..." autocomplete="off">
               <div class="vm2-lkp-icons">
-                <button type="button" class="vm2-lkp-ibtn" data-lkp-clr="${esc(fld.key)}" title="Clear selection">&times;</button>
+                <button type="button" class="vm2-lkp-ibtn" data-lkp-clr="${fname}" title="Clear selection">&times;</button>
                 <button type="button" class="vm2-lkp-ibtn" data-lkp-open="${esc(fld.lookup)}" title="Open ${esc(fld.label)} Master">&#8599;</button>
               </div>
-              <div class="vm2-lkp-menu" data-lkp-menu="${esc(fld.key)}" hidden></div>
+              <div class="vm2-lkp-menu" data-lkp-menu="${fname}" hidden></div>
             </div>
           </div>`;
       }
@@ -159,9 +161,9 @@
           `<option value="${esc(o)}" ${String(formData[fld.key]) === String(o) ? "selected" : ""}>${esc(o)}</option>`
         ).join("");
         return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${esc(fld.key)}">
-            <label>${esc(fld.label)}${reqMark}</label>
-            <select class="vm2-select" data-inp="${esc(fld.key)}">
+          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
+            <label for="${fid}">${esc(fld.label)}${reqMark}</label>
+            <select id="${fid}" name="${fname}" class="vm2-select" data-inp="${fname}">
               <option value="">Select...</option>
               ${optsHtml}
             </select>
@@ -170,9 +172,9 @@
 
       if (fld.type === "textarea") {
         return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${esc(fld.key)}">
-            <label>${esc(fld.label)}${reqMark}</label>
-            <textarea class="vm2-textarea" data-inp="${esc(fld.key)}" placeholder="${esc(fld.placeholder || "")}">${esc(formData[fld.key] || "")}</textarea>
+          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
+            <label for="${fid}">${esc(fld.label)}${reqMark}</label>
+            <textarea id="${fid}" name="${fname}" class="vm2-textarea" data-inp="${fname}" placeholder="${esc(fld.placeholder || "")}">${esc(formData[fld.key] || "")}</textarea>
           </div>`;
       }
 
@@ -180,13 +182,13 @@
         const fv = formData[fld.key];
         const fName = fv && typeof fv === "object" ? fv.name : (fv || "");
         return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${esc(fld.key)}">
-            <label>${esc(fld.label)}</label>
+          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
+            <label for="${fid}">${esc(fld.label)}</label>
             <div class="vm2-file-box">
-              <input type="file" id="${uid}_f_${esc(fld.key)}" data-file="${esc(fld.key)}">
-              <label for="${uid}_f_${esc(fld.key)}" class="vm2-btn vm2-btn-sm" style="margin:0;">Attach</label>
-              <span class="vm2-file-name" data-fname="${esc(fld.key)}">${esc(fName || "No file selected")}</span>
-              ${fName ? `<button type="button" class="vm2-lkp-ibtn" data-fclr="${esc(fld.key)}" title="Remove file">&times;</button>` : ""}
+              <input type="file" id="${fid}" name="${fname}" data-file="${fname}">
+              <label for="${fid}" class="vm2-btn vm2-btn-sm" style="margin:0;">Attach</label>
+              <span class="vm2-file-name" data-fname="${fname}">${esc(fName || "No file selected")}</span>
+              ${fName ? `<button type="button" class="vm2-lkp-ibtn" data-fclr="${fname}" title="Remove file">&times;</button>` : ""}
             </div>
           </div>`;
       }
@@ -194,9 +196,9 @@
       const inputType = fld.type === "number" ? "number" : (fld.type === "date" ? "date" : "text");
       const step = fld.type === "number" ? 'step="any"' : "";
       return `
-        <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${esc(fld.key)}">
-          <label>${esc(fld.label)}${reqMark}</label>
-          <input type="${inputType}" ${step} class="vm2-input" data-inp="${esc(fld.key)}" value="${esc(formData[fld.key] ?? "")}" placeholder="${esc(fld.placeholder || "")}">
+        <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
+          <label for="${fid}">${esc(fld.label)}${reqMark}</label>
+          <input type="${inputType}" ${step} id="${fid}" name="${fname}" class="vm2-input" data-inp="${fname}" value="${esc(formData[fld.key] ?? "")}" placeholder="${esc(fld.placeholder || "")}">
           ${fld.hint ? `<span class="vm2-hint">${esc(fld.hint)}</span>` : ""}
         </div>`;
     }
@@ -653,7 +655,8 @@
       }
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      const timeoutMs = mode === "commit" ? 120000 : 45000;
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
       let completedOk = false;
       try {
         const res = await apiReq(`/api/vehicle-master-v2/excel/import`, {
@@ -679,7 +682,11 @@
         }
       } catch (err) {
         if (err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")))) {
-          showErrorBanner("Import request timed out after 30 seconds. Please retry or check server/database availability.");
+          showErrorBanner(
+            mode === "commit"
+              ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
+              : "Preview request timed out after 45 seconds. Please retry or check server/database availability."
+          );
         } else {
           showErrorBanner(err?.message || "Excel import failed. Please try again.");
         }

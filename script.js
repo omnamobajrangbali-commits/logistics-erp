@@ -2301,7 +2301,15 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "VCH-SAL", group: "FINANCE", title: "Sales Voucher (GST Integrated)", module: "FIN", desc: "Sales invoice voucher with auto GST fetch, place of supply, GL postings & GST register", aliases: "sales voucher invoice sv gst outward" },
     { code: "GST-REG", group: "TAX & REGULATORY", title: "GST Transaction Display Register (GST-REG)", module: "TAX", desc: "Live GST transaction display register with reconciliation status", aliases: "gst register gstreg display register reconciliation outward inward" },
     { code: "RPT-01", group: "REPORTS & ANALYTICS", title: "Reports & Analytics", module: "RPT", desc: "Summary calculations, funnel KPIs, credit & workload reports", aliases: "report analytics dashboard summary kpi statement analysis" },
-    { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" }
+    { code: "BUD-01", group: "BUDGET & PERFORMANCE", title: "Budget & Performance", module: "BUD", desc: "Annual budgets, targets, responsibilities and forecasting", aliases: "budget budgeting forecast forecasting annual plan target responsibility performance" },
+    { code: "ENQ-01", group: "TRANSPORT ORDER-TO-CASH", title: "Enquiry Entry (ENQ-01)", module: "OPS", desc: "On-route freight enquiry entry with 13 master tables & cargo/hazard/route lines", aliases: "enq enq01 enquiry inquiry booking request" },
+    { code: "QTN-01", group: "TRANSPORT ORDER-TO-CASH", title: "Rate Quote & Margin Approval", module: "OPS", desc: "Revisions R0/R1/R2, customer freight vs internal market hire margin, PDF & Convert to Indent", aliases: "qtn qtn01 quote quotation freight rate margin" },
+    { code: "IND-01", group: "TRANSPORT ORDER-TO-CASH", title: "Booking / Vehicle Indent", module: "OPS", desc: "Owned vs Attached/Market vehicle indent linked to approved QTN-01 or contract", aliases: "ind ind01 indent booking vehicle indent" },
+    { code: "LR-01", group: "TRANSPORT ORDER-TO-CASH", title: "Consignment Note / Bilty (LR)", module: "OPS", desc: "Auto LR series, E-Way Bill, actual/charged weight & 3-copy A4 Bilty print", aliases: "lr lr01 bilty consignment note cn gr" },
+    { code: "TRP-01", group: "TRANSPORT ORDER-TO-CASH", title: "Trip Sheet & Dispatch", module: "OPS", desc: "Vehicle compliance warning, driver/helper, 1:N LRs, opening KM & trip advances", aliases: "trp trp01 trip sheet dispatch challan" },
+    { code: "POD-01", group: "TRANSPORT ORDER-TO-CASH", title: "En-Route Expenses & POD", module: "OPS", desc: "Diesel, toll/FASTag, bhatta, POD verification & closing KM -> next PM due KM", aliases: "pod pod01 proof of delivery expense diesel toll" },
+    { code: "INV-01", group: "TRANSPORT ORDER-TO-CASH", title: "Freight Billing (VCH-SAL)", module: "FIN", desc: "Club POD-verified TBB LRs into GST-001 FCM/RCM Sales Bill", aliases: "inv inv01 freight bill sales invoice billing" },
+    { code: "SET-01", group: "TRANSPORT ORDER-TO-CASH", title: "Market Hire Settlement (VCH-PUR)", module: "FIN", desc: "Settle market/attached balance lorry hire with TAX-01 TDS deduction", aliases: "set set01 settlement lorry hire market balance tds" }
   ];
   const MODULE_CODES = new Set(["DB", "CRM", "MST", "OPS", "FIN", "TAX", "RPT", "HRA", "BUD"]);
 
@@ -2333,6 +2341,14 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "VCHSAL" || compact === "SALES" || compact === "SALESVOUCHER" || compact === "SV") return "VCH-SAL";
     if (compact === "RPT01" || compact === "RPT") return "RPT-01";
     if (compact === "BUD01" || compact === "BUD" || compact === "BUDGET" || compact === "BUDGETING") return "BUD-01";
+    if (compact === "ENQ01" || compact === "ENQ" || compact === "ENQUIRY" || compact === "INQUIRY") return "ENQ-01";
+    if (compact === "QTN01" || compact === "QTN" || compact === "QUOTE" || compact === "QUOTATION") return "QTN-01";
+    if (compact === "IND01" || compact === "IND" || compact === "INDENT" || compact === "BOOKING") return "IND-01";
+    if (compact === "LR01" || compact === "LR" || compact === "BILTY" || compact === "CN") return "LR-01";
+    if (compact === "TRP01" || compact === "TRP" || compact === "TRIP" || compact === "TRIPSHEET") return "TRP-01";
+    if (compact === "POD01" || compact === "POD" || compact === "DELIVERY") return "POD-01";
+    if (compact === "INV01" || compact === "INV" || compact === "FREIGHTBILL") return "INV-01";
+    if (compact === "SET01" || compact === "SET" || compact === "SETTLEMENT" || compact === "HIRESETTLEMENT") return "SET-01";
     if (MODULE_CODES.has(compact)) return compact;
     const stdSchemas = window.erpStdMasterSchemas;
     if (stdSchemas?.BY_CODE?.[s]) return s;
@@ -2936,6 +2952,54 @@ document.addEventListener("DOMContentLoaded", function () {
       return;
     }
 
+    if (code === "ENQ-01") {
+      prepareWorkspaceModuleScreen("OPS · ENQUIRY ENTRY (ENQ-01)", "ENQ-01");
+      const wm = window.erpWindowManager;
+      const host = wm?.mount?.("ENQ-01", { title: "Enquiry Entry (ENQ-01)", tcode: "ENQ-01", module: "OPS", fresh: true });
+      if (host && typeof window.erpEnquiryModule === "function") {
+        window.erpEnquiryModule({
+          host,
+          api: async (url, body, methodOverride) => {
+            const m = String(methodOverride || (body !== undefined ? "POST" : "GET")).toUpperCase();
+            const isGet = m === "GET" || m === "HEAD";
+            const cid = document.documentElement.dataset.activeCompanyId || "";
+            const headers = cid ? { "x-company-id": cid } : {};
+            const opts = { method: m, credentials: "same-origin", cache: "no-store", headers };
+            if (body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+            const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), isGet ? 30000 : 45000) : null;
+            if (ctrl) opts.signal = ctrl.signal;
+            try {
+              const r = await fetch(url, opts);
+              const d = await r.json().catch(() => ({}));
+              if (!r.ok || d?.success === false) throw new Error(d?.message || d?.error || `HTTP ${r.status}`);
+              return d;
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
+          },
+          initialTab: "register"
+        });
+        setTcodeStatus("OPENED ENQ-01 · ENQUIRY ENTRY", "success");
+        if (input) input.value = "ENQ-01";
+      } else {
+        setTcodeStatus("ENQ-01 MODULE UNAVAILABLE — REFRESH PAGE", "error");
+      }
+      return;
+    }
+
+    if (["QTN-01", "IND-01", "LR-01", "TRP-01", "POD-01", "INV-01", "SET-01"].includes(code)) {
+      prepareWorkspaceModuleScreen(`ORDER-TO-CASH · ${code}`, code);
+      const ok = window.erpTransportOtc?.mount?.(code);
+      if (ok) {
+        setTcodeStatus(`OPENED ${code}`, "success");
+        if (input) input.value = code;
+      } else {
+        setTcodeStatus(`${code} COULD NOT OPEN`, "error");
+      }
+      return;
+    }
+
     if (code === "RPT-01") {
       if (!window.erpForms?.openReportWorkspace) {
         setTcodeStatus("REPORTS WORKSPACE IS LOADING...", "error");
@@ -3482,3 +3546,206 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 })();
 
+/* ============================================================
+   GLOBAL FORM ACCESSIBILITY NORMALIZER (Zero DevTools Issues)
+   Ensures every visible input/select/textarea has a unique id,
+   non-empty name, and proper <label for> or aria-label.
+   ============================================================ */
+(function () {
+  "use strict";
+  let autoSeq = 1;
+  let normalizing = false;
+  let scheduled = false;
+  const FIELD_WRAPPER_SEL = ".field, .form-group, .erp-field, .vx-field, .smx-field, .vm2-field, .mqc-field, .mg-field, .otc-field, .dep-field, .emp-field, .gst-field, .tax-field, .gl-field, td, th";
+  const CONTROL_SEL = "input:not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']), select, textarea";
+
+  function slugify(raw) {
+    return String(raw || "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 32) || "field";
+  }
+
+  function makeUniqueId(hint, seen) {
+    const base = `erp_f_${slugify(hint)}`;
+    let candidate = `${base}_${autoSeq++}`;
+    while (seen.has(candidate) || document.getElementById(candidate)) {
+      candidate = `${base}_${autoSeq++}`;
+    }
+    seen.add(candidate);
+    return candidate;
+  }
+
+  function normalizeFormAccessibility(root = document) {
+    if (normalizing || !root || !root.querySelectorAll) return 0;
+    normalizing = true;
+    let fixed = 0;
+    try {
+      const seenIds = new Set();
+      const dupLabelsByFor = new Map();
+
+      // Track all existing IDs in document first to detect duplicates safely
+      document.querySelectorAll("[id]").forEach((node) => {
+        if (!node.id) return;
+        if (seenIds.has(node.id)) return;
+        seenIds.add(node.id);
+      });
+
+      // Track first occurrence of each id among form controls
+      const claimedControlIds = new Set();
+      const scopeControls = root.querySelectorAll(CONTROL_SEL);
+
+      // Index labels within the scope (or full document when root === document)
+      const labelByFor = new Map();
+      const allLabels = root.querySelectorAll("label[for]");
+      allLabels.forEach((lbl) => {
+        const key = lbl.getAttribute("for");
+        if (!key) return;
+        if (!labelByFor.has(key)) labelByFor.set(key, []);
+        labelByFor.get(key).push(lbl);
+      });
+
+      scopeControls.forEach((el) => {
+        if (el.disabled && el.getAttribute("aria-hidden") === "true") return;
+
+        // 1. Ensure unique deterministic id
+        const origId = (el.getAttribute("id") || "").trim();
+        let id = origId;
+        if (!id || claimedControlIds.has(id)) {
+          const hint = el.getAttribute("data-field")
+            || el.getAttribute("data-key")
+            || el.getAttribute("name")
+            || el.getAttribute("placeholder")
+            || origId
+            || el.tagName.toLowerCase();
+          id = makeUniqueId(hint, seenIds);
+          if (origId && !dupLabelsByFor.has(origId)) {
+            dupLabelsByFor.set(origId, el);
+          }
+          el.id = id;
+          fixed++;
+        }
+        claimedControlIds.add(id);
+
+        // 2. Ensure non-empty name
+        if (!String(el.getAttribute("name") || "").trim()) {
+          const fallbackName = el.getAttribute("data-field")
+            || el.getAttribute("data-key")
+            || el.id;
+          if (fallbackName) {
+            el.setAttribute("name", fallbackName);
+            fixed++;
+          }
+        }
+
+        // 3. Ensure associated <label for="..."> or aria-label
+        if (el.closest("label")) return;
+        const matchedLabels = labelByFor.get(el.id);
+        if (matchedLabels && matchedLabels.length > 0) return;
+        if (el.id && document.querySelector(`label[for="${CSS.escape ? CSS.escape(el.id) : el.id.replace(/"/g, '\\"')}"]`)) {
+          return;
+        }
+
+        const wrap = el.closest(FIELD_WRAPPER_SEL) || el.parentElement;
+        let bound = false;
+        if (wrap) {
+          const labelsInWrap = wrap.querySelectorAll("label");
+          for (const lbl of labelsInWrap) {
+            if (lbl.classList.contains("vm2-btn")) continue;
+            const existingFor = (lbl.getAttribute("for") || "").trim();
+            if (!existingFor) {
+              lbl.htmlFor = el.id;
+              if (!labelByFor.has(el.id)) labelByFor.set(el.id, []);
+              labelByFor.get(el.id).push(lbl);
+              bound = true;
+              fixed++;
+              break;
+            }
+            const target = document.getElementById(existingFor);
+            if (!target || (origId && existingFor === origId && target !== el)) {
+              lbl.htmlFor = el.id;
+              if (!labelByFor.has(el.id)) labelByFor.set(el.id, []);
+              labelByFor.get(el.id).push(lbl);
+              bound = true;
+              fixed++;
+              break;
+            }
+          }
+        }
+
+        if (!bound && !el.getAttribute("aria-label") && !el.getAttribute("aria-labelledby")) {
+          const labelText = (
+            el.getAttribute("placeholder")
+            || el.getAttribute("title")
+            || el.getAttribute("data-label")
+            || el.getAttribute("data-field")
+            || el.getAttribute("data-key")
+            || el.getAttribute("name")
+            || el.id
+          ).trim();
+          if (labelText) {
+            el.setAttribute("aria-label", labelText);
+            fixed++;
+          }
+        }
+      });
+
+      // Re-point any orphan <label for="staleId"> inside root whose wrapper has a control
+      allLabels.forEach((lbl) => {
+        const targetId = (lbl.getAttribute("for") || "").trim();
+        if (!targetId) return;
+        const targetEl = document.getElementById(targetId);
+        if (targetEl) return;
+        const wrap = lbl.closest(FIELD_WRAPPER_SEL) || lbl.parentElement;
+        const ctrl = wrap ? wrap.querySelector(CONTROL_SEL) : null;
+        if (ctrl && ctrl.id) {
+          lbl.htmlFor = ctrl.id;
+          fixed++;
+        }
+      });
+    } catch (_) {
+      // Never break UI rendering
+    } finally {
+      normalizing = false;
+    }
+    return fixed;
+  }
+
+  function scheduleNormalize() {
+    if (scheduled || normalizing) return;
+    scheduled = true;
+    const run = () => {
+      scheduled = false;
+      normalizeFormAccessibility(document);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => setTimeout(run, 40));
+    } else {
+      setTimeout(run, 80);
+    }
+  }
+
+  window.erpNormalizeFormAccessibility = normalizeFormAccessibility;
+
+  const boot = () => {
+    normalizeFormAccessibility(document);
+    if (typeof MutationObserver !== "function" || !document.body) return;
+    const obs = new MutationObserver((mutations) => {
+      if (normalizing) return;
+      for (let i = 0; i < mutations.length; i++) {
+        if (mutations[i].addedNodes && mutations[i].addedNodes.length > 0) {
+          scheduleNormalize();
+          break;
+        }
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot, { once: true });
+  } else {
+    boot();
+  }
+})();

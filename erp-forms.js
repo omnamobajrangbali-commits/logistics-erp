@@ -17,8 +17,10 @@ async function api(url,body,methodOverride){
  }
  if(Object.keys(headers).length)options.headers=headers;
  const canRetry=m==="GET"||m==="HEAD";
- const retryDelays=canRetry?[800,1600]:[];
- const timeoutMs=30000;
+ const retryDelays=canRetry?[800]:[];
+ const isPreview=/preview|parse/i.test(String(url))||(body&&String(body.mode||"").toLowerCase()==="preview");
+ const isCommit=!canRetry&&(/import|commit/i.test(String(url))||(body&&String(body.mode||"").toLowerCase()==="commit"));
+ const timeoutMs=isCommit?120000:(isPreview?45000:30000);
  const fetchFn=window.erpPreviewDemo?.fetch||window.fetch;
  let response=null;
  let lastErr=null;
@@ -29,6 +31,9 @@ async function api(url,body,methodOverride){
    response=await fetchFn(url,controller?{...options,signal:controller.signal}:options);
   }catch(netErr){
    if(netErr?.name==="AbortError"){
+    if(isCommit){
+     throw Error("Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates.");
+    }
     throw Error(`Request timed out after ${Math.round(timeoutMs/1000)}s for ${url}. Server or database may be busy — please try again.`);
    }
    lastErr=netErr;
