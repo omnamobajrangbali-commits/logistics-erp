@@ -228,9 +228,15 @@ async function persistSession(token, session) {
         [sessionHash(token),session.userId,session.expires,session.companyId||null,session.branchId||null,session.mode||"admin",!!session.isDemo]
     );
 }
+const userCache = new Map();
+const securityMeCache = new Map();
+let businessTypesCache = null;
+
 async function revokeSession(token) {
     if (!token) return;
+    const prev = sessions.get(token);
     sessions.delete(token);
+    if (prev?.userId) userCache.delete(String(prev.userId));
     await pool.query("DELETE FROM public.erp_sessions WHERE token_hash=$1",[sessionHash(token)]);
 }
 async function getSession(req) {
@@ -249,8 +255,14 @@ async function getSession(req) {
     }
     if (session.expires <= Date.now()) { await revokeSession(token); return null; }
     if (session.isDemo && !hasDatabaseConfig) return { token, session, user: DEMO_USER };
+    const uKey = String(session.userId);
+    const cachedUser = userCache.get(uKey);
+    if (cachedUser && cachedUser.exp > Date.now()) {
+        return { token, session, user: cachedUser.user };
+    }
     const r = await pool.query("SELECT user_id, full_name, username, is_super_admin, can_create_company, is_active, COALESCE(totp_enabled,FALSE) AS totp_enabled FROM public.user_master WHERE user_id=$1 AND is_active=TRUE", [session.userId]);
-    if (!r.rowCount) { await revokeSession(token); return null; }
+    if (!r.rowCount) { userCache.delete(uKey); await revokeSession(token); return null; }
+    userCache.set(uKey, { user: r.rows[0], exp: Date.now() + 15000 });
     return { token, session, user:r.rows[0] };
 }
 const companyAccessCache = new Map();
@@ -268,7 +280,7 @@ async function hasCompanyAccess(user, cid) {
             [cid]
         );
         const ok = company.rowCount > 0;
-        if (ok) companyAccessCache.set(cacheKey, { exp: Date.now() + 15000 });
+        if (ok) companyAccessCache.set(cacheKey, { exp: Date.now() + 30000 });
         return ok;
     }
 
@@ -287,7 +299,7 @@ async function hasCompanyAccess(user, cid) {
         [cid, user.user_id]
     );
     const ok = r.rowCount > 0;
-    if (ok) companyAccessCache.set(cacheKey, { exp: Date.now() + 15000 });
+    if (ok) companyAccessCache.set(cacheKey, { exp: Date.now() + 30000 });
     return ok;
 }
 
@@ -386,6 +398,25 @@ if (req.method === "GET" && urlPath === "/health") {
             ready: false
         });
 
+    }
+}
+if (req.method === "GET" && urlPath === "/api/health") {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", "no-store");
+    const checkDb = req.url.includes("db=1");
+    if (!checkDb) {
+        return sendJson(res, 200, {
+            ok: true,
+            ready: true,
+            dbConfigured: hasDatabaseConfig,
+            uptimeSec: Math.round(process.uptime())
+        });
+    }
+    try {
+        await pool.query("SELECT 1");
+        return sendJson(res, 200, { ok: true, ready: true, db: "ok", uptimeSec: Math.round(process.uptime()) });
+    } catch {
+        return sendJson(res, 503, { ok: false, ready: false, db: "error" });
     }
 }
     if (req.method === "GET" && urlPath === "/favicon.ico") {
@@ -528,7 +559,15 @@ if (req.method === "GET" && urlPath === "/health") {
         if (user?.is_super_admin !== true) {
             return deny(res, 403, "SUPERADMIN ONLY: THIS ERP IS CURRENTLY OPERATED BY THE SYSTEM SUPERADMIN.");
         }
-                if(urlPath.startsWith("/api/admin/")) return await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny});
+                if(urlPath.startsWith("/api/admin/")) {
+                    const out = await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny});
+                    if(req.method!=="GET" && req.method!=="HEAD"){
+                        userCache.clear();
+                        companyAccessCache.clear();
+                        securityMeCache.clear();
+                    }
+                    return out;
+                }
         // ============================================
 // CENTRAL TRANSACTION CODE API
 // ============================================
@@ -677,30 +716,34 @@ if (
         if (urlPath === "/api/branch/context" && req.method === "GET") {
             const cid=await resolveAuthorizedCompanyId(req,user,session);
             if(session.mode!=="admin" || !cid) return deny(res,403,"COMPANY ACCESS DENIED");
-            const branches=await pool.query(`
-                SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default
-                FROM public.branch_master b
-                WHERE b.company_id=$1 AND b.is_active=TRUE
-                  AND ($2::boolean OR EXISTS(
-                    SELECT 1 FROM public.user_branch_access a
-                    WHERE a.company_id=b.company_id AND a.branch_id=b.branch_id
-                      AND a.user_id=$3 AND a.is_active=TRUE
-                  ))
-                ORDER BY b.is_default DESC,b.branch_name
-            `,[cid,!!user.is_super_admin,user.user_id]);
-            const users=user.is_super_admin ? (await pool.query(`
-                SELECT u.user_id::text,u.full_name,u.username
-                FROM public.user_master u
-                JOIN public.user_company_access a ON a.user_id=u.user_id
-                WHERE a.company_id=$1 AND a.is_active=TRUE AND u.is_active=TRUE
-                  AND u.is_super_admin=FALSE
-                ORDER BY u.full_name
-            `,[cid])).rows : [];
+            const [branches, usersRes] = await Promise.all([
+                pool.query(`
+                    SELECT b.branch_id,b.branch_code,b.branch_name,b.billing_name,b.city,b.state,b.is_default
+                    FROM public.branch_master b
+                    WHERE b.company_id=$1 AND b.is_active=TRUE
+                      AND ($2::boolean OR EXISTS(
+                        SELECT 1 FROM public.user_branch_access a
+                        WHERE a.company_id=b.company_id AND a.branch_id=b.branch_id
+                          AND a.user_id=$3 AND a.is_active=TRUE
+                      ))
+                    ORDER BY b.is_default DESC,b.branch_name
+                `,[cid,!!user.is_super_admin,user.user_id]),
+                user.is_super_admin ? pool.query(`
+                    SELECT u.user_id::text,u.full_name,u.username
+                    FROM public.user_master u
+                    JOIN public.user_company_access a ON a.user_id=u.user_id
+                    WHERE a.company_id=$1 AND a.is_active=TRUE AND u.is_active=TRUE
+                      AND u.is_super_admin=FALSE
+                    ORDER BY u.full_name
+                `,[cid]) : Promise.resolve({ rows: [] })
+            ]);
+            const users = usersRes.rows || [];
             const active=branches.rows.find(b=>String(b.branch_id)===String(session.branchId)) || branches.rows.find(b=>b.is_default) || branches.rows[0] || null;
             if(active && (!session.companyId || !session.branchId || String(session.companyId)===String(cid))) {
+                const changed = String(session.companyId) !== String(cid) || String(session.branchId) !== String(active.branch_id);
                 session.companyId=cid;
                 session.branchId=active.branch_id;
-                await persistSession(authToken,session);
+                if (changed) await persistSession(authToken,session);
             }
             return sendJson(res,200,{success:true,companyId:cid,activeBranch:active,branches:branches.rows,assignableUsers:users});
         }
@@ -797,10 +840,17 @@ if (
         if(req.method==="GET" && urlPath==="/api/security/me") {
             const cid=await resolveAuthorizedCompanyId(req,user,session);
             if(session.mode!=="admin" || !cid)return deny(res,403,"COMPANY ACCESS DENIED");
+            const sKey = `${user.user_id}:${cid}`;
+            const cached = securityMeCache.get(sKey);
+            if (cached && cached.exp > Date.now()) {
+                return sendJson(res, 200, cached.payload);
+            }
             const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
-            const fields={};
-            for(const resource of new Set(permissions.map(p=>p.resource_code)))fields[resource]=await securityEngine.getFieldPermissions(pool,user.user_id,cid,resource);
-            return sendJson(res,200,{success:true,companyId:cid,isSuperAdmin:user.is_super_admin,permissions,fields});
+            const resourceCodes=[...new Set(permissions.map(p=>p.resource_code))];
+            const fields=await securityEngine.getAllFieldPermissions(pool,user.user_id,cid,resourceCodes);
+            const payload={success:true,companyId:cid,isSuperAdmin:user.is_super_admin,permissions,fields};
+            securityMeCache.set(sKey, { payload, exp: Date.now() + 20000 });
+            return sendJson(res,200,payload);
         }
         // ============================================
 // BUDGET & PERFORMANCE API
@@ -980,16 +1030,31 @@ if (
         if(req.method==="POST" && urlPath==="/api/auth/select-company") {
             const d=await readBody(req), cid=Number(d.companyId);
             if(session.mode!=="admin") return deny(res,403,"LOGIN REQUIRED");
-            const r=await pool.query("SELECT company_id,company_legal_name,trade_display_name,business_type FROM public.company_master WHERE company_id=$1",[cid]);
+            const [r, branchAccess, accessOk] = await Promise.all([
+                pool.query("SELECT company_id,company_legal_name,trade_display_name,business_type FROM public.company_master WHERE company_id=$1",[cid]),
+                pool.query("SELECT b.branch_id FROM public.branch_master b LEFT JOIN public.user_branch_access a ON a.company_id=b.company_id AND a.branch_id=b.branch_id AND a.user_id=$2 AND a.is_active=TRUE WHERE b.company_id=$1 AND b.is_active=TRUE AND ($3::boolean OR a.user_id IS NOT NULL) ORDER BY (b.is_default AND ($3::boolean OR a.user_id IS NOT NULL)) DESC,b.branch_id LIMIT 1",[cid,user.user_id,!!user.is_super_admin]),
+                user.is_super_admin ? Promise.resolve(true) : hasCompanyAccess(user,cid)
+            ]);
             if(!r.rowCount) return deny(res,404,"COMPANY NOT FOUND");
-            if(user.is_super_admin) await pool.query("INSERT INTO public.user_company_access(user_id,company_id,is_active) VALUES ($1,$2,TRUE) ON CONFLICT(user_id,company_id) DO UPDATE SET is_active=TRUE",[user.user_id,cid]);
-            else if(!await hasCompanyAccess(user,cid)) return deny(res,403,"COMPANY ACCESS DENIED");
-            session.companyId=cid;
-            const branchAccess=await pool.query("SELECT b.branch_id FROM public.branch_master b LEFT JOIN public.user_branch_access a ON a.company_id=b.company_id AND a.branch_id=b.branch_id AND a.user_id=$2 AND a.is_active=TRUE WHERE b.company_id=$1 AND b.is_active=TRUE AND ($3::boolean OR a.user_id IS NOT NULL) ORDER BY (b.is_default AND ($3::boolean OR a.user_id IS NOT NULL)) DESC,b.branch_id LIMIT 1",[cid,user.user_id,!!user.is_super_admin]);
+            if(!user.is_super_admin && !accessOk) return deny(res,403,"COMPANY ACCESS DENIED");
             if(!branchAccess.rowCount) return deny(res,403,"NO ACTIVE BRANCH ACCESS. CONTACT COMPANY ADMINISTRATOR.");
-            session.branchId=branchAccess.rows[0].branch_id;
-            await persistSession(authToken,session);
-            const permissions=await securityEngine.getUserPermissions(pool,user.user_id,cid);
+
+            const nextBranchId = branchAccess.rows[0].branch_id;
+            const sessionChanged = String(session.companyId) !== String(cid) || String(session.branchId) !== String(nextBranchId);
+            session.companyId=cid;
+            session.branchId=nextBranchId;
+
+            const sKey = `${user.user_id}:${cid}`;
+            const cachedSec = securityMeCache.get(sKey);
+            const [permissions] = await Promise.all([
+                (cachedSec && cachedSec.exp > Date.now())
+                    ? Promise.resolve(cachedSec.payload.permissions)
+                    : securityEngine.getUserPermissions(pool,user.user_id,cid),
+                user.is_super_admin
+                    ? pool.query("INSERT INTO public.user_company_access(user_id,company_id,is_active) VALUES ($1,$2,TRUE) ON CONFLICT(user_id,company_id) DO UPDATE SET is_active=TRUE WHERE public.user_company_access.is_active IS DISTINCT FROM TRUE",[user.user_id,cid])
+                    : Promise.resolve(),
+                sessionChanged ? persistSession(authToken,session) : Promise.resolve()
+            ]);
             return sendJson(res,200,{success:true,company:r.rows[0],permissions,isSuperAdmin:user.is_super_admin});
         }
         if(urlPath==="/api/company" || urlPath.startsWith("/api/lookup/")) {
@@ -1042,8 +1107,11 @@ if (
             const rawCid=Number(urlPath.split("/")[3]);
             const cid=await resolveAuthorizedCompanyId(req,user,session,rawCid);
             if(session.mode!=="admin" || !cid || cid!==rawCid) return deny(res,403,"COMPANY ACCESS DENIED");
-            await pool.query(`WITH f AS (SELECT EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Kolkata') - INTERVAL '3 months')::int AS y) INSERT INTO public.financial_year_master(company_id,financial_year,start_date,end_date) SELECT $1,y::text||'-'||RIGHT((y+1)::text,2),MAKE_DATE(y,4,1),MAKE_DATE(y+1,3,31) FROM f ON CONFLICT(company_id,financial_year) DO NOTHING`,[cid]);
-            const r=await pool.query(`SELECT id,financial_year,start_date::text,end_date::text,status,(NOW() AT TIME ZONE 'Asia/Kolkata')::date BETWEEN start_date AND end_date AS is_current FROM public.financial_year_master WHERE company_id=$1 ORDER BY start_date DESC`,[cid]);
+            let r=await pool.query(`SELECT id,financial_year,start_date::text,end_date::text,status,(NOW() AT TIME ZONE 'Asia/Kolkata')::date BETWEEN start_date AND end_date AS is_current FROM public.financial_year_master WHERE company_id=$1 ORDER BY start_date DESC`,[cid]);
+            if(!r.rows.some(y=>y.is_current)){
+                await pool.query(`WITH f AS (SELECT EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Kolkata') - INTERVAL '3 months')::int AS y) INSERT INTO public.financial_year_master(company_id,financial_year,start_date,end_date) SELECT $1,y::text||'-'||RIGHT((y+1)::text,2),MAKE_DATE(y,4,1),MAKE_DATE(y+1,3,31) FROM f ON CONFLICT(company_id,financial_year) DO NOTHING`,[cid]);
+                r=await pool.query(`SELECT id,financial_year,start_date::text,end_date::text,status,(NOW() AT TIME ZONE 'Asia/Kolkata')::date BETWEEN start_date AND end_date AS is_current FROM public.financial_year_master WHERE company_id=$1 ORDER BY start_date DESC`,[cid]);
+            }
             return sendJson(res,200,{success:true,years:r.rows});
         }
         if(req.method==="POST" && urlPath==="/api/enquiry") {
@@ -1066,6 +1134,9 @@ if (
     // GET BUSINESS TYPE MASTER
 if (req.method === "GET" && urlPath === "/api/business-types") {
     try {
+        if (businessTypesCache && businessTypesCache.exp > Date.now()) {
+            return sendJson(res, 200, businessTypesCache.payload);
+        }
         const r = await pool.query(`
            SELECT
     id,
@@ -1078,11 +1149,12 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
             WHERE is_active = TRUE
             ORDER BY business_type ASC
         `);
-
-        return sendJson(res, 200, {
+        const payload = {
             success: true,
             businessTypes: r.rows
-        });
+        };
+        businessTypesCache = { payload, exp: Date.now() + 5 * 60 * 1000 };
+        return sendJson(res, 200, payload);
 
     } catch (err) {
         return sendJson(res, 500, {

@@ -87,6 +87,13 @@ document.addEventListener("DOMContentLoaded", function () {
         } catch {}
     }
     async function logoutHome() {
+        // Clear session caches immediately to prevent cross-user leakage
+        companiesCache = null;
+        if (typeof fyCache !== "undefined" && fyCache.clear) fyCache.clear();
+        window.__erpCompanySelectPromise = null;
+        window.__erpCompanySelectCid = null;
+        window.erpSecurity?.invalidate?.();
+        window.erpBranch?.invalidate?.();
         // Clear the ERP workspace immediately, then retry server-side session revocation
         // in case Render or the database is briefly unavailable during logout.
         home();
@@ -104,6 +111,8 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         console.error("Logout request failed after 3 attempts", lastError);
     }
+    let companiesCache = null;
+    const COMPANIES_CACHE_TTL = 60000;
     let gatewayIntent = "admin";
     let previewDemoAvailable = false;
     const previewDemoBtn = document.getElementById("previewDemoBtn");
@@ -146,8 +155,9 @@ document.addEventListener("DOMContentLoaded", function () {
         isSystemAdmin=canCreateCompany;
         show(welcome,canCreateCompany && gatewayIntent!=="select"); show(document.getElementById("startButton"),canCreateCompany && gatewayIntent!=="select");
         show(companyCreationPanel,false); show(listSection,true);
-        await loadBusinessTypes();
+        const businessTypesPromise = loadBusinessTypes();
         if (gatewayIntent === "create") {
+            businessTypesPromise.catch(() => {});
             document.getElementById("startButton").click();
         } else {
             document.getElementById("viewCompaniesBtn").click();
@@ -397,8 +407,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 business_type: company.business_type || ""
             }));
         } catch {}
-        applyIndustryTheme(company.business_type);
-
         const dashboardTab = document.querySelector('.erp-nav-tab[data-module-code="DB"]');
         if (dashboardTab) dashboardTab.click();
 
@@ -418,7 +426,36 @@ document.addEventListener("DOMContentLoaded", function () {
         if (manageBranchesBtn && window.erpSecurity?.can) {
             manageBranchesBtn.hidden = !window.erpSecurity.can("MST_BRANCH", "OPEN");
         }
-        window.erpBranch?.refresh?.();
+
+        const selectSyncPromise = opts.syncSelect
+            ? (() => {
+                const p = api("/api/auth/select-company", { companyId: Number(companyId) })
+                    .then(selData => {
+                        if (selData?.permissions && window.erpSecurity?.hydrate) {
+                            window.erpSecurity.hydrate(companyId, selData);
+                        }
+                        if (selData?.company) {
+                            const updatedLegal = selData.company.company_legal_name || selData.company.trade_display_name || legalName;
+                            const updatedType = selData.company.business_type || companyType;
+                            if (activeName) activeName.textContent = updatedLegal;
+                            if (activeType) activeType.textContent = "BUSINESS TYPE: " + updatedType;
+                            document.documentElement.dataset.activeCompanyName = updatedLegal;
+                        }
+                        return selData;
+                    });
+                window.__erpCompanySelectCid = String(companyId);
+                window.__erpCompanySelectPromise = p;
+                p.finally(() => {
+                    if (window.__erpCompanySelectCid === String(companyId) && window.__erpCompanySelectPromise === p) {
+                        window.__erpCompanySelectPromise = null;
+                    }
+                });
+                return p;
+            })()
+            : Promise.resolve({ company });
+
+        const branchPromise = window.erpBranch?.refresh ? window.erpBranch.refresh() : Promise.resolve();
+        const themePromise = applyIndustryTheme(company.business_type);
 
         const moduleScreen = document.getElementById("erpModuleScreen");
         const moduleExplorer = document.getElementById("erpModuleExplorer");
@@ -431,6 +468,14 @@ document.addEventListener("DOMContentLoaded", function () {
             if (opts.fyContext.to) document.documentElement.dataset.periodTo = String(opts.fyContext.to);
         }
         const financialPeriodReady = initializeFinancialPeriod(companyId, { preserveDataset: Boolean(opts.quietFy) });
+        // Run all secondary metadata calls in parallel without blocking the screen transition.
+        Promise.allSettled([selectSyncPromise, branchPromise, themePromise, financialPeriodReady]).then(results => {
+            const syncRes = results[0];
+            if (opts.syncSelect && syncRes.status === "rejected" && document.documentElement.dataset.activeCompanyId === String(companyId)) {
+                const pm = document.getElementById("periodMessage");
+                if (pm) { pm.className = "is-error"; pm.textContent = syncRes.reason?.message || "COMPANY ACCESS SYNC FAILED"; }
+            }
+        });
 
         window.__erpBranchBeforeFY = false;
         window.__erpBranchFromFY = false;
@@ -773,6 +818,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 const result = await response.json();
                 if (!response.ok || !result.success) throw new Error(result.message || "Company save failed.");
 
+                companiesCache = null;
                 if (companySaveStatus) {
                     companySaveStatus.textContent = (result.message || (editingCompanyId ? "Company updated!" : "Company saved!")) + " COMPANY ID: " + result.company.company_id;
                     companySaveStatus.className = "is-success";
@@ -875,9 +921,15 @@ document.addEventListener("DOMContentLoaded", function () {
                 viewCompaniesBtn.disabled = true;
                 if (companyListStatus) companyListStatus.textContent = "LOADING COMPANY RECORDS...";
 
-                const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/companies");
-                const result = await response.json();
-                if (!response.ok || !result.success) throw new Error(result.message || "Unable to load companies.");
+                let result;
+                if (companiesCache && companiesCache.exp > Date.now()) {
+                    result = companiesCache.payload;
+                } else {
+                    const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/companies");
+                    result = await response.json();
+                    if (!response.ok || !result.success) throw new Error(result.message || "Unable to load companies.");
+                    companiesCache = { payload: result, exp: Date.now() + COMPANIES_CACHE_TTL };
+                }
 
                 companyListContainer.replaceChildren();
                 if (result.companies.length === 0) {
@@ -1008,14 +1060,11 @@ document.addEventListener("DOMContentLoaded", function () {
                         selectBtn.dataset.actionCode="MST-COMPANY-SELECT-004";
                         window.erpSetBtn?.(selectBtn, "select", "", "Open this company workspace");
 
-                        selectBtn.addEventListener("click", async () => {
-                            selectBtn.disabled=true;
-                            const stamp=generation;
-                            try {
-                                const data=await api("/api/auth/select-company",{companyId:company.company_id});
-                                if(stamp===generation) openCompanyWorkspace(data.company);
-                            } catch(e) { if(stamp===generation && companyListStatus) companyListStatus.textContent=e.message; }
-                            finally { selectBtn.disabled=false; }
+                        selectBtn.addEventListener("click", () => {
+                            const stamp = generation;
+                            if (stamp !== generation) return;
+                            // Instant non-blocking transition; server session sync & secondary metadata run in parallel.
+                            openCompanyWorkspace(company, { syncSelect: true });
                         });
 
         if(viewBtn) actionTd.prepend(viewBtn);
@@ -1389,19 +1438,30 @@ function setupPinLookup(pinId, cityId, stateId, statusId) {
     });
 }
 
-// LOAD BUSINESS TYPE MASTER
+// LOAD BUSINESS TYPE MASTER (cached for 5 min per session)
+let businessTypesClientCache = null;
+let businessTypesInflight = null;
+const BUSINESS_TYPES_TTL = 5 * 60 * 1000;
+async function getBusinessTypesCached() {
+    if (businessTypesClientCache && businessTypesClientCache.exp > Date.now()) {
+        return businessTypesClientCache.data;
+    }
+    if (businessTypesInflight) return businessTypesInflight;
+    businessTypesInflight = (async () => {
+        const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/business-types");
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error("Unable to load business types");
+        businessTypesClientCache = { data, exp: Date.now() + BUSINESS_TYPES_TTL };
+        return data;
+    })().finally(() => { businessTypesInflight = null; });
+    return businessTypesInflight;
+}
 async function loadBusinessTypes() {
     const dropdown = document.getElementById("companyBusinessType");
     if (!dropdown) return;
 
     try {
-        const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/business-types");
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error("Unable to load business types");
-        }
-
+        const data = await getBusinessTypesCached();
         dropdown.innerHTML = "<option value=''>Select Business Type</option>";
         data.businessTypes.forEach(item => {
             const option = document.createElement("option");
@@ -1542,6 +1602,8 @@ if (document.readyState === "loading") {
 
 // FINANCIAL PERIOD CONTROL
 let periodController;
+const fyCache = new Map();
+const FY_CACHE_TTL = 2 * 60 * 1000;
 async function initializeFinancialPeriod(companyId, fyOpts = {}) {
     if(periodController) periodController.abort();
     periodController=new AbortController();
@@ -1576,18 +1638,29 @@ async function initializeFinancialPeriod(companyId, fyOpts = {}) {
         presetBar.querySelectorAll(".fy-preset-btn").forEach(b=>b.classList.toggle("active",b.dataset.fyPreset===key));
     };
     try {
-        const fyFetch = window.erpPreviewDemo?.fetch || window.fetch;
-        const fyHeaders = { "x-company-id": String(companyId) };
-        let r = await fyFetch("/api/financial-years/" + companyId, { cache: "no-store", credentials: "same-origin", headers: fyHeaders, signal });
-        if (r.status === 403 && !signal.aborted) {
-            const syncRes = await fyFetch("/api/auth/select-company", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "x-company-id": String(companyId) }, body: JSON.stringify({ companyId: Number(companyId) }), signal });
-            if (syncRes.ok && !signal.aborted) {
-                r = await fyFetch("/api/financial-years/" + companyId, { cache: "no-store", credentials: "same-origin", headers: fyHeaders, signal });
+        const fyKey = String(companyId);
+        let data;
+        const cachedFy = fyCache.get(fyKey);
+        if (cachedFy && cachedFy.exp > Date.now()) {
+            data = cachedFy.data;
+        } else {
+            if (window.__erpCompanySelectPromise && String(window.__erpCompanySelectCid || "") === fyKey) {
+                try { await window.__erpCompanySelectPromise; } catch {}
             }
+            const fyFetch = window.erpPreviewDemo?.fetch || window.fetch;
+            const fyHeaders = { "x-company-id": fyKey };
+            let r = await fyFetch("/api/financial-years/" + companyId, { cache: "no-store", credentials: "same-origin", headers: fyHeaders, signal });
+            if (r.status === 403 && !signal.aborted) {
+                const syncRes = await fyFetch("/api/auth/select-company", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "x-company-id": fyKey }, body: JSON.stringify({ companyId: Number(companyId) }), signal });
+                if (syncRes.ok && !signal.aborted) {
+                    r = await fyFetch("/api/financial-years/" + companyId, { cache: "no-store", credentials: "same-origin", headers: fyHeaders, signal });
+                }
+            }
+            data = await r.json();
+            if(!r.ok || !data.success) throw new Error(data.message || "FINANCIAL YEAR LOAD FAILED");
+            fyCache.set(fyKey, { data, exp: Date.now() + FY_CACHE_TTL });
         }
-        const data = await r.json();
-        if(!r.ok || !data.success) throw new Error(data.message || "FINANCIAL YEAR LOAD FAILED");
-        if(signal.aborted || document.documentElement.dataset.activeCompanyId!==String(companyId)) return;
+        if(signal.aborted || document.documentElement.dataset.activeCompanyId!==fyKey) return;
         const years=data.years;
         if(!years.length) throw new Error("NO FINANCIAL YEARS FOUND");
         opts(fy,years.map(y=>[String(y.id),y.financial_year]));
@@ -1711,13 +1784,7 @@ async function applyIndustryTheme(businessType) {
 
     try {
 
-        const response = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/business-types");
-
-        if (!response.ok) {
-            throw new Error("Industry master unavailable");
-        }
-
-        const result = await response.json();
+        const result = await getBusinessTypesCached();
 
         if (!result.success) return;
 
