@@ -2255,18 +2255,43 @@ function renderCentralizedMasterWorkspace(host){
    return [...byCode.values()];
   }
 
-  function isMasterWorkspaceActive(){
+  function isElVisiblyShown(el){
+   if(!el||el.hidden)return false;
+   try{
+    const cs=window.getComputedStyle?window.getComputedStyle(el):null;
+    if(cs&&(cs.display==="none"||cs.visibility==="hidden"))return false;
+   }catch{}
+   return true;
+  }
+
+  function resolveActiveCompanyId(){
+   const ds=cid();
+   if(/^\d+$/.test(ds)&&Number(ds)>0)return ds;
+   try{
+    const saved=JSON.parse(localStorage.getItem("activeCompany")||"null");
+    const sc=String(saved?.company_id||"");
+    if(/^\d+$/.test(sc)&&Number(sc)>0)return sc;
+   }catch{}
+   return "";
+  }
+
+  function isGatewayOrLoginVisible(){
    const gw=document.getElementById("erpGateway");
    const lp=document.getElementById("erpLoginPanel");
    const cp=document.getElementById("companyAccessPanel");
+   if(isElVisiblyShown(gw))return true;
+   if(isElVisiblyShown(lp))return true;
+   if(isElVisiblyShown(cp))return true;
+   return false;
+  }
+
+  function isMasterWorkspaceActive(){
+   if(isGatewayOrLoginVisible())return false;
    const ws=document.getElementById("erpWorkspace");
-   if(gw&&!gw.hidden)return false;
-   if(lp&&!lp.hidden)return false;
-   if(cp&&!cp.hidden)return false;
-   if(!ws||ws.hidden)return false;
-   if(!window.erpCurrentUser)return false;
-   const activeCid=cid();
-   if(!/^\d+$/.test(activeCid)||Number(activeCid)<1)return false;
+   const ms=document.getElementById("erpModuleScreen");
+   if(ws&&ws.hidden&&(!ms||ms.hidden))return false;
+   const activeCid=resolveActiveCompanyId();
+   if(!activeCid)return false;
    return true;
   }
 
@@ -2279,7 +2304,7 @@ function renderCentralizedMasterWorkspace(host){
   if(!window.__efGxmObserverAttached){
    window.__efGxmObserverAttached=true;
    const checkUnmount=()=>{
-    if(document.getElementById("efGroupExcelModal")&&!isMasterWorkspaceActive()){
+    if(document.getElementById("efGroupExcelModal")&&(isGatewayOrLoginVisible()||!resolveActiveCompanyId())){
      closeActiveGroupExcelModal();
     }
    };
@@ -2289,7 +2314,7 @@ function renderCentralizedMasterWorkspace(host){
      const el=document.getElementById(id);
      if(el)obs.observe(el,{attributes:true,attributeFilter:["hidden","class"]});
     });
-    obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-active-company-id","data-active-user-id"]});
+    obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-active-company-id"]});
    };
    if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",startObs,{once:true});
    else startObs();
@@ -2297,8 +2322,14 @@ function renderCentralizedMasterWorkspace(host){
 
   async function openGroupExcelModal(grp){
    if(!grp)return;
-   if(!isMasterWorkspaceActive()){
+   if(isGatewayOrLoginVisible()){
     closeActiveGroupExcelModal();
+    return;
+   }
+   const activeCidCheck=resolveActiveCompanyId();
+   if(!activeCidCheck){
+    if(typeof showInfo==="function")showInfo("Please select an active company before opening Group Excel & Guide.");
+    else window.alert?.("Please select an active company before opening Group Excel & Guide.");
     return;
    }
    const gNum=String(grp.num||"").padStart(2,"0");
@@ -2306,7 +2337,7 @@ function renderCentralizedMasterWorkspace(host){
    const backdrop=document.createElement("div");
    backdrop.id="efGroupExcelModal";
    backdrop.className="ef-gxm-backdrop";
-   backdrop.style.zIndex="10050";
+   backdrop.style.zIndex="210000";
    backdrop.setAttribute("role","dialog");
    backdrop.setAttribute("aria-modal","true");
    backdrop.setAttribute("aria-labelledby","efGxmTitle");
@@ -2319,7 +2350,7 @@ function renderCentralizedMasterWorkspace(host){
 
    const relHeaders=(extra={})=>{
     const h={...extra};
-    const activeCid=cid();
+    const activeCid=resolveActiveCompanyId();
     if(/^\d+$/.test(activeCid)&&Number(activeCid)>0)h["x-company-id"]=activeCid;
     const activeBid=document.documentElement.dataset.activeBranchId||document.getElementById("activeBranchSelect")?.value||"";
     if(/^\d+$/.test(String(activeBid))&&Number(activeBid)>0)h["x-branch-id"]=String(activeBid);
@@ -2505,7 +2536,7 @@ function renderCentralizedMasterWorkspace(host){
     try{
      const resp=await fetch("/api/master-relationships/graph",{cache:"no-store",credentials:"same-origin",headers:relHeaders(),signal:ac.signal});
      if(resp.status===401){
-      closeActiveGroupExcelModal();
+      if(backdrop.isConnected)showErr("Session expired or ERP login required to load live DB counts. Please sign in again and retry.");
       return;
      }
      if(!resp.ok){
@@ -2661,6 +2692,7 @@ function renderCentralizedMasterWorkspace(host){
    const wrap=document.createElement("div");
    wrap.id="erpBulkPrintOverlay";
    wrap.className="erp-bp-overlay";
+   wrap.style.zIndex="210020";
    const tocRows=guides.map(g=>`
     <tr>
      <td><a class="erp-bp-toc-link" href="#erp-bp-sec-${g.sectionNumber}">Sec ${g.sectionNumber}</a></td>
@@ -2758,6 +2790,27 @@ function renderCentralizedMasterWorkspace(host){
   renderAll();
  }
 
+ window.erpOpenGroupExcelForNum=(reqNumRaw)=>{
+  const reqNum=String(reqNumRaw||"").padStart(2,"0");
+  const grp=standardMasterGroups.find(g=>String(g.num||"").padStart(2,"0")===reqNum)
+   ||standardMasterGroups.find(g=>g.id===selectedGroupId)
+   ||standardMasterGroups[0];
+  if(grp)openGroupExcelModal(grp);
+ };
+ if(!window.__efGxmDocClickBound){
+  window.__efGxmDocClickBound=true;
+  document.addEventListener("click",(ev)=>{
+   if(ev.__efGrpExcelHandled)return;
+   const t=ev.target;
+   if(!t||typeof t.closest!=="function")return;
+   const btn=t.closest("#efMstGrpExcelBtn, .mst2-grp-xlsx-btn");
+   if(!btn)return;
+   if(isGatewayOrLoginVisible())return;
+   ev.preventDefault();
+   ev.__efGrpExcelHandled=true;
+   window.erpOpenGroupExcelForNum?.(btn.dataset.grpNum||"");
+  });
+ }
  // Container-level delegated click handler (survives group switches 01-16 & any DOM re-render)
  if(host._efMstClickHandler){
   host.removeEventListener("click",host._efMstClickHandler);
@@ -2767,16 +2820,14 @@ function renderCentralizedMasterWorkspace(host){
   if(!t||typeof t.closest!=="function")return;
   const grpExcelBtn=t.closest("#efMstGrpExcelBtn, .mst2-grp-xlsx-btn");
   if(grpExcelBtn&&host.contains(grpExcelBtn)){
+   if(ev.__efGrpExcelHandled)return;
    ev.preventDefault();
-   if(!isMasterWorkspaceActive()){
+   ev.__efGrpExcelHandled=true;
+   if(isGatewayOrLoginVisible()){
     closeActiveGroupExcelModal();
     return;
    }
-   const reqNum=String(grpExcelBtn.dataset.grpNum||"").padStart(2,"0");
-   const grp=standardMasterGroups.find(g=>String(g.num||"").padStart(2,"0")===reqNum)
-    ||standardMasterGroups.find(g=>g.id===selectedGroupId)
-    ||standardMasterGroups[0];
-   if(grp)openGroupExcelModal(grp);
+   window.erpOpenGroupExcelForNum?.(grpExcelBtn.dataset.grpNum||"");
    return;
   }
   const lastBtn=t.closest("#efMstLastPill");

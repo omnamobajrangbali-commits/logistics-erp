@@ -441,7 +441,7 @@
   position: fixed;
   inset: 0;
   background: rgba(10, 29, 49, 0.58);
-  z-index: 10060;
+  z-index: 210040 !important;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -521,7 +521,7 @@
   position: fixed;
   inset: 0;
   background: rgba(10, 29, 49, 0.46);
-  z-index: 10080;
+  z-index: 210060 !important;
   display: flex;
   justify-content: flex-end;
 }

@@ -184,25 +184,97 @@ document.addEventListener("DOMContentLoaded", function () {
         } catch {}
     };
 
+    function applyCurrentUserSession(sess) {
+        if (!sess || (!sess.userId && !sess.username)) return null;
+        const userObj = {
+            user_id: String(sess.userId || ""),
+            username: String(sess.username || ""),
+            full_name: String(sess.fullName || sess.username || ""),
+            is_super_admin: Boolean(sess.isSuperAdmin)
+        };
+        const loginAt = sess.loginAt || window.erpLoginAt || new Date().toISOString();
+        window.erpCurrentUser = userObj;
+        window.erpLoginAt = loginAt;
+        document.documentElement.dataset.activeUserId = userObj.user_id;
+        document.documentElement.dataset.activeUsername = userObj.username || userObj.full_name;
+        try {
+            localStorage.setItem("raja_erp_current_user", JSON.stringify(userObj));
+            localStorage.setItem("raja_erp_login_at", loginAt);
+        } catch {}
+        updateHeaderUserPill(userObj, loginAt);
+        return userObj;
+    }
+
+    async function ensureCurrentUserFromSession() {
+        if (window.erpCurrentUser) return window.erpCurrentUser;
+        try {
+            const raw = localStorage.getItem("raja_erp_current_user");
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && (parsed.user_id || parsed.username)) {
+                    window.erpCurrentUser = parsed;
+                    document.documentElement.dataset.activeUserId = String(parsed.user_id || "");
+                    document.documentElement.dataset.activeUsername = String(parsed.username || parsed.full_name || "");
+                    updateHeaderUserPill(parsed, localStorage.getItem("raja_erp_login_at") || "");
+                }
+            }
+        } catch {}
+        try {
+            const d = await api("/api/admin/activity/summary");
+            if (d?.currentUserSession) {
+                return applyCurrentUserSession(d.currentUserSession);
+            }
+        } catch {}
+        return window.erpCurrentUser || null;
+    }
+
+    async function openAudTrackerModal(preferredScope = "auto", initialTab = "logins") {
+        let user = window.erpCurrentUser || null;
+        if (!user) {
+            user = await ensureCurrentUserFromSession();
+        }
+        if (!user) {
+            const msg = "Please sign in to open Login & Activity Tracker (AUD-01).";
+            if (typeof window.alert === "function") window.alert(msg);
+            const gwBtn = document.getElementById("gatewayAdminBtn");
+            if (gwBtn && gateway && !gateway.hidden) gwBtn.click();
+            return false;
+        }
+        const scope = preferredScope === "me"
+            ? "me"
+            : (user.is_super_admin ? "admin" : "me");
+        if (window.ErpActivityAudit?.openModal) {
+            window.ErpActivityAudit.openModal({ scope, initialTab });
+            return true;
+        }
+        if (user.is_super_admin) {
+            window.location.assign("/admin.html?view=audit");
+            return true;
+        }
+        if (typeof window.alert === "function") {
+            window.alert("Activity Tracker script did not finish loading. Please press Ctrl+Shift+R to refresh.");
+        }
+        return false;
+    }
+    window.erpOpenAudTracker = openAudTrackerModal;
+
     if (headerUserPill) {
         headerUserPill.addEventListener("click", () => {
-            if (!window.erpCurrentUser) return;
-            window.ErpActivityAudit?.openModal?.({ scope: "me", initialTab: "logins" });
+            openAudTrackerModal("me", "logins");
         });
     }
-    const erpWinAudBtn = document.getElementById("erpWinAudBtn");
-    if (erpWinAudBtn) {
-        erpWinAudBtn.addEventListener("click", () => {
-            if (!window.erpCurrentUser) {
-                document.getElementById("gatewayAdminBtn")?.click();
-                return;
-            }
-            window.ErpActivityAudit?.openModal?.({
-                scope: window.erpCurrentUser.is_super_admin ? "admin" : "me",
-                initialTab: "logins"
-            });
+    if (!window.__erpWinAudDelegatedBound) {
+        window.__erpWinAudDelegatedBound = true;
+        document.addEventListener("click", (ev) => {
+            const t = ev.target;
+            if (!t || typeof t.closest !== "function") return;
+            const audBtn = t.closest("#erpWinAudBtn");
+            if (!audBtn) return;
+            ev.preventDefault();
+            openAudTrackerModal("auto", "logins");
         });
     }
+    ensureCurrentUserFromSession();
 
     async function loadAdminLoginSummary() {
         const activeEl = document.getElementById("adminLoginActiveCount");
@@ -228,10 +300,7 @@ document.addEventListener("DOMContentLoaded", function () {
             }
             if (syncSub) syncSub.textContent = "SYNCED WITH AUDIT LOG";
             if (d.currentUserSession) {
-                updateHeaderUserPill(
-                    { username: d.currentUserSession.username, full_name: d.currentUserSession.fullName },
-                    d.currentUserSession.loginAt
-                );
+                applyCurrentUserSession(d.currentUserSession);
             }
         } catch {
             if (activeSub) activeSub.textContent = "LIVE COUNT UNAVAILABLE";
@@ -2836,23 +2905,27 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     if (code === "AUD-01") {
-      if (!window.erpCurrentUser) {
-        setTcodeStatus("LOGIN REQUIRED TO OPEN AUD-01 ACTIVITY LOG", "error");
-        document.getElementById("gatewayAdminBtn")?.click();
+      if (typeof window.erpOpenAudTracker === "function") {
+        window.erpOpenAudTracker("auto", "logins").then(opened => {
+          if (opened) {
+            setTcodeStatus("OPENED AUD-01 · USER LOGIN & ACTIVITY LOG", "success");
+            if (input) input.value = "AUD-01";
+          } else {
+            setTcodeStatus("LOGIN REQUIRED TO OPEN AUD-01 ACTIVITY LOG", "error");
+          }
+        });
         return;
       }
       if (window.ErpActivityAudit?.openModal) {
         window.ErpActivityAudit.openModal({
-          scope: window.erpCurrentUser.is_super_admin ? "admin" : "me",
+          scope: window.erpCurrentUser?.is_super_admin ? "admin" : "me",
           initialTab: "logins"
         });
         setTcodeStatus("OPENED AUD-01 · USER LOGIN & ACTIVITY LOG", "success");
         if (input) input.value = "AUD-01";
         return;
       }
-      if (window.erpCurrentUser.is_super_admin) {
-        window.location.assign("/admin.html?view=audit");
-      }
+      window.location.assign("/admin.html?view=audit");
       return;
     }
 
