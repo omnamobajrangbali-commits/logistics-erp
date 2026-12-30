@@ -28,7 +28,8 @@
       credentials: "same-origin",
       cache: "no-store",
       headers,
-      body: opts.body
+      body: opts.body,
+      signal: opts.signal
     });
     if (opts.blob) {
       if (!res.ok) throw new Error(`Download failed (${res.status})`);
@@ -628,14 +629,36 @@
       reader.readAsDataURL(fileObj);
     }
 
+    let importBusy = false;
     async function runImport(mode) {
-      if (!pendingExcelBase64) return;
+      if (!pendingExcelBase64 || importBusy) return;
+      importBusy = true;
       const out = document.getElementById(`${uid}_impOut`);
       const errBtn = document.getElementById(`${uid}_errRptBtn`);
-      out.innerHTML = `<span class="vm2-hint">Processing ${mode}...</span>`;
+      const previewBtn = document.getElementById(`${uid}_previewBtn`);
+      const commitBtn = document.getElementById(`${uid}_commitBtn`);
+      const prevPreviewLabel = previewBtn ? previewBtn.textContent : "Preview";
+      const prevCommitLabel = commitBtn ? commitBtn.textContent : "Commit Import";
+      const showErrorBanner = (msg) => {
+        if (!out) return;
+        out.innerHTML = `<div role="alert" style="margin-top:6px;padding:8px 10px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;border-radius:6px;font-size:12px;font-weight:600;">${esc(msg)}</div>`;
+      };
+
+      if (previewBtn) previewBtn.disabled = true;
+      if (commitBtn) commitBtn.disabled = true;
+      if (mode === "commit" && commitBtn) commitBtn.textContent = "Committing...";
+      if (mode === "preview" && previewBtn) previewBtn.textContent = "Previewing...";
+      if (out) {
+        out.innerHTML = `<span class="vm2-hint" data-vm2-processing="1">Processing ${esc(mode)}...</span>`;
+      }
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      let completedOk = false;
       try {
         const res = await apiReq(`/api/vehicle-master-v2/excel/import`, {
           method: "POST",
+          signal: controller.signal,
           body: {
             mode,
             conflictMode: document.getElementById(`${uid}_conflictMode`).value,
@@ -643,18 +666,37 @@
             fileBase64: pendingExcelBase64
           }
         });
+        completedOk = true;
         lastImportErrors = Array.isArray(res.errors) ? res.errors : [];
-        errBtn.hidden = !lastImportErrors.length;
+        if (errBtn) errBtn.hidden = !lastImportErrors.length;
         if (mode === "preview") {
           out.innerHTML = `<div class="vm2-hint"><strong>Preview:</strong> ${res.totalRows} row(s), ${res.validCount} valid, ${res.errorCount} error(s).</div>` +
             (lastImportErrors.length ? `<ul style="font-size:11.5px;color:#991b1b;margin:4px 0 0;padding-left:18px;">${lastImportErrors.slice(0, 8).map((e) => `<li>Row ${e.row} · ${esc(e.field)}: ${esc(e.description)}</li>`).join("")}</ul>` : "");
         } else {
-          out.innerHTML = `<div class="vm2-hint" style="color:#166534;"><strong>Import done:</strong> ${res.inserted} added, ${res.updated} updated, ${res.skipped} skipped, ${res.errorCount} error(s).</div>`;
+          out.innerHTML = `<div class="vm2-hint" style="color:#166534;padding:8px 10px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:6px;"><strong>Import done:</strong> ${res.inserted} added, ${res.updated} updated, ${res.skipped} skipped, ${res.errorCount} error(s).</div>`;
           loadRegister(true);
           openExcelModal();
         }
       } catch (err) {
-        out.innerHTML = `<span style="color:#b91c1c;font-size:12px;">${esc(err.message)}</span>`;
+        if (err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")))) {
+          showErrorBanner("Import request timed out after 30 seconds. Please retry or check server/database availability.");
+        } else {
+          showErrorBanner(err?.message || "Excel import failed. Please try again.");
+        }
+      } finally {
+        clearTimeout(timeoutId);
+        importBusy = false;
+        if (previewBtn) {
+          previewBtn.disabled = !pendingExcelBase64;
+          previewBtn.textContent = prevPreviewLabel;
+        }
+        if (commitBtn) {
+          commitBtn.disabled = !pendingExcelBase64;
+          commitBtn.textContent = prevCommitLabel;
+        }
+        if (!completedOk && out && out.querySelector('[data-vm2-processing="1"]')) {
+          out.innerHTML = "";
+        }
       }
     }
 

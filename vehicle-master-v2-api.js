@@ -248,10 +248,10 @@ function sanitizeInput(rawData, rawStatus) {
   };
 }
 
-async function validateInactiveLookups(pool, cid, data) {
+async function validateInactiveLookups(pool, cid, data, sharedCache = null) {
   const errs = [];
   const fieldErrs = [];
-  const checked = new Map();
+  const checked = sharedCache || new Map();
   for (const fld of schema.FIELDS) {
     if (fld.type !== "lookup" || !fld.lookup) continue;
     const val = clean(data[fld.key], 200);
@@ -590,18 +590,51 @@ async function handle(ctx) {
       const body = await readBody(req, 12 * 1024 * 1024);
       const mode = clean(body.mode, 16).toLowerCase() === "commit" ? "commit" : "preview";
       const conflictMode = clean(body.conflictMode, 16).toLowerCase() === "update" ? "update" : "skip";
-      const parsed = await parseExcelBase64(body.fileBase64);
+      let parsed;
+      try {
+        parsed = await parseExcelBase64(body.fileBase64);
+      } catch (parseErr) {
+        return sendJson(res, 400, { success: false, error: parseErr?.message || "Invalid Excel file." });
+      }
       const errors = [];
       const valid = [];
 
-      for (const item of parsed) {
-        const resSan = sanitizeInput(item.raw, item.raw.record_status || "ACTIVE");
-        const lkpErr = await validateInactiveLookups(pool, cid, resSan.data);
+      // Sanitize rows first so we only fetch lookup targets actually referenced in this workbook.
+      const sanitizedRows = parsed.map((item) => ({
+        rowNum: item.rowNum,
+        resSan: sanitizeInput(item.raw, item.raw.record_status || "ACTIVE")
+      }));
+
+      const lookupCache = new Map();
+      const neededLookups = new Set();
+      for (const fld of schema.FIELDS) {
+        if (fld.type !== "lookup" || !fld.lookup) continue;
+        const used = sanitizedRows.some(({ resSan }) =>
+          clean(resSan.data[fld.key], 200) ||
+          clean(resSan.data[`${fld.key}_id`], 64) ||
+          clean(resSan.data[`${fld.key}_code`], 80)
+        );
+        if (used) neededLookups.add(fld.lookup);
+      }
+      // Pre-warm all distinct lookup tables in parallel outside any DB transaction.
+      await Promise.all(
+        [...neededLookups].map(async (target) => {
+          try {
+            const lRes = await stdDeps.fetchLookupResult(pool, cid, target, { activeOnly: false, limit: 500 });
+            lookupCache.set(target, Array.isArray(lRes?.records) ? lRes.records : []);
+          } catch {
+            lookupCache.set(target, []);
+          }
+        })
+      );
+
+      for (const { rowNum, resSan } of sanitizedRows) {
+        const lkpErr = await validateInactiveLookups(pool, cid, resSan.data, lookupCache);
         const allFieldErrs = [...resSan.fieldErrors, ...lkpErr.fieldErrors];
         if (allFieldErrs.length) {
-          for (const fe of allFieldErrs) errors.push({ row: item.rowNum, ...fe });
+          for (const fe of allFieldErrs) errors.push({ row: rowNum, ...fe });
         } else {
-          valid.push({ rowNum: item.rowNum, parsed: resSan });
+          valid.push({ rowNum, parsed: resSan });
         }
       }
 
@@ -617,39 +650,100 @@ async function handle(ctx) {
       }
 
       let inserted = 0, updated = 0, skipped = 0;
-      for (const item of valid) {
-        const p = item.parsed;
-        const exist = await pool.query(`SELECT vehicle_pk FROM public.erp_vehicle_master_v2 WHERE company_id=$1 AND reg_no=$2`, [cid, p.reg_no]);
-        if (exist.rows?.length) {
-          if (conflictMode === "update") {
-            await pool.query(
-              `UPDATE public.erp_vehicle_master_v2
-               SET display_name=$3, category_name=$4, make_name=$5, ownership_name=$6, branch_name=$7,
-                   status=$8, data=$9::jsonb, remarks=$10, updated_by=$11, updated_by_label=$12, updated_at=NOW()
-               WHERE company_id=$1 AND vehicle_pk=$2`,
-              [cid, exist.rows[0].vehicle_pk, p.display_name, p.category_name, p.make_name, p.ownership_name, p.branch_name, p.status, JSON.stringify(p.data), p.remarks, actorId, actorName]
-            );
-            updated++;
-          } else {
-            skipped++;
-          }
-        } else {
-          const code = clean(p.data.vehicle_code, 40).toUpperCase() || await nextVehicleCode(pool, cid);
-          p.data.vehicle_id = code;
-          await pool.query(
-            `INSERT INTO public.erp_vehicle_master_v2
-              (company_id, vehicle_code, reg_no, display_name, category_name, make_name, ownership_name, branch_name, status, data, remarks, created_by, created_by_label, updated_by, updated_by_label)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$12,$13)`,
-            [cid, code, p.reg_no, p.display_name, p.category_name, p.make_name, p.ownership_name, p.branch_name, p.status, JSON.stringify(p.data), p.remarks, actorId, actorName]
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SET LOCAL lock_timeout = '5000'");
+        await client.query("SET LOCAL statement_timeout = '20000'");
+
+        const uniqueRegNos = [...new Set(valid.map((item) => item.parsed.reg_no).filter(Boolean))];
+        const existingMap = new Map();
+        if (uniqueRegNos.length) {
+          const existRes = await client.query(
+            `SELECT vehicle_pk, reg_no FROM public.erp_vehicle_master_v2 WHERE company_id=$1 AND reg_no = ANY($2::text[])`,
+            [cid, uniqueRegNos]
           );
-          inserted++;
+          for (const row of existRes.rows || []) {
+            existingMap.set(row.reg_no, row.vehicle_pk);
+          }
         }
+
+        // Pre-reserve auto-generated vehicle codes in one atomic query to avoid per-row sequence round-trips.
+        const plannedNewAuto = new Set();
+        for (const item of valid) {
+          const reg = item.parsed.reg_no;
+          if (existingMap.has(reg) || plannedNewAuto.has(reg)) continue;
+          const explicitCode = clean(item.parsed.data.vehicle_code, 40).toUpperCase();
+          if (!explicitCode) plannedNewAuto.add(reg);
+        }
+        let nextAutoSeq = 0;
+        if (plannedNewAuto.size > 0) {
+          const seqRes = await client.query(
+            `INSERT INTO public.erp_vehicle_master_v2_seq (company_id, last_no)
+             VALUES ($1, $2)
+             ON CONFLICT (company_id)
+             DO UPDATE SET last_no = public.erp_vehicle_master_v2_seq.last_no + $2
+             RETURNING last_no`,
+            [cid, plannedNewAuto.size]
+          );
+          const endNo = Number(seqRes.rows?.[0]?.last_no || plannedNewAuto.size);
+          nextAutoSeq = endNo - plannedNewAuto.size + 1;
+        }
+
+        for (const item of valid) {
+          const p = item.parsed;
+          const existingPk = existingMap.get(p.reg_no);
+          if (existingPk) {
+            if (conflictMode === "update") {
+              await client.query(
+                `UPDATE public.erp_vehicle_master_v2
+                 SET display_name=$3, category_name=$4, make_name=$5, ownership_name=$6, branch_name=$7,
+                     status=$8, data=$9::jsonb, remarks=$10, updated_by=$11, updated_by_label=$12, updated_at=NOW()
+                 WHERE company_id=$1 AND vehicle_pk=$2`,
+                [cid, existingPk, p.display_name, p.category_name, p.make_name, p.ownership_name, p.branch_name, p.status, JSON.stringify(p.data), p.remarks, actorId, actorName]
+              );
+              updated++;
+            } else {
+              skipped++;
+            }
+          } else {
+            const explicitCode = clean(p.data.vehicle_code, 40).toUpperCase();
+            const code = explicitCode || `VEH-${String(nextAutoSeq++).padStart(4, "0")}`;
+            p.data.vehicle_id = code;
+            const insRes = await client.query(
+              `INSERT INTO public.erp_vehicle_master_v2
+                (company_id, vehicle_code, reg_no, display_name, category_name, make_name, ownership_name, branch_name, status, data, remarks, created_by, created_by_label, updated_by, updated_by_label)
+               VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12,$13,$12,$13)
+               RETURNING vehicle_pk`,
+              [cid, code, p.reg_no, p.display_name, p.category_name, p.make_name, p.ownership_name, p.branch_name, p.status, JSON.stringify(p.data), p.remarks, actorId, actorName]
+            );
+            if (insRes.rows?.[0]?.vehicle_pk) {
+              existingMap.set(p.reg_no, insRes.rows[0].vehicle_pk);
+            }
+            inserted++;
+          }
+        }
+
+        await client.query(
+          `INSERT INTO public.erp_vehicle_master_v2_imports (company_id, file_name, import_mode, total_rows, inserted_count, updated_count, skipped_count, error_count, error_details, imported_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)`,
+          [cid, clean(body.fileName || "upload.xlsx", 200), conflictMode, parsed.length, inserted, updated, skipped, errors.length, JSON.stringify(errors.slice(0, 100)), actorName]
+        );
+        await client.query("COMMIT");
+      } catch (txErr) {
+        await client.query("ROLLBACK").catch(() => {});
+        const code = String(txErr?.code || "");
+        if (code === "57014" || code === "55P03" || /timeout/i.test(String(txErr?.message || ""))) {
+          return sendJson(res, 503, { success: false, error: "Import timed out due to database busy/lock. No partial data was saved. Please retry." });
+        }
+        if (code === "23505" || code === "22P02" || code === "23514") {
+          return sendJson(res, 400, { success: false, error: txErr?.detail || txErr?.message || "Invalid or duplicate vehicle record in Excel file." });
+        }
+        console.error("VEHICLE MASTER V2 COMMIT ERROR:", txErr?.message || txErr);
+        return sendJson(res, 500, { success: false, error: "Vehicle Master Excel commit failed. Transaction rolled back safely." });
+      } finally {
+        client.release();
       }
-      await pool.query(
-        `INSERT INTO public.erp_vehicle_master_v2_imports (company_id, file_name, import_mode, total_rows, inserted_count, updated_count, skipped_count, error_count, error_details, imported_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10)`,
-        [cid, clean(body.fileName || "upload.xlsx", 200), conflictMode, parsed.length, inserted, updated, skipped, errors.length, JSON.stringify(errors.slice(0, 100)), actorName]
-      );
       return sendJson(res, 200, { success: true, totalRows: parsed.length, inserted, updated, skipped, errorCount: errors.length, errors });
     }
 
