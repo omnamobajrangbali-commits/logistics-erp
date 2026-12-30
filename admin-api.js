@@ -86,6 +86,7 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
    eventType:parsedQ.get("eventType")||"",
    category:parsedQ.get("category")||"",
    q:parsedQ.get("q")||"",
+   sort:parsedQ.get("sort")||"desc",
    page:parsedQ.get("page")||1,
    limit:parsedQ.get("limit")||100
   };

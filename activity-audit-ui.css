@@ -296,6 +296,96 @@
   border: 1px solid #f3d296;
 }
 
+.aud-badge.is-form_open {
+  background: #f0effc;
+  color: #4935a8;
+  border: 1px solid #cfc9f5;
+}
+
+.aud-kpi-row.is-five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 1080px) {
+  .aud-kpi-row.is-five {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+}
+
+.aud-exp-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #b7cfe5;
+  background: #eef6fd;
+  color: #0e4e82;
+  border-radius: 5px;
+  font-weight: 800;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aud-exp-btn:hover {
+  background: #dcecfb;
+}
+
+.aud-sess-row.is-expanded > td {
+  background: #eef6fd;
+  border-bottom-color: #c2d9ee;
+}
+
+.aud-timeline-tr > td {
+  background: #f7fbff;
+  padding: 12px 16px 14px 40px;
+  border-bottom: 2px solid #c5d9ec;
+}
+
+.aud-timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  color: #214566;
+}
+
+.aud-subtable {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  border: 1px solid #d5e2ee;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+.aud-subtable th {
+  position: static;
+  background: #e9f2fa;
+  color: #1f4263;
+  font-size: 10px;
+  padding: 7px 9px;
+  border-bottom: 1px solid #cbdbe9;
+}
+
+.aud-subtable td {
+  padding: 7px 9px;
+  border-bottom: 1px solid #eaf1f7;
+}
+
+.aud-subtable tr:last-child td {
+  border-bottom: 0;
+}
+
+.aud-sess-date {
+  font-weight: 800;
+  color: #123352;
+  white-space: nowrap;
+}
+
 .aud-link-btn {
   border: 1px solid #b7d2eb;
   background: #eef6fd;

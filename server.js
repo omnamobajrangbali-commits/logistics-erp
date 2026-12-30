@@ -669,7 +669,8 @@ if (req.method === "GET" && urlPath === "/api/health") {
             || urlPath === "/api/admin/activity/logins"
             || urlPath === "/api/admin/activity/actions"
             || urlPath === "/api/activity/me/logins"
-            || urlPath === "/api/activity/me/actions";
+            || urlPath === "/api/activity/me/actions"
+            || urlPath === "/api/activity/visit";
         if (!auditSkip) {
             res.on("finish", () => {
                 if (res.statusCode < 200 || res.statusCode >= 300) return;
@@ -711,6 +712,33 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 }, hasDatabaseConfig);
             });
         }
+        // Authenticated form/screen visit tracking (never trusts client-supplied user identity).
+        if (req.method === "POST" && urlPath === "/api/activity/visit") {
+            let d = {};
+            try { d = await readBody(req, 4096); } catch { return deny(res, 400, "INVALID REQUEST"); }
+            const formCode = String(d?.formCode || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 32) || "SYS-01";
+            const formName = String(d?.formName || formCode).trim().slice(0, 120);
+            const visitCid = Number(req.headers["x-company-id"] || d?.companyId || session.companyId || 0) || null;
+            const visitBid = Number(req.headers["x-branch-id"] || d?.branchId || session.branchId || 0) || null;
+            const visitFy = String(req.headers["x-financial-year"] || d?.financialYear || "").trim().slice(0, 24) || null;
+            await activityAudit.logActivity(pool, {
+                userId: user.user_id,
+                username: user.username,
+                fullName: user.full_name,
+                sessionId: activityAudit.safeSessionId(authToken),
+                companyId: visitCid,
+                branchId: visitBid,
+                financialYear: visitFy,
+                category: "NAVIGATION",
+                eventType: "FORM_OPEN",
+                formCode,
+                recordCode: formCode,
+                summary: `Opened ${formCode}${formName && formName !== formCode ? " · " + formName : ""}`,
+                ipAddress: activityAudit.getClientIp(req),
+                userAgent: activityAudit.getUserAgent(req)
+            }, hasDatabaseConfig);
+            return sendJson(res, 200, { success: true });
+        }
         // Self-scoped activity audit routes (any authenticated user can inspect ONLY their own login history & actions).
         if (urlPath.startsWith("/api/activity/me/")) {
             const parsedQ = new URL(req.url, "http://127.0.0.1").searchParams;
@@ -722,6 +750,7 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 formCode: parsedQ.get("formCode") || "",
                 eventType: parsedQ.get("eventType") || "",
                 q: parsedQ.get("q") || "",
+                sort: parsedQ.get("sort") || "desc",
                 page: parsedQ.get("page") || 1,
                 limit: parsedQ.get("limit") || 50
             };

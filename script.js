@@ -62,6 +62,7 @@ document.addEventListener("DOMContentLoaded", function () {
         delete document.documentElement.dataset.periodTo;
         document.body.classList.remove("erp-fullscreen-lock");
         window.erpWindowManager?.clearAll?.();
+        window.erpCloseGroupExcelModal?.();
         const moduleHost = document.getElementById("companyModuleContainer");
         if (moduleHost) { moduleHost.classList.remove("ef-fullscreen-host"); moduleHost.replaceChildren(); }
         if (companyCreationPanel) { companyCreationPanel.classList.remove("company-form-fullscreen"); companyCreationPanel.hidden = true; }
@@ -154,6 +155,35 @@ document.addEventListener("DOMContentLoaded", function () {
         headerUserPillText.textContent = tLabel ? `User: ${uname} · Login ${tLabel}` : `User: ${uname}`;
         headerUserPill.hidden = false;
     }
+    let lastVisitKey = "";
+    let lastVisitAt = 0;
+    window.erpTrackFormVisit = function (formCode, formName) {
+        try {
+            if (!window.erpCurrentUser) return;
+            const code = String(formCode || "").trim().toUpperCase().slice(0, 32);
+            if (!code || code === "AUD-01") return;
+            const now = Date.now();
+            if (code === lastVisitKey && now - lastVisitAt < 3000) return;
+            lastVisitKey = code;
+            lastVisitAt = now;
+            const headers = { "Content-Type": "application/json" };
+            const activeCid = document.documentElement.dataset.activeCompanyId || "";
+            if (/^\d+$/.test(activeCid) && Number(activeCid) > 0) headers["x-company-id"] = activeCid;
+            const activeBid = document.documentElement.dataset.activeBranchId || document.getElementById("activeBranchSelect")?.value || "";
+            if (/^\d+$/.test(String(activeBid)) && Number(activeBid) > 0) headers["x-branch-id"] = String(activeBid);
+            const activeFy = document.documentElement.dataset.financialYear || "";
+            if (activeFy) headers["x-financial-year"] = activeFy;
+            const fetchFn = window.erpPreviewDemo?.fetch || window.fetch;
+            fetchFn("/api/activity/visit", {
+                method: "POST",
+                credentials: "include",
+                cache: "no-store",
+                headers,
+                body: JSON.stringify({ formCode: code, formName: String(formName || code).slice(0, 120) })
+            }).catch(() => {});
+        } catch {}
+    };
+
     if (headerUserPill) {
         headerUserPill.addEventListener("click", () => {
             if (!window.erpCurrentUser) return;
@@ -2732,6 +2762,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
     if (opts.inSplit && window.erpWindowManager?.setSplitMode) {
       window.erpWindowManager.setSplitMode(true);
+    }
+
+    if (window.erpCurrentUser && !["AUD-01"].includes(code)) {
+      const dirEntry = TCODE_DIRECTORY.find(x => x.code === code);
+      window.erpTrackFormVisit?.(code, dirEntry?.title || code);
     }
 
     if (code === "CMP-00") {

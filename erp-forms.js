@@ -1956,6 +1956,7 @@ function renderCentralizedMasterWorkspace(host){
     closedAt:null
    });
    focusedActiveKey=item.key;
+   window.erpTrackFormVisit?.(item.activeCode||item.seqCode,stdSchema?.title||item.name);
    actions[item.activeCode]();
    return;
   }
@@ -2254,10 +2255,54 @@ function renderCentralizedMasterWorkspace(host){
    return [...byCode.values()];
   }
 
+  function isMasterWorkspaceActive(){
+   const gw=document.getElementById("erpGateway");
+   const lp=document.getElementById("erpLoginPanel");
+   const cp=document.getElementById("companyAccessPanel");
+   const ws=document.getElementById("erpWorkspace");
+   if(gw&&!gw.hidden)return false;
+   if(lp&&!lp.hidden)return false;
+   if(cp&&!cp.hidden)return false;
+   if(!ws||ws.hidden)return false;
+   if(!window.erpCurrentUser)return false;
+   const activeCid=cid();
+   if(!/^\d+$/.test(activeCid)||Number(activeCid)<1)return false;
+   return true;
+  }
+
+  function closeActiveGroupExcelModal(){
+   document.getElementById("efGroupExcelModal")?.remove();
+   document.getElementById("erpBulkPrintOverlay")?.remove();
+  }
+  window.erpCloseGroupExcelModal=closeActiveGroupExcelModal;
+
+  if(!window.__efGxmObserverAttached){
+   window.__efGxmObserverAttached=true;
+   const checkUnmount=()=>{
+    if(document.getElementById("efGroupExcelModal")&&!isMasterWorkspaceActive()){
+     closeActiveGroupExcelModal();
+    }
+   };
+   const obs=new MutationObserver(checkUnmount);
+   const startObs=()=>{
+    ["erpGateway","erpLoginPanel","companyAccessPanel","erpWorkspace"].forEach(id=>{
+     const el=document.getElementById(id);
+     if(el)obs.observe(el,{attributes:true,attributeFilter:["hidden","class"]});
+    });
+    obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-active-company-id","data-active-user-id"]});
+   };
+   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",startObs,{once:true});
+   else startObs();
+  }
+
   async function openGroupExcelModal(grp){
    if(!grp)return;
+   if(!isMasterWorkspaceActive()){
+    closeActiveGroupExcelModal();
+    return;
+   }
    const gNum=String(grp.num||"").padStart(2,"0");
-   document.getElementById("efGroupExcelModal")?.remove();
+   closeActiveGroupExcelModal();
    const backdrop=document.createElement("div");
    backdrop.id="efGroupExcelModal";
    backdrop.className="ef-gxm-backdrop";
@@ -2276,6 +2321,8 @@ function renderCentralizedMasterWorkspace(host){
     const h={...extra};
     const activeCid=cid();
     if(/^\d+$/.test(activeCid)&&Number(activeCid)>0)h["x-company-id"]=activeCid;
+    const activeBid=document.documentElement.dataset.activeBranchId||document.getElementById("activeBranchSelect")?.value||"";
+    if(/^\d+$/.test(String(activeBid))&&Number(activeBid)>0)h["x-branch-id"]=String(activeBid);
     return h;
    };
 
@@ -2457,7 +2504,17 @@ function renderCentralizedMasterWorkspace(host){
     const tid=setTimeout(()=>ac.abort(),30000);
     try{
      const resp=await fetch("/api/master-relationships/graph",{cache:"no-store",credentials:"same-origin",headers:relHeaders(),signal:ac.signal});
-     if(!resp.ok||!backdrop.isConnected)return;
+     if(resp.status===401){
+      closeActiveGroupExcelModal();
+      return;
+     }
+     if(!resp.ok){
+      let errMsg=`Could not load live DB row counts (HTTP ${resp.status}).`;
+      try{const ej=await resp.json();if(ej?.message||ej?.error)errMsg=ej.message||ej.error;}catch{}
+      if(backdrop.isConnected)showErr(errMsg);
+      return;
+     }
+     if(!backdrop.isConnected)return;
      const data=await resp.json();
      const nodes=(data.masters||[]).filter(m=>String(m.group||"").padStart(2,"0")===gNum);
      if(!nodes.length||!backdrop.isConnected)return;
@@ -2711,6 +2768,10 @@ function renderCentralizedMasterWorkspace(host){
   const grpExcelBtn=t.closest("#efMstGrpExcelBtn, .mst2-grp-xlsx-btn");
   if(grpExcelBtn&&host.contains(grpExcelBtn)){
    ev.preventDefault();
+   if(!isMasterWorkspaceActive()){
+    closeActiveGroupExcelModal();
+    return;
+   }
    const reqNum=String(grpExcelBtn.dataset.grpNum||"").padStart(2,"0");
    const grp=standardMasterGroups.find(g=>String(g.num||"").padStart(2,"0")===reqNum)
     ||standardMasterGroups.find(g=>g.id===selectedGroupId)

@@ -10,13 +10,14 @@ document.addEventListener("DOMContentLoaded",()=>{
   const safeV=({users:1,permissions:1,roles:1,company:1,audit:1,twofa:1})[v]?v:"users";
   document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="view-"+safeV);
   document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===safeV));
-  $("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"User Login & Activity Trail (AUD-01)",twofa:"2FA Security Setup"})[safeV];
+  $("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"Login & Activity Tracker (AUD-01)",twofa:"2FA Security Setup"})[safeV];
   if(safeV==="audit"&&window.ErpActivityAudit&&$("audAdminPanel")){
    if(!auditWidget)auditWidget=window.ErpActivityAudit.mount($("audAdminPanel"),{scope:"admin",initialTab:"logins"});
    else auditWidget.refresh();
   }
  }
  document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
+ $("adminOpenAudTrackerBtn")?.addEventListener("click",()=>showView("audit"));
  const companyLabel=x=>x.company_legal_name||x.trade_display_name||("COMPANY "+x.company_id);
  function fillCompanies(){
   const options=companies.map(x=>'<option value="'+esc(x.company_id)+'">'+esc(companyLabel(x))+'</option>').join("");

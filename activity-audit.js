@@ -12,9 +12,9 @@ let schemaPromise = null;
 const SENSITIVE_KEY_RE = /(password|passwd|pwd|totp|backup[_-]?code|cookie|token|session|authorization|api[_-]?key|secret|challenge|private[_-]?key|credential|password_hash|salt)/i;
 const IGNORED_DIFF_KEYS = new Set(["csrf", "tcode_command", "_csrf", "timestamp", "ts"]);
 
-const ALLOWED_CATEGORIES = new Set(["AUTH", "FORM_ACTION", "EXCEL_IO", "APPROVAL", "EXPORT", "SECURITY"]);
+const ALLOWED_CATEGORIES = new Set(["AUTH", "FORM_ACTION", "EXCEL_IO", "APPROVAL", "EXPORT", "SECURITY", "NAVIGATION"]);
 const ALLOWED_EVENT_TYPES = new Set([
-    "LOGIN_SUCCESS", "LOGIN_FAILED", "LOGOUT",
+    "LOGIN_SUCCESS", "LOGIN_FAILED", "LOGOUT", "FORM_OPEN",
     "CREATE", "UPDATE", "DELETE", "BULK_DELETE", "STATUS_CHANGE",
     "EXCEL_IMPORT", "EXCEL_EXPORT", "APPROVE", "REJECT"
 ]);
@@ -528,6 +528,7 @@ function filterMemorySessions(filters, scopeUser, activeSessionsMap) {
                 loginTime: null,
                 logoutTime: null,
                 lastEventTime: row.event_time,
+                formsVisitedCount: 0,
                 actionsCount: 0,
                 isActive: false
             });
@@ -542,6 +543,8 @@ function filterMemorySessions(filters, scopeUser, activeSessionsMap) {
             s.branchId = s.branchId || row.branch_id;
         } else if (row.event_type === "LOGOUT") {
             s.logoutTime = row.event_time;
+        } else if (row.event_type === "FORM_OPEN" || row.category === "NAVIGATION") {
+            s.formsVisitedCount++;
         } else if (row.category !== "AUTH") {
             s.actionsCount++;
         }
@@ -582,10 +585,31 @@ function filterMemorySessions(filters, scopeUser, activeSessionsMap) {
 
     const limit = Math.min(500, Math.max(1, Number(filters.limit) || 100));
     list = list.slice(0, limit);
+
+    const uniqueUserSet = new Set(list.map(x => String(x.userId || x.username || "")).filter(Boolean));
+    const failedAttempts = memoryLog.filter(r => {
+        if (r.event_type !== "LOGIN_FAILED") return false;
+        if (userIdFilter && String(r.user_id || "") !== userIdFilter && !String(r.username || "").toLowerCase().includes(userIdFilter.toLowerCase())) return false;
+        if (fromIso && r.event_time < fromIso) return false;
+        if (toIso && r.event_time > toIso) return false;
+        return true;
+    }).length;
+    const formsVisited = list.reduce((sum, x) => sum + Number(x.formsVisitedCount || 0), 0);
+    const totalActions = list.reduce((sum, x) => sum + Number(x.actionsCount || 0), 0);
+    const activeCount = list.filter(x => x.isActive).length;
+
     return {
         sessions: list,
         totalLogins: list.length,
-        activeCount: list.filter(x => x.isActive).length
+        activeCount,
+        summary: {
+            totalLogins: list.length,
+            uniqueUsers: uniqueUserSet.size,
+            formsVisited,
+            totalActions,
+            failedAttempts,
+            activeCount
+        }
     };
 }
 
@@ -631,7 +655,8 @@ async function getLoginSessions(pool, filters = {}, { hasDatabaseConfig = true, 
             COALESCE(MIN(CASE WHEN l.event_type = 'LOGIN_SUCCESS' THEN l.event_time END), MIN(l.event_time)) AS login_time,
             MAX(CASE WHEN l.event_type = 'LOGOUT' THEN l.event_time END) AS logout_time,
             MAX(l.event_time) AS last_event_time,
-            COUNT(*) FILTER (WHERE l.category <> 'AUTH')::int AS actions_count
+            COUNT(*) FILTER (WHERE l.event_type = 'FORM_OPEN' OR l.category = 'NAVIGATION')::int AS forms_visited_count,
+            COUNT(*) FILTER (WHERE l.category NOT IN ('AUTH','NAVIGATION') AND l.event_type <> 'FORM_OPEN')::int AS actions_count
          FROM public.erp_user_activity_log l
          WHERE ${where.join(" AND ")}
          GROUP BY l.session_id
@@ -639,6 +664,23 @@ async function getLoginSessions(pool, filters = {}, { hasDatabaseConfig = true, 
          LIMIT $${params.length + 1}`,
         [...params, limit]
     );
+
+    const failWhere = ["event_type = 'LOGIN_FAILED'"];
+    const failParams = [];
+    if (userIdFilter) {
+        failParams.push(userIdFilter);
+        failWhere.push(`(user_id = $${failParams.length} OR LOWER(COALESCE(username,'')) LIKE '%' || LOWER($${failParams.length}) || '%')`);
+    }
+    if (fromIso) {
+        failParams.push(fromIso);
+        failWhere.push(`event_time >= $${failParams.length}::timestamptz`);
+    }
+    if (toIso) {
+        failParams.push(toIso);
+        failWhere.push(`event_time <= $${failParams.length}::timestamptz`);
+    }
+    const failRes = await pool.query(`SELECT COUNT(*)::int AS cnt FROM public.erp_user_activity_log WHERE ${failWhere.join(" AND ")}`, failParams);
+    const failedAttempts = Number(failRes.rows[0]?.cnt || 0);
 
     const nowMs = Date.now();
     let sessions = res.rows.map(r => {
@@ -661,6 +703,7 @@ async function getLoginSessions(pool, filters = {}, { hasDatabaseConfig = true, 
             loginTime: loginIso,
             logoutTime: logoutIso,
             lastEventTime: lastIso,
+            formsVisitedCount: Number(r.forms_visited_count || 0),
             actionsCount: Number(r.actions_count || 0),
             isActive,
             status: isActive ? "ACTIVE" : (logoutIso ? "LOGGED_OUT" : "ENDED"),
@@ -672,10 +715,23 @@ async function getLoginSessions(pool, filters = {}, { hasDatabaseConfig = true, 
     if (statusFilter === "active") sessions = sessions.filter(s => s.isActive);
     else if (statusFilter === "logged_out") sessions = sessions.filter(s => !s.isActive);
 
+    const uniqueUserSet = new Set(sessions.map(x => String(x.userId || x.username || "")).filter(Boolean));
+    const formsVisited = sessions.reduce((sum, x) => sum + Number(x.formsVisitedCount || 0), 0);
+    const totalActions = sessions.reduce((sum, x) => sum + Number(x.actionsCount || 0), 0);
+    const activeCount = sessions.filter(x => x.isActive).length;
+
     return {
         sessions,
         totalLogins: sessions.length,
-        activeCount: sessions.filter(x => x.isActive).length
+        activeCount,
+        summary: {
+            totalLogins: sessions.length,
+            uniqueUsers: uniqueUserSet.size,
+            formsVisited,
+            totalActions,
+            failedAttempts,
+            activeCount
+        }
     };
 }
 
@@ -707,6 +763,12 @@ function filterMemoryActions(filters, scopeUser) {
             if (!hay.includes(q)) return false;
         }
         return true;
+    });
+
+    const isAsc = String(filters.sort || "desc").toLowerCase() === "asc";
+    matched.sort((a, b) => {
+        if (a.event_time === b.event_time) return 0;
+        return isAsc ? (a.event_time > b.event_time ? 1 : -1) : (a.event_time < b.event_time ? 1 : -1);
     });
 
     const total = matched.length;
@@ -775,6 +837,8 @@ async function getFormActions(pool, filters = {}, { hasDatabaseConfig = true, sc
         where.push(`(COALESCE(username,'') ILIKE $${idx} OR COALESCE(full_name,'') ILIKE $${idx} OR COALESCE(form_code,'') ILIKE $${idx} OR COALESCE(record_code,'') ILIKE $${idx} OR COALESCE(record_id,'') ILIKE $${idx} OR COALESCE(summary,'') ILIKE $${idx})`);
     }
 
+    const isAsc = String(filters.sort || "desc").toLowerCase() === "asc";
+    const orderSql = isAsc ? "event_time ASC, id ASC" : "event_time DESC, id DESC";
     const whereSql = where.join(" AND ");
     const [countRes, rowsRes, fcRes] = await Promise.all([
         pool.query(`SELECT COUNT(*)::int AS cnt FROM public.erp_user_activity_log WHERE ${whereSql}`, params),
@@ -785,7 +849,7 @@ async function getFormActions(pool, filters = {}, { hasDatabaseConfig = true, sc
                     summary, changed_fields, ip_address, user_agent
              FROM public.erp_user_activity_log
              WHERE ${whereSql}
-             ORDER BY event_time DESC, id DESC
+             ORDER BY ${orderSql}
              LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
             [...params, limit, offset]
         ),
@@ -823,8 +887,30 @@ async function buildActivityExportWorkbook(pool, filters = {}, opts = {}) {
         row.height = 24;
     };
 
+    const wsSummary = wb.addWorksheet("SUMMARY");
+    wsSummary.columns = [
+        { header: "Metric", key: "metric", width: 28 },
+        { header: "Value", key: "value", width: 28 }
+    ];
+    styleHeader(wsSummary.getRow(1));
+    const sm = sessData.summary || {};
+    wsSummary.addRow({ metric: "Report Generated (ISO)", value: safeExcelCell(new Date().toISOString()) });
+    wsSummary.addRow({ metric: "Filter From", value: safeExcelCell(filters.from || "ALL") });
+    wsSummary.addRow({ metric: "Filter To", value: safeExcelCell(filters.to || "ALL") });
+    wsSummary.addRow({ metric: "Filter User ID", value: safeExcelCell(filters.userId || "ALL") });
+    wsSummary.addRow({ metric: "Filter Form Code", value: safeExcelCell(filters.formCode || "ALL") });
+    wsSummary.addRow({ metric: "Filter Event Type", value: safeExcelCell(filters.eventType || "ALL") });
+    wsSummary.addRow({ metric: "Total Logins", value: Number(sm.totalLogins ?? sessData.totalLogins ?? 0) });
+    wsSummary.addRow({ metric: "Unique Users", value: Number(sm.uniqueUsers ?? 0) });
+    wsSummary.addRow({ metric: "Active Sessions", value: Number(sm.activeCount ?? sessData.activeCount ?? 0) });
+    wsSummary.addRow({ metric: "Forms Visited", value: Number(sm.formsVisited ?? 0) });
+    wsSummary.addRow({ metric: "Total Actions", value: Number(sm.totalActions ?? 0) });
+    wsSummary.addRow({ metric: "Failed Login Attempts", value: Number(sm.failedAttempts ?? 0) });
+    wsSummary.views = [{ state: "frozen", ySplit: 1 }];
+
     const wsSessions = wb.addWorksheet("LOGIN_SESSIONS");
     wsSessions.columns = [
+        { header: "Date", key: "date", width: 14 },
         { header: "Login Time (ISO)", key: "loginTime", width: 24 },
         { header: "Logout / Status", key: "status", width: 22 },
         { header: "Duration", key: "durationLabel", width: 16 },
@@ -834,12 +920,14 @@ async function buildActivityExportWorkbook(pool, filters = {}, opts = {}) {
         { header: "Company ID", key: "companyId", width: 12 },
         { header: "Branch ID", key: "branchId", width: 12 },
         { header: "IP Address", key: "ipAddress", width: 18 },
+        { header: "Forms Visited", key: "formsVisitedCount", width: 14 },
         { header: "Actions Count", key: "actionsCount", width: 14 },
         { header: "Session Ref", key: "sessionId", width: 26 }
     ];
     styleHeader(wsSessions.getRow(1));
     for (const s of sessData.sessions) {
         wsSessions.addRow({
+            date: safeExcelCell(s.loginTime ? String(s.loginTime).slice(0, 10) : ""),
             loginTime: safeExcelCell(s.loginTime || ""),
             status: safeExcelCell(s.isActive ? "ACTIVE SESSION" : (s.logoutTime || "ENDED")),
             durationLabel: safeExcelCell(s.durationLabel),
@@ -849,14 +937,15 @@ async function buildActivityExportWorkbook(pool, filters = {}, opts = {}) {
             companyId: safeExcelCell(s.companyId ?? ""),
             branchId: safeExcelCell(s.branchId ?? ""),
             ipAddress: safeExcelCell(s.ipAddress || ""),
+            formsVisitedCount: Number(s.formsVisitedCount || 0),
             actionsCount: Number(s.actionsCount || 0),
             sessionId: safeExcelCell(s.sessionId || "")
         });
     }
     wsSessions.views = [{ state: "frozen", ySplit: 1 }];
-    wsSessions.autoFilter = "A1:K1";
+    wsSessions.autoFilter = "A1:M1";
 
-    const wsActions = wb.addWorksheet("FORM_ACTIVITY_TRAIL");
+    const wsActions = wb.addWorksheet("ACTIVITY_TIMELINE");
     wsActions.columns = [
         { header: "Time (ISO)", key: "event_time", width: 24 },
         { header: "User ID", key: "user_id", width: 12 },
