@@ -27,6 +27,7 @@ const transportOtcApi = require("./transport-otc-api");
 const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
+const activityAudit = require("./activity-audit");
 const { DEMO_USER, handleDemoRequest } = require("./preview-demo");
 
 const PORT = process.env.PORT || 3000;
@@ -169,7 +170,11 @@ function readBody(req, maxBytes = 65536) {
             chunks.length = 0;
             if (!raw.trim()) return resolve({});
             try {
-                resolve(JSON.parse(raw));
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === "object") {
+                    req._auditBody = activityAudit.sanitizeValue(parsed);
+                }
+                resolve(parsed);
             } catch {
                 reject(Object.assign(new Error("INVALID JSON BODY"), { statusCode: 400 }));
             }
@@ -246,12 +251,12 @@ async function getSession(req) {
     let session = sessions.get(token);
     if (!session) {
         const stored = await pool.query(
-            "SELECT user_id,expires_at,company_id,branch_id,mode,is_demo FROM public.erp_sessions WHERE token_hash=$1 AND expires_at>NOW()",
+            "SELECT user_id,expires_at,company_id,branch_id,mode,is_demo,updated_at FROM public.erp_sessions WHERE token_hash=$1 AND expires_at>NOW()",
             [sessionHash(token)]
         );
         if (!stored.rowCount) return null;
         const row=stored.rows[0];
-        session={userId:Number(row.user_id),expires:new Date(row.expires_at).getTime(),companyId:row.company_id==null?null:Number(row.company_id),branchId:row.branch_id==null?null:Number(row.branch_id),mode:row.mode,isDemo:row.is_demo===true};
+        session={userId:Number(row.user_id),expires:new Date(row.expires_at).getTime(),companyId:row.company_id==null?null:Number(row.company_id),branchId:row.branch_id==null?null:Number(row.branch_id),mode:row.mode,isDemo:row.is_demo===true,loginAt:row.updated_at?new Date(row.updated_at).toISOString():new Date().toISOString()};
         sessions.set(token,session);
     }
     if (session.expires <= Date.now()) { await revokeSession(token); return null; }
@@ -463,6 +468,15 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 return true;
             };
             if (!bumpLimit(userKey, 8) || !bumpLimit(ipKey, 30)) {
+                activityAudit.logActivity(pool, {
+                    username: name,
+                    category: "AUTH",
+                    eventType: "LOGIN_FAILED",
+                    formCode: "AUTH",
+                    summary: `Login rate-limited for user ${name}`,
+                    ipAddress: activityAudit.getClientIp(req),
+                    userAgent: activityAudit.getUserAgent(req)
+                }, hasDatabaseConfig);
                 return deny(res, 429, "TOO MANY ATTEMPTS. TRY AGAIN LATER.");
             }
             const key = userKey;
@@ -470,10 +484,34 @@ if (req.method === "GET" && urlPath === "/api/health") {
             const r = await pool.query("SELECT user_id, full_name, username, password_hash, is_super_admin, can_create_company, COALESCE(totp_enabled, FALSE) AS totp_enabled FROM public.user_master WHERE LOWER(TRIM(username))=$1 AND is_active=TRUE",[name]);
             const u=r.rows[0];
             const valid=await verifyPassword(pw,u?.password_hash || "0".repeat(32)+":"+"0".repeat(128));
-            if(!u || !valid) return deny(res,401,"INVALID USER ID OR PASSWORD");
+            if(!u || !valid) {
+                activityAudit.logActivity(pool, {
+                    userId: u?.user_id ?? null,
+                    username: u?.username || name,
+                    fullName: u?.full_name || null,
+                    category: "AUTH",
+                    eventType: "LOGIN_FAILED",
+                    formCode: "AUTH",
+                    summary: `Failed login attempt for user ${name}`,
+                    ipAddress: activityAudit.getClientIp(req),
+                    userAgent: activityAudit.getUserAgent(req)
+                }, hasDatabaseConfig);
+                return deny(res,401,"INVALID USER ID OR PASSWORD");
+            }
             // TEMPORARY OPERATING POLICY: RAJA ERP is Superadmin-only until
             // delegated users and role-based workflows are formally enabled.
             if (u.is_super_admin !== true) {
+                activityAudit.logActivity(pool, {
+                    userId: u.user_id,
+                    username: u.username,
+                    fullName: u.full_name,
+                    category: "AUTH",
+                    eventType: "LOGIN_FAILED",
+                    formCode: "AUTH",
+                    summary: `Blocked login for non-superadmin user ${u.username}`,
+                    ipAddress: activityAudit.getClientIp(req),
+                    userAgent: activityAudit.getUserAgent(req)
+                }, hasDatabaseConfig);
                 return deny(res, 403, "SUPERADMIN ONLY: USER ACCESS IS TEMPORARILY DISABLED.");
             }
             attempts.delete(key);
@@ -482,10 +520,23 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 return sendJson(res,200,{success:true,requires2FA:true,challengeToken,expiresInMs,username:u.username});
             }
             const token=crypto.randomBytes(32).toString("hex");
+            const loginAt=new Date().toISOString();
             await revokeSession(sessionToken(req));
-            await persistSession(token,{userId:u.user_id,expires:Date.now()+sessionAge,companyId:null,branchId:null,mode:"admin"});
+            await persistSession(token,{userId:u.user_id,expires:Date.now()+sessionAge,companyId:null,branchId:null,mode:"admin",loginAt});
+            activityAudit.logActivity(pool, {
+                userId: u.user_id,
+                username: u.username,
+                fullName: u.full_name,
+                sessionId: activityAudit.safeSessionId(token),
+                category: "AUTH",
+                eventType: "LOGIN_SUCCESS",
+                formCode: "AUTH",
+                summary: `Signed in as ${u.username}`,
+                ipAddress: activityAudit.getClientIp(req),
+                userAgent: activityAudit.getUserAgent(req)
+            }, hasDatabaseConfig);
             res.setHeader("Set-Cookie",cookie(token,req));
-            return sendJson(res,200,{success:true,user:{user_id:u.user_id,full_name:u.full_name,username:u.username,is_super_admin:u.is_super_admin,can_create_company:u.can_create_company}});
+            return sendJson(res,200,{success:true,loginAt,sessionId:activityAudit.safeSessionId(token),user:{user_id:u.user_id,full_name:u.full_name,username:u.username,is_super_admin:u.is_super_admin,can_create_company:u.can_create_company}});
         }
         if (req.method === "POST" && urlPath === "/api/admin/2fa/verify") {
             const d = await readBody(req);
@@ -495,18 +546,42 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 code: d.code || d.backupCode || "",
                 isBackupCode: Boolean(d.isBackupCode || (d.backupCode && !d.code))
             });
-            if (!result.ok) return deny(res, result.status, result.message);
+            if (!result.ok) {
+                activityAudit.logActivity(pool, {
+                    category: "AUTH",
+                    eventType: "LOGIN_FAILED",
+                    formCode: "AUTH",
+                    summary: `Failed 2FA verification (${result.message || "invalid code"})`,
+                    ipAddress: activityAudit.getClientIp(req),
+                    userAgent: activityAudit.getUserAgent(req)
+                }, hasDatabaseConfig);
+                return deny(res, result.status, result.message);
+            }
             await revokeSession(sessionToken(req));
             const token = crypto.randomBytes(32).toString("hex");
+            const loginAt = new Date().toISOString();
             await persistSession(token, {
                 userId: result.user.user_id,
                 expires: Date.now() + sessionAge,
                 companyId: null,
                 branchId: null,
-                mode: "admin"
+                mode: "admin",
+                loginAt
             });
+            activityAudit.logActivity(pool, {
+                userId: result.user.user_id,
+                username: result.user.username,
+                fullName: result.user.full_name,
+                sessionId: activityAudit.safeSessionId(token),
+                category: "AUTH",
+                eventType: "LOGIN_SUCCESS",
+                formCode: "AUTH",
+                summary: `Signed in with 2FA as ${result.user.username}`,
+                ipAddress: activityAudit.getClientIp(req),
+                userAgent: activityAudit.getUserAgent(req)
+            }, hasDatabaseConfig);
             res.setHeader("Set-Cookie", cookie(token, req));
-            const payload = { success: true, user: result.user };
+            const payload = { success: true, loginAt, sessionId: activityAudit.safeSessionId(token), user: result.user };
             if (typeof result.remainingBackupCodes === "number") {
                 payload.remainingBackupCodes = result.remainingBackupCodes;
             }
@@ -515,20 +590,67 @@ if (req.method === "GET" && urlPath === "/api/health") {
         if(req.method==="GET" && urlPath==="/api/preview-status") {
             return sendJson(res,200,{success:true,previewDemoAvailable:!hasDatabaseConfig});
         }
+        if(req.method==="GET" && urlPath==="/api/admin/activity/summary") {
+            let safeAuth = null;
+            try { safeAuth = await getSession(req); } catch {}
+            const summary = await activityAudit.getActivitySummary(pool, safeAuth, {
+                hasDatabaseConfig,
+                activeSessionsMap: sessions
+            });
+            return sendJson(res, 200, { success: true, ...summary });
+        }
         if(req.method==="POST" && urlPath==="/api/auth/preview-demo") {
             if(hasDatabaseConfig) return deny(res,403,"PREVIEW DEMO MODE IS DISABLED");
             await revokeSession(sessionToken(req));
             const token=crypto.randomBytes(32).toString("hex");
-            sessions.set(token,{userId:DEMO_USER.user_id,expires:Date.now()+sessionAge,companyId:null,branchId:null,mode:"admin",isDemo:true});
+            const loginAt=new Date().toISOString();
+            sessions.set(token,{userId:DEMO_USER.user_id,expires:Date.now()+sessionAge,companyId:null,branchId:null,mode:"admin",isDemo:true,loginAt});
+            activityAudit.logActivity(pool, {
+                userId: DEMO_USER.user_id,
+                username: DEMO_USER.username,
+                fullName: DEMO_USER.full_name,
+                sessionId: activityAudit.safeSessionId(token),
+                category: "AUTH",
+                eventType: "LOGIN_SUCCESS",
+                formCode: "AUTH",
+                summary: `Signed in to Preview Demo as ${DEMO_USER.username}`,
+                ipAddress: activityAudit.getClientIp(req),
+                userAgent: activityAudit.getUserAgent(req)
+            }, hasDatabaseConfig);
             res.setHeader("Set-Cookie",cookie(token,req));
-            return sendJson(res,200,{success:true,user:DEMO_USER});
+            return sendJson(res,200,{success:true,loginAt,sessionId:activityAudit.safeSessionId(token),user:DEMO_USER});
         }
         if(req.method==="POST" && urlPath==="/api/auth/logout") {
             const token = sessionToken(req);
+            let logoutUser = null;
+            let logoutSess = null;
+            if (token) {
+                try {
+                    const existing = await getSession(req);
+                    logoutUser = existing?.user || null;
+                    logoutSess = existing?.session || null;
+                } catch {}
+            }
             // Expire the browser cookie immediately, even if the database is temporarily unavailable.
             res.setHeader("Set-Cookie", cookie("", req));
             try {
                 await revokeSession(token);
+                if (token) {
+                    activityAudit.logActivity(pool, {
+                        userId: logoutUser?.user_id ?? logoutSess?.userId ?? null,
+                        username: logoutUser?.username || null,
+                        fullName: logoutUser?.full_name || null,
+                        sessionId: activityAudit.safeSessionId(token),
+                        companyId: logoutSess?.companyId || null,
+                        branchId: logoutSess?.branchId || null,
+                        category: "AUTH",
+                        eventType: "LOGOUT",
+                        formCode: "AUTH",
+                        summary: `Signed out${logoutUser?.username ? " (" + logoutUser.username + ")" : ""}`,
+                        ipAddress: activityAudit.getClientIp(req),
+                        userAgent: activityAudit.getUserAgent(req)
+                    }, hasDatabaseConfig);
+                }
                 return sendJson(res, 200, { success: true });
             } catch (err) {
                 console.error("LOGOUT SESSION REVOCATION FAILED:", err?.message || err);
@@ -541,6 +663,90 @@ if (req.method === "GET" && urlPath === "/api/health") {
         const {token:authToken,user,session}=authSession;
         req.erpUser=user;
         req.erpSession=session;
+        const auditSkip = urlPath.startsWith("/api/auth/")
+            || urlPath === "/api/admin/2fa/verify"
+            || urlPath === "/api/admin/activity/summary"
+            || urlPath === "/api/admin/activity/logins"
+            || urlPath === "/api/admin/activity/actions"
+            || urlPath === "/api/activity/me/logins"
+            || urlPath === "/api/activity/me/actions";
+        if (!auditSkip) {
+            res.on("finish", () => {
+                if (res.statusCode < 200 || res.statusCode >= 300) return;
+                const isExportGet = (req.method === "GET" || req.method === "HEAD")
+                    && /export\.xlsx|\/export(\b|\/|\?)|download-excel|group-export/i.test(urlPath);
+                if ((req.method === "GET" || req.method === "HEAD") && !isExportGet) return;
+                const meta = isExportGet
+                    ? {
+                        category: "EXPORT",
+                        eventType: "EXCEL_EXPORT",
+                        formCode: activityAudit.deriveFormCode(urlPath, req._auditBody),
+                        recordId: null,
+                        recordCode: null,
+                        summary: `Exported ${activityAudit.deriveFormCode(urlPath, req._auditBody)} report (.xlsx)`,
+                        changedFields: null
+                    }
+                    : activityAudit.deriveActionMeta(req.method, urlPath, req._auditBody || req.erpBody || null);
+                if (!meta) return;
+                const headerCompanyId = Number(req.headers["x-company-id"] || session.companyId || req._auditBody?.companyId || 0) || null;
+                const headerBranchId = Number(req.headers["x-branch-id"] || session.branchId || req._auditBody?.branchId || 0) || null;
+                const headerFy = String(req.headers["x-financial-year"] || req._auditBody?.financialYear || "").trim().slice(0, 24) || null;
+                activityAudit.logActivity(pool, {
+                    userId: user.user_id,
+                    username: user.username,
+                    fullName: user.full_name,
+                    sessionId: activityAudit.safeSessionId(authToken),
+                    companyId: headerCompanyId,
+                    branchId: headerBranchId,
+                    financialYear: headerFy,
+                    category: meta.category,
+                    eventType: meta.eventType,
+                    formCode: meta.formCode,
+                    recordId: meta.recordId,
+                    recordCode: meta.recordCode,
+                    summary: meta.summary,
+                    changedFields: meta.changedFields,
+                    ipAddress: activityAudit.getClientIp(req),
+                    userAgent: activityAudit.getUserAgent(req)
+                }, hasDatabaseConfig);
+            });
+        }
+        // Self-scoped activity audit routes (any authenticated user can inspect ONLY their own login history & actions).
+        if (urlPath.startsWith("/api/activity/me/")) {
+            const parsedQ = new URL(req.url, "http://127.0.0.1").searchParams;
+            const filters = {
+                from: parsedQ.get("from") || "",
+                to: parsedQ.get("to") || "",
+                status: parsedQ.get("status") || "all",
+                sessionId: parsedQ.get("sessionId") || "",
+                formCode: parsedQ.get("formCode") || "",
+                eventType: parsedQ.get("eventType") || "",
+                q: parsedQ.get("q") || "",
+                page: parsedQ.get("page") || 1,
+                limit: parsedQ.get("limit") || 50
+            };
+            const scopeOpts = { hasDatabaseConfig, scopeUser: user, activeSessionsMap: sessions };
+            if (req.method === "GET" && urlPath === "/api/activity/me/logins") {
+                const data = await activityAudit.getLoginSessions(pool, filters, scopeOpts);
+                return sendJson(res, 200, { success: true, ...data });
+            }
+            if (req.method === "GET" && urlPath === "/api/activity/me/actions") {
+                const data = await activityAudit.getFormActions(pool, filters, scopeOpts);
+                return sendJson(res, 200, { success: true, ...data });
+            }
+            if (req.method === "GET" && urlPath === "/api/activity/me/export.xlsx") {
+                const buf = await activityAudit.buildActivityExportWorkbook(pool, filters, scopeOpts);
+                const stamp = new Date().toISOString().slice(0, 10);
+                const safeUser = String(user.username || "user").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 32);
+                res.writeHead(200, {
+                    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "Content-Disposition": `attachment; filename="RAJA_ERP_My_Activity_${safeUser}_${stamp}.xlsx"`,
+                    "Cache-Control": "no-store"
+                });
+                return res.end(Buffer.from(buf));
+            }
+            return deny(res, 404, "ACTIVITY API NOT FOUND");
+        }
         if(!hasDatabaseConfig && session.isDemo) {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
@@ -562,7 +768,7 @@ if (req.method === "GET" && urlPath === "/api/health") {
             return deny(res, 403, "SUPERADMIN ONLY: THIS ERP IS CURRENTLY OPERATED BY THE SYSTEM SUPERADMIN.");
         }
                 if(urlPath.startsWith("/api/admin/")) {
-                    const out = await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny});
+                    const out = await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny,hasDatabaseConfig,authToken});
                     if(req.method!=="GET" && req.method!=="HEAD"){
                         userCache.clear();
                         companyAccessCache.clear();
@@ -1436,7 +1642,9 @@ const allowedFiles = [
     "vehicle-master-v2.css",
     "missing-field-tracker.js",
     "missing-field-tracker.css",
-    "refresh-feedback.js"
+    "refresh-feedback.js",
+    "activity-audit-ui.css",
+    "activity-audit-ui.js"
 
 ];
 if (urlPath.startsWith("/api/")) {
@@ -1502,7 +1710,8 @@ async function runStartupSchemas() {
         ["VHC-01", () => vhcBasicApi.ensureSchema(pool)],
         ["STD MASTERS", () => stdMastersApi.ensureSchema(pool)],
         ["DEPARTMENT MASTER", () => departmentMasterApi.ensureSchema(pool)],
-        ["EMPLOYEE MASTER", () => employeeMasterApi.ensureSchema(pool)]
+        ["EMPLOYEE MASTER", () => employeeMasterApi.ensureSchema(pool)],
+        ["ACTIVITY AUDIT (AUD-01)", () => activityAudit.ensureSchema(pool, hasDatabaseConfig)]
     ];
     for (const [label, fn] of tasks) {
         try {

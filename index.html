@@ -33,6 +33,7 @@
     <link rel="stylesheet" href="/enquiry-entry.css?v=20261230-spec-01">
     <link rel="stylesheet" href="/transport-otc.css?v=20261230-spec-01">
     <link rel="stylesheet" href="/missing-field-tracker.css?v=20261230-sys-02">
+    <link rel="stylesheet" href="/activity-audit-ui.css?v=20261230-aud-01">
 </head>
 <body> 
     
@@ -74,6 +75,7 @@
                 <option value="GST-001">MASTER · GST Rate Classification (Excel)</option>
                 <option value="GST-REG">TAX &amp; REGULATORY · GST Transaction Display Register</option>
                 <option value="ADM-01">Administration</option>
+                <option value="AUD-01">Administration · User Login &amp; Activity Log</option>
                 <option value="RPT-01">Reports &amp; Analytics</option>
                 <option value="BUD-01">Budget &amp; Performance</option>
             </datalist>
@@ -97,6 +99,11 @@
         </select>
         <span id="activeBranchCode">NO ACTIVE BRANCH</span>
     </div>
+
+    <button type="button" id="headerUserPill" class="header-user-pill" hidden title="View my login history &amp; activity trail (AUD-01)">
+        <span class="hup-dot" aria-hidden="true"></span>
+        <span id="headerUserPillText">User</span>
+    </button>
 
 </header>
 
@@ -705,9 +712,9 @@
             </section>
 
             <div class="raja-security-panel__summary">
-                <div><small>ACTIVE ADMINISTRATORS</small><strong>—</strong><em>LIVE COUNT UNAVAILABLE</em></div>
-                <div><small>FAILED ATTEMPTS</small><strong id="adminLoginFailedCount">0</strong><em>THIS LOGIN SCREEN</em></div>
-                <div><small>LAST SYNC</small><strong>—</strong><em>NOT CONNECTED</em></div>
+                <div><small>ACTIVE ADMINISTRATORS</small><strong id="adminLoginActiveCount">—</strong><em id="adminLoginActiveSub">CONNECTING…</em></div>
+                <div><small>FAILED ATTEMPTS</small><strong id="adminLoginFailedCount">0</strong><em id="adminLoginFailedSub">THIS LOGIN SCREEN</em></div>
+                <div><small>LAST SYNC</small><strong id="adminLoginLastSync">—</strong><em id="adminLoginLastSyncSub">CONNECTING…</em></div>
             </div>
         </aside>
         </div>
@@ -1245,7 +1252,8 @@
     <script src="/erp-forms.js?v=20261230-sys-05"></script>
     <script src="/form-completion-nav.js?v=20261227-uni-02"></script>
     <script src="/erp-shortcuts.js?v=20261229-sc-01"></script>
-    <script src="script.js?v=20261230-ux4-01"></script>
+    <script src="/activity-audit-ui.js?v=20261230-aud-01"></script>
+    <script src="script.js?v=20261230-aud-01"></script>
     <script src="/workspace-security.js?v=20261230-perf-01"></script>
     <script src="/branch-context.js?v=20261230-perf-01"></script>
     <script src="/lead-master.js?v=20261227-fcn-02"></script>

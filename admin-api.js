@@ -1,6 +1,7 @@
 "use strict";
 const totp2fa=require("./totp-2fa");
-module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny}){
+const activityAudit=require("./activity-audit");
+module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny,hasDatabaseConfig=true,authToken=""}){
  if(session.mode!=="admin"||!user.is_super_admin||!user.is_active)return deny(res,403,"ADMINISTRATION ACCESS DENIED");
  const audit=(db,cid,uid,type,before,after)=>db.query("INSERT INTO public.erp_security_audit(company_id,target_user_id,event_type,old_value,new_value,changed_by) VALUES($1,$2,$3,$4,$5,$6)",[cid||null,uid||null,type,before==null?null:JSON.stringify(before),after==null?null:JSON.stringify(after),user.user_id]);
  if(req.method==="GET"&&urlPath==="/api/admin/2fa/status"){
@@ -72,6 +73,46 @@ module.exports=async function({req,res,urlPath,user,session,pool,sessions,readBo
  if(req.method==="GET"&&urlPath==="/api/admin/audit"){
   const r=await pool.query("SELECT audit_id,company_id,target_user_id,event_type,changed_by,changed_at FROM public.erp_security_audit ORDER BY changed_at DESC,audit_id DESC LIMIT 250");
   return sendJson(res,200,{success:true,events:r.rows});
+ }
+ if(urlPath.startsWith("/api/admin/activity/")){
+  const parsedQ=new URL(req.url,"http://127.0.0.1").searchParams;
+  const filters={
+   userId:parsedQ.get("userId")||"",
+   from:parsedQ.get("from")||"",
+   to:parsedQ.get("to")||"",
+   status:parsedQ.get("status")||"all",
+   sessionId:parsedQ.get("sessionId")||"",
+   formCode:parsedQ.get("formCode")||"",
+   eventType:parsedQ.get("eventType")||"",
+   category:parsedQ.get("category")||"",
+   q:parsedQ.get("q")||"",
+   page:parsedQ.get("page")||1,
+   limit:parsedQ.get("limit")||100
+  };
+  const opts={hasDatabaseConfig,activeSessionsMap:sessions};
+  if(req.method==="GET"&&urlPath==="/api/admin/activity/summary"){
+   const summary=await activityAudit.getActivitySummary(pool,{token:authToken,user,session},opts);
+   return sendJson(res,200,{success:true,...summary});
+  }
+  if(req.method==="GET"&&urlPath==="/api/admin/activity/logins"){
+   const data=await activityAudit.getLoginSessions(pool,filters,opts);
+   return sendJson(res,200,{success:true,...data});
+  }
+  if(req.method==="GET"&&urlPath==="/api/admin/activity/actions"){
+   const data=await activityAudit.getFormActions(pool,filters,opts);
+   return sendJson(res,200,{success:true,...data});
+  }
+  if(req.method==="GET"&&urlPath==="/api/admin/activity/export.xlsx"){
+   const buf=await activityAudit.buildActivityExportWorkbook(pool,filters,opts);
+   const stamp=new Date().toISOString().slice(0,10);
+   res.writeHead(200,{
+    "Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "Content-Disposition":`attachment; filename="RAJA_ERP_Activity_Audit_${stamp}.xlsx"`,
+    "Cache-Control":"no-store"
+   });
+   return res.end(Buffer.from(buf));
+  }
+  return deny(res,404,"ACTIVITY AUDIT API NOT FOUND");
  }
  if(req.method==="GET"&&urlPath==="/api/admin/roles"){
   const [r,p,f,a]=await Promise.all([pool.query("SELECT role_id::text,company_id,role_name,description,is_active FROM public.erp_roles ORDER BY company_id,role_name"),pool.query("SELECT company_id,role_id::text,resource_code,action_code,is_allowed FROM public.erp_role_permissions"),pool.query("SELECT company_id,role_id::text,resource_code,field_key,can_view,can_edit FROM public.erp_role_field_permissions"),pool.query("SELECT company_id,user_id::text,role_id::text,is_active FROM public.erp_user_roles")]);

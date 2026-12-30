@@ -1,0 +1,571 @@
+/* ==========================================================
+   RAJA ERP · AUD-01 USER LOGIN & FORM ACTIVITY AUDIT TRAIL
+   Shared styles for Admin Panel (#view-audit) & In-ERP Modal
+   ========================================================== */
+
+.aud-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #16324d;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, Arial, sans-serif;
+  font-size: 13px;
+}
+
+.aud-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.aud-kpi {
+  background: #ffffff;
+  border: 1px solid #d5e1ec;
+  border-top: 3px solid #1769a6;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.aud-kpi.is-green { border-top-color: #198754; }
+.aud-kpi.is-amber { border-top-color: #d97706; }
+.aud-kpi.is-navy { border-top-color: #173c5d; }
+
+.aud-kpi small {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #627b92;
+  text-transform: uppercase;
+}
+
+.aud-kpi strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #102a43;
+}
+
+.aud-kpi em {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-style: normal;
+  color: #6b849b;
+}
+
+.aud-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  background: #f5f9fc;
+  border: 1px solid #d5e1ec;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.aud-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 130px;
+  flex: 1 1 140px;
+}
+
+.aud-field.is-wide {
+  flex: 1.5 1 200px;
+}
+
+.aud-field label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #4b6781;
+  text-transform: uppercase;
+}
+
+.aud-field input,
+.aud-field select {
+  border: 1px solid #c3d2e0;
+  border-radius: 6px;
+  background: #fff;
+  color: #13304a;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-family: inherit;
+  min-width: 0;
+}
+
+.aud-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.aud-btn {
+  border: 1px solid #c0d0df;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  background: #fff;
+  color: #183a59;
+  white-space: nowrap;
+}
+
+.aud-btn:hover:not(:disabled) {
+  background: #edf4fa;
+}
+
+.aud-btn.is-primary {
+  background: #1769a6;
+  border-color: #1769a6;
+  color: #fff;
+}
+
+.aud-btn.is-primary:hover:not(:disabled) {
+  background: #105589;
+}
+
+.aud-btn.is-export {
+  background: #147a4b;
+  border-color: #147a4b;
+  color: #fff;
+}
+
+.aud-btn.is-export:hover:not(:disabled) {
+  background: #0f623c;
+}
+
+.aud-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.aud-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 2px solid #d7e2ec;
+  padding-bottom: 0;
+}
+
+.aud-tab-group {
+  display: flex;
+  gap: 6px;
+}
+
+.aud-tab {
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 7px 7px 0 0;
+  background: #edf3f8;
+  color: #365672;
+  padding: 9px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  margin-bottom: -2px;
+}
+
+.aud-tab.is-active {
+  background: #fff;
+  color: #0b5a94;
+  border-color: #d7e2ec;
+  border-bottom: 2px solid #fff;
+}
+
+.aud-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #e6f1fb;
+  border: 1px solid #9cc3e5;
+  color: #0c4d82;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.aud-filter-chip button {
+  border: 0;
+  background: transparent;
+  color: #0c4d82;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.aud-table-wrap {
+  overflow: auto;
+  border: 1px solid #d5e1ec;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.aud-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 780px;
+  font-size: 12px;
+}
+
+.aud-table th {
+  position: sticky;
+  top: 0;
+  background: #173c5d;
+  color: #ffffff;
+  text-align: left;
+  padding: 10px 10px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.aud-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid #e6eef5;
+  vertical-align: top;
+  color: #193650;
+}
+
+.aud-table tbody tr.is-clickable {
+  cursor: pointer;
+}
+
+.aud-table tbody tr.is-clickable:hover {
+  background: #f0f7fd;
+}
+
+.aud-mono {
+  font-family: "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.aud-badge {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.aud-badge.is-active,
+.aud-badge.is-create,
+.aud-badge.is-approve,
+.aud-badge.is-login_success {
+  background: #e5f6ec;
+  color: #126b3e;
+  border: 1px solid #b5e1c8;
+}
+
+.aud-badge.is-logout,
+.aud-badge.is-ended,
+.aud-badge.is-update,
+.aud-badge.is-status_change {
+  background: #e8f2fc;
+  color: #0e5894;
+  border: 1px solid #bdd8f2;
+}
+
+.aud-badge.is-delete,
+.aud-badge.is-bulk_delete,
+.aud-badge.is-login_failed,
+.aud-badge.is-reject {
+  background: #fdecec;
+  color: #a61d1d;
+  border: 1px solid #f4bebe;
+}
+
+.aud-badge.is-excel_import,
+.aud-badge.is-excel_export {
+  background: #fff6e5;
+  color: #8c5300;
+  border: 1px solid #f3d296;
+}
+
+.aud-link-btn {
+  border: 1px solid #b7d2eb;
+  background: #eef6fd;
+  color: #0e558c;
+  border-radius: 5px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aud-link-btn:hover {
+  background: #dcecfb;
+}
+
+.aud-empty {
+  text-align: center;
+  padding: 28px 16px;
+  color: #667f96;
+  font-weight: 600;
+}
+
+.aud-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 4px;
+  font-size: 12px;
+  color: #4f6b84;
+}
+
+.aud-pager-btns {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.aud-status {
+  font-size: 12px;
+  color: #496680;
+  min-height: 18px;
+}
+
+.aud-status.is-error {
+  color: #b42318;
+  font-weight: 700;
+}
+
+/* Modal shell for In-ERP AUD-01 & User Pill drawer */
+.aud-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 29, 49, 0.58);
+  z-index: 10060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.aud-modal-shell {
+  width: min(1240px, 98vw);
+  max-height: 92vh;
+  background: #f3f7fb;
+  border-radius: 10px;
+  border: 1px solid #c3d3e3;
+  box-shadow: 0 24px 60px rgba(8, 25, 44, 0.35);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.aud-modal-head {
+  background: #173c5d;
+  color: #fff;
+  padding: 13px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.aud-modal-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.aud-modal-head small {
+  display: block;
+  color: #bdd3e8;
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.aud-modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.aud-modal-head a {
+  color: #e6f2fc;
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  padding: 6px 10px;
+  border-radius: 5px;
+}
+
+.aud-modal-close {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  border-radius: 5px;
+  padding: 6px 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.aud-modal-body {
+  padding: 16px;
+  overflow: auto;
+  flex: 1 1 auto;
+}
+
+/* Diff Side-by-Side Drawer */
+.aud-diff-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 29, 49, 0.46);
+  z-index: 10080;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.aud-diff-drawer {
+  width: min(640px, 96vw);
+  height: 100%;
+  background: #ffffff;
+  border-left: 1px solid #c5d5e4;
+  box-shadow: -12px 0 40px rgba(8, 25, 44, 0.22);
+  display: flex;
+  flex-direction: column;
+}
+
+.aud-diff-head {
+  background: #102f4b;
+  color: #fff;
+  padding: 14px 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aud-diff-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.aud-diff-head p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: #c2d7ec;
+}
+
+.aud-diff-body {
+  padding: 16px;
+  overflow: auto;
+  flex: 1 1 auto;
+}
+
+.aud-diff-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  background: #f5f9fc;
+  border: 1px solid #d7e2ec;
+  border-radius: 7px;
+  padding: 12px;
+  margin-bottom: 14px;
+  font-size: 12px;
+}
+
+.aud-diff-meta span {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  color: #5e7790;
+  text-transform: uppercase;
+}
+
+.aud-diff-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.aud-diff-table th {
+  text-align: left;
+  background: #eef4fa;
+  color: #2c4a66;
+  padding: 8px;
+  border-bottom: 1px solid #cfdbe7;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.aud-diff-table td {
+  padding: 8px;
+  border-bottom: 1px solid #e6eef5;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.aud-diff-old {
+  background: #fff5f5;
+  color: #8f1d1d;
+}
+
+.aud-diff-new {
+  background: #f1fbf5;
+  color: #126138;
+}
+
+/* Compact Top Header User Pill */
+.header-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.header-user-pill:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.header-user-pill .hup-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3ee28f;
+  flex-shrink: 0;
+}
+
+.header-user-pill .hup-sep {
+  opacity: 0.65;
+}
+
+.header-user-pill[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 720px) {
+  .aud-diff-meta { grid-template-columns: 1fr; }
+  .aud-modal-body { padding: 10px; }
+}

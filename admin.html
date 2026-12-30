@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAJA ERP · USER ADMINISTRATION</title>
 <link rel="stylesheet" href="/admin.css?v=20261229-refresh-burst-02">
+<link rel="stylesheet" href="/activity-audit-ui.css?v=20261230-aud-01">
 <link rel="stylesheet" href="/erp-shortcuts.css?v=20261229-sc-01">
 </head>
 <body>
@@ -15,7 +16,7 @@
 <button class="nav" data-view="permissions">USER PERMISSIONS</button>
 <button class="nav" data-view="roles">ROLE MASTER</button>
 <button class="nav" data-view="company">COMPANY ACCESS</button>
-<button class="nav" data-view="audit">SECURITY AUDIT</button>
+<button class="nav" data-view="audit">AUDIT TRAIL (AUD-01)</button>
 <button class="nav" data-view="twofa">2FA SECURITY SETUP</button>
 <a href="/">← BACK TO ERP</a></aside>
 <main class="admin-content">
@@ -42,7 +43,16 @@
 <div class="panel"><h2>REGISTERED ROLES</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>Role</th><th>Description</th><th>Status</th></tr></thead><tbody id="rolesBody"></tbody></table></div></div>
 </section>
 <section class="view" id="view-company" hidden><div class="panel"><h2>COMPANY ACCESS CONTROL</h2><div class="table-wrap"><table><thead><tr><th>Company</th><th>User</th><th>Access</th></tr></thead><tbody id="accessBody"></tbody></table></div></div></section>
-<section class="view" id="view-audit" hidden><div class="panel"><h2>SECURITY AUDIT LOG</h2><div class="table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>User</th><th>Company</th></tr></thead><tbody id="auditBody"></tbody></table></div></div></section>
+<section class="view" id="view-audit" hidden>
+<div class="panel">
+<h2>USER LOGIN HISTORY &amp; FORM ACTIVITY AUDIT TRAIL (AUD-01)</h2>
+<div id="audAdminPanel"></div>
+</div>
+<details class="panel" style="padding:16px 22px;">
+<summary style="cursor:pointer;font-weight:700;color:#35536d;">LEGACY SECURITY AUDIT EVENTS (erp_security_audit)</summary>
+<div class="table-wrap" style="margin-top:14px;"><table><thead><tr><th>Date</th><th>Event</th><th>User</th><th>Company</th></tr></thead><tbody id="auditBody"></tbody></table></div>
+</details>
+</section>
 <section class="view" id="view-twofa" hidden><div class="panel">
 <div class="twofa-card-heading"><h2>2FA SECURITY SETUP</h2><span id="twofaBadge" class="twofa-badge is-paused">DEACTIVE</span></div>
 <p>Manage administrator two-factor authentication. Your saved KeePassXC / Authenticator key is retained when 2FA is deactivated.</p>
@@ -63,6 +73,7 @@
 </main></div>
 <script src="/preview-client.js"></script>
 <script src="/erp-shortcuts.js?v=20261229-sc-01"></script>
-<script src="/admin.js?v=20261222-fix-409-a11y"></script>
+<script src="/activity-audit-ui.js?v=20261230-aud-01"></script>
+<script src="/admin.js?v=20261230-aud-01"></script>
 <script src="/refresh-feedback.js?v=20261229-refresh-burst-02"></script>
 </body></html>

@@ -78,12 +78,16 @@ document.addEventListener("DOMContentLoaded", function () {
         if(branchControl) branchControl.hidden=true;
         delete document.documentElement.dataset.activeCompanyName;
         window.erpCurrentUser = null;
+        window.erpLoginAt = null;
         delete document.documentElement.dataset.activeUserId;
         delete document.documentElement.dataset.activeUsername;
+        const userPill = document.getElementById("headerUserPill");
+        if (userPill) userPill.hidden = true;
         try {
             localStorage.removeItem("activeCompany");
             localStorage.removeItem("raja_erp_current_user");
             localStorage.removeItem("raja_erp_fy_context");
+            localStorage.removeItem("raja_erp_login_at");
         } catch {}
     }
     async function logoutHome() {
@@ -131,13 +135,80 @@ document.addEventListener("DOMContentLoaded", function () {
     }
     const previewStatusReady = checkPreviewDemoStatus();
 
+    const headerUserPill = document.getElementById("headerUserPill");
+    const headerUserPillText = document.getElementById("headerUserPillText");
+    function updateHeaderUserPill(user, loginAt) {
+        if (!headerUserPill || !headerUserPillText) return;
+        if (!user) {
+            headerUserPill.hidden = true;
+            return;
+        }
+        const uname = String(user.username || user.full_name || "user");
+        let tLabel = "";
+        if (loginAt) {
+            const d = new Date(loginAt);
+            if (!Number.isNaN(d.getTime())) {
+                tLabel = d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false });
+            }
+        }
+        headerUserPillText.textContent = tLabel ? `User: ${uname} · Login ${tLabel}` : `User: ${uname}`;
+        headerUserPill.hidden = false;
+    }
+    if (headerUserPill) {
+        headerUserPill.addEventListener("click", () => {
+            if (!window.erpCurrentUser) return;
+            window.ErpActivityAudit?.openModal?.({ scope: "me", initialTab: "logins" });
+        });
+    }
+
+    async function loadAdminLoginSummary() {
+        const activeEl = document.getElementById("adminLoginActiveCount");
+        const activeSub = document.getElementById("adminLoginActiveSub");
+        const failedEl = document.getElementById("adminLoginFailedCount");
+        const failedSub = document.getElementById("adminLoginFailedSub");
+        const syncEl = document.getElementById("adminLoginLastSync");
+        const syncSub = document.getElementById("adminLoginLastSyncSub");
+        if (!activeEl && !syncEl && !failedEl) return;
+        try {
+            const d = await api("/api/admin/activity/summary");
+            if (activeEl) activeEl.textContent = String(d.activeAdmins ?? 0);
+            if (activeSub) activeSub.textContent = "LIVE ACTIVE SESSIONS";
+            if (failedEl && Number.isFinite(Number(d.failedAttemptsToday))) {
+                failedEl.textContent = String(d.failedAttemptsToday);
+            }
+            if (failedSub) failedSub.textContent = "FAILED ATTEMPTS TODAY";
+            if (syncEl && d.lastSyncAt) {
+                const dt = new Date(d.lastSyncAt);
+                syncEl.textContent = Number.isNaN(dt.getTime())
+                    ? "LIVE"
+                    : dt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
+            }
+            if (syncSub) syncSub.textContent = "SYNCED WITH AUDIT LOG";
+            if (d.currentUserSession) {
+                updateHeaderUserPill(
+                    { username: d.currentUserSession.username, full_name: d.currentUserSession.fullName },
+                    d.currentUserSession.loginAt
+                );
+            }
+        } catch {
+            if (activeSub) activeSub.textContent = "LIVE COUNT UNAVAILABLE";
+            if (syncSub) syncSub.textContent = "NOT CONNECTED";
+        }
+    }
+
     async function completeLogin(loginResult, stamp) {
         if(stamp!==generation) return;
         if (loginResult?.user) {
+            const loginAt = loginResult.loginAt || new Date().toISOString();
             window.erpCurrentUser = loginResult.user;
+            window.erpLoginAt = loginAt;
             document.documentElement.dataset.activeUserId = String(loginResult.user.user_id || "");
             document.documentElement.dataset.activeUsername = String(loginResult.user.username || loginResult.user.full_name || "");
-            try { localStorage.setItem("raja_erp_current_user", JSON.stringify(loginResult.user)); } catch {}
+            updateHeaderUserPill(loginResult.user, loginAt);
+            try {
+                localStorage.setItem("raja_erp_current_user", JSON.stringify(loginResult.user));
+                localStorage.setItem("raja_erp_login_at", loginAt);
+            } catch {}
         }
         if (gatewayIntent === "administration") {
             if(!loginResult.user?.is_super_admin) throw new Error("ADMINISTRATION ACCESS DENIED");
@@ -185,6 +256,7 @@ document.addEventListener("DOMContentLoaded", function () {
         document.getElementById("loginDescription").textContent=intent==="select"?"USE YOUR ASSIGNED COMPANY AND BRANCH ACCESS":"ADMINISTRATOR ACCESS ONLY";
         document.getElementById("loginCompanyName").textContent="";
         if (previewDemoBtn) previewDemoBtn.hidden = !previewDemoAvailable;
+        loadAdminLoginSummary();
         document.getElementById("erpLoginUsername").focus();
     }
     if(gateway && loginPanel && loginForm) {
@@ -356,6 +428,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     adminLoginFailedAttempts++;
                     const failedCount=document.getElementById("adminLoginFailedCount");
                     if(failedCount) failedCount.textContent=String(adminLoginFailedAttempts);
+                    loadAdminLoginSummary();
                     if (inStep2 && totpField && !step2Box.hidden) {
                         totpField.focus(); totpField.select();
                     } else if(passField) {
@@ -2277,6 +2350,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "CMP-00", group: "COMPANY & BRANCH MANAGEMENT", title: "Create Company", module: "CMP", desc: "Register a new company in RAJA ERP", aliases: "create new add register company business organization firm setup incorporation" },
     { code: "CMP-01", group: "COMPANY & BRANCH MANAGEMENT", title: "Company Master", module: "CMP", desc: "View, edit & select registered companies", aliases: "company master business organization firm legal entity registration company list records" },
     { code: "ADM-01", group: "SYSTEM ADMINISTRATION", title: "Administration", module: "ADM", desc: "Users, roles, permissions & security audit", aliases: "admin administrator user management users access control role master permissions security audit system administration settings" },
+    { code: "AUD-01", group: "SYSTEM ADMINISTRATION", title: "User Login & Activity Log", module: "ADM", desc: "Date-wise & time-wise login sessions, form action trail, Old→New diff & Excel export", aliases: "aud01 audit trail login history activity log sessions user actions diff export" },
     { code: "CRM", group: "CRM", title: "CRM Workspace", module: "CRM", desc: "Lead Management and prospect verification", aliases: "crm customer relationship follow up feedback leads" },
     { code: "LDM-01", group: "CRM", title: "Lead Management", module: "CRM", desc: "Lead Entry, Lead Register, Follow-up, Field Visit, Status & Duplicate Review", aliases: "lead leads excel import duplicate review field visit follow up" },
     { code: "MST", group: "MASTER", title: "Master Data Hub", module: "MST", desc: "Party Master Group, Lead Sources, Employee and Branch registers", aliases: "master masters hub central" },
@@ -2319,6 +2393,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const compact = s.replace(/[^A-Z0-9]/g, "");
     if (compact === "CMP00" || compact === "CREATECOMPANY" || compact === "NEWCOMPANY") return "CMP-00";
     if (compact === "ADM01" || compact === "ADMIN" || compact === "ADMINISTRATION") return "ADM-01";
+    if (compact === "AUD01" || compact === "AUD" || compact === "AUDIT" || compact === "AUDITLOG" || compact === "AUDITTRAIL" || compact === "LOGINHISTORY" || compact === "ACTIVITYLOG") return "AUD-01";
     if (compact === "CMP01" || compact === "CMP") return "CMP-01";
     if (compact === "BRN01" || compact === "BRN") return "BRN-01";
     if (compact === "VHC01" || compact === "VHC" || compact === "VEHICLE" || compact === "VEHICLEMASTER") return "VHC-01";
@@ -2636,14 +2711,14 @@ document.addEventListener("DOMContentLoaded", function () {
     const gateway = document.getElementById("erpGateway");
     const isLoggedIn = (companyPanel && !companyPanel.hidden) || (erpWorkspace && !erpWorkspace.hidden) || Boolean(activeCid);
 
-    if (!["CMP-01", "CMP-00", "BRN-01", "ADM-01"].includes(code) && !activeCid) {
+    if (!["CMP-01", "CMP-00", "BRN-01", "ADM-01", "AUD-01"].includes(code) && !activeCid) {
       window.__erpPendingTcode = code;
       setTcodeStatus("SELECT A COMPANY FIRST TO OPEN " + code, "error");
       if (gateway && !gateway.hidden) document.getElementById("gatewaySelectBtn")?.click();
       return;
     }
 
-    if (!["CMP-01", "CMP-00", "BRN-01", "ADM-01"].includes(code) && !window.erpRequireFinancialPeriod?.()) {
+    if (!["CMP-01", "CMP-00", "BRN-01", "ADM-01", "AUD-01"].includes(code) && !window.erpRequireFinancialPeriod?.()) {
       setTcodeStatus("APPLY A FINANCIAL PERIOD BEFORE OPENING " + code, "error");
       return;
     }
@@ -2709,6 +2784,27 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
       }
       window.location.assign("/admin.html");
+      return;
+    }
+
+    if (code === "AUD-01") {
+      if (!window.erpCurrentUser) {
+        setTcodeStatus("LOGIN REQUIRED TO OPEN AUD-01 ACTIVITY LOG", "error");
+        document.getElementById("gatewayAdminBtn")?.click();
+        return;
+      }
+      if (window.ErpActivityAudit?.openModal) {
+        window.ErpActivityAudit.openModal({
+          scope: window.erpCurrentUser.is_super_admin ? "admin" : "me",
+          initialTab: "logins"
+        });
+        setTcodeStatus("OPENED AUD-01 · USER LOGIN & ACTIVITY LOG", "success");
+        if (input) input.value = "AUD-01";
+        return;
+      }
+      if (window.erpCurrentUser.is_super_admin) {
+        window.location.assign("/admin.html?view=audit");
+      }
       return;
     }
 
