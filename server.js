@@ -1294,6 +1294,7 @@ const allowedFiles = [
     "preview-client.js",
     "script.js",
     "gateway.css",
+    "royal-executive.css",
 
     "admin.html",
     "admin.css",
