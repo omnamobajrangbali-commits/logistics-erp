@@ -236,6 +236,9 @@ const erpWindowManager=(()=>{
  }
 
  function showExplorerShell(){
+  navigationHistory.length=0;
+  activeKey=null;
+  secondaryKey=null;
   const ws=$("erpModuleWorkspace");
   const explorer=$("erpModuleExplorer");
   const explorerFrame=$("erpExplorerFrame");
