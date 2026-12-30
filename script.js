@@ -2051,23 +2051,12 @@ if (document.readyState === "loading") {
 
 function updateErpWatch() {
   const now = new Date();
-  const timeParts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Kolkata',
-      hour: '2-digit', minute: '2-digit', second: '2-digit',
-      hourCycle: 'h23'
-    }).formatToParts(now).map(part => [part.type, part.value])
-  );
-  const dateParts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
-    }).formatToParts(now).map(part => [part.type, part.value])
-  );
 
-  const sec = Number(timeParts.second);
-  const min = Number(timeParts.minute);
-  const hr = Number(timeParts.hour);
+  // Analog Hands Rotation
+  const sec = now.getSeconds();
+  const min = now.getMinutes();
+  const hr = now.getHours();
+
   const secDeg = sec * 6;
   const minDeg = min * 6 + sec * 0.1;
   const hrDeg = (hr % 12) * 30 + min * 0.5;
@@ -2075,33 +2064,44 @@ function updateErpWatch() {
   const hourHand = document.getElementById('hourHand');
   const minuteHand = document.getElementById('minuteHand');
   const secondHand = document.getElementById('secondHand');
+
   if (hourHand && minuteHand && secondHand) {
     hourHand.style.transform = `rotate(${hrDeg}deg)`;
     minuteHand.style.transform = `rotate(${minDeg}deg)`;
     secondHand.style.transform = `rotate(${secDeg}deg)`;
   }
 
-  const displayTime = `${String(hr % 12 || 12).padStart(2, '0')}:${timeParts.minute}:${timeParts.second} ${hr >= 12 ? 'PM' : 'AM'}`;
+  // Day & Date Update
+  const days = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
   const dayEl = document.getElementById('watchDay');
   const dateEl = document.getElementById('watchDate');
-  const timeEl = document.getElementById('watchTime');
-  if (dayEl) dayEl.textContent = String(dateParts.weekday || '').toUpperCase();
-  if (dateEl) dateEl.textContent = `${String(dateParts.weekday || '').toUpperCase()} - ${dateParts.day} - ${String(dateParts.month || '').toUpperCase()} - ${dateParts.year}`;
-  if (timeEl) timeEl.textContent = displayTime;
 
-  // Keep the separate security-panel grandfather clock on the same explicit IST source.
+  if (dayEl) dayEl.textContent = days[now.getDay()];
+  if (dateEl) {
+    const d = String(now.getDate()).padStart(2, '0');
+    const m = months[now.getMonth()];
+    const y = now.getFullYear();
+    dateEl.textContent = `${d} ${m} ${y}`;
+  }
+
+  // Security Gate: live grandfather pendulum clock (separate IDs; no effect on ERP clocks).
   const securityHour = document.getElementById('securityClockHour');
   const securityMinute = document.getElementById('securityClockMinute');
   const securitySecond = document.getElementById('securityClockSecond');
   const securityTime = document.getElementById('securityClockTime');
   const securityDate = document.getElementById('securityClockDate');
   if (securityHour && securityMinute && securitySecond) {
-    securityHour.style.transform = `rotate(${hrDeg}deg)`;
-    securityMinute.style.transform = `rotate(${minDeg}deg)`;
-    securitySecond.style.transform = `rotate(${secDeg}deg)`;
+    const securitySec = now.getSeconds();
+    const securityMin = now.getMinutes();
+    const securityHr = now.getHours();
+    securityHour.style.transform = `rotate(${(securityHr % 12) * 30 + securityMin * 0.5}deg)`;
+    securityMinute.style.transform = `rotate(${securityMin * 6 + securitySec * 0.1}deg)`;
+    securitySecond.style.transform = `rotate(${securitySec * 6}deg)`;
   }
-  if (securityTime) securityTime.textContent = displayTime;
-  if (securityDate) securityDate.textContent = `${String(dateParts.weekday || '').toUpperCase()} - ${dateParts.day} - ${String(dateParts.month || '').toUpperCase()} - ${dateParts.year}`;
+  if (securityTime) securityTime.textContent = now.toLocaleTimeString('en-IN', {hour12:true});
+  if (securityDate) securityDate.textContent = now.toLocaleDateString('en-IN', {weekday:'long', day:'2-digit', month:'long', year:'numeric'}).toUpperCase();
 }
 
 setInterval(updateErpWatch, 1000);
@@ -2135,18 +2135,10 @@ document.addEventListener("DOMContentLoaded", function () {
           
           <div class="analog-watch-4d">
             <div class="watch-ring"></div>
-            <span class="c-num n1">1</span>
-            <span class="c-num n2">2</span>
-            <span class="c-num n3">3</span>
-            <span class="c-num n4">4</span>
-            <span class="c-num n5">5</span>
-            <span class="c-num n6">6</span>
-            <span class="c-num n7">7</span>
-            <span class="c-num n8">8</span>
-            <span class="c-num n9">9</span>
-            <span class="c-num n10">10</span>
-            <span class="c-num n11">11</span>
             <span class="c-num n12">12</span>
+            <span class="c-num n3">3</span>
+            <span class="c-num n6">6</span>
+            <span class="c-num n9">9</span>
             <div class="c-hand h-hand" id="hourHand"></div>
             <div class="c-hand m-hand" id="minuteHand"></div>
             <div class="c-hand s-hand" id="secondHand"></div>
@@ -2154,9 +2146,8 @@ document.addEventListener("DOMContentLoaded", function () {
           </div>
 
           <div class="m-telemetry">
-            <div class="m-time" id="watchTime">--:--:-- AM</div>
-            <div class="m-date" id="watchDate">WEDNESDAY - 30 - DECEMBER - 2026</div>
-            <div class="m-timezone">INDIAN STANDARD TIME</div>
+            <div class="m-day" id="watchDay">THURSDAY</div>
+            <div class="m-date" id="watchDate">10 DEC 2026</div>
             <div class="m-divider"></div>
             <div class="m-status-row">
               <span class="pulse-dot"></span> SERVER ACTIVE
@@ -2178,23 +2169,30 @@ document.addEventListener("DOMContentLoaded", function () {
 
   gwMain.appendChild(rightBox);
 
-  // All hands and digital display share the explicit Asia/Kolkata time source.
+  // Instant Analog Clock Engine
   function run4dClock() {
     const now = new Date();
-    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", {
-      timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"
-    }).formatToParts(now).map(p=>[p.type,p.value]));
-    const date = Object.fromEntries(new Intl.DateTimeFormat("en-IN", {
-      timeZone:"Asia/Kolkata",weekday:"long",day:"2-digit",month:"long",year:"numeric"
-    }).formatToParts(now).map(p=>[p.type,p.value]));
-    const sec=Number(parts.second),min=Number(parts.minute),hr=Number(parts.hour);
-    const s=document.getElementById("secondHand"),m=document.getElementById("minuteHand"),h=document.getElementById("hourHand");
-    if(s)s.style.transform=`rotate(${sec*6}deg)`;
-    if(m)m.style.transform=`rotate(${min*6+sec*.1}deg)`;
-    if(h)h.style.transform=`rotate(${(hr%12)*30+min*.5}deg)`;
-    const t=document.getElementById("watchTime"),d=document.getElementById("watchDate");
-    if(t)t.textContent=`${String(hr%12||12).padStart(2,"0")}:${parts.minute}:${parts.second} ${hr>=12?"PM":"AM"}`;
-    if(d)d.textContent=`${String(date.weekday).toUpperCase()} - ${date.day} - ${String(date.month).toUpperCase()} - ${date.year}`;
+    const sec = now.getSeconds();
+    const min = now.getMinutes();
+    const hr = now.getHours();
+
+    const sEl = document.getElementById("secondHand");
+    const mEl = document.getElementById("minuteHand");
+    const hEl = document.getElementById("hourHand");
+
+    if (sEl) sEl.style.transform = `rotate(${sec * 6}deg)`;
+    if (mEl) mEl.style.transform = `rotate(${min * 6 + sec * 0.1}deg)`;
+    if (hEl) hEl.style.transform = `rotate(${(hr % 12) * 30 + min * 0.5}deg)`;
+
+    const days = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
+    const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+    const dEl = document.getElementById("watchDay");
+    const dtEl = document.getElementById("watchDate");
+
+    if (dEl) dEl.textContent = days[now.getDay()];
+    if (dtEl) {
+      dtEl.textContent = `${String(now.getDate()).padStart(2, "0")} ${months[now.getMonth()]} ${now.getFullYear()}`;
+    }
   }
   setInterval(run4dClock, 1000);
   run4dClock();
@@ -3417,10 +3415,3 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 })();
 
-
-/* Company Directory quick-create button delegates to the existing Create Company handler. */
-document.addEventListener("DOMContentLoaded", function () {
-  const quickCreate = document.getElementById("companyDirectoryNewBtn");
-  const existingCreate = document.getElementById("startButton");
-  if (quickCreate && existingCreate) quickCreate.addEventListener("click", () => existingCreate.click());
-});
