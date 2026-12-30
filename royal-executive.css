@@ -741,3 +741,423 @@ body:has(#erpModuleWorkspace:not([hidden])){
 @media(max-width:700px){
   #companyAccessPanel{margin:10px 8px;padding:8px;border-radius:12px}
 }
+
+
+/* =========================================================
+   RAJA ERP V2 PALETTE — EXISTING FUNCTIONAL ERP
+   Presentation-only overrides. No routes, handlers, T-Codes,
+   permissions, schema, API or business data are changed.
+========================================================= */
+:root{
+  --rex-navy-950:#071522;
+  --rex-navy-900:#0b2030;
+  --rex-navy-850:#102a3c;
+  --rex-navy-800:#15364b;
+  --rex-navy-700:#1c4055;
+  --rex-gold-500:#c3a16a;
+  --rex-gold-400:#d4b77d;
+  --rex-gold-300:#e1c58f;
+  --rex-ivory:#f3eddf;
+  --rex-ivory-2:#e8e0d0;
+  --rex-muted:#bdc7c8;
+  --rex-line:rgba(205,174,119,.42);
+  --rex-shadow:0 18px 46px rgba(0,0,0,.32);
+  --raja-night:#071522;
+  --raja-navy:#0b2030;
+  --raja-panel:#102a3c;
+  --raja-panel-2:#15364b;
+  --raja-gold:#c3a16a;
+  --raja-gold-bright:#e1c58f;
+  --raja-ivory:#f3eddf;
+  --raja-muted:#bdc7c8;
+  --raja-line:rgba(205,174,119,.42);
+}
+html,body{
+  min-height:100%;
+  background:
+    radial-gradient(ellipse at 50% -8%,rgba(38,77,94,.58) 0%,rgba(15,43,59,.32) 34%,transparent 66%),
+    linear-gradient(145deg,#071522 0%,#0a1d2b 52%,#06121e 100%)!important;
+  background-attachment:fixed!important;
+  color:var(--raja-ivory);
+}
+.top-header{
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(100deg,#050f19 0%,#0b2333 58%,#102d40 100%)!important;
+  border-bottom:2px solid var(--raja-gold)!important;
+  box-shadow:0 10px 30px rgba(0,0,0,.3)!important;
+}
+.top-header .header-brand h1{color:var(--raja-gold-bright)!important}
+.top-header .header-brand p{color:#d3c19c!important}
+#erpGateway,
+#erpLoginPanel,
+#companyAccessPanel,
+#financialPeriodScreen,
+#erpModuleWorkspace,
+#erpModuleScreen{
+  color:var(--raja-ivory)!important;
+}
+#erpGateway{
+  background:linear-gradient(145deg,#102b3e 0%,#0a1e2d 72%,#081724 100%)!important;
+  border:1px solid var(--raja-line)!important;
+  border-radius:13px!important;
+  box-shadow:0 24px 60px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.035)!important;
+}
+#erpGateway .gw-window-title{
+  color:var(--raja-gold-bright)!important;
+  background:linear-gradient(100deg,#071522 0%,#15364a 58%,#0d2637 100%)!important;
+  border-bottom:1px solid var(--raja-gold)!important;
+}
+#erpGateway .gw-version,
+#erpGateway .gw-toolbar-right{color:var(--raja-gold-bright)!important;border-color:var(--raja-line)!important}
+#erpGateway .gw-toolbar{
+  color:#e2dac9!important;
+  background:#0b2030!important;
+  border-bottom:1px solid var(--raja-line)!important;
+}
+#erpGateway .gw-main{
+  background:
+    radial-gradient(ellipse at 86% 36%,rgba(195,161,106,.11),transparent 47%),
+    linear-gradient(130deg,#0b2030,#15364b 72%,#102a3c)!important;
+}
+#erpGateway .gw-eyebrow{color:var(--raja-gold-bright)!important}
+#erpGateway .gw-left h2{color:var(--raja-ivory)!important}
+#erpGateway .gw-description{color:var(--raja-muted)!important}
+#erpGateway .gw-options .gw-action{
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(115deg,#17364a 0%,#102b3d 68%,#0d2333 100%)!important;
+  border:1px solid rgba(195,161,106,.36)!important;
+  border-left:4px solid var(--raja-gold)!important;
+  border-radius:8px!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 7px 18px rgba(0,0,0,.16)!important;
+}
+#erpGateway .gw-options .gw-action:hover{
+  background:linear-gradient(115deg,#1b4055 0%,#153449 68%,#102b3e 100%)!important;
+  border-color:var(--raja-gold-bright)!important;
+  transform:translateY(-2px)!important;
+}
+#erpGateway .gw-action-icon{
+  color:var(--raja-gold-bright)!important;
+  background:linear-gradient(145deg,rgba(195,161,106,.18),rgba(195,161,106,.06))!important;
+  border:1px solid rgba(195,161,106,.32)!important;
+}
+#erpGateway .gw-action-icon svg{color:var(--raja-gold-bright)!important;stroke:currentColor!important}
+#erpGateway .gw-action-text strong{color:var(--raja-ivory)!important}
+#erpGateway .gw-action-text small{color:#c3ccca!important}
+#erpGateway .gw-action-text .gw-access-type{color:var(--raja-gold-bright)!important}
+#erpGateway .gw-arrow{
+  color:#172230!important;
+  background:linear-gradient(180deg,#f0dfbb,#d3b77f 55%,#b28b4e)!important;
+  border-color:#ead4a5!important;
+}
+#erpGateway .gw-feature-strip{background:#765c37!important;border-color:var(--raja-line)!important}
+#erpGateway .gw-feature-strip>div{background:linear-gradient(180deg,#102a3c,#071522)!important}
+#erpGateway .gw-feature-strip span{color:#e2dac9!important}
+#erpGateway .gw-feature-icon{
+  color:#172230!important;
+  background:linear-gradient(145deg,#f0dfbb,#c3a16a)!important;
+  border:1px solid #ead4a5!important;
+  text-shadow:none!important;
+}
+#erpGateway .gw-statusbar{
+  color:#d8d0c0!important;
+  background:#050f19!important;
+  border-top:1px solid var(--raja-gold)!important;
+}
+#erpGateway .gw-visual,
+#erpGateway .gw-4d-stage{
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(145deg,#102a3c,#071522)!important;
+  border:1px solid var(--raja-line)!important;
+  border-radius:12px!important;
+  box-shadow:inset 0 0 0 4px rgba(195,161,106,.055),0 14px 32px rgba(0,0,0,.28)!important;
+}
+#erpGateway .monitor-4d-glow{
+  background:radial-gradient(circle,rgba(195,161,106,.24),transparent 70%)!important;
+}
+#erpGateway .monitor-4d-frame{
+  background:linear-gradient(160deg,#15364b,#071522)!important;
+  border:5px solid #8f754a!important;
+  border-bottom:8px solid #4f4029!important;
+  box-shadow:0 20px 35px rgba(0,0,0,.4),inset 0 1px 1px rgba(255,255,255,.12)!important;
+}
+#erpGateway .monitor-4d-header{
+  background:linear-gradient(100deg,#050f19,#102a3c)!important;
+  border-bottom:1px solid var(--raja-gold)!important;
+}
+#erpGateway .m-brand{color:#d3c19c!important}
+#erpGateway .m-live{
+  color:var(--raja-gold-bright)!important;
+  background:rgba(195,161,106,.12)!important;
+  border:1px solid var(--raja-line)!important;
+}
+#erpGateway .monitor-4d-screen{
+  background:
+    radial-gradient(circle at 30% 30%,#17364a,#071522 80%)!important;
+}
+#erpGateway .m-grid-bg{
+  background-image:
+    linear-gradient(rgba(195,161,106,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(195,161,106,.045) 1px,transparent 1px)!important;
+}
+#erpGateway .analog-watch-4d{
+  width:clamp(132px,15vw,168px)!important;
+  height:clamp(132px,15vw,168px)!important;
+  background:
+    radial-gradient(circle at 42% 35%,#fff8e4 0%,#f1e6c9 72%,#cfbd98 100%)!important;
+  border:8px solid #9b7947!important;
+  box-shadow:
+    0 0 0 4px #33271d,
+    0 0 0 7px #c3a16a,
+    0 0 22px rgba(195,161,106,.22),
+    inset 0 0 13px rgba(73,49,19,.3)!important;
+}
+#erpGateway .watch-ring{
+  inset:5px!important;
+  border:2px solid rgba(116,91,52,.6)!important;
+  background:repeating-conic-gradient(from 0deg,rgba(69,59,46,.78) 0deg 1deg,transparent 1deg 6deg)!important;
+  mask:radial-gradient(circle,transparent 0 83%,#000 84% 100%)!important;
+}
+#erpGateway .c-num{
+  color:#594326!important;
+  font-family:Georgia,"Times New Roman",serif!important;
+  font-size:clamp(12px,1.3vw,16px)!important;
+  text-shadow:0 1px 0 #fff8e4!important;
+}
+#erpGateway .h-hand{background:#33271d!important}
+#erpGateway .m-hand{background:#765326!important}
+#erpGateway .s-hand{background:#9a3d2e!important}
+#erpGateway .c-center{
+  width:11px!important;height:11px!important;
+  background:linear-gradient(145deg,#f1d59a,#8f6a38)!important;
+  border:2px solid #33271d!important;
+}
+#erpGateway .m-telemetry{color:var(--raja-ivory)!important}
+#erpGateway .m-time{
+  color:var(--raja-gold-bright)!important;
+  font:700 clamp(18px,2vw,25px)/1.2 "Roboto Mono",monospace!important;
+  font-variant-numeric:tabular-nums!important;
+  letter-spacing:1.2px!important;
+  text-shadow:0 2px 16px rgba(195,161,106,.16)!important;
+  white-space:nowrap!important;
+}
+#erpGateway .m-day{color:var(--raja-ivory)!important;font-size:14px!important;letter-spacing:1px!important}
+#erpGateway .m-date{color:#c9c0af!important}
+#erpGateway .m-divider{background:var(--raja-line)!important}
+#erpGateway .m-status-row{color:#c7dba9!important}
+#erpGateway .pulse-dot{background:#9fbd82!important;box-shadow:0 0 8px #9fbd82!important}
+#erpGateway .m-bars span{background:var(--raja-gold)!important}
+#erpGateway .m-bars span:nth-child(4){background:#a4c18c!important}
+#erpGateway .terminal-stand,
+#erpGateway .terminal-base{
+  background:linear-gradient(90deg,#493923,#c3a16a,#493923)!important;
+}
+#erpGateway .terminal-base{border:1px solid #d9bd85!important}
+#erpGateway .gw-feature-strip,
+#erpGateway .gw-statusbar{border-color:var(--raja-line)!important}
+
+/* Company, branch, financial period and all functional module surfaces */
+#companyAccessPanel,
+#financialPeriodScreen,
+#erpModuleWorkspace,
+#erpModuleScreen{
+  background:transparent!important;
+}
+#companyAccessPanel .welcome-section,
+#companyAccessPanel .company-section,
+#companyAccessPanel .company-list-section,
+#companyAccessPanel .company-save-section,
+#financialPeriodScreen .fy-horizon-card,
+#erpModuleWorkspace .erp-explorer-frame,
+#erpModuleScreen .erp-module-detail,
+#erpModuleScreen .erp-win-bar,
+#erpModuleScreen .erp-module-content{
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(145deg,#102a3c,#0b2030 78%,#071522)!important;
+  border-color:var(--raja-line)!important;
+  box-shadow:0 12px 30px rgba(0,0,0,.26)!important;
+}
+#erpModuleWorkspace .erp-explorer-header,
+#erpModuleScreen .erp-win-bar{
+  background:linear-gradient(100deg,#050f19,#15364b)!important;
+  border-bottom:1px solid var(--raja-gold)!important;
+}
+#erpModuleScreen .erp-win-tabs .is-active,
+#erpModuleScreen .erp-win-tabs [aria-selected=true]{
+  color:#172230!important;
+  background:linear-gradient(180deg,#f0dfbb,#c3a16a)!important;
+  border-color:#ead4a5!important;
+}
+#erpModuleScreen .erp-module-content,
+#companyModuleContainer{
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(145deg,#102a3c,#0b2030 82%)!important;
+}
+#companyModuleContainer :is(h1,h2,h3,h4,h5,legend){
+  color:var(--raja-gold-bright)!important;
+}
+#companyModuleContainer :is(p,small,.muted,.hint,.help-text,.description){
+  color:#bdc7c8!important;
+}
+#companyModuleContainer :is(label,.field-label,.form-label){
+  color:#e1d5bd!important;
+}
+#companyModuleContainer :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(180deg,#071925,#0c2435)!important;
+  border:1px solid rgba(195,161,106,.42)!important;
+  border-radius:6px!important;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.2)!important;
+}
+#companyModuleContainer :is(input,select,textarea)::placeholder{color:#91a2a6!important}
+#companyModuleContainer :is(input,select,textarea):focus{
+  outline:2px solid var(--raja-gold)!important;
+  outline-offset:1px!important;
+}
+#companyModuleContainer option{color:var(--raja-ivory)!important;background:#0b2030!important}
+#companyModuleContainer :is(.panel,.card,.section-card,.form-card,.form-section,.register-card,.register-panel,.table-panel,.summary-card,.kpi-card,.master-card,.master-panel,.module-panel,.content-card,.ef-mst-folder-tile,.ef-mst-sub-folder){
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(145deg,#15364b,#0b2030 86%)!important;
+  border-color:var(--raja-line)!important;
+  box-shadow:0 8px 20px rgba(0,0,0,.18)!important;
+}
+#companyModuleContainer :is(button,.btn,.erp-btn){
+  color:var(--raja-gold-bright)!important;
+  background:linear-gradient(180deg,#17364a,#0b2030)!important;
+  border:1px solid rgba(195,161,106,.48)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 3px 8px rgba(0,0,0,.18)!important;
+}
+#companyModuleContainer :is(button,.btn,.erp-btn):hover:not(:disabled){
+  border-color:var(--raja-gold-bright)!important;
+  background:linear-gradient(180deg,#21465b,#123046)!important;
+}
+#companyModuleContainer :is(.primary,.btn-primary,.erp-btn-primary,[class*="save"],[class*="submit"],[class*="apply"]){
+  color:#172230!important;
+  background:linear-gradient(180deg,#f0dfbb 0%,#d3b77f 55%,#b28b4e 100%)!important;
+  border:1px solid #ead4a5!important;
+}
+#companyModuleContainer :is(.danger,.btn-danger,[class*="delete"],[class*="remove"],.is-danger){
+  color:#ffe7e2!important;
+  background:linear-gradient(180deg,#6c302d,#421d20)!important;
+  border-color:rgba(223,143,126,.58)!important;
+}
+#companyModuleContainer :is(table,.table){color:var(--raja-ivory)!important;background:#0b2030!important}
+#companyModuleContainer :is(th,thead td){
+  color:var(--raja-gold-bright)!important;
+  background:#15364b!important;
+  border-color:var(--raja-line)!important;
+}
+#companyModuleContainer :is(td,tbody th){
+  color:#e7dfd0!important;
+  background:#102a3c!important;
+  border-color:rgba(205,174,119,.2)!important;
+}
+#companyModuleContainer :is(tr:hover td){background:#17364a!important}
+#companyModuleContainer :is(hr,.divider,.section-divider){border-color:var(--raja-line)!important}
+#companyModuleContainer :is(.notice,.alert,.banner,.status-banner){
+  color:#e3d9c6!important;
+  background:rgba(195,161,106,.09)!important;
+  border-color:var(--raja-line)!important;
+}
+#companyModuleContainer :is(.is-error,.error,.text-danger){color:#ffaaa0!important}
+#companyModuleContainer :is(.is-success,.success,.text-success){color:#b7d69e!important}
+#companyModuleContainer :is(.is-warning,.warning,.text-warning){color:#f0cf91!important}
+#companyModuleContainer :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:var(--raja-gold)!important}
+
+/* Detailed VHC-002 and modern register controls */
+#companyModuleContainer .vm2-shell{
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(145deg,#102a3c,#071522)!important;
+}
+#companyModuleContainer .vm2-topbar,
+#companyModuleContainer .vm2-form-bar{
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(100deg,#050f19,#15364b)!important;
+  border-color:var(--raja-gold)!important;
+}
+#companyModuleContainer .vm2-code,
+#companyModuleContainer .vm2-sec-num{
+  color:#172230!important;
+  background:linear-gradient(145deg,#f0dfbb,#c3a16a)!important;
+  border-color:#ead4a5!important;
+}
+#companyModuleContainer .vm2-title-grp h2,
+#companyModuleContainer .vm2-sec-title strong,
+#companyModuleContainer .vm2-kpi strong{color:var(--raja-ivory)!important}
+#companyModuleContainer .vm2-id-chip,
+#companyModuleContainer .vm2-sec-title small,
+#companyModuleContainer .vm2-hint,
+#companyModuleContainer .vm2-kpi small{color:#bdc7c8!important}
+#companyModuleContainer .vm2-tabs,
+#companyModuleContainer .vm2-jumpbar,
+#companyModuleContainer .vm2-body{background:#0b2030!important;border-color:var(--raja-line)!important}
+#companyModuleContainer .vm2-tab,
+#companyModuleContainer .vm2-jchip{
+  color:var(--raja-gold-bright)!important;
+  background:#102a3c!important;
+  border-color:var(--raja-line)!important;
+}
+#companyModuleContainer .vm2-tab.is-active,
+#companyModuleContainer .vm2-jchip.is-open{
+  color:#172230!important;
+  background:linear-gradient(180deg,#f0dfbb,#c3a16a)!important;
+}
+#companyModuleContainer .vm2-sec,
+#companyModuleContainer .vm2-sec-body,
+#companyModuleContainer .vm2-kpi,
+#companyModuleContainer .vm2-table-wrap{
+  color:var(--raja-ivory)!important;
+  background:#102a3c!important;
+  border-color:var(--raja-line)!important;
+}
+#companyModuleContainer .vm2-sec-head{background:#15364b!important;border-color:var(--raja-line)!important}
+#companyModuleContainer .vm2-field>label{color:#e1d5bd!important}
+#companyModuleContainer :is(.vm2-input,.vm2-select,.vm2-textarea){
+  color:var(--raja-ivory)!important;
+  background:#071925!important;
+  border-color:rgba(195,161,106,.48)!important;
+}
+#companyModuleContainer :is(.vm2-table th,.vm2-table thead th){
+  color:var(--raja-gold-bright)!important;
+  background:#15364b!important;
+  border-color:var(--raja-line)!important;
+}
+#companyModuleContainer :is(.vm2-table td,.vm2-table tbody td){
+  color:#e7dfd0!important;
+  background:#102a3c!important;
+  border-color:rgba(205,174,119,.2)!important;
+}
+#companyModuleContainer .vm2-table tbody tr:hover td{background:#17364a!important}
+#companyModuleContainer .vm2-btn-primary,
+#companyModuleContainer .vm2-btn-success{
+  color:#172230!important;
+  background:linear-gradient(180deg,#f0dfbb,#c3a16a)!important;
+  border-color:#ead4a5!important;
+}
+#companyModuleContainer .vm2-btn-danger{
+  color:#ffe7e2!important;background:#542326!important;border-color:#a45f5a!important;
+}
+
+/* Master data, ledgers, finance, tax, operations and reporting */
+#companyModuleContainer :is(.std-master-shell,.std-master-layout,.std-master-list,.std-master-form,.department-master,.employee-master,.gl-master,.account-module,.tax-master,.gst-module,.vehicle-master,.crm-module,.ops-module,.budget-module,.report-module){
+  color:var(--raja-ivory)!important;
+  background:linear-gradient(145deg,#102a3c,#0b2030)!important;
+  border-color:var(--raja-line)!important;
+}
+#companyModuleContainer :is(.std-master-shell,.std-master-layout,.std-master-list,.std-master-form) :is(.header,.toolbar,.list-header,.form-header){
+  color:var(--raja-gold-bright)!important;
+  background:#15364b!important;
+  border-color:var(--raja-line)!important;
+}
+
+@media(max-width:760px){
+  #erpGateway .gw-main{padding:18px!important}
+  #erpGateway .monitor-4d-screen{flex-wrap:wrap!important;justify-content:center!important}
+  #erpGateway .m-telemetry{text-align:center!important}
+  #erpGateway .m-status-row{justify-content:center!important}
+  #erpGateway .m-bars{justify-content:center!important}
+}
+@media(prefers-reduced-motion:reduce){
+  #erpGateway *,#erpLoginPanel *,#companyAccessPanel *,
+  #financialPeriodScreen *,#erpModuleWorkspace *,#erpModuleScreen *,
+  #companyModuleContainer *{transition:none!important;animation-duration:.01ms!important}
+}
