@@ -41,7 +41,7 @@ function registerFields(){
 async function ensureSchema(pool){
  await pool.query(fs.readFileSync(path.join(__dirname,"party-master-migration.sql"),"utf8"));
  const {registerResource}=require("./security-registry");
- await registerResource(pool,{moduleCode:"MST_PARTY",moduleName:"Party Master",moduleOrder:24,resourceCode:RESOURCE,resourceName:"Party Master",resourceType:"FORM",resourceOrder:10,actions:[{code:"ENTRY",name:"Create",order:10},{code:"VIEW",name:"View",order:20},{code:"EDIT",name:"Edit",order:30},{code:"DELETE",name:"Deactivate",order:40}],fields:registerFields()});
+ await registerResource(pool,{moduleCode:"MST_PARTY",moduleName:"Party Master",moduleOrder:24,resourceCode:RESOURCE,resourceName:"Party Master",resourceType:"FORM",resourceOrder:10,actions:[{code:"CREATE",name:"Create",order:10},{code:"VIEW",name:"View",order:20},{code:"EDIT",name:"Edit",order:30},{code:"DELETE",name:"Deactivate",order:40}],fields:registerFields()});
 }
 function maskRows(rows,fp,group,idField){
  const allowed=Object.fromEntries(Object.entries(fp).filter(([k,p])=>k.startsWith(group+".")&&p.can_view).map(([k,p])=>[k.slice(group.length+1),p]));
