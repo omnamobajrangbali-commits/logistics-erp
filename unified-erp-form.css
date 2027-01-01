@@ -1964,3 +1964,762 @@ button.erp-refresh-text-btn,
   animation: erpSpin .8s linear infinite;
 }
 @keyframes erpSpin { to { transform: rotate(360deg); } }
+
+/* ---- Dark header variant for shared Layout switcher (OTC topbars etc.) ---- */
+.erp-uni-layout-wrap.is-dark {
+  border-right-color: rgba(255, 255, 255, 0.25);
+  margin-right: 6px;
+  padding-right: 8px;
+}
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-lbl {
+  color: #e2e8f0;
+}
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-sel {
+  background: #0f2232;
+  border-color: #4b6d89;
+  color: #f8fafc;
+}
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-sel:hover,
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-sel:focus {
+  background: #1a3750;
+  border-color: #93c5fd;
+}
+
+/* Keep Layout switcher neatly aligned inside inline-flex ENQ tab bar */
+.enq-main-tabs .erp-uni-layout-wrap {
+  margin-left: 8px;
+  margin-right: 2px;
+  padding-left: 10px;
+  padding-right: 2px;
+  border-right: 0;
+  border-left: 1px solid #cbd5e1;
+}
+
+/* ---- Cross-module 6-layout harmony for ENQ-01, OTC, GST, TAX & GL forms ---- */
+html[data-erp-layout="excel"] .enq-tab-panel .enq-grid,
+html[data-erp-layout="excel"] .otc-grid,
+html[data-erp-layout="excel"] .txm-form-grid,
+html[data-erp-layout="excel"] .glm-form-grid {
+  gap: 0 !important;
+  border-top: 1px solid #94a3b8;
+  border-left: 1px solid #94a3b8;
+}
+html[data-erp-layout="excel"] .enq-tab-panel .enq-field,
+html[data-erp-layout="excel"] .otc-field,
+html[data-erp-layout="excel"] .gst-field,
+html[data-erp-layout="excel"] .txm-field,
+html[data-erp-layout="excel"] .glm-form-grid .glm-field {
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  padding: 5px 8px;
+  background: #ffffff;
+}
+
+html[data-erp-layout="sap"] .enq-section-card,
+html[data-erp-layout="sap"] .otc-card,
+html[data-erp-layout="sap"] .gst-panel,
+html[data-erp-layout="sap"] .txm-card,
+html[data-erp-layout="sap"] .glm-card {
+  background: #ffffff !important;
+  border: 1px solid #d9d9d9 !important;
+  border-radius: 8px !important;
+}
+html[data-erp-layout="sap"] .enq-field input,
+html[data-erp-layout="sap"] .enq-field select,
+html[data-erp-layout="sap"] .otc-field input,
+html[data-erp-layout="sap"] .otc-field select,
+html[data-erp-layout="sap"] .gst-field input,
+html[data-erp-layout="sap"] .gst-field select,
+html[data-erp-layout="sap"] .txm-field input,
+html[data-erp-layout="sap"] .txm-field select {
+  border-top: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 1px solid #556b81 !important;
+  border-radius: 4px 4px 0 0 !important;
+}
+
+html[data-erp-layout="tally"] .enq-root,
+html[data-erp-layout="tally"] .otc-body,
+html[data-erp-layout="tally"] .gst-shell,
+html[data-erp-layout="tally"] .txm-shell,
+html[data-erp-layout="tally"] .glm-shell {
+  background: #eae8dc !important;
+}
+html[data-erp-layout="tally"] .enq-field input,
+html[data-erp-layout="tally"] .enq-field select,
+html[data-erp-layout="tally"] .otc-field input,
+html[data-erp-layout="tally"] .otc-field select,
+html[data-erp-layout="tally"] .gst-field input,
+html[data-erp-layout="tally"] .gst-field select,
+html[data-erp-layout="tally"] .txm-field input,
+html[data-erp-layout="tally"] .txm-field select {
+  background: #fffef7 !important;
+  font-family: "Roboto Mono", monospace !important;
+  border-color: #9aa89e !important;
+}
+html[data-erp-layout="tally"] .enq-field input:focus,
+html[data-erp-layout="tally"] .enq-field select:focus,
+html[data-erp-layout="tally"] .otc-field input:focus,
+html[data-erp-layout="tally"] .otc-field select:focus,
+html[data-erp-layout="tally"] .gst-field input:focus,
+html[data-erp-layout="tally"] .txm-field input:focus {
+  background: #fef9c3 !important;
+}
+html[data-erp-layout="tally"] .otc-topbar {
+  background: #14532d !important;
+}
+
+html[data-erp-layout="zoho"] .enq-tab-panel .enq-grid,
+html[data-erp-layout="zoho"] .otc-grid,
+html[data-erp-layout="zoho"] .txm-form-grid,
+html[data-erp-layout="zoho"] .glm-form-grid {
+  grid-template-columns: 1fr !important;
+  max-width: 820px;
+}
+
+html[data-erp-layout="dense"] .enq-tab-panel .enq-grid,
+html[data-erp-layout="dense"] .otc-grid,
+html[data-erp-layout="dense"] .txm-form-grid,
+html[data-erp-layout="dense"] .glm-form-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 5px 8px !important;
+}
+@media (max-width: 1040px) {
+  html[data-erp-layout="dense"] .enq-tab-panel .enq-grid,
+  html[data-erp-layout="dense"] .otc-grid,
+  html[data-erp-layout="dense"] .txm-form-grid,
+  html[data-erp-layout="dense"] .glm-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 720px) {
+  html[data-erp-layout="dense"] .enq-tab-panel .enq-grid,
+  html[data-erp-layout="dense"] .otc-grid,
+  html[data-erp-layout="dense"] .txm-form-grid,
+  html[data-erp-layout="dense"] .glm-form-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+html[data-erp-layout="simple"] .enq-field input,
+html[data-erp-layout="simple"] .enq-field select,
+html[data-erp-layout="simple"] .otc-field input,
+html[data-erp-layout="simple"] .otc-field select,
+html[data-erp-layout="simple"] .gst-field input,
+html[data-erp-layout="simple"] .gst-field select,
+html[data-erp-layout="simple"] .txm-field input,
+html[data-erp-layout="simple"] .txm-field select {
+  border-radius: 6px !important;
+  min-height: 36px !important;
+}
+
+/* =====================================================================
+   8. DISTINCT 6-LAYOUT REGISTER VIEWS (ALL ERP REGISTERS)
+   Applies across Standard Masters (incl. CSH-01 Cash Account & CUR-01),
+   VHC-REG, EMP-01, DEP-01, GL-01, GST-001, TAX-01, ENQ-01 & OTC.
+   Zero overlap, horizontal scroll safe, crisp sticky headers.
+   ===================================================================== */
+
+/* Shared Register toolbar flexibility so Layout switcher never overlaps */
+.smx-reg-toolbar,
+.dep-reg-toolbar,
+#empViewRegister .emp-toolbar,
+.vm2-reg-filters,
+.glm-toolbar,
+.gst-toolbar,
+.enq-toolbar,
+.otc-toolbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px 10px !important;
+}
+.smx-reg-actions,
+.dep-reg-actions,
+#empViewRegister .emp-toolbar > .emp-toolbar-group:last-child {
+  display: inline-flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.erp-uni-layout-wrap {
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+}
+.smx-reg-actions .erp-uni-layout-wrap,
+.dep-reg-actions .erp-uni-layout-wrap,
+#empViewRegister .erp-uni-layout-wrap,
+.vm2-reg-filters .erp-uni-layout-wrap,
+.glm-toolbar .erp-uni-layout-wrap,
+.gst-toolbar .erp-uni-layout-wrap,
+.enq-toolbar .erp-uni-layout-wrap,
+.otc-toolbar .erp-uni-layout-wrap {
+  margin-right: 4px;
+  padding: 0 8px 0 4px;
+  border-right: 1px solid #cbd5e1;
+}
+
+/* Universal scroll & overlap safety on every Register table wrapper */
+.smx-table-wrap,
+.vm2-table-wrap,
+.emp-table-wrap,
+.dep-table-wrap,
+.glm-table-wrap,
+.gst-table-wrap,
+.txm-table-wrap,
+.enq-table-wrap,
+.otc-table-wrap {
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  max-width: 100% !important;
+  position: relative;
+}
+.smx-table,
+.vm2-table,
+.emp-table,
+.dep-table,
+.glm-table,
+.gst-table,
+.txm-table,
+.enq-table,
+.otc-table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  table-layout: auto !important;
+}
+.smx-table thead th,
+.vm2-table thead th,
+.emp-table thead th,
+.dep-table thead th,
+.glm-table thead th,
+.gst-table thead th,
+.txm-table thead th,
+.enq-table thead th,
+.otc-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.smx-table td,
+.vm2-table td,
+.emp-table td,
+.dep-table td,
+.glm-table td,
+.gst-table td,
+.txm-table td,
+.enq-table td,
+.otc-table td {
+  vertical-align: middle;
+  overflow-wrap: break-word;
+}
+
+/* ---- 8A. EXCEL SHEET REGISTER ---- */
+html[data-erp-layout="excel"] .smx-reg-toolbar,
+html[data-erp-layout="excel"] .dep-reg-toolbar,
+html[data-erp-layout="excel"] #empViewRegister .emp-toolbar,
+html[data-erp-layout="excel"] .vm2-reg-filters,
+html[data-erp-layout="excel"] .glm-toolbar,
+html[data-erp-layout="excel"] .gst-toolbar,
+html[data-erp-layout="excel"] .enq-toolbar,
+html[data-erp-layout="excel"] .otc-toolbar {
+  background: #f1f5f9 !important;
+  border: 1px solid #94a3b8 !important;
+  border-left: 4px solid #107c41 !important;
+  border-radius: 0 !important;
+  padding: 6px 10px !important;
+}
+html[data-erp-layout="excel"] .smx-table-wrap,
+html[data-erp-layout="excel"] .vm2-table-wrap,
+html[data-erp-layout="excel"] .emp-table-wrap,
+html[data-erp-layout="excel"] .dep-table-wrap,
+html[data-erp-layout="excel"] .glm-table-wrap,
+html[data-erp-layout="excel"] .gst-table-wrap,
+html[data-erp-layout="excel"] .txm-table-wrap,
+html[data-erp-layout="excel"] .enq-table-wrap,
+html[data-erp-layout="excel"] .otc-table-wrap {
+  border: 1px solid #94a3b8 !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+}
+html[data-erp-layout="excel"] .smx-table thead th,
+html[data-erp-layout="excel"] .vm2-table thead th,
+html[data-erp-layout="excel"] .emp-table thead th,
+html[data-erp-layout="excel"] .dep-table thead th,
+html[data-erp-layout="excel"] .glm-table thead th,
+html[data-erp-layout="excel"] .gst-table thead th,
+html[data-erp-layout="excel"] .txm-table thead th,
+html[data-erp-layout="excel"] .enq-table thead th,
+html[data-erp-layout="excel"] .otc-table thead th {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+  border: 1px solid #94a3b8 !important;
+  border-top: 2px solid #107c41 !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.03em !important;
+  padding: 7px 9px !important;
+}
+html[data-erp-layout="excel"] .smx-table td,
+html[data-erp-layout="excel"] .vm2-table td,
+html[data-erp-layout="excel"] .emp-table td,
+html[data-erp-layout="excel"] .dep-table td,
+html[data-erp-layout="excel"] .glm-table td,
+html[data-erp-layout="excel"] .gst-table td,
+html[data-erp-layout="excel"] .txm-table td,
+html[data-erp-layout="excel"] .enq-table td,
+html[data-erp-layout="excel"] .otc-table td {
+  border: 1px solid #cbd5e1 !important;
+  padding: 6px 9px !important;
+  font-size: 12.5px !important;
+  color: #0f172a !important;
+}
+html[data-erp-layout="excel"] .smx-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .vm2-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .emp-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .dep-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .glm-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .gst-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .txm-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .enq-table tbody tr:nth-child(even) td,
+html[data-erp-layout="excel"] .otc-table tbody tr:nth-child(even) td {
+  background: #f8fafc !important;
+}
+html[data-erp-layout="excel"] .smx-table tbody tr:hover td,
+html[data-erp-layout="excel"] .vm2-table tbody tr:hover td,
+html[data-erp-layout="excel"] .emp-table tbody tr:hover td,
+html[data-erp-layout="excel"] .dep-table tbody tr:hover td,
+html[data-erp-layout="excel"] .glm-table tbody tr:hover td,
+html[data-erp-layout="excel"] .gst-table tbody tr:hover td,
+html[data-erp-layout="excel"] .txm-table tbody tr:hover td,
+html[data-erp-layout="excel"] .enq-table tbody tr:hover td,
+html[data-erp-layout="excel"] .otc-table tbody tr:hover td {
+  background: #f0fdf4 !important;
+  box-shadow: inset 0 1px 0 #107c41, inset 0 -1px 0 #107c41;
+}
+
+/* ---- 8B. SAP FIORI HORIZON REGISTER ---- */
+html[data-erp-layout="sap"] .smx-reg-toolbar,
+html[data-erp-layout="sap"] .dep-reg-toolbar,
+html[data-erp-layout="sap"] #empViewRegister .emp-toolbar,
+html[data-erp-layout="sap"] .vm2-reg-filters,
+html[data-erp-layout="sap"] .glm-toolbar,
+html[data-erp-layout="sap"] .gst-toolbar,
+html[data-erp-layout="sap"] .enq-toolbar,
+html[data-erp-layout="sap"] .otc-toolbar {
+  background: #ffffff !important;
+  border: 1px solid #d9d9d9 !important;
+  border-radius: 8px !important;
+  padding: 10px 14px !important;
+  margin-bottom: 10px !important;
+  box-shadow: 0 1px 3px rgba(29, 45, 62, 0.06) !important;
+}
+html[data-erp-layout="sap"] .smx-table-wrap,
+html[data-erp-layout="sap"] .vm2-table-wrap,
+html[data-erp-layout="sap"] .emp-table-wrap,
+html[data-erp-layout="sap"] .dep-table-wrap,
+html[data-erp-layout="sap"] .glm-table-wrap,
+html[data-erp-layout="sap"] .gst-table-wrap,
+html[data-erp-layout="sap"] .txm-table-wrap,
+html[data-erp-layout="sap"] .enq-table-wrap,
+html[data-erp-layout="sap"] .otc-table-wrap {
+  background: #ffffff !important;
+  border: 1px solid #d9d9d9 !important;
+  border-radius: 8px !important;
+  box-shadow: 0 2px 6px rgba(29, 45, 62, 0.05) !important;
+}
+html[data-erp-layout="sap"] .smx-table thead th,
+html[data-erp-layout="sap"] .vm2-table thead th,
+html[data-erp-layout="sap"] .emp-table thead th,
+html[data-erp-layout="sap"] .dep-table thead th,
+html[data-erp-layout="sap"] .glm-table thead th,
+html[data-erp-layout="sap"] .gst-table thead th,
+html[data-erp-layout="sap"] .txm-table thead th,
+html[data-erp-layout="sap"] .enq-table thead th,
+html[data-erp-layout="sap"] .otc-table thead th {
+  background: #f5f6f7 !important;
+  color: #1d2d3e !important;
+  border: 0 !important;
+  border-bottom: 2px solid #0070f2 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0.01em !important;
+  padding: 10px 14px !important;
+}
+html[data-erp-layout="sap"] .smx-table td,
+html[data-erp-layout="sap"] .vm2-table td,
+html[data-erp-layout="sap"] .emp-table td,
+html[data-erp-layout="sap"] .dep-table td,
+html[data-erp-layout="sap"] .glm-table td,
+html[data-erp-layout="sap"] .gst-table td,
+html[data-erp-layout="sap"] .txm-table td,
+html[data-erp-layout="sap"] .enq-table td,
+html[data-erp-layout="sap"] .otc-table td {
+  border: 0 !important;
+  border-bottom: 1px solid #e5e7eb !important;
+  padding: 10px 14px !important;
+  font-size: 13px !important;
+  color: #1d2d3e !important;
+  background: #ffffff !important;
+}
+html[data-erp-layout="sap"] .smx-table tbody tr:hover td,
+html[data-erp-layout="sap"] .vm2-table tbody tr:hover td,
+html[data-erp-layout="sap"] .emp-table tbody tr:hover td,
+html[data-erp-layout="sap"] .dep-table tbody tr:hover td,
+html[data-erp-layout="sap"] .glm-table tbody tr:hover td,
+html[data-erp-layout="sap"] .gst-table tbody tr:hover td,
+html[data-erp-layout="sap"] .txm-table tbody tr:hover td,
+html[data-erp-layout="sap"] .enq-table tbody tr:hover td,
+html[data-erp-layout="sap"] .otc-table tbody tr:hover td {
+  background: #f0f6ff !important;
+}
+
+/* ---- 8C. SIMPLE CLEAN REGISTER ---- */
+html[data-erp-layout="simple"] .smx-reg-toolbar,
+html[data-erp-layout="simple"] .dep-reg-toolbar,
+html[data-erp-layout="simple"] #empViewRegister .emp-toolbar,
+html[data-erp-layout="simple"] .vm2-reg-filters,
+html[data-erp-layout="simple"] .glm-toolbar,
+html[data-erp-layout="simple"] .gst-toolbar,
+html[data-erp-layout="simple"] .enq-toolbar,
+html[data-erp-layout="simple"] .otc-toolbar {
+  background: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 8px !important;
+  padding: 9px 12px !important;
+  margin-bottom: 10px !important;
+}
+html[data-erp-layout="simple"] .smx-table-wrap,
+html[data-erp-layout="simple"] .vm2-table-wrap,
+html[data-erp-layout="simple"] .emp-table-wrap,
+html[data-erp-layout="simple"] .dep-table-wrap,
+html[data-erp-layout="simple"] .glm-table-wrap,
+html[data-erp-layout="simple"] .gst-table-wrap,
+html[data-erp-layout="simple"] .txm-table-wrap,
+html[data-erp-layout="simple"] .enq-table-wrap,
+html[data-erp-layout="simple"] .otc-table-wrap {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 8px !important;
+}
+html[data-erp-layout="simple"] .smx-table thead th,
+html[data-erp-layout="simple"] .vm2-table thead th,
+html[data-erp-layout="simple"] .emp-table thead th,
+html[data-erp-layout="simple"] .dep-table thead th,
+html[data-erp-layout="simple"] .glm-table thead th,
+html[data-erp-layout="simple"] .gst-table thead th,
+html[data-erp-layout="simple"] .txm-table thead th,
+html[data-erp-layout="simple"] .enq-table thead th,
+html[data-erp-layout="simple"] .otc-table thead th {
+  background: #f8fafc !important;
+  color: #334155 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  padding: 10px 12px !important;
+}
+html[data-erp-layout="simple"] .smx-table td,
+html[data-erp-layout="simple"] .vm2-table td,
+html[data-erp-layout="simple"] .emp-table td,
+html[data-erp-layout="simple"] .dep-table td,
+html[data-erp-layout="simple"] .glm-table td,
+html[data-erp-layout="simple"] .gst-table td,
+html[data-erp-layout="simple"] .txm-table td,
+html[data-erp-layout="simple"] .enq-table td,
+html[data-erp-layout="simple"] .otc-table td {
+  border: 0 !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  padding: 9px 12px !important;
+  font-size: 13px !important;
+  color: #0f172a !important;
+}
+html[data-erp-layout="simple"] .smx-table tbody tr:hover td,
+html[data-erp-layout="simple"] .vm2-table tbody tr:hover td,
+html[data-erp-layout="simple"] .emp-table tbody tr:hover td,
+html[data-erp-layout="simple"] .dep-table tbody tr:hover td,
+html[data-erp-layout="simple"] .glm-table tbody tr:hover td,
+html[data-erp-layout="simple"] .gst-table tbody tr:hover td,
+html[data-erp-layout="simple"] .txm-table tbody tr:hover td,
+html[data-erp-layout="simple"] .enq-table tbody tr:hover td,
+html[data-erp-layout="simple"] .otc-table tbody tr:hover td {
+  background: #f1f5f9 !important;
+}
+
+/* ---- 8D. TALLY CLASSIC REGISTER (CASH/LEDGER PAPER) ---- */
+html[data-erp-layout="tally"] .smx-reg-toolbar,
+html[data-erp-layout="tally"] .dep-reg-toolbar,
+html[data-erp-layout="tally"] #empViewRegister .emp-toolbar,
+html[data-erp-layout="tally"] .vm2-reg-filters,
+html[data-erp-layout="tally"] .glm-toolbar,
+html[data-erp-layout="tally"] .gst-toolbar,
+html[data-erp-layout="tally"] .enq-toolbar,
+html[data-erp-layout="tally"] .otc-toolbar {
+  background: #eae8dc !important;
+  border: 1px solid #9aa89e !important;
+  border-left: 4px solid #14532d !important;
+  border-radius: 0 !important;
+  padding: 6px 10px !important;
+}
+html[data-erp-layout="tally"] .smx-table-wrap,
+html[data-erp-layout="tally"] .vm2-table-wrap,
+html[data-erp-layout="tally"] .emp-table-wrap,
+html[data-erp-layout="tally"] .dep-table-wrap,
+html[data-erp-layout="tally"] .glm-table-wrap,
+html[data-erp-layout="tally"] .gst-table-wrap,
+html[data-erp-layout="tally"] .txm-table-wrap,
+html[data-erp-layout="tally"] .enq-table-wrap,
+html[data-erp-layout="tally"] .otc-table-wrap {
+  background: #fffef7 !important;
+  border: 1px solid #6b7f71 !important;
+  border-radius: 0 !important;
+}
+html[data-erp-layout="tally"] .smx-table thead th,
+html[data-erp-layout="tally"] .vm2-table thead th,
+html[data-erp-layout="tally"] .emp-table thead th,
+html[data-erp-layout="tally"] .dep-table thead th,
+html[data-erp-layout="tally"] .glm-table thead th,
+html[data-erp-layout="tally"] .gst-table thead th,
+html[data-erp-layout="tally"] .txm-table thead th,
+html[data-erp-layout="tally"] .enq-table thead th,
+html[data-erp-layout="tally"] .otc-table thead th {
+  background: #14532d !important;
+  color: #fefce8 !important;
+  border: 1px solid #2b6b45 !important;
+  font-family: "Roboto Mono", monospace !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.03em !important;
+  padding: 7px 9px !important;
+}
+html[data-erp-layout="tally"] .smx-table td,
+html[data-erp-layout="tally"] .vm2-table td,
+html[data-erp-layout="tally"] .emp-table td,
+html[data-erp-layout="tally"] .dep-table td,
+html[data-erp-layout="tally"] .glm-table td,
+html[data-erp-layout="tally"] .gst-table td,
+html[data-erp-layout="tally"] .txm-table td,
+html[data-erp-layout="tally"] .enq-table td,
+html[data-erp-layout="tally"] .otc-table td {
+  background: #fffef7 !important;
+  color: #1c1917 !important;
+  border: 0 !important;
+  border-right: 1px dotted #c7c4b4 !important;
+  border-bottom: 1px solid #d4d1c2 !important;
+  font-family: "Roboto Mono", monospace !important;
+  font-size: 12px !important;
+  padding: 6px 9px !important;
+}
+html[data-erp-layout="tally"] .smx-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .vm2-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .emp-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .dep-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .glm-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .gst-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .txm-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .enq-table tbody tr:last-child td,
+html[data-erp-layout="tally"] .otc-table tbody tr:last-child td {
+  border-bottom: 3px double #14532d !important;
+}
+html[data-erp-layout="tally"] .smx-table tbody tr:hover td,
+html[data-erp-layout="tally"] .vm2-table tbody tr:hover td,
+html[data-erp-layout="tally"] .emp-table tbody tr:hover td,
+html[data-erp-layout="tally"] .dep-table tbody tr:hover td,
+html[data-erp-layout="tally"] .glm-table tbody tr:hover td,
+html[data-erp-layout="tally"] .gst-table tbody tr:hover td,
+html[data-erp-layout="tally"] .txm-table tbody tr:hover td,
+html[data-erp-layout="tally"] .enq-table tbody tr:hover td,
+html[data-erp-layout="tally"] .otc-table tbody tr:hover td {
+  background: #fef9c3 !important;
+  color: #052e16 !important;
+}
+
+/* ---- 8E. ZOHO COMPACT REGISTER ---- */
+html[data-erp-layout="zoho"] .smx-reg-toolbar,
+html[data-erp-layout="zoho"] .dep-reg-toolbar,
+html[data-erp-layout="zoho"] #empViewRegister .emp-toolbar,
+html[data-erp-layout="zoho"] .vm2-reg-filters,
+html[data-erp-layout="zoho"] .glm-toolbar,
+html[data-erp-layout="zoho"] .gst-toolbar,
+html[data-erp-layout="zoho"] .enq-toolbar,
+html[data-erp-layout="zoho"] .otc-toolbar {
+  background: #ffffff !important;
+  border: 1px solid #dbe2ea !important;
+  border-left: 3px solid #2563eb !important;
+  border-radius: 4px !important;
+  padding: 7px 12px !important;
+  margin-bottom: 8px !important;
+}
+html[data-erp-layout="zoho"] .smx-table-wrap,
+html[data-erp-layout="zoho"] .vm2-table-wrap,
+html[data-erp-layout="zoho"] .emp-table-wrap,
+html[data-erp-layout="zoho"] .dep-table-wrap,
+html[data-erp-layout="zoho"] .glm-table-wrap,
+html[data-erp-layout="zoho"] .gst-table-wrap,
+html[data-erp-layout="zoho"] .txm-table-wrap,
+html[data-erp-layout="zoho"] .enq-table-wrap,
+html[data-erp-layout="zoho"] .otc-table-wrap {
+  background: #ffffff !important;
+  border: 1px solid #dbe2ea !important;
+  border-radius: 4px !important;
+}
+html[data-erp-layout="zoho"] .smx-table thead th,
+html[data-erp-layout="zoho"] .vm2-table thead th,
+html[data-erp-layout="zoho"] .emp-table thead th,
+html[data-erp-layout="zoho"] .dep-table thead th,
+html[data-erp-layout="zoho"] .glm-table thead th,
+html[data-erp-layout="zoho"] .gst-table thead th,
+html[data-erp-layout="zoho"] .txm-table thead th,
+html[data-erp-layout="zoho"] .enq-table thead th,
+html[data-erp-layout="zoho"] .otc-table thead th {
+  background: #f8fafc !important;
+  color: #475569 !important;
+  border: 0 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.04em !important;
+  padding: 8px 12px !important;
+}
+html[data-erp-layout="zoho"] .smx-table td,
+html[data-erp-layout="zoho"] .vm2-table td,
+html[data-erp-layout="zoho"] .emp-table td,
+html[data-erp-layout="zoho"] .dep-table td,
+html[data-erp-layout="zoho"] .glm-table td,
+html[data-erp-layout="zoho"] .gst-table td,
+html[data-erp-layout="zoho"] .txm-table td,
+html[data-erp-layout="zoho"] .enq-table td,
+html[data-erp-layout="zoho"] .otc-table td {
+  border: 0 !important;
+  border-bottom: 1px solid #edf2f7 !important;
+  padding: 7px 12px !important;
+  font-size: 12.5px !important;
+  color: #1e293b !important;
+}
+html[data-erp-layout="zoho"] .smx-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .vm2-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .emp-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .dep-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .glm-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .gst-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .txm-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .enq-table tbody tr:hover td:first-child,
+html[data-erp-layout="zoho"] .otc-table tbody tr:hover td:first-child {
+  box-shadow: inset 3px 0 0 #2563eb;
+}
+html[data-erp-layout="zoho"] .smx-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .vm2-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .emp-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .dep-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .glm-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .gst-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .txm-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .enq-table tbody tr:hover td,
+html[data-erp-layout="zoho"] .otc-table tbody tr:hover td {
+  background: #eff6ff !important;
+}
+
+/* ---- 8F. ULTRA-DENSE REGISTER (HIGH-VOLUME AUDIT VIEW) ---- */
+html[data-erp-layout="dense"] .smx-reg-toolbar,
+html[data-erp-layout="dense"] .dep-reg-toolbar,
+html[data-erp-layout="dense"] #empViewRegister .emp-toolbar,
+html[data-erp-layout="dense"] .vm2-reg-filters,
+html[data-erp-layout="dense"] .glm-toolbar,
+html[data-erp-layout="dense"] .gst-toolbar,
+html[data-erp-layout="dense"] .enq-toolbar,
+html[data-erp-layout="dense"] .otc-toolbar {
+  background: #e9eef3 !important;
+  border: 1px solid #94a3b8 !important;
+  border-radius: 0 !important;
+  padding: 4px 7px !important;
+  gap: 5px 6px !important;
+}
+html[data-erp-layout="dense"] .smx-table-wrap,
+html[data-erp-layout="dense"] .vm2-table-wrap,
+html[data-erp-layout="dense"] .emp-table-wrap,
+html[data-erp-layout="dense"] .dep-table-wrap,
+html[data-erp-layout="dense"] .glm-table-wrap,
+html[data-erp-layout="dense"] .gst-table-wrap,
+html[data-erp-layout="dense"] .txm-table-wrap,
+html[data-erp-layout="dense"] .enq-table-wrap,
+html[data-erp-layout="dense"] .otc-table-wrap {
+  border: 1px solid #64748b !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+}
+html[data-erp-layout="dense"] .smx-table thead th,
+html[data-erp-layout="dense"] .vm2-table thead th,
+html[data-erp-layout="dense"] .emp-table thead th,
+html[data-erp-layout="dense"] .dep-table thead th,
+html[data-erp-layout="dense"] .glm-table thead th,
+html[data-erp-layout="dense"] .gst-table thead th,
+html[data-erp-layout="dense"] .txm-table thead th,
+html[data-erp-layout="dense"] .enq-table thead th,
+html[data-erp-layout="dense"] .otc-table thead th {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+  border: 1px solid #475569 !important;
+  font-size: 10.5px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.02em !important;
+  padding: 4px 6px !important;
+}
+html[data-erp-layout="dense"] .smx-table td,
+html[data-erp-layout="dense"] .vm2-table td,
+html[data-erp-layout="dense"] .emp-table td,
+html[data-erp-layout="dense"] .dep-table td,
+html[data-erp-layout="dense"] .glm-table td,
+html[data-erp-layout="dense"] .gst-table td,
+html[data-erp-layout="dense"] .txm-table td,
+html[data-erp-layout="dense"] .enq-table td,
+html[data-erp-layout="dense"] .otc-table td {
+  border: 1px solid #cbd5e1 !important;
+  padding: 3px 6px !important;
+  font-size: 11.5px !important;
+  line-height: 1.25 !important;
+  color: #0f172a !important;
+}
+html[data-erp-layout="dense"] .smx-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .vm2-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .emp-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .dep-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .glm-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .gst-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .txm-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .enq-table tbody tr:nth-child(even) td,
+html[data-erp-layout="dense"] .otc-table tbody tr:nth-child(even) td {
+  background: #f1f5f9 !important;
+}
+html[data-erp-layout="dense"] .smx-table tbody tr:hover td,
+html[data-erp-layout="dense"] .vm2-table tbody tr:hover td,
+html[data-erp-layout="dense"] .emp-table tbody tr:hover td,
+html[data-erp-layout="dense"] .dep-table tbody tr:hover td,
+html[data-erp-layout="dense"] .glm-table tbody tr:hover td,
+html[data-erp-layout="dense"] .gst-table tbody tr:hover td,
+html[data-erp-layout="dense"] .txm-table tbody tr:hover td,
+html[data-erp-layout="dense"] .enq-table tbody tr:hover td,
+html[data-erp-layout="dense"] .otc-table tbody tr:hover td {
+  background: #dbeafe !important;
+}
+
+@media (max-width: 720px) {
+  .smx-reg-actions .erp-uni-layout-wrap,
+  .dep-reg-actions .erp-uni-layout-wrap,
+  #empViewRegister .erp-uni-layout-wrap,
+  .vm2-reg-filters .erp-uni-layout-wrap,
+  .glm-toolbar .erp-uni-layout-wrap,
+  .gst-toolbar .erp-uni-layout-wrap,
+  .enq-toolbar .erp-uni-layout-wrap,
+  .otc-toolbar .erp-uni-layout-wrap {
+    border-right: 0;
+    padding-right: 0;
+  }
+}

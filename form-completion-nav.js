@@ -806,34 +806,63 @@
     return key;
   }
 
+  function buildLayoutSwitcherEl(activeKey, isDark) {
+    const wrap = document.createElement("label");
+    wrap.className = `erp-uni-layout-wrap${isDark ? " is-dark" : ""}`;
+    wrap.title = "Switch Form Layout (Excel, SAP Fiori, Simple Clean, Tally Classic, Zoho Compact, Ultra-Dense)";
+    const lbl = document.createElement("span");
+    lbl.className = "erp-uni-layout-lbl";
+    lbl.textContent = "Layout:";
+    const sel = document.createElement("select");
+    sel.className = "erp-uni-layout-sel";
+    sel.setAttribute("aria-label", "Entry Form Layout");
+    LAYOUT_OPTIONS.forEach((opt) => {
+      const o = document.createElement("option");
+      o.value = opt.key;
+      o.textContent = opt.label;
+      if (opt.key === activeKey) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener("change", (e) => {
+      applyFormLayout(e.target.value);
+    });
+    wrap.appendChild(lbl);
+    wrap.appendChild(sel);
+    return wrap;
+  }
+
   function injectLayoutSwitchers(root = null) {
     if (typeof document === "undefined") return;
     const scope = root && root.querySelectorAll ? root : document;
     const activeKey = getSavedLayout();
-    scope.querySelectorAll(".erp-uni-sub-right").forEach((bar) => {
-      if (bar.querySelector(".erp-uni-layout-sel")) return;
-      const wrap = document.createElement("label");
-      wrap.className = "erp-uni-layout-wrap";
-      wrap.title = "Switch Master Entry Form Layout";
-      const lbl = document.createElement("span");
-      lbl.className = "erp-uni-layout-lbl";
-      lbl.textContent = "Layout:";
-      const sel = document.createElement("select");
-      sel.className = "erp-uni-layout-sel";
-      sel.setAttribute("aria-label", "Entry Form Layout");
-      LAYOUT_OPTIONS.forEach((opt) => {
-        const o = document.createElement("option");
-        o.value = opt.key;
-        o.textContent = opt.label;
-        if (opt.key === activeKey) o.selected = true;
-        sel.appendChild(o);
+    const targets = [
+      // Entry Form headers
+      { sel: ".erp-uni-sub-right", dark: false, prepend: true },
+      { sel: ".vm2-layout-slot", dark: false, prepend: true },
+      { sel: ".gst-header-actions", dark: false, prepend: true },
+      { sel: ".txm-header-actions", dark: false, prepend: true },
+      { sel: ".glm-header-actions", dark: false, prepend: true },
+      { sel: ".otc-actions", dark: true, prepend: true },
+      { sel: ".enq-main-tabs", dark: false, prepend: false },
+      // Register toolbars (all 194+ Standard Masters incl. CSH-01, VHC-REG, EMP-01, DEP-01, GL-01, GST, ENQ, OTC)
+      { sel: ".smx-reg-actions", dark: false, prepend: true },
+      { sel: ".vm2-reg-filters", dark: false, prepend: false },
+      { sel: ".dep-reg-actions", dark: false, prepend: true },
+      { sel: "#empViewRegister .emp-toolbar > .emp-toolbar-group:last-child", dark: false, prepend: true },
+      { sel: '.glm-toolbar[data-toolbar="ledgers"]', dark: false, prepend: false },
+      { sel: '.glm-toolbar[data-toolbar="structure"]', dark: false, prepend: false },
+      { sel: '.gst-toolbar[data-toolbar="list"]', dark: false, prepend: false },
+      { sel: "#enqRegFilterForm", dark: false, prepend: false },
+      { sel: ".otc-toolbar", dark: false, prepend: false }
+    ];
+    targets.forEach(({ sel, dark, prepend }) => {
+      scope.querySelectorAll(sel).forEach((bar) => {
+        if (bar.querySelector(".erp-uni-layout-sel")) return;
+        const el = buildLayoutSwitcherEl(activeKey, dark);
+        el.dataset.erpLayoutRole = "switcher";
+        if (prepend) bar.insertBefore(el, bar.firstChild || null);
+        else bar.appendChild(el);
       });
-      sel.addEventListener("change", (e) => {
-        applyFormLayout(e.target.value);
-      });
-      wrap.appendChild(lbl);
-      wrap.appendChild(sel);
-      bar.insertBefore(wrap, bar.firstChild || null);
     });
   }
 

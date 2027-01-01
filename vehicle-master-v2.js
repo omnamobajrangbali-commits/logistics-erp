@@ -417,6 +417,8 @@
           <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_tbAutoPopBtn">Auto-Populate</button>
           <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_tbMissBtn">Missing Fields</button>
           <span class="vm2-toolbar-spacer"></span>
+          <span class="vm2-layout-slot" id="${uid}_layoutSlot"></span>
+          <span class="vm2-toolbar-sep"></span>
           <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-meta" id="${uid}_metaToggleBtn">Info / Meta</button>
         </div>
 
@@ -1832,6 +1834,13 @@
       if (loadM.length) multiOptionsCache.set("supported_loading_methods", loadM.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
       if (unloadM.length) multiOptionsCache.set("supported_unloading_methods", unloadM.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
     }).catch(() => {});
+
+    // Mount & sync global 6-layout switcher (Excel, SAP Fiori, Simple Clean, Tally Classic, Zoho Compact, Ultra-Dense)
+    const fcn = window.erpFormCompletionNav;
+    if (fcn?.applyFormLayout && fcn?.getSavedLayout) {
+      fcn.applyFormLayout(fcn.getSavedLayout());
+      if (fcn.injectLayoutSwitchers) fcn.injectLayoutSwitchers(root);
+    }
 
     syncMetaPanel();
     updateCompletionUI();

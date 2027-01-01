@@ -181,7 +181,82 @@ function serializeRow(r) {
   };
 }
 
+const ISO_CURRENCY_MAP = {
+  INR: { code: "INR", name: "Indian Rupee", symbol: "₹", decimals: 2 },
+  USD: { code: "USD", name: "US Dollar", symbol: "$", decimals: 2 },
+  EUR: { code: "EUR", name: "Euro", symbol: "€", decimals: 2 },
+  GBP: { code: "GBP", name: "British Pound", symbol: "£", decimals: 2 },
+  AED: { code: "AED", name: "UAE Dirham", symbol: "د.إ", decimals: 2 },
+  JPY: { code: "JPY", name: "Japanese Yen", symbol: "¥", decimals: 0 },
+  AUD: { code: "AUD", name: "Australian Dollar", symbol: "A$", decimals: 2 },
+  CAD: { code: "CAD", name: "Canadian Dollar", symbol: "C$", decimals: 2 },
+  SGD: { code: "SGD", name: "Singapore Dollar", symbol: "S$", decimals: 2 },
+  CHF: { code: "CHF", name: "Swiss Franc", symbol: "CHF", decimals: 2 },
+  CNY: { code: "CNY", name: "Chinese Yuan", symbol: "¥", decimals: 2 },
+  HKD: { code: "HKD", name: "Hong Kong Dollar", symbol: "HK$", decimals: 2 },
+  NZD: { code: "NZD", name: "New Zealand Dollar", symbol: "NZ$", decimals: 2 },
+  SAR: { code: "SAR", name: "Saudi Riyal", symbol: "﷼", decimals: 2 },
+  QAR: { code: "QAR", name: "Qatari Riyal", symbol: "ر.ق", decimals: 2 },
+  OMR: { code: "OMR", name: "Omani Rial", symbol: "ر.ع.", decimals: 3 },
+  KWD: { code: "KWD", name: "Kuwaiti Dinar", symbol: "د.ك", decimals: 3 },
+  BHD: { code: "BHD", name: "Bahraini Dinar", symbol: ".د.ب", decimals: 3 },
+  BDT: { code: "BDT", name: "Bangladeshi Taka", symbol: "৳", decimals: 2 },
+  NPR: { code: "NPR", name: "Nepalese Rupee", symbol: "Rs", decimals: 2 },
+  LKR: { code: "LKR", name: "Sri Lankan Rupee", symbol: "Rs", decimals: 2 },
+  PKR: { code: "PKR", name: "Pakistani Rupee", symbol: "Rs", decimals: 2 },
+  MYR: { code: "MYR", name: "Malaysian Ringgit", symbol: "RM", decimals: 2 },
+  THB: { code: "THB", name: "Thai Baht", symbol: "฿", decimals: 2 },
+  KRW: { code: "KRW", name: "South Korean Won", symbol: "₩", decimals: 0 },
+  RUB: { code: "RUB", name: "Russian Ruble", symbol: "₽", decimals: 2 },
+  ZAR: { code: "ZAR", name: "South African Rand", symbol: "R", decimals: 2 },
+  BRL: { code: "BRL", name: "Brazilian Real", symbol: "R$", decimals: 2 },
+  MXN: { code: "MXN", name: "Mexican Peso", symbol: "$", decimals: 2 },
+  TRY: { code: "TRY", name: "Turkish Lira", symbol: "₺", decimals: 2 },
+  IDR: { code: "IDR", name: "Indonesian Rupiah", symbol: "Rp", decimals: 2 },
+  PHP: { code: "PHP", name: "Philippine Peso", symbol: "₱", decimals: 2 },
+  VND: { code: "VND", name: "Vietnamese Dong", symbol: "₫", decimals: 0 },
+  NGN: { code: "NGN", name: "Nigerian Naira", symbol: "₦", decimals: 2 },
+  EGP: { code: "EGP", name: "Egyptian Pound", symbol: "E£", decimals: 2 },
+  KES: { code: "KES", name: "Kenyan Shilling", symbol: "KSh", decimals: 2 },
+  SEK: { code: "SEK", name: "Swedish Krona", symbol: "kr", decimals: 2 },
+  NOK: { code: "NOK", name: "Norwegian Krone", symbol: "kr", decimals: 2 },
+  DKK: { code: "DKK", name: "Danish Krone", symbol: "kr", decimals: 2 },
+  PLN: { code: "PLN", name: "Polish Zloty", symbol: "zł", decimals: 2 },
+  ILS: { code: "ILS", name: "Israeli Shekel", symbol: "₪", decimals: 2 },
+  TWD: { code: "TWD", name: "Taiwan Dollar", symbol: "NT$", decimals: 2 },
+  CLP: { code: "CLP", name: "Chilean Peso", symbol: "$", decimals: 0 },
+  COP: { code: "COP", name: "Colombian Peso", symbol: "$", decimals: 2 },
+  ARS: { code: "ARS", name: "Argentine Peso", symbol: "$", decimals: 2 }
+};
+
+function lookupIsoCurrency(raw) {
+  const s = clean(raw, 80);
+  if (!s) return null;
+  const upper = s.toUpperCase();
+  if (ISO_CURRENCY_MAP[upper]) return ISO_CURRENCY_MAP[upper];
+  const lower = s.toLowerCase();
+  for (const meta of Object.values(ISO_CURRENCY_MAP)) {
+    if (meta.name.toLowerCase() === lower) return meta;
+  }
+  return null;
+}
+
 function validateRecordInput(schema, rawData, statusVal, effDateVal, opts = {}) {
+  let effectiveRaw = rawData && typeof rawData === "object" ? rawData : {};
+  if (schema && (schema.slug === "currency" || schema.code === "CUR-01")) {
+    const iso = lookupIsoCurrency(effectiveRaw.currency_code) || lookupIsoCurrency(effectiveRaw.currency_name);
+    if (iso) {
+      effectiveRaw = { ...effectiveRaw };
+      if (!clean(effectiveRaw.currency_code, 20)) effectiveRaw.currency_code = iso.code;
+      if (!clean(effectiveRaw.currency_name, 80)) effectiveRaw.currency_name = iso.name;
+      if (!clean(effectiveRaw.currency_symbol, 16)) effectiveRaw.currency_symbol = iso.symbol;
+      if (effectiveRaw.decimal_places === undefined || effectiveRaw.decimal_places === null || clean(effectiveRaw.decimal_places, 8) === "") {
+        effectiveRaw.decimal_places = iso.decimals;
+      }
+    } else if (effectiveRaw.decimal_places === undefined || effectiveRaw.decimal_places === null || clean(effectiveRaw.decimal_places, 8) === "") {
+      effectiveRaw = { ...effectiveRaw, decimal_places: 2 };
+    }
+  }
   const data = {};
   const errs = [];
   const fieldErrs = [];
@@ -191,7 +266,7 @@ function validateRecordInput(schema, rawData, statusVal, effDateVal, opts = {}) 
   };
 
   for (const field of schema.fields) {
-    let v = rawData ? rawData[field.key] : "";
+    let v = effectiveRaw ? effectiveRaw[field.key] : "";
     if (field.type === "multicombo") {
       if (Array.isArray(v)) v = v.map((x) => clean(x, 120)).filter(Boolean);
       else v = String(v ?? "").split(",").map((x) => clean(x, 120)).filter(Boolean);

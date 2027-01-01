@@ -1042,3 +1042,585 @@
   .vm2-toolbar, .vm2-sec-tabs, .vm2-comp-strip { display: none !important; }
   .vm2-tabpanel { display: block !important; margin-bottom: 10px; }
 }
+
+/* ==================== VHC-01: ALL 6 GLOBAL ERP FORM LAYOUTS ==================== */
+/* Shared safety: dropdowns never clip, icons never overlap text, borders never overflow */
+.vm2-layout-slot {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.vm2-layout-slot .erp-uni-layout-wrap {
+  margin-right: 0;
+  padding-right: 0;
+  border-right: 0;
+}
+.vm2-tabpanel,
+.vm2-grid,
+.vm2-field,
+.vm2-lkp-wrap,
+.vm2-msel {
+  overflow: visible;
+}
+.vm2-lkp-wrap .vm2-input {
+  padding-right: 64px !important;
+}
+.vm2-lkp-menu {
+  z-index: 140;
+}
+.vm2-field.is-hidden {
+  display: none !important;
+}
+.vm2-field.span-3 .vm2-subpanel {
+  width: 100%;
+}
+
+/* --- 1. EXCEL SHEET (Crisp 2-Column Collapsed Spreadsheet Grid) --- */
+html[data-erp-layout="excel"] .vm2-shell .vm2-body {
+  background: #e9eef3;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-tabpanel {
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  border-radius: 0;
+  padding: 0;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-tabpanel-head {
+  background: #e2e8f0;
+  border-bottom: 1px solid #94a3b8;
+  border-left: 3px solid #193247;
+  padding: 7px 12px;
+  margin: 0;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  background: #f8fafc;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field {
+  display: grid;
+  grid-template-columns: minmax(150px, 195px) minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  gap: 0;
+  min-height: 36px;
+  background: #ffffff;
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  position: relative;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field.span-3,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field.span-2 {
+  grid-column: 1 / -1;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field[data-fwrap="vehicle_documents"],
+html[data-erp-layout="excel"] .vm2-shell .vm2-field[data-fwrap="vehicle_equipment"] {
+  display: block;
+  padding: 10px 12px;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > label {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: #f1f5f9;
+  border-right: 1px solid #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1e293b;
+  text-transform: none;
+  letter-spacing: 0;
+  min-height: 34px;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-input,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-select,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-textarea,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-lkp-wrap,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-msel {
+  grid-column: 2;
+  grid-row: 1;
+  border-radius: 0;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-input,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-select,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-textarea,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field .vm2-lkp-wrap .vm2-input,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field .vm2-msel-box {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  min-height: 34px;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-input:focus,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-select:focus,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-textarea:focus,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field .vm2-lkp-wrap .vm2-input:focus,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field .vm2-msel-box:focus-within {
+  outline: none;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 2px #193247;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-field-err,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field > .vm2-hint {
+  grid-column: 2;
+  padding: 2px 8px 3px;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field.st-mandatory_missing,
+html[data-erp-layout="excel"] .vm2-shell .vm2-field.st-invalid {
+  box-shadow: inset 3px 0 0 #dc2626;
+  background: #fef2f2;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field.st-completed {
+  box-shadow: inset 3px 0 0 #16a34a;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field.st-optional_missing {
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-field.st-auto {
+  box-shadow: inset 3px 0 0 #2563eb;
+  background: #eff6ff;
+}
+html[data-erp-layout="excel"] .vm2-shell .vm2-sec-tab {
+  border-radius: 0;
+}
+
+/* --- 2. SAP FIORI HORIZON (Airy Rounded Card, Horizontal Bottom-Border Inputs) --- */
+html[data-erp-layout="sap"] .vm2-shell .vm2-body {
+  background: #f5f6f7;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-tabpanel {
+  max-width: 1320px;
+  width: 100%;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #d9d9d9;
+  border-radius: 8px;
+  padding: 16px 24px 22px;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-tabpanel-head {
+  border-bottom: 1px solid #e5e7eb;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-tabpanel-head strong {
+  color: #1d2d3e;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+  row-gap: 12px;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-field {
+  display: grid;
+  grid-template-columns: minmax(145px, 185px) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-field.span-3,
+html[data-erp-layout="sap"] .vm2-shell .vm2-field.span-2 {
+  grid-column: 1 / -1;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-field[data-fwrap="vehicle_documents"],
+html[data-erp-layout="sap"] .vm2-shell .vm2-field[data-fwrap="vehicle_equipment"] {
+  display: block;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > label {
+  grid-column: 1;
+  color: #556b82;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > .vm2-input,
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > .vm2-select,
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > .vm2-textarea,
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > .vm2-lkp-wrap,
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > .vm2-msel {
+  grid-column: 2;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-input,
+html[data-erp-layout="sap"] .vm2-shell .vm2-select,
+html[data-erp-layout="sap"] .vm2-shell .vm2-textarea,
+html[data-erp-layout="sap"] .vm2-shell .vm2-msel-box {
+  border: 0;
+  border-bottom: 1px solid #556b81;
+  border-radius: 4px 4px 0 0;
+  background: #ffffff;
+  min-height: 36px;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-input:focus,
+html[data-erp-layout="sap"] .vm2-shell .vm2-select:focus,
+html[data-erp-layout="sap"] .vm2-shell .vm2-textarea:focus,
+html[data-erp-layout="sap"] .vm2-shell .vm2-msel-box:focus-within {
+  outline: none;
+  background: #f5f9ff;
+  border-bottom: 2px solid #0070f2;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > .vm2-field-err,
+html[data-erp-layout="sap"] .vm2-shell .vm2-field > .vm2-hint {
+  grid-column: 2;
+}
+html[data-erp-layout="sap"] .vm2-shell .vm2-sec-tab.is-active {
+  border-top-color: #0070f2;
+}
+
+/* --- 3. SIMPLE CLEAN (2-Col Stacked Modern Card) --- */
+html[data-erp-layout="simple"] .vm2-shell .vm2-body {
+  background: #f8fafc;
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-tabpanel {
+  max-width: 1180px;
+  width: 100%;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 20px 26px 24px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+  row-gap: 14px;
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-field.span-3 {
+  grid-column: 1 / -1;
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-field > label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-input,
+html[data-erp-layout="simple"] .vm2-shell .vm2-select,
+html[data-erp-layout="simple"] .vm2-shell .vm2-textarea,
+html[data-erp-layout="simple"] .vm2-shell .vm2-msel-box {
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #ffffff;
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-input:focus,
+html[data-erp-layout="simple"] .vm2-shell .vm2-select:focus,
+html[data-erp-layout="simple"] .vm2-shell .vm2-textarea:focus,
+html[data-erp-layout="simple"] .vm2-shell .vm2-msel-box:focus-within {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+html[data-erp-layout="simple"] .vm2-shell .vm2-sec-tab.is-active {
+  border-top-color: #2563eb;
+}
+
+/* --- 4. TALLY CLASSIC (Cream Voucher Sheet, Deep Green Headers, Monospace) --- */
+html[data-erp-layout="tally"] .vm2-shell .vm2-body {
+  background: #eae8dc;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-topbar {
+  background: #14532d;
+  border-bottom-color: #0f3f22;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-sec-tabs {
+  background: #e5e2d3;
+  border-bottom-color: #9aa89e;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-sec-tab {
+  background: #f3f1e3;
+  border-color: #9aa89e;
+  color: #1c1917;
+  font-family: "Roboto Mono", monospace;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-sec-tab.is-active {
+  background: #14532d;
+  border-color: #14532d;
+  border-top-color: #facc15;
+  color: #fefce8;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-tabpanel {
+  background: #f5f3e7;
+  border: 1px solid #9aa89e;
+  border-top: 2px solid #14532d;
+  border-radius: 0;
+  padding: 0;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-tabpanel-head {
+  background: #14532d;
+  color: #fefce8;
+  padding: 6px 12px;
+  margin: 0;
+  border-bottom: 1px solid #0f3f22;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-tabpanel-head strong,
+html[data-erp-layout="tally"] .vm2-shell .vm2-tabpanel-head small {
+  color: #fefce8;
+  font-family: "Roboto Mono", monospace;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-field {
+  display: grid;
+  grid-template-columns: minmax(150px, 195px) minmax(0, 1fr);
+  align-items: center;
+  gap: 0;
+  min-height: 33px;
+  background: #fffef7;
+  border-right: 1px solid #b8c2ba;
+  border-bottom: 1px solid #b8c2ba;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-field.span-3,
+html[data-erp-layout="tally"] .vm2-shell .vm2-field.span-2 {
+  grid-column: 1 / -1;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-field[data-fwrap="vehicle_documents"],
+html[data-erp-layout="tally"] .vm2-shell .vm2-field[data-fwrap="vehicle_equipment"] {
+  display: block;
+  padding: 10px 12px;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > label {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  background: #f3f1e3;
+  border-right: 1px solid #b8c2ba;
+  color: #1c1917;
+  font-family: "Roboto Mono", monospace;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > .vm2-input,
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > .vm2-select,
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > .vm2-textarea,
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > .vm2-lkp-wrap,
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > .vm2-msel {
+  grid-column: 2;
+  grid-row: 1;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-input,
+html[data-erp-layout="tally"] .vm2-shell .vm2-select,
+html[data-erp-layout="tally"] .vm2-shell .vm2-textarea,
+html[data-erp-layout="tally"] .vm2-shell .vm2-msel-box {
+  border: 0;
+  border-radius: 0;
+  background: #fffef7;
+  font-family: "Roboto Mono", monospace;
+  font-size: 12px;
+  color: #0c0a09;
+  min-height: 32px;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-input:focus,
+html[data-erp-layout="tally"] .vm2-shell .vm2-select:focus,
+html[data-erp-layout="tally"] .vm2-shell .vm2-textarea:focus,
+html[data-erp-layout="tally"] .vm2-shell .vm2-msel-box:focus-within {
+  outline: none;
+  background: #fef9c3;
+  box-shadow: inset 0 0 0 1.5px #14532d;
+}
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > .vm2-field-err,
+html[data-erp-layout="tally"] .vm2-shell .vm2-field > .vm2-hint {
+  grid-column: 2;
+  padding: 2px 8px 3px;
+}
+
+/* --- 5. ZOHO COMPACT (Centered 1-Column Clean Horizontal Rows) --- */
+html[data-erp-layout="zoho"] .vm2-shell .vm2-body {
+  background: #f4f6f9;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-tabpanel {
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+  background: #ffffff;
+  border: 1px solid #dbe1e8;
+  border-radius: 6px;
+  padding: 16px 24px 22px;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-tabpanel-head strong {
+  color: #2563eb;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-grid {
+  grid-template-columns: 1fr;
+  row-gap: 10px;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 2px;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field[data-fwrap="vehicle_documents"],
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field[data-fwrap="vehicle_equipment"] {
+  display: block;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > label {
+  grid-column: 1;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > .vm2-input,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > .vm2-select,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > .vm2-textarea,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > .vm2-lkp-wrap,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > .vm2-msel {
+  grid-column: 2;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-input,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-select,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-textarea,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-msel-box {
+  min-height: 36px;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  background: #ffffff;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-input:focus,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-select:focus,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-textarea:focus,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-msel-box:focus-within {
+  outline: none;
+  border-color: #2563eb;
+  background: #f8fafc;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > .vm2-field-err,
+html[data-erp-layout="zoho"] .vm2-shell .vm2-field > .vm2-hint {
+  grid-column: 2;
+}
+html[data-erp-layout="zoho"] .vm2-shell .vm2-sec-tab.is-active {
+  border-top-color: #2563eb;
+}
+
+/* --- 6. ULTRA-DENSE (3-Column Power User Grid) --- */
+html[data-erp-layout="dense"] .vm2-shell .vm2-body {
+  background: #e9eef3;
+  padding: 8px 10px 14px;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-tabpanel {
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  border-radius: 0;
+  padding: 0;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-tabpanel-head {
+  background: #e2e8f0;
+  border-left: 3px solid #193247;
+  border-bottom: 1px solid #94a3b8;
+  padding: 5px 10px;
+  margin: 0;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 7px 3px;
+  border-right: 1px solid #cbd5e1;
+  border-bottom: 1px solid #cbd5e1;
+  background: #ffffff;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-field.span-3 {
+  grid-column: 1 / -1;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-field[data-fwrap="vehicle_documents"],
+html[data-erp-layout="dense"] .vm2-shell .vm2-field[data-fwrap="vehicle_equipment"] {
+  padding: 8px 10px;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-field > label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-input,
+html[data-erp-layout="dense"] .vm2-shell .vm2-select,
+html[data-erp-layout="dense"] .vm2-shell .vm2-msel-box {
+  height: auto;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-lkp-wrap .vm2-input {
+  padding-right: 54px !important;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-input:focus,
+html[data-erp-layout="dense"] .vm2-shell .vm2-select:focus,
+html[data-erp-layout="dense"] .vm2-shell .vm2-textarea:focus,
+html[data-erp-layout="dense"] .vm2-shell .vm2-msel-box:focus-within {
+  outline: none;
+  background: #eff6ff;
+  box-shadow: inset 0 -2px 0 #193247;
+}
+html[data-erp-layout="dense"] .vm2-shell .vm2-sec-tab {
+  height: 30px;
+  font-size: 11px;
+  padding: 0 9px;
+  border-radius: 0;
+}
+
+/* Responsive collapse across ALL 6 layouts — zero overlap, zero horizontal overflow */
+@media (max-width: 1100px) {
+  html[data-erp-layout="dense"] .vm2-shell .vm2-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 820px) {
+  html[data-erp-layout] .vm2-shell .vm2-grid,
+  .vm2-shell .vm2-grid {
+    grid-template-columns: 1fr !important;
+  }
+  html[data-erp-layout="excel"] .vm2-shell .vm2-field,
+  html[data-erp-layout="sap"] .vm2-shell .vm2-field,
+  html[data-erp-layout="tally"] .vm2-shell .vm2-field,
+  html[data-erp-layout="zoho"] .vm2-shell .vm2-field {
+    grid-template-columns: 1fr !important;
+  }
+  html[data-erp-layout="excel"] .vm2-shell .vm2-field > label,
+  html[data-erp-layout="tally"] .vm2-shell .vm2-field > label {
+    grid-row: auto !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid #cbd5e1;
+    min-height: 0;
+    padding: 4px 8px;
+  }
+  html[data-erp-layout] .vm2-shell .vm2-field > .vm2-input,
+  html[data-erp-layout] .vm2-shell .vm2-field > .vm2-select,
+  html[data-erp-layout] .vm2-shell .vm2-field > .vm2-textarea,
+  html[data-erp-layout] .vm2-shell .vm2-field > .vm2-lkp-wrap,
+  html[data-erp-layout] .vm2-shell .vm2-field > .vm2-msel,
+  html[data-erp-layout] .vm2-shell .vm2-field > .vm2-field-err,
+  html[data-erp-layout] .vm2-shell .vm2-field > .vm2-hint {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+  }
+  .vm2-shell .vm2-tabpanel {
+    padding: 10px 12px !important;
+  }
+}
+

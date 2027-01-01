@@ -23,9 +23,82 @@
     const r = await fetch(url, { credentials: "same-origin", cache: "no-store", ...opts, headers });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.success === false) {
-      throw new Error(d.message || d.error || "Request failed");
+      const err = new Error(d.message || d.error || "Request failed");
+      if (Array.isArray(d.fieldErrors)) err.fieldErrors = d.fieldErrors;
+      if (Array.isArray(d.errors)) err.errors = d.errors;
+      throw err;
     }
     return d;
+  }
+
+  const ISO_CURRENCY_MAP = {
+    INR: { code: "INR", name: "Indian Rupee", symbol: "₹", decimals: "2" },
+    USD: { code: "USD", name: "US Dollar", symbol: "$", decimals: "2" },
+    EUR: { code: "EUR", name: "Euro", symbol: "€", decimals: "2" },
+    GBP: { code: "GBP", name: "British Pound", symbol: "£", decimals: "2" },
+    AED: { code: "AED", name: "UAE Dirham", symbol: "د.إ", decimals: "2" },
+    JPY: { code: "JPY", name: "Japanese Yen", symbol: "¥", decimals: "0" },
+    AUD: { code: "AUD", name: "Australian Dollar", symbol: "A$", decimals: "2" },
+    CAD: { code: "CAD", name: "Canadian Dollar", symbol: "C$", decimals: "2" },
+    SGD: { code: "SGD", name: "Singapore Dollar", symbol: "S$", decimals: "2" },
+    CHF: { code: "CHF", name: "Swiss Franc", symbol: "CHF", decimals: "2" },
+    CNY: { code: "CNY", name: "Chinese Yuan", symbol: "¥", decimals: "2" },
+    HKD: { code: "HKD", name: "Hong Kong Dollar", symbol: "HK$", decimals: "2" },
+    NZD: { code: "NZD", name: "New Zealand Dollar", symbol: "NZ$", decimals: "2" },
+    SAR: { code: "SAR", name: "Saudi Riyal", symbol: "﷼", decimals: "2" },
+    QAR: { code: "QAR", name: "Qatari Riyal", symbol: "ر.ق", decimals: "2" },
+    OMR: { code: "OMR", name: "Omani Rial", symbol: "ر.ع.", decimals: "3" },
+    KWD: { code: "KWD", name: "Kuwaiti Dinar", symbol: "د.ك", decimals: "3" },
+    BHD: { code: "BHD", name: "Bahraini Dinar", symbol: ".د.ب", decimals: "3" },
+    BDT: { code: "BDT", name: "Bangladeshi Taka", symbol: "৳", decimals: "2" },
+    NPR: { code: "NPR", name: "Nepalese Rupee", symbol: "Rs", decimals: "2" },
+    LKR: { code: "LKR", name: "Sri Lankan Rupee", symbol: "Rs", decimals: "2" },
+    PKR: { code: "PKR", name: "Pakistani Rupee", symbol: "Rs", decimals: "2" },
+    MYR: { code: "MYR", name: "Malaysian Ringgit", symbol: "RM", decimals: "2" },
+    THB: { code: "THB", name: "Thai Baht", symbol: "฿", decimals: "2" },
+    KRW: { code: "KRW", name: "South Korean Won", symbol: "₩", decimals: "0" },
+    RUB: { code: "RUB", name: "Russian Ruble", symbol: "₽", decimals: "2" },
+    ZAR: { code: "ZAR", name: "South African Rand", symbol: "R", decimals: "2" },
+    BRL: { code: "BRL", name: "Brazilian Real", symbol: "R$", decimals: "2" },
+    MXN: { code: "MXN", name: "Mexican Peso", symbol: "$", decimals: "2" },
+    TRY: { code: "TRY", name: "Turkish Lira", symbol: "₺", decimals: "2" },
+    IDR: { code: "IDR", name: "Indonesian Rupiah", symbol: "Rp", decimals: "2" },
+    PHP: { code: "PHP", name: "Philippine Peso", symbol: "₱", decimals: "2" },
+    VND: { code: "VND", name: "Vietnamese Dong", symbol: "₫", decimals: "0" },
+    NGN: { code: "NGN", name: "Nigerian Naira", symbol: "₦", decimals: "2" },
+    EGP: { code: "EGP", name: "Egyptian Pound", symbol: "E£", decimals: "2" },
+    KES: { code: "KES", name: "Kenyan Shilling", symbol: "KSh", decimals: "2" },
+    SEK: { code: "SEK", name: "Swedish Krona", symbol: "kr", decimals: "2" },
+    NOK: { code: "NOK", name: "Norwegian Krone", symbol: "kr", decimals: "2" },
+    DKK: { code: "DKK", name: "Danish Krone", symbol: "kr", decimals: "2" },
+    PLN: { code: "PLN", name: "Polish Zloty", symbol: "zł", decimals: "2" },
+    ILS: { code: "ILS", name: "Israeli Shekel", symbol: "₪", decimals: "2" },
+    TWD: { code: "TWD", name: "Taiwan Dollar", symbol: "NT$", decimals: "2" },
+    CLP: { code: "CLP", name: "Chilean Peso", symbol: "$", decimals: "0" },
+    COP: { code: "COP", name: "Colombian Peso", symbol: "$", decimals: "2" },
+    ARS: { code: "ARS", name: "Argentine Peso", symbol: "$", decimals: "2" }
+  };
+
+  const ISO_CURRENCY_ALIAS = {
+    rupee: "INR", rupees: "INR", "indian rupees": "INR", "rs": "INR",
+    dollar: "USD", dollars: "USD", "u.s. dollar": "USD", "united states dollar": "USD",
+    pound: "GBP", "pound sterling": "GBP", "uk pound": "GBP",
+    yen: "JPY", dirham: "AED", "uae dirham": "AED", franc: "CHF", yuan: "CNY", rmb: "CNY",
+    riyal: "SAR", taka: "BDT", ringgit: "MYR", baht: "THB", won: "KRW", ruble: "RUB",
+    lira: "TRY", rupiah: "IDR", peso: "PHP", dong: "VND", euro: "EUR"
+  };
+
+  function lookupIsoCurrency(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return null;
+    const upper = s.toUpperCase();
+    if (ISO_CURRENCY_MAP[upper]) return ISO_CURRENCY_MAP[upper];
+    const lower = s.toLowerCase();
+    if (ISO_CURRENCY_ALIAS[lower]) return ISO_CURRENCY_MAP[ISO_CURRENCY_ALIAS[lower]];
+    for (const meta of Object.values(ISO_CURRENCY_MAP)) {
+      if (meta.name.toLowerCase() === lower) return meta;
+    }
+    return null;
   }
 
   let activeToastEl = null;
@@ -386,31 +459,35 @@
           ? `<button type="button" class="mqc-mini-add" data-mqc-add="${esc(f.lookup)}" data-mqc-for="${esc(f.key)}">+ Create New</button>`
           : "";
         const labelHtml = `<label for="${fid}"><span>${esc(f.label)}${reqMark}</span>${miniBtn}</label>`;
+        const errHtml = `<span class="mqc-field-err" id="${fid}_err" hidden></span>`;
+        const wrapOpen = `<div class="mqc-field${wideCls}" data-mqc-field-key="${esc(f.key)}">`;
 
         if (f.type === "textarea") {
-          return `<div class="mqc-field${wideCls}">${labelHtml}<textarea id="${fid}" class="mqc-textarea" rows="2" placeholder="${esc(f.placeholder || "")}"></textarea></div>`;
+          return `${wrapOpen}${labelHtml}<textarea id="${fid}" class="mqc-textarea" rows="2" placeholder="${esc(f.placeholder || "")}"></textarea>${errHtml}</div>`;
         }
         if (f.type === "select") {
           const defVal = f.def !== undefined && f.def !== null ? String(f.def) : "";
           const optsHtml = [`<option value="">-- Select --</option>`]
             .concat((f.options || []).map((o) => `<option value="${esc(o)}"${String(o) === defVal ? " selected" : ""}>${esc(o)}</option>`))
             .join("");
-          return `<div class="mqc-field${wideCls}">${labelHtml}<select id="${fid}" class="mqc-select">${optsHtml}</select></div>`;
+          return `${wrapOpen}${labelHtml}<select id="${fid}" class="mqc-select">${optsHtml}</select>${errHtml}</div>`;
         }
         if (f.type === "combo" || f.type === "multicombo") {
           return `
-            <div class="mqc-field${wideCls}">
+            ${wrapOpen}
               ${labelHtml}
               <div class="mqc-combo-wrap">
                 <input type="text" id="${fid}" class="mqc-input" autocomplete="off" placeholder="${esc(f.placeholder || (f.lookup ? `Search ${f.label} by ID, Code or Name...` : `Search ${f.label}...`))}">
                 <div class="mqc-dd" id="${fid}_dd" hidden></div>
               </div>
               <div class="mqc-fk-hint" id="${fid}_fk" hidden></div>
+              ${errHtml}
             </div>`;
         }
         const typeAttr = f.type === "number" ? "number" : f.type === "date" ? "date" : "text";
-        const valAttr = f.def ? ` value="${esc(f.def)}"` : "";
-        return `<div class="mqc-field${wideCls}">${labelHtml}<input type="${typeAttr}" id="${fid}" class="mqc-input"${valAttr} placeholder="${esc(f.placeholder || "")}"></div>`;
+        const hasDef = f.def !== undefined && f.def !== null && f.def !== "";
+        const valAttr = hasDef ? ` value="${esc(f.def)}"` : "";
+        return `${wrapOpen}${labelHtml}<input type="${typeAttr}" id="${fid}" class="mqc-input"${valAttr} placeholder="${esc(f.placeholder || "")}">${errHtml}</div>`;
       };
 
       const ctxText = opts.parentContext
@@ -502,18 +579,96 @@
         openExternalWindow(cap);
       };
 
+      const setFieldError = (key, msg) => {
+        const wrap = backdrop.querySelector(`[data-mqc-field-key="${CSS.escape ? CSS.escape(key) : key}"]`);
+        const errEl = $q(`${key}_err`);
+        if (wrap) wrap.classList.toggle("is-invalid", Boolean(msg));
+        if (errEl) {
+          errEl.textContent = msg || "";
+          errEl.hidden = !msg;
+        }
+      };
+
+      const clearAllFieldErrors = () => {
+        backdrop.querySelectorAll(".mqc-field.is-invalid").forEach((el) => el.classList.remove("is-invalid"));
+        backdrop.querySelectorAll(".mqc-field-err").forEach((el) => { el.textContent = ""; el.hidden = true; });
+      };
+
+      // Clear inline error as soon as user edits any field
+      fields.forEach((f) => {
+        const el = $q(f.key);
+        if (!el) return;
+        const clr = () => setFieldError(f.key, "");
+        el.addEventListener("input", clr);
+        el.addEventListener("change", clr);
+      });
+
+      const isCurrencySchema = canonTarget === "currency" || schema.slug === "currency" || String(schema.code || "").toUpperCase() === "CUR-01";
+      const applyCurrencyAutoFill = (rawHint, forceFromInit = false) => {
+        if (!isCurrencySchema) return false;
+        const meta = lookupIsoCurrency(rawHint);
+        if (!meta) return false;
+        const codeEl = $q("currency_code");
+        const nameEl = $q("currency_name");
+        const symEl = $q("currency_symbol");
+        const decEl = $q("decimal_places");
+        const canFill = (el) => el && (!el.value.trim() || el.dataset.mqcAuto === "1" || forceFromInit);
+        if (codeEl && (!codeEl.value.trim() || codeEl.dataset.mqcAuto === "1")) {
+          codeEl.value = meta.code;
+          codeEl.dataset.mqcAuto = "1";
+          setFieldError("currency_code", "");
+        }
+        if (nameEl && (canFill(nameEl) || nameEl.value.trim().toUpperCase() === meta.code)) {
+          nameEl.value = meta.name;
+          nameEl.dataset.mqcAuto = "1";
+          setFieldError("currency_name", "");
+        }
+        if (symEl && (!symEl.value.trim() || symEl.dataset.mqcAuto === "1")) {
+          symEl.value = meta.symbol;
+          symEl.dataset.mqcAuto = "1";
+          setFieldError("currency_symbol", "");
+        }
+        if (decEl && (!decEl.value.trim() || decEl.dataset.mqcAuto === "1")) {
+          decEl.value = meta.decimals;
+          decEl.dataset.mqcAuto = "1";
+          setFieldError("decimal_places", "");
+        }
+        return true;
+      };
+
+      if (isCurrencySchema) {
+        ["currency_code", "currency_name", "currency_symbol", "decimal_places"].forEach((k) => {
+          const el = $q(k);
+          if (!el) return;
+          el.addEventListener("input", () => { delete el.dataset.mqcAuto; });
+        });
+        const codeEl = $q("currency_code");
+        const nameEl = $q("currency_name");
+        if (codeEl) {
+          codeEl.addEventListener("input", () => applyCurrencyAutoFill(codeEl.value, false));
+          codeEl.addEventListener("blur", () => applyCurrencyAutoFill(codeEl.value, false));
+        }
+        if (nameEl) {
+          nameEl.addEventListener("input", () => applyCurrencyAutoFill(nameEl.value, false));
+          nameEl.addEventListener("blur", () => applyCurrencyAutoFill(nameEl.value, false));
+        }
+      }
+
       // Prefill typed name into nameField (and suggest a clean code if codeField is blank)
       if (opts.initialName) {
-        const nameEl = $q(schema.nameField);
-        if (nameEl) nameEl.value = String(opts.initialName).trim();
-        const codeEl = $q(schema.codeField);
-        if (codeEl && !codeEl.value) {
-          const suggested = String(opts.initialName)
-            .toUpperCase()
-            .replace(/[^A-Z0-9]+/g, "-")
-            .replace(/^-|-$/g, "")
-            .slice(0, 16);
-          if (suggested.length >= 2) codeEl.value = suggested;
+        const matchedIso = isCurrencySchema ? applyCurrencyAutoFill(opts.initialName, true) : false;
+        if (!matchedIso) {
+          const nameEl = $q(schema.nameField);
+          if (nameEl) nameEl.value = String(opts.initialName).trim();
+          const codeEl = $q(schema.codeField);
+          if (codeEl && !codeEl.value) {
+            const suggested = String(opts.initialName)
+              .toUpperCase()
+              .replace(/[^A-Z0-9]+/g, "-")
+              .replace(/^-|-$/g, "")
+              .slice(0, 16);
+            if (suggested.length >= 2) codeEl.value = suggested;
+          }
         }
       }
 
@@ -659,8 +814,47 @@
       $q("form").onsubmit = async (e) => {
         e.preventDefault();
         const saveBtn = $q("save");
-        saveBtn.disabled = true;
         showMsg("");
+        clearAllFieldErrors();
+
+        // Final auto-fill check for ISO currencies before validating
+        if (isCurrencySchema) {
+          applyCurrencyAutoFill($q("currency_code")?.value || $q("currency_name")?.value || "", false);
+        }
+
+        // System-wide client-side validation for ALL masters before calling server
+        const missingFields = [];
+        for (const f of fields) {
+          const el = $q(f.key);
+          const rawVal = (el?.value ?? "").toString().trim();
+          const hasFk = Boolean(f.lookup && (fieldState[`${f.key}_id`] || fieldState[`${f.key}_code`]));
+          const isReq = Boolean(f.req || f.key === schema.codeField || f.key === schema.nameField);
+          if (isReq && !rawVal && !hasFk) {
+            setFieldError(f.key, `${f.label} is required`);
+            missingFields.push(f);
+            continue;
+          }
+          if (f.type === "number" && rawVal !== "") {
+            const n = Number(rawVal.replace(/,/g, ""));
+            if (!Number.isFinite(n)) {
+              setFieldError(f.key, `${f.label} must be a valid number`);
+              missingFields.push(f);
+            }
+          }
+        }
+        if (missingFields.length > 0) {
+          const first = missingFields[0];
+          const names = missingFields.map((m) => m.label).join(", ");
+          showMsg(`Please fill required field${missingFields.length > 1 ? "s" : ""}: ${names}`, true);
+          const firstEl = $q(first.key);
+          if (firstEl) {
+            firstEl.scrollIntoView?.({ block: "center", behavior: "smooth" });
+            firstEl.focus?.();
+          }
+          return;
+        }
+
+        saveBtn.disabled = true;
         try {
           let payload;
           const statusVal = $q("status").value || "ACTIVE";
@@ -761,7 +955,30 @@
           close(rec);
         } catch (err) {
           console.error(`[ERP QuickCreate] Save failed for ${canonTarget}:`, err);
-          showMsg(err.message || "Could not create record.", true);
+          const msg = err.message || "Could not create record.";
+          let firstBadEl = null;
+          // Highlight matching field(s) from structured server fieldErrors or message text
+          const serverFieldNames = Array.isArray(err.fieldErrors)
+            ? err.fieldErrors.map((fe) => String(fe?.field || "").toLowerCase()).filter(Boolean)
+            : [];
+          const msgLower = msg.toLowerCase();
+          fields.forEach((f) => {
+            const lbl = String(f.label || "").toLowerCase();
+            const key = String(f.key || "").toLowerCase();
+            const hit =
+              serverFieldNames.includes(lbl) ||
+              serverFieldNames.includes(key) ||
+              (lbl && msgLower.includes(lbl));
+            if (hit) {
+              setFieldError(f.key, msg);
+              if (!firstBadEl) firstBadEl = $q(f.key);
+            }
+          });
+          showMsg(msg, true);
+          if (firstBadEl) {
+            firstBadEl.scrollIntoView?.({ block: "center", behavior: "smooth" });
+            firstBadEl.focus?.();
+          }
           saveBtn.disabled = false;
         }
       };
