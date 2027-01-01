@@ -1,4 +1,4 @@
-/* RAJA ERP — VHC-01 Vehicle Master v2 (12-Section Toggle Form + Register + Excel)
+/* RAJA ERP — VHC-01 Vehicle Master (45-Field · 6-Section Workspace + Doc Register + Completion Tracker + 7-Sheet Excel Center)
  * Reuses existing helpers: erpWindowManager, erpShortcuts, erpBulkSelect,
  * openQuickCreateMaster, openSupportingMasterTarget, /api/std-masters/lookup/:target.
  */
@@ -19,7 +19,7 @@
     const method = String(opts.method || "GET").toUpperCase();
     const isGet = method === "GET" || method === "HEAD";
     const maxAttempts = isGet ? 2 : 1;
-    const timeoutMs = isGet ? 60000 : 45000;
+    const timeoutMs = opts.timeoutMs || (isGet ? 45000 : 60000);
     const headers = Object.assign({}, opts.headers || {});
     const cid = getCid();
     if (/^\d+$/.test(cid) && Number(cid) > 0) headers["x-company-id"] = cid;
@@ -37,18 +37,22 @@
           body: opts.body, signal: opts.signal || controller?.signal
         });
       } catch (err) {
-        if (attempt < maxAttempts) { await new Promise(resolve => setTimeout(resolve, 800)); continue; }
+        if (attempt < maxAttempts) { await new Promise((r) => setTimeout(r, 800)); continue; }
         if (err?.name === "AbortError") throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s.`);
         throw err;
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
       }
       if (isGet && [502, 503, 504].includes(res.status) && attempt < maxAttempts) {
-        await new Promise(resolve => setTimeout(resolve, 800));
+        await new Promise((r) => setTimeout(r, 800));
         continue;
       }
       if (opts.blob) {
-        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        if (!res.ok) {
+          let txt = `Download failed (${res.status})`;
+          try { const j = await res.json(); if (j?.error) txt = j.error; } catch {}
+          throw new Error(txt);
+        }
         return await res.blob();
       }
       const json = await res.json().catch(() => ({}));
@@ -69,18 +73,6 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
-
-  function calcAge(regDate) {
-    if (!regDate || !/^\d{4}-\d{2}-\d{2}$/.test(regDate)) return "";
-    const d = new Date(regDate + "T00:00:00Z");
-    if (Number.isNaN(d.getTime())) return "";
-    const now = new Date();
-    const months = (now.getUTCFullYear() - d.getUTCFullYear()) * 12 + (now.getUTCMonth() - d.getUTCMonth());
-    if (months < 0) return "0 mo";
-    const y = Math.floor(months / 12);
-    const m = months % 12;
-    return y > 0 ? `${y} yr ${m} mo` : `${m} mo`;
   }
 
   function open(opts = {}) {
@@ -108,116 +100,252 @@
 
     const uid = `vm2_${Math.random().toString(36).slice(2, 8)}`;
     let view = opts.defaultView === "register" ? "register" : "entry";
+    let readOnlyMode = false;
     let editingPk = null;
+    let activeCompanyName = "";
+    let canDelete = true;
     let formData = buildDefaultData();
+    let currentDocs = [];
+    let showDocHistory = false;
+    let renewingDoc = null;
+    let pendingDocFile = null;
     let rows = [];
     let selectedIds = new Set();
     let lastCheckedIdx = null;
-    let smartView = true;
+    let sortBy = "updated_at";
+    let sortDir = "desc";
     let sectionOpen = {};
     S.SECTIONS.forEach((sec) => { sectionOpen[sec.key] = Boolean(sec.defaultOpen); });
     const lookupCache = new Map();
+    const multiOptionsCache = new Map();
     let activeDd = null;
-    let lastImportErrors = [];
+
+    // Excel Center state
     let pendingExcelBase64 = "";
     let pendingExcelName = "";
+    let previewRows = [];
+    let selectedPreviewRows = new Set();
+    let lastImportErrors = [];
+    let lastImportCounts = { valid: 0, invalid: 0, warnings: 0, duplicates: 0, autoPopulated: 0, imported: 0 };
+    let importBusy = false;
 
     function buildDefaultData() {
-      const d = {};
+      const d = { _auto_populated: {} };
       for (const fld of S.FIELDS) {
-        if (fld.type === "toggle") d[fld.key] = Boolean(fld.defaultValue);
-        else if (fld.type === "file") d[fld.key] = null;
+        if (fld.type === "multiselect" || fld.type === "equipment") d[fld.key] = [];
+        else if (fld.type === "documents") continue;
         else d[fld.key] = fld.defaultValue !== undefined ? fld.defaultValue : "";
       }
+      if (activeCompanyName) d.company_name = activeCompanyName;
       return d;
     }
 
+    function renderMultiField(fld) {
+      const selected = S.parseMultiList(formData[fld.key]);
+      const options = [...new Set([...(multiOptionsCache.get(fld.key) || fld.fallbackOptions || []), ...selected])];
+      return `
+        <div class="vm2-multi-wrap" data-multi-wrap="${esc(fld.key)}">
+          ${options.map((opt) => {
+            const on = selected.some((x) => x.toLowerCase() === opt.toLowerCase());
+            return `<button type="button" class="vm2-mchip ${on ? "is-on" : ""}" data-mchip="${esc(fld.key)}" data-mval="${esc(opt)}" ${readOnlyMode ? "disabled" : ""}>${on ? "✓ " : ""}${esc(opt)}</button>`;
+          }).join("")}
+        </div>
+        ${!readOnlyMode ? `
+        <div class="vm2-multi-add">
+          <input type="text" class="vm2-input" style="height:28px;font-size:11.5px;max-width:240px;" data-madd-inp="${esc(fld.key)}" placeholder="Add custom option...">
+          <button type="button" class="vm2-btn vm2-btn-sm" data-madd-btn="${esc(fld.key)}">+ Add</button>
+        </div>` : ""}`;
+    }
+
+    function renderEquipmentField() {
+      const list = Array.isArray(formData.vehicle_equipment) ? formData.vehicle_equipment : [];
+      const rowsHtml = list.length
+        ? list.map((eq, idx) => `
+          <tr>
+            <td><strong>${esc(eq.name)}</strong></td>
+            <td class="vm2-mono">${esc(eq.serial_no || "—")}</td>
+            <td>${esc(eq.capability || "—")}</td>
+            <td class="vm2-mono">${esc(eq.validity || "—")}</td>
+            <td>${esc(eq.remarks || "—")}</td>
+            <td>${!readOnlyMode ? `<button type="button" class="vm2-btn vm2-btn-sm vm2-btn-danger" data-eq-del="${idx}">Remove</button>` : ""}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="6" class="vm2-empty" style="padding:10px;">No equipment or special capabilities added yet.</td></tr>`;
+
+      return `
+        <div class="vm2-subpanel" id="${uid}_eqPanel">
+          <div class="vm2-subpanel-head">
+            <strong>Equipment &amp; Special Capability (${list.length})</strong>
+            <span class="vm2-hint">Also synced to Excel sheet <code>VEHICLE_EQUIPMENT</code></span>
+          </div>
+          ${!readOnlyMode ? `
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            ${S.EQUIPMENT_PRESETS.slice(0, 8).map((p) => `<button type="button" class="vm2-mchip" data-eq-preset="${esc(p)}">+ ${esc(p)}</button>`).join("")}
+          </div>
+          <div style="display:grid;grid-template-columns:2fr 1.2fr 1.5fr 1fr auto;gap:6px;align-items:center;">
+            <input type="text" class="vm2-input" id="${uid}_eqName" placeholder="Equipment / Capability name">
+            <input type="text" class="vm2-input" id="${uid}_eqSerial" placeholder="Serial No.">
+            <input type="text" class="vm2-input" id="${uid}_eqCap" placeholder="Capability detail">
+            <input type="date" class="vm2-input" id="${uid}_eqVal">
+            <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_eqAddBtn">+ Add</button>
+          </div>` : ""}
+          <div class="vm2-table-wrap">
+            <table class="vm2-table">
+              <thead><tr><th>Equipment</th><th>Serial</th><th>Capability</th><th>Validity</th><th>Remarks</th><th style="width:76px;">Action</th></tr></thead>
+              <tbody id="${uid}_eqTbody">${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    function renderDocumentsPanel() {
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const soonIso = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+      const visibleDocs = showDocHistory ? currentDocs : currentDocs.filter((d) => d.is_latest !== false);
+      const comp = S.evaluateCompletion(formData, { documents: currentDocs });
+      const dr = comp.documentReadiness;
+
+      const bodyHtml = !editingPk
+        ? `<div class="vm2-hint" style="padding:8px 10px;background:#fffbeb;border:1px solid #fcd34d;border-radius:3px;color:#92400e;">Save the Vehicle first (even as <strong>DRAFT</strong>) to upload documents with version history, verification, and expiry alerts.</div>`
+        : `
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="vm2-pill ${dr.pct === 100 ? "elig-eligible" : (dr.expired.length ? "elig-blocked" : "elig-warning")}">Doc Readiness: ${dr.ready}/${dr.required} (${dr.pct}%)</span>
+            ${dr.missing.length ? `<span class="vm2-pill elig-blocked">Missing: ${esc(dr.missing.join(", "))}</span>` : ""}
+            ${dr.expired.length ? `<span class="vm2-pill elig-blocked">Expired: ${esc(dr.expired.join(", "))}</span>` : ""}
+            ${dr.expiringSoon.length ? `<span class="vm2-pill elig-warning">Expiring &lt;30d: ${esc(dr.expiringSoon.join(", "))}</span>` : ""}
+            <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_docHistToggle" style="margin-left:auto;">${showDocHistory ? "Show Latest Only" : `Show All Versions (${currentDocs.length})`}</button>
+          </div>
+          ${!readOnlyMode ? `
+          <div class="vm2-doc-form" id="${uid}_docForm">
+            <div><label style="font-size:10px;font-weight:700;">Document Type *</label>
+              <select class="vm2-select" id="${uid}_dType">
+                ${S.REQUIRED_DOC_TYPES.map((t) => `<option value="${esc(t.code)}">${esc(t.name)}</option>`).join("")}
+                <option value="OTHER">Other Vehicle Document</option>
+              </select>
+            </div>
+            <div><label style="font-size:10px;font-weight:700;">Document Number</label><input type="text" class="vm2-input" id="${uid}_dNum" placeholder="Policy / Cert No."></div>
+            <div><label style="font-size:10px;font-weight:700;">Issuing Authority</label><input type="text" class="vm2-input" id="${uid}_dAuth" placeholder="RTO / Insurer"></div>
+            <div><label style="font-size:10px;font-weight:700;">Issue Date</label><input type="date" class="vm2-input" id="${uid}_dIssue"></div>
+            <div><label style="font-size:10px;font-weight:700;">Expiry Date</label><input type="date" class="vm2-input" id="${uid}_dExpiry"></div>
+            <div><label style="font-size:10px;font-weight:700;">Attachment (max 3 MB)</label><input type="file" class="vm2-input" id="${uid}_dFile" style="padding-top:4px;font-size:11px;"></div>
+            <div><label style="font-size:10px;font-weight:700;">Remarks</label><input type="text" class="vm2-input" id="${uid}_dRem" placeholder="Notes..."></div>
+            <div style="display:flex;align-items:end;gap:6px;">
+              <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_dSaveBtn">${renewingDoc ? `Save Renewal v${renewingDoc.version_no + 1}` : "Upload Document"}</button>
+              ${renewingDoc ? `<button type="button" class="vm2-btn" id="${uid}_dCancelRenew">Cancel</button>` : ""}
+            </div>
+          </div>` : ""}
+          <div class="vm2-table-wrap">
+            <table class="vm2-table">
+              <thead><tr><th>Type</th><th>Ver</th><th>Number</th><th>Authority</th><th>Issue</th><th>Expiry</th><th>Status</th><th>File</th><th>Actions</th></tr></thead>
+              <tbody>
+                ${visibleDocs.length ? visibleDocs.map((d) => {
+                  const exp = d.expiry_date || "";
+                  const isExp = exp && exp < todayIso;
+                  const isSoon = exp && !isExp && exp <= soonIso;
+                  return `<tr style="${d.is_latest === false ? "opacity:0.65;background:#f8fafc;" : ""}">
+                    <td><strong>${esc(d.doc_type_name)}</strong>${d.is_latest === false ? ' <span class="vm2-pill st-retired">OLD</span>' : ""}</td>
+                    <td class="vm2-mono">v${d.version_no}</td>
+                    <td class="vm2-mono">${esc(d.doc_number || "—")}</td>
+                    <td>${esc(d.issuing_authority || "—")}</td>
+                    <td class="vm2-mono">${esc(d.issue_date || "—")}</td>
+                    <td class="vm2-mono">${esc(exp || "—")} ${isExp ? '<span class="vm2-pill elig-blocked">EXPIRED</span>' : (isSoon ? '<span class="vm2-pill elig-warning">SOON</span>' : "")}</td>
+                    <td><span class="vm2-pill ${d.verification_status === "VERIFIED" ? "elig-eligible" : (d.verification_status === "REJECTED" ? "elig-blocked" : "st-draft")}">${esc(d.verification_status)}</span>${d.verified_by ? `<div class="vm2-hint">${esc(d.verified_by)}</div>` : ""}</td>
+                    <td>${d.has_file ? `<span class="vm2-hint">${esc(d.file_name)}</span>` : "—"}</td>
+                    <td style="white-space:nowrap;">
+                      ${d.has_file ? `<button type="button" class="vm2-btn vm2-btn-sm" data-doc-view="${d.doc_id}">View</button> <button type="button" class="vm2-btn vm2-btn-sm" data-doc-dl="${d.doc_id}">DL</button>` : ""}
+                      ${!readOnlyMode && d.is_latest !== false ? `<button type="button" class="vm2-btn vm2-btn-sm" data-doc-renew="${d.doc_id}">Renew</button> <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-success" data-doc-verify="${d.doc_id}">Verify</button>` : ""}
+                    </td>
+                  </tr>`;
+                }).join("") : `<tr><td colspan="9" class="vm2-empty" style="padding:12px;">No documents uploaded for this vehicle yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+      return `
+        <div class="vm2-subpanel" id="${uid}_docPanel">
+          <div class="vm2-subpanel-head">
+            <strong>Document Attachment Register</strong>
+            <span class="vm2-hint">Multiple documents per vehicle · Version history preserved · Alerts separate from basic completion</span>
+          </div>
+          ${bodyHtml}
+        </div>`;
+    }
+
+    function renderLinkedSummaryPanel() {
+      const cards = S.LINKED_SUMMARY_MODULES.map((m) => {
+        const vals = m.fields
+          .map((fk) => {
+            const v = formData[fk];
+            if (v === undefined || v === null || String(v).trim() === "") return null;
+            return `${fk.replace(/_/g, " ")}: ${v}`;
+          })
+          .filter(Boolean);
+        return `
+          <div class="vm2-linked-card">
+            <strong><span>${esc(m.label)}</span><span class="vm2-linked-tcode">${esc(m.tcode)}</span></strong>
+            <small>${vals.length ? vals.map((x) => esc(x)).join("<br>") : "Managed in linked module (no summary data yet)."}</small>
+          </div>`;
+      }).join("");
+      return `
+        <div class="vm2-subpanel" style="margin-top:4px;">
+          <div class="vm2-subpanel-head">
+            <strong>Read-Only Linked Module Summaries</strong>
+            <span class="vm2-hint">Driver, trips, maintenance, insurance, loan/EMI, depreciation &amp; live location stay in their own modules.</span>
+          </div>
+          <div class="vm2-linked-grid">${cards}</div>
+        </div>`;
+    }
+
     function renderField(fld) {
-      const hiddenCls = fld.showWhen && !formData[fld.showWhen] ? "is-hidden" : "";
+      if (fld.type === "documents") {
+        return `<div class="vm2-field span-3" data-fwrap="${esc(fld.key)}">${renderDocumentsPanel()}</div>`;
+      }
+      if (fld.type === "equipment") {
+        return `<div class="vm2-field span-3" data-fwrap="${esc(fld.key)}">${renderEquipmentField()}</div>`;
+      }
+
       const spanCls = fld.span === 3 ? "span-3" : (fld.span === 2 ? "span-2" : "");
       const reqMark = fld.required ? `<span class="vm2-req">*</span>` : "";
       const fid = `${uid}_f_${esc(fld.key)}`;
       const fname = esc(fld.key);
+      const dis = readOnlyMode ? "disabled" : "";
 
-      if (fld.type === "toggle") {
-        const on = Boolean(formData[fld.key]);
-        return `
-          <div class="vm2-field ${spanCls}" data-fwrap="${fname}">
-            <span class="vm2-static-lbl" id="${fid}_lbl">${esc(fld.label)}</span>
-            <div class="vm2-toggle-card ${on ? "is-on" : ""}" data-tgl-card="${fname}">
-              <span class="vm2-toggle-lbl" data-tgl-lbl="${fname}">${on ? "YES" : "NO"}</span>
-              <button type="button" id="${fid}" class="vm2-switch" role="switch" aria-checked="${on ? "true" : "false"}" aria-labelledby="${fid}_lbl" data-tgl="${fname}"></button>
-            </div>
-          </div>`;
-      }
-
+      let controlHtml = "";
       if (fld.type === "auto") {
-        return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
-            <label for="${fid}">${esc(fld.label)}</label>
-            <input type="text" id="${fid}" name="${fname}" class="vm2-input" data-inp="${fname}" value="${esc(formData[fld.key] || "")}" readonly placeholder="AUTO">
-            ${fld.hint ? `<span class="vm2-hint">${esc(fld.hint)}</span>` : ""}
-          </div>`;
-      }
-
-      if (fld.type === "lookup") {
-        return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
-            <label for="${fid}">${esc(fld.label)}${reqMark}</label>
-            <div class="vm2-lkp-wrap" data-lkp-wrap="${fname}" data-lkp-target="${esc(fld.lookup)}">
-              <input type="text" id="${fid}" name="${fname}" class="vm2-input" data-lkp-inp="${fname}" value="${esc(formData[fld.key] || "")}" placeholder="Search ${esc(fld.label)}..." autocomplete="off">
-              <div class="vm2-lkp-icons">
-                <button type="button" class="vm2-lkp-ibtn" data-lkp-clr="${fname}" title="Clear selection">&times;</button>
-                <button type="button" class="vm2-lkp-ibtn" data-lkp-open="${esc(fld.lookup)}" title="Open ${esc(fld.label)} Master">&#8599;</button>
-              </div>
-              <div class="vm2-lkp-menu" data-lkp-menu="${fname}" hidden></div>
+        controlHtml = `<input type="text" id="${fid}" name="${fname}" class="vm2-input" data-inp="${fname}" value="${esc(formData[fld.key] || "")}" readonly placeholder="AUTO">`;
+      } else if (fld.type === "lookup") {
+        controlHtml = `
+          <div class="vm2-lkp-wrap" data-lkp-wrap="${fname}" data-lkp-target="${esc(fld.lookup)}">
+            <input type="text" id="${fid}" name="${fname}" class="vm2-input" data-lkp-inp="${fname}" value="${esc(formData[fld.key] || "")}" placeholder="Search ${esc(fld.label)}..." autocomplete="off" ${dis}>
+            <div class="vm2-lkp-icons">
+              ${!readOnlyMode ? `<button type="button" class="vm2-lkp-ibtn" data-lkp-clr="${fname}" title="Clear">&times;</button>` : ""}
+              <button type="button" class="vm2-lkp-ibtn" data-lkp-open="${esc(fld.lookup)}" title="Open ${esc(fld.label)} Master (${esc(fld.masterCode || fld.lookup)})">&#8599;</button>
             </div>
+            <div class="vm2-lkp-menu" data-lkp-menu="${fname}" hidden></div>
           </div>`;
-      }
-
-      if (fld.type === "select") {
+      } else if (fld.type === "multiselect") {
+        controlHtml = renderMultiField(fld);
+      } else if (fld.type === "select") {
         const optsHtml = (fld.options || []).map((o) =>
           `<option value="${esc(o)}" ${String(formData[fld.key]) === String(o) ? "selected" : ""}>${esc(o)}</option>`
         ).join("");
-        return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
-            <label for="${fid}">${esc(fld.label)}${reqMark}</label>
-            <select id="${fid}" name="${fname}" class="vm2-select" data-inp="${fname}">
-              <option value="">Select...</option>
-              ${optsHtml}
-            </select>
-          </div>`;
+        controlHtml = `<select id="${fid}" name="${fname}" class="vm2-select" data-inp="${fname}" ${dis}><option value="">Select...</option>${optsHtml}</select>`;
+      } else if (fld.type === "textarea") {
+        controlHtml = `<textarea id="${fid}" name="${fname}" class="vm2-textarea" data-inp="${fname}" placeholder="${esc(fld.placeholder || "")}" ${dis}>${esc(formData[fld.key] || "")}</textarea>`;
+      } else {
+        const inputType = fld.type === "number" ? "number" : (fld.type === "date" ? "date" : (fld.type === "month" ? "month" : "text"));
+        const step = fld.type === "number" ? 'step="any"' : "";
+        controlHtml = `<input type="${inputType}" ${step} id="${fid}" name="${fname}" class="vm2-input" data-inp="${fname}" value="${esc(formData[fld.key] ?? "")}" placeholder="${esc(fld.placeholder || "")}" ${dis}>`;
       }
 
-      if (fld.type === "textarea") {
-        return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
-            <label for="${fid}">${esc(fld.label)}${reqMark}</label>
-            <textarea id="${fid}" name="${fname}" class="vm2-textarea" data-inp="${fname}" placeholder="${esc(fld.placeholder || "")}">${esc(formData[fld.key] || "")}</textarea>
-          </div>`;
-      }
-
-      if (fld.type === "file") {
-        const fv = formData[fld.key];
-        const fName = fv && typeof fv === "object" ? fv.name : (fv || "");
-        return `
-          <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
-            <label for="${fid}">${esc(fld.label)}</label>
-            <div class="vm2-file-box">
-              <input type="file" id="${fid}" name="${fname}" data-file="${fname}">
-              <label for="${fid}" class="vm2-btn vm2-btn-sm" style="margin:0;">Attach</label>
-              <span class="vm2-file-name" data-fname="${fname}">${esc(fName || "No file selected")}</span>
-              ${fName ? `<button type="button" class="vm2-lkp-ibtn" data-fclr="${fname}" title="Remove file">&times;</button>` : ""}
-            </div>
-          </div>`;
-      }
-
-      const inputType = fld.type === "number" ? "number" : (fld.type === "date" ? "date" : "text");
-      const step = fld.type === "number" ? 'step="any"' : "";
       return `
-        <div class="vm2-field ${spanCls} ${hiddenCls}" data-fwrap="${fname}">
-          <label for="${fid}">${esc(fld.label)}${reqMark}</label>
-          <input type="${inputType}" ${step} id="${fid}" name="${fname}" class="vm2-input" data-inp="${fname}" value="${esc(formData[fld.key] ?? "")}" placeholder="${esc(fld.placeholder || "")}">
+        <div class="vm2-field ${spanCls}" data-fwrap="${fname}">
+          <label for="${fid}">
+            <span>${esc(fld.num)}. ${esc(fld.label)}${reqMark}</span>
+            <span class="vm2-fdot d-grey" data-fdot="${fname}" title="Checking..."></span>
+          </label>
+          ${controlHtml}
+          <span class="vm2-field-err" data-ferr="${fname}" hidden></span>
           ${fld.hint ? `<span class="vm2-hint">${esc(fld.hint)}</span>` : ""}
         </div>`;
     }
@@ -232,25 +360,28 @@
           </div>
           <div class="vm2-top-actions">
             <div class="vm2-tabs" role="tablist">
-              <button type="button" class="vm2-tab ${view === "entry" ? "is-active" : ""}" data-view="entry" title="Entry Form (F4)">Entry Form</button>
-              <button type="button" class="vm2-tab ${view === "register" ? "is-active" : ""}" data-view="register" title="Register (F5)">Register (<span id="${uid}_regCnt">0</span>)</button>
+              <button type="button" class="vm2-tab ${view === "entry" ? "is-active" : ""}" data-view="entry">Entry Form</button>
+              <button type="button" class="vm2-tab ${view === "register" ? "is-active" : ""}" data-view="register">Register (<span id="${uid}_regCnt">0</span>)</button>
             </div>
-            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_newBtn" title="New Vehicle (F2)">+ New</button>
-            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_xlsBtn" title="Excel Templates, Upload &amp; Export (Alt+I / Alt+E)">Excel</button>
-            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_printBtn" title="Print View">Print</button>
+            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_newBtn">+ New</button>
+            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_xlsBtn">Excel Center (7 Sheets)</button>
+            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_auditBtn" hidden>Audit History</button>
+            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_printBtn">Print</button>
             ${opts.onClose ? `<button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_closeBtn">Close</button>` : ""}
           </div>
         </header>
 
         <div class="vm2-banner" id="${uid}_banner" hidden>
           <span id="${uid}_bannerTxt"></span>
-          <button type="button" class="vm2-banner-x" id="${uid}_bannerX" aria-label="Dismiss">&times;</button>
+          <button type="button" class="vm2-banner-x" id="${uid}_bannerX">&times;</button>
         </div>
 
+        <!-- LIVE COMPLETION TRACKER STRIP -->
+        <div class="vm2-comp-strip" id="${uid}_compStrip" ${view === "register" ? "hidden" : ""}></div>
+
         <div class="vm2-jumpbar" id="${uid}_jumpbar" ${view === "register" ? "hidden" : ""}>
-          ${S.SECTIONS.map((sec) => `<button type="button" class="vm2-jchip ${sectionOpen[sec.key] ? "is-open" : ""}" data-jump="${esc(sec.key)}">${esc(sec.num)} ${esc(sec.title.split(" ")[0])}</button>`).join("")}
+          ${S.SECTIONS.map((sec) => `<button type="button" class="vm2-jchip ${sectionOpen[sec.key] ? "is-open" : ""}" data-jump="${esc(sec.key)}">${esc(sec.num)}. ${esc(sec.title.split(" ")[0])}</button>`).join("")}
           <span class="vm2-jump-spacer"></span>
-          <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-primary" id="${uid}_smartViewBtn" title="Toggle between Smart View (hides irrelevant empty fields) and All Fields">Smart View</button>
           <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_expAllBtn">Expand All</button>
           <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_colAllBtn">Collapse All</button>
         </div>
@@ -260,11 +391,6 @@
           <form id="${uid}_entryView" autocomplete="off" novalidate style="display:${view === "entry" ? "flex" : "none"};flex-direction:column;gap:10px;">
             ${S.SECTIONS.map((sec) => {
               const fields = S.BY_SECTION[sec.key] || [];
-              const gateHtml = sec.gateField
-                ? `<span class="vm2-sec-gate" data-stop-toggle="1">${esc(sec.gateLabel || "Enable")}
-                    <button type="button" class="vm2-switch" role="switch" aria-checked="${formData[sec.gateField] ? "true" : "false"}" data-tgl="${esc(sec.gateField)}"></button>
-                   </span>`
-                : "";
               return `
                 <section class="vm2-sec ${sectionOpen[sec.key] ? "is-open" : ""}" data-sec="${esc(sec.key)}">
                   <div class="vm2-sec-head" data-sec-toggle="${esc(sec.key)}">
@@ -276,8 +402,7 @@
                       </div>
                     </div>
                     <div class="vm2-sec-right">
-                      ${gateHtml}
-                      <span class="vm2-sec-badge">${fields.length} fields</span>
+                      <span class="vm2-sec-badge" data-sec-badge="${esc(sec.key)}">—</span>
                       <span class="vm2-sec-caret">${sectionOpen[sec.key] ? "&#9650;" : "&#9660;"}</span>
                     </div>
                   </div>
@@ -288,55 +413,64 @@
                   </div>
                 </section>`;
             }).join("")}
+            <div id="${uid}_linkedWrap">${renderLinkedSummaryPanel()}</div>
           </form>
 
           <!-- REGISTER VIEW -->
           <div id="${uid}_regView" style="display:${view === "register" ? "flex" : "none"};flex-direction:column;gap:10px;">
-            <div class="vm2-kpi-strip">
+            <div class="vm2-kpi-strip" style="grid-template-columns:repeat(5,minmax(0,1fr));">
               <div class="vm2-kpi"><small>Total Vehicles</small><strong id="${uid}_kTotal">0</strong></div>
               <div class="vm2-kpi is-green"><small>Active</small><strong id="${uid}_kActive">0</strong></div>
               <div class="vm2-kpi is-amber"><small>Draft</small><strong id="${uid}_kDraft">0</strong></div>
-              <div class="vm2-kpi is-slate"><small>Inactive</small><strong id="${uid}_kInactive">0</strong></div>
+              <div class="vm2-kpi is-slate"><small>Inactive / Retired</small><strong id="${uid}_kInactive">0</strong></div>
+              <div class="vm2-kpi" style="border-left-color:#dc2626;"><small>Doc Alerts (Exp / Soon)</small><strong id="${uid}_kDocAlerts">0 / 0</strong></div>
             </div>
 
             <div class="vm2-reg-filters">
-              <input type="search" class="vm2-input" id="${uid}_q" placeholder="Search ID, Reg No, Make, Category, Display Name..." style="flex:1 1 220px;">
-              <select class="vm2-select" id="${uid}_fStatus" style="width:130px;">
+              <input type="search" class="vm2-input" id="${uid}_q" placeholder="Search ID, Reg No, Make, Category, Branch..." style="flex:1 1 220px;">
+              <select class="vm2-select" id="${uid}_fStatus" style="width:140px;">
                 <option value="">All Status</option>
-                <option value="ACTIVE">ACTIVE</option>
-                <option value="DRAFT">DRAFT</option>
-                <option value="INACTIVE">INACTIVE</option>
+                ${S.STATUS_OPTIONS.map((s) => `<option value="${s}">${s}</option>`).join("")}
               </select>
-              <button type="button" class="vm2-btn erp-refresh-circle-btn" id="${uid}_refreshBtn">Refresh</button>
-              <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_expFiltBtn">Export Excel</button>
+              <input type="text" class="vm2-input" id="${uid}_fCategory" placeholder="Filter Category..." style="width:150px;">
+              <input type="text" class="vm2-input" id="${uid}_fOwnership" placeholder="Filter Ownership..." style="width:150px;">
+              <button type="button" class="vm2-btn" id="${uid}_refreshBtn">Refresh</button>
+              <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_dlAllBtn">Download All</button>
+              <button type="button" class="vm2-btn" id="${uid}_dlIncBtn">Download Incomplete</button>
             </div>
 
-            <div class="vm2-bulk" id="${uid}_bulkBar" hidden>
-              <span id="${uid}_bulkCnt">0 selected</span>
+            <div class="vm2-bulk" id="${uid}_bulkBar">
+              <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_selAllBtn">Select All</button>
+              <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_deselAllBtn">Deselect All</button>
+              <button type="button" class="vm2-btn vm2-btn-sm" data-bulk="CLEAR">Clear Selection</button>
+              <span id="${uid}_bulkCnt" style="margin-left:6px;">0 selected</span>
+              <span style="flex:1;"></span>
+              <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-primary" id="${uid}_dlSelBtn">Download Selected</button>
               <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-success" data-bulk="ACTIVE">Mark Active</button>
               <button type="button" class="vm2-btn vm2-btn-sm" data-bulk="INACTIVE">Mark Inactive</button>
               <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-danger" data-bulk="DELETE">Delete Selected</button>
-              <button type="button" class="vm2-btn vm2-btn-sm" data-bulk="CLEAR" style="margin-left:auto;">Clear Selection</button>
             </div>
 
             <div class="vm2-table-wrap">
               <table class="vm2-table">
                 <thead>
                   <tr>
-                    <th style="width:32px;"><input type="checkbox" id="${uid}_chkAll" aria-label="Select all"></th>
-                    <th>Vehicle ID</th>
-                    <th>Reg No</th>
-                    <th>Display Name</th>
-                    <th>Category</th>
-                    <th>Make</th>
-                    <th>Ownership</th>
+                    <th style="width:30px;"><input type="checkbox" id="${uid}_chkAll"></th>
+                    <th class="vm2-sort-th" data-sort="code">ID</th>
+                    <th class="vm2-sort-th" data-sort="reg_no">Reg No</th>
+                    <th class="vm2-sort-th" data-sort="category">Category</th>
+                    <th class="vm2-sort-th" data-sort="make">Make / Model</th>
                     <th>Branch</th>
-                    <th>Status</th>
-                    <th style="width:130px;">Actions</th>
+                    <th>Completion</th>
+                    <th>Missing</th>
+                    <th>Docs</th>
+                    <th>Eligibility</th>
+                    <th class="vm2-sort-th" data-sort="status">Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody id="${uid}_tbody">
-                  <tr><td colspan="10" class="vm2-empty">Loading vehicles...</td></tr>
+                  <tr><td colspan="12" class="vm2-empty">Loading vehicles...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -344,57 +478,78 @@
         </div>
 
         <footer class="vm2-form-bar" id="${uid}_formBar" ${view === "register" ? "hidden" : ""}>
-          <span class="vm2-hint" id="${uid}_metaHint">Fill required fields (*) and toggle optional sections as needed.</span>
+          <span class="vm2-hint" id="${uid}_metaHint">Auto fields are excluded from completion %. Mandatory missing fields block Active save.</span>
           <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button type="button" class="vm2-btn" id="${uid}_missOpenBtn">Missing Fields</button>
             <button type="button" class="vm2-btn" id="${uid}_clearBtn">Clear</button>
-            <button type="button" class="vm2-btn" id="${uid}_saveDraftBtn">Save Draft</button>
-            <button type="button" class="vm2-btn vm2-btn-success" id="${uid}_saveBtn" title="Save Vehicle (Ctrl+S)">Save Vehicle</button>
+            <button type="button" class="vm2-btn" id="${uid}_saveDraftBtn" ${readOnlyMode ? "hidden" : ""}>Save Draft</button>
+            <button type="button" class="vm2-btn vm2-btn-success" id="${uid}_saveBtn" ${readOnlyMode ? "hidden" : ""}>Save Vehicle</button>
           </div>
         </footer>
 
-        <!-- EXCEL MODAL -->
+        <!-- 7-SHEET EXCEL CENTER MODAL -->
         <div class="vm2-modal-bg" id="${uid}_xlsModal" hidden>
-          <div class="vm2-modal" role="dialog" aria-label="Vehicle Master Excel Tools">
+          <div class="vm2-modal is-wide" role="dialog" aria-label="VHC-01 Excel Center">
             <div class="vm2-modal-head">
-              <h3>Vehicle Master · Excel Import &amp; Export (.xlsx)</h3>
+              <h3>Vehicle Master · 7-Sheet Excel Center (.xlsx)</h3>
               <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-dark" id="${uid}_xlsClose">&times; Close</button>
             </div>
             <div class="vm2-modal-body">
-              <div>
-                <strong>1. Download Templates &amp; Register Exports</strong>
-                <p class="vm2-hint" style="margin:3px 0 8px;">Templates include real Lookup Sheets (&lt;MASTER&gt;_LOOKUP) and Excel Data Validation dropdown lists.</p>
-                <div class="vm2-xls-row">
-                  <button type="button" class="vm2-btn" data-dl-tpl="blank">Blank Template</button>
-                  <button type="button" class="vm2-btn" data-dl-tpl="sample">Sample Template</button>
-                  <button type="button" class="vm2-btn vm2-btn-primary" data-dl-exp="all">Export All</button>
-                  <button type="button" class="vm2-btn" data-dl-exp="active">Export Active</button>
-                  <button type="button" class="vm2-btn" data-dl-exp="inactive">Export Inactive</button>
-                  <button type="button" class="vm2-btn" data-dl-exp="filtered">Export Filtered</button>
-                </div>
+              <div class="vm2-xls-row">
+                <button type="button" class="vm2-btn" id="${uid}_xDlTplBlank">Download Template</button>
+                <button type="button" class="vm2-btn" id="${uid}_xDlTplSample">Sample Template</button>
+                <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_xExpReg">Export Register</button>
+                <button type="button" class="vm2-btn" id="${uid}_xExpSel">Export Selected</button>
+                <button type="button" class="vm2-btn" id="${uid}_xDlInc">Download Incomplete Records</button>
+                <button type="button" class="vm2-btn vm2-btn-danger" id="${uid}_xDlErr" disabled>Download Errors</button>
               </div>
-              <div>
-                <strong>2. Upload Excel (Preview &amp; Commit)</strong>
-                <div class="vm2-drop" id="${uid}_drop">
-                  <input type="file" id="${uid}_xlsFile" accept=".xlsx" style="display:none;">
-                  <strong id="${uid}_dropLbl">Drop .xlsx file here or click to choose</strong>
-                  <div class="vm2-hint">Validates required fields, numbers, dates &amp; inactive master references before saving.</div>
-                </div>
-                <div class="vm2-xls-row" style="margin-top:8px;">
-                  <select class="vm2-select" id="${uid}_conflictMode" style="width:180px;">
-                    <option value="skip">Existing Reg No: Skip</option>
-                    <option value="update">Existing Reg No: Update</option>
-                  </select>
-                  <button type="button" class="vm2-btn" id="${uid}_previewBtn" disabled>Preview</button>
-                  <button type="button" class="vm2-btn vm2-btn-success" id="${uid}_commitBtn" disabled>Commit Import</button>
-                  <button type="button" class="vm2-btn vm2-btn-danger" id="${uid}_errRptBtn" hidden>Download Error Report</button>
-                </div>
-                <div id="${uid}_impOut" style="margin-top:8px;"></div>
+              <div class="vm2-drop" id="${uid}_drop">
+                <input type="file" id="${uid}_xlsFile" accept=".xlsx" style="display:none;">
+                <strong id="${uid}_dropLbl">Upload Excel: Drop .xlsx file here or click to choose</strong>
+                <div class="vm2-hint">7 Sheets: IMPORT_GUIDE · VEHICLE_MASTER · VEHICLE_DOCUMENTS · VEHICLE_EQUIPMENT · MASTER_LOOKUPS · FIELD_DICTIONARY · VALIDATION_RESULTS</div>
               </div>
+              <div class="vm2-xls-row">
+                <button type="button" class="vm2-btn" id="${uid}_xValidate" disabled>Validate</button>
+                <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_xAutoPop" disabled>Auto-Populate</button>
+                <select class="vm2-select" id="${uid}_conflictMode" style="width:190px;">
+                  <option value="skip">Existing Reg No: Skip</option>
+                  <option value="update">Existing Reg No: Update</option>
+                </select>
+                <label class="vm2-hint" style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" id="${uid}_allowWarn" checked> Allow Optional Warnings</label>
+                <button type="button" class="vm2-btn vm2-btn-success" id="${uid}_xImportSel" disabled>Import Selected</button>
+                <button type="button" class="vm2-btn vm2-btn-danger" id="${uid}_xRemSel" disabled>Remove Selected</button>
+                <button type="button" class="vm2-btn" id="${uid}_xClearPrev" disabled>Clear Preview</button>
+              </div>
+              <div id="${uid}_prevKpis" class="vm2-prev-kpis"></div>
+              <div id="${uid}_impOut"></div>
+              <div id="${uid}_prevTableWrap" class="vm2-table-wrap" hidden></div>
               <div>
-                <strong>3. Import History</strong>
+                <strong>Import History</strong>
                 <div id="${uid}_impHist" class="vm2-hint" style="margin-top:4px;">Loading...</div>
               </div>
             </div>
+          </div>
+        </div>
+
+        <!-- MISSING FIELDS MODAL -->
+        <div class="vm2-modal-bg" id="${uid}_missModal" hidden>
+          <div class="vm2-modal" role="dialog" aria-label="Missing Fields Breakdown">
+            <div class="vm2-modal-head">
+              <h3 id="${uid}_missTitle">Missing Fields Breakdown</h3>
+              <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-dark" id="${uid}_missClose">&times; Close</button>
+            </div>
+            <div class="vm2-modal-body" id="${uid}_missBody"></div>
+          </div>
+        </div>
+
+        <!-- AUDIT HISTORY MODAL -->
+        <div class="vm2-modal-bg" id="${uid}_auditModal" hidden>
+          <div class="vm2-modal" role="dialog" aria-label="Vehicle Audit History">
+            <div class="vm2-modal-head">
+              <h3 id="${uid}_auditTitle">Audit History</h3>
+              <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-dark" id="${uid}_auditClose">&times; Close</button>
+            </div>
+            <div class="vm2-modal-body" id="${uid}_auditBody"></div>
           </div>
         </div>
       </section>
@@ -403,13 +558,15 @@
     const root = document.getElementById(`${uid}_root`);
     const banner = document.getElementById(`${uid}_banner`);
     const bannerTxt = document.getElementById(`${uid}_bannerTxt`);
+    const compStrip = document.getElementById(`${uid}_compStrip`);
     const entryView = document.getElementById(`${uid}_entryView`);
     const regView = document.getElementById(`${uid}_regView`);
     const jumpbar = document.getElementById(`${uid}_jumpbar`);
     const formBar = document.getElementById(`${uid}_formBar`);
     const xlsModal = document.getElementById(`${uid}_xlsModal`);
+    const missModal = document.getElementById(`${uid}_missModal`);
+    const auditModal = document.getElementById(`${uid}_auditModal`);
     const tbody = document.getElementById(`${uid}_tbody`);
-    const bulkBar = document.getElementById(`${uid}_bulkBar`);
     const chkAll = document.getElementById(`${uid}_chkAll`);
 
     function showMsg(msg, isErr = false) {
@@ -436,97 +593,192 @@
       root.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("is-active", b.dataset.view === view));
       entryView.style.display = view === "entry" ? "flex" : "none";
       regView.style.display = view === "register" ? "flex" : "none";
+      compStrip.hidden = view !== "entry";
       jumpbar.hidden = view !== "entry";
       formBar.hidden = view !== "entry";
       if (view === "register") loadRegister();
     }
 
-    function isEmptyVal(v) {
-      return v === null || v === undefined || String(v).trim() === "";
-    }
+    function updateCompletionUI() {
+      const comp = S.evaluateCompletion(formData, { documents: currentDocs });
+      const fillCls = comp.pct >= 90 ? "" : (comp.pct >= 60 ? "is-warn" : "is-err");
+      const dr = comp.documentReadiness;
+      const oe = comp.operationalEligibility;
 
-    function syncConditionalFields() {
-      const bodyTxt = `${formData.vehicle_body_type || ""} ${formData.loading_body_type || ""} ${formData.vehicle_category || ""} ${formData.vehicle_class || ""} ${formData.vehicle_type || ""}`.toLowerCase();
-      const fuelTxt = String(formData.fuel_type || "").toLowerCase();
-      const isTanker = /\b(tanker|liquid|bowser|bulker)\b/.test(bodyTxt);
-      const isContainer = /\b(container|trailer|mxl|sxl|hq|flatbed)\b/.test(bodyTxt);
-      const isEV = /\b(electric|ev|battery)\b/.test(fuelTxt);
-      const isCompanyOwned = String(formData.owner_type || "Company") === "Company" && !formData.is_leased_or_hired;
+      compStrip.innerHTML = `
+        <div class="vm2-comp-top">
+          <div class="vm2-comp-main">
+            <strong style="font-size:12px;">Data Completion: ${comp.completed}/${comp.applicable} — ${comp.pct}%</strong>
+            <div class="vm2-comp-bar"><div class="vm2-comp-fill ${fillCls}" style="width:${comp.pct}%"></div></div>
+          </div>
+          <button type="button" class="vm2-legend-chip c-red" data-open-miss="mandatory">Red: ${comp.mandatoryMissing + comp.invalidCount} Mandatory/Invalid</button>
+          <button type="button" class="vm2-legend-chip c-amber" data-open-miss="optional">Amber: ${comp.optionalMissing} Optional</button>
+          <span class="vm2-legend-chip c-green">Green: ${comp.counts.completed} Done</span>
+          <span class="vm2-legend-chip c-blue">Blue: ${comp.counts.auto} Auto</span>
+          <span class="vm2-legend-chip c-grey">Grey: ${comp.counts.na} N/A</span>
+          <span class="vm2-pill ${dr.pct === 100 ? "elig-eligible" : (dr.expired.length ? "elig-blocked" : "elig-warning")}" style="margin-left:auto;">Docs: ${dr.ready}/${dr.required} (${dr.pct}%)</span>
+          <span class="vm2-pill elig-${esc(oe.status.toLowerCase())}" title="${esc(oe.reasons.join("; "))}">Eligibility: ${esc(oe.status)}</span>
+        </div>
+        <div class="vm2-comp-secs">
+          ${comp.sections.map((sc) => {
+            const cls = sc.counts.mandatory_missing + sc.counts.invalid > 0 ? "is-err" : (sc.pct === 100 ? "is-ok" : "");
+            return `<button type="button" class="vm2-sec-chip ${cls}" data-jump="${esc(sc.key)}">${esc(sc.num)}. ${esc(sc.title.split(" ")[0])} ${sc.completed}/${sc.applicable} — ${sc.pct}%</button>`;
+          }).join("")}
+        </div>`;
+
+      // Update section badges & 5-state field highlights
+      for (const sc of comp.sections) {
+        const badge = root.querySelector(`[data-sec-badge="${sc.key}"]`);
+        if (badge) badge.textContent = `${sc.completed}/${sc.applicable} (${sc.pct}%)`;
+      }
 
       for (const fld of S.FIELDS) {
+        if (fld.type === "documents" || fld.type === "equipment") continue;
+        const fs = comp.fieldStates[fld.key];
         const wrap = root.querySelector(`[data-fwrap="${fld.key}"]`);
-        if (!wrap) continue;
-        let hide = false;
-        if (smartView) {
-          if (fld.showWhen && !formData[fld.showWhen] && isEmptyVal(formData[fld.key])) {
-            hide = true;
-          } else if (fld.key === "compartment_count" && !isTanker && isEmptyVal(formData[fld.key])) {
-            hide = true;
-          } else if (fld.key === "container_capacity" && !isContainer && isEmptyVal(formData[fld.key])) {
-            hide = true;
-          } else if ((fld.key === "puc_cert_no" || fld.key === "puc_validity") && isEV && isEmptyVal(formData[fld.key])) {
-            hide = true;
-          } else if ((fld.key === "fleet_owner_ref" || fld.key === "vendor_ref") && isCompanyOwned && isEmptyVal(formData[fld.key])) {
-            hide = true;
-          }
+        if (!wrap || !fs) continue;
+        wrap.classList.remove("st-completed", "st-auto", "st-optional_missing", "st-mandatory_missing", "st-invalid", "st-na");
+        wrap.classList.add(`st-${fs.state}`);
+        const dot = wrap.querySelector(`[data-fdot="${fld.key}"]`);
+        if (dot) {
+          dot.className = `vm2-fdot d-${fs.color}`;
+          dot.title = fs.label;
         }
-        wrap.classList.toggle("is-hidden", hide);
+        const errEl = wrap.querySelector(`[data-ferr="${fld.key}"]`);
+        if (errEl) {
+          if (fs.state === "invalid") { errEl.textContent = fs.label; errEl.hidden = false; }
+          else { errEl.hidden = true; errEl.textContent = ""; }
+        }
+        // Conditional visibility: hide N/A fields unless they already hold a saved value
+        wrap.classList.toggle("is-hidden", fs.state === "na" && S.isEmpty(formData[fld.key]));
       }
+    }
 
-      const smartBtn = document.getElementById(`${uid}_smartViewBtn`);
-      if (smartBtn) {
-        smartBtn.textContent = smartView ? "Smart View" : "All Fields";
-        smartBtn.classList.toggle("vm2-btn-primary", smartView);
-      }
-
-      // Update Age, Payload & Cargo Volume helpers
-      const ageEl = root.querySelector('[data-inp="vehicle_age"]');
-      if (ageEl) ageEl.value = calcAge(formData.reg_date);
+    function autoCalcHelpers() {
+      const autoMeta = formData._auto_populated && typeof formData._auto_populated === "object" ? formData._auto_populated : {};
       const gvw = Number(formData.gvw_kg), unl = Number(formData.unladen_weight_kg);
-      if (Number.isFinite(gvw) && gvw > 0 && Number.isFinite(unl) && unl >= 0 && formData.payload_capacity_kg === "") {
-        const payEl = root.querySelector('[data-inp="payload_capacity_kg"]');
-        if (payEl) payEl.value = String(Math.round((gvw - unl) * 100) / 100);
+      if (Number.isFinite(gvw) && gvw > 0 && Number.isFinite(unl) && unl > 0 && unl <= gvw && (S.isEmpty(formData.payload_capacity_kg) || autoMeta.payload_capacity_kg)) {
+        formData.payload_capacity_kg = Math.round((gvw - unl) * 100) / 100;
+        autoMeta.payload_capacity_kg = true;
+        const el = root.querySelector('[data-inp="payload_capacity_kg"]');
+        if (el) el.value = String(formData.payload_capacity_kg);
       }
-      const lFt = Number(formData.body_length_ft), wFt = Number(formData.body_width_ft), hFt = Number(formData.body_height_ft);
-      if (Number.isFinite(lFt) && lFt > 0 && Number.isFinite(wFt) && wFt > 0 && Number.isFinite(hFt) && hFt > 0 && isEmptyVal(formData.cargo_volume_cbm)) {
-        const volEl = root.querySelector('[data-inp="cargo_volume_cbm"]');
-        if (volEl) volEl.value = String(Math.round(lFt * wFt * hFt * 0.0283168 * 100) / 100);
+      const l = Number(formData.body_length_ft), w = Number(formData.body_width_ft), h = Number(formData.body_height_ft);
+      if (l > 0 && w > 0 && h > 0 && (S.isEmpty(formData.cargo_volume_cbm) || autoMeta.cargo_volume_cbm)) {
+        formData.cargo_volume_cbm = Math.round(l * w * h * 0.0283168 * 100) / 100;
+        autoMeta.cargo_volume_cbm = true;
+        const el = root.querySelector('[data-inp="cargo_volume_cbm"]');
+        if (el) el.value = String(formData.cargo_volume_cbm);
       }
+      formData._auto_populated = autoMeta;
+    }
+
+    function rerenderPanels() {
+      const docWrap = root.querySelector('[data-fwrap="vehicle_documents"]');
+      if (docWrap) docWrap.innerHTML = renderDocumentsPanel();
+      const eqWrap = root.querySelector('[data-fwrap="vehicle_equipment"]');
+      if (eqWrap) eqWrap.innerHTML = renderEquipmentField();
+      const linkedWrap = document.getElementById(`${uid}_linkedWrap`);
+      if (linkedWrap) linkedWrap.innerHTML = renderLinkedSummaryPanel();
     }
 
     function hydrateFormUI() {
       document.getElementById(`${uid}_idChip`).textContent = formData.vehicle_id || "AUTO";
-      document.getElementById(`${uid}_saveBtn`).textContent = editingPk ? "Update Vehicle" : "Save Vehicle";
+      const saveBtn = document.getElementById(`${uid}_saveBtn`);
+      const draftBtn = document.getElementById(`${uid}_saveDraftBtn`);
+      const auditBtn = document.getElementById(`${uid}_auditBtn`);
+      if (saveBtn) { saveBtn.textContent = editingPk ? "Update Vehicle" : "Save Vehicle"; saveBtn.hidden = readOnlyMode; }
+      if (draftBtn) draftBtn.hidden = readOnlyMode;
+      if (auditBtn) auditBtn.hidden = !editingPk;
+
       for (const fld of S.FIELDS) {
-        if (fld.type === "toggle") {
-          const on = Boolean(formData[fld.key]);
-          root.querySelectorAll(`[data-tgl="${fld.key}"]`).forEach((sw) => sw.setAttribute("aria-checked", on ? "true" : "false"));
-          const card = root.querySelector(`[data-tgl-card="${fld.key}"]`);
-          if (card) card.classList.toggle("is-on", on);
-          const lbl = root.querySelector(`[data-tgl-lbl="${fld.key}"]`);
-          if (lbl) lbl.textContent = on ? "YES" : "NO";
-        } else if (fld.type === "lookup") {
+        if (fld.type === "documents" || fld.type === "equipment") continue;
+        if (fld.type === "multiselect") {
+          const wrap = root.querySelector(`[data-multi-wrap="${fld.key}"]`);
+          if (wrap) {
+            const parent = wrap.parentElement;
+            if (parent) {
+              const lbl = parent.querySelector("label");
+              const err = parent.querySelector(".vm2-field-err");
+              const hint = parent.querySelector(".vm2-hint");
+              parent.innerHTML = "";
+              if (lbl) parent.appendChild(lbl);
+              const tmp = document.createElement("div");
+              tmp.innerHTML = renderMultiField(fld);
+              while (tmp.firstChild) parent.appendChild(tmp.firstChild);
+              if (err) parent.appendChild(err);
+              if (hint) parent.appendChild(hint);
+            }
+          }
+          continue;
+        }
+        if (fld.type === "lookup") {
           const inp = root.querySelector(`[data-lkp-inp="${fld.key}"]`);
-          if (inp) inp.value = formData[fld.key] || "";
-        } else if (fld.type === "file") {
-          const fn = root.querySelector(`[data-fname="${fld.key}"]`);
-          const fv = formData[fld.key];
-          if (fn) fn.textContent = fv?.name || (typeof fv === "string" ? fv : "") || "No file selected";
+          if (inp) { inp.value = formData[fld.key] || ""; inp.disabled = readOnlyMode; }
         } else {
           const inp = root.querySelector(`[data-inp="${fld.key}"]`);
-          if (inp) inp.value = formData[fld.key] ?? "";
+          if (inp) { inp.value = formData[fld.key] ?? ""; if (fld.type !== "auto") inp.disabled = readOnlyMode; }
         }
       }
-      syncConditionalFields();
-      // Programmatic hydration does not emit input/change events; re-evaluate live values.
-      Promise.resolve().then(() => requestAnimationFrame(() => window.erpMissingTracker?.rescan(root)));
+      rerenderPanels();
+      updateCompletionUI();
     }
 
     function resetForm() {
       editingPk = null;
+      readOnlyMode = false;
+      currentDocs = [];
+      renewingDoc = null;
       formData = buildDefaultData();
       hydrateFormUI();
       showMsg("");
+    }
+
+    function openMissingModal(recOrCurrent, filterMode = "all") {
+      const comp = recOrCurrent
+        ? (recOrCurrent.completion || S.evaluateCompletion(recOrCurrent.data || {}, {}))
+        : S.evaluateCompletion(formData, { documents: currentDocs });
+      const title = recOrCurrent ? `Missing Fields · ${recOrCurrent.reg_no} (${comp.pct}%)` : `Missing Fields · Current Form (${comp.pct}%)`;
+      document.getElementById(`${uid}_missTitle`).textContent = title;
+      let list = comp.missing || [];
+      if (filterMode === "mandatory") list = list.filter((m) => m.mandatory || m.isInvalid);
+      else if (filterMode === "optional") list = list.filter((m) => !m.mandatory && !m.isInvalid);
+
+      const body = document.getElementById(`${uid}_missBody`);
+      body.innerHTML = list.length
+        ? `<div class="vm2-table-wrap"><table class="vm2-table">
+            <thead><tr><th>Section</th><th>Field</th><th>Status</th><th>Reason</th><th>Linked Master</th><th>Actions</th></tr></thead>
+            <tbody>${list.map((m) => `
+              <tr>
+                <td>${esc(m.sectionNum)}. ${esc(m.sectionTitle)}</td>
+                <td><strong>${esc(m.label)}</strong></td>
+                <td><span class="vm2-pill ${m.mandatory || m.isInvalid ? "elig-blocked" : "st-draft"}">${m.isInvalid ? "INVALID" : (m.mandatory ? "MANDATORY" : "OPTIONAL")}</span></td>
+                <td>${esc(m.reason)}</td>
+                <td class="vm2-mono">${esc(m.masterCode || "—")}</td>
+                <td style="white-space:nowrap;">
+                  ${!recOrCurrent ? `<button type="button" class="vm2-btn vm2-btn-sm vm2-btn-primary" data-go-field="${esc(m.key)}" data-go-sec="${esc(m.section)}">Go to Field</button>` : ""}
+                  ${m.lookup ? `<button type="button" class="vm2-btn vm2-btn-sm" data-open-mst="${esc(m.lookup)}">Open Master</button>` : ""}
+                </td>
+              </tr>`).join("")}</tbody>
+          </table></div>`
+        : `<div class="vm2-empty" style="color:#166534;"><strong>All applicable fields are complete!</strong></div>`;
+      missModal.hidden = false;
+    }
+
+    async function openAuditModal(vpk, regNo) {
+      document.getElementById(`${uid}_auditTitle`).textContent = `Audit History · ${regNo || formData.reg_no || ""}`;
+      const body = document.getElementById(`${uid}_auditBody`);
+      body.innerHTML = `<div class="vm2-empty">Loading audit history...</div>`;
+      auditModal.hidden = false;
+      try {
+        const res = await apiReq(`/api/vehicle-master-v2/records/${vpk}/audit`);
+        const aRows = Array.isArray(res.rows) ? res.rows : [];
+        body.innerHTML = aRows.length
+          ? `<div class="vm2-table-wrap"><table class="vm2-table"><thead><tr><th>When</th><th>Action</th><th>Summary</th><th>By</th></tr></thead><tbody>${aRows.map((a) => `<tr><td class="vm2-mono">${esc(a.created_at)}</td><td><span class="vm2-pill st-draft">${esc(a.action)}</span></td><td>${esc(a.summary)}</td><td>${esc(a.actor_label)}</td></tr>`).join("")}</tbody></table></div>`
+          : `<div class="vm2-empty">No audit events recorded yet.</div>`;
+      } catch (err) {
+        body.innerHTML = `<div class="vm2-empty" style="color:#b91c1c;">${esc(err.message)}</div>`;
+      }
     }
 
     function closeAllDropdowns() {
@@ -534,13 +786,12 @@
       activeDd = null;
     }
 
-    async function fetchLookup(target, q = "") {
-      const cacheKey = `${target}::${q}`;
-      if (lookupCache.has(cacheKey)) return lookupCache.get(cacheKey);
+    async function fetchLookup(target) {
+      if (lookupCache.has(target)) return lookupCache.get(target);
       try {
-        const res = await apiReq(`/api/std-masters/lookup/${encodeURIComponent(target)}?q=${encodeURIComponent(q)}&includeInactive=1`);
+        const res = await apiReq(`/api/std-masters/lookup/${encodeURIComponent(target)}?includeInactive=1`);
         const list = Array.isArray(res.records) ? res.records : [];
-        lookupCache.set(cacheKey, list);
+        lookupCache.set(target, list);
         return list;
       } catch {
         return [];
@@ -548,15 +799,39 @@
     }
 
     async function openDropdown(fieldKey, qText = "") {
+      if (readOnlyMode) return;
       const fld = S.BY_KEY[fieldKey];
       const menu = root.querySelector(`[data-lkp-menu="${fieldKey}"]`);
       if (!fld || !menu) return;
       closeAllDropdowns();
       activeDd = fieldKey;
-      menu.innerHTML = `<div class="vm2-lkp-empty">Searching...</div>`;
+      menu.innerHTML = `<div class="vm2-lkp-empty">Loading...</div>`;
       menu.hidden = false;
 
-      const records = await fetchLookup(fld.lookup, qText);
+      let records = await fetchLookup(fld.lookup);
+
+      // REAL CASCADING FILTERS
+      if (fieldKey === "vehicle_type" && formData.vehicle_category) {
+        const cat = formData.vehicle_category.toLowerCase();
+        const filteredParent = records.filter((r) => !r.meta?.vehicle_category || String(r.meta.vehicle_category).toLowerCase() === cat);
+        if (filteredParent.length) records = filteredParent;
+      } else if (fieldKey === "vehicle_model") {
+        if (formData.vehicle_make) {
+          const mk = formData.vehicle_make.toLowerCase();
+          const f1 = records.filter((r) => !r.meta?.vehicle_make || String(r.meta.vehicle_make).toLowerCase() === mk);
+          if (f1.length) records = f1;
+        }
+        if (formData.vehicle_type) {
+          const tp = formData.vehicle_type.toLowerCase();
+          const f2 = records.filter((r) => !r.meta?.vehicle_type || String(r.meta.vehicle_type).toLowerCase() === tp);
+          if (f2.length) records = f2;
+        }
+      } else if (fieldKey === "vehicle_variant" && formData.vehicle_model) {
+        const md = formData.vehicle_model.toLowerCase();
+        const fm = records.filter((r) => !r.meta?.vehicle_model || String(r.meta.vehicle_model).toLowerCase() === md);
+        if (fm.length) records = fm;
+      }
+
       const qLower = qText.trim().toLowerCase();
       const filtered = qLower
         ? records.filter((r) => `${r.id} ${r.code} ${r.name}`.toLowerCase().includes(qLower))
@@ -571,23 +846,66 @@
       }).join("");
 
       const createHtml = typeof window.openQuickCreateMaster === "function"
-        ? `<button type="button" class="vm2-lkp-create" data-qc-key="${esc(fieldKey)}" data-qc-target="${esc(fld.lookup)}" data-qc-text="${esc(qText)}">+ Create New ${esc(fld.label)}${qText ? ` ("${esc(qText)}")` : ""}</button>`
+        ? `<button type="button" class="vm2-lkp-create" data-qc-key="${esc(fieldKey)}" data-qc-target="${esc(fld.lookup)}" data-qc-text="${esc(qText)}">+ Create New ${esc(fld.label)}</button>`
         : "";
 
       menu.innerHTML = (itemsHtml || `<div class="vm2-lkp-empty">No matching records found.</div>`) + createHtml;
     }
 
+    async function autoPopulateFromPickedLookup(fieldKey, pickedRec) {
+      if (!pickedRec?.meta) return;
+      const autoMeta = formData._auto_populated && typeof formData._auto_populated === "object" ? formData._auto_populated : {};
+      const apply = (k, val) => {
+        if (!val || (!S.isEmpty(formData[k]) && !autoMeta[k])) return;
+        formData[k] = String(val);
+        autoMeta[k] = true;
+        const inp = root.querySelector(`[data-lkp-inp="${k}"], [data-inp="${k}"]`);
+        if (inp) inp.value = formData[k];
+      };
+      if (fieldKey === "vehicle_variant") {
+        apply("vehicle_model", pickedRec.meta.vehicle_model);
+        apply("fuel_type", pickedRec.meta.fuel_type);
+      } else if (fieldKey === "vehicle_model") {
+        apply("vehicle_make", pickedRec.meta.vehicle_make);
+        apply("vehicle_type", pickedRec.meta.vehicle_type);
+      } else if (fieldKey === "vehicle_type") {
+        apply("vehicle_category", pickedRec.meta.vehicle_category);
+      }
+      formData._auto_populated = autoMeta;
+    }
+
+    async function loadVehicleDocs(vpk) {
+      if (!vpk) { currentDocs = []; rerenderPanels(); updateCompletionUI(); return; }
+      try {
+        const res = await apiReq(`/api/vehicle-master-v2/records/${vpk}/documents`);
+        currentDocs = Array.isArray(res.documents) ? res.documents : [];
+      } catch {
+        currentDocs = [];
+      }
+      rerenderPanels();
+      updateCompletionUI();
+    }
+
     async function saveVehicle(overrideStatus) {
+      if (readOnlyMode) return;
       closeAllDropdowns();
-      if (!String(formData.reg_no || "").trim()) {
+      const status = overrideStatus || formData.record_status || "ACTIVE";
+      if (status !== "DRAFT") {
+        const comp = S.evaluateCompletion({ ...formData, record_status: status }, { documents: currentDocs });
+        if (comp.mandatoryMissing > 0 || comp.invalidCount > 0) {
+          showMsg(`Cannot save as ${status}: ${comp.mandatoryMissing} mandatory missing, ${comp.invalidCount} invalid field(s). Use Save Draft or fix highlighted red fields.`, true);
+          openMissingModal(null, "mandatory");
+          return;
+        }
+      } else if (!String(formData.reg_no || "").trim()) {
         setSectionOpen("identification", true);
-        showMsg("Vehicle Registration Number is required.", true);
+        showMsg("Registration Number is required even for Draft.", true);
         root.querySelector('[data-inp="reg_no"]')?.focus();
         return;
       }
-      const status = overrideStatus || formData.record_status || "ACTIVE";
+
       const btn = document.getElementById(`${uid}_saveBtn`);
-      btn.disabled = true;
+      if (btn) btn.disabled = true;
       try {
         const payload = { status, data: { ...formData, record_status: status } };
         const res = editingPk
@@ -598,19 +916,19 @@
           editingPk = rec.vehicle_pk || editingPk;
           formData = Object.assign(buildDefaultData(), rec.data || {});
           hydrateFormUI();
+          await loadVehicleDocs(editingPk);
         }
-        showMsg(editingPk ? `Saved Vehicle ${rec?.vehicle_code || formData.vehicle_id} (${formData.reg_no}).` : "Vehicle saved.");
+        showMsg(`Saved Vehicle ${rec?.vehicle_code || formData.vehicle_id} (${formData.reg_no}) — ${status}.`);
         loadRegister(true);
       } catch (err) {
         showMsg(err.message, true);
       } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
       }
     }
 
     function syncBulkBar() {
       const n = selectedIds.size;
-      bulkBar.hidden = n === 0;
       document.getElementById(`${uid}_bulkCnt`).textContent = `${n} selected`;
       chkAll.checked = rows.length > 0 && rows.every((r) => selectedIds.has(r.vehicle_pk));
     }
@@ -620,180 +938,225 @@
       document.getElementById(`${uid}_kTotal`).textContent = String(rows.length);
       document.getElementById(`${uid}_kActive`).textContent = String(rows.filter((r) => r.status === "ACTIVE").length);
       document.getElementById(`${uid}_kDraft`).textContent = String(rows.filter((r) => r.status === "DRAFT").length);
-      document.getElementById(`${uid}_kInactive`).textContent = String(rows.filter((r) => r.status === "INACTIVE").length);
+      document.getElementById(`${uid}_kInactive`).textContent = String(rows.filter((r) => ["INACTIVE", "RETIRED", "DISPOSED"].includes(r.status)).length);
 
       if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="10" class="vm2-empty">No vehicles saved yet. Click <strong>+ New</strong> (F2) to add your first Vehicle Master record.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="vm2-empty">No vehicles found. Click <strong>+ New</strong> or upload via <strong>Excel Center</strong>.</td></tr>`;
         syncBulkBar();
         return;
       }
       tbody.innerHTML = rows.map((r, i) => {
-        const comp = window.erpMissingTracker?.computeRecordCompleteness
-          ? window.erpMissingTracker.computeRecordCompleteness(S.FIELDS, r)
-          : null;
-        const cAttr = comp ? `data-erp-filled="${comp.filled}" data-erp-total="${comp.total}" data-erp-req-missing="${comp.reqMissing}" data-erp-docs-filled="${comp.docsFilled || 0}" data-erp-docs-total="${comp.docsTotal || 0}"` : "";
+        const comp = r.completion || S.evaluateCompletion(r.data || {}, {});
+        const missCount = (comp.mandatoryMissing || 0) + (comp.optionalMissing || 0) + (comp.invalidCount || 0);
+        const dr = comp.documentReadiness || { ready: 0, required: 4, pct: 0 };
+        const oe = comp.operationalEligibility || { status: "BLOCKED" };
         return `
-        <tr ${cAttr}>
-          <td><input type="checkbox" data-rchk="${r.vehicle_pk}" data-ridx="${i}" ${selectedIds.has(r.vehicle_pk) ? "checked" : ""}></td>
-          <td class="vm2-mono"><strong>${esc(r.vehicle_code)}</strong></td>
-          <td class="vm2-mono">${esc(r.reg_no)}</td>
-          <td>${esc(r.display_name || "—")}</td>
-          <td>${esc(r.category_name || "—")}</td>
-          <td>${esc(r.make_name || "—")}</td>
-          <td>${esc(r.ownership_name || "—")}</td>
-          <td>${esc(r.branch_name || "—")}</td>
-          <td><span class="vm2-pill st-${esc(String(r.status || "active").toLowerCase())}">${esc(r.status)}</span></td>
-          <td style="white-space:nowrap;">
-            <button type="button" class="vm2-btn vm2-btn-sm" data-edit="${r.vehicle_pk}">Edit</button>
-            <button type="button" class="vm2-btn vm2-btn-sm" data-clone="${r.vehicle_pk}" title="Clone record">Clone</button>
-            <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-danger" data-del="${r.vehicle_pk}">Del</button>
-          </td>
-        </tr>`;
+          <tr>
+            <td><input type="checkbox" data-rchk="${r.vehicle_pk}" data-ridx="${i}" ${selectedIds.has(r.vehicle_pk) ? "checked" : ""}></td>
+            <td class="vm2-mono"><strong>${esc(r.vehicle_code)}</strong></td>
+            <td class="vm2-mono">${esc(r.reg_no)}</td>
+            <td>${esc(r.category_name || "—")}</td>
+            <td>${esc([r.make_name, r.data?.vehicle_model].filter(Boolean).join(" ") || "—")}</td>
+            <td>${esc(r.branch_name || "—")}</td>
+            <td><strong>${comp.pct}%</strong><div class="vm2-comp-bar" style="width:60px;height:5px;margin-top:2px;"><div class="vm2-comp-fill ${comp.pct >= 90 ? "" : (comp.pct >= 60 ? "is-warn" : "is-err")}" style="width:${comp.pct}%"></div></div></td>
+            <td><button type="button" class="vm2-miss-btn ${missCount === 0 ? "is-zero" : ""}" data-row-miss="${r.vehicle_pk}">${missCount}</button></td>
+            <td class="vm2-mono">${dr.ready}/${dr.required}</td>
+            <td><span class="vm2-pill elig-${esc(oe.status.toLowerCase())}">${esc(oe.status)}</span></td>
+            <td><span class="vm2-pill st-${esc(String(r.status || "active").toLowerCase())}">${esc(r.status)}</span></td>
+            <td style="white-space:nowrap;">
+              <button type="button" class="vm2-btn vm2-btn-sm" data-view-rec="${r.vehicle_pk}">View</button>
+              <button type="button" class="vm2-btn vm2-btn-sm" data-edit="${r.vehicle_pk}">Edit</button>
+              <button type="button" class="vm2-btn vm2-btn-sm" data-row-docs="${r.vehicle_pk}">Docs</button>
+              <button type="button" class="vm2-btn vm2-btn-sm" data-row-audit="${r.vehicle_pk}">Audit</button>
+              ${canDelete ? `<button type="button" class="vm2-btn vm2-btn-sm vm2-btn-danger" data-del="${r.vehicle_pk}">Del</button>` : ""}
+            </td>
+          </tr>`;
       }).join("");
       syncBulkBar();
     }
 
     async function loadRegister(silent = false) {
+      const qs = new URLSearchParams();
       const q = document.getElementById(`${uid}_q`)?.value.trim() || "";
       const st = document.getElementById(`${uid}_fStatus`)?.value || "";
-      const qs = new URLSearchParams();
+      const cat = document.getElementById(`${uid}_fCategory`)?.value.trim() || "";
+      const own = document.getElementById(`${uid}_fOwnership`)?.value.trim() || "";
       if (q) qs.set("q", q);
       if (st) qs.set("status", st);
+      if (cat) qs.set("category", cat);
+      if (own) qs.set("ownership", own);
+      qs.set("sort", sortBy);
+      qs.set("dir", sortDir);
       try {
         const res = await apiReq(`/api/vehicle-master-v2/records?${qs.toString()}`);
         rows = Array.isArray(res.rows) ? res.rows : [];
+        if (res.company_name) { activeCompanyName = res.company_name; if (!editingPk) formData.company_name = res.company_name; }
+        if (typeof res.can_delete === "boolean") canDelete = res.can_delete;
         selectedIds = new Set([...selectedIds].filter((id) => rows.some((r) => r.vehicle_pk === id)));
         renderRegisterTable();
-        // Run after the async register payload has populated the row state.
-        Promise.resolve().then(() => requestAnimationFrame(() => window.erpMissingTracker?.rescan(root)));
+        apiReq(`/api/vehicle-master-v2/alerts/documents`).then((a) => {
+          const el = document.getElementById(`${uid}_kDocAlerts`);
+          if (el) el.textContent = `${a.expired || 0} / ${a.expiringSoon || 0}`;
+        }).catch(() => {});
       } catch (err) {
         if (!silent) showMsg(err.message, true);
-        tbody.innerHTML = `<tr><td colspan="10" class="vm2-empty">${esc(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="vm2-empty">${esc(err.message)}</td></tr>`;
       }
     }
 
-    async function openExcelModal() {
-      xlsModal.hidden = false;
+    // ==================== 7-SHEET EXCEL CENTER ====================
+    function syncExcelButtons() {
+      const hasFile = Boolean(pendingExcelBase64);
+      const hasPrev = previewRows.length > 0;
+      const hasSel = selectedPreviewRows.size > 0;
+      document.getElementById(`${uid}_xValidate`).disabled = (!hasFile && !hasPrev) || importBusy;
+      document.getElementById(`${uid}_xAutoPop`).disabled = (!hasFile && !hasPrev) || importBusy;
+      document.getElementById(`${uid}_xImportSel`).disabled = !hasSel || importBusy;
+      document.getElementById(`${uid}_xRemSel`).disabled = !hasSel || importBusy;
+      document.getElementById(`${uid}_xClearPrev`).disabled = (!hasPrev && !hasFile) || importBusy;
+      document.getElementById(`${uid}_xDlErr`).disabled = !lastImportErrors.length;
+    }
+
+    function renderPreviewState() {
+      const kWrap = document.getElementById(`${uid}_prevKpis`);
+      const tWrap = document.getElementById(`${uid}_prevTableWrap`);
+      if (!previewRows.length) {
+        kWrap.innerHTML = "";
+        tWrap.hidden = true;
+        syncExcelButtons();
+        return;
+      }
+      kWrap.innerHTML = `
+        <div class="vm2-prev-kpi k-green"><small>Valid</small><strong>${lastImportCounts.valid}</strong></div>
+        <div class="vm2-prev-kpi k-red"><small>Invalid</small><strong>${lastImportCounts.invalid}</strong></div>
+        <div class="vm2-prev-kpi k-amber"><small>Opt. Warning</small><strong>${lastImportCounts.warnings}</strong></div>
+        <div class="vm2-prev-kpi"><small>Duplicate</small><strong>${lastImportCounts.duplicates}</strong></div>
+        <div class="vm2-prev-kpi k-blue"><small>Selected</small><strong>${selectedPreviewRows.size}</strong></div>
+        <div class="vm2-prev-kpi k-green"><small>Imported</small><strong>${lastImportCounts.imported}</strong></div>`;
+      tWrap.hidden = false;
+      tWrap.innerHTML = `<table class="vm2-table">
+        <thead><tr>
+          <th style="width:28px;"><input type="checkbox" id="${uid}_prevChkAll"></th>
+          <th>Row</th><th>Reg No</th><th>Category / Make</th><th>Comp %</th><th>State</th><th>Auto-Filled</th><th>Diagnostics</th>
+        </tr></thead>
+        <tbody>${previewRows.map((r) => {
+          const badge = r.status === "INVALID" ? "elig-blocked" : (r.status === "WARNING" ? "elig-warning" : "elig-eligible");
+          const diag = [...(r.errors || []), ...(r.warnings || [])].slice(0, 2).map((e) => `${e.field}: ${e.description}`).join(" · ");
+          return `<tr>
+            <td><input type="checkbox" data-pchk="${r.rowNum}" ${selectedPreviewRows.has(r.rowNum) ? "checked" : ""} ${r.status === "INVALID" ? "disabled" : ""}></td>
+            <td class="vm2-mono">${r.rowNum}</td>
+            <td class="vm2-mono"><strong>${esc(r.reg_no || "—")}</strong>${r.isDuplicate ? ` <span class="vm2-pill elig-warning">DUP (${esc(r.dupType)})</span>` : ""}</td>
+            <td>${esc([r.category, r.make].filter(Boolean).join(" / ") || "—")}</td>
+            <td class="vm2-mono">${r.completionPct}%</td>
+            <td><span class="vm2-pill ${badge}">${esc(r.status)}</span></td>
+            <td class="vm2-hint" style="color:#1d4ed8;">${esc((r.autoPopulatedFields || []).join(", ") || "—")}</td>
+            <td class="vm2-hint" style="color:${r.status === "INVALID" ? "#b91c1c" : "#92400e"};">${esc(diag || "Ready")}</td>
+          </tr>`;
+        }).join("")}</tbody>
+      </table>`;
+      const pAll = document.getElementById(`${uid}_prevChkAll`);
+      if (pAll) {
+        const eligible = previewRows.filter((r) => r.status !== "INVALID");
+        pAll.checked = eligible.length > 0 && eligible.every((r) => selectedPreviewRows.has(r.rowNum));
+        pAll.onchange = () => {
+          if (pAll.checked) eligible.forEach((r) => selectedPreviewRows.add(r.rowNum));
+          else selectedPreviewRows.clear();
+          renderPreviewState();
+        };
+      }
+      syncExcelButtons();
+    }
+
+    async function runExcelAction(mode, autoPopulate = true) {
+      if (importBusy) return;
+      importBusy = true;
+      syncExcelButtons();
+      const out = document.getElementById(`${uid}_impOut`);
+      out.innerHTML = `<div class="vm2-hint">Processing ${esc(mode)}...</div>`;
+      try {
+        const payload = {
+          mode,
+          autoPopulate,
+          allowOptionalWarnings: document.getElementById(`${uid}_allowWarn`).checked,
+          conflictMode: document.getElementById(`${uid}_conflictMode`).value,
+          fileName: pendingExcelName || "upload.xlsx"
+        };
+        if (previewRows.length && mode !== "preview") {
+          payload.rows = previewRows.map((r) => ({ rowNum: r.rowNum, raw: r.raw }));
+        } else {
+          payload.fileBase64 = pendingExcelBase64;
+        }
+        if (mode === "commit") {
+          payload.selectedRowNums = [...selectedPreviewRows];
+        }
+        const res = await apiReq(`/api/vehicle-master-v2/excel/import`, {
+          method: "POST",
+          body: payload,
+          timeoutMs: mode === "commit" ? 120000 : 45000
+        });
+        lastImportErrors = Array.isArray(res.errors) ? res.errors : [];
+        if (mode === "commit") {
+          lastImportCounts.imported = (lastImportCounts.imported || 0) + (res.inserted || 0) + (res.updated || 0);
+          out.innerHTML = `<div style="padding:8px 10px;background:#f0fdf4;border:1px solid #86efac;color:#166534;border-radius:4px;font-size:12px;"><strong>Import Complete:</strong> ${res.inserted} added, ${res.updated} updated, ${res.skipped} skipped, ${res.docsImported || 0} docs imported.</div>`;
+          await loadRegister(true);
+          refreshImportHistory();
+        } else {
+          previewRows = Array.isArray(res.previewRows) ? res.previewRows : [];
+          lastImportCounts = {
+            valid: res.validCount || 0,
+            invalid: res.invalidCount || 0,
+            warnings: res.warningCount || 0,
+            duplicates: res.duplicateCount || 0,
+            autoPopulated: res.autoPopulatedCount || 0,
+            imported: lastImportCounts.imported || 0
+          };
+          selectedPreviewRows = new Set(previewRows.filter((r) => r.status !== "INVALID").map((r) => r.rowNum));
+          out.innerHTML = `<div class="vm2-hint" style="color:#0369a1;"><strong>${mode === "autopopulate" ? "Auto-Populated & Revalidated" : "Validated"}:</strong> ${previewRows.length} rows (${res.autoPopulatedCount || 0} auto-enriched). Select eligible rows and click <strong>Import Selected</strong>.</div>`;
+        }
+        renderPreviewState();
+      } catch (err) {
+        out.innerHTML = `<div role="alert" style="padding:8px 10px;background:#fef2f2;border:1px solid #fca5a5;color:#b91c1c;border-radius:4px;font-size:12px;">${esc(err.message)}</div>`;
+      } finally {
+        importBusy = false;
+        syncExcelButtons();
+      }
+    }
+
+    async function refreshImportHistory() {
       const histEl = document.getElementById(`${uid}_impHist`);
       try {
         const res = await apiReq(`/api/vehicle-master-v2/import-history`);
         const hRows = Array.isArray(res.rows) ? res.rows : [];
         if (!hRows.length) { histEl.textContent = "No Excel imports yet."; return; }
         histEl.innerHTML = `<table class="vm2-table"><thead><tr><th>File</th><th>Mode</th><th>Rows</th><th>Added</th><th>Updated</th><th>Errors</th><th>By</th></tr></thead><tbody>` +
-          hRows.slice(0, 10).map((h) => `<tr><td>${esc(h.file_name)}</td><td>${esc(h.import_mode)}</td><td>${h.total_rows}</td><td>${h.inserted_count}</td><td>${h.updated_count}</td><td>${h.error_count}</td><td>${esc(h.imported_by)}</td></tr>`).join("") +
+          hRows.slice(0, 8).map((h) => `<tr><td>${esc(h.file_name)}</td><td>${esc(h.import_mode)}</td><td>${h.total_rows}</td><td>${h.inserted_count}</td><td>${h.updated_count}</td><td>${h.error_count}</td><td>${esc(h.imported_by)}</td></tr>`).join("") +
           `</tbody></table>`;
       } catch { histEl.textContent = "History unavailable."; }
     }
 
-    async function handleExcelFile(fileObj) {
+    function openExcelModal() {
+      xlsModal.hidden = false;
+      syncExcelButtons();
+      refreshImportHistory();
+    }
+
+    function handleExcelFile(fileObj) {
       if (!fileObj) return;
       pendingExcelName = fileObj.name || "upload.xlsx";
       const reader = new FileReader();
       reader.onload = () => {
         pendingExcelBase64 = String(reader.result || "");
-        document.getElementById(`${uid}_dropLbl`).textContent = `Selected: ${pendingExcelName}`;
-        document.getElementById(`${uid}_previewBtn`).disabled = false;
-        document.getElementById(`${uid}_commitBtn`).disabled = false;
+        previewRows = [];
+        selectedPreviewRows.clear();
+        document.getElementById(`${uid}_dropLbl`).textContent = `Uploaded: ${pendingExcelName}`;
+        syncExcelButtons();
+        runExcelAction("validate", false);
       };
       reader.readAsDataURL(fileObj);
     }
 
-    let importBusy = false;
-    async function runImport(mode) {
-      if (!pendingExcelBase64 || importBusy) return;
-      importBusy = true;
-      const out = document.getElementById(`${uid}_impOut`);
-      const errBtn = document.getElementById(`${uid}_errRptBtn`);
-      const previewBtn = document.getElementById(`${uid}_previewBtn`);
-      const commitBtn = document.getElementById(`${uid}_commitBtn`);
-      const prevPreviewLabel = previewBtn ? previewBtn.textContent : "Preview";
-      const prevCommitLabel = commitBtn ? commitBtn.textContent : "Commit Import";
-      const showErrorBanner = (msg) => {
-        if (!out) return;
-        out.innerHTML = `<div role="alert" style="margin-top:6px;padding:8px 10px;border:1px solid #fecaca;background:#fef2f2;color:#991b1b;border-radius:6px;font-size:12px;font-weight:600;">${esc(msg)}</div>`;
-      };
-
-      if (previewBtn) previewBtn.disabled = true;
-      if (commitBtn) commitBtn.disabled = true;
-      if (mode === "commit" && commitBtn) commitBtn.textContent = "Committing...";
-      if (mode === "preview" && previewBtn) previewBtn.textContent = "Previewing...";
-      if (out) {
-        out.innerHTML = `<span class="vm2-hint" data-vm2-processing="1">Processing ${esc(mode)}...</span>`;
-      }
-
-      const controller = new AbortController();
-      const timeoutMs = mode === "commit" ? 120000 : 45000;
-      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-      let completedOk = false;
-      try {
-        const res = await apiReq(`/api/vehicle-master-v2/excel/import`, {
-          method: "POST",
-          signal: controller.signal,
-          body: {
-            mode,
-            conflictMode: document.getElementById(`${uid}_conflictMode`).value,
-            fileName: pendingExcelName,
-            fileBase64: pendingExcelBase64
-          }
-        });
-        completedOk = true;
-        lastImportErrors = Array.isArray(res.errors) ? res.errors : [];
-        if (errBtn) errBtn.hidden = !lastImportErrors.length;
-        if (mode === "preview") {
-          out.innerHTML = `<div class="vm2-hint"><strong>Preview:</strong> ${res.totalRows} row(s), ${res.validCount} valid, ${res.errorCount} error(s).</div>` +
-            (lastImportErrors.length ? `<ul style="font-size:11.5px;color:#991b1b;margin:4px 0 0;padding-left:18px;">${lastImportErrors.slice(0, 8).map((e) => `<li>Row ${e.row} · ${esc(e.field)}: ${esc(e.description)}</li>`).join("")}</ul>` : "");
-        } else {
-          out.innerHTML = `<div class="vm2-hint" style="color:#166534;padding:8px 10px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:6px;"><strong>Import done:</strong> ${res.inserted} added, ${res.updated} updated, ${res.skipped} skipped, ${res.errorCount} error(s).</div>`;
-          await loadRegister(true);
-          window.erpMissingTracker?.rescan(root);
-          openExcelModal();
-        }
-      } catch (err) {
-        if (err && (err.name === "AbortError" || /abort/i.test(String(err.message || "")))) {
-          showErrorBanner(
-            mode === "commit"
-              ? "Upload is still processing on the server. Wait 15 seconds and click Refresh on the Register before retrying to avoid duplicates."
-              : "Preview request timed out after 45 seconds. Please retry or check server/database availability."
-          );
-        } else {
-          showErrorBanner(err?.message || "Excel import failed. Please try again.");
-        }
-      } finally {
-        clearTimeout(timeoutId);
-        importBusy = false;
-        if (previewBtn) {
-          previewBtn.disabled = !pendingExcelBase64;
-          previewBtn.textContent = prevPreviewLabel;
-        }
-        if (commitBtn) {
-          commitBtn.disabled = !pendingExcelBase64;
-          commitBtn.textContent = prevCommitLabel;
-        }
-        if (!completedOk && out && out.querySelector('[data-vm2-processing="1"]')) {
-          out.innerHTML = "";
-        }
-      }
-    }
-
-    // Event Delegation
+    // ==================== EVENT DELEGATION ====================
     root.addEventListener("click", async (ev) => {
-      const tglBtn = ev.target.closest("[data-tgl]");
-      if (tglBtn) {
-        ev.stopPropagation();
-        const k = tglBtn.dataset.tgl;
-        formData[k] = !formData[k];
-        tglBtn.setAttribute("aria-checked", formData[k] ? "true" : "false");
-        const card = root.querySelector(`[data-tgl-card="${k}"]`);
-        if (card) card.classList.toggle("is-on", formData[k]);
-        const lbl = root.querySelector(`[data-tgl-lbl="${k}"]`);
-        if (lbl) lbl.textContent = formData[k] ? "YES" : "NO";
-        if (k === "has_attached_equipment" && formData[k]) setSectionOpen("accessories", true);
-        syncConditionalFields();
-        return;
-      }
-
-      if (ev.target.closest("[data-stop-toggle]")) return;
-
       const secToggle = ev.target.closest("[data-sec-toggle]");
       if (secToggle) { setSectionOpen(secToggle.dataset.secToggle, !sectionOpen[secToggle.dataset.secToggle]); return; }
 
@@ -805,49 +1168,212 @@
         return;
       }
 
-      const vBtn = ev.target.closest("[data-view]");
-      if (vBtn) { switchView(vBtn.dataset.view); return; }
+      const openMiss = ev.target.closest("[data-open-miss]");
+      if (openMiss) { openMissingModal(null, openMiss.dataset.openMiss); return; }
 
-      const clrLkp = ev.target.closest("[data-lkp-clr]");
-      if (clrLkp) {
-        const k = clrLkp.dataset.lkpClr;
-        formData[k] = ""; formData[`${k}_id`] = ""; formData[`${k}_code`] = "";
-        const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
-        if (inp) inp.value = "";
-        closeAllDropdowns();
-        syncConditionalFields();
-        return;
-      }
-
-      const openLkp = ev.target.closest("[data-lkp-open]");
-      if (openLkp) {
-        const target = openLkp.dataset.lkpOpen;
-        if (typeof window.openSupportingMasterTarget === "function") {
-          window.openSupportingMasterTarget(target, { inSplit: false });
+      const goFld = ev.target.closest("[data-go-field]");
+      if (goFld) {
+        missModal.hidden = true;
+        switchView("entry");
+        setSectionOpen(goFld.dataset.goSec, true);
+        const wrap = root.querySelector(`[data-fwrap="${goFld.dataset.goField}"]`);
+        if (wrap) {
+          wrap.scrollIntoView({ behavior: "smooth", block: "center" });
+          wrap.classList.add("is-pulse");
+          setTimeout(() => wrap.classList.remove("is-pulse"), 1800);
+          wrap.querySelector("input, select, textarea")?.focus();
         }
         return;
       }
 
-      const pick = ev.target.closest("[data-pick-key]");
-      if (pick) {
-        const k = pick.dataset.pickKey;
-        formData[k] = pick.dataset.pickName;
-        formData[`${k}_id`] = pick.dataset.pickId;
-        formData[`${k}_code`] = pick.dataset.pickCode;
-        const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
-        if (inp) inp.value = pick.dataset.pickName;
-        closeAllDropdowns();
-        syncConditionalFields();
+      const openMst = ev.target.closest("[data-open-mst]");
+      if (openMst) {
+        if (typeof window.openSupportingMasterTarget === "function") {
+          window.openSupportingMasterTarget(openMst.dataset.openMst, { inSplit: false });
+        }
         return;
       }
 
+      const vBtn = ev.target.closest("[data-view]");
+      if (vBtn) { switchView(vBtn.dataset.view); return; }
+
+      // Multi-select chip toggle
+      const mchip = ev.target.closest("[data-mchip]");
+      if (mchip && !readOnlyMode) {
+        const fk = mchip.dataset.mchip;
+        const val = mchip.dataset.mval;
+        const list = S.parseMultiList(formData[fk]);
+        const idx = list.findIndex((x) => x.toLowerCase() === val.toLowerCase());
+        if (idx >= 0) list.splice(idx, 1);
+        else list.push(val);
+        formData[fk] = list;
+        mchip.classList.toggle("is-on", idx < 0);
+        mchip.textContent = `${idx < 0 ? "✓ " : ""}${val}`;
+        updateCompletionUI();
+        return;
+      }
+
+      const maddBtn = ev.target.closest("[data-madd-btn]");
+      if (maddBtn && !readOnlyMode) {
+        const fk = maddBtn.dataset.maddBtn;
+        const inp = root.querySelector(`[data-madd-inp="${fk}"]`);
+        const val = inp?.value.trim();
+        if (val) {
+          const list = S.parseMultiList(formData[fk]);
+          if (!list.some((x) => x.toLowerCase() === val.toLowerCase())) list.push(val);
+          formData[fk] = list;
+          hydrateFormUI();
+        }
+        return;
+      }
+
+      // Equipment preset / add / remove
+      const eqPre = ev.target.closest("[data-eq-preset]");
+      if (eqPre && !readOnlyMode) {
+        if (!Array.isArray(formData.vehicle_equipment)) formData.vehicle_equipment = [];
+        const name = eqPre.dataset.eqPreset;
+        if (!formData.vehicle_equipment.some((x) => x.name === name)) {
+          formData.vehicle_equipment.push({ name, serial_no: "", capability: "", validity: "", remarks: "" });
+          rerenderPanels();
+          updateCompletionUI();
+        }
+        return;
+      }
+      if (ev.target.id === `${uid}_eqAddBtn` && !readOnlyMode) {
+        const name = document.getElementById(`${uid}_eqName`)?.value.trim();
+        if (!name) return;
+        if (!Array.isArray(formData.vehicle_equipment)) formData.vehicle_equipment = [];
+        formData.vehicle_equipment.push({
+          name,
+          serial_no: document.getElementById(`${uid}_eqSerial`)?.value.trim() || "",
+          capability: document.getElementById(`${uid}_eqCap`)?.value.trim() || "",
+          validity: document.getElementById(`${uid}_eqVal`)?.value || "",
+          remarks: ""
+        });
+        rerenderPanels();
+        updateCompletionUI();
+        return;
+      }
+      const eqDel = ev.target.closest("[data-eq-del]");
+      if (eqDel && !readOnlyMode) {
+        formData.vehicle_equipment.splice(Number(eqDel.dataset.eqDel), 1);
+        rerenderPanels();
+        updateCompletionUI();
+        return;
+      }
+
+      // Document Register actions
+      if (ev.target.id === `${uid}_docHistToggle`) { showDocHistory = !showDocHistory; rerenderPanels(); return; }
+      if (ev.target.id === `${uid}_dCancelRenew`) { renewingDoc = null; rerenderPanels(); return; }
+      if (ev.target.id === `${uid}_dSaveBtn` && editingPk) {
+        const btn = ev.target;
+        btn.disabled = true;
+        try {
+          const dtSel = document.getElementById(`${uid}_dType`);
+          const docType = dtSel.value;
+          const docTypeName = dtSel.options[dtSel.selectedIndex]?.text || docType;
+          const payload = {
+            doc_type: docType,
+            doc_type_name: docTypeName,
+            doc_number: document.getElementById(`${uid}_dNum`).value.trim(),
+            issuing_authority: document.getElementById(`${uid}_dAuth`).value.trim(),
+            issue_date: document.getElementById(`${uid}_dIssue`).value,
+            expiry_date: document.getElementById(`${uid}_dExpiry`).value,
+            remarks: document.getElementById(`${uid}_dRem`).value.trim(),
+            previous_doc_id: renewingDoc?.doc_id || null,
+            file_name: pendingDocFile?.name || "",
+            file_mime: pendingDocFile?.type || "",
+            file_size: pendingDocFile?.size || 0,
+            file_base64: pendingDocFile?.base64 || ""
+          };
+          await apiReq(`/api/vehicle-master-v2/records/${editingPk}/documents`, { method: "POST", body: payload });
+          renewingDoc = null;
+          pendingDocFile = null;
+          showMsg("Document saved to register.");
+          await loadVehicleDocs(editingPk);
+        } catch (err) {
+          showMsg(err.message, true);
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+      const docRenew = ev.target.closest("[data-doc-renew]");
+      if (docRenew) {
+        const d = currentDocs.find((x) => x.doc_id === Number(docRenew.dataset.docRenew));
+        if (d) { renewingDoc = d; rerenderPanels(); document.getElementById(`${uid}_dType`).value = d.doc_type; }
+        return;
+      }
+      const docVerify = ev.target.closest("[data-doc-verify]");
+      if (docVerify && editingPk) {
+        try {
+          await apiReq(`/api/vehicle-master-v2/records/${editingPk}/documents/${docVerify.dataset.docVerify}/verify`, { method: "PUT", body: { verification_status: "VERIFIED" } });
+          showMsg("Document marked as VERIFIED.");
+          await loadVehicleDocs(editingPk);
+        } catch (err) { showMsg(err.message, true); }
+        return;
+      }
+      const docView = ev.target.closest("[data-doc-view]");
+      if (docView && editingPk) {
+        try {
+          const blob = await apiReq(`/api/vehicle-master-v2/records/${editingPk}/documents/${docView.dataset.docView}/download?inline=1`, { blob: true });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.target = "_blank"; a.rel = "noopener"; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 10000);
+        } catch (err) { showMsg(err.message, true); }
+        return;
+      }
+      const docDl = ev.target.closest("[data-doc-dl]");
+      if (docDl && editingPk) {
+        const d = currentDocs.find((x) => x.doc_id === Number(docDl.dataset.docDl));
+        try {
+          const blob = await apiReq(`/api/vehicle-master-v2/records/${editingPk}/documents/${docDl.dataset.docDl}/download`, { blob: true });
+          downloadBlob(blob, d?.file_name || "vehicle_document");
+        } catch (err) { showMsg(err.message, true); }
+        return;
+      }
+
+      // Lookup controls
+      const clrLkp = ev.target.closest("[data-lkp-clr]");
+      if (clrLkp) {
+        const k = clrLkp.dataset.lkpClr;
+        formData[k] = ""; formData[`${k}_id`] = ""; formData[`${k}_code`] = "";
+        if (formData._auto_populated) delete formData._auto_populated[k];
+        const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
+        if (inp) inp.value = "";
+        closeAllDropdowns();
+        updateCompletionUI();
+        return;
+      }
+      const openLkp = ev.target.closest("[data-lkp-open]");
+      if (openLkp) {
+        if (typeof window.openSupportingMasterTarget === "function") {
+          window.openSupportingMasterTarget(openLkp.dataset.lkpOpen, { inSplit: false });
+        }
+        return;
+      }
+      const pick = ev.target.closest("[data-pick-key]");
+      if (pick) {
+        const k = pick.dataset.pickKey;
+        const pickedRec = (lookupCache.get(S.BY_KEY[k]?.lookup) || []).find((r) => String(r.id) === String(pick.dataset.pickId));
+        formData[k] = pick.dataset.pickName;
+        formData[`${k}_id`] = pick.dataset.pickId;
+        formData[`${k}_code`] = pick.dataset.pickCode;
+        if (formData._auto_populated) delete formData._auto_populated[k];
+        const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
+        if (inp) inp.value = pick.dataset.pickName;
+        closeAllDropdowns();
+        await autoPopulateFromPickedLookup(k, pickedRec);
+        updateCompletionUI();
+        return;
+      }
       const qc = ev.target.closest("[data-qc-key]");
       if (qc) {
         const k = qc.dataset.qcKey;
-        const target = qc.dataset.qcTarget;
         closeAllDropdowns();
         if (typeof window.openQuickCreateMaster === "function") {
-          const created = await window.openQuickCreateMaster(target, { initialName: qc.dataset.qcText || "" });
+          const created = await window.openQuickCreateMaster(qc.dataset.qcTarget, { initialName: qc.dataset.qcText || "" });
           if (created) {
             lookupCache.clear();
             formData[k] = created.name || created.record_name || "";
@@ -855,55 +1381,78 @@
             formData[`${k}_code`] = created.code || created.record_code || "";
             const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
             if (inp) inp.value = formData[k];
-            syncConditionalFields();
+            updateCompletionUI();
           }
         }
         return;
       }
 
-      const fclr = ev.target.closest("[data-fclr]");
-      if (fclr) {
-        const k = fclr.dataset.fclr;
-        formData[k] = null;
-        const fn = root.querySelector(`[data-fname="${k}"]`);
-        if (fn) fn.textContent = "No file selected";
+      // Register sorting & row actions
+      const sortTh = ev.target.closest("[data-sort]");
+      if (sortTh) {
+        const s = sortTh.dataset.sort;
+        if (sortBy === s) sortDir = sortDir === "asc" ? "desc" : "asc";
+        else { sortBy = s; sortDir = "asc"; }
+        loadRegister(true);
         return;
       }
-
+      const rowMiss = ev.target.closest("[data-row-miss]");
+      if (rowMiss) {
+        const rec = rows.find((r) => r.vehicle_pk === Number(rowMiss.dataset.rowMiss));
+        if (rec) openMissingModal(rec, "all");
+        return;
+      }
+      const rowAudit = ev.target.closest("[data-row-audit]");
+      if (rowAudit) {
+        const rec = rows.find((r) => r.vehicle_pk === Number(rowAudit.dataset.rowAudit));
+        if (rec) openAuditModal(rec.vehicle_pk, rec.reg_no);
+        return;
+      }
+      const rowDocs = ev.target.closest("[data-row-docs]");
+      if (rowDocs) {
+        const rec = rows.find((r) => r.vehicle_pk === Number(rowDocs.dataset.rowDocs));
+        if (rec) {
+          editingPk = rec.vehicle_pk; readOnlyMode = false;
+          formData = Object.assign(buildDefaultData(), rec.data || {});
+          hydrateFormUI(); switchView("entry"); setSectionOpen("docs_audit", true);
+          await loadVehicleDocs(rec.vehicle_pk);
+          document.getElementById(`${uid}_docPanel`)?.scrollIntoView({ behavior: "smooth" });
+        }
+        return;
+      }
+      const viewRecBtn = ev.target.closest("[data-view-rec]");
+      if (viewRecBtn) {
+        const rec = rows.find((r) => r.vehicle_pk === Number(viewRecBtn.dataset.viewRec));
+        if (rec) {
+          editingPk = rec.vehicle_pk; readOnlyMode = true;
+          formData = Object.assign(buildDefaultData(), rec.data || {});
+          hydrateFormUI(); switchView("entry");
+          await loadVehicleDocs(rec.vehicle_pk);
+          showMsg(`Viewing ${rec.reg_no} (Read-only). Click Edit from Register to modify.`);
+        }
+        return;
+      }
       const editBtn = ev.target.closest("[data-edit]");
       if (editBtn) {
         const rec = rows.find((r) => r.vehicle_pk === Number(editBtn.dataset.edit));
         if (rec) {
-          editingPk = rec.vehicle_pk;
+          editingPk = rec.vehicle_pk; readOnlyMode = false;
           formData = Object.assign(buildDefaultData(), rec.data || {});
-          hydrateFormUI();
-          switchView("entry");
+          hydrateFormUI(); switchView("entry");
+          await loadVehicleDocs(rec.vehicle_pk);
         }
         return;
       }
-
-      const cloneBtn = ev.target.closest("[data-clone]");
-      if (cloneBtn) {
-        const rec = rows.find((r) => r.vehicle_pk === Number(cloneBtn.dataset.clone));
-        if (rec) {
-          editingPk = null;
-          formData = Object.assign(buildDefaultData(), rec.data || {}, { vehicle_id: "", vehicle_code: "", reg_no: "" });
-          hydrateFormUI();
-          switchView("entry");
-          showMsg("Cloned record — enter a new Registration Number and save.");
-        }
-        return;
-      }
-
       const delBtn = ev.target.closest("[data-del]");
       if (delBtn) {
         const id = Number(delBtn.dataset.del);
+        const rec = rows.find((r) => r.vehicle_pk === id);
         const ok = window.erpBulkSelect?.confirmDelete
-          ? await window.erpBulkSelect.confirmDelete({ title: "Delete Vehicle", count: 1 })
-          : true;
+          ? await window.erpBulkSelect.confirmDelete({ title: `Delete ${rec?.reg_no || "Vehicle"}`, count: 1 })
+          : false;
         if (!ok) return;
         try {
-          await apiReq(`/api/vehicle-master-v2/records/${id}`, { method: "DELETE" });
+          await apiReq(`/api/vehicle-master-v2/records/${id}?confirm=1`, { method: "DELETE" });
           selectedIds.delete(id);
           showMsg("Vehicle deleted.");
           loadRegister(true);
@@ -919,12 +1468,12 @@
         if (bulkAct === "DELETE") {
           const ok = window.erpBulkSelect?.confirmDelete
             ? await window.erpBulkSelect.confirmDelete({ title: "Delete Selected Vehicles", count: ids.length })
-            : true;
+            : false;
           if (!ok) return;
           try {
-            const res = await apiReq(`/api/vehicle-master-v2/bulk-delete`, { method: "POST", body: { ids } });
+            const res = await apiReq(`/api/vehicle-master-v2/bulk-delete`, { method: "POST", body: { ids, confirm: true } });
             selectedIds.clear();
-            showMsg(`Deleted ${res.deleted || 0} vehicle(s).`);
+            showMsg(`Deleted ${res.deleted || 0} vehicle(s).${res.blocked?.length ? ` Blocked: ${res.blocked.join(", ")}` : ""}`);
             loadRegister(true);
           } catch (err) { showMsg(err.message, true); }
         } else {
@@ -937,26 +1486,6 @@
         return;
       }
 
-      const dlTpl = ev.target.closest("[data-dl-tpl]")?.dataset?.dlTpl;
-      if (dlTpl) {
-        try {
-          const blob = await apiReq(`/api/vehicle-master-v2/excel/template?mode=${dlTpl}`, { blob: true });
-          downloadBlob(blob, `VHC-01_Vehicle_Master_${dlTpl}_Template.xlsx`);
-        } catch (err) { showMsg(err.message, true); }
-        return;
-      }
-
-      const dlExp = ev.target.closest("[data-dl-exp]")?.dataset?.dlExp;
-      if (dlExp) {
-        const q = document.getElementById(`${uid}_q`)?.value.trim() || "";
-        const st = document.getElementById(`${uid}_fStatus`)?.value || "";
-        try {
-          const blob = await apiReq(`/api/vehicle-master-v2/excel/export?scope=${dlExp}&q=${encodeURIComponent(q)}&status=${encodeURIComponent(st)}`, { blob: true });
-          downloadBlob(blob, `VHC-01_Vehicles_${dlExp}.xlsx`);
-        } catch (err) { showMsg(err.message, true); }
-        return;
-      }
-
       if (activeDd && !ev.target.closest(".vm2-lkp-wrap")) closeAllDropdowns();
     });
 
@@ -964,27 +1493,18 @@
       const k = ev.target.dataset?.inp;
       if (k) {
         formData[k] = ev.target.value;
-        if (
-          k === "reg_date" ||
-          k === "gvw_kg" ||
-          k === "unladen_weight_kg" ||
-          k === "body_length_ft" ||
-          k === "body_width_ft" ||
-          k === "body_height_ft" ||
-          k === "vehicle_class" ||
-          k === "owner_type"
-        ) syncConditionalFields();
+        if (formData._auto_populated) delete formData._auto_populated[k];
+        if (k === "gvw_kg" || k === "unladen_weight_kg" || k === "body_length_ft" || k === "body_width_ft" || k === "body_height_ft") autoCalcHelpers();
+        updateCompletionUI();
         return;
       }
       const lk = ev.target.dataset?.lkpInp;
       if (lk) {
         formData[lk] = ev.target.value;
-        formData[`${lk}_id`] = "";
-        formData[`${lk}_code`] = "";
-        if (lk === "fuel_type" || lk === "vehicle_body_type" || lk === "loading_body_type" || lk === "vehicle_category" || lk === "vehicle_type") {
-          syncConditionalFields();
-        }
+        formData[`${lk}_id`] = ""; formData[`${lk}_code`] = "";
+        if (formData._auto_populated) delete formData._auto_populated[lk];
         openDropdown(lk, ev.target.value);
+        updateCompletionUI();
       }
     });
 
@@ -994,12 +1514,19 @@
     });
 
     root.addEventListener("change", (ev) => {
-      const fk = ev.target.dataset?.file;
-      if (fk && ev.target.files?.[0]) {
+      if (ev.target.id === `${uid}_dFile` && ev.target.files?.[0]) {
         const f = ev.target.files[0];
-        formData[fk] = { name: f.name, size: f.size, type: f.type, uploaded_at: new Date().toISOString() };
-        const fn = root.querySelector(`[data-fname="${fk}"]`);
-        if (fn) fn.textContent = f.name;
+        if (f.size > 3 * 1024 * 1024) { showMsg("File exceeds 3 MB limit.", true); ev.target.value = ""; return; }
+        const rd = new FileReader();
+        rd.onload = () => { pendingDocFile = { name: f.name, type: f.type, size: f.size, base64: String(rd.result || "") }; };
+        rd.readAsDataURL(f);
+        return;
+      }
+      if (ev.target.dataset?.pchk) {
+        const rn = Number(ev.target.dataset.pchk);
+        if (ev.target.checked) selectedPreviewRows.add(rn);
+        else selectedPreviewRows.delete(rn);
+        renderPreviewState();
         return;
       }
       if (ev.target === chkAll) {
@@ -1020,12 +1547,9 @@
         syncBulkBar();
         return;
       }
-      if (ev.target.id === `${uid}_fStatus`) loadRegister();
       const selK = ev.target.dataset?.inp;
-      if (selK === "vehicle_class" || selK === "owner_type") {
-        formData[selK] = ev.target.value;
-        syncConditionalFields();
-      }
+      if (selK) { formData[selK] = ev.target.value; updateCompletionUI(); }
+      if (ev.target.id === `${uid}_fStatus`) loadRegister();
     });
 
     // Direct buttons
@@ -1034,28 +1558,65 @@
     document.getElementById(`${uid}_clearBtn`).onclick = () => resetForm();
     document.getElementById(`${uid}_saveBtn`).onclick = () => saveVehicle();
     document.getElementById(`${uid}_saveDraftBtn`).onclick = () => saveVehicle("DRAFT");
+    document.getElementById(`${uid}_missOpenBtn`).onclick = () => openMissingModal(null, "all");
+    document.getElementById(`${uid}_missClose`).onclick = () => { missModal.hidden = true; };
+    document.getElementById(`${uid}_auditBtn`).onclick = () => { if (editingPk) openAuditModal(editingPk, formData.reg_no); };
+    document.getElementById(`${uid}_auditClose`).onclick = () => { auditModal.hidden = true; };
     document.getElementById(`${uid}_xlsBtn`).onclick = () => openExcelModal();
     document.getElementById(`${uid}_xlsClose`).onclick = () => { xlsModal.hidden = true; };
     document.getElementById(`${uid}_printBtn`).onclick = () => window.print();
-    document.getElementById(`${uid}_refreshBtn`).onclick = () => window.runWithButtonRefresh(document.getElementById(`${uid}_refreshBtn`), loadRegister);
-    document.getElementById(`${uid}_smartViewBtn`).onclick = () => { smartView = !smartView; syncConditionalFields(); };
+    document.getElementById(`${uid}_refreshBtn`).onclick = () => loadRegister();
     document.getElementById(`${uid}_expAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, true));
     document.getElementById(`${uid}_colAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, false));
-    document.getElementById(`${uid}_expFiltBtn`).onclick = async () => {
-      const q = document.getElementById(`${uid}_q`).value.trim();
-      const st = document.getElementById(`${uid}_fStatus`).value;
+    document.getElementById(`${uid}_selAllBtn`).onclick = () => { rows.forEach((r) => selectedIds.add(r.vehicle_pk)); renderRegisterTable(); };
+    document.getElementById(`${uid}_deselAllBtn`).onclick = () => { selectedIds.clear(); renderRegisterTable(); };
+
+    const downloadExport = async (scope, ids = []) => {
       try {
-        const blob = await apiReq(`/api/vehicle-master-v2/excel/export?scope=filtered&q=${encodeURIComponent(q)}&status=${encodeURIComponent(st)}`, { blob: true });
-        downloadBlob(blob, `VHC-01_Vehicles_filtered.xlsx`);
+        const blob = scope === "selected"
+          ? await apiReq(`/api/vehicle-master-v2/excel/export`, { method: "POST", body: { scope: "selected", ids }, blob: true })
+          : await apiReq(`/api/vehicle-master-v2/excel/export?scope=${scope}&q=${encodeURIComponent(document.getElementById(`${uid}_q`).value.trim())}&status=${encodeURIComponent(document.getElementById(`${uid}_fStatus`).value)}`, { blob: true });
+        downloadBlob(blob, `VHC-01_Vehicles_${scope}.xlsx`);
       } catch (err) { showMsg(err.message, true); }
     };
-    const closeBtn = document.getElementById(`${uid}_closeBtn`);
-    if (closeBtn) closeBtn.onclick = () => opts.onClose?.();
+    document.getElementById(`${uid}_dlAllBtn`).onclick = () => downloadExport("all");
+    document.getElementById(`${uid}_dlIncBtn`).onclick = () => downloadExport("incomplete");
+    document.getElementById(`${uid}_dlSelBtn`).onclick = () => { if (!selectedIds.size) { showMsg("Select at least one vehicle.", true); return; } downloadExport("selected", [...selectedIds]); };
 
-    let qTimer;
-    document.getElementById(`${uid}_q`).addEventListener("input", () => { clearTimeout(qTimer); qTimer = setTimeout(() => loadRegister(), 220); });
+    // Excel Center buttons
+    document.getElementById(`${uid}_xDlTplBlank`).onclick = async () => {
+      try { downloadBlob(await apiReq(`/api/vehicle-master-v2/excel/template?mode=blank`, { blob: true }), `VHC-01_Vehicle_Master_Blank_Template.xlsx`); }
+      catch (err) { showMsg(err.message, true); }
+    };
+    document.getElementById(`${uid}_xDlTplSample`).onclick = async () => {
+      try { downloadBlob(await apiReq(`/api/vehicle-master-v2/excel/template?mode=sample`, { blob: true }), `VHC-01_Vehicle_Master_Sample_Template.xlsx`); }
+      catch (err) { showMsg(err.message, true); }
+    };
+    document.getElementById(`${uid}_xExpReg`).onclick = () => downloadExport("all");
+    document.getElementById(`${uid}_xExpSel`).onclick = () => { if (!selectedIds.size) { showMsg("Select vehicles in Register first.", true); return; } downloadExport("selected", [...selectedIds]); };
+    document.getElementById(`${uid}_xDlInc`).onclick = () => downloadExport("incomplete");
+    document.getElementById(`${uid}_xDlErr`).onclick = async () => {
+      try { downloadBlob(await apiReq(`/api/vehicle-master-v2/excel/error-report`, { method: "POST", body: { errors: lastImportErrors }, blob: true }), `VHC-01_Import_Errors.xlsx`); }
+      catch (err) { showMsg(err.message, true); }
+    };
+    document.getElementById(`${uid}_xValidate`).onclick = () => runExcelAction("validate", false);
+    document.getElementById(`${uid}_xAutoPop`).onclick = () => runExcelAction("autopopulate", true);
+    document.getElementById(`${uid}_xImportSel`).onclick = () => runExcelAction("commit", true);
+    document.getElementById(`${uid}_xRemSel`).onclick = () => {
+      previewRows = previewRows.filter((r) => !selectedPreviewRows.has(r.rowNum));
+      selectedPreviewRows.clear();
+      renderPreviewState();
+    };
+    document.getElementById(`${uid}_xClearPrev`).onclick = () => {
+      pendingExcelBase64 = ""; pendingExcelName = "";
+      previewRows = []; selectedPreviewRows.clear(); lastImportErrors = [];
+      lastImportCounts = { valid: 0, invalid: 0, warnings: 0, duplicates: 0, autoPopulated: 0, imported: lastImportCounts.imported || 0 };
+      document.getElementById(`${uid}_dropLbl`).textContent = "Upload Excel: Drop .xlsx file here or click to choose";
+      document.getElementById(`${uid}_impOut`).innerHTML = "";
+      document.getElementById(`${uid}_xlsFile`).value = "";
+      renderPreviewState();
+    };
 
-    // Excel Drag & Drop
     const drop = document.getElementById(`${uid}_drop`);
     const fileInp = document.getElementById(`${uid}_xlsFile`);
     drop.onclick = () => fileInp.click();
@@ -1063,14 +1624,16 @@
     drop.ondragleave = () => drop.classList.remove("is-over");
     drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("is-over"); handleExcelFile(e.dataTransfer?.files?.[0]); };
     fileInp.onchange = () => handleExcelFile(fileInp.files?.[0]);
-    document.getElementById(`${uid}_previewBtn`).onclick = () => runImport("preview");
-    document.getElementById(`${uid}_commitBtn`).onclick = () => runImport("commit");
-    document.getElementById(`${uid}_errRptBtn`).onclick = async () => {
-      try {
-        const blob = await apiReq(`/api/vehicle-master-v2/excel/error-report`, { method: "POST", body: { errors: lastImportErrors }, blob: true });
-        downloadBlob(blob, `VHC-01_Import_Errors.xlsx`);
-      } catch (err) { showMsg(err.message, true); }
-    };
+
+    let qTimer;
+    ["q", "fCategory", "fOwnership"].forEach((idSuffix) => {
+      document.getElementById(`${uid}_${idSuffix}`)?.addEventListener("input", () => {
+        clearTimeout(qTimer); qTimer = setTimeout(() => loadRegister(), 220);
+      });
+    });
+
+    const closeBtn = document.getElementById(`${uid}_closeBtn`);
+    if (closeBtn) closeBtn.onclick = () => opts.onClose?.();
 
     window.addEventListener("erp:master-updated", () => lookupCache.clear());
 
@@ -1078,20 +1641,42 @@
       window.erpShortcuts.register("VHC-01", root, {
         showStrip: true,
         closeDropdown: () => { if (!activeDd) return false; closeAllDropdowns(); return true; },
-        closeModal: () => { if (xlsModal.hidden) return false; xlsModal.hidden = true; return true; },
+        closeModal: () => {
+          if (!missModal.hidden) { missModal.hidden = true; return true; }
+          if (!auditModal.hidden) { auditModal.hidden = true; return true; }
+          if (!xlsModal.hidden) { xlsModal.hidden = true; return true; }
+          return false;
+        },
         onEscape: () => { if (view === "entry") { switchView("register"); return true; } return false; },
         items: [
           { combo: "F4", label: "Entry", run: () => switchView("entry") },
           { combo: "F5", label: "Register", run: () => { switchView("register"); loadRegister(); } },
           { combo: "F2", label: "New", run: () => { resetForm(); switchView("entry"); } },
-          { combo: "Ctrl+S", label: "Save", when: () => view === "entry", run: () => saveVehicle() },
-          { combo: "Alt+I", label: "Excel", run: () => openExcelModal() },
-          { combo: "Alt+E", label: "Export", run: () => document.getElementById(`${uid}_expFiltBtn`).click() }
+          { combo: "Ctrl+S", label: "Save", when: () => view === "entry" && !readOnlyMode, run: () => saveVehicle() },
+          { combo: "Alt+I", label: "Excel", run: () => openExcelModal() }
         ]
       });
     }
 
-    syncConditionalFields();
+    // Boot: load company meta & multi-select master options in parallel
+    apiReq(`/api/vehicle-master-v2/meta`).then((m) => {
+      activeCompanyName = m.company_name || "";
+      canDelete = m.can_delete !== false;
+      if (!editingPk) { formData.company_name = activeCompanyName; const el = root.querySelector('[data-inp="company_name"]'); if (el) el.value = activeCompanyName; }
+    }).catch(() => {});
+
+    Promise.all([
+      fetchLookup("vehicle_goods_type"),
+      fetchLookup("loading_type"),
+      fetchLookup("unloading_type")
+    ]).then(([goods, loadM, unloadM]) => {
+      if (goods.length) multiOptionsCache.set("suitable_cargo_types", goods.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
+      if (loadM.length) multiOptionsCache.set("supported_loading_methods", loadM.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
+      if (unloadM.length) multiOptionsCache.set("supported_unloading_methods", unloadM.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
+      if (!editingPk) hydrateFormUI();
+    }).catch(() => {});
+
+    updateCompletionUI();
     loadRegister(true);
   }
 

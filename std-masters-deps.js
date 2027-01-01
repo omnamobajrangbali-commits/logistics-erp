@@ -387,7 +387,7 @@ async function fetchLookupResult(pool, cid, target, opts = {}) {
   } else if (BY_SLUG[target]) {
     res = await safeQuery(
       pool,
-      "SELECT record_id AS id, record_code AS code, record_name AS name, status FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 ORDER BY record_name, record_code LIMIT 1000",
+      "SELECT record_id AS id, record_code AS code, record_name AS name, status, data FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 ORDER BY record_name, record_code LIMIT 1000",
       [cid, target],
       target
     );
@@ -402,11 +402,13 @@ async function fetchLookupResult(pool, cid, target, opts = {}) {
     const code = clean(r.code, 80);
     const name = clean(r.name, 240);
     const status = normalizeStatus(r.status);
+    const meta = r.data && typeof r.data === "object" ? r.data : null;
     return {
       id: normId,
       code,
       name,
       status,
+      ...(meta ? { meta } : {}),
       display: code && name && code !== name ? `${code} | ${name}` : (name || code || rawIdStr)
     };
   });

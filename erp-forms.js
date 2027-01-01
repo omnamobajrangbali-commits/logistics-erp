@@ -1512,7 +1512,8 @@ function renderCentralizedMasterWorkspace(host){
     ["Holiday Calendar Master","HOL-01","Linked with Business Unit, Division & Location Masters"],
     ["Shift Master","SHF-01","Linked with Business Unit & Branch Masters"],
     ["Approval Workflow Master","APW-01","Linked with Business Unit, Division, Department & Designation"],
-    ["Numbering Series Master","NUM-01","Linked with Voucher Type Master"]
+    ["Numbering Series Master","NUM-01","Linked with Voucher Type Master"],
+    ["Vehicle Usage Type Master","VHC-USG","Controlled lookup relocated under Advanced Configuration"]
    ]
   },
   {
@@ -1579,26 +1580,20 @@ function renderCentralizedMasterWorkspace(host){
   },
   {
    id:"VEHICLE_FLEET",num:"05",title:"Vehicle & Fleet",tone:"#047857",defaultOpen:true,
-   subtitle:"Vehicle Master (12-Section Toggle), Vehicle Register & all 17 fleet specification masters.",
+   subtitle:"Vehicle Master (45-Field, 6-Section + Doc Register + 7-Sheet Excel) & 11 core fleet masters (12 total).",
    items:[
-    ["Vehicle Master","VHC-01","12-section Toggle Form + Register + Excel"],
+    ["Vehicle Master","VHC-01","45-field · 6 sections · Doc Register · Completion Tracker · 7-sheet Excel"],
     ["Vehicle Category Master","VHC-CAT"],
-    ["Vehicle Type Master","VHC-TYP"],
+    ["Vehicle Type Master","VHC-TYP","Filtered by Vehicle Category"],
     ["Vehicle Make Master","VHC-MAK"],
-    ["Vehicle Model Master","VHC-MOD"],
-    ["Vehicle Variant Master","VHC-VAR"],
+    ["Vehicle Model Master","VHC-MOD","Includes Variants (VHC-VAR) & Technical Specs (VHC-ENG / VHC-TRN)"],
     ["Vehicle Body Type Master","VHC-BDY"],
     ["Vehicle Goods Type Master","VHC-GDS"],
     ["Vehicle Ownership Type Master","VHC-OWN"],
     ["Fuel Type Master","VHC-FUL"],
-    ["Engine Type Master","VHC-ENG"],
-    ["Transmission Type Master","VHC-TRN"],
     ["Axle Configuration Master","VHC-AXL"],
-    ["Tyre Specification Master","VHC-TYR"],
-    ["Battery Specification Master","VHC-BAT"],
     ["Vehicle Status Master","VHC-STS"],
-    ["Vehicle Attachment Type Master","VHC-ATT"],
-    ["Vehicle Usage Type Master","VHC-USG"]
+    ["Vehicle Attachment Type Master","VHC-ATT"]
    ]
   },
   {
@@ -1719,7 +1714,8 @@ function renderCentralizedMasterWorkspace(host){
     ["Retreading Type Master","RTT-01"],
     ["Tyre Replacement Reason Master","TRR-01"],
     ["Tyre Status Master","TYS-02"],
-    ["Tyre Disposal Reason Master","TDR-01"]
+    ["Tyre Disposal Reason Master","TDR-01"],
+    ["Tyre Specification Master","VHC-TYR","Relocated from Group 05 · Shared Tyre Catalogue"]
    ]
   },
   {
@@ -1740,7 +1736,8 @@ function renderCentralizedMasterWorkspace(host){
     ["Stock Valuation Method Master","SVM-01"],
     ["Reorder Level Master","ROL-01"],
     ["Stock Adjustment Reason Master","SAR-01"],
-    ["Stock Issue Type Master","SIT-01"]
+    ["Stock Issue Type Master","SIT-01"],
+    ["Battery Specification Master","VHC-BAT","Relocated from Group 05 · Inventory & Model Compatibility"]
    ]
   },
   {
@@ -1894,7 +1891,8 @@ function renderCentralizedMasterWorkspace(host){
   "PVM-01","SVI-01","MEM-01",
   "ICV-01","SVM-01","ROL-01","SIT-01","SAR-01",
   "EXA-01","ELM-01","EAL-01","FTB-01","TLC-01",
-  "ATT-01","NFT-01","ALT-01","RMF-01","EMT-01","SMT-01","NTM-01"
+  "ATT-01","NFT-01","ALT-01","RMF-01","EMT-01","SMT-01","NTM-01",
+  "VHC-USG"
  ]);
  const classifyMasterItem=it=>{
   const c=String(it.activeCode||it.seqCode||"").toUpperCase();
@@ -1908,7 +1906,11 @@ function renderCentralizedMasterWorkspace(host){
   "VAD-01":{label:"In PRT-01",cls:"is-party",tip:"Address is managed inside Party Profile (PRT-01) — click to view legacy std entries"},
   "VCN-01":{label:"In PRT-01",cls:"is-party",tip:"Contact is managed inside Party Profile (PRT-01) — click to view legacy std entries"},
   "DDT-01":{label:"Driver Docs",cls:"is-doc",tip:"Strictly for Driver Document Types (separate from Vehicle Compliance & central DCT-01)"},
-  "DCT-01":{label:"Central Docs",cls:"is-doc",tip:"Central Document Type catalog across ERP modules"}
+  "DCT-01":{label:"Central Docs",cls:"is-doc",tip:"Central Document Type catalog across ERP modules"},
+  "VHC-MOD":{label:"Models + Specs",cls:"is-doc",tip:"Includes Variants (VHC-VAR), Engine Types (VHC-ENG) & Transmission Types (VHC-TRN)"},
+  "VHC-TYR":{label:"Tyre Catalogue",cls:"is-doc",tip:"Shared Tyre Catalogue (relocated from Group 05)"},
+  "VHC-BAT":{label:"Inv. & Compat.",cls:"is-doc",tip:"Battery specs relocated from Group 05 to Inventory & Model Compatibility"},
+  "VHC-USG":{label:"Adv. Config",cls:"is-doc",tip:"Controlled Vehicle Usage lookup under Advanced Configuration"}
  };
  const PARTY_ROLE_BY_NAME={
   "customer master":"CUSTOMER",

@@ -392,12 +392,25 @@
             "CCR-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Shared Payment Terms Master (PTR-01) supports standard credit terms across both Customers and Vendors.", btn: "Open PTR-01", act: "std:payment_terms" },
             "FPM-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Payment Mode Master (PMD-01) is the canonical shared list of Cash/UPI/NEFT/Card payment modes.", btn: "Open PMD-01", act: "std:payment_mode" },
             "GDN-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Godowns can be managed as a Warehouse type inside shared WHS-01.", btn: "Open WHS-01", act: "std:warehouse" },
-            "VHC-TYR": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Tyre Size Master (TYS-01) in Group 11 holds the canonical tyre dimensions & ratings.", btn: "Open TYS-01", act: "std:tyre_size" },
+            "VHC-MOD": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Vehicle Model includes integrated Variants & Technical Specifications — manage them directly here without separate Group 05 clutter.", btns: [
+              { label: "Variants Tab (VHC-VAR)", act: "std:vehicle_variant" },
+              { label: "Tech Specs: Engine (VHC-ENG)", act: "std:engine_type" },
+              { label: "Tech Specs: Transmission (VHC-TRN)", act: "std:transmission_type" }
+            ]},
+            "VHC-VAR": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Relocated into Vehicle Model → Variants tab (data & dependencies preserved).", btn: "Back to Vehicle Model (VHC-MOD)", act: "std:vehicle_model" },
+            "VHC-ENG": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Relocated into Vehicle Model → Technical Specifications (data & dependencies preserved).", btn: "Back to Vehicle Model (VHC-MOD)", act: "std:vehicle_model" },
+            "VHC-TRN": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Relocated into Vehicle Model → Technical Specifications (data & dependencies preserved).", btn: "Back to Vehicle Model (VHC-MOD)", act: "std:vehicle_model" },
+            "VHC-TYR": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Relocated to Group 11 · Shared Tyre Catalogue. Tyre Size Master (TYS-01) holds canonical dimensions & ratings.", btn: "Open TYS-01", act: "std:tyre_size" },
+            "VHC-BAT": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Relocated to Group 12 · Inventory & Model Compatibility (existing records preserved).", btn: "Open Item Master (ITM-01)", act: "std:item_master" },
+            "VHC-USG": { bg: "#f1f5f9", bd: "#cbd5e1", fg: "#334155", text: "Controlled lookup relocated under Advanced Configuration (Organization & Administration).", btn: "Open Vehicle Master (VHC-01)", act: "tcode:VHC-01" },
             "BCP-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Check Post Master (CKP-01) tracks general & border checkpoints together.", btn: "Open CKP-01", act: "std:check_post" }
           };
           const h = META_HINTS[c];
           if (!h) return "";
-          return `<div class="smx-ctx-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 12px 0;padding:6px 12px;border:1px solid ${h.bd};background:${h.bg};color:${h.fg};border-radius:4px;font-size:12px;"><span>${esc(h.text)}</span><button type="button" data-smx-jump="${esc(h.act)}" style="border:1px solid ${h.fg};background:#fff;color:${h.fg};border-radius:4px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">${esc(h.btn)} →</button></div>`;
+          const buttonsHtml = Array.isArray(h.btns)
+            ? h.btns.map((b) => `<button type="button" data-smx-jump="${esc(b.act)}" style="border:1px solid ${h.fg};background:#fff;color:${h.fg};border-radius:4px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">${esc(b.label)} →</button>`).join("")
+            : `<button type="button" data-smx-jump="${esc(h.act)}" style="border:1px solid ${h.fg};background:#fff;color:${h.fg};border-radius:4px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">${esc(h.btn)} →</button>`;
+          return `<div class="smx-ctx-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 12px 0;padding:6px 12px;border:1px solid ${h.bd};background:${h.bg};color:${h.fg};border-radius:4px;font-size:12px;"><span>${esc(h.text)}</span><span style="display:inline-flex;gap:6px;flex-wrap:wrap;">${buttonsHtml}</span></div>`;
         })()}
 
         <!-- VIEW 1: [F5] FULL-WIDTH TABULAR REGISTER -->
@@ -1821,6 +1834,13 @@
         } else if (act.startsWith("std:")) {
           const targetSlug = act.slice(4).trim();
           if (targetSlug) open(targetSlug, { forceSameTab: true });
+        } else if (act.startsWith("tcode:")) {
+          const codeTarget = act.slice(6).trim();
+          if (codeTarget && typeof window.erpTcodeRouter?.open === "function") {
+            window.erpTcodeRouter.open(codeTarget);
+          } else if (codeTarget === "VHC-01" && typeof window.erpVehicleMasterV2?.open === "function") {
+            window.erpVehicleMasterV2.open({ forceReload: true });
+          }
         }
       });
     });
