@@ -669,7 +669,11 @@
             setStatus(res.message, res.protected?.length ? "warn" : "success");
             sl.selectedIds.clear();
             await loadTab(tabKey, true);
-          } catch (e) { setStatus(e.message, "error"); }
+          } catch (e) {
+            setStatus(e.message, "error");
+          } finally {
+            actBtn.disabled = sl.selectedIds.size === 0;
+          }
           return;
         }
       }

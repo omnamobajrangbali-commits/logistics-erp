@@ -1826,8 +1826,9 @@
       if (window.erpBulkSelect?.confirmDelete) {
         confirmed = await window.erpBulkSelect.confirmDelete({
           title: `Delete ${ids.length === 1 ? "Employee" : "Selected Employees"}`,
-          message: `Permanently delete ${label} and their attached documents from the database? This cannot be undone.`,
           count: ids.length,
+          unit: "employee",
+          note: `Permanently delete ${label} and their attached documents from the database? This cannot be undone.`,
           confirmLabel: `Delete (${ids.length})`
         });
       }
@@ -1837,8 +1838,11 @@
           method: "POST",
           body: JSON.stringify({ ids })
         });
-        ids.forEach((id) => state.selectedIds.delete(id));
-        if (ids.includes(Number(state.form.employee_id))) {
+        const skippedIds = new Set(Array.isArray(res?.skipped) ? res.skipped.map((x) => Number(x?.id)) : []);
+        ids.forEach((id) => {
+          if (!skippedIds.has(Number(id))) state.selectedIds.delete(id);
+        });
+        if (ids.includes(Number(state.form.employee_id)) && !skippedIds.has(Number(state.form.employee_id))) {
           state.documents = [];
           state.pendingDocs = [];
           fillForm(emptyForm());
@@ -1846,7 +1850,9 @@
         }
         await loadRegister();
         await loadOptions();
-        notify(res.message || `Deleted ${res.deletedCount} employee(s).`, "ok");
+        const delCnt = Number(res?.deletedCount || 0);
+        const firstReason = res?.skipped?.[0]?.reason ? ` (${res.skipped[0].reason})` : "";
+        notify((res.message || `Deleted ${delCnt} employee(s).`) + (delCnt === 0 && skippedIds.size ? firstReason : ""), delCnt > 0 ? "ok" : "error");
       } catch (e) {
         notify(e.message, "error");
       }

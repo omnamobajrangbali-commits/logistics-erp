@@ -386,8 +386,10 @@
           const d = await req(`${API}/bulk-delete`, { ids }, "POST");
           setMsg(d.message || `Deleted ${d.deletedCount || 0} tax section(s).`, "success");
           await load();
+          return true;
         } catch (e) {
           setMsg(e.message, "error");
+          return false;
         }
       }
     }) : null;

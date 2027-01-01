@@ -307,7 +307,9 @@
             </section>`;
 
         const $ = id => host.querySelector("#" + id);
-        const verifyDeleteGuard = () => window.prompt("Enter delete protection password:") === "147258";
+        const inAppConfirm = (opts) => window.erpBulkSelect?.confirmAction ? window.erpBulkSelect.confirmAction(opts) : Promise.resolve(false);
+        const inAppPrompt = (opts) => window.erpBulkSelect?.promptText ? window.erpBulkSelect.promptText(opts) : Promise.resolve(null);
+        const verifyDeleteGuard = async () => (await inAppPrompt({ title: "Delete Protection", message: "Enter delete protection password:", placeholder: "Password", confirmLabel: "Verify", inputType: "password", danger: true })) === "147258";
         let editingLeadId = null;
         let editingLeadSourceName = "";
         let editingAdditionalInfo = "";
@@ -450,7 +452,8 @@
             const idNum = Number(batchId || 0);
             if (!idNum) return;
             const code = formatUploadCode(idNum, uploadCodeLabel);
-            if (!window.confirm(`${code} ko poora DELETE karna hai? Saari pending review rows hat jayengi. Saved Lead Master data safe rahega.`)) return;
+            const okBatch = await inAppConfirm({ title: "Delete Upload Batch", message: `${code} ko poora DELETE karna hai? Saari pending review rows hat jayengi. Saved Lead Master data safe rahega.`, confirmLabel: "Delete Batch", danger: true });
+            if (!okBatch) return;
             try {
                 const res = await api(`/api/leads/import-batches/${encodeURIComponent(idNum)}/delete`, {});
                 if (Number(selectedImportBatchId) === idNum) {
@@ -576,7 +579,7 @@
                     }
                     const needsConfirm = targetRows.some(row => classifyErrorReason(row.error_reason) === "duplicate" || /ERROR \[(COMPANY|NUMBER)\]/i.test(String(row.error_reason || "")));
                     if (needsConfirm) {
-                        const ok = window.confirm(`${targetRows.length} selected row(s) ko confirmation ke saath Call Verification mein push karna hai?` + (hardBlockedRows.length ? ` (${hardBlockedRows.length} Company+Number match blocked rahengi.)` : ""));
+                        const ok = await inAppConfirm({ title: "Push Selected Rows", message: `${targetRows.length} selected row(s) ko confirmation ke saath Call Verification mein push karna hai?` + (hardBlockedRows.length ? ` (${hardBlockedRows.length} Company+Number match blocked rahengi.)` : ""), confirmLabel: "Push Selected" });
                         if (!ok) return;
                     }
                     const note = String($("ldmV2ImportNote")?.value || "").trim();
@@ -617,7 +620,8 @@
                     if (!selectedImportBatchId) return;
                     const rows = selectedImportErrorRows().filter(isPendingRow);
                     if (!rows.length) return message("Select pending rows to delete.", "is-error");
-                    if (!window.confirm("Delete " + rows.length + " selected pending row(s)? Saved Lead Master records safe rahenge.")) return;
+                    const okDelRows = await inAppConfirm({ title: "Delete Selected Pending Rows", message: "Delete " + rows.length + " selected pending row(s)? Saved Lead Master records safe rahenge.", confirmLabel: "Delete Selected", danger: true });
+                    if (!okDelRows) return;
                     del.disabled = true;
                     del.textContent = "Deleting...";
                     try {
@@ -976,9 +980,10 @@
         $("ldmV2RefreshErrors").addEventListener("click", () => window.runWithButtonRefresh($("ldmV2RefreshErrors"), () => loadImportErrors(selectedImportBatchId, true)));
         $("ldmV2RefreshBatches").addEventListener("click", () => window.runWithButtonRefresh($("ldmV2RefreshBatches"), loadImportBatches));
         $("ldmV2ClearUploadHistory").addEventListener("click", async () => {
-            const confirmText = "SUPERADMIN CONFIRMATION\\n\\nThis will permanently remove ALL Upload History IDs and their staged review rows for the currently selected company.\\n\\nSaved Lead Master records will NOT be deleted or archived. Other company data will not be touched.\\n\\nContinue?";
-            if (!window.confirm(confirmText)) return;
-            const typed = window.prompt("Type CLEAR UPLOAD HISTORY to confirm:");
+            const confirmText = "SUPERADMIN CONFIRMATION\n\nThis will permanently remove ALL Upload History IDs and their staged review rows for the currently selected company.\n\nSaved Lead Master records will NOT be deleted or archived. Other company data will not be touched.\n\nContinue?";
+            const okClear = await inAppConfirm({ title: "Clear Upload History", message: confirmText, confirmLabel: "Continue", danger: true });
+            if (!okClear) return;
+            const typed = await inAppPrompt({ title: "Confirm History Clear", message: "Type CLEAR UPLOAD HISTORY to confirm:", placeholder: "CLEAR UPLOAD HISTORY", confirmLabel: "Clear All History", danger: true });
             if (typed !== "CLEAR UPLOAD HISTORY") { message("History clear cancelled. No data was changed."); return; }
             const button=$("ldmV2ClearUploadHistory");button.disabled=true;button.textContent="Clearing...";
             try {
@@ -1260,7 +1265,7 @@
                 const remarkCell=document.createElement("td"),remark=document.createElement("input");remark.type="text";remark.id="ldmCallRemark-"+rk;remark.name="call_remark_"+rk;remark.setAttribute("autocomplete","off");remark.setAttribute("aria-label","Remarks for "+(item.lead_code||rk));remark.maxLength=4000;remark.placeholder="Remarks";remark.className="ldm-v2-row-remark";remark.value=item.latest_remark||"";remarkCell.appendChild(remark);tr.appendChild(remarkCell);
                 const dateCell=document.createElement("td"),date=document.createElement("input");date.type="date";date.id="ldmCallDate-"+rk;date.name="call_date_"+rk;date.setAttribute("autocomplete","off");date.setAttribute("aria-label","Next follow-up date for "+(item.lead_code||rk));date.className="ldm-v2-row-date";date.value=String(item.next_followup_date||"").slice(0,10);dateCell.appendChild(date);tr.appendChild(dateCell);
                 const saveCell=document.createElement("td"),save=document.createElement("button");save.type="button";save.className="ldm-v2-row-save";save.textContent="✓";save.title="Save row";save.setAttribute("aria-label","Save row");saveCell.appendChild(save);tr.appendChild(saveCell);
-                const deleteCell=document.createElement("td"),del=document.createElement("button");del.type="button";del.className="ldm-v2-row-delete";del.textContent="🗑";del.title="Delete lead";del.setAttribute("aria-label","Delete lead");deleteCell.appendChild(del);tr.appendChild(deleteCell);del.addEventListener("click",async()=>{if(!window.confirm("Archive lead "+item.lead_code+"? Linked history will be preserved."))return;del.disabled=true;try{const r=await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/delete",{confirm:true});message(r?.message||"Lead archived.","is-success");await loadCallQueue();}catch(e){message(e.message||"Unable to delete lead.","is-error");}finally{del.disabled=false;}});
+                const deleteCell=document.createElement("td"),del=document.createElement("button");del.type="button";del.className="ldm-v2-row-delete";del.textContent="🗑";del.title="Delete lead";del.setAttribute("aria-label","Delete lead");deleteCell.appendChild(del);tr.appendChild(deleteCell);del.addEventListener("click",async()=>{const okArch=await inAppConfirm({title:"Archive Lead",message:"Archive lead "+item.lead_code+"? Linked history will be preserved.",confirmLabel:"Archive Lead",danger:true});if(!okArch)return;del.disabled=true;try{const r=await api("/api/leads/"+encodeURIComponent(item.lead_id)+"/delete",{confirm:true});message(r?.message||"Lead archived.","is-success");await loadCallQueue();}catch(e){message(e.message||"Unable to delete lead.","is-error");}finally{del.disabled=false;}});
                 call.addEventListener("change",()=>{outcome.disabled=call.value!=="Received";if(call.value!=="Received")outcome.value="";leadStatus.value=call.value==="Invalid"?"Close":"Open";});outcome.addEventListener("change",()=>{leadStatus.value=outcome.value==="Not Interested"?"Close":call.value==="Invalid"?"Close":"Open";});
                 save.addEventListener("click",async()=>{const s=call.value,c=outcome.value,nd=date.value;if(!s)return message("Select Call Status for "+item.lead_code+".","is-error");if(s==="Received"&&!c)return message("Select Conversation Outcome for "+item.lead_code+".","is-error");if((s==="Switch Off"||s==="Call Cut"||c==="Requested Callback")&&!nd)return message("Next Follow-up Date is required for "+item.lead_code+".","is-error");save.disabled=true;save.textContent="Saving...";
                     const co=s==="Received"?"Contact Successful":s==="Invalid"?"Invalid Number":s;
@@ -1382,7 +1387,8 @@
         $("ldmV2CallDeleteSelected").addEventListener("click",async()=>{
             const ids=Array.from(host.querySelectorAll(".ldm-v2-call-row-check:checked")).map(x=>Number(x.value)).filter(n=>Number.isSafeInteger(n)&&n>0);
             if(!ids.length)return;
-            if(!window.confirm("Remove "+ids.length+" selected lead(s)? Unreferenced leads will be deleted; leads with linked history will be safely archived."))return;
+            const okBulkDel=await inAppConfirm({title:"Remove Selected Leads",message:"Remove "+ids.length+" selected lead(s)? Unreferenced leads will be deleted; leads with linked history will be safely archived.",confirmLabel:"Remove Selected",danger:true});
+            if(!okBulkDel)return;
             const btn=$("ldmV2CallDeleteSelected");
             btn.disabled=true;
             const orig=btn.textContent;
@@ -1412,7 +1418,7 @@
             downloadExcel(url,"RAJA_ERP_Lead_Action_Done.xlsx",$("ldmV2DoneExport"),"↓ Export .XLSX");
         });
         $("ldmV2CallImportFile").addEventListener("change",()=>{const file=$("ldmV2CallImportFile").files?.[0];$("ldmV2CallImport").disabled=!file;if(file)message("Selected "+file.name+". Click Apply Excel to validate and upload.","");});
-        $("ldmV2CallImport").addEventListener("click",async()=>{const file=$("ldmV2CallImportFile").files?.[0];if(!file)return;const button=$("ldmV2CallImport");button.disabled=true;button.textContent="Reading...";try{const ext=file.name.toLowerCase().split(".").pop();let matrix;if(ext==="xlsx")matrix=await parseXlsxFile(file);else throw new Error("Upload the .xlsx file exported from Call Verification.");if(!matrix.length)throw new Error("No rows found.");const heads=matrix[0].map(normalizeHeader);if(!CALL_IMPORT_HEADERS.every((h,i)=>heads[i]===normalizeHeader(h)))throw new Error("Headers do not match the Call Verification export. Do not rename or reorder columns.");const rows=matrix.slice(1).filter(r=>r.some(v=>String(v||"").trim())).map(r=>{const rawDate=String(r[10]||"").trim();const dateValue=/^\d+(?:\.\d+)?$/.test(rawDate)?new Date(Date.UTC(1899,11,30)+Number(rawDate)*86400000).toISOString().slice(0,10):rawDate.slice(0,10);return {lead_id:String(r[0]||"").replace(/\u00a0/g," ").trim(),company_name:String(r[2]||"").replace(/\u00a0/g," ").trim(),contact_number:String(r[4]||"").replace(/\u00a0/g," ").trim(),call_status:String(r[6]||"").trim(),lead_status:String(r[7]||"").trim(),conversation_outcome:String(r[8]||"").trim(),remarks:String(r[9]||"").trim(),next_followup_date:dateValue,action:String(r[11]||"SAVE").trim()};});if(!rows.length)throw new Error("No data rows found.");if(!window.confirm("Apply "+rows.length+" Excel row(s) to Call Verification? SAVE updates pending Call Verification leads only (already-actioned leads are locked in 05 · Action Done)."))throw new Error("Excel upload cancelled.");button.textContent="Applying...";const result=await api("/api/leads/call-verification/import",{rows});const s=result.summary||{},failed=(result.results||[]).filter(x=>x.status==="error"),fb=Number(s.matched_by_fallback||0),aa=Number(s.already_actioned||0);message("Excel applied: "+(s.saved||0)+" saved"+(fb?" ("+fb+" matched by Company+Phone)":"")+" · "+(s.deleted||0)+" archived"+(aa?(" · "+aa+" already actioned (locked)"):"")+" · "+(s.errors||0)+" errors."+(failed.length?" First error: "+failed[0].reason:""),failed.length?"is-warning":"is-success");$("ldmV2CallImportFile").value="";await loadCallQueue();}catch(e){message(e.message||"Excel upload failed.","is-error");}finally{button.textContent="↑ Apply Excel";button.disabled=!$("ldmV2CallImportFile").files?.length;}});
+        $("ldmV2CallImport").addEventListener("click",async()=>{const file=$("ldmV2CallImportFile").files?.[0];if(!file)return;const button=$("ldmV2CallImport");button.disabled=true;button.textContent="Reading...";try{const ext=file.name.toLowerCase().split(".").pop();let matrix;if(ext==="xlsx")matrix=await parseXlsxFile(file);else throw new Error("Upload the .xlsx file exported from Call Verification.");if(!matrix.length)throw new Error("No rows found.");const heads=matrix[0].map(normalizeHeader);if(!CALL_IMPORT_HEADERS.every((h,i)=>heads[i]===normalizeHeader(h)))throw new Error("Headers do not match the Call Verification export. Do not rename or reorder columns.");const rows=matrix.slice(1).filter(r=>r.some(v=>String(v||"").trim())).map(r=>{const rawDate=String(r[10]||"").trim();const dateValue=/^\d+(?:\.\d+)?$/.test(rawDate)?new Date(Date.UTC(1899,11,30)+Number(rawDate)*86400000).toISOString().slice(0,10):rawDate.slice(0,10);return {lead_id:String(r[0]||"").replace(/\u00a0/g," ").trim(),company_name:String(r[2]||"").replace(/\u00a0/g," ").trim(),contact_number:String(r[4]||"").replace(/\u00a0/g," ").trim(),call_status:String(r[6]||"").trim(),lead_status:String(r[7]||"").trim(),conversation_outcome:String(r[8]||"").trim(),remarks:String(r[9]||"").trim(),next_followup_date:dateValue,action:String(r[11]||"SAVE").trim()};});if(!rows.length)throw new Error("No data rows found.");const okApply=await inAppConfirm({title:"Apply Call Verification Excel",message:"Apply "+rows.length+" Excel row(s) to Call Verification? SAVE updates pending Call Verification leads only (already-actioned leads are locked in 05 · Action Done).",confirmLabel:"Apply Excel"});if(!okApply)throw new Error("Excel upload cancelled.");button.textContent="Applying...";const result=await api("/api/leads/call-verification/import",{rows});const s=result.summary||{},failed=(result.results||[]).filter(x=>x.status==="error"),fb=Number(s.matched_by_fallback||0),aa=Number(s.already_actioned||0);message("Excel applied: "+(s.saved||0)+" saved"+(fb?" ("+fb+" matched by Company+Phone)":"")+" · "+(s.deleted||0)+" archived"+(aa?(" · "+aa+" already actioned (locked)"):"")+" · "+(s.errors||0)+" errors."+(failed.length?" First error: "+failed[0].reason:""),failed.length?"is-warning":"is-success");$("ldmV2CallImportFile").value="";await loadCallQueue();}catch(e){message(e.message||"Excel upload failed.","is-error");}finally{button.textContent="↑ Apply Excel";button.disabled=!$("ldmV2CallImportFile").files?.length;}});
         host.querySelectorAll("[data-call-filter]").forEach(b=>b.addEventListener("click",()=>{activeCallFilter=b.dataset.callFilter;activeOutcomeFilter="All";missedOnly=false;host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x===b));host.querySelectorAll("[data-outcome-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.outcomeFilter==="All"));renderCallQueue();}));
         host.querySelectorAll("[data-outcome-filter]").forEach(b=>b.addEventListener("click",()=>{activeOutcomeFilter=b.dataset.outcomeFilter;host.querySelectorAll("[data-outcome-filter]").forEach(x=>x.classList.toggle("is-active",x===b));renderCallQueue();}));
         $("ldmV2MissedToggle").addEventListener("click",()=>{missedOnly=!missedOnly;activeCallFilter=missedOnly?"Missed / Overdue":"All";host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.callFilter===activeCallFilter));renderCallQueue();});

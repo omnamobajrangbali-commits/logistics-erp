@@ -6,17 +6,17 @@
     }[c]));
   }
 
-  function confirmDelete({ title = "Confirm Delete", count = 0, unit = "record", note = "", confirmLabel = "Delete Selected" } = {}) {
+  function confirmDelete({ title = "Confirm Delete", count = 0, unit = "record", note = "", message = "", confirmLabel = "Delete Selected" } = {}) {
     return new Promise(resolve => {
       const wrap = document.createElement("div");
       wrap.className = "bs-modal";
+      const bodyHtml = message
+        ? `${esc(message)}${note ? `<div class="bs-modal-note">${esc(note)}</div>` : ""}`
+        : `Are you sure you want to delete <strong>${count}</strong> selected ${esc(unit)}${count === 1 ? "" : "s"}?${note ? `<div class="bs-modal-note">${esc(note)}</div>` : ""}`;
       wrap.innerHTML = `
         <div class="bs-modal-card" role="dialog" aria-modal="true" aria-labelledby="bsModalTitle">
           <h3 class="bs-modal-title" id="bsModalTitle">${esc(title)}</h3>
-          <div class="bs-modal-body">
-            Are you sure you want to delete <strong>${count}</strong> selected ${esc(unit)}${count === 1 ? "" : "s"}?
-            ${note ? `<div class="bs-modal-note">${esc(note)}</div>` : ""}
-          </div>
+          <div class="bs-modal-body">${bodyHtml}</div>
           <div class="bs-modal-actions">
             <button type="button" class="bs-btn" data-bs-act="cancel">Cancel</button>
             <button type="button" class="bs-btn bs-btn-danger" data-bs-act="confirm">${esc(confirmLabel)}</button>
@@ -38,6 +38,81 @@
       document.addEventListener("keydown", onKey);
       document.body.appendChild(wrap);
       wrap.querySelector('[data-bs-act="cancel"]')?.focus();
+    });
+  }
+
+  function confirmAction({ title = "Confirm Action", message = "", note = "", confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false } = {}) {
+    return new Promise(resolve => {
+      const wrap = document.createElement("div");
+      wrap.className = "bs-modal";
+      wrap.innerHTML = `
+        <div class="bs-modal-card" role="dialog" aria-modal="true" aria-labelledby="bsModalTitle">
+          <h3 class="bs-modal-title${danger ? "" : " is-info"}" id="bsModalTitle">${esc(title)}</h3>
+          <div class="bs-modal-body">
+            <div style="white-space:pre-line">${esc(message)}</div>
+            ${note ? `<div class="bs-modal-note">${esc(note)}</div>` : ""}
+          </div>
+          <div class="bs-modal-actions">
+            <button type="button" class="bs-btn" data-bs-act="cancel">${esc(cancelLabel)}</button>
+            <button type="button" class="bs-btn ${danger ? "bs-btn-danger" : "bs-btn-primary"}" data-bs-act="confirm">${esc(confirmLabel)}</button>
+          </div>
+        </div>`;
+      const done = val => {
+        document.removeEventListener("keydown", onKey);
+        wrap.remove();
+        resolve(val);
+      };
+      const onKey = ev => {
+        if (ev.key === "Escape") done(false);
+      };
+      wrap.addEventListener("click", ev => {
+        const act = ev.target.closest("[data-bs-act]")?.dataset.bsAct;
+        if (act === "confirm") done(true);
+        else if (act === "cancel" || ev.target === wrap) done(false);
+      });
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(wrap);
+      wrap.querySelector('[data-bs-act="cancel"]')?.focus();
+    });
+  }
+
+  function promptText({ title = "Confirmation Required", message = "", placeholder = "", confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, inputType = "text" } = {}) {
+    return new Promise(resolve => {
+      const wrap = document.createElement("div");
+      wrap.className = "bs-modal";
+      wrap.innerHTML = `
+        <div class="bs-modal-card" role="dialog" aria-modal="true" aria-labelledby="bsModalTitle">
+          <h3 class="bs-modal-title${danger ? "" : " is-info"}" id="bsModalTitle">${esc(title)}</h3>
+          <div class="bs-modal-body">
+            <div style="white-space:pre-line;margin-bottom:10px">${esc(message)}</div>
+            <input type="${inputType === "password" ? "password" : "text"}" class="bs-modal-input" autocomplete="off" placeholder="${esc(placeholder)}" />
+          </div>
+          <div class="bs-modal-actions">
+            <button type="button" class="bs-btn" data-bs-act="cancel">${esc(cancelLabel)}</button>
+            <button type="button" class="bs-btn ${danger ? "bs-btn-danger" : "bs-btn-primary"}" data-bs-act="confirm">${esc(confirmLabel)}</button>
+          </div>
+        </div>`;
+      const inp = wrap.querySelector(".bs-modal-input");
+      const done = val => {
+        document.removeEventListener("keydown", onKey);
+        wrap.remove();
+        resolve(val);
+      };
+      const onKey = ev => {
+        if (ev.key === "Escape") done(null);
+        else if (ev.key === "Enter" && document.activeElement === inp) {
+          ev.preventDefault();
+          done(inp.value);
+        }
+      };
+      wrap.addEventListener("click", ev => {
+        const act = ev.target.closest("[data-bs-act]")?.dataset.bsAct;
+        if (act === "confirm") done(inp.value);
+        else if (act === "cancel" || ev.target === wrap) done(null);
+      });
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(wrap);
+      inp?.focus();
     });
   }
 
@@ -230,5 +305,5 @@
     };
   }
 
-  window.erpBulkSelect = { create, confirmDelete };
+  window.erpBulkSelect = { create, confirmDelete, confirmAction, promptText };
 })();

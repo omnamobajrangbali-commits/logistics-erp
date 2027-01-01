@@ -3416,7 +3416,8 @@ function branchMaster(opts={}){
     const msg=skp?`Deactivated ${del} branch(es). Skipped ${skp} protected branch(es).`:(res?.message||`Deactivated ${del} branch(es).`);
     status(root,msg,del>0?"success":"warning");
     await load(true);
-   }catch(err){status(root,err.message||"Bulk delete failed.","error");}
+    return del>0;
+   }catch(err){status(root,err.message||"Bulk delete failed.","error");return false;}
   }
  });
  function visibleTabs(){return canAssign()?tabOrder:["ident","address"];}
@@ -3838,7 +3839,8 @@ function partyMaster(opts={}){
     const res=await api("/api/party-master/bulk-delete",{ids},"POST");
     message(res?.message||`Marked ${res?.deletedCount??res?.deleted_count??ids.length} party record(s) Inactive.`);
     await load();
-   }catch(e){message(e.message||"Bulk delete failed.",true);}
+    return true;
+   }catch(e){message(e.message||"Bulk delete failed.",true);return false;}
   }
  });
  const load=async()=>{
@@ -4083,7 +4085,8 @@ function customerMaster(opts={}){
     const res=await api("/api/cst/customers/bulk-delete",{ids},"POST");
     setBanner(banner,res?.message||`Marked ${res?.deletedCount??res?.deleted_count??ids.length} customer(s) Inactive.`,"info");
     await loadCst();
-   }catch(err){setBanner(banner,err.message||"Bulk delete failed.","error");}
+    return true;
+   }catch(err){setBanner(banner,err.message||"Bulk delete failed.","error");return false;}
   }
  });
 
@@ -4251,7 +4254,8 @@ function employeeMaster(opts={}){
     setBanner(banner,res?.message||`Marked ${res?.deletedCount??res?.deleted_count??ids.length} employee(s) Inactive.`,"info");
     if(editId&&ids.map(String).includes(String(editId)))clearEmp();
     await loadEmp();
-   }catch(err){setBanner(banner,err.message||"Bulk delete failed.","error");}
+    return true;
+   }catch(err){setBanner(banner,err.message||"Bulk delete failed.","error");return false;}
   }
  });
 

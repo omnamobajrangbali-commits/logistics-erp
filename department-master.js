@@ -1055,10 +1055,16 @@
           method: "POST",
           body: JSON.stringify({ ids })
         });
-        selectedIds.clear();
-        if (selected && ids.includes(Number(selected.department_id))) fill(null);
+        const skippedList = Array.isArray(res?.skipped) ? res.skipped : [];
+        const skippedSet = new Set(skippedList.map((x) => Number(x?.id)));
+        ids.forEach((id) => {
+          if (!skippedSet.has(Number(id))) selectedIds.delete(Number(id));
+        });
+        if (selected && ids.includes(Number(selected.department_id)) && !skippedSet.has(Number(selected.department_id))) fill(null);
         await load();
-        notice(res.message || `Deleted ${res.deletedCount || 0} department(s).`);
+        const delCnt = Number(res?.deletedCount || 0);
+        const reason = skippedList[0]?.reason ? ` (${skippedList[0].reason})` : "";
+        notice((res.message || `Deleted ${delCnt} department(s).`) + (skippedList.length ? reason : ""), !(delCnt > 0 && !skippedList.length));
       } catch (err) {
         notice(err.message, true);
       }

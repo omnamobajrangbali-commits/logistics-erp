@@ -120,6 +120,27 @@ tr.bs-selected > td {
   font-size: 12.5px;
   color: #713f12;
 }
+.bs-btn-primary {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+.bs-btn-primary:hover { background: #1e40af; }
+.bs-modal-title.is-info { color: #1e3a8a; }
+.bs-modal-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  font: 600 13px "Plus Jakarta Sans", system-ui, sans-serif;
+  color: #0f172a;
+}
+.bs-modal-input:focus {
+  outline: none;
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.16);
+}
 .bs-modal-actions {
   display: flex;
   justify-content: flex-end;
