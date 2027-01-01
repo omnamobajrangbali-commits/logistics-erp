@@ -2,6 +2,7 @@
 
 const ExcelJS = require("exceljs");
 const deps = require("./std-masters-deps");
+const excelCache = require("./excel-response-cache");
 
 const STATUS_OPTS = ["ACTIVE", "DRAFT", "INACTIVE"];
 const DEP_SCHEMA = {
@@ -288,6 +289,10 @@ async function resolveDepartmentHead(pool, cid, ref, lookupCache, mode = "strict
 }
 
 async function sendTemplateWorkbook(res, pool, cid, mode = "sample") {
+  const filename = mode === "blank" ? "DEP-01_Department_Blank_Template.xlsx" : "DEP-01_Department_Sample_Template.xlsx";
+  const cacheKey = `department-template:${cid}:${mode}`;
+  const cached = excelCache.get(cacheKey);
+  if (cached) return excelCache.send(res, cached, filename);
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA Logistics ERP";
   const empRes = await deps.fetchLookupResult(pool, cid, "employee", { activeOnly: false, limit: 500 });
@@ -382,15 +387,8 @@ async function sendTemplateWorkbook(res, pool, cid, mode = "sample") {
     }
   }
 
-  const fname = mode === "blank" ? "DEP-01_Department_Blank_Template.xlsx" : "DEP-01_Department_Sample_Template.xlsx";
-  const buffer = await wb.xlsx.writeBuffer();
-  res.writeHead(200, {
-    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="${fname}"`,
-    "Content-Length": buffer.length,
-    "Cache-Control": "no-store"
-  });
-  res.end(Buffer.from(buffer));
+  const buffer = excelCache.set(cacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
+  return excelCache.send(res, buffer, filename);
 }
 
 async function sendExportWorkbook(res, rows, scopeLabel = "All") {
@@ -780,24 +778,40 @@ async function handle(ctx) {
         let inserted = 0;
         let updated = 0;
         let skipped = 0;
-        for (const x of validRows) {
-          const finalStatus = importStatus === "DRAFT" ? "DRAFT" : normalizeStatus(x.status, "ACTIVE");
+        const importRows = validRows.map((x) => ({
+          department_code: x.department_code,
+          department_name: x.department_name,
+          description: x.description,
+          department_head_employee_id: x.department_head_employee_id,
+          department_head_employee_code: x.department_head_employee_code,
+          department_head_name: x.department_head_name,
+          status: importStatus === "DRAFT" ? "DRAFT" : normalizeStatus(x.status, "ACTIVE"),
+          remarks: x.remarks
+        }));
+        if (importRows.length) {
+          const recordset = `SELECT * FROM jsonb_to_recordset($2::jsonb) AS x(
+            department_code text, department_name text, description text,
+            department_head_employee_id bigint, department_head_employee_code text,
+            department_head_name text, status text, remarks text
+          )`;
           if (conflictMode === "skip") {
-            const r = await pool.query(
+            const saved = await pool.query(
               `INSERT INTO public.erp_department_master
                  (company_id, department_code, department_name, description, department_head_employee_id, department_head_employee_code, department_head_name, status, remarks, created_by, updated_by)
-               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)
+               SELECT $1, x.department_code, x.department_name, x.description, x.department_head_employee_id, x.department_head_employee_code, x.department_head_name, x.status, x.remarks, $3, $3
+               FROM (${recordset}) x
                ON CONFLICT(company_id, department_code) DO NOTHING
                RETURNING department_id`,
-              [cid, x.department_code, x.department_name, x.description, x.department_head_employee_id, x.department_head_employee_code, x.department_head_name, finalStatus, x.remarks, user?.user_id || null]
+              [cid, JSON.stringify(importRows), user?.user_id || null]
             );
-            if (r.rowCount) inserted++;
-            else skipped++;
+            inserted = saved.rowCount || 0;
+            skipped = importRows.length - inserted;
           } else {
-            const r = await pool.query(
+            const saved = await pool.query(
               `INSERT INTO public.erp_department_master
                  (company_id, department_code, department_name, description, department_head_employee_id, department_head_employee_code, department_head_name, status, remarks, created_by, updated_by)
-               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)
+               SELECT $1, x.department_code, x.department_name, x.description, x.department_head_employee_id, x.department_head_employee_code, x.department_head_name, x.status, x.remarks, $3, $3
+               FROM (${recordset}) x
                ON CONFLICT(company_id, department_code) DO UPDATE SET
                  department_name=EXCLUDED.department_name,
                  description=EXCLUDED.description,
@@ -809,10 +823,10 @@ async function handle(ctx) {
                  updated_by=EXCLUDED.updated_by,
                  updated_at=NOW()
                RETURNING (xmax=0) AS inserted`,
-              [cid, x.department_code, x.department_name, x.description, x.department_head_employee_id, x.department_head_employee_code, x.department_head_name, finalStatus, x.remarks, user?.user_id || null]
+              [cid, JSON.stringify(importRows), user?.user_id || null]
             );
-            if (r.rows[0]?.inserted) inserted++;
-            else updated++;
+            inserted = (saved.rows || []).filter((x) => x.inserted).length;
+            updated = (saved.rows || []).length - inserted;
           }
         }
 
