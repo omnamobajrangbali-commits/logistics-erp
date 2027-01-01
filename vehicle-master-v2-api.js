@@ -2,6 +2,7 @@
 const ExcelJS = require("exceljs");
 const schema = require("./vehicle-master-v2-schema");
 const stdDeps = require("./std-masters-deps");
+const excelCache = require("./excel-response-cache");
 
 let schemaReady = null;
 async function ensureSchema(pool) {
@@ -319,6 +320,10 @@ function buildSheetCols() {
 }
 
 async function sendTemplateWorkbook(res, pool, cid, mode) {
+  const filename = `VHC-01_Vehicle_Master_${mode === "sample" ? "Sample" : "Blank"}_Template.xlsx`;
+  const cacheKey = `vehicle-template:${cid}:${mode}`;
+  const cached = excelCache.get(cacheKey);
+  if (cached) return excelCache.send(res, cached, filename);
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA ERP";
   const ws = wb.addWorksheet("VEHICLE_MASTER");
@@ -334,12 +339,15 @@ async function sendTemplateWorkbook(res, pool, cid, mode) {
   // Build real Lookup Sheets for each distinct lookup target
   const usedNames = new Set(["VEHICLE_MASTER"]);
   const lookupMeta = new Map();
-  for (const target of schema.LOOKUP_TARGETS) {
-    let recs = [];
+  const lookupResults = await Promise.all(schema.LOOKUP_TARGETS.map(async (target) => {
     try {
       const lr = await stdDeps.fetchLookupResult(pool, cid, target, { activeOnly: true, limit: 500 });
-      recs = Array.isArray(lr?.records) ? lr.records : [];
-    } catch { recs = []; }
+      return [target, Array.isArray(lr?.records) ? lr.records : []];
+    } catch { return [target, []]; }
+  }));
+  const lookupRecords = new Map(lookupResults);
+  for (const target of schema.LOOKUP_TARGETS) {
+    const recs = lookupRecords.get(target) || [];
     let sName = `${target.toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 21)}_LOOKUP`;
     while (usedNames.has(sName)) sName = sName.slice(0, 24) + "_2";
     usedNames.add(sName);
@@ -425,13 +433,8 @@ async function sendTemplateWorkbook(res, pool, cid, mode) {
   }
 
   ws.views = [{ state: "frozen", ySplit: 1 }];
-  const buf = await wb.xlsx.writeBuffer();
-  res.writeHead(200, {
-    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="VHC-01_Vehicle_Master_${mode === "sample" ? "Sample" : "Blank"}_Template.xlsx"`,
-    "Cache-Control": "no-store"
-  });
-  res.end(Buffer.from(buf));
+  const buf = excelCache.set(cacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
+  return excelCache.send(res, buf, filename);
 }
 
 async function sendExportWorkbook(res, rows, scopeLabel) {
