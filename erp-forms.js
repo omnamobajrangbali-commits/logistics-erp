@@ -2554,7 +2554,7 @@ function renderCentralizedMasterWorkspace(host){
    // Non-blocking background hydration of live DB counts & parent status
    (async()=>{
     const ac=new AbortController();
-    const tid=setTimeout(()=>ac.abort(),30000);
+    const tid=setTimeout(()=>ac.abort(),60000);
     try{
      const resp=await fetch("/api/master-relationships/graph",{cache:"no-store",credentials:"same-origin",headers:relHeaders(),signal:ac.signal});
      if(resp.status===401){
