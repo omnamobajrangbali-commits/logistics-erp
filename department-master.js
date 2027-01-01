@@ -1016,10 +1016,10 @@
     };
     $("depSearch").oninput = () => load();
     $("depFilter").onchange = () => load();
-    $("depRefresh").onclick = () => {
+    $("depRefresh").onclick = () => window.runWithButtonRefresh($("depRefresh"), async () => {
       notice("");
-      load();
-    };
+      return load();
+    });
     const bulkDeactivate = async () => {
       const ids = [...selectedIds];
       if (!ids.length) return;
