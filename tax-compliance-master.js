@@ -1576,7 +1576,7 @@
       if (ev.target.closest("[data-gtr-save]") || ev.target.closest("[data-gtr-save-final]")) { await saveForm("APPROVED"); return; }
       if (ev.target.closest("[data-gtr-save-draft]")) { await saveForm("DRAFT"); return; }
       if (ev.target.closest("[data-gtr-clone-current]")) { await cloneCurrentPreset(); return; }
-      if (ev.target.closest("[data-gtr-refresh]")) { await load(); return; }
+      if (ev.target.closest("[data-gtr-refresh]")) { const btn = ev.target.closest("[data-gtr-refresh]"); await window.runWithButtonRefresh(btn, load); return; }
       if (ev.target.closest("[data-gtr-tpl]")) {
         try { await downloadXlsx(`${API}/gst_service_item/template.xlsx`, undefined, "GST-Rate-Classification-Template.xlsx"); setSt("Template downloaded.", "success"); }
         catch (e) { setSt(e.message, "error"); }
@@ -1955,7 +1955,7 @@
       } catch (e) { setSt(e.message, "error"); }
     }
 
-    root.addEventListener("click", ev => { if (ev.target.closest("[data-reg-refresh]")) load(); });
+    root.addEventListener("click", ev => { const btn = ev.target.closest("[data-reg-refresh]"); if (btn) window.runWithButtonRefresh(btn, load).catch(e => setSt(e.message, "error")); });
     root.addEventListener("change", async ev => {
       if (ev.target.matches("[data-reg-dir]")) { direction = ev.target.value; await load(); }
       if (ev.target.matches("[data-reg-st]")) {
