@@ -70,7 +70,7 @@
         button.getAttribute("data-act"),
         button.getAttribute("data-refresh")
       ].filter(Boolean).join(" ");
-      if (!/\\b(refresh|reload|sync)\\b/i.test(descriptor)) return;
+      if (!/refresh|reload|sync/i.test(descriptor)) return;
       button.classList.add("erp-refresh-circle-btn");
       button.setAttribute("title", "Refresh");
       button.setAttribute("aria-label", "Refresh");
