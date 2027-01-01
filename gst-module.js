@@ -1265,7 +1265,7 @@
         return;
       }
       if (b.dataset.action === "new") { openClsModal(null); return; }
-      if (b.dataset.action === "refresh") { reloadActive(); return; }
+      if (b.dataset.action === "refresh") { await window.runWithButtonRefresh(b, reloadActive); return; }
       if (b.dataset.action === "close-cls") { clsModal.hidden = true; return; }
       if (b.dataset.action === "close-rate") { rateModal.hidden = true; return; }
       if (b.dataset.action === "close-imp") { impModal.hidden = true; return; }
@@ -1982,10 +1982,12 @@
         return;
       }
       if (b.dataset.action === "refresh") {
-        invalidateLookup();
-        await loadBase();
-        if (tab === "list") await loadVouchers(vchPage.page);
-        if (tab === "register") await loadRegister(regPage.page);
+        await window.runWithButtonRefresh(b, async () => {
+          invalidateLookup();
+          await loadBase();
+          if (tab === "list") await loadVouchers(vchPage.page);
+          if (tab === "register") await loadRegister(regPage.page);
+        });
         return;
       }
       if (b.dataset.action === "add-line") {
