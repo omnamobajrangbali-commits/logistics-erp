@@ -5906,3 +5906,53 @@ body.erp-fullscreen-lock {
  border-color:#0f2236;
 }
 
+
+
+/* GLOBAL ERP REFRESH CONTROLS — fixed icon-only circular geometry */
+button.erp-refresh-circle-btn,
+.erp-refresh-circle-btn {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  line-height: 1 !important;
+}
+button.erp-refresh-circle-btn > .erp-refresh-icon,
+.erp-refresh-circle-btn > .erp-refresh-icon {
+  display: block !important;
+  width: 14px !important;
+  height: 14px !important;
+  flex: 0 0 14px !important;
+  margin: 0 !important;
+}
+button.erp-refresh-text-btn,
+.erp-refresh-text-btn {
+  width: auto !important;
+  min-width: 0 !important;
+  height: auto;
+  min-height: 34px;
+  padding: 0 12px !important;
+  gap: 6px !important;
+  border-radius: 6px;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  white-space: nowrap !important;
+}
+.erp-refresh-text-btn .erp-refresh-icon {
+  width: 14px !important;
+  height: 14px !important;
+  flex: 0 0 14px !important;
+}
+.is-refreshing .erp-refresh-icon {
+  animation: erpSpin .8s linear infinite;
+}
+@keyframes erpSpin { to { transform: rotate(360deg); } }
