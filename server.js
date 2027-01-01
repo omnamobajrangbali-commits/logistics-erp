@@ -1756,6 +1756,7 @@ async function runStartupSchemas() {
         ["STD MASTERS", () => stdMastersApi.ensureSchema(pool)],
         ["DEPARTMENT MASTER", () => departmentMasterApi.ensureSchema(pool)],
         ["EMPLOYEE MASTER", () => employeeMasterApi.ensureSchema(pool)],
+        ["TRANSPORT OTC (QTN-01..SET-01)", () => transportOtcApi.ensureSchema(pool)],
         ["ACTIVITY AUDIT (AUD-01)", () => activityAudit.ensureSchema(pool, hasDatabaseConfig)]
     ];
     for (const [label, fn] of tasks) {

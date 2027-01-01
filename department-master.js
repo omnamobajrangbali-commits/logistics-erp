@@ -126,6 +126,14 @@
                 <option value="INACTIVE">Inactive</option>
               </select>
               <button type="button" id="depRefresh" class="dep-btn erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
+              <span class="erp-bulk-status-wrap">
+                <select id="depBulkStatusSel" name="dep_bulk_status" class="erp-bulk-status-sel" aria-label="Choose department status to apply">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+                <button type="button" id="depBulkStatusBtn" class="dep-btn">Set Status (All)</button>
+              </span>
               <button type="button" id="depBulkDeact" class="dep-btn dep-btn-danger" disabled>Mark Inactive (0)</button>
               <button type="button" id="depBulkDel" class="dep-btn dep-btn-del-solid" disabled>Delete Selected (0)</button>
             </div>
@@ -153,6 +161,14 @@
               <span id="depBulkLabel">department(s) selected</span>
             </div>
             <div class="dep-bulk-actions">
+              <span class="erp-bulk-status-wrap">
+                <select id="depBulkBarStatusSel" name="dep_bulk_bar_status" class="erp-bulk-status-sel" aria-label="Change status for selected departments">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+                <button type="button" id="depBulkBarStatusBtn" class="dep-btn dep-btn-primary dep-btn-sm">Apply Status</button>
+              </span>
               <button type="button" id="depBulkClear" class="dep-btn dep-btn-sm">Clear Selection</button>
               <button type="button" id="depBulkBarDeact" class="dep-btn dep-btn-danger dep-btn-sm">Mark Inactive</button>
               <button type="button" id="depBulkBarDel" class="dep-btn dep-btn-del-solid dep-btn-sm">Delete Selected</button>
@@ -493,6 +509,11 @@
       const deactBtn = $("depBulkDeact");
       const delBtn = $("depBulkDel");
       const bar = $("depBulkBar");
+      const stBtn = $("depBulkStatusBtn");
+      if (stBtn) {
+        stBtn.textContent = count > 0 ? `Set Status (${count})` : `Set Status (All ${rows.length})`;
+        stBtn.disabled = count === 0 && rows.length === 0;
+      }
       if (deactBtn) {
         deactBtn.textContent = `Mark Inactive (${count})`;
         deactBtn.disabled = count === 0;
@@ -708,7 +729,7 @@
           }
         }
         if (selected && Number(selected.department_id) === idNum) tr.classList.add("is-selected");
-        const stCls = row.status === "ACTIVE" ? "dep-st-active" : (row.status === "DRAFT" ? "dep-st-draft" : "dep-st-inactive");
+        const stCls = row.status === "ACTIVE" ? "is-active" : (row.status === "DRAFT" ? "is-draft" : "is-inactive");
         const headDisplay = row.department_head_name
           ? (row.department_head_employee_code ? `${row.department_head_employee_code} | ${row.department_head_name}` : row.department_head_name)
           : "—";
@@ -719,10 +740,37 @@
           <td class="col-name">${esc(row.department_name)}</td>
           <td class="col-head">${esc(headDisplay)}</td>
           <td class="col-desc">${esc(row.description || "—")}</td>
-          <td class="col-status ${stCls}">${esc(row.status)}</td>
+          <td class="col-status">
+            <select class="erp-row-status-sel ${stCls}" data-dep-status="${idNum}" aria-label="Status for ${esc(row.department_code)}">
+              <option value="ACTIVE"${row.status === "ACTIVE" ? " selected" : ""}>ACTIVE</option>
+              <option value="DRAFT"${row.status === "DRAFT" ? " selected" : ""}>DRAFT</option>
+              <option value="INACTIVE"${row.status === "INACTIVE" ? " selected" : ""}>INACTIVE</option>
+            </select>
+          </td>
           <td class="col-remarks">${esc(row.remarks || "—")}</td>
           <td class="col-actions"><button type="button" class="dep-btn dep-btn-sm" data-edit="${idNum}" aria-label="Edit ${esc(row.department_name)}">Edit</button></td>
         `;
+        const rowStatusSel = tr.querySelector(`[data-dep-status="${idNum}"]`);
+        if (rowStatusSel) {
+          rowStatusSel.addEventListener("click", (e) => e.stopPropagation());
+          rowStatusSel.addEventListener("change", async (e) => {
+            e.stopPropagation();
+            const nextStatus = String(rowStatusSel.value || "ACTIVE").toUpperCase();
+            rowStatusSel.disabled = true;
+            try {
+              const res = await api("/api/department-master/bulk-status", {
+                method: "POST",
+                body: JSON.stringify({ ids: [idNum], status: nextStatus })
+              });
+              notice(res.message || `${row.department_code} changed to ${nextStatus}.`);
+              await load();
+            } catch (err) {
+              rowStatusSel.value = row.status;
+              rowStatusSel.disabled = false;
+              notice(err.message, true);
+            }
+          });
+        }
         const chkCell = tr.querySelector(".col-chk");
         const chk = tr.querySelector(".dep-row-chk");
         chkCell.addEventListener("click", (e) => e.stopPropagation());
@@ -750,7 +798,7 @@
           switchView("form", true);
         });
         tr.addEventListener("click", (e) => {
-          if (e.target.closest(".col-chk, input.dep-row-chk")) return;
+          if (e.target.closest(".col-chk, .col-status, input.dep-row-chk, select.erp-row-status-sel")) return;
           notice("");
           fill(row);
           switchView("form", true);
@@ -1081,6 +1129,35 @@
       lastCheckedIdx = -1;
       updateBulkBtn();
     };
+    const bulkChangeStatus = async (nextStatus, applyAllWhenEmpty = false) => {
+      const status = String(nextStatus || "").toUpperCase();
+      if (!["ACTIVE", "DRAFT", "INACTIVE"].includes(status)) return;
+      const targetIds = selectedIds.size
+        ? [...selectedIds]
+        : (applyAllWhenEmpty ? rows.map((r) => Number(r.department_id)).filter((n) => n > 0) : []);
+      if (!targetIds.length) return;
+      const ok = (!selectedIds.size && applyAllWhenEmpty && window.erpBulkSelect?.confirmAction)
+        ? await window.erpBulkSelect.confirmAction({
+            title: `Change Department Status to ${status}`,
+            message: `No checkboxes are ticked. Change status of ALL ${targetIds.length} visible department(s) to ${status}?`,
+            confirmLabel: `Set All to ${status}`
+          })
+        : true;
+      if (!ok) return;
+      try {
+        const res = await api("/api/department-master/bulk-status", {
+          method: "POST",
+          body: JSON.stringify({ ids: targetIds, status })
+        });
+        selectedIds.clear();
+        await load();
+        notice(res.message || `Updated ${res.updatedCount || targetIds.length} department(s) to ${status}.`);
+      } catch (err) {
+        notice(err.message, true);
+      }
+    };
+    $("depBulkStatusBtn").onclick = () => bulkChangeStatus($("depBulkStatusSel")?.value, true);
+    $("depBulkBarStatusBtn").onclick = () => bulkChangeStatus($("depBulkBarStatusSel")?.value, false);
     $("depBulkDeact").onclick = bulkDeactivate;
     $("depBulkBarDeact").onclick = bulkDeactivate;
     $("depBulkDel").onclick = bulkHardDelete;

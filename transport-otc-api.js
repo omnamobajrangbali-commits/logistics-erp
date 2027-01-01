@@ -123,18 +123,30 @@ async function safeQuery(pool, sql, params) {
   }
 }
 
+function safeExcelCell(v) {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "number" || typeof v === "boolean") return v;
+  const s = String(v);
+  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+}
+
 async function sendXlsx(res, filename, sheetName, columns, rows) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet(sheetName);
   ws.columns = columns;
   ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
   ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
-  for (const row of rows) ws.addRow(row);
+  for (const row of rows) {
+    const safeRow = {};
+    for (const col of columns) safeRow[col.key] = safeExcelCell(row?.[col.key]);
+    ws.addRow(safeRow);
+  }
   ws.views = [{ state: "frozen", ySplit: 1 }];
   const buf = await wb.xlsx.writeBuffer();
+  const safeName = String(filename || "OTC_Export.xlsx").replace(/[^A-Za-z0-9._-]/g, "_");
   res.writeHead(200, {
     "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Disposition": `attachment; filename="${safeName}"`,
     "Cache-Control": "no-store"
   });
   res.end(Buffer.from(buf));

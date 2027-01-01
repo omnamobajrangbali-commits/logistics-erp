@@ -357,6 +357,16 @@
               <button type="button" class="emp-btn erp-refresh-circle-btn" id="empRefreshBtn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
             </div>
             <div class="emp-toolbar-group">
+              <span class="erp-bulk-status-wrap">
+                <select id="empBulkStatusTopSel" name="emp_bulk_status_top" class="erp-bulk-status-sel" aria-label="Choose employee status to apply">
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                  <option value="On Leave">On Leave</option>
+                  <option value="Suspended">Suspended</option>
+                  <option value="Resigned">Resigned</option>
+                </select>
+                <button type="button" class="emp-btn" id="empBulkStatusTopBtn">Set Status (All)</button>
+              </span>
               <button type="button" class="emp-btn emp-btn-ok" id="empBulkApproveTop" disabled>Approve Selected (0)</button>
               <button type="button" class="emp-btn emp-btn-danger" id="empBulkDeleteTop" disabled>Delete Selected (0)</button>
               <button type="button" class="emp-btn emp-btn-primary" id="empNewBtn" title="New Employee (F4)">+ New Employee</button>
@@ -386,6 +396,16 @@
           <div class="emp-bulk-bar" id="empBulkBar" hidden>
             <span id="empBulkCountText">0 selected</span>
             <div class="emp-toolbar-group">
+              <span class="erp-bulk-status-wrap">
+                <select id="empBulkStatusBarSel" name="emp_bulk_status_bar" class="erp-bulk-status-sel" aria-label="Change status for selected employees">
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                  <option value="On Leave">On Leave</option>
+                  <option value="Suspended">Suspended</option>
+                  <option value="Resigned">Resigned</option>
+                </select>
+                <button type="button" class="emp-btn emp-btn-sm emp-btn-primary" id="empBulkStatusBarBtn">Apply Status</button>
+              </span>
               <button type="button" class="emp-btn emp-btn-sm" id="empClearSelBtn">Clear Selection</button>
               <button type="button" class="emp-btn emp-btn-sm emp-btn-ok" id="empBulkApproveBtn">Approve Selected</button>
               <button type="button" class="emp-btn emp-btn-sm" id="empBulkInactiveBtn">Mark Inactive</button>
@@ -1644,6 +1664,11 @@
 
     function updateBulkBar() {
       const n = state.selectedIds.size;
+      const stTop = el("empBulkStatusTopBtn");
+      if (stTop) {
+        stTop.textContent = n > 0 ? `Set Status (${n})` : `Set Status (All ${state.rows.length})`;
+        stTop.disabled = n === 0 && state.rows.length === 0;
+      }
       el("empBulkApproveTop").disabled = n === 0;
       el("empBulkApproveTop").textContent = `Approve Selected (${n})`;
       el("empBulkDeleteTop").disabled = n === 0;
@@ -1692,7 +1717,11 @@
             <td style="font-family:'Roboto Mono',monospace;font-size:12px;">${esc(r.mobile_number || "—")}</td>
             <td>${esc(r.employee_type || "—")}</td>
             <td style="font-family:'Roboto Mono',monospace;font-size:12px;">${fmtDate(r.date_of_joining)}</td>
-            <td>${statusTag(r.status)}</td>
+            <td>
+              <select class="erp-row-status-sel ${r.status === "Active" ? "is-active" : (r.status === "Inactive" || r.status === "Resigned" ? "is-inactive" : "is-other")}" data-emp-status="${r.employee_id}" aria-label="Status for ${esc(r.employee_code)}">
+                ${["Active", "Inactive", "On Leave", "Suspended", "Resigned"].map((opt) => `<option value="${opt}"${r.status === opt ? " selected" : ""}>${opt}</option>`).join("")}
+              </select>
+            </td>
             <td>${approvalTag(r.approval_status)}</td>
             <td class="num">${r.doc_count || 0}</td>
             <td style="text-align:center;white-space:nowrap;">
@@ -1723,6 +1752,16 @@
         });
       });
 
+      tbody.querySelectorAll("[data-emp-status]").forEach((sel) => {
+        sel.addEventListener("click", (e) => e.stopPropagation());
+        sel.addEventListener("change", async (e) => {
+          e.stopPropagation();
+          const id = Number(sel.dataset.empStatus);
+          const next = sel.value;
+          sel.disabled = true;
+          await setStatusForIds([id], next);
+        });
+      });
       tbody.querySelectorAll("[data-view-btn],[data-view-id]").forEach((node) => {
         node.addEventListener("click", () => openViewModal(Number(node.dataset.viewBtn || node.dataset.viewId)));
       });
@@ -2080,6 +2119,23 @@
       renderTable();
     });
     el("empClearSelBtn").onclick = () => { state.selectedIds.clear(); renderTable(); };
+    el("empBulkStatusTopBtn").onclick = async () => {
+      const next = el("empBulkStatusTopSel")?.value || "Active";
+      const ids = state.selectedIds.size
+        ? [...state.selectedIds]
+        : state.rows.map((r) => Number(r.employee_id)).filter((n) => n > 0);
+      if (!ids.length) return;
+      if (!state.selectedIds.size && window.erpBulkSelect?.confirmAction) {
+        const ok = await window.erpBulkSelect.confirmAction({
+          title: `Change Employee Status to ${next}`,
+          message: `No checkboxes are ticked. Change status of ALL ${ids.length} visible employee(s) to ${next}?`,
+          confirmLabel: `Set All to ${next}`
+        });
+        if (!ok) return;
+      }
+      await setStatusForIds(ids, next);
+    };
+    el("empBulkStatusBarBtn").onclick = () => setStatusForIds([...state.selectedIds], el("empBulkStatusBarSel")?.value || "Active");
     el("empBulkApproveTop").onclick = () => approveIds([...state.selectedIds]);
     el("empBulkApproveBtn").onclick = () => approveIds([...state.selectedIds]);
     el("empBulkInactiveBtn").onclick = () => setStatusForIds([...state.selectedIds], "Inactive");

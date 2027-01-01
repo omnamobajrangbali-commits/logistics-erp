@@ -1769,7 +1769,7 @@ function renderCentralizedMasterWorkspace(host){
     ["Fuel Station Location Master","FSL-01"],
     ["Check Post Master","CKP-01"],
     ["Border Check Post Master","BCP-01"],
-    ["Transit Point Master","TRP-01"]
+    ["Transit Point Master","TPT-01"]
    ]
   },
   {
@@ -1879,7 +1879,7 @@ function renderCentralizedMasterWorkspace(host){
   "MNC-01","MNT-01","TYB-01","TYM-01","TYS-01",
   "ITM-01","WHS-01","STR-01","UOM-01",
   "TPL-01","FTA-01","EXC-01",
-  "LDP-01","ULP-01","TRP-01","PRK-01",
+  "LDP-01","ULP-01","TPT-01","PRK-01",
   "ACT-01","ICT-01","DCT-01","DCC-01","DDT-01"
  ]);
  const CONFIG_MASTER_CODES=new Set([

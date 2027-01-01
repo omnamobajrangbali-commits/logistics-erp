@@ -1873,6 +1873,31 @@ async function handle(ctx) {
         });
       }
 
+      if (sub === "bulk-status") {
+        const rawIds = Array.isArray(body.ids) ? body.ids : [];
+        const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+        const nextStatus = clean(body.status, 16).toUpperCase();
+        if (!ids.length) return deny(res, 400, "Select at least one record to change status");
+        if (ids.length > 500) return deny(res, 400, "Maximum 500 records can be updated at once");
+        if (!["ACTIVE", "DRAFT", "INACTIVE"].includes(nextStatus)) {
+          return deny(res, 400, "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE");
+        }
+        const upd = await pool.query(
+          `UPDATE public.erp_std_master_records
+           SET status=$4, updated_by=$5, updated_at=NOW()
+           WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[])
+           RETURNING record_id, record_code`,
+          [cid, slug, ids, nextStatus, actorLabel(user)]
+        );
+        return sendJson(res, 200, {
+          success: true,
+          status: nextStatus,
+          updatedCount: upd.rowCount,
+          updatedCodes: upd.rows.map((x) => x.record_code),
+          message: `Updated ${upd.rowCount} record(s) to ${nextStatus}.`
+        });
+      }
+
       if (sub === "draft-value") {
         const fieldKey = clean(body.field_key, 80);
         const fieldValue = clean(body.field_value, 400);

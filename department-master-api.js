@@ -873,6 +873,31 @@ async function handle(ctx) {
         });
       }
 
+      if (urlPath.endsWith("/bulk-status")) {
+        const rawIds = Array.isArray(body.ids) ? body.ids : [];
+        const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+        const nextStatus = clean(body.status, 16).toUpperCase();
+        if (!ids.length) return deny(res, 400, "Select at least one department to change status");
+        if (ids.length > 500) return deny(res, 400, "Maximum 500 departments can be updated at once");
+        if (!STATUS_OPTS.includes(nextStatus)) {
+          return deny(res, 400, "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE");
+        }
+        const upd = await pool.query(
+          `UPDATE public.erp_department_master
+           SET status=$3, updated_by=$4, updated_at=NOW()
+           WHERE company_id=$1 AND department_id=ANY($2::bigint[])
+           RETURNING department_id, department_code`,
+          [cid, ids, nextStatus, actorLabel(user)]
+        );
+        return sendJson(res, 200, {
+          success: true,
+          status: nextStatus,
+          updatedCount: upd.rowCount,
+          updatedCodes: upd.rows.map((x) => x.department_code),
+          message: `Updated ${upd.rowCount} department(s) to ${nextStatus}.`
+        });
+      }
+
       // Single department create / update
       const code = clean(body.department_code, 40).toUpperCase();
       const name = clean(body.department_name, 160);

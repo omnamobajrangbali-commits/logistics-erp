@@ -429,6 +429,14 @@
                 <option value="INACTIVE">Inactive</option>
               </select>
               <button type="button" class="smx-btn erp-refresh-circle-btn" id="${uid}_refreshBtn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
+              <span class="erp-bulk-status-wrap">
+                <select id="${uid}_bulkStatusSel" name="bulk_status_${esc(slug)}" class="erp-bulk-status-sel" aria-label="Choose status to apply">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+                <button type="button" class="smx-btn" id="${uid}_bulkStatusBtn">Set Status (All)</button>
+              </span>
               <button type="button" class="smx-btn is-danger" id="${uid}_bulkDeactBtn" disabled>Mark Inactive (0)</button>
               <button type="button" class="smx-btn is-del-solid" id="${uid}_bulkDelBtn" disabled>Delete Selected (0)</button>
             </div>
@@ -456,6 +464,14 @@
               <span id="${uid}_bulkLabel">record(s) selected</span>
             </div>
             <div class="smx-bulk-actions">
+              <span class="erp-bulk-status-wrap">
+                <select id="${uid}_bulkBarStatusSel" name="bulk_bar_status_${esc(slug)}" class="erp-bulk-status-sel" aria-label="Change status for selected records">
+                  <option value="ACTIVE">ACTIVE</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="INACTIVE">INACTIVE</option>
+                </select>
+                <button type="button" class="smx-btn is-save smx-btn-sm" id="${uid}_bulkBarStatusBtn">Apply Status</button>
+              </span>
               <button type="button" class="smx-btn smx-btn-sm" id="${uid}_bulkClearBtn">Clear Selection</button>
               <button type="button" class="smx-btn is-danger smx-btn-sm" id="${uid}_bulkBarDeactBtn">Mark Inactive</button>
               <button type="button" class="smx-btn is-del-solid smx-btn-sm" id="${uid}_bulkBarDelBtn">Delete Selected</button>
@@ -674,6 +690,11 @@
       const deactBtn = $el("bulkDeactBtn");
       const delBtn = $el("bulkDelBtn");
       const bar = $el("bulkBar");
+      const statusBtn = $el("bulkStatusBtn");
+      if (statusBtn) {
+        statusBtn.textContent = count > 0 ? `Set Status (${count})` : `Set Status (All ${rows.length})`;
+        statusBtn.disabled = count === 0 && rows.length === 0;
+      }
       if (deactBtn) {
         deactBtn.textContent = `Mark Inactive (${count})`;
         deactBtn.disabled = count === 0;
@@ -1230,18 +1251,46 @@
           })
           .join("");
         const statusVal = r.status || "ACTIVE";
+        const stCls = statusVal === "ACTIVE" ? "is-active" : (statusVal === "DRAFT" ? "is-draft" : "is-inactive");
         tr.innerHTML = `
           <td class="col-num">${idx + 1}</td>
           <td class="col-chk"><input type="checkbox" id="select_smx_${esc(slug)}_${idNum}" name="select_smx_${esc(slug)}_${idNum}" class="smx-row-chk" aria-label="Select record ${esc(r.record_code)}" ${selectedIds.has(idNum) ? "checked" : ""}></td>
           <td class="col-code" title="${esc(r.record_code)}">${esc(r.record_code)}</td>
           <td class="col-name" title="${esc(r.record_name)}">${esc(r.record_name)}</td>
           ${dataCells}
-          <td class="col-status smx-st-${esc(statusVal)}">${esc(statusVal)}</td>
+          <td class="col-status">
+            <select class="erp-row-status-sel ${stCls}" data-row-status="${idNum}" aria-label="Status for ${esc(r.record_code)}">
+              <option value="ACTIVE"${statusVal === "ACTIVE" ? " selected" : ""}>ACTIVE</option>
+              <option value="DRAFT"${statusVal === "DRAFT" ? " selected" : ""}>DRAFT</option>
+              <option value="INACTIVE"${statusVal === "INACTIVE" ? " selected" : ""}>INACTIVE</option>
+            </select>
+          </td>
           <td>${esc(toIsoDateInput(r.effective_date) || "—")}</td>
           <td title="${esc(r.evidence_ref || "")}">${esc(r.evidence_ref || "—")}</td>
           <td title="${esc(r.remarks || "")}">${esc(r.remarks || "—")}</td>
           <td class="col-actions"><button type="button" class="smx-btn smx-btn-sm" data-edit="${idNum}" aria-label="Edit ${esc(r.record_name)}">Edit</button></td>
         `;
+        const rowStatusSel = tr.querySelector(`[data-row-status="${idNum}"]`);
+        if (rowStatusSel) {
+          rowStatusSel.addEventListener("click", (e) => e.stopPropagation());
+          rowStatusSel.addEventListener("change", async (e) => {
+            e.stopPropagation();
+            const nextStatus = String(rowStatusSel.value || "ACTIVE").toUpperCase();
+            rowStatusSel.disabled = true;
+            try {
+              const res = await apiFetch(`/api/std-masters/${slug}/bulk-status`, {
+                method: "POST",
+                body: JSON.stringify({ ids: [idNum], status: nextStatus })
+              });
+              notice(res.message || `${r.record_code} changed to ${nextStatus}.`, "ok");
+              await loadList();
+            } catch (err) {
+              rowStatusSel.value = statusVal;
+              rowStatusSel.disabled = false;
+              notice(err.message, "err");
+            }
+          });
+        }
         const chkCell = tr.querySelector(".col-chk");
         const chk = tr.querySelector(".smx-row-chk");
         chkCell.addEventListener("click", (e) => e.stopPropagation());
@@ -1269,7 +1318,7 @@
           switchView("form", true);
         });
         tr.addEventListener("click", (e) => {
-          if (e.target.closest(".col-chk, input.smx-row-chk")) return;
+          if (e.target.closest(".col-chk, .col-status, input.smx-row-chk, select.erp-row-status-sel")) return;
           notice("");
           fillForm(r);
           switchView("form", true);
@@ -1437,6 +1486,39 @@
       lastCheckedIdx = -1;
       updateBulkBtn();
     };
+    const bulkChangeStatus = async (nextStatus, applyAllWhenEmpty = false) => {
+      const status = String(nextStatus || "").toUpperCase();
+      if (!["ACTIVE", "DRAFT", "INACTIVE"].includes(status)) return;
+      const targetIds = selectedIds.size
+        ? [...selectedIds]
+        : (applyAllWhenEmpty ? rows.map((r) => Number(r.record_id)).filter((n) => n > 0) : []);
+      if (!targetIds.length) return;
+      const scopeDesc = selectedIds.size
+        ? `${targetIds.length} selected record(s)`
+        : `ALL ${targetIds.length} visible record(s)`;
+      const ok = (!selectedIds.size && applyAllWhenEmpty && window.erpBulkSelect?.confirmAction)
+        ? await window.erpBulkSelect.confirmAction({
+            title: `Change Status to ${status}`,
+            message: `No checkboxes are ticked. Change status of ${scopeDesc} in ${schema.title} to ${status}?`,
+            confirmLabel: `Set All to ${status}`
+          })
+        : true;
+      if (!ok) return;
+      try {
+        const res = await apiFetch(`/api/std-masters/${slug}/bulk-status`, {
+          method: "POST",
+          body: JSON.stringify({ ids: targetIds, status })
+        });
+        selectedIds.clear();
+        await loadList();
+        notice(res.message || `Updated ${res.updatedCount || targetIds.length} record(s) to ${status}.`, "ok");
+      } catch (err) {
+        notice(err.message, "err");
+      }
+    };
+
+    $el("bulkStatusBtn").onclick = () => bulkChangeStatus($el("bulkStatusSel")?.value, true);
+    $el("bulkBarStatusBtn").onclick = () => bulkChangeStatus($el("bulkBarStatusSel")?.value, false);
     $el("bulkDeactBtn").onclick = bulkDeactivate;
     $el("bulkBarDeactBtn").onclick = bulkDeactivate;
     $el("bulkDelBtn").onclick = bulkHardDelete;

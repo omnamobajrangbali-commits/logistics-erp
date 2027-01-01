@@ -4,8 +4,33 @@ const docx = require("docx");
 const relEngine = require("./master-relationship-engine");
 const deps = require("./std-masters-deps");
 const { BY_SLUG } = require("./std-masters-schema");
+const excelCache = require("./excel-response-cache");
 let vehicleV2Schema = null;
 try { vehicleV2Schema = require("./vehicle-master-v2-schema"); } catch {}
+
+async function runInBatches(items, batchSize, worker) {
+  const list = Array.isArray(items) ? items : [];
+  const size = Math.max(1, Number(batchSize) || 3);
+  for (let i = 0; i < list.length; i += size) {
+    const slice = list.slice(i, i + size);
+    await Promise.all(slice.map((item, idx) => worker(item, i + idx)));
+  }
+}
+
+function buildExportCacheKey(prefix, cid, groupKey, formCodes, modeOrFormat, dataScope, includeEmpty) {
+  const sortedCodes = Array.isArray(formCodes) && formCodes.length
+    ? [...new Set(formCodes.map((x) => clean(x, 80).toUpperCase()).filter(Boolean))].sort().join(",")
+    : "ALL";
+  return [
+    prefix,
+    String(cid || 0),
+    String(groupKey || "ALL").toUpperCase(),
+    sortedCodes,
+    String(modeOrFormat || "").toLowerCase(),
+    String(dataScope || "").toLowerCase(),
+    includeEmpty === undefined ? "1" : (includeEmpty ? "1" : "0")
+  ].join("|");
+}
 
 function clean(v, max = 200) {
   return String(v ?? "").trim().slice(0, max);
@@ -1080,16 +1105,14 @@ async function fetchGroupExistingRecords(pool, cid, selectedMasters) {
   ];
 
   const neededDedicated = dedicatedQueries.filter((dq) => !bySlug.has(dq.slug) && selectedMasters.some((m) => m.slug === dq.slug));
-  await Promise.all(
-    neededDedicated.map(async (dq) => {
-      try {
-        const r = await pool.query(dq.sql, dq.scoped ? [cid] : []);
-        if (r.rows?.length) bySlug.set(dq.slug, r.rows);
-      } catch (err) {
-        console.warn(`GROUP EXPORT [${dq.slug} rows]:`, err?.message || err);
-      }
-    })
-  );
+  await runInBatches(neededDedicated, 3, async (dq) => {
+    try {
+      const r = await pool.query(dq.sql, dq.scoped ? [cid] : []);
+      if (r.rows?.length) bySlug.set(dq.slug, r.rows);
+    } catch (err) {
+      console.warn(`GROUP EXPORT [${dq.slug} rows]:`, err?.message || err);
+    }
+  });
 
   return bySlug;
 }
@@ -1144,14 +1167,37 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
   }
 
   const orderedMasters = topologicalSortGroupMasters(selectedMembers);
-  const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
   const includeGuide = mode === "guide" || mode === "combined";
   const includeData = mode === "data" || mode === "combined";
   const includeEmpty = opts.includeEmpty === undefined ? true : Boolean(opts.includeEmpty);
+  const fileName = `Group_${groupNumber}_${mode}.xlsx`;
+  const cacheKey = buildExportCacheKey(
+    "grp-xlsx",
+    cid,
+    groupNumber,
+    wantsAll ? ["ALL"] : orderedMasters.map((m) => m.code || m.slug),
+    mode,
+    dataScope,
+    includeEmpty
+  );
+  const cachedBuf = excelCache.get(cacheKey);
+  if (cachedBuf) {
+    return {
+      buffer: cachedBuf,
+      fileName,
+      groupNumber,
+      mode,
+      dataScope,
+      sheetNames: [],
+      formCount: orderedMasters.length,
+      cacheHit: true
+    };
+  }
 
-  const [existingBySlug] = await Promise.all([
-    includeData && dataScope === "existing" ? fetchGroupExistingRecords(pool, cid, orderedMasters) : Promise.resolve(new Map())
-  ]);
+  const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
+  const existingBySlug = (includeData && dataScope === "existing")
+    ? await fetchGroupExistingRecords(pool, cid, orderedMasters)
+    : new Map();
 
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA Logistics ERP";
@@ -1190,20 +1236,18 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       }
     }
     const targetArr = [...lookupTargets];
-    await Promise.all(
-      targetArr.map(async (target) => {
-        try {
-          if (!pool) {
-            lookupDataMap.set(target, []);
-            return;
-          }
-          const resLkp = await deps.fetchLookupResult(pool, cid, target, { activeOnly: false, limit: 500 });
-          lookupDataMap.set(target, Array.isArray(resLkp?.records) ? resLkp.records : []);
-        } catch {
+    await runInBatches(targetArr, 3, async (target) => {
+      try {
+        if (!pool) {
           lookupDataMap.set(target, []);
+          return;
         }
-      })
-    );
+        const resLkp = await deps.fetchLookupResult(pool, cid, target, { activeOnly: false, limit: 500 });
+        lookupDataMap.set(target, Array.isArray(resLkp?.records) ? resLkp.records : []);
+      } catch {
+        lookupDataMap.set(target, []);
+      }
+    });
     // Reserve lookup sheet names after reserving data/guide sheets later? Better reserve consistently:
     // We reserve GROUP_GUIDE first, then GUIDE_*, then *_DATA, then *_LOOKUP so names never collide.
   }
@@ -1725,8 +1769,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
     }
   }
 
-  const buffer = Buffer.from(await wb.xlsx.writeBuffer());
-  const fileName = `Group_${groupNumber}_${mode}.xlsx`;
+  const buffer = excelCache.set(cacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
   return {
     buffer,
     fileName,
@@ -1784,8 +1827,36 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
   }
 
   const ordered = topologicalSortGroupMasters(selected);
-  const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
   const scopeLabel = groupFilter === "ALL" ? "AllGroups" : `Group_${groupFilter}`;
+  const guideCacheKey = format !== "json"
+    ? buildExportCacheKey(
+        "bulk-guide",
+        cid,
+        groupFilter,
+        wantsAll ? ["ALL"] : ordered.map((m) => m.code || m.slug),
+        format,
+        "guide",
+        true
+      )
+    : "";
+  if (guideCacheKey) {
+    const cachedGuide = excelCache.get(guideCacheKey);
+    if (cachedGuide) {
+      return {
+        format,
+        buffer: cachedGuide,
+        fileName: `RAJA_ERP_Form_Guides_${scopeLabel}.${format}`,
+        contentType: format === "docx"
+          ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        sheetNames: [],
+        formCount: ordered.length,
+        cacheHit: true
+      };
+    }
+  }
+
+  const counts = pool ? await fetchAllMasterCounts(pool, cid) : {};
 
   const guideItems = ordered.map((m, idx) => {
     const profile = relEngine.getMasterProfile(m.slug) || { parents: m.parents || [], children: m.children || [] };
@@ -1965,7 +2036,7 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
       g.commonErrors.forEach((er, i) => ws.addRow([i + 1, safeExcelCell(er.title), safeExcelCell(er.cause), safeExcelCell(er.fix)]));
     }
 
-    const buffer = Buffer.from(await wb.xlsx.writeBuffer());
+    const buffer = excelCache.set(guideCacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
     return {
       format: "xlsx",
       buffer,
@@ -2134,7 +2205,7 @@ async function buildBulkGuideExport(pool, cid, opts = {}) {
     title: `RAJA ERP Form Guides (${scopeLabel})`,
     sections: [{ properties: {}, children }]
   });
-  const buffer = await Packer.toBuffer(doc);
+  const buffer = excelCache.set(guideCacheKey, Buffer.from(await Packer.toBuffer(doc)));
   return {
     format: "docx",
     buffer,

@@ -2067,7 +2067,7 @@
       ]
     },
     {
-      slug: "transit_point", code: "TRP-01", group: "14", title: "Transit Point Master",
+      slug: "transit_point", code: "TPT-01", group: "14", title: "Transit Point Master",
       idLabel: "Transit Point ID", codeField: "transit_point_code", nameField: "transit_point_name",
       fields: [
         f("transit_point_code", "Transit Point Code", "text", { req: true, placeholder: "e.g. TRP-SUR", sample: "TRP-SUR" }),

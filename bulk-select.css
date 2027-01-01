@@ -146,3 +146,57 @@ tr.bs-selected > td {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* Shared inline & bulk register status controls */
+.erp-bulk-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.erp-bulk-status-sel {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #94a3b8;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #0f172a;
+  font: 700 11.5px "Plus Jakarta Sans", system-ui, sans-serif;
+  cursor: pointer;
+}
+.erp-row-status-sel {
+  min-width: 92px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #0f172a;
+  font: 700 11px "Plus Jakarta Sans", system-ui, sans-serif;
+  cursor: pointer;
+}
+.erp-row-status-sel.is-active {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+.erp-row-status-sel.is-draft {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+.erp-row-status-sel.is-inactive {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.erp-row-status-sel.is-other {
+  background: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #075985;
+}
+.erp-row-status-sel:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
