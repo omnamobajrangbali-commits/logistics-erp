@@ -687,7 +687,7 @@
 
     function renderKpis() {
       const s = graph?.summary || {};
-      const dirTotal = s.totalDirectoryEntries ?? 219;
+      const dirTotal = s.totalDirectoryEntries ?? 217;
       const target = s.prescribedTarget ?? 225;
       const pending = Math.max(0, target - dirTotal);
       const kpis = [

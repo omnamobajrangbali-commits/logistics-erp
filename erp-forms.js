@@ -1865,13 +1865,67 @@ function renderCentralizedMasterWorkspace(host){
  const initialLastGroup=initialLastItem
   ?standardMasterGroups.find(g=>g.id===initialLastItem.groupId)
   :(initialLast?.group?standardMasterGroups.find(g=>g.id===initialLast.group||g.num===String(initialLast.group).padStart(2,"0")):null);
+ const DIR_MODE_KEY="raja_erp_mst_dir_mode";
+ const readDirMode=()=>{try{return localStorage.getItem(DIR_MODE_KEY)==="advanced"?"advanced":"simple";}catch{return "simple";}};
+ const saveDirMode=m=>{try{localStorage.setItem(DIR_MODE_KEY,m);}catch{}};
+ let dirMode=readDirMode(); // "simple" (default) | "advanced"
+
+ const CORE_MASTER_CODES=new Set([
+  "CMP-01","BRN-01","BU-01","DEP-01","DIV-01","EMP-01",
+  "GL-01","ACG-01","BNK-01","CSH-01","CST-CTR","PRF-CTR",
+  "PRT-01","CRC-01","WRK-01",
+  "VHC-01","VHC-CAT","VHC-TYP","VHC-MAK","VHC-MOD",
+  "CMT-01","INS-01","INP-01",
+  "DRV-01","HLP-01",
+  "RTE-01","LOC-01","GDS-01","CTR-01","STE-01","DST-02","CTY-02","PIN-01",
+  "FLP-01","VHC-FUL","FLS-01","FLC-01",
+  "MNC-01","MNT-01","TYB-01","TYM-01","TYS-01",
+  "ITM-01","WHS-01","STR-01","UOM-01",
+  "TPL-01","FTA-01","EXC-01",
+  "LDP-01","ULP-01","TRP-01","PRK-01",
+  "ACT-01","ICT-01","DCT-01","DCC-01","DDT-01"
+ ]);
+ const CONFIG_MASTER_CODES=new Set([
+  "ADM-01","FY-01","HOL-01","SHF-01","APW-01","NUM-01",
+  "TCM-01","GST-001","TAX-01","VTY-01","CRL-01","BHD-01","PTR-01","PMD-01","CUR-01",
+  "VPT-01","CCR-01","LSM-01",
+  "CPA-01","DEA-01","ISA-01",
+  "FLR-01","FCS-01","FLT-01","FPM-01","FLI-01",
+  "PVM-01","SVI-01","MEM-01",
+  "ICV-01","SVM-01","ROL-01","SIT-01","SAR-01",
+  "EXA-01","ELM-01","EAL-01","FTB-01","TLC-01",
+  "ATT-01","NFT-01","ALT-01","RMF-01","EMT-01","SMT-01","NTM-01"
+ ]);
+ const classifyMasterItem=it=>{
+  const c=String(it.activeCode||it.seqCode||"").toUpperCase();
+  if(CORE_MASTER_CODES.has(c))return "core";
+  if(CONFIG_MASTER_CODES.has(c))return "config";
+  return "supporting";
+ };
+ const SHARED_BADGE_MAP={
+  "CAD-01":{label:"In PRT-01",cls:"is-party",tip:"Address is managed inside Party Profile (PRT-01) — click to view legacy std entries"},
+  "CCN-01":{label:"In PRT-01",cls:"is-party",tip:"Contact is managed inside Party Profile (PRT-01) — click to view legacy std entries"},
+  "VAD-01":{label:"In PRT-01",cls:"is-party",tip:"Address is managed inside Party Profile (PRT-01) — click to view legacy std entries"},
+  "VCN-01":{label:"In PRT-01",cls:"is-party",tip:"Contact is managed inside Party Profile (PRT-01) — click to view legacy std entries"},
+  "DDT-01":{label:"Driver Docs",cls:"is-doc",tip:"Strictly for Driver Document Types (separate from Vehicle Compliance & central DCT-01)"},
+  "DCT-01":{label:"Central Docs",cls:"is-doc",tip:"Central Document Type catalog across ERP modules"}
+ };
+ const PARTY_ROLE_BY_NAME={
+  "customer master":"CUSTOMER",
+  "consignor master":"CONSIGNOR",
+  "consignee master":"CONSIGNEE",
+  "vendor master":"SUPPLIER",
+  "transport contractor master":"TRANSPORTER"
+ };
+ const sharedCodesSet=new Set(["ADM-01","GST-001","TAX-01","PRT-01","INP-01","VHC-FUL","WHS-01"]);
+
  let selectedGroupId=(initialLastGroup||firstActiveGroup)?(initialLastGroup||firstActiveGroup).id:"";
  let activeFilter="ALL"; // "ALL" | "ACTIVE" | "PLANNED"
  let searchQuery="";
  let focusedActiveKey=initialLastItem?.key||"";
 
  host.innerHTML=`
-  <section class="ef-window mst2-shell" id="efMstHub" data-form-code="MST-HUB" aria-label="Master Directory">
+  <section class="ef-window mst2-shell ${dirMode==="simple"?"is-simple-mode":""}" id="efMstHub" data-form-code="MST-HUB" data-dir-mode="${dirMode}" aria-label="Master Directory">
    <header class="mst2-topbar">
     <div class="mst2-brand">
      <span class="mst2-brand-main">RAJA LOGISTICS ERP</span>
@@ -1881,14 +1935,18 @@ function renderCentralizedMasterWorkspace(host){
     <div class="mst2-search-wrap">
      <input type="text" id="efMstSearch" name="master_folder_search" aria-label="Jump to any master" class="mst2-search" autocomplete="off" placeholder="Jump to any master (Ctrl+K), e.g. GST Rate, Vehicle, Party...">
     </div>
-    <div class="mst2-seg" role="tablist" aria-label="Master visibility filter">
+    <div class="mst2-mode-seg" role="tablist" aria-label="Directory display mode">
+     <button type="button" role="tab" aria-selected="${dirMode==="simple"?"true":"false"}" class="mst2-mode-btn ${dirMode==="simple"?"is-on":""}" data-mst-mode="simple" title="Simplified view showing Core, Supporting &amp; Config sections cleanly">Simple</button>
+     <button type="button" role="tab" aria-selected="${dirMode==="advanced"?"true":"false"}" class="mst2-mode-btn ${dirMode==="advanced"?"is-on":""}" data-mst-mode="advanced" title="Full view with all 217 entries, technical codes, organogram &amp; dependency tools">Advanced</button>
+    </div>
+    <div class="mst2-seg mst2-adv-only" role="tablist" aria-label="Master visibility filter">
      <button type="button" role="tab" aria-selected="false" class="mst2-seg-btn" data-mst-filter="ACTIVE">Active (${activeFolders})</button>
      <button type="button" role="tab" aria-selected="true" class="mst2-seg-btn is-on" data-mst-filter="ALL">All (${totalFolders})</button>
      <button type="button" role="tab" aria-selected="false" class="mst2-seg-btn" data-mst-filter="PLANNED">Reserved (${reservedFolders})</button>
     </div>
-    <button type="button" id="efMstGuideBtn" class="mst2-seg-btn" style="border:1px solid #38bdf8;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open Master Form Guide &amp; Connection Analyzer (DOC-01)">? Form Guide (218)</button>
-    <button type="button" id="efMstRelMapBtn" class="mst2-seg-btn" style="border:1px solid #38bdf8;border-radius:2px;background:#0284c7;color:#ffffff;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open interactive Master Relationship Map (MRM-01)">⇄ Relationship Map</button>
-    <button type="button" id="efMstDepMapBtn" class="mst2-seg-btn" style="border:1px solid #486680;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;" title="Download full 16-Module Master Dependency Map as Excel">↓ Dependency Map</button>
+    <button type="button" id="efMstGuideBtn" class="mst2-seg-btn mst2-adv-only" style="border:1px solid #38bdf8;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open Master Form Guide &amp; Connection Analyzer (DOC-01)">? Form Guide (217)</button>
+    <button type="button" id="efMstRelMapBtn" class="mst2-seg-btn mst2-adv-only" style="border:1px solid #38bdf8;border-radius:2px;background:#0284c7;color:#ffffff;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open interactive Master Relationship Map (MRM-01)">⇄ Relationship Map</button>
+    <button type="button" id="efMstDepMapBtn" class="mst2-seg-btn mst2-adv-only" style="border:1px solid #486680;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;" title="Download full 16-Module Master Dependency Map as Excel">↓ Dependency Map</button>
    </header>
 
    <div class="mst2-body">
@@ -1960,6 +2018,11 @@ function renderCentralizedMasterWorkspace(host){
    });
    focusedActiveKey=item.key;
    window.erpTrackFormVisit?.(item.activeCode||item.seqCode,stdSchema?.title||item.name);
+   if(String(item.activeCode||"").toUpperCase()==="PRT-01"){
+    const initRole=PARTY_ROLE_BY_NAME[String(item.name||"").trim().toLowerCase()]||"";
+    partyMaster({forceSameTab:true,initialRole:initRole});
+    return;
+   }
    actions[item.activeCode]();
    return;
   }
@@ -2078,7 +2141,7 @@ function renderCentralizedMasterWorkspace(host){
      <div class="mst2-gh-right">
       <div class="mst2-gh-actions">
        ${lastPillHtml}
-       <button type="button" class="mst2-grp-xlsx-btn" id="efMstGrpExcelBtn" data-grp-num="${escHtml(grp.num)}" title="Download Selective Excel Data &amp; Guide Workbook for Group ${escHtml(grp.num)} (${escHtml(grp.title)})">Group Excel &amp; Guide</button>
+       <button type="button" class="mst2-grp-xlsx-btn mst2-adv-only" id="efMstGrpExcelBtn" data-grp-num="${escHtml(grp.num)}" title="Download Selective Excel Data &amp; Guide Workbook for Group ${escHtml(grp.num)} (${escHtml(grp.title)})">Group Excel &amp; Guide</button>
       </div>
       <strong>${grpAct} Active / ${grpAll.length} Total</strong>
       <span>${escHtml(branchName)}${branchCode?" · "+escHtml(branchCode):""}</span>
@@ -2087,11 +2150,14 @@ function renderCentralizedMasterWorkspace(host){
    // All header/content click events are delegated on `host` so re-renders never detach them.
 
   let bodyHtml="";
+  if(dirMode==="simple"){
+   bodyHtml+=`<div class="mst2-mode-banner"><span><strong>Simple Mode</strong> · All 16 Master Groups organized into Core, Supporting &amp; Configuration Masters. Duplicate navigation &amp; technical diagrams are tucked into Advanced Mode.</span><button type="button" data-mst-mode="advanced">Switch to Advanced Mode (${totalFolders})</button></div>`;
+  }
   let activeHier=null;
   let activeGraph=null;
   const tierNames=["Tier 1 · Roots","Tier 2 · Mid","Tier 3 · Downstream","Tier 4 · Leaf","Tier 5 · Ext"];
   const tierHints=["Independent / create first","Links to Tier 1","Links to Tier 1–2","Deepest dependent masters","Extended / unified views"];
-  if(!q && window.erpMasterRelEngine?.buildGraph && window.erpMasterRelEngine?.computeGroupHierarchy){
+  if(dirMode==="advanced" && !q && window.erpMasterRelEngine?.buildGraph && window.erpMasterRelEngine?.computeGroupHierarchy){
    const grp=standardMasterGroups.find(g=>g.id===selectedGroupId)||standardMasterGroups[0];
    activeGraph=window.erpMasterRelEngine.buildGraph();
    activeHier=window.erpMasterRelEngine.computeGroupHierarchy(activeGraph,grp.num);
@@ -2104,7 +2170,7 @@ function renderCentralizedMasterWorkspace(host){
      return tIdx<activeHier.tiers.length-1?rowHtml+`<div class="mst-org-arrow" aria-hidden="true">▼</div>`:rowHtml;
     }).join("");
     bodyHtml+=`
-     <section class="mst-org-preview" aria-label="Group hierarchy organogram preview">
+     <section class="mst-org-preview mst2-adv-only" aria-label="Group hierarchy organogram preview">
       <div class="mst-org-head">
        <div><span class="mst-org-title">Group ${escHtml(grp.num)} Hierarchy Organogram</span><span class="mst-org-sub">${activeHier.members.length} masters · ${activeHier.intraEdges.length} intra-group links · Click any box to inspect</span></div>
        <button type="button" class="mst-org-open-btn" id="efMstMiniOrgOpenBtn" data-org-grp="${escHtml(grp.num)}">Open Full Organogram →</button>
@@ -2117,6 +2183,12 @@ function renderCentralizedMasterWorkspace(host){
    const renderActiveCard=(it,idx,tIdx,parentLabels,codeLabel)=>{
     const isFocused=focusedActiveKey?it.key===focusedActiveKey:idx===0;
     const isLastOpened=Boolean(lastMasterItem && it.key===lastMasterItem.key);
+    const codeU=String(it.activeCode||it.seqCode||"").toUpperCase();
+    const special=SHARED_BADGE_MAP[codeU]||null;
+    const isSharedAlias=sharedCodesSet.has(codeU) && !special;
+    const pillHtml=special
+     ?`<span class="mst2-shared-pill ${special.cls}" title="${escHtml(special.tip)}">${escHtml(special.label)}</span>`
+     :(isSharedAlias&&dirMode==="advanced"?`<span class="mst2-shared-pill" title="Shared master view backed by ${escHtml(codeU)}">Shared View</span>`:"");
     const depText=parentLabels&&parentLabels.length
      ?`Needs: ${parentLabels.slice(0,2).join(", ")}${parentLabels.length>2?` +${parentLabels.length-2}`:""}`
      :(tIdx===0?"Independent / Create first":"");
@@ -2124,14 +2196,46 @@ function renderCentralizedMasterWorkspace(host){
     return `
      <button type="button" class="mst2-row is-active ${tIdx!==null?`t-${tIdx}`:""} ${isFocused?"is-enter-target":""} ${isLastOpened?"is-last-opened":""}" data-mst-key="${it.key}" title="${escHtml(tip)}">
       <span class="mst2-row-main">
-       <span class="mst2-row-name">${codeLabel?`<span class="mst2-row-code">${escHtml(codeLabel)}</span>`:""}${escHtml(it.name)}${isLastOpened?`<span class="mst2-last-badge">LAST OPENED</span>`:""}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
+       <span class="mst2-row-name">${codeLabel?`<span class="mst2-row-code">${escHtml(codeLabel)}</span>`:""}${escHtml(it.name)}${pillHtml}${isLastOpened?`<span class="mst2-last-badge">LAST OPENED</span>`:""}${showGroupTag?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
        ${depText?`<small class="mst2-row-meta">${escHtml(depText)}</small>`:""}
       </span>
       <span class="mst2-row-action">Open [Enter]</span>
      </button>`;
    };
 
-   if(!q && activeHier && activeHier.tiers.length){
+   const catDefs=[
+    {key:"core",label:"Core Masters",hint:"Primary day-to-day business records",cls:"cat-core"},
+    {key:"supporting",label:"Supporting Masters",hint:"Dropdown lookups & classifications",cls:"cat-supporting"},
+    {key:"config",label:"Configuration Masters",hint:"Rules, tax, numbering & templates",cls:"cat-config"}
+   ];
+   const buckets={core:[],supporting:[],config:[]};
+   activeList.forEach(it=>{
+    buckets[classifyMasterItem(it)].push(it);
+   });
+   let globalIdx=0;
+   const renderCatSections=()=>{
+    return catDefs.map(cd=>{
+     const items=buckets[cd.key];
+     if(!items.length)return "";
+     const cards=items.map(it=>renderActiveCard(it,globalIdx++,null,[],it.activeCode)).join("");
+     return `
+      <div class="mst2-cat-block" data-cat-block="${cd.key}">
+       <div class="mst2-cat-head ${cd.cls}">
+        <span>${escHtml(cd.label)}</span>
+        <span class="mst2-cat-count">(${items.length})</span>
+        <span class="mst2-cat-hint">${escHtml(cd.hint)}</span>
+       </div>
+       <div class="mst2-grid">${cards}</div>
+      </div>`;
+    }).join("");
+   };
+
+   if(dirMode==="simple" || q || !(activeHier && activeHier.tiers.length)){
+    bodyHtml+=`
+     <section class="mst2-section" aria-label="Masters grouped into Core, Supporting and Configuration">
+      ${renderCatSections()}
+     </section>`;
+   }else{
     const normTitle=s=>String(s||"").toLowerCase().replace(/\([^)]*\)/g,"").replace(/\bmaster\b/g,"").replace(/[^a-z0-9]+/g," ").trim();
     const bySlug=new Map();
     const byTitle=new Map();
@@ -2164,17 +2268,26 @@ function renderCentralizedMasterWorkspace(host){
      const parents=matched?(parentsBySlug.get(matched.slug)||[]):[];
      const codeLbl=matched?.code||it.activeCode||it.seqCode||"";
      if(!tierBuckets.has(tIdx)) tierBuckets.set(tIdx,[]);
-     tierBuckets.get(tIdx).push({it,tIdx,parents,codeLbl});
+     tierBuckets.get(tIdx).push({it,tIdx,parents,codeLbl,cat:classifyMasterItem(it)});
     });
 
     const sortedTiers=[...tierBuckets.keys()].sort((a,b)=>a-b);
-    let globalIdx=0;
     const groupedHtml=sortedTiers.map(tIdx=>{
      const entries=tierBuckets.get(tIdx);
      entries.sort((a,b)=>a.codeLbl.localeCompare(b.codeLbl)||a.it.name.localeCompare(b.it.name));
      const tLabel=tierNames[tIdx]||`Tier ${tIdx+1}`;
      const tSub=tierHints[tIdx]||"";
-     const cards=entries.map(e=>renderActiveCard(e.it,globalIdx++,tIdx,e.parents,e.codeLbl)).join("");
+     const catOrder=["core","supporting","config"];
+     const catLabels={core:"Core",supporting:"Supporting",config:"Configuration"};
+     const innerHtml=catOrder.map(ck=>{
+      const sub=entries.filter(e=>e.cat===ck);
+      if(!sub.length)return "";
+      return `
+       <div class="mst2-cat-head cat-${ck}" style="margin:6px 0 4px;">
+        <span>${catLabels[ck]} Masters</span><span class="mst2-cat-count">(${sub.length})</span>
+       </div>
+       <div class="mst2-grid">${sub.map(e=>renderActiveCard(e.it,globalIdx++,tIdx,e.parents,e.codeLbl)).join("")}</div>`;
+     }).join("");
      return `
       <div class="mst2-tier-group t-${tIdx}">
        <div class="mst2-tier-head t-${tIdx}">
@@ -2182,22 +2295,14 @@ function renderCentralizedMasterWorkspace(host){
         <span class="mst2-tier-count">${entries.length} master${entries.length===1?"":"s"}</span>
         ${tSub?`<span class="mst2-tier-hint">${escHtml(tSub)}</span>`:""}
        </div>
-       <div class="mst2-grid">${cards}</div>
+       ${innerHtml}
       </div>`;
     }).join("");
 
     bodyHtml+=`
-     <section class="mst2-section" aria-label="Active masters grouped by tier">
-      <div class="mst2-sec-label is-active">ACTIVE MASTERS (${activeList.length}) · TIER-WISE (${sortedTiers.length} TIER${sortedTiers.length===1?"":"S"})</div>
+     <section class="mst2-section" aria-label="Active masters grouped by tier and category">
+      <div class="mst2-sec-label is-active">ACTIVE MASTERS (${activeList.length}) · TIER &amp; CATEGORY VIEW (${sortedTiers.length} TIER${sortedTiers.length===1?"":"S"})</div>
       <div class="mst2-tier-stack">${groupedHtml}</div>
-     </section>`;
-   }else{
-    bodyHtml+=`
-     <section class="mst2-section" aria-label="Active masters">
-      <div class="mst2-sec-label is-active">ACTIVE MASTERS (${activeList.length})</div>
-      <div class="mst2-grid">
-       ${activeList.map((it,idx)=>renderActiveCard(it,idx,null,[],it.activeCode)).join("")}
-      </div>
      </section>`;
    }
   }else if(activeFilter==="ACTIVE"){
@@ -2839,6 +2944,21 @@ function renderCentralizedMasterWorkspace(host){
  host._efMstClickHandler=(ev)=>{
   const t=ev.target;
   if(!t||typeof t.closest!=="function")return;
+  const modeBtn=t.closest("[data-mst-mode]");
+  if(modeBtn&&host.contains(modeBtn)){
+   const nextMode=modeBtn.dataset.mstMode==="advanced"?"advanced":"simple";
+   dirMode=nextMode;
+   saveDirMode(nextMode);
+   hub?.classList.toggle("is-simple-mode",nextMode==="simple");
+   hub?.setAttribute("data-dir-mode",nextMode);
+   host.querySelectorAll(".mst2-mode-btn[data-mst-mode]").forEach(b=>{
+    const on=b.dataset.mstMode===nextMode;
+    b.classList.toggle("is-on",on);
+    b.setAttribute("aria-selected",on?"true":"false");
+   });
+   renderAll();
+   return;
+  }
   const grpExcelBtn=t.closest("#efMstGrpExcelBtn, .mst2-grp-xlsx-btn");
   if(grpExcelBtn&&host.contains(grpExcelBtn)){
    if(ev.__efGrpExcelHandled)return;
@@ -3681,11 +3801,19 @@ function partyMaster(opts={}){
  if(!host)return;
  host.innerHTML='<section class="ef-window ef-saas-module" id="efPartyMaster" data-form-code="PRT-01"><header class="ef-title"><span>MASTER · PARTY MASTER (PRT-01)</span><span class="erp-form-id-badge">COMPANY-WIDE PARTY REGISTER</span><div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="partyTcodeJump">T-CODE</button><button type="button" class="ef-back-to-fy erp-icon-btn is-dark" id="partyCloseBtn">×</button></div></header><div class="ef-company-context ldm-context-bar"><div class="ldm-company-meta"><span>MASTER &gt; PARTY MASTER GROUP</span><strong>'+ (document.documentElement.dataset.activeCompanyName||"SELECTED COMPANY") +'</strong><small>ONE BUSINESS PARTY · MULTIPLE BUSINESS ROLES</small></div><div class="ldm-top-cta-wrap"><button type="button" id="partyRefreshBtn" class="ldm-btn-secondary erp-refresh-circle-btn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button><button type="button" id="partyNewBtn" class="ldm-new-lead-btn">+ NEW PARTY</button></div></div><div id="partyStatus" class="ldm-status-wrap" aria-live="polite"></div><div id="partyRegisterView" class="ef-saas-register-view"><div class="ef-register-card"><div class="ef-register-card-head"><div><h3>PARTY REGISTER</h3><p>Reusable Customer, Supplier, Transporter, Consignor and Consignee identity register.</p></div><span class="ef-section-pill" id="partyCount">0 Parties</span></div><div class="ef-table-wrap"><table class="ef-table ef-saas-table" id="partyTable"><thead><tr><th class="bs-check-col"><input type="checkbox" class="bs-check bs-check-all" aria-label="Select all parties"></th><th>Party Code</th><th>Legal / Trade Name</th><th>Business Roles</th><th>Industry</th><th>Phone</th><th>Status</th><th>Action</th></tr></thead><tbody id="partyRows"></tbody></table></div></div></div><div id="partyFormView" class="ef-saas-form-view" hidden><div class="ef-branch-form-toolbar"><div><span>PRT-01 · PARTY MASTER</span><strong id="partyFormTitle">ADD NEW PARTY</strong><small class="ef-code">PARTY CODE: <b id="partyCode">AUTO ON SAVE</b></small></div><div class="ef-form-toolbar-actions"><button type="button" id="partyBackBtn" class="ldm-btn-toolbar-back">Back to Register</button><button type="submit" form="partyMainForm" class="ldm-btn-toolbar-save">Save Party</button></div></div><form id="partyMainForm" class="ldm-card-body" novalidate><nav class="ef-tabs ef-branch-section-tabs" role="tablist"><button type="button" class="active" data-party-tab="identity">01 · IDENTITY & ROLES</button><button type="button" data-party-tab="contact">02 · CONTACT & ADDRESS</button><button type="button" data-party-tab="statutory">03 · TAX REGISTRATION</button><button type="button" data-party-tab="commercial">04 · ACCOUNTING & SUPPLIER</button></nav><section class="ef-register-card ldm-section-card" data-party-page="identity"><div class="ldm-grid-3"><label class="ef-field"><span>LEGAL / REGISTERED NAME *</span><input id="partyLegalName" maxlength="240" required></label><label class="ef-field"><span>TRADE NAME</span><input id="partyTradeName" maxlength="240"></label><label class="ef-field"><span>CONSTITUTION</span><input id="partyConstitution" maxlength="80" placeholder="Private Limited / Partnership"></label><label class="ef-field"><span>INDUSTRY / SECTOR</span><input id="partyIndustry" maxlength="160"></label><label class="ef-field"><span>NATURE OF BUSINESS</span><input id="partyNature" maxlength="500"></label><label class="ef-field"><span>PAN</span><input id="partyPan" maxlength="10" placeholder="ABCDE1234F"></label><label class="ef-field"><span>CIN / LLPIN</span><input id="partyCin" maxlength="32"></label><label class="ef-field"><span>UDYAM NUMBER</span><input id="partyUdyam" maxlength="32"></label><label class="ef-field"><span>TAN</span><input id="partyTan" maxlength="10"></label><label class="ef-field"><span>PRIMARY EMAIL</span><input id="partyEmail" type="email" maxlength="180"></label><label class="ef-field"><span>PRIMARY PHONE</span><input id="partyPhone" maxlength="30"></label><label class="ef-field"><span>WEBSITE</span><input id="partyWebsite" maxlength="240"></label><label class="ef-field"><span>PARTY STATUS</span><select id="partyStatusSelect"><option>Active</option><option>On Hold</option><option>Blocked</option><option>Inactive</option></select></label></div><div class="ef-register-card-head"><div><h3>BUSINESS ROLES</h3><p>One party can have more than one role.</p></div></div><div class="ldm-grid-3" id="partyRoleChoices"><label><input type="checkbox" name="partyRole" value="CUSTOMER"> CUSTOMER</label><label><input type="checkbox" name="partyRole" value="SUPPLIER"> SUPPLIER</label><label><input type="checkbox" name="partyRole" value="TRANSPORTER"> TRANSPORTER</label><label><input type="checkbox" name="partyRole" value="CONSIGNOR"> CONSIGNOR</label><label><input type="checkbox" name="partyRole" value="CONSIGNEE"> CONSIGNEE</label><label><input type="checkbox" name="partyRole" value="OTHER"> OTHER</label></div><label class="ef-field"><span>REMARKS</span><textarea id="partyRemarks" rows="2" maxlength="2000"></textarea></label></section><section class="ef-register-card ldm-section-card" data-party-page="contact" hidden><h3>PRIMARY CONTACT</h3><div class="ldm-grid-3"><label class="ef-field"><span>CONTACT PERSON</span><input id="partyContactName" maxlength="180"></label><label class="ef-field"><span>DESIGNATION</span><input id="partyContactDesignation" maxlength="120"></label><label class="ef-field"><span>DEPARTMENT</span><input id="partyContactDepartment" maxlength="120"></label><label class="ef-field"><span>CONTACT PHONE</span><input id="partyContactPhone" maxlength="30"></label><label class="ef-field"><span>ALTERNATE PHONE</span><input id="partyContactAltPhone" maxlength="30"></label><label class="ef-field"><span>CONTACT EMAIL</span><input id="partyContactEmail" type="email" maxlength="180"></label></div><h3>REGISTERED / PRIMARY ADDRESS</h3><div class="ldm-grid-3"><label class="ef-field"><span>ADDRESS LINE 1</span><input id="partyAddress1" maxlength="240"></label><label class="ef-field"><span>ADDRESS LINE 2</span><input id="partyAddress2" maxlength="240"></label><label class="ef-field"><span>LANDMARK</span><input id="partyLandmark" maxlength="180"></label><label class="ef-field"><span>CITY</span><input id="partyCity" maxlength="120"></label><label class="ef-field"><span>DISTRICT</span><input id="partyDistrict" maxlength="120"></label><label class="ef-field"><span>STATE</span><input id="partyState" maxlength="120"></label><label class="ef-field"><span>STATE CODE</span><input id="partyStateCode" maxlength="4"></label><label class="ef-field"><span>PIN CODE</span><input id="partyPincode" maxlength="10"></label><label class="ef-field"><span>COUNTRY</span><input id="partyCountry" maxlength="80" value="India"></label></div></section><section class="ef-register-card ldm-section-card" data-party-page="statutory" hidden><h3>TAX REGISTRATION</h3><div class="ldm-grid-3"><label class="ef-field"><span>REGISTRATION TYPE</span><select id="partyTaxType"><option value="GSTIN">GSTIN</option><option value="TAN">TAN</option><option value="IEC">IEC</option><option value="OTHER">OTHER</option></select></label><label class="ef-field"><span>REGISTRATION NUMBER</span><input id="partyTaxNumber" maxlength="40"></label><label class="ef-field"><span>STATE CODE</span><input id="partyTaxStateCode" maxlength="4"></label></div><p>More than one registration can be added in the full register workflow; this entry captures the primary registration.</p></section><section class="ef-register-card ldm-section-card" data-party-page="commercial" hidden><h3>ACCOUNTING PROFILE</h3><div class="ldm-grid-3"><label class="ef-field"><span>LEDGER NAME</span><input id="partyLedgerName" maxlength="180"></label><label class="ef-field"><span>ACCOUNTING GROUP</span><input id="partyAccountingGroup" maxlength="120" placeholder="Trade Receivable / Trade Payable"></label><label class="ef-field"><span>PAYMENT TERMS</span><input id="partyPaymentTerms" maxlength="40" placeholder="Advance / To-Pay / Credit"></label><label class="ef-field"><span>CREDIT LIMIT</span><input id="partyCreditLimit" type="number" min="0" step="0.01" value="0"></label><label class="ef-field"><span>CREDIT DAYS</span><input id="partyCreditDays" type="number" min="0" step="1" value="0"></label><label class="ef-field"><span>BILLING CURRENCY</span><input id="partyCurrency" maxlength="8" value="INR"></label></div><h3>SUPPLIER DETAILS</h3><div class="ldm-grid-3"><label class="ef-field"><span>SUPPLY CATEGORIES (COMMA SEPARATED)</span><input id="partySupplyCategories" placeholder="Fuel, Vehicle Parts, Repairing"></label><label class="ef-field"><span>GOODS / SERVICES SUPPLIED</span><input id="partySupplyDescription" maxlength="1000"></label><label class="ef-field"><span>SUPPLIER PAYMENT TERMS</span><input id="partySupplierTerms" maxlength="40"></label><label class="ef-field"><span>BANK NAME</span><input id="partyBankName" maxlength="160"></label><label class="ef-field"><span>ACCOUNT HOLDER NAME</span><input id="partyBankHolder" maxlength="180"></label><label class="ef-field"><span>BANK IFSC</span><input id="partyBankIfsc" maxlength="11"></label></div><p>Bank account number is intentionally not collected in this first screen. Supplier verification is controlled separately.</p></section></form></div></section>';
  const $=s=>host.querySelector(s), all=s=>Array.from(host.querySelectorAll(s)), val=id=>$(id)?.value?.trim()||"";
+ const defaultInitialRole=String(opts?.initialRole||"").trim().toUpperCase();
  let editingId=null,currentProfile=null;
  const message=(msg,error=false)=>{const n=$("#partyStatus");if(n){n.textContent=msg||"";n.className="ldm-status-wrap "+(error?"is-error":"is-success");}};
  const switchTab=key=>{all("[data-party-page]").forEach(n=>n.hidden=n.dataset.partyPage!==key);all("[data-party-tab]").forEach(n=>n.classList.toggle("active",n.dataset.partyTab===key));};
  const $$=s=>Array.from(host.querySelectorAll(s));
  const setValue=(id,v)=>{const n=$(id);if(n)n.value=v??"";};
+ if(!host.querySelector(".party-unified-note")){
+  const noteBar=document.createElement("div");
+  noteBar.className="party-unified-note";
+  noteBar.innerHTML='<span><strong>Unified Party Profile:</strong> Customer, Vendor, Consignor, Consignee &amp; Transporter <strong>Contacts, Addresses, GST/Tax &amp; Accounting</strong> are managed together in one place.'+(defaultInitialRole?' · Active View: <b>'+defaultInitialRole+'</b>':'')+'</span>';
+  const formView=$("#partyFormView");
+  if(formView&&formView.parentNode)formView.parentNode.insertBefore(noteBar,formView);
+ }
  const showForm=async id=>{
   editingId=id||null;let p=null;
   if(id){try{p=await api("/api/party-master/"+id);}catch(e){message(e.message,true);return;}}
@@ -3693,8 +3821,10 @@ function partyMaster(opts={}){
   const party=p?.party||{},contact=p?.contacts?.[0]||{},address=p?.addresses?.[0]||{},tax=p?.taxRegistrations?.[0]||{},account=p?.accountingProfile||{},supplier=p?.supplierProfile||{};
   const map={partyLegalName:party.legal_name,partyTradeName:party.trade_name,partyConstitution:party.constitution,partyIndustry:party.industry_sector,partyNature:party.nature_of_business,partyPan:party.pan,partyCin:party.cin_llpin,partyUdyam:party.udyam_number,partyTan:party.tan_number,partyEmail:party.primary_email,partyPhone:party.primary_phone,partyWebsite:party.website,partyStatusSelect:party.party_status||"Active",partyRemarks:party.remarks,partyContactName:contact.contact_name,partyContactDesignation:contact.designation,partyContactDepartment:contact.department,partyContactPhone:contact.phone,partyContactAltPhone:contact.alternate_phone,partyContactEmail:contact.email,partyAddress1:address.address_line1,partyAddress2:address.address_line2,partyLandmark:address.landmark,partyCity:address.city,partyDistrict:address.district,partyState:address.state,partyStateCode:address.state_code,partyPincode:address.pincode,partyCountry:address.country||"India",partyTaxType:tax.registration_type||"GSTIN",partyTaxNumber:tax.registration_number,partyTaxStateCode:tax.state_code,partyLedgerName:account.ledger_name,partyAccountingGroup:account.accounting_group,partyPaymentTerms:account.payment_terms,partyCreditLimit:account.credit_limit??0,partyCreditDays:account.credit_days??0,partyCurrency:account.billing_currency||"INR",partySupplyCategories:Array.isArray(supplier.supply_categories)?supplier.supply_categories.join(", "):"",partySupplyDescription:supplier.goods_or_services_description,partySupplierTerms:supplier.payment_terms,partyBankName:supplier.bank_name,partyBankHolder:supplier.bank_account_name,partyBankIfsc:supplier.bank_ifsc};
   Object.entries(map).forEach(([k,v])=>setValue("#"+k,v));
-  $("#partyCode").textContent=party.party_code||"AUTO ON SAVE";$("#partyFormTitle").textContent=id?"EDIT PARTY":"ADD NEW PARTY";
-  const selected=new Set((p?.roles||[]).map(x=>x.role_code));all('input[name="partyRole"]').forEach(n=>n.checked=selected.has(n.value));
+  $("#partyCode").textContent=party.party_code||"AUTO ON SAVE";$("#partyFormTitle").textContent=id?"EDIT PARTY":(defaultInitialRole?`ADD NEW ${defaultInitialRole}`:"ADD NEW PARTY");
+  const selected=new Set((p?.roles||[]).map(x=>x.role_code));
+  if(!id&&defaultInitialRole)selected.add(defaultInitialRole);
+  all('input[name="partyRole"]').forEach(n=>n.checked=selected.has(n.value));
   $("#partyRegisterView").hidden=true;$("#partyFormView").hidden=false;switchTab("identity");message("");
  };
  const partyBulk=window.erpBulkSelect?.create({

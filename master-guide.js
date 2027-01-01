@@ -362,7 +362,7 @@
             <button type="button" class="mg-tab is-active" data-mg-tab="fields" role="tab">01 · Field Criteria <span class="mg-tab-kbd">Alt+1</span></button>
             <button type="button" class="mg-tab" data-mg-tab="connections" role="tab">02 · Connections <span class="mg-tab-kbd">Alt+2</span></button>
             <button type="button" class="mg-tab" data-mg-tab="howto" role="tab">03 · How to Fill <span class="mg-tab-kbd">Alt+3</span></button>
-            <button type="button" class="mg-tab" data-mg-tab="matrix" role="tab">04 · Full 218 Matrix Export <span class="mg-tab-kbd">Alt+4</span></button>
+            <button type="button" class="mg-tab" data-mg-tab="matrix" role="tab">04 · Full 217 Matrix Export <span class="mg-tab-kbd">Alt+4</span></button>
           </div>
           <div class="mg-panel" id="${uid}_panel"></div>
         </main>
@@ -1063,7 +1063,7 @@
           { combo: "Alt+1", label: "Fields", run: () => { if (!isAlive()) return; activeTab = "fields"; renderTabButtons(); renderPanel(); } },
           { combo: "Alt+2", label: "Connections", run: () => { if (!isAlive()) return; activeTab = "connections"; renderTabButtons(); renderPanel(); } },
           { combo: "Alt+3", label: "How to Fill", run: () => { if (!isAlive()) return; activeTab = "howto"; renderTabButtons(); renderPanel(); } },
-          { combo: "Alt+4", label: "218 Matrix", run: () => { if (!isAlive()) return; activeTab = "matrix"; renderTabButtons(); renderPanel(); } },
+          { combo: "Alt+4", label: "217 Matrix", run: () => { if (!isAlive()) return; activeTab = "matrix"; renderTabButtons(); renderPanel(); } },
           { combo: "Alt+P", label: "Print", run: () => { if (isAlive()) window.print(); } }
         ]
       });

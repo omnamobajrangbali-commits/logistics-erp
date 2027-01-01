@@ -250,8 +250,39 @@
       .map((f) => `<th class="${f.type === "number" ? "is-num" : ""}">${esc(f.label)}</th>`)
       .join("");
 
+    const DRV_SECTIONS = [
+      { key: "drv_identity", label: "Basic Identity", keys: ["driver_code", "driver_name", "father_name", "dob", "aadhaar_no", "driver_category"] },
+      { key: "drv_contact", label: "Contact & Address", keys: ["mobile_number", "alt_mobile", "address"] },
+      { key: "drv_licence", label: "Licence & Compliance", keys: ["licence_number", "licence_class", "licence_type", "licence_valid_to"] },
+      { key: "drv_employment", label: "Employment & Pay", keys: ["employment_type", "joining_date", "salary_type", "driver_status"] },
+      { key: "drv_emergency", label: "Emergency Contact", keys: ["emergency_contact_name", "emergency_contact_no"] }
+    ];
     const fcnApi = window.erpFormCompletionNav;
-    const secGroups = fcnApi?.groupStdMasterFields
+    const secGroups = slug === "driver"
+      ? (() => {
+          const byKey = new Map((schema.fields || []).map((f) => [f.key, f]));
+          const used = new Set();
+          const out = DRV_SECTIONS.map((sec) => {
+            const fields = sec.keys.map((k) => byKey.get(k)).filter(Boolean);
+            fields.forEach((f) => used.add(f.key));
+            return { key: sec.key, label: sec.label, fields };
+          }).filter((g) => g.fields.length);
+          const extra = (schema.fields || []).filter((f) => !used.has(f.key));
+          if (extra.length) out.push({ key: "drv_other", label: "Additional Details", fields: extra });
+          out.push({
+            key: "status",
+            label: "Status & Control",
+            isControl: true,
+            fields: [
+              { key: "status", label: "Status", req: true },
+              { key: "effective_date", label: "Effective Date", req: false },
+              { key: "evidence_ref", label: "Evidence Ref", req: false },
+              { key: "remarks", label: "Remarks", req: false }
+            ]
+          });
+          return out.map((g, idx) => ({ ...g, num: String(idx + 1).padStart(2, "0") }));
+        })()
+      : fcnApi?.groupStdMasterFields
       ? fcnApi.groupStdMasterFields(schema)
       : (() => {
           const cKey = schema.codeField || schema.codeKey || "";
@@ -347,6 +378,27 @@
         </header>
 
         <div class="smx-notice" id="${uid}_notice" hidden role="status" aria-live="polite"></div>
+        ${(() => {
+          const c = String(schema.code || "").toUpperCase();
+          const META_HINTS = {
+            "CAD-01": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Customer addresses are now managed inside the unified Party Profile (PRT-01). Legacy records remain safe here.", btn: "Open Party Profile (PRT-01)", act: "party:CUSTOMER" },
+            "CCN-01": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Customer contacts are now managed inside the unified Party Profile (PRT-01). Legacy records remain safe here.", btn: "Open Party Profile (PRT-01)", act: "party:CUSTOMER" },
+            "VAD-01": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Vendor addresses are now managed inside the unified Party Profile (PRT-01). Legacy records remain safe here.", btn: "Open Party Profile (PRT-01)", act: "party:SUPPLIER" },
+            "VCN-01": { bg: "#ecfdf5", bd: "#a7f3d0", fg: "#065f46", text: "Vendor contacts are now managed inside the unified Party Profile (PRT-01). Legacy records remain safe here.", btn: "Open Party Profile (PRT-01)", act: "party:SUPPLIER" },
+            "DRV-01": { bg: "#eff6ff", bd: "#bfdbfe", fg: "#1e40af", text: "Driver documents (DL, Aadhaar, Medical) are kept strictly under DDT-01 Driver Document Types — separate from Vehicle Compliance (Group 06).", btn: "Open Driver Doc Types (DDT-01)", act: "std:driver_doc_type" },
+            "DDT-01": { bg: "#f5f3ff", bd: "#ddd6fe", fg: "#5b21b6", text: "DDT-01 is strictly for Driver Document Types only. Central ERP document types live in DCT-01, and Vehicle Compliance docs stay in Group 06.", btn: "Open Central Docs (DCT-01)", act: "std:document_type" },
+            "DCT-01": { bg: "#f5f3ff", bd: "#ddd6fe", fg: "#5b21b6", text: "DCT-01 is the central Document Type catalog. Driver document types remain strictly in DDT-01, and Vehicle Compliance stays in Group 06.", btn: "Open Driver Doc Types (DDT-01)", act: "std:driver_doc_type" },
+            "VPT-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Shared Payment Terms Master (PTR-01) supports standard credit terms across both Customers and Vendors.", btn: "Open PTR-01", act: "std:payment_terms" },
+            "CCR-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Shared Payment Terms Master (PTR-01) supports standard credit terms across both Customers and Vendors.", btn: "Open PTR-01", act: "std:payment_terms" },
+            "FPM-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Payment Mode Master (PMD-01) is the canonical shared list of Cash/UPI/NEFT/Card payment modes.", btn: "Open PMD-01", act: "std:payment_mode" },
+            "GDN-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Godowns can be managed as a Warehouse type inside shared WHS-01.", btn: "Open WHS-01", act: "std:warehouse" },
+            "VHC-TYR": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Tyre Size Master (TYS-01) in Group 11 holds the canonical tyre dimensions & ratings.", btn: "Open TYS-01", act: "std:tyre_size" },
+            "BCP-01": { bg: "#fffbeb", bd: "#fde68a", fg: "#92400e", text: "Tip: Check Post Master (CKP-01) tracks general & border checkpoints together.", btn: "Open CKP-01", act: "std:check_post" }
+          };
+          const h = META_HINTS[c];
+          if (!h) return "";
+          return `<div class="smx-ctx-bar" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 12px 0;padding:6px 12px;border:1px solid ${h.bd};background:${h.bg};color:${h.fg};border-radius:4px;font-size:12px;"><span>${esc(h.text)}</span><button type="button" data-smx-jump="${esc(h.act)}" style="border:1px solid ${h.fg};background:#fff;color:${h.fg};border-radius:4px;padding:3px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">${esc(h.btn)} →</button></div>`;
+        })()}
 
         <!-- VIEW 1: [F5] FULL-WIDTH TABULAR REGISTER -->
         <div class="smx-view" id="${uid}_regView" role="tabpanel" aria-labelledby="${uid}_tabReg">
@@ -1755,6 +1807,23 @@
       if (isRelated) loadOptions();
     };
     window.addEventListener("erp:master-updated", onMasterUpdated);
+
+    host.querySelectorAll("[data-smx-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const act = String(btn.dataset.smxJump || "");
+        if (act.startsWith("party:")) {
+          const role = act.slice(6).trim();
+          if (typeof window.erpForms?.openPartyMaster === "function") {
+            window.erpForms.openPartyMaster({ forceSameTab: true, initialRole: role });
+          } else if (typeof window.erpTcodeRouter?.open === "function") {
+            window.erpTcodeRouter.open("PRT-01");
+          }
+        } else if (act.startsWith("std:")) {
+          const targetSlug = act.slice(4).trim();
+          if (targetSlug) open(targetSlug, { forceSameTab: true });
+        }
+      });
+    });
 
     fillForm(null);
     loadOptions();

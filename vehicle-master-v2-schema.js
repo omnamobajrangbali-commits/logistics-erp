@@ -185,8 +185,8 @@
     dt("financial", "loan_start_date", "Loan Start Date", { showWhen: "is_financed" }),
     dt("financial", "loan_end_date", "Loan End Date", { showWhen: "is_financed" }),
     num("financial", "monthly_emi", "Monthly EMI (₹)", { min: 0, showWhen: "is_financed" }),
-    num("financial", "lease_rental", "Lease Rental (₹ / month)", { min: 0 }),
-    txt("financial", "hire_rate_ref", "Hire Rate Reference"),
+    num("financial", "lease_rental", "Lease Rental (₹ / month)", { min: 0, showWhen: "is_leased_or_hired" }),
+    txt("financial", "hire_rate_ref", "Hire Rate Reference", { showWhen: "is_leased_or_hired" }),
 
     // 11. Documents & Attachments
     file("documents", "doc_rc", "Registration Certificate"),

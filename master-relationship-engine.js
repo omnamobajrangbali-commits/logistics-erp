@@ -138,7 +138,8 @@
       createMode: "window",
       links: [
         { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" },
-        { fieldKey: "parent_gl_id", fieldLabel: "Parent Account Group", target: "gl_account", req: false, cardinality: "N:1", selfRef: true, optionalCycleSafe: true }
+        { fieldKey: "parent_gl_id", fieldLabel: "Parent Account Group", target: "gl_account", req: false, cardinality: "N:1", selfRef: true, optionalCycleSafe: true },
+        { fieldKey: "account_group", fieldLabel: "Account Group", target: "account_group", req: false, cardinality: "N:1" }
       ]
     },
     {
@@ -213,10 +214,36 @@
       createMode: "window",
       links: [
         { fieldKey: "company_id", fieldLabel: "Company", target: "company", req: true, cardinality: "N:1" },
-        { fieldKey: "vehicle_class", fieldLabel: "Vehicle Category", target: "vehicle_category", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_category", fieldLabel: "Vehicle Category", target: "vehicle_category", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_type", fieldLabel: "Vehicle Type", target: "vehicle_type", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_make", fieldLabel: "Vehicle Make", target: "vehicle_make", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_model", fieldLabel: "Vehicle Model", target: "vehicle_model", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_variant", fieldLabel: "Vehicle Variant", target: "vehicle_variant", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_body_type", fieldLabel: "Vehicle Body Type", target: "vehicle_body_type", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_goods_type", fieldLabel: "Vehicle Goods Type", target: "vehicle_goods_type", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_usage_type", fieldLabel: "Vehicle Usage Type", target: "vehicle_usage_type", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_status", fieldLabel: "Vehicle Status", target: "vehicle_status", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_ownership_type", fieldLabel: "Vehicle Ownership Type", target: "vehicle_ownership_type", req: false, cardinality: "N:1" },
+        { fieldKey: "vehicle_attachment_type", fieldLabel: "Vehicle Attachment Type", target: "vehicle_attachment_type", req: false, cardinality: "N:1" },
+        { fieldKey: "reg_state", fieldLabel: "Registration State", target: "state", req: false, cardinality: "N:1" },
+        { fieldKey: "engine_type", fieldLabel: "Engine Type", target: "engine_type", req: false, cardinality: "N:1" },
         { fieldKey: "fuel_type", fieldLabel: "Fuel Type", target: "fuel_type", req: false, cardinality: "N:1" },
-        { fieldKey: "manufacturer", fieldLabel: "Vehicle Make", target: "vehicle_make", req: false, cardinality: "N:1" },
-        { fieldKey: "variant_model", fieldLabel: "Vehicle Model", target: "vehicle_model", req: false, cardinality: "N:1" }
+        { fieldKey: "transmission_type", fieldLabel: "Transmission Type", target: "transmission_type", req: false, cardinality: "N:1" },
+        { fieldKey: "axle_configuration", fieldLabel: "Axle Configuration", target: "axle_configuration", req: false, cardinality: "N:1" },
+        { fieldKey: "battery_spec", fieldLabel: "Battery Specification", target: "battery_specification", req: false, cardinality: "N:1" },
+        { fieldKey: "tyre_spec", fieldLabel: "Tyre Specification", target: "tyre_specification", req: false, cardinality: "N:1" },
+        { fieldKey: "owner_id_ref", fieldLabel: "Owner ID Reference", target: "party_master", req: false, cardinality: "N:1" },
+        { fieldKey: "fleet_owner_ref", fieldLabel: "Fleet Owner Reference", target: "party_transporter", req: false, cardinality: "N:1" },
+        { fieldKey: "vendor_ref", fieldLabel: "Vendor Reference", target: "party_vendor", req: false, cardinality: "N:1" },
+        { fieldKey: "insurance_company", fieldLabel: "Insurance Company", target: "insurance_provider", req: false, cardinality: "N:1" },
+        { fieldKey: "insurance_type", fieldLabel: "Insurance Type", target: "insurance_type", req: false, cardinality: "N:1" },
+        { fieldKey: "fastag_bank", fieldLabel: "FASTag Bank", target: "fastag_bank", req: false, cardinality: "N:1" },
+        { fieldKey: "current_branch", fieldLabel: "Current Branch", target: "branch", req: false, cardinality: "N:1" },
+        { fieldKey: "current_location", fieldLabel: "Current Location", target: "location", req: false, cardinality: "N:1" },
+        { fieldKey: "assigned_driver", fieldLabel: "Assigned Driver", target: "driver", req: false, cardinality: "N:1" },
+        { fieldKey: "assigned_bu", fieldLabel: "Assigned Business Unit", target: "business_unit", req: false, cardinality: "N:1" },
+        { fieldKey: "assigned_dept", fieldLabel: "Assigned Department", target: "department", req: false, cardinality: "N:1" },
+        { fieldKey: "loan_provider", fieldLabel: "Loan / Finance Provider", target: "bank_master", req: false, cardinality: "N:1" }
       ]
     },
   ];
@@ -231,11 +258,18 @@
     driver: { canonicalSlug: "employee", code: "EMP-01", title: "Driver / Employee Master", fkTable: "public.employees(employee_id)" }
   };
 
-  // Standard Masters intentionally listed across two groups in the Master Directory (shared without duplication!)
+  // Standard Masters shared across two groups in the Master Directory / relationship graph (without duplication)
   const STD_SHARED_GROUPS = {
     insurance_provider: ["04", "06"],
     fuel_type: ["05", "09"],
-    warehouse: ["12", "14"]
+    warehouse: ["12", "14"],
+    location: ["08", "14"]
+  };
+  // Exact extra cross-group directory slots rendered in erp-forms.js standardMasterGroups (total = 217)
+  const STD_DIR_EXTRA_SLOTS = {
+    insurance_provider: 1,
+    fuel_type: 1,
+    warehouse: 1
   };
 
   // Friendly/shorthand keys mapping to canonical slugs or TARGET_ALIASES
@@ -545,7 +579,7 @@
     const summary = {
       totalGroups: Object.keys(GROUP_NAMES).length,
       totalUniqueMasters: masters.length,
-      totalDirectoryEntries: masters.reduce((acc, m) => acc + Math.max(1, m.directorySlots.length) + (m.sharedGroups.length > 1 ? 1 : 0), 0),
+      totalDirectoryEntries: masters.reduce((acc, m) => acc + Math.max(1, m.directorySlots.length) + (STD_DIR_EXTRA_SLOTS[m.slug] || 0), 0),
       prescribedTarget: 225,
       actualStdMasters: schemas.length,
       actualCoreMasters: CORE_MASTERS.length,

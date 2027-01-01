@@ -5226,3 +5226,133 @@
  .erp-bp-section{page-break-before:always;break-before:page;}
  @page{size:A4;margin:12mm;}
 }
+
+/* === Simple Mode vs Advanced Mode & Core/Supporting/Config Sub-Sections === */
+#companyModuleContainer .mst2-mode-seg{
+ display:inline-flex;
+ align-items:center;
+ border:1px solid #38bdf8;
+ border-radius:4px;
+ overflow:hidden;
+ margin-left:6px;
+ background:#0b1f30;
+ flex-shrink:0;
+}
+#companyModuleContainer .mst2-mode-btn{
+ border:0;
+ background:transparent;
+ color:#bae6fd;
+ font-size:11px;
+ font-weight:700;
+ padding:0 10px;
+ height:26px;
+ cursor:pointer;
+ white-space:nowrap;
+ letter-spacing:.02em;
+ transition:background .15s ease,color .15s ease;
+}
+#companyModuleContainer .mst2-mode-btn:hover{background:rgba(56,189,248,.16);}
+#companyModuleContainer .mst2-mode-btn.is-on{background:#0284c7;color:#ffffff;}
+#companyModuleContainer .mst2-mode-banner{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding:7px 12px;
+ margin-bottom:10px;
+ border:1px solid #bae6fd;
+ background:#f0f9ff;
+ color:#0c4a6e;
+ border-radius:5px;
+ font-size:12px;
+ line-height:1.35;
+}
+#companyModuleContainer .mst2-mode-banner button{
+ border:1px solid #0284c7;
+ background:#0284c7;
+ color:#fff;
+ border-radius:4px;
+ padding:4px 10px;
+ font-size:11px;
+ font-weight:700;
+ cursor:pointer;
+ white-space:nowrap;
+}
+#companyModuleContainer .mst2-mode-banner button:hover{background:#0369a1;}
+#companyModuleContainer .mst2-cat-block{
+ margin-bottom:12px;
+}
+#companyModuleContainer .mst2-cat-head{
+ display:flex;
+ align-items:center;
+ gap:8px;
+ margin:8px 0 6px;
+ padding:4px 8px;
+ border-radius:4px;
+ font-size:11px;
+ font-weight:800;
+ letter-spacing:.05em;
+ text-transform:uppercase;
+}
+#companyModuleContainer .mst2-cat-head.cat-core{background:#eff6ff;color:#1e40af;border-left:3px solid #2563eb;}
+#companyModuleContainer .mst2-cat-head.cat-supporting{background:#f0fdf4;color:#166534;border-left:3px solid #16a34a;}
+#companyModuleContainer .mst2-cat-head.cat-config{background:#fffbeb;color:#92400e;border-left:3px solid #d97706;}
+#companyModuleContainer .mst2-cat-count{
+ font-size:10px;
+ font-weight:700;
+ opacity:.8;
+}
+#companyModuleContainer .mst2-cat-hint{
+ font-size:10.5px;
+ font-weight:500;
+ text-transform:none;
+ letter-spacing:0;
+ opacity:.78;
+ margin-left:auto;
+}
+#companyModuleContainer .mst2-shared-pill{
+ display:inline-block;
+ margin-left:6px;
+ padding:1px 6px;
+ border-radius:3px;
+ font-size:9.5px;
+ font-weight:700;
+ letter-spacing:.02em;
+ background:#e0f2fe;
+ color:#0369a1;
+ border:1px solid #bae6fd;
+ vertical-align:middle;
+}
+#companyModuleContainer .mst2-shared-pill.is-party{
+ background:#ecfdf5;
+ color:#047857;
+ border-color:#a7f3d0;
+}
+#companyModuleContainer .mst2-shared-pill.is-doc{
+ background:#f5f3ff;
+ color:#6d28d9;
+ border-color:#ddd6fe;
+}
+#companyModuleContainer .mst2-shell.is-simple-mode .mst2-adv-only{
+ display:none !important;
+}
+#companyModuleContainer .mst2-shell.is-simple-mode .mst2-row-code,
+#companyModuleContainer .mst2-shell.is-simple-mode .mst2-row-meta{
+ display:none !important;
+}
+#companyModuleContainer .party-unified-note{
+ margin:0 0 10px;
+ padding:7px 12px;
+ border:1px solid #a7f3d0;
+ background:#ecfdf5;
+ color:#065f46;
+ border-radius:6px;
+ font-size:12px;
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ flex-wrap:wrap;
+}
+#companyModuleContainer .party-unified-note strong{font-weight:800;}
+

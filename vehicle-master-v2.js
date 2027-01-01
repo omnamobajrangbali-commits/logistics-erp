@@ -113,6 +113,7 @@
     let rows = [];
     let selectedIds = new Set();
     let lastCheckedIdx = null;
+    let smartView = true;
     let sectionOpen = {};
     S.SECTIONS.forEach((sec) => { sectionOpen[sec.key] = Boolean(sec.defaultOpen); });
     const lookupCache = new Map();
@@ -249,6 +250,7 @@
         <div class="vm2-jumpbar" id="${uid}_jumpbar" ${view === "register" ? "hidden" : ""}>
           ${S.SECTIONS.map((sec) => `<button type="button" class="vm2-jchip ${sectionOpen[sec.key] ? "is-open" : ""}" data-jump="${esc(sec.key)}">${esc(sec.num)} ${esc(sec.title.split(" ")[0])}</button>`).join("")}
           <span class="vm2-jump-spacer"></span>
+          <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-primary" id="${uid}_smartViewBtn" title="Toggle between Smart View (hides irrelevant empty fields) and All Fields">Smart View</button>
           <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_expAllBtn">Expand All</button>
           <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_colAllBtn">Collapse All</button>
         </div>
@@ -439,19 +441,56 @@
       if (view === "register") loadRegister();
     }
 
+    function isEmptyVal(v) {
+      return v === null || v === undefined || String(v).trim() === "";
+    }
+
     function syncConditionalFields() {
+      const bodyTxt = `${formData.vehicle_body_type || ""} ${formData.loading_body_type || ""} ${formData.vehicle_category || ""} ${formData.vehicle_class || ""} ${formData.vehicle_type || ""}`.toLowerCase();
+      const fuelTxt = String(formData.fuel_type || "").toLowerCase();
+      const isTanker = /\b(tanker|liquid|bowser|bulker)\b/.test(bodyTxt);
+      const isContainer = /\b(container|trailer|mxl|sxl|hq|flatbed)\b/.test(bodyTxt);
+      const isEV = /\b(electric|ev|battery)\b/.test(fuelTxt);
+      const isCompanyOwned = String(formData.owner_type || "Company") === "Company" && !formData.is_leased_or_hired;
+
       for (const fld of S.FIELDS) {
-        if (!fld.showWhen) continue;
         const wrap = root.querySelector(`[data-fwrap="${fld.key}"]`);
-        if (wrap) wrap.classList.toggle("is-hidden", !formData[fld.showWhen]);
+        if (!wrap) continue;
+        let hide = false;
+        if (smartView) {
+          if (fld.showWhen && !formData[fld.showWhen] && isEmptyVal(formData[fld.key])) {
+            hide = true;
+          } else if (fld.key === "compartment_count" && !isTanker && isEmptyVal(formData[fld.key])) {
+            hide = true;
+          } else if (fld.key === "container_capacity" && !isContainer && isEmptyVal(formData[fld.key])) {
+            hide = true;
+          } else if ((fld.key === "puc_cert_no" || fld.key === "puc_validity") && isEV && isEmptyVal(formData[fld.key])) {
+            hide = true;
+          } else if ((fld.key === "fleet_owner_ref" || fld.key === "vendor_ref") && isCompanyOwned && isEmptyVal(formData[fld.key])) {
+            hide = true;
+          }
+        }
+        wrap.classList.toggle("is-hidden", hide);
       }
-      // Update Age & Payload / Volume helpers
+
+      const smartBtn = document.getElementById(`${uid}_smartViewBtn`);
+      if (smartBtn) {
+        smartBtn.textContent = smartView ? "Smart View" : "All Fields";
+        smartBtn.classList.toggle("vm2-btn-primary", smartView);
+      }
+
+      // Update Age, Payload & Cargo Volume helpers
       const ageEl = root.querySelector('[data-inp="vehicle_age"]');
       if (ageEl) ageEl.value = calcAge(formData.reg_date);
       const gvw = Number(formData.gvw_kg), unl = Number(formData.unladen_weight_kg);
       if (Number.isFinite(gvw) && gvw > 0 && Number.isFinite(unl) && unl >= 0 && formData.payload_capacity_kg === "") {
         const payEl = root.querySelector('[data-inp="payload_capacity_kg"]');
         if (payEl) payEl.value = String(Math.round((gvw - unl) * 100) / 100);
+      }
+      const lFt = Number(formData.body_length_ft), wFt = Number(formData.body_width_ft), hFt = Number(formData.body_height_ft);
+      if (Number.isFinite(lFt) && lFt > 0 && Number.isFinite(wFt) && wFt > 0 && Number.isFinite(hFt) && hFt > 0 && isEmptyVal(formData.cargo_volume_cbm)) {
+        const volEl = root.querySelector('[data-inp="cargo_volume_cbm"]');
+        if (volEl) volEl.value = String(Math.round(lFt * wFt * hFt * 0.0283168 * 100) / 100);
       }
     }
 
@@ -776,6 +815,7 @@
         const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
         if (inp) inp.value = "";
         closeAllDropdowns();
+        syncConditionalFields();
         return;
       }
 
@@ -797,6 +837,7 @@
         const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
         if (inp) inp.value = pick.dataset.pickName;
         closeAllDropdowns();
+        syncConditionalFields();
         return;
       }
 
@@ -814,6 +855,7 @@
             formData[`${k}_code`] = created.code || created.record_code || "";
             const inp = root.querySelector(`[data-lkp-inp="${k}"]`);
             if (inp) inp.value = formData[k];
+            syncConditionalFields();
           }
         }
         return;
@@ -922,7 +964,16 @@
       const k = ev.target.dataset?.inp;
       if (k) {
         formData[k] = ev.target.value;
-        if (k === "reg_date" || k === "gvw_kg" || k === "unladen_weight_kg") syncConditionalFields();
+        if (
+          k === "reg_date" ||
+          k === "gvw_kg" ||
+          k === "unladen_weight_kg" ||
+          k === "body_length_ft" ||
+          k === "body_width_ft" ||
+          k === "body_height_ft" ||
+          k === "vehicle_class" ||
+          k === "owner_type"
+        ) syncConditionalFields();
         return;
       }
       const lk = ev.target.dataset?.lkpInp;
@@ -930,6 +981,9 @@
         formData[lk] = ev.target.value;
         formData[`${lk}_id`] = "";
         formData[`${lk}_code`] = "";
+        if (lk === "fuel_type" || lk === "vehicle_body_type" || lk === "loading_body_type" || lk === "vehicle_category" || lk === "vehicle_type") {
+          syncConditionalFields();
+        }
         openDropdown(lk, ev.target.value);
       }
     });
@@ -967,6 +1021,11 @@
         return;
       }
       if (ev.target.id === `${uid}_fStatus`) loadRegister();
+      const selK = ev.target.dataset?.inp;
+      if (selK === "vehicle_class" || selK === "owner_type") {
+        formData[selK] = ev.target.value;
+        syncConditionalFields();
+      }
     });
 
     // Direct buttons
@@ -979,6 +1038,7 @@
     document.getElementById(`${uid}_xlsClose`).onclick = () => { xlsModal.hidden = true; };
     document.getElementById(`${uid}_printBtn`).onclick = () => window.print();
     document.getElementById(`${uid}_refreshBtn`).onclick = () => window.runWithButtonRefresh(document.getElementById(`${uid}_refreshBtn`), loadRegister);
+    document.getElementById(`${uid}_smartViewBtn`).onclick = () => { smartView = !smartView; syncConditionalFields(); };
     document.getElementById(`${uid}_expAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, true));
     document.getElementById(`${uid}_colAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, false));
     document.getElementById(`${uid}_expFiltBtn`).onclick = async () => {
@@ -1031,6 +1091,7 @@
       });
     }
 
+    syncConditionalFields();
     loadRegister(true);
   }
 
