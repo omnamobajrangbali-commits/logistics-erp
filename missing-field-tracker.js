@@ -404,31 +404,42 @@
     const dataObj = record?.data && typeof record.data === "object"
       ? record.data
       : (record?.payload && typeof record.payload === "object" ? record.payload : (record || {}));
-
-    let total = 0;
-    let filled = 0;
-    let reqMissing = 0;
-    for (const f of fields) {
-      if (!f || !f.key) continue;
-      if (f.readonly || f.auto || f.type === "hidden" || f.type === "checkbox" || f.type === "radio") continue;
-      total += 1;
-      const v = dataObj[f.key] ?? record?.[f.key];
-      const str = Array.isArray(v) ? v.join(",").trim() : String(v ?? "").trim();
-      if (str && str !== "—" && str !== "-") {
-        filled += 1;
-      } else if (f.req || f.required) {
-        reqMissing += 1;
+    const hasValue = (value) => {
+      if (Array.isArray(value)) return value.length > 0;
+      if (typeof value === "boolean") return value;
+      const str = String(value ?? "").trim();
+      return Boolean(str && str !== "—" && str !== "-" && str.toUpperCase() !== "N/A");
+    };
+    const truthyFlag = (value) => ["1", "true", "yes", "y", "on"].includes(String(value ?? "").trim().toLowerCase());
+    const applicable = (field) => {
+      if (field.showWhen) return truthyFlag(dataObj[field.showWhen]);
+      if (["monthly_emi", "loan_provider", "loan_account_ref", "loan_start_date", "loan_end_date"].includes(field.key)) return truthyFlag(dataObj.is_financed);
+      if (["lease_rental", "lease_agreement_ref", "hire_agreement_ref"].includes(field.key)) return truthyFlag(dataObj.is_leased_or_hired);
+      if (/^national_permit_/.test(field.key) && hasValue(dataObj.state_permit_no)) return false;
+      if (/^state_permit_/.test(field.key) && hasValue(dataObj.national_permit_no)) return false;
+      return true;
+    };
+    let total = 0, filled = 0, reqMissing = 0, docsTotal = 0, docsFilled = 0;
+    for (const field of fields) {
+      if (!field || !field.key || field.readonly || field.auto || field.type === "auto" || field.type === "hidden" || field.type === "checkbox" || field.type === "radio") continue;
+      if (!applicable(field)) continue;
+      const value = dataObj[field.key] ?? record?.[field.key];
+      if (field.type === "file") {
+        docsTotal += 1;
+        if (hasValue(value)) docsFilled += 1;
+        continue;
       }
+      total += 1;
+      if (hasValue(value)) filled += 1;
+      else if (field.req || field.required || field.required === true) reqMissing += 1;
     }
     if (Array.isArray(extraMetaKeys)) {
-      for (const mk of extraMetaKeys) {
+      for (const key of extraMetaKeys) {
         total += 1;
-        const v = record?.[mk] ?? dataObj[mk];
-        const str = String(v ?? "").trim();
-        if (str && str !== "—" && str !== "-") filled += 1;
+        if (hasValue(record?.[key] ?? dataObj[key])) filled += 1;
       }
     }
-    return { filled, total, blank: Math.max(0, total - filled), reqMissing };
+    return { filled, total, blank: Math.max(0, total - filled), reqMissing, docsFilled, docsTotal };
   }
 
   // === REGISTER TABLE COMPLETENESS AUDIT COLUMN ===
