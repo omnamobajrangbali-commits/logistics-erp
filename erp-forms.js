@@ -3908,7 +3908,7 @@ function customerMaster(opts={}){
  $("cstTcodeJump").onclick=()=>window.erpTcodeRouter?.openPalette();
  $("cstCloseBtn").onclick=()=>{if(typeof opts.onClose==="function")opts.onClose();else erpWindowManager.close("CST-01");};
  $("cstBackBtn").onclick=()=>{formView.hidden=true;regView.hidden=false;setBanner(banner,"");};
- $("cstRefreshBtn").onclick=()=>withBtnLock($("cstRefreshBtn"),"Loading...",loadCst);
+ $("cstRefreshBtn").onclick=()=>window.runWithButtonRefresh($("cstRefreshBtn"),loadCst);
 
  function openCstForm(c){
   editId=c?.customer_id||null;
