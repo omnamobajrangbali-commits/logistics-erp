@@ -2055,7 +2055,7 @@
       setView("form");
       el("emp_code").focus();
     };
-    el("empRefreshBtn").onclick = () => { loadOptions(); loadRegister(); };
+    el("empRefreshBtn").onclick = () => window.runWithButtonRefresh(el("empRefreshBtn"), async () => { await loadOptions(); return loadRegister(); });
 
     let searchTimer = null;
     el("empSearch").addEventListener("input", () => {
