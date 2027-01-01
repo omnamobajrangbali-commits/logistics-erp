@@ -87,8 +87,10 @@
     const a = document.createElement("a");
     a.href = u;
     a.download = `RAJA-ERP-${mode === "structure" ? "GL-01-Structure" : "Ledger-Master"}-${fy()}.csv`;
+    a.rel = "noopener";
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(u);
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 4000);
   }
 
   const typeBadge = t => `<span class="glm-badge glm-badge-${esc(String(t || "").toLowerCase())}">${esc(t)}</span>`;

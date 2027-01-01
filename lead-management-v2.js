@@ -1033,21 +1033,26 @@
             const dlCtrl = typeof AbortController === "function" ? new AbortController() : null;
             const dlTimer = dlCtrl ? setTimeout(() => dlCtrl.abort(), 30000) : null;
             try {
-                const response = await fetch("/api/leads/template.xlsx", { credentials: "same-origin", signal: dlCtrl?.signal });
-                if (!response.ok) {
+                const headers = {};
+                const activeCid = String(cid() || document.documentElement.dataset.activeCompanyId || "").trim();
+                if (/^\d+$/.test(activeCid) && Number(activeCid) > 0) headers["x-company-id"] = activeCid;
+                const response = await fetch("/api/leads/template.xlsx", { credentials: "same-origin", cache: "no-store", headers, signal: dlCtrl?.signal });
+                const ct = String(response.headers.get("content-type") || "").toLowerCase();
+                if (!response.ok || ct.includes("application/json") || ct.includes("text/html")) {
                     let detail = null;
-                    try { detail = await response.json(); } catch {}
+                    if (ct.includes("application/json")) { try { detail = await response.json(); } catch {} }
                     throw new Error(detail?.message || detail?.error || `Template download failed (HTTP ${response.status}).`);
                 }
                 const blob = await response.blob();
+                if (!blob || !blob.size) throw new Error("Template file is empty. Please try again.");
                 const objectUrl = URL.createObjectURL(blob);
                 const link = document.createElement("a");
                 link.href = objectUrl;
                 link.download = "RAJA_ERP_Lead_Import_Template.xlsx";
+                link.rel = "noopener";
                 document.body.appendChild(link);
                 link.click();
-                link.remove();
-                URL.revokeObjectURL(objectUrl);
+                setTimeout(() => { link.remove(); URL.revokeObjectURL(objectUrl); }, 10000);
                 message("Lead Import Excel template downloaded.", "is-success");
             } catch (error) {
                 const msg = error?.name === "AbortError"

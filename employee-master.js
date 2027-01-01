@@ -81,19 +81,21 @@
       opts.body = JSON.stringify(postBody);
     }
     const r = await fetch(url, opts);
-    if (!r.ok) {
-      const err = await r.json().catch(() => ({}));
-      throw new Error(err.message || "Download failed");
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    if (!r.ok || (/\.xlsx$/i.test(filename || "") && (ct.includes("application/json") || ct.includes("text/html")))) {
+      const err = ct.includes("application/json") ? await r.json().catch(() => ({})) : {};
+      throw new Error(err.message || err.error || `Download failed (HTTP ${r.status})`);
     }
     const blob = await r.blob();
+    if (!blob || !blob.size) throw new Error("Downloaded file is empty. Please retry.");
     const objUrl = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = objUrl;
     a.download = filename;
+    a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(objUrl); }, 10000);
   }
 
   function fileToDataUrl(file) {

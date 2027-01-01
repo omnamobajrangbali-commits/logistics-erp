@@ -1193,14 +1193,21 @@
       } finally {
         if (timer) clearTimeout(timer);
       }
-      if (!r.ok) throw Error(`Excel download failed (HTTP ${r.status})`);
+      const ct = String(r.headers.get("content-type") || "").toLowerCase();
+      if (!r.ok || (/\.xlsx$/i.test(fallback || "") && (ct.includes("application/json") || ct.includes("text/html")))) {
+        const err = ct.includes("application/json") ? await r.json().catch(() => ({})) : {};
+        throw Error(err?.message || err?.error || `Excel download failed (HTTP ${r.status})`);
+      }
       const blob = await r.blob();
+      if (!blob || !blob.size) throw Error("Downloaded Excel file is empty. Please retry.");
       const a = document.createElement("a");
       const u = URL.createObjectURL(blob);
       a.href = u;
       a.download = fallback;
+      a.rel = "noopener";
+      document.body.appendChild(a);
       a.click();
-      setTimeout(() => URL.revokeObjectURL(u), 1500);
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 10000);
     };
     $("depTemplateBlank").onclick = () =>
       downloadBlob("/api/department-master?format=template&mode=blank", "DEP-01_Department_Blank_Template.xlsx").catch((e) =>
@@ -1351,14 +1358,21 @@
           body: JSON.stringify({ errors: lastImportErrors }),
           signal: ctrl?.signal
         });
-        if (!r.ok) throw Error(`Error report download failed (HTTP ${r.status})`);
+        const ct = String(r.headers.get("content-type") || "").toLowerCase();
+        if (!r.ok || ct.includes("application/json") || ct.includes("text/html")) {
+          const err = ct.includes("application/json") ? await r.json().catch(() => ({})) : {};
+          throw Error(err?.message || err?.error || `Error report download failed (HTTP ${r.status})`);
+        }
         const blob = await r.blob();
+        if (!blob || !blob.size) throw Error("Downloaded error report is empty.");
         const a = document.createElement("a");
         const u = URL.createObjectURL(blob);
         a.href = u;
         a.download = "DEP-01_Import_Errors.xlsx";
+        a.rel = "noopener";
+        document.body.appendChild(a);
         a.click();
-        setTimeout(() => URL.revokeObjectURL(u), 1500);
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 10000);
       } catch (err) {
         const msg = err?.name === "AbortError"
           ? "Request timed out after 30 seconds. Server is busy — please try again."

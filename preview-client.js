@@ -3764,8 +3764,29 @@
             return jsonResponse(200, { success: true, user: DEMO_USER });
         }
 
-        if (parsed.pathname === "/api/leads/template.xlsx" && !window.__erpStaticPreviewNoApi) {
-            return nativeFetch(input, init);
+        const isExcelTemplateReq =
+            parsed.pathname === "/api/leads/template.xlsx" ||
+            /^\/api\/std-masters\/[^/]+\/excel\/template$/i.test(parsed.pathname) ||
+            (parsed.pathname === "/api/department-master" && parsed.searchParams.get("format") === "template") ||
+            /^\/api\/emp-master\/excel\/(template|sample)$/i.test(parsed.pathname) ||
+            parsed.pathname === "/api/vehicle-master-v2/excel/template" ||
+            parsed.pathname === "/api/finance/tax-master/template.xlsx" ||
+            parsed.pathname === "/api/finance/gst-classifications/template.xlsx" ||
+            /^\/api\/finance\/gst-classifications\/tabs\/[^/]+\/template\.xlsx$/i.test(parsed.pathname) ||
+            /^\/api\/tax-compliance\/[^/]+\/template\.xlsx$/i.test(parsed.pathname);
+        if (isExcelTemplateReq && !window.__erpStaticPreviewNoApi) {
+            const sendTpl = () => nativeFetch(input, { ...init, credentials: "same-origin" });
+            let tplRes = await sendTpl();
+            if (tplRes.status === 401 && isDemoActive()) {
+                await nativeFetch("/api/auth/preview-demo", {
+                    method: "POST",
+                    credentials: "same-origin",
+                    headers: { "Content-Type": "application/json" },
+                    body: "{}"
+                }).catch(() => {});
+                tplRes = await sendTpl();
+            }
+            return tplRes;
         }
 
         if ((parsed.pathname.startsWith("/api/finance/gl-accounts") || parsed.pathname === "/api/vhc-basic" || parsed.pathname.startsWith("/api/vhc-basic/")) && !window.__erpStaticPreviewNoApi) {

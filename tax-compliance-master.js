@@ -169,12 +169,17 @@
     const o = { method: body !== undefined ? "POST" : "GET", credentials: "same-origin", cache: "no-store", headers: h };
     if (body !== undefined) { h["Content-Type"] = "application/json"; o.body = JSON.stringify(body); }
     const r = await httpFetch(path, o);
-    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.message || `Download failed (${r.status})`); }
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    if (!r.ok || (/\.xlsx$/i.test(name || "") && (ct.includes("application/json") || ct.includes("text/html")))) {
+      const e = ct.includes("application/json") ? await r.json().catch(() => ({})) : {};
+      throw new Error(e.message || `Download failed (${r.status})`);
+    }
     const blob = await r.blob();
+    if (!blob || !blob.size) throw new Error("Downloaded Excel file is empty. Please retry.");
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
-    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    a.href = url; a.download = name; a.rel = "noopener"; document.body.appendChild(a); a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 10000);
   }
 
   function fileToBase64(file) {

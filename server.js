@@ -768,6 +768,33 @@ if (req.method === "GET" && urlPath === "/api/health") {
         if(!hasDatabaseConfig && session.isDemo) {
             const handled=await handleDemoRequest({req,res,urlPath,session,readBody,sendJson,deny});
             if(handled!==false) return;
+            // Allow real Excel template downloads (blank/sample) in preview mode using empty read-only pool
+            if (req.method === "GET") {
+                const parsedQ = new URL(req.url, "http://localhost").searchParams;
+                const emptyPool = {
+                    async query() { return { rows: [], rowCount: 0 }; },
+                    async connect() { return { async query() { return { rows: [], rowCount: 0 }; }, release() {} }; }
+                };
+                const demoCtx = {
+                    req, res, urlPath, user, session, pool: emptyPool,
+                    readBody, sendJson, deny,
+                    resolveAuthorizedCompanyId: async () => 1,
+                    hasCompanyAccess: async () => true,
+                    securityEngine
+                };
+                if (/^\/api\/std-masters\/[^/]+\/excel\/template$/i.test(urlPath)) {
+                    return await stdMastersApi.handle(demoCtx);
+                }
+                if (urlPath === "/api/department-master" && parsedQ.get("format") === "template") {
+                    return await departmentMasterApi.handle(demoCtx);
+                }
+                if (urlPath === "/api/emp-master/excel/template" || urlPath === "/api/emp-master/excel/sample") {
+                    return await employeeMasterApi.handle(demoCtx);
+                }
+                if (urlPath === "/api/vehicle-master-v2/excel/template") {
+                    return await vehicleMasterV2Api.handle(demoCtx);
+                }
+            }
         }
         // GL Master, Tax Master, GST Classification (GST-001), and Vouchers have their own Finance/Admin RBAC checks; keep these exceptions scoped to these APIs only.
         if(urlPath.startsWith("/api/finance/gl-accounts")) return await accountModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});

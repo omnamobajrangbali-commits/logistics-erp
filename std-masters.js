@@ -99,17 +99,21 @@
       opts.body = JSON.stringify(postBody);
     }
     const res = await fetch(url, opts);
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || "Excel download failed");
+    const ct = String(res.headers.get("content-type") || "").toLowerCase();
+    if (!res.ok || (/\.xlsx$/i.test(fallbackName || "") && (ct.includes("application/json") || ct.includes("text/html")))) {
+      const err = ct.includes("application/json") ? await res.json().catch(() => ({})) : {};
+      throw new Error(err.message || err.error || `Excel download failed (HTTP ${res.status})`);
     }
     const blob = await res.blob();
+    if (!blob || !blob.size) throw new Error("Downloaded Excel file is empty. Please retry.");
     const a = document.createElement("a");
     const u = URL.createObjectURL(blob);
     a.href = u;
     a.download = fallbackName;
+    a.rel = "noopener";
+    document.body.appendChild(a);
     a.click();
-    setTimeout(() => URL.revokeObjectURL(u), 1500);
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 10000);
   }
 
   function arrayBufferToBase64(buf) {

@@ -168,15 +168,16 @@
       o.body = JSON.stringify(body);
     }
     const r = await httpFetch(path, o);
-    if (!r.ok) {
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    if (!r.ok || (/\.xlsx$/i.test(fallbackName || "") && (ct.includes("application/json") || ct.includes("text/html")))) {
       let msg = `Download failed (HTTP ${r.status})`;
-      try {
-        const j = await r.json();
-        if (j?.message) msg = j.message;
-      } catch {}
+      if (ct.includes("application/json")) {
+        try { const j = await r.json(); if (j?.message) msg = j.message; } catch {}
+      }
       throw Error(msg);
     }
     const blob = await r.blob();
+    if (!blob || !blob.size) throw Error("Downloaded Excel file is empty. Please retry.");
     const cd = r.headers.get("Content-Disposition") || "";
     const match = cd.match(/filename="?([^";]+)"?/i);
     const fname = match ? match[1] : fallbackName;
@@ -184,10 +185,10 @@
     const a = document.createElement("a");
     a.href = url;
     a.download = fname;
+    a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 10000);
   }
 
   function fileToBase64(file) {

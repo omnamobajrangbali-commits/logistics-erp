@@ -73,22 +73,26 @@
       cache: "no-store",
       headers: h
     });
-    if (!r.ok) {
+    const ct = String(r.headers.get("content-type") || "").toLowerCase();
+    if (!r.ok || ct.includes("application/json") || ct.includes("text/html")) {
       let msg = `Download failed (HTTP ${r.status})`;
-      try { const err = await r.json(); if (err?.message) msg = err.message; } catch {}
+      if (ct.includes("application/json")) {
+        try { const err = await r.json(); if (err?.message) msg = err.message; } catch {}
+      }
       throw Error(msg);
     }
     const blob = await r.blob();
+    if (!blob || !blob.size) throw Error("Downloaded Excel file is empty. Please retry.");
     const u = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = u;
     a.download = includeExisting
       ? `RAJA-ERP-TDS-TCS-Master-Export-${fy()}.xlsx`
       : "RAJA-ERP-TDS-TCS-Standard-Template.xlsx";
+    a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
-    a.remove();
-    URL.revokeObjectURL(u);
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 10000);
   }
 
   function fileToBase64(file) {
