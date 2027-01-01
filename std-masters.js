@@ -5,13 +5,13 @@
 
   function toIsoDateInput(val) {
     if (val === null || val === undefined || val === "") return "";
-    if (typeof val === "string" && /^\\d{4}-\\d{2}-\\d{2}/.test(val)) return val.slice(0, 10);
+    if (typeof val === "string" && /^\d{4}-\d{2}-\d{2}/.test(val)) return val.slice(0, 10);
     const date = val instanceof Date ? val : new Date(String(val).trim());
     if (Number.isNaN(date.getTime())) return "";
-    const y = date.getUTCFullYear();
-    const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-    const d = String(date.getUTCDate()).padStart(2, "0");
-    return y + "-" + m + "-" + d;
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
   }
 
   function activeCid() {
@@ -1075,7 +1075,7 @@
         }
       });
       $el("status").value = row?.status || "ACTIVE";
-      $el("effective_date").value = row?.effective_date || "";
+      $el("effective_date").value = toIsoDateInput(row?.effective_date);
       $el("evidence_ref").value = row?.evidence_ref || "";
       $el("remarks").value = row?.remarks || "";
       const modeTxt = row ? "Edit Record" : "New Record";
