@@ -1,6 +1,7 @@
 "use strict";
 
 const ExcelJS = require("exceljs");
+const excelCache = require("./excel-response-cache");
 const gstEngine = require("./gst-engine");
 
 // =====================================================================
@@ -824,8 +825,13 @@ async function handleDemoTabs({ req, res, urlPath, cid, actor, rootStore, readBo
     };
 
     if (req.method === "GET" && subAction === "template.xlsx") {
-      const wb = await buildTabWorkbook(tabKey, [], "template");
-      return sendXlsx(`${def.exportFile}-Template.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
+      const cacheKey = `gst-tab-template:${tabKey}`;
+      let buffer = excelCache.get(cacheKey);
+      if (!buffer) {
+        const wb = await buildTabWorkbook(tabKey, [], "template");
+        buffer = excelCache.set(cacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
+      }
+      return sendXlsx(`${def.exportFile}-Template.xlsx`, buffer);
     }
     if (req.method === "POST" && subAction === "export.xlsx") {
       const d = await readBody(req).catch(() => ({}));
@@ -1169,8 +1175,13 @@ async function handlePgTabs({ req, res, urlPath, user, cid, actor, pool, readBod
 
     if (req.method === "GET" && subAction === "template.xlsx") {
       if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "VIEW")) return deny(res, 403, "VIEW DENIED");
-      const wb = await buildTabWorkbook(tabKey, [], "template");
-      return sendXlsx(`${def.exportFile}-Template.xlsx`, Buffer.from(await wb.xlsx.writeBuffer()));
+      const cacheKey = `gst-tab-template:${tabKey}`;
+      let buffer = excelCache.get(cacheKey);
+      if (!buffer) {
+        const wb = await buildTabWorkbook(tabKey, [], "template");
+        buffer = excelCache.set(cacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
+      }
+      return sendXlsx(`${def.exportFile}-Template.xlsx`, buffer);
     }
     if (req.method === "POST" && subAction === "export.xlsx") {
       if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "VIEW")) return deny(res, 403, "VIEW DENIED");
