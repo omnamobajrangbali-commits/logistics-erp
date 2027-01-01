@@ -584,7 +584,7 @@
 
         $("tcaNew").onclick = reset;
 
-        $("tcaLoad").onclick = load;
+        $("tcaLoad").onclick = () => window.runWithButtonRefresh($("tcaLoad"), load);
 
         $("tcaSearch").oninput = render;
 
