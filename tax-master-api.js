@@ -3,6 +3,7 @@ const fs = require("fs");
 const path = require("path");
 const { parseTaxCsv, resolveActiveRate } = require("./tax-csv-parser");
 const { buildTaxTemplateWorkbook, parseTaxWorkbook } = require("./tax-excel-service");
+const excelCache = require("./excel-response-cache");
 
 const VALID_CATEGORIES = ["Domestic TDS", "Foreign TDS", "TCS"];
 const VALID_RESIDENTS = ["RESIDENT", "NON_RESIDENT", "BOTH"];
@@ -259,10 +260,15 @@ async function handle(ctx) {
           active_rule: resolveActiveRate(rulesBySec.get(String(sec.id)) || [], txDate, "BOTH", "OTHERS")
         }));
       }
-      const buffer = await buildTaxTemplateWorkbook(existingRows);
       const filename = includeExisting
         ? "RAJA-ERP-TDS-TCS-Master-Export.xlsx"
         : "RAJA-ERP-TDS-TCS-Standard-Template.xlsx";
+      const cacheKey = includeExisting ? "" : "tax-tds-tcs-standard-template";
+      let buffer = cacheKey ? excelCache.get(cacheKey) : null;
+      if (!buffer) {
+        buffer = Buffer.from(await buildTaxTemplateWorkbook(existingRows));
+        if (cacheKey) buffer = excelCache.set(cacheKey, buffer);
+      }
       res.writeHead(200, {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${filename}"`,
