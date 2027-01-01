@@ -327,11 +327,10 @@ async function handle(ctx){
   }
   if(req.method==="POST"&&urlPath===base+"/bulk-delete"){
    if(!await permit(pool,user,cid,"DEACTIVATE"))return deny(res,403,"GL MASTER DELETE ACCESS DENIED");
-   const d=await readBody(req);
+   const d=await readBody(req,8*1024*1024);
    const uuidRe=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
    const ids=[...new Set((Array.isArray(d.ids)?d.ids:[]).map(x=>String(x||"").trim()).filter(x=>uuidRe.test(x)))];
    if(!ids.length)return deny(res,400,"NO GL ACCOUNT IDS PROVIDED");
-   if(ids.length>500)return deny(res,400,"MAX 500 RECORDS PER BULK DELETE");
    const deleted=[],skipped=[];
    const client=await pool.connect();
    try{

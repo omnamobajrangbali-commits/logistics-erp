@@ -2137,33 +2137,39 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
 
     if (req.method === "POST" && urlPath === "/api/vhc-basic/bulk-delete") {
       const tDel = Date.now();
-      const d = await readBody(req);
+      const d = await readBody(req, 8 * 1024 * 1024);
       const rawList = Array.isArray(d?.ids) ? d.ids : [];
       const ids = [...new Set(rawList.map(v => Number(String(v ?? "").trim())).filter(n => Number.isSafeInteger(n) && n > 0))];
       if (!ids.length) return deny(res, 400, "NO VEHICLE IDS PROVIDED");
-      if (ids.length > 1000) return deny(res, 400, "MAX 1000 VEHICLES PER BULK DELETE");
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
         await client.query("SET LOCAL lock_timeout = '5s'");
         await client.query("SET LOCAL statement_timeout = '15s'");
-        const del = await client.query(
-          `UPDATE public.erp_vehicles
-           SET is_active=FALSE, updated_by=$3, updated_at=NOW()
-           WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=TRUE
-           RETURNING vehicle_id, vehicle_code`,
-          [cid, ids, actor]
-        );
+        let deletedCount = 0;
+        const deletedCodes = [];
+        for (let i = 0; i < ids.length; i += 500) {
+          const batch = ids.slice(i, i + 500);
+          const del = await client.query(
+            `UPDATE public.erp_vehicles
+             SET is_active=FALSE, updated_by=$3, updated_at=NOW()
+             WHERE company_id=$1 AND vehicle_id=ANY($2::bigint[]) AND is_active=TRUE
+             RETURNING vehicle_id, vehicle_code`,
+            [cid, batch, actor]
+          );
+          deletedCount += del.rowCount;
+          for (const r of del.rows) deletedCodes.push(r.vehicle_code);
+        }
         await client.query("COMMIT");
         const durationMs = Date.now() - tDel;
-        console.log(`[VHC] bulk-delete ok (requested=${ids.length}, deleted=${del.rowCount}, ${durationMs}ms)`);
+        console.log(`[VHC] bulk-delete ok (requested=${ids.length}, deleted=${deletedCount}, ${durationMs}ms)`);
         return sendJson(res, 200, {
           success: true,
-          deletedCount: del.rowCount,
-          deletedCodes: del.rows.map(r => r.vehicle_code),
+          deletedCount,
+          deletedCodes,
           skipped: [],
           durationMs,
-          message: `Deleted ${del.rowCount} vehicle(s) in ${(durationMs / 1000).toFixed(2)}s.`
+          message: `Deleted ${deletedCount} vehicle(s) in ${(durationMs / 1000).toFixed(2)}s.`
         });
       } catch (delErr) {
         await client.query("ROLLBACK").catch(() => {});
@@ -2181,7 +2187,6 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       const codes = [...new Set(rawCodes.map(c => cleanStr(c, 40).toUpperCase()).filter(Boolean))];
       const restoreAll = Boolean(d?.restoreAllInactive) && !codes.length;
       if (!codes.length && !restoreAll) return deny(res, 400, "NO VEHICLE CODES PROVIDED");
-      if (codes.length > 1000) return deny(res, 400, "MAX 1000 VEHICLES PER RESTORE");
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
@@ -2534,9 +2539,8 @@ async function vhcBasicApi({ req, res, urlPath, user, session, pool, readBody, s
       if (req.method === "PUT") {
         const vh = await ensureVehicleExists(pool, cid, vehicleId);
         if (!vh) return deny(res, 404, "VEHICLE NOT FOUND");
-        const body = await readBody(req);
+        const body = await readBody(req, 8 * 1024 * 1024);
         const rows = Array.isArray(body?.records) ? body.records : [];
-        if (rows.length > 250) return deny(res, 400, "MAXIMUM 250 MAINTENANCE ITEMS ALLOWED");
         const client = await pool.connect();
         try {
           await client.query("BEGIN");

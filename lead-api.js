@@ -1957,7 +1957,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const body = await readBody(req, 2 * 1024 * 1024);
             const ids = [...new Set((Array.isArray(body.error_ids) ? body.error_ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
             if (!ids.length) return deny(res,400,"SELECT AT LEAST ONE ROW TO ACCEPT");
-            if (ids.length > 500) return deny(res,400,"BULK ACCEPT LIMIT IS 500 ROWS");
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
@@ -2124,7 +2123,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const body = await readBody(req, 5 * 1024 * 1024);
             const rawItems = Array.isArray(body.items) ? body.items : [];
             if (!rawItems.length) return deny(res, 400, "SELECT AT LEAST ONE LEAD TO APPROVE.");
-            if (rawItems.length > 1000) return deny(res, 400, "BULK APPROVE LIMIT IS 1000 LEADS.");
 
             const seenIds = new Set();
             const candidates = [];
@@ -3021,7 +3019,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
             const body = await readBody(req, 1024 * 1024);
             const ids = [...new Set((Array.isArray(body.lead_ids) ? body.lead_ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
             if (!ids.length) return deny(res, 400, "SELECT AT LEAST ONE LEAD TO DELETE");
-            if (ids.length > 1000) return deny(res, 400, "BULK DELETE LIMIT IS 1000 LEADS");
             const client = await pool.connect();
             try {
                 await client.query("BEGIN");
@@ -3358,7 +3355,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 }
             }
             const working = [...existingRes.rows];
-            const preview = rows.slice(0, 1000).map((raw, idx) => {
+            const preview = rows.map((raw, idx) => {
                 const v = validateImportRow(raw, activeSourceMap, { allowUnlistedSource: true });
                 if (v.isEmpty) {
                     return { rowNo: idx + 1, status: "empty", errors: [], warnings: [], reason: "Row is completely blank (no company, contact name, or contact number)." };
@@ -3404,7 +3401,7 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
         // POST upload: stage every row for review. Nothing enters Lead Master until an explicit approve action.
         if (method === "POST" && urlPath === "/api/leads/import") {
             const body = await readBody(req, 8 * 1024 * 1024);
-            const rows = Array.isArray(body.rows) ? body.rows.slice(0, 1000) : [];
+            const rows = Array.isArray(body.rows) ? body.rows : [];
             if (!rows.length) return deny(res, 400, "NO LEAD ROWS PROVIDED FOR IMPORT");
             const fileName = cleanStr(body.file_name || "Excel Paste", 240);
             const entryMethod = body.entry_method === "excel_paste" ? "excel_paste" : "excel_upload";
@@ -3597,7 +3594,6 @@ async function handleRequest({ req, res, urlPath, user, session, pool, readBody,
                 .map(Number).filter(id => Number.isSafeInteger(id) && id > 0))];
             const remark = cleanText(body.remark, 1000);
             if (!ids.length) return deny(res, 400, "SELECT AT LEAST ONE DUPLICATE REVIEW");
-            if (ids.length > 1000) return deny(res, 400, "BULK APPROVAL LIMIT IS 1000");
             if (!remark) return deny(res, 400, "CHECKER REMARK IS REQUIRED");
 
             const client = await pool.connect();

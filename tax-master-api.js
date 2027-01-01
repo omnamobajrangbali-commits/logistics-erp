@@ -381,18 +381,22 @@ async function handle(ctx) {
 
     if (req.method === "POST" && urlPath === base + "/bulk-delete") {
       if (!await permit(pool, user, cid, "EDIT")) return deny(res, 403, "TAX MASTER DELETE ACCESS DENIED");
-      const d = await readBody(req);
+      const d = await readBody(req, 8 * 1024 * 1024);
       const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
       if (!ids.length) return deny(res, 400, "NO TAX SECTION IDS PROVIDED");
-      if (ids.length > 500) return deny(res, 400, "MAX 500 RECORDS PER BULK DELETE");
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
         await client.query("SET LOCAL statement_timeout = '20000'");
-        await client.query("DELETE FROM public.tax_rate_rules WHERE tax_section_id = ANY($1::bigint[])", [ids]);
-        const del = await client.query("DELETE FROM public.tax_section_master WHERE id = ANY($1::bigint[]) RETURNING id, code", [ids]);
+        let deletedCount = 0;
+        for (let i = 0; i < ids.length; i += 500) {
+          const batch = ids.slice(i, i + 500);
+          await client.query("DELETE FROM public.tax_rate_rules WHERE tax_section_id = ANY($1::bigint[])", [batch]);
+          const del = await client.query("DELETE FROM public.tax_section_master WHERE id = ANY($1::bigint[]) RETURNING id, code", [batch]);
+          deletedCount += del.rowCount;
+        }
         await client.query("COMMIT");
-        return sendJson(res, 200, { success: true, deletedCount: del.rowCount, skipped: [], message: `Deleted ${del.rowCount} tax section(s).` });
+        return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deleted ${deletedCount} tax section(s).` });
       } catch (err) {
         await client.query("ROLLBACK").catch(() => {});
         throw err;

@@ -1246,9 +1246,6 @@ async function parseExcelBase64(workbookBase64, pool, cid) {
   const lookupCache = new Map();
 
   const rowCount = ws.rowCount;
-  if (rowCount > 1002) {
-    throw Object.assign(new Error("Maximum 1000 rows allowed per Excel upload"), { statusCode: 400 });
-  }
 
   for (let r = 2; r <= rowCount; r++) {
     const row = ws.getRow(r);
@@ -1512,9 +1509,6 @@ async function handle(ctx) {
         if (!validRows.length && !parseErrors.length) {
           return deny(res, 400, "No employee rows found to import");
         }
-        if (validRows.length > 1000) {
-          return deny(res, 400, "Maximum 1000 rows can be imported at once");
-        }
 
         const lookupCache = new Map();
         let inserted = 0;
@@ -1658,17 +1652,21 @@ async function handle(ctx) {
         const nextStatus = clean(body.status, 24);
         if (!ids.length) return deny(res, 400, "Select at least one employee");
         if (!ALLOWED_STATUSES.has(nextStatus)) return deny(res, 400, "Invalid employee status");
-        const r = await pool.query(
-          "UPDATE public.employees SET status=$3, updated_by=$4, updated_at=NOW() WHERE company_id=$1 AND employee_id=ANY($2::bigint[]) RETURNING employee_id",
-          [cid, ids, nextStatus, actor]
-        );
-        return sendJson(res, 200, { success: true, updatedCount: r.rowCount, status: nextStatus });
+        let updatedCount = 0;
+        for (let i = 0; i < ids.length; i += 500) {
+          const chunk = ids.slice(i, i + 500);
+          const r = await pool.query(
+            "UPDATE public.employees SET status=$3, updated_by=$4, updated_at=NOW() WHERE company_id=$1 AND employee_id=ANY($2::bigint[]) RETURNING employee_id",
+            [cid, chunk, nextStatus, actor]
+          );
+          updatedCount += r.rowCount;
+        }
+        return sendJson(res, 200, { success: true, updatedCount, status: nextStatus });
       }
 
       if (sub === "bulk-delete") {
         const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
         if (!ids.length) return deny(res, 400, "Select at least one employee to delete");
-        if (ids.length > 500) return deny(res, 400, "Maximum 500 employees can be deleted at once");
         let deletedCount = 0;
         const deletedCodes = [];
         const skipped = [];

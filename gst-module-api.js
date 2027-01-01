@@ -1256,28 +1256,34 @@ async function handle(ctx) {
 
       // Bulk Activate / Deactivate
       if (req.method === "POST" && urlPath === base + "/bulk-status") {
-        const d = await readBody(req);
+        const d = await readBody(req, 8 * 1024 * 1024);
         const nextActive = d?.is_active === true;
         const permKey = nextActive ? "ACTIVATE" : "DEACTIVATE";
         if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", permKey)) return deny(res, 403, `GST CLASSIFICATION BULK ${permKey} DENIED`);
         const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
         if (!ids.length) return deny(res, 400, "SELECT AT LEAST ONE CLASSIFICATION");
-        const upd = await pool.query(
-          "UPDATE public.gst_classifications SET is_active = $3, updated_by = $4, updated_at = NOW() WHERE company_id = $1 AND id = ANY($2::bigint[]) RETURNING id, classification_code",
-          [cid, ids, nextActive, actor]
-        );
-        await writeAudit(pool, { cid, entityType: "CLASSIFICATION", entityId: "BULK", action: permKey, afterData: { count: upd.rowCount, ids: upd.rows.map(r => r.id) }, actor });
+        let updatedCount = 0;
+        const updatedIds = [];
+        for (let i = 0; i < ids.length; i += 500) {
+          const batch = ids.slice(i, i + 500);
+          const upd = await pool.query(
+            "UPDATE public.gst_classifications SET is_active = $3, updated_by = $4, updated_at = NOW() WHERE company_id = $1 AND id = ANY($2::bigint[]) RETURNING id, classification_code",
+            [cid, batch, nextActive, actor]
+          );
+          updatedCount += upd.rowCount;
+          for (const r of upd.rows) updatedIds.push(r.id);
+        }
+        await writeAudit(pool, { cid, entityType: "CLASSIFICATION", entityId: "BULK", action: permKey, afterData: { count: updatedCount, ids: updatedIds }, actor });
         invalidateCache(cid);
-        return sendJson(res, 200, { success: true, updatedCount: upd.rowCount, message: `${nextActive ? "Activated" : "Deactivated"} ${upd.rowCount} classification(s).` });
+        return sendJson(res, 200, { success: true, updatedCount, message: `${nextActive ? "Activated" : "Deactivated"} ${updatedCount} classification(s).` });
       }
 
       // Bulk Delete — strictly protects classifications referenced in vouchers or ledgers
       if (req.method === "POST" && urlPath === base + "/bulk-delete") {
         if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "DEACTIVATE")) return deny(res, 403, "GST CLASSIFICATION DELETE DENIED");
-        const d = await readBody(req);
+        const d = await readBody(req, 8 * 1024 * 1024);
         const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
         if (!ids.length) return deny(res, 400, "SELECT AT LEAST ONE CLASSIFICATION");
-        if (ids.length > 500) return deny(res, 400, "MAX 500 RECORDS PER BULK DELETE");
 
         const client = await pool.connect();
         try {

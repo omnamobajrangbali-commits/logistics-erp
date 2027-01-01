@@ -58,15 +58,19 @@ module.exports = async function customerApi({req,res,urlPath,user,session,pool,r
     }
     if (req.method === "POST" && urlPath === "/api/customer-master/bulk-delete") {
         await authorize(pool,user,cid,CUSTOMER,"DELETE");
-        let d; try {d=await readBody(req);} catch {return deny(res,400,"INVALID REQUEST");}
+        let d; try {d=await readBody(req, 8 * 1024 * 1024);} catch {return deny(res,400,"INVALID REQUEST");}
         const ids=[...new Set((Array.isArray(d?.ids)?d.ids:[]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647))];
         if(!ids.length) return deny(res,400,"NO CUSTOMER IDS PROVIDED");
-        if(ids.length>500) return deny(res,400,"MAX 500 CUSTOMERS PER BULK DELETE");
-        const r=await pool.query(
-            "UPDATE public.customer_master SET customer_status='Inactive',updated_by=$4,updated_at=NOW() WHERE company_id=$1 AND branch_id=ANY($3::bigint[]) AND customer_id=ANY($2::int[]) RETURNING customer_id",
-            [cid,ids,branchIds,user.user_id]
-        );
-        return sendJson(res,200,{success:true,deletedCount:r.rowCount,skipped:[],message:`Deactivated ${r.rowCount} customer(s).`});
+        let deletedCount=0;
+        for(let i=0;i<ids.length;i+=500){
+            const batch=ids.slice(i,i+500);
+            const r=await pool.query(
+                "UPDATE public.customer_master SET customer_status='Inactive',updated_by=$4,updated_at=NOW() WHERE company_id=$1 AND branch_id=ANY($3::bigint[]) AND customer_id=ANY($2::int[]) RETURNING customer_id",
+                [cid,batch,branchIds,user.user_id]
+            );
+            deletedCount+=r.rowCount;
+        }
+        return sendJson(res,200,{success:true,deletedCount,skipped:[],message:`Deactivated ${deletedCount} customer(s).`});
     }
     if (req.method !== "POST" || urlPath !== "/api/customer-master/save") return deny(res,404,"CUSTOMER API NOT FOUND");
     let d; try {d=await readBody(req);} catch {return deny(res,400,"INVALID REQUEST");}

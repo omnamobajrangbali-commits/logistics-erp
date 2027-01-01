@@ -1288,7 +1288,6 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     });
     if (!hasAny) return;
     rowCount++;
-    if (rowCount > 1000) return;
     rawItems.push({ rowNum, raw });
   });
 
@@ -1830,19 +1829,21 @@ async function handle(ctx) {
         const rawIds = Array.isArray(body.ids) ? body.ids : [];
         const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
         if (!ids.length) return deny(res, 400, "Select at least one record to delete");
-        if (ids.length > 500) return deny(res, 400, "Maximum 500 records can be deleted at once");
-        const refRes = await pool.query(
-          `SELECT target_id, source_slug, COUNT(*)::int AS ref_count
-           FROM public.erp_master_relations
-           WHERE company_id=$1 AND target_master=$2 AND target_id=ANY($3::text[])
-           GROUP BY target_id, source_slug`,
-          [cid, slug, ids.map(String)]
-        );
         const blockedById = new Map();
-        for (const rr of refRes.rows || []) {
-          const k = Number(rr.target_id);
-          if (!blockedById.has(k)) blockedById.set(k, []);
-          blockedById.get(k).push(`${BY_SLUG[rr.source_slug]?.title || rr.source_slug} (${rr.ref_count})`);
+        for (let i = 0; i < ids.length; i += 500) {
+          const chunk = ids.slice(i, i + 500);
+          const refRes = await pool.query(
+            `SELECT target_id, source_slug, COUNT(*)::int AS ref_count
+             FROM public.erp_master_relations
+             WHERE company_id=$1 AND target_master=$2 AND target_id=ANY($3::text[])
+             GROUP BY target_id, source_slug`,
+            [cid, slug, chunk.map(String)]
+          );
+          for (const rr of refRes.rows || []) {
+            const k = Number(rr.target_id);
+            if (!blockedById.has(k)) blockedById.set(k, []);
+            blockedById.get(k).push(`${BY_SLUG[rr.source_slug]?.title || rr.source_slug} (${rr.ref_count})`);
+          }
         }
         const deletableIds = ids.filter((id) => !blockedById.has(id));
         const skipped = ids
@@ -1850,17 +1851,18 @@ async function handle(ctx) {
           .map((id) => ({ id, reason: `Referenced by: ${blockedById.get(id).join(", ")}` }));
         let deletedCount = 0;
         let deletedCodes = [];
-        if (deletableIds.length) {
+        for (let i = 0; i < deletableIds.length; i += 500) {
+          const chunk = deletableIds.slice(i, i + 500);
           await pool.query(
             "DELETE FROM public.erp_master_relations WHERE company_id=$1 AND source_slug=$2 AND source_record_id=ANY($3::bigint[])",
-            [cid, slug, deletableIds]
+            [cid, slug, chunk]
           );
           const del = await pool.query(
             "DELETE FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[]) RETURNING record_id, record_code",
-            [cid, slug, deletableIds]
+            [cid, slug, chunk]
           );
-          deletedCount = del.rowCount;
-          deletedCodes = del.rows.map((x) => x.record_code);
+          deletedCount += del.rowCount;
+          deletedCodes.push(...del.rows.map((x) => x.record_code));
         }
         return sendJson(res, 200, {
           success: true,
@@ -1878,23 +1880,29 @@ async function handle(ctx) {
         const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
         const nextStatus = clean(body.status, 16).toUpperCase();
         if (!ids.length) return deny(res, 400, "Select at least one record to change status");
-        if (ids.length > 500) return deny(res, 400, "Maximum 500 records can be updated at once");
         if (!["ACTIVE", "DRAFT", "INACTIVE"].includes(nextStatus)) {
           return deny(res, 400, "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE");
         }
-        const upd = await pool.query(
-          `UPDATE public.erp_std_master_records
-           SET status=$4, updated_by=$5, updated_at=NOW()
-           WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[])
-           RETURNING record_id, record_code`,
-          [cid, slug, ids, nextStatus, actorLabel(user)]
-        );
+        let updatedCount = 0;
+        const updatedCodes = [];
+        for (let i = 0; i < ids.length; i += 500) {
+          const chunk = ids.slice(i, i + 500);
+          const upd = await pool.query(
+            `UPDATE public.erp_std_master_records
+             SET status=$4, updated_by=$5, updated_at=NOW()
+             WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[])
+             RETURNING record_id, record_code`,
+            [cid, slug, chunk, nextStatus, actorLabel(user)]
+          );
+          updatedCount += upd.rowCount;
+          updatedCodes.push(...upd.rows.map((x) => x.record_code));
+        }
         return sendJson(res, 200, {
           success: true,
           status: nextStatus,
-          updatedCount: upd.rowCount,
-          updatedCodes: upd.rows.map((x) => x.record_code),
-          message: `Updated ${upd.rowCount} record(s) to ${nextStatus}.`
+          updatedCount,
+          updatedCodes,
+          message: `Updated ${updatedCount} record(s) to ${nextStatus}.`
         });
       }
 

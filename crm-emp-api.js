@@ -576,18 +576,22 @@ async function handleRequest(ctx) {
         if (!user.is_super_admin && !await canDo("HRA_EMPLOYEE", "EDIT")) {
             return deny(res, 403, "EMPLOYEE DELETE ACCESS DENIED");
         }
-        const d = await readBody(req, 64 * 1024);
+        const d = await readBody(req, 8 * 1024 * 1024);
         const ids = [...new Set((Array.isArray(d?.ids) ? d.ids : []).map(Number).filter(n => Number.isSafeInteger(n) && n > 0))];
         if (!ids.length) return deny(res, 400, "NO EMPLOYEE IDS PROVIDED");
-        if (ids.length > 500) return deny(res, 400, "MAX 500 EMPLOYEES PER BULK DELETE");
-        const r = await pool.query(
-            `UPDATE public.employees
-             SET status = 'Inactive', updated_by = $3, updated_at = NOW()
-             WHERE company_id = $1 AND employee_id = ANY($2::bigint[])
-             RETURNING employee_id`,
-            [cid, ids, actorName]
-        );
-        return sendJson(res, 200, { success: true, deletedCount: r.rowCount, skipped: [], message: `Deactivated ${r.rowCount} employee(s).` });
+        let deletedCount = 0;
+        for (let i = 0; i < ids.length; i += 500) {
+            const batch = ids.slice(i, i + 500);
+            const r = await pool.query(
+                `UPDATE public.employees
+                 SET status = 'Inactive', updated_by = $3, updated_at = NOW()
+                 WHERE company_id = $1 AND employee_id = ANY($2::bigint[])
+                 RETURNING employee_id`,
+                [cid, batch, actorName]
+            );
+            deletedCount += r.rowCount;
+        }
+        return sendJson(res, 200, { success: true, deletedCount, skipped: [], message: `Deactivated ${deletedCount} employee(s).` });
     }
 
     // ---------------------------------------------------------

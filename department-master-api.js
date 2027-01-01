@@ -501,7 +501,6 @@ async function parseDepartmentInput(pool, cid, { workbookBase64, rows: rawRows }
   }
 
   if (!items.length) return { error: "No data rows found to import" };
-  if (items.length > 1000) return { error: "IMPORT 1 TO 1000 ROWS" };
 
   const lookupCache = new Map();
   const seenCodes = new Map();
@@ -607,37 +606,41 @@ async function parseDepartmentInput(pool, cid, { workbookBase64, rows: rawRows }
 async function checkDepartmentReferences(pool, cid, ids) {
   const blocked = new Map();
   const strIds = ids.map(String);
-  try {
-    const empRefs = await pool.query(
-      `SELECT department_id, COUNT(*)::int AS cnt
-       FROM public.employees
-       WHERE company_id=$1 AND department_id=ANY($2::bigint[])
-       GROUP BY department_id`,
-      [cid, ids]
-    );
-    for (const r of empRefs.rows || []) {
-      const k = Number(r.department_id);
-      if (!blocked.has(k)) blocked.set(k, []);
-      blocked.get(k).push(`Employee Master (${r.cnt})`);
+  for (let i = 0; i < ids.length; i += 500) {
+    const idBatch = ids.slice(i, i + 500);
+    const strBatch = strIds.slice(i, i + 500);
+    try {
+      const empRefs = await pool.query(
+        `SELECT department_id, COUNT(*)::int AS cnt
+         FROM public.employees
+         WHERE company_id=$1 AND department_id=ANY($2::bigint[])
+         GROUP BY department_id`,
+        [cid, idBatch]
+      );
+      for (const r of empRefs.rows || []) {
+        const k = Number(r.department_id);
+        if (!blocked.has(k)) blocked.set(k, []);
+        blocked.get(k).push(`Employee Master (${r.cnt})`);
+      }
+    } catch (e) {
+      if (e.code !== "42703" && e.code !== "42P01") throw e;
     }
-  } catch (e) {
-    if (e.code !== "42703" && e.code !== "42P01") throw e;
-  }
-  try {
-    const relRefs = await pool.query(
-      `SELECT target_id, source_slug, COUNT(*)::int AS cnt
-       FROM public.erp_master_relations
-       WHERE company_id=$1 AND target_master='department' AND target_id=ANY($2::text[])
-       GROUP BY target_id, source_slug`,
-      [cid, strIds]
-    );
-    for (const r of relRefs.rows || []) {
-      const k = Number(r.target_id);
-      if (!blocked.has(k)) blocked.set(k, []);
-      blocked.get(k).push(`${r.source_slug} (${r.cnt})`);
+    try {
+      const relRefs = await pool.query(
+        `SELECT target_id, source_slug, COUNT(*)::int AS cnt
+         FROM public.erp_master_relations
+         WHERE company_id=$1 AND target_master='department' AND target_id=ANY($2::text[])
+         GROUP BY target_id, source_slug`,
+        [cid, strBatch]
+      );
+      for (const r of relRefs.rows || []) {
+        const k = Number(r.target_id);
+        if (!blocked.has(k)) blocked.set(k, []);
+        blocked.get(k).push(`${r.source_slug} (${r.cnt})`);
+      }
+    } catch (e) {
+      if (e.code !== "42P01") throw e;
     }
-  } catch (e) {
-    if (e.code !== "42P01") throw e;
   }
   return blocked;
 }
@@ -846,7 +849,6 @@ async function handle(ctx) {
         const rawIds = Array.isArray(body.ids) ? body.ids : [];
         const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
         if (!ids.length) return deny(res, 400, "Select at least one department to delete");
-        if (ids.length > 500) return deny(res, 400, "Maximum 500 departments can be deleted at once");
         const blocked = await checkDepartmentReferences(pool, cid, ids);
         const deletable = ids.filter((id) => !blocked.has(id));
         const skipped = ids
@@ -854,13 +856,14 @@ async function handle(ctx) {
           .map((id) => ({ id, reason: `Referenced by: ${blocked.get(id).join(", ")}` }));
         let deletedCount = 0;
         let deletedCodes = [];
-        if (deletable.length) {
+        for (let i = 0; i < deletable.length; i += 500) {
+          const chunk = deletable.slice(i, i + 500);
           const del = await pool.query(
             "DELETE FROM public.erp_department_master WHERE company_id=$1 AND department_id=ANY($2::bigint[]) RETURNING department_id, department_code",
-            [cid, deletable]
+            [cid, chunk]
           );
-          deletedCount = del.rowCount;
-          deletedCodes = del.rows.map((x) => x.department_code);
+          deletedCount += del.rowCount;
+          deletedCodes.push(...del.rows.map((x) => x.department_code));
         }
         return sendJson(res, 200, {
           success: true,
@@ -878,23 +881,29 @@ async function handle(ctx) {
         const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
         const nextStatus = clean(body.status, 16).toUpperCase();
         if (!ids.length) return deny(res, 400, "Select at least one department to change status");
-        if (ids.length > 500) return deny(res, 400, "Maximum 500 departments can be updated at once");
         if (!STATUS_OPTS.includes(nextStatus)) {
           return deny(res, 400, "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE");
         }
-        const upd = await pool.query(
-          `UPDATE public.erp_department_master
-           SET status=$3, updated_by=$4, updated_at=NOW()
-           WHERE company_id=$1 AND department_id=ANY($2::bigint[])
-           RETURNING department_id, department_code`,
-          [cid, ids, nextStatus, actorLabel(user)]
-        );
+        let updatedCount = 0;
+        const updatedCodes = [];
+        for (let i = 0; i < ids.length; i += 500) {
+          const chunk = ids.slice(i, i + 500);
+          const upd = await pool.query(
+            `UPDATE public.erp_department_master
+             SET status=$3, updated_by=$4, updated_at=NOW()
+             WHERE company_id=$1 AND department_id=ANY($2::bigint[])
+             RETURNING department_id, department_code`,
+            [cid, chunk, nextStatus, actorLabel(user)]
+          );
+          updatedCount += upd.rowCount;
+          updatedCodes.push(...upd.rows.map((x) => x.department_code));
+        }
         return sendJson(res, 200, {
           success: true,
           status: nextStatus,
-          updatedCount: upd.rowCount,
-          updatedCodes: upd.rows.map((x) => x.department_code),
-          message: `Updated ${upd.rowCount} department(s) to ${nextStatus}.`
+          updatedCount,
+          updatedCodes,
+          message: `Updated ${updatedCount} department(s) to ${nextStatus}.`
         });
       }
 

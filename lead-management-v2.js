@@ -1148,7 +1148,6 @@
                 const text = ext === "csv" || ext === "xls" ? await selectedFile.text() : "";
                 const matrix = ext === "csv" ? parseCsv(text) : ext === "xls" ? parseSpreadsheetXml(text) : await parseXlsxFile(selectedFile);
                 importRows = mapImportRows(matrix);
-                if (importRows.length > 1000) throw new Error("Maximum 1,000 leads per upload. Split the Excel file into smaller batches.");
                 const result = await api("/api/leads/import", {
                     rows: importRows,
                     file_name: selectedFile.name || "Lead Import",

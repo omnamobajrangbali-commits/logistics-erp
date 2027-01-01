@@ -174,12 +174,16 @@ module.exports.handleRequest=async function({req,res,urlPath,user,session,pool,r
  }
  if(req.method==="POST"&&urlPath==="/api/party-master/bulk-delete"){
   const fp=await authorize(pool,user,cid,RESOURCE,"DELETE");if(fp.party_status?.can_edit!==true)return deny(res,403,"FIELD ACCESS DENIED: party_status");
-  const d=await readBody(req);
+  const d=await readBody(req,8*1024*1024);
   const ids=[...new Set((Array.isArray(d.ids)?d.ids:[]).map(Number).filter(n=>Number.isSafeInteger(n)&&n>0))];
   if(!ids.length)return deny(res,400,"NO PARTY IDS PROVIDED");
-  if(ids.length>500)return deny(res,400,"MAX 500 PARTIES PER BULK DELETE");
-  const r=await pool.query("UPDATE public.party_master SET party_status='Inactive',updated_at=NOW(),updated_by_user_id=$3 WHERE company_id=$1 AND party_id=ANY($2::bigint[]) RETURNING party_id",[cid,ids,user.user_id]);
-  return sendJson(res,200,{success:true,deletedCount:r.rowCount,skipped:[],message:`Deactivated ${r.rowCount} party record(s).`});
+  let deletedCount=0;
+  for(let i=0;i<ids.length;i+=500){
+   const batch=ids.slice(i,i+500);
+   const r=await pool.query("UPDATE public.party_master SET party_status='Inactive',updated_at=NOW(),updated_by_user_id=$3 WHERE company_id=$1 AND party_id=ANY($2::bigint[]) RETURNING party_id",[cid,batch,user.user_id]);
+   deletedCount+=r.rowCount;
+  }
+  return sendJson(res,200,{success:true,deletedCount,skipped:[],message:`Deactivated ${deletedCount} party record(s).`});
  }
  return deny(res,404,"PARTY API NOT FOUND");
 };
