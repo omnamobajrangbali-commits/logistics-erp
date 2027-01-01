@@ -93,7 +93,7 @@
             <span class="mrm-brand-sub">Top-to-Bottom Hierarchy Tree · Same live engine as all 16 Master Groups</span>
           </div>
           <div class="mrm-top-actions">
-            <button type="button" class="mrm-tbtn erp-refresh-circle-btn" id="${uid}_refreshBtn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
+            <button type="button" class="mrm-tbtn erp-refresh-circle-btn" id="${uid}_refreshBtn"><svg class="erp-refresh-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 0 0-14.9-4L3 9"/><path d="M3 4v5h5"/><path d="M4 13a8 8 0 0 0 14.9 4L21 15"/><path d="M21 20v-5h-5"/></svg><span class="erp-refresh-label">REFRESH</span></button>
             <button type="button" class="mrm-tbtn is-accent" id="${uid}_exportBtn">↓ Export Audit Excel</button>
           </div>
         </header>
