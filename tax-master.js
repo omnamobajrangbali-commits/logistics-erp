@@ -664,7 +664,7 @@
       if (!b) return;
       if (b.dataset.impTab) { switchImpTab(b.dataset.impTab); return; }
       if (b.dataset.openId) { openDetail(b.dataset.openId); return; }
-      if (b.dataset.action === "refresh") { load(); return; }
+      if (b.dataset.action === "refresh") { await window.runWithButtonRefresh(b, load); return; }
       if (b.dataset.action === "export") { exportCsv(rows); return; }
       if (b.dataset.action === "download-template" || b.dataset.action === "export-xlsx") {
         const inc = b.dataset.action === "export-xlsx";
