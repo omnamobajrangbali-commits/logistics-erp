@@ -573,7 +573,7 @@
 
       const blank = Math.max(0, total - filled);
       const badgeCls = blank === 0 ? "is-complete" : (reqMissing > 0 ? "is-req" : "is-blank");
-      const baseLabel = blank === 0 ? `Complete (${filled}/${total})` : `${filled}/${total} · ${blank} Blank`;
+      const baseLabel = blank === 0 ? (docsTotal > 0 && docsFilled < docsTotal ? `Fields Complete (${filled}/${total})` : `Complete (${filled}/${total})`) : `${filled}/${total} · ${blank} Blank`;
       const label = docsTotal > 0 ? `${baseLabel} · Docs: ${docsFilled}/${docsTotal}` : baseLabel;
 
       let compTd = tr.querySelector(":scope > td.erp-reg-comp-td");
