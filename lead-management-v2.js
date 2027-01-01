@@ -227,7 +227,7 @@
                             <div class="ldm-v2-bulk">
                                 <button type="button" id="ldmV2ImportApproveSelected" class="ldm-v2-primary" disabled title="Accept selected rows &amp; push to Call Verification">✓ Accept &amp; Push</button>
                                 <button type="button" id="ldmV2ImportDeleteSelected" class="ldm-v2-danger" disabled title="Delete selected pending rows">🗑 Delete</button>
-                                <button type="button" id="ldmV2ImportRefreshTab" class="ldm-v2-secondary" title="Refresh rows">↻</button>
+                                <button type="button" id="ldmV2ImportRefreshTab" class="ldm-v2-secondary erp-refresh-circle-btn" title="Refresh rows">↻</button>
                             </div>
                             <span id="ldmV2ImportSelectedHint" class="ldm-v2-note" style="margin:0;"></span>
                         </div>
@@ -638,7 +638,7 @@
             const tabRefresh = $("ldmV2ImportRefreshTab");
             if (tabRefresh && !tabRefresh.dataset.bound) {
                 tabRefresh.dataset.bound = "1";
-                tabRefresh.addEventListener("click", () => loadImportErrors(selectedImportBatchId, true));
+                tabRefresh.addEventListener("click", () => window.runWithButtonRefresh(tabRefresh, () => loadImportErrors(selectedImportBatchId, true)));
             }
             const wholeDel = $("ldmV2DeleteWholeBatch");
             if (wholeDel && !wholeDel.dataset.bound) {
