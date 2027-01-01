@@ -479,6 +479,8 @@
         }
       }
       syncConditionalFields();
+      // Programmatic hydration does not emit input/change events; re-evaluate live values.
+      Promise.resolve().then(() => requestAnimationFrame(() => window.erpMissingTracker?.rescan(root)));
     }
 
     function resetForm() {
@@ -623,6 +625,8 @@
         rows = Array.isArray(res.rows) ? res.rows : [];
         selectedIds = new Set([...selectedIds].filter((id) => rows.some((r) => r.vehicle_pk === id)));
         renderRegisterTable();
+        // Run after the async register payload has populated the row state.
+        Promise.resolve().then(() => requestAnimationFrame(() => window.erpMissingTracker?.rescan(root)));
       } catch (err) {
         if (!silent) showMsg(err.message, true);
         tbody.innerHTML = `<tr><td colspan="10" class="vm2-empty">${esc(err.message)}</td></tr>`;
@@ -701,7 +705,8 @@
             (lastImportErrors.length ? `<ul style="font-size:11.5px;color:#991b1b;margin:4px 0 0;padding-left:18px;">${lastImportErrors.slice(0, 8).map((e) => `<li>Row ${e.row} · ${esc(e.field)}: ${esc(e.description)}</li>`).join("")}</ul>` : "");
         } else {
           out.innerHTML = `<div class="vm2-hint" style="color:#166534;padding:8px 10px;border:1px solid #bbf7d0;background:#f0fdf4;border-radius:6px;"><strong>Import done:</strong> ${res.inserted} added, ${res.updated} updated, ${res.skipped} skipped, ${res.errorCount} error(s).</div>`;
-          loadRegister(true);
+          await loadRegister(true);
+          window.erpMissingTracker?.rescan(root);
           openExcelModal();
         }
       } catch (err) {
