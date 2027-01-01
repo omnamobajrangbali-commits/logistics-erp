@@ -371,7 +371,7 @@
       const summary = host.querySelector('.erp-miss-pill[data-erp-miss-pill="1"]');
       if (summary && all.docsTotal) {
         const span = summary.querySelector("span:last-child");
-        if (span) span.textContent = `Filled: ${all.filled} / ${all.total}${docsText} · ${blankCount ? `Blank: ${blankCount} · Next` : "Complete"}`;
+        if (span) span.textContent = `Filled: ${all.filled} / ${all.total}${docsText} · ${blankCount ? `Blank: ${blankCount} · Next` : (all.docsFilled === all.docsTotal ? "Complete" : "Docs pending")}`;
       }
       return;
     }
@@ -494,7 +494,7 @@
       if (!field || !field.key || field.readonly || field.auto || field.type === "auto" || field.type === "hidden" || field.type === "checkbox" || field.type === "radio") continue;
       if (!applicable(field)) continue;
       const value = dataObj[field.key] ?? record?.[field.key];
-      if (field.type === "file") {
+      if (field.type === "file" && field.section === "documents") {
         docsTotal += 1;
         if (hasValue(value)) docsFilled += 1;
         continue;
