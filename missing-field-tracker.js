@@ -357,7 +357,9 @@
         const container = host.querySelector(`[data-sec="${section.key}"]`);
         const head = container?.querySelector(":scope > .vm2-sec-head, :scope > summary, :scope > h3, :scope > h4");
         if (!container || !head) continue;
-        const stats = computeRecordCompleteness(vehicleSchema.BY_SECTION?.[section.key] || vehicleSchema.FIELDS.filter(f => f.section === section.key), record);
+        const sectionFields = vehicleSchema.BY_SECTION?.[section.key] || vehicleSchema.FIELDS.filter(f => f.section === section.key);
+        const stats = computeRecordCompleteness(sectionFields, record);
+        head.querySelectorAll(".vm2-sec-badge").forEach((badge) => { badge.hidden = true; badge.style.display = "none"; });
         let pill = head.querySelector(":scope > .erp-sec-fill-pill");
         if (!pill) { pill = document.createElement("span"); pill.className = "erp-sec-fill-pill"; head.appendChild(pill); }
         pill.textContent = stats.docsTotal
@@ -747,6 +749,19 @@
     });
   }
 
+  function rescan(root) {
+    requestAnimationFrame(() => {
+      if (root && root.isConnected) {
+        if (internalMutation) { scheduleScan(); return; }
+        internalMutation = true;
+        try { scanFormHost(root); }
+        finally { internalMutation = false; }
+      } else {
+        runScan();
+      }
+    });
+  }
+
   document.addEventListener("input", (e) => {
     const host = e.target?.closest?.(FORM_HOST_SELECTORS.join(","));
     if (host) scheduleScan();
@@ -794,6 +809,7 @@
 
   window.erpMissingTracker = {
     scanNow: runScan,
+    rescan,
     jumpNextMissing,
     enhanceRegisterTable,
     enhanceExcelPreviewTable,
