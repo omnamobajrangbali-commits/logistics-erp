@@ -1281,7 +1281,7 @@
           method: "POST",
           body: JSON.stringify(payload)
         });
-        pendingImport = payload;
+        pendingImport = { rows: parsed.validRows || [], errors: parsed.errors || [], fileName: file.name, importStatus };
         renderParseSummary(parsed, file.name);
         confirmImpBtn.disabled = !parsed.validCount;
       } catch (err) {
