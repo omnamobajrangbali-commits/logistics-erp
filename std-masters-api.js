@@ -33,6 +33,14 @@ async function ensureSchema(pool) {
         ON public.erp_std_master_records (company_id, master_slug, status)
       `);
       await pool.query(`
+        CREATE INDEX IF NOT EXISTS idx_std_master_co_slug_code
+        ON public.erp_std_master_records (company_id, master_slug, record_code)
+      `);
+      await pool.query(`
+        CREATE INDEX IF NOT EXISTS idx_std_master_co_slug_status
+        ON public.erp_std_master_records (company_id, master_slug, status)
+      `);
+      await pool.query(`
         CREATE TABLE IF NOT EXISTS public.erp_std_master_draft_values (
           draft_id BIGSERIAL PRIMARY KEY,
           company_id BIGINT NOT NULL,
@@ -970,7 +978,7 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
     t,
     await deps.fetchLookupRecords(pool, cid, t, {
       activeOnly: false,
-      limit: t === "pin_code" ? 100 : 500,
+      limit: t === "pin_code" ? 50 : 500,
       allowTemplateCap: t === "pin_code"
     })
   ]));
@@ -1079,7 +1087,7 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
       ls.views = [{ state: "frozen", ySplit: 1 }];
       ls.autoFilter = { from: "A1", to: "D1" };
     }
-    const cappedRecs = isPin ? info.recs.slice(0, 100) : info.recs;
+    const cappedRecs = isPin ? info.recs.slice(0, 50) : info.recs;
     info.sheetRecCount = cappedRecs.length;
     if (cappedRecs.length) {
       cappedRecs.forEach((r) => ls.addRow({ id: r.id, code: r.code, name: r.name, status: r.status }));
@@ -1913,7 +1921,7 @@ async function handle(ctx) {
       const rawPage = Number(qObj.get("page"));
       const rawLimit = Number(qObj.get("limit"));
       const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
-      const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(Math.floor(rawLimit), 200) : 50;
+      const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(Math.floor(rawLimit), 100) : 50;
       const offset = (page - 1) * limit;
 
       const countRes = await pool.query(

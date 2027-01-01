@@ -514,9 +514,9 @@
             <div class="smx-pager" id="${uid}_pager" aria-label="Register pagination">
               <label class="smx-pager-size" for="${uid}_pageSize">Rows:
                 <select id="${uid}_pageSize" name="page_size_${esc(slug)}" class="smx-pager-sel" aria-label="Rows per page">
+                  <option value="25">25</option>
                   <option value="50" selected>50</option>
                   <option value="100">100</option>
-                  <option value="200">200</option>
                 </select>
               </label>
               <button type="button" class="smx-btn smx-btn-sm" id="${uid}_prevPageBtn" disabled>« Prev</button>
@@ -1666,7 +1666,7 @@
     if ($el("pageSize")) {
       $el("pageSize").onchange = () => {
         const nextSize = Number($el("pageSize").value) || 50;
-        pageSize = Math.min(Math.max(nextSize, 1), 200);
+        pageSize = Math.min(Math.max(nextSize, 1), 100);
         currentPage = 1;
         loadList();
       };

@@ -634,21 +634,29 @@ async function fetchAllMasterCounts(pool, cid) {
     }
   }
 
-  // 1. Bulk aggregate ALL 194 Standard Masters in ONE fast query
+  // 1. Bulk aggregate ALL Standard Masters in ONE index-friendly GROUP BY query
   try {
     const r = await pool.query(
-      `SELECT master_slug,
-              COUNT(*)::int AS total,
-              COUNT(*) FILTER (WHERE status='ACTIVE')::int AS active,
-              COUNT(*) FILTER (WHERE status='DRAFT')::int AS draft,
-              COUNT(*) FILTER (WHERE status='INACTIVE')::int AS inactive
+      `SELECT master_slug, status, COUNT(*)::int AS cnt
        FROM public.erp_std_master_records
-       WHERE company_id=$1
-       GROUP BY master_slug`,
+       WHERE company_id = $1
+       GROUP BY master_slug, status`,
       [cid]
     );
+    const bySlug = new Map();
     for (const row of r.rows || []) {
-      setCount(row.master_slug, row.total, row.active, row.draft, row.inactive);
+      const slug = row.master_slug;
+      const st = String(row.status || "").toUpperCase();
+      const cnt = Number(row.cnt) || 0;
+      const acc = bySlug.get(slug) || { total: 0, active: 0, draft: 0, inactive: 0 };
+      acc.total += cnt;
+      if (st === "ACTIVE") acc.active += cnt;
+      else if (st === "DRAFT") acc.draft += cnt;
+      else if (st === "INACTIVE") acc.inactive += cnt;
+      bySlug.set(slug, acc);
+    }
+    for (const [slug, acc] of bySlug) {
+      setCount(slug, acc.total, acc.active, acc.draft, acc.inactive);
     }
   } catch (err) {
     console.warn("MASTER REL COUNTS [std]:", err?.message || err);
@@ -1038,18 +1046,33 @@ async function fetchGroupExistingRecords(pool, cid, selectedMasters) {
 
   const stdSlugs = selectedMasters.filter((m) => m.storageType === "std" && BY_SLUG[m.slug]).map((m) => m.slug);
   if (stdSlugs.length) {
+    const nonPinSlugs = stdSlugs.filter((s) => s !== "pin_code");
+    const wantsPin = stdSlugs.includes("pin_code");
     try {
-      const r = await pool.query(
-        `SELECT master_slug, record_id, record_code, record_name, payload, status, effective_date, evidence_ref, remarks, updated_at
-         FROM public.erp_std_master_records
-         WHERE company_id = $1 AND master_slug = ANY($2::text[])
-         ORDER BY master_slug ASC, record_id ASC
-         LIMIT 10000`,
-        [cid, stdSlugs]
-      );
-      for (const row of r.rows || []) {
-        if (!bySlug.has(row.master_slug)) bySlug.set(row.master_slug, []);
-        bySlug.get(row.master_slug).push(row);
+      if (nonPinSlugs.length) {
+        const r = await pool.query(
+          `SELECT master_slug, record_id, record_code, record_name, data AS payload, status, effective_date, evidence_ref, remarks, updated_at
+           FROM public.erp_std_master_records
+           WHERE company_id = $1 AND master_slug = ANY($2::text[])
+           ORDER BY master_slug ASC, record_id ASC
+           LIMIT 5000`,
+          [cid, nonPinSlugs]
+        );
+        for (const row of r.rows || []) {
+          if (!bySlug.has(row.master_slug)) bySlug.set(row.master_slug, []);
+          bySlug.get(row.master_slug).push(row);
+        }
+      }
+      if (wantsPin) {
+        const pr = await pool.query(
+          `SELECT master_slug, record_id, record_code, record_name, data AS payload, status, effective_date, evidence_ref, remarks, updated_at
+           FROM public.erp_std_master_records
+           WHERE company_id = $1 AND master_slug = 'pin_code'
+           ORDER BY record_code ASC
+           LIMIT 50`,
+          [cid]
+        );
+        if (pr.rows?.length) bySlug.set("pin_code", pr.rows);
       }
     } catch (err) {
       console.warn("GROUP EXPORT [std rows]:", err?.message || err);
@@ -1243,11 +1266,11 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         }
         const resLkp = await deps.fetchLookupResult(pool, cid, target, {
           activeOnly: false,
-          limit: target === "pin_code" ? 100 : 500,
+          limit: target === "pin_code" ? 50 : 500,
           allowTemplateCap: target === "pin_code"
         });
         const lkpRecs = Array.isArray(resLkp?.records) ? resLkp.records : [];
-        lookupDataMap.set(target, target === "pin_code" ? lkpRecs.slice(0, 100) : lkpRecs);
+        lookupDataMap.set(target, target === "pin_code" ? lkpRecs.slice(0, 50) : lkpRecs);
       } catch {
         lookupDataMap.set(target, []);
       }
@@ -1294,7 +1317,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       const rawName = desc.sheetName || `${desc.code || target}_LOOKUP`;
       const sheetName = uniqueSheetName(rawName, usedSheets);
       const isPin = target === "pin_code";
-      const recs = isPin ? (lookupDataMap.get(target) || []).slice(0, 100) : (lookupDataMap.get(target) || []);
+      const recs = isPin ? (lookupDataMap.get(target) || []).slice(0, 50) : (lookupDataMap.get(target) || []);
       lookupSheetMap.set(target, { target, isPin, dataStartRow: isPin ? 3 : 2, sheetName, desc, recs });
     }
   }
@@ -1777,7 +1800,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         ls.views = [{ state: "frozen", ySplit: 1 }];
         ls.autoFilter = { from: "A1", to: "D1" };
       }
-      const cappedRecs = info.isPin ? info.recs.slice(0, 100) : info.recs;
+      const cappedRecs = info.isPin ? info.recs.slice(0, 50) : info.recs;
       if (cappedRecs.length) {
         cappedRecs.forEach((r) => ls.addRow({
           id: safeExcelCell(r.id),
@@ -2266,10 +2289,12 @@ async function handle(ctx) {
 
     if (req.method === "GET" && sub.startsWith("lookup/")) {
       const target = clean(decodeURIComponent(sub.slice("lookup/".length)), 80);
+      const normTarget = target.toUpperCase() === "PIN-01" ? "pin_code" : target;
       const sp = new URL(req.url, "http://localhost").searchParams;
       const q = clean(sp.get("q"), 120);
       const activeOnly = sp.get("includeInactive") !== "1";
-      const result = await deps.fetchLookupResult(pool, cid, target, { q, activeOnly, limit: 250 });
+      const lkpCap = normTarget === "pin_code" ? 30 : 250;
+      const result = await deps.fetchLookupResult(pool, cid, normTarget, { q, activeOnly, limit: lkpCap });
       const createCapability = relEngine.getCreateCapability(target);
       return sendJson(res, 200, {
         success: !result.error,

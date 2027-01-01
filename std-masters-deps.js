@@ -385,7 +385,7 @@ async function fetchLookupResult(pool, cid, target, opts = {}) {
       target
     );
   } else if (target === "pin_code") {
-    const pinCap = opts.allowTemplateCap ? Math.min(Math.max(Number(opts.limit) || 100, 1), 100) : Math.min(Math.max(Number(opts.limit) || 30, 1), 30);
+    const pinCap = opts.allowTemplateCap ? Math.min(Math.max(Number(opts.limit) || 50, 1), 50) : Math.min(Math.max(Number(opts.limit) || 30, 1), 30);
     res = await safeQuery(
       pool,
       `SELECT record_id AS id, record_code AS code, record_name AS name, status, data
