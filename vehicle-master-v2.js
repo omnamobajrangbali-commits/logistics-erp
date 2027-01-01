@@ -590,7 +590,7 @@
         const comp = window.erpMissingTracker?.computeRecordCompleteness
           ? window.erpMissingTracker.computeRecordCompleteness(S.FIELDS, r)
           : null;
-        const cAttr = comp ? `data-erp-filled="${comp.filled}" data-erp-total="${comp.total}" data-erp-req-missing="${comp.reqMissing}"` : "";
+        const cAttr = comp ? `data-erp-filled="${comp.filled}" data-erp-total="${comp.total}" data-erp-req-missing="${comp.reqMissing}" data-erp-docs-filled="${comp.docsFilled || 0}" data-erp-docs-total="${comp.docsTotal || 0}"` : "";
         return `
         <tr ${cAttr}>
           <td><input type="checkbox" data-rchk="${r.vehicle_pk}" data-ridx="${i}" ${selectedIds.has(r.vehicle_pk) ? "checked" : ""}></td>
