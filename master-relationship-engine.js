@@ -219,18 +219,6 @@
         { fieldKey: "variant_model", fieldLabel: "Vehicle Model", target: "vehicle_model", req: false, cardinality: "N:1" }
       ]
     },
-    {
-      slug: "vehicle_register",
-      code: "VHC-REG",
-      title: "Vehicle Register (Unified View)",
-      group: "05",
-      fkTable: "public.erp_vehicles(vehicle_id)",
-      storageType: "dedicated",
-      createMode: "window",
-      links: [
-        { fieldKey: "vehicle_id", fieldLabel: "Vehicle Master", target: "vehicle", req: true, cardinality: "1:1" }
-      ]
-    }
   ];
 
   // Role-specific lookup aliases pointing to unified Party Master (PRT-01) and Driver/Employee (EMP-01)
