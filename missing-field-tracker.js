@@ -303,7 +303,7 @@
     if (!host || !host.isConnected) return;
     if (host.id === "efMstHub" || host.dataset?.formCode === "MST-HUB" || host.classList.contains("mg-shell")) return;
 
-    const fields = host.querySelectorAll("input, select, textarea");
+    const fields = host.querySelectorAll("input, select, textarea, [data-tgl]");
     if (!fields.length) return;
 
     const vehicleSchema = window.erpVehicleMasterV2Schema;
@@ -312,12 +312,12 @@
       const record = {};
       const controlsByKey = new Map();
       for (const control of fields) {
-        const key = control.dataset?.inp || control.name;
+        const key = control.dataset?.inp || control.name || control.dataset?.tgl;
         if (!key) continue;
         controlsByKey.set(key, control);
         record[key] = control.type === "file"
           ? (control.files?.length ? control.files[0].name : (control.dataset?.existingFile || control.dataset?.storedValue || ""))
-          : (control.type === "checkbox" ? control.checked : control.value);
+          : (control.matches?.("[data-tgl]") ? control.getAttribute("aria-checked") === "true" : (control.type === "checkbox" ? control.checked : control.value));
       }
       const all = computeRecordCompleteness(vehicleSchema.FIELDS, record);
       const vehicleEvals = [];
@@ -353,7 +353,7 @@
         } else if (badge) badge.remove();
       }
       for (const section of vehicleSchema.SECTIONS) {
-        const container = host.querySelector(`[data-section="${section.key}"], #${CSS.escape(section.key)}`);
+        const container = host.querySelector(`[data-sec="${section.key}"]`);
         const head = container?.querySelector(":scope > .vm2-sec-head, :scope > summary, :scope > h3, :scope > h4");
         if (!container || !head) continue;
         const stats = computeRecordCompleteness(vehicleSchema.BY_SECTION?.[section.key] || vehicleSchema.FIELDS.filter(f => f.section === section.key), record);
