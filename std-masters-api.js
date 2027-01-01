@@ -2,6 +2,7 @@
 const ExcelJS = require("exceljs");
 const { BY_SLUG, STATUS_OPTS } = require("./std-masters-schema");
 const deps = require("./std-masters-deps");
+const excelCache = require("./excel-response-cache");
 
 let schemaReady = null;
 async function ensureSchema(pool) {
@@ -853,6 +854,10 @@ async function buildOptionsMap(pool, cid, schema) {
  * - Real Excel Data Validation dropdowns pointing to Lookup Sheet ranges!
  */
 async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
+  const filename = `${schema.code}_${schema.slug}_${mode === "blank" ? "Blank" : "Sample"}_Template.xlsx`;
+  const cacheKey = `std-template:${cid}:${schema.slug}:${mode}`;
+  const cached = excelCache.get(cacheKey);
+  if (cached) return excelCache.send(res, cached, filename);
   const wb = new ExcelJS.Workbook();
   wb.creator = "RAJA Logistics ERP";
   const usedSheets = new Set(["INSTRUCTIONS"]);
@@ -864,9 +869,11 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
   const lookupData = new Map();
   const lookupSheetMap = new Map();
 
-  for (const t of uniqueTargets) {
+  const lookupResults = await Promise.all(uniqueTargets.map(async (t) => [
+    t, await deps.fetchLookupRecords(pool, cid, t, { activeOnly: false, limit: 500 })
+  ]));
+  for (const [t, recs] of lookupResults) {
     const meta = deps.describeLookupTarget(t);
-    const recs = await deps.fetchLookupRecords(pool, cid, t, { activeOnly: false, limit: 500 });
     lookupData.set(t, recs);
     const sName = deps.safeSheetName(meta.sheetName, usedSheets);
     lookupSheetMap.set(t, { sheetName: sName, meta, recs });
@@ -999,15 +1006,8 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
     }
   });
 
-  const buf = await wb.xlsx.writeBuffer();
-  const suffix = mode === "blank" ? "Blank_Template" : "Sample_Template";
-  res.writeHead(200, {
-    "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "Content-Disposition": `attachment; filename="${schema.code}_${schema.slug}_${suffix}.xlsx"`,
-    "Content-Length": buf.length,
-    "Cache-Control": "no-store"
-  });
-  res.end(Buffer.from(buf));
+  const buf = excelCache.set(cacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
+  return excelCache.send(res, buf, filename);
 }
 
 async function sendExportWorkbook(res, schema, rows, scopeLabel = "All") {
@@ -1054,15 +1054,6 @@ async function sendExportWorkbook(res, schema, rows, scopeLabel = "All") {
     }
     ws.addRow(rowObj);
   }
-  ws.columns.forEach((col) => {
-    let max = col.header ? String(col.header).length : 12;
-    col.eachCell({ includeEmpty: false }, (cell) => {
-      const len = String(cell.value ?? "").length;
-      if (len > max) max = len;
-    });
-    col.width = Math.min(48, Math.max(12, max + 3));
-  });
-
   const buf = await wb.xlsx.writeBuffer();
   res.writeHead(200, {
     "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
