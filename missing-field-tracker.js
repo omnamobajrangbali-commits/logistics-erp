@@ -159,7 +159,8 @@
     if (type === "email" || /\bemail\b/.test(keyHint)) {
       if (!RE_EMAIL.test(val)) return { field, state: "invalid", reason: "Invalid email", tag: "INVALID EMAIL", labelText, required };
     } else if (type === "date" || (/\bdate\b/.test(keyHint) && /\d{2,4}[-/]\d{2}[-/]\d{2,4}/.test(val))) {
-      if (!RE_DATE.test(val)) return { field, state: "invalid", reason: "Invalid date", tag: "INVALID DATE", labelText, required };
+      const dateIsValid = type === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(val) : RE_DATE.test(val);
+      if (!dateIsValid) return { field, state: "invalid", reason: "Invalid date", tag: "INVALID DATE", labelText, required };
     } else if (type === "number") {
       const n = Number(val);
       if (Number.isNaN(n)) return { field, state: "invalid", reason: "Invalid number", tag: "INVALID", labelText, required };
@@ -312,7 +313,7 @@
       const record = {};
       const controlsByKey = new Map();
       for (const control of fields) {
-        const key = control.dataset?.inp || control.name || control.dataset?.tgl;
+        const key = control.dataset?.inp || control.dataset?.lkpInp || control.name || control.dataset?.tgl;
         if (!key) continue;
         controlsByKey.set(key, control);
         record[key] = control.type === "file"
@@ -476,9 +477,7 @@
       : (record?.payload && typeof record.payload === "object" ? record.payload : (record || {}));
     const hasValue = (value) => {
       if (Array.isArray(value)) return value.length > 0;
-      if (typeof value === "boolean") return value;
-      const str = String(value ?? "").trim();
-      return Boolean(str && str !== "—" && str !== "-" && str.toUpperCase() !== "N/A");
+      return String(value ?? "").trim() !== "";
     };
     const truthyFlag = (value) => ["1", "true", "yes", "y", "on"].includes(String(value ?? "").trim().toLowerCase());
     const applicable = (field) => {
