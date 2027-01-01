@@ -149,45 +149,21 @@ function colLetter(n) {
   return s;
 }
 
-function normalizeStoredMasterDate(value, referenceYear) {
-  const raw = String(value ?? "").trim();
-  if (!raw) return "";
-  if (isoDateRe.test(raw)) return raw;
-
-  // Older imported rows may contain JavaScript-style labels such as "Wed Apr 01".
-  // Restore the year from the Financial Year/code where possible, and verify weekday.
-  const match = raw.match(/^(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\\s+)?(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\\s+(\\d{1,2})$/i);
-  if (!match) return normalizeDate(raw);
-  const months = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
-  const month = months.indexOf(match[2].toLowerCase());
-  const day = Number(match[3]);
-  const weekday = match[1] ? ["sun","mon","tue","wed","thu","fri","sat"].indexOf(match[1].toLowerCase()) : -1;
-  if (month < 0 || day < 1 || day > 31) return "";
-  const baseYear = Number(referenceYear) || new Date().getUTCFullYear();
-  const years = [baseYear, baseYear - 1, baseYear + 1].sort((a, b) => Math.abs(a - baseYear) - Math.abs(b - baseYear));
-  for (const year of years) {
-    const date = new Date(Date.UTC(year, month, day));
-    if (date.getUTCFullYear() === year && date.getUTCMonth() === month && date.getUTCDate() === day
-      && (weekday < 0 || date.getUTCDay() === weekday)) {
-      return date.toISOString().slice(0, 10);
-    }
-  }
-  return "";
+function toIsoDateInput(val) {
+  if (val === null || val === undefined || val === "") return "";
+  if (typeof val === "string" && /^\\d{4}-\\d{2}-\\d{2}/.test(val)) return val.slice(0, 10);
+  const date = val instanceof Date ? val : new Date(String(val).trim());
+  if (Number.isNaN(date.getTime())) return "";
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return y + "-" + m + "-" + d;
 }
-
 function serializeRow(r) {
   const data = r.data && typeof r.data === "object" ? { ...r.data } : {};
   const schema = BY_SLUG[r.master_slug];
-  const yearSource = [
-    data.financial_year_code, data.financial_year_name, data.financial_year,
-    r.record_code, r.record_name
-  ].filter(Boolean).join(" ");
-  const yearMatch = yearSource.match(/(?:19|20)\\d{2}/);
-  const referenceYear = yearMatch ? Number(yearMatch[0]) : new Date().getUTCFullYear();
   for (const field of schema?.fields || []) {
-    if (field.type === "date" && data[field.key] != null && data[field.key] !== "") {
-      data[field.key] = normalizeStoredMasterDate(data[field.key], referenceYear);
-    }
+    if (field.type === "date") data[field.key] = toIsoDateInput(data[field.key]);
   }
   return {
     record_id: Number(r.record_id),
@@ -196,7 +172,7 @@ function serializeRow(r) {
     record_name: r.record_name,
     data,
     status: r.status || "ACTIVE",
-    effective_date: r.effective_date ? String(r.effective_date).slice(0, 10) : "",
+    effective_date: toIsoDateInput(r.effective_date),
     evidence_ref: r.evidence_ref || "",
     remarks: r.remarks || "",
     created_at: r.created_at,
