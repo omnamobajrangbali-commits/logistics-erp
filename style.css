@@ -5956,3 +5956,90 @@ button.erp-refresh-text-btn,
   animation: erpSpin .8s linear infinite;
 }
 @keyframes erpSpin { to { transform: rotate(360deg); } }
+
+
+/* STRICT REFRESH ICONS + COMPANY REGISTER HEADER ACTIONS */
+button[data-erp-refresh="icon"],
+button.erp-refresh-icon-btn,
+button.erp-refresh-circle-btn {
+  box-sizing: border-box !important;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  flex: 0 0 34px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  line-height: 1 !important;
+}
+button[data-erp-refresh="icon"] > .erp-refresh-icon,
+button.erp-refresh-icon-btn > .erp-refresh-icon,
+button.erp-refresh-circle-btn > .erp-refresh-icon {
+  display: block !important;
+  width: 14px !important;
+  height: 14px !important;
+  min-width: 14px !important;
+  flex: 0 0 14px !important;
+  margin: 0 !important;
+}
+button.erp-refresh-text-btn {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  flex: 0 0 auto !important;
+  padding: 0 14px !important;
+  border-radius: 6px !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+}
+.company-card-head-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+}
+.company-card-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+  position: static !important;
+  white-space: nowrap !important;
+}
+.company-card-actions > button {
+  position: static !important;
+  top: auto !important;
+  margin-top: 0 !important;
+}
+.company-card-actions > #refreshCompanyRegisterBtn {
+  background: linear-gradient(180deg, #466987, #294760) !important;
+}
+.company-card-actions > #refreshCompanyRegisterBtn::before {
+  content: none !important;
+}
+.company-card-actions > #viewCompaniesBtn {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 14px !important;
+  border-radius: 6px !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  position: static !important;
+}
+@media (max-width: 600px) {
+  .company-card-head-row { flex-wrap: wrap !important; }
+  .company-card-actions { margin-left: auto; }
+}
