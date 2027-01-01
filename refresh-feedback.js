@@ -11,7 +11,7 @@
   if (!document.getElementById("erp-refresh-runner-styles")) {
     const style = document.createElement("style");
     style.id = "erp-refresh-runner-styles";
-    style.textContent = '@keyframes erpSpin{to{transform:rotate(360deg)}}.erp-refresh-icon{display:block;width:14px;height:14px;flex:0 0 14px;vertical-align:middle}.is-refreshing .erp-refresh-icon{animation:erpSpin .8s linear infinite}.erp-refresh-circle-btn,.erp-refresh-icon-btn,button[data-erp-refresh="icon"]{box-sizing:border-box;width:34px;height:34px;min-width:34px;max-width:34px;min-height:34px;max-height:34px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;overflow:hidden;white-space:nowrap;line-height:1;position:static}.erp-refresh-circle-btn>.erp-refresh-icon,.erp-refresh-icon-btn>.erp-refresh-icon,button[data-erp-refresh="icon"]>.erp-refresh-icon{margin:0}.erp-refresh-text-btn{box-sizing:border-box;width:auto;min-width:0;height:34px;min-height:34px;padding:0 14px;border-radius:6px;gap:8px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:visible}.erp-refresh-text-btn .erp-refresh-running{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}';
+    style.textContent = '@keyframes erpSpin{to{transform:rotate(360deg)}}.erp-refresh-icon{display:block;width:14px;height:14px;flex:0 0 14px;vertical-align:middle}.is-refreshing .erp-refresh-icon{animation:erpSpin .8s linear infinite}.erp-refresh-icon-btn,.erp-refresh-icon-btn,button[data-erp-refresh="icon"]{box-sizing:border-box;width:34px;height:34px;min-width:34px;max-width:34px;min-height:34px;max-height:34px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;overflow:hidden;white-space:nowrap;line-height:1;position:static}.erp-refresh-icon-btn>.erp-refresh-icon,.erp-refresh-icon-btn>.erp-refresh-icon,button[data-erp-refresh="icon"]>.erp-refresh-icon{margin:0}.erp-refresh-text-btn{box-sizing:border-box;width:auto;min-width:0;height:34px;min-height:34px;padding:0 14px;border-radius:6px;gap:8px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:visible}.erp-refresh-text-btn .erp-refresh-running{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}';
     (document.head || document.documentElement).appendChild(style);
   }
   window.runWithButtonRefresh = async function (btn, asyncFn) {
@@ -24,15 +24,15 @@
     const accessibleLabel = String(btn.getAttribute("aria-label") || "").trim();
     const isIconButton = btn.getAttribute("data-erp-refresh") === "icon"
       || btn.classList.contains("erp-refresh-icon-btn")
-      || btn.classList.contains("erp-refresh-circle-btn")
+      || btn.classList.contains("erp-refresh-icon-btn")
       || /^(refresh|reload|sync)$/i.test(visibleLabel)
       || /^(refresh|reload|sync)$/i.test(accessibleLabel);
     const isTextButton = !isIconButton;
     if (isIconButton) {
       btn.dataset.erpRefresh = "icon";
-      btn.classList.add("erp-refresh-icon-btn", "erp-refresh-circle-btn");
+      btn.classList.add("erp-refresh-icon-btn");
     } else {
-      btn.classList.remove("erp-refresh-circle-btn", "erp-refresh-icon-btn");
+      btn.classList.remove("erp-refresh-icon-btn");
       btn.classList.add("erp-refresh-text-btn");
     }
     if (isIconButton && !btn.getAttribute("title")) btn.setAttribute("title", "Refresh");
@@ -62,8 +62,10 @@
       btn.disabled = originalDisabled;
       if (originalBusy === null) btn.removeAttribute("aria-busy");
       else btn.setAttribute("aria-busy", originalBusy);
-      if (originalLabel === null) btn.setAttribute("aria-label", "Refresh");
-      else btn.setAttribute("aria-label", originalLabel);
+      if (originalLabel === null) {
+        if (isIconButton) btn.setAttribute("aria-label", "Refresh");
+        else btn.removeAttribute("aria-label");
+      } else btn.setAttribute("aria-label", originalLabel);
       if (btn.isConnected) btn.innerHTML = original;
     }
   };
@@ -78,15 +80,15 @@
       const accessibleLabel = String(button.getAttribute("aria-label") || "").trim();
       const explicitlyIconOnly = button.getAttribute("data-erp-refresh") === "icon"
         || button.classList.contains("erp-refresh-icon-btn")
-        || button.classList.contains("erp-refresh-circle-btn");
+        || button.classList.contains("erp-refresh-icon-btn");
       const exactRefreshLabel = /^(refresh|reload|sync)$/i.test(visibleLabel)
         || /^(refresh|reload|sync)$/i.test(accessibleLabel);
       if (!explicitlyIconOnly && !exactRefreshLabel) {
-        button.classList.remove("erp-refresh-circle-btn", "erp-refresh-icon-btn");
+        button.classList.remove("erp-refresh-icon-btn", "erp-refresh-icon-btn");
         return;
       }
       button.dataset.erpRefresh = "icon";
-      button.classList.add("erp-refresh-icon-btn", "erp-refresh-circle-btn");
+      button.classList.add("erp-refresh-icon-btn", "erp-refresh-icon-btn");
       button.classList.remove("erp-refresh-text-btn");
       button.setAttribute("title", "Refresh");
       button.setAttribute("aria-label", "Refresh");
@@ -129,7 +131,7 @@
   document.addEventListener("click", function (event) {
     const target = event.target;
     const button = target && typeof target.closest === "function"
-      ? target.closest(".erp-refresh-circle-btn")
+      ? target.closest(".erp-refresh-icon-btn")
       : null;
 
     if (!button || button.disabled || button.getAttribute("aria-disabled") === "true") return;
