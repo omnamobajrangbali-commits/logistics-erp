@@ -973,8 +973,8 @@
                 }
             } catch { body.innerHTML = '<tr><td colspan="9" class="ldm-v2-empty">Could not load upload history.</td></tr>'; }
         };
-        $("ldmV2RefreshErrors").addEventListener("click", () => loadImportErrors(selectedImportBatchId, true));
-        $("ldmV2RefreshBatches").addEventListener("click", loadImportBatches);
+        $("ldmV2RefreshErrors").addEventListener("click", () => window.runWithButtonRefresh($("ldmV2RefreshErrors"), () => loadImportErrors(selectedImportBatchId, true)));
+        $("ldmV2RefreshBatches").addEventListener("click", () => window.runWithButtonRefresh($("ldmV2RefreshBatches"), loadImportBatches));
         $("ldmV2ClearUploadHistory").addEventListener("click", async () => {
             const confirmText = "SUPERADMIN CONFIRMATION\\n\\nThis will permanently remove ALL Upload History IDs and their staged review rows for the currently selected company.\\n\\nSaved Lead Master records will NOT be deleted or archived. Other company data will not be touched.\\n\\nContinue?";
             if (!window.confirm(confirmText)) return;
@@ -1418,12 +1418,12 @@
         $("ldmV2MissedToggle").addEventListener("click",()=>{missedOnly=!missedOnly;activeCallFilter=missedOnly?"Missed / Overdue":"All";host.querySelectorAll("[data-call-filter]").forEach(x=>x.classList.toggle("is-active",x.dataset.callFilter===activeCallFilter));renderCallQueue();});
         ["ldmV2FromDate","ldmV2ToDate","ldmV2CallSearch","ldmV2CallBatchFilter"].forEach(id=>$(id).addEventListener("input",renderCallQueue));
         $("ldmV2CallBatchFilter").addEventListener("change",renderCallQueue);
-        $("ldmV2RefreshCalls").addEventListener("click",loadCallQueue);
+        $("ldmV2RefreshCalls").addEventListener("click",()=>window.runWithButtonRefresh($("ldmV2RefreshCalls"),loadCallQueue));
         host.querySelectorAll("[data-done-filter]").forEach(b=>b.addEventListener("click",()=>{activeDoneFilter=b.dataset.doneFilter;activeDoneOutcome="All";host.querySelectorAll("[data-done-filter]").forEach(x=>x.classList.toggle("is-active",x===b));host.querySelectorAll("[data-done-outcome]").forEach(x=>x.classList.toggle("is-active",x.dataset.doneOutcome==="All"));renderActionDone();}));
         host.querySelectorAll("[data-done-outcome]").forEach(b=>b.addEventListener("click",()=>{activeDoneOutcome=b.dataset.doneOutcome;host.querySelectorAll("[data-done-outcome]").forEach(x=>x.classList.toggle("is-active",x===b));renderActionDone();}));
         ["ldmV2DoneFromDate","ldmV2DoneToDate","ldmV2DoneSearch"].forEach(id=>$(id).addEventListener("input",renderActionDone));
         ["ldmV2DoneBatchFilter","ldmV2DoneStageFilter"].forEach(id=>$(id).addEventListener("change",renderActionDone));
-        $("ldmV2RefreshDone").addEventListener("click",loadActionDone);
+        $("ldmV2RefreshDone").addEventListener("click",()=>window.runWithButtonRefresh($("ldmV2RefreshDone"),loadActionDone));
         if (window.erpShortcuts) {
             const rootEl = $("efLeadManagementV2") || host;
             const saveBtn = $("ldmV2Save");
