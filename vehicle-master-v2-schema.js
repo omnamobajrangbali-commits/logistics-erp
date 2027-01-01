@@ -83,12 +83,12 @@
   ];
 
   const SECTIONS = [
-    { key: "identification", num: "A", title: "Identification & Classification", subtitle: "Fields 1–12 · Core identity, branch & cascading classification", defaultOpen: true },
-    { key: "registration", num: "B", title: "Registration", subtitle: "Fields 13–18 · Chassis, engine, manufacturing & emission standard", defaultOpen: true },
-    { key: "capacity", num: "C", title: "Capacity & Suitability", subtitle: "Fields 19–29 · Axles, weights, dimensions, cargo & handling methods", defaultOpen: true },
-    { key: "maintenance", num: "D", title: "Maintenance Specs", subtitle: "Fields 30–32 · Tyre configuration & fuel tank capacity", defaultOpen: false },
-    { key: "ownership", num: "E", title: "Ownership & Finance", subtitle: "Fields 33–39 · Ownership, contract, lifecycle status & fixed asset ref", defaultOpen: false },
-    { key: "docs_audit", num: "F", title: "Documents & Audit", subtitle: "Fields 40–45 · Document register, equipment & audit stamps", defaultOpen: false }
+    { key: "identification", num: "1", title: "Identification", subtitle: "Branch, registration number & cascading classification", defaultOpen: true },
+    { key: "registration", num: "2", title: "Registration", subtitle: "Chassis, engine, manufacturing & emission details", defaultOpen: true },
+    { key: "capacity", num: "3", title: "Capacity", subtitle: "Axles, weights, dimensions, cargo & handling methods", defaultOpen: true },
+    { key: "maintenance", num: "4", title: "Maintenance", subtitle: "Tyre specs, tyre count & fuel tank capacity", defaultOpen: false },
+    { key: "ownership", num: "5", title: "Ownership", subtitle: "Ownership type, owner, contract, lifecycle & remarks", defaultOpen: false },
+    { key: "docs_audit", num: "6", title: "Documents", subtitle: "Document register & fitted equipment", defaultOpen: false }
   ];
 
   const f = (num, section, key, label, type, extra) =>
@@ -96,44 +96,44 @@
 
   const FIELDS = [
     // A. Identification & Classification (1–12)
-    f(1, "identification", "vehicle_id", "Vehicle ID", "auto", { system: true, hint: "Auto-generated on save (e.g. VEH-0001)" }),
-    f(2, "identification", "vehicle_code", "Vehicle Code", "auto", { system: true, hint: "Auto-generated unique fleet code" }),
-    f(3, "identification", "company_name", "Company", "auto", { system: true, hint: "Active authorized company" }),
+    f(1, "identification", "vehicle_id", "Vehicle ID", "auto", { system: true, meta: true, hint: "Auto-generated on save" }),
+    f(2, "identification", "vehicle_code", "Vehicle Code", "auto", { system: true, meta: true, hint: "Auto-generated unique fleet code" }),
+    f(3, "identification", "company_name", "Company", "auto", { system: true, meta: true, hint: "Active authorized company" }),
     f(4, "identification", "current_branch", "Home Branch", "lookup", { lookup: "branch", required: true, masterCode: "BRN-01", summary: true }),
     f(5, "identification", "reg_no", "Registration Number", "text", { required: true, upper: true, placeholder: "e.g. MH12AB1234", summary: true }),
     f(6, "identification", "vehicle_category", "Vehicle Category", "lookup", { lookup: "vehicle_category", required: true, masterCode: "VHC-CAT", summary: true }),
-    f(7, "identification", "vehicle_type", "Vehicle Type", "lookup", { lookup: "vehicle_type", required: true, masterCode: "VHC-TYP", cascadeFrom: ["vehicle_category"], parentLookupKey: "vehicle_category", hint: "Filtered by selected Category" }),
+    f(7, "identification", "vehicle_type", "Vehicle Type", "lookup", { lookup: "vehicle_type", required: true, masterCode: "VHC-TYP", cascadeFrom: ["vehicle_category"], parentLookupKey: "vehicle_category", hint: "Filtered by Category" }),
     f(8, "identification", "vehicle_make", "Make", "lookup", { lookup: "vehicle_make", required: true, masterCode: "VHC-MAK", summary: true }),
-    f(9, "identification", "vehicle_model", "Model", "lookup", { lookup: "vehicle_model", required: true, masterCode: "VHC-MOD", cascadeFrom: ["vehicle_make", "vehicle_type"], hint: "Filtered by Make & Type; auto-fills verified specs" }),
-    f(10, "identification", "vehicle_variant", "Variant", "lookup", { lookup: "vehicle_variant", masterCode: "VHC-VAR", cascadeFrom: ["vehicle_model"], hint: "Managed under Vehicle Model → Variants tab" }),
+    f(9, "identification", "vehicle_model", "Model", "lookup", { lookup: "vehicle_model", required: true, masterCode: "VHC-MOD", cascadeFrom: ["vehicle_make", "vehicle_type"], hint: "Filtered by Make & Type" }),
+    f(10, "identification", "vehicle_variant", "Variant", "lookup", { lookup: "vehicle_variant", masterCode: "VHC-VAR", cascadeFrom: ["vehicle_model"], hint: "Filtered by Model" }),
     f(11, "identification", "vehicle_body_type", "Body Type", "lookup", { lookup: "vehicle_body_type", required: true, masterCode: "VHC-BDY" }),
-    f(12, "identification", "fuel_type", "Fuel Type", "lookup", { lookup: "fuel_type", required: true, masterCode: "VHC-FUL" }),
+    f(12, "identification", "fuel_type", "Fuel Type", "lookup", { lookup: "fuel_type", condRequired: true, masterCode: "VHC-FUL", hint: "N/A for non-motorized trailers" }),
 
     // B. Registration (13–18)
-    f(13, "registration", "chassis_no", "Chassis Number", "text", { required: true, upper: true, placeholder: "17-char VIN / Chassis No." }),
-    f(14, "registration", "engine_no", "Engine Number", "text", { required: true, upper: true, placeholder: "Engine serial number" }),
-    f(15, "registration", "mfg_month_year", "Manufacturing Month & Year", "month", { placeholder: "YYYY-MM", hint: "Format: YYYY-MM" }),
+    f(13, "registration", "chassis_no", "Chassis Number", "text", { required: true, upper: true, placeholder: "VIN / Chassis No." }),
+    f(14, "registration", "engine_no", "Engine Number", "text", { condRequired: true, upper: true, placeholder: "Engine serial number", hint: "Conditional: N/A for trailers, optional for EVs" }),
+    f(15, "registration", "mfg_month_year", "Manufacturing Month & Year", "month", { placeholder: "YYYY-MM" }),
     f(16, "registration", "reg_state", "Registration State", "lookup", { lookup: "state", required: true, masterCode: "STE-01" }),
     f(17, "registration", "reg_date", "Registration Date", "date", { required: true }),
-    f(18, "registration", "emission_standard", "Emission Standard", "select", { options: EMISSION_OPTIONS, hint: "BS-VI / Euro-6 / Electric" }),
+    f(18, "registration", "emission_standard", "Emission Standard", "select", { options: EMISSION_OPTIONS, hint: "N/A for trailers" }),
 
     // C. Capacity & Suitability (19–29)
-    f(19, "capacity", "axle_configuration", "Axle Configuration", "lookup", { lookup: "axle_configuration", required: true, masterCode: "VHC-AXL" }),
-    f(20, "capacity", "gvw_kg", "GVW (kg)", "number", { required: true, min: 100, max: 200000 }),
-    f(21, "capacity", "unladen_weight_kg", "Unladen Weight (kg)", "number", { required: true, min: 50, max: 150000 }),
-    f(22, "capacity", "payload_capacity_kg", "Payload Capacity (kg)", "number", { min: 0, max: 150000, computed: true, hint: "Theoretical: GVW − Unladen (verified limit applied)" }),
+    f(19, "capacity", "axle_configuration", "Axle Configuration", "lookup", { lookup: "axle_configuration", condRequired: true, masterCode: "VHC-AXL", hint: "Required for goods / heavy vehicles" }),
+    f(20, "capacity", "gvw_kg", "GVW (kg)", "number", { condRequired: true, min: 100, max: 200000 }),
+    f(21, "capacity", "unladen_weight_kg", "Unladen Weight (kg)", "number", { condRequired: true, min: 50, max: 150000 }),
+    f(22, "capacity", "payload_capacity_kg", "Payload Capacity (kg)", "number", { min: 0, max: 150000, computed: true, hint: "Auto: GVW − Unladen" }),
     f(23, "capacity", "body_length_ft", "Loading Length (ft)", "number", { min: 0, max: 120 }),
     f(24, "capacity", "body_width_ft", "Loading Width (ft)", "number", { min: 0, max: 25 }),
     f(25, "capacity", "body_height_ft", "Loading Height (ft)", "number", { min: 0, max: 25 }),
-    f(26, "capacity", "cargo_volume_cbm", "Cargo Volume (CBM)", "number", { min: 0, max: 1000, computed: true, hint: "Auto from L × W × H (ft) × 0.0283168" }),
-    f(27, "capacity", "suitable_cargo_types", "Suitable Cargo Types", "multiselect", { lookup: "vehicle_goods_type", masterCode: "VHC-GDS", fallbackOptions: STANDARD_CARGO_FALLBACK, span: 3, hint: "Select multiple supported cargo types" }),
-    f(28, "capacity", "supported_loading_methods", "Supported Loading Methods", "multiselect", { lookup: "loading_type", masterCode: "LDG-01", fallbackOptions: LOADING_METHOD_FALLBACK, span: 3, hint: "Select multiple loading methods" }),
-    f(29, "capacity", "supported_unloading_methods", "Supported Unloading Methods", "multiselect", { lookup: "unloading_type", masterCode: "ULG-01", fallbackOptions: UNLOADING_METHOD_FALLBACK, span: 3, hint: "Select multiple unloading methods" }),
+    f(26, "capacity", "cargo_volume_cbm", "Cargo Volume (CBM)", "number", { min: 0, max: 1000, computed: true, hint: "Auto: L × W × H × 0.0283" }),
+    f(27, "capacity", "suitable_cargo_types", "Suitable Cargo Types", "multiselect", { lookup: "vehicle_goods_type", masterCode: "VHC-GDS", span: 1, hint: "Search & pick from VHC-GDS" }),
+    f(28, "capacity", "supported_loading_methods", "Loading Methods", "multiselect", { lookup: "loading_type", masterCode: "LDG-01", span: 1, hint: "Search & pick from LDG-01" }),
+    f(29, "capacity", "supported_unloading_methods", "Unloading Methods", "multiselect", { lookup: "unloading_type", masterCode: "ULG-01", span: 1, hint: "Search & pick from ULG-01" }),
 
     // D. Maintenance (30–32)
     f(30, "maintenance", "tyre_spec", "Tyre Specification", "lookup", { lookup: "tyre_specification", masterCode: "VHC-TYR", hint: "Shared Tyre Catalogue (Group 11)" }),
     f(31, "maintenance", "tyre_count", "Configured Number of Tyres", "number", { min: 2, max: 60 }),
-    f(32, "maintenance", "fuel_tank_capacity_l", "Fuel Tank Capacity (L)", "number", { min: 0, max: 5000, hint: "Hidden / N/A for Electric vehicles" }),
+    f(32, "maintenance", "fuel_tank_capacity_l", "Fuel Tank Capacity (L)", "number", { min: 0, max: 5000, hint: "N/A for EVs & trailers" }),
 
     // E. Ownership & Finance (33–39)
     f(33, "ownership", "vehicle_ownership_type", "Ownership Type", "lookup", { lookup: "vehicle_ownership_type", required: true, masterCode: "VHC-OWN", summary: true }),
@@ -180,16 +180,24 @@
   function getVehicleFlags(data) {
     const d = data || {};
     const fuelTxt = String(d.fuel_type || "").toLowerCase();
+    const classTxt = `${d.vehicle_category || ""} ${d.vehicle_type || ""} ${d.vehicle_body_type || ""} ${d.vehicle_usage_type || ""}`.toLowerCase();
     const ownTxt = String(d.vehicle_ownership_type || d.owner_type || "").toLowerCase();
     const isEV = /\b(electric|ev|battery)\b/.test(fuelTxt);
+    const isTrailer = /\b(trailer|semi-trailer|trolley|dolly|non-motor)\b/.test(classTxt) && !/\b(tractor|prime mover|horse)\b/.test(classTxt);
+    const isNonGoods = /\b(passenger|car|suv|sedan|hatchback|bike|motorcycle|scooter|bus|van|ambul|utility|staff)\b/.test(classTxt);
     const isHiredOrLeased = /\b(hire|hired|lease|leased|rent|rented|attach|attached|market|vendor|contract)\b/.test(ownTxt) || Boolean(d.is_leased_or_hired);
+    const isLeased = /\b(lease|leased)\b/.test(ownTxt);
     const isOwned = ownTxt ? /\b(own|owned|company)\b/.test(ownTxt) && !isHiredOrLeased : !isHiredOrLeased;
-    return { isEV, isHiredOrLeased, isOwned };
+    return { isEV, isTrailer, isNonGoods, isHiredOrLeased, isLeased, isOwned };
   }
 
   function isFieldApplicable(fld, data) {
-    const { isEV, isHiredOrLeased, isOwned } = getVehicleFlags(data);
-    if (fld.key === "fuel_tank_capacity_l" && isEV) return false;
+    const { isEV, isTrailer, isNonGoods, isHiredOrLeased, isOwned } = getVehicleFlags(data);
+    if (fld.key === "fuel_type" && isTrailer) return false;
+    if (fld.key === "engine_no" && isTrailer) return false;
+    if (fld.key === "emission_standard" && (isTrailer || isEV)) return false;
+    if (fld.key === "fuel_tank_capacity_l" && (isEV || isTrailer)) return false;
+    if ((fld.key === "body_length_ft" || fld.key === "body_width_ft" || fld.key === "body_height_ft" || fld.key === "cargo_volume_cbm" || fld.key === "suitable_cargo_types" || fld.key === "supported_loading_methods" || fld.key === "supported_unloading_methods") && isNonGoods) return false;
     if (fld.key === "contract_ref" && !isHiredOrLeased) return false;
     if (fld.key === "fixed_asset_ref" && !isOwned) return false;
     return true;
@@ -197,7 +205,10 @@
 
   function isFieldConditionallyRequired(fld, data) {
     if (fld.required) return true;
-    const { isHiredOrLeased } = getVehicleFlags(data);
+    const { isEV, isTrailer, isNonGoods, isHiredOrLeased } = getVehicleFlags(data);
+    if (fld.key === "fuel_type") return !isTrailer;
+    if (fld.key === "engine_no") return !isTrailer && !isEV;
+    if (fld.key === "axle_configuration" || fld.key === "gvw_kg" || fld.key === "unladen_weight_kg") return !isNonGoods;
     if (fld.key === "owner_id_ref" && isHiredOrLeased) return true;
     if (fld.key === "contract_ref" && isHiredOrLeased) return true;
     return false;
@@ -254,24 +265,11 @@
       }
 
       if (fld.type === "documents") {
+        // Keep Document Readiness strictly SEPARATE from basic vehicle data completion!
         const activeDocs = docs.filter((doc) => doc.is_latest !== false);
-        if (activeDocs.length > 0) {
-          fieldStates[fld.key] = { state: "completed", color: "green", label: `${activeDocs.length} doc(s)` };
-          sec.counts.completed++;
-          totals.completed++;
-          sec.completed++;
-          totalCompleted++;
-        } else {
-          fieldStates[fld.key] = { state: "optional_missing", color: "amber", label: "No documents" };
-          sec.counts.optional_missing++;
-          totals.optional_missing++;
-          missing.push({
-            key: fld.key, label: fld.label, section: fld.section, sectionNum: sec.num, sectionTitle: sec.title,
-            mandatory: false, reason: "No vehicle documents uploaded yet.", masterCode: "DCT-01", lookup: ""
-          });
-        }
-        sec.applicable++;
-        totalApplicable++;
+        fieldStates[fld.key] = activeDocs.length > 0
+          ? { state: "completed", color: "green", label: `${activeDocs.length} doc(s)` }
+          : { state: "optional_missing", color: "amber", label: "Tracked in Docs" };
         continue;
       }
 
@@ -328,7 +326,11 @@
           missing.push({
             key: fld.key, label: fld.label, section: fld.section, sectionNum: sec.num, sectionTitle: sec.title,
             mandatory: true,
-            reason: fld.required ? `${fld.label} is required.` : `${fld.label} is required for this Ownership Type.`,
+            reason: fld.required
+              ? `${fld.label} is required.`
+              : (fld.key === "owner_id_ref" || fld.key === "contract_ref"
+                  ? `${fld.label} is required for this Ownership Type.`
+                  : `${fld.label} is required for this Vehicle Type / Fuel.`),
             masterCode: fld.masterCode || "",
             lookup: fld.lookup || ""
           });

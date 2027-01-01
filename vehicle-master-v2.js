@@ -114,11 +114,12 @@
     let lastCheckedIdx = null;
     let sortBy = "updated_at";
     let sortDir = "desc";
-    let sectionOpen = {};
-    S.SECTIONS.forEach((sec) => { sectionOpen[sec.key] = Boolean(sec.defaultOpen); });
+    let activeTab = S.SECTIONS[0]?.key || "identification";
+    let showAdvancedMeta = false;
     const lookupCache = new Map();
     const multiOptionsCache = new Map();
     let activeDd = null;
+    let activeMsel = null;
 
     // Excel Center state
     let pendingExcelBase64 = "";
@@ -142,19 +143,19 @@
 
     function renderMultiField(fld) {
       const selected = S.parseMultiList(formData[fld.key]);
-      const options = [...new Set([...(multiOptionsCache.get(fld.key) || fld.fallbackOptions || []), ...selected])];
+      const fid = `${uid}_ms_${esc(fld.key)}`;
+      const tagsHtml = selected.map((val) =>
+        `<span class="vm2-tag" data-ms-tag="${esc(fld.key)}">${esc(val)}${!readOnlyMode ? `<button type="button" class="vm2-tag-x" data-ms-rem="${esc(fld.key)}" data-ms-val="${esc(val)}" title="Remove ${esc(val)}" aria-label="Remove ${esc(val)}">&times;</button>` : ""}</span>`
+      ).join("");
       return `
-        <div class="vm2-multi-wrap" data-multi-wrap="${esc(fld.key)}">
-          ${options.map((opt) => {
-            const on = selected.some((x) => x.toLowerCase() === opt.toLowerCase());
-            return `<button type="button" class="vm2-mchip ${on ? "is-on" : ""}" data-mchip="${esc(fld.key)}" data-mval="${esc(opt)}" ${readOnlyMode ? "disabled" : ""}>${on ? "✓ " : ""}${esc(opt)}</button>`;
-          }).join("")}
-        </div>
-        ${!readOnlyMode ? `
-        <div class="vm2-multi-add">
-          <input type="text" class="vm2-input" style="height:28px;font-size:11.5px;max-width:240px;" data-madd-inp="${esc(fld.key)}" placeholder="Add custom option...">
-          <button type="button" class="vm2-btn vm2-btn-sm" data-madd-btn="${esc(fld.key)}">+ Add</button>
-        </div>` : ""}`;
+        <div class="vm2-msel ${readOnlyMode ? "is-disabled" : ""}" data-msel-wrap="${esc(fld.key)}" data-msel-target="${esc(fld.lookup || "")}">
+          <div class="vm2-msel-box" data-msel-box="${esc(fld.key)}">
+            ${tagsHtml}
+            ${!readOnlyMode ? `<input type="text" id="${fid}" class="vm2-msel-inp" data-msel-inp="${esc(fld.key)}" placeholder="${selected.length ? "Add more..." : `Search ${esc(fld.label)}...`}" autocomplete="off">` : ""}
+            ${!readOnlyMode ? `<button type="button" class="vm2-msel-arrow" data-msel-toggle="${esc(fld.key)}" title="Browse ${esc(fld.masterCode || fld.label)}">&#9662;</button>` : ""}
+          </div>
+          <div class="vm2-lkp-menu" data-msel-menu="${esc(fld.key)}" hidden></div>
+        </div>`;
     }
 
     function renderEquipmentField() {
@@ -169,28 +170,28 @@
             <td>${esc(eq.remarks || "—")}</td>
             <td>${!readOnlyMode ? `<button type="button" class="vm2-btn vm2-btn-sm vm2-btn-danger" data-eq-del="${idx}">Remove</button>` : ""}</td>
           </tr>`).join("")
-        : `<tr><td colspan="6" class="vm2-empty" style="padding:10px;">No equipment or special capabilities added yet.</td></tr>`;
+        : `<tr><td colspan="6" class="vm2-empty" style="padding:10px;">No fitted equipment recorded for this vehicle yet.</td></tr>`;
 
       return `
         <div class="vm2-subpanel" id="${uid}_eqPanel">
           <div class="vm2-subpanel-head">
-            <strong>Equipment &amp; Special Capability (${list.length})</strong>
-            <span class="vm2-hint">Also synced to Excel sheet <code>VEHICLE_EQUIPMENT</code></span>
+            <strong>Fitted Equipment &amp; Accessories (${list.length})</strong>
+            <span class="vm2-hint">Add actual fitted items only · FASTag account info stays in <code>FTA-01</code></span>
           </div>
           ${!readOnlyMode ? `
-          <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            ${S.EQUIPMENT_PRESETS.slice(0, 8).map((p) => `<button type="button" class="vm2-mchip" data-eq-preset="${esc(p)}">+ ${esc(p)}</button>`).join("")}
-          </div>
-          <div style="display:grid;grid-template-columns:2fr 1.2fr 1.5fr 1fr auto;gap:6px;align-items:center;">
-            <input type="text" class="vm2-input" id="${uid}_eqName" placeholder="Equipment / Capability name">
-            <input type="text" class="vm2-input" id="${uid}_eqSerial" placeholder="Serial No.">
-            <input type="text" class="vm2-input" id="${uid}_eqCap" placeholder="Capability detail">
-            <input type="date" class="vm2-input" id="${uid}_eqVal">
+          <div class="vm2-eq-add">
+            <input type="text" class="vm2-input" id="${uid}_eqName" list="${uid}_eqList" placeholder="Search or type fitted equipment...">
+            <datalist id="${uid}_eqList">
+              ${(S.EQUIPMENT_PRESETS || []).filter((p) => !/fastag/i.test(p)).map((p) => `<option value="${esc(p)}"></option>`).join("")}
+            </datalist>
+            <input type="text" class="vm2-input" id="${uid}_eqSerial" placeholder="Serial / Device No.">
+            <input type="text" class="vm2-input" id="${uid}_eqCap" placeholder="Specification / Capability">
+            <input type="date" class="vm2-input" id="${uid}_eqVal" title="Calibration / Validity Date">
             <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_eqAddBtn">+ Add</button>
           </div>` : ""}
           <div class="vm2-table-wrap">
             <table class="vm2-table">
-              <thead><tr><th>Equipment</th><th>Serial</th><th>Capability</th><th>Validity</th><th>Remarks</th><th style="width:76px;">Action</th></tr></thead>
+              <thead><tr><th>Equipment</th><th>Serial</th><th>Specification</th><th>Validity</th><th>Remarks</th><th style="width:76px;">Action</th></tr></thead>
               <tbody id="${uid}_eqTbody">${rowsHtml}</tbody>
             </table>
           </div>
@@ -271,8 +272,33 @@
         </div>`;
     }
 
+    function getOwnerMeta(data) {
+      const flags = S.getVehicleFlags(data);
+      if (flags.isLeased) {
+        return { label: "Lessor / Registered Owner (PRT-01)", hint: "Required for leased vehicles — select Lessor party" };
+      }
+      if (flags.isHiredOrLeased) {
+        return { label: "Transporter / Fleet Owner (PRT-01)", hint: "Required for hired / attached vehicles — select Owner party" };
+      }
+      return { label: "Registered Owner (Company — Auto)", hint: "Optional for owned vehicles — defaults to active company" };
+    }
+
+    function renderMetaPanel() {
+      const items = [
+        { k: "Vehicle ID", v: formData.vehicle_id || "AUTO" },
+        { k: "Vehicle Code", v: formData.vehicle_code || "AUTO" },
+        { k: "Company", v: formData.company_name || activeCompanyName || "—" },
+        { k: "Created By", v: formData.created_by_label || "—" },
+        { k: "Created At", v: formData.created_at_label || "—" },
+        { k: "Modified By", v: formData.modified_by_label || "—" },
+        { k: "Modified At", v: formData.modified_at_label || "—" }
+      ];
+      return items.map((x) => `<div class="vm2-meta-item"><small>${esc(x.k)}</small><strong title="${esc(x.v)}">${esc(x.v)}</strong></div>`).join("");
+    }
+
     function renderLinkedSummaryPanel() {
-      const cards = S.LINKED_SUMMARY_MODULES.map((m) => {
+      // Show ONLY linked modules that actually have real non-empty saved data (no empty placeholder cards!)
+      const activeCards = S.LINKED_SUMMARY_MODULES.map((m) => {
         const vals = m.fields
           .map((fk) => {
             const v = formData[fk];
@@ -280,23 +306,27 @@
             return `${fk.replace(/_/g, " ")}: ${v}`;
           })
           .filter(Boolean);
+        if (!vals.length) return "";
         return `
           <div class="vm2-linked-card">
             <strong><span>${esc(m.label)}</span><span class="vm2-linked-tcode">${esc(m.tcode)}</span></strong>
-            <small>${vals.length ? vals.map((x) => esc(x)).join("<br>") : "Managed in linked module (no summary data yet)."}</small>
+            <small>${vals.map((x) => esc(x)).join("<br>")}</small>
           </div>`;
-      }).join("");
+      }).filter(Boolean);
+      if (!activeCards.length) return "";
       return `
-        <div class="vm2-subpanel" style="margin-top:4px;">
+        <div class="vm2-subpanel" style="margin-top:8px;">
           <div class="vm2-subpanel-head">
-            <strong>Read-Only Linked Module Summaries</strong>
-            <span class="vm2-hint">Driver, trips, maintenance, insurance, loan/EMI, depreciation &amp; live location stay in their own modules.</span>
+            <strong>Related Records (Read-Only)</strong>
+            <span class="vm2-hint">Live linked summaries from connected modules</span>
           </div>
-          <div class="vm2-linked-grid">${cards}</div>
+          <div class="vm2-linked-grid">${activeCards.join("")}</div>
         </div>`;
     }
 
     function renderField(fld) {
+      // Hide system auto/audit fields from normal entry form; displayed inside read-only Info / Meta panel
+      if (fld.meta || fld.system || fld.type === "auto") return "";
       if (fld.type === "documents") {
         return `<div class="vm2-field span-3" data-fwrap="${esc(fld.key)}">${renderDocumentsPanel()}</div>`;
       }
@@ -305,18 +335,20 @@
       }
 
       const spanCls = fld.span === 3 ? "span-3" : (fld.span === 2 ? "span-2" : "");
-      const reqMark = fld.required ? `<span class="vm2-req">*</span>` : "";
+      const isReqNow = S.isFieldConditionallyRequired(fld, formData);
+      const reqMark = `<span class="vm2-req" data-freq="${esc(fld.key)}" ${isReqNow ? "" : "hidden"}>*</span>`;
+      const ownerMeta = fld.key === "owner_id_ref" ? getOwnerMeta(formData) : null;
+      const lblText = ownerMeta ? ownerMeta.label : fld.label;
+      const hintText = ownerMeta ? ownerMeta.hint : (fld.hint || "");
       const fid = `${uid}_f_${esc(fld.key)}`;
       const fname = esc(fld.key);
       const dis = readOnlyMode ? "disabled" : "";
 
       let controlHtml = "";
-      if (fld.type === "auto") {
-        controlHtml = `<input type="text" id="${fid}" name="${fname}" class="vm2-input" data-inp="${fname}" value="${esc(formData[fld.key] || "")}" readonly placeholder="AUTO">`;
-      } else if (fld.type === "lookup") {
+      if (fld.type === "lookup") {
         controlHtml = `
           <div class="vm2-lkp-wrap" data-lkp-wrap="${fname}" data-lkp-target="${esc(fld.lookup)}">
-            <input type="text" id="${fid}" name="${fname}" class="vm2-input" data-lkp-inp="${fname}" value="${esc(formData[fld.key] || "")}" placeholder="Search ${esc(fld.label)}..." autocomplete="off" ${dis}>
+            <input type="text" id="${fid}" name="${fname}" class="vm2-input" data-lkp-inp="${fname}" value="${esc(formData[fld.key] || "")}" placeholder="Search ${esc(lblText)}..." autocomplete="off" ${dis}>
             <div class="vm2-lkp-icons">
               ${!readOnlyMode ? `<button type="button" class="vm2-lkp-ibtn" data-lkp-clr="${fname}" title="Clear">&times;</button>` : ""}
               <button type="button" class="vm2-lkp-ibtn" data-lkp-open="${esc(fld.lookup)}" title="Open ${esc(fld.label)} Master (${esc(fld.masterCode || fld.lookup)})">&#8599;</button>
@@ -341,12 +373,12 @@
       return `
         <div class="vm2-field ${spanCls}" data-fwrap="${fname}">
           <label for="${fid}">
-            <span>${esc(fld.num)}. ${esc(fld.label)}${reqMark}</span>
+            <span class="vm2-lbl-txt" data-flbl="${fname}">${esc(lblText)}</span>${reqMark}
             <span class="vm2-fdot d-grey" data-fdot="${fname}" title="Checking..."></span>
           </label>
           ${controlHtml}
           <span class="vm2-field-err" data-ferr="${fname}" hidden></span>
-          ${fld.hint ? `<span class="vm2-hint">${esc(fld.hint)}</span>` : ""}
+          ${hintText ? `<span class="vm2-hint" data-fhint="${fname}">${esc(hintText)}</span>` : ""}
         </div>`;
     }
 
@@ -363,9 +395,8 @@
               <button type="button" class="vm2-tab ${view === "entry" ? "is-active" : ""}" data-view="entry">Entry Form</button>
               <button type="button" class="vm2-tab ${view === "register" ? "is-active" : ""}" data-view="register">Register (<span id="${uid}_regCnt">0</span>)</button>
             </div>
-            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_newBtn">+ New</button>
-            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_xlsBtn">Excel Center (7 Sheets)</button>
-            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_auditBtn" hidden>Audit History</button>
+            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_newBtn">+ New Entry</button>
+            <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_auditBtn" hidden>Audit</button>
             <button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_printBtn">Print</button>
             ${opts.onClose ? `<button type="button" class="vm2-btn vm2-btn-dark" id="${uid}_closeBtn">Close</button>` : ""}
           </div>
@@ -376,44 +407,51 @@
           <button type="button" class="vm2-banner-x" id="${uid}_bannerX">&times;</button>
         </div>
 
+        <!-- COMPACT ACTION TOOLBAR -->
+        <div class="vm2-toolbar" id="${uid}_toolbar" ${view === "register" ? "hidden" : ""}>
+          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_xlsBtn">Excel Upload</button>
+          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_tbTplBtn">Template Download</button>
+          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_tbExpBtn">Register Export</button>
+          <span class="vm2-toolbar-sep"></span>
+          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_tbValidateBtn">Validate</button>
+          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_tbAutoPopBtn">Auto-Populate</button>
+          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_tbMissBtn">Missing Fields</button>
+          <span class="vm2-toolbar-spacer"></span>
+          <button type="button" class="vm2-btn vm2-btn-sm vm2-btn-meta" id="${uid}_metaToggleBtn">Info / Meta</button>
+        </div>
+
+        <!-- HIDDEN READ-ONLY SYSTEM METADATA & AUDIT PANEL -->
+        <div class="vm2-meta-panel" id="${uid}_metaPanel" hidden>${renderMetaPanel()}</div>
+
         <!-- LIVE COMPLETION TRACKER STRIP -->
         <div class="vm2-comp-strip" id="${uid}_compStrip" ${view === "register" ? "hidden" : ""}></div>
 
-        <div class="vm2-jumpbar" id="${uid}_jumpbar" ${view === "register" ? "hidden" : ""}>
-          ${S.SECTIONS.map((sec) => `<button type="button" class="vm2-jchip ${sectionOpen[sec.key] ? "is-open" : ""}" data-jump="${esc(sec.key)}">${esc(sec.num)}. ${esc(sec.title.split(" ")[0])}</button>`).join("")}
-          <span class="vm2-jump-spacer"></span>
-          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_expAllBtn">Expand All</button>
-          <button type="button" class="vm2-btn vm2-btn-sm" id="${uid}_colAllBtn">Collapse All</button>
-        </div>
+        <!-- 6 COMPACT SECTION TABS (one active panel visible at a time) -->
+        <nav class="vm2-sec-tabs" id="${uid}_secTabs" role="tablist" aria-label="Vehicle Master Sections" ${view === "register" ? "hidden" : ""}>
+          ${S.SECTIONS.map((sec) => `
+            <button type="button" role="tab" aria-selected="${activeTab === sec.key ? "true" : "false"}" class="vm2-sec-tab ${activeTab === sec.key ? "is-active" : ""}" data-tab="${esc(sec.key)}">
+              <span>${esc(sec.title)}</span>
+              <span class="vm2-tab-badge" data-tab-badge="${esc(sec.key)}">—</span>
+            </button>`).join("")}
+        </nav>
 
         <div class="vm2-body" id="${uid}_body">
-          <!-- ENTRY VIEW -->
-          <form id="${uid}_entryView" autocomplete="off" novalidate style="display:${view === "entry" ? "flex" : "none"};flex-direction:column;gap:10px;">
+          <!-- ENTRY VIEW (strict single active tab panel) -->
+          <form id="${uid}_entryView" autocomplete="off" novalidate style="display:${view === "entry" ? "flex" : "none"};flex-direction:column;gap:8px;">
             ${S.SECTIONS.map((sec) => {
               const fields = S.BY_SECTION[sec.key] || [];
               return `
-                <section class="vm2-sec ${sectionOpen[sec.key] ? "is-open" : ""}" data-sec="${esc(sec.key)}">
-                  <div class="vm2-sec-head" data-sec-toggle="${esc(sec.key)}">
-                    <div class="vm2-sec-left">
-                      <span class="vm2-sec-num">${esc(sec.num)}</span>
-                      <div class="vm2-sec-title">
-                        <strong>${esc(sec.title)}</strong>
-                        <small>${esc(sec.subtitle)}</small>
-                      </div>
-                    </div>
-                    <div class="vm2-sec-right">
-                      <span class="vm2-sec-badge" data-sec-badge="${esc(sec.key)}">—</span>
-                      <span class="vm2-sec-caret">${sectionOpen[sec.key] ? "&#9650;" : "&#9660;"}</span>
-                    </div>
+                <section class="vm2-tabpanel ${activeTab === sec.key ? "is-active" : ""}" role="tabpanel" data-tabpanel="${esc(sec.key)}">
+                  <div class="vm2-tabpanel-head">
+                    <strong>${esc(sec.num)}. ${esc(sec.title)}</strong>
+                    <small>${esc(sec.subtitle)}</small>
                   </div>
-                  <div class="vm2-sec-body">
-                    <div class="vm2-grid">
-                      ${fields.map(renderField).join("")}
-                    </div>
+                  <div class="vm2-grid">
+                    ${fields.map(renderField).join("")}
                   </div>
                 </section>`;
             }).join("")}
-            <div id="${uid}_linkedWrap">${renderLinkedSummaryPanel()}</div>
+            <div class="vm2-related-panel" id="${uid}_linkedWrap">${renderLinkedSummaryPanel()}</div>
           </form>
 
           <!-- REGISTER VIEW -->
@@ -561,7 +599,9 @@
     const compStrip = document.getElementById(`${uid}_compStrip`);
     const entryView = document.getElementById(`${uid}_entryView`);
     const regView = document.getElementById(`${uid}_regView`);
-    const jumpbar = document.getElementById(`${uid}_jumpbar`);
+    const toolbar = document.getElementById(`${uid}_toolbar`);
+    const metaPanel = document.getElementById(`${uid}_metaPanel`);
+    const secTabs = document.getElementById(`${uid}_secTabs`);
     const formBar = document.getElementById(`${uid}_formBar`);
     const xlsModal = document.getElementById(`${uid}_xlsModal`);
     const missModal = document.getElementById(`${uid}_missModal`);
@@ -576,16 +616,28 @@
       banner.hidden = false;
     }
 
-    function setSectionOpen(key, openFlag) {
-      sectionOpen[key] = Boolean(openFlag);
-      const secEl = root.querySelector(`[data-sec="${key}"]`);
-      if (secEl) {
-        secEl.classList.toggle("is-open", sectionOpen[key]);
-        const c = secEl.querySelector(".vm2-sec-caret");
-        if (c) c.innerHTML = sectionOpen[key] ? "&#9650;" : "&#9660;";
-      }
-      const jc = root.querySelector(`[data-jump="${key}"]`);
-      if (jc) jc.classList.toggle("is-open", sectionOpen[key]);
+    function setActiveTab(key) {
+      if (!S.SECTIONS.some((s) => s.key === key)) return;
+      activeTab = key;
+      closeAllDropdowns();
+      root.querySelectorAll("[data-tab]").forEach((btn) => {
+        const on = btn.dataset.tab === activeTab;
+        btn.classList.toggle("is-active", on);
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      root.querySelectorAll("[data-tabpanel]").forEach((pnl) => {
+        pnl.classList.toggle("is-active", pnl.dataset.tabpanel === activeTab);
+      });
+      const bodyEl = document.getElementById(`${uid}_body`);
+      if (bodyEl) bodyEl.scrollTop = 0;
+    }
+
+    function syncMetaPanel() {
+      if (!metaPanel) return;
+      metaPanel.innerHTML = renderMetaPanel();
+      metaPanel.hidden = !(showAdvancedMeta && view === "entry");
+      const btn = document.getElementById(`${uid}_metaToggleBtn`);
+      if (btn) btn.classList.toggle("is-on", showAdvancedMeta);
     }
 
     function switchView(nextView) {
@@ -594,8 +646,10 @@
       entryView.style.display = view === "entry" ? "flex" : "none";
       regView.style.display = view === "register" ? "flex" : "none";
       compStrip.hidden = view !== "entry";
-      jumpbar.hidden = view !== "entry";
+      if (toolbar) toolbar.hidden = view !== "entry";
+      if (secTabs) secTabs.hidden = view !== "entry";
       formBar.hidden = view !== "entry";
+      syncMetaPanel();
       if (view === "register") loadRegister();
     }
 
@@ -608,37 +662,56 @@
       compStrip.innerHTML = `
         <div class="vm2-comp-top">
           <div class="vm2-comp-main">
-            <strong style="font-size:12px;">Data Completion: ${comp.completed}/${comp.applicable} — ${comp.pct}%</strong>
+            <strong style="font-size:12px;">Completion: ${comp.completed}/${comp.applicable} (${comp.pct}%)</strong>
             <div class="vm2-comp-bar"><div class="vm2-comp-fill ${fillCls}" style="width:${comp.pct}%"></div></div>
           </div>
-          <button type="button" class="vm2-legend-chip c-red" data-open-miss="mandatory">Red: ${comp.mandatoryMissing + comp.invalidCount} Mandatory/Invalid</button>
-          <button type="button" class="vm2-legend-chip c-amber" data-open-miss="optional">Amber: ${comp.optionalMissing} Optional</button>
-          <span class="vm2-legend-chip c-green">Green: ${comp.counts.completed} Done</span>
-          <span class="vm2-legend-chip c-blue">Blue: ${comp.counts.auto} Auto</span>
-          <span class="vm2-legend-chip c-grey">Grey: ${comp.counts.na} N/A</span>
-          <span class="vm2-pill ${dr.pct === 100 ? "elig-eligible" : (dr.expired.length ? "elig-blocked" : "elig-warning")}" style="margin-left:auto;">Docs: ${dr.ready}/${dr.required} (${dr.pct}%)</span>
+          <button type="button" class="vm2-legend-chip c-red" data-open-miss="mandatory">${comp.mandatoryMissing + comp.invalidCount} Mandatory/Invalid</button>
+          <button type="button" class="vm2-legend-chip c-amber" data-open-miss="optional">${comp.optionalMissing} Optional</button>
+          <span class="vm2-legend-chip c-green">${comp.counts.completed} Done</span>
+          <span class="vm2-legend-chip c-blue">${comp.counts.auto} Auto</span>
+          <span class="vm2-legend-chip c-grey">${comp.counts.na} N/A</span>
+          <span class="vm2-pill ${dr.pct === 100 ? "elig-eligible" : (dr.expired.length ? "elig-blocked" : "elig-warning")}" style="margin-left:auto;" title="Tracked separately from basic vehicle completion %">Docs: ${dr.ready}/${dr.required} (${dr.pct}%)</span>
           <span class="vm2-pill elig-${esc(oe.status.toLowerCase())}" title="${esc(oe.reasons.join("; "))}">Eligibility: ${esc(oe.status)}</span>
-        </div>
-        <div class="vm2-comp-secs">
-          ${comp.sections.map((sc) => {
-            const cls = sc.counts.mandatory_missing + sc.counts.invalid > 0 ? "is-err" : (sc.pct === 100 ? "is-ok" : "");
-            return `<button type="button" class="vm2-sec-chip ${cls}" data-jump="${esc(sc.key)}">${esc(sc.num)}. ${esc(sc.title.split(" ")[0])} ${sc.completed}/${sc.applicable} — ${sc.pct}%</button>`;
-          }).join("")}
         </div>`;
 
-      // Update section badges & 5-state field highlights
+      // Update 6 tab completion badges
       for (const sc of comp.sections) {
-        const badge = root.querySelector(`[data-sec-badge="${sc.key}"]`);
-        if (badge) badge.textContent = `${sc.completed}/${sc.applicable} (${sc.pct}%)`;
+        const tabBtn = root.querySelector(`[data-tab="${sc.key}"]`);
+        const badge = root.querySelector(`[data-tab-badge="${sc.key}"]`);
+        if (sc.key === "docs_audit") {
+          if (badge) badge.textContent = `${dr.ready}/${dr.required}`;
+          if (tabBtn) {
+            tabBtn.classList.toggle("is-ok", dr.pct === 100);
+            tabBtn.classList.toggle("has-err", dr.expired.length > 0);
+          }
+          continue;
+        }
+        const errCnt = sc.counts.mandatory_missing + sc.counts.invalid;
+        if (badge) badge.textContent = `${sc.pct}%`;
+        if (tabBtn) {
+          tabBtn.classList.toggle("is-ok", sc.pct === 100 && errCnt === 0);
+          tabBtn.classList.toggle("has-err", errCnt > 0);
+        }
       }
 
+      // Dynamic Registered Owner label & hint based on ownership type
+      const ownerMeta = getOwnerMeta(formData);
+      const ownerLbl = root.querySelector('[data-flbl="owner_id_ref"]');
+      if (ownerLbl) ownerLbl.textContent = ownerMeta.label;
+      const ownerHint = root.querySelector('[data-fhint="owner_id_ref"]');
+      if (ownerHint) ownerHint.textContent = ownerMeta.hint;
+      const ownerInp = root.querySelector('[data-lkp-inp="owner_id_ref"]');
+      if (ownerInp) ownerInp.placeholder = `Search ${ownerMeta.label}...`;
+
       for (const fld of S.FIELDS) {
-        if (fld.type === "documents" || fld.type === "equipment") continue;
+        if (fld.meta || fld.system || fld.type === "auto" || fld.type === "documents" || fld.type === "equipment") continue;
         const fs = comp.fieldStates[fld.key];
         const wrap = root.querySelector(`[data-fwrap="${fld.key}"]`);
         if (!wrap || !fs) continue;
         wrap.classList.remove("st-completed", "st-auto", "st-optional_missing", "st-mandatory_missing", "st-invalid", "st-na");
         wrap.classList.add(`st-${fs.state}`);
+        const reqEl = wrap.querySelector(`[data-freq="${fld.key}"]`);
+        if (reqEl) reqEl.hidden = !S.isFieldConditionallyRequired(fld, formData);
         const dot = wrap.querySelector(`[data-fdot="${fld.key}"]`);
         if (dot) {
           dot.className = `vm2-fdot d-${fs.color}`;
@@ -682,6 +755,16 @@
       if (linkedWrap) linkedWrap.innerHTML = renderLinkedSummaryPanel();
     }
 
+    function refreshMultiControl(fieldKey) {
+      const fld = S.BY_KEY[fieldKey];
+      if (!fld || fld.type !== "multiselect") return;
+      const wrap = root.querySelector(`[data-msel-wrap="${fieldKey}"]`);
+      if (!wrap) return;
+      const tmp = document.createElement("div");
+      tmp.innerHTML = renderMultiField(fld);
+      if (tmp.firstElementChild) wrap.replaceWith(tmp.firstElementChild);
+    }
+
     function hydrateFormUI() {
       document.getElementById(`${uid}_idChip`).textContent = formData.vehicle_id || "AUTO";
       const saveBtn = document.getElementById(`${uid}_saveBtn`);
@@ -692,24 +775,9 @@
       if (auditBtn) auditBtn.hidden = !editingPk;
 
       for (const fld of S.FIELDS) {
-        if (fld.type === "documents" || fld.type === "equipment") continue;
+        if (fld.meta || fld.system || fld.type === "auto" || fld.type === "documents" || fld.type === "equipment") continue;
         if (fld.type === "multiselect") {
-          const wrap = root.querySelector(`[data-multi-wrap="${fld.key}"]`);
-          if (wrap) {
-            const parent = wrap.parentElement;
-            if (parent) {
-              const lbl = parent.querySelector("label");
-              const err = parent.querySelector(".vm2-field-err");
-              const hint = parent.querySelector(".vm2-hint");
-              parent.innerHTML = "";
-              if (lbl) parent.appendChild(lbl);
-              const tmp = document.createElement("div");
-              tmp.innerHTML = renderMultiField(fld);
-              while (tmp.firstChild) parent.appendChild(tmp.firstChild);
-              if (err) parent.appendChild(err);
-              if (hint) parent.appendChild(hint);
-            }
-          }
+          refreshMultiControl(fld.key);
           continue;
         }
         if (fld.type === "lookup") {
@@ -717,9 +785,10 @@
           if (inp) { inp.value = formData[fld.key] || ""; inp.disabled = readOnlyMode; }
         } else {
           const inp = root.querySelector(`[data-inp="${fld.key}"]`);
-          if (inp) { inp.value = formData[fld.key] ?? ""; if (fld.type !== "auto") inp.disabled = readOnlyMode; }
+          if (inp) { inp.value = formData[fld.key] ?? ""; inp.disabled = readOnlyMode; }
         }
       }
+      syncMetaPanel();
       rerenderPanels();
       updateCompletionUI();
     }
@@ -784,6 +853,45 @@
     function closeAllDropdowns() {
       root.querySelectorAll(".vm2-lkp-menu").forEach((m) => { m.hidden = true; });
       activeDd = null;
+      activeMsel = null;
+    }
+
+    async function openMultiDropdown(fieldKey, qText = "") {
+      if (readOnlyMode) return;
+      const fld = S.BY_KEY[fieldKey];
+      const menu = root.querySelector(`[data-msel-menu="${fieldKey}"]`);
+      if (!fld || !menu) return;
+      root.querySelectorAll(".vm2-lkp-menu").forEach((m) => { if (m !== menu) m.hidden = true; });
+      activeDd = null;
+      activeMsel = fieldKey;
+      menu.innerHTML = `<div class="vm2-lkp-empty">Loading ${esc(fld.masterCode || fld.label)}...</div>`;
+      menu.hidden = false;
+
+      let records = fld.lookup ? await fetchLookup(fld.lookup) : [];
+      records = records.filter((r) => String(r.status || "ACTIVE").toUpperCase() !== "INACTIVE");
+
+      const qLower = qText.trim().toLowerCase();
+      const filtered = qLower
+        ? records.filter((r) => `${r.id} ${r.code} ${r.name}`.toLowerCase().includes(qLower))
+        : records;
+
+      const selected = S.parseMultiList(formData[fieldKey]);
+      const itemsHtml = filtered.slice(0, 60).map((r) => {
+        const picked = selected.some((x) => x.toLowerCase() === String(r.name || "").toLowerCase());
+        return `<button type="button" class="vm2-lkp-item ${picked ? "is-picked" : ""}" data-ms-pick="${esc(fieldKey)}" data-ms-val="${esc(r.name)}">
+          <span>${picked ? "&#10003; " : ""}<span class="vm2-lkp-code">${esc(r.code || r.id)}</span>${esc(r.name)}</span>
+          ${picked ? `<span class="vm2-pill elig-eligible">Selected</span>` : ""}
+        </button>`;
+      }).join("");
+
+      const createHtml = fld.lookup && typeof window.openQuickCreateMaster === "function"
+        ? `<button type="button" class="vm2-lkp-create" data-ms-qc="${esc(fieldKey)}" data-ms-target="${esc(fld.lookup)}" data-ms-text="${esc(qText)}">+ Create New in ${esc(fld.masterCode || fld.label)}</button>`
+        : "";
+
+      const emptyMsg = records.length === 0
+        ? `No active records found in ${esc(fld.masterCode || fld.label)}.`
+        : `No matching ${esc(fld.label)}.`;
+      menu.innerHTML = (itemsHtml || `<div class="vm2-lkp-empty">${emptyMsg}</div>`) + createHtml;
     }
 
     async function fetchLookup(target) {
@@ -898,7 +1006,7 @@
           return;
         }
       } else if (!String(formData.reg_no || "").trim()) {
-        setSectionOpen("identification", true);
+        setActiveTab("identification");
         showMsg("Registration Number is required even for Draft.", true);
         root.querySelector('[data-inp="reg_no"]')?.focus();
         return;
@@ -1157,16 +1265,8 @@
 
     // ==================== EVENT DELEGATION ====================
     root.addEventListener("click", async (ev) => {
-      const secToggle = ev.target.closest("[data-sec-toggle]");
-      if (secToggle) { setSectionOpen(secToggle.dataset.secToggle, !sectionOpen[secToggle.dataset.secToggle]); return; }
-
-      const jump = ev.target.closest("[data-jump]");
-      if (jump) {
-        const k = jump.dataset.jump;
-        setSectionOpen(k, true);
-        root.querySelector(`[data-sec="${k}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
-        return;
-      }
+      const tabBtn = ev.target.closest("[data-tab]");
+      if (tabBtn) { setActiveTab(tabBtn.dataset.tab); return; }
 
       const openMiss = ev.target.closest("[data-open-miss]");
       if (openMiss) { openMissingModal(null, openMiss.dataset.openMiss); return; }
@@ -1175,7 +1275,7 @@
       if (goFld) {
         missModal.hidden = true;
         switchView("entry");
-        setSectionOpen(goFld.dataset.goSec, true);
+        setActiveTab(goFld.dataset.goSec);
         const wrap = root.querySelector(`[data-fwrap="${goFld.dataset.goField}"]`);
         if (wrap) {
           wrap.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1197,45 +1297,63 @@
       const vBtn = ev.target.closest("[data-view]");
       if (vBtn) { switchView(vBtn.dataset.view); return; }
 
-      // Multi-select chip toggle
-      const mchip = ev.target.closest("[data-mchip]");
-      if (mchip && !readOnlyMode) {
-        const fk = mchip.dataset.mchip;
-        const val = mchip.dataset.mval;
+      // Searchable Multi-Select Dropdown actions (removable tags + master lookup + quick-create)
+      const msRem = ev.target.closest("[data-ms-rem]");
+      if (msRem && !readOnlyMode) {
+        const fk = msRem.dataset.msRem;
+        const val = msRem.dataset.msVal;
+        formData[fk] = S.parseMultiList(formData[fk]).filter((x) => x.toLowerCase() !== val.toLowerCase());
+        refreshMultiControl(fk);
+        updateCompletionUI();
+        return;
+      }
+      const msToggle = ev.target.closest("[data-msel-toggle]");
+      if (msToggle && !readOnlyMode) {
+        const fk = msToggle.dataset.mselToggle;
+        if (activeMsel === fk) closeAllDropdowns();
+        else openMultiDropdown(fk, root.querySelector(`[data-msel-inp="${fk}"]`)?.value || "");
+        return;
+      }
+      const msBox = ev.target.closest("[data-msel-box]");
+      if (msBox && !readOnlyMode && !ev.target.closest("[data-ms-rem]") && !ev.target.closest("[data-msel-toggle]")) {
+        const fk = msBox.dataset.mselBox;
+        const inp = msBox.querySelector(`[data-msel-inp="${fk}"]`);
+        inp?.focus();
+        openMultiDropdown(fk, inp?.value || "");
+        return;
+      }
+      const msPick = ev.target.closest("[data-ms-pick]");
+      if (msPick && !readOnlyMode) {
+        const fk = msPick.dataset.msPick;
+        const val = msPick.dataset.msVal;
         const list = S.parseMultiList(formData[fk]);
         const idx = list.findIndex((x) => x.toLowerCase() === val.toLowerCase());
         if (idx >= 0) list.splice(idx, 1);
         else list.push(val);
         formData[fk] = list;
-        mchip.classList.toggle("is-on", idx < 0);
-        mchip.textContent = `${idx < 0 ? "✓ " : ""}${val}`;
+        refreshMultiControl(fk);
         updateCompletionUI();
+        openMultiDropdown(fk, "");
+        root.querySelector(`[data-msel-inp="${fk}"]`)?.focus();
         return;
       }
-
-      const maddBtn = ev.target.closest("[data-madd-btn]");
-      if (maddBtn && !readOnlyMode) {
-        const fk = maddBtn.dataset.maddBtn;
-        const inp = root.querySelector(`[data-madd-inp="${fk}"]`);
-        const val = inp?.value.trim();
-        if (val) {
-          const list = S.parseMultiList(formData[fk]);
-          if (!list.some((x) => x.toLowerCase() === val.toLowerCase())) list.push(val);
-          formData[fk] = list;
-          hydrateFormUI();
-        }
-        return;
-      }
-
-      // Equipment preset / add / remove
-      const eqPre = ev.target.closest("[data-eq-preset]");
-      if (eqPre && !readOnlyMode) {
-        if (!Array.isArray(formData.vehicle_equipment)) formData.vehicle_equipment = [];
-        const name = eqPre.dataset.eqPreset;
-        if (!formData.vehicle_equipment.some((x) => x.name === name)) {
-          formData.vehicle_equipment.push({ name, serial_no: "", capability: "", validity: "", remarks: "" });
-          rerenderPanels();
-          updateCompletionUI();
+      const msQc = ev.target.closest("[data-ms-qc]");
+      if (msQc && !readOnlyMode) {
+        const fk = msQc.dataset.msQc;
+        closeAllDropdowns();
+        if (typeof window.openQuickCreateMaster === "function") {
+          const created = await window.openQuickCreateMaster(msQc.dataset.msTarget, { initialName: msQc.dataset.msText || "" });
+          if (created) {
+            lookupCache.clear();
+            const newName = created.name || created.record_name || "";
+            if (newName) {
+              const list = S.parseMultiList(formData[fk]);
+              if (!list.some((x) => x.toLowerCase() === newName.toLowerCase())) list.push(newName);
+              formData[fk] = list;
+            }
+            refreshMultiControl(fk);
+            updateCompletionUI();
+          }
         }
         return;
       }
@@ -1414,7 +1532,7 @@
         if (rec) {
           editingPk = rec.vehicle_pk; readOnlyMode = false;
           formData = Object.assign(buildDefaultData(), rec.data || {});
-          hydrateFormUI(); switchView("entry"); setSectionOpen("docs_audit", true);
+          hydrateFormUI(); switchView("entry"); setActiveTab("docs_audit");
           await loadVehicleDocs(rec.vehicle_pk);
           document.getElementById(`${uid}_docPanel`)?.scrollIntoView({ behavior: "smooth" });
         }
@@ -1487,6 +1605,7 @@
       }
 
       if (activeDd && !ev.target.closest(".vm2-lkp-wrap")) closeAllDropdowns();
+      if (activeMsel && !ev.target.closest(".vm2-msel")) closeAllDropdowns();
     });
 
     root.addEventListener("input", (ev) => {
@@ -1505,12 +1624,19 @@
         if (formData._auto_populated) delete formData._auto_populated[lk];
         openDropdown(lk, ev.target.value);
         updateCompletionUI();
+        return;
+      }
+      const msk = ev.target.dataset?.mselInp;
+      if (msk) {
+        openMultiDropdown(msk, ev.target.value);
       }
     });
 
     root.addEventListener("focusin", (ev) => {
       const lk = ev.target.dataset?.lkpInp;
       if (lk) openDropdown(lk, ev.target.value);
+      const msk = ev.target.dataset?.mselInp;
+      if (msk) openMultiDropdown(msk, ev.target.value);
     });
 
     root.addEventListener("change", (ev) => {
@@ -1566,8 +1692,35 @@
     document.getElementById(`${uid}_xlsClose`).onclick = () => { xlsModal.hidden = true; };
     document.getElementById(`${uid}_printBtn`).onclick = () => window.print();
     document.getElementById(`${uid}_refreshBtn`).onclick = () => loadRegister();
-    document.getElementById(`${uid}_expAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, true));
-    document.getElementById(`${uid}_colAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, false));
+    document.getElementById(`${uid}_metaToggleBtn`).onclick = () => { showAdvancedMeta = !showAdvancedMeta; syncMetaPanel(); };
+    document.getElementById(`${uid}_tbMissBtn`).onclick = () => openMissingModal(null, "all");
+    document.getElementById(`${uid}_tbValidateBtn`).onclick = () => {
+      const comp = S.evaluateCompletion(formData, { documents: currentDocs });
+      updateCompletionUI();
+      if (comp.mandatoryMissing > 0 || comp.invalidCount > 0) {
+        showMsg(`Validation found ${comp.mandatoryMissing} mandatory missing and ${comp.invalidCount} invalid field(s).`, true);
+        openMissingModal(null, "mandatory");
+      } else {
+        showMsg(`Validation passed — ${comp.completed}/${comp.applicable} applicable fields complete (${comp.pct}%).`);
+      }
+    };
+    document.getElementById(`${uid}_tbAutoPopBtn`).onclick = async () => {
+      autoCalcHelpers();
+      const targets = ["vehicle_variant", "vehicle_model", "vehicle_type"];
+      let filled = 0;
+      for (const k of targets) {
+        const val = String(formData[k] || "").trim();
+        if (!val || !S.BY_KEY[k]?.lookup) continue;
+        const recs = await fetchLookup(S.BY_KEY[k].lookup);
+        const match = recs.find((r) => String(r.name || "").toLowerCase() === val.toLowerCase());
+        if (match?.meta) {
+          await autoPopulateFromPickedLookup(k, match);
+          filled++;
+        }
+      }
+      updateCompletionUI();
+      showMsg(filled ? "Auto-populated linked classification & calculated capacity fields." : "Calculated Payload & Cargo Volume where inputs are available.");
+    };
     document.getElementById(`${uid}_selAllBtn`).onclick = () => { rows.forEach((r) => selectedIds.add(r.vehicle_pk)); renderRegisterTable(); };
     document.getElementById(`${uid}_deselAllBtn`).onclick = () => { selectedIds.clear(); renderRegisterTable(); };
 
@@ -1578,6 +1731,11 @@
           : await apiReq(`/api/vehicle-master-v2/excel/export?scope=${scope}&q=${encodeURIComponent(document.getElementById(`${uid}_q`).value.trim())}&status=${encodeURIComponent(document.getElementById(`${uid}_fStatus`).value)}`, { blob: true });
         downloadBlob(blob, `VHC-01_Vehicles_${scope}.xlsx`);
       } catch (err) { showMsg(err.message, true); }
+    };
+    document.getElementById(`${uid}_tbExpBtn`).onclick = () => downloadExport("all");
+    document.getElementById(`${uid}_tbTplBtn`).onclick = async () => {
+      try { downloadBlob(await apiReq(`/api/vehicle-master-v2/excel/template?mode=blank`, { blob: true }), `VHC-01_Vehicle_Master_Blank_Template.xlsx`); }
+      catch (err) { showMsg(err.message, true); }
     };
     document.getElementById(`${uid}_dlAllBtn`).onclick = () => downloadExport("all");
     document.getElementById(`${uid}_dlIncBtn`).onclick = () => downloadExport("incomplete");
@@ -1640,7 +1798,7 @@
     if (window.erpShortcuts?.register) {
       window.erpShortcuts.register("VHC-01", root, {
         showStrip: true,
-        closeDropdown: () => { if (!activeDd) return false; closeAllDropdowns(); return true; },
+        closeDropdown: () => { if (!activeDd && !activeMsel) return false; closeAllDropdowns(); return true; },
         closeModal: () => {
           if (!missModal.hidden) { missModal.hidden = true; return true; }
           if (!auditModal.hidden) { auditModal.hidden = true; return true; }
@@ -1658,11 +1816,11 @@
       });
     }
 
-    // Boot: load company meta & multi-select master options in parallel
+    // Boot: load company meta (for hidden Info/Meta panel) & pre-warm multi-select master lookups
     apiReq(`/api/vehicle-master-v2/meta`).then((m) => {
       activeCompanyName = m.company_name || "";
       canDelete = m.can_delete !== false;
-      if (!editingPk) { formData.company_name = activeCompanyName; const el = root.querySelector('[data-inp="company_name"]'); if (el) el.value = activeCompanyName; }
+      if (!editingPk) { formData.company_name = activeCompanyName; syncMetaPanel(); }
     }).catch(() => {});
 
     Promise.all([
@@ -1673,9 +1831,9 @@
       if (goods.length) multiOptionsCache.set("suitable_cargo_types", goods.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
       if (loadM.length) multiOptionsCache.set("supported_loading_methods", loadM.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
       if (unloadM.length) multiOptionsCache.set("supported_unloading_methods", unloadM.filter((r) => r.status !== "INACTIVE").map((r) => r.name));
-      if (!editingPk) hydrateFormUI();
     }).catch(() => {});
 
+    syncMetaPanel();
     updateCompletionUI();
     loadRegister(true);
   }

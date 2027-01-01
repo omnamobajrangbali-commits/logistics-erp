@@ -768,3 +768,277 @@
 .vm2-prev-kpi.k-amber strong { color: #b45309; }
 .vm2-prev-kpi.k-blue strong { color: #1d4ed8; }
 
+/* ==================== VHC-01 COMPACT 6-TAB REVISION ==================== */
+/* Uniform 34px compact inputs & tighter grid */
+.vm2-input, .vm2-select { height: 34px; }
+.vm2-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+  align-items: start;
+}
+@media (max-width: 1080px) {
+  .vm2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .vm2-grid { grid-template-columns: 1fr; }
+  .vm2-field.span-2, .vm2-field.span-3 { grid-column: auto; }
+}
+
+/* Compact Secondary Action Toolbar */
+.vm2-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 14px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.vm2-toolbar-sep {
+  width: 1px;
+  height: 18px;
+  background: #cbd5e1;
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+.vm2-toolbar-spacer { flex: 1 1 auto; min-width: 8px; }
+.vm2-btn-meta.is-on {
+  background: #1e3a8a;
+  border-color: #1e3a8a;
+  color: #fff;
+}
+
+/* Read-only Advanced Metadata / Info Panel (hidden by default) */
+.vm2-meta-panel {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 14px;
+  padding: 7px 14px;
+  background: #eff6ff;
+  border-bottom: 1px solid #bfdbfe;
+  font-size: 11px;
+}
+.vm2-meta-panel[hidden] { display: none; }
+.vm2-meta-item { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.vm2-meta-item small {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+.vm2-meta-item strong {
+  font-family: "Roboto Mono", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 6 Compact Section Tabs Bar */
+.vm2-sec-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  padding: 6px 14px 0;
+  background: #ffffff;
+  border-bottom: 1px solid #cbd5e1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.vm2-sec-tabs[hidden] { display: none; }
+.vm2-sec-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  position: relative;
+  top: 1px;
+}
+.vm2-sec-tab:hover { background: #eff6ff; color: #1e40af; }
+.vm2-sec-tab.is-active {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #94a3b8;
+  border-top: 2px solid #1d4ed8;
+  padding-bottom: 1px;
+  z-index: 2;
+}
+.vm2-tab-badge {
+  font-family: "Roboto Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #e2e8f0;
+  color: #334155;
+}
+.vm2-sec-tab.is-ok .vm2-tab-badge { background: #dcfce7; color: #166534; }
+.vm2-sec-tab.has-err .vm2-tab-badge { background: #fee2e2; color: #b91c1c; }
+
+/* Strict Single Active Tab Panel */
+.vm2-tabpanel {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 13px 14px 16px;
+  display: none;
+  min-width: 0;
+}
+.vm2-tabpanel.is-active { display: block; }
+.vm2-tabpanel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 9px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.vm2-tabpanel-head strong { font-size: 13px; color: #0f172a; }
+.vm2-tabpanel-head small { font-size: 11px; color: #64748b; }
+
+/* Searchable Multi-Select Dropdown with Removable Tags */
+.vm2-msel {
+  position: relative;
+  min-width: 0;
+}
+.vm2-msel-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 3px 30px 3px 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 3px;
+  background: #ffffff;
+  cursor: text;
+  position: relative;
+}
+.vm2-msel-box:focus-within {
+  outline: 2px solid #93c5fd;
+  border-color: #1d4ed8;
+}
+.vm2-msel.is-disabled .vm2-msel-box {
+  background: #f1f5f9;
+  cursor: default;
+}
+.vm2-msel-inp {
+  flex: 1 1 80px;
+  min-width: 60px;
+  height: 24px;
+  border: 0;
+  outline: 0;
+  padding: 0 3px;
+  background: transparent;
+  font-size: 12px;
+  font-family: inherit;
+  color: #0f172a;
+}
+.vm2-msel-arrow {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  font-size: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+}
+.vm2-msel-arrow:hover { background: #e2e8f0; color: #0f172a; }
+.vm2-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #dbeafe;
+  border: 1px solid #93c5fd;
+  color: #1e3a8a;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.vm2-tag-x {
+  border: 0;
+  background: transparent;
+  color: #1e40af;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0 1px;
+  cursor: pointer;
+}
+.vm2-tag-x:hover { color: #b91c1c; }
+.vm2-lkp-item.is-picked {
+  background: #eff6ff;
+  color: #1e40af;
+  font-weight: 700;
+}
+.vm2-field.st-completed .vm2-msel-box { border-color: #86efac; }
+.vm2-field.st-optional_missing .vm2-msel-box { border-color: #fcd34d; }
+.vm2-field.st-mandatory_missing .vm2-msel-box,
+.vm2-field.st-invalid .vm2-msel-box { border-color: #f87171; background: #fef2f2; }
+
+/* Compact Equipment Add Row */
+.vm2-eq-add {
+  display: grid;
+  grid-template-columns: 2fr 1.1fr 1.4fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+@media (max-width: 860px) {
+  .vm2-eq-add { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Compact Related Records Panel (shown ONLY when real data exists) */
+.vm2-related-panel {
+  margin-top: 2px;
+}
+.vm2-related-panel:empty { display: none; }
+
+/* Slightly slimmer completion strip to maximize form viewport */
+.vm2-comp-strip { padding: 6px 14px; gap: 5px; }
+.vm2-comp-main { min-width: 190px; }
+.vm2-comp-bar { width: 92px; height: 7px; }
+.vm2-doc-form { align-items: end; }
+.vm2-doc-form > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vm2-field > label span.vm2-lbl-txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm2-field-na-note {
+  font-size: 10.5px;
+  color: #64748b;
+  font-style: italic;
+}
+
+@media print {
+  .vm2-toolbar, .vm2-sec-tabs, .vm2-comp-strip { display: none !important; }
+  .vm2-tabpanel { display: block !important; margin-bottom: 10px; }
+}
