@@ -2,7 +2,9 @@ require("dotenv").config();
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { Pool } = require("pg");
+const pg = require("pg");
+pg.types.setTypeParser(1082, (val) => val);
+const { Pool } = pg;
 const adminApi = require("./admin-api");
 const customerApi = require("./customer-api");
 const partyApi = require("./party-api");
@@ -390,21 +392,8 @@ if (req.method === "GET" && urlPath === "/health") {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Cache-Control", "no-store");
 
-    try {
-
-        await pool.query("SELECT 1");
-
-        return sendJson(res, 200, {
-            ready: true
-        });
-
-    } catch (error) {
-
-        return sendJson(res, 503, {
-            ready: false
-        });
-
-    }
+    // Lightweight keep-alive endpoint: independent of PostgreSQL and initialization.
+    return sendJson(res, 200, { ready: true });
 }
 if (req.method === "GET" && urlPath === "/api/health") {
     res.setHeader("Access-Control-Allow-Origin", "*");
