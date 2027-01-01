@@ -3,6 +3,17 @@
   const esc = (v) =>
     String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+  function toIsoDateInput(val) {
+    if (val === null || val === undefined || val === "") return "";
+    if (typeof val === "string" && /^\\d{4}-\\d{2}-\\d{2}/.test(val)) return val.slice(0, 10);
+    const date = val instanceof Date ? val : new Date(String(val).trim());
+    if (Number.isNaN(date.getTime())) return "";
+    const y = date.getUTCFullYear();
+    const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(date.getUTCDate()).padStart(2, "0");
+    return y + "-" + m + "-" + d;
+  }
+
   function activeCid() {
     return document.documentElement.dataset.activeCompanyId || "";
   }
@@ -16,7 +27,7 @@
     const isPreview = !isGet && /\/(preview|parse)/i.test(String(url));
     const isCommit = !isGet && !isPreview && /\/(import|commit)/i.test(String(url));
     const maxAttempts = isGet ? 2 : 1;
-    const timeoutMs = isCommit ? 120000 : (isPreview ? 45000 : 30000);
+    const timeoutMs = isGet ? 60000 : (isCommit ? 120000 : (isPreview ? 45000 : 30000));
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const headers = { ...(opts.headers || {}) };
@@ -38,7 +49,7 @@
         });
       } catch (netErr) {
         if (timer) clearTimeout(timer);
-        if (attempt < maxAttempts && netErr?.name !== "AbortError") {
+        if (attempt < maxAttempts) {
           await new Promise((r) => setTimeout(r, 800));
           continue;
         }
@@ -1060,7 +1071,7 @@
           if (el) el.value = val || "";
           updateFkHint(f);
         } else if (el) {
-          el.value = val ?? "";
+          el.value = f.type === "date" ? toIsoDateInput(val) : (val ?? "");
         }
       });
       $el("status").value = row?.status || "ACTIVE";
@@ -1145,7 +1156,7 @@
         if (selected && Number(selected.record_id) === idNum) tr.classList.add("is-active");
         const dataCells = regCols
           .map((f) => {
-            const raw = formatCellValue(r.data?.[f.key]);
+            const raw = f.type === "date" ? (toIsoDateInput(r.data?.[f.key]) || "—") : formatCellValue(r.data?.[f.key]);
             return `<td class="${f.type === "number" ? "is-num" : ""}" title="${esc(raw)}">${esc(raw)}</td>`;
           })
           .join("");
@@ -1157,7 +1168,7 @@
           <td class="col-name" title="${esc(r.record_name)}">${esc(r.record_name)}</td>
           ${dataCells}
           <td class="col-status smx-st-${esc(statusVal)}">${esc(statusVal)}</td>
-          <td>${esc(r.effective_date || "—")}</td>
+          <td>${esc(toIsoDateInput(r.effective_date) || "—")}</td>
           <td title="${esc(r.evidence_ref || "")}">${esc(r.evidence_ref || "—")}</td>
           <td title="${esc(r.remarks || "")}">${esc(r.remarks || "—")}</td>
           <td class="col-actions"><button type="button" class="smx-btn smx-btn-sm" data-edit="${idNum}" aria-label="Edit ${esc(r.record_name)}">Edit</button></td>
@@ -1279,18 +1290,22 @@
       fillForm(null);
       switchView("form", true);
     };
-    $el("refreshBtn").onclick = () => {
+    $el("refreshBtn").onclick = async () => {
       const btn = $el("refreshBtn");
-      return Promise.resolve(window.runWithButtonRefresh(btn, () => {
+      try {
         notice("");
-        return loadList();
-      })).finally(() => {
-        if (!btn) return;
-        btn.disabled = false;
-        btn.dataset.busy = "";
-        btn.removeAttribute("aria-busy");
-        btn.classList.remove("is-refreshing", "is-refresh-burst");
-      });
+        await window.runWithButtonRefresh(btn, () => loadList());
+      } catch (err) {
+        notice(err?.message || "Refresh failed. Please retry.", "err");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.dataset.busy = "";
+          btn.removeAttribute("aria-busy");
+          btn.classList.remove("is-refreshing", "is-refresh-burst");
+          btn.querySelector(".erp-refresh-icon")?.classList.remove("is-spinning", "spin");
+        }
+      }
     };
     const bulkDeactivate = async () => {
       const ids = [...selectedIds];
