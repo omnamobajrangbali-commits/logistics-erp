@@ -2814,7 +2814,7 @@
       } finally { btn.disabled = false; }
     });
 
-    document.getElementById(`${uid}_refreshBtn`).onclick = () => refresh();
+    document.getElementById(`${uid}_refreshBtn`).onclick = () => window.runWithButtonRefresh(document.getElementById(`${uid}_refreshBtn`), refresh);
 
     async function refresh() {
       try {
