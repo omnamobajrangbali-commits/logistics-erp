@@ -54,6 +54,50 @@
       if (btn.isConnected) btn.innerHTML = original;
     }
   };
+  
+  // Normalize refresh/reload/sync controls as soon as they render, including
+  // buttons injected later by dynamically mounted ERP modules.
+  function decorateRefreshButtons(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll("button").forEach(function (button) {
+      if (button.classList.contains("erp-refresh-text-btn") || button.classList.contains("is-refreshing")) return;
+      const descriptor = [
+        button.textContent,
+        button.getAttribute("title"),
+        button.getAttribute("aria-label"),
+        button.id,
+        button.getAttribute("data-action"),
+        button.getAttribute("data-act"),
+        button.getAttribute("data-refresh")
+      ].filter(Boolean).join(" ");
+      if (!/\\b(refresh|reload|sync)\\b/i.test(descriptor)) return;
+      button.classList.add("erp-refresh-circle-btn");
+      button.setAttribute("title", "Refresh");
+      button.setAttribute("aria-label", "Refresh");
+      if (!button.querySelector(".erp-refresh-icon") || button.children.length !== 1) {
+        button.innerHTML = refreshSvg;
+      }
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { decorateRefreshButtons(document); }, { once: true });
+  } else {
+    decorateRefreshButtons(document);
+  }
+  if (typeof MutationObserver !== "undefined" && document.documentElement) {
+    const refreshObserver = new MutationObserver(function (records) {
+      records.forEach(function (record) {
+        record.addedNodes.forEach(function (node) {
+          if (node.nodeType === 1) {
+            if (node.matches && node.matches("button")) decorateRefreshButtons(node.parentNode || document);
+            else decorateRefreshButtons(node);
+          }
+        });
+      });
+    });
+    refreshObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
 
 
   document.addEventListener("click", function (event) {
