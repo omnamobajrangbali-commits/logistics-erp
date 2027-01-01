@@ -1582,7 +1582,6 @@ function renderCentralizedMasterWorkspace(host){
    subtitle:"Vehicle Master (12-Section Toggle), Vehicle Register & all 17 fleet specification masters.",
    items:[
     ["Vehicle Master","VHC-01","12-section Toggle Form + Register + Excel"],
-    ["Vehicle Register","VHC-REG","Existing Vehicle Master Register + Excel export"],
     ["Vehicle Category Master","VHC-CAT"],
     ["Vehicle Type Master","VHC-TYP"],
     ["Vehicle Make Master","VHC-MAK"],
