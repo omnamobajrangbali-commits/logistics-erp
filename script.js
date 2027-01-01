@@ -32,7 +32,40 @@ document.addEventListener("DOMContentLoaded", function () {
     let refreshCompanyProgress = () => {};
     let setCompanySectionOpen = () => {};
     const show = (el, visible) => { if(el) el.hidden = !visible; };
-    const erpFetch = (url, opts) => (window.erpPreviewDemo?.fetch || window.fetch)(url, opts);
+    async function erpFetch(url, opts = {}) {
+        const method = String(opts.method || "GET").toUpperCase();
+        const isGet = method === "GET" || method === "HEAD";
+        const maxAttempts = isGet ? 2 : 1;
+        const timeoutMs = isGet ? 60000 : 45000;
+        const fetchFn = window.erpPreviewDemo?.fetch || window.fetch;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            const controller = typeof AbortController === "function" ? new AbortController() : null;
+            const abortFromCaller = () => controller?.abort(opts.signal?.reason);
+            if (opts.signal?.aborted) abortFromCaller();
+            else opts.signal?.addEventListener("abort", abortFromCaller, { once: true });
+            const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+            let response;
+            try {
+                response = await fetchFn(url, { ...opts, signal: controller?.signal || opts.signal });
+            } catch (err) {
+                if (attempt < maxAttempts) {
+                    await new Promise(resolve => setTimeout(resolve, 800));
+                    continue;
+                }
+                if (err?.name === "AbortError") throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s.`);
+                throw err;
+            } finally {
+                if (timer) clearTimeout(timer);
+                opts.signal?.removeEventListener("abort", abortFromCaller);
+            }
+            if (isGet && [502, 503, 504].includes(response.status) && attempt < maxAttempts) {
+                await new Promise(resolve => setTimeout(resolve, 800));
+                continue;
+            }
+            return response;
+        }
+        throw new Error("Request failed. Please retry.");
+    }
     async function api(url, body) {
         const r = await erpFetch(url, body === undefined ? {cache:"no-store",credentials:"include"} : {method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
         const ct = (r.headers.get("content-type") || "").toLowerCase();
@@ -3184,7 +3217,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const opts = { method: m, credentials: "same-origin", cache: "no-store", headers };
             if (body !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
             const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-            const timer = ctrl ? setTimeout(() => ctrl.abort(), isGet ? 30000 : 45000) : null;
+            const timer = ctrl ? setTimeout(() => ctrl.abort(), isGet ? 60000 : 45000) : null;
             if (ctrl) opts.signal = ctrl.signal;
             try {
               const r = await fetch(url, opts);
