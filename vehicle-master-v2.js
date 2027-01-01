@@ -16,6 +16,10 @@
   const getFetch = () => window.erpPreviewDemo?.fetch || window.fetch;
 
   async function apiReq(url, opts = {}) {
+    const method = String(opts.method || "GET").toUpperCase();
+    const isGet = method === "GET" || method === "HEAD";
+    const maxAttempts = isGet ? 2 : 1;
+    const timeoutMs = isGet ? 60000 : 45000;
     const headers = Object.assign({}, opts.headers || {});
     const cid = getCid();
     if (/^\d+$/.test(cid) && Number(cid) > 0) headers["x-company-id"] = cid;
@@ -23,23 +27,37 @@
       headers["Content-Type"] = "application/json";
       opts.body = JSON.stringify(opts.body);
     }
-    const res = await getFetch()(url, {
-      method: opts.method || "GET",
-      credentials: "same-origin",
-      cache: "no-store",
-      headers,
-      body: opts.body,
-      signal: opts.signal
-    });
-    if (opts.blob) {
-      if (!res.ok) throw new Error(`Download failed (${res.status})`);
-      return await res.blob();
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const controller = typeof AbortController === "function" ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      let res;
+      try {
+        res = await getFetch()(url, {
+          method, credentials: "same-origin", cache: "no-store", headers,
+          body: opts.body, signal: opts.signal || controller?.signal
+        });
+      } catch (err) {
+        if (attempt < maxAttempts) { await new Promise(resolve => setTimeout(resolve, 800)); continue; }
+        if (err?.name === "AbortError") throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s.`);
+        throw err;
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
+      if (isGet && [502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, 800));
+        continue;
+      }
+      if (opts.blob) {
+        if (!res.ok) throw new Error(`Download failed (${res.status})`);
+        return await res.blob();
+      }
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || json.success === false) {
+        throw new Error(json.error || json.message || `Request failed (${res.status})`);
+      }
+      return json;
     }
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok || json.success === false) {
-      throw new Error(json.error || json.message || `Request failed (${res.status})`);
-    }
-    return json;
+    throw new Error("Request failed. Please retry.");
   }
 
   function downloadBlob(blob, fileName) {
