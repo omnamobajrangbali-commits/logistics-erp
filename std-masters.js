@@ -199,6 +199,12 @@
     const totalColCount = 4 + regCols.length + 5; // # + chk + code + name + data + status + eff + ev + rem + action
 
     let rows = [];
+    let currentPage = 1;
+    let pageSize = 50;
+    let totalCount = 0;
+    let totalPages = 1;
+    let searchTimer = null;
+    let listLoadSeq = 0;
     let selected = null;
     let selectedIds = new Set();
     let lastCheckedIdx = -1;
@@ -505,7 +511,19 @@
 
           <div class="smx-reg-foot">
             <span id="${uid}_foot">0 record(s) in register</span>
-            <span>Click any row or Edit to open in Entry Form [F4]</span>
+            <div class="smx-pager" id="${uid}_pager" aria-label="Register pagination">
+              <label class="smx-pager-size" for="${uid}_pageSize">Rows:
+                <select id="${uid}_pageSize" name="page_size_${esc(slug)}" class="smx-pager-sel" aria-label="Rows per page">
+                  <option value="50" selected>50</option>
+                  <option value="100">100</option>
+                  <option value="200">200</option>
+                </select>
+              </label>
+              <button type="button" class="smx-btn smx-btn-sm" id="${uid}_prevPageBtn" disabled>« Prev</button>
+              <span class="smx-pager-info" id="${uid}_pageInfo">Page 1 of 1</span>
+              <button type="button" class="smx-btn smx-btn-sm" id="${uid}_nextPageBtn" disabled>Next »</button>
+            </div>
+            <span class="smx-foot-hint">Click any row or Edit to open in Entry Form [F4]</span>
           </div>
         </div>
 
@@ -875,7 +893,8 @@
       // Dynamic server-side ID / Code / Name lookup for supporting master fields
       if (field.lookup) {
         try {
-          const res = await apiFetch(`/api/std-masters/lookup/${encodeURIComponent(field.lookup)}?q=${encodeURIComponent(qRaw)}&includeInactive=1`);
+          const lkpLimit = field.lookup === "pin_code" ? "&limit=30" : "";
+          const res = await apiFetch(`/api/std-masters/lookup/${encodeURIComponent(field.lookup)}?q=${encodeURIComponent(qRaw)}&includeInactive=1${lkpLimit}`);
           const recs = Array.isArray(res.records) ? res.records : [];
           if (dd.closest(".smx-shell") && document.activeElement !== input && dd.hidden) return;
           const currentSelected =
@@ -1218,8 +1237,16 @@
       tbody.replaceChildren();
       const activeCount = rows.filter((r) => r.status === "ACTIVE").length;
       const draftCount = rows.filter((r) => r.status === "DRAFT").length;
-      $el("topCount").textContent = `${rows.length} Record${rows.length === 1 ? "" : "s"}`;
-      $el("foot").textContent = `${rows.length} record(s) · ${activeCount} active${draftCount ? ` · ${draftCount} draft` : ""}`;
+      const displayTotal = Math.max(totalCount, rows.length);
+      const startNum = rows.length ? ((currentPage - 1) * pageSize) + 1 : 0;
+      const endNum = rows.length ? startNum + rows.length - 1 : 0;
+      $el("topCount").textContent = `${displayTotal.toLocaleString("en-IN")} Record${displayTotal === 1 ? "" : "s"}`;
+      $el("foot").textContent = displayTotal > rows.length
+        ? `Showing ${startNum.toLocaleString("en-IN")}–${endNum.toLocaleString("en-IN")} of ${displayTotal.toLocaleString("en-IN")} record(s) · ${activeCount} active on page${draftCount ? ` · ${draftCount} draft` : ""}`
+        : `${displayTotal.toLocaleString("en-IN")} record(s) · ${activeCount} active${draftCount ? ` · ${draftCount} draft` : ""}`;
+      if ($el("pageInfo")) $el("pageInfo").textContent = `Page ${currentPage} of ${totalPages}`;
+      if ($el("prevPageBtn")) $el("prevPageBtn").disabled = currentPage <= 1;
+      if ($el("nextPageBtn")) $el("nextPageBtn").disabled = currentPage >= totalPages;
 
       if (!rows.length) {
         const tr = document.createElement("tr");
@@ -1235,6 +1262,7 @@
         return;
       }
 
+      const rowOffset = (currentPage - 1) * pageSize;
       rows.forEach((r, idx) => {
         const idNum = Number(r.record_id);
         const tr = document.createElement("tr");
@@ -1256,7 +1284,7 @@
         const statusVal = r.status || "ACTIVE";
         const stCls = statusVal === "ACTIVE" ? "is-active" : (statusVal === "DRAFT" ? "is-draft" : "is-inactive");
         tr.innerHTML = `
-          <td class="col-num">${idx + 1}</td>
+          <td class="col-num">${rowOffset + idx + 1}</td>
           <td class="col-chk"><input type="checkbox" id="select_smx_${esc(slug)}_${idNum}" name="select_smx_${esc(slug)}_${idNum}" class="smx-row-chk" aria-label="Select record ${esc(r.record_code)}" ${selectedIds.has(idNum) ? "checked" : ""}></td>
           <td class="col-code" title="${esc(r.record_code)}">${esc(r.record_code)}</td>
           <td class="col-name" title="${esc(r.record_name)}">${esc(r.record_name)}</td>
@@ -1364,16 +1392,23 @@
     }
 
     async function loadList() {
+      const seq = ++listLoadSeq;
       try {
         const q = encodeURIComponent($el("search").value.trim());
         const st = encodeURIComponent($el("statusFilter").value);
-        const d = await apiFetch(`/api/std-masters/${slug}?q=${q}&status=${st}`);
-        rows = d.rows || [];
+        const d = await apiFetch(`/api/std-masters/${slug}?q=${q}&status=${st}&page=${currentPage}&limit=${pageSize}`);
+        if (seq !== listLoadSeq) return false;
+        rows = Array.isArray(d.rows) ? d.rows : [];
+        totalCount = Number.isFinite(Number(d.totalCount)) ? Number(d.totalCount) : rows.length;
+        currentPage = Number.isFinite(Number(d.page)) && Number(d.page) >= 1 ? Number(d.page) : currentPage;
+        pageSize = Number.isFinite(Number(d.limit)) && Number(d.limit) >= 1 ? Number(d.limit) : pageSize;
+        totalPages = Number.isFinite(Number(d.totalPages)) && Number(d.totalPages) >= 1 ? Number(d.totalPages) : Math.max(1, Math.ceil(totalCount / pageSize));
         const valid = new Set(rows.map((r) => Number(r.record_id)));
         selectedIds = new Set([...selectedIds].filter((id) => valid.has(id)));
         renderTable();
         return true;
       } catch (err) {
+        if (seq !== listLoadSeq) return false;
         notice(err.message, "err");
         return false;
       }
@@ -1617,8 +1652,39 @@
         notice(err.message, "err");
       }
     };
-    $el("search").oninput = () => loadList();
-    $el("statusFilter").onchange = () => loadList();
+    $el("search").oninput = () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        currentPage = 1;
+        loadList();
+      }, 200);
+    };
+    $el("statusFilter").onchange = () => {
+      currentPage = 1;
+      loadList();
+    };
+    if ($el("pageSize")) {
+      $el("pageSize").onchange = () => {
+        const nextSize = Number($el("pageSize").value) || 50;
+        pageSize = Math.min(Math.max(nextSize, 1), 200);
+        currentPage = 1;
+        loadList();
+      };
+    }
+    if ($el("prevPageBtn")) {
+      $el("prevPageBtn").onclick = () => {
+        if (currentPage <= 1) return;
+        currentPage--;
+        loadList();
+      };
+    }
+    if ($el("nextPageBtn")) {
+      $el("nextPageBtn").onclick = () => {
+        if (currentPage >= totalPages) return;
+        currentPage++;
+        loadList();
+      };
+    }
     const cleanupTcodeJump = fcnApi?.mountUnifiedTcodeJump?.($el("tcodeForm"), $el("shell")) || null;
     $el("guideBtn")?.addEventListener("click", () => {
       window.erpMasterGuide?.open?.(schema.code);

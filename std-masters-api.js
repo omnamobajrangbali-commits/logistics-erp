@@ -643,8 +643,18 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
   const currentCode = clean(opts.currentCode || dataObj?.[schema.codeField] || "", 80).toUpperCase();
   const relations = [];
   for (const field of lookupFields) {
-    if (!lookupCache.has(field.lookup)) {
-      const result = await deps.fetchLookupResult(pool, cid, field.lookup, { activeOnly: false, limit: 1000 });
+    const rawIdVal = clean(dataObj[`${field.key}_id`], 64);
+    const rawCodeVal = clean(dataObj[`${field.key}_code`], 80);
+    const rawNameVal = clean(dataObj[field.key], 240);
+    const multiVals = field.type === "multicombo" && Array.isArray(dataObj[field.key]) ? dataObj[field.key].map((v) => clean(v, 80)).filter(Boolean) : [];
+    const pinTargets = field.lookup === "pin_code"
+      ? [...new Set([rawCodeVal, rawNameVal, ...multiVals].filter((v) => /^\d{6}$/.test(v)))]
+      : [];
+    if (field.lookup === "pin_code" && !lookupCache.has("pin_code") && pinTargets.length) {
+      const targeted = await deps.fetchPinCodesByCodes(pool, cid, pinTargets);
+      lookupCache.set("pin_code", targeted);
+    } else if (!lookupCache.has(field.lookup)) {
+      const result = await deps.fetchLookupResult(pool, cid, field.lookup, { activeOnly: false, limit: field.lookup === "pin_code" ? 30 : 1000 });
       lookupCache.set(field.lookup, result);
     }
     const cached = lookupCache.get(field.lookup);
@@ -918,7 +928,7 @@ async function buildOptionsMap(pool, cid, schema) {
     if (field.type !== "combo" && field.type !== "multicombo") continue;
     const set = new Set();
     if (Array.isArray(field.options)) field.options.forEach((o) => set.add(String(o)));
-    if (field.lookup) {
+    if (field.lookup && field.lookup !== "pin_code") {
       const recs = await deps.fetchLookupRecords(pool, cid, field.lookup, { activeOnly: true, limit: 500 });
       recs.forEach((r) => set.add(r.name));
     }
@@ -957,7 +967,12 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
   const lookupSheetMap = new Map();
 
   const lookupResults = await Promise.all(uniqueTargets.map(async (t) => [
-    t, await deps.fetchLookupRecords(pool, cid, t, { activeOnly: false, limit: 500 })
+    t,
+    await deps.fetchLookupRecords(pool, cid, t, {
+      activeOnly: false,
+      limit: t === "pin_code" ? 100 : 500,
+      allowTemplateCap: t === "pin_code"
+    })
   ]));
   for (const [t, recs] of lookupResults) {
     const meta = deps.describeLookupTarget(t);
@@ -1034,8 +1049,10 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
     ws.addRow(sampleRow);
   }
 
-  // Add Supporting Master Lookup Sheets
-  for (const [, info] of lookupSheetMap) {
+  // Add Supporting Master Lookup Sheets (PIN_01_LOOKUP capped to 100 sample rows + Row 1 note)
+  for (const [t, info] of lookupSheetMap) {
+    const isPin = t === "pin_code";
+    info.dataStartRow = isPin ? 3 : 2;
     const ls = wb.addWorksheet(info.sheetName);
     ls.columns = [
       { header: "ID", key: "id", width: 12 },
@@ -1043,12 +1060,29 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
       { header: "Name", key: "name", width: 32 },
       { header: "Status", key: "status", width: 13 }
     ];
-    ls.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-    ls.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
-    ls.views = [{ state: "frozen", ySplit: 1 }];
-    ls.autoFilter = { from: "A1", to: "D1" };
-    if (info.recs.length) {
-      info.recs.forEach((r) => ls.addRow({ id: r.id, code: r.code, name: r.name, status: r.status }));
+    if (isPin) {
+      ls.spliceRows(1, 0, [deps.PIN_LOOKUP_NOTE]);
+      ls.mergeCells("A1:D1");
+      const noteCell = ls.getCell("A1");
+      noteCell.font = { bold: true, color: { argb: "FF0F172A" }, size: 10 };
+      noteCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
+      noteCell.alignment = { vertical: "middle", horizontal: "left", wrapText: true };
+      ls.getRow(1).height = 24;
+      ls.getRow(2).values = ["ID", "Code", "Name", "Status"];
+      ls.getRow(2).font = { bold: true, color: { argb: "FFFFFFFF" } };
+      ls.getRow(2).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      ls.views = [{ state: "frozen", ySplit: 2 }];
+      ls.autoFilter = { from: "A2", to: "D2" };
+    } else {
+      ls.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+      ls.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+      ls.views = [{ state: "frozen", ySplit: 1 }];
+      ls.autoFilter = { from: "A1", to: "D1" };
+    }
+    const cappedRecs = isPin ? info.recs.slice(0, 100) : info.recs;
+    info.sheetRecCount = cappedRecs.length;
+    if (cappedRecs.length) {
+      cappedRecs.forEach((r) => ls.addRow({ id: r.id, code: r.code, name: r.name, status: r.status }));
     } else {
       ls.addRow({ id: "", code: "", name: `No records in ${info.meta.title} yet`, status: "EMPTY" });
     }
@@ -1061,17 +1095,22 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
     let stopOnInvalid = true;
     if (c.role === "fk_id" && lookupSheetMap.has(c.field.lookup)) {
       const info = lookupSheetMap.get(c.field.lookup);
-      const last = Math.max(2, info.recs.length + 1);
-      formula = `'${info.sheetName}'!$A$2:$A$${last}`;
+      const start = info.dataStartRow || 2;
+      const last = Math.max(start, (info.sheetRecCount || 0) + start - 1);
+      formula = `'${info.sheetName}'!$A$${start}:$A$${last}`;
+      if (c.field.lookup === "pin_code") stopOnInvalid = false;
     } else if (c.role === "fk_code" && lookupSheetMap.has(c.field.lookup)) {
       const info = lookupSheetMap.get(c.field.lookup);
-      const last = Math.max(2, info.recs.length + 1);
-      formula = `'${info.sheetName}'!$B$2:$B$${last}`;
+      const start = info.dataStartRow || 2;
+      const last = Math.max(start, (info.sheetRecCount || 0) + start - 1);
+      formula = `'${info.sheetName}'!$B$${start}:$B$${last}`;
+      if (c.field.lookup === "pin_code") stopOnInvalid = false;
     } else if (c.role === "fk_name" && lookupSheetMap.has(c.field.lookup)) {
       const info = lookupSheetMap.get(c.field.lookup);
-      if (info.recs.length) {
-        const last = Math.max(2, info.recs.length + 1);
-        formula = `'${info.sheetName}'!$C$2:$C$${last}`;
+      if (info.sheetRecCount) {
+        const start = info.dataStartRow || 2;
+        const last = Math.max(start, info.sheetRecCount + start - 1);
+        formula = `'${info.sheetName}'!$C$${start}:$C$${last}`;
         stopOnInvalid = false;
       }
     } else if (c.role === "status") {
@@ -1313,6 +1352,14 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     ? await geoPincodeApi.resolvePincodesBulk(pool, cid, allPins, { unlimited: true })
     : { results: {} };
   const pinMap = bulkPinRes.results || {};
+  // Pre-seed targeted PIN-01 lookup cache via WHERE record_code = ANY($2::text[])
+  const hasPinLookupField = (schema.fields || []).some((f) => f.lookup === "pin_code");
+  if (hasPinLookupField) {
+    const pinLookupRes = allPins.length
+      ? await deps.fetchPinCodesByCodes(pool, cid, allPins)
+      : { records: [], error: null };
+    lookupCache.set("pin_code", pinLookupRes);
+  }
 
   const candidates = [];
   const baseValidForPool = [];
@@ -1780,10 +1827,14 @@ async function handle(ctx) {
       const sp = new URL(req.url, "http://localhost").searchParams;
       const q = clean(sp.get("q"), 120);
       const includeInactive = sp.get("includeInactive") === "1";
-      const lookupRes = await deps.fetchLookupResult(pool, cid, sub, {
+      const normTarget = sub.toUpperCase() === "PIN-01" ? "pin_code" : sub;
+      const reqLimit = Number(sp.get("limit")) || 0;
+      const cap = normTarget === "pin_code" ? 30 : 100;
+      const effectiveLimit = reqLimit > 0 ? Math.min(reqLimit, cap) : cap;
+      const lookupRes = await deps.fetchLookupResult(pool, cid, normTarget, {
         q,
         activeOnly: !includeInactive,
-        limit: 100
+        limit: effectiveLimit
       });
       if (lookupRes.error) {
         return sendJson(res, 503, {
@@ -1847,22 +1898,46 @@ async function handle(ctx) {
         if (scope === "all") { effSearch = ""; effStatus = ""; scopeLabel = "All"; }
         else if (scope === "active") { effSearch = ""; effStatus = "ACTIVE"; scopeLabel = "Active"; }
         else if (scope === "inactive") { effSearch = ""; effStatus = "INACTIVE"; scopeLabel = "Inactive"; }
+        const expRes = await pool.query(
+          `SELECT record_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_at, updated_at
+           FROM public.erp_std_master_records
+           WHERE company_id = $1 AND master_slug = $2
+             AND ($3 = '' OR record_code ILIKE $3 || '%' OR record_name ILIKE '%' || $3 || '%' OR COALESCE(data->>'city_name','') ILIKE '%' || $3 || '%' OR COALESCE(data->>'district_name','') ILIKE '%' || $3 || '%')
+             AND ($4 = '' OR status = $4)
+           ORDER BY record_code ASC`,
+          [cid, slug, effSearch, effStatus]
+        );
+        return await sendExportWorkbook(res, schema, expRes.rows.map(serializeRow), scopeLabel);
       }
 
+      const rawPage = Number(qObj.get("page"));
+      const rawLimit = Number(qObj.get("limit"));
+      const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+      const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(Math.floor(rawLimit), 200) : 50;
+      const offset = (page - 1) * limit;
+
+      const countRes = await pool.query(
+        `SELECT COUNT(*)::int AS total_count
+         FROM public.erp_std_master_records
+         WHERE company_id = $1 AND master_slug = $2
+           AND ($3 = '' OR record_code ILIKE $3 || '%' OR record_name ILIKE '%' || $3 || '%' OR COALESCE(data->>'city_name','') ILIKE '%' || $3 || '%' OR COALESCE(data->>'district_name','') ILIKE '%' || $3 || '%')
+           AND ($4 = '' OR status = $4)`,
+        [cid, slug, effSearch, effStatus]
+      );
+      const totalCount = Number(countRes.rows?.[0]?.total_count) || 0;
       const r = await pool.query(
         `SELECT record_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_at, updated_at
          FROM public.erp_std_master_records
-         WHERE company_id=$1 AND master_slug=$2
-           AND ($3='' OR record_code ILIKE '%'||$3||'%' OR record_name ILIKE '%'||$3||'%' OR data::text ILIKE '%'||$3||'%')
-           AND ($4='' OR status=$4)
-         ORDER BY updated_at DESC, record_code ASC`,
-        [cid, slug, effSearch, effStatus]
+         WHERE company_id = $1 AND master_slug = $2
+           AND ($3 = '' OR record_code ILIKE $3 || '%' OR record_name ILIKE '%' || $3 || '%' OR COALESCE(data->>'city_name','') ILIKE '%' || $3 || '%' OR COALESCE(data->>'district_name','') ILIKE '%' || $3 || '%')
+           AND ($4 = '' OR status = $4)
+         ORDER BY record_code ASC
+         LIMIT $5 OFFSET $6`,
+        [cid, slug, effSearch, effStatus, limit, offset]
       );
       const rows = r.rows.map(serializeRow);
-      if (sub === "excel" && sub2 === "export") {
-        return await sendExportWorkbook(res, schema, rows, scopeLabel);
-      }
-      return sendJson(res, 200, { success: true, rows, schema });
+      const totalPages = Math.max(1, Math.ceil(totalCount / limit));
+      return sendJson(res, 200, { success: true, rows, schema, totalCount, page, limit, totalPages });
     }
 
     if (req.method === "POST") {

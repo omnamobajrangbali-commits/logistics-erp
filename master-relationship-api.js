@@ -775,21 +775,20 @@ async function getMasterDependenciesUnified(pool, cid, key) {
   await Promise.all(
     uniqueRawTargets.map(async (t) => {
       if (pool) {
-        const res = await deps.fetchLookupResult(pool, cid, t, { activeOnly: false, limit: 1000 });
-        lookupCache.set(t, res);
+        const counts = await deps.fetchLookupStatusCounts(pool, cid, t);
+        lookupCache.set(t, counts);
       } else {
-        lookupCache.set(t, { records: [], error: null });
+        lookupCache.set(t, { totalCount: 0, activeCount: 0, draftCount: 0, inactiveCount: 0, error: null });
       }
     })
   );
 
   const parents = profile.parents.map((edge) => {
-    const entry = lookupCache.get(edge.targetRaw) || { records: [], error: null };
-    const recs = entry.records || [];
-    const totalCount = recs.length;
-    const activeCount = recs.filter((r) => r.status === "ACTIVE").length;
-    const draftCount = recs.filter((r) => r.status === "DRAFT").length;
-    const inactiveCount = recs.filter((r) => r.status === "INACTIVE").length;
+    const entry = lookupCache.get(edge.targetRaw) || { totalCount: 0, activeCount: 0, draftCount: 0, inactiveCount: 0, error: null };
+    const totalCount = entry.totalCount || 0;
+    const activeCount = entry.activeCount || 0;
+    const draftCount = entry.draftCount || 0;
+    const inactiveCount = entry.inactiveCount || 0;
     const usableCount = activeCount + draftCount;
     let status = "CONNECTED";
     let warning = "";
@@ -1242,8 +1241,13 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
           lookupDataMap.set(target, []);
           return;
         }
-        const resLkp = await deps.fetchLookupResult(pool, cid, target, { activeOnly: false, limit: 500 });
-        lookupDataMap.set(target, Array.isArray(resLkp?.records) ? resLkp.records : []);
+        const resLkp = await deps.fetchLookupResult(pool, cid, target, {
+          activeOnly: false,
+          limit: target === "pin_code" ? 100 : 500,
+          allowTemplateCap: target === "pin_code"
+        });
+        const lkpRecs = Array.isArray(resLkp?.records) ? resLkp.records : [];
+        lookupDataMap.set(target, target === "pin_code" ? lkpRecs.slice(0, 100) : lkpRecs);
       } catch {
         lookupDataMap.set(target, []);
       }
@@ -1289,7 +1293,9 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       const desc = deps.describeLookupTarget(target);
       const rawName = desc.sheetName || `${desc.code || target}_LOOKUP`;
       const sheetName = uniqueSheetName(rawName, usedSheets);
-      lookupSheetMap.set(target, { sheetName, desc, recs: lookupDataMap.get(target) || [] });
+      const isPin = target === "pin_code";
+      const recs = isPin ? (lookupDataMap.get(target) || []).slice(0, 100) : (lookupDataMap.get(target) || []);
+      lookupSheetMap.set(target, { target, isPin, dataStartRow: isPin ? 3 : 2, sheetName, desc, recs });
     }
   }
 
@@ -1705,17 +1711,22 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         let stopOnInvalid = true;
         if (c.role === "fk_id" && lookupSheetMap.has(c.field.lookup)) {
           const info = lookupSheetMap.get(c.field.lookup);
-          const last = Math.max(2, info.recs.length + 1);
-          formula = `'${info.sheetName}'!$A$2:$A$${last}`;
+          const start = info.dataStartRow || 2;
+          const last = Math.max(start, info.recs.length + start - 1);
+          formula = `'${info.sheetName}'!$A$${start}:$A$${last}`;
+          if (info.isPin) stopOnInvalid = false;
         } else if (c.role === "fk_code" && lookupSheetMap.has(c.field.lookup)) {
           const info = lookupSheetMap.get(c.field.lookup);
-          const last = Math.max(2, info.recs.length + 1);
-          formula = `'${info.sheetName}'!$B$2:$B$${last}`;
+          const start = info.dataStartRow || 2;
+          const last = Math.max(start, info.recs.length + start - 1);
+          formula = `'${info.sheetName}'!$B$${start}:$B$${last}`;
+          if (info.isPin) stopOnInvalid = false;
         } else if (c.role === "fk_name" && lookupSheetMap.has(c.field.lookup)) {
           const info = lookupSheetMap.get(c.field.lookup);
           if (info.recs.length) {
-            const last = Math.max(2, info.recs.length + 1);
-            formula = `'${info.sheetName}'!$C$2:$C$${last}`;
+            const start = info.dataStartRow || 2;
+            const last = Math.max(start, info.recs.length + start - 1);
+            formula = `'${info.sheetName}'!$C$${start}:$C$${last}`;
             stopOnInvalid = false;
           }
         } else if (c.role === "status") {
@@ -1738,7 +1749,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       });
     }
 
-    // 3. Supporting <PARENT>_LOOKUP sheets
+    // 3. Supporting <PARENT>_LOOKUP sheets (PIN_01_LOOKUP capped to 100 sample rows + Row 1 note)
     for (const [, info] of lookupSheetMap) {
       const ls = wb.addWorksheet(info.sheetName);
       ls.columns = [
@@ -1747,12 +1758,28 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         { header: "Name", key: "name", width: 32 },
         { header: "Status", key: "status", width: 13 }
       ];
-      ls.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
-      ls.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
-      ls.views = [{ state: "frozen", ySplit: 1 }];
-      ls.autoFilter = { from: "A1", to: "D1" };
-      if (info.recs.length) {
-        info.recs.forEach((r) => ls.addRow({
+      if (info.isPin) {
+        ls.spliceRows(1, 0, [safeExcelCell(deps.PIN_LOOKUP_NOTE)]);
+        ls.mergeCells("A1:D1");
+        const noteCell = ls.getCell("A1");
+        noteCell.font = { bold: true, color: { argb: "FF0F172A" }, size: 10 };
+        noteCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFEF3C7" } };
+        noteCell.alignment = { vertical: "middle", horizontal: "left", wrapText: true };
+        ls.getRow(1).height = 24;
+        ls.getRow(2).values = ["ID", "Code", "Name", "Status"];
+        ls.getRow(2).font = { bold: true, color: { argb: "FFFFFFFF" } };
+        ls.getRow(2).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+        ls.views = [{ state: "frozen", ySplit: 2 }];
+        ls.autoFilter = { from: "A2", to: "D2" };
+      } else {
+        ls.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+        ls.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F766E" } };
+        ls.views = [{ state: "frozen", ySplit: 1 }];
+        ls.autoFilter = { from: "A1", to: "D1" };
+      }
+      const cappedRecs = info.isPin ? info.recs.slice(0, 100) : info.recs;
+      if (cappedRecs.length) {
+        cappedRecs.forEach((r) => ls.addRow({
           id: safeExcelCell(r.id),
           code: safeExcelCell(r.code),
           name: safeExcelCell(r.name),

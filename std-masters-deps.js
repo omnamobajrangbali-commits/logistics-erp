@@ -384,31 +384,54 @@ async function fetchLookupResult(pool, cid, target, opts = {}) {
       [cid],
       target
     );
-  } else if (["city", "state", "district", "country"].includes(target)) {
+  } else if (target === "pin_code") {
+    const pinCap = opts.allowTemplateCap ? Math.min(Math.max(Number(opts.limit) || 100, 1), 100) : Math.min(Math.max(Number(opts.limit) || 30, 1), 30);
     res = await safeQuery(
       pool,
-      "SELECT record_id AS id, record_code AS code, record_name AS name, status, data FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug='pin_code' ORDER BY record_code LIMIT 1000",
-      [cid],
+      `SELECT record_id AS id, record_code AS code, record_name AS name, status, data
+       FROM public.erp_std_master_records
+       WHERE company_id = $1 AND master_slug = 'pin_code'
+         AND ($2 = '' OR record_code ILIKE $2 || '%' OR record_name ILIKE '%' || $2 || '%' OR COALESCE(data->>'city_name','') ILIKE '%' || $2 || '%' OR COALESCE(data->>'district_name','') ILIKE '%' || $2 || '%')
+         AND ($3 = FALSE OR status <> 'INACTIVE')
+       ORDER BY record_code ASC
+       LIMIT $4`,
+      [cid, q, activeOnly, pinCap],
       target
     );
-    const seenGeo = new Set();
-    const derived = [];
-    for (const r of res.rows || []) {
+  } else if (["city", "state", "district", "country"].includes(target)) {
+    const geoExpr = target === "city"
+      ? "COALESCE(NULLIF(data->>'city_name',''), NULLIF(data->>'city',''), '')"
+      : target === "state"
+        ? "COALESCE(NULLIF(data->>'state_name',''), NULLIF(data->>'state',''), '')"
+        : target === "district"
+          ? "COALESCE(NULLIF(data->>'district_name',''), NULLIF(data->>'district',''), '')"
+          : "COALESCE(NULLIF(data->>'country_name',''), NULLIF(data->>'country',''), 'India')";
+    const geoCap = Math.min(limit, 100);
+    res = await safeQuery(
+      pool,
+      `SELECT DISTINCT ON (LOWER(${geoExpr}))
+              record_id AS id, record_code AS code, ${geoExpr} AS name, status, data
+       FROM public.erp_std_master_records
+       WHERE company_id = $1 AND master_slug = 'pin_code'
+         AND ${geoExpr} <> ''
+         AND ($2 = '' OR ${geoExpr} ILIKE '%' || $2 || '%' OR record_code ILIKE $2 || '%')
+         AND ($3 = FALSE OR status <> 'INACTIVE')
+       ORDER BY LOWER(${geoExpr}), record_code ASC
+       LIMIT $4`,
+      [cid, q, activeOnly, geoCap],
+      target
+    );
+    const derived = (res.rows || []).map((r) => {
       const d = r.data && typeof r.data === "object" ? r.data : {};
-      const val = target === "city"
-        ? (d.city_name || d.city || "")
-        : target === "state"
-          ? (d.state_name || d.state || "")
-          : target === "district"
-            ? (d.district_name || d.district || "")
-            : (d.country_name || d.country || "India");
-      const label = clean(val, 180);
-      if (!label) continue;
-      const key = label.toLowerCase();
-      if (seenGeo.has(key)) continue;
-      seenGeo.add(key);
-      derived.push({ id: r.id, code: target === "state" ? (d.state_code || label) : target === "country" ? (d.country_iso || "IN") : (d.pin_code || r.code), name: label, status: "ACTIVE", data: d });
-    }
+      const label = clean(r.name, 180);
+      return {
+        id: r.id,
+        code: target === "state" ? (d.state_code || label) : target === "country" ? (d.country_iso || "IN") : (d.pin_code || r.code),
+        name: label,
+        status: normalizeStatus(r.status),
+        data: d
+      };
+    });
     res = { rows: derived, error: res.error };
   } else if (BY_SLUG[target]) {
     res = await safeQuery(
@@ -453,6 +476,80 @@ async function fetchLookupRecords(pool, cid, target, opts = {}) {
   return result.records;
 }
 
+const PIN_LOOKUP_NOTE = "Any valid 6-digit Indian PIN code is validated directly against PostgreSQL PIN-01 during upload";
+
+/**
+ * Targeted lookup for specific PIN codes (e.g. Excel import & single-record validation).
+ * Uses WHERE record_code = ANY($2::text[]) — never scans or loads all 19,250 rows.
+ */
+async function fetchPinCodesByCodes(pool, cid, rawCodes = []) {
+  const codes = [...new Set((rawCodes || []).map((v) => clean(v, 80)).filter(Boolean))];
+  if (!codes.length) return { records: [], error: null };
+  const res = await safeQuery(
+    pool,
+    `SELECT record_id AS id, record_code AS code, record_name AS name, status, data
+     FROM public.erp_std_master_records
+     WHERE company_id = $1 AND master_slug = 'pin_code' AND record_code = ANY($2::text[])`,
+    [cid, codes],
+    "pin_code_by_codes"
+  );
+  const records = (res.rows || []).map((r) => {
+    const rawIdStr = String(r.id ?? "").trim();
+    const isIntId = /^\d+$/.test(rawIdStr) && Number.isSafeInteger(Number(rawIdStr));
+    const normId = isIntId ? Number(rawIdStr) : rawIdStr;
+    const code = clean(r.code, 80);
+    const name = clean(r.name, 240);
+    const status = normalizeStatus(r.status);
+    const meta = r.data && typeof r.data === "object" ? r.data : null;
+    return {
+      id: normId,
+      code,
+      name,
+      status,
+      ...(meta ? { meta } : {}),
+      display: code && name && code !== name ? `${code} | ${name}` : (name || code || rawIdStr)
+    };
+  });
+  return { records, error: res.error };
+}
+
+/**
+ * Fast COUNT(*) summary for large targets (pin_code & geo derived) so opening PLS-01 / forms
+ * never fetches 1,000+ JSONB rows just to render dependency badge counts.
+ */
+async function fetchLookupStatusCounts(pool, cid, target) {
+  if (target === "pin_code" || ["city", "state", "district", "country"].includes(target)) {
+    const res = await safeQuery(
+      pool,
+      `SELECT COUNT(*)::int AS total_count,
+              COUNT(*) FILTER (WHERE status = 'ACTIVE')::int AS active_count,
+              COUNT(*) FILTER (WHERE status = 'DRAFT')::int AS draft_count,
+              COUNT(*) FILTER (WHERE status = 'INACTIVE')::int AS inactive_count
+       FROM public.erp_std_master_records
+       WHERE company_id = $1 AND master_slug = 'pin_code'`,
+      [cid],
+      `counts_${target}`
+    );
+    const row = res.rows?.[0] || {};
+    return {
+      totalCount: Number(row.total_count) || 0,
+      activeCount: Number(row.active_count) || 0,
+      draftCount: Number(row.draft_count) || 0,
+      inactiveCount: Number(row.inactive_count) || 0,
+      error: res.error
+    };
+  }
+  const result = await fetchLookupResult(pool, cid, target, { activeOnly: false, limit: 1000 });
+  const recs = result.records || [];
+  return {
+    totalCount: recs.length,
+    activeCount: recs.filter((r) => r.status === "ACTIVE").length,
+    draftCount: recs.filter((r) => r.status === "DRAFT").length,
+    inactiveCount: recs.filter((r) => r.status === "INACTIVE").length,
+    error: result.error
+  };
+}
+
 /**
  * Returns live Supporting Master Dependencies metadata for one master form.
  */
@@ -466,19 +563,18 @@ async function getMasterDependencies(pool, cid, schema) {
   const cache = new Map();
   await Promise.all(
     uniqueTargets.map(async (t) => {
-      const result = await fetchLookupResult(pool, cid, t, { activeOnly: false, limit: 1000 });
-      cache.set(t, result);
+      const counts = await fetchLookupStatusCounts(pool, cid, t);
+      cache.set(t, counts);
     })
   );
 
   return lookupFields.map((f) => {
     const meta = describeLookupTarget(f.lookup);
-    const entry = cache.get(f.lookup) || { records: [], error: null };
-    const recs = entry.records || [];
-    const totalCount = recs.length;
-    const activeCount = recs.filter((r) => r.status === "ACTIVE").length;
-    const draftCount = recs.filter((r) => r.status === "DRAFT").length;
-    const inactiveCount = recs.filter((r) => r.status === "INACTIVE").length;
+    const entry = cache.get(f.lookup) || { totalCount: 0, activeCount: 0, draftCount: 0, inactiveCount: 0, error: null };
+    const totalCount = entry.totalCount || 0;
+    const activeCount = entry.activeCount || 0;
+    const draftCount = entry.draftCount || 0;
+    const inactiveCount = entry.inactiveCount || 0;
     const usableCount = activeCount + draftCount;
     let status = "CONNECTED";
     let warning = "";
@@ -619,10 +715,13 @@ async function sendDependencyAuditWorkbook(res) {
 module.exports = {
   GROUP_NAMES,
   EXTERNAL_LOOKUPS,
+  PIN_LOOKUP_NOTE,
   describeLookupTarget,
   safeSheetName,
   fetchLookupResult,
   fetchLookupRecords,
+  fetchPinCodesByCodes,
+  fetchLookupStatusCounts,
   getMasterDependencies,
   buildDependencyMap,
   sendDependencyAuditWorkbook
