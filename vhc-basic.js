@@ -1620,7 +1620,7 @@
       } finally { btn.disabled = false; }
     });
 
-    document.getElementById(`${uid}_refreshBtn`).onclick = () => refresh();
+    document.getElementById(`${uid}_refreshBtn`).onclick = () => window.runWithButtonRefresh(document.getElementById(`${uid}_refreshBtn`), refresh);
 
     async function refresh() {
       try {
@@ -1940,7 +1940,7 @@
       } catch(err){banner.show(err.message||"Could not save service entry.","error");}
     };
 
-    document.getElementById(`${uid}_refreshBtn`).onclick = loadList;
+    document.getElementById(`${uid}_refreshBtn`).onclick = () => window.runWithButtonRefresh(document.getElementById(`${uid}_refreshBtn`), loadList);
     combo.bindAll();
     att.bindPickers();
     if (window.erpShortcuts) {
@@ -3087,7 +3087,7 @@
         banner.show(err.message || "Could not load Vehicle Register.", "error");
       }
     }
-    document.getElementById(`${uid}_refreshBtn`).onclick = refresh;
+    document.getElementById(`${uid}_refreshBtn`).onclick = () => window.runWithButtonRefresh(document.getElementById(`${uid}_refreshBtn`), refresh);
     if (window.erpShortcuts) {
       window.erpShortcuts.register("VHC-REG", root, {
         showStrip: true,
