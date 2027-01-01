@@ -306,6 +306,76 @@
     const fields = host.querySelectorAll("input, select, textarea");
     if (!fields.length) return;
 
+    const vehicleSchema = window.erpVehicleMasterV2Schema;
+    const isVehicleForm = Boolean(vehicleSchema?.FIELDS?.length && host.querySelector(".vm2-shell, [data-inp='reg_no']"));
+    if (isVehicleForm) {
+      const record = {};
+      const controlsByKey = new Map();
+      for (const control of fields) {
+        const key = control.dataset?.inp || control.name;
+        if (!key) continue;
+        controlsByKey.set(key, control);
+        record[key] = control.type === "file"
+          ? (control.files?.length ? control.files[0].name : (control.dataset?.existingFile || control.dataset?.storedValue || ""))
+          : (control.type === "checkbox" ? control.checked : control.value);
+      }
+      const all = computeRecordCompleteness(vehicleSchema.FIELDS, record);
+      const vehicleEvals = [];
+      for (const schemaField of vehicleSchema.FIELDS) {
+        const control = controlsByKey.get(schemaField.key);
+        if (!control || schemaField.type === "file" || schemaField.type === "auto") continue;
+        const one = computeRecordCompleteness([schemaField], record);
+        if (!one.total) continue;
+        const ev = evaluateField(control);
+        if (ev) vehicleEvals.push(ev);
+      }
+      const tabStats = new Map();
+      for (const ev of vehicleEvals) {
+        applyFieldVisual(ev);
+        if (ev.state !== "valid") {
+          const ctx = findTabContext(host, ev.field);
+          if (ctx?.tabBtn) {
+            const current = tabStats.get(ctx.tabBtn) || { count: 0, hasReq: false };
+            current.count += 1;
+            if (ev.state === "req" || ev.state === "invalid") current.hasReq = true;
+            tabStats.set(ctx.tabBtn, current);
+          }
+        }
+      }
+      const tabs = host.querySelectorAll('[role="tab"], .vm2-tab, [data-tab]');
+      for (const btn of tabs) {
+        const st = tabStats.get(btn);
+        let badge = btn.querySelector(":scope > .erp-tab-miss-badge");
+        if (st?.count) {
+          if (!badge) { badge = document.createElement("span"); badge.className = "erp-tab-miss-badge"; btn.appendChild(badge); }
+          badge.textContent = String(st.count);
+          badge.classList.toggle("is-req", st.hasReq);
+        } else if (badge) badge.remove();
+      }
+      for (const section of vehicleSchema.SECTIONS) {
+        const container = host.querySelector(`[data-section="${section.key}"], #${CSS.escape(section.key)}`);
+        const head = container?.querySelector(":scope > .vm2-sec-head, :scope > summary, :scope > h3, :scope > h4");
+        if (!container || !head) continue;
+        const stats = computeRecordCompleteness(vehicleSchema.BY_SECTION?.[section.key] || vehicleSchema.FIELDS.filter(f => f.section === section.key), record);
+        let pill = head.querySelector(":scope > .erp-sec-fill-pill");
+        if (!pill) { pill = document.createElement("span"); pill.className = "erp-sec-fill-pill"; head.appendChild(pill); }
+        pill.textContent = stats.docsTotal
+          ? `${stats.filled} / ${stats.total} FILLED · Docs: ${stats.docsFilled} / ${stats.docsTotal}`
+          : `${stats.filled} / ${stats.total} FILLED`;
+        pill.classList.toggle("is-done", stats.blank === 0 && stats.docsFilled === stats.docsTotal);
+        pill.classList.toggle("is-has-req", stats.reqMissing > 0);
+      }
+      const docsText = all.docsTotal ? ` · Docs: ${all.docsFilled} / ${all.docsTotal}` : "";
+      const blankCount = all.blank;
+      ensureJumpPill(host, all.filled, all.total, blankCount, all.reqMissing);
+      const summary = host.querySelector('.erp-miss-pill[data-erp-miss-pill="1"]');
+      if (summary && all.docsTotal) {
+        const span = summary.querySelector("span:last-child");
+        if (span) span.textContent = `Filled: ${all.filled} / ${all.total}${docsText} · ${blankCount ? `Blank: ${blankCount} · Next` : "Complete"}`;
+      }
+      return;
+    }
+
     const evaluations = [];
     const tabStats = new Map();
     const allTabs = host.querySelectorAll('[role="tab"], .vm2-tab, .smx-tab, .dm-tab, .em-tab, .gst-tab, .tax-tab, [data-tab]');
