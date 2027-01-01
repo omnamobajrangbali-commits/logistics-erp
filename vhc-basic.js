@@ -212,23 +212,27 @@
     const headers = {};
     const cidVal = typeof cidFn === "function" ? String(cidFn() || "") : "";
     if (/^\d+$/.test(cidVal) && Number(cidVal) > 0) headers["x-company-id"] = cidVal;
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 60000) : null;
     let resp;
-    try {
-      resp = await fetchFn(url, {
-        credentials: "same-origin",
-        headers,
-        cache: "no-store",
-        ...(controller ? { signal: controller.signal } : {})
-      });
-    } catch (err) {
-      if (err?.name === "AbortError") {
-        throw new Error("Download timed out after 60s. Server may be busy — please try again.");
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 60000) : null;
+      try {
+        resp = await fetchFn(url, {
+          credentials: "same-origin", headers, cache: "no-store",
+          ...(controller ? { signal: controller.signal } : {})
+        });
+      } catch (err) {
+        if (attempt < 2) { await new Promise(resolve => setTimeout(resolve, 800)); continue; }
+        if (err?.name === "AbortError") throw new Error("Download timed out after 60s. Server may be busy — please try again.");
+        throw new Error(err?.message || "Network error during download.");
+      } finally {
+        if (timer) clearTimeout(timer);
       }
-      throw new Error(err?.message || "Network error during download.");
-    } finally {
-      if (timer) clearTimeout(timer);
+      if ([502, 503, 504].includes(resp.status) && attempt < 2) {
+        await new Promise(resolve => setTimeout(resolve, 800));
+        continue;
+      }
+      break;
     }
     const ct = (resp.headers.get("content-type") || "").toLowerCase();
     if (!resp.ok) {
@@ -238,32 +242,16 @@
       } else {
         try {
           const txt = await resp.text();
-          if (txt && !/^\s*<!doctype|^\s*<html/i.test(txt)) msg = `${txt.slice(0, 180)} (HTTP ${resp.status})`;
+          if (txt) msg = txt.slice(0, 180);
         } catch {}
       }
       throw new Error(msg);
     }
-    if (/\.xlsx$/i.test(fallbackName || "") && (ct.includes("application/json") || ct.includes("text/html"))) {
-      let msg = `Server returned ${ct.includes("application/json") ? "JSON" : "HTML"} instead of an Excel file.`;
-      if (ct.includes("application/json")) {
-        try { const j = await resp.json(); msg = j?.error || j?.message || msg; } catch {}
-      }
-      throw new Error(msg);
-    }
     const blob = await resp.blob();
-    if (!blob || blob.size === 0) {
-      throw new Error("Downloaded file is empty. Please try again.");
-    }
-    const disp = resp.headers.get("Content-Disposition") || "";
-    const match = disp.match(/filename="([^"]+)"/);
-    const filename = match ? match[1] : (fallbackName || "download");
-    const objUrl = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = objUrl;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { a.remove(); URL.revokeObjectURL(objUrl); }, 1500);
+    const disposition = resp.headers.get("content-disposition") || "";
+    const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+    const fileName = match ? decodeURIComponent(match[1].replace(/"$/, "")) : fallbackName;
+    return { blob, fileName };
   }
 
   function bindBanner(uid) {
