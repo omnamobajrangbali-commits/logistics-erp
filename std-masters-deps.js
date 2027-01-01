@@ -384,6 +384,32 @@ async function fetchLookupResult(pool, cid, target, opts = {}) {
       [cid],
       target
     );
+  } else if (["city", "state", "district", "country"].includes(target)) {
+    res = await safeQuery(
+      pool,
+      "SELECT record_id AS id, record_code AS code, record_name AS name, status, data FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug='pin_code' ORDER BY record_code LIMIT 1000",
+      [cid],
+      target
+    );
+    const seenGeo = new Set();
+    const derived = [];
+    for (const r of res.rows || []) {
+      const d = r.data && typeof r.data === "object" ? r.data : {};
+      const val = target === "city"
+        ? (d.city_name || d.city || "")
+        : target === "state"
+          ? (d.state_name || d.state || "")
+          : target === "district"
+            ? (d.district_name || d.district || "")
+            : (d.country_name || d.country || "India");
+      const label = clean(val, 180);
+      if (!label) continue;
+      const key = label.toLowerCase();
+      if (seenGeo.has(key)) continue;
+      seenGeo.add(key);
+      derived.push({ id: r.id, code: target === "state" ? (d.state_code || label) : target === "country" ? (d.country_iso || "IN") : (d.pin_code || r.code), name: label, status: "ACTIVE", data: d });
+    }
+    res = { rows: derived, error: res.error };
   } else if (BY_SLUG[target]) {
     res = await safeQuery(
       pool,

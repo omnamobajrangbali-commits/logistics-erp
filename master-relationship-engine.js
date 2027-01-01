@@ -55,8 +55,7 @@
       storageType: "dedicated",
       createMode: "window",
       links: [
-        { fieldKey: "registeredState", fieldLabel: "Registered State", target: "state", req: false, cardinality: "N:1" },
-        { fieldKey: "registeredCountry", fieldLabel: "Registered Country", target: "country", req: false, cardinality: "N:1" }
+        { fieldKey: "pin_code", fieldLabel: "PIN Code (Auto-Geo)", target: "pin_code", req: false, cardinality: "N:1" }
       ]
     },
     {
@@ -102,11 +101,7 @@
         { fieldKey: "shift_name", fieldLabel: "Shift", target: "shift", req: false, cardinality: "N:1" },
         { fieldKey: "holiday_calendar", fieldLabel: "Holiday Calendar", target: "holiday_calendar", req: false, cardinality: "N:1" },
         { fieldKey: "reporting_manager_id", fieldLabel: "Reporting Manager", target: "employee", req: false, cardinality: "N:1", selfRef: true, optionalCycleSafe: true },
-        { fieldKey: "country", fieldLabel: "Country", target: "country", req: false, cardinality: "N:1" },
-        { fieldKey: "state", fieldLabel: "State", target: "state", req: false, cardinality: "N:1" },
-        { fieldKey: "district", fieldLabel: "District", target: "district", req: false, cardinality: "N:1" },
-        { fieldKey: "city", fieldLabel: "City", target: "city", req: false, cardinality: "N:1" },
-        { fieldKey: "pin_code", fieldLabel: "PIN Code", target: "pin_code", req: false, cardinality: "N:1" },
+        { fieldKey: "pin_code", fieldLabel: "PIN Code (Auto-Geo)", target: "pin_code", req: false, cardinality: "N:1" },
         { fieldKey: "bank_name", fieldLabel: "Bank Name", target: "bank_master", req: false, cardinality: "N:1" },
         { fieldKey: "payment_mode", fieldLabel: "Payment Mode", target: "payment_mode", req: false, cardinality: "N:1" },
         { fieldKey: "document_type", fieldLabel: "Document Type (Attachments)", target: "document_type", req: false, cardinality: "M:N" },
@@ -225,7 +220,7 @@
         { fieldKey: "vehicle_status", fieldLabel: "Vehicle Status", target: "vehicle_status", req: false, cardinality: "N:1" },
         { fieldKey: "vehicle_ownership_type", fieldLabel: "Vehicle Ownership Type", target: "vehicle_ownership_type", req: false, cardinality: "N:1" },
         { fieldKey: "vehicle_attachment_type", fieldLabel: "Vehicle Attachment Type", target: "vehicle_attachment_type", req: false, cardinality: "N:1" },
-        { fieldKey: "reg_state", fieldLabel: "Registration State", target: "state", req: false, cardinality: "N:1" },
+        { fieldKey: "reg_pin_code", fieldLabel: "PIN Code (Auto-Geo)", target: "pin_code", req: false, cardinality: "N:1" },
         { fieldKey: "engine_type", fieldLabel: "Engine Type", target: "engine_type", req: false, cardinality: "N:1" },
         { fieldKey: "fuel_type", fieldLabel: "Fuel Type", target: "fuel_type", req: false, cardinality: "N:1" },
         { fieldKey: "transmission_type", fieldLabel: "Transmission Type", target: "transmission_type", req: false, cardinality: "N:1" },

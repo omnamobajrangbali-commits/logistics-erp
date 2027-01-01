@@ -7,15 +7,40 @@
   const YES_NO = ["Yes", "No"];
   const STATUS_OPTS = ["ACTIVE", "DRAFT", "INACTIVE"];
   const INDIAN_STATES = [
-    "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh","Delhi","Goa","Gujarat",
-    "Haryana","Himachal Pradesh","Jharkhand","Karnataka","Kerala","Madhya Pradesh","Maharashtra",
-    "Manipur","Meghalaya","Mizoram","Nagaland","Odisha","Puducherry","Punjab","Rajasthan","Sikkim",
-    "Tamil Nadu","Telangana","Tripura","Uttar Pradesh","Uttarakhand","West Bengal"
+    "Andaman and Nicobar Islands","Andhra Pradesh","Arunachal Pradesh","Assam","Bihar",
+    "Chandigarh","Chhattisgarh","Dadra and Nagar Haveli and Daman and Diu","Delhi","Goa",
+    "Gujarat","Haryana","Himachal Pradesh","Jammu and Kashmir","Jharkhand","Karnataka",
+    "Kerala","Ladakh","Lakshadweep","Madhya Pradesh","Maharashtra","Manipur","Meghalaya",
+    "Mizoram","Nagaland","Odisha","Puducherry","Punjab","Rajasthan","Sikkim","Tamil Nadu",
+    "Telangana","Tripura","Uttar Pradesh","Uttarakhand","West Bengal"
   ];
+  const RETIRED_GEO_CODES = {
+    "CTR-01": "PIN-01",
+    "STE-01": "PIN-01",
+    "DST-02": "PIN-01",
+    "CTY-02": "PIN-01",
+    country: "pin_code",
+    state: "pin_code",
+    district: "pin_code",
+    city: "pin_code"
+  };
+  const RETIRED_GEO_SLUGS = new Set(["country", "state", "district", "city"]);
+  const RETIRED_GEO_NOTICE = "Country, State, District, City & Currency are now auto-fetched from PIN-01 (PIN Code Master).";
 
   // Field helper: { key, label, type, req, options, lookup, multi, placeholder, wide, def, sample, min, max, step }
   const f = (key, label, type, extra) => {
     const def = Object.assign({ key, label, type: type || "text", req: false }, extra || {});
+    if (def.lookup && RETIRED_GEO_SLUGS.has(def.lookup)) {
+      delete def.lookup;
+      if (def.type === "multicombo") def.type = "text";
+      if (!def.placeholder && /^(state|applicable_state|from_state|to_state)$/i.test(key)) {
+        def.placeholder = "Auto-filled from PIN-01 or select State";
+      } else if (!def.placeholder && /^country/i.test(key)) {
+        def.placeholder = "Auto-filled from PIN-01 (e.g. India)";
+      } else if (!def.placeholder && /^(city|district|service_area)$/i.test(key)) {
+        def.placeholder = "Auto-filled from PIN-01";
+      }
+    }
     if (def.lookup) delete def.options;
     return def;
   };
@@ -597,7 +622,8 @@
       fields: [
         f("make_code", "Make Code", "text", { req: true, placeholder: "e.g. TATA, AL, M&M, VOLVO", sample: "TATA" }),
         f("make_name", "Make Name", "text", { req: true, placeholder: "e.g. Tata Motors", sample: "Tata Motors" }),
-        f("country_of_origin", "Country of Origin", "combo", { lookup: "country", sample: "India" }),
+        f("pin_code", "PIN Code (Auto-Fill Origin)", "combo", { lookup: "pin_code", placeholder: "Type 6-digit PIN to auto-fill Country", sample: "400703" }),
+        f("country_of_origin", "Country of Origin", "combo", { options: ["India", "Japan", "Germany", "Sweden", "USA", "South Korea", "France", "China"], placeholder: "Auto-filled from PIN-01 or type country", sample: "India" }),
         f("description", "Description", "textarea", { wide: true, sample: "Commercial vehicle OEM" })
       ]
     },
@@ -1111,56 +1137,19 @@
       ]
     },
     {
-      slug: "city", code: "CTY-02", group: "08", title: "City Master",
-      idLabel: "City ID", codeField: "city_code", nameField: "city_name",
-      fields: [
-        f("city_code", "City Code", "text", { req: true, placeholder: "e.g. MUM, DEL, BLR", sample: "MUM" }),
-        f("city_name", "City Name", "text", { req: true, sample: "Mumbai" }),
-        f("state", "State", "combo", { req: true, lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
-        f("district", "District", "combo", { lookup: "district", sample: "Mumbai Suburban" }),
-        f("country", "Country", "combo", { lookup: "country", options: ["India"], def: "India", sample: "India" })
-      ]
-    },
-    {
-      slug: "state", code: "STE-01", group: "08", title: "State Master",
-      idLabel: "State ID", codeField: "state_code", nameField: "state_name",
-      fields: [
-        f("state_code", "State Code", "text", { req: true, placeholder: "e.g. MH, DL, GJ", sample: "MH" }),
-        f("state_name", "State Name", "combo", { req: true, options: INDIAN_STATES, sample: "Maharashtra" }),
-        f("gst_state_code", "GST State Code", "text", { placeholder: "e.g. 27", sample: "27" }),
-        f("country", "Country", "combo", { lookup: "country", options: ["India"], def: "India", sample: "India" })
-      ]
-    },
-    {
-      slug: "district", code: "DST-02", group: "08", title: "District Master",
-      idLabel: "District ID", codeField: "district_code", nameField: "district_name",
-      fields: [
-        f("district_code", "District Code", "text", { req: true, placeholder: "e.g. THN, PUN", sample: "THN" }),
-        f("district_name", "District Name", "text", { req: true, sample: "Thane" }),
-        f("state", "State", "combo", { req: true, lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
-        f("country", "Country", "combo", { lookup: "country", options: ["India"], def: "India", sample: "India" })
-      ]
-    },
-    {
-      slug: "country", code: "CTR-01", group: "08", title: "Country Master",
-      idLabel: "Country ID", codeField: "country_code", nameField: "country_name",
-      fields: [
-        f("country_code", "Country ISO Code", "text", { req: true, placeholder: "e.g. IN, NP, BT", sample: "IN" }),
-        f("country_name", "Country Name", "text", { req: true, sample: "India" }),
-        f("dialing_code", "Dialing Code", "text", { placeholder: "e.g. +91", sample: "+91" }),
-        f("currency", "Currency", "combo", { lookup: "currency", options: ["INR", "USD", "EUR"], def: "INR", sample: "INR" })
-      ]
-    },
-    {
       slug: "pin_code", code: "PIN-01", group: "08", title: "PIN Code Master",
       idLabel: "PIN Code ID", codeField: "pin_code", nameField: "area_name",
       fields: [
-        f("pin_code", "PIN Code", "text", { req: true, placeholder: "e.g. 400703", sample: "400703" }),
-        f("area_name", "Area / Locality Name", "text", { req: true, sample: "Vashi Sector 18" }),
-        f("city", "City", "combo", { lookup: "city", sample: "Navi Mumbai" }),
-        f("district", "District", "combo", { lookup: "district", sample: "Thane" }),
-        f("state", "State", "combo", { lookup: "state", options: INDIAN_STATES, sample: "Maharashtra" }),
-        f("country", "Country", "combo", { lookup: "country", options: ["India"], def: "India", sample: "India" })
+        f("pin_code", "PIN Code", "text", { req: true, placeholder: "Enter 6-digit PIN to auto-fetch live", sample: "734001" }),
+        f("area_name", "Area / Locality", "combo", { req: true, placeholder: "Auto-filled post office / locality", sample: "Siliguri" }),
+        f("city_name", "City / Block", "text", { req: true, placeholder: "Auto-filled from PIN Code", sample: "Siliguri" }),
+        f("district_name", "District", "text", { req: true, placeholder: "Auto-filled from PIN Code", sample: "Darjeeling" }),
+        f("state_name", "State / UT", "combo", { req: true, options: INDIAN_STATES, placeholder: "Auto-filled from PIN Code", sample: "West Bengal" }),
+        f("state_code", "State Code", "text", { placeholder: "Auto (e.g. WB, MH, DL)", sample: "WB" }),
+        f("gst_state_code", "GST State Code", "text", { placeholder: "Auto 2-digit GST code (e.g. 19)", sample: "19" }),
+        f("country_name", "Country", "text", { req: true, def: "India", placeholder: "Auto-filled (India)", sample: "India" }),
+        f("country_iso", "Country ISO", "text", { def: "IN", placeholder: "Auto (IN)", sample: "IN" }),
+        f("currency_code", "Currency", "text", { def: "INR", placeholder: "Auto (INR)", sample: "INR" })
       ]
     },
     {
@@ -2313,5 +2302,15 @@
   const BY_SLUG = Object.fromEntries(SCHEMAS.map((s) => [s.slug, s]));
   const BY_CODE = Object.fromEntries(SCHEMAS.map((s) => [s.code, s]));
 
-  return { SCHEMAS, BY_SLUG, BY_CODE, STATUS_OPTS, YES_NO, INDIAN_STATES };
+  return {
+    SCHEMAS,
+    BY_SLUG,
+    BY_CODE,
+    STATUS_OPTS,
+    YES_NO,
+    INDIAN_STATES,
+    RETIRED_GEO_CODES,
+    RETIRED_GEO_SLUGS: [...RETIRED_GEO_SLUGS],
+    RETIRED_GEO_NOTICE
+  };
 });

@@ -1639,15 +1639,11 @@ function renderCentralizedMasterWorkspace(host){
   },
   {
    id:"TRANSPORT_TRIP",num:"08",title:"Transport & Trip",tone:"#0369a1",defaultOpen:false,
-   subtitle:"Routes, geography (City/State/PIN), trip types, freight, load, LR & status reasons.",
+   subtitle:"Routes, PIN-01 live geography (auto-fetched City/State/District/Country/Currency), trip types, freight, load, LR & status reasons.",
    items:[
     ["Route Master","RTE-01"],
     ["Route Category Master","RTC-01"],
     ["Location Master","LOC-01"],
-    ["City Master","CTY-02"],
-    ["State Master","STE-01"],
-    ["District Master","DST-02"],
-    ["Country Master","CTR-01"],
     ["PIN Code Master","PIN-01"],
     ["Trip Type Master","TTY-01"],
     ["Trip Category Master","TCT-01"],
@@ -1874,7 +1870,7 @@ function renderCentralizedMasterWorkspace(host){
   "VHC-01","VHC-CAT","VHC-TYP","VHC-MAK","VHC-MOD",
   "CMT-01","INS-01","INP-01",
   "DRV-01","HLP-01",
-  "RTE-01","LOC-01","GDS-01","CTR-01","STE-01","DST-02","CTY-02","PIN-01",
+  "RTE-01","LOC-01","GDS-01","PIN-01",
   "FLP-01","VHC-FUL","FLS-01","FLC-01",
   "MNC-01","MNT-01","TYB-01","TYM-01","TYS-01",
   "ITM-01","WHS-01","STR-01","UOM-01",
@@ -1939,14 +1935,14 @@ function renderCentralizedMasterWorkspace(host){
     </div>
     <div class="mst2-mode-seg" role="tablist" aria-label="Directory display mode">
      <button type="button" role="tab" aria-selected="${dirMode==="simple"?"true":"false"}" class="mst2-mode-btn ${dirMode==="simple"?"is-on":""}" data-mst-mode="simple" title="Simplified view showing Core, Supporting &amp; Config sections cleanly">Simple</button>
-     <button type="button" role="tab" aria-selected="${dirMode==="advanced"?"true":"false"}" class="mst2-mode-btn ${dirMode==="advanced"?"is-on":""}" data-mst-mode="advanced" title="Full view with all 217 entries, technical codes, organogram &amp; dependency tools">Advanced</button>
+     <button type="button" role="tab" aria-selected="${dirMode==="advanced"?"true":"false"}" class="mst2-mode-btn ${dirMode==="advanced"?"is-on":""}" data-mst-mode="advanced" title="Full view with all ${totalFolders} entries, technical codes, organogram &amp; dependency tools">Advanced</button>
     </div>
     <div class="mst2-seg mst2-adv-only" role="tablist" aria-label="Master visibility filter">
      <button type="button" role="tab" aria-selected="false" class="mst2-seg-btn" data-mst-filter="ACTIVE">Active (${activeFolders})</button>
      <button type="button" role="tab" aria-selected="true" class="mst2-seg-btn is-on" data-mst-filter="ALL">All (${totalFolders})</button>
      <button type="button" role="tab" aria-selected="false" class="mst2-seg-btn" data-mst-filter="PLANNED">Reserved (${reservedFolders})</button>
     </div>
-    <button type="button" id="efMstGuideBtn" class="mst2-seg-btn mst2-adv-only" style="border:1px solid #38bdf8;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open Master Form Guide &amp; Connection Analyzer (DOC-01)">? Form Guide (217)</button>
+    <button type="button" id="efMstGuideBtn" class="mst2-seg-btn mst2-adv-only" style="border:1px solid #38bdf8;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open Master Form Guide &amp; Connection Analyzer (DOC-01)">? Form Guide (${totalFolders})</button>
     <button type="button" id="efMstRelMapBtn" class="mst2-seg-btn mst2-adv-only" style="border:1px solid #38bdf8;border-radius:2px;background:#0284c7;color:#ffffff;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open interactive Master Relationship Map (MRM-01)">⇄ Relationship Map</button>
     <button type="button" id="efMstDepMapBtn" class="mst2-seg-btn mst2-adv-only" style="border:1px solid #486680;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;" title="Download full 16-Module Master Dependency Map as Excel">↓ Dependency Map</button>
    </header>
@@ -2008,6 +2004,14 @@ function renderCentralizedMasterWorkspace(host){
 
  function openMasterItem(item){
   if(!item)return;
+  const upperAct=String(item.activeCode||"").toUpperCase();
+  if(["CTR-01","STE-01","DST-02","CTY-02"].includes(upperAct)){
+   const pinNotice=window.erpStdMasterSchemas?.RETIRED_GEO_NOTICE||"Country, State, District, City & Currency are now auto-fetched from PIN-01 (PIN Code Master).";
+   showNotice(pinNotice);
+   window.erpPinAutofill?.showRetiredNotice?.(pinNotice);
+   if(actions["PIN-01"]) actions["PIN-01"]();
+   return;
+  }
   if(item.ready&&actions[item.activeCode]){
    infoBar.hidden=true;
    const stdSchema=window.erpStdMasterSchemas?.BY_CODE?.[String(item.activeCode||"").toUpperCase()]||null;

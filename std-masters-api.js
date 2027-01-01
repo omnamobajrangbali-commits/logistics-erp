@@ -3,6 +3,7 @@ const ExcelJS = require("exceljs");
 const { BY_SLUG, STATUS_OPTS } = require("./std-masters-schema");
 const deps = require("./std-masters-deps");
 const excelCache = require("./excel-response-cache");
+const geoPincodeApi = require("./geo-pincode-api");
 
 let schemaReady = null;
 async function ensureSchema(pool) {
@@ -163,6 +164,17 @@ function toIsoDateInput(val) {
 function serializeRow(r) {
   const data = r.data && typeof r.data === "object" ? { ...r.data } : {};
   const schema = BY_SLUG[r.master_slug];
+  if (r.master_slug === "pin_code") {
+    if (!data.pin_code && r.record_code) data.pin_code = r.record_code;
+    if (!data.area_name && r.record_name) data.area_name = r.record_name;
+    if (!data.city_name && data.city) data.city_name = data.city;
+    if (!data.district_name && data.district) data.district_name = data.district;
+    if (!data.state_name && data.state) data.state_name = data.state;
+    if (!data.country_name && data.country) data.country_name = data.country;
+    if (!data.country_name) data.country_name = "India";
+    if (!data.country_iso) data.country_iso = "IN";
+    if (!data.currency_code) data.currency_code = data.currency || "INR";
+  }
   for (const field of schema?.fields || []) {
     if (field.type === "date") data[field.key] = toIsoDateInput(data[field.key]);
   }
@@ -1291,10 +1303,37 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     rawItems.push({ rowNum, raw });
   });
 
-  // Pass 1: base field validation & in-file duplicate check
+  // Pass 1: auto-resolve blank geo fields from 6-digit PIN Code + base field validation
+  const pinResolveCache = new Map();
   const candidates = [];
   const baseValidForPool = [];
   for (const { rowNum, raw } of rawItems) {
+    const rawPin = clean(raw.pin_code || raw.pincode || (schema.slug === "pin_code" ? raw[schema.codeField] : ""), 10);
+    if (/^\d{6}$/.test(rawPin)) {
+      if (!pinResolveCache.has(rawPin)) {
+        pinResolveCache.set(rawPin, await geoPincodeApi.resolvePinForImport(pool, cid, rawPin));
+      }
+      const geo = pinResolveCache.get(rawPin);
+      if (geo) {
+        const fillIfBlank = (k, val) => { if (!clean(raw[k]) && val) raw[k] = val; };
+        fillIfBlank("area_name", geo.area_name);
+        fillIfBlank("city_name", geo.city_name);
+        fillIfBlank("city", geo.city_name);
+        fillIfBlank("district_name", geo.district_name);
+        fillIfBlank("district", geo.district_name);
+        fillIfBlank("state_name", geo.state_name);
+        fillIfBlank("state", geo.state_name);
+        fillIfBlank("state_code", geo.state_code);
+        fillIfBlank("gst_state_code", geo.gst_state_code);
+        fillIfBlank("country_name", geo.country_name);
+        fillIfBlank("country", geo.country_name);
+        fillIfBlank("country_of_origin", geo.country_name);
+        fillIfBlank("country_origin", geo.country_name);
+        fillIfBlank("country_iso", geo.country_iso);
+        fillIfBlank("currency_code", geo.currency_code);
+        fillIfBlank("currency", geo.currency_code);
+      }
+    }
     const checked = validateRecordInput(schema, raw, raw.status || defaultStatus, raw.effective_date, { defaultStatus });
     const details = [...checked.fieldErrors];
     const isDuplicate = Boolean(checked.record_code && seenInFile.has(checked.record_code));

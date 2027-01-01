@@ -2599,11 +2599,13 @@ document.addEventListener("DOMContentLoaded", function () {
     return TCODE_DIRECTORY.concat(extras);
   }
 
+  const RETIRED_GEO_TCODES = new Set(["CTR-01", "STE-01", "DST-02", "CTY-02"]);
   function isValidTcode(code) {
     if (!code) return false;
     return Boolean(
       TCODE_DIRECTORY.find(t => t.code === code) ||
       MODULE_CODES.has(code) ||
+      RETIRED_GEO_TCODES.has(code) ||
       window.erpStdMasterSchemas?.BY_CODE?.[code]
     );
   }
@@ -2840,9 +2842,15 @@ document.addEventListener("DOMContentLoaded", function () {
 
   function openTcode(rawCode, opts = {}) {
     if (!TCODE_ENABLED) return;
-    const code = normalizeTcode(rawCode);
+    let code = normalizeTcode(rawCode);
     const input = document.getElementById("globalTcodeInput");
     if (!code) return;
+    if (RETIRED_GEO_TCODES.has(code)) {
+      const notice = window.erpStdMasterSchemas?.RETIRED_GEO_NOTICE || "Country, State, District, City & Currency are now auto-fetched from PIN-01 (PIN Code Master).";
+      setTcodeStatus(notice, "success");
+      window.erpPinAutofill?.showRetiredNotice?.(notice);
+      code = "PIN-01";
+    }
 
     const valid = isValidTcode(code);
     if (!valid) {

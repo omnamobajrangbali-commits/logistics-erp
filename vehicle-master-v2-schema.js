@@ -113,7 +113,7 @@
     f(13, "registration", "chassis_no", "Chassis Number", "text", { required: true, upper: true, placeholder: "VIN / Chassis No." }),
     f(14, "registration", "engine_no", "Engine Number", "text", { condRequired: true, upper: true, placeholder: "Engine serial number", hint: "Conditional: N/A for trailers, optional for EVs" }),
     f(15, "registration", "mfg_month_year", "Manufacturing Month & Year", "month", { placeholder: "YYYY-MM" }),
-    f(16, "registration", "reg_state", "Registration State", "lookup", { lookup: "state", required: true, masterCode: "STE-01" }),
+    f(16, "registration", "reg_state", "Registration State", "text", { required: true, placeholder: "Auto-filled from PIN-01 or enter State", hint: "Auto-mapped with GST state code via PIN-01" }),
     f(17, "registration", "reg_date", "Registration Date", "date", { required: true }),
     f(18, "registration", "emission_standard", "Emission Standard", "select", { options: EMISSION_OPTIONS, hint: "N/A for trailers" }),
 

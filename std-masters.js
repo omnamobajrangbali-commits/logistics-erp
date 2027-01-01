@@ -1950,6 +1950,12 @@
     const raw = String(code).trim();
     const upper = raw.toUpperCase();
     const compact = upper.replace(/[^A-Z0-9]/g, "");
+    const retiredMap = schemas.RETIRED_GEO_CODES || { "CTR-01": "PIN-01", "STE-01": "PIN-01", "DST-02": "PIN-01", "CTY-02": "PIN-01" };
+    if (retiredMap[upper] || retiredMap[raw.toLowerCase()] || ["CTR01", "STE01", "DST02", "CTY02"].includes(compact)) {
+      const notice = schemas.RETIRED_GEO_NOTICE || "Country, State, District, City & Currency are now auto-fetched from PIN-01 (PIN Code Master).";
+      window.erpPinAutofill?.showRetiredNotice?.(notice);
+      return openByCode("PIN-01", { ...opts, retiredNotice: notice });
+    }
     let schema = schemas.BY_CODE?.[upper] || schemas.BY_SLUG?.[raw.toLowerCase()] || null;
     if (!schema && compact && Array.isArray(schemas.SCHEMAS)) {
       schema = schemas.SCHEMAS.find((s) => String(s.code || "").toUpperCase().replace(/[^A-Z0-9]/g, "") === compact) || null;

@@ -30,6 +30,7 @@ const securityEngine = require("./security-engine");
 const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
 const activityAudit = require("./activity-audit");
+const geoPincodeApi = require("./geo-pincode-api");
 const { DEMO_USER, handleDemoRequest } = require("./preview-demo");
 
 const PORT = process.env.PORT || 3000;
@@ -794,7 +795,17 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 if (urlPath === "/api/vehicle-master-v2/excel/template") {
                     return await vehicleMasterV2Api.handle(demoCtx);
                 }
+                if (/^\/api\/geo\/pincode\/[^/]+\/?$/i.test(urlPath)) {
+                    return await geoPincodeApi.handle({ ...demoCtx, skipPersist: true });
+                }
             }
+        }
+        if (/^\/api\/geo\/pincode\/[^/]+\/?$/i.test(urlPath)) {
+            return await geoPincodeApi.handle({
+                req, res, urlPath, user, session, pool,
+                readBody, sendJson, deny, resolveAuthorizedCompanyId,
+                skipPersist: !hasDatabaseConfig
+            });
         }
         // GL Master, Tax Master, GST Classification (GST-001), and Vouchers have their own Finance/Admin RBAC checks; keep these exceptions scoped to these APIs only.
         if(urlPath.startsWith("/api/finance/gl-accounts")) return await accountModuleApi.handle({req,res,urlPath,user,session,pool,readBody,sendJson,deny,resolveAuthorizedCompanyId,hasCompanyAccess});
@@ -1694,7 +1705,8 @@ const allowedFiles = [
     "missing-field-tracker.css",
     "refresh-feedback.js",
     "activity-audit-ui.css",
-    "activity-audit-ui.js"
+    "activity-audit-ui.js",
+    "pin-autofill.js"
 
 ];
 if (urlPath.startsWith("/api/")) {
@@ -1759,6 +1771,7 @@ async function runStartupSchemas() {
         ["TAX-COMPLIANCE-MASTER", () => taxComplianceApi.ensureSchema(pool)],
         ["VHC-01", () => vhcBasicApi.ensureSchema(pool)],
         ["STD MASTERS", () => stdMastersApi.ensureSchema(pool)],
+        ["PIN-01 GEO BACKFILL", () => geoPincodeApi.ensurePinBackfill(pool)],
         ["DEPARTMENT MASTER", () => departmentMasterApi.ensureSchema(pool)],
         ["EMPLOYEE MASTER", () => employeeMasterApi.ensureSchema(pool)],
         ["TRANSPORT OTC (QTN-01..SET-01)", () => transportOtcApi.ensureSchema(pool)],
