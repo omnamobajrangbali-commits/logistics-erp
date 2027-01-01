@@ -819,7 +819,7 @@
       linkFilter = e.target.value;
       renderActiveView();
     });
-    $el("refreshBtn").onclick = () => loadGraph(false);
+    $el("refreshBtn").onclick = () => window.runWithButtonRefresh($el("refreshBtn"), () => loadGraph(false));
     $el("exportBtn").onclick = () => downloadExcel().catch((e) => { $el("statusNote").textContent = e.message; });
 
     // Re-draw orthogonal SVG lines on window resize
