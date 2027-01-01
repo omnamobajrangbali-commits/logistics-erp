@@ -552,6 +552,8 @@
       let filled = Number(tr.dataset.erpFilled);
       let total = Number(tr.dataset.erpTotal);
       let reqMissing = Number(tr.dataset.erpReqMissing || 0);
+      const docsFilled = Number(tr.dataset.erpDocsFilled || 0);
+      const docsTotal = Number(tr.dataset.erpDocsTotal || 0);
 
       if (Number.isNaN(total) || total <= 0) {
         // Fallback generic calculation from visible data cells
@@ -571,7 +573,8 @@
 
       const blank = Math.max(0, total - filled);
       const badgeCls = blank === 0 ? "is-complete" : (reqMissing > 0 ? "is-req" : "is-blank");
-      const label = blank === 0 ? `Complete (${filled}/${total})` : `${filled}/${total} · ${blank} Blank`;
+      const baseLabel = blank === 0 ? `Complete (${filled}/${total})` : `${filled}/${total} · ${blank} Blank`;
+      const label = docsTotal > 0 ? `${baseLabel} · Docs: ${docsFilled}/${docsTotal}` : baseLabel;
 
       let compTd = tr.querySelector(":scope > td.erp-reg-comp-td");
       if (!compTd) {
