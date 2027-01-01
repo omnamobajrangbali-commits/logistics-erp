@@ -305,7 +305,7 @@
                 <option value="DRAFT">DRAFT</option>
                 <option value="INACTIVE">INACTIVE</option>
               </select>
-              <button type="button" class="vm2-btn" id="${uid}_refreshBtn">Refresh</button>
+              <button type="button" class="vm2-btn erp-refresh-circle-btn" id="${uid}_refreshBtn">Refresh</button>
               <button type="button" class="vm2-btn vm2-btn-primary" id="${uid}_expFiltBtn">Export Excel</button>
             </div>
 
@@ -973,7 +973,7 @@
     document.getElementById(`${uid}_xlsBtn`).onclick = () => openExcelModal();
     document.getElementById(`${uid}_xlsClose`).onclick = () => { xlsModal.hidden = true; };
     document.getElementById(`${uid}_printBtn`).onclick = () => window.print();
-    document.getElementById(`${uid}_refreshBtn`).onclick = () => loadRegister();
+    document.getElementById(`${uid}_refreshBtn`).onclick = () => window.runWithButtonRefresh(document.getElementById(`${uid}_refreshBtn`), loadRegister);
     document.getElementById(`${uid}_expAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, true));
     document.getElementById(`${uid}_colAllBtn`).onclick = () => S.SECTIONS.forEach((s) => setSectionOpen(s.key, false));
     document.getElementById(`${uid}_expFiltBtn`).onclick = async () => {
