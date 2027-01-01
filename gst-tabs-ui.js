@@ -617,7 +617,7 @@
       if (actBtn) {
         const act = actBtn.dataset.act;
         if (act === "legacy-view") { if (typeof onSwitchLegacy === "function") onSwitchLegacy(); return; }
-        if (act === "refresh") { try { await loadTab(state.activeTab); } catch (e) { setStatus(e.message, "error"); } return; }
+        if (act === "refresh") { await window.runWithButtonRefresh(actBtn, async () => { try { await loadTab(state.activeTab); } catch (e) { setStatus(e.message, "error"); throw e; } }); return; }
         const tabKey = state.activeTab;
         const sl = getSlice(tabKey);
         if (act === "toggle-form") { sl.showForm = !sl.showForm; renderActiveTab(); return; }
