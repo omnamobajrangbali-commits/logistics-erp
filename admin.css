@@ -100,3 +100,27 @@
   .erp-refresh-circle-btn.is-refresh-burst::before,.erp-refresh-circle-btn.is-refresh-burst::after,
   .erp-refresh-circle-btn.is-refreshing .erp-refresh-icon{animation:none!important}
 }
+
+.seed-lead{margin:0 0 18px;color:#536b80;line-height:1.5}
+.seed-top-fields{margin-bottom:18px}
+.seed-card{border:1px solid #d7e2ec;border-radius:8px;padding:18px;margin-top:16px;background:#f9fbfd}
+.seed-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.seed-card-head strong{font-size:15px;color:#173c5d}
+.seed-card-head p{margin:6px 0 0;color:#5a7186;font-size:13px;line-height:1.45;max-width:680px}
+.seed-card-head code{background:#eaf1f7;padding:1px 5px;border-radius:3px;font-size:12px}
+.seed-dropzone{margin-top:14px;border:2px dashed #9cb4ca;border-radius:8px;padding:24px 18px;text-align:center;background:#fff;cursor:pointer;transition:border-color .15s,background .15s;display:flex;flex-direction:column;gap:6px}
+.seed-dropzone:hover,.seed-dropzone.is-over{border-color:#1769a6;background:#eef6fc}
+.seed-dropzone strong{color:#173c5d;font-size:14px}
+.seed-dropzone span{color:#6a7e90;font-size:12px}
+.seed-batch-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.seed-batch-actions .secondary{margin-left:0}
+.seed-batch-actions button:disabled{opacity:.55;cursor:not-allowed}
+#seedFileSummary{color:#35536d;font-size:13px;font-weight:600}
+.seed-progress-wrap{margin-top:14px;padding:12px 14px;border:1px solid #d3e1ed;border-radius:6px;background:#fff}
+.seed-progress-meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#173c5d;margin-bottom:6px;font-variant-numeric:tabular-nums}
+.seed-progress-track{height:10px;border-radius:999px;background:#e5edf4;overflow:hidden}
+.seed-progress-fill{height:100%;width:0%;background:#1769a6;transition:width .25s ease}
+.seed-progress-fill.is-done{background:#187447}
+.seed-progress-fill.is-fail{background:#b42318}
+.seed-job-detail{margin:8px 0 0;font-size:12px;color:#536b80;word-break:break-word}
+

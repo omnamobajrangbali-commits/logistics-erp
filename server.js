@@ -31,6 +31,7 @@ const guards = require("./security-guards");
 const totp2fa = require("./totp-2fa");
 const activityAudit = require("./activity-audit");
 const geoPincodeApi = require("./geo-pincode-api");
+const adminSeedApi = require("./admin-seed-api");
 const { DEMO_USER, handleDemoRequest } = require("./preview-demo");
 
 const PORT = process.env.PORT || 3000;
@@ -660,7 +661,8 @@ if (req.method === "GET" && urlPath === "/api/health") {
             || urlPath === "/api/admin/activity/actions"
             || urlPath === "/api/activity/me/logins"
             || urlPath === "/api/activity/me/actions"
-            || urlPath === "/api/activity/visit";
+            || urlPath === "/api/activity/visit"
+            || urlPath.startsWith("/api/admin/seed/jobs/");
         if (!auditSkip) {
             res.on("finish", () => {
                 if (res.statusCode < 200 || res.statusCode >= 300) return;
@@ -831,7 +833,10 @@ if (req.method === "GET" && urlPath === "/api/health") {
         if (user?.is_super_admin !== true) {
             return deny(res, 403, "SUPERADMIN ONLY: THIS ERP IS CURRENTLY OPERATED BY THE SYSTEM SUPERADMIN.");
         }
-                if(urlPath.startsWith("/api/admin/")) {
+        if (urlPath.startsWith("/api/admin/seed/")) {
+            return await adminSeedApi.handle({ req, res, urlPath, user, session, pool, readBody, sendJson, deny, resolveAuthorizedCompanyId, hasCompanyAccess });
+        }
+        if(urlPath.startsWith("/api/admin/")) {
                     const out = await adminApi({req,res,urlPath,user,session,pool,sessions,readBody,hashPassword,verifyPassword,sendJson,deny,hasDatabaseConfig,authToken});
                     if(req.method!=="GET" && req.method!=="HEAD"){
                         userCache.clear();

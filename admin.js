@@ -7,14 +7,15 @@ document.addEventListener("DOMContentLoaded",()=>{
  let users=[],companies=[],roles=[],resources=[],actions=[],userPermissions=[],access=[],auditWidget=null;
  const allowedActions=["ENTRY","VIEW","EDIT"];
  function showView(v){
-  const safeV=({users:1,permissions:1,roles:1,company:1,audit:1,twofa:1})[v]?v:"users";
+  const safeV=({users:1,permissions:1,roles:1,company:1,audit:1,seeder:1,twofa:1})[v]?v:"users";
   document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="view-"+safeV);
   document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===safeV));
-  $("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"Login & Activity Tracker (AUD-01)",twofa:"2FA Security Setup"})[safeV];
+  $("pageTitle").textContent=({users:"User Master",permissions:"User Permissions",roles:"Role Master",company:"Company Access Control",audit:"Login & Activity Tracker (AUD-01)",seeder:"Bulk Data Seeder",twofa:"2FA Security Setup"})[safeV];
   if(safeV==="audit"&&window.ErpActivityAudit&&$("audAdminPanel")){
    if(!auditWidget)auditWidget=window.ErpActivityAudit.mount($("audAdminPanel"),{scope:"admin",initialTab:"logins"});
    else auditWidget.refresh();
   }
+  if(safeV==="seeder"){loadSeedMasters();}
  }
  document.querySelectorAll(".nav").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
  $("adminOpenAudTrackerBtn")?.addEventListener("click",()=>showView("audit"));
@@ -22,6 +23,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  function fillCompanies(){
   const options=companies.map(x=>'<option value="'+esc(x.company_id)+'">'+esc(companyLabel(x))+'</option>').join("");
   $("companyIds").innerHTML=options;$("roleCompany").innerHTML=options;$("permissionCompany").innerHTML=options;
+  if($("seedCompany"))$("seedCompany").innerHTML=options;
  }
  function fillUsers(){
   $("permissionUser").innerHTML=users.filter(x=>!x.is_super_admin).map(x=>'<option value="'+esc(x.user_id)+'">'+esc(x.full_name+' ('+x.username+')')+'</option>').join("");
@@ -153,9 +155,192 @@ document.addEventListener("DOMContentLoaded",()=>{
    ]
   });
  }
+ // === BULK DATA SEEDER ===
+ let seedMastersLoaded=false,seedPollTimer=null,seedParsedRows=[],seedCancelRequested=false,seedUploading=false;
+ async function loadSeedMasters(){
+  if(seedMastersLoaded||!$("seedMasterSlug"))return;
+  try{
+   const d=await api("/api/admin/seed/masters");
+   const list=Array.isArray(d.masters)?d.masters:[];
+   if(list.length){
+    const sel=$("seedMasterSlug");
+    sel.replaceChildren();
+    list.forEach(m=>{
+     const o=document.createElement("option");
+     o.value=m.slug;
+     o.textContent=m.code+" · "+m.title+" ("+m.slug+")";
+     sel.append(o);
+    });
+    sel.value="pin_code";
+   }
+   seedMastersLoaded=true;
+  }catch(_){}
+ }
+ function setSeedProgress(prefix,pct,statusText,countText,detailText,state){
+  const wrap=$(prefix+"ProgressWrap"),fill=$(prefix+"ProgressFill"),st=$(prefix+"StatusText"),cnt=$(prefix+"CountText"),dt=$(prefix+"JobDetail");
+  if(wrap)wrap.hidden=false;
+  const clamped=Math.max(0,Math.min(100,Number(pct)||0));
+  if(fill){
+   fill.style.width=clamped+"%";
+   fill.className="seed-progress-fill"+(state==="done"?" is-done":state==="fail"?" is-fail":"");
+  }
+  if(st)st.textContent=statusText||"";
+  if(cnt)cnt.textContent=countText||"";
+  if(dt)dt.textContent=detailText||"";
+ }
+ function stopPinPolling(){if(seedPollTimer){clearInterval(seedPollTimer);seedPollTimer=null;}}
+ async function pollPinJob(jobId){
+  stopPinPolling();
+  const btn=$("seedPinSyncBtn");
+  const tick=async()=>{
+   try{
+    const j=await api("/api/admin/seed/jobs/"+encodeURIComponent(jobId));
+    const total=Number(j.total)||0,processed=Number(j.processed)||0;
+    const pct=total>0?Math.round((processed/total)*100):(j.status==="completed"?100:10);
+    const label=j.status==="completed"?"Completed":j.status==="failed"?"Failed":j.status==="running"?"Syncing...":"Queued...";
+    setSeedProgress("seedPin",pct,label,processed.toLocaleString("en-IN")+" / "+total.toLocaleString("en-IN"),"Job "+j.jobId+(j.error?" · Error: "+j.error:j.finishedAt?" · Finished "+new Date(j.finishedAt).toLocaleTimeString():""),j.status==="completed"?"done":j.status==="failed"?"fail":"");
+    if(j.status==="completed"||j.status==="failed"){
+     stopPinPolling();
+     if(btn)btn.disabled=false;
+     if(j.status==="completed")msg("PIN-01 sync completed: "+processed.toLocaleString("en-IN")+" PIN codes upserted.");
+     else msg("PIN-01 sync failed: "+(j.error||"Unknown error"),true);
+    }
+   }catch(err){
+    stopPinPolling();
+    if(btn)btn.disabled=false;
+    setSeedProgress("seedPin",0,"Polling failed","—",err.message,"fail");
+    msg(err.message,true);
+   }
+  };
+  await tick();
+  if($("seedPinSyncBtn")?.disabled){seedPollTimer=setInterval(tick,1000);}
+ }
+ $("seedPinSyncBtn")?.addEventListener("click",async()=>{
+  const btn=$("seedPinSyncBtn");
+  const companyId=Number($("seedCompany")?.value)||0;
+  btn.disabled=true;
+  setSeedProgress("seedPin",5,"Starting job...","0 / 0","Requesting background GeoNames India sync...","");
+  try{
+   const d=await api("/api/admin/seed/pincodes",{companyId});
+   await pollPinJob(d.jobId);
+  }catch(err){
+   btn.disabled=false;
+   setSeedProgress("seedPin",0,"Failed to start","0 / 0",err.message,"fail");
+   msg(err.message,true);
+  }
+ });
+ function parseDelimitedText(text){
+  const clean=String(text||"").replace(/^\uFEFF/,"");
+  const firstNl=clean.search(/\r?\n/);
+  const firstLine=firstNl>=0?clean.slice(0,firstNl):clean;
+  const tabCount=(firstLine.match(/\t/g)||[]).length;
+  const commaCount=(firstLine.match(/,/g)||[]).length;
+  const delim=tabCount>=commaCount&&tabCount>0?"\t":",";
+  const rows=[];let cur=[],cell="",inQ=false;
+  for(let i=0;i<clean.length;i++){
+   const ch=clean[i],nx=clean[i+1];
+   if(inQ){
+    if(ch==='"'&&nx==='"'){cell+='"';i++;}
+    else if(ch==='"'){inQ=false;}
+    else cell+=ch;
+   }else{
+    if(ch==='"'&&cell.length===0){inQ=true;}
+    else if(ch===delim){cur.push(cell.trim());cell="";}
+    else if(ch==="\r"||ch==="\n"){
+     if(ch==="\r"&&nx==="\n")i++;
+     cur.push(cell.trim());cell="";
+     if(cur.some(x=>x!==""))rows.push(cur);
+     cur=[];
+    }else cell+=ch;
+   }
+  }
+  if(cell.length||cur.length){cur.push(cell.trim());if(cur.some(x=>x!==""))rows.push(cur);}
+  if(!rows.length)return[];
+  // Detect headerless GeoNames IN.txt format: IN \t 6-digit PIN \t place \t state ...
+  const first=rows[0];
+  if(delim==="\t"&&first.length>=4&&first[0].toUpperCase()==="IN"&&/^\d{6}$/.test(first[1])){
+   return rows.filter(r=>r[0].toUpperCase()==="IN"&&/^\d{6}$/.test(r[1]||"")).map(r=>({
+    pin_code:r[1],area_name:r[2]||r[1],state_name:r[3]||"",state_code:r[4]||"",district_name:r[5]||"",city_name:r[7]||r[5]||r[2]||"",country_iso:"IN",country_name:"India",currency_code:"INR",geo_source:"geonames_tsv"
+   }));
+  }
+  const headers=first.map(h=>h.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,""));
+  return rows.slice(1).map(cols=>{
+   const obj={};
+   headers.forEach((h,idx)=>{if(h)obj[h]=cols[idx]??"";});
+   return obj;
+  });
+ }
+ async function handleSeedFile(file){
+  if(!file||seedUploading)return;
+  if($("seedFileSummary"))$("seedFileSummary").textContent="Reading "+file.name+"...";
+  if($("seedUploadStartBtn"))$("seedUploadStartBtn").disabled=true;
+  try{
+   const txt=await file.text();
+   seedParsedRows=parseDelimitedText(txt);
+   if(!seedParsedRows.length)throw new Error("No data rows found in "+file.name+".");
+   if($("seedDropLabel"))$("seedDropLabel").textContent="Selected: "+file.name;
+   if($("seedFileSummary"))$("seedFileSummary").textContent=seedParsedRows.length.toLocaleString("en-IN")+" rows ready ("+Math.ceil(seedParsedRows.length/500)+" batch(es) of 500)";
+   if($("seedUploadStartBtn"))$("seedUploadStartBtn").disabled=false;
+   setSeedProgress("seedBatch",0,"Ready to upload","0 / "+seedParsedRows.length.toLocaleString("en-IN"),"Click Start Batch Upload to stream rows to server.","");
+  }catch(err){
+   seedParsedRows=[];
+   if($("seedFileSummary"))$("seedFileSummary").textContent="";
+   setSeedProgress("seedBatch",0,"Parse error","0 / 0",err.message,"fail");
+   msg(err.message,true);
+  }finally{
+   if($("seedFileInput"))$("seedFileInput").value="";
+  }
+ }
+ const dropEl=$("seedDropzone"),fileInp=$("seedFileInput");
+ if(dropEl&&fileInp){
+  dropEl.addEventListener("click",()=>fileInp.click());
+  dropEl.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fileInp.click();}});
+  dropEl.addEventListener("dragover",e=>{e.preventDefault();dropEl.classList.add("is-over");});
+  dropEl.addEventListener("dragleave",()=>dropEl.classList.remove("is-over"));
+  dropEl.addEventListener("drop",e=>{e.preventDefault();dropEl.classList.remove("is-over");handleSeedFile(e.dataTransfer?.files?.[0]);});
+  fileInp.addEventListener("change",()=>handleSeedFile(fileInp.files?.[0]));
+ }
+ $("seedUploadCancelBtn")?.addEventListener("click",()=>{seedCancelRequested=true;});
+ $("seedUploadStartBtn")?.addEventListener("click",async()=>{
+  if(!seedParsedRows.length||seedUploading)return;
+  const masterSlug=$("seedMasterSlug")?.value||"pin_code";
+  const companyId=Number($("seedCompany")?.value)||0;
+  const startBtn=$("seedUploadStartBtn"),cancelBtn=$("seedUploadCancelBtn");
+  const BATCH=500,total=seedParsedRows.length;
+  let processed=0,upserted=0,skipped=0;
+  seedUploading=true;seedCancelRequested=false;
+  startBtn.disabled=true;if(cancelBtn)cancelBtn.hidden=false;
+  try{
+   for(let i=0;i<total;i+=BATCH){
+    if(seedCancelRequested){
+     setSeedProgress("seedBatch",Math.round((processed/total)*100),"Stopped",processed.toLocaleString("en-IN")+" / "+total.toLocaleString("en-IN"),"Stopped by user · "+upserted.toLocaleString("en-IN")+" upserted, "+skipped.toLocaleString("en-IN")+" skipped.","fail");
+     return;
+    }
+    const chunk=seedParsedRows.slice(i,i+BATCH);
+    const res=await api("/api/admin/seed/master-batch",{masterSlug,companyId,batchSize:BATCH,rows:chunk});
+    processed+=chunk.length;
+    upserted+=Number(res.upserted)||0;
+    skipped+=Number(res.skipped)||0;
+    const pct=Math.round((processed/total)*100);
+    setSeedProgress("seedBatch",pct,"Uploading "+masterSlug+"...",processed.toLocaleString("en-IN")+" / "+total.toLocaleString("en-IN"),"Upserted: "+upserted.toLocaleString("en-IN")+" · Skipped: "+skipped.toLocaleString("en-IN"),"");
+   }
+   setSeedProgress("seedBatch",100,"Completed",total.toLocaleString("en-IN")+" / "+total.toLocaleString("en-IN"),"Done · Upserted: "+upserted.toLocaleString("en-IN")+" · Skipped: "+skipped.toLocaleString("en-IN"),"done");
+   msg("Batch seed complete ("+masterSlug+"): "+upserted.toLocaleString("en-IN")+" upserted, "+skipped.toLocaleString("en-IN")+" skipped.");
+  }catch(err){
+   setSeedProgress("seedBatch",Math.round((processed/total)*100),"Failed",processed.toLocaleString("en-IN")+" / "+total.toLocaleString("en-IN"),err.message,"fail");
+   msg(err.message,true);
+  }finally{
+   seedUploading=false;seedCancelRequested=false;
+   if(cancelBtn)cancelBtn.hidden=true;
+   startBtn.disabled=!seedParsedRows.length;
+  }
+ });
+
  const qp=new URLSearchParams(window.location.search);
  if(qp.get("view")==="audit"||String(qp.get("tcode")||"").toUpperCase()==="AUD-01"){
   showView("audit");
+ }else if(qp.get("view")==="seeder"){
+  showView("seeder");
  }
  load();
 });

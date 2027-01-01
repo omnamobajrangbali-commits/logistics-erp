@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAJA ERP · USER ADMINISTRATION</title>
-<link rel="stylesheet" href="/admin.css?v=20261229-refresh-burst-02">
+<link rel="stylesheet" href="/admin.css?v=20270105-seed-01">
 <link rel="stylesheet" href="/activity-audit-ui.css?v=20261230-aud-02">
 <link rel="stylesheet" href="/erp-shortcuts.css?v=20261229-sc-01">
 </head>
@@ -17,6 +17,7 @@
 <button class="nav" data-view="roles">ROLE MASTER</button>
 <button class="nav" data-view="company">COMPANY ACCESS</button>
 <button class="nav" data-view="audit" style="background:#e8f6ee;color:#11633b;border:1px solid #b4dec5;">Login &amp; Activity Tracker (AUD-01)</button>
+<button class="nav" data-view="seeder">BULK DATA SEEDER</button>
 <button class="nav" data-view="twofa">2FA SECURITY SETUP</button>
 <a href="/">← BACK TO ERP</a></aside>
 <main class="admin-content">
@@ -53,6 +54,53 @@
 <div class="table-wrap" style="margin-top:14px;"><table><thead><tr><th>Date</th><th>Event</th><th>User</th><th>Company</th></tr></thead><tbody id="auditBody"></tbody></table></div>
 </details>
 </section>
+<section class="view" id="view-seeder" hidden>
+<div class="panel">
+<h2>BULK DATA SEEDER</h2>
+<p class="seed-lead">Run background imports directly using the server database connection. No local scripts or database credentials are exposed to the browser.</p>
+<div class="fields seed-top-fields">
+<label>TARGET COMPANY<select id="seedCompany"></select></label>
+<label>MASTER DATASET (CSV / TSV UPLOAD)<select id="seedMasterSlug"><option value="pin_code">PIN-01 · PIN Code Master (pin_code)</option></select></label>
+</div>
+<div class="seed-card">
+<div class="seed-card-head">
+<div>
+<strong>1-Click All-India PIN Codes Sync (PIN-01)</strong>
+<p>Downloads GeoNames India (<code>IN.zip</code>), validates the archive header, maps all 36 States/UTs to GST state codes, and upserts in 500-row background batches.</p>
+</div>
+<button class="primary" id="seedPinSyncBtn" type="button">Sync All-India PIN Codes (PIN-01)</button>
+</div>
+<div class="seed-progress-wrap" id="seedPinProgressWrap" hidden>
+<div class="seed-progress-meta"><span id="seedPinStatusText">Queued...</span><span id="seedPinCountText">0 / 0</span></div>
+<div class="seed-progress-track"><div class="seed-progress-fill" id="seedPinProgressFill"></div></div>
+<p class="seed-job-detail" id="seedPinJobDetail"></p>
+</div>
+</div>
+<div class="seed-card">
+<div class="seed-card-head">
+<div>
+<strong>Drag-and-Drop CSV / TSV Batch Uploader</strong>
+<p>Parses large CSV/TSV files (including GeoNames headerless <code>IN.txt</code>) in the browser and streams safe 500-row batches to <code>/api/admin/seed/master-batch</code>.</p>
+</div>
+</div>
+<div class="seed-dropzone" id="seedDropzone" tabindex="0" role="button" aria-label="Drop CSV or TSV file or click to select">
+<strong id="seedDropLabel">Drag &amp; Drop .csv / .tsv / .txt file here, or click to choose</strong>
+<span id="seedDropHint">Supports arbitrarily large files via sequential 500-row chunks.</span>
+<input id="seedFileInput" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" hidden>
+</div>
+<div class="seed-batch-actions">
+<button class="primary" id="seedUploadStartBtn" type="button" disabled>Start Batch Upload</button>
+<button class="secondary" id="seedUploadCancelBtn" type="button" hidden>Stop Upload</button>
+<span id="seedFileSummary"></span>
+</div>
+<div class="seed-progress-wrap" id="seedBatchProgressWrap" hidden>
+<div class="seed-progress-meta"><span id="seedBatchStatusText">Ready</span><span id="seedBatchCountText">0 / 0</span></div>
+<div class="seed-progress-track"><div class="seed-progress-fill" id="seedBatchProgressFill"></div></div>
+<p class="seed-job-detail" id="seedBatchJobDetail"></p>
+</div>
+</div>
+</div>
+</section>
 <section class="view" id="view-twofa" hidden><div class="panel">
 <div class="twofa-card-heading"><h2>2FA SECURITY SETUP</h2><span id="twofaBadge" class="twofa-badge is-paused">DEACTIVE</span></div>
 <p>Manage administrator two-factor authentication. Your saved KeePassXC / Authenticator key is retained when 2FA is deactivated.</p>
@@ -74,6 +122,6 @@
 <script src="/preview-client.js"></script>
 <script src="/erp-shortcuts.js?v=20261229-sc-01"></script>
 <script src="/activity-audit-ui.js?v=20261230-aud-02"></script>
-<script src="/admin.js?v=20261230-aud-02"></script>
+<script src="/admin.js?v=20270105-seed-01"></script>
 <script src="/refresh-feedback.js?v=20270101-refresh-circle-02"></script>
 </body></html>
