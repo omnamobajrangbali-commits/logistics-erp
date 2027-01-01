@@ -794,6 +794,38 @@ async function parseAndValidateExcelDetailed(moduleKey, buffer, catalogItems = n
   };
 }
 
+async function enrichRowsWithPincodes(rows, opts = {}) {
+  if (!Array.isArray(rows) || !rows.length) return rows;
+  const geoPincodeApi = require("./geo-pincode-api");
+  const pins = [];
+  for (const r of rows) {
+    const d = r?.data || r || {};
+    const p = String(d.pin_code || d.pincode || d.reg_pin_code || "").trim();
+    if (/^\d{6}$/.test(p)) pins.push(p);
+  }
+  if (!pins.length) return rows;
+  const { results } = await geoPincodeApi.resolvePincodesBulk(opts.pool || null, opts.cid || null, pins, {
+    unlimited: true,
+    userId: opts.userId || null,
+    skipPersist: Boolean(opts.skipPersist)
+  });
+  for (const r of rows) {
+    const d = r?.data || r;
+    if (!d || typeof d !== "object") continue;
+    const p = String(d.pin_code || d.pincode || d.reg_pin_code || "").trim();
+    const geo = results?.[p];
+    if (!geo) continue;
+    if (!String(d.reg_state || "").trim() && geo.state_name) d.reg_state = geo.state_name;
+    if (!String(d.state || "").trim() && geo.state_name) d.state = geo.state_name;
+    if (!String(d.city || "").trim() && geo.city_name) d.city = geo.city_name;
+    if (!String(d.district || "").trim() && geo.district_name) d.district = geo.district_name;
+    if (!String(d.gst_state_code || "").trim() && geo.gst_state_code) d.gst_state_code = geo.gst_state_code;
+    if (!String(d.country || "").trim() && geo.country_name) d.country = geo.country_name;
+    if (!String(d.currency || "").trim() && geo.currency_code) d.currency = geo.currency_code;
+  }
+  return rows;
+}
+
 async function parseAndValidateExcel(moduleKey, buffer, catalogItems = null) {
   const result = await parseAndValidateExcelDetailed(moduleKey, buffer, catalogItems);
   return result.rows;
@@ -807,5 +839,6 @@ module.exports = {
   buildExportWorkbook,
   parseAndValidateExcel,
   parseAndValidateExcelDetailed,
+  enrichRowsWithPincodes,
   detectModuleFromWorkbook
 };

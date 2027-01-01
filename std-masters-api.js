@@ -1303,36 +1303,40 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     rawItems.push({ rowNum, raw });
   });
 
-  // Pass 1: auto-resolve blank geo fields from 6-digit PIN Code + base field validation
-  const pinResolveCache = new Map();
+  // Pass 1: bulk-resolve all unique 6-digit PINs ONCE (single DB query + controlled concurrency)
+  const allPins = [];
+  for (const { raw } of rawItems) {
+    const rawPin = clean(raw.pin_code || raw.pincode || (schema.slug === "pin_code" ? raw[schema.codeField] : ""), 10);
+    if (/^\d{6}$/.test(rawPin)) allPins.push(rawPin);
+  }
+  const bulkPinRes = allPins.length
+    ? await geoPincodeApi.resolvePincodesBulk(pool, cid, allPins, { unlimited: true })
+    : { results: {} };
+  const pinMap = bulkPinRes.results || {};
+
   const candidates = [];
   const baseValidForPool = [];
   for (const { rowNum, raw } of rawItems) {
     const rawPin = clean(raw.pin_code || raw.pincode || (schema.slug === "pin_code" ? raw[schema.codeField] : ""), 10);
-    if (/^\d{6}$/.test(rawPin)) {
-      if (!pinResolveCache.has(rawPin)) {
-        pinResolveCache.set(rawPin, await geoPincodeApi.resolvePinForImport(pool, cid, rawPin));
-      }
-      const geo = pinResolveCache.get(rawPin);
-      if (geo) {
-        const fillIfBlank = (k, val) => { if (!clean(raw[k]) && val) raw[k] = val; };
-        fillIfBlank("area_name", geo.area_name);
-        fillIfBlank("city_name", geo.city_name);
-        fillIfBlank("city", geo.city_name);
-        fillIfBlank("district_name", geo.district_name);
-        fillIfBlank("district", geo.district_name);
-        fillIfBlank("state_name", geo.state_name);
-        fillIfBlank("state", geo.state_name);
-        fillIfBlank("state_code", geo.state_code);
-        fillIfBlank("gst_state_code", geo.gst_state_code);
-        fillIfBlank("country_name", geo.country_name);
-        fillIfBlank("country", geo.country_name);
-        fillIfBlank("country_of_origin", geo.country_name);
-        fillIfBlank("country_origin", geo.country_name);
-        fillIfBlank("country_iso", geo.country_iso);
-        fillIfBlank("currency_code", geo.currency_code);
-        fillIfBlank("currency", geo.currency_code);
-      }
+    const geo = /^\d{6}$/.test(rawPin) ? pinMap[rawPin] : null;
+    if (geo) {
+      const fillIfBlank = (k, val) => { if (!clean(raw[k]) && val) raw[k] = val; };
+      fillIfBlank("area_name", geo.area_name);
+      fillIfBlank("city_name", geo.city_name);
+      fillIfBlank("city", geo.city_name);
+      fillIfBlank("district_name", geo.district_name);
+      fillIfBlank("district", geo.district_name);
+      fillIfBlank("state_name", geo.state_name);
+      fillIfBlank("state", geo.state_name);
+      fillIfBlank("state_code", geo.state_code);
+      fillIfBlank("gst_state_code", geo.gst_state_code);
+      fillIfBlank("country_name", geo.country_name);
+      fillIfBlank("country", geo.country_name);
+      fillIfBlank("country_of_origin", geo.country_name);
+      fillIfBlank("country_origin", geo.country_name);
+      fillIfBlank("country_iso", geo.country_iso);
+      fillIfBlank("currency_code", geo.currency_code);
+      fillIfBlank("currency", geo.currency_code);
     }
     const checked = validateRecordInput(schema, raw, raw.status || defaultStatus, raw.effective_date, { defaultStatus });
     const details = [...checked.fieldErrors];
@@ -1916,32 +1920,33 @@ async function handle(ctx) {
 
       if (sub === "bulk-status") {
         const rawIds = Array.isArray(body.ids) ? body.ids : [];
-        const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+        const ids = [...new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isSafeInteger(n) && n > 0))];
         const nextStatus = clean(body.status, 16).toUpperCase();
-        if (!ids.length) return deny(res, 400, "Select at least one record to change status");
+        if (!ids.length) {
+          return sendJson(res, 400, { success: false, error: "Select at least one valid record to change status", message: "Select at least one valid record to change status" });
+        }
         if (!["ACTIVE", "DRAFT", "INACTIVE"].includes(nextStatus)) {
-          return deny(res, 400, "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE");
+          return sendJson(res, 400, { success: false, error: "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE", message: "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE" });
         }
-        let updatedCount = 0;
-        const updatedCodes = [];
-        for (let i = 0; i < ids.length; i += 500) {
-          const chunk = ids.slice(i, i + 500);
-          const upd = await pool.query(
-            `UPDATE public.erp_std_master_records
-             SET status=$4, updated_by=$5, updated_at=NOW()
-             WHERE company_id=$1 AND master_slug=$2 AND record_id=ANY($3::bigint[])
-             RETURNING record_id, record_code`,
-            [cid, slug, chunk, nextStatus, actorLabel(user)]
-          );
-          updatedCount += upd.rowCount;
-          updatedCodes.push(...upd.rows.map((x) => x.record_code));
-        }
+        const rawUid = Number(user?.user_id);
+        const actorId = Number.isSafeInteger(rawUid) && rawUid > 0 ? rawUid : null;
+        const upd = await pool.query(
+          `UPDATE public.erp_std_master_records
+           SET status = $1, updated_by = $2, updated_at = NOW()
+           WHERE company_id = $3 AND master_slug = $4 AND record_id = ANY($5::bigint[])
+           RETURNING record_id, record_code`,
+          [nextStatus, actorId, cid, slug, ids]
+        );
+        const updatedRows = upd.rows || [];
+        const updatedIds = updatedRows.map((x) => Number(x.record_id));
+        const updatedCodes = updatedRows.map((x) => x.record_code);
         return sendJson(res, 200, {
           success: true,
           status: nextStatus,
-          updatedCount,
+          updatedCount: upd.rowCount ?? updatedIds.length,
+          ids: updatedIds,
           updatedCodes,
-          message: `Updated ${updatedCount} record(s) to ${nextStatus}.`
+          message: `Updated ${upd.rowCount ?? updatedIds.length} record(s) to ${nextStatus}.`
         });
       }
 
@@ -2093,7 +2098,9 @@ async function handle(ctx) {
       return deny(res, 503, "Database temporarily unavailable. Please retry in a few seconds.");
     }
     console.error(`STD MASTER API [${slug}]:`, e?.code || "", e?.message || e);
-    return deny(res, 500, "STANDARD MASTER REQUEST FAILED");
+    const detail = clean(e?.message || "Unexpected database error", 300);
+    const errMsg = e?.code ? `STANDARD MASTER REQUEST FAILED (${e.code}): ${detail}` : `STANDARD MASTER REQUEST FAILED: ${detail}`;
+    return sendJson(res, 500, { success: false, error: errMsg, message: errMsg, code: e?.code || "STD_MASTER_ERROR" });
   }
 }
 

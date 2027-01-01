@@ -800,6 +800,14 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 }
             }
         }
+        if (!hasDatabaseConfig && session.isDemo && /^\/api\/geo\/pincode\/bulk\/?$/i.test(urlPath) && req.method === "POST") {
+            return await geoPincodeApi.handle({
+                req, res, urlPath, user, session, pool: null,
+                readBody, sendJson, deny,
+                resolveAuthorizedCompanyId: async () => 1,
+                skipPersist: true
+            });
+        }
         if (/^\/api\/geo\/pincode\/[^/]+\/?$/i.test(urlPath)) {
             return await geoPincodeApi.handle({
                 req, res, urlPath, user, session, pool,

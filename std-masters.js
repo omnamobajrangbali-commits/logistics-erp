@@ -77,11 +77,14 @@
         if (!isJson && TRANSIENT_STATUSES.has(res.status)) {
           throw new Error(`Server restarting or timed out (HTTP ${res.status}). Please retry in a few seconds.`);
         }
-        const msg = data?.message || data?.error || (
-          TRANSIENT_STATUSES.has(res.status)
-            ? `Server restarting or timed out (HTTP ${res.status}). Please retry in a few seconds.`
-            : `Request failed (${res.status})`
-        );
+        const rawMsg = data?.error || data?.message || "";
+        const msg = rawMsg
+          ? (String(rawMsg).includes(`HTTP ${res.status}`) ? rawMsg : `[HTTP ${res.status}] ${rawMsg}`)
+          : (
+              TRANSIENT_STATUSES.has(res.status)
+                ? `Server restarting or timed out (HTTP ${res.status}). Please retry in a few seconds.`
+                : `Request failed (HTTP ${res.status})`
+            );
         throw new Error(msg);
       }
       return data || {};
@@ -1286,8 +1289,9 @@
               await loadList();
             } catch (err) {
               rowStatusSel.value = statusVal;
+              notice(err?.message || "Failed to update status", "err");
+            } finally {
               rowStatusSel.disabled = false;
-              notice(err.message, "err");
             }
           });
         }
@@ -1504,6 +1508,16 @@
           })
         : true;
       if (!ok) return;
+      const toolbarBtn = $el("bulkStatusBtn");
+      const barBtn = $el("bulkBarStatusBtn");
+      const toolbarSel = $el("bulkStatusSel");
+      const barSel = $el("bulkBarStatusSel");
+      const prevToolbarText = toolbarBtn ? toolbarBtn.textContent : "";
+      const prevBarText = barBtn ? barBtn.textContent : "";
+      if (toolbarBtn) { toolbarBtn.disabled = true; toolbarBtn.textContent = "Updating..."; }
+      if (barBtn) { barBtn.disabled = true; barBtn.textContent = "Updating..."; }
+      if (toolbarSel) toolbarSel.disabled = true;
+      if (barSel) barSel.disabled = true;
       try {
         const res = await apiFetch(`/api/std-masters/${slug}/bulk-status`, {
           method: "POST",
@@ -1511,9 +1525,15 @@
         });
         selectedIds.clear();
         await loadList();
-        notice(res.message || `Updated ${res.updatedCount || targetIds.length} record(s) to ${status}.`, "ok");
+        notice(res.message || `Updated ${res.updatedCount ?? targetIds.length} record(s) to ${status}.`, "ok");
       } catch (err) {
-        notice(err.message, "err");
+        notice(err?.message || `Failed to change status to ${status}`, "err");
+      } finally {
+        if (toolbarBtn) { toolbarBtn.textContent = prevToolbarText; toolbarBtn.disabled = false; }
+        if (barBtn) { barBtn.textContent = prevBarText; barBtn.disabled = false; }
+        if (toolbarSel) toolbarSel.disabled = false;
+        if (barSel) barSel.disabled = false;
+        updateBulkBtn();
       }
     };
 

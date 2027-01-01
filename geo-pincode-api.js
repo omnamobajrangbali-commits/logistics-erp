@@ -3,19 +3,36 @@
 /**
  * Live India PIN-Code Auto-Fetch & Single Geography Root (PIN-01) Service.
  *
- * - Authenticated, company-scoped lookup: DB cache (erp_std_master_records) first,
- *   then free no-key APIs server-side:
- *     Primary:  https://api.postalpincode.in/pincode/{pin}
- *     Fallback: https://api.zippopotam.us/in/{pin}
- * - Maps all 36 Indian States & Union Territories to state_code + 2-digit GST state code.
- * - Auto-upserts resolved PINs into PIN-01 (status='ACTIVE') for instant offline reuse.
- * - Never deletes or drops legacy CTR-01 / STE-01 / DST-02 / CTY-02 DB rows.
+ * 5-Layer Free No-Key Fallback Chain (all external calls strictly server-side, 5000ms timeout):
+ *   Layer 1: PostgreSQL PIN-01 Cache (erp_std_master_records, instant offline reuse)
+ *   Layer 2: India Post Community JSON (https://api.postalpincode.in/pincode/{pin})
+ *   Layer 3: Zippopotam.us             (https://api.zippopotam.us/in/{pin})
+ *   Layer 4: OpenStreetMap Nominatim   (1100ms per-request pacing, User-Agent: RajaLogisticsERP/1.0)
+ *   Layer 5: Deterministic Offline 2/3-Digit Indian PIN Prefix Fallback (never overwrites verified DB rows)
+ *
+ * Bulk Endpoint: POST /api/geo/pincode/bulk
+ *   - Deduplicates & validates 6-digit PINs (capped at 200 per request)
+ *   - Resolves DB cache in ONE query
+ *   - Fetches uncached PINs with max 4 concurrent workers + 150ms jitter + in-flight dedup
+ *   - Batch-upserts newly verified API rows (50 rows/batch) into PIN-01
  */
 
 const PIN_RE = /^\d{6}$/;
 const UPSTREAM_TIMEOUT_MS = 5000;
-const MEM_CACHE_MAX = 1000;
+const NOMINATIM_MIN_GAP_MS = 1100;
+const BULK_MAX_PINS = 200;
+const BULK_CONCURRENCY = 4;
+const BULK_BATCH_JITTER_MS = 150;
+const BULK_UPSERT_CHUNK = 50;
+
+const POS_CACHE_TTL_MS = 6 * 60 * 60 * 1000;      // 6h for verified API hits
+const FALLBACK_CACHE_TTL_MS = 10 * 60 * 1000;     // 10m for prefix fallback / misses
+const MEM_CACHE_MAX = 2000;
+
 const memCache = new Map();
+const inFlightMap = new Map();
+let nominatimLastCallAt = 0;
+let nominatimQueue = Promise.resolve();
 
 // Complete 36-entry Indian State / Union Territory dictionary (28 States + 8 UTs)
 const INDIAN_STATE_MAP = [
@@ -73,6 +90,50 @@ for (const entry of INDIAN_STATE_MAP) {
   for (const a of entry.aliases) STATE_LOOKUP.set(a.toLowerCase(), entry);
 }
 
+// Layer 5 — 3-digit overrides checked before 2-digit prefix map
+const PREFIX_3_MAP = {
+  "160": "CH",
+  "194": "LA",
+  "244": "UK", "245": "UK", "246": "UK", "247": "UK", "248": "UK", "249": "UK", "262": "UK", "263": "UK",
+  "396": "DN",
+  "403": "GA",
+  "605": "PY",
+  "682": "KL",
+  "737": "SK",
+  "744": "AN",
+  "790": "AR", "791": "AR", "792": "AR",
+  "793": "ML", "794": "ML",
+  "795": "MN",
+  "796": "MZ",
+  "797": "NL", "798": "NL",
+  "799": "TR",
+  "814": "JH", "815": "JH", "816": "JH", "825": "JH", "826": "JH", "827": "JH", "828": "JH", "829": "JH",
+  "831": "JH", "832": "JH", "833": "JH", "834": "JH", "835": "JH"
+};
+
+const PREFIX_2_MAP = {
+  "11": "DL",
+  "12": "HR", "13": "HR",
+  "14": "PB", "15": "PB", "16": "PB",
+  "17": "HP",
+  "18": "JK", "19": "JK",
+  "20": "UP", "21": "UP", "22": "UP", "23": "UP", "24": "UP", "25": "UP", "26": "UP", "27": "UP", "28": "UP",
+  "30": "RJ", "31": "RJ", "32": "RJ", "33": "RJ", "34": "RJ",
+  "36": "GJ", "37": "GJ", "38": "GJ", "39": "GJ",
+  "40": "MH", "41": "MH", "42": "MH", "43": "MH", "44": "MH",
+  "45": "MP", "46": "MP", "47": "MP", "48": "MP",
+  "49": "CG",
+  "50": "TS",
+  "51": "AP", "52": "AP", "53": "AP",
+  "56": "KA", "57": "KA", "58": "KA", "59": "KA",
+  "60": "TN", "61": "TN", "62": "TN", "63": "TN", "64": "TN",
+  "67": "KL", "68": "KL", "69": "KL",
+  "70": "WB", "71": "WB", "72": "WB", "73": "WB", "74": "WB",
+  "75": "OD", "76": "OD", "77": "OD",
+  "78": "AS", "79": "AS",
+  "80": "BR", "81": "BR", "82": "BR", "83": "JH", "84": "BR", "85": "BR"
+};
+
 function cleanStr(v, max = 200) {
   return String(v ?? "").trim().replace(/\s+/g, " ").slice(0, max);
 }
@@ -82,11 +143,7 @@ function resolveStateMeta(rawState, rawAbbr = "") {
   const abbrKey = cleanStr(rawAbbr, 20).toLowerCase();
   const hit = STATE_LOOKUP.get(key) || (abbrKey ? STATE_LOOKUP.get(abbrKey) : null);
   if (hit) {
-    return {
-      state_name: hit.name,
-      state_code: hit.code,
-      gst_state_code: hit.gst
-    };
+    return { state_name: hit.name, state_code: hit.code, gst_state_code: hit.gst };
   }
   return {
     state_name: cleanStr(rawState, 120),
@@ -111,7 +168,6 @@ function uniqueStrings(arr) {
 
 function pickCityName(postOffices) {
   if (!Array.isArray(postOffices) || !postOffices.length) return "";
-  // Prefer a meaningful Block / Taluk / Division / District rather than "NA"
   const bad = new Set(["na", "n/a", "none", "-", "nil", ""]);
   for (const po of postOffices) {
     const blk = cleanStr(po?.Block, 120);
@@ -128,30 +184,33 @@ function pickCityName(postOffices) {
   return cleanStr(postOffices[0]?.Name, 120);
 }
 
-async function fetchJsonWithTimeout(url, timeoutMs = UPSTREAM_TIMEOUT_MS) {
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function fetchJsonWithTimeout(url, opts = {}, timeoutMs = UPSTREAM_TIMEOUT_MS) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const resp = await fetch(url, {
       method: "GET",
       headers: {
-        "Accept": "application/json",
-        "User-Agent": "RAJA-ERP-PinLookup/1.0"
+        Accept: "application/json",
+        "User-Agent": "RajaLogisticsERP/1.0",
+        ...(opts.headers || {})
       },
       signal: ctrl.signal
     });
-    if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}`);
-    }
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     return await resp.json();
   } finally {
     clearTimeout(timer);
   }
 }
 
+// Layer 2: api.postalpincode.in
 async function fetchFromPostalPincode(pin) {
-  const url = `https://api.postalpincode.in/pincode/${pin}`;
-  const json = await fetchJsonWithTimeout(url, UPSTREAM_TIMEOUT_MS);
+  const json = await fetchJsonWithTimeout(`https://api.postalpincode.in/pincode/${pin}`);
   const first = Array.isArray(json) ? json[0] : null;
   if (!first || String(first.Status || "").toLowerCase() !== "success") {
     throw new Error(first?.Message || "No records found in postalpincode.in");
@@ -183,9 +242,9 @@ async function fetchFromPostalPincode(pin) {
   };
 }
 
+// Layer 3: api.zippopotam.us
 async function fetchFromZippopotam(pin) {
-  const url = `https://api.zippopotam.us/in/${pin}`;
-  const json = await fetchJsonWithTimeout(url, UPSTREAM_TIMEOUT_MS);
+  const json = await fetchJsonWithTimeout(`https://api.zippopotam.us/in/${pin}`);
   const places = Array.isArray(json?.places) ? json.places : [];
   if (!places.length) throw new Error("No places found in zippopotam.us");
 
@@ -212,15 +271,94 @@ async function fetchFromZippopotam(pin) {
   };
 }
 
+// Layer 4: OpenStreetMap Nominatim (respects 1100ms minimum pacing & RajaLogisticsERP/1.0 User-Agent)
+function scheduleNominatim(fn) {
+  const run = async () => {
+    const elapsed = Date.now() - nominatimLastCallAt;
+    if (elapsed < NOMINATIM_MIN_GAP_MS) {
+      await sleep(NOMINATIM_MIN_GAP_MS - elapsed);
+    }
+    nominatimLastCallAt = Date.now();
+    return fn();
+  };
+  const next = nominatimQueue.then(run, run);
+  nominatimQueue = next.catch(() => {});
+  return next;
+}
+
+async function fetchFromNominatim(pin) {
+  return scheduleNominatim(async () => {
+    const url = `https://nominatim.openstreetmap.org/search?postalcode=${pin}&countrycodes=in&format=jsonv2&addressdetails=1&limit=5`;
+    const json = await fetchJsonWithTimeout(url, {
+      headers: { "User-Agent": "RajaLogisticsERP/1.0" }
+    });
+    const list = Array.isArray(json) ? json : [];
+    if (!list.length) throw new Error("No records found in Nominatim");
+
+    const areas = uniqueStrings(
+      list.map((it) => {
+        const a = it?.address || {};
+        return a.suburb || a.neighbourhood || a.village || a.town || a.city_district || a.city || it?.name || "";
+      })
+    );
+    const addr = list[0]?.address || {};
+    const city_name = cleanStr(addr.city || addr.town || addr.village || addr.suburb || addr.county || "", 120);
+    const district_name = cleanStr(addr.state_district || addr.county || city_name, 120);
+    const rawState = cleanStr(addr.state || "", 120);
+    const st = resolveStateMeta(rawState);
+
+    if (!st.state_name && !city_name) throw new Error("Incomplete address returned by Nominatim");
+
+    return {
+      pin_code: pin,
+      area_name: areas[0] || city_name || pin,
+      areas: areas.length ? areas : (city_name ? [city_name] : []),
+      city_name: city_name || district_name || areas[0] || "",
+      district_name: district_name || city_name,
+      state_name: st.state_name,
+      state_code: st.state_code,
+      gst_state_code: st.gst_state_code,
+      country_name: "India",
+      country_iso: "IN",
+      currency_code: "INR",
+      currency_name: "Indian Rupee",
+      source: "nominatim"
+    };
+  });
+}
+
+// Layer 5: Deterministic offline 2/3-digit Indian PIN prefix fallback
+function resolvePrefixFallback(pin) {
+  if (!PIN_RE.test(pin)) return null;
+  const p3 = pin.slice(0, 3);
+  const p2 = pin.slice(0, 2);
+  let stateCode = PREFIX_3_MAP[p3] || PREFIX_2_MAP[p2] || null;
+  if (pin.startsWith("68255")) stateCode = "LD"; // Lakshadweep islands
+  if (!stateCode) return null;
+  const st = resolveStateMeta(stateCode, stateCode);
+  return {
+    pin_code: pin,
+    area_name: "",
+    areas: [],
+    city_name: "",
+    district_name: "",
+    state_name: st.state_name,
+    state_code: st.state_code,
+    gst_state_code: st.gst_state_code,
+    country_name: "India",
+    country_iso: "IN",
+    currency_code: "INR",
+    currency_name: "Indian Rupee",
+    source: "prefix_fallback"
+  };
+}
+
 function normalizeDbPinRecord(pin, row) {
   const d = row?.data && typeof row.data === "object" ? row.data : {};
   const rawState = cleanStr(d.state_name || d.state || "", 120);
   const st = resolveStateMeta(rawState, d.state_code || "");
   const area_name = cleanStr(d.area_name || row?.record_name || "", 180);
-  const areas = uniqueStrings([
-    ...(Array.isArray(d.areas) ? d.areas : []),
-    area_name
-  ]);
+  const areas = uniqueStrings([...(Array.isArray(d.areas) ? d.areas : []), area_name]);
   const city_name = cleanStr(d.city_name || d.city || "", 120);
   const district_name = cleanStr(d.district_name || d.district || "", 120);
   const country_name = cleanStr(d.country_name || d.country || "India", 80) || "India";
@@ -241,17 +379,18 @@ function normalizeDbPinRecord(pin, row) {
     country_iso,
     currency_code,
     currency_name,
+    geo_source: cleanStr(d.geo_source || "db", 40),
     ...(d.currency_id ? { currency_id: d.currency_id } : {}),
     source: "db"
   };
 }
 
 function isUsableDbPin(payload) {
-  return Boolean(payload && (payload.city_name || payload.district_name) && payload.state_name);
+  return Boolean(payload && payload.geo_source !== "prefix_fallback" && (payload.city_name || payload.district_name) && payload.state_name);
 }
 
 async function findActiveCurrency(pool, cid, code = "INR") {
-  if (!pool || typeof pool.query !== "function") return null;
+  if (!pool || typeof pool.query !== "function" || !cid) return null;
   try {
     const r = await pool.query(
       `SELECT record_id, record_code, record_name
@@ -267,65 +406,148 @@ async function findActiveCurrency(pool, cid, code = "INR") {
   }
 }
 
-async function upsertPinRecord(pool, cid, payload, userId = null) {
-  if (!pool || typeof pool.query !== "function" || !cid || !PIN_RE.test(payload.pin_code)) return null;
-  try {
-    const cur = await findActiveCurrency(pool, cid, payload.currency_code || "INR");
-    const data = {
-      pin_code: payload.pin_code,
-      area_name: payload.area_name,
-      areas: payload.areas,
-      city_name: payload.city_name,
-      city: payload.city_name,
-      district_name: payload.district_name,
-      district: payload.district_name,
-      state_name: payload.state_name,
-      state: payload.state_name,
-      state_code: payload.state_code,
-      gst_state_code: payload.gst_state_code,
-      country_name: payload.country_name,
-      country: payload.country_name,
-      country_iso: payload.country_iso,
-      currency_code: payload.currency_code || (cur?.record_code || "INR"),
-      currency_name: payload.currency_name || (cur?.record_name || "Indian Rupee"),
-      geo_source: payload.source,
-      ...(cur ? { currency_id: Number(cur.record_id) } : {})
-    };
-    const recordName = payload.area_name || payload.city_name || payload.district_name || payload.pin_code;
-    const res = await pool.query(
-      `INSERT INTO public.erp_std_master_records
-         (company_id, master_slug, record_code, record_name, data, status, evidence_ref, remarks, created_by, updated_by, created_at, updated_at)
-       VALUES
-         ($1, 'pin_code', $2, $3, $4::jsonb, 'ACTIVE', $5, 'Auto-fetched via live PIN lookup', $6, $6, NOW(), NOW())
-       ON CONFLICT (company_id, master_slug, record_code) DO UPDATE SET
-         record_name = COALESCE(NULLIF(EXCLUDED.record_name, ''), public.erp_std_master_records.record_name),
-         data = public.erp_std_master_records.data || EXCLUDED.data,
-         status = 'ACTIVE',
-         updated_by = COALESCE(EXCLUDED.updated_by, public.erp_std_master_records.updated_by),
-         updated_at = NOW()
-       RETURNING record_id`,
-      [cid, payload.pin_code, recordName.slice(0, 240), JSON.stringify(data), `GEO:${payload.source}`, userId || null]
-    );
-    return {
-      record_id: res.rows?.[0]?.record_id ? Number(res.rows[0].record_id) : null,
-      currency_id: cur ? Number(cur.record_id) : null
-    };
-  } catch (err) {
-    console.warn("[PIN-GEO] upsert warning:", err?.code || "", err?.message || err);
-    return null;
-  }
+function numericActorId(userId) {
+  const n = Number(userId);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
-function setMemCache(key, val) {
+function buildPinJsonPayload(payload, cur) {
+  return {
+    pin_code: payload.pin_code,
+    area_name: payload.area_name,
+    areas: payload.areas,
+    city_name: payload.city_name,
+    city: payload.city_name,
+    district_name: payload.district_name,
+    district: payload.district_name,
+    state_name: payload.state_name,
+    state: payload.state_name,
+    state_code: payload.state_code,
+    gst_state_code: payload.gst_state_code,
+    country_name: payload.country_name,
+    country: payload.country_name,
+    country_iso: payload.country_iso,
+    currency_code: payload.currency_code || (cur?.record_code || "INR"),
+    currency_name: payload.currency_name || (cur?.record_name || "Indian Rupee"),
+    geo_source: payload.source,
+    ...(cur ? { currency_id: Number(cur.record_id) } : {})
+  };
+}
+
+/**
+ * Persists verified API results ONLY (never overwrites a verified DB row with prefix_fallback).
+ */
+async function upsertVerifiedPinBatch(pool, cid, payloads, userId = null) {
+  const verified = (payloads || []).filter((p) => p && PIN_RE.test(p.pin_code) && p.source !== "prefix_fallback");
+  if (!verified.length || !pool || typeof pool.query !== "function" || !cid) return 0;
+
+  const cur = await findActiveCurrency(pool, cid, "INR");
+  const uid = numericActorId(userId);
+  let savedCount = 0;
+
+  for (let i = 0; i < verified.length; i += BULK_UPSERT_CHUNK) {
+    const chunk = verified.slice(i, i + BULK_UPSERT_CHUNK);
+    const params = [];
+    const tuples = [];
+    chunk.forEach((p, idx) => {
+      const base = idx * 6;
+      const data = buildPinJsonPayload(p, cur);
+      const recordName = cleanStr(p.area_name || p.city_name || p.district_name || p.pin_code, 240);
+      params.push(cid, p.pin_code, recordName, JSON.stringify(data), `GEO:${p.source}`, uid);
+      tuples.push(`($${base + 1}, 'pin_code', $${base + 2}, $${base + 3}, $${base + 4}::jsonb, 'ACTIVE', $${base + 5}, 'Auto-fetched via live PIN lookup', $${base + 6}, $${base + 6}, NOW(), NOW())`);
+    });
+    try {
+      const r = await pool.query(
+        `INSERT INTO public.erp_std_master_records
+           (company_id, master_slug, record_code, record_name, data, status, evidence_ref, remarks, created_by, updated_by, created_at, updated_at)
+         VALUES ${tuples.join(",\n")}
+         ON CONFLICT (company_id, master_slug, record_code) DO UPDATE SET
+           record_name = COALESCE(NULLIF(EXCLUDED.record_name, ''), public.erp_std_master_records.record_name),
+           data = public.erp_std_master_records.data || EXCLUDED.data,
+           status = 'ACTIVE',
+           evidence_ref = EXCLUDED.evidence_ref,
+           updated_by = COALESCE(EXCLUDED.updated_by, public.erp_std_master_records.updated_by),
+           updated_at = NOW()
+         RETURNING record_id`,
+        params
+      );
+      savedCount += r.rowCount ?? chunk.length;
+    } catch (err) {
+      console.warn("[PIN-GEO] batch upsert warning:", err?.code || "", err?.message || err);
+    }
+  }
+  return savedCount;
+}
+
+function getMemCache(key) {
+  const hit = memCache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expiresAt) {
+    memCache.delete(key);
+    return null;
+  }
+  return hit.val;
+}
+
+function setMemCache(key, val, ttlMs) {
   if (memCache.size >= MEM_CACHE_MAX) {
     const firstKey = memCache.keys().next().value;
     if (firstKey !== undefined) memCache.delete(firstKey);
   }
-  memCache.set(key, { val, ts: Date.now() });
+  memCache.set(key, { val, expiresAt: Date.now() + ttlMs });
 }
 
 /**
- * Core resolver shared by GET /api/geo/pincode/:pin and Excel import.
+ * Executes Layers 2 -> 3 -> 4 -> 5 with in-flight deduplication per PIN.
+ */
+async function fetchOnlineWithFallback(pin, opts = {}) {
+  const providers = opts.providers || {
+    postalpincode: fetchFromPostalPincode,
+    zippopotam: fetchFromZippopotam,
+    nominatim: fetchFromNominatim
+  };
+
+  // Deduplicate simultaneous upstream requests for the same PIN
+  if (!opts.providers && inFlightMap.has(pin)) {
+    return inFlightMap.get(pin);
+  }
+
+  const work = (async () => {
+    const chain = [
+      ["postalpincode", providers.postalpincode],
+      ["zippopotam", providers.zippopotam],
+      ["nominatim", providers.nominatim]
+    ];
+    for (const [name, fn] of chain) {
+      if (typeof fn !== "function") continue;
+      try {
+        const result = await fn(pin);
+        if (result && result.state_name) {
+          return { ...result, source: result.source || name };
+        }
+      } catch (err) {
+        console.warn(`[PIN-GEO] ${name} failed for ${pin}:`, err?.message || err);
+      }
+    }
+
+    // Layer 5 — Deterministic offline Indian PIN prefix fallback
+    const prefix = resolvePrefixFallback(pin);
+    if (prefix) return prefix;
+
+    const outErr = new Error(`PIN CODE ${pin} NOT FOUND ACROSS ALL PROVIDERS.`);
+    outErr.statusCode = 404;
+    throw outErr;
+  })();
+
+  if (!opts.providers) {
+    inFlightMap.set(pin, work);
+    work.finally(() => inFlightMap.delete(pin)).catch(() => {});
+  }
+  return work;
+}
+
+/**
+ * Core single-PIN resolver (Layers 1 -> 2 -> 3 -> 4 -> 5).
  */
 async function resolvePincode(pool, cid, rawPin, opts = {}) {
   const pin = String(rawPin ?? "").trim();
@@ -338,7 +560,7 @@ async function resolvePincode(pool, cid, rawPin, opts = {}) {
   const skipPersist = Boolean(opts.skipPersist);
   const cacheKey = `${cid || "demo"}|${pin}`;
 
-  // 1. Check PostgreSQL PIN-01 cache first (unless refresh=1)
+  // Layer 1 — PostgreSQL PIN-01 cache
   if (!forceRefresh && pool && typeof pool.query === "function" && cid) {
     try {
       const dbRes = await pool.query(
@@ -359,50 +581,131 @@ async function resolvePincode(pool, cid, rawPin, opts = {}) {
     }
   }
 
-  // In-memory cache fallback (helpful in preview/no-DB mode and burst repeats)
-  if (!forceRefresh) {
-    const hit = memCache.get(cacheKey);
-    if (hit && Date.now() - hit.ts < 6 * 60 * 60 * 1000) {
-      return { ...hit.val };
-    }
+  if (!forceRefresh && !opts.providers) {
+    const cached = getMemCache(cacheKey);
+    if (cached) return { ...cached };
   }
 
-  // 2. Fetch live from free no-key APIs server-side (primary -> fallback)
-  let payload = null;
-  let primaryErr = null;
-  try {
-    payload = await fetchFromPostalPincode(pin);
-  } catch (err) {
-    primaryErr = err;
-    console.warn(`[PIN-GEO] postalpincode.in failed for ${pin}:`, err?.message || err);
+  // Layers 2 -> 3 -> 4 -> 5
+  const payload = await fetchOnlineWithFallback(pin, opts);
+
+  // Only persist verified API rows (never overwrite DB with prefix_fallback)
+  if (!skipPersist && payload.source !== "prefix_fallback" && pool && typeof pool.query === "function" && cid) {
+    await upsertVerifiedPinBatch(pool, cid, [payload], opts.userId || null);
   }
 
-  if (!payload) {
-    try {
-      payload = await fetchFromZippopotam(pin);
-    } catch (err) {
-      console.warn(`[PIN-GEO] zippopotam.us failed for ${pin}:`, err?.message || err);
-      const outErr = new Error(
-        `PIN CODE ${pin} NOT FOUND ONLINE (${primaryErr?.message || err?.message || "timeout"}).`
-      );
-      outErr.statusCode = 404;
-      throw outErr;
-    }
+  if (!opts.providers) {
+    const ttl = payload.source === "prefix_fallback" ? FALLBACK_CACHE_TTL_MS : POS_CACHE_TTL_MS;
+    setMemCache(cacheKey, payload, ttl);
   }
-
-  // 3. Upsert fetched record into PIN-01 so future lookups work offline/instantly
-  if (!skipPersist && pool && typeof pool.query === "function" && cid) {
-    const saved = await upsertPinRecord(pool, cid, payload, opts.userId || null);
-    if (saved?.record_id) payload.record_id = saved.record_id;
-    if (saved?.currency_id) payload.currency_id = saved.currency_id;
-  }
-
-  setMemCache(cacheKey, payload);
   return payload;
 }
 
 /**
- * Convenience helper for Excel import parsers (never throws on network miss).
+ * Bulk resolver used by POST /api/geo/pincode/bulk and Excel imports.
+ * - Single SQL query for all cached PINs
+ * - Controlled concurrency (4 workers max, 150ms jitter between batches)
+ * - In-flight dedup across duplicate PINs
+ * - Batch upsert (50 rows/batch) for newly verified API results
+ */
+async function resolvePincodesBulk(pool, cid, rawPins, opts = {}) {
+  const inputList = Array.isArray(rawPins) ? rawPins : [];
+  const validSet = new Set();
+  let invalid = 0;
+  for (const item of inputList) {
+    const s = String(item ?? "").trim();
+    if (!s) continue;
+    if (!PIN_RE.test(s)) {
+      invalid++;
+      continue;
+    }
+    validSet.add(s);
+  }
+
+  const maxPins = opts.unlimited ? validSet.size : Math.min(validSet.size, BULK_MAX_PINS);
+  const pins = [...validSet].slice(0, maxPins);
+  const results = {};
+  const stats = { total: pins.length, fromDb: 0, fromApi: 0, fromPrefixFallback: 0, invalid };
+  if (!pins.length) return { results, stats };
+
+  const missing = new Set(pins);
+
+  // Step 1: ONE SQL query for all already-cached PINs in PIN-01
+  if (!opts.refresh && pool && typeof pool.query === "function" && cid) {
+    try {
+      const dbRes = await pool.query(
+        `SELECT record_id, record_code, record_name, data, status
+         FROM public.erp_std_master_records
+         WHERE company_id = $1 AND master_slug = 'pin_code' AND record_code = ANY($2::text[])`,
+        [cid, pins]
+      );
+      for (const row of dbRes.rows || []) {
+        const pin = cleanStr(row.record_code, 6);
+        const normalized = normalizeDbPinRecord(pin, row);
+        if (isUsableDbPin(normalized)) {
+          results[pin] = { ...normalized, record_id: Number(row.record_id) };
+          missing.delete(pin);
+          stats.fromDb++;
+        }
+      }
+    } catch (err) {
+      console.warn("[PIN-GEO] bulk DB query warning:", err?.code || "", err?.message || err);
+    }
+  }
+
+  // Check in-memory positive cache for remaining PINs
+  const uncachedList = [];
+  for (const pin of missing) {
+    const cacheKey = `${cid || "demo"}|${pin}`;
+    const hit = !opts.refresh && !opts.providers ? getMemCache(cacheKey) : null;
+    if (hit && hit.source !== "prefix_fallback") {
+      results[pin] = { ...hit };
+      stats.fromDb++;
+    } else {
+      uncachedList.push(pin);
+    }
+  }
+
+  // Step 2: Controlled concurrency (4 workers max) with 150ms jitter between batches
+  const toPersist = [];
+  for (let i = 0; i < uncachedList.length; i += BULK_CONCURRENCY) {
+    if (i > 0) await sleep(BULK_BATCH_JITTER_MS);
+    const batch = uncachedList.slice(i, i + BULK_CONCURRENCY);
+    await Promise.all(
+      batch.map(async (pin) => {
+        try {
+          const payload = await fetchOnlineWithFallback(pin, opts);
+          results[pin] = payload;
+          if (payload.source === "prefix_fallback") {
+            stats.fromPrefixFallback++;
+          } else {
+            stats.fromApi++;
+            toPersist.push(payload);
+          }
+          if (!opts.providers) {
+            setMemCache(
+              `${cid || "demo"}|${pin}`,
+              payload,
+              payload.source === "prefix_fallback" ? FALLBACK_CACHE_TTL_MS : POS_CACHE_TTL_MS
+            );
+          }
+        } catch {
+          invalid++;
+        }
+      })
+    );
+  }
+
+  // Step 3: Batch upsert verified API results (50 rows per batch)
+  if (!opts.skipPersist && toPersist.length && pool && typeof pool.query === "function" && cid) {
+    await upsertVerifiedPinBatch(pool, cid, toPersist, opts.userId || null);
+  }
+
+  return { results, stats };
+}
+
+/**
+ * Convenience single-PIN helper for imports (never throws on miss).
  */
 async function resolvePinForImport(pool, cid, rawPin) {
   const pin = String(rawPin ?? "").trim();
@@ -428,7 +731,6 @@ async function ensurePinBackfill(pool) {
     `);
     if (!pinRes.rowCount) return { updated: 0 };
 
-    // Load legacy geo tables once (read-only) to enrich PIN-01 rows in place
     const legacyRes = await pool.query(`
       SELECT company_id, master_slug, record_code, record_name, data
       FROM public.erp_std_master_records
@@ -509,23 +811,56 @@ async function ensurePinBackfill(pool) {
 }
 
 /**
- * Route handler for GET /api/geo/pincode/:pin
+ * Route handler for GET /api/geo/pincode/:pin and POST /api/geo/pincode/bulk
  */
 async function handle(ctx) {
-  const { req, res, urlPath, user, session, pool, sendJson, deny, resolveAuthorizedCompanyId, skipPersist } = ctx;
+  const { req, res, urlPath, user, session, pool, readBody, sendJson, deny, resolveAuthorizedCompanyId, skipPersist } = ctx;
+  res.setHeader("Cache-Control", "no-store");
+
+  let cid = null;
+  if (typeof resolveAuthorizedCompanyId === "function") {
+    cid = await resolveAuthorizedCompanyId(req, user, session);
+  }
+
+  // POST /api/geo/pincode/bulk
+  if (req.method === "POST" && /^\/api\/geo\/pincode\/bulk\/?$/i.test(String(urlPath || ""))) {
+    let body = {};
+    try {
+      body = typeof readBody === "function" ? await readBody(req, 2 * 1024 * 1024) : {};
+    } catch {
+      return sendJson(res, 400, { success: false, error: "INVALID JSON BODY", message: "INVALID JSON BODY" });
+    }
+    const rawPins = Array.isArray(body?.pins) ? body.pins : [];
+    const uniqueValid = [...new Set(rawPins.map((v) => String(v ?? "").trim()).filter((v) => PIN_RE.test(v)))];
+    if (uniqueValid.length > BULK_MAX_PINS) {
+      return sendJson(res, 400, {
+        success: false,
+        error: `MAXIMUM ${BULK_MAX_PINS} UNIQUE PIN CODES PER BULK REQUEST.`,
+        message: `MAXIMUM ${BULK_MAX_PINS} UNIQUE PIN CODES PER BULK REQUEST.`
+      });
+    }
+    const out = await resolvePincodesBulk(pool, cid, rawPins, {
+      refresh: Boolean(body?.refresh),
+      skipPersist: Boolean(skipPersist),
+      userId: user?.user_id || null
+    });
+    return sendJson(res, 200, { success: true, ...out });
+  }
+
+  // GET /api/geo/pincode/:pin
   if (req.method !== "GET") return deny(res, 405, "METHOD NOT ALLOWED");
   const match = String(urlPath || "").match(/^\/api\/geo\/pincode\/([^/]+)\/?$/i);
   if (!match) return deny(res, 404, "PIN LOOKUP ENDPOINT NOT FOUND");
 
   const pin = decodeURIComponent(match[1]).trim();
   if (!PIN_RE.test(pin)) {
-    return deny(res, 400, "INVALID PIN CODE. PLEASE ENTER A 6-DIGIT INDIAN PIN CODE.");
+    return sendJson(res, 400, {
+      success: false,
+      error: "INVALID PIN CODE. PLEASE ENTER A 6-DIGIT INDIAN PIN CODE.",
+      message: "INVALID PIN CODE. PLEASE ENTER A 6-DIGIT INDIAN PIN CODE."
+    });
   }
 
-  let cid = null;
-  if (typeof resolveAuthorizedCompanyId === "function") {
-    cid = await resolveAuthorizedCompanyId(req, user, session);
-  }
   const parsed = new URL(req.url, "http://localhost");
   const refresh = parsed.searchParams.get("refresh") === "1" || parsed.searchParams.get("refresh") === "true";
 
@@ -535,18 +870,22 @@ async function handle(ctx) {
       skipPersist: Boolean(skipPersist),
       userId: user?.user_id || null
     });
-    res.setHeader("Cache-Control", "no-store");
     return sendJson(res, 200, { success: true, ...data });
   } catch (err) {
-    res.setHeader("Cache-Control", "no-store");
-    return deny(res, err?.statusCode || 502, err?.message || "UNABLE TO FETCH PIN CODE DETAILS");
+    return sendJson(res, err?.statusCode || 502, {
+      success: false,
+      error: err?.message || "UNABLE TO FETCH PIN CODE DETAILS",
+      message: err?.message || "UNABLE TO FETCH PIN CODE DETAILS"
+    });
   }
 }
 
 module.exports = {
   INDIAN_STATE_MAP,
   resolveStateMeta,
+  resolvePrefixFallback,
   resolvePincode,
+  resolvePincodesBulk,
   resolvePinForImport,
   ensurePinBackfill,
   handle

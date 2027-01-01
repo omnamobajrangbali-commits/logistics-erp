@@ -878,32 +878,31 @@ async function handle(ctx) {
 
       if (urlPath.endsWith("/bulk-status")) {
         const rawIds = Array.isArray(body.ids) ? body.ids : [];
-        const ids = [...new Set(rawIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
+        const ids = [...new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isSafeInteger(n) && n > 0))];
         const nextStatus = clean(body.status, 16).toUpperCase();
-        if (!ids.length) return deny(res, 400, "Select at least one department to change status");
+        if (!ids.length) {
+          return sendJson(res, 400, { success: false, error: "Select at least one department to change status", message: "Select at least one department to change status" });
+        }
         if (!STATUS_OPTS.includes(nextStatus)) {
-          return deny(res, 400, "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE");
+          return sendJson(res, 400, { success: false, error: "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE", message: "Invalid status. Allowed: ACTIVE, DRAFT, INACTIVE" });
         }
-        let updatedCount = 0;
-        const updatedCodes = [];
-        for (let i = 0; i < ids.length; i += 500) {
-          const chunk = ids.slice(i, i + 500);
-          const upd = await pool.query(
-            `UPDATE public.erp_department_master
-             SET status=$3, updated_by=$4, updated_at=NOW()
-             WHERE company_id=$1 AND department_id=ANY($2::bigint[])
-             RETURNING department_id, department_code`,
-            [cid, chunk, nextStatus, actorLabel(user)]
-          );
-          updatedCount += upd.rowCount;
-          updatedCodes.push(...upd.rows.map((x) => x.department_code));
-        }
+        const rawUid = Number(user?.user_id);
+        const actorId = Number.isSafeInteger(rawUid) && rawUid > 0 ? rawUid : null;
+        const upd = await pool.query(
+          `UPDATE public.erp_department_master
+           SET status=$3, updated_by=$4, updated_at=NOW()
+           WHERE company_id=$1 AND department_id=ANY($2::bigint[])
+           RETURNING department_id, department_code`,
+          [cid, ids, nextStatus, actorId]
+        );
+        const updatedRows = upd.rows || [];
         return sendJson(res, 200, {
           success: true,
           status: nextStatus,
-          updatedCount,
-          updatedCodes,
-          message: `Updated ${updatedCount} department(s) to ${nextStatus}.`
+          updatedCount: upd.rowCount ?? updatedRows.length,
+          ids: updatedRows.map((x) => Number(x.department_id)),
+          updatedCodes: updatedRows.map((x) => x.department_code),
+          message: `Updated ${upd.rowCount ?? updatedRows.length} department(s) to ${nextStatus}.`
         });
       }
 
