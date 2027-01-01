@@ -5170,7 +5170,7 @@ body.erp-fullscreen-lock {
 
 
 /* Shared glossy circular Refresh control. Existing IDs, data attributes and handlers remain on the button. */
-.erp-refresh-circle-btn{
+.erp-refresh-icon-btn{
   box-sizing:border-box!important;display:inline-flex!important;flex:0 0 44px!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:1px!important;
   width:44px!important;min-width:44px!important;max-width:44px!important;height:44px!important;min-height:44px!important;max-height:44px!important;aspect-ratio:1/1!important;
   padding:4px!important;margin:0 2px!important;border:1px solid #4ca2ff!important;border-radius:50%!important;
@@ -5179,44 +5179,44 @@ body.erp-fullscreen-lock {
   line-height:1!important;text-align:center!important;vertical-align:middle!important;white-space:normal!important;overflow:hidden!important;cursor:pointer!important;
   transition:filter .18s ease,transform .18s ease,box-shadow .18s ease!important;
 }
-.erp-refresh-circle-btn::before{content:"";position:absolute;pointer-events:none;width:68%;height:24%;top:5%;left:16%;border-top:2px solid rgba(255,255,255,.62);border-radius:50%;filter:blur(.25px)}
-.erp-refresh-circle-btn{position:relative!important;isolation:isolate}
-.erp-refresh-circle-btn .erp-refresh-icon{display:block!important;flex:0 0 21px!important;width:21px!important;height:21px!important;min-width:21px!important;color:#fff!important;stroke:currentColor!important;filter:drop-shadow(0 1px 1px rgba(0,25,70,.45));}
-.erp-refresh-circle-btn .erp-refresh-label{display:block!important;max-width:100%!important;font:800 6.5px/1 Arial,sans-serif!important;letter-spacing:.55px!important;color:#fff!important;text-transform:uppercase!important;white-space:nowrap!important;text-shadow:0 1px 1px rgba(0,25,70,.4)!important}
-.erp-refresh-circle-btn:hover:not(:disabled){filter:brightness(1.12)!important;transform:translateY(-1px) scale(1.035)!important;box-shadow:inset 0 1px 2px rgba(255,255,255,.7),0 4px 10px rgba(13,98,201,.35)!important}
-.erp-refresh-circle-btn:active:not(:disabled){transform:scale(.96)!important}
-.erp-refresh-circle-btn:focus-visible{outline:3px solid rgba(76,162,255,.42)!important;outline-offset:2px!important}
-.erp-refresh-circle-btn:disabled{opacity:.62!important;cursor:wait!important}
-.erp-refresh-circle-btn.is-refreshing .erp-refresh-icon,.erp-refresh-circle-btn:active .erp-refresh-icon{animation:erpRefreshCircleSpin .72s linear infinite!important}
+.erp-refresh-icon-btn::before{content:"";position:absolute;pointer-events:none;width:68%;height:24%;top:5%;left:16%;border-top:2px solid rgba(255,255,255,.62);border-radius:50%;filter:blur(.25px)}
+.erp-refresh-icon-btn{position:relative!important;isolation:isolate}
+.erp-refresh-icon-btn .erp-refresh-icon{display:block!important;flex:0 0 21px!important;width:21px!important;height:21px!important;min-width:21px!important;color:#fff!important;stroke:currentColor!important;filter:drop-shadow(0 1px 1px rgba(0,25,70,.45));}
+.erp-refresh-icon-btn .erp-refresh-label{display:block!important;max-width:100%!important;font:800 6.5px/1 Arial,sans-serif!important;letter-spacing:.55px!important;color:#fff!important;text-transform:uppercase!important;white-space:nowrap!important;text-shadow:0 1px 1px rgba(0,25,70,.4)!important}
+.erp-refresh-icon-btn:hover:not(:disabled){filter:brightness(1.12)!important;transform:translateY(-1px) scale(1.035)!important;box-shadow:inset 0 1px 2px rgba(255,255,255,.7),0 4px 10px rgba(13,98,201,.35)!important}
+.erp-refresh-icon-btn:active:not(:disabled){transform:scale(.96)!important}
+.erp-refresh-icon-btn:focus-visible{outline:3px solid rgba(76,162,255,.42)!important;outline-offset:2px!important}
+.erp-refresh-icon-btn:disabled{opacity:.62!important;cursor:wait!important}
+.erp-refresh-icon-btn.is-refreshing .erp-refresh-icon,.erp-refresh-icon-btn:active .erp-refresh-icon{animation:erpRefreshCircleSpin .72s linear infinite!important}
 @keyframes erpRefreshCircleSpin{to{transform:rotate(360deg)}}
-@media(max-width:520px){.erp-refresh-circle-btn{width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;max-height:42px!important;flex-basis:42px!important}.erp-refresh-circle-btn .erp-refresh-icon{width:19px!important;height:19px!important;flex-basis:19px!important}}
-@media(prefers-reduced-motion:reduce){.erp-refresh-circle-btn,.erp-refresh-circle-btn .erp-refresh-icon{transition:none!important;animation:none!important}.erp-refresh-circle-btn.is-refreshing .erp-refresh-icon,.erp-refresh-circle-btn:active .erp-refresh-icon{animation:none!important}}
+@media(max-width:520px){.erp-refresh-icon-btn{width:42px!important;min-width:42px!important;max-width:42px!important;height:42px!important;min-height:42px!important;max-height:42px!important;flex-basis:42px!important}.erp-refresh-icon-btn .erp-refresh-icon{width:19px!important;height:19px!important;flex-basis:19px!important}}
+@media(prefers-reduced-motion:reduce){.erp-refresh-icon-btn,.erp-refresh-icon-btn .erp-refresh-icon{transition:none!important;animation:none!important}.erp-refresh-icon-btn.is-refreshing .erp-refresh-icon,.erp-refresh-icon-btn:active .erp-refresh-icon{animation:none!important}}
 
 /* Keep delegated click handlers targeting the original button, not its decorative children. */
-.erp-refresh-circle-btn .erp-refresh-icon,.erp-refresh-circle-btn .erp-refresh-label{pointer-events:none!important}
-.erp-refresh-circle-btn::after{content:none!important}
+.erp-refresh-icon-btn .erp-refresh-icon,.erp-refresh-icon-btn .erp-refresh-label{pointer-events:none!important}
+.erp-refresh-icon-btn::after{content:none!important}
 
 /* Tactile press + short-lived click burst for every shared Refresh control. */
-.erp-refresh-circle-btn:active:not(:disabled){
+.erp-refresh-icon-btn:active:not(:disabled){
   transform:scale(.91)!important;
   box-shadow:inset 0 3px 8px rgba(0,20,65,.42),inset 0 1px 3px rgba(255,255,255,.24),0 1px 3px rgba(0,35,90,.22)!important;
 }
-.erp-refresh-circle-btn.is-refresh-burst:not(:disabled){
+.erp-refresh-icon-btn.is-refresh-burst:not(:disabled){
   animation:erpRefreshBurstPulse 600ms cubic-bezier(.22,1,.36,1) both!important;
 }
-.erp-refresh-circle-btn.is-refresh-burst .erp-refresh-icon{
+.erp-refresh-icon-btn.is-refresh-burst .erp-refresh-icon{
   animation:erpRefreshBurstSpin 600ms cubic-bezier(.22,1,.36,1) both!important;
 }
-.erp-refresh-circle-btn.is-refreshing .erp-refresh-icon{
+.erp-refresh-icon-btn.is-refreshing .erp-refresh-icon{
   animation:erpRefreshLoadingSpin .85s linear infinite!important;
 }
-.erp-refresh-circle-btn.is-refresh-burst::before{
+.erp-refresh-icon-btn.is-refresh-burst::before{
   border:2px solid rgba(76,162,255,.65)!important;
   width:100%!important;height:100%!important;top:-2px!important;left:-2px!important;
   border-radius:50%!important;filter:none!important;
   animation:erpRefreshPulseRing 600ms cubic-bezier(.22,1,.36,1) both!important;
 }
-.erp-refresh-circle-btn.is-refresh-burst::after{
+.erp-refresh-icon-btn.is-refresh-burst::after{
   content:""!important;position:absolute!important;inset:-35% auto -35% -75%!important;width:48%!important;
   display:block!important;pointer-events:none!important;border-radius:50%!important;
   background:linear-gradient(105deg,transparent 0%,rgba(255,255,255,0) 25%,rgba(255,255,255,.48) 50%,rgba(255,255,255,0) 76%,transparent 100%)!important;
@@ -5240,10 +5240,10 @@ body.erp-fullscreen-lock {
   100%{opacity:0;transform:translateX(360%) skewX(-18deg)}
 }
 @media(prefers-reduced-motion:reduce){
-  .erp-refresh-circle-btn:active:not(:disabled){transform:none!important}
-  .erp-refresh-circle-btn.is-refresh-burst,.erp-refresh-circle-btn.is-refresh-burst .erp-refresh-icon,
-  .erp-refresh-circle-btn.is-refresh-burst::before,.erp-refresh-circle-btn.is-refresh-burst::after,
-  .erp-refresh-circle-btn.is-refreshing .erp-refresh-icon{animation:none!important}
+  .erp-refresh-icon-btn:active:not(:disabled){transform:none!important}
+  .erp-refresh-icon-btn.is-refresh-burst,.erp-refresh-icon-btn.is-refresh-burst .erp-refresh-icon,
+  .erp-refresh-icon-btn.is-refresh-burst::before,.erp-refresh-icon-btn.is-refresh-burst::after,
+  .erp-refresh-icon-btn.is-refreshing .erp-refresh-icon{animation:none!important}
 }
 
 
@@ -5909,8 +5909,8 @@ body.erp-fullscreen-lock {
 
 
 /* GLOBAL ERP REFRESH CONTROLS — fixed icon-only circular geometry */
-button.erp-refresh-circle-btn,
-.erp-refresh-circle-btn {
+button.erp-refresh-icon-btn,
+.erp-refresh-icon-btn {
   width: 34px !important;
   height: 34px !important;
   min-width: 34px !important;
@@ -5925,8 +5925,8 @@ button.erp-refresh-circle-btn,
   white-space: nowrap !important;
   line-height: 1 !important;
 }
-button.erp-refresh-circle-btn > .erp-refresh-icon,
-.erp-refresh-circle-btn > .erp-refresh-icon {
+button.erp-refresh-icon-btn > .erp-refresh-icon,
+.erp-refresh-icon-btn > .erp-refresh-icon {
   display: block !important;
   width: 14px !important;
   height: 14px !important;
@@ -5961,7 +5961,7 @@ button.erp-refresh-text-btn,
 /* STRICT REFRESH ICONS + COMPANY REGISTER HEADER ACTIONS */
 button[data-erp-refresh="icon"],
 button.erp-refresh-icon-btn,
-button.erp-refresh-circle-btn {
+button.erp-refresh-icon-btn {
   box-sizing: border-box !important;
   width: 34px !important;
   min-width: 34px !important;
@@ -5981,7 +5981,7 @@ button.erp-refresh-circle-btn {
 }
 button[data-erp-refresh="icon"] > .erp-refresh-icon,
 button.erp-refresh-icon-btn > .erp-refresh-icon,
-button.erp-refresh-circle-btn > .erp-refresh-icon {
+button.erp-refresh-icon-btn > .erp-refresh-icon {
   display: block !important;
   width: 14px !important;
   height: 14px !important;
