@@ -1,6 +1,7 @@
 "use strict";
 const gstEngine = require("./gst-engine");
 const { buildGstTemplateWorkbook, parseGstWorkbook } = require("./gst-excel-service");
+const excelCache = require("./excel-response-cache");
 const gstTabsApi = require("./gst-tabs-api");
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1117,8 +1118,12 @@ async function handle(ctx) {
       // Excel Template Download
       if (req.method === "GET" && urlPath === base + "/template.xlsx") {
         if (!await permit(pool, user, cid, "FIN_GST_CLASSIFICATION", "VIEW")) return deny(res, 403, "GST TEMPLATE DOWNLOAD DENIED");
-        const wb = await buildGstTemplateWorkbook({ mode: "template", rows: [] });
-        const buf = Buffer.from(await wb.xlsx.writeBuffer());
+        const cacheKey = "gst-001-standard-template";
+        let buf = excelCache.get(cacheKey);
+        if (!buf) {
+          const wb = await buildGstTemplateWorkbook({ mode: "template", rows: [] });
+          buf = excelCache.set(cacheKey, Buffer.from(await wb.xlsx.writeBuffer()));
+        }
         return sendBinary(res, 200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "RAJA-ERP-GST-001-Standard-Template.xlsx", buf);
       }
 
