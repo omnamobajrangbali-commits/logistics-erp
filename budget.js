@@ -197,7 +197,7 @@
 
     $("budgetCloseBtn").addEventListener("click",()=>window.erpWindowManager?.close("BUD"));
     $("save").addEventListener("click",save);$("approve").addEventListener("click",approve);
-    $("reload").addEventListener("click",load);$("reloadSources").addEventListener("click",load);
+    $("reload").classList.add("erp-refresh-circle-btn");$("reloadSources").classList.add("erp-refresh-circle-btn");$("reload").addEventListener("click",()=>window.runWithButtonRefresh($("reload"),load));$("reloadSources").addEventListener("click",()=>window.runWithButtonRefresh($("reloadSources"),load));
     $("fy").addEventListener("change",load);
     $("budgetType").addEventListener("change",()=>setPeriodDates($("budgetType").value,true));
     $("periodFrom").addEventListener("change",()=>{if($("budgetType").value!=="CUSTOM")setPeriodDates($("budgetType").value,true);});
