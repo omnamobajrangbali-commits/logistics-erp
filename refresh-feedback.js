@@ -6,6 +6,47 @@
 
   const pendingCleanup = new WeakMap();
 
+  // Shared refresh runner: guarantees button state restoration for success, HTTP errors and aborts.
+  const refreshSvg = '<svg class="erp-refresh-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path d="M20 7v5h-5M4 17v-5h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  if (!document.getElementById("erp-refresh-runner-styles")) {
+    const style = document.createElement("style");
+    style.id = "erp-refresh-runner-styles";
+    style.textContent = '@keyframes erpSpin{to{transform:rotate(360deg)}}.erp-refresh-icon{width:14px;height:14px;flex:0 0 14px;vertical-align:middle}.is-refreshing .erp-refresh-icon{animation:erpSpin .8s linear infinite}.erp-refresh-running{white-space:nowrap;min-height:inherit;display:inline-flex;align-items:center;gap:6px}';
+    (document.head || document.documentElement).appendChild(style);
+  }
+  window.runWithButtonRefresh = async function (btn, asyncFn) {
+    if (!btn || typeof asyncFn !== "function" || btn.disabled) return;
+    const original = btn.innerHTML;
+    const originalDisabled = btn.disabled;
+    const originalBusy = btn.getAttribute("aria-busy");
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
+    btn.classList.add("is-refreshing");
+    btn.innerHTML = '<span class="erp-refresh-running">' + refreshSvg + '<span>Refreshing...</span></span>';
+    try {
+      const result = await asyncFn();
+      if (result && typeof result.ok === "boolean" && !result.ok) {
+        const error = new Error("Refresh failed (" + result.status + ")");
+        error.status = result.status;
+        throw error;
+      }
+      document.querySelectorAll('[data-refresh-error], .erp-fetch-error').forEach(function (el) {
+        if (el && el.isConnected) { el.textContent = ""; el.hidden = true; }
+      });
+      return result;
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+      throw error;
+    } finally {
+      btn.classList.remove("is-refreshing");
+      btn.disabled = originalDisabled;
+      if (originalBusy === null) btn.removeAttribute("aria-busy");
+      else btn.setAttribute("aria-busy", originalBusy);
+      if (btn.isConnected) btn.innerHTML = original;
+    }
+  };
+
+
   document.addEventListener("click", function (event) {
     const target = event.target;
     const button = target && typeof target.closest === "function"
