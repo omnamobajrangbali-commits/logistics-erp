@@ -971,12 +971,92 @@ async function handleRequest(ctx) {
 
       const check = classifyCandidate(candidate, all, sourceMapByCode);
       const forceAllowPossible = Boolean(b.confirm_possible);
-      const saveToBucket = Boolean(b.save_to_bucket); // If user explicitly chooses to log into Duplicate/Rejected tab
+      const autoRoute = b.autoRoute !== false; // ERP automatically routes duplicates & red flags!
+      const saveToBucket = Boolean(b.save_to_bucket);
 
       if (check.bucket === "rejected" && !saveToBucket) {
+        if (autoRoute && candidate.source_code && (candidate.business_name || candidate.contact_person || candidate.mobile_number || candidate.email_id)) {
+          // Automatically log Red Flag row (e.g. missing both mobile & email / level-1 block / invalid source) into Rejected tab
+          const rejReason = check.reason;
+          const rejFp = buildDuplicateFingerprint(candidate);
+          const nowIso = new Date().toISOString();
+          if (!dbActive) {
+            const st = getMemStore(cid);
+            const leadId = ++st.seq.lead;
+            const row = {
+              lead_id: leadId, company_id: cid, lead_code: formatLeadCode(leadId),
+              source_id: srcObj?.source_id || null, source_code: srcCode, lead_source: srcObj?.source_name || "",
+              source_record_ref: candidate.source_record_ref, company_name: candidate.business_name,
+              contact_person_name: candidate.contact_person, contact_number: candidate.mobile_number,
+              email_id: candidate.email_id, address: candidate.address,
+              enquiry_type_code: candidate.enquiry_type_code, enquiry_type_name: candidate.enquiry_type_name,
+              collection_date: candidate.collection_date, remarks: candidate.remarks,
+              duplicate_fingerprint: rejFp, record_status: "Rejected",
+              duplicate_reason: rejReason, matched_lead_code: check.matched_lead_code || "",
+              created_by: meName, created_at: nowIso, updated_at: nowIso
+            };
+            st.leads.unshift(row);
+            return sendJson(res, 201, { success: true, autoRouted: true, bucket: "rejected", message: rejReason, lead: normalizeOutRow(row) });
+          }
+          const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
+          const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
+          const ins = await pool.query(
+            `INSERT INTO public.leads (
+              company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
+              company_name, contact_person_name, contact_number, email_id, address,
+              enquiry_type_code, enquiry_type_name, collection_date, remarks,
+              duplicate_fingerprint, record_status, duplicate_reason, matched_lead_code,
+              entry_method, created_by, created_by_user_id, updated_by
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'Rejected',$17,$18,'ldm_v4',$19,$20,$19) RETURNING *`,
+            [cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", candidate.source_record_ref,
+              candidate.business_name, candidate.contact_person, candidate.mobile_number, candidate.email_id, candidate.address,
+              candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, candidate.remarks,
+              rejFp, rejReason, check.matched_lead_code || "", meName, meId]
+          );
+          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "rejected", message: rejReason, lead: normalizeOutRow(ins.rows[0]) });
+        }
         return sendJson(res, 400, { success: false, bucket: "rejected", level: check.level, message: check.reason, matched_lead_code: check.matched_lead_code });
       }
       if (check.bucket === "duplicate" && !saveToBucket) {
+        if (autoRoute) {
+          const dupReason = check.reason;
+          const dupFp = buildDuplicateFingerprint(candidate);
+          const nowIso = new Date().toISOString();
+          if (!dbActive) {
+            const st = getMemStore(cid);
+            const leadId = ++st.seq.lead;
+            const row = {
+              lead_id: leadId, company_id: cid, lead_code: formatLeadCode(leadId),
+              source_id: srcObj?.source_id || null, source_code: srcCode, lead_source: srcObj?.source_name || "",
+              source_record_ref: candidate.source_record_ref, company_name: candidate.business_name,
+              contact_person_name: candidate.contact_person, contact_number: candidate.mobile_number,
+              email_id: candidate.email_id, address: candidate.address,
+              enquiry_type_code: candidate.enquiry_type_code, enquiry_type_name: candidate.enquiry_type_name,
+              collection_date: candidate.collection_date, remarks: candidate.remarks,
+              duplicate_fingerprint: dupFp, record_status: "Duplicate",
+              duplicate_reason: dupReason, matched_lead_code: check.matched_lead_code || "",
+              created_by: meName, created_at: nowIso, updated_at: nowIso
+            };
+            st.leads.unshift(row);
+            return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", message: dupReason, lead: normalizeOutRow(row) });
+          }
+          const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
+          const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
+          const ins = await pool.query(
+            `INSERT INTO public.leads (
+              company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
+              company_name, contact_person_name, contact_number, email_id, address,
+              enquiry_type_code, enquiry_type_name, collection_date, remarks,
+              duplicate_fingerprint, record_status, duplicate_reason, matched_lead_code,
+              entry_method, created_by, created_by_user_id, updated_by
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'Duplicate',$17,$18,'ldm_v4',$19,$20,$19) RETURNING *`,
+            [cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", candidate.source_record_ref,
+              candidate.business_name, candidate.contact_person, candidate.mobile_number, candidate.email_id, candidate.address,
+              candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, candidate.remarks,
+              dupFp, dupReason, check.matched_lead_code || "", meName, meId]
+          );
+          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", message: dupReason, lead: normalizeOutRow(ins.rows[0]) });
+        }
         return sendJson(res, 409, { success: false, bucket: "duplicate", level: check.level, message: check.reason, matched_lead_code: check.matched_lead_code });
       }
       if (check.bucket === "possible" && !forceAllowPossible && !saveToBucket) {
@@ -1274,6 +1354,39 @@ async function handleRequest(ctx) {
         savedRejected,
         summary
       });
+    }
+
+    // 10b. Bulk Delete selected leads
+    if (method === "POST" && urlPath === "/api/ldm-leads/bulk-delete") {
+      const b = await readBody(req, 512 * 1024);
+      const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map((x) => Number(x)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+      if (!ids.length) return deny(res, 400, "Select at least one lead to delete.");
+      if (!dbActive) {
+        const st = getMemStore(cid);
+        const idSet = new Set(ids);
+        const before = st.leads.length;
+        st.leads = st.leads.filter((l) => !idSet.has(Number(l.lead_id)));
+        return sendJson(res, 200, { success: true, deleted: before - st.leads.length });
+      }
+      const del = await pool.query(`DELETE FROM public.leads WHERE company_id=$1 AND lead_id = ANY($2::bigint[])`, [cid, ids]);
+      return sendJson(res, 200, { success: true, deleted: del.rowCount || 0 });
+    }
+
+    // 10c. Clear all leads in a specific tab (Active | Duplicate | Rejected | All)
+    if (method === "POST" && urlPath === "/api/ldm-leads/clear-tab") {
+      const b = await readBody(req, 64 * 1024);
+      const stName = cleanStr(b.record_status || "Active", 20);
+      if (!["Active", "Duplicate", "Rejected", "All"].includes(stName)) return deny(res, 400, "Invalid tab status.");
+      if (!dbActive) {
+        const st = getMemStore(cid);
+        const before = st.leads.length;
+        st.leads = stName === "All" ? [] : st.leads.filter((l) => (l.record_status || "Active") !== stName);
+        return sendJson(res, 200, { success: true, deleted: before - st.leads.length });
+      }
+      const del = stName === "All"
+        ? await pool.query(`DELETE FROM public.leads WHERE company_id=$1`, [cid])
+        : await pool.query(`DELETE FROM public.leads WHERE company_id=$1 AND COALESCE(record_status,'Active')=$2`, [cid, stName]);
+      return sendJson(res, 200, { success: true, deleted: del.rowCount || 0 });
     }
 
     // 11. Single Lead Update / Restore / Delete
