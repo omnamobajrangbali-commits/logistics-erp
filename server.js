@@ -1652,12 +1652,6 @@ const allowedFiles = [
     "admin.html",
     "admin.css",
     "admin.js",
-    "security-admin.css",
-    "security-admin.js",
-
-
-    "security-admin.css",
-    "security-admin.js",
     "workspace-security.js",
 
     "transaction.css",
