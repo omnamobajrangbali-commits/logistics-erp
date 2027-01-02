@@ -49,7 +49,8 @@
         error.status = result.status;
         throw error;
       }
-      document.querySelectorAll('[data-refresh-error], .erp-fetch-error').forEach(function (el) {
+      const refreshScope = btn.closest(".smx-shell, .vm2-shell, .dm-shell, .em-shell, .gst-shell, .tax-shell, .otc-shell, .enq-shell, .ldm-shell, .glm-shell, .ef-window, #companyModuleContainer") || btn.parentElement || document;
+      refreshScope.querySelectorAll('[data-refresh-error], .erp-fetch-error').forEach(function (el) {
         if (el && el.isConnected) { el.textContent = ""; el.hidden = true; }
       });
       return result;
