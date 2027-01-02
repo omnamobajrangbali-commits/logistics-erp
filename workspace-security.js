@@ -6,6 +6,7 @@
  const RIGHTS_TTL=60000;
  const tabs=()=>[...document.querySelectorAll('.erp-nav-tab[data-module-code]')];
  const has=(resource,action='VIEW')=>{
+  if(rights?.isSuperAdmin)return true;
   if(action==='OPEN')return !!rights?.permissions?.some(p=>p.resource_code===resource&&['ENTRY','VIEW','EDIT'].includes(p.action_code));
   const code=action==='CREATE'?'ENTRY':action;
   return !!rights?.permissions?.some(p=>p.resource_code===resource&&p.action_code===code);
@@ -94,6 +95,7 @@
  }
  window.erpSecurity={
   can:has,
+  isSuperAdmin:()=>Boolean(rights?.isSuperAdmin),
   field:(r,f)=>rights?.fields?.[r]?.[f]||{can_view:false,can_edit:false},
   hydrate,
   invalidate:cid=>{if(cid)rightsCache.delete(String(cid));else rightsCache.clear();},

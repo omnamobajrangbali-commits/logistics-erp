@@ -109,10 +109,14 @@
       const headers = Object.assign({ "x-company-id": String(activeCid()) }, reqOpts.headers || {});
       if (reqOpts.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
       const resp = await doFetch(url, Object.assign({}, reqOpts, { headers, credentials: "same-origin" }));
+      const rawText = await resp.text().catch(() => "");
       let data = {};
-      try { data = await resp.json(); } catch {}
-      if (!resp.ok) {
-        const err = new Error(data.message || `Request failed (${resp.status})`);
+      try { data = rawText ? JSON.parse(rawText) : {}; } catch {}
+      if (!resp.ok || data.success === false) {
+        const fallbackMsg = rawText && rawText.length < 240 && !/^\s*</.test(rawText)
+          ? rawText.trim()
+          : `Request failed (HTTP ${resp.status})`;
+        const err = new Error(data.message || data.error || fallbackMsg);
         err.status = resp.status;
         err.data = data;
         throw err;
@@ -174,6 +178,15 @@
 
     function closeModal() { document.getElementById("ldm4Modal")?.remove(); }
 
+    function rescanMissingBadges() {
+      try { window.erpMissingTracker?.rescan?.(host); } catch {}
+      try {
+        window.requestAnimationFrame(() => {
+          try { window.erpMissingTracker?.rescan?.(host); } catch {}
+        });
+      } catch {}
+    }
+
     function openConfirmModal({ title, bodyText, confirmLabel, onConfirm }) {
       closeModal();
       const bg = document.createElement("div");
@@ -182,7 +195,10 @@
       bg.innerHTML = `
         <div class="ldm4-modal" role="dialog" aria-modal="true">
           <div class="ldm4-modal-head"><h4>${esc(title)}</h4><button type="button" class="ldm4-btn is-xs" data-x="1">×</button></div>
-          <div class="ldm4-modal-body">${esc(bodyText)}</div>
+          <div class="ldm4-modal-body">
+            <div>${esc(bodyText)}</div>
+            <div id="cfErr" class="ldm4-notice is-error" style="margin-top:10px;border:1px solid #fca5a5;" hidden></div>
+          </div>
           <div class="ldm4-modal-foot">
             <button type="button" class="ldm4-btn" data-x="1">Cancel</button>
             <button type="button" class="ldm4-btn is-danger" id="cfYes">${esc(confirmLabel || "Delete")}</button>
@@ -191,12 +207,28 @@
       `;
       bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
       document.body.appendChild(bg);
-      bg.querySelector("#cfYes")?.addEventListener("click", async () => {
-        try { await onConfirm(); closeModal(); } catch (err) { setStatus(err.message, "error"); }
+      const yesBtn = bg.querySelector("#cfYes");
+      const errBox = bg.querySelector("#cfErr");
+      yesBtn?.addEventListener("click", async () => {
+        if (yesBtn.disabled) return;
+        const origLabel = yesBtn.textContent;
+        yesBtn.disabled = true;
+        yesBtn.textContent = "Deleting...";
+        if (errBox) { errBox.hidden = true; errBox.textContent = ""; }
+        try {
+          await onConfirm();
+          closeModal();
+        } catch (err) {
+          const msg = err?.message || "Delete failed.";
+          if (errBox) { errBox.textContent = msg; errBox.hidden = false; }
+          setStatus(msg, "error");
+          yesBtn.disabled = false;
+          yesBtn.textContent = origLabel;
+        }
       });
     }
 
-    function openAddMasterModal({ title, codePlaceholder, nameLabel, onSave }) {
+    function openAddMasterModal({ title, codePlaceholder, codeLabel, nameLabel, initialName, showDescription, openFullLabel, onOpenFull, onSave }) {
       closeModal();
       const bg = document.createElement("div");
       bg.className = "ldm4-modal-bg";
@@ -204,26 +236,62 @@
       bg.innerHTML = `
         <div class="ldm4-modal" role="dialog" aria-modal="true">
           <div class="ldm4-modal-head"><h4>${esc(title)}</h4><button type="button" class="ldm4-btn is-xs" data-x="1">×</button></div>
-          <div class="ldm4-modal-body">
-            <div class="ldm4-grid" style="grid-template-columns:1fr;border:1px solid #cbd5e1;">
-              <div class="ldm4-row"><label class="ldm4-lbl">Code</label><div class="ldm4-ctrl"><input id="amCode" placeholder="${esc(codePlaceholder)}"></div></div>
-              <div class="ldm4-row"><label class="ldm4-lbl">${esc(nameLabel)} *</label><div class="ldm4-ctrl"><input id="amName" placeholder="Enter name" autofocus></div></div>
+          <form id="amForm" novalidate>
+            <div class="ldm4-modal-body">
+              <div id="amErr" class="ldm4-notice is-error" style="margin-bottom:8px;border:1px solid #fca5a5;" hidden></div>
+              <div class="ldm4-grid" style="grid-template-columns:1fr;border:1px solid #cbd5e1;">
+                <div class="ldm4-row"><label class="ldm4-lbl" for="amCode">${esc(codeLabel || "Code")}</label><div class="ldm4-ctrl"><input id="amCode" type="text" maxlength="40" placeholder="${esc(codePlaceholder || "Auto generated")}"></div></div>
+                <div class="ldm4-row"><label class="ldm4-lbl" for="amName">${esc(nameLabel)} *</label><div class="ldm4-ctrl"><input id="amName" type="text" maxlength="120" value="${esc(initialName || "")}" placeholder="Enter name"></div></div>
+                ${showDescription ? `<div class="ldm4-row"><label class="ldm4-lbl" for="amDesc">Description</label><div class="ldm4-ctrl"><textarea id="amDesc" maxlength="300" placeholder="Optional description"></textarea></div></div>` : ""}
+              </div>
             </div>
-          </div>
-          <div class="ldm4-modal-foot">
-            <button type="button" class="ldm4-btn" data-x="1">Cancel</button>
-            <button type="button" class="ldm4-btn is-save" id="amSave">Save &amp; Select</button>
-          </div>
+            <div class="ldm4-modal-foot" style="justify-content:space-between;">
+              <div>${openFullLabel ? `<button type="button" class="ldm4-btn is-xs" id="amOpenFull">${esc(openFullLabel)}</button>` : ""}</div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="ldm4-btn" data-x="1">Cancel</button>
+                <button type="submit" class="ldm4-btn is-save" id="amSave">Save &amp; Select</button>
+              </div>
+            </div>
+          </form>
         </div>
       `;
       bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
       document.body.appendChild(bg);
-      bg.querySelector("#amSave")?.addEventListener("click", async () => {
-        const name = bg.querySelector("#amName").value.trim();
-        const code = bg.querySelector("#amCode").value.trim();
-        if (!name) return setStatus(`${nameLabel} is required.`, "error");
-        try { await onSave({ code, name }); closeModal(); } catch (err) { setStatus(err.message, "error"); }
+      const errBox = bg.querySelector("#amErr");
+      const saveBtn = bg.querySelector("#amSave");
+      const showModalErr = (msg) => {
+        if (errBox) { errBox.textContent = msg; errBox.hidden = false; }
+        setStatus(msg, "error");
+      };
+      bg.querySelector("#amOpenFull")?.addEventListener("click", () => {
+        closeModal();
+        if (typeof onOpenFull === "function") onOpenFull();
       });
+      bg.querySelector("#amForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (saveBtn.disabled) return;
+        const name = bg.querySelector("#amName").value.trim();
+        const code = bg.querySelector("#amCode").value.trim().toUpperCase();
+        const description = showDescription ? (bg.querySelector("#amDesc")?.value.trim() || "") : "";
+        if (!name) {
+          showModalErr(`${nameLabel} is required.`);
+          bg.querySelector("#amName")?.focus();
+          return;
+        }
+        if (errBox) { errBox.hidden = true; errBox.textContent = ""; }
+        const origLabel = saveBtn.textContent;
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+        try {
+          await onSave({ code, name, description });
+          closeModal();
+        } catch (err) {
+          showModalErr(err?.message || "Save failed.");
+          saveBtn.disabled = false;
+          saveBtn.textContent = origLabel;
+        }
+      });
+      setTimeout(() => bg.querySelector("#amName")?.focus(), 20);
     }
 
     function render() {
@@ -439,7 +507,7 @@
           </div>
         `).join("")
           : `<div class="ldm4-combo-item" style="color:#64748b;pointer-events:none;">No active lead sources found in LSM-01</div>`)
-          + `<div class="ldm4-combo-add" id="fSrcQuickAdd">+ Open LSM-01 Lead Source Master</div>`;
+          + `<div class="ldm4-combo-add" id="fSrcQuickAdd">+ Quick-Create Lead Source (LSM-01)</div>`;
         srcList.hidden = false;
         srcList.querySelectorAll(".ldm4-combo-item[data-sc]").forEach((el) => {
           el.addEventListener("mousedown", (e) => {
@@ -449,6 +517,7 @@
             srcInput.value = el.dataset.sc;
             srcNameEl.value = el.dataset.sn;
             srcList.hidden = true;
+            rescanMissingBadges();
           });
         });
         srcList.querySelector("#fSrcQuickAdd")?.addEventListener("mousedown", (e) => { e.preventDefault(); srcList.hidden = true; openAddSource(); });
@@ -461,6 +530,7 @@
         state.draft.source_name = exact ? exact.source_name : "";
         srcNameEl.value = state.draft.source_name;
         renderSrcList();
+        rescanMissingBadges();
       });
       srcInput.addEventListener("blur", () => setTimeout(() => { srcList.hidden = true; }, 160));
       body.querySelector("#fSrcAddBtn")?.addEventListener("click", openAddSource);
@@ -468,19 +538,42 @@
       function canOpenMaster(resourceCode) {
         const sec = window.erpSecurity;
         if (!sec || typeof sec.can !== "function") return true;
+        if (typeof sec.isSuperAdmin === "function" && sec.isSuperAdmin()) return true;
+        if (window.erpPreviewDemo?.active) return true;
+        const mstTab = document.querySelector('.erp-nav-tab[data-module-code="MST"]');
+        const hasMstTab = Boolean(mstTab && !mstTab.disabled && !mstTab.hidden);
         if (resourceCode === "MST_MODULE") {
-          const mstTab = document.querySelector('.erp-nav-tab[data-module-code="MST"]');
-          if (mstTab && !mstTab.disabled && !mstTab.hidden) return true;
+          if (hasMstTab) return true;
           return Boolean(
             sec.can("MST_LEAD_SOURCE", "OPEN") ||
+            sec.can("MST_LEAD_SOURCE", "ENTRY") ||
+            sec.can("MST_LEAD_SOURCE", "VIEW") ||
             sec.can("MST_BRANCH", "OPEN") ||
             sec.can("MST_CUSTOMER", "OPEN")
           );
         }
-        const mstTab = document.querySelector('.erp-nav-tab[data-module-code="MST"]');
-        if (sec.can(resourceCode, "CREATE") || sec.can(resourceCode, "OPEN") || sec.can(resourceCode, "VIEW")) return true;
-        // Fallback: if MST tab is enabled for Super Admin / preview user, allow opening
-        return Boolean(mstTab && !mstTab.disabled && !mstTab.hidden && window.erpPreviewDemo?.active);
+        if (
+          sec.can(resourceCode, "CREATE") ||
+          sec.can(resourceCode, "ENTRY") ||
+          sec.can(resourceCode, "OPEN") ||
+          sec.can(resourceCode, "VIEW") ||
+          sec.can(resourceCode, "EDIT")
+        ) {
+          return true;
+        }
+        if (resourceCode === "MST_LEAD_SOURCE") {
+          return Boolean(
+            hasMstTab ||
+            sec.can("CRM_LEAD", "ENTRY") ||
+            sec.can("CRM_LEAD", "CREATE") ||
+            sec.can("CRM_LEAD", "VIEW") ||
+            sec.can("CRM_LEAD_CHANNEL", "ENTRY") ||
+            sec.can("CRM_LEAD_CHANNEL", "VIEW") ||
+            sec.can("OPS_ENQUIRY", "ENTRY") ||
+            sec.can("OPS_ENQUIRY", "VIEW")
+          );
+        }
+        return hasMstTab;
       }
 
       async function refreshLinkedMasters(msg = "") {
@@ -489,7 +582,7 @@
           // Re-sync selected Source Name strictly against refreshed Active LSM-01 records
           if (state.draft.source_code) {
             const matchedSrc = state.sources.find((s) => s.source_code.toUpperCase() === state.draft.source_code.toUpperCase());
-            state.draft.source_name = matchedSrc ? matchedSrc.source_name : "";
+            state.draft.source_name = matchedSrc ? matchedSrc.source_name : state.draft.source_name;
           }
           // Re-sync selected Enquiry Type strictly against refreshed Active ETP-01 records
           if (state.draft.enquiry_type_code) {
@@ -498,15 +591,11 @@
           }
           if (msg) setStatus(msg, "info");
           render();
+          rescanMissingBadges();
         } catch {}
       }
 
-      function openAddSource() {
-        syncDraft();
-        if (!canOpenMaster("MST_LEAD_SOURCE")) {
-          setStatus("You do not have permission to open Lead Source Master (LSM-01).", "error");
-          return;
-        }
+      function openFullLeadSourceMaster() {
         if (typeof window.erpLeadSourceMaster === "function") {
           window.erpLeadSourceMaster({
             api: typeof opts.api === "function" ? opts.api : undefined,
@@ -522,6 +611,58 @@
         } else {
           setStatus("Lead Source Master (LSM-01) is unavailable.", "error");
         }
+      }
+
+      function openAddSource() {
+        syncDraft();
+        if (!canOpenMaster("MST_LEAD_SOURCE")) {
+          setStatus("You do not have permission to open Lead Source Master (LSM-01).", "error");
+          return;
+        }
+        const typedRaw = srcInput?.value?.trim() || "";
+        const prefillName = typedRaw && !/^SRC-\d+$/i.test(typedRaw) && !state.sources.some((s) => s.source_code.toUpperCase() === typedRaw.toUpperCase())
+          ? typedRaw
+          : "";
+        openAddMasterModal({
+          title: "Quick-Create Lead Source (LSM-01)",
+          codeLabel: "Source ID",
+          codePlaceholder: "Auto-generated (SRC-XXX)",
+          nameLabel: "Source Name",
+          initialName: prefillName,
+          showDescription: true,
+          openFullLabel: "Open Full LSM-01 ↗",
+          onOpenFull: openFullLeadSourceMaster,
+          async onSave({ code, name, description }) {
+            const payload = {
+              source_name: name,
+              source_description: description
+            };
+            if (code) payload.source_code = code;
+            const res = await apiJson("/api/ldm-leads/sources", {
+              method: "POST",
+              body: JSON.stringify(payload)
+            });
+            const item = res.item || res.source;
+            if (!item || !item.source_code) {
+              throw new Error("Server did not return the saved Lead Source record.");
+            }
+            await loadMeta();
+            if (!state.sources.some((s) => s.source_code.toUpperCase() === item.source_code.toUpperCase())) {
+              state.sources.push(item);
+            }
+            state.draft.source_code = item.source_code;
+            state.draft.source_name = item.source_name;
+            window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target: "lead_source", record: item } }));
+            setStatus(
+              res.existing
+                ? `Selected existing Active source ${item.source_code} — ${item.source_name}.`
+                : `Created & selected ${item.source_code} — ${item.source_name} in LSM-01.`,
+              "success"
+            );
+            render();
+            rescanMissingBadges();
+          }
+        });
       }
 
       // Enquiry Type searchable combo (strictly Active ETP-01 records in Group 03)
@@ -739,7 +880,7 @@
     // ---------- TABS 3, 4, 5: REGISTER / DUPLICATES / REJECTED (With MULTI-SELECT & BULK DELETE!) ----------
     function renderListTab(body, statusName) {
       const selCount = state.selectedIds.size;
-      const allChecked = state.rows.length > 0 && state.rows.every((r) => state.selectedIds.has(r.lead_id));
+      const allChecked = state.rows.length > 0 && state.rows.every((r) => state.selectedIds.has(Number(r.lead_id)));
 
       body.innerHTML = `
         <div class="ldm4-tbl-card">
@@ -782,7 +923,7 @@
               <tbody>
                 ${state.rows.length ? state.rows.map((r) => `
                   <tr>
-                    <td class="ldm4-chk-col"><input type="checkbox" class="lr-row-chk" data-id="${r.lead_id}" ${state.selectedIds.has(r.lead_id) ? "checked" : ""}></td>
+                    <td class="ldm4-chk-col"><input type="checkbox" class="lr-row-chk" data-id="${Number(r.lead_id)}" ${state.selectedIds.has(Number(r.lead_id)) ? "checked" : ""}></td>
                     <td class="ldm4-mono">${esc(r.lead_code)}</td>
                     <td><span class="ldm4-mono">${esc(r.source_code)}</span><div style="font-size:10px;color:#475569;">${esc(r.source_name)}</div></td>
                     <td><strong>${esc(r.business_name || "—")}</strong>${r.source_record_ref ? `<div style="font-size:10px;color:#64748b;">Ref: ${esc(r.source_record_ref)}</div>` : ""}</td>
@@ -822,7 +963,7 @@
       body.querySelector("#lrExport")?.addEventListener("click", () => downloadFile(`/api/ldm-leads/excel/export.xlsx?status=${encodeURIComponent(statusName)}`, `RAJA_ERP_${statusName}_Leads.xlsx`));
 
       body.querySelector("#lrChkAll")?.addEventListener("change", (e) => {
-        if (e.target.checked) state.rows.forEach((r) => state.selectedIds.add(r.lead_id));
+        if (e.target.checked) state.rows.forEach((r) => state.selectedIds.add(Number(r.lead_id)));
         else state.selectedIds.clear();
         render();
       });
@@ -836,16 +977,18 @@
       });
 
       body.querySelector("#lrDelSelected")?.addEventListener("click", () => {
-        const ids = [...state.selectedIds];
+        const ids = [...state.selectedIds].map((n) => Number(n)).filter((n) => Number.isSafeInteger(n) && n > 0);
         if (!ids.length) return;
         openConfirmModal({
           title: `Delete ${ids.length} Selected Lead(s)?`,
-          bodyText: `This will permanently delete the ${ids.length} selected record(s) from the ${statusName} tab.`,
+          bodyText: `This will permanently delete the ${ids.length} selected record(s) from the ${statusName} tab. This action cannot be undone.`,
           confirmLabel: `Delete ${ids.length} Lead(s)`,
           async onConfirm() {
             const res = await apiJson("/api/ldm-leads/bulk-delete", { method: "POST", body: JSON.stringify({ ids }) });
-            await loadList(statusName);
-            setStatus(`Deleted ${res.deleted} selected record(s).`, "success");
+            if (res.counts) state.counts = res.counts;
+            state.selectedIds.clear();
+            await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
+            setStatus(`Deleted ${res.deleted ?? 0} selected record(s).`, "success");
             render();
           }
         });
@@ -854,12 +997,14 @@
       body.querySelector("#lrClearTab")?.addEventListener("click", () => {
         openConfirmModal({
           title: `Clear Entire ${statusName} Tab?`,
-          bodyText: `This will permanently delete all records currently in the ${statusName} tab (${state.rows.length} shown).`,
-          confirmLabel: "Clear Tab",
+          bodyText: `This will permanently delete all records currently in the ${statusName} tab (${state.rows.length} shown). This action cannot be undone.`,
+          confirmLabel: `Clear ${state.rows.length} Record(s)`,
           async onConfirm() {
             const res = await apiJson("/api/ldm-leads/clear-tab", { method: "POST", body: JSON.stringify({ record_status: statusName }) });
-            await loadList(statusName);
-            setStatus(`Cleared ${res.deleted} record(s) from ${statusName} tab.`, "success");
+            if (res.counts) state.counts = res.counts;
+            state.selectedIds.clear();
+            await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
+            setStatus(`Cleared ${res.deleted ?? 0} record(s) from ${statusName} tab.`, "success");
             render();
           }
         });
@@ -873,26 +1018,37 @@
           state.draft = Object.assign({}, r);
           state.tab = "entry";
           render();
+          rescanMissingBadges();
         });
       });
       body.querySelectorAll("[data-restore]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           try {
             await apiJson(`/api/ldm-leads/${btn.dataset.restore}/status`, { method: "POST", body: JSON.stringify({ record_status: "Active" }) });
-            await loadList(statusName);
+            await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
             setStatus("Lead restored to Lead Register.", "success");
             render();
           } catch (e) { setStatus(e.message, "error"); }
         });
       });
       body.querySelectorAll("[data-del]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          try {
-            await apiJson(`/api/ldm-leads/${btn.dataset.del}`, { method: "DELETE" });
-            await loadList(statusName);
-            setStatus("Lead deleted.", "success");
-            render();
-          } catch (e) { setStatus(e.message, "error"); }
+        btn.addEventListener("click", () => {
+          const delId = Number(btn.dataset.del);
+          const row = state.rows.find((x) => Number(x.lead_id) === delId);
+          const label = row ? `${row.lead_code}${row.business_name ? " — " + row.business_name : ""}` : `#${delId}`;
+          openConfirmModal({
+            title: `Delete Lead ${row?.lead_code || "#" + delId}?`,
+            bodyText: `This will permanently delete lead ${label} from the ${statusName} tab.`,
+            confirmLabel: "Delete Lead",
+            async onConfirm() {
+              const res = await apiJson(`/api/ldm-leads/${delId}`, { method: "DELETE" });
+              if (res.counts) state.counts = res.counts;
+              state.selectedIds.delete(delId);
+              await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
+              setStatus(`Deleted lead ${label}.`, "success");
+              render();
+            }
+          });
         });
       });
     }
@@ -912,6 +1068,7 @@
           state.draft.source_name = matchedSrc ? matchedSrc.source_name : "";
         }
         render();
+        rescanMissingBadges();
       } catch {}
     };
     window.addEventListener("erp:master-updated", onExternalMasterUpdate);

@@ -1096,7 +1096,9 @@ const resourcesCatalog = [
     { resource_code: "MST_CUSTOMER", module_code: "MST", module_name: "MASTER", resource_name: "Customer Master", resource_type: "FORM", display_order: 3 },
     { resource_code: "OPS_ENQUIRY", module_code: "CRM", module_name: "CRM", resource_name: "Enquiry Form", resource_type: "FORM", display_order: 4 },
     { resource_code: "CRM_LEAD_CHANNEL", module_code: "CRM", module_name: "CRM", resource_name: "Lead Channel Master (LCH-01)", resource_type: "FORM", display_order: 5 },
-    { resource_code: "HRA_EMPLOYEE", module_code: "HRA", module_name: "HRA", resource_name: "Employee Master (EMP-01)", resource_type: "FORM", display_order: 6 }
+    { resource_code: "CRM_LEAD", module_code: "CRM", module_name: "CRM", resource_name: "Lead Management (LDM-01)", resource_type: "FORM", display_order: 6 },
+    { resource_code: "MST_LEAD_SOURCE", module_code: "MST", module_name: "MASTER", resource_name: "Lead Source Master (LSM-01)", resource_type: "FORM", display_order: 7 },
+    { resource_code: "HRA_EMPLOYEE", module_code: "HRA", module_name: "HRA", resource_name: "Employee Master (EMP-01)", resource_type: "FORM", display_order: 8 }
 ];
 
 const resourceActions = [
@@ -1105,6 +1107,8 @@ const resourceActions = [
     ["MST_CUSTOMER", "ENTRY"], ["MST_CUSTOMER", "VIEW"], ["MST_CUSTOMER", "EDIT"],
     ["OPS_ENQUIRY", "ENTRY"], ["OPS_ENQUIRY", "VIEW"], ["OPS_ENQUIRY", "EDIT"],
     ["CRM_LEAD_CHANNEL", "ENTRY"], ["CRM_LEAD_CHANNEL", "VIEW"], ["CRM_LEAD_CHANNEL", "EDIT"],
+    ["CRM_LEAD", "ENTRY"], ["CRM_LEAD", "VIEW"], ["CRM_LEAD", "EDIT"], ["CRM_LEAD", "DELETE"],
+    ["MST_LEAD_SOURCE", "ENTRY"], ["MST_LEAD_SOURCE", "VIEW"], ["MST_LEAD_SOURCE", "EDIT"], ["MST_LEAD_SOURCE", "DELETE"],
     ["HRA_EMPLOYEE", "ENTRY"], ["HRA_EMPLOYEE", "VIEW"], ["HRA_EMPLOYEE", "EDIT"]
 ];
 
