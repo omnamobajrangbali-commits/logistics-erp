@@ -539,6 +539,27 @@ async function fetchLookupStatusCounts(pool, cid, target) {
       error: res.error
     };
   }
+  if (BY_SLUG[target]) {
+    const res = await safeQuery(
+      pool,
+      `SELECT COUNT(*)::int AS total_count,
+              COUNT(*) FILTER (WHERE status='ACTIVE')::int AS active_count,
+              COUNT(*) FILTER (WHERE status='DRAFT')::int AS draft_count,
+              COUNT(*) FILTER (WHERE status='INACTIVE')::int AS inactive_count
+       FROM public.erp_std_master_records
+       WHERE company_id=$1 AND master_slug=$2`,
+      [cid, target],
+      `counts_${target}`
+    );
+    const row = res.rows?.[0] || {};
+    return {
+      totalCount: Number(row.total_count) || 0,
+      activeCount: Number(row.active_count) || 0,
+      draftCount: Number(row.draft_count) || 0,
+      inactiveCount: Number(row.inactive_count) || 0,
+      error: res.error
+    };
+  }
   const result = await fetchLookupResult(pool, cid, target, { activeOnly: false, limit: 1000 });
   const recs = result.records || [];
   return {
