@@ -1513,3 +1513,282 @@ html[data-erp-layout="simple"] .ldm4-ctrl textarea { border-radius: 4px; height:
   .ldm4-shell .ldm4-sidebar.is-collapsed .ldm4-nav-lbl { display: inline; }
   .ldm4-shell .ldm4-sidebar.is-collapsed .ldm4-nav-short { display: none; }
 }
+
+/* ============================================================================
+   SEARCHABLE + ADDABLE COMBOBOX, SEPARATE DATE + DAY SLOT & DATA STRUCTURE CARD
+   ============================================================================ */
+.ldm4-combo {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.ldm4-combo-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 6px 28px 6px 8px;
+  font-size: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  box-sizing: border-box;
+}
+
+.ldm4-combo-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+
+.ldm4-combo-arrow {
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  bottom: 1px;
+  width: 24px;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0 3px 3px 0;
+}
+
+.ldm4-combo-arrow:hover {
+  background: #f1f5f9;
+  color: #0f2b4c;
+}
+
+.ldm4-combo-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 950;
+  max-height: 230px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+  border-radius: 5px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+  padding: 3px 0;
+}
+
+.ldm4-combo-list[hidden] {
+  display: none !important;
+}
+
+.ldm4-combo-opt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #0f172a;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.ldm4-combo-opt:hover,
+.ldm4-combo-opt.is-hi {
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+
+.ldm4-combo-opt.is-sel {
+  font-weight: 700;
+  background: #e0f2fe;
+  color: #0c4a6e;
+}
+
+.ldm4-combo-sub {
+  font-size: 10.5px;
+  color: #64748b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ldm4-combo-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  border-top: 1px solid #e2e8f0;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 10px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.ldm4-combo-add:hover,
+.ldm4-combo-add.is-hi {
+  background: #dcfce7;
+}
+
+.ldm4-combo-empty {
+  padding: 7px 10px;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.ldm4-date-slot-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.85fr) minmax(200px, 1.15fr);
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+
+.ldm4-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ldm4-btn-ghost-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ldm4-btn-ghost-light:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+
+.ldm4-struct-card {
+  margin-top: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  overflow: hidden;
+}
+
+.ldm4-struct-head {
+  padding: 7px 12px;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ldm4-struct-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.ldm4-struct-box {
+  background: #ffffff;
+  border: 1px solid #dce3ec;
+  border-top: 3px solid #0f2b4c;
+  border-radius: 5px;
+  padding: 8px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ldm4-struct-box.is-act { border-top-color: #0f766e; }
+.ldm4-struct-box.is-opt { border-top-color: #7c3aed; }
+.ldm4-struct-box.is-aud { border-top-color: #b45309; }
+.ldm4-struct-box.is-route { border-top-color: #1d4ed8; }
+
+.ldm4-struct-box h6 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #0f2b4c;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.ldm4-struct-box code {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-bottom: 4px;
+}
+
+.ldm4-struct-box p {
+  margin: 0;
+  font-size: 11.5px;
+  color: #334155;
+  line-height: 1.42;
+}
+
+.ldm4-slot-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ldm4-opt-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 8px;
+}
+
+.ldm4-opt-pill {
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #f5f3ff;
+  color: #5b21b6;
+  border: 1px solid #ddd6fe;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .ldm4-date-slot-row {
+    grid-template-columns: 1fr;
+  }
+}
+

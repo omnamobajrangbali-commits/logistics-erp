@@ -386,16 +386,39 @@ const WORKFLOW_STAGES = new Set([
 const ACTIVITY_METHODS = new Set(["Call", "Email", "Visit"]);
 const CALL_OUTCOMES = [
   "Connected",
+  "Connected — Positive",
+  "Connected — Quote Requested",
+  "Connected — Call Back Later",
   "No Answer",
   "Busy",
   "Switched Off",
   "Not Reachable",
   "Invalid Number",
   "Wrong Number",
-  "Callback Requested"
+  "Callback Requested",
+  "Voicemail Left",
+  "Gatekeeper Blocked"
 ];
-const EMAIL_OUTCOMES = ["Sent", "Response Received", "Bounced", "Invalid Email"];
-const VISIT_OUTCOMES = ["Person Met", "Person Unavailable", "Incorrect Address"];
+const EMAIL_OUTCOMES = [
+  "Sent",
+  "Response Received",
+  "Interested — Replied",
+  "Rate Requested",
+  "Auto-Reply / Out of Office",
+  "Bounced",
+  "Invalid Email",
+  "Unsubscribed / Opt-out"
+];
+const VISIT_OUTCOMES = [
+  "Person Met",
+  "Meeting Completed",
+  "Quote Requested",
+  "Person Unavailable",
+  "Gate Denied",
+  "Rescheduled",
+  "Incorrect Address",
+  "Office Closed"
+];
 const OUTCOMES_BY_METHOD = {
   Call: CALL_OUTCOMES,
   Email: EMAIL_OUTCOMES,
@@ -403,9 +426,19 @@ const OUTCOMES_BY_METHOD = {
 };
 const DISQUALIFY_REASONS = [
   "Invalid Contact",
+  "Wrong Number / Not Relevant",
   "Incorrect Information",
   "Irrelevant Business",
   "Permanently Not Interested",
+  "Budget / Price Mismatch",
+  "Competitor Contract Active",
+  "Service Not Offered (Lane/Mode)",
+  "Too Small Volume",
+  "Duplicate Lead",
+  "Company Closed / Inactive",
+  "No Response After Max Attempts",
+  "Location Out of Service Area",
+  "Payment / Credit Risk",
   "Other Reason"
 ];
 const VERIFICATION_STATUSES = [
@@ -413,8 +446,81 @@ const VERIFICATION_STATUSES = [
   "Format Checked Only",
   "Partially Verified",
   "Verified",
-  "Needs Correction"
+  "Verified Working (Call)",
+  "Verified Working (Email)",
+  "Verified Working (Visit)",
+  "Awaiting Confirmation",
+  "Needs Correction",
+  "Invalid Contact",
+  "Duplicate Confirmed",
+  "Do Not Contact"
 ];
+const TIME_OF_DAY_SLOTS = [
+  "Early Morning (05:00–07:00)",
+  "Morning (07:00–09:00)",
+  "Morning Office Start (09:00–10:30)",
+  "Late Morning (10:30–12:00)",
+  "Noon / Midday (12:00–13:30)",
+  "Lunch Hours (13:00–14:30)",
+  "Early Afternoon (14:00–15:30)",
+  "Afternoon (15:00–16:30)",
+  "Late Afternoon (16:30–18:00)",
+  "Evening (18:00–19:30)",
+  "Late Evening (19:30–21:00)",
+  "Night (21:00–23:00)",
+  "Late Night (23:00–05:00)",
+  "Business Hours (09:00–18:00)",
+  "First Half (Before 13:00)",
+  "Second Half (After 13:00)",
+  "Next Working Day",
+  "Weekend",
+  "Any Time",
+  "Flexible / Client Convenience"
+];
+const DEFAULT_DESIGNATIONS = [
+  "Owner / Proprietor",
+  "Managing Director (MD)",
+  "Director",
+  "CEO / Founder",
+  "CFO",
+  "COO",
+  "Vice President (VP)",
+  "General Manager (GM)",
+  "Operations Manager",
+  "Logistics Manager",
+  "Supply Chain Manager",
+  "Dispatch Manager",
+  "Warehouse Manager",
+  "Fleet Manager",
+  "Procurement / Purchase Manager",
+  "Purchase Head",
+  "Admin Manager",
+  "Sales Manager",
+  "Branch Manager",
+  "Plant Head",
+  "Factory Manager",
+  "Commercial Manager",
+  "Finance / Accounts Manager",
+  "Import / Export Manager",
+  "Project Manager",
+  "Executive / Coordinator",
+  "Dispatch Executive",
+  "Purchase Executive",
+  "Accounts Executive",
+  "Reception / Front Desk",
+  "Office Assistant",
+  "Broker / Agent",
+  "Other"
+];
+const CUSTOM_OPTION_CATEGORIES = new Set([
+  "time_slot",
+  "designation",
+  "verification_status",
+  "disqualify_reason",
+  "outcome_call",
+  "outcome_email",
+  "outcome_visit"
+]);
 
 let schemaReady = false;
 let schemaPromise = null;
@@ -425,7 +531,7 @@ function getMemStore(cid) {
   const k = String(cid || 1);
   if (!memStores.has(k)) {
     memStores.set(k, {
-      seq: { lead: 0, src: DEFAULT_SOURCES.length, enq: DEFAULT_ENQUIRY_TYPES.length, act: 0, hist: 0 },
+      seq: { lead: 0, src: DEFAULT_SOURCES.length, enq: DEFAULT_ENQUIRY_TYPES.length, act: 0, hist: 0, opt: 0, emp: DEFAULT_EMPLOYEES.length },
       sources: DEFAULT_SOURCES.map((s, i) => ({
         source_id: i + 1,
         source_code: s.source_code,
@@ -440,6 +546,7 @@ function getMemStore(cid) {
         status: "ACTIVE"
       })),
       employees: DEFAULT_EMPLOYEES.map((emp) => ({ ...emp })),
+      customOptions: [],
       leads: [],
       activities: [],
       history: []
@@ -1138,7 +1245,10 @@ async function ensureSchema(pool) {
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS closed_by VARCHAR(120) DEFAULT ''`,
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS original_snapshot JSONB`,
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS last_activity_at TIMESTAMPTZ`,
-        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS last_activity_outcome VARCHAR(80) DEFAULT ''`
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS last_activity_outcome VARCHAR(80) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS communication_time_slot VARCHAR(80) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS follow_up_date DATE`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS follow_up_time_slot VARCHAR(80) DEFAULT ''`
       ];
       for (const q of alters) {
         try {
@@ -1156,6 +1266,8 @@ async function ensureSchema(pool) {
           lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
           lead_code VARCHAR(40) DEFAULT '',
           communication_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          communication_date DATE,
+          time_of_day_slot VARCHAR(80) DEFAULT '',
           method VARCHAR(24) NOT NULL,
           contact_person VARCHAR(180) DEFAULT '',
           contact_detail_used VARCHAR(180) DEFAULT '',
@@ -1163,6 +1275,8 @@ async function ensureSchema(pool) {
           discussion_remarks TEXT DEFAULT '',
           next_action VARCHAR(240) DEFAULT '',
           follow_up_at TIMESTAMPTZ,
+          follow_up_date DATE,
+          follow_up_time_slot VARCHAR(80) DEFAULT '',
           assigned_employee_id BIGINT,
           assigned_employee_name VARCHAR(160) DEFAULT '',
           routed_from_stage VARCHAR(40) DEFAULT '',
@@ -1171,6 +1285,10 @@ async function ensureSchema(pool) {
           recorded_by_user_id BIGINT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )`,
+        `ALTER TABLE public.ldm_lead_activities ADD COLUMN IF NOT EXISTS communication_date DATE`,
+        `ALTER TABLE public.ldm_lead_activities ADD COLUMN IF NOT EXISTS time_of_day_slot VARCHAR(80) DEFAULT ''`,
+        `ALTER TABLE public.ldm_lead_activities ADD COLUMN IF NOT EXISTS follow_up_date DATE`,
+        `ALTER TABLE public.ldm_lead_activities ADD COLUMN IF NOT EXISTS follow_up_time_slot VARCHAR(80) DEFAULT ''`,
         `CREATE INDEX IF NOT EXISTS ix_ldm_act_company_lead ON public.ldm_lead_activities (company_id, lead_id, communication_at DESC)`,
         `CREATE TABLE IF NOT EXISTS public.ldm_lead_history (
           history_id BIGSERIAL PRIMARY KEY,
@@ -1186,7 +1304,16 @@ async function ensureSchema(pool) {
           actor_user_id BIGINT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )`,
-        `CREATE INDEX IF NOT EXISTS ix_ldm_hist_company_lead ON public.ldm_lead_history (company_id, lead_id, created_at DESC)`
+        `CREATE INDEX IF NOT EXISTS ix_ldm_hist_company_lead ON public.ldm_lead_history (company_id, lead_id, created_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS public.ldm_custom_options (
+          option_id BIGSERIAL PRIMARY KEY,
+          company_id BIGINT NOT NULL,
+          category VARCHAR(48) NOT NULL,
+          value VARCHAR(160) NOT NULL,
+          created_by VARCHAR(120) DEFAULT '',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS ux_ldm_custom_opt_ci ON public.ldm_custom_options (company_id, category, LOWER(TRIM(value)))`
       ];
       for (const ddl of childDdls) {
         try {
@@ -1377,7 +1504,7 @@ async function fetchEmployees(pool, cid, dbActive) {
       `SELECT ${idCol} AS employee_id, ${codeCol} AS employee_code, ${nameCol} AS full_name, ${desigCol} AS designation
        FROM public.employees ${companyClause}
        ORDER BY ${nameCol} ASC
-       LIMIT 500`,
+       LIMIT 5000`,
       params
     );
     return (r.rows || []).filter((e) => e.full_name);
@@ -1385,6 +1512,138 @@ async function fetchEmployees(pool, cid, dbActive) {
     console.warn("[LDM-EMP-FETCH]", err?.code || "", err?.message || err);
     return [];
   }
+}
+
+function dedupeCi(list) {
+  const seen = new Set();
+  const out = [];
+  for (const item of list || []) {
+    const v = cleanStr(item, 160);
+    if (!v) continue;
+    const k = v.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(v);
+  }
+  return out;
+}
+
+async function fetchMergedWorkflowOptions(pool, cid, dbActive) {
+  const rows = !dbActive
+    ? (getMemStore(cid).customOptions || [])
+    : (await pool.query(
+        `SELECT category, value FROM public.ldm_custom_options WHERE company_id=$1 ORDER BY value ASC`,
+        [cid]
+      ).catch(() => ({ rows: [] }))).rows || [];
+
+  const byCat = {};
+  for (const r of rows) {
+    const c = String(r.category || "").toLowerCase();
+    if (!byCat[c]) byCat[c] = [];
+    byCat[c].push(r.value);
+  }
+
+  return {
+    outcomesByMethod: {
+      Call: dedupeCi([...CALL_OUTCOMES, ...(byCat.outcome_call || [])]),
+      Email: dedupeCi([...EMAIL_OUTCOMES, ...(byCat.outcome_email || [])]),
+      Visit: dedupeCi([...VISIT_OUTCOMES, ...(byCat.outcome_visit || [])])
+    },
+    disqualifyReasons: dedupeCi([...DISQUALIFY_REASONS, ...(byCat.disqualify_reason || [])]),
+    verificationStatuses: dedupeCi([...VERIFICATION_STATUSES, ...(byCat.verification_status || [])]),
+    timeSlots: dedupeCi([...TIME_OF_DAY_SLOTS, ...(byCat.time_slot || [])]),
+    designations: dedupeCi([...DEFAULT_DESIGNATIONS, ...(byCat.designation || [])])
+  };
+}
+
+async function ensureCustomOption(pool, cid, dbActive, category, value, actor = "System") {
+  const cat = String(category || "").toLowerCase();
+  const val = cleanStr(value, 160);
+  if (!CUSTOM_OPTION_CATEGORIES.has(cat) || !val) return false;
+  const builtin = cat === "time_slot" ? TIME_OF_DAY_SLOTS
+    : cat === "designation" ? DEFAULT_DESIGNATIONS
+    : cat === "verification_status" ? VERIFICATION_STATUSES
+    : cat === "disqualify_reason" ? DISQUALIFY_REASONS
+    : cat === "outcome_call" ? CALL_OUTCOMES
+    : cat === "outcome_email" ? EMAIL_OUTCOMES
+    : cat === "outcome_visit" ? VISIT_OUTCOMES
+    : [];
+  if (builtin.some((x) => x.toLowerCase() === val.toLowerCase())) return false;
+  if (!dbActive) {
+    const st = getMemStore(cid);
+    if (!Array.isArray(st.customOptions)) st.customOptions = [];
+    if (st.customOptions.some((o) => o.category === cat && String(o.value).toLowerCase() === val.toLowerCase())) return false;
+    st.customOptions.push({ option_id: ++st.seq.opt, company_id: cid, category: cat, value: val, created_by: actor });
+    invalidateLdmMetaCache(cid);
+    return true;
+  }
+  const ins = await pool.query(
+    `INSERT INTO public.ldm_custom_options (company_id, category, value, created_by)
+     VALUES ($1,$2,$3,$4)
+     ON CONFLICT (company_id, category, LOWER(TRIM(value))) DO NOTHING`,
+    [cid, cat, val, cleanStr(actor, 120)]
+  ).catch(() => ({ rowCount: 0 }));
+  if (ins.rowCount > 0) invalidateLdmMetaCache(cid);
+  return ins.rowCount > 0;
+}
+
+function outcomeCategoryForMethod(methodName) {
+  const m = String(methodName || "Call").toLowerCase();
+  if (m === "email") return "outcome_email";
+  if (m === "visit") return "outcome_visit";
+  return "outcome_call";
+}
+
+function classifyActivityOutcomeRoute(leadRow, methodName, outcome, nextMobInvalid, nextEmailInvalid) {
+  const prevStage = deriveWorkflowStage(leadRow);
+  let nextMobStatus = String(leadRow.mobile_verified_status || "");
+  let nextEmailStatus = String(leadRow.email_verified_status || "");
+  let mobInv = Boolean(nextMobInvalid);
+  let emInv = Boolean(nextEmailInvalid);
+  let nextStage = prevStage;
+  const outLow = String(outcome || "").toLowerCase();
+
+  if (methodName === "Call") {
+    if (/^connected/i.test(outcome)) {
+      nextMobStatus = "VERIFIED_WORKING";
+      mobInv = false;
+      nextStage = "RESPONDED";
+    } else if (/invalid number|wrong number/i.test(outLow)) {
+      mobInv = true;
+      nextMobStatus = "INVALID_CONFIRMED";
+      const hasAltMob = hasUsableMobile(leadRow.alternate_mobile, false);
+      const hasEm = hasUsableEmail(leadRow.email_id, emInv) || hasUsableEmail(leadRow.alternate_email, false);
+      nextStage = (hasAltMob || hasEm) ? "AWAITING_RESPONSE" : "DATA_CORRECTION";
+    } else if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage)) {
+      nextStage = "AWAITING_RESPONSE";
+    }
+  } else if (methodName === "Email") {
+    if (/response received|replied|interested|rate requested/i.test(outLow)) {
+      nextEmailStatus = "VERIFIED_WORKING";
+      emInv = false;
+      nextStage = "RESPONDED";
+    } else if (/bounced|invalid email/i.test(outLow)) {
+      emInv = true;
+      nextEmailStatus = /bounced/i.test(outLow) ? "BOUNCED" : "INVALID_CONFIRMED";
+      const hasMob = hasUsableMobile(leadRow.contact_number, mobInv) || hasUsableMobile(leadRow.alternate_mobile, false);
+      const hasAltEm = hasUsableEmail(leadRow.alternate_email, false);
+      nextStage = (hasMob || hasAltEm) ? "AWAITING_RESPONSE" : "DATA_CORRECTION";
+    } else if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION", "RESPONDED"].includes(prevStage)) {
+      nextStage = "AWAITING_RESPONSE";
+    }
+  } else if (methodName === "Visit") {
+    if (/person met|meeting completed|quote requested/i.test(outLow)) {
+      nextStage = "RESPONDED";
+    } else if (/incorrect address/i.test(outLow)) {
+      const csAfter = computeContactStatuses({ ...leadRow, mobile_invalid: mobInv, email_invalid: emInv });
+      nextStage = csAfter.has_any_usable_contact
+        ? (["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage) ? prevStage : "AWAITING_RESPONSE")
+        : "DATA_CORRECTION";
+    } else if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage)) {
+      nextStage = "AWAITING_RESPONSE";
+    }
+  }
+  return { nextStage, nextMobStatus, nextEmailStatus, mobInv, emInv };
 }
 
 async function fetchAllLeads(pool, cid, dbActive) {
@@ -1471,6 +1730,9 @@ function normalizeOutRow(r) {
     verification_status: r.verification_status || "Pending Verification",
     next_action: r.next_action || "",
     follow_up_at: r.follow_up_at ? String(r.follow_up_at) : "",
+    follow_up_date: r.follow_up_date ? String(r.follow_up_date).slice(0, 10) : (r.follow_up_at ? String(r.follow_up_at).slice(0, 10) : ""),
+    follow_up_time_slot: r.follow_up_time_slot || "",
+    communication_time_slot: r.communication_time_slot || "",
     is_overdue: overdue,
     assigned_employee_id: r.assigned_employee_id ? Number(r.assigned_employee_id) : null,
     assigned_employee_name: r.assigned_employee_name || "",
@@ -1943,6 +2205,144 @@ async function buildValidationReportWorkbook(reportRows) {
   return wb.xlsx.writeBuffer();
 }
 
+async function buildActivityTemplateWorkbook(employees, wfMeta) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "RAJA ERP";
+  const ws = wb.addWorksheet("Activity_Qualification_Import");
+  ws.columns = [
+    { header: "Lead ID *", key: "lead_code", width: 16 },
+    { header: "Activity Date (YYYY-MM-DD)", key: "communication_date", width: 22 },
+    { header: "Time of Day Slot", key: "time_of_day_slot", width: 28 },
+    { header: "Method (Call/Email/Visit)", key: "method", width: 20 },
+    { header: "Outcome", key: "outcome", width: 26 },
+    { header: "Contact Detail Used", key: "contact_detail_used", width: 22 },
+    { header: "Person Spoken / Contacted", key: "contact_person", width: 22 },
+    { header: "Designation", key: "contact_person_designation", width: 24 },
+    { header: "Assigned Employee (EMP-01)", key: "assigned_employee", width: 26 },
+    { header: "Next Action", key: "next_action", width: 24 },
+    { header: "Next Follow-up Date (YYYY-MM-DD)", key: "follow_up_date", width: 24 },
+    { header: "Follow-up Time Slot", key: "follow_up_time_slot", width: 28 },
+    { header: "Discussion Remarks", key: "discussion_remarks", width: 32 },
+    { header: "Verification Status", key: "verification_status", width: 24 },
+    { header: "Nature of Business", key: "nature_of_business", width: 22 },
+    { header: "Business Requirement", key: "business_requirement", width: 28 },
+    { header: "Closure Outcome (Qualified/Disqualified/Deferred)", key: "closure_outcome", width: 30 },
+    { header: "Qualification / Disqualification Reason", key: "closure_reason", width: 28 },
+    { header: "Closure Remarks", key: "closure_remarks", width: 28 }
+  ];
+  ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F2B4C" } };
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+
+  const addRefSheet = (name, headerColor, cols, items) => {
+    const sh = wb.addWorksheet(name);
+    sh.columns = cols;
+    sh.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    sh.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: headerColor } };
+    sh.views = [{ state: "frozen", ySplit: 1 }];
+    items.forEach((it) => sh.addRow(it));
+    return Math.max(2, items.length + 1);
+  };
+
+  const empItems = (employees || []).map((e) => ({
+    code: safeExcelCell(e.employee_code || ""),
+    name: safeExcelCell(e.full_name || ""),
+    desig: safeExcelCell(e.designation || "")
+  }));
+  const empEnd = addRefSheet("Employees_EMP01", "FF0F766E", [
+    { header: "Code", key: "code", width: 14 },
+    { header: "Employee Name", key: "name", width: 28 },
+    { header: "Designation", key: "desig", width: 24 }
+  ], empItems.length ? empItems : [{ code: "", name: "(Add employees in EMP-01)", desig: "" }]);
+
+  const slotEnd = addRefSheet("Time_Slots", "FF1D4ED8", [{ header: "Time of Day Slot", key: "v", width: 32 }], (wfMeta.timeSlots || TIME_OF_DAY_SLOTS).map((v) => ({ v: safeExcelCell(v) })));
+  const allOutcomes = dedupeCi([
+    ...(wfMeta.outcomesByMethod?.Call || []),
+    ...(wfMeta.outcomesByMethod?.Email || []),
+    ...(wfMeta.outcomesByMethod?.Visit || [])
+  ]);
+  const outEnd = addRefSheet("Outcomes", "FF7C3AED", [{ header: "Outcome", key: "v", width: 30 }], allOutcomes.map((v) => ({ v: safeExcelCell(v) })));
+  const desigEnd = addRefSheet("Designations", "FF0369A1", [{ header: "Designation", key: "v", width: 30 }], (wfMeta.designations || DEFAULT_DESIGNATIONS).map((v) => ({ v: safeExcelCell(v) })));
+  const verEnd = addRefSheet("Verification_Statuses", "FF15803D", [{ header: "Verification Status", key: "v", width: 28 }], (wfMeta.verificationStatuses || VERIFICATION_STATUSES).map((v) => ({ v: safeExcelCell(v) })));
+  const rsnEnd = addRefSheet("Closure_Reasons", "FFB45309", [{ header: "Qualification / Disqualification Reason", key: "v", width: 34 }], (wfMeta.disqualifyReasons || DISQUALIFY_REASONS).map((v) => ({ v: safeExcelCell(v) })));
+
+  for (let r = 2; r <= 301; r++) {
+    ws.getCell(`B${r}`).numFmt = "yyyy-mm-dd";
+    ws.getCell(`K${r}`).numFmt = "yyyy-mm-dd";
+    ws.getCell(`C${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`Time_Slots!$A$2:$A$${slotEnd}`] };
+    ws.getCell(`D${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`"Call,Email,Visit"`] };
+    ws.getCell(`E${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`Outcomes!$A$2:$A$${outEnd}`] };
+    ws.getCell(`H${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`Designations!$A$2:$A$${desigEnd}`] };
+    ws.getCell(`I${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`Employees_EMP01!$B$2:$B$${empEnd}`] };
+    ws.getCell(`L${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`Time_Slots!$A$2:$A$${slotEnd}`] };
+    ws.getCell(`N${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`Verification_Statuses!$A$2:$A$${verEnd}`] };
+    ws.getCell(`Q${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`"Qualified,Disqualified,Deferred"`] };
+    ws.getCell(`R${r}`).dataValidation = { type: "list", allowBlank: true, formulae: [`Closure_Reasons!$A$2:$A$${rsnEnd}`] };
+  }
+
+  addRefSheet("Instructions", "FF193247", [
+    { header: "Section / Column", key: "col", width: 34 },
+    { header: "Where Data Goes & Rules", key: "rule", width: 82 }
+  ], [
+    { col: "Lead ID *", rule: "Required existing Lead Code (e.g. LD-202701-0001). Matches row in public.leads." },
+    { col: "Activity Date + Time of Day Slot", rule: "Separate Date (YYYY-MM-DD) & Day Slot (Morning, Afternoon, Evening, etc.) -> saved to public.ldm_lead_activities. New custom Time Slots are auto-added to dropdowns!" },
+    { col: "Method + Outcome", rule: "Call / Email / Visit -> logs activity & auto-routes lead stage (Connected/Person Met/Response Received -> Responded; Invalid/Bounced -> Data Correction or Awaiting; others -> Awaiting Response). New custom Outcomes are auto-added!" },
+    { col: "Designation + Verification Status", rule: "Updates public.leads contact/verification fields. Any new Designation or Verification Status typed in Excel is automatically saved to company dropdowns!" },
+    { col: "Assigned Employee (EMP-01)", rule: "Matches by Employee Name or Code from Employees_EMP01 tab -> updates Lead Owner & Activity Owner." },
+    { col: "Closure Outcome + Reason", rule: "Qualified -> Qualified tab | Disqualified (Reason required) -> Disqualified tab | Deferred (Follow-up Date required) -> Deferred/Nurture tab. New custom Reasons are auto-added!" },
+    { col: "Audit History", rule: "Every row writes an immutable audit log entry in public.ldm_lead_history." }
+  ]);
+  return wb.xlsx.writeBuffer();
+}
+
+async function buildActivityExportWorkbook(rows) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "RAJA ERP";
+  const ws = wb.addWorksheet("Lead_Activities");
+  ws.columns = [
+    { header: "Activity ID", key: "activity_code", width: 14 },
+    { header: "Lead ID", key: "lead_code", width: 16 },
+    { header: "Activity Date", key: "communication_date", width: 14 },
+    { header: "Time of Day Slot", key: "time_of_day_slot", width: 26 },
+    { header: "Method", key: "method", width: 10 },
+    { header: "Outcome", key: "outcome", width: 24 },
+    { header: "Contact Person", key: "contact_person", width: 20 },
+    { header: "Contact Detail Used", key: "contact_detail_used", width: 22 },
+    { header: "Assigned Employee", key: "assigned_employee_name", width: 22 },
+    { header: "Next Action", key: "next_action", width: 24 },
+    { header: "Follow-up Date", key: "follow_up_date", width: 14 },
+    { header: "Follow-up Time Slot", key: "follow_up_time_slot", width: 26 },
+    { header: "From Stage", key: "routed_from_stage", width: 18 },
+    { header: "To Stage", key: "routed_to_stage", width: 18 },
+    { header: "Discussion Remarks", key: "discussion_remarks", width: 34 },
+    { header: "Recorded By", key: "recorded_by", width: 16 }
+  ];
+  ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F2B4C" } };
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+  for (const a of rows || []) {
+    ws.addRow({
+      activity_code: safeExcelCell(a.activity_code),
+      lead_code: safeExcelCell(a.lead_code),
+      communication_date: safeExcelCell(a.communication_date ? String(a.communication_date).slice(0, 10) : (a.communication_at ? String(a.communication_at).slice(0, 10) : "")),
+      time_of_day_slot: safeExcelCell(a.time_of_day_slot || ""),
+      method: safeExcelCell(a.method),
+      outcome: safeExcelCell(a.outcome),
+      contact_person: safeExcelCell(a.contact_person),
+      contact_detail_used: safeExcelCell(a.contact_detail_used),
+      assigned_employee_name: safeExcelCell(a.assigned_employee_name),
+      next_action: safeExcelCell(a.next_action),
+      follow_up_date: safeExcelCell(a.follow_up_date ? String(a.follow_up_date).slice(0, 10) : (a.follow_up_at ? String(a.follow_up_at).slice(0, 10) : "")),
+      follow_up_time_slot: safeExcelCell(a.follow_up_time_slot || ""),
+      routed_from_stage: safeExcelCell(a.routed_from_stage),
+      routed_to_stage: safeExcelCell(a.routed_to_stage),
+      discussion_remarks: safeExcelCell(a.discussion_remarks),
+      recorded_by: safeExcelCell(a.recorded_by)
+    });
+  }
+  return wb.xlsx.writeBuffer();
+}
+
 function mapExcelRow(ws, row, colMap, sourceMapByCode, enquiryMapByName, enquiryMapByCode) {
   const item = {
     lead_code: "",
@@ -2072,10 +2472,11 @@ async function handleRequest(ctx) {
       if (cached) {
         return sendJson(res, 200, cached);
       }
-      const [{ sources, enquiryTypes }, employees, counts] = await Promise.all([
+      const [{ sources, enquiryTypes }, employees, counts, workflowMeta] = await Promise.all([
         fetchMasters(pool, cid, dbActive, meName, meId),
         fetchEmployees(pool, cid, dbActive),
-        fetchTabCounts(pool)
+        fetchTabCounts(pool),
+        fetchMergedWorkflowOptions(pool, cid, dbActive)
       ]);
       const payload = {
         success: true,
@@ -2083,14 +2484,410 @@ async function handleRequest(ctx) {
         enquiryTypes,
         employees,
         counts,
-        workflowMeta: {
-          outcomesByMethod: OUTCOMES_BY_METHOD,
-          disqualifyReasons: DISQUALIFY_REASONS,
-          verificationStatuses: VERIFICATION_STATUSES
-        }
+        workflowMeta
       };
       setCachedMeta(cid, payload);
       return sendJson(res, 200, payload);
+    }
+
+    // 1b. Quick-Add Custom Dropdown Option (time_slot | designation | verification_status | disqualify_reason | outcome_call | outcome_email | outcome_visit)
+    if (method === "POST" && urlPath === "/api/ldm-leads/options") {
+      const b = await readBody(req, 32 * 1024);
+      const category = cleanStr(b.category, 48).toLowerCase();
+      const value = cleanStr(b.value, 160);
+      if (!CUSTOM_OPTION_CATEGORIES.has(category)) return deny(res, 400, "Invalid option category.");
+      if (!value) return deny(res, 400, "Option value is required.");
+      await ensureCustomOption(pool, cid, dbActive, category, value, meName);
+      const workflowMeta = await fetchMergedWorkflowOptions(pool, cid, dbActive);
+      return sendJson(res, 201, { success: true, category, value, workflowMeta });
+    }
+
+    // 1c. Quick-Add Employee directly into EMP-01 (public.employees or preview memStore)
+    if (method === "POST" && urlPath === "/api/ldm-leads/employees") {
+      const b = await readBody(req, 32 * 1024);
+      const fullName = cleanStr(b.full_name || b.name, 160);
+      const designation = cleanStr(b.designation, 120);
+      if (!fullName) return deny(res, 400, "Employee name is required.");
+      if (designation) await ensureCustomOption(pool, cid, dbActive, "designation", designation, meName);
+      if (!dbActive) {
+        const st = getMemStore(cid);
+        const dup = st.employees.find((e) => String(e.full_name || "").toLowerCase() === fullName.toLowerCase());
+        if (dup) return sendJson(res, 200, { success: true, employee: dup, employees: st.employees, existing: true });
+        const id = ++st.seq.emp;
+        const emp = { employee_id: id, employee_code: `EMP-${String(id).padStart(3, "0")}`, full_name: fullName, designation };
+        st.employees.push(emp);
+        return sendJson(res, 201, { success: true, employee: emp, employees: st.employees });
+      }
+      const cols = await getTableColumns(pool, "employees");
+      if (!cols) return deny(res, 400, "EMP-01 employees table is not initialized yet.");
+      const nameCol = cols.has("full_name") ? "full_name" : (cols.has("employee_name") ? "employee_name" : (cols.has("name") ? "name" : null));
+      const idCol = cols.has("employee_id") ? "employee_id" : (cols.has("id") ? "id" : null);
+      if (!nameCol || !idCol) return deny(res, 400, "Unsupported employees table structure.");
+      const ex = await pool.query(
+        `SELECT ${idCol} AS employee_id, ${cols.has("employee_code") ? "employee_code" : "''::text AS employee_code"}, ${nameCol} AS full_name, ${cols.has("designation") ? "designation" : "''::text AS designation"}
+         FROM public.employees
+         WHERE ${cols.has("company_id") ? "company_id=$1 AND " : ""}LOWER(TRIM(${nameCol}))=LOWER(TRIM($${cols.has("company_id") ? 2 : 1}))
+         LIMIT 1`,
+        cols.has("company_id") ? [cid, fullName] : [fullName]
+      );
+      if (ex.rowCount) {
+        const employees = await fetchEmployees(pool, cid, true);
+        return sendJson(res, 200, { success: true, employee: ex.rows[0], employees, existing: true });
+      }
+      const seqRes = cols.has("employee_code")
+        ? await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(employee_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.employees${cols.has("company_id") ? " WHERE company_id=$1" : ""}`, cols.has("company_id") ? [cid] : [])
+        : { rows: [{ n: 1 }] };
+      const empCode = `EMP-${String(Number(seqRes.rows[0]?.n || 1)).padStart(3, "0")}`;
+      const insCols = [];
+      const insVals = [];
+      const addCol = (col, val) => { if (cols.has(col)) { insCols.push(col); insVals.push(val); } };
+      addCol("company_id", cid);
+      addCol("employee_code", empCode);
+      addCol(nameCol, fullName);
+      addCol("designation", designation);
+      addCol("status", "ACTIVE");
+      addCol("created_by", meName);
+      const ph = insVals.map((_, i) => `$${i + 1}`).join(",");
+      const ins = await pool.query(
+        `INSERT INTO public.employees (${insCols.join(",")}) VALUES (${ph})
+         RETURNING ${idCol} AS employee_id, ${cols.has("employee_code") ? "employee_code" : "''::text AS employee_code"}, ${nameCol} AS full_name, ${cols.has("designation") ? "designation" : "''::text AS designation"}`,
+        insVals
+      );
+      invalidateLdmMetaCache(cid);
+      const employees = await fetchEmployees(pool, cid, true);
+      return sendJson(res, 201, { success: true, employee: ins.rows[0], employees });
+    }
+
+    // 1d. Activity / Follow-up / Verification / Qualification Excel Template (8 sheets!)
+    if (method === "GET" && urlPath === "/api/ldm-leads/activity/excel/template.xlsx") {
+      const [employees, wfMeta] = await Promise.all([
+        fetchEmployees(pool, cid, dbActive),
+        fetchMergedWorkflowOptions(pool, cid, dbActive)
+      ]);
+      const buf = Buffer.from(await buildActivityTemplateWorkbook(employees, wfMeta));
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="Lead_Activity_Import_Template.xlsx"',
+        "Content-Length": String(buf.length),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store"
+      });
+      res.end(buf);
+      return true;
+    }
+
+    // 1e. Export All Logged Activities (.xlsx)
+    if (method === "GET" && urlPath === "/api/ldm-leads/activity/excel/export.xlsx") {
+      const rows = !dbActive
+        ? getMemStore(cid).activities
+        : (await pool.query(
+            `SELECT * FROM public.ldm_lead_activities WHERE company_id=$1 ORDER BY communication_at DESC, activity_id DESC LIMIT 10000`,
+            [cid]
+          ).catch(() => ({ rows: [] }))).rows || [];
+      const buf = Buffer.from(await buildActivityExportWorkbook(rows));
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="RAJA_ERP_Lead_Activities.xlsx"',
+        "Content-Length": String(buf.length),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store"
+      });
+      res.end(buf);
+      return true;
+    }
+
+    // 1f. Activity / Follow-up / Verification / Qualification Excel Preview & Commit (auto-adds new custom dropdown options!)
+    if (method === "POST" && urlPath === "/api/ldm-leads/activity/excel/upload") {
+      const b = await readBody(req, 8 * 1024 * 1024);
+      const fileBase64 = String(b.fileBase64 || "").trim();
+      const mode = String(b.mode || "preview").toLowerCase();
+      if (!fileBase64) return deny(res, 400, "Excel file data is required.");
+      const buf = Buffer.from(fileBase64.includes(",") ? fileBase64.split(",").pop() : fileBase64, "base64");
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(buf);
+      const ws = wb.getWorksheet("Activity_Qualification_Import") || wb.worksheets[0];
+      if (!ws) return deny(res, 400, "No worksheet found in uploaded Activity Excel.");
+
+      const mapActHdr = (h) => {
+        const k = cleanStr(h, 80).toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (/^leadid|^leadcode/.test(k)) return "lead_code";
+        if (/activitydate|commdate|communicationdate/.test(k)) return "communication_date";
+        if (/timeofdayslot|activityslot|timeslot|commtimeslot/.test(k) && !/follow/.test(k)) return "time_of_day_slot";
+        if (/^method/.test(k)) return "method";
+        if (/^outcome$/.test(k)) return "outcome";
+        if (/contactdetail/.test(k)) return "contact_detail_used";
+        if (/personspoken|contactperson/.test(k)) return "contact_person";
+        if (/designation/.test(k)) return "contact_person_designation";
+        if (/assignedemp|owner/.test(k)) return "assigned_employee";
+        if (/nextaction/.test(k)) return "next_action";
+        if (/followupdate/.test(k)) return "follow_up_date";
+        if (/followuptime|followupslot/.test(k)) return "follow_up_time_slot";
+        if (/discussion|activityremark/.test(k)) return "discussion_remarks";
+        if (/verificationstatus/.test(k)) return "verification_status";
+        if (/natureofbusiness/.test(k)) return "nature_of_business";
+        if (/businessrequirement|requirement/.test(k)) return "business_requirement";
+        if (/closureoutcome|qualificationoutcome/.test(k)) return "closure_outcome";
+        if (/closurereason|disqualif|reason/.test(k)) return "closure_reason";
+        if (/closureremark/.test(k)) return "closure_remarks";
+        return "";
+      };
+      const colMap = {};
+      ws.getRow(1).eachCell((cell, col) => {
+        const key = mapActHdr(readCellText(cell));
+        if (key) colMap[col] = key;
+      });
+      if (!Object.values(colMap).includes("lead_code")) {
+        return deny(res, 400, "Unrecognized Activity Excel headers. Download Lead_Activity_Import_Template.xlsx first.");
+      }
+
+      const [leadsAll, employees, wfMeta] = await Promise.all([
+        fetchLeadsForDedup(pool, cid, dbActive),
+        fetchEmployees(pool, cid, dbActive),
+        fetchMergedWorkflowOptions(pool, cid, dbActive)
+      ]);
+      const leadByCode = new Map(leadsAll.map((l) => [String(l.lead_code || "").trim().toUpperCase(), l]));
+      const empByName = new Map(employees.map((e) => [String(e.full_name || "").trim().toLowerCase(), e]));
+      const empByCode = new Map(employees.filter((e) => e.employee_code).map((e) => [String(e.employee_code).trim().toUpperCase(), e]));
+
+      const previewRows = [];
+      const validRows = [];
+      const newCustomOptions = [];
+      const seenOpt = new Set();
+      const noteOpt = (cat, val) => {
+        const v = cleanStr(val, 160);
+        if (!v) return;
+        const k = `${cat}||${v.toLowerCase()}`;
+        if (seenOpt.has(k)) return;
+        const existingList = cat === "time_slot" ? wfMeta.timeSlots
+          : cat === "designation" ? wfMeta.designations
+          : cat === "verification_status" ? wfMeta.verificationStatuses
+          : cat === "disqualify_reason" ? wfMeta.disqualifyReasons
+          : cat === "outcome_call" ? wfMeta.outcomesByMethod.Call
+          : cat === "outcome_email" ? wfMeta.outcomesByMethod.Email
+          : wfMeta.outcomesByMethod.Visit;
+        if (!existingList.some((x) => x.toLowerCase() === v.toLowerCase())) {
+          seenOpt.add(k);
+          newCustomOptions.push({ category: cat, value: v });
+        }
+      };
+
+      ws.eachRow((row, rowNum) => {
+        if (rowNum === 1) return;
+        const r = {};
+        let hasAny = false;
+        Object.entries(colMap).forEach(([col, key]) => {
+          if (key === "communication_date" || key === "follow_up_date") {
+            r[key] = parseDateIso(row.getCell(Number(col)).value) || "";
+          } else {
+            r[key] = cleanStr(readCellText(row.getCell(Number(col))), key.includes("remark") || key.includes("requirement") ? 1500 : 180);
+          }
+          if (r[key]) hasAny = true;
+        });
+        if (!hasAny) return;
+        const lc = String(r.lead_code || "").toUpperCase();
+        const leadRow = leadByCode.get(lc);
+        if (!leadRow) {
+          previewRows.push({ row_no: rowNum, lead_code: lc, status: "ERROR", message: `Lead ID "${lc || "(blank)"}" not found.` });
+          return;
+        }
+        const empRaw = cleanStr(r.assigned_employee, 160);
+        const empMatch = empRaw ? (empByCode.get(empRaw.toUpperCase()) || empByName.get(empRaw.toLowerCase()) || null) : null;
+        const methodName = ACTIVITY_METHODS.has(r.method) ? r.method : (r.outcome ? "Call" : "");
+        const closureLow = String(r.closure_outcome || "").toLowerCase();
+        if (closureLow === "disqualified" && !r.closure_reason) {
+          previewRows.push({ row_no: rowNum, lead_code: lc, status: "ERROR", message: "Disqualified requires a Closure Reason." });
+          return;
+        }
+        if (/^(deferred|nurture)/.test(closureLow) && !r.follow_up_date) {
+          previewRows.push({ row_no: rowNum, lead_code: lc, status: "ERROR", message: "Deferred / Nurture requires a Follow-up Date." });
+          return;
+        }
+        if (r.time_of_day_slot) noteOpt("time_slot", r.time_of_day_slot);
+        if (r.follow_up_time_slot) noteOpt("time_slot", r.follow_up_time_slot);
+        if (r.contact_person_designation) noteOpt("designation", r.contact_person_designation);
+        if (r.verification_status) noteOpt("verification_status", r.verification_status);
+        if (r.closure_reason) noteOpt("disqualify_reason", r.closure_reason);
+        if (methodName && r.outcome) noteOpt(outcomeCategoryForMethod(methodName), r.outcome);
+        validRows.push({ row_no: rowNum, leadRow, r, methodName, empMatch });
+        previewRows.push({
+          row_no: rowNum,
+          lead_code: lc,
+          company: leadRow.company_name || "",
+          status: "READY",
+          action: [
+            r.outcome ? `${methodName}: ${r.outcome}` : "",
+            r.verification_status ? `Verify: ${r.verification_status}` : "",
+            r.closure_outcome ? `Close: ${r.closure_outcome}` : ""
+          ].filter(Boolean).join(" | ") || "Update details",
+          message: empRaw && !empMatch ? `Employee "${empRaw}" not in EMP-01 (kept unchanged)` : "Valid"
+        });
+      });
+
+      if (mode === "preview") {
+        return sendJson(res, 200, {
+          success: true,
+          mode: "preview",
+          summary: {
+            total: previewRows.length,
+            readyCount: validRows.length,
+            errorCount: previewRows.filter((p) => p.status === "ERROR").length,
+            newOptionsCount: newCustomOptions.length
+          },
+          newCustomOptions,
+          rows: previewRows
+        });
+      }
+
+      // Commit mode — auto-register new custom options first, then apply all updates cleanly!
+      for (const opt of newCustomOptions) {
+        await ensureCustomOption(pool, cid, dbActive, opt.category, opt.value, meName);
+      }
+      let activitiesLogged = 0, leadsUpdated = 0;
+      const nowIso = new Date().toISOString();
+      for (const item of validRows) {
+        const { leadRow, r, methodName, empMatch } = item;
+        const leadId = Number(leadRow.lead_id);
+        const prevStage = deriveWorkflowStage(leadRow);
+        let nextStage = prevStage;
+        let nextMobStatus = String(leadRow.mobile_verified_status || "");
+        let nextEmailStatus = String(leadRow.email_verified_status || "");
+        let mobInv = Boolean(leadRow.mobile_invalid);
+        let emInv = Boolean(leadRow.email_invalid);
+        const commDate = r.communication_date || nowIso.slice(0, 10);
+        const commIso = parseDateTimeIso(commDate) || nowIso;
+        const fuDate = r.follow_up_date || null;
+        const fuIso = fuDate ? (parseDateTimeIso(fuDate) || null) : null;
+        const empId = empMatch ? Number(empMatch.employee_id) : (Number(leadRow.assigned_employee_id) || null);
+        const empName = empMatch ? empMatch.full_name : (leadRow.assigned_employee_name || "");
+
+        if (methodName && r.outcome) {
+          const rt = classifyActivityOutcomeRoute(leadRow, methodName, r.outcome, mobInv, emInv);
+          nextStage = rt.nextStage;
+          nextMobStatus = rt.nextMobStatus;
+          nextEmailStatus = rt.nextEmailStatus;
+          mobInv = rt.mobInv;
+          emInv = rt.emInv;
+        }
+        const closureLow = String(r.closure_outcome || "").toLowerCase();
+        let closureLabel = leadRow.closure_outcome || "";
+        if (closureLow === "qualified") { nextStage = "QUALIFIED"; closureLabel = "Qualified"; }
+        else if (closureLow === "disqualified") { nextStage = "DISQUALIFIED"; closureLabel = "Disqualified"; }
+        else if (/^(deferred|nurture)/.test(closureLow)) { nextStage = "DEFERRED"; closureLabel = "Deferred / Nurture"; }
+
+        if (!dbActive) {
+          const st = getMemStore(cid);
+          if (methodName && r.outcome) {
+            const aid = ++st.seq.act;
+            st.activities.unshift({
+              activity_id: aid, activity_code: `ACT-${String(aid).padStart(5, "0")}`,
+              company_id: cid, lead_id: leadId, lead_code: leadRow.lead_code || "",
+              communication_at: commIso, communication_date: commDate, time_of_day_slot: r.time_of_day_slot || "",
+              method: methodName, contact_person: r.contact_person || leadRow.contact_person_name || "",
+              contact_detail_used: r.contact_detail_used || "", outcome: r.outcome,
+              discussion_remarks: r.discussion_remarks || "", next_action: r.next_action || "",
+              follow_up_at: fuIso, follow_up_date: fuDate, follow_up_time_slot: r.follow_up_time_slot || "",
+              assigned_employee_id: empId, assigned_employee_name: empName,
+              routed_from_stage: prevStage, routed_to_stage: nextStage,
+              recorded_by: meName, recorded_by_user_id: meId, created_at: nowIso
+            });
+            activitiesLogged++;
+          }
+          Object.assign(leadRow, {
+            workflow_stage: nextStage,
+            record_status: stageToRecordStatus(nextStage),
+            mobile_invalid: mobInv, email_invalid: emInv,
+            mobile_verified_status: nextMobStatus || leadRow.mobile_verified_status,
+            email_verified_status: nextEmailStatus || leadRow.email_verified_status,
+            contact_person_designation: r.contact_person_designation || leadRow.contact_person_designation,
+            verification_status: r.verification_status || leadRow.verification_status,
+            nature_of_business: r.nature_of_business || leadRow.nature_of_business,
+            business_requirement: r.business_requirement || leadRow.business_requirement,
+            next_action: r.next_action || leadRow.next_action,
+            follow_up_at: fuIso || leadRow.follow_up_at,
+            follow_up_date: fuDate || leadRow.follow_up_date,
+            follow_up_time_slot: r.follow_up_time_slot || leadRow.follow_up_time_slot,
+            communication_time_slot: r.time_of_day_slot || leadRow.communication_time_slot,
+            assigned_employee_id: empId, assigned_employee_name: empName,
+            closure_outcome: closureLabel,
+            closure_reason: r.closure_reason || leadRow.closure_reason,
+            closure_remarks: r.closure_remarks || leadRow.closure_remarks,
+            last_activity_at: (methodName && r.outcome) ? commIso : leadRow.last_activity_at,
+            last_activity_outcome: (methodName && r.outcome) ? `${methodName}: ${r.outcome}` : leadRow.last_activity_outcome,
+            updated_at: nowIso
+          });
+          leadsUpdated++;
+        } else {
+          if (methodName && r.outcome) {
+            const seqAct = await pool.query(`SELECT COALESCE(MAX(activity_id),0)+1 AS n FROM public.ldm_lead_activities`);
+            const actCode = `ACT-${String(Number(seqAct.rows[0]?.n || 1)).padStart(5, "0")}`;
+            await pool.query(
+              `INSERT INTO public.ldm_lead_activities (
+                activity_code, company_id, lead_id, lead_code, communication_at, communication_date, time_of_day_slot,
+                method, contact_person, contact_detail_used, outcome, discussion_remarks, next_action,
+                follow_up_at, follow_up_date, follow_up_time_slot, assigned_employee_id, assigned_employee_name,
+                routed_from_stage, routed_to_stage, recorded_by, recorded_by_user_id
+              ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6::date,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15::date,$16,$17::bigint,$18,$19,$20,$21,$22)`,
+              [actCode, cid, leadId, leadRow.lead_code || "", commIso, commDate, r.time_of_day_slot || "",
+               methodName, r.contact_person || leadRow.contact_person_name || "", r.contact_detail_used || "", r.outcome,
+               r.discussion_remarks || "", r.next_action || "", fuIso, fuDate, r.follow_up_time_slot || "",
+               empId, empName, prevStage, nextStage, meName, meId]
+            );
+            activitiesLogged++;
+          }
+          await pool.query(
+            `UPDATE public.leads
+             SET workflow_stage=$1::text, record_status=$2::text, mobile_invalid=$3::boolean, email_invalid=$4::boolean,
+                 mobile_verified_status=COALESCE(NULLIF($5::text,''), mobile_verified_status),
+                 email_verified_status=COALESCE(NULLIF($6::text,''), email_verified_status),
+                 contact_person_designation=COALESCE(NULLIF($7::text,''), contact_person_designation),
+                 verification_status=COALESCE(NULLIF($8::text,''), verification_status),
+                 nature_of_business=COALESCE(NULLIF($9::text,''), nature_of_business),
+                 business_requirement=COALESCE(NULLIF($10::text,''), business_requirement),
+                 next_action=COALESCE(NULLIF($11::text,''), next_action),
+                 follow_up_at=COALESCE($12::timestamptz, follow_up_at),
+                 follow_up_date=COALESCE($13::date, follow_up_date),
+                 follow_up_time_slot=COALESCE(NULLIF($14::text,''), follow_up_time_slot),
+                 communication_time_slot=COALESCE(NULLIF($15::text,''), communication_time_slot),
+                 assigned_employee_id=COALESCE($16::bigint, assigned_employee_id),
+                 assigned_employee_name=COALESCE(NULLIF($17::text,''), assigned_employee_name),
+                 closure_outcome=COALESCE(NULLIF($18::text,''), closure_outcome),
+                 closure_reason=COALESCE(NULLIF($19::text,''), closure_reason),
+                 closure_remarks=COALESCE(NULLIF($20::text,''), closure_remarks),
+                 last_activity_at=COALESCE($21::timestamptz, last_activity_at),
+                 last_activity_outcome=COALESCE(NULLIF($22::text,''), last_activity_outcome),
+                 updated_by=$23::text, updated_at=NOW()
+             WHERE company_id=$24::bigint AND lead_id=$25::bigint`,
+            [
+              nextStage, stageToRecordStatus(nextStage), mobInv, emInv,
+              nextMobStatus, nextEmailStatus, r.contact_person_designation || "", r.verification_status || "",
+              r.nature_of_business || "", r.business_requirement || "", r.next_action || "",
+              fuIso, fuDate, r.follow_up_time_slot || "", r.time_of_day_slot || "",
+              empId, empName, closureLabel || "", r.closure_reason || "", r.closure_remarks || "",
+              (methodName && r.outcome) ? commIso : null,
+              (methodName && r.outcome) ? `${methodName}: ${r.outcome}` : "",
+              meName, cid, leadId
+            ]
+          );
+          leadsUpdated++;
+        }
+        await appendHistory(pool, cid, dbActive, {
+          lead_id: leadId, lead_code: leadRow.lead_code || "", event_type: "ACTIVITY_EXCEL_IMPORT",
+          from_stage: prevStage, to_stage: nextStage,
+          reason: `Excel row #${item.row_no}: ${[r.outcome ? `${methodName}: ${r.outcome}` : "", r.verification_status ? `Verify: ${r.verification_status}` : "", r.closure_outcome ? `Close: ${r.closure_outcome}` : ""].filter(Boolean).join(" | ") || "Updated"}`,
+          actor_name: meName, actor_user_id: meId
+        });
+      }
+      invalidateLdmMetaCache(cid);
+      const counts = await fetchTabCounts(dbActive ? pool : null);
+      return sendJson(res, 200, {
+        success: true,
+        mode: "commit",
+        activitiesLogged,
+        leadsUpdated,
+        newOptionsAdded: newCustomOptions.length,
+        counts,
+        rows: previewRows
+      });
     }
 
     // 2. Quick-Add Enquiry Type directly into ETP-01 (Group 03 Master)
@@ -3953,12 +4750,20 @@ async function handleRequest(ctx) {
       const methodName = cleanStr(b.method, 24);
       const outcome = cleanStr(b.outcome, 80);
       if (!ACTIVITY_METHODS.has(methodName)) return deny(res, 400, "Method must be Call, Email, or Visit.");
-      if (!OUTCOMES_BY_METHOD[methodName].includes(outcome)) {
-        return deny(res, 400, `Invalid outcome "${outcome}" for ${methodName}.`);
-      }
+      if (!outcome) return deny(res, 400, "Outcome is required.");
+      // Auto-register any new custom Outcome / Time Slot so dropdown stays searchable & addable!
+      const commSlot = cleanStr(b.time_of_day_slot, 80);
+      const fuSlot = cleanStr(b.follow_up_time_slot, 80);
+      await Promise.all([
+        ensureCustomOption(pool, cid, dbActive, outcomeCategoryForMethod(methodName), outcome, meName),
+        commSlot ? ensureCustomOption(pool, cid, dbActive, "time_slot", commSlot, meName) : Promise.resolve(false),
+        fuSlot ? ensureCustomOption(pool, cid, dbActive, "time_slot", fuSlot, meName) : Promise.resolve(false)
+      ]);
 
-      const commAt = parseDateTimeIso(b.communication_at) || new Date().toISOString();
-      const followUpAt = parseDateTimeIso(b.follow_up_at);
+      const commDate = parseDateIso(b.communication_date || b.communication_at) || new Date().toISOString().slice(0, 10);
+      const commAt = parseDateTimeIso(b.communication_at || commDate) || new Date().toISOString();
+      const followUpDate = parseDateIso(b.follow_up_date || b.follow_up_at);
+      const followUpAt = followUpDate ? (parseDateTimeIso(b.follow_up_at || followUpDate) || null) : null;
       const contactPerson = cleanStr(b.contact_person || leadRow.contact_person_name, 180);
       const contactDetailUsed = cleanStr(b.contact_detail_used, 180);
       const discussionRemarks = cleanText(b.discussion_remarks, 2000);
@@ -3967,68 +4772,17 @@ async function handleRequest(ctx) {
       const empName = cleanStr(b.assigned_employee_name || leadRow.assigned_employee_name, 160);
 
       const prevStage = deriveWorkflowStage(leadRow);
-      let nextMobStatus = String(leadRow.mobile_verified_status || "");
-      let nextEmailStatus = String(leadRow.email_verified_status || "");
-      let nextMobInvalid = Boolean(leadRow.mobile_invalid);
-      let nextEmailInvalid = Boolean(leadRow.email_invalid);
-      let nextStage = prevStage;
-
-      // Determine channel verification & automatic routing
-      const usedIsAltMobile = contactDetailUsed && leadRow.alternate_mobile && normMobile(contactDetailUsed) === normMobile(leadRow.alternate_mobile);
-      const usedIsAltEmail = contactDetailUsed && leadRow.alternate_email && normEmail(contactDetailUsed) === normEmail(leadRow.alternate_email);
-
-      if (methodName === "Call") {
-        if (outcome === "Connected") {
-          if (!usedIsAltMobile) nextMobStatus = "VERIFIED_WORKING";
-          nextMobInvalid = false;
-          nextStage = "RESPONDED";
-        } else if (outcome === "Invalid Number" || outcome === "Wrong Number") {
-          if (!usedIsAltMobile) {
-            nextMobInvalid = true;
-            nextMobStatus = "INVALID_CONFIRMED";
-          }
-          const hasAltMob = hasUsableMobile(leadRow.alternate_mobile, false) && !usedIsAltMobile;
-          const hasEm = hasUsableEmail(leadRow.email_id, nextEmailInvalid) || hasUsableEmail(leadRow.alternate_email, false);
-          nextStage = (hasAltMob || hasEm) ? "AWAITING_RESPONSE" : "DATA_CORRECTION";
-        } else {
-          // No Answer, Busy, Switched Off, Not Reachable, Callback Requested
-          if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage)) {
-            nextStage = "AWAITING_RESPONSE";
-          }
-        }
-      } else if (methodName === "Email") {
-        if (outcome === "Response Received") {
-          if (!usedIsAltEmail) nextEmailStatus = "VERIFIED_WORKING";
-          nextEmailInvalid = false;
-          nextStage = "RESPONDED";
-        } else if (outcome === "Bounced" || outcome === "Invalid Email") {
-          if (!usedIsAltEmail) {
-            nextEmailInvalid = true;
-            nextEmailStatus = outcome === "Bounced" ? "BOUNCED" : "INVALID_CONFIRMED";
-          }
-          const hasMob = hasUsableMobile(leadRow.contact_number, nextMobInvalid) || hasUsableMobile(leadRow.alternate_mobile, false);
-          const hasAltEm = hasUsableEmail(leadRow.alternate_email, false) && !usedIsAltEmail;
-          nextStage = (hasMob || hasAltEm) ? "AWAITING_RESPONSE" : "DATA_CORRECTION";
-        } else {
-          // Sent
-          if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION", "RESPONDED"].includes(prevStage)) {
-            nextStage = "AWAITING_RESPONSE";
-          }
-        }
-      } else if (methodName === "Visit") {
-        if (outcome === "Person Met") {
-          nextStage = "RESPONDED";
-        } else if (outcome === "Person Unavailable") {
-          if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage)) nextStage = "AWAITING_RESPONSE";
-        } else if (outcome === "Incorrect Address") {
-          const csAfter = computeContactStatuses({ ...leadRow, mobile_invalid: nextMobInvalid, email_invalid: nextEmailInvalid });
-          nextStage = csAfter.has_any_usable_contact
-            ? (["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage) ? prevStage : "AWAITING_RESPONSE")
-            : "DATA_CORRECTION";
-        }
-      }
+      const routed = classifyActivityOutcomeRoute(leadRow, methodName, outcome, leadRow.mobile_invalid, leadRow.email_invalid);
+      const nextStage = routed.nextStage;
+      const nextMobStatus = routed.nextMobStatus;
+      const nextEmailStatus = routed.nextEmailStatus;
+      const nextMobInvalid = routed.mobInv;
+      const nextEmailInvalid = routed.emInv;
 
       const nextRecordStatus = stageToRecordStatus(nextStage);
+      const dupReasonIfCorrection = nextStage === "DATA_CORRECTION"
+        ? `DATA CORRECTION: ${methodName} — ${outcome} (no usable contact left)`
+        : "";
       const nowIso = new Date().toISOString();
       let activityRecord = null;
       let updatedLead = null;
@@ -4043,6 +4797,8 @@ async function handleRequest(ctx) {
           lead_id: leadId,
           lead_code: leadRow.lead_code || "",
           communication_at: commAt,
+          communication_date: commDate,
+          time_of_day_slot: commSlot,
           method: methodName,
           contact_person: contactPerson,
           contact_detail_used: contactDetailUsed,
@@ -4050,6 +4806,8 @@ async function handleRequest(ctx) {
           discussion_remarks: discussionRemarks,
           next_action: nextAction,
           follow_up_at: followUpAt,
+          follow_up_date: followUpDate,
+          follow_up_time_slot: fuSlot,
           assigned_employee_id: empId,
           assigned_employee_name: empName,
           routed_from_stage: prevStage,
@@ -4068,11 +4826,14 @@ async function handleRequest(ctx) {
           email_verified_status: nextEmailStatus || leadRow.email_verified_status,
           next_action: nextAction || leadRow.next_action,
           follow_up_at: followUpAt !== null ? followUpAt : leadRow.follow_up_at,
+          follow_up_date: followUpDate || leadRow.follow_up_date,
+          follow_up_time_slot: fuSlot || leadRow.follow_up_time_slot,
+          communication_time_slot: commSlot || leadRow.communication_time_slot,
           assigned_employee_id: empId,
           assigned_employee_name: empName,
           last_activity_at: commAt,
           last_activity_outcome: `${methodName}: ${outcome}`,
-          duplicate_reason: nextStage === "DATA_CORRECTION" ? `DATA CORRECTION: ${methodName} — ${outcome} (no usable contact left)` : (leadRow.duplicate_reason || ""),
+          duplicate_reason: dupReasonIfCorrection || (leadRow.duplicate_reason || ""),
           updated_at: nowIso
         });
         updatedLead = leadRow;
@@ -4081,29 +4842,45 @@ async function handleRequest(ctx) {
         const actCode = `ACT-${String(Number(seqAct.rows[0]?.n || 1)).padStart(5, "0")}`;
         const aIns = await pool.query(
           `INSERT INTO public.ldm_lead_activities (
-            activity_code, company_id, lead_id, lead_code, communication_at, method,
-            contact_person, contact_detail_used, outcome, discussion_remarks, next_action,
-            follow_up_at, assigned_employee_id, assigned_employee_name,
+            activity_code, company_id, lead_id, lead_code, communication_at, communication_date, time_of_day_slot,
+            method, contact_person, contact_detail_used, outcome, discussion_remarks, next_action,
+            follow_up_at, follow_up_date, follow_up_time_slot, assigned_employee_id, assigned_employee_name,
             routed_from_stage, routed_to_stage, recorded_by, recorded_by_user_id
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+          ) VALUES ($1,$2,$3,$4,$5::timestamptz,$6::date,$7,$8,$9,$10,$11,$12,$13,$14::timestamptz,$15::date,$16,$17::bigint,$18,$19,$20,$21,$22)
           RETURNING *`,
-          [actCode, cid, leadId, leadRow.lead_code || "", commAt, methodName, contactPerson, contactDetailUsed, outcome, discussionRemarks, nextAction, followUpAt, empId, empName, prevStage, nextStage, meName, meId]
+          [actCode, cid, leadId, leadRow.lead_code || "", commAt, commDate, commSlot, methodName, contactPerson, contactDetailUsed, outcome, discussionRemarks, nextAction, followUpAt, followUpDate, fuSlot, empId, empName, prevStage, nextStage, meName, meId]
         );
         activityRecord = aIns.rows[0];
+        // Consistent parameter casts — eliminates PostgreSQL 42P08 "inconsistent types deduced for parameter $1"!
         const lUpd = await pool.query(
           `UPDATE public.leads
-           SET workflow_stage=$1, record_status=$2, mobile_invalid=$3, email_invalid=$4,
-               mobile_verified_status=CASE WHEN $5<>'' THEN $5 ELSE mobile_verified_status END,
-               email_verified_status=CASE WHEN $6<>'' THEN $6 ELSE email_verified_status END,
-               next_action=CASE WHEN $7<>'' THEN $7 ELSE next_action END,
+           SET workflow_stage=$1::text,
+               record_status=$2::text,
+               mobile_invalid=$3::boolean,
+               email_invalid=$4::boolean,
+               mobile_verified_status=COALESCE(NULLIF($5::text,''), mobile_verified_status),
+               email_verified_status=COALESCE(NULLIF($6::text,''), email_verified_status),
+               next_action=COALESCE(NULLIF($7::text,''), next_action),
                follow_up_at=COALESCE($8::timestamptz, follow_up_at),
-               assigned_employee_id=COALESCE($9::bigint, assigned_employee_id),
-               assigned_employee_name=CASE WHEN $10<>'' THEN $10 ELSE assigned_employee_name END,
-               last_activity_at=$11::timestamptz, last_activity_outcome=$12,
-               duplicate_reason=CASE WHEN $1='DATA_CORRECTION' THEN $13 ELSE duplicate_reason END,
-               updated_by=$14, updated_at=NOW()
-           WHERE company_id=$15 AND lead_id=$16 RETURNING *`,
-          [nextStage, nextRecordStatus, nextMobInvalid, nextEmailInvalid, nextMobStatus, nextEmailStatus, nextAction, followUpAt, empId, empName, commAt, `${methodName}: ${outcome}`, `DATA CORRECTION: ${methodName} — ${outcome} (no usable contact left)`, meName, cid, leadId]
+               follow_up_date=COALESCE($9::date, follow_up_date),
+               follow_up_time_slot=COALESCE(NULLIF($10::text,''), follow_up_time_slot),
+               communication_time_slot=COALESCE(NULLIF($11::text,''), communication_time_slot),
+               assigned_employee_id=COALESCE($12::bigint, assigned_employee_id),
+               assigned_employee_name=COALESCE(NULLIF($13::text,''), assigned_employee_name),
+               last_activity_at=$14::timestamptz,
+               last_activity_outcome=$15::text,
+               duplicate_reason=COALESCE(NULLIF($16::text,''), duplicate_reason),
+               updated_by=$17::text,
+               updated_at=NOW()
+           WHERE company_id=$18::bigint AND lead_id=$19::bigint
+           RETURNING *`,
+          [
+            nextStage, nextRecordStatus, nextMobInvalid, nextEmailInvalid,
+            nextMobStatus, nextEmailStatus, nextAction,
+            followUpAt, followUpDate, fuSlot, commSlot,
+            empId, empName, commAt, `${methodName}: ${outcome}`,
+            dupReasonIfCorrection, meName, cid, leadId
+          ]
         );
         updatedLead = lUpd.rows[0];
       }
@@ -4256,15 +5033,23 @@ async function handleRequest(ctx) {
       const prevStage = beforeOut.workflow_stage;
       const moveToQualification = b.move_to_qualification !== false && !["QUALIFIED", "DISQUALIFIED"].includes(prevStage);
       const nextStage = moveToQualification ? "QUALIFICATION" : prevStage;
-      const verStatus = VERIFICATION_STATUSES.includes(b.verification_status) ? b.verification_status : (leadRow.verification_status || "Pending Verification");
-      const followUpAt = b.follow_up_at !== undefined ? parseDateTimeIso(b.follow_up_at) : (leadRow.follow_up_at || null);
+      const verStatus = cleanStr(b.verification_status, 80) || leadRow.verification_status || "Pending Verification";
+      const desigVal = b.contact_person_designation !== undefined ? cleanStr(b.contact_person_designation, 120) : (leadRow.contact_person_designation || "");
+      const followUpDate = b.follow_up_date !== undefined ? parseDateIso(b.follow_up_date || b.follow_up_at) : (b.follow_up_at !== undefined ? parseDateIso(b.follow_up_at) : (leadRow.follow_up_date ? String(leadRow.follow_up_date).slice(0, 10) : null));
+      const followUpAt = b.follow_up_at !== undefined || b.follow_up_date !== undefined ? (followUpDate ? parseDateTimeIso(b.follow_up_at || followUpDate) : null) : (leadRow.follow_up_at || null);
+      const fuSlot = b.follow_up_time_slot !== undefined ? cleanStr(b.follow_up_time_slot, 80) : (leadRow.follow_up_time_slot || "");
+      await Promise.all([
+        verStatus ? ensureCustomOption(pool, cid, dbActive, "verification_status", verStatus, meName) : Promise.resolve(false),
+        desigVal ? ensureCustomOption(pool, cid, dbActive, "designation", desigVal, meName) : Promise.resolve(false),
+        fuSlot ? ensureCustomOption(pool, cid, dbActive, "time_slot", fuSlot, meName) : Promise.resolve(false)
+      ]);
       const empId = b.assigned_employee_id !== undefined ? (Number(b.assigned_employee_id) || null) : (leadRow.assigned_employee_id || null);
       const empName = b.assigned_employee_name !== undefined ? cleanStr(b.assigned_employee_name, 160) : (leadRow.assigned_employee_name || "");
 
       const upd = {
         company_name: b.business_name !== undefined ? cleanStr(b.business_name, 240) : leadRow.company_name,
         contact_person_name: b.contact_person !== undefined ? cleanStr(b.contact_person, 180) : leadRow.contact_person_name,
-        contact_person_designation: b.contact_person_designation !== undefined ? cleanStr(b.contact_person_designation, 120) : (leadRow.contact_person_designation || ""),
+        contact_person_designation: desigVal,
         contact_number: b.mobile_number !== undefined ? cleanStr(b.mobile_number, 60) : leadRow.contact_number,
         alternate_mobile: b.alternate_mobile !== undefined ? cleanStr(b.alternate_mobile, 60) : (leadRow.alternate_mobile || ""),
         email_id: b.email_id !== undefined ? cleanStr(b.email_id, 180) : leadRow.email_id,
@@ -4277,6 +5062,8 @@ async function handleRequest(ctx) {
         verification_status: verStatus,
         next_action: b.next_action !== undefined ? cleanStr(b.next_action, 240) : (leadRow.next_action || ""),
         follow_up_at: followUpAt,
+        follow_up_date: followUpDate,
+        follow_up_time_slot: fuSlot,
         assigned_employee_id: empId,
         assigned_employee_name: empName,
         remarks: b.remarks !== undefined ? cleanText(b.remarks, 1500) : (leadRow.remarks || ""),
@@ -4296,16 +5083,18 @@ async function handleRequest(ctx) {
                alternate_mobile=$5, email_id=$6, alternate_email=$7, address=$8, nature_of_business=$9,
                enquiry_type_code=$10, enquiry_type_name=$11, business_requirement=$12,
                verification_status=$13, next_action=$14, follow_up_at=$15::timestamptz,
-               assigned_employee_id=$16::bigint, assigned_employee_name=$17, remarks=$18,
-               workflow_stage=$19, record_status=$20,
-               original_snapshot=COALESCE(original_snapshot, $21::jsonb),
-               updated_by=$22, updated_at=NOW()
-           WHERE company_id=$23 AND lead_id=$24 RETURNING *`,
+               follow_up_date=$16::date, follow_up_time_slot=$17::text,
+               assigned_employee_id=$18::bigint, assigned_employee_name=$19, remarks=$20,
+               workflow_stage=$21::text, record_status=$22::text,
+               original_snapshot=COALESCE(original_snapshot, $23::jsonb),
+               updated_by=$24::text, updated_at=NOW()
+           WHERE company_id=$25::bigint AND lead_id=$26::bigint RETURNING *`,
           [
             upd.company_name, upd.contact_person_name, upd.contact_person_designation, upd.contact_number,
             upd.alternate_mobile, upd.email_id, upd.alternate_email, upd.address, upd.nature_of_business,
             upd.enquiry_type_code, upd.enquiry_type_name, upd.business_requirement,
             upd.verification_status, upd.next_action, upd.follow_up_at,
+            upd.follow_up_date, upd.follow_up_time_slot,
             upd.assigned_employee_id, upd.assigned_employee_name, upd.remarks,
             upd.workflow_stage, upd.record_status, JSON.stringify(origSnap),
             meName, cid, leadId
@@ -4339,7 +5128,16 @@ async function handleRequest(ctx) {
       const reason = cleanStr(b.reason, 160);
       const remarks = cleanText(b.remarks, 1500);
       const nextAction = cleanStr(b.next_action, 240);
-      const followUpAt = parseDateTimeIso(b.follow_up_at);
+      const followUpDate = parseDateIso(b.follow_up_date || b.follow_up_at);
+      const followUpAt = followUpDate ? (parseDateTimeIso(b.follow_up_at || followUpDate) || null) : null;
+      const fuSlot = cleanStr(b.follow_up_time_slot, 80);
+      const hasEmp = b.assigned_employee_id !== undefined || b.assigned_employee_name !== undefined;
+      const empId = hasEmp ? (Number(b.assigned_employee_id) || null) : (Number(leadRow.assigned_employee_id) || null);
+      const empName = hasEmp ? cleanStr(b.assigned_employee_name, 160) : (leadRow.assigned_employee_name || "");
+      await Promise.all([
+        reason ? ensureCustomOption(pool, cid, dbActive, "disqualify_reason", reason, meName) : Promise.resolve(false),
+        fuSlot ? ensureCustomOption(pool, cid, dbActive, "time_slot", fuSlot, meName) : Promise.resolve(false)
+      ]);
 
       let nextStage = "";
       let outcomeLabel = "";
@@ -4351,7 +5149,7 @@ async function handleRequest(ctx) {
         nextStage = "DISQUALIFIED";
         outcomeLabel = "Disqualified";
       } else if (outcomeRaw === "deferred" || outcomeRaw === "nurture" || outcomeRaw === "deferred / nurture") {
-        if (!followUpAt) return deny(res, 400, "A follow-up date is mandatory for Deferred / Nurture leads.");
+        if (!followUpDate && !followUpAt) return deny(res, 400, "A follow-up date is mandatory for Deferred / Nurture leads.");
         nextStage = "DEFERRED";
         outcomeLabel = "Deferred / Nurture";
       } else {
@@ -4359,6 +5157,7 @@ async function handleRequest(ctx) {
       }
 
       const prevStage = deriveWorkflowStage(leadRow);
+      const isDeferred = nextStage === "DEFERRED";
       const nowIso = new Date().toISOString();
       let savedRow = null;
       if (!dbActive) {
@@ -4370,21 +5169,30 @@ async function handleRequest(ctx) {
           closure_remarks: remarks,
           next_action: nextAction || leadRow.next_action,
           follow_up_at: followUpAt || leadRow.follow_up_at,
-          closed_at: nextStage === "DEFERRED" ? null : nowIso,
+          follow_up_date: followUpDate || leadRow.follow_up_date,
+          follow_up_time_slot: fuSlot || leadRow.follow_up_time_slot,
+          assigned_employee_id: empId,
+          assigned_employee_name: empName,
+          closed_at: isDeferred ? null : nowIso,
           closed_by: meName,
           updated_at: nowIso
         });
         savedRow = leadRow;
       } else {
+        // Explicit casts avoid PostgreSQL 42P08 "inconsistent types deduced for parameter $1"!
         const uRes = await pool.query(
           `UPDATE public.leads
-           SET workflow_stage=$1, record_status='Active', closure_outcome=$2, closure_reason=$3, closure_remarks=$4,
-               next_action=CASE WHEN $5<>'' THEN $5 ELSE next_action END,
+           SET workflow_stage=$1::text, record_status='Active', closure_outcome=$2::text, closure_reason=$3::text, closure_remarks=$4::text,
+               next_action=COALESCE(NULLIF($5::text,''), next_action),
                follow_up_at=COALESCE($6::timestamptz, follow_up_at),
-               closed_at=CASE WHEN $1='DEFERRED' THEN NULL ELSE NOW() END,
-               closed_by=$7, updated_by=$7, updated_at=NOW()
-           WHERE company_id=$8 AND lead_id=$9 RETURNING *`,
-          [nextStage, outcomeLabel, reason, remarks, nextAction, followUpAt, meName, cid, leadId]
+               follow_up_date=COALESCE($7::date, follow_up_date),
+               follow_up_time_slot=COALESCE(NULLIF($8::text,''), follow_up_time_slot),
+               closed_at=CASE WHEN $9::boolean THEN NULL ELSE NOW() END,
+               closed_by=$10::text, updated_by=$10::text, updated_at=NOW(),
+               assigned_employee_id=CASE WHEN $11::boolean THEN $12::bigint ELSE assigned_employee_id END,
+               assigned_employee_name=CASE WHEN $11::boolean THEN $13::text ELSE assigned_employee_name END
+           WHERE company_id=$14::bigint AND lead_id=$15::bigint RETURNING *`,
+          [nextStage, outcomeLabel, reason, remarks, nextAction, followUpAt, followUpDate, fuSlot, isDeferred, meName, hasEmp, empId, empName, cid, leadId]
         );
         savedRow = uRes.rows[0];
       }
@@ -4526,8 +5334,8 @@ async function handleRequest(ctx) {
         savedRow = leadRow;
       } else {
         const r = await pool.query(
-          `UPDATE public.leads SET record_status=$1, workflow_stage=$2, duplicate_reason=CASE WHEN $3<>'' THEN $3 ELSE duplicate_reason END, updated_by=$4, updated_at=NOW()
-           WHERE company_id=$5 AND lead_id=$6 RETURNING *`,
+          `UPDATE public.leads SET record_status=$1::text, workflow_stage=$2::text, duplicate_reason=COALESCE(NULLIF($3::text,''), duplicate_reason), updated_by=$4::text, updated_at=NOW()
+           WHERE company_id=$5::bigint AND lead_id=$6::bigint RETURNING *`,
           [finalRecordStatus, nextStage, reason, meName, cid, leadId]
         );
         savedRow = r.rows[0];

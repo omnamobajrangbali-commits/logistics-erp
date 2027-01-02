@@ -333,15 +333,43 @@
   };
 
   const DEFAULT_OUTCOMES_BY_METHOD = {
-    Call: ["Connected", "No Answer", "Busy", "Switched Off", "Not Reachable", "Invalid Number", "Wrong Number", "Callback Requested"],
-    Email: ["Sent", "Response Received", "Bounced", "Invalid Email"],
-    Visit: ["Person Met", "Person Unavailable", "Incorrect Address"]
+    Call: [
+      "Connected", "Interested", "Callback Requested", "Follow-up Scheduled",
+      "Rate / Quotation Requested", "Meeting / Visit Fixed", "Details Sent on WhatsApp / SMS",
+      "No Answer", "Ringing / Not Picked", "Busy", "Switched Off", "Not Reachable",
+      "Out of Coverage Area", "Invalid Number", "Wrong Number", "Disconnected / Not in Service",
+      "Language Barrier", "Voicemail Left", "Reception / Gatekeeper", "Not Interested",
+      "Already Using Vendor", "Call Later This Week", "Call Later Next Month"
+    ],
+    Email: [
+      "Sent", "Delivered", "Response Received", "Interested / Enquiry Received",
+      "Quotation Requested", "Callback Requested", "Auto-Reply / Out of Office",
+      "Forwarded to Decision Maker", "Bounced (Hard)", "Bounced (Soft)",
+      "Invalid Email", "Blocked / Unsubscribed", "Not Interested", "No Reply Yet"
+    ],
+    Visit: [
+      "Person Met", "Decision Maker Met", "Interested / Requirement Captured",
+      "Quotation Requested", "Follow-up Visit Fixed", "Sample / Proposal Submitted",
+      "Person Unavailable", "Left Visiting Card / Brochure", "Reception / Gatekeeper Only",
+      "Rescheduled", "Incorrect Address", "Company Shifted / Relocated",
+      "Office Closed", "Not Interested"
+    ]
   };
   const DEFAULT_DISQUALIFY_REASONS = [
     "Invalid Contact",
+    "Wrong Number / Not Relevant",
     "Incorrect Information",
     "Irrelevant Business",
     "Permanently Not Interested",
+    "Budget / Price Mismatch",
+    "Competitor Contract Active",
+    "Service Not Offered (Lane/Mode)",
+    "Too Small Volume",
+    "Duplicate Lead",
+    "Company Closed / Inactive",
+    "No Response After Max Attempts",
+    "Location Out of Service Area",
+    "Payment / Credit Risk",
     "Other Reason"
   ];
   const DEFAULT_VERIFICATION_STATUSES = [
@@ -349,7 +377,71 @@
     "Format Checked Only",
     "Partially Verified",
     "Verified",
-    "Needs Correction"
+    "Verified Working (Call)",
+    "Verified Working (Email)",
+    "Verified Working (Visit)",
+    "Awaiting Confirmation",
+    "Needs Correction",
+    "Invalid Contact",
+    "Duplicate Confirmed",
+    "Do Not Contact"
+  ];
+  const DEFAULT_TIME_SLOTS = [
+    "Early Morning (05:00–07:00)",
+    "Morning (07:00–09:00)",
+    "Morning Office Start (09:00–10:30)",
+    "Late Morning (10:30–12:00)",
+    "Noon / Midday (12:00–13:30)",
+    "Lunch Hours (13:00–14:30)",
+    "Early Afternoon (14:00–15:30)",
+    "Afternoon (15:00–16:30)",
+    "Late Afternoon (16:30–18:00)",
+    "Evening (18:00–19:30)",
+    "Late Evening (19:30–21:00)",
+    "Night (21:00–23:00)",
+    "Late Night (23:00–05:00)",
+    "Business Hours (09:00–18:00)",
+    "First Half (Before 13:00)",
+    "Second Half (After 13:00)",
+    "Next Working Day",
+    "Weekend",
+    "Any Time",
+    "Flexible / Client Convenience"
+  ];
+  const DEFAULT_DESIGNATIONS = [
+    "Owner / Proprietor",
+    "Managing Director (MD)",
+    "Director",
+    "CEO / Founder",
+    "CFO",
+    "COO",
+    "Vice President (VP)",
+    "General Manager (GM)",
+    "Operations Manager",
+    "Logistics Manager",
+    "Supply Chain Manager",
+    "Dispatch Manager",
+    "Warehouse Manager",
+    "Fleet Manager",
+    "Procurement / Purchase Manager",
+    "Purchase Head",
+    "Admin Manager",
+    "Sales Manager",
+    "Branch Manager",
+    "Plant Head",
+    "Factory Manager",
+    "Commercial Manager",
+    "Finance / Accounts Manager",
+    "Import / Export Manager",
+    "Project Manager",
+    "Executive / Coordinator",
+    "Dispatch Executive",
+    "Purchase Executive",
+    "Accounts Executive",
+    "Reception / Front Desk",
+    "Office Assistant",
+    "Broker / Agent",
+    "Other"
   ];
 
   function normalizeUiTab(raw) {
@@ -397,12 +489,47 @@
     return d.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
   }
 
-  function toDatetimeLocalValue(val) {
+  function toDateValue(val) {
     if (!val) return "";
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const m = s.match(/^(\d{4}-\d{2}-\d{2})T/);
+    if (m) return m[1];
     const d = new Date(val);
     if (Number.isNaN(d.getTime())) return "";
     const pad = (n) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function fmtDateOnly(val) {
+    const iso = toDateValue(val);
+    if (!iso) return "—";
+    const [y, m, d] = iso.split("-").map(Number);
+    const dt = new Date(y, (m || 1) - 1, d || 1);
+    return dt.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  }
+
+  function fmtDateSlot(dateVal, timeSlot, fallbackTs) {
+    const dStr = toDateValue(dateVal || fallbackTs);
+    const slot = String(timeSlot || "").trim();
+    if (!dStr && !slot) return "—";
+    const base = dStr ? fmtDateOnly(dStr) : "";
+    if (base && slot) return `${base} · ${slot}`;
+    return base || slot;
+  }
+
+  function fmtDateSlotHtml(dateVal, timeSlot, fallbackTs) {
+    const dStr = toDateValue(dateVal || fallbackTs);
+    const slot = String(timeSlot || "").trim();
+    if (!dStr && !slot) return "—";
+    return `${dStr ? esc(fmtDateOnly(dStr)) : ""}${slot ? `<span class="ldm4-slot-tag">${esc(slot)}</span>` : ""}`;
+  }
+
+  function outcomeCategoryForMethod(method) {
+    const m = String(method || "Call").toLowerCase();
+    if (m === "email") return "outcome_email";
+    if (m === "visit") return "outcome_visit";
+    return "outcome_call";
   }
 
   function emptyCounts() {
@@ -446,7 +573,9 @@
       workflowMeta: {
         outcomesByMethod: DEFAULT_OUTCOMES_BY_METHOD,
         disqualifyReasons: DEFAULT_DISQUALIFY_REASONS,
-        verificationStatuses: DEFAULT_VERIFICATION_STATUSES
+        verificationStatuses: DEFAULT_VERIFICATION_STATUSES,
+        timeSlots: DEFAULT_TIME_SLOTS,
+        designations: DEFAULT_DESIGNATIONS
       },
       counts: emptyCounts(),
       summary: null,
@@ -462,11 +591,299 @@
       alert: null,
       editingId: null,
       upload: { fileBase64: "", fileName: "", preview: null, lastReport: null, activeBucket: "new" },
+      actUpload: { fileBase64: "", fileName: "", preview: null, lastResult: null },
       statusMsg: "",
       statusKind: "info",
       sidebarCollapsed: (() => { try { return localStorage.getItem("ldm4_sidebar_collapsed") === "1"; } catch { return false; } })(),
       openSidebarGroups: new Set(SIDEBAR_GROUPS.map((g) => g.title))
     };
+
+    function getWfMeta() {
+      const m = state.workflowMeta || {};
+      return {
+        outcomesByMethod: m.outcomesByMethod || DEFAULT_OUTCOMES_BY_METHOD,
+        disqualifyReasons: Array.isArray(m.disqualifyReasons) && m.disqualifyReasons.length ? m.disqualifyReasons : DEFAULT_DISQUALIFY_REASONS,
+        verificationStatuses: Array.isArray(m.verificationStatuses) && m.verificationStatuses.length ? m.verificationStatuses : DEFAULT_VERIFICATION_STATUSES,
+        timeSlots: Array.isArray(m.timeSlots) && m.timeSlots.length ? m.timeSlots : DEFAULT_TIME_SLOTS,
+        designations: Array.isArray(m.designations) && m.designations.length ? m.designations : DEFAULT_DESIGNATIONS
+      };
+    }
+
+    function empLabel(emp) {
+      if (!emp) return "";
+      const code = emp.employee_code ? `${emp.employee_code} · ` : "";
+      return `${code}${emp.full_name || ""}`;
+    }
+
+    function employeeComboItems() {
+      return (state.employees || []).map((e) => ({
+        value: String(e.employee_id),
+        label: e.full_name || "",
+        sub: [e.employee_code, e.designation].filter(Boolean).join(" · "),
+        search: `${e.employee_code || ""} ${e.full_name || ""} ${e.designation || ""}`.toLowerCase(),
+        raw: e
+      }));
+    }
+
+    function stringComboItems(list) {
+      return (list || []).map((v) => ({
+        value: String(v),
+        label: String(v),
+        sub: "",
+        search: String(v).toLowerCase()
+      }));
+    }
+
+    async function addCustomOption(category, value) {
+      const clean = String(value || "").trim();
+      if (!clean) return clean;
+      const res = await apiJson("/api/ldm-leads/options", {
+        method: "POST",
+        body: JSON.stringify({ category, value: clean })
+      });
+      if (res.workflowMeta) state.workflowMeta = res.workflowMeta;
+      invalidateCache();
+      setStatus(`Added "${clean}" to dropdown list.`, "success");
+      return res.value || clean;
+    }
+
+    async function addQuickEmployee(name) {
+      const clean = String(name || "").trim();
+      if (!clean) return null;
+      const res = await apiJson("/api/ldm-leads/employees", {
+        method: "POST",
+        body: JSON.stringify({ full_name: clean })
+      });
+      if (Array.isArray(res.employees)) state.employees = res.employees;
+      invalidateCache();
+      setStatus(`Employee "${res.employee?.full_name || clean}" ${res.existing ? "found in" : "added to"} EMP-01.`, "success");
+      return res.employee || null;
+    }
+
+    function comboHtml(id, { value = "", placeholder = "Search or add...", ariaLabel = "" } = {}) {
+      return `
+        <div class="ldm4-combo" id="${esc(id)}Wrap" data-combo-wrap="1">
+          <input type="text" class="ldm4-combo-input" id="${esc(id)}" value="${esc(value)}" placeholder="${esc(placeholder)}" autocomplete="off" ${ariaLabel ? `aria-label="${esc(ariaLabel)}"` : ""}>
+          <button type="button" class="ldm4-combo-arrow" tabindex="-1" aria-label="Toggle options">▾</button>
+          <div class="ldm4-combo-list" hidden></div>
+        </div>
+      `;
+    }
+
+    function wireCombo(rootEl, id, opts = {}) {
+      const wrap = rootEl.querySelector(`#${id}Wrap`);
+      const input = wrap?.querySelector(".ldm4-combo-input");
+      const arrow = wrap?.querySelector(".ldm4-combo-arrow");
+      const listEl = wrap?.querySelector(".ldm4-combo-list");
+      if (!wrap || !input || !listEl) return null;
+
+      let getItems = typeof opts.getItems === "function" ? opts.getItems : () => stringComboItems(opts.items || []);
+      let selectedValue = opts.initialValue !== undefined ? String(opts.initialValue ?? "") : input.value;
+      let selectedLabel = opts.initialLabel !== undefined ? String(opts.initialLabel ?? "") : input.value;
+      let activeIdx = -1;
+      let isOpen = false;
+      let lastRendered = [];
+      let canAddText = "";
+
+      if (selectedLabel && input.value !== selectedLabel) input.value = selectedLabel;
+
+      const setVal = (val, label) => {
+        selectedValue = String(val ?? "");
+        selectedLabel = String(label ?? val ?? "");
+        input.value = selectedLabel;
+        if (typeof opts.onChange === "function") opts.onChange(selectedValue, selectedLabel);
+      };
+
+      const close = () => {
+        isOpen = false;
+        activeIdx = -1;
+        listEl.hidden = true;
+      };
+
+      const renderList = (showAll = false) => {
+        const items = getItems() || [];
+        const qRaw = String(input.value || "").trim();
+        const q = showAll ? "" : qRaw.toLowerCase();
+        const filtered = q
+          ? items.filter((it) => (it.search || String(it.label || "").toLowerCase()).includes(q))
+          : items;
+        lastRendered = filtered.slice(0, 120);
+        const exactMatch = qRaw && items.some((it) => String(it.label || "").trim().toLowerCase() === qRaw.toLowerCase() || String(it.value || "").trim().toLowerCase() === qRaw.toLowerCase());
+        canAddText = (opts.allowAdd && qRaw && !exactMatch) ? qRaw : "";
+
+        let html = lastRendered.map((it, idx) => {
+          const isSel = String(it.value) === selectedValue || (String(it.label).toLowerCase() === String(selectedLabel).toLowerCase() && selectedLabel !== "");
+          return `<button type="button" class="ldm4-combo-opt ${idx === activeIdx ? "is-hi" : ""} ${isSel ? "is-sel" : ""}" data-cidx="${idx}"><span>${esc(it.label)}</span>${it.sub ? `<span class="ldm4-combo-sub">${esc(it.sub)}</span>` : ""}</button>`;
+        }).join("");
+
+        if (!lastRendered.length && !canAddText) {
+          html = `<div class="ldm4-combo-empty">${opts.emptyText || "No matching options"}</div>`;
+        }
+        if (canAddText) {
+          const addLabel = opts.addLabel ? opts.addLabel(canAddText) : `+ Add "${canAddText}"`;
+          html += `<button type="button" class="ldm4-combo-add ${activeIdx === lastRendered.length ? "is-hi" : ""}" data-cadd="1">${esc(addLabel)}</button>`;
+        }
+        listEl.innerHTML = html;
+        listEl.hidden = false;
+        isOpen = true;
+      };
+
+      const pickItem = (it) => {
+        if (!it) return;
+        setVal(it.value, it.label);
+        close();
+      };
+
+      const triggerAdd = async () => {
+        if (!canAddText || typeof opts.onAdd !== "function") return;
+        const text = canAddText;
+        listEl.innerHTML = `<div class="ldm4-combo-empty">Adding "${esc(text)}"...</div>`;
+        try {
+          const added = await opts.onAdd(text);
+          if (added && typeof added === "object" && added.value !== undefined) {
+            setVal(added.value, added.label || text);
+          } else {
+            setVal(String(added || text), String(added || text));
+          }
+          close();
+        } catch (err) {
+          setStatus(err.message || "Could not add option.", "error");
+          renderList(false);
+        }
+      };
+
+      input.addEventListener("focus", () => renderList(true));
+      input.addEventListener("input", () => {
+        const cur = input.value;
+        if (opts.mode !== "employee") {
+          selectedValue = cur.trim();
+          selectedLabel = cur.trim();
+        } else if (!cur.trim()) {
+          selectedValue = "";
+          selectedLabel = "";
+        }
+        activeIdx = -1;
+        renderList(false);
+      });
+      input.addEventListener("keydown", (e) => {
+        const total = lastRendered.length + (canAddText ? 1 : 0);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (!isOpen) renderList(true);
+          else { activeIdx = Math.min(total - 1, activeIdx + 1); renderList(false); }
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          activeIdx = Math.max(0, activeIdx - 1);
+          renderList(false);
+        } else if (e.key === "Enter" && isOpen) {
+          if (activeIdx >= 0 && activeIdx < lastRendered.length) {
+            e.preventDefault();
+            pickItem(lastRendered[activeIdx]);
+          } else if (canAddText && activeIdx === lastRendered.length) {
+            e.preventDefault();
+            triggerAdd();
+          } else if (lastRendered.length === 1 && !canAddText) {
+            e.preventDefault();
+            pickItem(lastRendered[0]);
+          } else if (canAddText) {
+            e.preventDefault();
+            triggerAdd();
+          }
+        } else if (e.key === "Escape") {
+          close();
+        }
+      });
+      arrow?.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        if (isOpen) close();
+        else { input.focus(); renderList(true); }
+      });
+      listEl.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        const optBtn = e.target.closest("[data-cidx]");
+        if (optBtn) { pickItem(lastRendered[Number(optBtn.dataset.cidx)]); return; }
+        if (e.target.closest("[data-cadd]")) { triggerAdd(); }
+      });
+      input.addEventListener("blur", () => {
+        setTimeout(() => {
+          if (!wrap.contains(document.activeElement)) close();
+        }, 120);
+      });
+
+      return {
+        getValue: () => {
+          if (opts.mode === "employee") {
+            const raw = input.value.trim();
+            if (!raw) return "";
+            if (selectedValue && selectedLabel.toLowerCase() === raw.toLowerCase()) return selectedValue;
+            const match = (getItems() || []).find((it) =>
+              it.label.toLowerCase() === raw.toLowerCase() ||
+              String(it.raw?.employee_code || "").toLowerCase() === raw.toLowerCase()
+            );
+            return match ? String(match.value) : "";
+          }
+          return input.value.trim();
+        },
+        getLabel: () => input.value.trim(),
+        getSelectedEmployee: () => {
+          if (opts.mode !== "employee") return null;
+          const raw = input.value.trim();
+          if (!raw) return null;
+          const items = getItems() || [];
+          const byId = items.find((it) => String(it.value) === String(selectedValue) && it.label.toLowerCase() === raw.toLowerCase());
+          if (byId) return byId.raw;
+          const byMatch = items.find((it) =>
+            it.label.toLowerCase() === raw.toLowerCase() ||
+            String(it.raw?.employee_code || "").toLowerCase() === raw.toLowerCase()
+          );
+          return byMatch ? byMatch.raw : null;
+        },
+        setItems: (nextFnOrArr) => {
+          getItems = typeof nextFnOrArr === "function" ? nextFnOrArr : () => stringComboItems(nextFnOrArr || []);
+        },
+        setValue: (v, lbl) => setVal(v, lbl),
+        close
+      };
+    }
+
+    function dataFlowStructureHtml() {
+      return `
+        <div class="ldm4-struct-card">
+          <div class="ldm4-struct-head">
+            <span>Where Your Data Goes · Exact Table &amp; Workflow Structure</span>
+            <span style="font-weight:500;font-size:10.5px;color:#cbd5e1;">Clean separation of Lead, Activity, Dropdown Lists &amp; Audit History</span>
+          </div>
+          <div class="ldm4-struct-grid">
+            <div class="ldm4-struct-box">
+              <h6>1. Master Lead Record</h6>
+              <code>public.leads</code>
+              <p>Stores company, contact, designation, verification status, assigned owner (EMP-01), follow-up <strong>Date</strong> + <strong>Day Slot</strong>, closure outcome/reason, and latest activity summary.</p>
+            </div>
+            <div class="ldm4-struct-box is-act">
+              <h6>2. Every Call / Email / Visit</h6>
+              <code>public.ldm_lead_activities</code>
+              <p>Each logged outreach saves its own row with separate <strong>communication_date</strong> + <strong>time_of_day_slot</strong>, method, outcome, person met, next follow-up date + slot, and remarks. Never overwritten.</p>
+            </div>
+            <div class="ldm4-struct-box is-opt">
+              <h6>3. Custom Dropdown Options</h6>
+              <code>public.ldm_custom_options</code>
+              <p>Every new <strong>Time Slot</strong>, <strong>Outcome</strong>, <strong>Designation</strong>, <strong>Verification Status</strong>, or <strong>Closure Reason</strong> added via form or Excel is saved per company and appears instantly in dropdowns &amp; templates.</p>
+            </div>
+            <div class="ldm4-struct-box is-aud">
+              <h6>4. Complete Audit Trail</h6>
+              <code>public.ldm_lead_history</code>
+              <p>Records every stage move, verification, Excel activity import, reopen, and owner change with before/after stages, timestamp, and user name.</p>
+            </div>
+            <div class="ldm4-struct-box is-route">
+              <h6>5. Automatic Tab Routing</h6>
+              <code>Workflow Queues</code>
+              <p><strong>Connected / Response / Met</strong> → Responded · <strong>No Answer / Busy / Sent</strong> → Awaiting Response · <strong>Invalid / Bounced</strong> → Data Correction · <strong>Verified</strong> → Qualification · <strong>Qualified / Disqualified / Deferred</strong> → Closure tabs.</p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
 
     const CACHE_TTL_MS = 30000;
     let metaCacheAt = 0;
@@ -1713,6 +2130,121 @@
           btn.textContent = origLabel;
         }
       });
+
+      // Second Card: Activity, Follow-up, Verification & Qualification Excel (8-sheet Template + Auto-add Custom Options)
+      const au = state.actUpload;
+      const apv = au.preview;
+      const actCardHtml = `
+        <div class="ldm4-matrix-card" style="margin-top:14px;">
+          <div class="ldm4-matrix-head">
+            <span>Activity, Follow-up, Verification &amp; Qualification Excel (8-Sheet Template)</span>
+            <span style="font-weight:600;text-transform:none;font-size:11px;color:#475569;">Separate Date + Day Slot · New dropdown values auto-added</span>
+          </div>
+          <div style="padding:12px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;">
+              <button type="button" class="ldm4-btn is-primary" id="actUpDlTpl">1. Download Activity_Import_Template.xlsx</button>
+              <button type="button" class="ldm4-btn is-save" id="actUpPickBtn">2. Upload Activity Excel (.xlsx)</button>
+              <input type="file" id="actUpFileInput" accept=".xlsx" hidden>
+              <button type="button" class="ldm4-btn is-xs" id="actUpExportBtn">Export Activities (.xlsx)</button>
+              ${au.fileName ? `<span class="ldm4-badge is-green">${esc(au.fileName)}</span>` : ""}
+            </div>
+            ${apv ? `
+              <div class="ldm4-kpi-row">
+                <div class="ldm4-kpi"><span>Total Rows</span><strong>${apv.summary.total}</strong></div>
+                <div class="ldm4-kpi is-green"><span>Ready to Apply</span><strong>${apv.summary.readyCount}</strong></div>
+                <div class="ldm4-kpi is-red"><span>Errors</span><strong>${apv.summary.errorCount}</strong></div>
+                <div class="ldm4-kpi is-amber"><span>New Options to Auto-Add</span><strong>${apv.summary.newOptionsCount}</strong></div>
+              </div>
+              ${apv.newCustomOptions?.length ? `
+                <div class="ldm4-opt-pill-row">
+                  <span style="font-size:11px;font-weight:700;color:#4c1d95;align-self:center;">New Dropdown Values:</span>
+                  ${apv.newCustomOptions.map((o) => `<span class="ldm4-opt-pill">${esc(o.category)}: ${esc(o.value)}</span>`).join("")}
+                </div>
+              ` : ""}
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px;">
+                <button type="button" class="ldm4-btn is-xs" id="actUpClearBtn">Clear Preview</button>
+                <button type="button" class="ldm4-btn is-save" id="actUpCommitBtn" ${apv.summary.readyCount ? "" : "disabled"}>Commit Activity Updates (${apv.summary.readyCount})</button>
+              </div>
+              <div class="ldm4-tbl-wrap" style="max-height:360px;border:1px solid #cbd5e1;">
+                <table class="ldm4-table">
+                  <thead><tr><th>Row</th><th>Lead ID</th><th>Company</th><th>Status</th><th>Planned Action</th><th>Note</th></tr></thead>
+                  <tbody>
+                    ${apv.rows.map((r) => `
+                      <tr>
+                        <td class="ldm4-mono">#${r.row_no}</td>
+                        <td class="ldm4-mono">${esc(r.lead_code || "—")}</td>
+                        <td><strong>${esc(r.company || "—")}</strong></td>
+                        <td><span class="ldm4-badge ${r.status === "READY" ? "is-green" : "is-red"}">${esc(r.status)}</span></td>
+                        <td>${esc(r.action || "—")}</td>
+                        <td>${esc(r.message || "")}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            ` : (au.lastResult ? `
+              <div class="ldm4-alert" style="background:#f0fdf4;border-color:#86efac;color:#166534;">
+                <strong>Last Activity Import Applied:</strong> ${au.lastResult.activitiesLogged} activity row(s) logged, ${au.lastResult.leadsUpdated} lead(s) updated, ${au.lastResult.newOptionsAdded} new dropdown option(s) auto-added.
+              </div>
+            ` : `<div class="ldm4-empty">Download <strong>Lead_Activity_Import_Template.xlsx</strong> (includes Employees EMP-01, Time Slots, Outcomes, Designations, Verification Statuses, Closure Reasons &amp; Instructions sheets). Fill Activity Date + Time of Day Slot (no combined timestamp), Verification, Owner, and Qualification Outcome, then upload here.</div>`)}
+            ${dataFlowStructureHtml()}
+          </div>
+        </div>
+      `;
+      body.querySelector(".ldm4-form-wrap")?.insertAdjacentHTML("beforeend", actCardHtml);
+
+      body.querySelector("#actUpDlTpl")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/template.xlsx", "Lead_Activity_Import_Template.xlsx"));
+      body.querySelector("#actUpExportBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/export.xlsx", "Lead_Activities_Export.xlsx"));
+      const actInp = body.querySelector("#actUpFileInput");
+      body.querySelector("#actUpPickBtn")?.addEventListener("click", () => actInp?.click());
+      body.querySelector("#actUpClearBtn")?.addEventListener("click", () => { au.preview = null; au.fileBase64 = ""; au.fileName = ""; render(); });
+      actInp?.addEventListener("change", async () => {
+        const f = actInp.files?.[0];
+        if (!f) return;
+        const pickBtn = body.querySelector("#actUpPickBtn");
+        const origLbl = pickBtn?.textContent || "";
+        if (pickBtn) { pickBtn.disabled = true; pickBtn.textContent = "Validating..."; }
+        setStatus(`Validating Activity Excel "${f.name}"...`, "info");
+        try {
+          const b64 = await readFileBase64(f);
+          au.fileBase64 = b64;
+          au.fileName = f.name;
+          const res = await apiJson("/api/ldm-leads/activity/excel/upload", { method: "POST", body: JSON.stringify({ fileBase64: b64, mode: "preview" }) });
+          au.preview = res;
+          setStatus(`Activity Excel preview: ${res.summary.readyCount} ready, ${res.summary.errorCount} error(s), ${res.summary.newOptionsCount} new option(s) to auto-add.`, res.summary.errorCount ? "warn" : "success");
+          render();
+        } catch (err) {
+          setStatus(err.message || "Activity Excel validation failed.", "error");
+        } finally {
+          if (pickBtn) { pickBtn.disabled = false; if (origLbl) pickBtn.textContent = origLbl; }
+          actInp.value = "";
+        }
+      });
+      body.querySelector("#actUpCommitBtn")?.addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget || body.querySelector("#actUpCommitBtn");
+        if (!btn || btn.disabled) return;
+        if (!au.fileBase64) { setStatus("Upload an Activity Excel file first.", "error"); return; }
+        const origLbl = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Applying...";
+        setStatus("Applying Activity Excel updates & auto-registering custom dropdowns...", "info");
+        try {
+          const res = await apiJson("/api/ldm-leads/activity/excel/upload", { method: "POST", body: JSON.stringify({ fileBase64: au.fileBase64, mode: "commit" }) });
+          au.lastResult = res;
+          au.preview = null;
+          au.fileBase64 = "";
+          au.fileName = "";
+          invalidateCache();
+          await loadMeta(true);
+          setStatus(`Done: ${res.activitiesLogged} activity row(s) logged, ${res.leadsUpdated} lead(s) updated, ${res.newOptionsAdded} new dropdown option(s) added.`, "success");
+          render();
+        } catch (err) {
+          setStatus(err.message || "Activity Excel commit failed.", "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origLbl;
+        }
+      });
     }
 
     // ---------- TAB 4: SIDE-BY-SIDE DUPLICATE REVIEW ----------
@@ -1977,14 +2509,19 @@
       const sub = det.subTab || "contact";
       const curIdx = state.rows.findIndex((r) => Number(r.lead_id) === Number(lead.lead_id));
       const nextLead = (curIdx >= 0 && curIdx + 1 < state.rows.length) ? state.rows[curIdx + 1] : null;
-      const outcomesByMethod = state.workflowMeta?.outcomesByMethod || DEFAULT_OUTCOMES_BY_METHOD;
-      const dqReasons = state.workflowMeta?.disqualifyReasons || DEFAULT_DISQUALIFY_REASONS;
-      const verStatuses = state.workflowMeta?.verificationStatuses || DEFAULT_VERIFICATION_STATUSES;
+      const wf = getWfMeta();
+      const outcomesByMethod = wf.outcomesByMethod;
+      const dqReasons = wf.disqualifyReasons;
+      const verStatuses = wf.verificationStatuses;
       const isClosed = lead.workflow_stage === "QUALIFIED" || lead.workflow_stage === "DISQUALIFIED";
       const defaultMethod = lead.has_usable_mobile ? "Call" : (lead.has_usable_email ? "Email" : "Visit");
       const defaultDetail = defaultMethod === "Call"
         ? (lead.mobile_number || lead.alternate_mobile || "")
         : (defaultMethod === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
+      const defaultOutcome = (outcomesByMethod[defaultMethod] || [])[0] || "";
+      const initEmpObj = (state.employees || []).find((e) => Number(e.employee_id) === Number(lead.assigned_employee_id)) || null;
+      const initEmpLabel = initEmpObj ? initEmpObj.full_name : (lead.assigned_employee_name || "");
+      const initEmpId = initEmpObj ? String(initEmpObj.employee_id) : (lead.assigned_employee_id ? String(lead.assigned_employee_id) : "");
 
       const subTabs = [
         { k: "contact", label: "Contact Information" },
@@ -2010,6 +2547,8 @@
             <div class="ldm4-kv"><label>Alternate Email</label><div>${esc(lead.alternate_email || "—")}</div></div>
             <div class="ldm4-kv"><label>Enquiry Type (ETP-01)</label><div>${esc(lead.enquiry_type_code)} — ${esc(lead.enquiry_type_name)}</div></div>
             <div class="ldm4-kv"><label>Assigned Owner (EMP-01)</label><div>${esc(lead.assigned_employee_name || "Unassigned")}</div></div>
+            <div class="ldm4-kv"><label>Next Follow-up</label><div>${fmtDateSlotHtml(lead.follow_up_date, lead.follow_up_time_slot, lead.follow_up_at)}</div></div>
+            <div class="ldm4-kv"><label>Last Day Slot</label><div>${esc(lead.communication_time_slot || "—")}</div></div>
             <div class="ldm4-kv" style="grid-column:1 / -1;"><label>Address</label><div>${esc(lead.address || "—")}</div></div>
             <div class="ldm4-kv" style="grid-column:1 / -1;"><label>Imported Remarks (Informational Only — Not Counted As Contact Activity)</label><div>${esc(lead.remarks || "—")}</div></div>
           </div>
@@ -2021,9 +2560,17 @@
       } else if (sub === "activity") {
         innerHtml = `
           <form id="detActForm" class="ldm4-form-grid" novalidate>
-            <div class="ldm4-field">
-              <label>Communication Date &amp; Time *</label>
-              <input type="datetime-local" id="dActAt" value="${esc(toDatetimeLocalValue(new Date().toISOString()))}" required>
+            <div class="ldm4-field is-full">
+              <div class="ldm4-date-slot-row">
+                <div class="ldm4-field">
+                  <label>Communication Date *</label>
+                  <input type="date" id="dActDate" value="${esc(toDateValue(new Date().toISOString()))}" required>
+                </div>
+                <div class="ldm4-field">
+                  <label>Time of Day Slot <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+                  ${comboHtml("dActSlot", { value: "", placeholder: "e.g., Morning, Afternoon, Evening..." })}
+                </div>
+              </div>
             </div>
             <div class="ldm4-field">
               <label>Method *</label>
@@ -2032,10 +2579,8 @@
               </select>
             </div>
             <div class="ldm4-field">
-              <label>Outcome *</label>
-              <select id="dActOutcome">
-                ${(outcomesByMethod[defaultMethod] || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
-              </select>
+              <label>Outcome * <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+              ${comboHtml("dActOutcome", { value: defaultOutcome, placeholder: "Search or add outcome..." })}
             </div>
             <div class="ldm4-field">
               <label>Contact Detail Used</label>
@@ -2046,26 +2591,31 @@
               <input type="text" id="dActPerson" value="${esc(lead.contact_person || "")}">
             </div>
             <div class="ldm4-field">
-              <label>Assigned Employee (EMP-01)</label>
-              <select id="dActEmp">
-                <option value="">-- Unchanged --</option>
-                ${state.employees.map((emp) => `<option value="${emp.employee_id}" ${Number(lead.assigned_employee_id) === Number(emp.employee_id) ? "selected" : ""}>${esc(emp.full_name)}</option>`).join("")}
-              </select>
+              <label>Assigned Employee (EMP-01) <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+              ${comboHtml("dActEmp", { value: initEmpLabel, placeholder: "Search all employees or add new..." })}
             </div>
             <div class="ldm4-field">
               <label>Next Action</label>
-              <input type="text" id="dActNext" value="${esc(lead.next_action || "")}" placeholder="e.g. Call back at 4 PM">
+              <input type="text" id="dActNext" value="${esc(lead.next_action || "")}" placeholder="e.g. Call back in Afternoon">
             </div>
-            <div class="ldm4-field">
-              <label>Next Follow-up Date &amp; Time</label>
-              <input type="datetime-local" id="dActFu" value="${esc(toDatetimeLocalValue(lead.follow_up_at))}">
+            <div class="ldm4-field is-full">
+              <div class="ldm4-date-slot-row">
+                <div class="ldm4-field">
+                  <label>Next Follow-up Date</label>
+                  <input type="date" id="dActFuDate" value="${esc(toDateValue(lead.follow_up_date || lead.follow_up_at))}">
+                </div>
+                <div class="ldm4-field">
+                  <label>Follow-up Time Slot <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+                  ${comboHtml("dActFuSlot", { value: lead.follow_up_time_slot || "", placeholder: "e.g., Late Morning, Afternoon, Next Working Day..." })}
+                </div>
+              </div>
             </div>
             <div class="ldm4-field is-full">
               <label>Discussion Remarks</label>
               <textarea id="dActRemarks" placeholder="Record actual call, email, or visit outcome..."></textarea>
             </div>
             <div class="ldm4-field is-full" style="flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button type="submit" class="ldm4-btn is-save" data-save-next="0">Save Activity</button>
+              <button type="submit" class="ldm4-btn is-save" id="dActSaveBtn" data-save-next="0">Save Activity</button>
               <button type="button" class="ldm4-btn is-primary" id="dActSaveNext" ${nextLead ? "" : "title='Last lead in current page'"}>Save &amp; Next Lead${nextLead ? ` (${esc(nextLead.lead_code)})` : ""}</button>
               <span style="font-size:11px;color:#64748b;">Auto-routes to Responded, Awaiting Response, or Data Correction based on outcome.</span>
             </div>
@@ -2079,8 +2629,20 @@
               <input type="text" id="dFuNext" value="${esc(lead.next_action || "")}" placeholder="Next action plan">
             </div>
             <div class="ldm4-field">
-              <label>Scheduled Follow-up</label>
-              <input type="datetime-local" id="dFuAt" value="${esc(toDatetimeLocalValue(lead.follow_up_at))}">
+              <label>Assigned Owner (EMP-01) <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+              ${comboHtml("dFuEmp", { value: initEmpLabel, placeholder: "Search all employees or add new..." })}
+            </div>
+            <div class="ldm4-field is-full">
+              <div class="ldm4-date-slot-row">
+                <div class="ldm4-field">
+                  <label>Scheduled Follow-up Date</label>
+                  <input type="date" id="dFuDate" value="${esc(toDateValue(lead.follow_up_date || lead.follow_up_at))}">
+                </div>
+                <div class="ldm4-field">
+                  <label>Follow-up Time Slot <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+                  ${comboHtml("dFuSlot", { value: lead.follow_up_time_slot || "", placeholder: "e.g., Morning, Afternoon, Evening..." })}
+                </div>
+              </div>
             </div>
             <div class="ldm4-field">
               <label>Qualification / Closure Outcome</label>
@@ -2092,18 +2654,15 @@
               </select>
             </div>
             <div class="ldm4-field">
-              <label>Reason (Required for Disqualified)</label>
-              <select id="dCloseReason">
-                <option value="">-- Select Reason --</option>
-                ${dqReasons.map((rs) => `<option value="${esc(rs)}">${esc(rs)}</option>`).join("")}
-              </select>
+              <label>Reason (Required for Disqualified) <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+              ${comboHtml("dCloseReason", { value: lead.closure_reason || "", placeholder: "Search or add reason..." })}
             </div>
             <div class="ldm4-field is-full">
               <label>Remarks</label>
               <textarea id="dCloseRemarks" placeholder="Action plan or closure justification...">${esc(lead.closure_remarks || "")}</textarea>
             </div>
             <div class="ldm4-field is-full" style="flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button type="submit" class="ldm4-btn is-save">Save Outcome</button>
+              <button type="submit" class="ldm4-btn is-save" id="dCloseSaveBtn">Save Outcome</button>
               <button type="button" class="ldm4-btn is-primary" id="dCloseSaveNext">Save &amp; Next Lead${nextLead ? ` (${esc(nextLead.lead_code)})` : ""}</button>
               ${isClosed || lead.workflow_stage === "DEFERRED" ? `<button type="button" class="ldm4-btn is-warn" id="dReopenBtn">Reopen Lead</button>` : ""}
             </div>
@@ -2122,32 +2681,27 @@
               <input type="text" id="dVerPerson" value="${esc(lead.contact_person || "")}">
             </div>
             <div class="ldm4-field">
-              <label>Designation</label>
-              <input type="text" id="dVerDesig" value="${esc(lead.contact_person_designation || "")}">
+              <label>Designation <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+              ${comboHtml("dVerDesig", { value: lead.contact_person_designation || "", placeholder: "Search or add designation..." })}
             </div>
             <div class="ldm4-field">
-              <label>Verification Status</label>
-              <select id="dVerStatus">
-                ${verStatuses.map((vs) => `<option value="${esc(vs)}" ${lead.verification_status === vs ? "selected" : ""}>${esc(vs)}</option>`).join("")}
-              </select>
+              <label>Verification Status <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+              ${comboHtml("dVerStatus", { value: lead.verification_status || "Pending Verification", placeholder: "Search or add status..." })}
             </div>
             <div class="ldm4-field">
               <label>Nature of Business</label>
               <input type="text" id="dVerNature" value="${esc(lead.nature_of_business || "")}">
             </div>
             <div class="ldm4-field">
-              <label>Assigned Owner (EMP-01)</label>
-              <select id="dVerEmp">
-                <option value="">-- Unchanged --</option>
-                ${state.employees.map((emp) => `<option value="${emp.employee_id}" ${Number(lead.assigned_employee_id) === Number(emp.employee_id) ? "selected" : ""}>${esc(emp.full_name)}</option>`).join("")}
-              </select>
+              <label>Assigned Owner (EMP-01) <span style="font-weight:400;color:#64748b;">(Search or Add)</span></label>
+              ${comboHtml("dVerEmp", { value: initEmpLabel, placeholder: "Search all employees or add new..." })}
             </div>
             <div class="ldm4-field is-full">
               <label>Business Requirement</label>
               <textarea id="dVerReq">${esc(lead.business_requirement || "")}</textarea>
             </div>
             <div class="ldm4-field is-full" style="flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button type="submit" class="ldm4-btn is-save">Save Verification</button>
+              <button type="submit" class="ldm4-btn is-save" id="dVerSaveBtn">Save Verification</button>
               <button type="button" class="ldm4-btn is-primary" id="dVerSaveNext">Save &amp; Next Lead${nextLead ? ` (${esc(nextLead.lead_code)})` : ""}</button>
             </div>
           </form>
@@ -2175,9 +2729,9 @@
               <div class="ldm4-timeline">
                 ${det.activities.length ? det.activities.map((a) => `
                   <div class="ldm4-tl-item is-act">
-                    <div class="ldm4-tl-head"><span>${esc(a.method)} · ${esc(a.outcome)}</span><span>${esc(fmtDateTime(a.communicated_at || a.created_at))}</span></div>
+                    <div class="ldm4-tl-head"><span>${esc(a.method)} · ${esc(a.outcome)}</span><span>${fmtDateSlotHtml(a.communication_date, a.time_of_day_slot, a.communication_at || a.communicated_at || a.created_at)}</span></div>
                     <div>${esc(a.discussion_remarks || "No remarks recorded.")}</div>
-                    <div style="font-size:10.5px;color:#64748b;margin-top:2px;">By ${esc(a.created_by || "User")}${a.next_action ? ` · Next: ${esc(a.next_action)}` : ""}</div>
+                    <div style="font-size:10.5px;color:#64748b;margin-top:2px;">By ${esc(a.recorded_by || a.created_by || "User")}${a.assigned_employee_name ? ` · Owner: ${esc(a.assigned_employee_name)}` : ""}${a.next_action ? ` · Next: ${esc(a.next_action)}` : ""}${(a.follow_up_date || a.follow_up_at) ? ` · Follow-up: ${esc(fmtDateSlot(a.follow_up_date, a.follow_up_time_slot, a.follow_up_at))}` : ""}</div>
                   </div>
                 `).join("") : `<div style="font-size:12px;color:#64748b;">No real communication activity logged yet.</div>`}
               </div>
@@ -2194,6 +2748,7 @@
                 `).join("") : `<div style="font-size:12px;color:#64748b;">No history entries yet.</div>`}
               </div>
             </div>
+            ${dataFlowStructureHtml()}
           `;
       }
 
@@ -2204,7 +2759,9 @@
               <h3>${esc(lead.business_name || "Unnamed Company")} <span style="font-weight:400;opacity:0.8;">(${esc(lead.lead_code)})</span></h3>
               <div class="ldm4-detail-meta">${esc(lead.source_code)} ${esc(lead.source_name || "")} · ${esc(lead.enquiry_type_name || "")} · Owner: ${esc(lead.assigned_employee_name || "Unassigned")}</div>
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <div class="ldm4-detail-actions">
+              <button type="button" class="ldm4-btn-ghost-light" id="detActTplBtn" title="Download Activity, Follow-up & Qualification Excel Template">Activity Template .xlsx</button>
+              <button type="button" class="ldm4-btn-ghost-light" id="detActExpBtn" title="Export all logged activities">Export Activities .xlsx</button>
               ${stageBadgeHtml(lead.workflow_stage)}
             </div>
           </div>
@@ -2234,6 +2791,8 @@
         </div>
       `;
 
+      body.querySelector("#detActTplBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/template.xlsx", "Lead_Activity_Import_Template.xlsx"));
+      body.querySelector("#detActExpBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/export.xlsx", "Lead_Activities_Export.xlsx"));
       body.querySelectorAll("[data-dtab]").forEach((b) => {
         b.addEventListener("click", () => { state.detail.subTab = b.dataset.dtab; render(); });
       });
@@ -2256,109 +2815,246 @@
       body.querySelector("#detQuickCorrectBtn")?.addEventListener("click", () => openDataCorrectionModal(lead));
       body.querySelector("#dReopenBtn")?.addEventListener("click", () => openReopenModal(lead));
 
-      // Activity Entry save (+ Save & Next Lead)
-      const actMethodSel = body.querySelector("#dActMethod");
-      const actOutSel = body.querySelector("#dActOutcome");
-      actMethodSel?.addEventListener("change", () => {
-        const m = actMethodSel.value;
-        actOutSel.innerHTML = (outcomesByMethod[m] || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
-        const detInp = body.querySelector("#dActDetail");
-        if (detInp) {
-          detInp.value = m === "Call" ? (lead.mobile_number || lead.alternate_mobile || "")
-            : (m === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
-        }
-      });
-
-      const submitActivity = async (goNext) => {
-        const empIdVal = body.querySelector("#dActEmp")?.value || "";
-        const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/activities`, {
-          method: "POST",
-          body: JSON.stringify({
-            communication_at: body.querySelector("#dActAt")?.value || new Date().toISOString(),
-            method: actMethodSel.value,
-            outcome: actOutSel.value,
-            contact_detail_used: body.querySelector("#dActDetail")?.value?.trim() || "",
-            contact_person: body.querySelector("#dActPerson")?.value?.trim() || "",
-            assigned_employee_id: empIdVal ? Number(empIdVal) : null,
-            next_action: body.querySelector("#dActNext")?.value?.trim() || "",
-            follow_up_at: body.querySelector("#dActFu")?.value || "",
-            discussion_remarks: body.querySelector("#dActRemarks")?.value?.trim() || ""
-          })
+      // ---- Wire Activity Entry tab ----
+      if (sub === "activity") {
+        const actMethodSel = body.querySelector("#dActMethod");
+        const slotCombo = wireCombo(body, "dActSlot", {
+          getItems: () => stringComboItems(getWfMeta().timeSlots),
+          allowAdd: true,
+          addLabel: (v) => `+ Add Time Slot "${v}"`,
+          onAdd: (v) => addCustomOption("time_slot", v)
         });
-        if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
-        setStatus(res.message || "Activity saved and lead routed.", "success");
-        await loadTabData(state.tab);
-        if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "activity");
-        else if (res.lead) {
-          state.detail.lead = res.lead;
-          await openLeadDetail(lead.lead_id, "history");
-        } else { state.detail = null; render(); }
-      };
-      body.querySelector("#detActForm")?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        submitActivity(false).catch((err) => setStatus(err.message, "error"));
-      });
-      body.querySelector("#dActSaveNext")?.addEventListener("click", () => {
-        submitActivity(true).catch((err) => setStatus(err.message, "error"));
-      });
-
-      // Verification save (+ Save & Next Lead)
-      const submitVerify = async (goNext) => {
-        const empIdVal = body.querySelector("#dVerEmp")?.value || "";
-        const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/verify`, {
-          method: "POST",
-          body: JSON.stringify({
-            business_name: body.querySelector("#dVerComp")?.value?.trim() || "",
-            contact_person: body.querySelector("#dVerPerson")?.value?.trim() || "",
-            contact_person_designation: body.querySelector("#dVerDesig")?.value?.trim() || "",
-            verification_status: body.querySelector("#dVerStatus")?.value || "Verified",
-            nature_of_business: body.querySelector("#dVerNature")?.value?.trim() || "",
-            business_requirement: body.querySelector("#dVerReq")?.value?.trim() || "",
-            assigned_employee_id: empIdVal ? Number(empIdVal) : null
-          })
+        const fuSlotCombo = wireCombo(body, "dActFuSlot", {
+          getItems: () => stringComboItems(getWfMeta().timeSlots),
+          allowAdd: true,
+          initialValue: lead.follow_up_time_slot || "",
+          initialLabel: lead.follow_up_time_slot || "",
+          addLabel: (v) => `+ Add Time Slot "${v}"`,
+          onAdd: (v) => addCustomOption("time_slot", v)
         });
-        if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
-        setStatus(res.message || "Verification saved and moved to Qualification.", "success");
-        await loadTabData(state.tab);
-        if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "verification");
-        else if (res.lead) await openLeadDetail(lead.lead_id, "followup");
-        else { state.detail = null; render(); }
-      };
-      body.querySelector("#detVerifyForm")?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        submitVerify(false).catch((err) => setStatus(err.message, "error"));
-      });
-      body.querySelector("#dVerSaveNext")?.addEventListener("click", () => {
-        submitVerify(true).catch((err) => setStatus(err.message, "error"));
-      });
-
-      // Outcome / Closure save (+ Save & Next Lead)
-      const submitClose = async (goNext) => {
-        const outcome = body.querySelector("#dCloseOutcome")?.value || "";
-        if (!outcome) { setStatus("Please select Qualified, Disqualified, or Deferred.", "warn"); return; }
-        const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/close`, {
-          method: "POST",
-          body: JSON.stringify({
-            outcome,
-            reason: body.querySelector("#dCloseReason")?.value || "",
-            remarks: body.querySelector("#dCloseRemarks")?.value?.trim() || "",
-            follow_up_at: body.querySelector("#dFuAt")?.value || "",
-            next_action: body.querySelector("#dFuNext")?.value?.trim() || ""
-          })
+        const outcomeCombo = wireCombo(body, "dActOutcome", {
+          getItems: () => stringComboItems(getWfMeta().outcomesByMethod[actMethodSel?.value || defaultMethod] || []),
+          allowAdd: true,
+          initialValue: defaultOutcome,
+          initialLabel: defaultOutcome,
+          addLabel: (v) => `+ Add ${actMethodSel?.value || "Call"} Outcome "${v}"`,
+          onAdd: (v) => addCustomOption(outcomeCategoryForMethod(actMethodSel?.value || defaultMethod), v)
         });
-        if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
-        setStatus(res.message || `Lead updated to ${outcome}.`, "success");
-        await loadTabData(state.tab);
-        if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "followup");
-        else { state.detail = null; render(); }
-      };
-      body.querySelector("#detCloseForm")?.addEventListener("submit", (e) => {
-        e.preventDefault();
-        submitClose(false).catch((err) => setStatus(err.message, "error"));
-      });
-      body.querySelector("#dCloseSaveNext")?.addEventListener("click", () => {
-        submitClose(true).catch((err) => setStatus(err.message, "error"));
-      });
+        const empCombo = wireCombo(body, "dActEmp", {
+          mode: "employee",
+          getItems: () => employeeComboItems(),
+          allowAdd: true,
+          initialValue: initEmpId,
+          initialLabel: initEmpLabel,
+          addLabel: (v) => `+ Add Employee "${v}" to EMP-01`,
+          onAdd: async (v) => {
+            const emp = await addQuickEmployee(v);
+            return emp ? { value: String(emp.employee_id), label: emp.full_name } : null;
+          }
+        });
+
+        actMethodSel?.addEventListener("change", () => {
+          const m = actMethodSel.value;
+          const nextList = getWfMeta().outcomesByMethod[m] || [];
+          outcomeCombo?.setItems(() => stringComboItems(nextList));
+          outcomeCombo?.setValue(nextList[0] || "", nextList[0] || "");
+          const detInp = body.querySelector("#dActDetail");
+          if (detInp) {
+            detInp.value = m === "Call" ? (lead.mobile_number || lead.alternate_mobile || "")
+              : (m === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
+          }
+        });
+
+        const submitActivity = async (goNext) => {
+          const btn = body.querySelector(goNext ? "#dActSaveNext" : "#dActSaveBtn");
+          const outVal = outcomeCombo?.getValue() || "";
+          if (!outVal) { setStatus("Please select or enter an Outcome.", "warn"); return; }
+          const empObj = empCombo?.getSelectedEmployee();
+          const commDate = body.querySelector("#dActDate")?.value || toDateValue(new Date().toISOString());
+          const fuDate = body.querySelector("#dActFuDate")?.value || "";
+          if (btn) btn.disabled = true;
+          try {
+            const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/activities`, {
+              method: "POST",
+              body: JSON.stringify({
+                communication_date: commDate,
+                communication_at: commDate,
+                time_of_day_slot: slotCombo?.getValue() || "",
+                method: actMethodSel.value,
+                outcome: outVal,
+                contact_detail_used: body.querySelector("#dActDetail")?.value?.trim() || "",
+                contact_person: body.querySelector("#dActPerson")?.value?.trim() || "",
+                assigned_employee_id: empObj ? Number(empObj.employee_id) : null,
+                assigned_employee_name: empObj ? empObj.full_name : "",
+                next_action: body.querySelector("#dActNext")?.value?.trim() || "",
+                follow_up_date: fuDate,
+                follow_up_at: fuDate,
+                follow_up_time_slot: fuSlotCombo?.getValue() || "",
+                discussion_remarks: body.querySelector("#dActRemarks")?.value?.trim() || ""
+              })
+            });
+            if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+            setStatus(res.message || "Activity saved and lead routed.", "success");
+            await loadTabData(state.tab, true);
+            if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "activity");
+            else if (res.lead) {
+              state.detail.lead = res.lead;
+              await openLeadDetail(lead.lead_id, "history");
+            } else { state.detail = null; render(); }
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        };
+        body.querySelector("#detActForm")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          submitActivity(false).catch((err) => setStatus(err.message, "error"));
+        });
+        body.querySelector("#dActSaveNext")?.addEventListener("click", () => {
+          submitActivity(true).catch((err) => setStatus(err.message, "error"));
+        });
+      }
+
+      // ---- Wire Verification tab ----
+      if (sub === "verification") {
+        const desigCombo = wireCombo(body, "dVerDesig", {
+          getItems: () => stringComboItems(getWfMeta().designations),
+          allowAdd: true,
+          initialValue: lead.contact_person_designation || "",
+          initialLabel: lead.contact_person_designation || "",
+          addLabel: (v) => `+ Add Designation "${v}"`,
+          onAdd: (v) => addCustomOption("designation", v)
+        });
+        const verStatusCombo = wireCombo(body, "dVerStatus", {
+          getItems: () => stringComboItems(getWfMeta().verificationStatuses),
+          allowAdd: true,
+          initialValue: lead.verification_status || "Pending Verification",
+          initialLabel: lead.verification_status || "Pending Verification",
+          addLabel: (v) => `+ Add Verification Status "${v}"`,
+          onAdd: (v) => addCustomOption("verification_status", v)
+        });
+        const verEmpCombo = wireCombo(body, "dVerEmp", {
+          mode: "employee",
+          getItems: () => employeeComboItems(),
+          allowAdd: true,
+          initialValue: initEmpId,
+          initialLabel: initEmpLabel,
+          addLabel: (v) => `+ Add Employee "${v}" to EMP-01`,
+          onAdd: async (v) => {
+            const emp = await addQuickEmployee(v);
+            return emp ? { value: String(emp.employee_id), label: emp.full_name } : null;
+          }
+        });
+
+        const submitVerify = async (goNext) => {
+          const btn = body.querySelector(goNext ? "#dVerSaveNext" : "#dVerSaveBtn");
+          const empObj = verEmpCombo?.getSelectedEmployee();
+          if (btn) btn.disabled = true;
+          try {
+            const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/verify`, {
+              method: "POST",
+              body: JSON.stringify({
+                business_name: body.querySelector("#dVerComp")?.value?.trim() || "",
+                contact_person: body.querySelector("#dVerPerson")?.value?.trim() || "",
+                contact_person_designation: desigCombo?.getValue() || "",
+                verification_status: verStatusCombo?.getValue() || "Verified",
+                nature_of_business: body.querySelector("#dVerNature")?.value?.trim() || "",
+                business_requirement: body.querySelector("#dVerReq")?.value?.trim() || "",
+                assigned_employee_id: empObj ? Number(empObj.employee_id) : null,
+                assigned_employee_name: empObj ? empObj.full_name : ""
+              })
+            });
+            if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+            setStatus(res.message || "Verification saved and moved to Qualification.", "success");
+            await loadTabData(state.tab, true);
+            if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "verification");
+            else if (res.lead) await openLeadDetail(lead.lead_id, "followup");
+            else { state.detail = null; render(); }
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        };
+        body.querySelector("#detVerifyForm")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          submitVerify(false).catch((err) => setStatus(err.message, "error"));
+        });
+        body.querySelector("#dVerSaveNext")?.addEventListener("click", () => {
+          submitVerify(true).catch((err) => setStatus(err.message, "error"));
+        });
+      }
+
+      // ---- Wire Follow-up Plan & Outcome tab ----
+      if (sub === "followup") {
+        const fuSlotCombo = wireCombo(body, "dFuSlot", {
+          getItems: () => stringComboItems(getWfMeta().timeSlots),
+          allowAdd: true,
+          initialValue: lead.follow_up_time_slot || "",
+          initialLabel: lead.follow_up_time_slot || "",
+          addLabel: (v) => `+ Add Time Slot "${v}"`,
+          onAdd: (v) => addCustomOption("time_slot", v)
+        });
+        const fuEmpCombo = wireCombo(body, "dFuEmp", {
+          mode: "employee",
+          getItems: () => employeeComboItems(),
+          allowAdd: true,
+          initialValue: initEmpId,
+          initialLabel: initEmpLabel,
+          addLabel: (v) => `+ Add Employee "${v}" to EMP-01`,
+          onAdd: async (v) => {
+            const emp = await addQuickEmployee(v);
+            return emp ? { value: String(emp.employee_id), label: emp.full_name } : null;
+          }
+        });
+        const reasonCombo = wireCombo(body, "dCloseReason", {
+          getItems: () => stringComboItems(getWfMeta().disqualifyReasons),
+          allowAdd: true,
+          initialValue: lead.closure_reason || "",
+          initialLabel: lead.closure_reason || "",
+          addLabel: (v) => `+ Add Reason "${v}"`,
+          onAdd: (v) => addCustomOption("disqualify_reason", v)
+        });
+
+        const submitClose = async (goNext) => {
+          const outcome = body.querySelector("#dCloseOutcome")?.value || "";
+          if (!outcome) { setStatus("Please select Qualified, Disqualified, or Deferred.", "warn"); return; }
+          const btn = body.querySelector(goNext ? "#dCloseSaveNext" : "#dCloseSaveBtn");
+          const fuDate = body.querySelector("#dFuDate")?.value || "";
+          const empObj = fuEmpCombo?.getSelectedEmployee();
+          if (btn) btn.disabled = true;
+          try {
+            const payload = {
+              outcome,
+              reason: reasonCombo?.getValue() || "",
+              remarks: body.querySelector("#dCloseRemarks")?.value?.trim() || "",
+              follow_up_date: fuDate,
+              follow_up_at: fuDate,
+              follow_up_time_slot: fuSlotCombo?.getValue() || "",
+              next_action: body.querySelector("#dFuNext")?.value?.trim() || ""
+            };
+            if (empObj) {
+              payload.assigned_employee_id = Number(empObj.employee_id);
+              payload.assigned_employee_name = empObj.full_name;
+            }
+            const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/close`, {
+              method: "POST",
+              body: JSON.stringify(payload)
+            });
+            if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+            setStatus(res.message || `Lead updated to ${outcome}.`, "success");
+            await loadTabData(state.tab, true);
+            if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "followup");
+            else { state.detail = null; render(); }
+          } finally {
+            if (btn) btn.disabled = false;
+          }
+        };
+        body.querySelector("#detCloseForm")?.addEventListener("submit", (e) => {
+          e.preventDefault();
+          submitClose(false).catch((err) => setStatus(err.message, "error"));
+        });
+        body.querySelector("#dCloseSaveNext")?.addEventListener("click", () => {
+          submitClose(true).catch((err) => setStatus(err.message, "error"));
+        });
+      }
     }
 
     // ---------- SIMPLIFIED ALL LEADS REGISTER & DEDICATED STAGE ACTION SCREENS ----------
@@ -2427,7 +3123,8 @@
           extraCol = `<strong>${esc(r.mobile_number || r.email_id || "—")}</strong>`;
           actHtml = `<button type="button" class="ldm4-btn is-save is-xs" data-open-detail="${r.lead_id}" data-dsub="activity">Start Contact Activity</button>`;
         } else if (tabKey === "awaiting_response") {
-          midCol = `<div style="${r.is_overdue ? "color:#b91c1c;font-weight:700;" : ""}">${r.follow_up_at ? `${r.is_overdue ? "OVERDUE · " : ""}${esc(fmtDateTime(r.follow_up_at))}` : "No follow-up set"}</div>`;
+          const hasFu = Boolean(r.follow_up_date || r.follow_up_at);
+          midCol = `<div style="${r.is_overdue ? "color:#b91c1c;font-weight:700;" : ""}">${hasFu ? `${r.is_overdue ? "OVERDUE · " : ""}${fmtDateSlotHtml(r.follow_up_date, r.follow_up_time_slot, r.follow_up_at)}` : "No follow-up set"}</div>`;
           extraCol = esc(outcomeDisplay(r));
           actHtml = `<button type="button" class="ldm4-btn is-save is-xs" data-open-detail="${r.lead_id}" data-dsub="activity">Record Response</button>`;
         } else if (tabKey === "responded") {
@@ -2440,7 +3137,7 @@
           actHtml = `<button type="button" class="ldm4-btn is-primary is-xs" data-open-detail="${r.lead_id}" data-dsub="followup">Action Plan &amp; Outcome</button>`;
         } else if (isClosedTab) {
           midCol = `${qualificationDisplay(r)} ${r.closure_reason ? `<div style="font-size:10.5px;color:#475569;margin-top:2px;">${esc(r.closure_reason)}</div>` : ""}`;
-          extraCol = tabKey === "deferred" ? esc(r.follow_up_at ? fmtDateTime(r.follow_up_at) : "—") : verifyBadge(r.contact_verification_status || "Unverified");
+          extraCol = tabKey === "deferred" ? fmtDateSlotHtml(r.follow_up_date, r.follow_up_time_slot, r.follow_up_at) : verifyBadge(r.contact_verification_status || "Unverified");
           actHtml = `<button type="button" class="ldm4-btn is-xs" data-open-detail="${r.lead_id}" data-dsub="history">View History</button> <button type="button" class="ldm4-btn is-warn is-xs" data-reopen="${r.lead_id}">Reopen</button>`;
         }
 
@@ -2569,11 +3266,16 @@
 
     function openRecordActivityModal(lead) {
       closeModal();
-      const outcomesByMethod = state.workflowMeta?.outcomesByMethod || DEFAULT_OUTCOMES_BY_METHOD;
+      const wf = getWfMeta();
       const defaultMethod = lead.has_usable_mobile ? "Call" : (lead.has_usable_email ? "Email" : "Visit");
       const defaultDetail = defaultMethod === "Call"
         ? (lead.mobile_number || lead.alternate_mobile || "")
         : (defaultMethod === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
+      const defaultOutcome = (wf.outcomesByMethod[defaultMethod] || [])[0] || "";
+      const initEmpObj = (state.employees || []).find((e) => Number(e.employee_id) === Number(lead.assigned_employee_id)) || null;
+      const initEmpLabel = initEmpObj ? initEmpObj.full_name : (lead.assigned_employee_name || "");
+      const initEmpId = initEmpObj ? String(initEmpObj.employee_id) : (lead.assigned_employee_id ? String(lead.assigned_employee_id) : "");
+
       const bg = document.createElement("div");
       bg.className = "ldm4-modal-bg";
       bg.id = "ldm4Modal";
@@ -2592,9 +3294,17 @@
                 Recorded By: <strong>Auto (Current User)</strong>
               </div>
               <div class="ldm4-modal-grid">
-                <div class="ldm4-modal-field">
-                  <label>Communication Date &amp; Time *</label>
-                  <input type="datetime-local" id="actAt" value="${esc(toDatetimeLocalValue(new Date().toISOString()))}" required>
+                <div class="ldm4-modal-field is-full">
+                  <div class="ldm4-date-slot-row">
+                    <div class="ldm4-modal-field">
+                      <label>Communication Date *</label>
+                      <input type="date" id="actDate" value="${esc(toDateValue(new Date().toISOString()))}" required>
+                    </div>
+                    <div class="ldm4-modal-field">
+                      <label>Time of Day Slot (Search or Add)</label>
+                      ${comboHtml("actSlot", { value: "", placeholder: "e.g., Morning, Afternoon, Evening..." })}
+                    </div>
+                  </div>
                 </div>
                 <div class="ldm4-modal-field">
                   <label>Method *</label>
@@ -2605,8 +3315,8 @@
                   </select>
                 </div>
                 <div class="ldm4-modal-field">
-                  <label>Outcome *</label>
-                  <select id="actOutcome"></select>
+                  <label>Outcome * (Search or Add)</label>
+                  ${comboHtml("actOutcome", { value: defaultOutcome, placeholder: "Search or add outcome..." })}
                 </div>
                 <div class="ldm4-modal-field">
                   <label>Contact Person</label>
@@ -2617,19 +3327,24 @@
                   <input type="text" id="actDetail" value="${esc(defaultDetail)}" placeholder="Phone number, email, or address" maxlength="180">
                 </div>
                 <div class="ldm4-modal-field">
-                  <label>Assigned Employee</label>
-                  <select id="actEmp">
-                    <option value="">— Select Employee —</option>
-                    ${state.employees.map((e) => `<option value="${esc(e.employee_id)}" data-name="${esc(e.full_name)}" ${Number(lead.assigned_employee_id) === Number(e.employee_id) ? "selected" : ""}>${esc(e.full_name)}${e.designation ? ` (${esc(e.designation)})` : ""}</option>`).join("")}
-                  </select>
+                  <label>Assigned Employee (EMP-01 · Search or Add)</label>
+                  ${comboHtml("actEmp", { value: initEmpLabel, placeholder: "Search all employees or add new..." })}
                 </div>
                 <div class="ldm4-modal-field">
                   <label>Next Action</label>
-                  <input type="text" id="actNext" value="${esc(lead.next_action || "")}" placeholder="e.g., Send rate quote / Call back tomorrow" maxlength="240">
+                  <input type="text" id="actNext" value="${esc(lead.next_action || "")}" placeholder="e.g., Send rate quote / Call back in Afternoon" maxlength="240">
                 </div>
-                <div class="ldm4-modal-field">
-                  <label>Follow-up Date &amp; Time</label>
-                  <input type="datetime-local" id="actFollowUp" value="${esc(toDatetimeLocalValue(lead.follow_up_at))}">
+                <div class="ldm4-modal-field is-full">
+                  <div class="ldm4-date-slot-row">
+                    <div class="ldm4-modal-field">
+                      <label>Follow-up Date</label>
+                      <input type="date" id="actFollowUpDate" value="${esc(toDateValue(lead.follow_up_date || lead.follow_up_at))}">
+                    </div>
+                    <div class="ldm4-modal-field">
+                      <label>Follow-up Time Slot (Search or Add)</label>
+                      ${comboHtml("actFollowUpSlot", { value: lead.follow_up_time_slot || "", placeholder: "e.g., Morning, Afternoon, Evening..." })}
+                    </div>
+                  </div>
                 </div>
                 <div class="ldm4-modal-field is-full">
                   <label>Discussion / Remarks</label>
@@ -2648,55 +3363,92 @@
       document.body.appendChild(bg);
 
       const methodSel = bg.querySelector("#actMethod");
-      const outSel = bg.querySelector("#actOutcome");
       const detailInp = bg.querySelector("#actDetail");
-      const fillOutcomes = () => {
-        const m = methodSel.value;
-        const list = outcomesByMethod[m] || [];
-        outSel.innerHTML = list.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
-        if (m === "Call" && !detailInp.value) detailInp.value = lead.mobile_number || lead.alternate_mobile || "";
-        if (m === "Email" && !detailInp.value) detailInp.value = lead.email_id || lead.alternate_email || "";
-      };
-      fillOutcomes();
+      const slotCombo = wireCombo(bg, "actSlot", {
+        getItems: () => stringComboItems(getWfMeta().timeSlots),
+        allowAdd: true,
+        addLabel: (v) => `+ Add Time Slot "${v}"`,
+        onAdd: (v) => addCustomOption("time_slot", v)
+      });
+      const fuSlotCombo = wireCombo(bg, "actFollowUpSlot", {
+        getItems: () => stringComboItems(getWfMeta().timeSlots),
+        allowAdd: true,
+        initialValue: lead.follow_up_time_slot || "",
+        initialLabel: lead.follow_up_time_slot || "",
+        addLabel: (v) => `+ Add Time Slot "${v}"`,
+        onAdd: (v) => addCustomOption("time_slot", v)
+      });
+      const outCombo = wireCombo(bg, "actOutcome", {
+        getItems: () => stringComboItems(getWfMeta().outcomesByMethod[methodSel.value] || []),
+        allowAdd: true,
+        initialValue: defaultOutcome,
+        initialLabel: defaultOutcome,
+        addLabel: (v) => `+ Add ${methodSel.value} Outcome "${v}"`,
+        onAdd: (v) => addCustomOption(outcomeCategoryForMethod(methodSel.value), v)
+      });
+      const empCombo = wireCombo(bg, "actEmp", {
+        mode: "employee",
+        getItems: () => employeeComboItems(),
+        allowAdd: true,
+        initialValue: initEmpId,
+        initialLabel: initEmpLabel,
+        addLabel: (v) => `+ Add Employee "${v}" to EMP-01`,
+        onAdd: async (v) => {
+          const emp = await addQuickEmployee(v);
+          return emp ? { value: String(emp.employee_id), label: emp.full_name } : null;
+        }
+      });
+
       methodSel.addEventListener("change", () => {
-        detailInp.value = methodSel.value === "Call"
+        const m = methodSel.value;
+        const list = getWfMeta().outcomesByMethod[m] || [];
+        outCombo?.setItems(() => stringComboItems(list));
+        outCombo?.setValue(list[0] || "", list[0] || "");
+        detailInp.value = m === "Call"
           ? (lead.mobile_number || lead.alternate_mobile || "")
-          : (methodSel.value === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
-        fillOutcomes();
+          : (m === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
       });
 
       bg.querySelector("#actForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const btn = bg.querySelector("#actSaveBtn");
         const errEl = bg.querySelector("#actErr");
-        const empSel = bg.querySelector("#actEmp");
-        const empOpt = empSel.selectedOptions[0];
+        const outVal = outCombo?.getValue() || "";
+        if (!outVal) { errEl.textContent = "Outcome is required."; errEl.hidden = false; return; }
+        const empObj = empCombo?.getSelectedEmployee();
+        const commDate = bg.querySelector("#actDate").value || toDateValue(new Date().toISOString());
+        const fuDate = bg.querySelector("#actFollowUpDate").value || "";
         btn.disabled = true;
         errEl.hidden = true;
         try {
           const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/activities`, {
             method: "POST",
             body: JSON.stringify({
-              communication_at: bg.querySelector("#actAt").value ? new Date(bg.querySelector("#actAt").value).toISOString() : undefined,
+              communication_date: commDate,
+              communication_at: commDate,
+              time_of_day_slot: slotCombo?.getValue() || "",
               method: methodSel.value,
-              outcome: outSel.value,
+              outcome: outVal,
               contact_person: bg.querySelector("#actPerson").value.trim(),
               contact_detail_used: detailInp.value.trim(),
               next_action: bg.querySelector("#actNext").value.trim(),
-              follow_up_at: bg.querySelector("#actFollowUp").value ? new Date(bg.querySelector("#actFollowUp").value).toISOString() : null,
-              assigned_employee_id: empSel.value ? Number(empSel.value) : null,
-              assigned_employee_name: empOpt?.dataset?.name || "",
+              follow_up_date: fuDate || null,
+              follow_up_at: fuDate || null,
+              follow_up_time_slot: fuSlotCombo?.getValue() || "",
+              assigned_employee_id: empObj ? Number(empObj.employee_id) : null,
+              assigned_employee_name: empObj ? empObj.full_name : "",
               discussion_remarks: bg.querySelector("#actRemarks").value.trim()
             })
           });
           if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
           closeModal();
-          await loadTabData(state.tab);
+          await loadTabData(state.tab, true);
           setStatus(res.message || "Activity recorded.", "success");
           render();
         } catch (err) {
           errEl.textContent = err.message;
           errEl.hidden = false;
+        } finally {
           btn.disabled = false;
         }
       });
@@ -2797,7 +3549,10 @@
     function openVerifyModal(lead) {
       closeModal();
       const orig = lead.original_snapshot || {};
-      const verStatuses = state.workflowMeta?.verificationStatuses || DEFAULT_VERIFICATION_STATUSES;
+      const initEmpObj = (state.employees || []).find((e) => Number(e.employee_id) === Number(lead.assigned_employee_id)) || null;
+      const initEmpLabel = initEmpObj ? initEmpObj.full_name : (lead.assigned_employee_name || "");
+      const initEmpId = initEmpObj ? String(initEmpObj.employee_id) : (lead.assigned_employee_id ? String(lead.assigned_employee_id) : "");
+
       const bg = document.createElement("div");
       bg.className = "ldm4-modal-bg";
       bg.id = "ldm4Modal";
@@ -2814,7 +3569,10 @@
                 <div class="ldm4-modal-field"><label>Company Name</label><input id="vfBiz" value="${esc(lead.business_name)}"></div>
                 <div class="ldm4-modal-field"><label>Nature of Business</label><input id="vfNature" value="${esc(lead.nature_of_business || "")}" placeholder="e.g., Manufacturing, FMCG, Retail"></div>
                 <div class="ldm4-modal-field"><label>Contact Person</label><input id="vfPerson" value="${esc(lead.contact_person)}"></div>
-                <div class="ldm4-modal-field"><label>Designation</label><input id="vfDesig" value="${esc(lead.contact_person_designation || "")}" placeholder="e.g., Logistics Head"></div>
+                <div class="ldm4-modal-field">
+                  <label>Designation (Search or Add)</label>
+                  ${comboHtml("vfDesig", { value: lead.contact_person_designation || "", placeholder: "Search or add designation..." })}
+                </div>
                 <div class="ldm4-modal-field"><label>Primary Mobile</label><input id="vfMob" value="${esc(lead.mobile_number)}"></div>
                 <div class="ldm4-modal-field"><label>Alternate Mobile</label><input id="vfAltMob" value="${esc(lead.alternate_mobile || "")}"></div>
                 <div class="ldm4-modal-field"><label>Primary Email</label><input id="vfEmail" value="${esc(lead.email_id)}"></div>
@@ -2827,19 +3585,19 @@
                   </select>
                 </div>
                 <div class="ldm4-modal-field">
-                  <label>Verification Status</label>
-                  <select id="vfStatus">
-                    ${verStatuses.map((s) => `<option value="${esc(s)}" ${lead.verification_status === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
-                  </select>
+                  <label>Verification Status (Search or Add)</label>
+                  ${comboHtml("vfStatus", { value: lead.verification_status || "Pending Verification", placeholder: "Search or add status..." })}
                 </div>
                 <div class="ldm4-modal-field">
-                  <label>Assigned Employee</label>
-                  <select id="vfEmp">
-                    <option value="">— Unassigned —</option>
-                    ${state.employees.map((e) => `<option value="${esc(e.employee_id)}" data-name="${esc(e.full_name)}" ${Number(lead.assigned_employee_id) === Number(e.employee_id) ? "selected" : ""}>${esc(e.full_name)}</option>`).join("")}
-                  </select>
+                  <label>Assigned Owner (EMP-01 · Search or Add)</label>
+                  ${comboHtml("vfEmp", { value: initEmpLabel, placeholder: "Search all employees or add new..." })}
                 </div>
-                <div class="ldm4-modal-field"><label>Next Action Due Date</label><input type="datetime-local" id="vfDue" value="${esc(toDatetimeLocalValue(lead.follow_up_at))}"></div>
+                <div class="ldm4-modal-field is-full">
+                  <div class="ldm4-date-slot-row">
+                    <div class="ldm4-modal-field"><label>Next Action Due Date</label><input type="date" id="vfDueDate" value="${esc(toDateValue(lead.follow_up_date || lead.follow_up_at))}"></div>
+                    <div class="ldm4-modal-field"><label>Follow-up Time Slot (Search or Add)</label>${comboHtml("vfDueSlot", { value: lead.follow_up_time_slot || "", placeholder: "e.g., Morning, Afternoon, Evening..." })}</div>
+                  </div>
+                </div>
                 <div class="ldm4-modal-field is-full"><label>Business Requirement</label><textarea id="vfReq" placeholder="Estimated volume, lanes, service scope...">${esc(lead.business_requirement || "")}</textarea></div>
                 <div class="ldm4-modal-field"><label>Next Action</label><input id="vfNext" value="${esc(lead.next_action || "")}"></div>
                 <div class="ldm4-modal-field"><label>Remarks</label><input id="vfRemarks" value="${esc(lead.remarks || "")}"></div>
@@ -2873,12 +3631,51 @@
       bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
       document.body.appendChild(bg);
       bg.querySelector("#vfOpenCloseBtn")?.addEventListener("click", () => openCloseLeadModal(lead));
+
+      const desigCombo = wireCombo(bg, "vfDesig", {
+        getItems: () => stringComboItems(getWfMeta().designations),
+        allowAdd: true,
+        initialValue: lead.contact_person_designation || "",
+        initialLabel: lead.contact_person_designation || "",
+        addLabel: (v) => `+ Add Designation "${v}"`,
+        onAdd: (v) => addCustomOption("designation", v)
+      });
+      const statusCombo = wireCombo(bg, "vfStatus", {
+        getItems: () => stringComboItems(getWfMeta().verificationStatuses),
+        allowAdd: true,
+        initialValue: lead.verification_status || "Pending Verification",
+        initialLabel: lead.verification_status || "Pending Verification",
+        addLabel: (v) => `+ Add Verification Status "${v}"`,
+        onAdd: (v) => addCustomOption("verification_status", v)
+      });
+      const empCombo = wireCombo(bg, "vfEmp", {
+        mode: "employee",
+        getItems: () => employeeComboItems(),
+        allowAdd: true,
+        initialValue: initEmpId,
+        initialLabel: initEmpLabel,
+        addLabel: (v) => `+ Add Employee "${v}" to EMP-01`,
+        onAdd: async (v) => {
+          const emp = await addQuickEmployee(v);
+          return emp ? { value: String(emp.employee_id), label: emp.full_name } : null;
+        }
+      });
+      const dueSlotCombo = wireCombo(bg, "vfDueSlot", {
+        getItems: () => stringComboItems(getWfMeta().timeSlots),
+        allowAdd: true,
+        initialValue: lead.follow_up_time_slot || "",
+        initialLabel: lead.follow_up_time_slot || "",
+        addLabel: (v) => `+ Add Time Slot "${v}"`,
+        onAdd: (v) => addCustomOption("time_slot", v)
+      });
+
       bg.querySelector("#vfForm").addEventListener("submit", async (e) => {
         e.preventDefault();
         const btn = bg.querySelector("#vfSaveBtn");
         const errEl = bg.querySelector("#vfErr");
         const enqSel = bg.querySelector("#vfEnq");
-        const empSel = bg.querySelector("#vfEmp");
+        const empObj = empCombo?.getSelectedEmployee();
+        const fuDate = bg.querySelector("#vfDueDate").value || "";
         btn.disabled = true;
         errEl.hidden = true;
         try {
@@ -2888,7 +3685,7 @@
               business_name: bg.querySelector("#vfBiz").value.trim(),
               nature_of_business: bg.querySelector("#vfNature").value.trim(),
               contact_person: bg.querySelector("#vfPerson").value.trim(),
-              contact_person_designation: bg.querySelector("#vfDesig").value.trim(),
+              contact_person_designation: desigCombo?.getValue() || "",
               mobile_number: bg.querySelector("#vfMob").value.trim(),
               alternate_mobile: bg.querySelector("#vfAltMob").value.trim(),
               email_id: bg.querySelector("#vfEmail").value.trim(),
@@ -2896,10 +3693,12 @@
               address: bg.querySelector("#vfAddr").value.trim(),
               enquiry_type_code: enqSel.value,
               enquiry_type_name: enqSel.selectedOptions[0]?.dataset?.name || "",
-              verification_status: bg.querySelector("#vfStatus").value,
-              assigned_employee_id: empSel.value ? Number(empSel.value) : null,
-              assigned_employee_name: empSel.selectedOptions[0]?.dataset?.name || "",
-              follow_up_at: bg.querySelector("#vfDue").value ? new Date(bg.querySelector("#vfDue").value).toISOString() : null,
+              verification_status: statusCombo?.getValue() || "Verified",
+              assigned_employee_id: empObj ? Number(empObj.employee_id) : null,
+              assigned_employee_name: empObj ? empObj.full_name : "",
+              follow_up_date: fuDate || null,
+              follow_up_at: fuDate || null,
+              follow_up_time_slot: dueSlotCombo?.getValue() || "",
               business_requirement: bg.querySelector("#vfReq").value.trim(),
               next_action: bg.querySelector("#vfNext").value.trim(),
               remarks: bg.querySelector("#vfRemarks").value.trim()
@@ -2907,12 +3706,13 @@
           });
           if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
           closeModal();
-          await loadTabData(state.tab);
+          await loadTabData(state.tab, true);
           setStatus(res.message || "Verification updated.", "success");
           render();
         } catch (err) {
           errEl.textContent = err.message;
           errEl.hidden = false;
+        } finally {
           btn.disabled = false;
         }
       });
@@ -2920,12 +3720,11 @@
 
     function openCloseLeadModal(lead) {
       closeModal();
-      const reasons = state.workflowMeta?.disqualifyReasons || DEFAULT_DISQUALIFY_REASONS;
       const bg = document.createElement("div");
       bg.className = "ldm4-modal-bg";
       bg.id = "ldm4Modal";
       bg.innerHTML = `
-        <div class="ldm4-modal" style="width:min(540px,100%);" role="dialog" aria-modal="true">
+        <div class="ldm4-modal" style="width:min(560px,100%);" role="dialog" aria-modal="true">
           <div class="ldm4-modal-head">
             <h4>Lead Closure · ${esc(lead.lead_code)}</h4>
             <button type="button" class="ldm4-btn is-xs" data-x="1">×</button>
@@ -2943,15 +3742,20 @@
                   </select>
                 </div>
                 <div class="ldm4-modal-field" id="clReasonWrap" hidden>
-                  <label>Disqualification Reason *</label>
-                  <select id="clReason">
-                    <option value="">— Select Reason —</option>
-                    ${reasons.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join("")}
-                  </select>
+                  <label>Disqualification Reason * (Search or Add)</label>
+                  ${comboHtml("clReason", { value: lead.closure_reason || "", placeholder: "Search or add reason..." })}
                 </div>
                 <div class="ldm4-modal-field" id="clFuWrap" hidden>
-                  <label>Follow-up Date &amp; Time *</label>
-                  <input type="datetime-local" id="clFu" value="${esc(toDatetimeLocalValue(lead.follow_up_at))}">
+                  <div class="ldm4-date-slot-row">
+                    <div class="ldm4-modal-field">
+                      <label>Follow-up Date *</label>
+                      <input type="date" id="clFuDate" value="${esc(toDateValue(lead.follow_up_date || lead.follow_up_at))}">
+                    </div>
+                    <div class="ldm4-modal-field">
+                      <label>Follow-up Time Slot (Search or Add)</label>
+                      ${comboHtml("clFuSlot", { value: lead.follow_up_time_slot || "", placeholder: "e.g., Morning, Afternoon, Evening..." })}
+                    </div>
+                  </div>
                 </div>
                 <div class="ldm4-modal-field">
                   <label>Closure Remarks</label>
@@ -2971,6 +3775,22 @@
       const outSel = bg.querySelector("#clOutcome");
       const rWrap = bg.querySelector("#clReasonWrap");
       const fWrap = bg.querySelector("#clFuWrap");
+      const reasonCombo = wireCombo(bg, "clReason", {
+        getItems: () => stringComboItems(getWfMeta().disqualifyReasons),
+        allowAdd: true,
+        initialValue: lead.closure_reason || "",
+        initialLabel: lead.closure_reason || "",
+        addLabel: (v) => `+ Add Reason "${v}"`,
+        onAdd: (v) => addCustomOption("disqualify_reason", v)
+      });
+      const fuSlotCombo = wireCombo(bg, "clFuSlot", {
+        getItems: () => stringComboItems(getWfMeta().timeSlots),
+        allowAdd: true,
+        initialValue: lead.follow_up_time_slot || "",
+        initialLabel: lead.follow_up_time_slot || "",
+        addLabel: (v) => `+ Add Time Slot "${v}"`,
+        onAdd: (v) => addCustomOption("time_slot", v)
+      });
       const syncVis = () => {
         rWrap.hidden = outSel.value !== "Disqualified";
         fWrap.hidden = outSel.value !== "Deferred";
@@ -2981,6 +3801,7 @@
         e.preventDefault();
         const btn = bg.querySelector("#clSaveBtn");
         const errEl = bg.querySelector("#clErr");
+        const fuDate = bg.querySelector("#clFuDate").value || "";
         btn.disabled = true;
         errEl.hidden = true;
         try {
@@ -2988,19 +3809,22 @@
             method: "POST",
             body: JSON.stringify({
               outcome: outSel.value,
-              reason: bg.querySelector("#clReason").value,
-              follow_up_at: bg.querySelector("#clFu").value ? new Date(bg.querySelector("#clFu").value).toISOString() : null,
+              reason: reasonCombo?.getValue() || "",
+              follow_up_date: fuDate || null,
+              follow_up_at: fuDate || null,
+              follow_up_time_slot: fuSlotCombo?.getValue() || "",
               remarks: bg.querySelector("#clRemarks").value.trim()
             })
           });
           if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
           closeModal();
-          await loadTabData(state.tab);
+          await loadTabData(state.tab, true);
           setStatus(res.message || "Lead closed.", "success");
           render();
         } catch (err) {
           errEl.textContent = err.message;
           errEl.hidden = false;
+        } finally {
           btn.disabled = false;
         }
       });
@@ -3111,11 +3935,11 @@
                   <div class="ldm4-tl-item is-act">
                     <div class="ldm4-tl-head">
                       <span><span class="ldm4-mono">${esc(a.activity_code)}</span> · ${esc(a.method)} — ${esc(a.outcome)}</span>
-                      <span style="font-size:10.5px;color:#475569;">${esc(fmtDateTime(a.communication_at))}</span>
+                      <span style="font-size:10.5px;color:#475569;">${fmtDateSlotHtml(a.communication_date, a.time_of_day_slot, a.communication_at)}</span>
                     </div>
                     <div>Contact: ${esc(a.contact_person || "—")} (${esc(a.contact_detail_used || "—")}) · Routed: ${esc(a.routed_from_stage || "")} → <strong>${esc(a.routed_to_stage || "")}</strong></div>
                     ${a.discussion_remarks ? `<div style="margin-top:3px;color:#334155;">${esc(a.discussion_remarks)}</div>` : ""}
-                    <div style="margin-top:3px;font-size:10.5px;color:#64748b;">Next: ${esc(a.next_action || "—")} · Follow-up: ${esc(fmtDateTime(a.follow_up_at))} · Assigned: ${esc(a.assigned_employee_name || "—")} · By: ${esc(a.recorded_by || "System")}</div>
+                    <div style="margin-top:3px;font-size:10.5px;color:#64748b;">Next: ${esc(a.next_action || "—")} · Follow-up: ${esc(fmtDateSlot(a.follow_up_date, a.follow_up_time_slot, a.follow_up_at))} · Assigned: ${esc(a.assigned_employee_name || "—")} · By: ${esc(a.recorded_by || "System")}</div>
                   </div>
                 `).join("") : `<div style="color:#64748b;font-size:12px;">No contact activities recorded yet.</div>`}
               </div>
