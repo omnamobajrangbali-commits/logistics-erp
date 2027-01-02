@@ -84,7 +84,8 @@
     const id = field.id;
     if (id) {
       const escId = window.CSS && CSS.escape ? CSS.escape(id) : id.replace(/"/g, '\\"');
-      const lbl = document.querySelector(`label[for="${escId}"]`);
+      const labelScope = field.closest?.(FORM_HOST_SELECTORS.join(",")) || field.form || field.parentElement || document;
+      const lbl = labelScope.querySelector(`label[for="${escId}"]`);
       if (lbl && lbl.textContent) return lbl.textContent.trim();
     }
     const wrapLbl = field.closest("label");
