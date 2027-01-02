@@ -50,6 +50,59 @@ const DEFAULT_ENQUIRY_TYPES = [
   { code: "ENQ-010", name: "Requirement Not Identified" }
 ];
 
+const DEFAULT_EMPLOYEES = [
+  { employee_id: 1, employee_code: "EMP-001", full_name: "Rajesh Sharma", designation: "CRM Manager" },
+  { employee_id: 2, employee_code: "EMP-002", full_name: "Priya Nair", designation: "Inside Sales Executive" },
+  { employee_id: 3, employee_code: "EMP-003", full_name: "Amit Verma", designation: "Business Development" },
+  { employee_id: 4, employee_code: "EMP-004", full_name: "Sneha Kulkarni", designation: "Lead Qualification Analyst" }
+];
+
+const WORKFLOW_STAGES = new Set([
+  "NEW_UNCONTACTED",
+  "AWAITING_RESPONSE",
+  "RESPONDED",
+  "QUALIFICATION",
+  "QUALIFIED",
+  "DISQUALIFIED",
+  "DEFERRED",
+  "DUPLICATE_REVIEW",
+  "DATA_CORRECTION",
+  "DISCARDED"
+]);
+
+const ACTIVITY_METHODS = new Set(["Call", "Email", "Visit"]);
+const CALL_OUTCOMES = [
+  "Connected",
+  "No Answer",
+  "Busy",
+  "Switched Off",
+  "Not Reachable",
+  "Invalid Number",
+  "Wrong Number",
+  "Callback Requested"
+];
+const EMAIL_OUTCOMES = ["Sent", "Response Received", "Bounced", "Invalid Email"];
+const VISIT_OUTCOMES = ["Person Met", "Person Unavailable", "Incorrect Address"];
+const OUTCOMES_BY_METHOD = {
+  Call: CALL_OUTCOMES,
+  Email: EMAIL_OUTCOMES,
+  Visit: VISIT_OUTCOMES
+};
+const DISQUALIFY_REASONS = [
+  "Invalid Contact",
+  "Incorrect Information",
+  "Irrelevant Business",
+  "Permanently Not Interested",
+  "Other Reason"
+];
+const VERIFICATION_STATUSES = [
+  "Pending Verification",
+  "Format Checked Only",
+  "Partially Verified",
+  "Verified",
+  "Needs Correction"
+];
+
 let schemaReady = false;
 let schemaPromise = null;
 
@@ -59,7 +112,7 @@ function getMemStore(cid) {
   const k = String(cid || 1);
   if (!memStores.has(k)) {
     memStores.set(k, {
-      seq: { lead: 0, src: DEFAULT_SOURCES.length, enq: DEFAULT_ENQUIRY_TYPES.length },
+      seq: { lead: 0, src: DEFAULT_SOURCES.length, enq: DEFAULT_ENQUIRY_TYPES.length, act: 0, hist: 0 },
       sources: DEFAULT_SOURCES.map((s, i) => ({
         source_id: i + 1,
         source_code: s.source_code,
@@ -73,7 +126,10 @@ function getMemStore(cid) {
         name: e.name,
         status: "ACTIVE"
       })),
-      leads: []
+      employees: DEFAULT_EMPLOYEES.map((emp) => ({ ...emp })),
+      leads: [],
+      activities: [],
+      history: []
     });
   }
   return memStores.get(k);
@@ -229,9 +285,236 @@ function readCellText(cell) {
 }
 
 /**
- * 3-Level Duplicate + Red-Flag Classification
+ * Pure-JS deterministic fuzzy similarity between two normalized company names (ZERO external AI APIs).
+ * Combines Dice bigram similarity and normalized Levenshtein ratio for spelling variations.
+ */
+function levenshteinDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  const prev = new Array(n + 1);
+  const curr = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= n; j++) prev[j] = curr[j];
+  }
+  return prev[n];
+}
+
+function diceBigramSimilarity(a, b) {
+  if (a.length < 2 || b.length < 2) return a === b ? 1 : 0;
+  const bigrams = new Map();
+  for (let i = 0; i < a.length - 1; i++) {
+    const bg = a.slice(i, i + 2);
+    bigrams.set(bg, (bigrams.get(bg) || 0) + 1);
+  }
+  let inter = 0;
+  for (let i = 0; i < b.length - 1; i++) {
+    const bg = b.slice(i, i + 2);
+    const cnt = bigrams.get(bg) || 0;
+    if (cnt > 0) {
+      inter++;
+      bigrams.set(bg, cnt - 1);
+    }
+  }
+  return (2 * inter) / ((a.length - 1) + (b.length - 1));
+}
+
+function fuzzyCompanySimilarity(rawA, rawB) {
+  const a = normCompanyCore(rawA);
+  const b = normCompanyCore(rawB);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const minLen = Math.min(a.length, b.length);
+  const maxLen = Math.max(a.length, b.length);
+  if (minLen < 5 || maxLen / minLen > 1.45) return 0;
+  const levRatio = 1 - (levenshteinDistance(a, b) / maxLen);
+  const dice = diceBigramSimilarity(a, b);
+  return Math.max(levRatio, dice);
+}
+
+function parseDateTimeIso(v) {
+  if (!v) return null;
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.toISOString();
+  const s = String(v).trim();
+  if (!s) return null;
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function hasUsableMobile(val, isInvalidFlag = false) {
+  if (isInvalidFlag) return false;
+  const raw = cleanStr(val, 60);
+  if (!raw) return false;
+  return isValidMobile(raw) && normMobile(raw).length >= 7;
+}
+
+function hasUsableEmail(val, isInvalidFlag = false) {
+  if (isInvalidFlag) return false;
+  const raw = cleanStr(val, 180);
+  if (!raw) return false;
+  return isValidEmail(raw);
+}
+
+function computeContactStatuses(r) {
+  const primMob = cleanStr(r.contact_number || r.mobile_number, 60);
+  const altMob = cleanStr(r.alternate_mobile, 60);
+  const primEm = cleanStr(r.email_id || r.email, 180);
+  const altEm = cleanStr(r.alternate_email, 180);
+
+  let mobileStatus = String(r.mobile_verified_status || "").toUpperCase();
+  if (!mobileStatus || mobileStatus === "PENDING") {
+    if (r.mobile_invalid) mobileStatus = "INVALID_CONFIRMED";
+    else if (!primMob) mobileStatus = "MISSING";
+    else if (!isValidMobile(primMob)) mobileStatus = "INVALID_FORMAT";
+    else mobileStatus = "FORMAT_ONLY";
+  } else if (mobileStatus === "FORMAT_ONLY" || mobileStatus === "MISSING" || mobileStatus === "INVALID_FORMAT") {
+    if (r.mobile_invalid) mobileStatus = "INVALID_CONFIRMED";
+    else if (!primMob) mobileStatus = "MISSING";
+    else if (!isValidMobile(primMob)) mobileStatus = "INVALID_FORMAT";
+    else mobileStatus = "FORMAT_ONLY";
+  }
+
+  let emailStatus = String(r.email_verified_status || "").toUpperCase();
+  if (!emailStatus || emailStatus === "PENDING") {
+    if (r.email_invalid) emailStatus = "INVALID_CONFIRMED";
+    else if (!primEm) emailStatus = "MISSING";
+    else if (!isValidEmail(primEm)) emailStatus = "INVALID_FORMAT";
+    else emailStatus = "FORMAT_ONLY";
+  } else if (emailStatus === "FORMAT_ONLY" || emailStatus === "MISSING" || emailStatus === "INVALID_FORMAT") {
+    if (r.email_invalid) emailStatus = "INVALID_CONFIRMED";
+    else if (!primEm) emailStatus = "MISSING";
+    else if (!isValidEmail(primEm)) emailStatus = "INVALID_FORMAT";
+    else emailStatus = "FORMAT_ONLY";
+  }
+
+  const usablePrimaryMob = mobileStatus === "VERIFIED_WORKING" || mobileStatus === "FORMAT_ONLY";
+  const usableAltMob = hasUsableMobile(altMob, false);
+  const usablePrimaryEm = emailStatus === "VERIFIED_WORKING" || emailStatus === "FORMAT_ONLY";
+  const usableAltEm = hasUsableEmail(altEm, false);
+
+  return {
+    mobile_verified_status: mobileStatus,
+    email_verified_status: emailStatus,
+    has_usable_mobile: usablePrimaryMob || usableAltMob,
+    has_usable_email: usablePrimaryEm || usableAltEm,
+    has_any_usable_contact: usablePrimaryMob || usableAltMob || usablePrimaryEm || usableAltEm,
+    recommended_channel: (usablePrimaryMob || usableAltMob) ? "Call" : ((usablePrimaryEm || usableAltEm) ? "Email" : "None")
+  };
+}
+
+function deriveWorkflowStage(r) {
+  const rawStage = String(r.workflow_stage || "").toUpperCase().trim();
+  if (rawStage && WORKFLOW_STAGES.has(rawStage)) return rawStage;
+  const rs = String(r.record_status || "Active");
+  if (rs === "Duplicate") return "DUPLICATE_REVIEW";
+  if (rs === "Rejected") return "DATA_CORRECTION";
+  const cs = computeContactStatuses(r);
+  return cs.has_any_usable_contact ? "NEW_UNCONTACTED" : "DATA_CORRECTION";
+}
+
+function stageToRecordStatus(stage) {
+  if (stage === "DUPLICATE_REVIEW" || stage === "DISCARDED") return "Duplicate";
+  if (stage === "DATA_CORRECTION") return "Rejected";
+  return "Active";
+}
+
+function isFollowUpOverdue(r) {
+  const fu = r.follow_up_at;
+  if (!fu) return false;
+  const st = deriveWorkflowStage(r);
+  if (st === "QUALIFIED" || st === "DISQUALIFIED" || st === "DISCARDED" || st === "DUPLICATE_REVIEW") return false;
+  const ts = new Date(fu).getTime();
+  return !Number.isNaN(ts) && ts < Date.now();
+}
+
+const TRACKED_DIFF_FIELDS = [
+  ["business_name", "Company Name"],
+  ["contact_person", "Contact Person"],
+  ["contact_person_designation", "Designation"],
+  ["mobile_number", "Primary Mobile"],
+  ["alternate_mobile", "Alternate Mobile"],
+  ["email_id", "Primary Email"],
+  ["alternate_email", "Alternate Email"],
+  ["address", "Address"],
+  ["nature_of_business", "Nature of Business"],
+  ["enquiry_type_name", "Enquiry Type"],
+  ["business_requirement", "Business Requirement"],
+  ["verification_status", "Verification Status"],
+  ["next_action", "Next Action"],
+  ["assigned_employee_name", "Assigned Employee"],
+  ["follow_up_at", "Follow-up Date"],
+  ["remarks", "Remarks"]
+];
+
+function snapshotLead(r) {
+  const out = {};
+  for (const [k] of TRACKED_DIFF_FIELDS) {
+    out[k] = r[k] === undefined || r[k] === null ? "" : String(r[k]);
+  }
+  out.source_code = String(r.source_code || "");
+  out.source_name = String(r.source_name || r.lead_source || "");
+  out.source_record_ref = String(r.source_record_ref || "");
+  return out;
+}
+
+function diffSnapshots(beforeObj, afterObj) {
+  const changes = [];
+  if (!beforeObj || !afterObj) return changes;
+  for (const [key, label] of TRACKED_DIFF_FIELDS) {
+    const bv = String(beforeObj[key] ?? "").trim();
+    const av = String(afterObj[key] ?? "").trim();
+    if (bv !== av) changes.push({ field: key, label, from: bv, to: av });
+  }
+  return changes;
+}
+
+function buildSideBySideDiff(existing, incoming) {
+  const fields = [
+    ["source_code", "Source ID"],
+    ["source_name", "Source Name"],
+    ["source_record_ref", "Source Ref"],
+    ["business_name", "Company Name"],
+    ["contact_person", "Contact Person"],
+    ["mobile_number", "Mobile Number"],
+    ["email_id", "Email ID"],
+    ["address", "Address"],
+    ["enquiry_type_name", "Type of Enquiry"],
+    ["collection_date", "Collection Date"],
+    ["remarks", "Remarks"]
+  ];
+  return fields.map(([key, label]) => {
+    const ev = String(existing[key] ?? "").trim();
+    const iv = String(incoming[key] ?? "").trim();
+    let matchStatus = "both_empty";
+    if (ev && iv) {
+      if (key === "business_name") {
+        matchStatus = normCompanyCore(ev) === normCompanyCore(iv) ? "match" : (fuzzyCompanySimilarity(ev, iv) >= 0.84 ? "similar" : "different");
+      } else if (key === "mobile_number") {
+        matchStatus = normMobile(ev) === normMobile(iv) ? "match" : "different";
+      } else if (key === "email_id") {
+        matchStatus = normEmail(ev) === normEmail(iv) ? "match" : "different";
+      } else {
+        matchStatus = ev.toLowerCase() === iv.toLowerCase() ? "match" : "different";
+      }
+    } else if (ev || iv) {
+      matchStatus = iv && !ev ? "incoming_only" : "existing_only";
+    }
+    return { field: key, label, existing: ev, incoming: iv, status: matchStatus };
+  });
+}
+
+/**
+ * Deterministic Multi-Level Duplicate + Data Quality Classification (ZERO external AI APIs).
  * Returns:
- *   { bucket: "new" | "duplicate" | "possible" | "rejected", level: 0|1|2|3, reason: string, matched_lead_code: string, matched_lead_id: number|null }
+ *   { bucket: "new" | "duplicate" | "possible" | "rejected", level: 0|1|2|3, flagType, reason, matched_lead_code, matched_lead_id, similarity, target_stage }
  */
 function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateMode = false } = {}) {
   const srcCode = cleanStr(candidate.source_code, 40).toUpperCase();
@@ -239,43 +522,47 @@ function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateM
   const biz = cleanStr(candidate.business_name, 240);
   const person = cleanStr(candidate.contact_person, 180);
   const mobileRaw = cleanStr(candidate.mobile_number, 60);
+  const altMobileRaw = cleanStr(candidate.alternate_mobile, 60);
   const emailRaw = cleanStr(candidate.email_id, 180);
+  const altEmailRaw = cleanStr(candidate.alternate_email, 180);
   const addr = cleanText(candidate.address, 1500);
 
-  // Empty check
   if (!biz && !person && !mobileRaw && !emailRaw && !addr) {
-    return { bucket: "rejected", level: 0, reason: "RED FLAG: Completely empty row", matched_lead_code: "", matched_lead_id: null };
+    return { bucket: "rejected", level: 0, flagType: "EMPTY_ROW", target_stage: "DATA_CORRECTION", reason: "DATA CORRECTION: Completely empty row", matched_lead_code: "", matched_lead_id: null, similarity: 0 };
   }
 
-  // Conditional identity check
   if (!biz && !person && !mobileRaw && !emailRaw) {
-    return { bucket: "rejected", level: 0, reason: "RED FLAG: Missing Company Name, Contact Person, Mobile & Email", matched_lead_code: "", matched_lead_id: null };
+    return { bucket: "rejected", level: 0, flagType: "MISSING_IDENTITY", target_stage: "DATA_CORRECTION", reason: "DATA CORRECTION: Missing Company Name, Contact Person, Mobile & Email", matched_lead_code: "", matched_lead_id: null, similarity: 0 };
   }
 
-  // User strict rule: if BOTH Mobile and Email are missing -> Red Flag & reject!
-  if (!mobileRaw && !emailRaw) {
-    return { bucket: "rejected", level: 0, reason: "RED FLAG: Both Mobile Number and Email ID are missing", matched_lead_code: "", matched_lead_id: null };
-  }
-
-  // Source ID check (must exist & be Active in LSM-01)
   if (!srcCode) {
-    return { bucket: "rejected", level: 0, reason: "RED FLAG: Source ID is mandatory (select active source from LSM-01)", matched_lead_code: "", matched_lead_id: null };
+    return { bucket: "rejected", level: 0, flagType: "MISSING_SOURCE", target_stage: "DATA_CORRECTION", reason: "DATA CORRECTION: Source ID is mandatory (select active source from LSM-01)", matched_lead_code: "", matched_lead_id: null, similarity: 0 };
   }
   if (!sourceMapByCode.has(srcCode)) {
-    return { bucket: "rejected", level: 0, reason: `RED FLAG: Invalid / Inactive Source ID "${srcCode}" (must be Active in LSM-01)`, matched_lead_code: "", matched_lead_id: null };
+    return { bucket: "rejected", level: 0, flagType: "INVALID_SOURCE", target_stage: "DATA_CORRECTION", reason: `DATA CORRECTION: Invalid / Inactive Source ID "${srcCode}" (must be Active in LSM-01)`, matched_lead_code: "", matched_lead_id: null, similarity: 0 };
   }
-
-  // Enquiry Type check (if supplied, must exist & be Active in ETP-01)
   if (candidate.enquiry_type_invalid) {
-    return { bucket: "rejected", level: 0, reason: `RED FLAG: Invalid / Inactive Type of Enquiry "${candidate.enquiry_type_invalid}" (must be Active in ETP-01)`, matched_lead_code: "", matched_lead_id: null };
+    return { bucket: "rejected", level: 0, flagType: "INVALID_ENQUIRY_TYPE", target_stage: "DATA_CORRECTION", reason: `DATA CORRECTION: Invalid / Inactive Type of Enquiry "${candidate.enquiry_type_invalid}" (must be Active in ETP-01)`, matched_lead_code: "", matched_lead_id: null, similarity: 0 };
   }
 
-  // Format checks
-  if (mobileRaw && !isValidMobile(mobileRaw)) {
-    return { bucket: "rejected", level: 0, reason: `RED FLAG: Invalid Mobile Number "${mobileRaw}"`, matched_lead_code: "", matched_lead_id: null };
+  // Usability check — format validation ONLY (never implies confirmed working!)
+  const mobOk = hasUsableMobile(mobileRaw, false) || hasUsableMobile(altMobileRaw, false);
+  const emOk = hasUsableEmail(emailRaw, false) || hasUsableEmail(altEmailRaw, false);
+  const mobInvalidFormat = Boolean(mobileRaw && !isValidMobile(mobileRaw));
+  const emInvalidFormat = Boolean(emailRaw && !isValidEmail(emailRaw));
+
+  if (!mobileRaw && !emailRaw && !altMobileRaw && !altEmailRaw) {
+    return { bucket: "rejected", level: 0, flagType: "MISSING_CONTACT", target_stage: "DATA_CORRECTION", reason: "DATA CORRECTION: Both Mobile Number and Email ID are missing", matched_lead_code: "", matched_lead_id: null, similarity: 0 };
   }
-  if (emailRaw && !isValidEmail(emailRaw)) {
-    return { bucket: "rejected", level: 0, reason: `RED FLAG: Invalid Email ID "${emailRaw}"`, matched_lead_code: "", matched_lead_id: null };
+  if (!mobOk && !emOk) {
+    const parts = [];
+    if (mobInvalidFormat) parts.push(`Invalid Mobile "${mobileRaw}"`);
+    if (emInvalidFormat) parts.push(`Invalid Email "${emailRaw}"`);
+    return { bucket: "rejected", level: 0, flagType: "UNUSABLE_CONTACT", target_stage: "DATA_CORRECTION", reason: `DATA CORRECTION: No usable contact details (${parts.join(", ") || "missing valid phone/email"})`, matched_lead_code: "", matched_lead_id: null, similarity: 0 };
+  }
+
+  if (isUpdateMode) {
+    return { bucket: "new", level: 0, flagType: "", target_stage: "NEW_UNCONTACTED", reason: "Ready for update match", matched_lead_code: "", matched_lead_id: null, similarity: 0 };
   }
 
   const cCore = normCompanyCore(biz);
@@ -284,25 +571,25 @@ function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateM
   const cRefLow = srcRef.toLowerCase();
   const cFp = buildDuplicateFingerprint({ source_code: srcCode, business_name: biz, contact_person: person, mobile_number: mobileRaw, email_id: emailRaw, address: addr });
 
-  if (isUpdateMode) {
-    return { bucket: "new", level: 0, reason: "Ready for update match", matched_lead_code: "", matched_lead_id: null };
-  }
-
   let possibleMatch = null;
+  let fuzzyMatch = null;
   const selfId = Number(candidate.exclude_lead_id || 0);
 
   for (const ex of existingPool) {
     if (selfId && Number(ex.lead_id) === selfId) continue;
-    if (ex.record_status && ex.record_status !== "Active") continue;
+    const exStatus = String(ex.record_status || "Active");
+    const exStage = String(ex.workflow_stage || "").toUpperCase();
+    if (exStatus !== "Active" || exStage === "DISCARDED" || exStage === "DUPLICATE_REVIEW") continue;
 
     const exSrc = cleanStr(ex.source_code, 40).toUpperCase();
     const exRefLow = cleanStr(ex.source_record_ref, 180).toLowerCase();
     const exMob = normMobile(ex.contact_number || ex.mobile_number);
     const exEmail = normEmail(ex.email_id || ex.email);
-    const exCore = normCompanyCore(ex.company_name || ex.business_name);
+    const exBiz = ex.company_name || ex.business_name || "";
+    const exCore = normCompanyCore(exBiz);
     const exFp = ex.duplicate_fingerprint || buildDuplicateFingerprint({
       source_code: exSrc,
-      business_name: ex.company_name || ex.business_name,
+      business_name: exBiz,
       contact_person: ex.contact_person_name || ex.contact_person,
       mobile_number: exMob,
       email_id: exEmail,
@@ -310,75 +597,121 @@ function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateM
     });
     const refLabel = ex.lead_code || ex._rowLabel || "Existing Lead";
 
-    // Level 1: Company Scope + Source ID + Source Record Reference -> BLOCK (rejected)
+    // Level 1: Exact Company + Source ID + Source Record Ref -> prevent repeated import
     if (cRefLow && exRefLow && exSrc === srcCode && exRefLow === cRefLow) {
       return {
         bucket: "rejected",
         level: 1,
-        reason: `LEVEL 1 BLOCK: Same Source Record Reference (${srcCode} / ${srcRef}) already exists in ${refLabel}`,
+        flagType: "SOURCE_REF",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `LEVEL 1 BLOCK [Source Ref]: ${srcCode} / ${srcRef} already imported in ${refLabel}`,
         matched_lead_code: refLabel,
-        matched_lead_id: ex.lead_id || null
+        matched_lead_id: ex.lead_id || null,
+        similarity: 1
       };
     }
 
-    // Level 2A: Exact normalized fingerprint match -> DUPLICATE tab
+    // Level 2A: Identical normalized lead data -> skip repeated record
     if (cFp && exFp && cFp === exFp) {
       return {
         bucket: "duplicate",
         level: 2,
-        reason: `LEVEL 2 EXACT DUPLICATE: Identical record already exists in ${refLabel}`,
+        flagType: "EXACT",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `EXACT DUPLICATE: Identical normalized record already exists in ${refLabel}`,
         matched_lead_code: refLabel,
-        matched_lead_id: ex.lead_id || null
+        matched_lead_id: ex.lead_id || null,
+        similarity: 1
       };
     }
 
-    // Level 2B: Mobile + Email BOTH match -> DUPLICATE tab
+    // Level 2B: Exact Mobile + Email match -> strong duplicate flag
     if (cMob && exMob && cMob.length >= 7 && cMob === exMob && cEmail && exEmail && cEmail === exEmail) {
       return {
         bucket: "duplicate",
         level: 2,
-        reason: `DUPLICATE [Mobile + Email]: Matches ${refLabel} (${mobileRaw} / ${emailRaw})`,
+        flagType: "STRONG_MOBILE_EMAIL",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `STRONG DUPLICATE [Mobile + Email]: Matches ${refLabel} (${mobileRaw} / ${emailRaw})`,
         matched_lead_code: refLabel,
-        matched_lead_id: ex.lead_id || null
+        matched_lead_id: ex.lead_id || null,
+        similarity: 1
       };
     }
 
-    // Level 2C: Mobile Number match -> DUPLICATE tab ("ek hi rakkhenge baki ko hatayenge")
+    // Level 2C: Exact Mobile match -> strong duplicate flag
     if (cMob && exMob && cMob.length >= 7 && cMob === exMob) {
       return {
         bucket: "duplicate",
         level: 2,
-        reason: `DUPLICATE [Mobile Number]: Same mobile (${mobileRaw}) already exists in ${refLabel}`,
+        flagType: "STRONG_MOBILE",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `STRONG DUPLICATE [Mobile]: Same mobile (${mobileRaw}) already exists in ${refLabel}`,
         matched_lead_code: refLabel,
-        matched_lead_id: ex.lead_id || null
+        matched_lead_id: ex.lead_id || null,
+        similarity: 1
       };
     }
 
-    // Level 2D: Email ID match -> DUPLICATE tab
+    // Level 2D: Exact Email match -> strong duplicate flag
     if (cEmail && exEmail && cEmail === exEmail) {
       return {
         bucket: "duplicate",
         level: 2,
-        reason: `DUPLICATE [Email ID]: Same email (${emailRaw}) already exists in ${refLabel}`,
+        flagType: "STRONG_EMAIL",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `STRONG DUPLICATE [Email]: Same email (${emailRaw}) already exists in ${refLabel}`,
         matched_lead_code: refLabel,
-        matched_lead_id: ex.lead_id || null
+        matched_lead_id: ex.lead_id || null,
+        similarity: 1
       };
     }
 
-    // Level 3: Exact normalized Core Company Name match (strips M/s, Pvt Ltd, (P) Ltd, Private Limited, Ltd, LLP)
+    // Level 3A: Normalized Core Company Name match -> possible duplicate flag
     if (!possibleMatch && cCore && exCore && cCore.length >= 2 && cCore === exCore) {
       possibleMatch = {
         bucket: "possible",
         level: 3,
-        reason: `POSSIBLE DUPLICATE [Company Name]: "${biz}" matches "${ex.company_name || ex.business_name}" (${refLabel})`,
+        flagType: "POSSIBLE_NAME",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `POSSIBLE DUPLICATE [Company Name]: "${biz}" matches "${exBiz}" (${refLabel})`,
         matched_lead_code: refLabel,
-        matched_lead_id: ex.lead_id || null
+        matched_lead_id: ex.lead_id || null,
+        similarity: 1
       };
+    } else if (!possibleMatch && cCore && exCore) {
+      // Level 3B: Fuzzy Company Name spelling variation (zero AI)
+      const sim = fuzzyCompanySimilarity(biz, exBiz);
+      if (sim >= 0.84 && (!fuzzyMatch || sim > fuzzyMatch.similarity)) {
+        fuzzyMatch = {
+          bucket: "possible",
+          level: 3,
+          flagType: "FUZZY_NAME",
+          target_stage: "DUPLICATE_REVIEW",
+          reason: `POSSIBLE DUPLICATE [Fuzzy Name ${Math.round(sim * 100)}%]: "${biz}" resembles "${exBiz}" (${refLabel})`,
+          matched_lead_code: refLabel,
+          matched_lead_id: ex.lead_id || null,
+          similarity: Number(sim.toFixed(3))
+        };
+      }
     }
   }
 
   if (possibleMatch) return possibleMatch;
-  return { bucket: "new", level: 0, reason: "Ready to import", matched_lead_code: "", matched_lead_id: null };
+  if (fuzzyMatch) return fuzzyMatch;
+  const warnFormat = (mobInvalidFormat || emInvalidFormat)
+    ? ` (note: ${mobInvalidFormat ? "primary mobile format invalid; using email" : "primary email format invalid; using mobile"})`
+    : "";
+  return {
+    bucket: "new",
+    level: 0,
+    flagType: "",
+    target_stage: "NEW_UNCONTACTED",
+    reason: `Ready to route → New / Uncontacted${warnFormat}`,
+    matched_lead_code: "",
+    matched_lead_id: null,
+    similarity: 0
+  };
 }
 
 function isDbUnavailableError(err) {
@@ -419,13 +752,87 @@ async function ensureSchema(pool) {
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS record_status VARCHAR(32) NOT NULL DEFAULT 'Active'`,
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS duplicate_reason TEXT DEFAULT ''`,
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS matched_lead_code VARCHAR(40) DEFAULT ''`,
-        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS remarks TEXT DEFAULT ''`
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS remarks TEXT DEFAULT ''`,
+        // Additive Lead Management Workflow columns (non-destructive, nullable / safe defaults)
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS workflow_stage VARCHAR(40) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS duplicate_flag_type VARCHAR(40) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS matched_lead_id BIGINT`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS contact_person_designation VARCHAR(120) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS alternate_mobile VARCHAR(60) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS alternate_email VARCHAR(180) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS nature_of_business VARCHAR(240) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS business_requirement TEXT DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS mobile_invalid BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS email_invalid BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS mobile_verified_status VARCHAR(32) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS email_verified_status VARCHAR(32) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS verification_status VARCHAR(48) DEFAULT 'Pending Verification'`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS next_action VARCHAR(240) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS follow_up_at TIMESTAMPTZ`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS assigned_employee_id BIGINT`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS assigned_employee_name VARCHAR(160) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS closure_outcome VARCHAR(32) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS closure_reason VARCHAR(160) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS closure_remarks TEXT DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS closed_by VARCHAR(120) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS original_snapshot JSONB`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS last_activity_at TIMESTAMPTZ`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS last_activity_outcome VARCHAR(80) DEFAULT ''`
       ];
       for (const q of alters) {
         try {
           await pool.query(q);
         } catch (altErr) {
           console.warn("[LDM-SCHEMA-ALTER]", altErr?.code || "", altErr?.message || altErr);
+        }
+      }
+      // Internal child tables use ON DELETE CASCADE so deleting leads never gets blocked by workflow logs
+      const childDdls = [
+        `CREATE TABLE IF NOT EXISTS public.ldm_lead_activities (
+          activity_id BIGSERIAL PRIMARY KEY,
+          activity_code VARCHAR(40) NOT NULL DEFAULT '',
+          company_id BIGINT NOT NULL,
+          lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
+          lead_code VARCHAR(40) DEFAULT '',
+          communication_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          method VARCHAR(24) NOT NULL,
+          contact_person VARCHAR(180) DEFAULT '',
+          contact_detail_used VARCHAR(180) DEFAULT '',
+          outcome VARCHAR(80) NOT NULL,
+          discussion_remarks TEXT DEFAULT '',
+          next_action VARCHAR(240) DEFAULT '',
+          follow_up_at TIMESTAMPTZ,
+          assigned_employee_id BIGINT,
+          assigned_employee_name VARCHAR(160) DEFAULT '',
+          routed_from_stage VARCHAR(40) DEFAULT '',
+          routed_to_stage VARCHAR(40) DEFAULT '',
+          recorded_by VARCHAR(120) DEFAULT '',
+          recorded_by_user_id BIGINT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`,
+        `CREATE INDEX IF NOT EXISTS ix_ldm_act_company_lead ON public.ldm_lead_activities (company_id, lead_id, communication_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS public.ldm_lead_history (
+          history_id BIGSERIAL PRIMARY KEY,
+          company_id BIGINT NOT NULL,
+          lead_id BIGINT NOT NULL REFERENCES public.leads(lead_id) ON DELETE CASCADE,
+          lead_code VARCHAR(40) DEFAULT '',
+          event_type VARCHAR(48) NOT NULL,
+          from_stage VARCHAR(40) DEFAULT '',
+          to_stage VARCHAR(40) DEFAULT '',
+          reason TEXT DEFAULT '',
+          changes_json JSONB,
+          actor_name VARCHAR(120) DEFAULT '',
+          actor_user_id BIGINT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )`,
+        `CREATE INDEX IF NOT EXISTS ix_ldm_hist_company_lead ON public.ldm_lead_history (company_id, lead_id, created_at DESC)`
+      ];
+      for (const ddl of childDdls) {
+        try {
+          await pool.query(ddl);
+        } catch (ddlErr) {
+          console.warn("[LDM-SCHEMA-CHILD]", ddlErr?.code || "", ddlErr?.message || ddlErr);
         }
       }
       try {
@@ -591,14 +998,39 @@ async function fetchMasters(pool, cid, dbActive, meName, meId) {
   return { sources: sr.rows || [], enquiryTypes: er.rows || [] };
 }
 
+async function fetchEmployees(pool, cid, dbActive) {
+  if (!dbActive) {
+    return getMemStore(cid).employees || DEFAULT_EMPLOYEES;
+  }
+  try {
+    const cols = await getTableColumns(pool, "employees");
+    if (!cols) return [];
+    const nameCol = cols.has("full_name") ? "full_name" : (cols.has("employee_name") ? "employee_name" : (cols.has("name") ? "name" : "''::text"));
+    const idCol = cols.has("employee_id") ? "employee_id" : (cols.has("id") ? "id" : null);
+    if (!idCol) return [];
+    const codeCol = cols.has("employee_code") ? "employee_code" : "''::text";
+    const desigCol = cols.has("designation") ? "designation" : "''::text";
+    const activeClause = cols.has("status") ? `AND UPPER(COALESCE(status,'ACTIVE')) IN ('ACTIVE','CONFIRMED','PROBATION')` : "";
+    const companyClause = cols.has("company_id") ? `WHERE company_id = $1 ${activeClause}` : (activeClause ? `WHERE 1=1 ${activeClause}` : "");
+    const params = cols.has("company_id") ? [cid] : [];
+    const r = await pool.query(
+      `SELECT ${idCol} AS employee_id, ${codeCol} AS employee_code, ${nameCol} AS full_name, ${desigCol} AS designation
+       FROM public.employees ${companyClause}
+       ORDER BY ${nameCol} ASC
+       LIMIT 500`,
+      params
+    );
+    return (r.rows || []).filter((e) => e.full_name);
+  } catch (err) {
+    console.warn("[LDM-EMP-FETCH]", err?.code || "", err?.message || err);
+    return [];
+  }
+}
+
 async function fetchAllLeads(pool, cid, dbActive) {
   if (!dbActive) return getMemStore(cid).leads;
   const r = await pool.query(
-    `SELECT lead_id, lead_code, source_id, source_code, lead_source, source_record_ref,
-            company_name, contact_person_name, contact_number, email_id, address,
-            enquiry_type_code, enquiry_type_name, collection_date, remarks,
-            duplicate_fingerprint, record_status, duplicate_reason, matched_lead_code,
-            created_by, created_at, updated_at
+    `SELECT *
      FROM public.leads
      WHERE company_id=$1
      ORDER BY lead_id DESC
@@ -609,6 +1041,9 @@ async function fetchAllLeads(pool, cid, dbActive) {
 }
 
 function normalizeOutRow(r) {
+  const cs = computeContactStatuses(r);
+  const stage = deriveWorkflowStage(r);
+  const overdue = isFollowUpOverdue({ ...r, workflow_stage: stage });
   return {
     lead_id: Number(r.lead_id),
     lead_code: r.lead_code || "",
@@ -618,20 +1053,216 @@ function normalizeOutRow(r) {
     source_record_ref: r.source_record_ref || "",
     business_name: r.company_name || r.business_name || "",
     contact_person: r.contact_person_name || r.contact_person || "",
+    contact_person_designation: r.contact_person_designation || "",
     mobile_number: r.contact_number || r.mobile_number || "",
+    alternate_mobile: r.alternate_mobile || "",
     email_id: r.email_id || r.email || "",
+    alternate_email: r.alternate_email || "",
     address: r.address || "",
+    nature_of_business: r.nature_of_business || "",
     enquiry_type_code: r.enquiry_type_code || "ENQ-010",
     enquiry_type_name: r.enquiry_type_name || "Requirement Not Identified",
+    business_requirement: r.business_requirement || "",
     collection_date: r.collection_date ? String(r.collection_date).slice(0, 10) : "",
     remarks: r.remarks || r.latest_remark || "",
     record_status: r.record_status || "Active",
+    workflow_stage: stage,
+    duplicate_flag_type: r.duplicate_flag_type || "",
     duplicate_reason: r.duplicate_reason || "",
     matched_lead_code: r.matched_lead_code || "",
+    matched_lead_id: r.matched_lead_id ? Number(r.matched_lead_id) : null,
+    mobile_invalid: Boolean(r.mobile_invalid),
+    email_invalid: Boolean(r.email_invalid),
+    mobile_verified_status: cs.mobile_verified_status,
+    email_verified_status: cs.email_verified_status,
+    has_usable_mobile: cs.has_usable_mobile,
+    has_usable_email: cs.has_usable_email,
+    has_any_usable_contact: cs.has_any_usable_contact,
+    recommended_channel: cs.recommended_channel,
+    verification_status: r.verification_status || "Pending Verification",
+    next_action: r.next_action || "",
+    follow_up_at: r.follow_up_at ? String(r.follow_up_at) : "",
+    is_overdue: overdue,
+    assigned_employee_id: r.assigned_employee_id ? Number(r.assigned_employee_id) : null,
+    assigned_employee_name: r.assigned_employee_name || "",
+    closure_outcome: r.closure_outcome || "",
+    closure_reason: r.closure_reason || "",
+    closure_remarks: r.closure_remarks || "",
+    closed_at: r.closed_at ? String(r.closed_at) : "",
+    closed_by: r.closed_by || "",
+    original_snapshot: r.original_snapshot || null,
+    last_activity_at: r.last_activity_at ? String(r.last_activity_at) : "",
+    last_activity_outcome: r.last_activity_outcome || "",
     created_by: r.created_by || "",
     created_at: r.created_at || "",
     updated_at: r.updated_at || ""
   };
+}
+
+function computeWorkflowCounts(rows) {
+  const c = {
+    all: 0,
+    duplicate_review: 0,
+    data_correction: 0,
+    new_uncontacted: 0,
+    awaiting_response: 0,
+    responded: 0,
+    qualification: 0,
+    qualified: 0,
+    disqualified: 0,
+    deferred: 0,
+    overdue: 0,
+    // Legacy aliases preserved for backward compatibility
+    active: 0,
+    duplicate: 0,
+    rejected: 0
+  };
+  for (const r of rows) {
+    const stage = deriveWorkflowStage(r);
+    const rs = String(r.record_status || "Active");
+    if (stage === "DISCARDED") continue;
+    c.all++;
+    if (rs === "Active") c.active++;
+    if (rs === "Duplicate") c.duplicate++;
+    if (rs === "Rejected") c.rejected++;
+    if (stage === "DUPLICATE_REVIEW") c.duplicate_review++;
+    else if (stage === "DATA_CORRECTION") c.data_correction++;
+    else if (stage === "NEW_UNCONTACTED") c.new_uncontacted++;
+    else if (stage === "AWAITING_RESPONSE") c.awaiting_response++;
+    else if (stage === "RESPONDED") c.responded++;
+    else if (stage === "QUALIFICATION") c.qualification++;
+    else if (stage === "QUALIFIED") c.qualified++;
+    else if (stage === "DISQUALIFIED") c.disqualified++;
+    else if (stage === "DEFERRED") {
+      c.deferred++;
+    }
+    if (isFollowUpOverdue({ ...r, workflow_stage: stage })) c.overdue++;
+  }
+  return c;
+}
+
+function matchesTabFilter(out, tabKey, includeDeferredInAwaiting = true) {
+  const t = String(tabKey || "all").trim().toLowerCase();
+  if (out.workflow_stage === "DISCARDED") return false;
+  if (t === "all" || t === "register" || t === "all_leads") return true;
+  if (t === "active") return out.record_status === "Active";
+  if (t === "duplicate_review" || t === "duplicates" || t === "duplicate") return out.workflow_stage === "DUPLICATE_REVIEW";
+  if (t === "data_correction" || t === "rejected") return out.workflow_stage === "DATA_CORRECTION";
+  if (t === "new_uncontacted" || t === "new") return out.workflow_stage === "NEW_UNCONTACTED";
+  if (t === "awaiting_response" || t === "awaiting") {
+    return out.workflow_stage === "AWAITING_RESPONSE" || (includeDeferredInAwaiting && out.workflow_stage === "DEFERRED");
+  }
+  if (t === "deferred") return out.workflow_stage === "DEFERRED";
+  if (t === "responded") return out.workflow_stage === "RESPONDED";
+  if (t === "qualification") return out.workflow_stage === "QUALIFICATION";
+  if (t === "qualified") return out.workflow_stage === "QUALIFIED";
+  if (t === "disqualified") return out.workflow_stage === "DISQUALIFIED";
+  return true;
+}
+
+function applyLeadFiltersAndSort(rows, params = {}) {
+  const tabKey = String(params.tab || params.stage || params.status || "all").trim().toLowerCase();
+  const q = cleanStr(params.q, 120).toLowerCase();
+  const sourceCode = cleanStr(params.source_code, 40).toUpperCase();
+  const enquiryCode = cleanStr(params.enquiry_type_code, 40).toUpperCase();
+  const empId = Number(params.assigned_employee_id || 0);
+  const empName = cleanStr(params.assigned_employee_name, 120).toLowerCase();
+  const dateFrom = parseDateIso(params.date_from);
+  const dateTo = parseDateIso(params.date_to);
+  const followUpFilter = String(params.pending_followup || "").trim().toLowerCase();
+  const stageFilter = String(params.workflow_stage || "").trim().toUpperCase();
+  const sort = String(params.sort || "newest").trim().toLowerCase();
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const filtered = rows.filter((r) => {
+    if (!matchesTabFilter(r, tabKey, true)) return false;
+    if (stageFilter && r.workflow_stage !== stageFilter) return false;
+    if (sourceCode && r.source_code.toUpperCase() !== sourceCode) return false;
+    if (enquiryCode && r.enquiry_type_code.toUpperCase() !== enquiryCode) return false;
+    if (empId > 0 && Number(r.assigned_employee_id || 0) !== empId) return false;
+    if (empName && !String(r.assigned_employee_name || "").toLowerCase().includes(empName)) return false;
+    if (dateFrom || dateTo) {
+      const dStr = (r.collection_date || String(r.created_at || "").slice(0, 10));
+      if (dateFrom && dStr && dStr < dateFrom) return false;
+      if (dateTo && dStr && dStr > dateTo) return false;
+    }
+    if (followUpFilter) {
+      if (followUpFilter === "overdue" && !r.is_overdue) return false;
+      else if (followUpFilter === "deferred" && r.workflow_stage !== "DEFERRED") return false;
+      else if (followUpFilter === "today" && String(r.follow_up_at || "").slice(0, 10) !== todayIso) return false;
+      else if ((followUpFilter === "1" || followUpFilter === "pending") && !r.follow_up_at) return false;
+    }
+    if (q) {
+      const hay = [
+        r.lead_code, r.source_code, r.source_name, r.source_record_ref,
+        r.business_name, r.contact_person, r.mobile_number, r.alternate_mobile,
+        r.email_id, r.alternate_email, r.address, r.enquiry_type_name,
+        r.duplicate_reason, r.workflow_stage, r.assigned_employee_name,
+        r.closure_reason, r.next_action, r.nature_of_business
+      ].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (sort === "oldest") return a.lead_id - b.lead_id;
+    if (sort === "company_asc") return String(a.business_name || "").localeCompare(String(b.business_name || ""));
+    if (sort === "followup_asc") {
+      const fa = a.follow_up_at ? new Date(a.follow_up_at).getTime() : Number.MAX_SAFE_INTEGER;
+      const fb = b.follow_up_at ? new Date(b.follow_up_at).getTime() : Number.MAX_SAFE_INTEGER;
+      return fa - fb;
+    }
+    if (sort === "updated_desc") {
+      return new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime();
+    }
+    return b.lead_id - a.lead_id;
+  });
+  return filtered;
+}
+
+async function appendHistory(pool, cid, dbActive, entry) {
+  const nowIso = new Date().toISOString();
+  if (!dbActive) {
+    const st = getMemStore(cid);
+    const hid = ++st.seq.hist;
+    st.history.unshift({
+      history_id: hid,
+      company_id: cid,
+      lead_id: Number(entry.lead_id),
+      lead_code: entry.lead_code || "",
+      event_type: entry.event_type || "UPDATED",
+      from_stage: entry.from_stage || "",
+      to_stage: entry.to_stage || "",
+      reason: entry.reason || "",
+      changes_json: entry.changes_json || [],
+      actor_name: entry.actor_name || "System",
+      actor_user_id: entry.actor_user_id || null,
+      created_at: nowIso
+    });
+    return;
+  }
+  try {
+    await pool.query(
+      `INSERT INTO public.ldm_lead_history
+        (company_id, lead_id, lead_code, event_type, from_stage, to_stage, reason, changes_json, actor_name, actor_user_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)`,
+      [
+        cid,
+        Number(entry.lead_id),
+        entry.lead_code || "",
+        entry.event_type || "UPDATED",
+        entry.from_stage || "",
+        entry.to_stage || "",
+        entry.reason || "",
+        JSON.stringify(entry.changes_json || []),
+        entry.actor_name || "System",
+        entry.actor_user_id || null
+      ]
+    );
+  } catch (err) {
+    console.warn("[LDM-HISTORY-INSERT]", err?.code || "", err?.message || err);
+  }
 }
 
 /**
@@ -796,19 +1427,34 @@ async function buildExportWorkbook(rows, sheetTitle = "Lead_Register") {
   const ws = wb.addWorksheet(sheetTitle.slice(0, 31));
   ws.columns = [
     { header: "Lead ID", key: "lead_code", width: 16 },
+    { header: "Workflow Stage", key: "workflow_stage", width: 20 },
     { header: "Source ID", key: "source_code", width: 12 },
     { header: "Source Name", key: "source_name", width: 22 },
     { header: "Source Record Reference", key: "source_record_ref", width: 22 },
     { header: "Customer / Company Name", key: "business_name", width: 28 },
     { header: "Contact Person Name", key: "contact_person", width: 22 },
+    { header: "Designation", key: "contact_person_designation", width: 18 },
     { header: "Mobile Number", key: "mobile_number", width: 16 },
+    { header: "Mobile Status", key: "mobile_verified_status", width: 18 },
+    { header: "Alternate Mobile", key: "alternate_mobile", width: 16 },
     { header: "Email ID", key: "email_id", width: 24 },
-    { header: "Address", key: "address", width: 32 },
-    { header: "Type of Enquiry", key: "enquiry_type_name", width: 26 },
+    { header: "Email Status", key: "email_verified_status", width: 18 },
+    { header: "Alternate Email", key: "alternate_email", width: 22 },
+    { header: "Address", key: "address", width: 30 },
+    { header: "Nature of Business", key: "nature_of_business", width: 22 },
+    { header: "Type of Enquiry", key: "enquiry_type_name", width: 24 },
+    { header: "Business Requirement", key: "business_requirement", width: 26 },
+    { header: "Verification Status", key: "verification_status", width: 20 },
+    { header: "Assigned Employee", key: "assigned_employee_name", width: 20 },
+    { header: "Next Action", key: "next_action", width: 22 },
+    { header: "Follow-up Date", key: "follow_up_at", width: 20 },
+    { header: "Last Activity Outcome", key: "last_activity_outcome", width: 20 },
+    { header: "Closure Outcome", key: "closure_outcome", width: 16 },
+    { header: "Closure Reason", key: "closure_reason", width: 24 },
     { header: "Lead Collection Date", key: "collection_date", width: 18 },
     { header: "Remarks", key: "remarks", width: 26 },
     { header: "Status", key: "record_status", width: 12 },
-    { header: "Duplicate / Reject Reason", key: "duplicate_reason", width: 38 },
+    { header: "Duplicate / Correction Reason", key: "duplicate_reason", width: 38 },
     { header: "Matched Lead", key: "matched_lead_code", width: 16 }
   ];
   ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -817,20 +1463,71 @@ async function buildExportWorkbook(rows, sheetTitle = "Lead_Register") {
   for (const r of rows) {
     ws.addRow({
       lead_code: safeExcelCell(r.lead_code),
+      workflow_stage: safeExcelCell(r.workflow_stage),
       source_code: safeExcelCell(r.source_code),
       source_name: safeExcelCell(r.source_name),
       source_record_ref: safeExcelCell(r.source_record_ref),
       business_name: safeExcelCell(r.business_name),
       contact_person: safeExcelCell(r.contact_person),
+      contact_person_designation: safeExcelCell(r.contact_person_designation),
       mobile_number: safeExcelCell(r.mobile_number),
+      mobile_verified_status: safeExcelCell(r.mobile_verified_status),
+      alternate_mobile: safeExcelCell(r.alternate_mobile),
       email_id: safeExcelCell(r.email_id),
+      email_verified_status: safeExcelCell(r.email_verified_status),
+      alternate_email: safeExcelCell(r.alternate_email),
       address: safeExcelCell(r.address),
+      nature_of_business: safeExcelCell(r.nature_of_business),
       enquiry_type_name: safeExcelCell(r.enquiry_type_name),
+      business_requirement: safeExcelCell(r.business_requirement),
+      verification_status: safeExcelCell(r.verification_status),
+      assigned_employee_name: safeExcelCell(r.assigned_employee_name),
+      next_action: safeExcelCell(r.next_action),
+      follow_up_at: safeExcelCell(r.follow_up_at ? String(r.follow_up_at).slice(0, 16).replace("T", " ") : ""),
+      last_activity_outcome: safeExcelCell(r.last_activity_outcome),
+      closure_outcome: safeExcelCell(r.closure_outcome),
+      closure_reason: safeExcelCell(r.closure_reason),
       collection_date: safeExcelCell(r.collection_date),
       remarks: safeExcelCell(r.remarks),
       record_status: safeExcelCell(r.record_status),
       duplicate_reason: safeExcelCell(r.duplicate_reason),
       matched_lead_code: safeExcelCell(r.matched_lead_code)
+    });
+  }
+  return wb.xlsx.writeBuffer();
+}
+
+async function buildValidationReportWorkbook(reportRows) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "RAJA ERP";
+  const ws = wb.addWorksheet("Import_Validation_Report");
+  ws.columns = [
+    { header: "Excel Row #", key: "row_no", width: 12 },
+    { header: "Result", key: "bucket", width: 16 },
+    { header: "Target Tab / Stage", key: "target_stage", width: 22 },
+    { header: "Flag Type", key: "flag_type", width: 22 },
+    { header: "Matched Lead", key: "matched_lead_code", width: 18 },
+    { header: "Source ID", key: "source_code", width: 14 },
+    { header: "Company Name", key: "business_name", width: 28 },
+    { header: "Mobile", key: "mobile_number", width: 16 },
+    { header: "Email", key: "email_id", width: 24 },
+    { header: "Exact Reason / Validation Message", key: "reason", width: 52 }
+  ];
+  ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF193247" } };
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+  for (const r of reportRows) {
+    ws.addRow({
+      row_no: Number(r.row_no || 0),
+      bucket: safeExcelCell(String(r.bucket || "").toUpperCase()),
+      target_stage: safeExcelCell(r.target_stage || ""),
+      flag_type: safeExcelCell(r.flagType || r.flag_type || ""),
+      matched_lead_code: safeExcelCell(r.matched_lead_code || ""),
+      source_code: safeExcelCell(r.source_code || ""),
+      business_name: safeExcelCell(r.business_name || ""),
+      mobile_number: safeExcelCell(r.mobile_number || ""),
+      email_id: safeExcelCell(r.email_id || ""),
+      reason: safeExcelCell(r.duplicate_reason || r.reason || "")
     });
   }
   return wb.xlsx.writeBuffer();
@@ -912,18 +1609,26 @@ async function handleRequest(ctx) {
     const meName = actorName(user);
     const meId = actorId(user);
 
-    // 1. Meta (LSM-01 Sources + ETP-01 Enquiry Types + Counts)
+    // 1. Meta (LSM-01 Sources + ETP-01 Enquiry Types + Employees + 11-Tab Workflow Counts)
     if (method === "GET" && urlPath === "/api/ldm-leads/meta") {
-      const [{ sources, enquiryTypes }, allLeads] = await Promise.all([
+      const [{ sources, enquiryTypes }, employees, allLeads] = await Promise.all([
         fetchMasters(pool, cid, dbActive, meName, meId),
+        fetchEmployees(pool, cid, dbActive),
         fetchAllLeads(pool, cid, dbActive)
       ]);
-      const counts = {
-        active: allLeads.filter((l) => (l.record_status || "Active") === "Active").length,
-        duplicate: allLeads.filter((l) => l.record_status === "Duplicate").length,
-        rejected: allLeads.filter((l) => l.record_status === "Rejected").length
-      };
-      return sendJson(res, 200, { success: true, sources, enquiryTypes, counts });
+      const counts = computeWorkflowCounts(allLeads);
+      return sendJson(res, 200, {
+        success: true,
+        sources,
+        enquiryTypes,
+        employees,
+        counts,
+        workflowMeta: {
+          outcomesByMethod: OUTCOMES_BY_METHOD,
+          disqualifyReasons: DISQUALIFY_REASONS,
+          verificationStatuses: VERIFICATION_STATUSES
+        }
+      });
     }
 
     // 2. Quick-Add Enquiry Type directly into ETP-01 (Group 03 Master)
@@ -1067,12 +1772,13 @@ async function handleRequest(ctx) {
       return true;
     }
 
-    // 5. Export Register / Duplicate / Rejected tab to Excel
+    // 5. Export Filtered Register / Workflow Tab to Excel
     if (method === "GET" && urlPath === "/api/ldm-leads/excel/export.xlsx") {
-      const statusTab = cleanStr(parsedUrl.searchParams.get("status") || "Active", 24);
       const all = await fetchAllLeads(pool, cid, dbActive);
-      const rows = all.map(normalizeOutRow).filter((r) => statusTab === "All" ? true : r.record_status === statusTab);
-      const label = statusTab === "Duplicate" ? "Duplicate_Leads" : (statusTab === "Rejected" ? "Rejected_RedFlags" : "Lead_Register");
+      const qParams = Object.fromEntries(parsedUrl.searchParams.entries());
+      const tabKey = cleanStr(qParams.tab || qParams.status || "all", 40);
+      const rows = applyLeadFiltersAndSort(all.map(normalizeOutRow), qParams);
+      const label = tabKey.replace(/[^\w\-]/g, "_") || "Lead_Register";
       const buf = Buffer.from(await buildExportWorkbook(rows, label));
       res.writeHead(200, {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1100,29 +1806,319 @@ async function handleRequest(ctx) {
       return true;
     }
 
-    // 7. List Leads (status=Active | Duplicate | Rejected)
-    if (method === "GET" && urlPath === "/api/ldm-leads") {
-      const statusTab = cleanStr(parsedUrl.searchParams.get("status") || "Active", 24);
-      const q = cleanStr(parsedUrl.searchParams.get("q"), 120).toLowerCase();
-      const sourceCode = cleanStr(parsedUrl.searchParams.get("source_code"), 40).toUpperCase();
-      const enquiryCode = cleanStr(parsedUrl.searchParams.get("enquiry_type_code"), 40).toUpperCase();
-      const all = await fetchAllLeads(pool, cid, dbActive);
-      const counts = {
-        active: all.filter((l) => (l.record_status || "Active") === "Active").length,
-        duplicate: all.filter((l) => l.record_status === "Duplicate").length,
-        rejected: all.filter((l) => l.record_status === "Rejected").length
-      };
-      const rows = all.map(normalizeOutRow).filter((r) => {
-        if (statusTab !== "All" && r.record_status !== statusTab) return false;
-        if (sourceCode && r.source_code.toUpperCase() !== sourceCode) return false;
-        if (enquiryCode && r.enquiry_type_code.toUpperCase() !== enquiryCode) return false;
-        if (q) {
-          const hay = [r.lead_code, r.source_code, r.source_name, r.source_record_ref, r.business_name, r.contact_person, r.mobile_number, r.email_id, r.address, r.enquiry_type_name, r.duplicate_reason].join(" ").toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
+    // 6b. Export Import Validation Report (.xlsx)
+    if (method === "POST" && urlPath === "/api/ldm-leads/excel/validation-report.xlsx") {
+      const b = await readBody(req, 6 * 1024 * 1024);
+      const reportRows = Array.isArray(b.rows) ? b.rows : [];
+      const buf = Buffer.from(await buildValidationReportWorkbook(reportRows));
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="RAJA_ERP_Import_Validation_Report.xlsx"',
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store"
       });
+      res.end(buf);
+      return true;
+    }
+
+    // 7. List Leads (supports all 11 workflow tabs + legacy Active/Duplicate/Rejected + full filters & sort)
+    if (method === "GET" && urlPath === "/api/ldm-leads") {
+      const all = await fetchAllLeads(pool, cid, dbActive);
+      const counts = computeWorkflowCounts(all);
+      const qParams = Object.fromEntries(parsedUrl.searchParams.entries());
+      const rows = applyLeadFiltersAndSort(all.map(normalizeOutRow), qParams);
       return sendJson(res, 200, { success: true, leads: rows, counts });
+    }
+
+    // 7b. Side-by-Side Duplicate Review Queue
+    if (method === "GET" && urlPath === "/api/ldm-leads/duplicates") {
+      const all = await fetchAllLeads(pool, cid, dbActive);
+      const normalized = all.map(normalizeOutRow);
+      const counts = computeWorkflowCounts(all);
+      const byId = new Map(normalized.map((r) => [r.lead_id, r]));
+      const byCode = new Map(normalized.filter((r) => r.lead_code).map((r) => [r.lead_code, r]));
+      const q = cleanStr(parsedUrl.searchParams.get("q"), 120).toLowerCase();
+
+      const dupRows = normalized.filter((r) => {
+        if (r.workflow_stage !== "DUPLICATE_REVIEW") return false;
+        if (!q) return true;
+        const hay = [r.lead_code, r.business_name, r.contact_person, r.mobile_number, r.email_id, r.duplicate_reason, r.matched_lead_code, r.duplicate_flag_type].join(" ").toLowerCase();
+        return hay.includes(q);
+      });
+
+      const pairs = dupRows.map((incoming) => {
+        let existing = (incoming.matched_lead_id && byId.get(incoming.matched_lead_id))
+          || (incoming.matched_lead_code && byCode.get(incoming.matched_lead_code))
+          || null;
+        if (!existing) {
+          // Fallback deterministic match lookup for legacy duplicate rows
+          const incMob = normMobile(incoming.mobile_number);
+          const incEm = normEmail(incoming.email_id);
+          const incCore = normCompanyCore(incoming.business_name);
+          existing = normalized.find((cand) => {
+            if (cand.lead_id === incoming.lead_id) return false;
+            if (cand.workflow_stage === "DUPLICATE_REVIEW" || cand.workflow_stage === "DISCARDED") return false;
+            if (incMob && incMob.length >= 7 && normMobile(cand.mobile_number) === incMob) return true;
+            if (incEm && normEmail(cand.email_id) === incEm) return true;
+            if (incCore && incCore.length >= 2 && normCompanyCore(cand.business_name) === incCore) return true;
+            return false;
+          }) || null;
+        }
+        const diffFields = existing ? buildSideBySideDiff(existing, incoming) : [];
+        const confirmedDuplicate = ["EXACT", "SOURCE_REF", "STRONG_MOBILE_EMAIL", "STRONG_MOBILE", "STRONG_EMAIL"].includes(String(incoming.duplicate_flag_type || "").toUpperCase())
+          || /EXACT DUPLICATE|STRONG DUPLICATE|LEVEL 1 BLOCK|DUPLICATE \[Mobile|DUPLICATE \[Email/i.test(String(incoming.duplicate_reason || ""));
+        return {
+          incoming,
+          existing,
+          diffFields,
+          confirmedDuplicate
+        };
+      });
+
+      return sendJson(res, 200, { success: true, pairs, counts });
+    }
+
+    const canDeleteLeads = async () => {
+      if (session?.isDemo) return true;
+      if (user?.is_super_admin === true) return true;
+      if (user?.is_company_admin === true) return true;
+      const roleStr = String(user?.role || user?.role_code || "").toUpperCase();
+      if (/^(SUPER_ADMIN|COMPANY_ADMIN|ADMIN)$/.test(roleStr)) return true;
+      if (dbActive && securityEngine && typeof securityEngine.checkPermission === "function" && user?.user_id) {
+        try {
+          const allowed = await securityEngine.checkPermission(pool, user.user_id, cid, "CRM_LEAD", "DELETE");
+          return Boolean(allowed);
+        } catch (permErr) {
+          console.warn("[LDM-RBAC-DELETE]", permErr?.code || "", permErr?.message || permErr);
+          return false;
+        }
+      }
+      return true;
+    };
+
+    // 7c. Duplicate Resolution Actions (mark_unique | merge_new | discard | bulk_discard)
+    if (method === "POST" && urlPath === "/api/ldm-leads/duplicates/resolve") {
+      const b = await readBody(req, 256 * 1024);
+      const action = String(b.action || "").trim().toLowerCase();
+      const nowIso = new Date().toISOString();
+
+      if (action === "bulk_discard") {
+        if (!(await canDeleteLeads())) return deny(res, 403, "You do not have permission to discard duplicates.");
+        const all = await fetchAllLeads(pool, cid, dbActive);
+        const rawIds = Array.isArray(b.ids) ? b.ids.map((x) => Number(x)).filter((n) => Number.isSafeInteger(n) && n > 0) : [];
+        const idFilter = new Set(rawIds);
+        const targets = all.map(normalizeOutRow).filter((r) => {
+          if (r.workflow_stage !== "DUPLICATE_REVIEW") return false;
+          if (idFilter.size > 0 && !idFilter.has(r.lead_id)) return false;
+          const isConfirmed = ["EXACT", "SOURCE_REF", "STRONG_MOBILE_EMAIL", "STRONG_MOBILE", "STRONG_EMAIL"].includes(String(r.duplicate_flag_type || "").toUpperCase())
+            || /EXACT DUPLICATE|STRONG DUPLICATE|LEVEL 1 BLOCK|DUPLICATE \[Mobile|DUPLICATE \[Email/i.test(String(r.duplicate_reason || ""));
+          return idFilter.size > 0 ? true : isConfirmed;
+        });
+        if (!targets.length) {
+          return sendJson(res, 200, { success: true, discarded: 0, counts: computeWorkflowCounts(all), message: "No confirmed duplicate records found to discard." });
+        }
+        const targetIds = targets.map((t) => t.lead_id);
+        if (!dbActive) {
+          const st = getMemStore(cid);
+          const tSet = new Set(targetIds);
+          st.leads.forEach((l) => {
+            if (tSet.has(Number(l.lead_id))) {
+              l.workflow_stage = "DISCARDED";
+              l.record_status = "Duplicate";
+              l.closure_reason = cleanStr(b.reason || "Confirmed Duplicate Discarded", 160);
+              l.updated_at = nowIso;
+            }
+          });
+          for (const t of targets) {
+            await appendHistory(pool, cid, false, {
+              lead_id: t.lead_id, lead_code: t.lead_code, event_type: "DUPLICATE_DISCARDED",
+              from_stage: "DUPLICATE_REVIEW", to_stage: "DISCARDED",
+              reason: b.reason || "Bulk discarded confirmed duplicate", actor_name: meName, actor_user_id: meId
+            });
+          }
+          return sendJson(res, 200, { success: true, discarded: targetIds.length, counts: computeWorkflowCounts(st.leads), message: `Discarded ${targetIds.length} confirmed duplicate(s).` });
+        }
+        for (let i = 0; i < targetIds.length; i += BULK_DELETE_CHUNK_SIZE) {
+          const chunk = targetIds.slice(i, i + BULK_DELETE_CHUNK_SIZE);
+          await pool.query(
+            `UPDATE public.leads
+             SET workflow_stage='DISCARDED', record_status='Duplicate', closure_reason=$1, updated_by=$2, updated_at=NOW()
+             WHERE company_id=$3 AND lead_id = ANY($4::bigint[])`,
+            [cleanStr(b.reason || "Confirmed Duplicate Discarded", 160), meName, cid, chunk]
+          );
+        }
+        for (const t of targets.slice(0, 100)) {
+          await appendHistory(pool, cid, true, {
+            lead_id: t.lead_id, lead_code: t.lead_code, event_type: "DUPLICATE_DISCARDED",
+            from_stage: "DUPLICATE_REVIEW", to_stage: "DISCARDED",
+            reason: b.reason || "Bulk discarded confirmed duplicate", actor_name: meName, actor_user_id: meId
+          });
+        }
+        const refreshed = await fetchAllLeads(pool, cid, true);
+        return sendJson(res, 200, { success: true, discarded: targetIds.length, counts: computeWorkflowCounts(refreshed), message: `Discarded ${targetIds.length} confirmed duplicate(s).` });
+      }
+
+      const incomingId = Number(b.incoming_lead_id || b.lead_id || 0);
+      if (!Number.isSafeInteger(incomingId) || incomingId <= 0) {
+        return deny(res, 400, "Valid incoming_lead_id is required.");
+      }
+
+      if (action === "mark_unique") {
+        const all = await fetchAllLeads(pool, cid, dbActive);
+        const row = all.find((l) => Number(l.lead_id) === incomingId);
+        if (!row) return deny(res, 404, "Duplicate lead not found.");
+        const cs = computeContactStatuses(row);
+        const nextStage = cs.has_any_usable_contact ? "NEW_UNCONTACTED" : "DATA_CORRECTION";
+        const nextRecordStatus = stageToRecordStatus(nextStage);
+        const reason = cleanStr(b.reason || "Reviewed & marked unique", 240);
+        if (!dbActive) {
+          row.workflow_stage = nextStage;
+          row.record_status = nextRecordStatus;
+          row.duplicate_flag_type = "";
+          row.duplicate_reason = "";
+          row.matched_lead_code = "";
+          row.matched_lead_id = null;
+          row.updated_at = nowIso;
+        } else {
+          await pool.query(
+            `UPDATE public.leads
+             SET workflow_stage=$1, record_status=$2, duplicate_flag_type='', duplicate_reason='', matched_lead_code='', matched_lead_id=NULL, updated_by=$3, updated_at=NOW()
+             WHERE company_id=$4 AND lead_id=$5`,
+            [nextStage, nextRecordStatus, meName, cid, incomingId]
+          );
+        }
+        await appendHistory(pool, cid, dbActive, {
+          lead_id: incomingId, lead_code: row.lead_code || "", event_type: "MARKED_UNIQUE",
+          from_stage: "DUPLICATE_REVIEW", to_stage: nextStage, reason, actor_name: meName, actor_user_id: meId
+        });
+        const refreshed = await fetchAllLeads(pool, cid, dbActive);
+        return sendJson(res, 200, {
+          success: true,
+          routedTo: nextStage,
+          counts: computeWorkflowCounts(refreshed),
+          message: `Marked ${row.lead_code} as Unique → routed to ${nextStage === "DATA_CORRECTION" ? "Data Correction Queue" : "New / Uncontacted Leads"}.`
+        });
+      }
+
+      if (action === "discard") {
+        if (!(await canDeleteLeads())) return deny(res, 403, "You do not have permission to discard duplicates.");
+        const all = await fetchAllLeads(pool, cid, dbActive);
+        const row = all.find((l) => Number(l.lead_id) === incomingId);
+        if (!row) return deny(res, 404, "Duplicate lead not found.");
+        const reason = cleanStr(b.reason || "Discarded as duplicate", 240);
+        if (!dbActive) {
+          row.workflow_stage = "DISCARDED";
+          row.record_status = "Duplicate";
+          row.closure_reason = reason;
+          row.updated_at = nowIso;
+        } else {
+          await pool.query(
+            `UPDATE public.leads SET workflow_stage='DISCARDED', record_status='Duplicate', closure_reason=$1, updated_by=$2, updated_at=NOW()
+             WHERE company_id=$3 AND lead_id=$4`,
+            [reason, meName, cid, incomingId]
+          );
+        }
+        await appendHistory(pool, cid, dbActive, {
+          lead_id: incomingId, lead_code: row.lead_code || "", event_type: "DUPLICATE_DISCARDED",
+          from_stage: "DUPLICATE_REVIEW", to_stage: "DISCARDED", reason, actor_name: meName, actor_user_id: meId
+        });
+        const refreshed = await fetchAllLeads(pool, cid, dbActive);
+        return sendJson(res, 200, { success: true, counts: computeWorkflowCounts(refreshed), message: `Discarded duplicate ${row.lead_code}.` });
+      }
+
+      if (action === "merge_new") {
+        const existingId = Number(b.existing_lead_id || 0);
+        const mergeFields = Array.isArray(b.fields) ? b.fields : [];
+        if (!Number.isSafeInteger(existingId) || existingId <= 0) {
+          return deny(res, 400, "Valid existing_lead_id is required to merge.");
+        }
+        const all = await fetchAllLeads(pool, cid, dbActive);
+        const incRow = all.find((l) => Number(l.lead_id) === incomingId);
+        const exRow = all.find((l) => Number(l.lead_id) === existingId);
+        if (!incRow || !exRow) return deny(res, 404, "Incoming or existing lead not found.");
+
+        const incOut = normalizeOutRow(incRow);
+        const exOut = normalizeOutRow(exRow);
+        const allowedMap = {
+          source_record_ref: "source_record_ref",
+          business_name: "company_name",
+          contact_person: "contact_person_name",
+          mobile_number: "contact_number",
+          alternate_mobile: "alternate_mobile",
+          email_id: "email_id",
+          alternate_email: "alternate_email",
+          address: "address",
+          remarks: "remarks"
+        };
+        const chosen = mergeFields.length ? mergeFields : Object.keys(allowedMap);
+        const updates = {};
+        const changeLog = [];
+        const beforeSnap = exRow.original_snapshot || snapshotLead(exOut);
+        for (const fKey of chosen) {
+          if (!allowedMap[fKey]) continue;
+          const dbCol = allowedMap[fKey];
+          const newVal = String(incOut[fKey] || "").trim();
+          const oldVal = String(exOut[fKey] || "").trim();
+          if (!newVal || newVal === oldVal) continue;
+          if (!mergeFields.length && oldVal) continue; // Default safe merge only fills blank fields
+          if (fKey === "remarks" && oldVal) {
+            updates[dbCol] = `${oldVal}\n[Merged from ${incOut.lead_code}]: ${newVal}`.slice(0, 2000);
+          } else {
+            updates[dbCol] = newVal;
+          }
+          changeLog.push({ field: fKey, label: fKey, from: oldVal, to: String(updates[dbCol]) });
+        }
+        if (!dbActive) {
+          if (!exRow.original_snapshot) exRow.original_snapshot = beforeSnap;
+          Object.assign(exRow, updates, { updated_at: nowIso });
+          incRow.workflow_stage = "DISCARDED";
+          incRow.record_status = "Duplicate";
+          incRow.closure_reason = `Merged into ${exOut.lead_code}`;
+          incRow.updated_at = nowIso;
+        } else {
+          if (Object.keys(updates).length) {
+            const setParts = [];
+            const vals = [];
+            Object.entries(updates).forEach(([col, val]) => {
+              vals.push(val);
+              setParts.push(`${col} = $${vals.length}`);
+            });
+            vals.push(JSON.stringify(beforeSnap));
+            setParts.push(`original_snapshot = COALESCE(original_snapshot, $${vals.length}::jsonb)`);
+            vals.push(meName, cid, existingId);
+            await pool.query(
+              `UPDATE public.leads SET ${setParts.join(", ")}, updated_by=$${vals.length - 2}, updated_at=NOW()
+               WHERE company_id=$${vals.length - 1} AND lead_id=$${vals.length}`,
+              vals
+            );
+          }
+          await pool.query(
+            `UPDATE public.leads SET workflow_stage='DISCARDED', record_status='Duplicate', closure_reason=$1, updated_by=$2, updated_at=NOW()
+             WHERE company_id=$3 AND lead_id=$4`,
+            [`Merged into ${exOut.lead_code}`, meName, cid, incomingId]
+          );
+        }
+        await appendHistory(pool, cid, dbActive, {
+          lead_id: existingId, lead_code: exOut.lead_code, event_type: "MERGED_FROM_DUPLICATE",
+          from_stage: exOut.workflow_stage, to_stage: exOut.workflow_stage,
+          reason: `Merged ${changeLog.length} field(s) from ${incOut.lead_code}`,
+          changes_json: changeLog, actor_name: meName, actor_user_id: meId
+        });
+        await appendHistory(pool, cid, dbActive, {
+          lead_id: incomingId, lead_code: incOut.lead_code, event_type: "DUPLICATE_MERGED_OUT",
+          from_stage: "DUPLICATE_REVIEW", to_stage: "DISCARDED",
+          reason: `Merged into ${exOut.lead_code}`, actor_name: meName, actor_user_id: meId
+        });
+        const refreshed = await fetchAllLeads(pool, cid, dbActive);
+        return sendJson(res, 200, {
+          success: true,
+          mergedFieldCount: changeLog.length,
+          counts: computeWorkflowCounts(refreshed),
+          message: `Merged ${changeLog.length} field(s) from ${incOut.lead_code} into ${exOut.lead_code}.`
+        });
+      }
+
+      return deny(res, 400, "Unsupported duplicate resolution action.");
     }
 
     // 8. Live Duplicate Check for Entry Form
@@ -1137,7 +2133,7 @@ async function handleRequest(ctx) {
       return sendJson(res, 200, { success: true, result });
     }
 
-    // 9. Create Single Lead (respects 3-level duplicate + red-flag rules)
+    // 9. Create Single Lead (same deterministic validation, duplicate detection & auto-routing as Excel upload)
     if (method === "POST" && urlPath === "/api/ldm-leads") {
       const b = await readBody(req, 256 * 1024);
       const [{ sources, enquiryTypes }, all] = await Promise.all([
@@ -1163,7 +2159,9 @@ async function handleRequest(ctx) {
         business_name: cleanStr(b.business_name, 240),
         contact_person: cleanStr(b.contact_person, 180),
         mobile_number: cleanStr(b.mobile_number, 60),
+        alternate_mobile: cleanStr(b.alternate_mobile, 60),
         email_id: cleanStr(b.email_id, 180),
+        alternate_email: cleanStr(b.alternate_email, 180),
         address: cleanText(b.address, 1500),
         enquiry_type_code: enqObj.code,
         enquiry_type_name: enqObj.name,
@@ -1174,154 +2172,130 @@ async function handleRequest(ctx) {
 
       const check = classifyCandidate(candidate, all, sourceMapByCode);
       const forceAllowPossible = Boolean(b.confirm_possible);
-      const autoRoute = b.autoRoute !== false; // ERP automatically routes duplicates & red flags!
+      const autoRoute = b.autoRoute !== false;
       const saveToBucket = Boolean(b.save_to_bucket);
+
+      const persistNewLead = async (targetStage, flagType, reason, matchedCode, matchedId, entryMethod = "ldm_v4") => {
+        const recordStatus = stageToRecordStatus(targetStage);
+        const fp = buildDuplicateFingerprint(candidate);
+        const cs = computeContactStatuses({ contact_number: candidate.mobile_number, email_id: candidate.email_id, alternate_mobile: candidate.alternate_mobile, alternate_email: candidate.alternate_email });
+        const snap = snapshotLead({ ...candidate, source_name: srcObj?.source_name || "" });
+        const nowIso = new Date().toISOString();
+        if (!dbActive) {
+          const st = getMemStore(cid);
+          const leadId = ++st.seq.lead;
+          const row = {
+            lead_id: leadId,
+            company_id: cid,
+            lead_code: formatLeadCode(leadId),
+            source_id: srcObj?.source_id || null,
+            source_code: srcCode,
+            lead_source: srcObj?.source_name || "",
+            source_record_ref: candidate.source_record_ref,
+            company_name: candidate.business_name,
+            contact_person_name: candidate.contact_person,
+            contact_number: candidate.mobile_number,
+            alternate_mobile: candidate.alternate_mobile,
+            email_id: candidate.email_id,
+            alternate_email: candidate.alternate_email,
+            address: candidate.address,
+            enquiry_type_code: candidate.enquiry_type_code,
+            enquiry_type_name: candidate.enquiry_type_name,
+            collection_date: candidate.collection_date,
+            remarks: candidate.remarks,
+            duplicate_fingerprint: fp,
+            record_status: recordStatus,
+            workflow_stage: targetStage,
+            duplicate_flag_type: flagType || "",
+            duplicate_reason: targetStage === "NEW_UNCONTACTED" ? "" : reason,
+            matched_lead_code: targetStage === "NEW_UNCONTACTED" ? "" : (matchedCode || ""),
+            matched_lead_id: targetStage === "NEW_UNCONTACTED" ? null : (matchedId || null),
+            mobile_invalid: false,
+            email_invalid: false,
+            mobile_verified_status: cs.mobile_verified_status,
+            email_verified_status: cs.email_verified_status,
+            verification_status: cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
+            original_snapshot: snap,
+            created_by: meName,
+            created_at: nowIso,
+            updated_at: nowIso
+          };
+          st.leads.unshift(row);
+          await appendHistory(pool, cid, false, {
+            lead_id: leadId, lead_code: row.lead_code, event_type: "CREATED",
+            from_stage: "", to_stage: targetStage,
+            reason: targetStage === "NEW_UNCONTACTED" ? "Manual lead created & routed to New / Uncontacted" : reason,
+            actor_name: meName, actor_user_id: meId
+          });
+          return row;
+        }
+        const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
+        const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
+        const ins = await pool.query(
+          `INSERT INTO public.leads (
+            company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
+            company_name, contact_person_name, contact_number, alternate_mobile, email_id, alternate_email, address,
+            enquiry_type_code, enquiry_type_name, collection_date, remarks,
+            duplicate_fingerprint, record_status, workflow_stage, duplicate_flag_type, duplicate_reason,
+            matched_lead_code, matched_lead_id, mobile_verified_status, email_verified_status,
+            verification_status, original_snapshot, entry_method, created_by, created_by_user_id, updated_by
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28::jsonb,$29,$30,$31,$30)
+          RETURNING *`,
+          [
+            cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", candidate.source_record_ref,
+            candidate.business_name, candidate.contact_person, candidate.mobile_number, candidate.alternate_mobile, candidate.email_id, candidate.alternate_email, candidate.address,
+            candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, candidate.remarks,
+            fp, recordStatus, targetStage, flagType || "", targetStage === "NEW_UNCONTACTED" ? "" : reason,
+            targetStage === "NEW_UNCONTACTED" ? "" : (matchedCode || ""), targetStage === "NEW_UNCONTACTED" ? null : (matchedId || null),
+            cs.mobile_verified_status, cs.email_verified_status,
+            cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
+            JSON.stringify(snap), entryMethod, meName, meId
+          ]
+        );
+        const created = ins.rows[0];
+        await appendHistory(pool, cid, true, {
+          lead_id: created.lead_id, lead_code: created.lead_code, event_type: "CREATED",
+          from_stage: "", to_stage: targetStage,
+          reason: targetStage === "NEW_UNCONTACTED" ? "Manual lead created & routed to New / Uncontacted" : reason,
+          actor_name: meName, actor_user_id: meId
+        });
+        return created;
+      };
+
+      // Prevent repeated Level-1 Source Record Reference import
+      if (check.flagType === "SOURCE_REF" && !saveToBucket) {
+        if (autoRoute) {
+          const row = await persistNewLead("DUPLICATE_REVIEW", "SOURCE_REF", check.reason, check.matched_lead_code, check.matched_lead_id);
+          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", routedTo: "DUPLICATE_REVIEW", message: check.reason, lead: normalizeOutRow(row) });
+        }
+        return sendJson(res, 409, { success: false, bucket: "duplicate", level: 1, message: check.reason, matched_lead_code: check.matched_lead_code });
+      }
 
       if (check.bucket === "rejected" && !saveToBucket) {
         if (autoRoute && candidate.source_code && (candidate.business_name || candidate.contact_person || candidate.mobile_number || candidate.email_id)) {
-          // Automatically log Red Flag row (e.g. missing both mobile & email / level-1 block / invalid source) into Rejected tab
-          const rejReason = check.reason;
-          const rejFp = buildDuplicateFingerprint(candidate);
-          const nowIso = new Date().toISOString();
-          if (!dbActive) {
-            const st = getMemStore(cid);
-            const leadId = ++st.seq.lead;
-            const row = {
-              lead_id: leadId, company_id: cid, lead_code: formatLeadCode(leadId),
-              source_id: srcObj?.source_id || null, source_code: srcCode, lead_source: srcObj?.source_name || "",
-              source_record_ref: candidate.source_record_ref, company_name: candidate.business_name,
-              contact_person_name: candidate.contact_person, contact_number: candidate.mobile_number,
-              email_id: candidate.email_id, address: candidate.address,
-              enquiry_type_code: candidate.enquiry_type_code, enquiry_type_name: candidate.enquiry_type_name,
-              collection_date: candidate.collection_date, remarks: candidate.remarks,
-              duplicate_fingerprint: rejFp, record_status: "Rejected",
-              duplicate_reason: rejReason, matched_lead_code: check.matched_lead_code || "",
-              created_by: meName, created_at: nowIso, updated_at: nowIso
-            };
-            st.leads.unshift(row);
-            return sendJson(res, 201, { success: true, autoRouted: true, bucket: "rejected", message: rejReason, lead: normalizeOutRow(row) });
-          }
-          const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
-          const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
-          const ins = await pool.query(
-            `INSERT INTO public.leads (
-              company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
-              company_name, contact_person_name, contact_number, email_id, address,
-              enquiry_type_code, enquiry_type_name, collection_date, remarks,
-              duplicate_fingerprint, record_status, duplicate_reason, matched_lead_code,
-              entry_method, created_by, created_by_user_id, updated_by
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'Rejected',$17,$18,'ldm_v4',$19,$20,$19) RETURNING *`,
-            [cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", candidate.source_record_ref,
-              candidate.business_name, candidate.contact_person, candidate.mobile_number, candidate.email_id, candidate.address,
-              candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, candidate.remarks,
-              rejFp, rejReason, check.matched_lead_code || "", meName, meId]
-          );
-          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "rejected", message: rejReason, lead: normalizeOutRow(ins.rows[0]) });
+          const row = await persistNewLead("DATA_CORRECTION", check.flagType, check.reason, check.matched_lead_code, check.matched_lead_id);
+          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "rejected", routedTo: "DATA_CORRECTION", message: check.reason, lead: normalizeOutRow(row) });
         }
         return sendJson(res, 400, { success: false, bucket: "rejected", level: check.level, message: check.reason, matched_lead_code: check.matched_lead_code });
       }
+
       if (check.bucket === "duplicate" && !saveToBucket) {
         if (autoRoute) {
-          const dupReason = check.reason;
-          const dupFp = buildDuplicateFingerprint(candidate);
-          const nowIso = new Date().toISOString();
-          if (!dbActive) {
-            const st = getMemStore(cid);
-            const leadId = ++st.seq.lead;
-            const row = {
-              lead_id: leadId, company_id: cid, lead_code: formatLeadCode(leadId),
-              source_id: srcObj?.source_id || null, source_code: srcCode, lead_source: srcObj?.source_name || "",
-              source_record_ref: candidate.source_record_ref, company_name: candidate.business_name,
-              contact_person_name: candidate.contact_person, contact_number: candidate.mobile_number,
-              email_id: candidate.email_id, address: candidate.address,
-              enquiry_type_code: candidate.enquiry_type_code, enquiry_type_name: candidate.enquiry_type_name,
-              collection_date: candidate.collection_date, remarks: candidate.remarks,
-              duplicate_fingerprint: dupFp, record_status: "Duplicate",
-              duplicate_reason: dupReason, matched_lead_code: check.matched_lead_code || "",
-              created_by: meName, created_at: nowIso, updated_at: nowIso
-            };
-            st.leads.unshift(row);
-            return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", message: dupReason, lead: normalizeOutRow(row) });
-          }
-          const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
-          const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
-          const ins = await pool.query(
-            `INSERT INTO public.leads (
-              company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
-              company_name, contact_person_name, contact_number, email_id, address,
-              enquiry_type_code, enquiry_type_name, collection_date, remarks,
-              duplicate_fingerprint, record_status, duplicate_reason, matched_lead_code,
-              entry_method, created_by, created_by_user_id, updated_by
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'Duplicate',$17,$18,'ldm_v4',$19,$20,$19) RETURNING *`,
-            [cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", candidate.source_record_ref,
-              candidate.business_name, candidate.contact_person, candidate.mobile_number, candidate.email_id, candidate.address,
-              candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, candidate.remarks,
-              dupFp, dupReason, check.matched_lead_code || "", meName, meId]
-          );
-          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", message: dupReason, lead: normalizeOutRow(ins.rows[0]) });
+          const row = await persistNewLead("DUPLICATE_REVIEW", check.flagType, check.reason, check.matched_lead_code, check.matched_lead_id);
+          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", routedTo: "DUPLICATE_REVIEW", message: check.reason, lead: normalizeOutRow(row) });
         }
         return sendJson(res, 409, { success: false, bucket: "duplicate", level: check.level, message: check.reason, matched_lead_code: check.matched_lead_code });
       }
+
       if (check.bucket === "possible" && !forceAllowPossible && !saveToBucket) {
-        return sendJson(res, 409, { success: false, bucket: "possible", level: check.level, message: check.reason, matched_lead_code: check.matched_lead_code });
+        return sendJson(res, 409, { success: false, bucket: "possible", flagType: check.flagType, level: check.level, message: check.reason, matched_lead_code: check.matched_lead_code, matched_lead_id: check.matched_lead_id, similarity: check.similarity });
       }
 
-      const recordStatus = (check.bucket === "duplicate" && saveToBucket)
-        ? "Duplicate"
-        : ((check.bucket === "rejected" && saveToBucket) ? "Rejected" : "Active");
-      const fp = buildDuplicateFingerprint(candidate);
-      const nowIso = new Date().toISOString();
-
-      if (!dbActive) {
-        const st = getMemStore(cid);
-        const leadId = ++st.seq.lead;
-        const row = {
-          lead_id: leadId,
-          company_id: cid,
-          lead_code: formatLeadCode(leadId),
-          source_id: srcObj?.source_id || null,
-          source_code: srcCode,
-          lead_source: srcObj?.source_name || "",
-          source_record_ref: candidate.source_record_ref,
-          company_name: candidate.business_name,
-          contact_person_name: candidate.contact_person,
-          contact_number: candidate.mobile_number,
-          email_id: candidate.email_id,
-          address: candidate.address,
-          enquiry_type_code: candidate.enquiry_type_code,
-          enquiry_type_name: candidate.enquiry_type_name,
-          collection_date: candidate.collection_date,
-          remarks: candidate.remarks,
-          duplicate_fingerprint: fp,
-          record_status: recordStatus,
-          duplicate_reason: recordStatus === "Active" ? "" : check.reason,
-          matched_lead_code: recordStatus === "Active" ? "" : check.matched_lead_code,
-          created_by: meName,
-          created_at: nowIso,
-          updated_at: nowIso
-        };
-        st.leads.unshift(row);
-        return sendJson(res, 201, { success: true, lead: normalizeOutRow(row), bucket: check.bucket });
-      }
-
-      const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
-      const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
-      const ins = await pool.query(
-        `INSERT INTO public.leads (
-          company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
-          company_name, contact_person_name, contact_number, email_id, address,
-          enquiry_type_code, enquiry_type_name, collection_date, remarks,
-          duplicate_fingerprint, record_status, duplicate_reason, matched_lead_code,
-          entry_method, created_by, created_by_user_id, updated_by
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'ldm_v4',$20,$21,$20)
-        RETURNING *`,
-        [cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", candidate.source_record_ref,
-          candidate.business_name, candidate.contact_person, candidate.mobile_number, candidate.email_id, candidate.address,
-          candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, candidate.remarks,
-          fp, recordStatus, recordStatus === "Active" ? "" : check.reason, recordStatus === "Active" ? "" : check.matched_lead_code,
-          meName, meId]
-      );
-      return sendJson(res, 201, { success: true, lead: normalizeOutRow(ins.rows[0]), bucket: check.bucket });
+      const finalStage = saveToBucket
+        ? (check.bucket === "rejected" ? "DATA_CORRECTION" : "DUPLICATE_REVIEW")
+        : "NEW_UNCONTACTED";
+      const created = await persistNewLead(finalStage, finalStage === "NEW_UNCONTACTED" ? "" : check.flagType, check.reason, check.matched_lead_code, check.matched_lead_id);
+      return sendJson(res, 201, { success: true, lead: normalizeOutRow(created), bucket: check.bucket, routedTo: finalStage });
     }
 
     // 10. Excel Upload Preview & Commit (4 clean tabs!)
@@ -1375,6 +2349,7 @@ async function handleRequest(ctx) {
 
       const seenPool = [...existing];
       const buckets = { newRows: [], duplicateRows: [], possibleRows: [], rejectedRows: [] };
+      const validationReport = [];
 
       ws.eachRow((row, rowNum) => {
         if (rowNum === 1) return;
@@ -1386,12 +2361,27 @@ async function handleRequest(ctx) {
           ...mapped,
           bucket: resClass.bucket,
           level: resClass.level,
+          flagType: resClass.flagType || "",
+          target_stage: resClass.target_stage || "NEW_UNCONTACTED",
+          similarity: resClass.similarity || 0,
           duplicate_reason: resClass.reason,
-          matched_lead_code: resClass.matched_lead_code
+          matched_lead_code: resClass.matched_lead_code,
+          matched_lead_id: resClass.matched_lead_id || null
         };
+        validationReport.push({
+          row_no: rowNum,
+          bucket: resClass.bucket,
+          target_stage: resClass.target_stage || "NEW_UNCONTACTED",
+          flag_type: resClass.flagType || "",
+          matched_lead_code: resClass.matched_lead_code || "",
+          source_code: mapped.source_code || "",
+          business_name: mapped.business_name || "",
+          mobile_number: mapped.mobile_number || "",
+          email_id: mapped.email_id || "",
+          reason: resClass.reason || ""
+        });
         if (resClass.bucket === "new") {
           buckets.newRows.push(enrichedRow);
-          // Add to seenPool so subsequent rows in THIS SAME Excel collide cleanly (ek hi rakhenge, baki ko hatayenge!)
           seenPool.push({
             lead_id: null,
             lead_code: `ROW-${rowNum}`,
@@ -1403,7 +2393,8 @@ async function handleRequest(ctx) {
             contact_number: mapped.mobile_number,
             email_id: mapped.email_id,
             address: mapped.address,
-            record_status: "Active"
+            record_status: "Active",
+            workflow_stage: "NEW_UNCONTACTED"
           });
         } else if (resClass.bucket === "duplicate") {
           buckets.duplicateRows.push(enrichedRow);
@@ -1420,7 +2411,8 @@ async function handleRequest(ctx) {
             contact_number: mapped.mobile_number,
             email_id: mapped.email_id,
             address: mapped.address,
-            record_status: "Active"
+            record_status: "Active",
+            workflow_stage: "NEW_UNCONTACTED"
           });
         } else {
           buckets.rejectedRows.push(enrichedRow);
@@ -1443,21 +2435,26 @@ async function handleRequest(ctx) {
           newRows: buckets.newRows,
           duplicateRows: buckets.duplicateRows,
           possibleRows: buckets.possibleRows,
-          rejectedRows: buckets.rejectedRows
+          rejectedRows: buckets.rejectedRows,
+          validationReport
         });
       }
 
-      // Commit mode: insert clean new (+ optionally possible), save Duplicate & Rejected rows into their separate DB tabs
-      let inserted = 0, updated = 0, savedDuplicates = 0, savedRejected = 0;
+      // Commit mode: clean rows -> NEW_UNCONTACTED; strong/possible duplicates -> DUPLICATE_REVIEW (never auto-merged/deleted!);
+      // missing/unusable contact or invalid source -> DATA_CORRECTION; exact repeated SOURCE_REF/EXACT already queued -> skipped cleanly!
+      let inserted = 0, updated = 0, savedDuplicates = 0, savedCorrections = 0, skippedRepeated = 0;
       const nowIso = new Date().toISOString();
 
-      const insertRecord = async (r, recordStatus) => {
+      const insertRecord = async (r, targetStage) => {
         const srcObj = sourceMapByCode.get(String(r.source_code || "").toUpperCase()) || null;
         const fp = buildDuplicateFingerprint(r);
+        const recordStatus = stageToRecordStatus(targetStage);
+        const cs = computeContactStatuses({ contact_number: r.mobile_number, email_id: r.email_id });
+        const snap = snapshotLead({ ...r, source_name: srcObj?.source_name || r.source_name || "" });
         if (!dbActive) {
           const st = getMemStore(cid);
           const leadId = ++st.seq.lead;
-          st.leads.unshift({
+          const row = {
             lead_id: leadId,
             company_id: cid,
             lead_code: formatLeadCode(leadId),
@@ -1476,30 +2473,61 @@ async function handleRequest(ctx) {
             remarks: r.remarks || "",
             duplicate_fingerprint: fp,
             record_status: recordStatus,
-            duplicate_reason: recordStatus === "Active" ? "" : r.duplicate_reason,
-            matched_lead_code: recordStatus === "Active" ? "" : r.matched_lead_code,
+            workflow_stage: targetStage,
+            duplicate_flag_type: targetStage === "NEW_UNCONTACTED" ? "" : (r.flagType || ""),
+            duplicate_reason: targetStage === "NEW_UNCONTACTED" ? "" : r.duplicate_reason,
+            matched_lead_code: targetStage === "NEW_UNCONTACTED" ? "" : (r.matched_lead_code || ""),
+            matched_lead_id: targetStage === "NEW_UNCONTACTED" ? null : (r.matched_lead_id || null),
+            mobile_invalid: false,
+            email_invalid: false,
+            mobile_verified_status: cs.mobile_verified_status,
+            email_verified_status: cs.email_verified_status,
+            verification_status: cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
+            original_snapshot: snap,
             created_by: meName,
             created_at: nowIso,
             updated_at: nowIso
+          };
+          st.leads.unshift(row);
+          await appendHistory(pool, cid, false, {
+            lead_id: leadId, lead_code: row.lead_code, event_type: "EXCEL_IMPORT",
+            from_stage: "", to_stage: targetStage,
+            reason: targetStage === "NEW_UNCONTACTED" ? `Excel row #${r.row_no} imported → New / Uncontacted` : r.duplicate_reason,
+            actor_name: meName, actor_user_id: meId
           });
           return;
         }
         const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
         const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
-        await pool.query(
+        const ins = await pool.query(
           `INSERT INTO public.leads (
             company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
             company_name, contact_person_name, contact_number, email_id, address,
             enquiry_type_code, enquiry_type_name, collection_date, remarks,
-            duplicate_fingerprint, record_status, duplicate_reason, matched_lead_code,
-            entry_method, created_by, created_by_user_id, updated_by
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,'excel_ldm_v4',$20,$21,$20)`,
-          [cid, leadCode, srcObj?.source_id || null, r.source_code || "", srcObj?.source_name || r.source_name || "", r.source_record_ref || "",
+            duplicate_fingerprint, record_status, workflow_stage, duplicate_flag_type, duplicate_reason,
+            matched_lead_code, matched_lead_id, mobile_verified_status, email_verified_status,
+            verification_status, original_snapshot, entry_method, created_by, created_by_user_id, updated_by
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb,'excel_ldm_v4',$27,$28,$27)
+          RETURNING lead_id, lead_code`,
+          [
+            cid, leadCode, srcObj?.source_id || null, r.source_code || "", srcObj?.source_name || r.source_name || "", r.source_record_ref || "",
             r.business_name || "", r.contact_person || "", r.mobile_number || "", r.email_id || "", r.address || "",
             r.enquiry_type_code || "ENQ-010", r.enquiry_type_name || "Requirement Not Identified", r.collection_date || null, r.remarks || "",
-            fp, recordStatus, recordStatus === "Active" ? "" : r.duplicate_reason, recordStatus === "Active" ? "" : r.matched_lead_code,
-            meName, meId]
+            fp, recordStatus, targetStage, targetStage === "NEW_UNCONTACTED" ? "" : (r.flagType || ""), targetStage === "NEW_UNCONTACTED" ? "" : r.duplicate_reason,
+            targetStage === "NEW_UNCONTACTED" ? "" : (r.matched_lead_code || ""), targetStage === "NEW_UNCONTACTED" ? null : (r.matched_lead_id || null),
+            cs.mobile_verified_status, cs.email_verified_status,
+            cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
+            JSON.stringify(snap), meName, meId
+          ]
         );
+        if (ins.rows[0]) {
+          await appendHistory(pool, cid, true, {
+            lead_id: ins.rows[0].lead_id, lead_code: ins.rows[0].lead_code, event_type: "EXCEL_IMPORT",
+            from_stage: "", to_stage: targetStage,
+            reason: targetStage === "NEW_UNCONTACTED" ? `Excel row #${r.row_no} imported → New / Uncontacted` : r.duplicate_reason,
+            actor_name: meName, actor_user_id: meId
+          });
+        }
       };
 
       if (mode === "update") {
@@ -1537,16 +2565,38 @@ async function handleRequest(ctx) {
           }
           updated++;
         }
-        return sendJson(res, 200, { success: true, mode: "update", updated, summary });
+        return sendJson(res, 200, { success: true, mode: "update", updated, summary, validationReport });
       }
 
-      for (const r of buckets.newRows) { await insertRecord(r, "Active"); inserted++; }
-      if (includePossible) {
-        for (const r of buckets.possibleRows) { await insertRecord(r, "Active"); inserted++; }
+      for (const r of buckets.newRows) { await insertRecord(r, "NEW_UNCONTACTED"); inserted++; }
+      // Possible matches go to Duplicate Review (never auto-merged!) unless caller explicitly forces includePossible
+      for (const r of buckets.possibleRows) {
+        if (includePossible) {
+          await insertRecord(r, "NEW_UNCONTACTED");
+          inserted++;
+        } else if (saveSkippedToTabs) {
+          await insertRecord(r, "DUPLICATE_REVIEW");
+          savedDuplicates++;
+        }
       }
       if (saveSkippedToTabs) {
-        for (const r of buckets.duplicateRows) { await insertRecord(r, "Duplicate"); savedDuplicates++; }
-        for (const r of buckets.rejectedRows) { await insertRecord(r, "Rejected"); savedRejected++; }
+        for (const r of buckets.duplicateRows) {
+          // Skip exact repeated imports cleanly so uploading the same file twice never floods Duplicate Review
+          if (r.flagType === "EXACT") {
+            skippedRepeated++;
+            continue;
+          }
+          await insertRecord(r, "DUPLICATE_REVIEW");
+          savedDuplicates++;
+        }
+        for (const r of buckets.rejectedRows) {
+          if (r.flagType === "SOURCE_REF") {
+            skippedRepeated++;
+            continue;
+          }
+          await insertRecord(r, "DATA_CORRECTION");
+          savedCorrections++;
+        }
       }
 
       return sendJson(res, 200, {
@@ -1554,123 +2604,64 @@ async function handleRequest(ctx) {
         mode: "commit",
         inserted,
         savedDuplicates,
-        savedRejected,
-        summary
+        savedRejected: savedCorrections,
+        savedCorrections,
+        skippedRepeated,
+        summary,
+        validationReport
       });
     }
 
     const fetchTabCounts = async (qClient) => {
       if (!dbActive) {
-        const list = getMemStore(cid).leads;
-        return {
-          active: list.filter((l) => (l.record_status || "Active") === "Active").length,
-          duplicate: list.filter((l) => l.record_status === "Duplicate").length,
-          rejected: list.filter((l) => l.record_status === "Rejected").length
-        };
+        return computeWorkflowCounts(getMemStore(cid).leads);
       }
-      const cr = await qClient.query(
-        `SELECT
-           COUNT(*) FILTER (WHERE COALESCE(record_status,'Active') = 'Active')::int AS active,
-           COUNT(*) FILTER (WHERE record_status = 'Duplicate')::int AS duplicate,
-           COUNT(*) FILTER (WHERE record_status = 'Rejected')::int AS rejected
+      const rowsRes = await qClient.query(
+        `SELECT lead_id, record_status, workflow_stage, contact_number, alternate_mobile,
+                email_id, alternate_email, mobile_invalid, email_invalid,
+                mobile_verified_status, email_verified_status, follow_up_at
          FROM public.leads
          WHERE company_id = $1`,
         [cid]
       );
-      const row = cr.rows[0] || {};
-      return {
-        active: Number(row.active || 0),
-        duplicate: Number(row.duplicate || 0),
-        rejected: Number(row.rejected || 0)
-      };
-    };
-
-    const canDeleteLeads = async () => {
-      if (session?.isDemo) return true;
-      if (user?.is_super_admin === true) return true;
-      if (user?.is_company_admin === true) return true;
-      const roleStr = String(user?.role || user?.role_code || "").toUpperCase();
-      if (/^(SUPER_ADMIN|COMPANY_ADMIN|ADMIN)$/.test(roleStr)) return true;
-      if (dbActive && securityEngine && typeof securityEngine.checkPermission === "function" && user?.user_id) {
-        try {
-          const allowed = await securityEngine.checkPermission(pool, user.user_id, cid, "CRM_LEAD", "DELETE");
-          return Boolean(allowed);
-        } catch (permErr) {
-          console.warn("[LDM-RBAC-DELETE]", permErr?.code || "", permErr?.message || permErr);
-          return false;
-        }
-      }
-      return true;
+      return computeWorkflowCounts(rowsRes.rows || []);
     };
 
     const normalizeTabStatus = (rawTab, rawStatus) => {
       const s = String(rawStatus || "").trim().toLowerCase();
       const t = String(rawTab || "").trim().toLowerCase();
-      if (s === "active" || s === "register" || t === "register" || t === "active") return "Active";
-      if (s === "duplicate" || s === "duplicates" || t === "duplicates" || t === "duplicate") return "Duplicate";
-      if (s === "rejected" || t === "rejected") return "Rejected";
-      if (s === "all" || t === "all") return "All";
-      return "";
+      const key = t || s;
+      const map = {
+        register: "All",
+        all: "All",
+        all_leads: "All",
+        active: "Active",
+        duplicate: "Duplicate",
+        duplicates: "Duplicate",
+        duplicate_review: "DUPLICATE_REVIEW",
+        rejected: "Rejected",
+        data_correction: "DATA_CORRECTION",
+        new_uncontacted: "NEW_UNCONTACTED",
+        awaiting_response: "AWAITING_RESPONSE",
+        responded: "RESPONDED",
+        qualification: "QUALIFICATION",
+        qualified: "QUALIFIED",
+        disqualified: "DISQUALIFIED",
+        deferred: "DEFERRED"
+      };
+      return map[key] || map[s] || "";
     };
 
     const selectMatchingLeadIds = async (statusName, filters = {}) => {
-      const q = cleanStr(filters?.q, 120);
-      const sourceCode = cleanStr(filters?.source_code, 40).toUpperCase();
-      const enquiryCode = cleanStr(filters?.enquiry_type_code, 40).toUpperCase();
-      if (!dbActive) {
-        const qLow = q.toLowerCase();
-        return getMemStore(cid).leads
-          .map((r) => ({ raw: r, out: normalizeOutRow(r) }))
-          .filter(({ out }) => {
-            if (statusName !== "All" && out.record_status !== statusName) return false;
-            if (sourceCode && out.source_code.toUpperCase() !== sourceCode) return false;
-            if (enquiryCode && out.enquiry_type_code.toUpperCase() !== enquiryCode) return false;
-            if (qLow) {
-              const hay = [
-                out.lead_code, out.source_code, out.source_name, out.source_record_ref,
-                out.business_name, out.contact_person, out.mobile_number, out.email_id,
-                out.address, out.enquiry_type_name, out.duplicate_reason
-              ].join(" ").toLowerCase();
-              if (!hay.includes(qLow)) return false;
-            }
-            return true;
-          })
-          .map(({ raw }) => Number(raw.lead_id))
-          .filter((n) => Number.isSafeInteger(n) && n > 0);
-      }
-      const where = ["company_id = $1"];
-      const params = [cid];
-      if (statusName !== "All") {
-        params.push(statusName);
-        where.push(`COALESCE(record_status, 'Active') = $${params.length}`);
-      }
-      if (sourceCode) {
-        params.push(sourceCode);
-        where.push(`UPPER(TRIM(COALESCE(source_code, ''))) = $${params.length}`);
-      }
-      if (enquiryCode) {
-        params.push(enquiryCode);
-        where.push(`UPPER(TRIM(COALESCE(enquiry_type_code, ''))) = $${params.length}`);
-      }
-      if (q) {
-        params.push(`%${q}%`);
-        const p = `$${params.length}`;
-        where.push(`(
-          COALESCE(lead_code,'') ILIKE ${p} OR
-          COALESCE(source_code,'') ILIKE ${p} OR
-          COALESCE(lead_source,'') ILIKE ${p} OR
-          COALESCE(source_record_ref,'') ILIKE ${p} OR
-          COALESCE(company_name,'') ILIKE ${p} OR
-          COALESCE(contact_person_name,'') ILIKE ${p} OR
-          COALESCE(contact_number,'') ILIKE ${p} OR
-          COALESCE(email_id,'') ILIKE ${p} OR
-          COALESCE(address,'') ILIKE ${p} OR
-          COALESCE(enquiry_type_name,'') ILIKE ${p} OR
-          COALESCE(duplicate_reason,'') ILIKE ${p}
-        )`);
-      }
-      const idRes = await pool.query(`SELECT lead_id FROM public.leads WHERE ${where.join(" AND ")}`, params);
-      return [...new Set(idRes.rows.map((r) => Number(r.lead_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+      const all = await fetchAllLeads(pool, cid, dbActive);
+      const tabParam = statusName === "Active" ? "active"
+        : (statusName === "Duplicate" ? "duplicate_review"
+          : (statusName === "Rejected" ? "data_correction" : statusName.toLowerCase()));
+      const matched = applyLeadFiltersAndSort(all.map(normalizeOutRow), {
+        ...filters,
+        tab: tabParam
+      });
+      return [...new Set(matched.map((r) => Number(r.lead_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
     };
 
     const findLinkedLeadBlockers = async (qClient, idList) => {
@@ -1935,13 +2926,564 @@ async function handleRequest(ctx) {
       });
     }
 
-    // 11. Single Lead Update / Restore / Delete
-    const idMatch = urlPath.match(/^\/api\/ldm-leads\/(\d+)(?:\/(status))?$/);
+    // 11. Single Lead Update / Restore / Workflow Actions / Delete
+    const idMatch = urlPath.match(/^\/api\/ldm-leads\/(\d+)(?:\/(status|correct|history|activities|verify|close|reopen))?$/);
     if (!idMatch) return deny(res, 404, "LDM-01 ENDPOINT NOT FOUND");
     const leadId = Number(idMatch[1]);
     const sub = idMatch[2] || "";
 
+    const loadSingleLead = async () => {
+      if (!dbActive) {
+        return getMemStore(cid).leads.find((l) => Number(l.lead_id) === leadId) || null;
+      }
+      const r = await pool.query(`SELECT * FROM public.leads WHERE company_id=$1 AND lead_id=$2 LIMIT 1`, [cid, leadId]);
+      return r.rows[0] || null;
+    };
+
+    const canReopenClosedLead = async () => {
+      if (session?.isDemo) return true;
+      if (user?.is_super_admin === true || user?.is_company_admin === true) return true;
+      const roleStr = String(user?.role || user?.role_code || "").toUpperCase();
+      if (/^(SUPER_ADMIN|COMPANY_ADMIN|ADMIN|MANAGER|CRM_MANAGER)$/.test(roleStr)) return true;
+      if (dbActive && securityEngine && typeof securityEngine.checkPermission === "function" && user?.user_id) {
+        try {
+          return Boolean(await securityEngine.checkPermission(pool, user.user_id, cid, "CRM_LEAD", "EDIT"));
+        } catch {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    // 11a. History & Unlimited Contact Activities
+    if (method === "GET" && sub === "history") {
+      const leadRow = await loadSingleLead();
+      if (!leadRow) return deny(res, 404, "LEAD NOT FOUND");
+      const lead = normalizeOutRow(leadRow);
+      const original = lead.original_snapshot || null;
+      const diffFromOriginal = original ? diffSnapshots(original, lead) : [];
+      if (!dbActive) {
+        const st = getMemStore(cid);
+        const activities = st.activities.filter((a) => Number(a.lead_id) === leadId);
+        const history = st.history.filter((h) => Number(h.lead_id) === leadId);
+        return sendJson(res, 200, { success: true, lead, activities, history, originalSnapshot: original, diffFromOriginal });
+      }
+      const [actRes, histRes] = await Promise.all([
+        pool.query(`SELECT * FROM public.ldm_lead_activities WHERE company_id=$1 AND lead_id=$2 ORDER BY communication_at DESC, activity_id DESC`, [cid, leadId]).catch(() => ({ rows: [] })),
+        pool.query(`SELECT * FROM public.ldm_lead_history WHERE company_id=$1 AND lead_id=$2 ORDER BY created_at DESC, history_id DESC`, [cid, leadId]).catch(() => ({ rows: [] }))
+      ]);
+      return sendJson(res, 200, {
+        success: true,
+        lead,
+        activities: actRes.rows || [],
+        history: histRes.rows || [],
+        originalSnapshot: original,
+        diffFromOriginal
+      });
+    }
+
+    // 11b. Record Contact Activity (Call / Email / Visit) with Exact Outcome Routing
+    if (method === "POST" && sub === "activities") {
+      const leadRow = await loadSingleLead();
+      if (!leadRow) return deny(res, 404, "LEAD NOT FOUND");
+      const b = await readBody(req, 128 * 1024);
+      const methodName = cleanStr(b.method, 24);
+      const outcome = cleanStr(b.outcome, 80);
+      if (!ACTIVITY_METHODS.has(methodName)) return deny(res, 400, "Method must be Call, Email, or Visit.");
+      if (!OUTCOMES_BY_METHOD[methodName].includes(outcome)) {
+        return deny(res, 400, `Invalid outcome "${outcome}" for ${methodName}.`);
+      }
+
+      const commAt = parseDateTimeIso(b.communication_at) || new Date().toISOString();
+      const followUpAt = parseDateTimeIso(b.follow_up_at);
+      const contactPerson = cleanStr(b.contact_person || leadRow.contact_person_name, 180);
+      const contactDetailUsed = cleanStr(b.contact_detail_used, 180);
+      const discussionRemarks = cleanText(b.discussion_remarks, 2000);
+      const nextAction = cleanStr(b.next_action, 240);
+      const empId = Number(b.assigned_employee_id || leadRow.assigned_employee_id || 0) || null;
+      const empName = cleanStr(b.assigned_employee_name || leadRow.assigned_employee_name, 160);
+
+      const prevStage = deriveWorkflowStage(leadRow);
+      let nextMobStatus = String(leadRow.mobile_verified_status || "");
+      let nextEmailStatus = String(leadRow.email_verified_status || "");
+      let nextMobInvalid = Boolean(leadRow.mobile_invalid);
+      let nextEmailInvalid = Boolean(leadRow.email_invalid);
+      let nextStage = prevStage;
+
+      // Determine channel verification & automatic routing
+      const usedIsAltMobile = contactDetailUsed && leadRow.alternate_mobile && normMobile(contactDetailUsed) === normMobile(leadRow.alternate_mobile);
+      const usedIsAltEmail = contactDetailUsed && leadRow.alternate_email && normEmail(contactDetailUsed) === normEmail(leadRow.alternate_email);
+
+      if (methodName === "Call") {
+        if (outcome === "Connected") {
+          if (!usedIsAltMobile) nextMobStatus = "VERIFIED_WORKING";
+          nextMobInvalid = false;
+          nextStage = "RESPONDED";
+        } else if (outcome === "Invalid Number" || outcome === "Wrong Number") {
+          if (!usedIsAltMobile) {
+            nextMobInvalid = true;
+            nextMobStatus = "INVALID_CONFIRMED";
+          }
+          const hasAltMob = hasUsableMobile(leadRow.alternate_mobile, false) && !usedIsAltMobile;
+          const hasEm = hasUsableEmail(leadRow.email_id, nextEmailInvalid) || hasUsableEmail(leadRow.alternate_email, false);
+          nextStage = (hasAltMob || hasEm) ? "AWAITING_RESPONSE" : "DATA_CORRECTION";
+        } else {
+          // No Answer, Busy, Switched Off, Not Reachable, Callback Requested
+          if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage)) {
+            nextStage = "AWAITING_RESPONSE";
+          }
+        }
+      } else if (methodName === "Email") {
+        if (outcome === "Response Received") {
+          if (!usedIsAltEmail) nextEmailStatus = "VERIFIED_WORKING";
+          nextEmailInvalid = false;
+          nextStage = "RESPONDED";
+        } else if (outcome === "Bounced" || outcome === "Invalid Email") {
+          if (!usedIsAltEmail) {
+            nextEmailInvalid = true;
+            nextEmailStatus = outcome === "Bounced" ? "BOUNCED" : "INVALID_CONFIRMED";
+          }
+          const hasMob = hasUsableMobile(leadRow.contact_number, nextMobInvalid) || hasUsableMobile(leadRow.alternate_mobile, false);
+          const hasAltEm = hasUsableEmail(leadRow.alternate_email, false) && !usedIsAltEmail;
+          nextStage = (hasMob || hasAltEm) ? "AWAITING_RESPONSE" : "DATA_CORRECTION";
+        } else {
+          // Sent
+          if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION", "RESPONDED"].includes(prevStage)) {
+            nextStage = "AWAITING_RESPONSE";
+          }
+        }
+      } else if (methodName === "Visit") {
+        if (outcome === "Person Met") {
+          nextStage = "RESPONDED";
+        } else if (outcome === "Person Unavailable") {
+          if (!["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage)) nextStage = "AWAITING_RESPONSE";
+        } else if (outcome === "Incorrect Address") {
+          const csAfter = computeContactStatuses({ ...leadRow, mobile_invalid: nextMobInvalid, email_invalid: nextEmailInvalid });
+          nextStage = csAfter.has_any_usable_contact
+            ? (["QUALIFIED", "DISQUALIFIED", "QUALIFICATION"].includes(prevStage) ? prevStage : "AWAITING_RESPONSE")
+            : "DATA_CORRECTION";
+        }
+      }
+
+      const nextRecordStatus = stageToRecordStatus(nextStage);
+      const nowIso = new Date().toISOString();
+      let activityRecord = null;
+      let updatedLead = null;
+
+      if (!dbActive) {
+        const st = getMemStore(cid);
+        const aid = ++st.seq.act;
+        activityRecord = {
+          activity_id: aid,
+          activity_code: `ACT-${String(aid).padStart(5, "0")}`,
+          company_id: cid,
+          lead_id: leadId,
+          lead_code: leadRow.lead_code || "",
+          communication_at: commAt,
+          method: methodName,
+          contact_person: contactPerson,
+          contact_detail_used: contactDetailUsed,
+          outcome,
+          discussion_remarks: discussionRemarks,
+          next_action: nextAction,
+          follow_up_at: followUpAt,
+          assigned_employee_id: empId,
+          assigned_employee_name: empName,
+          routed_from_stage: prevStage,
+          routed_to_stage: nextStage,
+          recorded_by: meName,
+          recorded_by_user_id: meId,
+          created_at: nowIso
+        };
+        st.activities.unshift(activityRecord);
+        Object.assign(leadRow, {
+          workflow_stage: nextStage,
+          record_status: nextRecordStatus,
+          mobile_invalid: nextMobInvalid,
+          email_invalid: nextEmailInvalid,
+          mobile_verified_status: nextMobStatus || leadRow.mobile_verified_status,
+          email_verified_status: nextEmailStatus || leadRow.email_verified_status,
+          next_action: nextAction || leadRow.next_action,
+          follow_up_at: followUpAt !== null ? followUpAt : leadRow.follow_up_at,
+          assigned_employee_id: empId,
+          assigned_employee_name: empName,
+          last_activity_at: commAt,
+          last_activity_outcome: `${methodName}: ${outcome}`,
+          duplicate_reason: nextStage === "DATA_CORRECTION" ? `DATA CORRECTION: ${methodName} — ${outcome} (no usable contact left)` : (leadRow.duplicate_reason || ""),
+          updated_at: nowIso
+        });
+        updatedLead = leadRow;
+      } else {
+        const seqAct = await pool.query(`SELECT COALESCE(MAX(activity_id),0)+1 AS n FROM public.ldm_lead_activities`);
+        const actCode = `ACT-${String(Number(seqAct.rows[0]?.n || 1)).padStart(5, "0")}`;
+        const aIns = await pool.query(
+          `INSERT INTO public.ldm_lead_activities (
+            activity_code, company_id, lead_id, lead_code, communication_at, method,
+            contact_person, contact_detail_used, outcome, discussion_remarks, next_action,
+            follow_up_at, assigned_employee_id, assigned_employee_name,
+            routed_from_stage, routed_to_stage, recorded_by, recorded_by_user_id
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+          RETURNING *`,
+          [actCode, cid, leadId, leadRow.lead_code || "", commAt, methodName, contactPerson, contactDetailUsed, outcome, discussionRemarks, nextAction, followUpAt, empId, empName, prevStage, nextStage, meName, meId]
+        );
+        activityRecord = aIns.rows[0];
+        const lUpd = await pool.query(
+          `UPDATE public.leads
+           SET workflow_stage=$1, record_status=$2, mobile_invalid=$3, email_invalid=$4,
+               mobile_verified_status=CASE WHEN $5<>'' THEN $5 ELSE mobile_verified_status END,
+               email_verified_status=CASE WHEN $6<>'' THEN $6 ELSE email_verified_status END,
+               next_action=CASE WHEN $7<>'' THEN $7 ELSE next_action END,
+               follow_up_at=COALESCE($8::timestamptz, follow_up_at),
+               assigned_employee_id=COALESCE($9::bigint, assigned_employee_id),
+               assigned_employee_name=CASE WHEN $10<>'' THEN $10 ELSE assigned_employee_name END,
+               last_activity_at=$11::timestamptz, last_activity_outcome=$12,
+               duplicate_reason=CASE WHEN $1='DATA_CORRECTION' THEN $13 ELSE duplicate_reason END,
+               updated_by=$14, updated_at=NOW()
+           WHERE company_id=$15 AND lead_id=$16 RETURNING *`,
+          [nextStage, nextRecordStatus, nextMobInvalid, nextEmailInvalid, nextMobStatus, nextEmailStatus, nextAction, followUpAt, empId, empName, commAt, `${methodName}: ${outcome}`, `DATA CORRECTION: ${methodName} — ${outcome} (no usable contact left)`, meName, cid, leadId]
+        );
+        updatedLead = lUpd.rows[0];
+      }
+
+      await appendHistory(pool, cid, dbActive, {
+        lead_id: leadId,
+        lead_code: leadRow.lead_code || "",
+        event_type: "ACTIVITY_RECORDED",
+        from_stage: prevStage,
+        to_stage: nextStage,
+        reason: `${methodName} · ${outcome}${discussionRemarks ? ` — ${discussionRemarks}` : ""}`,
+        actor_name: meName,
+        actor_user_id: meId
+      });
+      const counts = await fetchTabCounts(dbActive ? pool : null);
+      return sendJson(res, 201, {
+        success: true,
+        activity: activityRecord,
+        lead: normalizeOutRow(updatedLead),
+        routedTo: nextStage,
+        counts,
+        message: `Activity recorded (${methodName}: ${outcome}) → ${nextStage.replace(/_/g, " ")}.`
+      });
+    }
+
+    // 11c. Data Correction Queue Fix -> Auto-routes to NEW_UNCONTACTED when usable contact exists
+    if (method === "POST" && sub === "correct") {
+      const leadRow = await loadSingleLead();
+      if (!leadRow) return deny(res, 404, "LEAD NOT FOUND");
+      const b = await readBody(req, 128 * 1024);
+      const { sources } = await fetchMasters(pool, cid, dbActive, meName, meId);
+      const srcCode = cleanStr(b.source_code || leadRow.source_code, 40).toUpperCase();
+      const srcObj = sources.find((s) => s.source_code.toUpperCase() === srcCode) || null;
+      if (!srcObj) return deny(res, 400, "Select a valid Active Source ID from LSM-01 before routing.");
+
+      const newMob = b.mobile_number !== undefined ? cleanStr(b.mobile_number, 60) : String(leadRow.contact_number || "");
+      const newAltMob = b.alternate_mobile !== undefined ? cleanStr(b.alternate_mobile, 60) : String(leadRow.alternate_mobile || "");
+      const newEm = b.email_id !== undefined ? cleanStr(b.email_id, 180) : String(leadRow.email_id || "");
+      const newAltEm = b.alternate_email !== undefined ? cleanStr(b.alternate_email, 180) : String(leadRow.alternate_email || "");
+
+      const mobChanged = normMobile(newMob) !== normMobile(leadRow.contact_number);
+      const emChanged = normEmail(newEm) !== normEmail(leadRow.email_id);
+      const mobInvalid = mobChanged ? false : Boolean(leadRow.mobile_invalid);
+      const emInvalid = emChanged ? false : Boolean(leadRow.email_invalid);
+      const mobUsable = hasUsableMobile(newMob, mobInvalid) || hasUsableMobile(newAltMob, false);
+      const emUsable = hasUsableEmail(newEm, emInvalid) || hasUsableEmail(newAltEm, false);
+      if (!mobUsable && !emUsable) {
+        return deny(res, 400, "Provide at least one valid Mobile Number or Email ID before moving out of Data Correction Queue.");
+      }
+
+      const cs = computeContactStatuses({
+        contact_number: newMob,
+        alternate_mobile: newAltMob,
+        email_id: newEm,
+        alternate_email: newAltEm,
+        mobile_invalid: mobInvalid,
+        email_invalid: emInvalid,
+        mobile_verified_status: mobChanged ? "FORMAT_ONLY" : leadRow.mobile_verified_status,
+        email_verified_status: emChanged ? "FORMAT_ONLY" : leadRow.email_verified_status
+      });
+      const beforeOut = normalizeOutRow(leadRow);
+      const beforeSnap = leadRow.original_snapshot || snapshotLead(beforeOut);
+      const nextStage = "NEW_UNCONTACTED";
+      const fp = buildDuplicateFingerprint({
+        source_code: srcObj.source_code,
+        business_name: b.business_name !== undefined ? cleanStr(b.business_name, 240) : leadRow.company_name,
+        contact_person: b.contact_person !== undefined ? cleanStr(b.contact_person, 180) : leadRow.contact_person_name,
+        mobile_number: newMob,
+        email_id: newEm,
+        address: b.address !== undefined ? cleanText(b.address, 1500) : leadRow.address
+      });
+
+      const updFields = {
+        source_id: srcObj.source_id,
+        source_code: srcObj.source_code,
+        lead_source: srcObj.source_name,
+        company_name: b.business_name !== undefined ? cleanStr(b.business_name, 240) : leadRow.company_name,
+        contact_person_name: b.contact_person !== undefined ? cleanStr(b.contact_person, 180) : leadRow.contact_person_name,
+        contact_number: newMob,
+        alternate_mobile: newAltMob,
+        email_id: newEm,
+        alternate_email: newAltEm,
+        address: b.address !== undefined ? cleanText(b.address, 1500) : leadRow.address,
+        mobile_invalid: mobInvalid,
+        email_invalid: emInvalid,
+        mobile_verified_status: cs.mobile_verified_status,
+        email_verified_status: cs.email_verified_status,
+        verification_status: "Format Checked Only",
+        workflow_stage: nextStage,
+        record_status: "Active",
+        duplicate_flag_type: "",
+        duplicate_reason: "",
+        duplicate_fingerprint: fp
+      };
+
+      let savedRow = null;
+      if (!dbActive) {
+        if (!leadRow.original_snapshot) leadRow.original_snapshot = beforeSnap;
+        Object.assign(leadRow, updFields, { updated_at: new Date().toISOString() });
+        savedRow = leadRow;
+      } else {
+        const uRes = await pool.query(
+          `UPDATE public.leads
+           SET source_id=$1, source_code=$2, lead_source=$3, company_name=$4, contact_person_name=$5,
+               contact_number=$6, alternate_mobile=$7, email_id=$8, alternate_email=$9, address=$10,
+               mobile_invalid=$11, email_invalid=$12, mobile_verified_status=$13, email_verified_status=$14,
+               verification_status='Format Checked Only', workflow_stage='NEW_UNCONTACTED', record_status='Active',
+               duplicate_flag_type='', duplicate_reason='', duplicate_fingerprint=$15,
+               original_snapshot=COALESCE(original_snapshot, $16::jsonb), updated_by=$17, updated_at=NOW()
+           WHERE company_id=$18 AND lead_id=$19 RETURNING *`,
+          [updFields.source_id, updFields.source_code, updFields.lead_source, updFields.company_name, updFields.contact_person_name,
+            updFields.contact_number, updFields.alternate_mobile, updFields.email_id, updFields.alternate_email, updFields.address,
+            mobInvalid, emInvalid, cs.mobile_verified_status, cs.email_verified_status, fp, JSON.stringify(beforeSnap), meName, cid, leadId]
+        );
+        savedRow = uRes.rows[0];
+      }
+      const afterOut = normalizeOutRow(savedRow);
+      await appendHistory(pool, cid, dbActive, {
+        lead_id: leadId,
+        lead_code: afterOut.lead_code,
+        event_type: "DATA_CORRECTED",
+        from_stage: beforeOut.workflow_stage,
+        to_stage: nextStage,
+        reason: cleanStr(b.reason || "Contact details corrected & routed to New / Uncontacted", 240),
+        changes_json: diffSnapshots(beforeOut, afterOut),
+        actor_name: meName,
+        actor_user_id: meId
+      });
+      const counts = await fetchTabCounts(dbActive ? pool : null);
+      return sendJson(res, 200, { success: true, lead: afterOut, routedTo: nextStage, counts, message: `Corrected ${afterOut.lead_code} → moved to New / Uncontacted Leads.` });
+    }
+
+    // 11d. Lead Verification & Qualification (preserves original_snapshot & logs field-level diff)
+    if (method === "POST" && sub === "verify") {
+      const leadRow = await loadSingleLead();
+      if (!leadRow) return deny(res, 404, "LEAD NOT FOUND");
+      const b = await readBody(req, 256 * 1024);
+      const { enquiryTypes } = await fetchMasters(pool, cid, dbActive, meName, meId);
+      const enqCodeRaw = cleanStr(b.enquiry_type_code, 40).toUpperCase();
+      const enqNameRaw = cleanStr(b.enquiry_type_name, 160);
+      const enqMatched = (enqCodeRaw || enqNameRaw)
+        ? enquiryTypes.find((e) => (enqCodeRaw && e.code.toUpperCase() === enqCodeRaw) || (enqNameRaw && e.name.toLowerCase() === enqNameRaw.toLowerCase()))
+        : null;
+      if ((enqCodeRaw || enqNameRaw) && !enqMatched) {
+        return deny(res, 400, "Select a valid Active Enquiry Type from ETP-01.");
+      }
+
+      const beforeOut = normalizeOutRow(leadRow);
+      const origSnap = leadRow.original_snapshot || snapshotLead(beforeOut);
+      const prevStage = beforeOut.workflow_stage;
+      const moveToQualification = b.move_to_qualification !== false && !["QUALIFIED", "DISQUALIFIED"].includes(prevStage);
+      const nextStage = moveToQualification ? "QUALIFICATION" : prevStage;
+      const verStatus = VERIFICATION_STATUSES.includes(b.verification_status) ? b.verification_status : (leadRow.verification_status || "Pending Verification");
+      const followUpAt = b.follow_up_at !== undefined ? parseDateTimeIso(b.follow_up_at) : (leadRow.follow_up_at || null);
+      const empId = b.assigned_employee_id !== undefined ? (Number(b.assigned_employee_id) || null) : (leadRow.assigned_employee_id || null);
+      const empName = b.assigned_employee_name !== undefined ? cleanStr(b.assigned_employee_name, 160) : (leadRow.assigned_employee_name || "");
+
+      const upd = {
+        company_name: b.business_name !== undefined ? cleanStr(b.business_name, 240) : leadRow.company_name,
+        contact_person_name: b.contact_person !== undefined ? cleanStr(b.contact_person, 180) : leadRow.contact_person_name,
+        contact_person_designation: b.contact_person_designation !== undefined ? cleanStr(b.contact_person_designation, 120) : (leadRow.contact_person_designation || ""),
+        contact_number: b.mobile_number !== undefined ? cleanStr(b.mobile_number, 60) : leadRow.contact_number,
+        alternate_mobile: b.alternate_mobile !== undefined ? cleanStr(b.alternate_mobile, 60) : (leadRow.alternate_mobile || ""),
+        email_id: b.email_id !== undefined ? cleanStr(b.email_id, 180) : leadRow.email_id,
+        alternate_email: b.alternate_email !== undefined ? cleanStr(b.alternate_email, 180) : (leadRow.alternate_email || ""),
+        address: b.address !== undefined ? cleanText(b.address, 1500) : leadRow.address,
+        nature_of_business: b.nature_of_business !== undefined ? cleanStr(b.nature_of_business, 240) : (leadRow.nature_of_business || ""),
+        enquiry_type_code: enqMatched ? enqMatched.code : leadRow.enquiry_type_code,
+        enquiry_type_name: enqMatched ? enqMatched.name : leadRow.enquiry_type_name,
+        business_requirement: b.business_requirement !== undefined ? cleanText(b.business_requirement, 2000) : (leadRow.business_requirement || ""),
+        verification_status: verStatus,
+        next_action: b.next_action !== undefined ? cleanStr(b.next_action, 240) : (leadRow.next_action || ""),
+        follow_up_at: followUpAt,
+        assigned_employee_id: empId,
+        assigned_employee_name: empName,
+        remarks: b.remarks !== undefined ? cleanText(b.remarks, 1500) : (leadRow.remarks || ""),
+        workflow_stage: nextStage,
+        record_status: stageToRecordStatus(nextStage)
+      };
+
+      let savedRow = null;
+      if (!dbActive) {
+        if (!leadRow.original_snapshot) leadRow.original_snapshot = origSnap;
+        Object.assign(leadRow, upd, { updated_at: new Date().toISOString() });
+        savedRow = leadRow;
+      } else {
+        const uRes = await pool.query(
+          `UPDATE public.leads
+           SET company_name=$1, contact_person_name=$2, contact_person_designation=$3, contact_number=$4,
+               alternate_mobile=$5, email_id=$6, alternate_email=$7, address=$8, nature_of_business=$9,
+               enquiry_type_code=$10, enquiry_type_name=$11, business_requirement=$12,
+               verification_status=$13, next_action=$14, follow_up_at=$15::timestamptz,
+               assigned_employee_id=$16::bigint, assigned_employee_name=$17, remarks=$18,
+               workflow_stage=$19, record_status=$20,
+               original_snapshot=COALESCE(original_snapshot, $21::jsonb),
+               updated_by=$22, updated_at=NOW()
+           WHERE company_id=$23 AND lead_id=$24 RETURNING *`,
+          [
+            upd.company_name, upd.contact_person_name, upd.contact_person_designation, upd.contact_number,
+            upd.alternate_mobile, upd.email_id, upd.alternate_email, upd.address, upd.nature_of_business,
+            upd.enquiry_type_code, upd.enquiry_type_name, upd.business_requirement,
+            upd.verification_status, upd.next_action, upd.follow_up_at,
+            upd.assigned_employee_id, upd.assigned_employee_name, upd.remarks,
+            upd.workflow_stage, upd.record_status, JSON.stringify(origSnap),
+            meName, cid, leadId
+          ]
+        );
+        savedRow = uRes.rows[0];
+      }
+      const afterOut = normalizeOutRow(savedRow);
+      const changes = diffSnapshots(beforeOut, afterOut);
+      await appendHistory(pool, cid, dbActive, {
+        lead_id: leadId,
+        lead_code: afterOut.lead_code,
+        event_type: "VERIFIED_UPDATED",
+        from_stage: prevStage,
+        to_stage: nextStage,
+        reason: `Verification updated (${changes.length} field change(s))`,
+        changes_json: changes,
+        actor_name: meName,
+        actor_user_id: meId
+      });
+      const counts = await fetchTabCounts(dbActive ? pool : null);
+      return sendJson(res, 200, { success: true, lead: afterOut, changes, counts, message: `Saved verification details for ${afterOut.lead_code}.` });
+    }
+
+    // 11e. Lead Closure (Qualified | Disqualified | Deferred / Nurture)
+    if (method === "POST" && sub === "close") {
+      const leadRow = await loadSingleLead();
+      if (!leadRow) return deny(res, 404, "LEAD NOT FOUND");
+      const b = await readBody(req, 64 * 1024);
+      const outcomeRaw = cleanStr(b.outcome, 40).toLowerCase();
+      const reason = cleanStr(b.reason, 160);
+      const remarks = cleanText(b.remarks, 1500);
+      const followUpAt = parseDateTimeIso(b.follow_up_at);
+
+      let nextStage = "";
+      let outcomeLabel = "";
+      if (outcomeRaw === "qualified") {
+        nextStage = "QUALIFIED";
+        outcomeLabel = "Qualified";
+      } else if (outcomeRaw === "disqualified") {
+        if (!reason) return deny(res, 400, "Disqualification reason is mandatory.");
+        nextStage = "DISQUALIFIED";
+        outcomeLabel = "Disqualified";
+      } else if (outcomeRaw === "deferred" || outcomeRaw === "nurture" || outcomeRaw === "deferred / nurture") {
+        if (!followUpAt) return deny(res, 400, "A follow-up date is mandatory for Deferred / Nurture leads.");
+        nextStage = "DEFERRED";
+        outcomeLabel = "Deferred / Nurture";
+      } else {
+        return deny(res, 400, "Closure outcome must be Qualified, Disqualified, or Deferred / Nurture.");
+      }
+
+      const prevStage = deriveWorkflowStage(leadRow);
+      const nowIso = new Date().toISOString();
+      let savedRow = null;
+      if (!dbActive) {
+        Object.assign(leadRow, {
+          workflow_stage: nextStage,
+          record_status: "Active",
+          closure_outcome: outcomeLabel,
+          closure_reason: reason,
+          closure_remarks: remarks,
+          follow_up_at: followUpAt || leadRow.follow_up_at,
+          closed_at: nextStage === "DEFERRED" ? null : nowIso,
+          closed_by: meName,
+          updated_at: nowIso
+        });
+        savedRow = leadRow;
+      } else {
+        const uRes = await pool.query(
+          `UPDATE public.leads
+           SET workflow_stage=$1, record_status='Active', closure_outcome=$2, closure_reason=$3, closure_remarks=$4,
+               follow_up_at=COALESCE($5::timestamptz, follow_up_at),
+               closed_at=CASE WHEN $1='DEFERRED' THEN NULL ELSE NOW() END,
+               closed_by=$6, updated_by=$6, updated_at=NOW()
+           WHERE company_id=$7 AND lead_id=$8 RETURNING *`,
+          [nextStage, outcomeLabel, reason, remarks, followUpAt, meName, cid, leadId]
+        );
+        savedRow = uRes.rows[0];
+      }
+      await appendHistory(pool, cid, dbActive, {
+        lead_id: leadId,
+        lead_code: leadRow.lead_code || "",
+        event_type: nextStage === "DEFERRED" ? "DEFERRED" : "LEAD_CLOSED",
+        from_stage: prevStage,
+        to_stage: nextStage,
+        reason: `${outcomeLabel}${reason ? ` — ${reason}` : ""}${remarks ? ` (${remarks})` : ""}`,
+        actor_name: meName,
+        actor_user_id: meId
+      });
+      const counts = await fetchTabCounts(dbActive ? pool : null);
+      return sendJson(res, 200, { success: true, lead: normalizeOutRow(savedRow), counts, message: `${leadRow.lead_code} marked as ${outcomeLabel}.` });
+    }
+
+    // 11f. Reopen Closed Lead (authorized users only, mandatory reason)
+    if (method === "POST" && sub === "reopen") {
+      if (!(await canReopenClosedLead())) {
+        return deny(res, 403, "You do not have permission to reopen closed leads.");
+      }
+      const leadRow = await loadSingleLead();
+      if (!leadRow) return deny(res, 404, "LEAD NOT FOUND");
+      const b = await readBody(req, 64 * 1024);
+      const reason = cleanStr(b.reason, 400);
+      if (!reason) return deny(res, 400, "A reason is required to reopen a closed lead.");
+      const prevStage = deriveWorkflowStage(leadRow);
+      const targetStage = WORKFLOW_STAGES.has(String(b.target_stage || "").toUpperCase())
+        ? String(b.target_stage).toUpperCase()
+        : "QUALIFICATION";
+      let savedRow = null;
+      if (!dbActive) {
+        Object.assign(leadRow, {
+          workflow_stage: targetStage,
+          record_status: "Active",
+          closure_outcome: "",
+          closure_reason: "",
+          closure_remarks: "",
+          closed_at: null,
+          closed_by: "",
+          updated_at: new Date().toISOString()
+        });
+        savedRow = leadRow;
+      } else {
+        const uRes = await pool.query(
+          `UPDATE public.leads
+           SET workflow_stage=$1, record_status='Active', closure_outcome='', closure_reason='', closure_remarks='',
+               closed_at=NULL, closed_by='', updated_by=$2, updated_at=NOW()
+           WHERE company_id=$3 AND lead_id=$4 RETURNING *`,
+          [targetStage, meName, cid, leadId]
+        );
+        savedRow = uRes.rows[0];
+      }
+      await appendHistory(pool, cid, dbActive, {
+        lead_id: leadId, lead_code: leadRow.lead_code || "", event_type: "LEAD_REOPENED",
+        from_stage: prevStage, to_stage: targetStage, reason, actor_name: meName, actor_user_id: meId
+      });
+      const counts = await fetchTabCounts(dbActive ? pool : null);
+      return sendJson(res, 200, { success: true, lead: normalizeOutRow(savedRow), counts, message: `Reopened ${leadRow.lead_code} → ${targetStage.replace(/_/g, " ")}.` });
+    }
+
     if (method === "PUT" && !sub) {
+      const existingRow = await loadSingleLead();
+      if (!existingRow) return deny(res, 404, "LEAD NOT FOUND");
       const b = await readBody(req, 256 * 1024);
       const { sources, enquiryTypes } = await fetchMasters(pool, cid, dbActive, meName, meId);
       const srcCode = cleanStr(b.source_code, 40).toUpperCase();
@@ -1955,6 +3497,8 @@ async function handleRequest(ctx) {
       if (!srcObj) return deny(res, 400, "Select a valid Active Source ID from LSM-01 Lead Source Master.");
       if ((enqCodeRaw || enqNameRaw) && !enqMatched) return deny(res, 400, "Select a valid Active Enquiry Type from ETP-01 Enquiry Type Master.");
       const enqObj = enqMatched || enquiryTypes.find((e) => String(e.code).toUpperCase() === "ENQ-010") || enquiryTypes[0] || { code: "", name: "" };
+      const beforeOut = normalizeOutRow(existingRow);
+      const origSnap = existingRow.original_snapshot || snapshotLead(beforeOut);
       const fields = {
         source_id: srcObj.source_id,
         source_code: srcObj.source_code,
@@ -1971,39 +3515,63 @@ async function handleRequest(ctx) {
         remarks: cleanText(b.remarks, 1500)
       };
       const fp = buildDuplicateFingerprint({ ...fields, business_name: fields.company_name, contact_person: fields.contact_person_name, mobile_number: fields.contact_number });
+      let savedRow = null;
       if (!dbActive) {
-        const row = getMemStore(cid).leads.find((l) => Number(l.lead_id) === leadId);
-        if (!row) return deny(res, 404, "LEAD NOT FOUND");
-        Object.assign(row, fields, { duplicate_fingerprint: fp, updated_at: new Date().toISOString() });
-        return sendJson(res, 200, { success: true, lead: normalizeOutRow(row) });
+        if (!existingRow.original_snapshot) existingRow.original_snapshot = origSnap;
+        Object.assign(existingRow, fields, { duplicate_fingerprint: fp, updated_at: new Date().toISOString() });
+        savedRow = existingRow;
+      } else {
+        const r = await pool.query(
+          `UPDATE public.leads SET source_id=$1, source_code=$2, lead_source=$3, source_record_ref=$4, company_name=$5, contact_person_name=$6, contact_number=$7, email_id=$8, address=$9, enquiry_type_code=$10, enquiry_type_name=$11, collection_date=$12, remarks=$13, duplicate_fingerprint=$14, original_snapshot=COALESCE(original_snapshot, $15::jsonb), updated_by=$16, updated_at=NOW()
+           WHERE company_id=$17 AND lead_id=$18 RETURNING *`,
+          [fields.source_id, fields.source_code, fields.lead_source, fields.source_record_ref, fields.company_name, fields.contact_person_name, fields.contact_number, fields.email_id, fields.address, fields.enquiry_type_code, fields.enquiry_type_name, fields.collection_date, fields.remarks, fp, JSON.stringify(origSnap), meName, cid, leadId]
+        );
+        savedRow = r.rows[0];
       }
-      const r = await pool.query(
-        `UPDATE public.leads SET source_id=$1, source_code=$2, lead_source=$3, source_record_ref=$4, company_name=$5, contact_person_name=$6, contact_number=$7, email_id=$8, address=$9, enquiry_type_code=$10, enquiry_type_name=$11, collection_date=$12, remarks=$13, duplicate_fingerprint=$14, updated_by=$15, updated_at=NOW()
-         WHERE company_id=$16 AND lead_id=$17 RETURNING *`,
-        [fields.source_id, fields.source_code, fields.lead_source, fields.source_record_ref, fields.company_name, fields.contact_person_name, fields.contact_number, fields.email_id, fields.address, fields.enquiry_type_code, fields.enquiry_type_name, fields.collection_date, fields.remarks, fp, meName, cid, leadId]
-      );
-      return r.rowCount ? sendJson(res, 200, { success: true, lead: normalizeOutRow(r.rows[0]) }) : deny(res, 404, "LEAD NOT FOUND");
+      const afterOut = normalizeOutRow(savedRow);
+      await appendHistory(pool, cid, dbActive, {
+        lead_id: leadId, lead_code: afterOut.lead_code, event_type: "EDITED",
+        from_stage: beforeOut.workflow_stage, to_stage: afterOut.workflow_stage,
+        reason: "Lead details updated", changes_json: diffSnapshots(beforeOut, afterOut),
+        actor_name: meName, actor_user_id: meId
+      });
+      return sendJson(res, 200, { success: true, lead: afterOut });
     }
 
     if (method === "POST" && sub === "status") {
+      const leadRow = await loadSingleLead();
+      if (!leadRow) return deny(res, 404, "LEAD NOT FOUND");
       const b = await readBody(req, 64 * 1024);
       const nextSt = ["Active", "Duplicate", "Rejected"].includes(b.record_status) ? b.record_status : "";
       if (!nextSt) return deny(res, 400, "Invalid record_status.");
       const reason = cleanText(b.reason, 500);
+      const prevStage = deriveWorkflowStage(leadRow);
+      const cs = computeContactStatuses(leadRow);
+      const nextStage = nextSt === "Duplicate"
+        ? "DUPLICATE_REVIEW"
+        : (nextSt === "Rejected" ? "DATA_CORRECTION" : (cs.has_any_usable_contact ? "NEW_UNCONTACTED" : "DATA_CORRECTION"));
+      const finalRecordStatus = stageToRecordStatus(nextStage);
+      let savedRow = null;
       if (!dbActive) {
-        const row = getMemStore(cid).leads.find((l) => Number(l.lead_id) === leadId);
-        if (!row) return deny(res, 404, "LEAD NOT FOUND");
-        row.record_status = nextSt;
-        if (reason) row.duplicate_reason = reason;
-        row.updated_at = new Date().toISOString();
-        return sendJson(res, 200, { success: true, lead: normalizeOutRow(row) });
+        leadRow.record_status = finalRecordStatus;
+        leadRow.workflow_stage = nextStage;
+        if (reason) leadRow.duplicate_reason = reason;
+        leadRow.updated_at = new Date().toISOString();
+        savedRow = leadRow;
+      } else {
+        const r = await pool.query(
+          `UPDATE public.leads SET record_status=$1, workflow_stage=$2, duplicate_reason=CASE WHEN $3<>'' THEN $3 ELSE duplicate_reason END, updated_by=$4, updated_at=NOW()
+           WHERE company_id=$5 AND lead_id=$6 RETURNING *`,
+          [finalRecordStatus, nextStage, reason, meName, cid, leadId]
+        );
+        savedRow = r.rows[0];
       }
-      const r = await pool.query(
-        `UPDATE public.leads SET record_status=$1, duplicate_reason=CASE WHEN $2<>'' THEN $2 ELSE duplicate_reason END, updated_by=$3, updated_at=NOW()
-         WHERE company_id=$4 AND lead_id=$5 RETURNING *`,
-        [nextSt, reason, meName, cid, leadId]
-      );
-      return r.rowCount ? sendJson(res, 200, { success: true, lead: normalizeOutRow(r.rows[0]) }) : deny(res, 404, "LEAD NOT FOUND");
+      await appendHistory(pool, cid, dbActive, {
+        lead_id: leadId, lead_code: leadRow.lead_code || "", event_type: "STATUS_CHANGED",
+        from_stage: prevStage, to_stage: nextStage, reason: reason || `Moved to ${nextStage}`,
+        actor_name: meName, actor_user_id: meId
+      });
+      return sendJson(res, 200, { success: true, lead: normalizeOutRow(savedRow), counts: await fetchTabCounts(dbActive ? pool : null) });
     }
 
     if (method === "DELETE" && !sub) {

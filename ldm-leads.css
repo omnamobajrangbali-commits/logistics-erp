@@ -311,3 +311,227 @@ html[data-erp-layout="simple"] .ldm4-ctrl textarea { border-radius: 4px; height:
   .ldm4-lbl { flex: 0 0 auto !important; text-align: left !important; justify-content: flex-start !important; border-right: none; }
   .ldm4-lbl::after { content: ""; }
 }
+
+/* ---- 11-Tab Workflow Strip ---- */
+.ldm4-wf-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 2px;
+  background: #e2e8f0;
+  border-bottom: 1px solid #94a3b8;
+  padding: 4px 10px 0;
+  scrollbar-width: thin;
+}
+.ldm4-wf-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: #cbd5e1;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 2px 2px 0 0;
+}
+.ldm4-wf-tab:hover { background: #f1f5f9; color: #0f172a; }
+.ldm4-wf-tab.is-active {
+  background: #ffffff;
+  color: #193247;
+  border-color: #94a3b8;
+  border-top: 2px solid #193247;
+  font-weight: 800;
+}
+.ldm4-wf-tab.is-warn.is-active { border-top-color: #d97706; color: #92400e; background: #fffbeb; }
+.ldm4-wf-tab.is-danger.is-active { border-top-color: #dc2626; color: #991b1b; background: #fef2f2; }
+.ldm4-wf-tab.is-success.is-active { border-top-color: #15803d; color: #166534; background: #f0fdf4; }
+.ldm4-wf-tab.is-info.is-active { border-top-color: #1d4ed8; color: #1e40af; background: #eff6ff; }
+.ldm4-wf-cnt {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 5px;
+  font-family: "Roboto Mono", monospace;
+  font-size: 10px;
+  font-weight: 800;
+  text-align: center;
+  border-radius: 2px;
+  background: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+}
+.ldm4-wf-tab.is-active .ldm4-wf-cnt { background: #193247; color: #ffffff; }
+.ldm4-wf-tab.is-danger .ldm4-wf-cnt { background: #fecaca; color: #991b1b; }
+.ldm4-wf-tab.is-warn .ldm4-wf-cnt { background: #fde68a; color: #92400e; }
+
+/* ---- Workflow Filter Toolbar ---- */
+.ldm4-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  background: #f8fafc;
+  border-bottom: 1px solid #cbd5e1;
+}
+.ldm4-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.ldm4-filter-bar input,
+.ldm4-filter-bar select {
+  height: 27px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 0 7px;
+  border-radius: 2px;
+}
+.ldm4-filter-bar input:focus,
+.ldm4-filter-bar select:focus {
+  outline: 2px solid rgba(25, 50, 71, 0.18);
+  border-color: #193247;
+}
+
+/* ---- Status Badges & Overdue Highlighting ---- */
+.ldm4-badge.is-blue { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
+.ldm4-badge.is-purple { background: #f3e8ff; border-color: #d8b4fe; color: #6b21a8; }
+.ldm4-badge.is-teal { background: #ccfbf1; border-color: #5eead4; color: #115e59; }
+.ldm4-badge.is-slate { background: #e2e8f0; border-color: #cbd5e1; color: #334155; }
+
+.ldm4-row-overdue td { background: #fef2f2 !important; }
+.ldm4-row-overdue td:first-child { border-left: 3px solid #dc2626; }
+.ldm4-row-deferred td { background: #f8fafc; }
+
+.ldm4-contact-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 10px;
+}
+
+/* ---- Side-by-Side Duplicate Review ---- */
+.ldm4-dup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px 18px;
+}
+.ldm4-dup-card {
+  background: #ffffff;
+  border: 1px solid #94a3b8;
+}
+.ldm4-dup-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+}
+.ldm4-dup-grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+.ldm4-dup-grid th {
+  text-align: left;
+  padding: 5px 8px;
+  background: #e2e8f0;
+  color: #193247;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  border-bottom: 1px solid #cbd5e1;
+  border-right: 1px solid #cbd5e1;
+}
+.ldm4-dup-grid td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  vertical-align: top;
+}
+.ldm4-dup-match td.ldm4-dup-val { background: #f0fdf4; color: #166534; }
+.ldm4-dup-diff td.ldm4-dup-val { background: #fffbeb; color: #92400e; font-weight: 600; }
+.ldm4-dup-similar td.ldm4-dup-val { background: #eff6ff; color: #1e40af; font-weight: 600; }
+.ldm4-dup-incoming-only td.ldm4-dup-inc { background: #ecfeff; color: #155e75; font-weight: 600; }
+.ldm4-dup-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #f8fafc;
+  border-top: 1px solid #cbd5e1;
+}
+
+/* ---- Wide Workflow Modals (Activity, Verify/Qualify, Closure, History) ---- */
+.ldm4-modal.is-wide { width: min(780px, 100%); max-height: 90vh; display: flex; flex-direction: column; }
+.ldm4-modal.is-xl { width: min(940px, 100%); max-height: 92vh; display: flex; flex-direction: column; }
+.ldm4-modal.is-wide .ldm4-modal-body,
+.ldm4-modal.is-xl .ldm4-modal-body { overflow-y: auto; flex: 1 1 auto; }
+.ldm4-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+.ldm4-modal-field { display: flex; flex-direction: column; gap: 3px; }
+.ldm4-modal-field.is-full { grid-column: 1 / -1; }
+.ldm4-modal-field label { font-size: 11px; font-weight: 700; color: #334155; }
+.ldm4-modal-field input,
+.ldm4-modal-field select,
+.ldm4-modal-field textarea {
+  width: 100%;
+  border: 1px solid #cbd5e1;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  background: #fff;
+  color: #0f172a;
+  border-radius: 2px;
+}
+.ldm4-modal-field textarea { min-height: 58px; resize: vertical; }
+
+.ldm4-timeline { display: flex; flex-direction: column; gap: 7px; }
+.ldm4-tl-item {
+  border: 1px solid #cbd5e1;
+  border-left: 3px solid #193247;
+  background: #fff;
+  padding: 7px 10px;
+  font-size: 11.5px;
+}
+.ldm4-tl-item.is-act { border-left-color: #0f766e; }
+.ldm4-tl-item.is-warn { border-left-color: #d97706; }
+.ldm4-tl-item.is-red { border-left-color: #dc2626; }
+.ldm4-tl-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 3px;
+}
+.ldm4-diff-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
+.ldm4-diff-table th, .ldm4-diff-table td { border: 1px solid #cbd5e1; padding: 4px 7px; text-align: left; }
+.ldm4-diff-table th { background: #e2e8f0; color: #193247; font-size: 10.5px; text-transform: uppercase; }
+.ldm4-action-wrap { display: flex; flex-wrap: wrap; gap: 3px; max-width: 240px; }
+
+@media (max-width: 720px) {
+  .ldm4-modal-grid { grid-template-columns: 1fr; }
+}
+
