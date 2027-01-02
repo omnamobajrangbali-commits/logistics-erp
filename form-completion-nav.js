@@ -838,6 +838,7 @@
     const targets = [
       // Entry Form headers
       { sel: ".erp-uni-sub-right", dark: false, prepend: true },
+      { sel: ".crm3-layout-slot", dark: false, prepend: true },
       { sel: ".vm2-layout-slot", dark: false, prepend: true },
       { sel: ".gst-header-actions", dark: false, prepend: true },
       { sel: ".txm-header-actions", dark: false, prepend: true },
