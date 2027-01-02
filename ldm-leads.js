@@ -360,6 +360,7 @@
           <div class="ldm4-modal-head"><h4>${esc(title)}</h4><button type="button" class="ldm4-btn is-xs" data-x="1">×</button></div>
           <div class="ldm4-modal-body">
             <div>${esc(bodyText)}</div>
+            <div id="cfProgress" class="ldm4-notice is-info" style="margin-top:10px;border:1px solid #93c5fd;" hidden></div>
             <div id="cfErr" class="ldm4-notice is-error" style="margin-top:10px;border:1px solid #fca5a5;" hidden></div>
           </div>
           <div class="ldm4-modal-foot">
@@ -368,19 +369,36 @@
           </div>
         </div>
       `;
-      bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
+      let running = false;
+      bg.addEventListener("click", (e) => {
+        if (running) return;
+        if (e.target === bg || e.target.closest("[data-x]")) closeModal();
+      });
       document.body.appendChild(bg);
       const yesBtn = bg.querySelector("#cfYes");
+      const cancelBtn = bg.querySelector(".ldm4-modal-foot [data-x]");
+      const closeXBtn = bg.querySelector(".ldm4-modal-head [data-x]");
+      const progBox = bg.querySelector("#cfProgress");
       const errBox = bg.querySelector("#cfErr");
+      const setProgress = (txt) => {
+        if (progBox && txt) { progBox.textContent = txt; progBox.hidden = false; }
+        if (yesBtn && txt) yesBtn.textContent = txt.length > 36 ? "Deleting..." : txt;
+      };
       yesBtn?.focus();
       yesBtn?.addEventListener("click", async () => {
         if (yesBtn.disabled) return;
         const origLabel = yesBtn.textContent;
+        running = true;
         yesBtn.disabled = true;
+        if (cancelBtn) cancelBtn.disabled = true;
+        if (closeXBtn) closeXBtn.disabled = true;
         yesBtn.textContent = "Deleting...";
         if (errBox) { errBox.hidden = true; errBox.textContent = ""; }
+        if (progBox) { progBox.hidden = true; progBox.textContent = ""; }
+        let succeeded = false;
         try {
-          await onConfirm();
+          await onConfirm({ setProgress });
+          succeeded = true;
           closeModal();
         } catch (err) {
           const statusPrefix = err?.status && !new RegExp(`HTTP\\s+${err.status}`, "i").test(String(err.message || ""))
@@ -389,8 +407,14 @@
           const msg = `${statusPrefix}${err?.message || "Delete failed."}`;
           if (errBox) { errBox.textContent = msg; errBox.hidden = false; }
           setStatus(msg, "error");
-          yesBtn.disabled = false;
-          yesBtn.textContent = origLabel;
+        } finally {
+          running = false;
+          if (!succeeded && yesBtn) {
+            yesBtn.disabled = false;
+            yesBtn.textContent = origLabel;
+          }
+          if (!succeeded && cancelBtn) cancelBtn.disabled = false;
+          if (!succeeded && closeXBtn) closeXBtn.disabled = false;
         }
       });
     }
@@ -1992,63 +2016,136 @@
       if (selCountEl) selCountEl.textContent = String(selCount);
     }
 
+    function buildCompactDeleteFilters() {
+      const f = state.filters || {};
+      const out = {};
+      if (f.q) out.q = String(f.q).trim();
+      if (f.source_code) out.source_code = String(f.source_code).trim();
+      if (f.enquiry_type_code) out.enquiryTypeId = String(f.enquiry_type_code).trim();
+      if (f.assigned_employee_id) out.assigned_employee_id = Number(f.assigned_employee_id);
+      if (f.date_from) out.date_from = String(f.date_from).trim();
+      if (f.date_to) out.date_to = String(f.date_to).trim();
+      if (f.pending_followup) out.pending_followup = String(f.pending_followup).trim();
+      return out;
+    }
+
+    function hasCompactFilters(obj) {
+      return Object.keys(obj || {}).length > 0;
+    }
+
+    function setRegisterDeleteButtonsDisabled(disabled) {
+      const delBtn = host.querySelector("#lrDelSelected");
+      const clrBtn = host.querySelector("#lrClearTab");
+      if (delBtn) delBtn.disabled = disabled || state.selectedIds.size === 0;
+      if (clrBtn) clrBtn.disabled = disabled || state.rows.length === 0;
+    }
+
+    async function pollDeleteJob(jobId, setProgress) {
+      const pollUrl = `/api/ldm-leads/delete-jobs/${encodeURIComponent(jobId)}`;
+      while (true) {
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        const st = await apiJson(pollUrl, { method: "GET" });
+        const deletedSoFar = Number(st.deletedCount || 0);
+        const total = Number(st.totalMatched || 0);
+        const progText = total > 0
+          ? `Deleted ${deletedSoFar.toLocaleString()} / ${total.toLocaleString()}...`
+          : `Deleted ${deletedSoFar.toLocaleString()}...`;
+        if (typeof setProgress === "function") setProgress(progText);
+        setStatus(progText, "info");
+        if (st.status === "completed") return st;
+        if (st.status === "failed") {
+          const err = new Error(st.error || st.message || "Background delete job failed.");
+          err.status = 500;
+          throw err;
+        }
+      }
+    }
+
+    async function executeSetBasedDeleteFlow(payload, fallbackPrefix, setProgress) {
+      setRegisterDeleteButtonsDisabled(true);
+      try {
+        let res = await apiJson("/api/ldm-leads/bulk-delete", {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        if (res.status === "running" && res.jobId) {
+          const initMsg = res.totalMatched
+            ? `Deleted 0 / ${Number(res.totalMatched).toLocaleString()}...`
+            : "Deleting in background...";
+          if (typeof setProgress === "function") setProgress(initMsg);
+          setStatus(initMsg, "info");
+          res = await pollDeleteJob(res.jobId, setProgress);
+        }
+        if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+        state.selectedIds.clear();
+        await Promise.all([loadTabData(state.tab), loadMeta().catch(() => {})]);
+        const cleanMsg = String(res.message || "").replace(/^HTTP\s+200:\s*/i, "").trim();
+        const note = cleanMsg
+          ? { kind: Number(res.skippedBlockedCount || 0) > 0 ? "warn" : "success", msg: cleanMsg }
+          : formatDeleteResult(res, fallbackPrefix);
+        setStatus(note.msg, note.kind);
+        render();
+      } finally {
+        setRegisterDeleteButtonsDisabled(false);
+        syncSelectionUi();
+      }
+    }
+
     function handleBulkDeleteClick() {
-      const statusName = currentTabStatusName();
-      const ids = [...state.selectedIds].map((n) => Number(n)).filter((n) => Number.isSafeInteger(n) && n > 0);
-      if (!ids.length) {
+      const selCount = state.selectedIds.size;
+      if (!selCount) {
         setStatus("Select at least one lead checkbox to delete.", "warn");
         return;
       }
       const allInTabSelected = state.rows.length > 0 && state.rows.every((r) => state.selectedIds.has(Number(r.lead_id)));
+      const filters = buildCompactDeleteFilters();
+      const useFilteredScope = hasCompactFilters(filters);
+      // When Select All is checked, send a tiny < 1 KB set-based predicate (NEVER a huge ID array).
       const payload = allInTabSelected
         ? {
-            deleteAllInTab: true,
+            scope: useFilteredScope ? "filtered" : "tab",
             tab: state.tab,
-            record_status: statusName,
-            filters: Object.assign({}, state.filters)
+            filters,
+            forceDetach: true,
+            confirmDelete: true
           }
-        : { ids };
+        : {
+            scope: "ids",
+            ids: [...state.selectedIds].map((n) => Number(n)).filter((n) => Number.isSafeInteger(n) && n > 0),
+            forceDetach: true,
+            confirmDelete: true
+          };
+      const labelCount = allInTabSelected ? `${selCount}+ matching` : `${selCount} selected`;
       openConfirmModal({
-        title: `Delete ${ids.length} Selected Lead(s)?`,
+        title: `Delete ${allInTabSelected ? "All Matching" : selCount + " Selected"} Lead(s)?`,
         bodyText: allInTabSelected
-          ? `This will permanently delete all ${ids.length} matching record(s) from the ${state.tab} view. Leads linked to Field Visits or Enquiries will be skipped safely.`
-          : `This will permanently delete the ${ids.length} selected record(s). Leads linked to Field Visits or Enquiries will be skipped safely.`,
-        confirmLabel: `Delete ${ids.length} Lead(s)`,
-        async onConfirm() {
-          const res = await apiJson("/api/ldm-leads/bulk-delete", { method: "POST", body: JSON.stringify(payload) });
-          if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
-          state.selectedIds.clear();
-          await Promise.all([loadTabData(state.tab), loadMeta().catch(() => {})]);
-          const note = formatDeleteResult(res, "Bulk delete complete:");
-          setStatus(note.msg, note.kind);
-          render();
+          ? `This will permanently delete all matching leads in ${state.tab.replace(/_/g, " ")} (in bounded 2,000-row batches). Nullable linked refs (e.g. Enquiries / Field Visits) will be safely detached (SET NULL).`
+          : `This will permanently delete the ${labelCount} lead(s). Nullable linked refs (e.g. Enquiries / Field Visits) will be safely detached (SET NULL).`,
+        confirmLabel: allInTabSelected ? "Delete All Matching" : `Delete ${selCount} Lead(s)`,
+        async onConfirm({ setProgress }) {
+          await executeSetBasedDeleteFlow(payload, "Bulk delete complete:", setProgress);
         }
       });
     }
 
     function handleClearTabClick() {
-      const statusName = currentTabStatusName();
+      const filters = buildCompactDeleteFilters();
+      const useFilteredScope = hasCompactFilters(filters);
+      const tabLabel = state.tab.replace(/_/g, " ");
       const displayCount = state.rows.length;
+      const payload = {
+        scope: useFilteredScope ? "filtered" : "tab",
+        tab: state.tab,
+        filters,
+        forceDetach: true,
+        confirmDelete: true
+      };
       openConfirmModal({
-        title: `Clear Entire ${state.tab.replace(/_/g, " ")} View?`,
-        bodyText: `This will permanently delete all ${displayCount} matching record(s) in this view. Leads linked to Field Visits or Enquiries will be skipped safely.`,
-        confirmLabel: `Clear ${displayCount} Record(s)`,
-        async onConfirm() {
-          const res = await apiJson("/api/ldm-leads/bulk-delete", {
-            method: "POST",
-            body: JSON.stringify({
-              deleteAllInTab: true,
-              tab: state.tab,
-              record_status: statusName,
-              filters: Object.assign({}, state.filters)
-            })
-          });
-          if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
-          state.selectedIds.clear();
-          await Promise.all([loadTabData(state.tab), loadMeta().catch(() => {})]);
-          const note = formatDeleteResult(res, `Cleared ${state.tab}:`);
-          setStatus(note.msg, note.kind);
-          render();
+        title: `Clear Entire ${tabLabel} View?`,
+        bodyText: `This will permanently delete all matching records${displayCount ? ` (${displayCount} shown)` : ""} in ${tabLabel} using bounded 2,000-row batches. Nullable linked refs (e.g. Enquiries / Field Visits) will be safely detached (SET NULL).`,
+        confirmLabel: useFilteredScope ? "Delete All Matching" : "Clear Tab",
+        async onConfirm({ setProgress }) {
+          await executeSetBasedDeleteFlow(payload, `Cleared ${tabLabel}:`, setProgress);
         }
       });
     }
@@ -2062,16 +2159,25 @@
       const label = row ? `${row.lead_code}${row.business_name ? " — " + row.business_name : ""}` : `#${delId}`;
       openConfirmModal({
         title: `Delete Lead ${row?.lead_code || "#" + delId}?`,
-        bodyText: `This will permanently delete lead ${label}.`,
+        bodyText: `This will permanently delete lead ${label}. Any nullable linked references (e.g. Enquiries / Field Visits) will be safely detached.`,
         confirmLabel: "Delete Lead",
         async onConfirm() {
-          const res = await apiJson(`/api/ldm-leads/${delId}`, { method: "DELETE" });
-          if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
-          state.selectedIds.delete(delId);
-          await Promise.all([loadTabData(state.tab), loadMeta().catch(() => {})]);
-          const note = formatDeleteResult(res, `Lead ${label}:`);
-          setStatus(note.msg, note.kind);
-          render();
+          setRegisterDeleteButtonsDisabled(true);
+          try {
+            const res = await apiJson(`/api/ldm-leads/${delId}?forceDetach=true`, { method: "DELETE" });
+            if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+            state.selectedIds.delete(delId);
+            await Promise.all([loadTabData(state.tab), loadMeta().catch(() => {})]);
+            const cleanMsg = String(res.message || "").replace(/^HTTP\s+200:\s*/i, "").trim();
+            const note = cleanMsg
+              ? { kind: Number(res.skippedBlockedCount || 0) > 0 ? "warn" : "success", msg: cleanMsg }
+              : formatDeleteResult(res, `Lead ${label}:`);
+            setStatus(note.msg, note.kind);
+            render();
+          } finally {
+            setRegisterDeleteButtonsDisabled(false);
+            syncSelectionUi();
+          }
         }
       });
     }
