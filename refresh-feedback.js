@@ -11,7 +11,7 @@
   if (!document.getElementById("erp-refresh-runner-styles")) {
     const style = document.createElement("style");
     style.id = "erp-refresh-runner-styles";
-    style.textContent = '@keyframes erpSpin{to{transform:rotate(360deg)}}.erp-refresh-icon{display:block;width:14px;height:14px;flex:0 0 14px;vertical-align:middle}.is-refreshing .erp-refresh-icon{animation:erpSpin .8s linear infinite}.erp-refresh-icon-btn,.erp-refresh-icon-btn,button[data-erp-refresh="icon"]{box-sizing:border-box;width:34px;height:34px;min-width:34px;max-width:34px;min-height:34px;max-height:34px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;overflow:hidden;white-space:nowrap;line-height:1;position:static}.erp-refresh-icon-btn>.erp-refresh-icon,.erp-refresh-icon-btn>.erp-refresh-icon,button[data-erp-refresh="icon"]>.erp-refresh-icon{margin:0}.erp-refresh-text-btn{box-sizing:border-box;width:auto;min-width:0;height:34px;min-height:34px;padding:0 14px;border-radius:6px;gap:8px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:visible}.erp-refresh-text-btn .erp-refresh-running{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}';
+    style.textContent = '@keyframes erpSpin{to{transform:rotate(360deg)}}.erp-refresh-icon{display:block;width:14px;height:14px;flex:0 0 14px;vertical-align:middle}.is-refreshing .erp-refresh-icon{animation:erpSpin .8s linear infinite}.erp-refresh-icon-btn,button[data-erp-refresh="icon"]{box-sizing:border-box;width:34px;height:34px;min-width:34px;max-width:34px;min-height:34px;max-height:34px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 34px;overflow:hidden;white-space:nowrap;line-height:1;position:static}.erp-refresh-icon-btn>.erp-refresh-icon,button[data-erp-refresh="icon"]>.erp-refresh-icon{margin:0}.erp-refresh-text-btn{box-sizing:border-box;width:auto;min-width:0;height:34px;min-height:34px;padding:0 14px;border-radius:6px;gap:8px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;overflow:visible}.erp-refresh-text-btn .erp-refresh-running{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}';
     (document.head || document.documentElement).appendChild(style);
   }
   window.runWithButtonRefresh = async function (btn, asyncFn) {
@@ -23,7 +23,6 @@
     const visibleLabel = String(btn.textContent || "").trim();
     const accessibleLabel = String(btn.getAttribute("aria-label") || "").trim();
     const isIconButton = btn.getAttribute("data-erp-refresh") === "icon"
-      || btn.classList.contains("erp-refresh-icon-btn")
       || btn.classList.contains("erp-refresh-icon-btn")
       || /^(refresh|reload|sync)$/i.test(visibleLabel)
       || /^(refresh|reload|sync)$/i.test(accessibleLabel);
@@ -73,28 +72,23 @@
   // Normalize refresh/reload/sync controls as soon as they render, including
   // buttons injected later by dynamically mounted ERP modules.
   function decorateRefreshButtons(root) {
-    const scope = root && root.querySelectorAll ? root : document;
-    scope.querySelectorAll("button").forEach(function (button) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    const buttons = [];
+    if (root.matches?.("button")) buttons.push(root);
+    root.querySelectorAll("button").forEach((button) => buttons.push(button));
+    buttons.forEach(function (button) {
       if (button.classList.contains("is-refreshing")) return;
       const visibleLabel = String(button.textContent || "").trim();
       const accessibleLabel = String(button.getAttribute("aria-label") || "").trim();
-      const explicitlyIconOnly = button.getAttribute("data-erp-refresh") === "icon"
-        || button.classList.contains("erp-refresh-icon-btn")
-        || button.classList.contains("erp-refresh-icon-btn");
-      const exactRefreshLabel = /^(refresh|reload|sync)$/i.test(visibleLabel)
-        || /^(refresh|reload|sync)$/i.test(accessibleLabel);
-      if (!explicitlyIconOnly && !exactRefreshLabel) {
-        button.classList.remove("erp-refresh-icon-btn", "erp-refresh-icon-btn");
-        return;
-      }
+      const explicitlyIconOnly = button.getAttribute("data-erp-refresh") === "icon" || button.classList.contains("erp-refresh-icon-btn");
+      const exactRefreshLabel = /^(refresh|reload|sync)$/i.test(visibleLabel) || /^(refresh|reload|sync)$/i.test(accessibleLabel);
+      if (!explicitlyIconOnly && !exactRefreshLabel) { button.classList.remove("erp-refresh-icon-btn"); return; }
       button.dataset.erpRefresh = "icon";
-      button.classList.add("erp-refresh-icon-btn", "erp-refresh-icon-btn");
+      button.classList.add("erp-refresh-icon-btn");
       button.classList.remove("erp-refresh-text-btn");
       button.setAttribute("title", "Refresh");
       button.setAttribute("aria-label", "Refresh");
-      if (!button.querySelector(".erp-refresh-icon") || button.children.length !== 1) {
-        button.innerHTML = refreshSvg;
-      }
+      if (!button.querySelector(".erp-refresh-icon") || button.children.length !== 1) button.innerHTML = refreshSvg;
     });
   }
   if (document.readyState === "loading") {
@@ -113,14 +107,20 @@
   }, false);
 
   if (typeof MutationObserver !== "undefined" && document.documentElement) {
+    const pendingRefreshRoots = new Set();
+    let refreshDecorateRaf = 0;
     const refreshObserver = new MutationObserver(function (records) {
       records.forEach(function (record) {
         record.addedNodes.forEach(function (node) {
-          if (node.nodeType === 1) {
-            if (node.matches && node.matches("button")) decorateRefreshButtons(node.parentNode || document);
-            else decorateRefreshButtons(node);
-          }
+          if (node.nodeType === 1 && (node.matches?.("button") || node.querySelector?.("button"))) pendingRefreshRoots.add(node);
         });
+      });
+      if (refreshDecorateRaf) return;
+      refreshDecorateRaf = requestAnimationFrame(function () {
+        refreshDecorateRaf = 0;
+        const roots = [...pendingRefreshRoots];
+        pendingRefreshRoots.clear();
+        roots.forEach(decorateRefreshButtons);
       });
     });
     refreshObserver.observe(document.documentElement, { childList: true, subtree: true });
@@ -152,10 +152,11 @@
     };
 
     button.classList.remove("is-refresh-burst");
-    void button.offsetWidth;
-    button.classList.add("is-refresh-burst");
     button.addEventListener("animationend", onAnimationEnd);
     pendingCleanup.set(button, cleanup);
+    window.requestAnimationFrame(function () {
+      if (button.isConnected && pendingCleanup.get(button) === cleanup) button.classList.add("is-refresh-burst");
+    });
     timerId = window.setTimeout(cleanup, 650);
   }, false);
 })();
