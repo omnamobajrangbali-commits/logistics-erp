@@ -1340,6 +1340,27 @@ function normalizeOutRow(r) {
     original_snapshot: r.original_snapshot || null,
     last_activity_at: r.last_activity_at ? String(r.last_activity_at) : "",
     last_activity_outcome: r.last_activity_outcome || "",
+    // Explicitly separated status semantics (never derived from imported remarks)
+    mobile_format_status: (() => {
+      const m = cleanStr(r.contact_number || r.mobile_number, 60);
+      if (!m) return "Missing";
+      return isValidMobile(m) ? "Valid Format" : "Invalid Format";
+    })(),
+    email_format_status: (() => {
+      const e = cleanStr(r.email_id || r.email, 180);
+      if (!e) return "Missing";
+      return isValidEmail(e) ? "Valid Format" : "Invalid Format";
+    })(),
+    contact_verification_status: (() => {
+      if (cs.mobile_verified_status === "VERIFIED_WORKING" || cs.email_verified_status === "VERIFIED_WORKING") return "Verified Working";
+      if (cs.mobile_verified_status === "INVALID_CONFIRMED" && (cs.email_verified_status === "BOUNCED" || cs.email_verified_status === "INVALID_CONFIRMED")) return "Invalid Confirmed";
+      if (cs.mobile_verified_status === "INVALID_CONFIRMED") return "Mobile Invalid Confirmed";
+      if (cs.email_verified_status === "BOUNCED" || cs.email_verified_status === "INVALID_CONFIRMED") return "Email Bounced / Invalid";
+      return "Unverified";
+    })(),
+    communication_outcome: (r.last_activity_at && r.last_activity_outcome) ? String(r.last_activity_outcome) : "No Activity Logged",
+    is_contacted: Boolean(r.last_activity_at),
+    qualification_outcome: stage === "QUALIFIED" ? "Qualified" : (stage === "DISQUALIFIED" ? "Disqualified" : (stage === "DEFERRED" ? "Deferred" : "Pending")),
     created_by: r.created_by || "",
     created_at: r.created_at || "",
     updated_at: r.updated_at || ""
@@ -1856,6 +1877,49 @@ async function handleRequest(ctx) {
     const meName = actorName(user);
     const meId = actorId(user);
 
+    const fetchTabCounts = async (qClient) => {
+      if (!dbActive) {
+        return computeWorkflowCounts(getMemStore(cid).leads);
+      }
+      const aggRes = await qClient.query(
+        `SELECT
+           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED')::bigint AS all_cnt,
+           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED' AND record_status = 'Active')::bigint AS active_cnt,
+           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED' AND record_status = 'Duplicate')::bigint AS duplicate_cnt,
+           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED' AND record_status = 'Rejected')::bigint AS rejected_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'DUPLICATE_REVIEW' OR (COALESCE(workflow_stage,'') = '' AND record_status = 'Duplicate'))::bigint AS duplicate_review_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'DATA_CORRECTION' OR (COALESCE(workflow_stage,'') = '' AND record_status = 'Rejected'))::bigint AS data_correction_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'NEW_UNCONTACTED')::bigint AS new_uncontacted_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'AWAITING_RESPONSE')::bigint AS awaiting_response_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'RESPONDED')::bigint AS responded_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFICATION')::bigint AS qualification_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFIED')::bigint AS qualified_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'DISQUALIFIED')::bigint AS disqualified_cnt,
+           COUNT(*) FILTER (WHERE workflow_stage = 'DEFERRED')::bigint AS deferred_cnt,
+           COUNT(*) FILTER (WHERE follow_up_at IS NOT NULL AND follow_up_at < NOW() AND COALESCE(workflow_stage,'') NOT IN ('QUALIFIED','DISQUALIFIED','DISCARDED'))::bigint AS overdue_cnt
+         FROM public.leads
+         WHERE company_id = $1`,
+        [cid]
+      );
+      const r = aggRes.rows[0] || {};
+      return {
+        all: Number(r.all_cnt || 0),
+        duplicate_review: Number(r.duplicate_review_cnt || 0),
+        data_correction: Number(r.data_correction_cnt || 0),
+        new_uncontacted: Number(r.new_uncontacted_cnt || 0),
+        awaiting_response: Number(r.awaiting_response_cnt || 0),
+        responded: Number(r.responded_cnt || 0),
+        qualification: Number(r.qualification_cnt || 0),
+        qualified: Number(r.qualified_cnt || 0),
+        disqualified: Number(r.disqualified_cnt || 0),
+        deferred: Number(r.deferred_cnt || 0),
+        overdue: Number(r.overdue_cnt || 0),
+        active: Number(r.active_cnt || 0),
+        duplicate: Number(r.duplicate_cnt || 0),
+        rejected: Number(r.rejected_cnt || 0)
+      };
+    };
+
     // 1. Meta (LSM-01 Sources + ETP-01 Enquiry Types + Employees + 11-Tab Workflow Counts)
     if (method === "GET" && urlPath === "/api/ldm-leads/meta") {
       const [{ sources, enquiryTypes }, employees, allLeads] = await Promise.all([
@@ -2068,13 +2132,153 @@ async function handleRequest(ctx) {
       return true;
     }
 
-    // 7. List Leads (supports all 11 workflow tabs + legacy Active/Duplicate/Rejected + full filters & sort)
+    // 6z. Dedicated Lead Summary endpoint (KPIs + source-wise, employee-wise, date-wise breakdowns)
+    if (method === "GET" && urlPath === "/api/ldm-leads/summary") {
+      if (dbActive) {
+        const counts = await fetchTabCounts(pool);
+        const [srcRes, empRes, dateRes] = await Promise.all([
+          pool.query(
+            `SELECT
+               COALESCE(NULLIF(source_code,''), 'UNSET') AS source_code,
+               COALESCE(NULLIF(lead_source,''), 'Unspecified') AS source_name,
+               COUNT(*)::bigint AS total,
+               COUNT(*) FILTER (WHERE workflow_stage = 'NEW_UNCONTACTED')::bigint AS new_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage IN ('AWAITING_RESPONSE','DEFERRED'))::bigint AS awaiting_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'RESPONDED')::bigint AS responded_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFICATION')::bigint AS qualification_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFIED')::bigint AS qualified_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'DISQUALIFIED')::bigint AS disqualified_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'DUPLICATE_REVIEW' OR (COALESCE(workflow_stage,'')='' AND record_status='Duplicate'))::bigint AS duplicate_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'DATA_CORRECTION' OR (COALESCE(workflow_stage,'')='' AND record_status='Rejected'))::bigint AS correction_cnt
+             FROM public.leads
+             WHERE company_id = $1 AND COALESCE(workflow_stage,'') <> 'DISCARDED'
+             GROUP BY 1, 2
+             ORDER BY total DESC, source_code ASC
+             LIMIT 100`,
+            [cid]
+          ),
+          pool.query(
+            `SELECT
+               COALESCE(assigned_employee_id, 0)::bigint AS employee_id,
+               COALESCE(NULLIF(assigned_employee_name,''), 'Unassigned') AS employee_name,
+               COUNT(*)::bigint AS total,
+               COUNT(*) FILTER (WHERE workflow_stage = 'NEW_UNCONTACTED')::bigint AS new_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage IN ('AWAITING_RESPONSE','DEFERRED'))::bigint AS awaiting_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'RESPONDED')::bigint AS responded_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFIED')::bigint AS qualified_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'DISQUALIFIED')::bigint AS disqualified_cnt,
+               COUNT(*) FILTER (WHERE follow_up_at IS NOT NULL AND follow_up_at < NOW() AND COALESCE(workflow_stage,'') NOT IN ('QUALIFIED','DISQUALIFIED','DISCARDED'))::bigint AS overdue_cnt
+             FROM public.leads
+             WHERE company_id = $1 AND COALESCE(workflow_stage,'') <> 'DISCARDED'
+             GROUP BY 1, 2
+             ORDER BY total DESC, employee_name ASC
+             LIMIT 100`,
+            [cid]
+          ),
+          pool.query(
+            `SELECT
+               COALESCE(collection_date, created_at::date)::text AS date_key,
+               COUNT(*)::bigint AS total,
+               COUNT(*) FILTER (WHERE workflow_stage = 'NEW_UNCONTACTED')::bigint AS new_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'DUPLICATE_REVIEW' OR (COALESCE(workflow_stage,'')='' AND record_status='Duplicate'))::bigint AS duplicate_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'DATA_CORRECTION' OR (COALESCE(workflow_stage,'')='' AND record_status='Rejected'))::bigint AS correction_cnt,
+               COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFIED')::bigint AS qualified_cnt
+             FROM public.leads
+             WHERE company_id = $1 AND COALESCE(workflow_stage,'') <> 'DISCARDED'
+             GROUP BY 1
+             ORDER BY 1 DESC
+             LIMIT 31`,
+            [cid]
+          )
+        ]);
+        const toNumRow = (row, strKeys) => {
+          const out = {};
+          for (const [k, v] of Object.entries(row)) out[k] = strKeys.includes(k) ? String(v || "") : Number(v || 0);
+          return out;
+        };
+        return sendJson(res, 200, {
+          success: true,
+          counts,
+          bySource: (srcRes.rows || []).map((r) => toNumRow(r, ["source_code", "source_name"])),
+          byEmployee: (empRes.rows || []).map((r) => toNumRow(r, ["employee_name"])),
+          byDate: (dateRes.rows || []).map((r) => toNumRow(r, ["date_key"]))
+        });
+      }
+
+      // In-memory preview aggregation
+      const all = await fetchAllLeads(pool, cid, false);
+      const counts = computeWorkflowCounts(all);
+      const srcMap = new Map();
+      const empMap = new Map();
+      const dateMap = new Map();
+      for (const raw of all) {
+        const r = normalizeOutRow(raw);
+        if (r.workflow_stage === "DISCARDED") continue;
+        const sk = r.source_code || "UNSET";
+        if (!srcMap.has(sk)) srcMap.set(sk, { source_code: sk, source_name: r.source_name || "Unspecified", total: 0, new_cnt: 0, awaiting_cnt: 0, responded_cnt: 0, qualification_cnt: 0, qualified_cnt: 0, disqualified_cnt: 0, duplicate_cnt: 0, correction_cnt: 0 });
+        const sRow = srcMap.get(sk);
+        sRow.total++;
+        if (r.workflow_stage === "NEW_UNCONTACTED") sRow.new_cnt++;
+        else if (r.workflow_stage === "AWAITING_RESPONSE" || r.workflow_stage === "DEFERRED") sRow.awaiting_cnt++;
+        else if (r.workflow_stage === "RESPONDED") sRow.responded_cnt++;
+        else if (r.workflow_stage === "QUALIFICATION") sRow.qualification_cnt++;
+        else if (r.workflow_stage === "QUALIFIED") sRow.qualified_cnt++;
+        else if (r.workflow_stage === "DISQUALIFIED") sRow.disqualified_cnt++;
+        else if (r.workflow_stage === "DUPLICATE_REVIEW") sRow.duplicate_cnt++;
+        else if (r.workflow_stage === "DATA_CORRECTION") sRow.correction_cnt++;
+
+        const ek = Number(r.assigned_employee_id || 0);
+        const eKey = `${ek}:${r.assigned_employee_name || "Unassigned"}`;
+        if (!empMap.has(eKey)) empMap.set(eKey, { employee_id: ek, employee_name: r.assigned_employee_name || "Unassigned", total: 0, new_cnt: 0, awaiting_cnt: 0, responded_cnt: 0, qualified_cnt: 0, disqualified_cnt: 0, overdue_cnt: 0 });
+        const eRow = empMap.get(eKey);
+        eRow.total++;
+        if (r.workflow_stage === "NEW_UNCONTACTED") eRow.new_cnt++;
+        else if (r.workflow_stage === "AWAITING_RESPONSE" || r.workflow_stage === "DEFERRED") eRow.awaiting_cnt++;
+        else if (r.workflow_stage === "RESPONDED") eRow.responded_cnt++;
+        else if (r.workflow_stage === "QUALIFIED") eRow.qualified_cnt++;
+        else if (r.workflow_stage === "DISQUALIFIED") eRow.disqualified_cnt++;
+        if (r.is_overdue) eRow.overdue_cnt++;
+
+        const dk = r.collection_date || String(r.created_at || "").slice(0, 10) || "Unspecified";
+        if (!dateMap.has(dk)) dateMap.set(dk, { date_key: dk, total: 0, new_cnt: 0, duplicate_cnt: 0, correction_cnt: 0, qualified_cnt: 0 });
+        const dRow = dateMap.get(dk);
+        dRow.total++;
+        if (r.workflow_stage === "NEW_UNCONTACTED") dRow.new_cnt++;
+        else if (r.workflow_stage === "DUPLICATE_REVIEW") dRow.duplicate_cnt++;
+        else if (r.workflow_stage === "DATA_CORRECTION") dRow.correction_cnt++;
+        else if (r.workflow_stage === "QUALIFIED") dRow.qualified_cnt++;
+      }
+      return sendJson(res, 200, {
+        success: true,
+        counts,
+        bySource: [...srcMap.values()].sort((a, b) => b.total - a.total || a.source_code.localeCompare(b.source_code)),
+        byEmployee: [...empMap.values()].sort((a, b) => b.total - a.total || a.employee_name.localeCompare(b.employee_name)),
+        byDate: [...dateMap.values()].sort((a, b) => b.date_key.localeCompare(a.date_key)).slice(0, 31)
+      });
+    }
+
+    // 7. List Leads (supports all workflow tabs + filters + sort + optional pagination)
     if (method === "GET" && urlPath === "/api/ldm-leads") {
       const all = await fetchAllLeads(pool, cid, dbActive);
       const counts = computeWorkflowCounts(all);
       const qParams = Object.fromEntries(parsedUrl.searchParams.entries());
       const rows = applyLeadFiltersAndSort(all.map(normalizeOutRow), qParams);
-      return sendJson(res, 200, { success: true, leads: rows, counts });
+      const hasPagination = parsedUrl.searchParams.has("page") || parsedUrl.searchParams.has("pageSize");
+      if (hasPagination) {
+        const pageSize = Math.min(200, Math.max(10, Number(parsedUrl.searchParams.get("pageSize") || 50)));
+        const total = rows.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        const page = Math.min(totalPages, Math.max(1, Number(parsedUrl.searchParams.get("page") || 1)));
+        const start = (page - 1) * pageSize;
+        const paged = rows.slice(start, start + pageSize);
+        return sendJson(res, 200, {
+          success: true,
+          leads: paged,
+          counts,
+          pagination: { page, pageSize, total, totalPages }
+        });
+      }
+      return sendJson(res, 200, { success: true, leads: rows, counts, pagination: { page: 1, pageSize: rows.length || 50, total: rows.length, totalPages: 1 } });
     }
 
     // 7b. Side-by-Side Duplicate Review Queue
@@ -2858,49 +3062,6 @@ async function handleRequest(ctx) {
         validationReport
       });
     }
-
-    const fetchTabCounts = async (qClient) => {
-      if (!dbActive) {
-        return computeWorkflowCounts(getMemStore(cid).leads);
-      }
-      const aggRes = await qClient.query(
-        `SELECT
-           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED')::bigint AS all_cnt,
-           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED' AND record_status = 'Active')::bigint AS active_cnt,
-           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED' AND record_status = 'Duplicate')::bigint AS duplicate_cnt,
-           COUNT(*) FILTER (WHERE COALESCE(workflow_stage,'') <> 'DISCARDED' AND record_status = 'Rejected')::bigint AS rejected_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'DUPLICATE_REVIEW' OR (COALESCE(workflow_stage,'') = '' AND record_status = 'Duplicate'))::bigint AS duplicate_review_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'DATA_CORRECTION' OR (COALESCE(workflow_stage,'') = '' AND record_status = 'Rejected'))::bigint AS data_correction_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'NEW_UNCONTACTED')::bigint AS new_uncontacted_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'AWAITING_RESPONSE')::bigint AS awaiting_response_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'RESPONDED')::bigint AS responded_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFICATION')::bigint AS qualification_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'QUALIFIED')::bigint AS qualified_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'DISQUALIFIED')::bigint AS disqualified_cnt,
-           COUNT(*) FILTER (WHERE workflow_stage = 'DEFERRED')::bigint AS deferred_cnt,
-           COUNT(*) FILTER (WHERE follow_up_at IS NOT NULL AND follow_up_at < NOW() AND COALESCE(workflow_stage,'') NOT IN ('QUALIFIED','DISQUALIFIED','DISCARDED'))::bigint AS overdue_cnt
-         FROM public.leads
-         WHERE company_id = $1`,
-        [cid]
-      );
-      const r = aggRes.rows[0] || {};
-      return {
-        all: Number(r.all_cnt || 0),
-        duplicate_review: Number(r.duplicate_review_cnt || 0),
-        data_correction: Number(r.data_correction_cnt || 0),
-        new_uncontacted: Number(r.new_uncontacted_cnt || 0),
-        awaiting_response: Number(r.awaiting_response_cnt || 0),
-        responded: Number(r.responded_cnt || 0),
-        qualification: Number(r.qualification_cnt || 0),
-        qualified: Number(r.qualified_cnt || 0),
-        disqualified: Number(r.disqualified_cnt || 0),
-        deferred: Number(r.deferred_cnt || 0),
-        overdue: Number(r.overdue_cnt || 0),
-        active: Number(r.active_cnt || 0),
-        duplicate: Number(r.duplicate_cnt || 0),
-        rejected: Number(r.rejected_cnt || 0)
-      };
-    };
 
     const canAdminForceDetach = async () => {
       if (session?.isDemo) return true;
@@ -3805,6 +3966,7 @@ async function handleRequest(ctx) {
       const outcomeRaw = cleanStr(b.outcome, 40).toLowerCase();
       const reason = cleanStr(b.reason, 160);
       const remarks = cleanText(b.remarks, 1500);
+      const nextAction = cleanStr(b.next_action, 240);
       const followUpAt = parseDateTimeIso(b.follow_up_at);
 
       let nextStage = "";
@@ -3834,6 +3996,7 @@ async function handleRequest(ctx) {
           closure_outcome: outcomeLabel,
           closure_reason: reason,
           closure_remarks: remarks,
+          next_action: nextAction || leadRow.next_action,
           follow_up_at: followUpAt || leadRow.follow_up_at,
           closed_at: nextStage === "DEFERRED" ? null : nowIso,
           closed_by: meName,
@@ -3844,11 +4007,12 @@ async function handleRequest(ctx) {
         const uRes = await pool.query(
           `UPDATE public.leads
            SET workflow_stage=$1, record_status='Active', closure_outcome=$2, closure_reason=$3, closure_remarks=$4,
-               follow_up_at=COALESCE($5::timestamptz, follow_up_at),
+               next_action=CASE WHEN $5<>'' THEN $5 ELSE next_action END,
+               follow_up_at=COALESCE($6::timestamptz, follow_up_at),
                closed_at=CASE WHEN $1='DEFERRED' THEN NULL ELSE NOW() END,
-               closed_by=$6, updated_by=$6, updated_at=NOW()
-           WHERE company_id=$7 AND lead_id=$8 RETURNING *`,
-          [nextStage, outcomeLabel, reason, remarks, followUpAt, meName, cid, leadId]
+               closed_by=$7, updated_by=$7, updated_at=NOW()
+           WHERE company_id=$8 AND lead_id=$9 RETURNING *`,
+          [nextStage, outcomeLabel, reason, remarks, nextAction, followUpAt, meName, cid, leadId]
         );
         savedRow = uRes.rows[0];
       }

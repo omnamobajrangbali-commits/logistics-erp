@@ -54,18 +54,283 @@
   }
 
   const WORKFLOW_TABS = [
-    { key: "entry", label: "1. Lead Entry", hotkey: "F4" },
-    { key: "upload", label: "2. Excel Upload" },
-    { key: "register", label: "3. All Leads Register", hotkey: "F5", countKey: "all" },
-    { key: "duplicate_review", label: "4. Duplicate Review", countKey: "duplicate_review", tone: "is-warn" },
-    { key: "data_correction", label: "5. Data Correction Queue", countKey: "data_correction", tone: "is-danger" },
-    { key: "new_uncontacted", label: "6. New / Uncontacted", countKey: "new_uncontacted", tone: "is-info" },
-    { key: "awaiting_response", label: "7. Awaiting Response", countKey: "awaiting_response", tone: "is-warn" },
-    { key: "responded", label: "8. Responded Leads", countKey: "responded", tone: "is-info" },
-    { key: "qualification", label: "9. Lead Qualification", countKey: "qualification", tone: "is-info" },
-    { key: "qualified", label: "10. Qualified Leads", countKey: "qualified", tone: "is-success" },
-    { key: "disqualified", label: "11. Disqualified Leads", countKey: "disqualified", tone: "is-danger" }
+    { key: "summary", label: "Lead Summary", group: "Overview", sub: "KPI counts and source, employee & date breakdowns" },
+    { key: "entry", label: "Lead Entry", group: "Data Collection", hotkey: "F4", sub: "Capture a new lead with master validation" },
+    { key: "upload", label: "Excel Upload", group: "Data Collection", sub: "Bulk import with duplicate & format screening" },
+    { key: "register", label: "All Leads Register", group: "Data Collection", hotkey: "F5", countKey: "all", sub: "Clean central register of all non-discarded leads" },
+    { key: "duplicate_review", label: "Duplicate Review", group: "Data Screening", countKey: "duplicate_review", tone: "is-warn", sub: "Compare side by side, merge, mark unique, or discard" },
+    { key: "data_correction", label: "Data Correction", group: "Data Screening", countKey: "data_correction", tone: "is-danger", sub: "Fix missing or invalid phone/email and re-route" },
+    { key: "new_uncontacted", label: "New / Uncontacted", group: "Lead Processing", countKey: "new_uncontacted", tone: "is-info", sub: "Ready for first outreach call or email" },
+    { key: "awaiting_response", label: "Awaiting Response", group: "Lead Processing", countKey: "awaiting_response", tone: "is-warn", sub: "Track follow-ups and record responses" },
+    { key: "responded", label: "Responded Leads", group: "Lead Processing", countKey: "responded", tone: "is-info", sub: "Verify contact and company information" },
+    { key: "qualification", label: "Lead Qualification", group: "Lead Processing", countKey: "qualification", tone: "is-info", sub: "Define action plan and record final outcome" },
+    { key: "qualified", label: "Qualified Leads", group: "Closure", countKey: "qualified", tone: "is-success", sub: "Verified business opportunities ready for enquiry" },
+    { key: "disqualified", label: "Disqualified Leads", group: "Closure", countKey: "disqualified", tone: "is-danger", sub: "Closed with mandatory reason; reopen when authorized" },
+    { key: "deferred", label: "Deferred Leads", group: "Closure", countKey: "deferred", tone: "is-slate", sub: "Paused with scheduled future follow-up date" }
   ];
+
+  const SIDEBAR_GROUPS = [
+    { title: "Overview", keys: ["summary"] },
+    { title: "Data Collection", keys: ["entry", "upload", "register"] },
+    { title: "Data Screening", keys: ["duplicate_review", "data_correction"] },
+    { title: "Lead Processing", keys: ["new_uncontacted", "awaiting_response", "responded", "qualification"] },
+    { title: "Closure", keys: ["qualified", "disqualified", "deferred"] }
+  ];
+
+  const SCREEN_DOCS = {
+    summary: {
+      title: "Lead Summary",
+      guide: {
+        what: "A management overview dashboard showing live counts across every stage of LDM-01 Lead Management.",
+        why: "Lets you spot bottlenecks immediately — duplicates waiting review, missing phone/emails, uncontacted leads, and overdue follow-ups — without cluttering individual registers.",
+        how: "Review the KPI cards at the top and scan the Source-wise, Employee-wise, and Date-wise tables below. Click any blue number to jump directly to its matching filtered list.",
+        action: "Prioritize overdue follow-ups, data correction items, and uncontacted new leads first.",
+        after: "No data is modified on this screen; clicking a count opens the matching working list.",
+        example: "If 'Overdue Follow-ups' shows 5, click the card to open only those 5 leads sorted by due date so the team can call them right away."
+      },
+      relationship: {
+        source: "Aggregated directly from the single central leads table (public.leads) scoped to the active company.",
+        masters: "LSM-01 (Lead Source Master) for Source-wise grouping and EMP-01 (Employee Master) for Employee-wise grouping.",
+        auto: "All KPI totals, stage counts, overdue flags, and date/source/employee breakdowns are calculated automatically from saved records.",
+        prev: "Reflects leads created or updated in Lead Entry, Excel Upload, Duplicate Review, Data Correction, and all Lead Processing screens.",
+        next: "Clicking any count navigates to All Leads Register, Duplicate Review, Data Correction, New / Uncontacted, Awaiting Response, Responded, Qualification, Qualified, Disqualified, or Deferred Leads."
+      }
+    },
+    entry: {
+      title: "Lead Entry",
+      guide: {
+        what: "The standard 12-field form for adding a single new lead manually or editing an existing lead.",
+        why: "Captures clean, standardized contact details and links every lead to an approved Source and Enquiry Type before outreach starts.",
+        how: "Select a Source ID from LSM-01 (or click + to add a new source), enter Company Name, Contact Person, Mobile/Email, Enquiry Type from ETP-01, and save with Ctrl+S or Save Lead.",
+        action: "Provide at least one valid Mobile Number or Email ID so the lead enters the calling queue immediately.",
+        after: "The system automatically checks duplicates and contact usability, preserves your original entry snapshot, and routes the lead to New / Uncontacted, Duplicate Review, or Data Correction.",
+        example: "Saving 'M/s Alpha Logistics (P) Ltd.' with a valid 10-digit mobile creates a new LD-* record marked Format Checked Only (not yet Verified) and sends it to New / Uncontacted."
+      },
+      relationship: {
+        source: "Manual user input saved into the central leads table (public.leads).",
+        masters: "LSM-01 (Lead Source Master — Source ID & Name) and ETP-01 (Enquiry Type Master — Enquiry Type Code & Name).",
+        auto: "Lead ID (LD-YYYYMM-XXXX), Source Name, Enquiry Type Name, Company Name normalization fingerprint, contact format status, and Original Entry Snapshot.",
+        prev: "Entry point for manual leads (also opened when clicking Edit inside a Lead Detail screen).",
+        next: "Routes automatically to New / Uncontacted (usable contact), Data Correction (missing/invalid contact), or Duplicate Review (matching source ref, mobile, email, or company name)."
+      }
+    },
+    upload: {
+      title: "Excel Upload",
+      guide: {
+        what: "Bulk import tool that reads the standard Lead Import Excel template and screens every row before saving.",
+        why: "Prevents duplicate records, bad source codes, and unusable contacts from polluting the CRM database during bulk imports.",
+        how: "Download the Excel Template, fill in your rows using the dropdowns, choose the .xlsx file, inspect the automatic preview & Full Report, then commit the import.",
+        action: "Review the validation report carefully and download the Excel Validation Report if any rows are flagged.",
+        after: "Clean leads route to New / Uncontacted, duplicates route to Duplicate Review (never auto-merged or deleted), repeated exact/source-ref rows are skipped, and missing contacts route to Data Correction.",
+        example: "Uploading 100 rows where 3 match an existing mobile number saves 97 leads appropriately and puts the 3 matches in Duplicate Review for manual checking."
+      },
+      relationship: {
+        source: "Uploaded .xlsx file validated server-side against existing records in public.leads.",
+        masters: "LSM-01 (Lead Source Master — VLOOKUP source validation) and ETP-01 (Enquiry Type Master — dropdown options).",
+        auto: "Row-by-row duplicate classification (exact, source ref, mobile/email, fuzzy company name), format status, Lead ID generation, and downloadable validation report.",
+        prev: "External spreadsheets prepared using the built-in Lead_Import_Template.xlsx.",
+        next: "Clean rows → New / Uncontacted; Duplicate/possible rows → Duplicate Review; Missing/invalid rows → Data Correction."
+      }
+    },
+    register: {
+      title: "All Leads Register",
+      guide: {
+        what: "A clean, read-focused central table showing all non-discarded leads with search, filters, pagination, and Excel export.",
+        why: "Gives a fast, uncluttered master view to look up any lead regardless of stage without showing every processing button on every row.",
+        how: "Use the search box, Source/Enquiry/Employee/Date/Follow-up filters, and pagination controls to find records. Click View Details to open the full Lead Detail / Action Workspace.",
+        action: "Open View Details to act on a lead, export filtered rows to Excel, or use authorized bulk delete when cleaning records.",
+        after: "Opening a lead shows its separated status indicators and stage-appropriate actions; exporting downloads only rows matching your active filters.",
+        example: "Filter by Source = SRC-001 and Follow-up = Overdue Only, then click Export Filtered .xlsx to share the call sheet."
+      },
+      relationship: {
+        source: "Central leads table (public.leads), filtered live by company_id and active criteria.",
+        masters: "LSM-01 (Source filter), ETP-01 (Enquiry Type filter), EMP-01 (Assigned Employee filter).",
+        auto: "Current Stage badge, pagination counts, and live sidebar totals.",
+        prev: "Receives all saved records from Lead Entry, Excel Upload, and Lead Summary drill-downs.",
+        next: "Clicking View Details opens the Lead Detail / Action Workspace for that lead."
+      }
+    },
+    duplicate_review: {
+      title: "Duplicate Review",
+      guide: {
+        what: "Side-by-side comparison screen showing incoming leads flagged as possible or confirmed duplicates against existing leads.",
+        why: "Protects existing CRM history — the ERP never automatically merges or deletes leads based only on name, phone, or email similarity.",
+        how: "Review matching and differing fields side by side. Choose Merge New Information (selecting only the fields to copy), Mark Unique, Discard Duplicate, or Bulk Discard Confirmed Duplicates.",
+        action: "Confirm whether the incoming record is truly a duplicate before choosing an action.",
+        after: "Mark Unique routes the lead to New / Uncontacted (or Data Correction if contacts are unusable). Merge updates only selected fields on the existing lead and logs history. Discard keeps an audit trail.",
+        example: "If 'Balaji Transprt' matches 'Balaji Transport' with a new office address, tick only Address and click Merge New Information."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = DUPLICATE_REVIEW paired with their matched existing lead.",
+        masters: "LSM-01 (Lead Source Master) and ETP-01 (Enquiry Type Master) shown for comparison.",
+        auto: "Normalized company name check, mobile/email exact check, fuzzy spelling match, and field-by-field diff highlights.",
+        prev: "Sent here automatically by Lead Entry or Excel Upload when duplicates or fuzzy matches are detected.",
+        next: "Mark Unique → New / Uncontacted (or Data Correction); Merge/Discard → incoming marked Discarded with audit log on existing record."
+      }
+    },
+    data_correction: {
+      title: "Data Correction Queue",
+      guide: {
+        what: "Queue of leads that cannot be contacted yet because both phone and email are missing, malformed, or confirmed invalid.",
+        why: "Keeps invalid records out of the calling team's active queue while giving data operators a dedicated place to fix them.",
+        how: "Click Fix & Route beside a lead, check the flagged reason, enter a valid phone number or email address, and save.",
+        action: "Supply at least one usable contact detail (valid 10-digit mobile, alternate phone, or valid email).",
+        after: "Once a usable contact is saved, the lead automatically leaves this queue and moves to New / Uncontacted (marked Format Checked Only — never auto-verified).",
+        example: "A lead marked 'Invalid Number' after a disconnected call is updated with an alternate landline and moves back to New / Uncontacted."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = DATA_CORRECTION.",
+        masters: "LSM-01 (Lead Source) and ETP-01 (Enquiry Type) context retained.",
+        auto: "Correction reason, format validation status, and automatic routing after fix.",
+        prev: "From Lead Entry/Excel Upload (missing or unusable contact details), or from Call/Email Activity when the last usable contact is confirmed invalid.",
+        next: "Moves automatically to New / Uncontacted once at least one usable mobile or email is provided."
+      }
+    },
+    new_uncontacted: {
+      title: "New / Uncontacted Leads",
+      guide: {
+        what: "Active queue of clean, unique leads with at least one usable phone number or email that have not been contacted yet.",
+        why: "Gives callers a focused starting list with zero duplicates, zero broken contacts, and zero imported-remark confusion.",
+        how: "Click Start Contact Activity (or View Details) to open the lead, call the primary phone first (or email if no phone), and record the actual outcome.",
+        action: "Log your real Call, Email, or Visit outcome — imported remarks never count as contact activity.",
+        after: "Connected/Response Received moves the lead to Responded Leads; No Answer/Busy/Sent moves it to Awaiting Response; Invalid Number with no alternate contact moves it to Data Correction.",
+        example: "Call the listed mobile number, choose 'No Answer', set tomorrow's follow-up date, and click Save & Next Lead to move to the next lead."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = NEW_UNCONTACTED.",
+        masters: "LSM-01 (Source), ETP-01 (Enquiry Type), EMP-01 (Assigned Employee).",
+        auto: "Recommended channel (Call First vs Email), contact format status, and automatic next-stage routing on save.",
+        prev: "Receives clean leads from Lead Entry, Excel Upload, Duplicate Review (Mark Unique), and Data Correction (Fix & Route).",
+        next: "Responded Leads (Connected / Response / Person Met), Awaiting Response (No Answer / Busy / Sent / Callback), or Data Correction (no usable contact left)."
+      }
+    },
+    awaiting_response: {
+      title: "Awaiting Response",
+      guide: {
+        what: "Follow-up tracker for leads where an outreach attempt was made (or deferred) and you are still waiting for a live response.",
+        why: "Prevents leads from falling through the cracks by surfacing next follow-up timestamps and highlighting overdue leads.",
+        how: "Click Record Response (or View Details) when attempting the next call, email, or visit. Log the real outcome and update the follow-up plan.",
+        action: "Work overdue rows first and record every outreach attempt so history stays complete.",
+        after: "When the prospect connects or responds, the lead moves automatically to Responded Leads and marks that contact Verified Working. If all contacts fail, it moves to Data Correction.",
+        example: "An email was sent 2 days ago and is now overdue; call the contact, log 'Connected', and the lead automatically moves to Responded Leads."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage IN (AWAITING_RESPONSE, DEFERRED).",
+        masters: "EMP-01 (Assigned Employee), LSM-01 (Source), ETP-01 (Enquiry Type).",
+        auto: "Overdue follow-up indicator, last real communication outcome, and contact verification status.",
+        prev: "Sent here from New / Uncontacted after No Answer/Busy/Sent/Callback, or from Closure when Deferred with a future date.",
+        next: "Responded Leads (on real response), Data Correction (if no usable contact remains), or stays here with updated follow-up."
+      }
+    },
+    responded: {
+      title: "Responded Leads",
+      guide: {
+        what: "List of leads with a confirmed real communication outcome (Connected call, Email response, or Visit person met).",
+        why: "Separates real conversations from uncontacted leads so the team verifies company name, contact person, designation, and business need before qualification.",
+        how: "Click Verify Information (or View Details), confirm or update the company/contact details, note business requirements, and set Verification Status.",
+        action: "Check Original vs Current values carefully before moving the lead to Lead Qualification.",
+        after: "Saving preserves the original imported snapshot, logs every changed field to History, and moves the lead to Lead Qualification.",
+        example: "After speaking to Ramesh Sharma, update his designation to 'Logistics Head' and requirement to '20 FTL loads/month', then save to send to Qualification."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = RESPONDED.",
+        masters: "LSM-01 (Source), ETP-01 (Enquiry Type), EMP-01 (Assigned Employee).",
+        auto: "Latest verified activity outcome, Contact Verification = Verified Working (only from real activity), and Original Snapshot preservation.",
+        prev: "Moved here automatically from New / Uncontacted or Awaiting Response when a real connection/response is logged.",
+        next: "Moves to Lead Qualification after Verify Information is saved."
+      }
+    },
+    qualification: {
+      title: "Lead Qualification",
+      guide: {
+        what: "Decision stage for verified leads where you assign an action plan, owner, and final qualification outcome.",
+        why: "Ensures only genuine business opportunities move to Qualified Leads while non-fits are closed with clear, auditable reasons.",
+        how: "Click Action Plan & Outcome (or View Details). Review verified details and choose Qualified, Disqualified (reason required), or Deferred (follow-up date required).",
+        action: "Record a clear next action or closure outcome — never leave verified leads unactioned.",
+        after: "Qualified moves to Qualified Leads; Disqualified moves to Disqualified Leads with mandatory reason; Deferred moves to Deferred Leads (and remains tracked in Awaiting Response).",
+        example: "Mark a domestic FTL buyer as Qualified with remark 'Ready for enquiry', or mark an international-only shipper as Disqualified ('Outside Service Area')."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = QUALIFICATION.",
+        masters: "EMP-01 (Assigned Owner), ETP-01 (Enquiry Type), LSM-01 (Source).",
+        auto: "Original vs Current change audit trail, verification status, and outcome timestamp.",
+        prev: "Received from Responded Leads after Verify Information.",
+        next: "Qualified Leads, Disqualified Leads, or Deferred Leads depending on the chosen outcome."
+      }
+    },
+    qualified: {
+      title: "Qualified Leads",
+      guide: {
+        what: "Archive of verified leads marked as Qualified business opportunities.",
+        why: "Provides a clean handoff list of sales-ready prospects separate from active calling queues.",
+        how: "Click View Details or View History to inspect the full contact verification and activity timeline. Authorized users may Reopen with a mandatory reason if circumstances change.",
+        action: "Review details for downstream enquiry/quotation conversion or export the qualified list.",
+        after: "Reopening requires a reason and records an immutable audit event before returning the lead to the chosen active stage.",
+        example: "Export Qualified Leads for the week to share confirmed prospects with the sales team."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = QUALIFIED.",
+        masters: "LSM-01 (Source), ETP-01 (Enquiry Type), EMP-01 (Assigned Owner).",
+        auto: "Closure outcome, timestamp, actor name, and full historical activity log.",
+        prev: "Moved here from Lead Qualification when outcome = Qualified.",
+        next: "Downstream enquiry/quotation work, or back to Qualification/Responded if explicitly reopened with a reason."
+      }
+    },
+    disqualified: {
+      title: "Disqualified Leads",
+      guide: {
+        what: "Closed leads that were ruled out with a mandatory disqualification reason.",
+        why: "Prevents repeated calling of non-fit records while keeping an audit trail for reporting and future duplicate detection.",
+        how: "Inspect the disqualification reason and history. Authorized managers can click Reopen and enter a reason if the prospect becomes relevant later.",
+        action: "No outreach needed unless an authorized reopen is requested.",
+        after: "Reopening records the reason and returns the lead to the selected active workflow stage.",
+        example: "A prospect previously disqualified for 'No Requirement' calls back six months later — reopen with reason 'Client requested domestic quote'."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = DISQUALIFIED.",
+        masters: "LSM-01 (Source), ETP-01 (Enquiry Type), EMP-01 (Assigned Owner).",
+        auto: "Disqualification reason, remarks, closed-by user, and timestamp.",
+        prev: "Moved here from Lead Qualification when outcome = Disqualified.",
+        next: "Remains closed for audit & duplicate protection; returns to active processing only on authorized Reopen."
+      }
+    },
+    deferred: {
+      title: "Deferred Leads",
+      guide: {
+        what: "Leads paused temporarily because the prospect requested a later follow-up date (e.g., next quarter).",
+        why: "Keeps future opportunities organized without losing track of the agreed follow-up date.",
+        how: "Review the scheduled follow-up date, click View History or View Details to log a follow-up when due, or click Reopen to move back to active processing.",
+        action: "Monitor upcoming dates and follow up when the scheduled date arrives.",
+        after: "Logging a real activity or reopening moves the lead back into the active workflow automatically.",
+        example: "A client says 'Check back in April after our new budget' — defer to April 1 so it stays tracked here and inside Awaiting Response."
+      },
+      relationship: {
+        source: "Leads in public.leads with workflow_stage = DEFERRED.",
+        masters: "EMP-01 (Assigned Owner), LSM-01 (Source), ETP-01 (Enquiry Type).",
+        auto: "Follow-up date, overdue status if date passes, and deferral reason.",
+        prev: "Moved here from Lead Qualification when outcome = Deferred with a required follow-up date.",
+        next: "Returns to Awaiting Response / Responded when contacted, or Qualification on authorized Reopen."
+      }
+    },
+    detail: {
+      title: "Lead Detail / Action Workspace",
+      guide: {
+        what: "Focused single-lead workspace combining Contact Information, Activity Entry, Follow-up Plan, Verification Details, and Activity History.",
+        why: "Replaces cluttered row buttons with one calm place where every status dimension is shown separately and accurately.",
+        how: "Switch between the 5 sub-tabs to inspect contact format vs verification, log real Call/Email/Visit activities, update follow-ups, verify details, or review history. Use Save & Next Lead to work through a queue sequentially.",
+        action: "Log actual communication outcomes and save changes — automatic routing handles the next stage.",
+        after: "Saving updates the central lead record, writes an immutable history entry, refreshes counts, and optionally loads the next lead in your current list.",
+        example: "Open the first lead in New / Uncontacted, log 'Call: Connected', click Save & Next Lead, and the next uncontacted lead loads automatically."
+      },
+      relationship: {
+        source: "Single record from public.leads plus linked activity entries (ldm_lead_activities) and audit log (ldm_lead_history).",
+        masters: "LSM-01 (Source), ETP-01 (Enquiry Type), EMP-01 (Assigned Employee).",
+        auto: "Separated Format Validation, Contact Verification, Communication Outcome, Lead Stage, and Qualification Outcome indicators.",
+        prev: "Opened via View Details or stage action buttons from any register or processing queue.",
+        next: "Automatic routing moves the lead to the next appropriate queue on activity save, verification save, or closure outcome save."
+      }
+    }
+  };
 
   const DEFAULT_OUTCOMES_BY_METHOD = {
     Call: ["Connected", "No Answer", "Busy", "Switched Off", "Not Reachable", "Invalid Number", "Wrong Number", "Callback Requested"],
@@ -88,14 +353,14 @@
   ];
 
   function normalizeUiTab(raw) {
-    const k = String(raw || "entry").trim().toLowerCase();
+    const k = String(raw || "summary").trim().toLowerCase();
     if (k === "duplicates") return "duplicate_review";
     if (k === "rejected") return "data_correction";
-    return WORKFLOW_TABS.some((t) => t.key === k) ? k : "entry";
+    return WORKFLOW_TABS.some((t) => t.key === k) ? k : "summary";
   }
 
   function isListTab(t) {
-    return ["register", "data_correction", "new_uncontacted", "awaiting_response", "responded", "qualification", "qualified", "disqualified"].includes(t);
+    return ["register", "data_correction", "new_uncontacted", "awaiting_response", "responded", "qualification", "qualified", "disqualified", "deferred"].includes(t);
   }
 
   function stageBadgeHtml(stage) {
@@ -174,7 +439,7 @@
     if (!host) return;
 
     const state = {
-      tab: normalizeUiTab(opts.initialTab || "entry"),
+      tab: normalizeUiTab(opts.initialTab || "summary"),
       sources: [],
       enquiryTypes: [],
       employees: [],
@@ -184,10 +449,15 @@
         verificationStatuses: DEFAULT_VERIFICATION_STATUSES
       },
       counts: emptyCounts(),
+      summary: null,
       rows: [],
       dupPairs: [],
       selectedIds: new Set(),
       filters: emptyFilters(),
+      page: 1,
+      pageSize: 50,
+      pagination: { page: 1, pageSize: 50, total: 0, totalPages: 1 },
+      detail: null,
       draft: emptyDraft(),
       alert: null,
       editingId: null,
@@ -296,6 +566,12 @@
     }
 
     async function loadTabData(tabKey = state.tab) {
+      if (tabKey === "summary") {
+        const d = await apiJson("/api/ldm-leads/summary");
+        state.summary = d;
+        if (d.counts) state.counts = Object.assign(emptyCounts(), d.counts);
+        return;
+      }
       if (tabKey === "duplicate_review") {
         const qs = new URLSearchParams();
         if (state.filters.q) qs.set("q", state.filters.q);
@@ -307,10 +583,116 @@
       }
       if (!isListTab(tabKey)) return;
       const qs = buildFilterQuery(tabKey);
+      qs.set("page", String(state.page || 1));
+      qs.set("pageSize", String(state.pageSize || 50));
       const d = await apiJson(`/api/ldm-leads?${qs.toString()}`);
       state.rows = d.leads || [];
+      if (d.pagination) {
+        state.pagination = d.pagination;
+        state.page = d.pagination.page;
+      } else {
+        state.pagination = { page: 1, pageSize: state.pageSize, total: state.rows.length, totalPages: 1 };
+      }
       state.selectedIds.clear();
       if (d.counts) state.counts = Object.assign(emptyCounts(), d.counts);
+    }
+
+    async function openLeadDetail(leadId, preferredSubTab = "") {
+      const row = state.rows.find((r) => Number(r.lead_id) === Number(leadId));
+      if (!row) return;
+      const defaultSub = preferredSubTab
+        || (state.tab === "new_uncontacted" || state.tab === "awaiting_response" ? "activity"
+          : (state.tab === "responded" ? "verification"
+            : (state.tab === "qualification" ? "followup"
+              : (["qualified", "disqualified", "deferred"].includes(state.tab) ? "history" : "contact"))));
+      state.detail = {
+        lead: row,
+        subTab: defaultSub,
+        activities: [],
+        history: [],
+        originalSnapshot: row.original_snapshot || null,
+        loading: true
+      };
+      render();
+      try {
+        const d = await apiJson(`/api/ldm-leads/${row.lead_id}/history`);
+        if (state.detail && Number(state.detail.lead.lead_id) === Number(row.lead_id)) {
+          state.detail.activities = d.activities || [];
+          state.detail.history = d.history || [];
+          state.detail.originalSnapshot = d.originalSnapshot || row.original_snapshot || null;
+          if (d.lead) state.detail.lead = d.lead;
+          state.detail.loading = false;
+          render();
+        }
+      } catch (e) {
+        if (state.detail) { state.detail.loading = false; render(); }
+        setStatus(e.message, "error");
+      }
+    }
+
+    function openGuideModal(screenKey) {
+      closeModal();
+      const doc = SCREEN_DOCS[screenKey] || SCREEN_DOCS.summary;
+      const g = doc.guide;
+      const bg = document.createElement("div");
+      bg.className = "ldm4-modal-bg";
+      bg.id = "ldm4Modal";
+      bg.style.zIndex = "320000";
+      bg.innerHTML = `
+        <div class="ldm4-modal is-wide" role="dialog" aria-modal="true" style="z-index:320001;">
+          <div class="ldm4-modal-head">
+            <h4>Guide · ${esc(doc.title)} (LDM-01)</h4>
+            <button type="button" class="ldm4-btn is-xs" data-x="1">×</button>
+          </div>
+          <div class="ldm4-modal-body">
+            <div class="ldm4-doc-list">
+              <div class="ldm4-doc-block"><h5>What is this screen?</h5><p>${esc(g.what)}</p></div>
+              <div class="ldm4-doc-block"><h5>Why is it needed?</h5><p>${esc(g.why)}</p></div>
+              <div class="ldm4-doc-block"><h5>How to use it?</h5><p>${esc(g.how)}</p></div>
+              <div class="ldm4-doc-block"><h5>What action should you take?</h5><p>${esc(g.action)}</p></div>
+              <div class="ldm4-doc-block"><h5>What happens after saving?</h5><p>${esc(g.after)}</p></div>
+              <div class="ldm4-doc-block" style="border-left-color:#16a34a;background:#f0fdf4;"><h5>Practical Example</h5><p>${esc(g.example)}</p></div>
+            </div>
+          </div>
+          <div class="ldm4-modal-foot">
+            <button type="button" class="ldm4-btn is-primary" data-x="1">Got It</button>
+          </div>
+        </div>
+      `;
+      bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
+      document.body.appendChild(bg);
+    }
+
+    function openRelationshipModal(screenKey) {
+      closeModal();
+      const doc = SCREEN_DOCS[screenKey] || SCREEN_DOCS.summary;
+      const r = doc.relationship;
+      const bg = document.createElement("div");
+      bg.className = "ldm4-modal-bg";
+      bg.id = "ldm4Modal";
+      bg.style.zIndex = "320000";
+      bg.innerHTML = `
+        <div class="ldm4-modal is-wide" role="dialog" aria-modal="true" style="z-index:320001;">
+          <div class="ldm4-modal-head">
+            <h4>Relationship · ${esc(doc.title)} (LDM-01)</h4>
+            <button type="button" class="ldm4-btn is-xs" data-x="1">×</button>
+          </div>
+          <div class="ldm4-modal-body">
+            <div class="ldm4-doc-list">
+              <div class="ldm4-doc-block"><h5>Where does the displayed data come from?</h5><p>${esc(r.source)}</p></div>
+              <div class="ldm4-doc-block"><h5>Connected Master Data Forms</h5><p>${esc(r.masters)}</p></div>
+              <div class="ldm4-doc-block"><h5>Auto-Populated Fields</h5><p>${esc(r.auto)}</p></div>
+              <div class="ldm4-doc-block"><h5>Previous Screen Sending Records Here</h5><p>${esc(r.prev)}</p></div>
+              <div class="ldm4-doc-block" style="border-left-color:#2563eb;background:#eff6ff;"><h5>Next Screen &amp; Routing Conditions</h5><p>${esc(r.next)}</p></div>
+            </div>
+          </div>
+          <div class="ldm4-modal-foot">
+            <button type="button" class="ldm4-btn is-primary" data-x="1">Close</button>
+          </div>
+        </div>
+      `;
+      bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
+      document.body.appendChild(bg);
     }
 
     async function loadList(statusOrTab) {
@@ -488,115 +870,117 @@
     function render() {
       const layoutKey = getSavedLayout();
       const activeMeta = WORKFLOW_TABS.find((t) => t.key === state.tab) || WORKFLOW_TABS[0];
-      const tabLabel = state.tab === "entry"
-        ? (state.editingId ? `Edit Lead · ${state.draft.lead_code}` : "New Record | Lead ID: Auto | ACTIVE")
-        : (state.tab === "upload" ? "Automatic Excel Import & Validation Report"
-          : `${activeMeta.label.replace(/^\d+\.\s*/, "")}: ${activeMeta.countKey ? (state.counts[activeMeta.countKey] || 0) : state.rows.length}`);
+      const docKey = state.detail ? "detail" : state.tab;
+      const screenTitle = state.detail
+        ? `${state.detail.lead.lead_code} — ${state.detail.lead.business_name || "Lead Details"}`
+        : (state.tab === "entry" && state.editingId ? `Edit Lead · ${state.draft.lead_code}` : activeMeta.label);
+      const screenSub = state.detail
+        ? `Detail & Action Workspace · ${activeMeta.label}`
+        : (activeMeta.sub || "");
 
       host.innerHTML = `
         <section class="smx-shell ldm4-shell" data-form-code="LDM-01">
-          <!-- 1. TOP NAVY BAR (Matches Standard Masters) -->
+          <!-- 1. TOP NAVY BAR -->
           <header class="smx-topbar">
             <div class="smx-title-group">
               <span class="smx-code">LDM-01</span>
               <h2>Lead Management</h2>
               <span class="smx-top-sep">|</span>
-              <span class="smx-count">${state.counts.all} Total · ${state.counts.new_uncontacted} New · ${state.counts.duplicate_review} Dup · ${state.counts.data_correction} Corr · ${state.counts.overdue} Overdue</span>
+              <span class="smx-count">02 CRM · ${state.counts.all} Total Leads</span>
             </div>
             <div class="smx-top-actions">
-              <button type="button" class="smx-btn-top" id="ldm4RefreshBtn" title="Refresh Lead Workflow Counts">Refresh</button>
+              <button type="button" class="smx-btn-top" id="ldm4RefreshBtn" title="Refresh counts and view">Refresh</button>
               <button type="button" class="smx-btn-top is-close" id="ldm4CloseBtn">Close</button>
             </div>
           </header>
 
-          <!-- 2. 11-TAB WORKFLOW BAR (Status-based views over central leads table) -->
-          <nav class="ldm4-wf-bar" role="tablist" aria-label="Lead Management Workflow Tabs">
-            ${WORKFLOW_TABS.map((t) => {
-              const cnt = t.countKey ? Number(state.counts[t.countKey] || 0) : null;
-              const extraAwaiting = t.key === "awaiting_response" && state.counts.deferred > 0
-                ? cnt + Number(state.counts.deferred || 0)
-                : cnt;
-              return `
-                <button type="button" role="tab" aria-selected="${state.tab === t.key ? "true" : "false"}"
-                  class="ldm4-wf-tab ${t.tone || ""} ${state.tab === t.key ? "is-active" : ""}" data-tab="${esc(t.key)}">
-                  <span>${esc(t.label)}</span>
-                  ${extraAwaiting !== null ? `<span class="ldm4-wf-cnt">${extraAwaiting}</span>` : ""}
-                </button>
-              `;
-            }).join("")}
-          </nav>
+          <!-- 2. PERMANENT LEFT SIDEBAR + CLEAN RIGHT WORKSPACE -->
+          <div class="ldm4-workspace">
+            <aside class="ldm4-sidebar" aria-label="LDM-01 Navigation" data-missing-skip="1">
+              ${SIDEBAR_GROUPS.map((grp) => `
+                <div class="ldm4-nav-grp">
+                  <div class="ldm4-nav-grp-title">${esc(grp.title)}</div>
+                  ${grp.keys.map((k) => {
+                    const t = WORKFLOW_TABS.find((x) => x.key === k);
+                    if (!t) return "";
+                    const cnt = t.countKey ? Number(state.counts[t.countKey] || 0) : null;
+                    const displayCnt = t.key === "awaiting_response"
+                      ? cnt + Number(state.counts.deferred || 0)
+                      : cnt;
+                    const isAct = state.tab === t.key && !state.detail;
+                    return `
+                      <button type="button" class="ldm4-nav-item ${isAct ? "is-active" : ""}" data-tab="${esc(t.key)}" aria-current="${isAct ? "page" : "false"}">
+                        <span>${esc(t.label)}</span>
+                        ${displayCnt !== null ? `<span class="ldm4-nav-cnt ${t.tone || ""}">${displayCnt}</span>` : ""}
+                      </button>
+                    `;
+                  }).join("")}
+                </div>
+              `).join("")}
+            </aside>
 
-          <!-- 3. WHITE ZOHO SUB-HEADER -->
-          <div class="erp-uni-subheader">
-            <div class="erp-uni-sub-left">
-              <span class="erp-uni-breadcrumb">
-                <span class="erp-uni-bc-grp">CRM</span>
-                <span class="erp-uni-bc-sep">/</span>
-                <span>LDM-01 Lead Management</span>
-              </span>
-              <span class="erp-uni-status-pill is-active">${esc(tabLabel)}</span>
-              ${state.counts.overdue > 0 ? `<button type="button" class="ldm4-btn is-danger is-xs" id="ldm4OverdueJumpBtn">${state.counts.overdue} Overdue Follow-up(s)</button>` : ""}
-            </div>
-            <div class="erp-uni-sub-right">
-              <label class="erp-uni-layout-wrap" title="Switch Form Layout">
-                <span class="erp-uni-layout-lbl">Layout:</span>
-                <select class="erp-uni-layout-sel" id="ldm4LayoutSel">
-                  ${LAYOUT_OPTIONS.map((o) => `<option value="${esc(o.key)}" ${o.key === layoutKey ? "selected" : ""}>${esc(o.label)}</option>`).join("")}
-                </select>
-              </label>
-              <button type="button" class="erp-uni-sub-btn" id="ldm4TplBtn">Excel Template</button>
-              ${state.tab !== "register" ? `<button type="button" class="erp-uni-sub-btn is-back" data-tab="register">All Leads Register</button>` : ""}
+            <div class="ldm4-main" ${state.tab === "entry" && !state.detail ? "" : 'data-missing-skip="1"'}>
+              <!-- Clean white screen header with mandatory Guide & Relationship buttons -->
+              <div class="ldm4-screen-bar" data-missing-skip="1">
+                <div class="ldm4-screen-title-wrap">
+                  ${state.detail ? `<button type="button" class="ldm4-btn is-xs" id="ldm4BackToList">← Back</button>` : ""}
+                  <div>
+                    <h3 class="ldm4-screen-title">${esc(screenTitle)}</h3>
+                    ${screenSub ? `<div class="ldm4-screen-sub">${esc(screenSub)}</div>` : ""}
+                  </div>
+                </div>
+                <div class="ldm4-screen-actions">
+                  ${state.tab === "entry" && !state.detail ? `
+                    <label class="erp-uni-layout-wrap" title="Switch Form Layout">
+                      <span class="erp-uni-layout-lbl">Layout:</span>
+                      <select class="erp-uni-layout-sel" id="ldm4LayoutSel">
+                        ${LAYOUT_OPTIONS.map((o) => `<option value="${esc(o.key)}" ${o.key === layoutKey ? "selected" : ""}>${esc(o.label)}</option>`).join("")}
+                      </select>
+                    </label>
+                  ` : ""}
+                  ${state.tab === "upload" && !state.detail ? `<button type="button" class="erp-uni-sub-btn" id="ldm4TplBtn">Excel Template</button>` : ""}
+                  <button type="button" class="ldm4-btn-meta is-guide" data-guide="${esc(docKey)}" title="Open plain-language screen guide">Guide</button>
+                  <button type="button" class="ldm4-btn-meta is-rel" data-rel="${esc(docKey)}" title="Open master data & routing relationships">Relationship</button>
+                </div>
+              </div>
+
+              <div id="ldm4Status" class="ldm4-notice is-${esc(state.statusKind)}" ${state.statusMsg ? "" : "hidden"}>
+                ${state.statusMsg ? `<span>${esc(state.statusMsg)}</span><button type="button" class="ldm4-btn is-xs" id="ldm4StatusX">×</button>` : ""}
+              </div>
+
+              <div class="ldm4-body" id="ldm4Body" ${state.tab === "entry" && !state.detail ? "" : 'data-missing-skip="1"'}></div>
             </div>
           </div>
-
-          <div id="ldm4Status" class="ldm4-notice is-${esc(state.statusKind)}" ${state.statusMsg ? "" : "hidden"}>
-            ${state.statusMsg ? `<span>${esc(state.statusMsg)}</span><button type="button" class="ldm4-btn is-xs" id="ldm4StatusX">×</button>` : ""}
-          </div>
-
-          <div class="ldm4-body" id="ldm4Body"></div>
-
-          <!-- 4. FIXED BOTTOM TALLY SHORTCUT BAR -->
-          <footer class="smx-footer erp-uni-shortcut-bar">
-            <div class="erp-uni-sc-group">
-              ${state.tab === "entry" ? `<button type="button" class="erp-uni-sc-btn is-primary" id="ldm4ScSave">[Ctrl+S] Save Lead</button><button type="button" class="erp-uni-sc-btn" id="ldm4ScClear">[Esc] Clear</button>` : ""}
-              <button type="button" class="erp-uni-sc-btn" data-tab="entry">[F4] Lead Entry</button>
-              <button type="button" class="erp-uni-sc-btn" data-tab="register">[F5] All Leads (${state.counts.all})</button>
-              <button type="button" class="erp-uni-sc-btn" data-tab="duplicate_review">Duplicates (${state.counts.duplicate_review})</button>
-              <button type="button" class="erp-uni-sc-btn" data-tab="data_correction">Correction (${state.counts.data_correction})</button>
-              <button type="button" class="erp-uni-sc-btn" data-tab="new_uncontacted">New (${state.counts.new_uncontacted})</button>
-              <button type="button" class="erp-uni-sc-btn" data-tab="awaiting_response">Awaiting (${state.counts.awaiting_response + state.counts.deferred})</button>
-              <button type="button" class="erp-uni-sc-btn" data-tab="qualified">Qualified (${state.counts.qualified})</button>
-            </div>
-          </footer>
         </section>
       `;
 
-      applyLayout(layoutKey);
+      if (state.tab === "entry" && !state.detail) applyLayout(layoutKey);
       host.querySelector("#ldm4LayoutSel")?.addEventListener("change", (e) => applyLayout(e.target.value));
       host.querySelector("#ldm4StatusX")?.addEventListener("click", () => setStatus(""));
       host.querySelector("#ldm4TplBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/excel/template.xlsx", "Lead_Import_Template.xlsx"));
       host.querySelector("#ldm4CloseBtn")?.addEventListener("click", () => window.erpWindowManager?.close?.("LDM-01"));
+      host.querySelector("#ldm4BackToList")?.addEventListener("click", async () => {
+        state.detail = null;
+        try { await loadTabData(state.tab); } catch {}
+        render();
+      });
       host.querySelector("#ldm4RefreshBtn")?.addEventListener("click", async () => {
         try {
           await loadMeta();
           await loadTabData(state.tab);
-          setStatus("Lead workflow refreshed.", "info");
-          render();
+          if (state.detail) await openLeadDetail(state.detail.lead.lead_id, state.detail.subTab);
+          else render();
+          setStatus("Lead data refreshed.", "info");
         } catch (e) { setStatus(e.message, "error"); }
-      });
-      host.querySelector("#ldm4OverdueJumpBtn")?.addEventListener("click", async () => {
-        state.tab = "register";
-        state.filters.pending_followup = "overdue";
-        state.filters.sort = "followup_asc";
-        try { await loadTabData("register"); } catch (e) { setStatus(e.message, "error"); }
-        render();
       });
 
       host.querySelectorAll("[data-tab]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const t = normalizeUiTab(btn.dataset.tab);
           state.tab = t;
+          state.detail = null;
           state.alert = null;
+          state.page = 1;
           state.selectedIds.clear();
           try {
             await loadTabData(t);
@@ -606,7 +990,9 @@
       });
 
       const body = host.querySelector("#ldm4Body");
-      if (state.tab === "entry") renderEntryTab(body);
+      if (state.detail) renderDetailWorkspace(body);
+      else if (state.tab === "summary") renderSummaryTab(body);
+      else if (state.tab === "entry") renderEntryTab(body);
       else if (state.tab === "upload") renderUploadTab(body);
       else if (state.tab === "duplicate_review") renderDuplicateReviewTab(body);
       else renderListTab(body, state.tab);
@@ -1265,18 +1651,633 @@
       });
     }
 
-    // ---------- WORKFLOW REGISTER TABS (All Leads / Data Correction / New / Awaiting / Responded / Qualification / Qualified / Disqualified) ----------
+    // ---------- OVERVIEW: DEDICATED LEAD SUMMARY ----------
+    function renderSummaryTab(body) {
+      const s = state.summary || { counts: state.counts, bySource: [], byEmployee: [], byDate: [] };
+      const c = Object.assign(emptyCounts(), s.counts || state.counts);
+      const kpis = [
+        { label: "Total Leads", val: c.all, tab: "register", hint: "All active records", cls: "" },
+        { label: "Duplicates", val: c.duplicate_review, tab: "duplicate_review", hint: "Pending review", cls: "is-warn" },
+        { label: "Missing Contacts", val: c.data_correction, tab: "data_correction", hint: "Data correction", cls: "is-danger" },
+        { label: "New Leads", val: c.new_uncontacted, tab: "new_uncontacted", hint: "Uncontacted", cls: "is-info" },
+        { label: "Pending Responses", val: c.awaiting_response + c.deferred, tab: "awaiting_response", hint: "Awaiting & deferred", cls: "is-warn" },
+        { label: "Overdue Follow-ups", val: c.overdue, tab: "awaiting_response", followup: "overdue", hint: "Past due date", cls: "is-danger" },
+        { label: "Responded Leads", val: c.responded, tab: "responded", hint: "Ready to verify", cls: "is-info" },
+        { label: "In Qualification", val: c.qualification, tab: "qualification", hint: "Action plan pending", cls: "is-info" },
+        { label: "Qualified Leads", val: c.qualified, tab: "qualified", hint: "Verified opportunities", cls: "is-success" },
+        { label: "Disqualified", val: c.disqualified, tab: "disqualified", hint: "Closed with reason", cls: "is-muted" },
+        { label: "Deferred Leads", val: c.deferred, tab: "deferred", hint: "Future follow-up", cls: "is-muted" }
+      ];
+      const numLink = (n, attrs) => `<button type="button" class="ldm4-cnt-link ${Number(n) === 0 ? "is-zero" : ""}" ${attrs}>${Number(n || 0)}</button>`;
+
+      body.innerHTML = `
+        <div class="ldm4-summary-wrap" data-missing-skip="1">
+          <div class="ldm4-kpi-grid">
+            ${kpis.map((k) => `
+              <button type="button" class="ldm4-kpi-card ${k.cls}" data-sum-nav="${esc(k.tab)}" ${k.followup ? `data-sum-fu="${esc(k.followup)}"` : ""}>
+                <span class="ldm4-kpi-label">${esc(k.label)}</span>
+                <span class="ldm4-kpi-val">${Number(k.val || 0)}</span>
+                <span class="ldm4-kpi-hint">${esc(k.hint)} →</span>
+              </button>
+            `).join("")}
+          </div>
+
+          <div class="ldm4-sum-grid">
+            <div class="ldm4-sum-card">
+              <div class="ldm4-sum-head"><span>Source-wise Summary (LSM-01)</span><span>${s.bySource.length} source(s)</span></div>
+              <table class="ldm4-sum-table">
+                <thead>
+                  <tr><th>Source</th><th class="num">Total</th><th class="num">New</th><th class="num">Dup</th><th class="num">Corr</th><th class="num">Wait</th><th class="num">Resp</th><th class="num">Qual</th></tr>
+                </thead>
+                <tbody>
+                  ${s.bySource.length ? s.bySource.map((r) => `
+                    <tr>
+                      <td><strong>${esc(r.source_code)}</strong> <span style="color:#64748b;">${esc(r.source_name)}</span></td>
+                      <td class="num">${numLink(r.total, `data-sum-src="${esc(r.source_code)}" data-sum-tab="register"`)}</td>
+                      <td class="num">${numLink(r.new_cnt, `data-sum-src="${esc(r.source_code)}" data-sum-tab="new_uncontacted"`)}</td>
+                      <td class="num">${numLink(r.duplicate_cnt, `data-sum-src="${esc(r.source_code)}" data-sum-tab="duplicate_review"`)}</td>
+                      <td class="num">${numLink(r.correction_cnt, `data-sum-src="${esc(r.source_code)}" data-sum-tab="data_correction"`)}</td>
+                      <td class="num">${numLink(r.awaiting_cnt, `data-sum-src="${esc(r.source_code)}" data-sum-tab="awaiting_response"`)}</td>
+                      <td class="num">${numLink(r.responded_cnt, `data-sum-src="${esc(r.source_code)}" data-sum-tab="responded"`)}</td>
+                      <td class="num">${numLink(r.qualified_cnt, `data-sum-src="${esc(r.source_code)}" data-sum-tab="qualified"`)}</td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="8" class="ldm4-empty">No leads yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="ldm4-sum-card">
+              <div class="ldm4-sum-head"><span>Employee-wise Summary (EMP-01)</span><span>${s.byEmployee.length} owner(s)</span></div>
+              <table class="ldm4-sum-table">
+                <thead>
+                  <tr><th>Employee</th><th class="num">Total</th><th class="num">New</th><th class="num">Wait</th><th class="num">Overdue</th><th class="num">Resp</th><th class="num">Qual</th></tr>
+                </thead>
+                <tbody>
+                  ${s.byEmployee.length ? s.byEmployee.map((r) => `
+                    <tr>
+                      <td><strong>${esc(r.employee_name)}</strong></td>
+                      <td class="num">${numLink(r.total, `data-sum-emp="${esc(r.employee_id)}" data-sum-tab="register"`)}</td>
+                      <td class="num">${numLink(r.new_cnt, `data-sum-emp="${esc(r.employee_id)}" data-sum-tab="new_uncontacted"`)}</td>
+                      <td class="num">${numLink(r.awaiting_cnt, `data-sum-emp="${esc(r.employee_id)}" data-sum-tab="awaiting_response"`)}</td>
+                      <td class="num">${numLink(r.overdue_cnt, `data-sum-emp="${esc(r.employee_id)}" data-sum-tab="awaiting_response" data-sum-fu="overdue"`)}</td>
+                      <td class="num">${numLink(r.responded_cnt, `data-sum-emp="${esc(r.employee_id)}" data-sum-tab="responded"`)}</td>
+                      <td class="num">${numLink(r.qualified_cnt, `data-sum-emp="${esc(r.employee_id)}" data-sum-tab="qualified"`)}</td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="7" class="ldm4-empty">No assigned leads yet.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="ldm4-sum-card">
+            <div class="ldm4-sum-head"><span>Date-wise Summary (Collection Date)</span><span>Latest ${s.byDate.length} day(s)</span></div>
+            <table class="ldm4-sum-table">
+              <thead>
+                <tr><th>Date</th><th class="num">Total</th><th class="num">New</th><th class="num">Duplicates</th><th class="num">Correction</th><th class="num">Qualified</th></tr>
+              </thead>
+              <tbody>
+                ${s.byDate.length ? s.byDate.map((r) => `
+                  <tr>
+                    <td class="ldm4-mono">${esc(r.date_key)}</td>
+                    <td class="num">${numLink(r.total, `data-sum-date="${esc(r.date_key)}" data-sum-tab="register"`)}</td>
+                    <td class="num">${numLink(r.new_cnt, `data-sum-date="${esc(r.date_key)}" data-sum-tab="new_uncontacted"`)}</td>
+                    <td class="num">${numLink(r.duplicate_cnt, `data-sum-date="${esc(r.date_key)}" data-sum-tab="duplicate_review"`)}</td>
+                    <td class="num">${numLink(r.correction_cnt, `data-sum-date="${esc(r.date_key)}" data-sum-tab="data_correction"`)}</td>
+                    <td class="num">${numLink(r.qualified_cnt, `data-sum-date="${esc(r.date_key)}" data-sum-tab="qualified"`)}</td>
+                  </tr>
+                `).join("") : `<tr><td colspan="6" class="ldm4-empty">No dated records yet.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- SIMPLIFIED STATUS HELPERS (Separated Dimensions) ----------
+    function separatedChip(label, tone) {
+      return `<span class="ldm4-chip ${tone || "is-slate"}">${esc(label)}</span>`;
+    }
+
+    function formatBadge(fmtStr) {
+      if (fmtStr === "Valid Format") return separatedChip("Valid Format", "is-blue");
+      if (fmtStr === "Invalid Format") return separatedChip("Invalid Format", "is-red");
+      return separatedChip("Missing", "is-slate");
+    }
+
+    function verifyBadge(verStr) {
+      if (verStr === "Verified Working") return separatedChip("Verified Working", "is-green");
+      if (/Invalid|Bounced/i.test(String(verStr || ""))) return separatedChip(verStr, "is-red");
+      return separatedChip("Unverified", "is-slate");
+    }
+
+    function outcomeDisplay(lead) {
+      return (lead.last_activity_at && lead.last_activity_outcome)
+        ? lead.last_activity_outcome
+        : "No Activity Logged";
+    }
+
+    function qualificationDisplay(lead) {
+      if (lead.workflow_stage === "QUALIFIED") return separatedChip("Qualified", "is-green");
+      if (lead.workflow_stage === "DISQUALIFIED") return separatedChip("Disqualified", "is-red");
+      if (lead.workflow_stage === "DEFERRED") return separatedChip("Deferred", "is-amber");
+      return separatedChip("Pending", "is-slate");
+    }
+
+    // ---------- DEDICATED LEAD DETAIL / ACTION WORKSPACE ----------
+    function renderDetailWorkspace(body) {
+      const det = state.detail;
+      const lead = det.lead;
+      const sub = det.subTab || "contact";
+      const curIdx = state.rows.findIndex((r) => Number(r.lead_id) === Number(lead.lead_id));
+      const nextLead = (curIdx >= 0 && curIdx + 1 < state.rows.length) ? state.rows[curIdx + 1] : null;
+      const outcomesByMethod = state.workflowMeta?.outcomesByMethod || DEFAULT_OUTCOMES_BY_METHOD;
+      const dqReasons = state.workflowMeta?.disqualifyReasons || DEFAULT_DISQUALIFY_REASONS;
+      const verStatuses = state.workflowMeta?.verificationStatuses || DEFAULT_VERIFICATION_STATUSES;
+      const isClosed = lead.workflow_stage === "QUALIFIED" || lead.workflow_stage === "DISQUALIFIED";
+      const defaultMethod = lead.has_usable_mobile ? "Call" : (lead.has_usable_email ? "Email" : "Visit");
+      const defaultDetail = defaultMethod === "Call"
+        ? (lead.mobile_number || lead.alternate_mobile || "")
+        : (defaultMethod === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
+
+      const subTabs = [
+        { k: "contact", label: "Contact Information" },
+        { k: "activity", label: "Activity Entry" },
+        { k: "followup", label: "Follow-up Plan & Outcome" },
+        { k: "verification", label: "Verification Details" },
+        { k: "history", label: `Activity History (${det.activities.length + det.history.length})` }
+      ];
+
+      let innerHtml = "";
+      if (sub === "contact") {
+        innerHtml = `
+          <div class="ldm4-detail-grid">
+            <div class="ldm4-kv"><label>Lead ID</label><div class="ldm4-mono">${esc(lead.lead_code)}</div></div>
+            <div class="ldm4-kv"><label>Source (LSM-01)</label><div>${esc(lead.source_code)} — ${esc(lead.source_name || "—")}</div></div>
+            <div class="ldm4-kv"><label>Source Reference</label><div>${esc(lead.source_record_ref || "—")}</div></div>
+            <div class="ldm4-kv"><label>Collection Date</label><div>${esc(lead.collection_date || "—")}</div></div>
+            <div class="ldm4-kv"><label>Company Name</label><div><strong>${esc(lead.business_name || "—")}</strong></div></div>
+            <div class="ldm4-kv"><label>Contact Person</label><div>${esc(lead.contact_person || "—")}${lead.contact_person_designation ? ` · ${esc(lead.contact_person_designation)}` : ""}</div></div>
+            <div class="ldm4-kv"><label>Primary Mobile</label><div>${esc(lead.mobile_number || "—")} &nbsp; ${formatBadge(lead.mobile_format_status || "Missing")}</div></div>
+            <div class="ldm4-kv"><label>Alternate Mobile</label><div>${esc(lead.alternate_mobile || "—")}</div></div>
+            <div class="ldm4-kv"><label>Primary Email</label><div>${esc(lead.email_id || "—")} &nbsp; ${formatBadge(lead.email_format_status || "Missing")}</div></div>
+            <div class="ldm4-kv"><label>Alternate Email</label><div>${esc(lead.alternate_email || "—")}</div></div>
+            <div class="ldm4-kv"><label>Enquiry Type (ETP-01)</label><div>${esc(lead.enquiry_type_code)} — ${esc(lead.enquiry_type_name)}</div></div>
+            <div class="ldm4-kv"><label>Assigned Owner (EMP-01)</label><div>${esc(lead.assigned_employee_name || "Unassigned")}</div></div>
+            <div class="ldm4-kv" style="grid-column:1 / -1;"><label>Address</label><div>${esc(lead.address || "—")}</div></div>
+            <div class="ldm4-kv" style="grid-column:1 / -1;"><label>Imported Remarks (Informational Only — Not Counted As Contact Activity)</label><div>${esc(lead.remarks || "—")}</div></div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="ldm4-btn is-xs" id="detEditEntryBtn">Edit in Lead Entry Form</button>
+            ${lead.workflow_stage === "DATA_CORRECTION" ? `<button type="button" class="ldm4-btn is-save is-xs" id="detQuickCorrectBtn">Fix Missing / Invalid Contact</button>` : ""}
+          </div>
+        `;
+      } else if (sub === "activity") {
+        innerHtml = `
+          <form id="detActForm" class="ldm4-form-grid" novalidate>
+            <div class="ldm4-field">
+              <label>Communication Date &amp; Time *</label>
+              <input type="datetime-local" id="dActAt" value="${esc(toDatetimeLocalValue(new Date().toISOString()))}" required>
+            </div>
+            <div class="ldm4-field">
+              <label>Method *</label>
+              <select id="dActMethod">
+                ${["Call", "Email", "Visit"].map((m) => `<option value="${m}" ${m === defaultMethod ? "selected" : ""}>${m}</option>`).join("")}
+              </select>
+            </div>
+            <div class="ldm4-field">
+              <label>Outcome *</label>
+              <select id="dActOutcome">
+                ${(outcomesByMethod[defaultMethod] || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="ldm4-field">
+              <label>Contact Detail Used</label>
+              <input type="text" id="dActDetail" value="${esc(defaultDetail)}" placeholder="Phone, email or address">
+            </div>
+            <div class="ldm4-field">
+              <label>Person Spoken / Contacted</label>
+              <input type="text" id="dActPerson" value="${esc(lead.contact_person || "")}">
+            </div>
+            <div class="ldm4-field">
+              <label>Assigned Employee (EMP-01)</label>
+              <select id="dActEmp">
+                <option value="">-- Unchanged --</option>
+                ${state.employees.map((emp) => `<option value="${emp.employee_id}" ${Number(lead.assigned_employee_id) === Number(emp.employee_id) ? "selected" : ""}>${esc(emp.full_name)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="ldm4-field">
+              <label>Next Action</label>
+              <input type="text" id="dActNext" value="${esc(lead.next_action || "")}" placeholder="e.g. Call back at 4 PM">
+            </div>
+            <div class="ldm4-field">
+              <label>Next Follow-up Date &amp; Time</label>
+              <input type="datetime-local" id="dActFu" value="${esc(toDatetimeLocalValue(lead.follow_up_at))}">
+            </div>
+            <div class="ldm4-field is-full">
+              <label>Discussion Remarks</label>
+              <textarea id="dActRemarks" placeholder="Record actual call, email, or visit outcome..."></textarea>
+            </div>
+            <div class="ldm4-field is-full" style="flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="submit" class="ldm4-btn is-save" data-save-next="0">Save Activity</button>
+              <button type="button" class="ldm4-btn is-primary" id="dActSaveNext" ${nextLead ? "" : "title='Last lead in current page'"}>Save &amp; Next Lead${nextLead ? ` (${esc(nextLead.lead_code)})` : ""}</button>
+              <span style="font-size:11px;color:#64748b;">Auto-routes to Responded, Awaiting Response, or Data Correction based on outcome.</span>
+            </div>
+          </form>
+        `;
+      } else if (sub === "followup") {
+        innerHtml = `
+          <form id="detCloseForm" class="ldm4-form-grid" novalidate>
+            <div class="ldm4-field">
+              <label>Current Next Action</label>
+              <input type="text" id="dFuNext" value="${esc(lead.next_action || "")}" placeholder="Next action plan">
+            </div>
+            <div class="ldm4-field">
+              <label>Scheduled Follow-up</label>
+              <input type="datetime-local" id="dFuAt" value="${esc(toDatetimeLocalValue(lead.follow_up_at))}">
+            </div>
+            <div class="ldm4-field">
+              <label>Qualification / Closure Outcome</label>
+              <select id="dCloseOutcome">
+                <option value="">-- Select Outcome --</option>
+                <option value="Qualified">Qualified</option>
+                <option value="Disqualified">Disqualified (Reason Required)</option>
+                <option value="Deferred">Deferred (Follow-up Date Required)</option>
+              </select>
+            </div>
+            <div class="ldm4-field">
+              <label>Reason (Required for Disqualified)</label>
+              <select id="dCloseReason">
+                <option value="">-- Select Reason --</option>
+                ${dqReasons.map((rs) => `<option value="${esc(rs)}">${esc(rs)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="ldm4-field is-full">
+              <label>Remarks</label>
+              <textarea id="dCloseRemarks" placeholder="Action plan or closure justification...">${esc(lead.closure_remarks || "")}</textarea>
+            </div>
+            <div class="ldm4-field is-full" style="flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="submit" class="ldm4-btn is-save">Save Outcome</button>
+              <button type="button" class="ldm4-btn is-primary" id="dCloseSaveNext">Save &amp; Next Lead${nextLead ? ` (${esc(nextLead.lead_code)})` : ""}</button>
+              ${isClosed || lead.workflow_stage === "DEFERRED" ? `<button type="button" class="ldm4-btn is-warn" id="dReopenBtn">Reopen Lead</button>` : ""}
+            </div>
+          </form>
+        `;
+      } else if (sub === "verification") {
+        const snap = det.originalSnapshot || {};
+        innerHtml = `
+          <form id="detVerifyForm" class="ldm4-form-grid" novalidate>
+            <div class="ldm4-field">
+              <label>Verified Company Name</label>
+              <input type="text" id="dVerComp" value="${esc(lead.business_name || "")}">
+            </div>
+            <div class="ldm4-field">
+              <label>Contact Person</label>
+              <input type="text" id="dVerPerson" value="${esc(lead.contact_person || "")}">
+            </div>
+            <div class="ldm4-field">
+              <label>Designation</label>
+              <input type="text" id="dVerDesig" value="${esc(lead.contact_person_designation || "")}">
+            </div>
+            <div class="ldm4-field">
+              <label>Verification Status</label>
+              <select id="dVerStatus">
+                ${verStatuses.map((vs) => `<option value="${esc(vs)}" ${lead.verification_status === vs ? "selected" : ""}>${esc(vs)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="ldm4-field">
+              <label>Nature of Business</label>
+              <input type="text" id="dVerNature" value="${esc(lead.nature_of_business || "")}">
+            </div>
+            <div class="ldm4-field">
+              <label>Assigned Owner (EMP-01)</label>
+              <select id="dVerEmp">
+                <option value="">-- Unchanged --</option>
+                ${state.employees.map((emp) => `<option value="${emp.employee_id}" ${Number(lead.assigned_employee_id) === Number(emp.employee_id) ? "selected" : ""}>${esc(emp.full_name)}</option>`).join("")}
+              </select>
+            </div>
+            <div class="ldm4-field is-full">
+              <label>Business Requirement</label>
+              <textarea id="dVerReq">${esc(lead.business_requirement || "")}</textarea>
+            </div>
+            <div class="ldm4-field is-full" style="flex-direction:row;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="submit" class="ldm4-btn is-save">Save Verification</button>
+              <button type="button" class="ldm4-btn is-primary" id="dVerSaveNext">Save &amp; Next Lead${nextLead ? ` (${esc(nextLead.lead_code)})` : ""}</button>
+            </div>
+          </form>
+          ${Object.keys(snap).length ? `
+            <div style="margin-top:14px;">
+              <div style="font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;margin-bottom:4px;">Original Snapshot (Preserved)</div>
+              <table class="ldm4-diff-table">
+                <thead><tr><th>Field</th><th>Original Imported Value</th><th>Current Value</th></tr></thead>
+                <tbody>
+                  <tr><td>Company</td><td>${esc(snap.business_name || "—")}</td><td>${esc(lead.business_name || "—")}</td></tr>
+                  <tr><td>Contact Person</td><td>${esc(snap.contact_person || "—")}</td><td>${esc(lead.contact_person || "—")}</td></tr>
+                  <tr><td>Mobile</td><td>${esc(snap.mobile_number || "—")}</td><td>${esc(lead.mobile_number || "—")}</td></tr>
+                  <tr><td>Email</td><td>${esc(snap.email_id || "—")}</td><td>${esc(lead.email_id || "—")}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          ` : ""}
+        `;
+      } else {
+        innerHtml = det.loading
+          ? `<div class="ldm4-empty">Loading history...</div>`
+          : `
+            <div style="margin-bottom:12px;">
+              <div style="font-size:11px;font-weight:700;color:#0f2b4c;text-transform:uppercase;margin-bottom:6px;">Communication Activities (${det.activities.length})</div>
+              <div class="ldm4-timeline">
+                ${det.activities.length ? det.activities.map((a) => `
+                  <div class="ldm4-tl-item is-act">
+                    <div class="ldm4-tl-head"><span>${esc(a.method)} · ${esc(a.outcome)}</span><span>${esc(fmtDateTime(a.communicated_at || a.created_at))}</span></div>
+                    <div>${esc(a.discussion_remarks || "No remarks recorded.")}</div>
+                    <div style="font-size:10.5px;color:#64748b;margin-top:2px;">By ${esc(a.created_by || "User")}${a.next_action ? ` · Next: ${esc(a.next_action)}` : ""}</div>
+                  </div>
+                `).join("") : `<div style="font-size:12px;color:#64748b;">No real communication activity logged yet.</div>`}
+              </div>
+            </div>
+            <div>
+              <div style="font-size:11px;font-weight:700;color:#0f2b4c;text-transform:uppercase;margin-bottom:6px;">Audit &amp; Stage History (${det.history.length})</div>
+              <div class="ldm4-timeline">
+                ${det.history.length ? det.history.map((h) => `
+                  <div class="ldm4-tl-item">
+                    <div class="ldm4-tl-head"><span>${esc(h.event_type)} ${h.from_stage || h.to_stage ? `(${esc(h.from_stage || "—")} → ${esc(h.to_stage || "—")})` : ""}</span><span>${esc(fmtDateTime(h.created_at))}</span></div>
+                    <div>${esc(h.reason || "—")}</div>
+                    <div style="font-size:10.5px;color:#64748b;margin-top:2px;">Actor: ${esc(h.actor_name || "System")}</div>
+                  </div>
+                `).join("") : `<div style="font-size:12px;color:#64748b;">No history entries yet.</div>`}
+              </div>
+            </div>
+          `;
+      }
+
+      body.innerHTML = `
+        <div class="ldm4-detail-wrap" data-missing-skip="1">
+          <div class="ldm4-detail-head">
+            <div>
+              <h3>${esc(lead.business_name || "Unnamed Company")} <span style="font-weight:400;opacity:0.8;">(${esc(lead.lead_code)})</span></h3>
+              <div class="ldm4-detail-meta">${esc(lead.source_code)} ${esc(lead.source_name || "")} · ${esc(lead.enquiry_type_name || "")} · Owner: ${esc(lead.assigned_employee_name || "Unassigned")}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${stageBadgeHtml(lead.workflow_stage)}
+            </div>
+          </div>
+
+          <!-- 5 Explicitly Separated Status Dimensions -->
+          <div class="ldm4-status-strip">
+            <div class="ldm4-status-box"><span>1. Contact Format</span><strong>${formatBadge(lead.has_usable_mobile || lead.has_usable_email ? "Valid Format" : (lead.mobile_number || lead.email_id ? "Invalid Format" : "Missing"))}</strong></div>
+            <div class="ldm4-status-box"><span>2. Contact Verification</span><strong>${verifyBadge(lead.contact_verification_status || "Unverified")}</strong></div>
+            <div class="ldm4-status-box"><span>3. Communication Outcome</span><strong>${esc(outcomeDisplay(lead))}</strong></div>
+            <div class="ldm4-status-box"><span>4. Lead Stage</span><strong>${stageBadgeHtml(lead.workflow_stage)}</strong></div>
+            <div class="ldm4-status-box"><span>5. Qualification Outcome</span><strong>${qualificationDisplay(lead)}</strong></div>
+          </div>
+
+          <div class="ldm4-detail-tabs">
+            ${subTabs.map((t) => `<button type="button" class="ldm4-dtab ${sub === t.k ? "is-active" : ""}" data-dtab="${esc(t.k)}">${esc(t.label)}</button>`).join("")}
+          </div>
+
+          <div class="ldm4-detail-body">${innerHtml}</div>
+
+          <div class="ldm4-detail-foot">
+            <button type="button" class="ldm4-btn is-xs" id="detFootBack">← Back to List</button>
+            <div style="font-size:11px;color:#64748b;">
+              ${curIdx >= 0 ? `Lead ${curIdx + 1} of ${state.rows.length} on current page` : ""}
+              ${nextLead ? ` · <button type="button" class="ldm4-cnt-link" id="detNextOnly">Skip to Next (${esc(nextLead.lead_code)}) →</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `;
+
+      body.querySelectorAll("[data-dtab]").forEach((b) => {
+        b.addEventListener("click", () => { state.detail.subTab = b.dataset.dtab; render(); });
+      });
+      body.querySelector("#detFootBack")?.addEventListener("click", async () => {
+        state.detail = null;
+        try { await loadTabData(state.tab); } catch {}
+        render();
+      });
+      body.querySelector("#detNextOnly")?.addEventListener("click", () => {
+        if (nextLead) openLeadDetail(nextLead.lead_id, state.detail.subTab);
+      });
+      body.querySelector("#detEditEntryBtn")?.addEventListener("click", () => {
+        state.editingId = lead.lead_id;
+        state.draft = Object.assign({}, lead);
+        state.detail = null;
+        state.tab = "entry";
+        render();
+        rescanMissingBadges();
+      });
+      body.querySelector("#detQuickCorrectBtn")?.addEventListener("click", () => openDataCorrectionModal(lead));
+      body.querySelector("#dReopenBtn")?.addEventListener("click", () => openReopenModal(lead));
+
+      // Activity Entry save (+ Save & Next Lead)
+      const actMethodSel = body.querySelector("#dActMethod");
+      const actOutSel = body.querySelector("#dActOutcome");
+      actMethodSel?.addEventListener("change", () => {
+        const m = actMethodSel.value;
+        actOutSel.innerHTML = (outcomesByMethod[m] || []).map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+        const detInp = body.querySelector("#dActDetail");
+        if (detInp) {
+          detInp.value = m === "Call" ? (lead.mobile_number || lead.alternate_mobile || "")
+            : (m === "Email" ? (lead.email_id || lead.alternate_email || "") : (lead.address || ""));
+        }
+      });
+
+      const submitActivity = async (goNext) => {
+        const empIdVal = body.querySelector("#dActEmp")?.value || "";
+        const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/activities`, {
+          method: "POST",
+          body: JSON.stringify({
+            communication_at: body.querySelector("#dActAt")?.value || new Date().toISOString(),
+            method: actMethodSel.value,
+            outcome: actOutSel.value,
+            contact_detail_used: body.querySelector("#dActDetail")?.value?.trim() || "",
+            contact_person: body.querySelector("#dActPerson")?.value?.trim() || "",
+            assigned_employee_id: empIdVal ? Number(empIdVal) : null,
+            next_action: body.querySelector("#dActNext")?.value?.trim() || "",
+            follow_up_at: body.querySelector("#dActFu")?.value || "",
+            discussion_remarks: body.querySelector("#dActRemarks")?.value?.trim() || ""
+          })
+        });
+        if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+        setStatus(res.message || "Activity saved and lead routed.", "success");
+        await loadTabData(state.tab);
+        if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "activity");
+        else if (res.lead) {
+          state.detail.lead = res.lead;
+          await openLeadDetail(lead.lead_id, "history");
+        } else { state.detail = null; render(); }
+      };
+      body.querySelector("#detActForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submitActivity(false).catch((err) => setStatus(err.message, "error"));
+      });
+      body.querySelector("#dActSaveNext")?.addEventListener("click", () => {
+        submitActivity(true).catch((err) => setStatus(err.message, "error"));
+      });
+
+      // Verification save (+ Save & Next Lead)
+      const submitVerify = async (goNext) => {
+        const empIdVal = body.querySelector("#dVerEmp")?.value || "";
+        const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/verify`, {
+          method: "POST",
+          body: JSON.stringify({
+            business_name: body.querySelector("#dVerComp")?.value?.trim() || "",
+            contact_person: body.querySelector("#dVerPerson")?.value?.trim() || "",
+            contact_person_designation: body.querySelector("#dVerDesig")?.value?.trim() || "",
+            verification_status: body.querySelector("#dVerStatus")?.value || "Verified",
+            nature_of_business: body.querySelector("#dVerNature")?.value?.trim() || "",
+            business_requirement: body.querySelector("#dVerReq")?.value?.trim() || "",
+            assigned_employee_id: empIdVal ? Number(empIdVal) : null
+          })
+        });
+        if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+        setStatus(res.message || "Verification saved and moved to Qualification.", "success");
+        await loadTabData(state.tab);
+        if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "verification");
+        else if (res.lead) await openLeadDetail(lead.lead_id, "followup");
+        else { state.detail = null; render(); }
+      };
+      body.querySelector("#detVerifyForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submitVerify(false).catch((err) => setStatus(err.message, "error"));
+      });
+      body.querySelector("#dVerSaveNext")?.addEventListener("click", () => {
+        submitVerify(true).catch((err) => setStatus(err.message, "error"));
+      });
+
+      // Outcome / Closure save (+ Save & Next Lead)
+      const submitClose = async (goNext) => {
+        const outcome = body.querySelector("#dCloseOutcome")?.value || "";
+        if (!outcome) { setStatus("Please select Qualified, Disqualified, or Deferred.", "warn"); return; }
+        const res = await apiJson(`/api/ldm-leads/${lead.lead_id}/close`, {
+          method: "POST",
+          body: JSON.stringify({
+            outcome,
+            reason: body.querySelector("#dCloseReason")?.value || "",
+            remarks: body.querySelector("#dCloseRemarks")?.value?.trim() || "",
+            follow_up_at: body.querySelector("#dFuAt")?.value || "",
+            next_action: body.querySelector("#dFuNext")?.value?.trim() || ""
+          })
+        });
+        if (res.counts) state.counts = Object.assign(emptyCounts(), res.counts);
+        setStatus(res.message || `Lead updated to ${outcome}.`, "success");
+        await loadTabData(state.tab);
+        if (goNext && nextLead) await openLeadDetail(nextLead.lead_id, "followup");
+        else { state.detail = null; render(); }
+      };
+      body.querySelector("#detCloseForm")?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submitClose(false).catch((err) => setStatus(err.message, "error"));
+      });
+      body.querySelector("#dCloseSaveNext")?.addEventListener("click", () => {
+        submitClose(true).catch((err) => setStatus(err.message, "error"));
+      });
+    }
+
+    // ---------- SIMPLIFIED ALL LEADS REGISTER & DEDICATED STAGE ACTION SCREENS ----------
     function renderListTab(body, tabKey) {
       const selCount = state.selectedIds.size;
       const allChecked = state.rows.length > 0 && state.rows.every((r) => state.selectedIds.has(Number(r.lead_id)));
       const tabMeta = WORKFLOW_TABS.find((t) => t.key === tabKey) || { label: tabKey };
       const f = state.filters;
+      const pg = state.pagination || { page: 1, pageSize: state.pageSize, total: state.rows.length, totalPages: 1 };
+      const isAllReg = tabKey === "register";
+      const isClosedTab = ["qualified", "disqualified", "deferred"].includes(tabKey);
+
+      const headerCols = isAllReg
+        ? `
+          <th class="ldm4-chk-col"><input type="checkbox" id="lrChkAll" ${allChecked ? "checked" : ""} aria-label="Select all"></th>
+          <th>Lead ID</th>
+          <th>Collection Date</th>
+          <th>Source</th>
+          <th>Company Name</th>
+          <th>Contact Person</th>
+          <th>Mobile</th>
+          <th>Email</th>
+          <th>Enquiry Type</th>
+          <th>Current Stage</th>
+          <th>View Details</th>
+        `
+        : `
+          <th class="ldm4-chk-col"><input type="checkbox" id="lrChkAll" ${allChecked ? "checked" : ""} aria-label="Select all"></th>
+          <th>Lead ID</th>
+          <th>Company / Contact</th>
+          <th>Source / Enquiry</th>
+          <th>${tabKey === "data_correction" ? "Missing / Invalid Reason" : (tabKey === "new_uncontacted" ? "Contact Format" : (tabKey === "awaiting_response" ? "Follow-up Due" : (tabKey === "responded" ? "Latest Activity Outcome" : (tabKey === "qualification" ? "Verification Status" : "Outcome / Reason"))))}</th>
+          ${tabKey === "deferred" ? "<th>Scheduled Follow-up</th>" : (tabKey === "awaiting_response" ? "<th>Communication Outcome</th>" : (tabKey === "new_uncontacted" ? "<th>Call First</th>" : "<th>Verification</th>"))}
+          <th>Action</th>
+        `;
+
+      const rowHtml = state.rows.length ? state.rows.map((r) => {
+        if (isAllReg) {
+          return `
+            <tr class="${r.is_overdue ? "ldm4-row-overdue" : ""}">
+              <td class="ldm4-chk-col"><input type="checkbox" class="lr-row-chk" data-id="${Number(r.lead_id)}" ${state.selectedIds.has(Number(r.lead_id)) ? "checked" : ""}></td>
+              <td class="ldm4-mono">${esc(r.lead_code)}</td>
+              <td>${esc(r.collection_date || "—")}</td>
+              <td>${esc(r.source_code)}${r.source_name ? `<div style="font-size:10px;color:#64748b;">${esc(r.source_name)}</div>` : ""}</td>
+              <td><strong>${esc(r.business_name || "—")}</strong></td>
+              <td>${esc(r.contact_person || "—")}</td>
+              <td>${esc(r.mobile_number || "—")}</td>
+              <td>${esc(r.email_id || "—")}</td>
+              <td>${esc(r.enquiry_type_name || "—")}</td>
+              <td>${stageBadgeHtml(r.workflow_stage)}</td>
+              <td><button type="button" class="ldm4-btn is-primary is-xs" data-open-detail="${r.lead_id}">View Details</button></td>
+            </tr>
+          `;
+        }
+
+        // Dedicated screen-specific columns & SINGLE primary action (+ View Details)
+        let midCol = "";
+        let extraCol = "";
+        let actHtml = "";
+        if (tabKey === "data_correction") {
+          midCol = `<span class="ldm4-chip is-red">${esc(r.duplicate_reason || "Missing or invalid contact")}</span>`;
+          extraCol = verifyBadge(r.contact_verification_status || "Unverified");
+          actHtml = `<button type="button" class="ldm4-btn is-save is-xs" data-correct="${r.lead_id}">Fix &amp; Route</button> <button type="button" class="ldm4-btn is-xs" data-open-detail="${r.lead_id}">Details</button>`;
+        } else if (tabKey === "new_uncontacted") {
+          midCol = `${formatBadge(r.mobile_format_status || (r.has_usable_mobile ? "Valid Format" : "Missing"))} ${r.email_id ? formatBadge(r.email_format_status || "Valid Format") : ""}`;
+          extraCol = `<strong>${esc(r.mobile_number || r.email_id || "—")}</strong>`;
+          actHtml = `<button type="button" class="ldm4-btn is-save is-xs" data-open-detail="${r.lead_id}" data-dsub="activity">Start Contact Activity</button>`;
+        } else if (tabKey === "awaiting_response") {
+          midCol = `<div style="${r.is_overdue ? "color:#b91c1c;font-weight:700;" : ""}">${r.follow_up_at ? `${r.is_overdue ? "OVERDUE · " : ""}${esc(fmtDateTime(r.follow_up_at))}` : "No follow-up set"}</div>`;
+          extraCol = esc(outcomeDisplay(r));
+          actHtml = `<button type="button" class="ldm4-btn is-save is-xs" data-open-detail="${r.lead_id}" data-dsub="activity">Record Response</button>`;
+        } else if (tabKey === "responded") {
+          midCol = `<div>${esc(outcomeDisplay(r))}</div>`;
+          extraCol = verifyBadge(r.contact_verification_status || "Unverified");
+          actHtml = `<button type="button" class="ldm4-btn is-primary is-xs" data-open-detail="${r.lead_id}" data-dsub="verification">Verify Information</button>`;
+        } else if (tabKey === "qualification") {
+          midCol = separatedChip(r.verification_status || "Pending Verification", r.verification_status === "Verified" ? "is-green" : "is-blue");
+          extraCol = esc(r.next_action || "Action plan pending");
+          actHtml = `<button type="button" class="ldm4-btn is-primary is-xs" data-open-detail="${r.lead_id}" data-dsub="followup">Action Plan &amp; Outcome</button>`;
+        } else if (isClosedTab) {
+          midCol = `${qualificationDisplay(r)} ${r.closure_reason ? `<div style="font-size:10.5px;color:#475569;margin-top:2px;">${esc(r.closure_reason)}</div>` : ""}`;
+          extraCol = tabKey === "deferred" ? esc(r.follow_up_at ? fmtDateTime(r.follow_up_at) : "—") : verifyBadge(r.contact_verification_status || "Unverified");
+          actHtml = `<button type="button" class="ldm4-btn is-xs" data-open-detail="${r.lead_id}" data-dsub="history">View History</button> <button type="button" class="ldm4-btn is-warn is-xs" data-reopen="${r.lead_id}">Reopen</button>`;
+        }
+
+        return `
+          <tr class="${r.is_overdue ? "ldm4-row-overdue" : (r.workflow_stage === "DEFERRED" ? "ldm4-row-deferred" : "")}">
+            <td class="ldm4-chk-col"><input type="checkbox" class="lr-row-chk" data-id="${Number(r.lead_id)}" ${state.selectedIds.has(Number(r.lead_id)) ? "checked" : ""}></td>
+            <td class="ldm4-mono">${esc(r.lead_code)}</td>
+            <td><strong>${esc(r.business_name || "—")}</strong><div style="font-size:11px;color:#475569;">${esc(r.contact_person || "—")} · ${esc(r.mobile_number || r.email_id || "—")}</div></td>
+            <td>${esc(r.source_code)}<div style="font-size:10.5px;color:#64748b;">${esc(r.enquiry_type_name || "—")}</div></td>
+            <td>${midCol}</td>
+            <td>${extraCol}</td>
+            <td style="white-space:nowrap;">${actHtml}</td>
+          </tr>
+        `;
+      }).join("") : `<tr><td colspan="${isAllReg ? 11 : 7}" class="ldm4-empty">No leads match this view and filter.</td></tr>`;
+
+      const startIdx = pg.total === 0 ? 0 : (pg.page - 1) * pg.pageSize + 1;
+      const endIdx = Math.min(pg.total, pg.page * pg.pageSize);
 
       body.innerHTML = `
-        <div class="ldm4-tbl-card">
-          <div class="ldm4-filter-bar">
+        <div class="ldm4-tbl-card" data-missing-skip="1">
+          <div class="ldm4-filter-bar" data-missing-skip="1">
             <div class="ldm4-filter-group">
-              <input type="text" id="lrSearch" placeholder="Search ID, company, contact, mobile, email, reason..." value="${esc(f.q)}" style="min-width:210px;">
+              <input type="text" id="lrSearch" placeholder="Search ID, company, contact, mobile, email..." value="${esc(f.q)}" style="min-width:210px;">
               <select id="lrSource">
                 <option value="">All Sources (LSM-01)</option>
                 ${state.sources.map((s) => `<option value="${esc(s.source_code)}" ${f.source_code === s.source_code ? "selected" : ""}>${esc(s.source_code)} — ${esc(s.source_name)}</option>`).join("")}
@@ -1296,7 +2297,7 @@
                 <option value="overdue" ${f.pending_followup === "overdue" ? "selected" : ""}>Overdue Only</option>
                 <option value="today" ${f.pending_followup === "today" ? "selected" : ""}>Due Today</option>
                 <option value="pending" ${f.pending_followup === "pending" ? "selected" : ""}>With Follow-up Date</option>
-                <option value="deferred" ${f.pending_followup === "deferred" ? "selected" : ""}>Deferred / Nurture</option>
+                <option value="deferred" ${f.pending_followup === "deferred" ? "selected" : ""}>Deferred</option>
               </select>
               <select id="lrSort" title="Sort Order">
                 <option value="newest" ${f.sort === "newest" ? "selected" : ""}>Newest First</option>
@@ -1305,95 +2306,35 @@
                 <option value="followup_asc" ${f.sort === "followup_asc" ? "selected" : ""}>Follow-up Due</option>
                 <option value="updated_desc" ${f.sort === "updated_desc" ? "selected" : ""}>Recently Updated</option>
               </select>
-              <button type="button" class="ldm4-btn is-primary is-xs" id="lrApply">Filter</button>
+              <button type="button" class="ldm4-btn is-primary is-xs" id="lrApply">Apply</button>
               <button type="button" class="ldm4-btn is-xs" id="lrResetFilters">Reset</button>
             </div>
             <div class="ldm4-filter-group">
               <button type="button" class="ldm4-btn is-danger is-xs" id="lrDelSelected" ${selCount ? "" : "disabled"}>Delete Selected (${selCount})</button>
-              <button type="button" class="ldm4-btn is-xs" id="lrClearTab" ${state.rows.length ? "" : "disabled"}>Clear Tab</button>
-              <button type="button" class="ldm4-btn is-xs" id="lrExport">Export Filtered .xlsx</button>
+              <button type="button" class="ldm4-btn is-xs" id="lrClearTab" ${pg.total ? "" : "disabled"}>Clear Tab</button>
+              <button type="button" class="ldm4-btn is-xs" id="lrExport">Export .xlsx</button>
             </div>
           </div>
 
           <div class="ldm4-tbl-wrap">
             <table class="ldm4-table">
-              <thead>
-                <tr>
-                  <th class="ldm4-chk-col"><input type="checkbox" id="lrChkAll" ${allChecked ? "checked" : ""} aria-label="Select all"></th>
-                  <th>Lead ID / Stage</th>
-                  <th>Source</th>
-                  <th>Company &amp; Contact</th>
-                  <th>Contact Usability (Call First)</th>
-                  <th>Enquiry / Requirement</th>
-                  <th>Assigned / Follow-up</th>
-                  <th>${tabKey === "data_correction" ? "Correction Reason" : (tabKey === "disqualified" ? "Disqualification Reason" : "Last Activity / Remarks")}</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${state.rows.length ? state.rows.map((r) => {
-                  const trCls = r.is_overdue ? "ldm4-row-overdue" : (r.workflow_stage === "DEFERRED" ? "ldm4-row-deferred" : "");
-                  const isClosed = r.workflow_stage === "QUALIFIED" || r.workflow_stage === "DISQUALIFIED";
-                  return `
-                  <tr class="${trCls}">
-                    <td class="ldm4-chk-col"><input type="checkbox" class="lr-row-chk" data-id="${Number(r.lead_id)}" ${state.selectedIds.has(Number(r.lead_id)) ? "checked" : ""}></td>
-                    <td>
-                      <div class="ldm4-mono">${esc(r.lead_code)}</div>
-                      <div style="margin-top:3px;">${stageBadgeHtml(r.workflow_stage)}</div>
-                    </td>
-                    <td><span class="ldm4-mono">${esc(r.source_code)}</span><div style="font-size:10px;color:#475569;">${esc(r.source_name)}</div></td>
-                    <td>
-                      <strong>${esc(r.business_name || "—")}</strong>
-                      <div style="font-size:11px;color:#334155;">${esc(r.contact_person || "—")}${r.contact_person_designation ? ` · <em>${esc(r.contact_person_designation)}</em>` : ""}</div>
-                    </td>
-                    <td>
-                      <div>${esc(r.mobile_number || "—")}${r.alternate_mobile ? ` <small style="color:#64748b;">Alt: ${esc(r.alternate_mobile)}</small>` : ""}</div>
-                      <div style="font-size:10.5px;color:#475569;">${esc(r.email_id || "—")}</div>
-                      <div class="ldm4-contact-meta">
-                        ${contactStatusPill(r.mobile_verified_status, "Mob")}
-                        ${contactStatusPill(r.email_verified_status, "Mail")}
-                      </div>
-                    </td>
-                    <td>
-                      <div>${esc(r.enquiry_type_name)}</div>
-                      ${r.verification_status ? `<div style="font-size:10px;color:#475569;">${esc(r.verification_status)}</div>` : ""}
-                    </td>
-                    <td>
-                      <div style="font-size:11px;">${esc(r.assigned_employee_name || "Unassigned")}</div>
-                      <div style="font-size:10.5px;${r.is_overdue ? "color:#b91c1c;font-weight:800;" : "color:#475569;"}">
-                        ${r.follow_up_at ? `${r.is_overdue ? "OVERDUE · " : ""}${esc(fmtDateTime(r.follow_up_at))}` : "No follow-up"}
-                      </div>
-                    </td>
-                    <td style="max-width:220px;">
-                      ${tabKey === "data_correction"
-                        ? `<span class="ldm4-badge is-red">${esc(r.duplicate_reason || "Missing/invalid contact")}</span>`
-                        : (tabKey === "disqualified"
-                          ? `<span class="ldm4-badge is-red">${esc(r.closure_reason || "Disqualified")}</span>${r.closure_remarks ? `<div style="font-size:10.5px;color:#475569;margin-top:2px;">${esc(r.closure_remarks)}</div>` : ""}`
-                          : `<div>${esc(r.last_activity_outcome || r.next_action || r.remarks || "—")}</div>${r.closure_reason ? `<div style="font-size:10px;color:#64748b;">${esc(r.closure_reason)}</div>` : ""}`)}
-                    </td>
-                    <td>
-                      <div class="ldm4-action-wrap">
-                        ${tabKey === "data_correction"
-                          ? `<button type="button" class="ldm4-btn is-save is-xs" data-correct="${r.lead_id}">Fix &amp; Route</button>`
-                          : `<button type="button" class="ldm4-btn is-save is-xs" data-activity="${r.lead_id}">Record Activity</button>`}
-                        <button type="button" class="ldm4-btn is-primary is-xs" data-verify="${r.lead_id}">Verify / Qualify</button>
-                        ${isClosed
-                          ? `<button type="button" class="ldm4-btn is-warn is-xs" data-reopen="${r.lead_id}">Reopen</button>`
-                          : `<button type="button" class="ldm4-btn is-xs" data-close-lead="${r.lead_id}">Close</button>`}
-                        <button type="button" class="ldm4-btn is-xs" data-history="${r.lead_id}">History</button>
-                        <button type="button" class="ldm4-btn is-xs" data-edit="${r.lead_id}">Edit</button>
-                        <button type="button" class="ldm4-btn is-danger is-xs" data-del="${r.lead_id}">Del</button>
-                      </div>
-                    </td>
-                  </tr>
-                `;
-                }).join("") : `<tr><td colspan="9" class="ldm4-empty">No leads match the current tab &amp; filters.</td></tr>`}
-              </tbody>
+              <thead><tr>${headerCols}</tr></thead>
+              <tbody>${rowHtml}</tbody>
             </table>
           </div>
-          <div class="smx-reg-foot">
-            <span>Showing ${state.rows.length} record(s) in ${esc(tabMeta.label)}</span>
-            <span>Selected: <strong id="lrSelCount">${selCount}</strong></span>
+
+          <div class="ldm4-pager">
+            <span>Showing <strong>${startIdx}–${endIdx}</strong> of <strong>${pg.total}</strong> in ${esc(tabMeta.label)} · Selected: <strong id="lrSelCount">${selCount}</strong></span>
+            <div class="ldm4-pager-btns">
+              <label style="font-size:11px;color:#64748b;">Rows:
+                <select id="lrPageSize" style="font-size:11px;padding:2px 4px;border:1px solid #cbd5e1;border-radius:3px;">
+                  ${[25, 50, 100].map((sz) => `<option value="${sz}" ${Number(pg.pageSize) === sz ? "selected" : ""}>${sz}</option>`).join("")}
+                </select>
+              </label>
+              <button type="button" class="ldm4-btn is-xs" id="lrPrevPage" ${pg.page <= 1 ? "disabled" : ""}>← Prev</button>
+              <span style="padding:0 4px;">Page ${pg.page} / ${pg.totalPages}</span>
+              <button type="button" class="ldm4-btn is-xs" id="lrNextPage" ${pg.page >= pg.totalPages ? "disabled" : ""}>Next →</button>
+            </div>
           </div>
         </div>
       `;
@@ -1407,6 +2348,7 @@
         state.filters.date_to = body.querySelector("#lrDateTo").value;
         state.filters.pending_followup = body.querySelector("#lrFollowUp").value;
         state.filters.sort = body.querySelector("#lrSort").value;
+        state.page = 1;
         try { await loadTabData(tabKey); render(); } catch (e) { setStatus(e.message, "error"); }
       };
       body.querySelector("#lrApply")?.addEventListener("click", apply);
@@ -1415,10 +2357,26 @@
       body.querySelector("#lrFollowUp")?.addEventListener("change", apply);
       body.querySelector("#lrResetFilters")?.addEventListener("click", async () => {
         state.filters = emptyFilters();
+        state.page = 1;
         try { await loadTabData(tabKey); render(); } catch (e) { setStatus(e.message, "error"); }
       });
       body.querySelector("#lrExport")?.addEventListener("click", () => {
         downloadFile(`/api/ldm-leads/excel/export.xlsx?${buildFilterQuery(tabKey).toString()}`, `RAJA_ERP_${tabKey}.xlsx`);
+      });
+      body.querySelector("#lrPageSize")?.addEventListener("change", async (e) => {
+        state.pageSize = Number(e.target.value) || 50;
+        state.page = 1;
+        try { await loadTabData(tabKey); render(); } catch (err) { setStatus(err.message, "error"); }
+      });
+      body.querySelector("#lrPrevPage")?.addEventListener("click", async () => {
+        if (state.page <= 1) return;
+        state.page--;
+        try { await loadTabData(tabKey); render(); } catch (err) { setStatus(err.message, "error"); }
+      });
+      body.querySelector("#lrNextPage")?.addEventListener("click", async () => {
+        if (state.page >= (state.pagination?.totalPages || 1)) return;
+        state.page++;
+        try { await loadTabData(tabKey); render(); } catch (err) { setStatus(err.message, "error"); }
       });
     }
 
@@ -2187,6 +3145,54 @@
       onClick(e) {
         const target = e.target;
         if (!target || typeof target.closest !== "function") return;
+        const gBtn = target.closest("[data-guide]");
+        if (gBtn) { e.preventDefault(); openGuideModal(gBtn.dataset.guide); return; }
+        const rBtn = target.closest("[data-rel]");
+        if (rBtn) { e.preventDefault(); openRelationshipModal(rBtn.dataset.rel); return; }
+        const detBtn = target.closest("[data-open-detail]");
+        if (detBtn) { e.preventDefault(); openLeadDetail(Number(detBtn.dataset.openDetail), detBtn.dataset.dsub || ""); return; }
+        const sumNav = target.closest("[data-sum-nav]");
+        if (sumNav) {
+          e.preventDefault();
+          state.filters = emptyFilters();
+          if (sumNav.dataset.sumFu) state.filters.pending_followup = sumNav.dataset.sumFu;
+          state.tab = normalizeUiTab(sumNav.dataset.sumNav);
+          state.page = 1; state.detail = null;
+          (async () => { try { await loadTabData(state.tab); render(); } catch (err) { setStatus(err.message, "error"); } })();
+          return;
+        }
+        const sumSrc = target.closest("[data-sum-src]");
+        if (sumSrc) {
+          e.preventDefault();
+          state.filters = emptyFilters();
+          if (sumSrc.dataset.sumSrc !== "UNSET") state.filters.source_code = sumSrc.dataset.sumSrc;
+          state.tab = normalizeUiTab(sumSrc.dataset.sumTab || "register");
+          state.page = 1; state.detail = null;
+          (async () => { try { await loadTabData(state.tab); render(); } catch (err) { setStatus(err.message, "error"); } })();
+          return;
+        }
+        const sumEmp = target.closest("[data-sum-emp]");
+        if (sumEmp) {
+          e.preventDefault();
+          state.filters = emptyFilters();
+          if (Number(sumEmp.dataset.sumEmp) > 0) state.filters.assigned_employee_id = sumEmp.dataset.sumEmp;
+          if (sumEmp.dataset.sumFu) state.filters.pending_followup = sumEmp.dataset.sumFu;
+          state.tab = normalizeUiTab(sumEmp.dataset.sumTab || "register");
+          state.page = 1; state.detail = null;
+          (async () => { try { await loadTabData(state.tab); render(); } catch (err) { setStatus(err.message, "error"); } })();
+          return;
+        }
+        const sumDate = target.closest("[data-sum-date]");
+        if (sumDate) {
+          e.preventDefault();
+          state.filters = emptyFilters();
+          state.filters.date_from = sumDate.dataset.sumDate;
+          state.filters.date_to = sumDate.dataset.sumDate;
+          state.tab = normalizeUiTab(sumDate.dataset.sumTab || "register");
+          state.page = 1; state.detail = null;
+          (async () => { try { await loadTabData(state.tab); render(); } catch (err) { setStatus(err.message, "error"); } })();
+          return;
+        }
         if (target.closest("#lrDelSelected")) { e.preventDefault(); handleBulkDeleteClick(); return; }
         if (target.closest("#lrClearTab")) { e.preventDefault(); handleClearTabClick(); return; }
         const delBtn = target.closest("[data-del]");
