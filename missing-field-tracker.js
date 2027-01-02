@@ -741,40 +741,69 @@
     }
   }
 
-  function scheduleScan() {
+  const pendingScanRoots = new Set();
+  let fullScanRequested = false;
+
+  function scanScoped(root) {
+    if (!root || root.nodeType !== 1 || internalMutation) return;
+    internalMutation = true;
+    try {
+      const hosts = new Set();
+      const hostSelector = FORM_HOST_SELECTORS.join(",");
+      const closestHost = root.closest?.(hostSelector);
+      if (closestHost) hosts.add(closestHost);
+      if (root.matches?.(hostSelector)) hosts.add(root);
+      root.querySelectorAll?.(hostSelector).forEach((host) => hosts.add(host));
+      hosts.forEach(scanFormHost);
+      const scanTables = (selectors, handler, skipModal) => {
+        const selector = selectors.join(",");
+        const tables = new Set();
+        if (root.matches?.(selector)) tables.add(root);
+        root.querySelectorAll?.(selector).forEach((table) => tables.add(table));
+        tables.forEach((table) => {
+          if (!skipModal || !table.closest(".smx-modal, .vm2-modal, .gst-modal, .ef-gxm-modal")) handler(table);
+        });
+      };
+      scanTables(REGISTER_TABLE_SELECTORS, enhanceRegisterTable, true);
+      scanTables(PREVIEW_TABLE_SELECTORS, enhanceExcelPreviewTable, false);
+    } finally { internalMutation = false; }
+  }
+
+  function scheduleScan(root) {
+    if (root && root.nodeType === 1) pendingScanRoots.add(root);
+    else fullScanRequested = true;
     if (activeScanRaf) return;
     activeScanRaf = requestAnimationFrame(() => {
       activeScanRaf = 0;
-      runScan();
+      if (fullScanRequested) {
+        fullScanRequested = false;
+        pendingScanRoots.clear();
+        runScan();
+        return;
+      }
+      const roots = [...pendingScanRoots];
+      pendingScanRoots.clear();
+      roots.forEach((node) => { if (node.isConnected) scanScoped(node); });
     });
   }
 
-  function rescan(root) {
-    requestAnimationFrame(() => {
-      if (root && root.isConnected) {
-        if (internalMutation) { scheduleScan(); return; }
-        internalMutation = true;
-        try { scanFormHost(root); }
-        finally { internalMutation = false; }
-      } else {
-        runScan();
-      }
-    });
-  }
+  function rescan(root) { scheduleScan(root && root.nodeType === 1 ? root : null); }
 
   document.addEventListener("input", (e) => {
     const host = e.target?.closest?.(FORM_HOST_SELECTORS.join(","));
-    if (host) scheduleScan();
+    if (host) scheduleScan(host);
   }, true);
 
   document.addEventListener("change", (e) => {
     const host = e.target?.closest?.(FORM_HOST_SELECTORS.join(","));
-    if (host) scheduleScan();
+    if (host) scheduleScan(host);
   }, true);
 
   document.addEventListener("click", (e) => {
-    if (e.target?.closest?.('[role="tab"], [data-tab], [data-edit], [data-edit-btn], .vm2-tab, .smx-tab, .emp-tab, .dep-tab, summary')) {
-      setTimeout(scheduleScan, 60);
+    const target = e.target?.closest?.('[role="tab"], [data-tab], [data-edit], [data-edit-btn], .vm2-tab, .smx-tab, .emp-tab, .dep-tab, summary');
+    if (target) {
+      const host = target.closest?.(FORM_HOST_SELECTORS.join(","));
+      setTimeout(() => scheduleScan(host || target), 60);
     }
   }, true);
 
@@ -786,10 +815,23 @@
 
   const observer = new MutationObserver((mutations) => {
     if (internalMutation) return;
-    for (const m of mutations) {
-      if (!isIgnoredMutationTarget(m.target)) {
-        scheduleScan();
-        return;
+    const hostSelector = FORM_HOST_SELECTORS.join(",");
+    const tableSelector = REGISTER_TABLE_SELECTORS.concat(PREVIEW_TABLE_SELECTORS).join(",");
+    for (const mutation of mutations) {
+      const added = [...(mutation.addedNodes || [])];
+      if (added.length && added.every((node) => {
+        const el = node.nodeType === 1 ? node : node.parentElement;
+        return !el || el.matches?.(".erp-field-state-tag, .erp-tab-miss-badge, .erp-miss-pill, .erp-sec-fill-pill, .erp-xl-miss-bar, .erp-reg-comp-th, .erp-reg-comp-td");
+      })) continue;
+      if (isIgnoredMutationTarget(mutation.target)) continue;
+      const target = mutation.target?.nodeType === 1 ? mutation.target : mutation.target?.parentElement;
+      const host = target?.closest?.(hostSelector);
+      if (host) scheduleScan(host);
+      for (const node of added) {
+        if (node.nodeType !== 1) continue;
+        const nodeHost = node.matches?.(hostSelector) ? node : node.closest?.(hostSelector);
+        if (nodeHost) scheduleScan(nodeHost);
+        else if (node.matches?.(tableSelector) || node.querySelector?.(hostSelector) || node.querySelector?.(tableSelector)) scheduleScan(node);
       }
     }
   });
