@@ -327,7 +327,7 @@
       setHint(pinEl, `Fetching details for PIN ${pin}...`, "loading");
       try {
         const data = await lookup(pin, { signal: ac?.signal });
-        if (!pinEl.isConnected) return;
+        if (!pinEl.isConnected || extractSixDigitPin(pinEl.value) !== pin) return;
         const container = findScopeContainer(pinEl);
         applyToContainer(container, data, { pinEl });
         const summary = [
