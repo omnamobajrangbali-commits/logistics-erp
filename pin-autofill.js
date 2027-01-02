@@ -344,7 +344,7 @@
         if (!pinEl.isConnected) return;
         setHint(pinEl, err?.message || `PIN ${pin} not found`, "err");
       } finally {
-        if (ac && ACTIVE_ABORTS.get(pinEl) === ac) ACTIVE_ABORTS.delete(pinEl);
+        // Shared PIN requests are deduplicated by company + PIN in lookup().
       }
     }, DEBOUNCE_MS);
     TIMERS.set(pinEl, timer);
