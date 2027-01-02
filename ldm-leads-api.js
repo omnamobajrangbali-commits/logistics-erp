@@ -23,6 +23,45 @@ const ADMIN_DELETE_BATCH_SIZE = 2000;
 const ADMIN_DELETE_SYNC_LIMIT = 10000;
 const ADMIN_DELETE_JOB_TTL_MS = 60 * 60 * 1000;
 const ADMIN_DELETE_JOBS = new Map();
+const LDM_API_CACHE_TTL_MS = 30 * 1000;
+const LDM_API_CACHE_MAX_COMPANIES = 20;
+const LDM_META_CACHE = new Map();
+
+function getCachedMeta(cid) {
+  const key = String(cid);
+  const entry = LDM_META_CACHE.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.at > LDM_API_CACHE_TTL_MS) {
+    LDM_META_CACHE.delete(key);
+    return null;
+  }
+  return entry.data;
+}
+
+function setCachedMeta(cid, data) {
+  const key = String(cid);
+  if (LDM_META_CACHE.has(key)) LDM_META_CACHE.delete(key);
+  LDM_META_CACHE.set(key, { at: Date.now(), data });
+  while (LDM_META_CACHE.size > LDM_API_CACHE_MAX_COMPANIES) {
+    const oldestKey = LDM_META_CACHE.keys().next().value;
+    if (oldestKey === undefined) break;
+    LDM_META_CACHE.delete(oldestKey);
+  }
+}
+
+function invalidateLdmMetaCache(cid) {
+  if (cid === undefined || cid === null) {
+    LDM_META_CACHE.clear();
+    return;
+  }
+  LDM_META_CACHE.delete(String(cid));
+}
+
+const READONLY_POST_PATHS = new Set([
+  "/api/ldm-leads/excel/export-bucket.xlsx",
+  "/api/ldm-leads/excel/validation-report.xlsx",
+  "/api/ldm-leads/check-duplicate"
+]);
 
 function quotePgIdent(ident) {
   const s = String(ident || "");
@@ -1872,6 +1911,9 @@ async function handleRequest(ctx) {
     return deny(res, 403, "NO ACCESS TO SELECTED COMPANY");
   }
 
+  const isMutating = method !== "GET" && method !== "HEAD" && !READONLY_POST_PATHS.has(urlPath);
+  if (isMutating) invalidateLdmMetaCache(cid);
+
   try {
     if (dbActive) await ensureSchema(pool);
     const meName = actorName(user);
@@ -1920,15 +1962,19 @@ async function handleRequest(ctx) {
       };
     };
 
-    // 1. Meta (LSM-01 Sources + ETP-01 Enquiry Types + Employees + 11-Tab Workflow Counts)
+    // 1. Meta (LSM-01 Sources + ETP-01 Enquiry Types + Employees + Tab Workflow Counts, 30s cached)
     if (method === "GET" && urlPath === "/api/ldm-leads/meta") {
-      const [{ sources, enquiryTypes }, employees, allLeads] = await Promise.all([
+      const forceRefresh = parsedUrl.searchParams.get("refresh") === "1";
+      const cached = forceRefresh ? null : getCachedMeta(cid);
+      if (cached) {
+        return sendJson(res, 200, cached);
+      }
+      const [{ sources, enquiryTypes }, employees, counts] = await Promise.all([
         fetchMasters(pool, cid, dbActive, meName, meId),
         fetchEmployees(pool, cid, dbActive),
-        fetchAllLeads(pool, cid, dbActive)
+        fetchTabCounts(pool)
       ]);
-      const counts = computeWorkflowCounts(allLeads);
-      return sendJson(res, 200, {
+      const payload = {
         success: true,
         sources,
         enquiryTypes,
@@ -1939,7 +1985,9 @@ async function handleRequest(ctx) {
           disqualifyReasons: DISQUALIFY_REASONS,
           verificationStatuses: VERIFICATION_STATUSES
         }
-      });
+      };
+      setCachedMeta(cid, payload);
+      return sendJson(res, 200, payload);
     }
 
     // 2. Quick-Add Enquiry Type directly into ETP-01 (Group 03 Master)
@@ -4244,6 +4292,8 @@ async function handleRequest(ctx) {
       message: msg,
       error: msg
     });
+  } finally {
+    if (isMutating) invalidateLdmMetaCache(cid);
   }
 }
 

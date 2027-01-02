@@ -172,6 +172,10 @@
       linkedRowsCount: 0
     }));
 
+    const plainLanguage = eng?.buildPlainLanguageGuide
+      ? eng.buildPlainLanguageGuide(m.code, graph)
+      : null;
+
     return {
       identity: {
         code: m.code,
@@ -191,16 +195,19 @@
         draftCount: m.counts?.draft || 0,
         inactiveCount: m.counts?.inactive || 0
       },
+      plainLanguage,
       fields,
       upstreamParents,
       downstreamChildren,
       recommendedOrder: [],
-      fillChecklist: [
-        { step: 1, title: "Fill Parent Masters First", detail: upstreamParents.length ? `Complete: ${upstreamParents.map((p) => `${p.code} ${p.title}`).join(", ")}.` : "Independent root master — ready to fill directly." },
-        { step: 2, title: "Enter Mandatory (*) Fields", detail: fields.filter((f) => f.required).map((f) => f.label).join(", ") || "Complete core required fields." },
-        { step: 3, title: "Excel Upload Mapping", detail: `Fill sheet "${excelDataSheet}" starting at Row 2.` },
-        { step: 4, title: "Downstream Usage", detail: downstreamChildren.length ? `Feeds: ${downstreamChildren.map((c) => c.code).join(", ")}.` : "Reference/leaf master." }
-      ],
+      fillChecklist: plainLanguage?.steps?.length
+        ? plainLanguage.steps.map((txt, idx) => ({ step: idx + 1, title: `Step ${idx + 1}`, detail: txt.replace(/^Step\s+\d+\s*[—-]\s*/i, "") }))
+        : [
+            { step: 1, title: "Fill Parent Masters First", detail: upstreamParents.length ? `Complete: ${upstreamParents.map((p) => `${p.code} ${p.title}`).join(", ")}.` : "Independent root master — ready to fill directly." },
+            { step: 2, title: "Enter Mandatory (*) Fields", detail: fields.filter((f) => f.required).map((f) => f.label).join(", ") || "Complete core required fields." },
+            { step: 3, title: "Excel Upload Mapping", detail: `Fill sheet "${excelDataSheet}" starting at Row 2.` },
+            { step: 4, title: "Downstream Usage", detail: downstreamChildren.length ? `Feeds: ${downstreamChildren.map((c) => c.code).join(", ")}.` : "Reference/leaf master." }
+          ],
       commonErrors: [
         { title: "ID-Code Mismatch", cause: "Parent name/code not found in lookup sheet.", fix: "Pick exact Code/Name from *_LOOKUP sheet." },
         { title: "Inactive Reference", cause: "Referenced parent record is INACTIVE.", fix: "Use an ACTIVE parent record." },
@@ -519,9 +526,58 @@
       `;
     }
 
+    function renderPlainLanguageCard(g, mode) {
+      const pl = g?.plainLanguage || window.erpMasterRelEngine?.buildPlainLanguageGuide?.(g?.identity?.code || g?.identity?.slug);
+      if (!pl) return "";
+      const jumpBtn = (item, cls = "") =>
+        `<button type="button" class="mg-link-btn ${cls}" data-mg-open="${esc(item.code)}" data-mg-slug="${esc(item.slug || item.code)}" title="Open ${esc(item.title)}">${esc(item.code)} · ${esc(item.title)} ↗</button>`;
+      if (mode === "connections") {
+        return `
+          <div class="mg-card" style="border-left:4px solid #2563eb;background:#f8fafc;">
+            <div class="mg-card-head" style="color:#1e3a8a;"><span>Plain-Word Connection Flow</span><span class="mg-mono" style="font-size:11px;">Comes from → This screen → Feeds into</span></div>
+            <div style="padding:10px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:12.5px;line-height:1.45;">
+              <div>
+                <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;color:#475569;margin-bottom:4px;">Comes From (Fill First)</div>
+                <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                  ${pl.comesFrom?.length ? pl.comesFrom.map((p) => jumpBtn(p)).join("") : `<span style="color:#475569;">No earlier screen needed — enter directly here.</span>`}
+                </div>
+              </div>
+              <div>
+                <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;color:#1e3a8a;margin-bottom:4px;">This Screen</div>
+                <div><strong>${esc(pl.code)} · ${esc(pl.title)}</strong></div>
+                <div style="color:#475569;font-size:12px;margin-top:2px;">${esc(pl.purpose)}</div>
+              </div>
+              <div>
+                <div style="font-size:10.5px;font-weight:800;text-transform:uppercase;color:#15803d;margin-bottom:4px;">Feeds Into (After Saving)</div>
+                <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                  ${pl.feedsInto?.length ? pl.feedsInto.map((c) => jumpBtn(c)).join("") : `<span style="color:#475569;">Used directly in reports and transactions.</span>`}
+                </div>
+              </div>
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="mg-card" style="border-left:4px solid #0f2b4c;background:#f8fafc;">
+          <div class="mg-card-head" style="color:#0f2b4c;"><span>Beginner Quick Guide · ${esc(pl.code)} ${esc(pl.title)}</span></div>
+          <div style="padding:10px 14px;font-size:12.5px;line-height:1.5;color:#0f172a;display:grid;gap:8px;">
+            <div><strong>What this screen is for:</strong> ${esc(pl.purpose)}</div>
+            <div>
+              <strong>How to do it (Step by Step):</strong>
+              <ol style="margin:4px 0 0;padding-left:20px;">
+                ${(pl.steps || []).map((s) => `<li style="margin-bottom:2px;">${esc(s)}</li>`).join("")}
+              </ol>
+            </div>
+            <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:4px;padding:6px 10px;">
+              <strong style="color:#166534;">What happens after saving:</strong> ${esc(pl.afterSave)}
+            </div>
+          </div>
+        </div>`;
+    }
+
     function renderFieldsTab(g) {
       const fields = g.fields || [];
       return `
+        ${renderPlainLanguageCard(g, "guide")}
         ${renderPinRuleBanner(g)}
         <div class="mg-card">
           <div class="mg-card-head">
@@ -569,6 +625,7 @@
       const down = g.downstreamChildren || [];
       const order = g.recommendedOrder || [];
       return `
+        ${renderPlainLanguageCard(g, "connections")}
         ${renderPinRuleBanner(g)}
         ${order.length ? `
           <div class="mg-card">
@@ -1118,5 +1175,66 @@
     });
   }
 
-  window.erpMasterGuide = { open, renderHub };
+  function openPlainModal(codeOrSlug, opts = {}) {
+    const mode = opts.mode === "relationship" ? "relationship" : "guide";
+    const pl = window.erpMasterRelEngine?.buildPlainLanguageGuide?.(codeOrSlug);
+    if (!pl) {
+      return open(codeOrSlug, { tab: mode === "relationship" ? "connections" : "howto" });
+    }
+    document.getElementById("mgPlainModal")?.remove();
+    const bg = document.createElement("div");
+    bg.id = "mgPlainModal";
+    bg.className = "ldm4-modal-bg";
+    bg.style.zIndex = "320000";
+    const jumpHtml = (items, emptyText) =>
+      items?.length
+        ? items.map((it) => `<button type="button" class="ldm4-doc-jump-btn" data-mg-pjump="${esc(it.code)}" data-mg-pslug="${esc(it.slug || it.code)}">${esc(it.code)} · ${esc(it.title)} ↗</button>`).join("")
+        : `<span style="color:#64748b;font-size:12px;">${esc(emptyText)}</span>`;
+    bg.innerHTML = `
+      <div class="ldm4-modal is-wide" role="dialog" aria-modal="true" style="z-index:320001;">
+        <div class="ldm4-modal-head">
+          <h4>${mode === "relationship" ? "Relationship" : "Guide"} · ${esc(pl.code)} ${esc(pl.title)}</h4>
+          <button type="button" class="ldm4-btn is-xs" data-x="1">×</button>
+        </div>
+        <div class="ldm4-modal-body">
+          <div class="ldm4-doc-list">
+            <div class="ldm4-doc-block"><h5>What this screen is for</h5><p>${esc(pl.purpose)}</p></div>
+            ${mode === "guide" ? `
+              <div class="ldm4-doc-block"><h5>How to do it (Step by Step)</h5><ol class="ldm4-doc-steps">${(pl.steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>
+              <div class="ldm4-doc-block" style="border-left-color:#16a34a;background:#f0fdf4;"><h5>What happens after saving</h5><p>${esc(pl.afterSave)}</p></div>
+            ` : `
+              <div class="ldm4-doc-flow">
+                <div class="ldm4-doc-flow-box"><h6>Comes from</h6><div class="ldm4-doc-jump-row">${jumpHtml(pl.comesFrom, "No earlier screen needed")}</div></div>
+                <div class="ldm4-doc-flow-arrow">→</div>
+                <div class="ldm4-doc-flow-box is-cur"><h6>This screen</h6><strong>${esc(pl.code)} · ${esc(pl.title)}</strong></div>
+                <div class="ldm4-doc-flow-arrow">→</div>
+                <div class="ldm4-doc-flow-box"><h6>Feeds into</h6><div class="ldm4-doc-jump-row">${jumpHtml(pl.feedsInto, "Transactions & Reports")}</div></div>
+              </div>
+              <div class="ldm4-doc-block" style="border-left-color:#16a34a;background:#f0fdf4;"><h5>What happens after saving</h5><p>${esc(pl.afterSave)}</p></div>
+            `}
+          </div>
+        </div>
+        <div class="ldm4-modal-foot" style="justify-content:space-between;">
+          <button type="button" class="ldm4-btn" id="mgPlainFullDoc">Open Full Guide (DOC-01) ↗</button>
+          <button type="button" class="ldm4-btn is-primary" data-x="1">Got It</button>
+        </div>
+      </div>
+    `;
+    bg.addEventListener("click", (e) => {
+      if (e.target === bg || e.target.closest("[data-x]")) { bg.remove(); return; }
+      const jb = e.target.closest("[data-mg-pjump]");
+      if (jb) {
+        bg.remove();
+        openMasterTarget(jb.dataset.mgPjump, jb.dataset.mgPslug, jb.dataset.mgPjump);
+      }
+    });
+    bg.querySelector("#mgPlainFullDoc")?.addEventListener("click", () => {
+      bg.remove();
+      open(pl.code, { tab: mode === "relationship" ? "connections" : "howto" });
+    });
+    document.body.appendChild(bg);
+    return true;
+  }
+
+  window.erpMasterGuide = { open, renderHub, openPlainModal };
 })();

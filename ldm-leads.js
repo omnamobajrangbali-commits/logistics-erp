@@ -54,19 +54,19 @@
   }
 
   const WORKFLOW_TABS = [
-    { key: "summary", label: "Lead Summary", group: "Overview", sub: "KPI counts and source, employee & date breakdowns" },
-    { key: "entry", label: "Lead Entry", group: "Data Collection", hotkey: "F4", sub: "Capture a new lead with master validation" },
-    { key: "upload", label: "Excel Upload", group: "Data Collection", sub: "Bulk import with duplicate & format screening" },
-    { key: "register", label: "All Leads Register", group: "Data Collection", hotkey: "F5", countKey: "all", sub: "Clean central register of all non-discarded leads" },
-    { key: "duplicate_review", label: "Duplicate Review", group: "Data Screening", countKey: "duplicate_review", tone: "is-warn", sub: "Compare side by side, merge, mark unique, or discard" },
-    { key: "data_correction", label: "Data Correction", group: "Data Screening", countKey: "data_correction", tone: "is-danger", sub: "Fix missing or invalid phone/email and re-route" },
-    { key: "new_uncontacted", label: "New / Uncontacted", group: "Lead Processing", countKey: "new_uncontacted", tone: "is-info", sub: "Ready for first outreach call or email" },
-    { key: "awaiting_response", label: "Awaiting Response", group: "Lead Processing", countKey: "awaiting_response", tone: "is-warn", sub: "Track follow-ups and record responses" },
-    { key: "responded", label: "Responded Leads", group: "Lead Processing", countKey: "responded", tone: "is-info", sub: "Verify contact and company information" },
-    { key: "qualification", label: "Lead Qualification", group: "Lead Processing", countKey: "qualification", tone: "is-info", sub: "Define action plan and record final outcome" },
-    { key: "qualified", label: "Qualified Leads", group: "Closure", countKey: "qualified", tone: "is-success", sub: "Verified business opportunities ready for enquiry" },
-    { key: "disqualified", label: "Disqualified Leads", group: "Closure", countKey: "disqualified", tone: "is-danger", sub: "Closed with mandatory reason; reopen when authorized" },
-    { key: "deferred", label: "Deferred Leads", group: "Closure", countKey: "deferred", tone: "is-slate", sub: "Paused with scheduled future follow-up date" }
+    { key: "summary", short: "SUM", label: "Lead Summary", group: "Overview", sub: "KPI counts and source, employee & date breakdowns" },
+    { key: "entry", short: "NEW", label: "Lead Entry", group: "Data Collection", hotkey: "F4", sub: "Capture a new lead with master validation" },
+    { key: "upload", short: "XLS", label: "Excel Upload", group: "Data Collection", sub: "Bulk import with duplicate & format screening" },
+    { key: "register", short: "ALL", label: "All Leads Register", group: "Data Collection", hotkey: "F5", countKey: "all", sub: "Clean central register of all non-discarded leads" },
+    { key: "duplicate_review", short: "DUP", label: "Duplicate Review", group: "Data Screening", countKey: "duplicate_review", tone: "is-warn", sub: "Compare side by side, merge, mark unique, or discard" },
+    { key: "data_correction", short: "FIX", label: "Data Correction", group: "Data Screening", countKey: "data_correction", tone: "is-danger", sub: "Fix missing or invalid phone/email and re-route" },
+    { key: "new_uncontacted", short: "UNCT", label: "New / Uncontacted", group: "Lead Processing", countKey: "new_uncontacted", tone: "is-info", sub: "Ready for first outreach call or email" },
+    { key: "awaiting_response", short: "WAIT", label: "Awaiting Response", group: "Lead Processing", countKey: "awaiting_response", tone: "is-warn", sub: "Track follow-ups and record responses" },
+    { key: "responded", short: "RESP", label: "Responded Leads", group: "Lead Processing", countKey: "responded", tone: "is-info", sub: "Verify contact and company information" },
+    { key: "qualification", short: "QUAL", label: "Lead Qualification", group: "Lead Processing", countKey: "qualification", tone: "is-info", sub: "Define action plan and record final outcome" },
+    { key: "qualified", short: "DONE", label: "Qualified Leads", group: "Closure", countKey: "qualified", tone: "is-success", sub: "Verified business opportunities ready for enquiry" },
+    { key: "disqualified", short: "DISQ", label: "Disqualified Leads", group: "Closure", countKey: "disqualified", tone: "is-danger", sub: "Closed with mandatory reason; reopen when authorized" },
+    { key: "deferred", short: "DEFR", label: "Deferred Leads", group: "Closure", countKey: "deferred", tone: "is-slate", sub: "Paused with scheduled future follow-up date" }
   ];
 
   const SIDEBAR_GROUPS = [
@@ -463,8 +463,26 @@
       editingId: null,
       upload: { fileBase64: "", fileName: "", preview: null, lastReport: null, activeBucket: "new" },
       statusMsg: "",
-      statusKind: "info"
+      statusKind: "info",
+      sidebarCollapsed: (() => { try { return localStorage.getItem("ldm4_sidebar_collapsed") === "1"; } catch { return false; } })(),
+      openSidebarGroups: new Set(SIDEBAR_GROUPS.map((g) => g.title))
     };
+
+    const CACHE_TTL_MS = 30000;
+    let metaCacheAt = 0;
+    const tabDataCache = new Map();
+    const inflightGets = new Map();
+    let tabAbortCtrl = null;
+    let activeTabReqId = 0;
+
+    function invalidateCache() {
+      metaCacheAt = 0;
+      tabDataCache.clear();
+    }
+
+    function isAbortErr(err) {
+      return Boolean(err && (err.name === "AbortError" || err.code === 20 || /aborted/i.test(String(err.message || ""))));
+    }
 
     function emptyDraft() {
       return {
@@ -485,27 +503,44 @@
     }
 
     async function apiJson(url, reqOpts = {}) {
+      const method = String(reqOpts.method || "GET").toUpperCase();
       const headers = Object.assign({ "x-company-id": String(activeCid()) }, reqOpts.headers || {});
       if (reqOpts.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
-      const resp = await doFetch(url, Object.assign({}, reqOpts, { headers, credentials: "same-origin" }));
-      const rawText = await resp.text().catch(() => "");
-      let data = {};
-      try { data = rawText ? JSON.parse(rawText) : {}; } catch {}
-      if (!resp.ok || data.success === false) {
-        const rawErr = data.error || data.message || "";
-        const fallbackMsg = rawText && rawText.length < 240 && !/^\s*</.test(rawText)
-          ? rawText.trim()
-          : `Request failed (HTTP ${resp.status})`;
-        const detail = rawErr || fallbackMsg;
-        const msg = resp.ok || new RegExp(`HTTP\\s+${resp.status}`, "i").test(detail)
-          ? detail
-          : `HTTP ${resp.status}: ${detail}`;
-        const err = new Error(msg);
-        err.status = resp.status;
-        err.data = data;
-        throw err;
+      const isGet = method === "GET";
+      const dedupeKey = isGet && !reqOpts.signal ? `${activeCid()}:${url}` : "";
+
+      if (dedupeKey && inflightGets.has(dedupeKey)) {
+        return inflightGets.get(dedupeKey);
       }
-      return data;
+
+      const promise = (async () => {
+        const resp = await doFetch(url, Object.assign({}, reqOpts, { headers, credentials: "same-origin" }));
+        const rawText = await resp.text().catch(() => "");
+        let data = {};
+        try { data = rawText ? JSON.parse(rawText) : {}; } catch {}
+        if (!resp.ok || data.success === false) {
+          const rawErr = data.error || data.message || "";
+          const fallbackMsg = rawText && rawText.length < 240 && !/^\s*</.test(rawText)
+            ? rawText.trim()
+            : `Request failed (HTTP ${resp.status})`;
+          const detail = rawErr || fallbackMsg;
+          const msg = resp.ok || new RegExp(`HTTP\\s+${resp.status}`, "i").test(detail)
+            ? detail
+            : `HTTP ${resp.status}: ${detail}`;
+          const err = new Error(msg);
+          err.status = resp.status;
+          err.data = data;
+          throw err;
+        }
+        if (!isGet) invalidateCache();
+        return data;
+      })();
+
+      if (dedupeKey) {
+        inflightGets.set(dedupeKey, promise);
+        promise.finally(() => { if (inflightGets.get(dedupeKey) === promise) inflightGets.delete(dedupeKey); });
+      }
+      return promise;
     }
 
     async function downloadFile(url, filename, postBody = null) {
@@ -538,7 +573,7 @@
       if (!msg) { el.hidden = true; el.innerHTML = ""; return; }
       el.hidden = false;
       el.className = `ldm4-notice is-${kind}`;
-      el.innerHTML = `<span>${esc(msg)}</span><button type="button" class="ldm4-btn is-xs" id="ldm4StatusX">×</button>`;
+      el.innerHTML = `<span>${esc(msg)}</span><button type="button" class="ldm4-btn is-xs" id="ldm4StatusX" aria-label="Dismiss status">×</button>`;
       el.querySelector("#ldm4StatusX")?.addEventListener("click", () => setStatus(""));
     }
 
@@ -556,36 +591,31 @@
       return qs;
     }
 
-    async function loadMeta() {
+    async function loadMeta(force = false) {
+      if (!force && metaCacheAt && (Date.now() - metaCacheAt < CACHE_TTL_MS)) {
+        return;
+      }
       const d = await apiJson("/api/ldm-leads/meta");
       state.sources = d.sources || [];
       state.enquiryTypes = d.enquiryTypes || [];
       state.employees = d.employees || [];
       if (d.workflowMeta) state.workflowMeta = d.workflowMeta;
       state.counts = Object.assign(emptyCounts(), d.counts || {});
+      metaCacheAt = Date.now();
     }
 
-    async function loadTabData(tabKey = state.tab) {
+    function applyTabResponse(tabKey, d) {
       if (tabKey === "summary") {
-        const d = await apiJson("/api/ldm-leads/summary");
         state.summary = d;
         if (d.counts) state.counts = Object.assign(emptyCounts(), d.counts);
         return;
       }
       if (tabKey === "duplicate_review") {
-        const qs = new URLSearchParams();
-        if (state.filters.q) qs.set("q", state.filters.q);
-        const d = await apiJson(`/api/ldm-leads/duplicates?${qs.toString()}`);
         state.dupPairs = d.pairs || [];
         state.selectedIds.clear();
         if (d.counts) state.counts = Object.assign(emptyCounts(), d.counts);
         return;
       }
-      if (!isListTab(tabKey)) return;
-      const qs = buildFilterQuery(tabKey);
-      qs.set("page", String(state.page || 1));
-      qs.set("pageSize", String(state.pageSize || 50));
-      const d = await apiJson(`/api/ldm-leads?${qs.toString()}`);
       state.rows = d.leads || [];
       if (d.pagination) {
         state.pagination = d.pagination;
@@ -595,6 +625,51 @@
       }
       state.selectedIds.clear();
       if (d.counts) state.counts = Object.assign(emptyCounts(), d.counts);
+    }
+
+    async function loadTabData(tabKey = state.tab, force = false) {
+      let url = "";
+      if (tabKey === "summary") {
+        url = "/api/ldm-leads/summary";
+      } else if (tabKey === "duplicate_review") {
+        const qs = new URLSearchParams();
+        if (state.filters.q) qs.set("q", state.filters.q);
+        url = `/api/ldm-leads/duplicates?${qs.toString()}`;
+      } else if (isListTab(tabKey)) {
+        const qs = buildFilterQuery(tabKey);
+        qs.set("page", String(state.page || 1));
+        qs.set("pageSize", String(state.pageSize || 50));
+        url = `/api/ldm-leads?${qs.toString()}`;
+      } else {
+        return;
+      }
+
+      const cacheKey = `${activeCid()}:${tabKey}:${url}`;
+      const cached = !force ? tabDataCache.get(cacheKey) : null;
+      if (cached && (Date.now() - cached.at < CACHE_TTL_MS)) {
+        applyTabResponse(tabKey, cached.data);
+        return;
+      }
+
+      if (tabAbortCtrl) {
+        try { tabAbortCtrl.abort(); } catch {}
+      }
+      const ac = typeof AbortController === "function" ? new AbortController() : null;
+      tabAbortCtrl = ac;
+      const reqId = ++activeTabReqId;
+
+      try {
+        const d = await apiJson(url, ac ? { signal: ac.signal } : {});
+        if (reqId !== activeTabReqId) return;
+        tabDataCache.set(cacheKey, { at: Date.now(), data: d });
+        if (d.counts) metaCacheAt = Date.now();
+        applyTabResponse(tabKey, d);
+      } catch (err) {
+        if (isAbortErr(err)) return;
+        throw err;
+      } finally {
+        if (tabAbortCtrl === ac) tabAbortCtrl = null;
+      }
     }
 
     async function openLeadDetail(leadId, preferredSubTab = "") {
@@ -630,10 +705,59 @@
       }
     }
 
+    const SCREEN_FLOW = {
+      summary: { from: [{ tab: "entry", label: "Lead Entry" }, { tab: "upload", label: "Excel Upload" }], to: [{ tab: "new_uncontacted", label: "New / Uncontacted" }, { tab: "awaiting_response", label: "Awaiting Response" }, { tab: "duplicate_review", label: "Duplicate Review" }], steps: ["Open Lead Summary to check live counts for every stage.", "Look for red/yellow numbers (Overdue Follow-ups, Data Correction, Duplicate Review).", "Click any blue number to jump straight into that filtered list."] },
+      entry: { from: [{ master: "LSM-01", label: "LSM-01 Lead Source" }, { master: "ETP-01", label: "ETP-01 Enquiry Type" }], to: [{ tab: "new_uncontacted", label: "New / Uncontacted" }, { tab: "duplicate_review", label: "Duplicate Review" }, { tab: "data_correction", label: "Data Correction" }], steps: ["Step 1: Pick a Source ID from LSM-01 (or click + to add a new source).", "Step 2: Enter Company Name, Contact Person, and at least one valid Mobile Number or Email.", "Step 3: Choose Enquiry Type (ETP-01) and click Save Lead (or press Ctrl+S)."] },
+      upload: { from: [{ master: "LSM-01", label: "LSM-01 Lead Source" }, { master: "ETP-01", label: "ETP-01 Enquiry Type" }], to: [{ tab: "new_uncontacted", label: "New / Uncontacted" }, { tab: "duplicate_review", label: "Duplicate Review" }, { tab: "data_correction", label: "Data Correction" }], steps: ["Step 1: Click Excel Template to download the standard .xlsx file.", "Step 2: Fill rows starting at Row 2 using the dropdown columns, then choose the file here.", "Step 3: Review the automatic validation preview and click Commit Import to route every row safely."] },
+      register: { from: [{ tab: "entry", label: "Lead Entry" }, { tab: "upload", label: "Excel Upload" }], to: [{ tab: "new_uncontacted", label: "New / Uncontacted" }, { tab: "qualified", label: "Qualified Leads" }], steps: ["Step 1: Use Search or the Source / Enquiry / Employee / Date / Follow-up filters.", "Step 2: Click Apply (or press Enter) to narrow the list.", "Step 3: Click View Details on any row to act on it, or click Export .xlsx to download."] },
+      duplicate_review: { from: [{ tab: "entry", label: "Lead Entry" }, { tab: "upload", label: "Excel Upload" }], to: [{ tab: "new_uncontacted", label: "New / Uncontacted" }, { tab: "data_correction", label: "Data Correction" }], steps: ["Step 1: Compare the existing lead and incoming lead side by side.", "Step 2: Tick only new fields you want to keep if merging, or confirm it is a different business.", "Step 3: Click Merge New Information, Mark Unique, or Discard Duplicate."] },
+      data_correction: { from: [{ tab: "entry", label: "Lead Entry" }, { tab: "upload", label: "Excel Upload" }, { tab: "new_uncontacted", label: "Invalid Contact Check" }], to: [{ tab: "new_uncontacted", label: "New / Uncontacted" }], steps: ["Step 1: Click Fix & Route beside a flagged lead.", "Step 2: Read why it was flagged and enter a valid 10-digit Mobile Number or Email ID.", "Step 3: Click Save — the lead automatically moves back to New / Uncontacted."] },
+      new_uncontacted: { from: [{ tab: "entry", label: "Lead Entry" }, { tab: "upload", label: "Excel Upload" }, { tab: "data_correction", label: "Data Correction" }], to: [{ tab: "responded", label: "Responded Leads" }, { tab: "awaiting_response", label: "Awaiting Response" }, { tab: "data_correction", label: "Data Correction" }], steps: ["Step 1: Click Start Contact Activity beside a lead.", "Step 2: Call the primary phone first (or email if no phone) and select the real outcome.", "Step 3: Set a follow-up date if needed and click Save (or Save & Next Lead)."] },
+      awaiting_response: { from: [{ tab: "new_uncontacted", label: "New / Uncontacted" }, { tab: "deferred", label: "Deferred Leads" }], to: [{ tab: "responded", label: "Responded Leads" }, { tab: "data_correction", label: "Data Correction" }], steps: ["Step 1: Work overdue (red) rows at the top first.", "Step 2: Click Record Response and log your Call, Email, or Visit outcome.", "Step 3: Save — a real response moves the lead automatically to Responded Leads."] },
+      responded: { from: [{ tab: "new_uncontacted", label: "New / Uncontacted" }, { tab: "awaiting_response", label: "Awaiting Response" }], to: [{ tab: "qualification", label: "Lead Qualification" }], steps: ["Step 1: Click Verify Information beside a lead that replied or connected.", "Step 2: Confirm company name, contact person, designation, and actual requirement.", "Step 3: Pick Verification Status and save to move the lead to Lead Qualification."] },
+      qualification: { from: [{ tab: "responded", label: "Responded Leads" }], to: [{ tab: "qualified", label: "Qualified Leads" }, { tab: "disqualified", label: "Disqualified Leads" }, { tab: "deferred", label: "Deferred Leads" }], steps: ["Step 1: Click Action Plan & Outcome on a verified lead.", "Step 2: Review the verified details and assign an owner / next action.", "Step 3: Choose Qualified, Disqualified (reason required), or Deferred (follow-up date required) and save."] },
+      qualified: { from: [{ tab: "qualification", label: "Lead Qualification" }], to: [{ master: "CST-01", label: "Enquiry / Customer" }], steps: ["Step 1: Review sales-ready prospects in this clean archive list.", "Step 2: Click Export .xlsx to share or open View Details to inspect full history.", "Step 3: Authorized managers may click Reopen with a reason if needed."] },
+      disqualified: { from: [{ tab: "qualification", label: "Lead Qualification" }], to: [{ tab: "qualification", label: "Reopen to Active" }], steps: ["Step 1: Check the disqualification reason and history before taking any action.", "Step 2: No calls are needed on closed leads.", "Step 3: Click Reopen (with a mandatory reason) only if the prospect becomes active again."] },
+      deferred: { from: [{ tab: "qualification", label: "Lead Qualification" }], to: [{ tab: "awaiting_response", label: "Awaiting Response" }], steps: ["Step 1: Check the scheduled follow-up date for each paused lead.", "Step 2: When the date arrives, click View Details and log the new call/email.", "Step 3: Or click Reopen to move the lead back into active processing."] },
+      detail: { from: [{ tab: "register", label: "All Leads Register" }], to: [{ tab: "responded", label: "Responded Leads" }, { tab: "qualification", label: "Lead Qualification" }], steps: ["Step 1: Switch between Contact, Activity, Follow-up, Verification, and History tabs.", "Step 2: Log real outreach outcomes or update verified details.", "Step 3: Click Save & Next Lead to move smoothly through the queue."] }
+    };
+
+    function bindDocJumpButtons(bg) {
+      bg.querySelectorAll("[data-doc-jump-tab]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const nextTab = normalizeUiTab(btn.dataset.docJumpTab);
+          closeModal();
+          state.tab = nextTab;
+          state.detail = null;
+          state.page = 1;
+          state.selectedIds.clear();
+          try { await loadTabData(nextTab); } catch (e) { setStatus(e.message, "error"); }
+          render();
+        });
+      });
+      bg.querySelectorAll("[data-doc-jump-master]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const code = btn.dataset.docJumpMaster;
+          closeModal();
+          if (window.openSupportingMasterTarget) window.openSupportingMasterTarget(code, { inSplit: false });
+          else if (window.erpTcodeRouter?.open) window.erpTcodeRouter.open(code);
+        });
+      });
+    }
+
+    function renderFlowButtons(items) {
+      if (!items || !items.length) return `<span style="color:#64748b;font-size:12px;">Direct start</span>`;
+      return items.map((it) => it.tab
+        ? `<button type="button" class="ldm4-doc-jump-btn" data-doc-jump-tab="${esc(it.tab)}">${esc(it.label)} →</button>`
+        : `<button type="button" class="ldm4-doc-jump-btn" data-doc-jump-master="${esc(it.master)}">${esc(it.label)} ↗</button>`
+      ).join("");
+    }
+
     function openGuideModal(screenKey) {
       closeModal();
       const doc = SCREEN_DOCS[screenKey] || SCREEN_DOCS.summary;
       const g = doc.guide;
+      const fl = SCREEN_FLOW[screenKey] || SCREEN_FLOW.summary;
       const bg = document.createElement("div");
       bg.className = "ldm4-modal-bg";
       bg.id = "ldm4Modal";
@@ -646,12 +770,17 @@
           </div>
           <div class="ldm4-modal-body">
             <div class="ldm4-doc-list">
-              <div class="ldm4-doc-block"><h5>What is this screen?</h5><p>${esc(g.what)}</p></div>
-              <div class="ldm4-doc-block"><h5>Why is it needed?</h5><p>${esc(g.why)}</p></div>
-              <div class="ldm4-doc-block"><h5>How to use it?</h5><p>${esc(g.how)}</p></div>
-              <div class="ldm4-doc-block"><h5>What action should you take?</h5><p>${esc(g.action)}</p></div>
-              <div class="ldm4-doc-block"><h5>What happens after saving?</h5><p>${esc(g.after)}</p></div>
-              <div class="ldm4-doc-block" style="border-left-color:#16a34a;background:#f0fdf4;"><h5>Practical Example</h5><p>${esc(g.example)}</p></div>
+              <div class="ldm4-doc-block"><h5>What this screen is for</h5><p>${esc(g.what)}</p></div>
+              <div class="ldm4-doc-block"><h5>How to do it (Step by Step)</h5><ol class="ldm4-doc-steps">${(fl.steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>
+              <div class="ldm4-doc-block" style="border-left-color:#16a34a;background:#f0fdf4;"><h5>What happens after saving / committing</h5><p>${esc(g.after)}</p></div>
+              <div class="ldm4-doc-flow">
+                <div class="ldm4-doc-flow-box"><h6>Comes from</h6><div class="ldm4-doc-jump-row">${renderFlowButtons(fl.from)}</div></div>
+                <div class="ldm4-doc-flow-arrow">→</div>
+                <div class="ldm4-doc-flow-box is-cur"><h6>This screen</h6><strong>${esc(doc.title)}</strong></div>
+                <div class="ldm4-doc-flow-arrow">→</div>
+                <div class="ldm4-doc-flow-box"><h6>Feeds into</h6><div class="ldm4-doc-jump-row">${renderFlowButtons(fl.to)}</div></div>
+              </div>
+              <div class="ldm4-doc-block"><h5>Quick Example</h5><p>${esc(g.example)}</p></div>
             </div>
           </div>
           <div class="ldm4-modal-foot">
@@ -660,6 +789,7 @@
         </div>
       `;
       bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
+      bindDocJumpButtons(bg);
       document.body.appendChild(bg);
     }
 
@@ -667,6 +797,7 @@
       closeModal();
       const doc = SCREEN_DOCS[screenKey] || SCREEN_DOCS.summary;
       const r = doc.relationship;
+      const fl = SCREEN_FLOW[screenKey] || SCREEN_FLOW.summary;
       const bg = document.createElement("div");
       bg.className = "ldm4-modal-bg";
       bg.id = "ldm4Modal";
@@ -679,11 +810,17 @@
           </div>
           <div class="ldm4-modal-body">
             <div class="ldm4-doc-list">
-              <div class="ldm4-doc-block"><h5>Where does the displayed data come from?</h5><p>${esc(r.source)}</p></div>
-              <div class="ldm4-doc-block"><h5>Connected Master Data Forms</h5><p>${esc(r.masters)}</p></div>
-              <div class="ldm4-doc-block"><h5>Auto-Populated Fields</h5><p>${esc(r.auto)}</p></div>
-              <div class="ldm4-doc-block"><h5>Previous Screen Sending Records Here</h5><p>${esc(r.prev)}</p></div>
-              <div class="ldm4-doc-block" style="border-left-color:#2563eb;background:#eff6ff;"><h5>Next Screen &amp; Routing Conditions</h5><p>${esc(r.next)}</p></div>
+              <div class="ldm4-doc-block"><h5>What this screen is for</h5><p>${esc(doc.guide.what)}</p></div>
+              <div class="ldm4-doc-flow">
+                <div class="ldm4-doc-flow-box"><h6>Comes from</h6><div class="ldm4-doc-jump-row">${renderFlowButtons(fl.from)}</div></div>
+                <div class="ldm4-doc-flow-arrow">→</div>
+                <div class="ldm4-doc-flow-box is-cur"><h6>This screen</h6><strong>${esc(doc.title)}</strong></div>
+                <div class="ldm4-doc-flow-arrow">→</div>
+                <div class="ldm4-doc-flow-box"><h6>Feeds into</h6><div class="ldm4-doc-jump-row">${renderFlowButtons(fl.to)}</div></div>
+              </div>
+              <div class="ldm4-doc-block"><h5>How records move here</h5><ol class="ldm4-doc-steps">${(fl.steps || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol></div>
+              <div class="ldm4-doc-block"><h5>Connected Lists &amp; Auto-Filled Fields</h5><p><strong>Lists:</strong> ${esc(r.masters)}<br><strong>Auto-filled:</strong> ${esc(r.auto)}</p></div>
+              <div class="ldm4-doc-block" style="border-left-color:#2563eb;background:#eff6ff;"><h5>What happens next after saving</h5><p>${esc(r.next)}</p></div>
             </div>
           </div>
           <div class="ldm4-modal-foot">
@@ -692,6 +829,7 @@
         </div>
       `;
       bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-x]")) closeModal(); });
+      bindDocJumpButtons(bg);
       document.body.appendChild(bg);
     }
 
@@ -868,25 +1006,22 @@
     }
 
     function render() {
-      const layoutKey = getSavedLayout();
       const activeMeta = WORKFLOW_TABS.find((t) => t.key === state.tab) || WORKFLOW_TABS[0];
       const docKey = state.detail ? "detail" : state.tab;
       const screenTitle = state.detail
         ? `${state.detail.lead.lead_code} — ${state.detail.lead.business_name || "Lead Details"}`
         : (state.tab === "entry" && state.editingId ? `Edit Lead · ${state.draft.lead_code}` : activeMeta.label);
-      const screenSub = state.detail
-        ? `Detail & Action Workspace · ${activeMeta.label}`
-        : (activeMeta.sub || "");
+      const isEntryView = state.tab === "entry" && !state.detail;
 
       host.innerHTML = `
-        <section class="smx-shell ldm4-shell" data-form-code="LDM-01">
-          <!-- 1. TOP NAVY BAR -->
+        <section class="smx-shell ldm4-shell" data-form-code="LDM-01" data-ldm-tab="${esc(state.detail ? "detail" : state.tab)}">
+          <!-- 1. COMPACT TOP NAVY BAR -->
           <header class="smx-topbar">
             <div class="smx-title-group">
               <span class="smx-code">LDM-01</span>
               <h2>Lead Management</h2>
               <span class="smx-top-sep">|</span>
-              <span class="smx-count">02 CRM · ${state.counts.all} Total Leads</span>
+              <span class="smx-count">02 CRM · ${state.counts.all} Leads</span>
             </div>
             <div class="smx-top-actions">
               <button type="button" class="smx-btn-top" id="ldm4RefreshBtn" title="Refresh counts and view">Refresh</button>
@@ -894,71 +1029,95 @@
             </div>
           </header>
 
-          <!-- 2. PERMANENT LEFT SIDEBAR + CLEAN RIGHT WORKSPACE -->
+          <!-- 2. COLLAPSIBLE ACCORDION SIDEBAR + CLEAN RIGHT WORKSPACE -->
           <div class="ldm4-workspace">
-            <aside class="ldm4-sidebar" aria-label="LDM-01 Navigation" data-missing-skip="1">
-              ${SIDEBAR_GROUPS.map((grp) => `
-                <div class="ldm4-nav-grp">
-                  <div class="ldm4-nav-grp-title">${esc(grp.title)}</div>
-                  ${grp.keys.map((k) => {
-                    const t = WORKFLOW_TABS.find((x) => x.key === k);
-                    if (!t) return "";
-                    const cnt = t.countKey ? Number(state.counts[t.countKey] || 0) : null;
-                    const displayCnt = t.key === "awaiting_response"
-                      ? cnt + Number(state.counts.deferred || 0)
-                      : cnt;
-                    const isAct = state.tab === t.key && !state.detail;
-                    return `
-                      <button type="button" class="ldm4-nav-item ${isAct ? "is-active" : ""}" data-tab="${esc(t.key)}" aria-current="${isAct ? "page" : "false"}">
-                        <span>${esc(t.label)}</span>
-                        ${displayCnt !== null ? `<span class="ldm4-nav-cnt ${t.tone || ""}">${displayCnt}</span>` : ""}
-                      </button>
-                    `;
-                  }).join("")}
-                </div>
-              `).join("")}
+            <aside class="ldm4-sidebar${state.sidebarCollapsed ? " is-collapsed" : ""}" aria-label="LDM-01 Navigation" data-missing-skip="1">
+              <div class="ldm4-sidebar-head">
+                <span class="ldm4-sidebar-brand">Stages</span>
+                <button type="button" class="ldm4-sidebar-toggle" id="ldm4SidebarToggle" title="${state.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}" aria-label="${state.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}">${state.sidebarCollapsed ? "»" : "«"}</button>
+              </div>
+              ${SIDEBAR_GROUPS.map((grp) => {
+                const isOpen = state.openSidebarGroups.has(grp.title);
+                return `
+                  <div class="ldm4-nav-grp${isOpen ? " is-open" : ""}" data-grp="${esc(grp.title)}">
+                    <button type="button" class="ldm4-nav-grp-btn" data-grp-toggle="${esc(grp.title)}" aria-expanded="${isOpen ? "true" : "false"}">
+                      <span>${esc(grp.title)}</span>
+                      <span class="ldm4-nav-grp-caret">${isOpen ? "▾" : "▸"}</span>
+                    </button>
+                    <div class="ldm4-nav-grp-items">
+                      ${grp.keys.map((k) => {
+                        const t = WORKFLOW_TABS.find((x) => x.key === k);
+                        if (!t) return "";
+                        const cnt = t.countKey ? Number(state.counts[t.countKey] || 0) : null;
+                        const displayCnt = t.key === "awaiting_response"
+                          ? cnt + Number(state.counts.deferred || 0)
+                          : cnt;
+                        const isAct = state.tab === t.key && !state.detail;
+                        return `
+                          <button type="button" class="ldm4-nav-item ${isAct ? "is-active" : ""}" data-tab="${esc(t.key)}" title="${esc(t.label)}" aria-current="${isAct ? "page" : "false"}">
+                            <span class="ldm4-nav-lbl">${esc(t.label)}</span>
+                            <span class="ldm4-nav-short">${esc(t.short || t.label.slice(0, 4).toUpperCase())}</span>
+                            ${displayCnt !== null ? `<span class="ldm4-nav-cnt ${t.tone || ""}">${displayCnt}</span>` : ""}
+                          </button>
+                        `;
+                      }).join("")}
+                    </div>
+                  </div>
+                `;
+              }).join("")}
             </aside>
 
-            <div class="ldm4-main" ${state.tab === "entry" && !state.detail ? "" : 'data-missing-skip="1"'}>
-              <!-- Clean white screen header with mandatory Guide & Relationship buttons -->
+            <div class="ldm4-main" ${isEntryView ? "" : 'data-missing-skip="1"'}>
+              <!-- Single slim inline header + status bar (min-height: 32px; padding: 4px 10px) -->
               <div class="ldm4-screen-bar" data-missing-skip="1">
                 <div class="ldm4-screen-title-wrap">
                   ${state.detail ? `<button type="button" class="ldm4-btn is-xs" id="ldm4BackToList">← Back</button>` : ""}
-                  <div>
-                    <h3 class="ldm4-screen-title">${esc(screenTitle)}</h3>
-                    ${screenSub ? `<div class="ldm4-screen-sub">${esc(screenSub)}</div>` : ""}
+                  <h3 class="ldm4-screen-title">${esc(screenTitle)}</h3>
+                  <div id="ldm4Status" class="ldm4-notice is-${esc(state.statusKind)}" ${state.statusMsg ? "" : "hidden"}>
+                    ${state.statusMsg ? `<span>${esc(state.statusMsg)}</span><button type="button" class="ldm4-btn is-xs" id="ldm4StatusX" aria-label="Dismiss status">×</button>` : ""}
                   </div>
                 </div>
                 <div class="ldm4-screen-actions">
-                  ${state.tab === "entry" && !state.detail ? `
-                    <label class="erp-uni-layout-wrap" title="Switch Form Layout">
-                      <span class="erp-uni-layout-lbl">Layout:</span>
-                      <select class="erp-uni-layout-sel" id="ldm4LayoutSel">
-                        ${LAYOUT_OPTIONS.map((o) => `<option value="${esc(o.key)}" ${o.key === layoutKey ? "selected" : ""}>${esc(o.label)}</option>`).join("")}
-                      </select>
-                    </label>
-                  ` : ""}
                   ${state.tab === "upload" && !state.detail ? `<button type="button" class="erp-uni-sub-btn" id="ldm4TplBtn">Excel Template</button>` : ""}
                   <button type="button" class="ldm4-btn-meta is-guide" data-guide="${esc(docKey)}" title="Open plain-language screen guide">Guide</button>
                   <button type="button" class="ldm4-btn-meta is-rel" data-rel="${esc(docKey)}" title="Open master data & routing relationships">Relationship</button>
                 </div>
               </div>
 
-              <div id="ldm4Status" class="ldm4-notice is-${esc(state.statusKind)}" ${state.statusMsg ? "" : "hidden"}>
-                ${state.statusMsg ? `<span>${esc(state.statusMsg)}</span><button type="button" class="ldm4-btn is-xs" id="ldm4StatusX">×</button>` : ""}
-              </div>
-
-              <div class="ldm4-body" id="ldm4Body" ${state.tab === "entry" && !state.detail ? "" : 'data-missing-skip="1"'}></div>
+              <div class="ldm4-body" id="ldm4Body" ${isEntryView ? "" : 'data-missing-skip="1"'}></div>
             </div>
           </div>
         </section>
       `;
 
-      if (state.tab === "entry" && !state.detail) applyLayout(layoutKey);
-      host.querySelector("#ldm4LayoutSel")?.addEventListener("change", (e) => applyLayout(e.target.value));
       host.querySelector("#ldm4StatusX")?.addEventListener("click", () => setStatus(""));
       host.querySelector("#ldm4TplBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/excel/template.xlsx", "Lead_Import_Template.xlsx"));
       host.querySelector("#ldm4CloseBtn")?.addEventListener("click", () => window.erpWindowManager?.close?.("LDM-01"));
+      host.querySelector("#ldm4SidebarToggle")?.addEventListener("click", () => {
+        state.sidebarCollapsed = !state.sidebarCollapsed;
+        try { localStorage.setItem("ldm4_sidebar_collapsed", state.sidebarCollapsed ? "1" : "0"); } catch {}
+        const sb = host.querySelector(".ldm4-sidebar");
+        if (sb) sb.classList.toggle("is-collapsed", state.sidebarCollapsed);
+        const btn = host.querySelector("#ldm4SidebarToggle");
+        if (btn) {
+          btn.textContent = state.sidebarCollapsed ? "»" : "«";
+          btn.title = state.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar";
+          btn.setAttribute("aria-label", btn.title);
+        }
+      });
+      host.querySelectorAll("[data-grp-toggle]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const gTitle = btn.dataset.grpToggle;
+          if (state.openSidebarGroups.has(gTitle)) state.openSidebarGroups.delete(gTitle);
+          else state.openSidebarGroups.add(gTitle);
+          const grpEl = btn.closest(".ldm4-nav-grp");
+          const isOpen = state.openSidebarGroups.has(gTitle);
+          grpEl?.classList.toggle("is-open", isOpen);
+          btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+          const caret = btn.querySelector(".ldm4-nav-grp-caret");
+          if (caret) caret.textContent = isOpen ? "▾" : "▸";
+        });
+      });
       host.querySelector("#ldm4BackToList")?.addEventListener("click", async () => {
         state.detail = null;
         try { await loadTabData(state.tab); } catch {}
@@ -966,8 +1125,9 @@
       });
       host.querySelector("#ldm4RefreshBtn")?.addEventListener("click", async () => {
         try {
-          await loadMeta();
-          await loadTabData(state.tab);
+          invalidateCache();
+          await loadMeta(true);
+          await loadTabData(state.tab, true);
           if (state.detail) await openLeadDetail(state.detail.lead.lead_id, state.detail.subTab);
           else render();
           setStatus("Lead data refreshed.", "info");
@@ -982,10 +1142,13 @@
           state.alert = null;
           state.page = 1;
           state.selectedIds.clear();
+          const grpObj = SIDEBAR_GROUPS.find((g) => g.keys.includes(t));
+          if (grpObj) state.openSidebarGroups.add(grpObj.title);
           try {
             await loadTabData(t);
           } catch (e) { setStatus(e.message, "error"); }
           render();
+          if (t === "entry") rescanMissingBadges();
         });
       });
 
@@ -3345,7 +3508,8 @@
       const tgt = String(ev?.detail?.target || "").toLowerCase();
       if (tgt !== "lead_source" && tgt !== "enquiry_type") return;
       try {
-        await loadMeta();
+        invalidateCache();
+        await loadMeta(true);
         if (state.draft.source_code) {
           const matchedSrc = state.sources.find((s) => s.source_code.toUpperCase() === state.draft.source_code.toUpperCase());
           state.draft.source_name = matchedSrc ? matchedSrc.source_name : "";

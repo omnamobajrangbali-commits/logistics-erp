@@ -809,12 +809,14 @@
   function buildLayoutSwitcherEl(activeKey, isDark) {
     const wrap = document.createElement("label");
     wrap.className = `erp-uni-layout-wrap${isDark ? " is-dark" : ""}`;
+    wrap.setAttribute("data-missing-skip", "1");
     wrap.title = "Switch Form Layout (Excel, SAP Fiori, Simple Clean, Tally Classic, Zoho Compact, Ultra-Dense)";
     const lbl = document.createElement("span");
     lbl.className = "erp-uni-layout-lbl";
     lbl.textContent = "Layout:";
     const sel = document.createElement("select");
     sel.className = "erp-uni-layout-sel";
+    sel.setAttribute("data-missing-skip", "1");
     sel.setAttribute("aria-label", "Entry Form Layout");
     LAYOUT_OPTIONS.forEach((opt) => {
       const o = document.createElement("option");
@@ -836,6 +838,8 @@
     const scope = root && root.querySelectorAll ? root : document;
     const activeKey = getSavedLayout();
     const targets = [
+      // Global ERP workspace header (always visible across CRM, Master, Fleet, Finance & Transactions)
+      { sel: "#erpWinBar .erp-win-bar-actions", dark: true, prepend: true },
       // Entry Form headers
       { sel: ".erp-uni-sub-right", dark: false, prepend: true },
       { sel: ".vm2-layout-slot", dark: false, prepend: true },

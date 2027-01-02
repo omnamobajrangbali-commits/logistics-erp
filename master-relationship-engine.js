@@ -708,6 +708,67 @@
     return { groupCode, members, intraEdges, dagEdges, tiers, depth };
   }
 
+  /**
+   * Builds plain-language, beginner-friendly Guide & Relationship copy for any ERP master.
+   * Works identically in Node.js and browser.
+   */
+  function buildPlainLanguageGuide(codeOrSlug, graph) {
+    const g = graph || buildGraph();
+    const profile = getMasterProfile(codeOrSlug);
+    if (!profile || !profile.master) return null;
+    const m = profile.master;
+    const nonSelfParents = (profile.parents || []).filter((e) => !e.selfRef);
+    const nonSelfChildren = (profile.children || []).filter((e) => !e.selfRef);
+    const std = getStdSchema?.();
+    const sc = std?.BY_SLUG?.[m.slug] || null;
+    const mandatoryLabels = (sc?.fields || []).filter((f) => f.req).map((f) => f.label || f.key);
+    const isPinRoot = m.slug === "pin_code";
+
+    const parentNames = nonSelfParents.map((p) => `${p.targetCode} (${p.targetTitle})`);
+    const childNames = nonSelfChildren.map((c) => `${c.sourceCode} (${c.sourceTitle})`);
+
+    const purpose = isPinRoot
+      ? "This is the single master list of Indian PIN codes, post offices, cities, districts, and states used across the whole ERP. Every other form reads location details straight from here so nobody types city or state names differently."
+      : `This screen keeps the master list of ${m.title.replace(/ Master$/i, "").toLowerCase()} records used across ${m.groupName}. Save a record once here so dropdowns on connected forms stay accurate and consistent.`;
+
+    const steps = [];
+    if (nonSelfParents.length) {
+      steps.push(`Step 1 — Check parent list(s) first: Make sure you already have active records in ${parentNames.slice(0, 4).join(", ")}${parentNames.length > 4 ? ` and ${parentNames.length - 4} more` : ""}.`);
+    } else {
+      steps.push(`Step 1 — Start directly: This list does not depend on any earlier master, so click New / Add Record right away.`);
+    }
+    steps.push(
+      `Step 2 — Fill the required (*) fields: ${mandatoryLabels.length ? `Enter ${mandatoryLabels.slice(0, 6).join(", ")}${mandatoryLabels.length > 6 ? ", etc." : ""}.` : "Fill the code, name, and keep Status set to ACTIVE."}${isPinRoot ? " You can use the online PIN fetch inside PIN-01 or the Admin Bulk Seeder." : ""}`
+    );
+    steps.push(`Step 3 — Save (or Bulk Upload): Click Save to store the record immediately. For many rows, download the Excel Template, fill rows starting at Row 2, and upload it back.`);
+
+    const afterSave = nonSelfChildren.length
+      ? `Right after saving an ACTIVE record here, it becomes selectable inside: ${childNames.slice(0, 6).join(", ")}${childNames.length > 6 ? ` (+${childNames.length - 6} more screens)` : ""}.`
+      : `Right after saving, this record is stored in your company register and ready for operational entries and reports.`;
+
+    return {
+      code: m.code,
+      title: m.title,
+      purpose,
+      steps,
+      afterSave,
+      comesFrom: nonSelfParents.slice(0, 8).map((p) => ({
+        code: p.targetCode,
+        slug: p.targetSlug,
+        title: p.targetTitle,
+        fieldLabel: p.fieldLabel,
+        required: Boolean(p.required)
+      })),
+      feedsInto: nonSelfChildren.slice(0, 8).map((c) => ({
+        code: c.sourceCode,
+        slug: c.sourceSlug,
+        title: c.sourceTitle,
+        fieldLabel: c.fieldLabel
+      })),
+      flowText: `${parentNames.length ? parentNames.slice(0, 3).join(", ") : "Direct Entry (No parent needed)"} → ${m.code} (${m.title}) → ${childNames.length ? childNames.slice(0, 3).join(", ") : "Reports & Transactions"}`
+    };
+  }
+
   return {
     GROUP_NAMES,
     CORE_MASTERS,
@@ -717,6 +778,7 @@
     buildGraph,
     serializeGraph,
     getMasterProfile,
-    computeGroupHierarchy
+    computeGroupHierarchy,
+    buildPlainLanguageGuide
   };
 });

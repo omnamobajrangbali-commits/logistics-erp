@@ -122,14 +122,15 @@
     const valUpper = String(field.value ?? "").trim().toUpperCase();
     const nm = `${field.name || ""} ${field.id || ""} ${field.placeholder || ""} ${field.className || ""}`.toLowerCase();
     if (/^auto(\s+generated)?$/.test(valUpper) && /id|code|pk|auto/.test(nm)) return true;
-    if (/search|filter|quick.?jump|t.?code|master_folder_search|efgxm|conflictmode|impstatus|smx-q|vm2_q|dep.*search|emp.*search|reg.*filter/.test(nm)) return true;
-    if (field.closest(".mst2-topbar, .mst2-footer, .ef-gxm-modal, .erp-xl-miss-bar, thead, .smx-toolbar, .vm2-toolbar-reg, .smx-reg-head, .vm2-reg-head, .emp-reg-bar, .dep-reg-bar, .smx-view-reg, .vm2-view-reg")) return true;
+    if (/search|filter|quick.?jump|t.?code|master_folder_search|efgxm|conflictmode|impstatus|smx-q|vm2_q|dep.*search|emp.*search|reg.*filter|^lr(search|source|enq|emp|date|followup|sort|pagesize)\b|ldm4layoutsel|globalerplayoutsel/.test(nm)) return true;
+    if (field.closest('[data-missing-skip="1"], .ldm4-filter-bar, .ldm4-filter-group, .ldm4-pager, .ldm4-sidebar, .ldm4-screen-bar, .ldm4-shell:not([data-ldm-tab="entry"]), .vm2-reg-filters, .glm-toolbar, .gst-toolbar, .otc-toolbar, .txm-toolbar, .emp-toolbar, .dep-toolbar, #enqRegFilterForm, .filter-bar, [data-filter-bar], [data-toolbar]')) return true;
+    if (field.closest(".mst2-topbar, .mst2-footer, .ef-gxm-modal, .erp-xl-miss-bar, thead, .smx-toolbar, .vm2-toolbar-reg, .smx-reg-head, .vm2-reg-head, .emp-reg-bar, .dep-reg-bar, .smx-view-reg, .vm2-view-reg, .erp-win-bar")) return true;
     if (field.closest('[role="tabpanel"][data-reg="1"]')) return true;
     // Exclude hidden Register view inside Standard Masters / VHC-01 / DEP / EMP shells
     const regView = field.closest('[id$="_regView"], [id$="_registerView"], .smx-reg-shell, .vm2-reg-shell, .emp-reg-shell, .dep-reg-shell');
     if (regView) return true;
     // Exclude hidden Excel/modal overlays when scanning the main entry form
-    if (field.closest(".smx-modal, .vm2-modal, .vm2-modal-bg, .gst-modal, .dm-modal, .em-modal, .tax-modal, .mg-shell")) return true;
+    if (field.closest(".smx-modal, .vm2-modal, .vm2-modal-bg, .gst-modal, .dm-modal, .em-modal, .tax-modal, .mg-shell, .ldm4-modal-bg")) return true;
     // Exclude hidden native input backing an app-select/searchable combo if sibling combo is tracked
     if (field.classList.contains("app-select-native")) return true;
     return false;
@@ -304,6 +305,11 @@
   function scanFormHost(host) {
     if (!host || !host.isConnected) return;
     if (host.id === "efMstHub" || host.dataset?.formCode === "MST-HUB" || host.classList.contains("mg-shell")) return;
+    if (host.classList.contains("ldm4-shell") && host.dataset?.ldmTab && host.dataset.ldmTab !== "entry") {
+      // Remove any stale missing-field tags/pills on non-entry LDM-01 tabs (Register / Screening / Summary / Upload)
+      host.querySelectorAll(".erp-field-state-tag, .erp-miss-pill").forEach((n) => n.remove());
+      return;
+    }
 
     const fields = host.querySelectorAll("input, select, textarea, [data-tgl]");
     if (!fields.length) return;
@@ -801,6 +807,7 @@
   }, true);
 
   document.addEventListener("click", (e) => {
+    if (e.target?.closest?.('[data-missing-skip="1"], .ldm4-sidebar, .ldm4-filter-bar, .ldm4-shell:not([data-ldm-tab="entry"])')) return;
     const target = e.target?.closest?.('[role="tab"], [data-tab], [data-edit], [data-edit-btn], .vm2-tab, .smx-tab, .emp-tab, .dep-tab, summary');
     if (target) {
       const host = target.closest?.(FORM_HOST_SELECTORS.join(","));
@@ -826,10 +833,12 @@
       })) continue;
       if (isIgnoredMutationTarget(mutation.target)) continue;
       const target = mutation.target?.nodeType === 1 ? mutation.target : mutation.target?.parentElement;
+      if (target?.closest?.('[data-missing-skip="1"], .ldm4-shell:not([data-ldm-tab="entry"])')) continue;
       const host = target?.closest?.(hostSelector);
       if (host) scheduleScan(host);
       for (const node of added) {
         if (node.nodeType !== 1) continue;
+        if (node.closest?.('[data-missing-skip="1"], .ldm4-shell:not([data-ldm-tab="entry"])')) continue;
         const nodeHost = node.matches?.(hostSelector) ? node : node.closest?.(hostSelector);
         if (nodeHost) scheduleScan(nodeHost);
         else if (node.matches?.(tableSelector) || node.querySelector?.(hostSelector) || node.querySelector?.(tableSelector)) scheduleScan(node);

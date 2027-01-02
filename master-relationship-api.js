@@ -430,6 +430,10 @@ async function buildMasterGuideData(pool, cid, targetKey) {
     }
   ];
 
+  const plainLanguage = relEngine.buildPlainLanguageGuide
+    ? relEngine.buildPlainLanguageGuide(master.code, graph)
+    : null;
+
   return {
     identity: {
       code: master.code,
@@ -451,6 +455,7 @@ async function buildMasterGuideData(pool, cid, targetKey) {
       draftCount: selfCnt.draft,
       inactiveCount: selfCnt.inactive
     },
+    plainLanguage,
     pinArchitectureRule,
     fields,
     upstreamParents,

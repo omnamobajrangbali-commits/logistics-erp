@@ -2723,3 +2723,163 @@ html[data-erp-layout="dense"] .otc-table tbody tr:hover td {
     padding-right: 0;
   }
 }
+
+/* ---- GLOBAL ERP WORKSPACE HEADER 6-LAYOUT SWITCHER & SAFETY AUDIT ---- */
+.erp-uni-layout-wrap.is-dark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  padding: 2px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.55);
+  border-right: 1px solid rgba(148, 163, 184, 0.55);
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 3px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-lbl {
+  color: #cbd5e1;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-sel {
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+  background: #0f2b4c;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  border-radius: 2px;
+}
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-sel option {
+  background: #0f172a;
+  color: #f8fafc;
+}
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-sel:hover,
+.erp-uni-layout-wrap.is-dark .erp-uni-layout-sel:focus {
+  background: #1e3a5f;
+  border-color: #60a5fa;
+}
+
+/* Cross-module box-sizing, anti-clipping, anti-overflow safety across ALL 6 layouts */
+html[data-erp-layout] .smx-shell,
+html[data-erp-layout] .vm2-shell,
+html[data-erp-layout] .emp-window,
+html[data-erp-layout] .dep-window,
+html[data-erp-layout] .glm-shell,
+html[data-erp-layout] .gst-shell,
+html[data-erp-layout] .txm-shell,
+html[data-erp-layout] .otc-shell,
+html[data-erp-layout] .enq-shell,
+html[data-erp-layout] .ldm4-shell,
+html[data-erp-layout] .ef-window {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+html[data-erp-layout] .erp-uni-matrix > *,
+html[data-erp-layout] .unified-erp-matrix > *,
+html[data-erp-layout] .vm2-grid > *,
+html[data-erp-layout] .smx-grid > *,
+html[data-erp-layout] .emp-grid > *,
+html[data-erp-layout] .dep-grid > *,
+html[data-erp-layout] .glm-grid > *,
+html[data-erp-layout] .gst-grid > *,
+html[data-erp-layout] .txm-grid > *,
+html[data-erp-layout] .otc-grid > *,
+html[data-erp-layout] .enq-grid > *,
+html[data-erp-layout] .ldm4-grid > * {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html[data-erp-layout] .erp-uni-matrix label,
+html[data-erp-layout] .unified-erp-matrix label,
+html[data-erp-layout] .vm2-field > label,
+html[data-erp-layout] .ldm4-lbl {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.25;
+}
+html[data-erp-layout] .erp-uni-matrix input,
+html[data-erp-layout] .erp-uni-matrix select,
+html[data-erp-layout] .erp-uni-matrix textarea,
+html[data-erp-layout] .unified-erp-matrix input,
+html[data-erp-layout] .unified-erp-matrix select,
+html[data-erp-layout] .unified-erp-matrix textarea,
+html[data-erp-layout] .vm2-input,
+html[data-erp-layout] .vm2-select,
+html[data-erp-layout] .vm2-textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Horizontal scroll strictly on wide table wrappers */
+html[data-erp-layout] .ldm4-tbl-wrap,
+html[data-erp-layout] .smx-table-wrap,
+html[data-erp-layout] .vm2-table-wrap,
+html[data-erp-layout] .emp-table-wrap,
+html[data-erp-layout] .dep-table-wrap,
+html[data-erp-layout] .glm-table-wrap,
+html[data-erp-layout] .gst-table-wrap,
+html[data-erp-layout] .txm-table-wrap,
+html[data-erp-layout] .otc-table-wrap,
+html[data-erp-layout] .enq-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Authentic style alignment across LDM-01 & transaction shells for all 6 modes */
+html[data-erp-layout="sap"] .otc-shell,
+html[data-erp-layout="sap"] .enq-shell,
+html[data-erp-layout="sap"] .gst-shell,
+html[data-erp-layout="sap"] .txm-shell,
+html[data-erp-layout="sap"] .glm-shell {
+  background: #f5f6f7;
+}
+html[data-erp-layout="tally"] .otc-shell,
+html[data-erp-layout="tally"] .enq-shell,
+html[data-erp-layout="tally"] .gst-shell,
+html[data-erp-layout="tally"] .txm-shell,
+html[data-erp-layout="tally"] .glm-shell,
+html[data-erp-layout="tally"] .smx-shell,
+html[data-erp-layout="tally"] .emp-window,
+html[data-erp-layout="tally"] .dep-window {
+  background: #e7f0e4;
+}
+html[data-erp-layout="simple"] .ldm4-shell .ldm4-table th,
+html[data-erp-layout="simple"] .smx-table th,
+html[data-erp-layout="simple"] .vm2-table th {
+  background: #f8fafc;
+  color: #334155;
+  border-bottom: 2px solid #cbd5e1;
+}
+html[data-erp-layout="zoho"] .ldm4-shell .ldm4-table td,
+html[data-erp-layout="zoho"] .smx-table td,
+html[data-erp-layout="zoho"] .vm2-table td {
+  padding: 7px 10px;
+}
+html[data-erp-layout="dense"] .erp-uni-matrix,
+html[data-erp-layout="dense"] .unified-erp-matrix {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 1080px) {
+  html[data-erp-layout="dense"] .erp-uni-matrix,
+  html[data-erp-layout="dense"] .unified-erp-matrix,
+  html[data-erp-layout="dense"] .ldm4-shell .ldm4-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 720px) {
+  html[data-erp-layout] .erp-uni-matrix,
+  html[data-erp-layout] .unified-erp-matrix,
+  html[data-erp-layout] .ldm4-shell .ldm4-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
