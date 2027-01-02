@@ -3155,18 +3155,18 @@ function renderNewCrmWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>CRM WORKSPACE · LEAD &amp; ACTION MANAGEMENT</strong><p>Manage multi-business leads, planned action plans, immutable activity history, business verification, requirements, 6 ERP layouts &amp; MIS dashboard.</p></div>
+    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>Generate, verify and manage prospect leads and call outcomes here.</p></div>
    </div>
 
    <div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead &amp; Action Management</strong>
+     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Generation &amp; Verification</strong>
      <span class="ef-section-pill">LDM-01 · CRM</span>
     </div>
     <div class="ef-ops-grid">
      <article class="ef-ops-card is-blue">
-      <span>LDM-01 · LEADS &amp; MIS</span><h3>CRM Lead &amp; Action Management</h3>
-      <p>MIS Dashboard, Lead Register, 14-field lead creation with duplicate checks, 7-tab workspace, Action Plan, Activity History, Business Verification, Requirements &amp; PRT-01 conversion.</p>
+      <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
+      <p>Generate leads, verify company and contact details, and manage call outcomes and follow-ups.</p>
       <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
      </article>
     </div>

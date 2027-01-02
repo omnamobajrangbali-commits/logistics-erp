@@ -14,7 +14,6 @@ const enquiryDbApi = require("./enquiry-db-api");
 const crmEmpApi = require("./crm-emp-api");
 const crmFollowupApi = require("./crm-followup-api");
 const leadApi = require("./lead-api");
-const crmLeadV3Api = require("./crm-lead-v3-api");
 const vhcBasicApi = require("./vhc-basic-api");
 const transactionApi = require("./transaction-api");
 const accountModuleApi = require("./accountmodule-api");
@@ -811,15 +810,6 @@ if (req.method === "GET" && urlPath === "/api/health") {
                 skipPersist: true
             });
         }
-        if (!hasDatabaseConfig && session.isDemo && (urlPath === "/api/crm-leads" || urlPath.startsWith("/api/crm-leads/"))) {
-            const handled = await crmLeadV3Api.handleRequest({
-                req, res, urlPath, user, session, pool: null,
-                readBody, sendJson, deny,
-                hasCompanyAccess: async () => true,
-                hasDatabaseConfig: false
-            });
-            if (handled !== false) return handled;
-        }
         if (/^\/api\/geo\/pincode\/[^/]+\/?$/i.test(urlPath)) {
             return await geoPincodeApi.handle({
                 req, res, urlPath, user, session, pool,
@@ -1238,26 +1228,6 @@ if (
         deny,
         hasCompanyAccess,
         securityEngine
-    });
-    if (handled !== false) return handled;
-}
-
-if (
-    urlPath === "/api/crm-leads" ||
-    urlPath.startsWith("/api/crm-leads/")
-) {
-    const handled = await crmLeadV3Api.handleRequest({
-        req,
-        res,
-        urlPath,
-        user,
-        session,
-        pool,
-        readBody,
-        sendJson,
-        deny,
-        hasCompanyAccess,
-        hasDatabaseConfig
     });
     if (handled !== false) return handled;
 }
@@ -1711,8 +1681,6 @@ const allowedFiles = [
     "erp-forms.css",
     "lead-master.js",
     "lead-management-v2.js",
-    "crm-lead-v3.js",
-    "crm-lead-v3.css",
     "app-select.css",
     "app-select.js",
     "master-options.js",
@@ -1821,7 +1789,6 @@ async function runStartupSchemas() {
         ["CRM/EMP", () => crmEmpApi.ensureSchema(pool)],
         ["ENQUIRY DB", () => enquiryDbApi.ensureSchema(pool)],
         ["LEAD", () => leadApi.ensureSchema(pool)],
-        ["CRM LEAD V3", () => crmLeadV3Api.ensureSchema(pool)],
         ["CRM Follow-up", () => crmFollowupApi.ensureSchema(pool)],
         ["TOTP 2FA", () => totp2fa.ensureSchema(pool)],
         ["PARTY MASTER", () => partyApi.ensureSchema(pool)],
