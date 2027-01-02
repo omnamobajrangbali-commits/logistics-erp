@@ -1248,7 +1248,7 @@ if (
 ) {
     const handled = await ldmLeadsApi.handleRequest({
         req, res, urlPath, user, session, pool,
-        readBody, sendJson, deny, hasCompanyAccess, hasDatabaseConfig
+        readBody, sendJson, deny, hasCompanyAccess, hasDatabaseConfig, securityEngine
     });
     if (handled !== false) return handled;
 }

@@ -267,8 +267,8 @@ html[data-erp-layout="simple"] .ldm4-ctrl textarea { border-radius: 4px; height:
 .ldm4-alert-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 
 /* ---- Modal ---- */
-.ldm4-modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.48); z-index: 9600; display: flex; align-items: center; justify-content: center; padding: 14px; }
-.ldm4-modal { background: #fff; border: 1px solid #193247; width: min(460px, 100%); box-shadow: 0 16px 36px rgba(15,23,42,0.25); }
+.ldm4-modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,0.48); z-index: 320000 !important; display: flex; align-items: center; justify-content: center; padding: 14px; }
+.ldm4-modal { position: relative; z-index: 320001; background: #fff; border: 1px solid #193247; width: min(460px, 100%); box-shadow: 0 16px 36px rgba(15,23,42,0.25); }
 .ldm4-modal-head { padding: 8px 12px; background: #193247; color: #fff; display: flex; justify-content: space-between; align-items: center; }
 .ldm4-modal-head h4 { margin: 0; font-size: 12.5px; font-weight: 700; }
 .ldm4-modal-body { padding: 12px; font-size: 12.5px; }

@@ -192,13 +192,32 @@
       } catch {}
     }
 
+    function formatDeleteResult(res, fallbackPrefix) {
+      const deletedCount = Number(res.deletedCount ?? res.deleted ?? 0);
+      const skipped = Number(res.skippedBlockedCount || 0);
+      const codes = Array.isArray(res.blockedLeadCodes) && res.blockedLeadCodes.length
+        ? `: ${res.blockedLeadCodes.slice(0, 6).join(", ")}${res.blockedLeadCodes.length > 6 ? `, +${res.blockedLeadCodes.length - 6} more` : ""}`
+        : "";
+      if (skipped > 0) {
+        return {
+          kind: deletedCount > 0 ? "warn" : "error",
+          msg: `${fallbackPrefix} ${deletedCount} lead(s) deleted; ${skipped} skipped (linked to Field Visits / Enquiries${codes}).`
+        };
+      }
+      return {
+        kind: "success",
+        msg: res.message || `${fallbackPrefix} ${deletedCount} lead(s) deleted.`
+      };
+    }
+
     function openConfirmModal({ title, bodyText, confirmLabel, onConfirm }) {
       closeModal();
       const bg = document.createElement("div");
       bg.className = "ldm4-modal-bg";
       bg.id = "ldm4Modal";
+      bg.style.zIndex = "320000";
       bg.innerHTML = `
-        <div class="ldm4-modal" role="dialog" aria-modal="true">
+        <div class="ldm4-modal" role="dialog" aria-modal="true" style="z-index:320001;">
           <div class="ldm4-modal-head"><h4>${esc(title)}</h4><button type="button" class="ldm4-btn is-xs" data-x="1">×</button></div>
           <div class="ldm4-modal-body">
             <div>${esc(bodyText)}</div>
@@ -214,6 +233,7 @@
       document.body.appendChild(bg);
       const yesBtn = bg.querySelector("#cfYes");
       const errBox = bg.querySelector("#cfErr");
+      yesBtn?.focus();
       yesBtn?.addEventListener("click", async () => {
         if (yesBtn.disabled) return;
         const origLabel = yesBtn.textContent;
@@ -224,7 +244,10 @@
           await onConfirm();
           closeModal();
         } catch (err) {
-          const msg = err?.message || "Delete failed.";
+          const statusPrefix = err?.status && !new RegExp(`HTTP\\s+${err.status}`, "i").test(String(err.message || ""))
+            ? `HTTP ${err.status}: `
+            : "";
+          const msg = `${statusPrefix}${err?.message || "Delete failed."}`;
           if (errBox) { errBox.textContent = msg; errBox.hidden = false; }
           setStatus(msg, "error");
           yesBtn.disabled = false;
@@ -971,7 +994,7 @@
           </div>
           <div class="smx-reg-foot">
             <span>Showing ${state.rows.length} record(s) in ${esc(statusName)} tab</span>
-            <span>Selected: <strong>${selCount}</strong></span>
+            <span>Selected: <strong id="lrSelCount">${selCount}</strong></span>
           </div>
         </div>
       `;
@@ -985,96 +1008,188 @@
       body.querySelector("#lrApply")?.addEventListener("click", apply);
       body.querySelector("#lrSearch")?.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
       body.querySelector("#lrExport")?.addEventListener("click", () => downloadFile(`/api/ldm-leads/excel/export.xlsx?status=${encodeURIComponent(statusName)}`, `RAJA_ERP_${statusName}_Leads.xlsx`));
+    }
 
-      body.querySelector("#lrChkAll")?.addEventListener("change", (e) => {
-        if (e.target.checked) state.rows.forEach((r) => state.selectedIds.add(Number(r.lead_id)));
-        else state.selectedIds.clear();
-        render();
-      });
-      body.querySelectorAll(".lr-row-chk").forEach((chk) => {
-        chk.addEventListener("change", () => {
-          const id = Number(chk.dataset.id);
-          if (chk.checked) state.selectedIds.add(id);
-          else state.selectedIds.delete(id);
+    function currentTabStatusName() {
+      return state.tab === "duplicates" ? "Duplicate" : (state.tab === "rejected" ? "Rejected" : "Active");
+    }
+
+    function syncSelectionUi() {
+      const selCount = state.selectedIds.size;
+      const allChecked = state.rows.length > 0 && state.rows.every((r) => state.selectedIds.has(Number(r.lead_id)));
+      const delBtn = host.querySelector("#lrDelSelected");
+      if (delBtn) {
+        delBtn.textContent = `Delete Selected (${selCount})`;
+        delBtn.disabled = selCount === 0;
+      }
+      const chkAll = host.querySelector("#lrChkAll");
+      if (chkAll) chkAll.checked = allChecked;
+      const selCountEl = host.querySelector("#lrSelCount");
+      if (selCountEl) selCountEl.textContent = String(selCount);
+    }
+
+    function handleBulkDeleteClick() {
+      const statusName = currentTabStatusName();
+      const ids = [...state.selectedIds].map((n) => Number(n)).filter((n) => Number.isSafeInteger(n) && n > 0);
+      if (!ids.length) {
+        setStatus("Select at least one lead checkbox to delete.", "warn");
+        return;
+      }
+      const allInTabSelected = state.rows.length > 0 && state.rows.every((r) => state.selectedIds.has(Number(r.lead_id)));
+      const payload = allInTabSelected
+        ? {
+            deleteAllInTab: true,
+            tab: state.tab,
+            record_status: statusName,
+            filters: {
+              q: state.filters.q || "",
+              source_code: state.filters.source_code || "",
+              enquiry_type_code: state.filters.enquiry_type_code || ""
+            }
+          }
+        : { ids };
+      openConfirmModal({
+        title: `Delete ${ids.length} Selected Lead(s)?`,
+        bodyText: allInTabSelected
+          ? `This will permanently delete all ${ids.length} matching record(s) from the ${statusName} tab. Leads linked to Field Visits or Enquiries will be skipped safely.`
+          : `This will permanently delete the ${ids.length} selected record(s) from the ${statusName} tab. Leads linked to Field Visits or Enquiries will be skipped safely.`,
+        confirmLabel: `Delete ${ids.length} Lead(s)`,
+        async onConfirm() {
+          const res = await apiJson("/api/ldm-leads/bulk-delete", { method: "POST", body: JSON.stringify(payload) });
+          if (res.counts) state.counts = res.counts;
+          state.selectedIds.clear();
+          await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
+          const note = formatDeleteResult(res, "Bulk delete complete:");
+          setStatus(note.msg, note.kind);
           render();
-        });
+        }
       });
+    }
 
-      body.querySelector("#lrDelSelected")?.addEventListener("click", () => {
-        const ids = [...state.selectedIds].map((n) => Number(n)).filter((n) => Number.isSafeInteger(n) && n > 0);
-        if (!ids.length) return;
-        openConfirmModal({
-          title: `Delete ${ids.length} Selected Lead(s)?`,
-          bodyText: `This will permanently delete the ${ids.length} selected record(s) from the ${statusName} tab. This action cannot be undone.`,
-          confirmLabel: `Delete ${ids.length} Lead(s)`,
-          async onConfirm() {
-            const res = await apiJson("/api/ldm-leads/bulk-delete", { method: "POST", body: JSON.stringify({ ids }) });
-            if (res.counts) state.counts = res.counts;
-            state.selectedIds.clear();
-            await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
-            setStatus(`Deleted ${res.deleted ?? 0} selected record(s).`, "success");
-            render();
-          }
-        });
+    function handleClearTabClick() {
+      const statusName = currentTabStatusName();
+      const tabCount = state.tab === "duplicates" ? state.counts.duplicate : (state.tab === "rejected" ? state.counts.rejected : state.counts.active);
+      const displayCount = Math.max(state.rows.length, tabCount);
+      openConfirmModal({
+        title: `Clear Entire ${statusName} Tab?`,
+        bodyText: `This will permanently delete all records in the ${statusName} tab (${displayCount} total). Leads linked to Field Visits or Enquiries will be skipped safely.`,
+        confirmLabel: `Clear ${displayCount} Record(s)`,
+        async onConfirm() {
+          const res = await apiJson("/api/ldm-leads/bulk-delete", {
+            method: "POST",
+            body: JSON.stringify({
+              deleteAllInTab: true,
+              tab: state.tab,
+              record_status: statusName,
+              filters: { q: "", source_code: "", enquiry_type_code: "" }
+            })
+          });
+          if (res.counts) state.counts = res.counts;
+          state.selectedIds.clear();
+          await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
+          const note = formatDeleteResult(res, `Cleared ${statusName} tab:`);
+          setStatus(note.msg, note.kind);
+          render();
+        }
       });
+    }
 
-      body.querySelector("#lrClearTab")?.addEventListener("click", () => {
-        openConfirmModal({
-          title: `Clear Entire ${statusName} Tab?`,
-          bodyText: `This will permanently delete all records currently in the ${statusName} tab (${state.rows.length} shown). This action cannot be undone.`,
-          confirmLabel: `Clear ${state.rows.length} Record(s)`,
-          async onConfirm() {
-            const res = await apiJson("/api/ldm-leads/clear-tab", { method: "POST", body: JSON.stringify({ record_status: statusName }) });
-            if (res.counts) state.counts = res.counts;
-            state.selectedIds.clear();
-            await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
-            setStatus(`Cleared ${res.deleted ?? 0} record(s) from ${statusName} tab.`, "success");
-            render();
-          }
-        });
+    function handleSingleDeleteClick(delId) {
+      const statusName = currentTabStatusName();
+      if (!Number.isSafeInteger(delId) || delId <= 0) {
+        setStatus("Invalid Lead ID for delete.", "error");
+        return;
+      }
+      const row = state.rows.find((x) => Number(x.lead_id) === delId);
+      const label = row ? `${row.lead_code}${row.business_name ? " — " + row.business_name : ""}` : `#${delId}`;
+      openConfirmModal({
+        title: `Delete Lead ${row?.lead_code || "#" + delId}?`,
+        bodyText: `This will permanently delete lead ${label} from the ${statusName} tab.`,
+        confirmLabel: "Delete Lead",
+        async onConfirm() {
+          const res = await apiJson(`/api/ldm-leads/${delId}`, { method: "DELETE" });
+          if (res.counts) state.counts = res.counts;
+          state.selectedIds.delete(delId);
+          await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
+          const note = formatDeleteResult(res, `Lead ${label}:`);
+          setStatus(note.msg, note.kind);
+          render();
+        }
       });
+    }
 
-      body.querySelectorAll("[data-edit]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const r = state.rows.find((x) => Number(x.lead_id) === Number(btn.dataset.edit));
+    // Delegated listeners on root host so re-rendering the Register table NEVER detaches buttons/checkboxes.
+    host.__ldmCtrl = {
+      onClick(e) {
+        const target = e.target;
+        if (!target || typeof target.closest !== "function") return;
+        if (target.closest("#lrDelSelected")) {
+          e.preventDefault();
+          handleBulkDeleteClick();
+          return;
+        }
+        if (target.closest("#lrClearTab")) {
+          e.preventDefault();
+          handleClearTabClick();
+          return;
+        }
+        const delBtn = target.closest("[data-del]");
+        if (delBtn) {
+          e.preventDefault();
+          handleSingleDeleteClick(Number(delBtn.dataset.del));
+          return;
+        }
+        const editBtn = target.closest("[data-edit]");
+        if (editBtn) {
+          e.preventDefault();
+          const r = state.rows.find((x) => Number(x.lead_id) === Number(editBtn.dataset.edit));
           if (!r) return;
           state.editingId = r.lead_id;
           state.draft = Object.assign({}, r);
           state.tab = "entry";
           render();
           rescanMissingBadges();
-        });
-      });
-      body.querySelectorAll("[data-restore]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          try {
-            await apiJson(`/api/ldm-leads/${btn.dataset.restore}/status`, { method: "POST", body: JSON.stringify({ record_status: "Active" }) });
-            await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
-            setStatus("Lead restored to Lead Register.", "success");
-            render();
-          } catch (e) { setStatus(e.message, "error"); }
-        });
-      });
-      body.querySelectorAll("[data-del]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const delId = Number(btn.dataset.del);
-          const row = state.rows.find((x) => Number(x.lead_id) === delId);
-          const label = row ? `${row.lead_code}${row.business_name ? " — " + row.business_name : ""}` : `#${delId}`;
-          openConfirmModal({
-            title: `Delete Lead ${row?.lead_code || "#" + delId}?`,
-            bodyText: `This will permanently delete lead ${label} from the ${statusName} tab.`,
-            confirmLabel: "Delete Lead",
-            async onConfirm() {
-              const res = await apiJson(`/api/ldm-leads/${delId}`, { method: "DELETE" });
-              if (res.counts) state.counts = res.counts;
-              state.selectedIds.delete(delId);
+          return;
+        }
+        const restoreBtn = target.closest("[data-restore]");
+        if (restoreBtn) {
+          e.preventDefault();
+          const statusName = currentTabStatusName();
+          (async () => {
+            try {
+              await apiJson(`/api/ldm-leads/${Number(restoreBtn.dataset.restore)}/status`, { method: "POST", body: JSON.stringify({ record_status: "Active" }) });
               await Promise.all([loadList(statusName), loadMeta().catch(() => {})]);
-              setStatus(`Deleted lead ${label}.`, "success");
+              setStatus("Lead restored to Lead Register.", "success");
               render();
-            }
-          });
-        });
-      });
+            } catch (err) { setStatus(err.message, "error"); }
+          })();
+        }
+      },
+      onChange(e) {
+        const target = e.target;
+        if (!target) return;
+        if (target.id === "lrChkAll") {
+          const checked = Boolean(target.checked);
+          state.selectedIds.clear();
+          if (checked) state.rows.forEach((r) => state.selectedIds.add(Number(r.lead_id)));
+          host.querySelectorAll(".lr-row-chk").forEach((chk) => { chk.checked = checked; });
+          syncSelectionUi();
+          return;
+        }
+        if (target.classList?.contains("lr-row-chk")) {
+          const id = Number(target.dataset.id);
+          if (Number.isSafeInteger(id) && id > 0) {
+            if (target.checked) state.selectedIds.add(id);
+            else state.selectedIds.delete(id);
+          }
+          syncSelectionUi();
+        }
+      }
+    };
+    if (!host.__ldmDelegatedBound) {
+      host.__ldmDelegatedBound = true;
+      host.addEventListener("click", (e) => host.__ldmCtrl?.onClick?.(e));
+      host.addEventListener("change", (e) => host.__ldmCtrl?.onChange?.(e));
     }
 
     // Live refresh when LSM-01 or ETP-01 masters are saved/toggled anywhere in the ERP

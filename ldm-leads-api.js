@@ -894,7 +894,7 @@ function mapExcelRow(ws, row, colMap, sourceMapByCode, enquiryMapByName, enquiry
 }
 
 async function handleRequest(ctx) {
-  const { req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess, hasDatabaseConfig } = ctx;
+  const { req, res, urlPath, user, session, pool, readBody, sendJson, deny, hasCompanyAccess, hasDatabaseConfig, securityEngine } = ctx;
   if (!(urlPath === "/api/ldm-leads" || urlPath.startsWith("/api/ldm-leads/"))) return false;
 
   const parsedUrl = new URL(req.url, "http://localhost");
@@ -1585,6 +1585,94 @@ async function handleRequest(ctx) {
       };
     };
 
+    const canDeleteLeads = async () => {
+      if (session?.isDemo) return true;
+      if (user?.is_super_admin === true) return true;
+      if (user?.is_company_admin === true) return true;
+      const roleStr = String(user?.role || user?.role_code || "").toUpperCase();
+      if (/^(SUPER_ADMIN|COMPANY_ADMIN|ADMIN)$/.test(roleStr)) return true;
+      if (dbActive && securityEngine && typeof securityEngine.checkPermission === "function" && user?.user_id) {
+        try {
+          const allowed = await securityEngine.checkPermission(pool, user.user_id, cid, "CRM_LEAD", "DELETE");
+          return Boolean(allowed);
+        } catch (permErr) {
+          console.warn("[LDM-RBAC-DELETE]", permErr?.code || "", permErr?.message || permErr);
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const normalizeTabStatus = (rawTab, rawStatus) => {
+      const s = String(rawStatus || "").trim().toLowerCase();
+      const t = String(rawTab || "").trim().toLowerCase();
+      if (s === "active" || s === "register" || t === "register" || t === "active") return "Active";
+      if (s === "duplicate" || s === "duplicates" || t === "duplicates" || t === "duplicate") return "Duplicate";
+      if (s === "rejected" || t === "rejected") return "Rejected";
+      if (s === "all" || t === "all") return "All";
+      return "";
+    };
+
+    const selectMatchingLeadIds = async (statusName, filters = {}) => {
+      const q = cleanStr(filters?.q, 120);
+      const sourceCode = cleanStr(filters?.source_code, 40).toUpperCase();
+      const enquiryCode = cleanStr(filters?.enquiry_type_code, 40).toUpperCase();
+      if (!dbActive) {
+        const qLow = q.toLowerCase();
+        return getMemStore(cid).leads
+          .map((r) => ({ raw: r, out: normalizeOutRow(r) }))
+          .filter(({ out }) => {
+            if (statusName !== "All" && out.record_status !== statusName) return false;
+            if (sourceCode && out.source_code.toUpperCase() !== sourceCode) return false;
+            if (enquiryCode && out.enquiry_type_code.toUpperCase() !== enquiryCode) return false;
+            if (qLow) {
+              const hay = [
+                out.lead_code, out.source_code, out.source_name, out.source_record_ref,
+                out.business_name, out.contact_person, out.mobile_number, out.email_id,
+                out.address, out.enquiry_type_name, out.duplicate_reason
+              ].join(" ").toLowerCase();
+              if (!hay.includes(qLow)) return false;
+            }
+            return true;
+          })
+          .map(({ raw }) => Number(raw.lead_id))
+          .filter((n) => Number.isSafeInteger(n) && n > 0);
+      }
+      const where = ["company_id = $1"];
+      const params = [cid];
+      if (statusName !== "All") {
+        params.push(statusName);
+        where.push(`COALESCE(record_status, 'Active') = $${params.length}`);
+      }
+      if (sourceCode) {
+        params.push(sourceCode);
+        where.push(`UPPER(TRIM(COALESCE(source_code, ''))) = $${params.length}`);
+      }
+      if (enquiryCode) {
+        params.push(enquiryCode);
+        where.push(`UPPER(TRIM(COALESCE(enquiry_type_code, ''))) = $${params.length}`);
+      }
+      if (q) {
+        params.push(`%${q}%`);
+        const p = `$${params.length}`;
+        where.push(`(
+          COALESCE(lead_code,'') ILIKE ${p} OR
+          COALESCE(source_code,'') ILIKE ${p} OR
+          COALESCE(lead_source,'') ILIKE ${p} OR
+          COALESCE(source_record_ref,'') ILIKE ${p} OR
+          COALESCE(company_name,'') ILIKE ${p} OR
+          COALESCE(contact_person_name,'') ILIKE ${p} OR
+          COALESCE(contact_number,'') ILIKE ${p} OR
+          COALESCE(email_id,'') ILIKE ${p} OR
+          COALESCE(address,'') ILIKE ${p} OR
+          COALESCE(enquiry_type_name,'') ILIKE ${p} OR
+          COALESCE(duplicate_reason,'') ILIKE ${p}
+        )`);
+      }
+      const idRes = await pool.query(`SELECT lead_id FROM public.leads WHERE ${where.join(" AND ")}`, params);
+      return [...new Set(idRes.rows.map((r) => Number(r.lead_id)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+    };
+
     const findLinkedLeadBlockers = async (qClient, idList) => {
       const checks = [
         ["public.lead_field_visits", "lead_field_visits", "Field Visit"],
@@ -1597,8 +1685,8 @@ async function handleRequest(ctx) {
         try {
           await qClient.query("SAVEPOINT ldm_fk_chk");
           savepointOpen = true;
-          const reg = await qClient.query(`SELECT to_regclass($1) IS NOT NULL AS tbl_exists`, [qualifiedName]);
-          if (!reg.rows[0]?.tbl_exists) {
+          const reg = await qClient.query(`SELECT to_regclass($1) AS tbl`, [qualifiedName]);
+          if (!reg.rows[0]?.tbl) {
             await qClient.query("RELEASE SAVEPOINT ldm_fk_chk");
             continue;
           }
@@ -1643,23 +1731,18 @@ async function handleRequest(ctx) {
       return blockers;
     };
 
-    const buildBlockedDeleteMessage = async (qClient, blockers) => {
-      const blockedIds = [...blockers.keys()];
-      const sampleIds = blockedIds.slice(0, 5);
-      const codesRes = await qClient.query(
-        `SELECT lead_id, lead_code FROM public.leads WHERE company_id = $1 AND lead_id = ANY($2::bigint[])`,
-        [cid, sampleIds]
-      );
-      const sampleLabels = codesRes.rows.map((r) => {
-        const refs = [...(blockers.get(Number(r.lead_id)) || [])].join("/");
-        return `${r.lead_code || "#" + r.lead_id}${refs ? ` (${refs})` : ""}`;
-      });
-      const suffix = blockedIds.length > sampleLabels.length ? `, +${blockedIds.length - sampleLabels.length} more` : "";
-      return {
-        blockedCount: blockedIds.length,
-        blockedIds,
-        message: `Cannot delete: ${blockedIds.length} lead(s) are linked to existing Field Visits or Enquiries${sampleLabels.length ? `: ${sampleLabels.join(", ")}${suffix}` : ""}. Deselect linked leads and retry.`
-      };
+    const lookupBlockedLeadCodes = async (qClient, blockedIds) => {
+      if (!blockedIds.length) return [];
+      const sampleIds = blockedIds.slice(0, 100);
+      try {
+        const codesRes = await qClient.query(
+          `SELECT lead_id, lead_code FROM public.leads WHERE company_id = $1 AND lead_id = ANY($2::bigint[])`,
+          [cid, sampleIds]
+        );
+        return codesRes.rows.map((r) => r.lead_code || `#${r.lead_id}`);
+      } catch {
+        return sampleIds.map((id) => `#${id}`);
+      }
     };
 
     const deleteLeadsInTx = async (idsToDelete) => {
@@ -1668,32 +1751,51 @@ async function handleRequest(ctx) {
         await client.query("BEGIN");
         await client.query("SET LOCAL statement_timeout = '60000'");
         const blockers = await findLinkedLeadBlockers(client, idsToDelete);
-        if (blockers.size > 0) {
-          const info = await buildBlockedDeleteMessage(client, blockers);
-          await client.query("ROLLBACK");
-          return { blocked: true, ...info };
-        }
-        let deleted = 0;
+        const blockedIds = idsToDelete.filter((id) => blockers.has(id));
+        const unblockedIds = idsToDelete.filter((id) => !blockers.has(id));
+        const blockedLeadCodes = await lookupBlockedLeadCodes(client, blockedIds);
+
+        let deletedCount = 0;
         let chunks = 0;
-        for (let i = 0; i < idsToDelete.length; i += BULK_DELETE_CHUNK_SIZE) {
-          const chunk = idsToDelete.slice(i, i + BULK_DELETE_CHUNK_SIZE);
+        for (let i = 0; i < unblockedIds.length; i += BULK_DELETE_CHUNK_SIZE) {
+          const chunk = unblockedIds.slice(i, i + BULK_DELETE_CHUNK_SIZE);
           const del = await client.query(
             `DELETE FROM public.leads WHERE company_id = $1 AND lead_id = ANY($2::bigint[])`,
             [cid, chunk]
           );
-          deleted += del.rowCount || 0;
+          deletedCount += del.rowCount || 0;
           chunks++;
         }
         const counts = await fetchTabCounts(client);
         await client.query("COMMIT");
-        return { blocked: false, deleted, requested: idsToDelete.length, chunks, counts };
+        const skippedBlockedCount = blockedIds.length;
+        const message = skippedBlockedCount > 0
+          ? `Deleted ${deletedCount} lead(s); skipped ${skippedBlockedCount} lead(s) linked to Field Visits or Enquiries.`
+          : `Deleted ${deletedCount} lead(s).`;
+        return {
+          deleted: deletedCount,
+          deletedCount,
+          requested: idsToDelete.length,
+          chunks,
+          skippedBlockedCount,
+          blockedIds,
+          blockedLeadCodes,
+          counts,
+          message
+        };
       } catch (txErr) {
         try { await client.query("ROLLBACK"); } catch {}
         if (txErr?.code === "23503") {
           return {
-            blocked: true,
-            blockedCount: 0,
-            blockedIds: [],
+            deleted: 0,
+            deletedCount: 0,
+            requested: idsToDelete.length,
+            chunks: 0,
+            skippedBlockedCount: idsToDelete.length,
+            blockedIds: idsToDelete,
+            blockedLeadCodes: [],
+            counts: null,
+            fkError: true,
             message: "Cannot delete: one or more selected leads are referenced by Field Visits or Enquiries."
           };
         }
@@ -1703,52 +1805,134 @@ async function handleRequest(ctx) {
       }
     };
 
-    // 10b. Bulk Delete selected leads (chunked 250 IDs/query, company-scoped transaction)
+    // 10b. Bulk Delete selected leads OR { deleteAllInTab: true, tab, filters } (250-ID chunks, company-scoped tx)
     if (method === "POST" && urlPath === "/api/ldm-leads/bulk-delete") {
+      if (!(await canDeleteLeads())) {
+        return deny(res, 403, "You do not have permission to delete leads (CRM_LEAD DELETE).");
+      }
       const b = await readBody(req, 4 * 1024 * 1024);
-      const rawList = Array.isArray(b.ids) ? b.ids : (Array.isArray(b.lead_ids) ? b.lead_ids : (Array.isArray(b.leadIds) ? b.leadIds : []));
-      const ids = [...new Set(rawList.map((x) => Number(x)).filter((n) => Number.isSafeInteger(n) && n > 0))];
-      if (!ids.length) return deny(res, 400, "Select at least one lead to delete.");
+      let ids = [];
+      if (b.deleteAllInTab === true) {
+        const statusName = normalizeTabStatus(b.tab, b.record_status);
+        if (!statusName) return deny(res, 400, "Invalid tab status for deleteAllInTab.");
+        ids = await selectMatchingLeadIds(statusName, b.filters || {});
+      } else {
+        const rawList = Array.isArray(b.ids) ? b.ids : (Array.isArray(b.lead_ids) ? b.lead_ids : (Array.isArray(b.leadIds) ? b.leadIds : []));
+        ids = [...new Set(rawList.map((x) => Number(x)).filter((n) => Number.isSafeInteger(n) && n > 0))];
+        if (!ids.length) return deny(res, 400, "Select at least one lead to delete.");
+      }
+
+      if (!ids.length) {
+        const counts = await fetchTabCounts(dbActive ? pool : null);
+        return sendJson(res, 200, {
+          success: true,
+          deleted: 0,
+          deletedCount: 0,
+          requested: 0,
+          chunks: 0,
+          skippedBlockedCount: 0,
+          blockedIds: [],
+          blockedLeadCodes: [],
+          counts,
+          message: "No matching leads found to delete."
+        });
+      }
+
       if (!dbActive) {
         const st = getMemStore(cid);
         const idSet = new Set(ids);
         const before = st.leads.length;
         st.leads = st.leads.filter((l) => !idSet.has(Number(l.lead_id)));
+        const deletedCount = before - st.leads.length;
         const counts = await fetchTabCounts(null);
-        return sendJson(res, 200, { success: true, deleted: before - st.leads.length, requested: ids.length, counts });
+        return sendJson(res, 200, {
+          success: true,
+          deleted: deletedCount,
+          deletedCount,
+          requested: ids.length,
+          chunks: 1,
+          skippedBlockedCount: 0,
+          blockedIds: [],
+          blockedLeadCodes: [],
+          counts,
+          message: `Deleted ${deletedCount} lead(s).`
+        });
       }
+
       const out = await deleteLeadsInTx(ids);
-      if (out.blocked) {
-        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message, error: out.message });
-      }
-      return sendJson(res, 200, { success: true, deleted: out.deleted, requested: out.requested, chunks: out.chunks, counts: out.counts });
+      return sendJson(res, 200, {
+        success: !out.fkError,
+        deleted: out.deletedCount,
+        deletedCount: out.deletedCount,
+        requested: out.requested,
+        chunks: out.chunks,
+        skippedBlockedCount: out.skippedBlockedCount,
+        blockedIds: out.blockedIds,
+        blockedLeadCodes: out.blockedLeadCodes,
+        counts: out.counts || await fetchTabCounts(pool),
+        message: out.message,
+        ...(out.fkError ? { code: "FK_RESTRICT", error: out.message } : {})
+      });
     }
 
     // 10c. Clear all leads in a specific tab (Active | Duplicate | Rejected | All)
     if (method === "POST" && urlPath === "/api/ldm-leads/clear-tab") {
+      if (!(await canDeleteLeads())) {
+        return deny(res, 403, "You do not have permission to delete leads (CRM_LEAD DELETE).");
+      }
       const b = await readBody(req, 64 * 1024);
-      const stName = cleanStr(b.record_status || "Active", 20);
-      if (!["Active", "Duplicate", "Rejected", "All"].includes(stName)) return deny(res, 400, "Invalid tab status.");
+      const stName = normalizeTabStatus(b.tab, b.record_status || "Active");
+      if (!stName) return deny(res, 400, "Invalid tab status.");
+      const tabIds = await selectMatchingLeadIds(stName, b.filters || {});
+      if (!tabIds.length) {
+        const counts = await fetchTabCounts(dbActive ? pool : null);
+        return sendJson(res, 200, {
+          success: true,
+          deleted: 0,
+          deletedCount: 0,
+          requested: 0,
+          chunks: 0,
+          skippedBlockedCount: 0,
+          blockedIds: [],
+          blockedLeadCodes: [],
+          counts,
+          message: "No records found in this tab."
+        });
+      }
       if (!dbActive) {
         const st = getMemStore(cid);
+        const idSet = new Set(tabIds);
         const before = st.leads.length;
-        st.leads = stName === "All" ? [] : st.leads.filter((l) => (l.record_status || "Active") !== stName);
+        st.leads = st.leads.filter((l) => !idSet.has(Number(l.lead_id)));
+        const deletedCount = before - st.leads.length;
         const counts = await fetchTabCounts(null);
-        return sendJson(res, 200, { success: true, deleted: before - st.leads.length, counts });
-      }
-      const idRes = stName === "All"
-        ? await pool.query(`SELECT lead_id FROM public.leads WHERE company_id=$1`, [cid])
-        : await pool.query(`SELECT lead_id FROM public.leads WHERE company_id=$1 AND COALESCE(record_status,'Active')=$2`, [cid, stName]);
-      const tabIds = idRes.rows.map((r) => Number(r.lead_id)).filter((n) => Number.isSafeInteger(n) && n > 0);
-      if (!tabIds.length) {
-        const counts = await fetchTabCounts(pool);
-        return sendJson(res, 200, { success: true, deleted: 0, counts });
+        return sendJson(res, 200, {
+          success: true,
+          deleted: deletedCount,
+          deletedCount,
+          requested: tabIds.length,
+          chunks: 1,
+          skippedBlockedCount: 0,
+          blockedIds: [],
+          blockedLeadCodes: [],
+          counts,
+          message: `Deleted ${deletedCount} lead(s).`
+        });
       }
       const out = await deleteLeadsInTx(tabIds);
-      if (out.blocked) {
-        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message, error: out.message });
-      }
-      return sendJson(res, 200, { success: true, deleted: out.deleted, counts: out.counts });
+      return sendJson(res, 200, {
+        success: !out.fkError,
+        deleted: out.deletedCount,
+        deletedCount: out.deletedCount,
+        requested: out.requested,
+        chunks: out.chunks,
+        skippedBlockedCount: out.skippedBlockedCount,
+        blockedIds: out.blockedIds,
+        blockedLeadCodes: out.blockedLeadCodes,
+        counts: out.counts || await fetchTabCounts(pool),
+        message: out.message,
+        ...(out.fkError ? { code: "FK_RESTRICT", error: out.message } : {})
+      });
     }
 
     // 11. Single Lead Update / Restore / Delete
@@ -1823,20 +2007,42 @@ async function handleRequest(ctx) {
     }
 
     if (method === "DELETE" && !sub) {
+      if (!(await canDeleteLeads())) {
+        return deny(res, 403, "You do not have permission to delete leads (CRM_LEAD DELETE).");
+      }
       if (!dbActive) {
         const st = getMemStore(cid);
         const before = st.leads.length;
         st.leads = st.leads.filter((l) => Number(l.lead_id) !== leadId);
         if (st.leads.length === before) return deny(res, 404, "LEAD NOT FOUND");
         const counts = await fetchTabCounts(null);
-        return sendJson(res, 200, { success: true, deleted: 1, counts });
+        return sendJson(res, 200, { success: true, deleted: 1, deletedCount: 1, skippedBlockedCount: 0, blockedLeadCodes: [], counts });
       }
       const out = await deleteLeadsInTx([leadId]);
-      if (out.blocked) {
-        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message, error: out.message });
+      if (out.skippedBlockedCount > 0 && out.deletedCount === 0) {
+        return sendJson(res, 409, {
+          success: false,
+          code: "FK_RESTRICT",
+          deleted: 0,
+          deletedCount: 0,
+          skippedBlockedCount: out.skippedBlockedCount,
+          blockedIds: out.blockedIds,
+          blockedLeadCodes: out.blockedLeadCodes,
+          counts: out.counts || await fetchTabCounts(pool),
+          message: out.message,
+          error: out.message
+        });
       }
-      if (!out.deleted) return deny(res, 404, "LEAD NOT FOUND");
-      return sendJson(res, 200, { success: true, deleted: out.deleted, counts: out.counts });
+      if (!out.deletedCount) return deny(res, 404, "LEAD NOT FOUND");
+      return sendJson(res, 200, {
+        success: true,
+        deleted: out.deletedCount,
+        deletedCount: out.deletedCount,
+        skippedBlockedCount: 0,
+        blockedLeadCodes: [],
+        counts: out.counts,
+        message: out.message
+      });
     }
 
     return deny(res, 405, "METHOD NOT ALLOWED");
