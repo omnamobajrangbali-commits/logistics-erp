@@ -2596,6 +2596,55 @@ async function handleRequest(ctx) {
       return true;
     }
 
+    // 1e-b. Activity Excel Row-wise Validation Report (.xlsx)
+    if (method === "POST" && urlPath === "/api/ldm-leads/activity/excel/validation-report.xlsx") {
+      const b = await readBody(req, 8 * 1024 * 1024);
+      const reportRows = Array.isArray(b.rows) ? b.rows : [];
+      const wb = new ExcelJS.Workbook();
+      wb.creator = "RAJA ERP";
+      const ws = wb.addWorksheet("Activity_Validation_Report");
+      ws.columns = [
+        { header: "Excel Row", key: "row_no", width: 11 },
+        { header: "Lead ID", key: "lead_code", width: 16 },
+        { header: "Company Name", key: "company", width: 28 },
+        { header: "Status", key: "status", width: 12 },
+        { header: "From Stage", key: "from_stage", width: 20 },
+        { header: "To Stage", key: "to_stage", width: 20 },
+        { header: "Planned Action", key: "action", width: 32 },
+        { header: "New Dropdown Options", key: "new_options_text", width: 30 },
+        { header: "Validation Detail", key: "message", width: 42 }
+      ];
+      ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+      ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0F2B4C" } };
+      ws.views = [{ state: "frozen", ySplit: 1 }];
+      reportRows.forEach((r) => {
+        const st = String(r.status || "READY").toUpperCase();
+        const row = ws.addRow({
+          row_no: r.row_no || "",
+          lead_code: safeExcelCell(r.lead_code || ""),
+          company: safeExcelCell(r.company || ""),
+          status: st,
+          from_stage: safeExcelCell(r.from_stage || ""),
+          to_stage: safeExcelCell(r.to_stage || ""),
+          action: safeExcelCell(r.action || ""),
+          new_options_text: safeExcelCell(Array.isArray(r.new_options) ? r.new_options.join("; ") : (r.new_options_text || "")),
+          message: safeExcelCell(r.message || "")
+        });
+        const fillArgb = st === "ERROR" ? "FFFEE2E2" : (st === "WARNING" ? "FFFEF3C7" : "FFDCFCE7");
+        const fontArgb = st === "ERROR" ? "FF991B1B" : (st === "WARNING" ? "FF92400E" : "FF166534");
+        row.getCell(4).fill = { type: "pattern", pattern: "solid", fgColor: { argb: fillArgb } };
+        row.getCell(4).font = { bold: true, color: { argb: fontArgb } };
+      });
+      const buf = Buffer.from(await wb.xlsx.writeBuffer());
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="Activity_Validation_Report.xlsx"',
+        "Content-Length": buf.length
+      });
+      res.end(buf);
+      return true;
+    }
+
     // 1f. Activity / Follow-up / Verification / Qualification Excel Preview & Commit (auto-adds new custom dropdown options!)
     if (method === "POST" && urlPath === "/api/ldm-leads/activity/excel/upload") {
       const b = await readBody(req, 8 * 1024 * 1024);
@@ -2653,11 +2702,9 @@ async function handleRequest(ctx) {
       const validRows = [];
       const newCustomOptions = [];
       const seenOpt = new Set();
-      const noteOpt = (cat, val) => {
+      const noteOpt = (cat, val, rowNewOpts) => {
         const v = cleanStr(val, 160);
         if (!v) return;
-        const k = `${cat}||${v.toLowerCase()}`;
-        if (seenOpt.has(k)) return;
         const existingList = cat === "time_slot" ? wfMeta.timeSlots
           : cat === "designation" ? wfMeta.designations
           : cat === "verification_status" ? wfMeta.verificationStatuses
@@ -2666,79 +2713,150 @@ async function handleRequest(ctx) {
           : cat === "outcome_email" ? wfMeta.outcomesByMethod.Email
           : wfMeta.outcomesByMethod.Visit;
         if (!existingList.some((x) => x.toLowerCase() === v.toLowerCase())) {
-          seenOpt.add(k);
-          newCustomOptions.push({ category: cat, value: v });
+          rowNewOpts.push(`${cat}: ${v}`);
+          const k = `${cat}||${v.toLowerCase()}`;
+          if (!seenOpt.has(k)) {
+            seenOpt.add(k);
+            newCustomOptions.push({ category: cat, value: v });
+          }
         }
       };
 
       ws.eachRow((row, rowNum) => {
         if (rowNum === 1) return;
         const r = {};
+        const rawDates = {};
         let hasAny = false;
         Object.entries(colMap).forEach(([col, key]) => {
+          const cellVal = row.getCell(Number(col)).value;
           if (key === "communication_date" || key === "follow_up_date") {
-            r[key] = parseDateIso(row.getCell(Number(col)).value) || "";
+            const rawTxt = cleanStr(readCellText(row.getCell(Number(col))), 80);
+            rawDates[key] = rawTxt;
+            r[key] = parseDateIso(cellVal) || "";
+            if (rawTxt || r[key]) hasAny = true;
           } else {
             r[key] = cleanStr(readCellText(row.getCell(Number(col))), key.includes("remark") || key.includes("requirement") ? 1500 : 180);
+            if (r[key]) hasAny = true;
           }
-          if (r[key]) hasAny = true;
         });
         if (!hasAny) return;
+
         const lc = String(r.lead_code || "").toUpperCase();
         const leadRow = leadByCode.get(lc);
+        const companyLabel = leadRow ? (leadRow.company_name || leadRow.business_name || "") : "";
+        const errs = [];
+        const warns = [];
+        const rowNewOpts = [];
+
         if (!leadRow) {
-          previewRows.push({ row_no: rowNum, lead_code: lc, status: "ERROR", message: `Lead ID "${lc || "(blank)"}" not found.` });
-          return;
+          errs.push(`Lead ID "${lc || "(blank)"}" not found in active leads.`);
         }
-        const empRaw = cleanStr(r.assigned_employee, 160);
-        const empMatch = empRaw ? (empByCode.get(empRaw.toUpperCase()) || empByName.get(empRaw.toLowerCase()) || null) : null;
-        const methodName = ACTIVITY_METHODS.has(r.method) ? r.method : (r.outcome ? "Call" : "");
+        if (rawDates.communication_date && !r.communication_date) {
+          errs.push(`Invalid Activity Date "${rawDates.communication_date}" (use YYYY-MM-DD).`);
+        }
+        if (rawDates.follow_up_date && !r.follow_up_date) {
+          errs.push(`Invalid Follow-up Date "${rawDates.follow_up_date}" (use YYYY-MM-DD).`);
+        }
+        const rawMethod = cleanStr(r.method, 40);
+        const methodNorm = rawMethod ? (rawMethod.charAt(0).toUpperCase() + rawMethod.slice(1).toLowerCase()) : "";
+        if (rawMethod && !ACTIVITY_METHODS.has(methodNorm)) {
+          errs.push(`Invalid Method "${rawMethod}" (use Call, Email, or Visit).`);
+        }
+        const methodName = ACTIVITY_METHODS.has(methodNorm) ? methodNorm : (r.outcome ? "Call" : "");
+        if (!rawMethod && r.outcome) {
+          warns.push("Method blank — defaulting to Call.");
+        }
         const closureLow = String(r.closure_outcome || "").toLowerCase();
+        if (closureLow && !["qualified", "disqualified", "deferred", "nurture", "deferred / nurture"].includes(closureLow)) {
+          errs.push(`Invalid Closure Outcome "${r.closure_outcome}" (use Qualified, Disqualified, or Deferred).`);
+        }
         if (closureLow === "disqualified" && !r.closure_reason) {
-          previewRows.push({ row_no: rowNum, lead_code: lc, status: "ERROR", message: "Disqualified requires a Closure Reason." });
-          return;
+          errs.push("Disqualified requires a Closure Reason.");
         }
         if (/^(deferred|nurture)/.test(closureLow) && !r.follow_up_date) {
-          previewRows.push({ row_no: rowNum, lead_code: lc, status: "ERROR", message: "Deferred / Nurture requires a Follow-up Date." });
+          errs.push("Deferred / Nurture requires a valid Follow-up Date.");
+        }
+
+        const empRaw = cleanStr(r.assigned_employee, 160);
+        const empMatch = empRaw ? (empByCode.get(empRaw.toUpperCase()) || empByName.get(empRaw.toLowerCase()) || null) : null;
+        if (empRaw && !empMatch) {
+          warns.push(`Employee "${empRaw}" not in EMP-01 (current owner kept unchanged).`);
+        }
+
+        if (errs.length) {
+          previewRows.push({
+            row_no: rowNum,
+            lead_code: lc,
+            company: companyLabel,
+            status: "ERROR",
+            from_stage: leadRow ? deriveWorkflowStage(leadRow) : "",
+            to_stage: "",
+            action: "Blocked",
+            new_options: [],
+            message: errs.join(" ")
+          });
           return;
         }
-        if (r.time_of_day_slot) noteOpt("time_slot", r.time_of_day_slot);
-        if (r.follow_up_time_slot) noteOpt("time_slot", r.follow_up_time_slot);
-        if (r.contact_person_designation) noteOpt("designation", r.contact_person_designation);
-        if (r.verification_status) noteOpt("verification_status", r.verification_status);
-        if (r.closure_reason) noteOpt("disqualify_reason", r.closure_reason);
-        if (methodName && r.outcome) noteOpt(outcomeCategoryForMethod(methodName), r.outcome);
+
+        if (r.time_of_day_slot) noteOpt("time_slot", r.time_of_day_slot, rowNewOpts);
+        if (r.follow_up_time_slot) noteOpt("time_slot", r.follow_up_time_slot, rowNewOpts);
+        if (r.contact_person_designation) noteOpt("designation", r.contact_person_designation, rowNewOpts);
+        if (r.verification_status) noteOpt("verification_status", r.verification_status, rowNewOpts);
+        if (r.closure_reason) noteOpt("disqualify_reason", r.closure_reason, rowNewOpts);
+        if (methodName && r.outcome) noteOpt(outcomeCategoryForMethod(methodName), r.outcome, rowNewOpts);
+        if (rowNewOpts.length) warns.push(`Will auto-add: ${rowNewOpts.join(", ")}`);
+
+        const fromStage = deriveWorkflowStage(leadRow);
+        let toStage = fromStage;
+        if (methodName && r.outcome) {
+          const rt = classifyActivityOutcomeRoute(leadRow, methodName, r.outcome, Boolean(leadRow.mobile_invalid), Boolean(leadRow.email_invalid));
+          toStage = rt.nextStage;
+        }
+        if (closureLow === "qualified") toStage = "QUALIFIED";
+        else if (closureLow === "disqualified") toStage = "DISQUALIFIED";
+        else if (/^(deferred|nurture)/.test(closureLow)) toStage = "DEFERRED";
+
+        const actionTxt = [
+          r.outcome ? `${methodName}: ${r.outcome}` : "",
+          r.verification_status ? `Verify: ${r.verification_status}` : "",
+          r.closure_outcome ? `Close: ${r.closure_outcome}` : ""
+        ].filter(Boolean).join(" | ") || "Update details";
+
         validRows.push({ row_no: rowNum, leadRow, r, methodName, empMatch });
         previewRows.push({
           row_no: rowNum,
           lead_code: lc,
-          company: leadRow.company_name || "",
-          status: "READY",
-          action: [
-            r.outcome ? `${methodName}: ${r.outcome}` : "",
-            r.verification_status ? `Verify: ${r.verification_status}` : "",
-            r.closure_outcome ? `Close: ${r.closure_outcome}` : ""
-          ].filter(Boolean).join(" | ") || "Update details",
-          message: empRaw && !empMatch ? `Employee "${empRaw}" not in EMP-01 (kept unchanged)` : "Valid"
+          company: companyLabel,
+          status: warns.length ? "WARNING" : "READY",
+          from_stage: fromStage,
+          to_stage: toStage,
+          action: actionTxt,
+          new_options: rowNewOpts,
+          message: warns.length ? warns.join(" | ") : "Valid — ready to apply"
         });
       });
+
+      const summary = {
+        total: previewRows.length,
+        readyCount: previewRows.filter((p) => p.status === "READY").length,
+        warningCount: previewRows.filter((p) => p.status === "WARNING").length,
+        validTotal: validRows.length,
+        errorCount: previewRows.filter((p) => p.status === "ERROR").length,
+        newOptionsCount: newCustomOptions.length
+      };
 
       if (mode === "preview") {
         return sendJson(res, 200, {
           success: true,
           mode: "preview",
-          summary: {
-            total: previewRows.length,
-            readyCount: validRows.length,
-            errorCount: previewRows.filter((p) => p.status === "ERROR").length,
-            newOptionsCount: newCustomOptions.length
-          },
+          summary,
           newCustomOptions,
-          rows: previewRows
+          rows: previewRows,
+          validationReport: previewRows
         });
       }
 
-      // Commit mode — auto-register new custom options first, then apply all updates cleanly!
+      // Commit mode — auto-register new custom options first, then apply all valid rows cleanly!
       for (const opt of newCustomOptions) {
         await ensureCustomOption(pool, cid, dbActive, opt.category, opt.value, meName);
       }
@@ -2884,9 +3002,13 @@ async function handleRequest(ctx) {
         mode: "commit",
         activitiesLogged,
         leadsUpdated,
+        skippedErrors: summary.errorCount,
+        warningCount: summary.warningCount,
         newOptionsAdded: newCustomOptions.length,
+        summary,
         counts,
-        rows: previewRows
+        rows: previewRows,
+        validationReport: previewRows
       });
     }
 

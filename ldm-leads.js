@@ -591,7 +591,8 @@
       alert: null,
       editingId: null,
       upload: { fileBase64: "", fileName: "", preview: null, lastReport: null, activeBucket: "new" },
-      actUpload: { fileBase64: "", fileName: "", preview: null, lastResult: null },
+      uploadMode: "leads",
+      actUpload: { fileBase64: "", fileName: "", preview: null, lastResult: null, lastReport: null, activeBucket: "all" },
       statusMsg: "",
       statusKind: "info",
       sidebarCollapsed: (() => { try { return localStorage.getItem("ldm4_sidebar_collapsed") === "1"; } catch { return false; } })(),
@@ -1966,9 +1967,11 @@
       body.querySelector("#ldm4DismissAlert")?.addEventListener("click", () => { state.alert = null; render(); });
     }
 
-    // ---------- TAB 2: AUTOMATIC EXCEL UPLOAD + ROW-WISE VALIDATION REPORT ----------
+    // ---------- TAB 2: STRUCTURED EXCEL IMPORT & VALIDATION (1. NEW LEADS · 2. ACTIVITY / FOLLOW-UP / VERIFICATION / CLOSURE) ----------
     function renderUploadTab(body) {
       const up = state.upload;
+      const au = state.actUpload;
+      const mode = state.uploadMode === "activity" ? "activity" : "leads";
       const pv = up.preview;
       const reportRows = pv?.validationReport || up.lastReport || [];
       const bucketRows = pv
@@ -1978,91 +1981,240 @@
               : (up.activeBucket === "report" ? reportRows : pv.rejectedRows))))
         : [];
 
-      body.innerHTML = `
-        <div class="ldm4-form-wrap">
-          <div class="ldm4-matrix-card">
-            <div class="ldm4-matrix-head">
-              <span>Excel Upload · Duplicate Detection, Routing &amp; Validation Report</span>
-              <span style="font-weight:600;text-transform:none;font-size:11px;color:#475569;">Existing template preserved · Never auto-merges or deletes existing leads</span>
-            </div>
-            <div style="padding:12px;">
-              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;">
-                <button type="button" class="ldm4-btn is-primary" id="upDlTpl">1. Download Lead_Import_Template.xlsx</button>
-                <button type="button" class="ldm4-btn is-save" id="upPickBtn">2. Upload Excel (.xlsx)</button>
-                <input type="file" id="upFileInput" accept=".xlsx" hidden>
-                ${up.fileName ? `<span class="ldm4-badge is-green">${esc(up.fileName)}</span>` : ""}
-                ${reportRows.length ? `<button type="button" class="ldm4-btn is-xs" id="upDlReportBtn">Download Validation Report (.xlsx)</button>` : ""}
-              </div>
+      const apv = au.preview;
+      const actReportRows = apv?.validationReport || apv?.rows || au.lastReport || [];
+      const actCounts = apv?.summary || {
+        total: actReportRows.length,
+        readyCount: actReportRows.filter((r) => r.status === "READY").length,
+        warningCount: actReportRows.filter((r) => r.status === "WARNING").length,
+        validTotal: actReportRows.filter((r) => r.status === "READY" || r.status === "WARNING").length,
+        errorCount: actReportRows.filter((r) => r.status === "ERROR").length,
+        newOptionsCount: (apv?.newCustomOptions || []).length
+      };
+      const actBucketRows = actReportRows.filter((r) => {
+        if (au.activeBucket === "ready") return r.status === "READY";
+        if (au.activeBucket === "warning") return r.status === "WARNING";
+        if (au.activeBucket === "error") return r.status === "ERROR";
+        return true;
+      });
 
-              ${pv ? `
-                <div class="ldm4-kpi-row">
-                  <div class="ldm4-kpi"><span>Total Rows</span><strong>${pv.summary.totalUploaded}</strong></div>
-                  <button type="button" class="ldm4-kpi is-green ${up.activeBucket === "new" ? "is-active" : ""}" data-bucket="new"><span>→ New / Uncontacted</span><strong>${pv.summary.newCount}</strong></button>
-                  <button type="button" class="ldm4-kpi is-orange ${up.activeBucket === "duplicate" ? "is-active" : ""}" data-bucket="duplicate"><span>→ Duplicate Review</span><strong>${pv.summary.duplicateCount}</strong></button>
-                  <button type="button" class="ldm4-kpi is-amber ${up.activeBucket === "possible" ? "is-active" : ""}" data-bucket="possible"><span>→ Possible / Fuzzy</span><strong>${pv.summary.possibleCount}</strong></button>
-                  <button type="button" class="ldm4-kpi is-red ${up.activeBucket === "rejected" ? "is-active" : ""}" data-bucket="rejected"><span>→ Data Correction</span><strong>${pv.summary.rejectedCount}</strong></button>
-                </div>
-
-                <div class="ldm4-matrix-card">
-                  <div class="ldm4-subtabs">
-                    <button type="button" class="ldm4-subtab ${up.activeBucket === "new" ? "is-active" : ""}" data-bucket="new">New (${pv.summary.newCount})</button>
-                    <button type="button" class="ldm4-subtab ${up.activeBucket === "duplicate" ? "is-active" : ""}" data-bucket="duplicate">Strong Duplicates (${pv.summary.duplicateCount})</button>
-                    <button type="button" class="ldm4-subtab ${up.activeBucket === "possible" ? "is-active" : ""}" data-bucket="possible">Possible / Fuzzy (${pv.summary.possibleCount})</button>
-                    <button type="button" class="ldm4-subtab ${up.activeBucket === "rejected" ? "is-active" : ""}" data-bucket="rejected">Data Correction (${pv.summary.rejectedCount})</button>
-                    <button type="button" class="ldm4-subtab ${up.activeBucket === "report" ? "is-active" : ""}" data-bucket="report">Full Report (${reportRows.length})</button>
-                    <span style="flex:1 1 auto;"></span>
-                    ${up.activeBucket !== "report" && bucketRows.length ? `<button type="button" class="ldm4-btn is-xs" id="upDlBucketBtn" style="margin:3px;">Export Tab .xlsx</button>` : ""}
-                    <button type="button" class="ldm4-btn is-save" id="upCommitBtn" style="margin:3px;">Commit Import to Workflow Tabs</button>
-                  </div>
-                  <div class="ldm4-tbl-wrap" style="max-height:420px;">
-                    <table class="ldm4-table">
-                      <thead>
-                        <tr><th>Row</th><th>Source ID</th><th>Company Name</th><th>Mobile</th><th>Email</th><th>Target Stage</th><th>Flag</th><th>Validation Detail</th></tr>
-                      </thead>
-                      <tbody>
-                        ${bucketRows.length ? bucketRows.map((r) => `
-                          <tr>
-                            <td class="ldm4-mono">#${r.row_no}</td>
-                            <td class="ldm4-mono">${esc(r.source_code || "—")}</td>
-                            <td><strong>${esc(r.business_name || "—")}</strong></td>
-                            <td class="ldm4-mono">${esc(r.mobile_number || "—")}</td>
-                            <td>${esc(r.email_id || "—")}</td>
-                            <td>${stageBadgeHtml(r.target_stage || "NEW_UNCONTACTED")}</td>
-                            <td><span class="ldm4-badge is-slate">${esc(r.flagType || r.flag_type || "CLEAN")}</span></td>
-                            <td><span class="ldm4-badge ${r.bucket === "new" ? "is-green" : (r.bucket === "rejected" ? "is-red" : "is-amber")}">${esc(r.duplicate_reason || r.reason)}</span></td>
-                          </tr>
-                        `).join("") : `<tr><td colspan="8" class="ldm4-empty">No rows in this view.</td></tr>`}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ` : (up.lastReport?.length ? `
-                <div class="ldm4-alert" style="background:#f0fdf4;border-color:#86efac;color:#166534;">
-                  <strong>Last Import Validation Report (${up.lastReport.length} rows)</strong> — Download the Excel report above or inspect row-level results below.
-                </div>
-                <div class="ldm4-tbl-wrap" style="max-height:360px;border:1px solid #cbd5e1;">
-                  <table class="ldm4-table">
-                    <thead><tr><th>Row</th><th>Result</th><th>Target Stage</th><th>Company</th><th>Matched</th><th>Exact Reason</th></tr></thead>
-                    <tbody>
-                      ${up.lastReport.map((r) => `
-                        <tr>
-                          <td class="ldm4-mono">#${r.row_no}</td>
-                          <td><span class="ldm4-badge ${r.bucket === "new" ? "is-green" : (r.bucket === "rejected" ? "is-red" : "is-amber")}">${esc(String(r.bucket).toUpperCase())}</span></td>
-                          <td>${stageBadgeHtml(r.target_stage)}</td>
-                          <td>${esc(r.business_name || "—")}</td>
-                          <td class="ldm4-mono">${esc(r.matched_lead_code || "—")}</td>
-                          <td>${esc(r.reason || "")}</td>
-                        </tr>
-                      `).join("")}
-                    </tbody>
-                  </table>
-                </div>
-              ` : `<div class="ldm4-empty">Upload your filled <strong>Lead_Import_Template.xlsx</strong>. ERP checks duplicates inside the file AND against existing leads (exact, source-ref, mobile, email, normalized company name, and fuzzy spelling match), routes unusable contacts to <strong>Data Correction Queue</strong>, and generates a downloadable row-wise Validation Report.</div>`)}
-            </div>
-          </div>
+      const switcherHtml = `
+        <div class="ldm4-import-tabs" data-missing-skip="1">
+          <button type="button" class="ldm4-import-tab ${mode === "leads" ? "is-active" : ""}" data-upmode="leads">
+            <strong>1. New Leads Bulk Import</strong>
+            <span>Download Lead_Import_Template.xlsx · Duplicate &amp; contact screening · Validation report</span>
+          </button>
+          <button type="button" class="ldm4-import-tab ${mode === "activity" ? "is-active" : ""}" data-upmode="activity">
+            <strong>2. Activity, Follow-up, Verification &amp; Closure Import</strong>
+            <span>Download 8-sheet Template · Upload &amp; Validate · Auto-add dropdowns · Stage routing preview</span>
+          </button>
         </div>
       `;
 
+      if (mode === "leads") {
+        body.innerHTML = `
+          <div class="ldm4-form-wrap">
+            ${switcherHtml}
+            <div class="ldm4-matrix-card">
+              <div class="ldm4-matrix-head">
+                <span>Step-by-Step · New Leads Excel Upload &amp; Validation</span>
+                <span style="font-weight:600;text-transform:none;font-size:11px;color:#475569;">Never auto-merges or deletes existing leads</span>
+              </div>
+              <div style="padding:12px;">
+                <div class="ldm4-step-strip">
+                  <span class="ldm4-step-chip is-active">1. Download Template</span>
+                  <span>→</span>
+                  <span class="ldm4-step-chip ${pv ? "is-done" : ""}">2. Upload &amp; Validate (.xlsx)</span>
+                  <span>→</span>
+                  <span class="ldm4-step-chip ${pv ? "is-active" : ""}">3. Review &amp; Export Report</span>
+                  <span>→</span>
+                  <span class="ldm4-step-chip ${up.lastReport?.length && !pv ? "is-done" : ""}">4. Commit to Workflow Tabs</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;">
+                  <button type="button" class="ldm4-btn is-primary" id="upDlTpl">1. Download Lead_Import_Template.xlsx</button>
+                  <button type="button" class="ldm4-btn is-save" id="upPickBtn">2. Upload &amp; Validate Excel (.xlsx)</button>
+                  <input type="file" id="upFileInput" accept=".xlsx" hidden>
+                  ${up.fileName ? `<span class="ldm4-badge is-green">${esc(up.fileName)}</span>` : ""}
+                  ${reportRows.length ? `<button type="button" class="ldm4-btn is-xs" id="upDlReportBtn">Download Validation Report (.xlsx)</button>` : ""}
+                </div>
+
+                ${pv ? `
+                  <div class="ldm4-kpi-row">
+                    <div class="ldm4-kpi"><span>Total Rows</span><strong>${pv.summary.totalUploaded}</strong></div>
+                    <button type="button" class="ldm4-kpi is-green ${up.activeBucket === "new" ? "is-active" : ""}" data-bucket="new"><span>→ New / Uncontacted</span><strong>${pv.summary.newCount}</strong></button>
+                    <button type="button" class="ldm4-kpi is-orange ${up.activeBucket === "duplicate" ? "is-active" : ""}" data-bucket="duplicate"><span>→ Duplicate Review</span><strong>${pv.summary.duplicateCount}</strong></button>
+                    <button type="button" class="ldm4-kpi is-amber ${up.activeBucket === "possible" ? "is-active" : ""}" data-bucket="possible"><span>→ Possible / Fuzzy</span><strong>${pv.summary.possibleCount}</strong></button>
+                    <button type="button" class="ldm4-kpi is-red ${up.activeBucket === "rejected" ? "is-active" : ""}" data-bucket="rejected"><span>→ Data Correction</span><strong>${pv.summary.rejectedCount}</strong></button>
+                  </div>
+
+                  <div class="ldm4-matrix-card">
+                    <div class="ldm4-subtabs">
+                      <button type="button" class="ldm4-subtab ${up.activeBucket === "new" ? "is-active" : ""}" data-bucket="new">New (${pv.summary.newCount})</button>
+                      <button type="button" class="ldm4-subtab ${up.activeBucket === "duplicate" ? "is-active" : ""}" data-bucket="duplicate">Strong Duplicates (${pv.summary.duplicateCount})</button>
+                      <button type="button" class="ldm4-subtab ${up.activeBucket === "possible" ? "is-active" : ""}" data-bucket="possible">Possible / Fuzzy (${pv.summary.possibleCount})</button>
+                      <button type="button" class="ldm4-subtab ${up.activeBucket === "rejected" ? "is-active" : ""}" data-bucket="rejected">Data Correction (${pv.summary.rejectedCount})</button>
+                      <button type="button" class="ldm4-subtab ${up.activeBucket === "report" ? "is-active" : ""}" data-bucket="report">Full Report (${reportRows.length})</button>
+                      <span style="flex:1 1 auto;"></span>
+                      ${up.activeBucket !== "report" && bucketRows.length ? `<button type="button" class="ldm4-btn is-xs" id="upDlBucketBtn" style="margin:3px;">Export Tab .xlsx</button>` : ""}
+                      <button type="button" class="ldm4-btn is-save" id="upCommitBtn" style="margin:3px;">Commit Import to Workflow Tabs</button>
+                    </div>
+                    <div class="ldm4-tbl-wrap" style="max-height:420px;">
+                      <table class="ldm4-table">
+                        <thead>
+                          <tr><th>Row</th><th>Source ID</th><th>Company Name</th><th>Mobile</th><th>Email</th><th>Target Stage</th><th>Flag</th><th>Validation Detail</th></tr>
+                        </thead>
+                        <tbody>
+                          ${bucketRows.length ? bucketRows.map((r) => `
+                            <tr>
+                              <td class="ldm4-mono">#${r.row_no}</td>
+                              <td class="ldm4-mono">${esc(r.source_code || "—")}</td>
+                              <td><strong>${esc(r.business_name || "—")}</strong></td>
+                              <td class="ldm4-mono">${esc(r.mobile_number || "—")}</td>
+                              <td>${esc(r.email_id || "—")}</td>
+                              <td>${stageBadgeHtml(r.target_stage || "NEW_UNCONTACTED")}</td>
+                              <td><span class="ldm4-badge is-slate">${esc(r.flagType || r.flag_type || "CLEAN")}</span></td>
+                              <td><span class="ldm4-badge ${r.bucket === "new" ? "is-green" : (r.bucket === "rejected" ? "is-red" : "is-amber")}">${esc(r.duplicate_reason || r.reason)}</span></td>
+                            </tr>
+                          `).join("") : `<tr><td colspan="8" class="ldm4-empty">No rows in this view.</td></tr>`}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ` : (up.lastReport?.length ? `
+                  <div class="ldm4-alert" style="background:#f0fdf4;border-color:#86efac;color:#166534;">
+                    <strong>Last Import Validation Report (${up.lastReport.length} rows)</strong> — Download the Excel report above or inspect row-level results below.
+                  </div>
+                  <div class="ldm4-tbl-wrap" style="max-height:360px;border:1px solid #cbd5e1;">
+                    <table class="ldm4-table">
+                      <thead><tr><th>Row</th><th>Result</th><th>Target Stage</th><th>Company</th><th>Matched</th><th>Exact Reason</th></tr></thead>
+                      <tbody>
+                        ${up.lastReport.map((r) => `
+                          <tr>
+                            <td class="ldm4-mono">#${r.row_no}</td>
+                            <td><span class="ldm4-badge ${r.bucket === "new" ? "is-green" : (r.bucket === "rejected" ? "is-red" : "is-amber")}">${esc(String(r.bucket).toUpperCase())}</span></td>
+                            <td>${stageBadgeHtml(r.target_stage)}</td>
+                            <td>${esc(r.business_name || "—")}</td>
+                            <td class="ldm4-mono">${esc(r.matched_lead_code || "—")}</td>
+                            <td>${esc(r.reason || "")}</td>
+                          </tr>
+                        `).join("")}
+                      </tbody>
+                    </table>
+                  </div>
+                ` : `<div class="ldm4-empty">Upload your filled <strong>Lead_Import_Template.xlsx</strong>. ERP checks duplicates inside the file AND against existing leads (exact, source-ref, mobile, email, normalized company name, and fuzzy spelling match), routes unusable contacts to <strong>Data Correction Queue</strong>, and generates a downloadable row-wise Validation Report.</div>`)}
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="ldm4-form-wrap">
+            ${switcherHtml}
+            <div class="ldm4-matrix-card">
+              <div class="ldm4-matrix-head">
+                <span>Step-by-Step · Activity, Follow-up, Verification &amp; Closure Import &amp; Validation</span>
+                <span style="font-weight:600;text-transform:none;font-size:11px;color:#475569;">Separate Date + Day Slot · Auto-adds new dropdown options</span>
+              </div>
+              <div style="padding:12px;">
+                <div class="ldm4-step-strip">
+                  <span class="ldm4-step-chip is-active">1. Download 8-Sheet Template</span>
+                  <span>→</span>
+                  <span class="ldm4-step-chip ${apv ? "is-done" : ""}">2. Upload &amp; Validate Filled .xlsx</span>
+                  <span>→</span>
+                  <span class="ldm4-step-chip ${apv ? "is-active" : ""}">3. Check Ready / Warnings / Errors</span>
+                  <span>→</span>
+                  <span class="ldm4-step-chip ${au.lastResult && !apv ? "is-done" : ""}">4. Commit Valid Rows</span>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;">
+                  <button type="button" class="ldm4-btn is-primary" id="actUpDlTpl">1. Download Activity_Import_Template.xlsx</button>
+                  <button type="button" class="ldm4-btn is-save" id="actUpPickBtn">2. Upload &amp; Validate Activity Excel (.xlsx)</button>
+                  <input type="file" id="actUpFileInput" accept=".xlsx" hidden>
+                  ${actReportRows.length ? `<button type="button" class="ldm4-btn is-xs" id="actUpDlReportBtn">Download Validation Report (.xlsx)</button>` : ""}
+                  <button type="button" class="ldm4-btn is-xs" id="actUpExportBtn">Export All Activities (.xlsx)</button>
+                  ${au.fileName ? `<span class="ldm4-badge is-green">${esc(au.fileName)}</span>` : ""}
+                </div>
+
+                ${apv ? `
+                  <div class="ldm4-kpi-row">
+                    <button type="button" class="ldm4-kpi ${au.activeBucket === "all" ? "is-active" : ""}" data-abucket="all"><span>Total Rows</span><strong>${actCounts.total}</strong></button>
+                    <button type="button" class="ldm4-kpi is-green ${au.activeBucket === "ready" ? "is-active" : ""}" data-abucket="ready"><span>Ready (Clean)</span><strong>${actCounts.readyCount}</strong></button>
+                    <button type="button" class="ldm4-kpi is-amber ${au.activeBucket === "warning" ? "is-active" : ""}" data-abucket="warning"><span>Warnings (Will Apply)</span><strong>${actCounts.warningCount || 0}</strong></button>
+                    <button type="button" class="ldm4-kpi is-red ${au.activeBucket === "error" ? "is-active" : ""}" data-abucket="error"><span>Errors (Blocked)</span><strong>${actCounts.errorCount}</strong></button>
+                    <div class="ldm4-kpi is-orange"><span>New Dropdowns</span><strong>${actCounts.newOptionsCount}</strong></div>
+                  </div>
+                  ${apv.newCustomOptions?.length ? `
+                    <div class="ldm4-opt-pill-row">
+                      <span style="font-size:11px;font-weight:700;color:#4c1d95;align-self:center;">New Values Auto-Added on Commit:</span>
+                      ${apv.newCustomOptions.map((o) => `<span class="ldm4-opt-pill">${esc(o.category)}: ${esc(o.value)}</span>`).join("")}
+                    </div>
+                  ` : ""}
+                  <div class="ldm4-matrix-card">
+                    <div class="ldm4-subtabs">
+                      <button type="button" class="ldm4-subtab ${au.activeBucket === "all" ? "is-active" : ""}" data-abucket="all">All (${actCounts.total})</button>
+                      <button type="button" class="ldm4-subtab ${au.activeBucket === "ready" ? "is-active" : ""}" data-abucket="ready">Ready (${actCounts.readyCount})</button>
+                      <button type="button" class="ldm4-subtab ${au.activeBucket === "warning" ? "is-active" : ""}" data-abucket="warning">Warnings (${actCounts.warningCount || 0})</button>
+                      <button type="button" class="ldm4-subtab ${au.activeBucket === "error" ? "is-active" : ""}" data-abucket="error">Errors (${actCounts.errorCount})</button>
+                      <span style="flex:1 1 auto;"></span>
+                      <button type="button" class="ldm4-btn is-xs" id="actUpClearBtn" style="margin:3px;">Clear Preview</button>
+                      <button type="button" class="ldm4-btn is-save" id="actUpCommitBtn" style="margin:3px;" ${(actCounts.validTotal ?? actCounts.readyCount) ? "" : "disabled"}>Commit Valid Rows (${actCounts.validTotal ?? (actCounts.readyCount + (actCounts.warningCount || 0))})</button>
+                    </div>
+                    <div class="ldm4-tbl-wrap" style="max-height:420px;">
+                      <table class="ldm4-table">
+                        <thead><tr><th>Row</th><th>Lead ID</th><th>Company</th><th>Status</th><th>Stage Move</th><th>Planned Action</th><th>Validation Detail</th></tr></thead>
+                        <tbody>
+                          ${actBucketRows.length ? actBucketRows.map((r) => `
+                            <tr>
+                              <td class="ldm4-mono">#${r.row_no}</td>
+                              <td class="ldm4-mono">${esc(r.lead_code || "—")}</td>
+                              <td><strong>${esc(r.company || "—")}</strong></td>
+                              <td><span class="ldm4-badge ${r.status === "READY" ? "is-green" : (r.status === "WARNING" ? "is-amber" : "is-red")}">${esc(r.status)}</span></td>
+                              <td>${r.from_stage ? `${stageBadgeHtml(r.from_stage)}${r.to_stage && r.to_stage !== r.from_stage ? ` <span class="ldm4-stage-arrow">→</span> ${stageBadgeHtml(r.to_stage)}` : ""}` : "—"}</td>
+                              <td>${esc(r.action || "—")}</td>
+                              <td>${esc(r.message || "")}</td>
+                            </tr>
+                          `).join("") : `<tr><td colspan="7" class="ldm4-empty">No rows in this filter.</td></tr>`}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ` : (au.lastResult ? `
+                  <div class="ldm4-alert" style="background:#f0fdf4;border-color:#86efac;color:#166534;">
+                    <strong>Last Activity Import Complete:</strong> ${au.lastResult.activitiesLogged} activity row(s) logged, ${au.lastResult.leadsUpdated} lead(s) updated, ${au.lastResult.newOptionsAdded} new dropdown option(s) auto-added${au.lastResult.skippedErrors ? `, ${au.lastResult.skippedErrors} error row(s) skipped` : ""}.
+                  </div>
+                  ${au.lastReport?.length ? `
+                    <div class="ldm4-tbl-wrap" style="max-height:360px;border:1px solid #cbd5e1;">
+                      <table class="ldm4-table">
+                        <thead><tr><th>Row</th><th>Lead ID</th><th>Company</th><th>Status</th><th>Stage Move</th><th>Validation Detail</th></tr></thead>
+                        <tbody>
+                          ${au.lastReport.map((r) => `
+                            <tr>
+                              <td class="ldm4-mono">#${r.row_no}</td>
+                              <td class="ldm4-mono">${esc(r.lead_code || "—")}</td>
+                              <td>${esc(r.company || "—")}</td>
+                              <td><span class="ldm4-badge ${r.status === "READY" ? "is-green" : (r.status === "WARNING" ? "is-amber" : "is-red")}">${esc(r.status)}</span></td>
+                              <td>${r.from_stage ? `${stageBadgeHtml(r.from_stage)}${r.to_stage && r.to_stage !== r.from_stage ? ` <span class="ldm4-stage-arrow">→</span> ${stageBadgeHtml(r.to_stage)}` : ""}` : "—"}</td>
+                              <td>${esc(r.message || "")}</td>
+                            </tr>
+                          `).join("")}
+                        </tbody>
+                      </table>
+                    </div>
+                  ` : ""}
+                ` : `<div class="ldm4-empty"><strong>How to use:</strong> Click <strong>1. Download Activity_Import_Template.xlsx</strong> (includes EMP-01 Employees, Time Slots, Outcomes, Designations, Verification Statuses, Closure Reasons &amp; Instructions). Fill <strong>Lead ID *</strong> plus separate <strong>Activity Date</strong> &amp; <strong>Time of Day Slot</strong>, Verification, Owner, and Closure Outcome, then click <strong>2. Upload &amp; Validate Activity Excel (.xlsx)</strong> to inspect every row before committing.</div>`)}
+
+                ${dataFlowStructureHtml()}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Wire 2-tab Import Switcher
+      body.querySelectorAll("[data-upmode]").forEach((btn) => {
+        btn.addEventListener("click", () => { state.uploadMode = btn.dataset.upmode; render(); });
+      });
+
+      // ---- Wire New Leads Import handlers ----
       body.querySelector("#upDlTpl")?.addEventListener("click", () => downloadFile("/api/ldm-leads/excel/template.xlsx", "Lead_Import_Template.xlsx"));
       body.querySelector("#upDlReportBtn")?.addEventListener("click", () => {
         downloadFile("/api/ldm-leads/excel/validation-report.xlsx", "RAJA_ERP_Import_Validation_Report.xlsx", { rows: reportRows });
@@ -2101,10 +2253,7 @@
       body.querySelector("#upCommitBtn")?.addEventListener("click", async (ev) => {
         const btn = ev.currentTarget || body.querySelector("#upCommitBtn");
         if (!btn || btn.disabled) return;
-        if (!up.fileBase64) {
-          setStatus("Upload an Excel file first before committing.", "error");
-          return;
-        }
+        if (!up.fileBase64) { setStatus("Upload an Excel file first before committing.", "error"); return; }
         const origLabel = btn.textContent;
         btn.disabled = true;
         btn.textContent = "Committing...";
@@ -2131,73 +2280,18 @@
         }
       });
 
-      // Second Card: Activity, Follow-up, Verification & Qualification Excel (8-sheet Template + Auto-add Custom Options)
-      const au = state.actUpload;
-      const apv = au.preview;
-      const actCardHtml = `
-        <div class="ldm4-matrix-card" style="margin-top:14px;">
-          <div class="ldm4-matrix-head">
-            <span>Activity, Follow-up, Verification &amp; Qualification Excel (8-Sheet Template)</span>
-            <span style="font-weight:600;text-transform:none;font-size:11px;color:#475569;">Separate Date + Day Slot · New dropdown values auto-added</span>
-          </div>
-          <div style="padding:12px;">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;">
-              <button type="button" class="ldm4-btn is-primary" id="actUpDlTpl">1. Download Activity_Import_Template.xlsx</button>
-              <button type="button" class="ldm4-btn is-save" id="actUpPickBtn">2. Upload Activity Excel (.xlsx)</button>
-              <input type="file" id="actUpFileInput" accept=".xlsx" hidden>
-              <button type="button" class="ldm4-btn is-xs" id="actUpExportBtn">Export Activities (.xlsx)</button>
-              ${au.fileName ? `<span class="ldm4-badge is-green">${esc(au.fileName)}</span>` : ""}
-            </div>
-            ${apv ? `
-              <div class="ldm4-kpi-row">
-                <div class="ldm4-kpi"><span>Total Rows</span><strong>${apv.summary.total}</strong></div>
-                <div class="ldm4-kpi is-green"><span>Ready to Apply</span><strong>${apv.summary.readyCount}</strong></div>
-                <div class="ldm4-kpi is-red"><span>Errors</span><strong>${apv.summary.errorCount}</strong></div>
-                <div class="ldm4-kpi is-amber"><span>New Options to Auto-Add</span><strong>${apv.summary.newOptionsCount}</strong></div>
-              </div>
-              ${apv.newCustomOptions?.length ? `
-                <div class="ldm4-opt-pill-row">
-                  <span style="font-size:11px;font-weight:700;color:#4c1d95;align-self:center;">New Dropdown Values:</span>
-                  ${apv.newCustomOptions.map((o) => `<span class="ldm4-opt-pill">${esc(o.category)}: ${esc(o.value)}</span>`).join("")}
-                </div>
-              ` : ""}
-              <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px;">
-                <button type="button" class="ldm4-btn is-xs" id="actUpClearBtn">Clear Preview</button>
-                <button type="button" class="ldm4-btn is-save" id="actUpCommitBtn" ${apv.summary.readyCount ? "" : "disabled"}>Commit Activity Updates (${apv.summary.readyCount})</button>
-              </div>
-              <div class="ldm4-tbl-wrap" style="max-height:360px;border:1px solid #cbd5e1;">
-                <table class="ldm4-table">
-                  <thead><tr><th>Row</th><th>Lead ID</th><th>Company</th><th>Status</th><th>Planned Action</th><th>Note</th></tr></thead>
-                  <tbody>
-                    ${apv.rows.map((r) => `
-                      <tr>
-                        <td class="ldm4-mono">#${r.row_no}</td>
-                        <td class="ldm4-mono">${esc(r.lead_code || "—")}</td>
-                        <td><strong>${esc(r.company || "—")}</strong></td>
-                        <td><span class="ldm4-badge ${r.status === "READY" ? "is-green" : "is-red"}">${esc(r.status)}</span></td>
-                        <td>${esc(r.action || "—")}</td>
-                        <td>${esc(r.message || "")}</td>
-                      </tr>
-                    `).join("")}
-                  </tbody>
-                </table>
-              </div>
-            ` : (au.lastResult ? `
-              <div class="ldm4-alert" style="background:#f0fdf4;border-color:#86efac;color:#166534;">
-                <strong>Last Activity Import Applied:</strong> ${au.lastResult.activitiesLogged} activity row(s) logged, ${au.lastResult.leadsUpdated} lead(s) updated, ${au.lastResult.newOptionsAdded} new dropdown option(s) auto-added.
-              </div>
-            ` : `<div class="ldm4-empty">Download <strong>Lead_Activity_Import_Template.xlsx</strong> (includes Employees EMP-01, Time Slots, Outcomes, Designations, Verification Statuses, Closure Reasons &amp; Instructions sheets). Fill Activity Date + Time of Day Slot (no combined timestamp), Verification, Owner, and Qualification Outcome, then upload here.</div>`)}
-            ${dataFlowStructureHtml()}
-          </div>
-        </div>
-      `;
-      body.querySelector(".ldm4-form-wrap")?.insertAdjacentHTML("beforeend", actCardHtml);
-
+      // ---- Wire Activity Excel Import & Validation handlers ----
       body.querySelector("#actUpDlTpl")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/template.xlsx", "Lead_Activity_Import_Template.xlsx"));
       body.querySelector("#actUpExportBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/export.xlsx", "Lead_Activities_Export.xlsx"));
+      body.querySelector("#actUpDlReportBtn")?.addEventListener("click", () => {
+        downloadFile("/api/ldm-leads/activity/excel/validation-report.xlsx", "Activity_Validation_Report.xlsx", { rows: actReportRows });
+      });
+      body.querySelectorAll("[data-abucket]").forEach((btn) => {
+        btn.addEventListener("click", () => { au.activeBucket = btn.dataset.abucket; render(); });
+      });
       const actInp = body.querySelector("#actUpFileInput");
       body.querySelector("#actUpPickBtn")?.addEventListener("click", () => actInp?.click());
-      body.querySelector("#actUpClearBtn")?.addEventListener("click", () => { au.preview = null; au.fileBase64 = ""; au.fileName = ""; render(); });
+      body.querySelector("#actUpClearBtn")?.addEventListener("click", () => { au.preview = null; au.fileBase64 = ""; au.fileName = ""; au.activeBucket = "all"; render(); });
       actInp?.addEventListener("change", async () => {
         const f = actInp.files?.[0];
         if (!f) return;
@@ -2211,7 +2305,8 @@
           au.fileName = f.name;
           const res = await apiJson("/api/ldm-leads/activity/excel/upload", { method: "POST", body: JSON.stringify({ fileBase64: b64, mode: "preview" }) });
           au.preview = res;
-          setStatus(`Activity Excel preview: ${res.summary.readyCount} ready, ${res.summary.errorCount} error(s), ${res.summary.newOptionsCount} new option(s) to auto-add.`, res.summary.errorCount ? "warn" : "success");
+          au.activeBucket = res.summary.errorCount ? "error" : (res.summary.warningCount ? "warning" : "all");
+          setStatus(`Activity Validation: ${res.summary.readyCount} Ready, ${res.summary.warningCount || 0} Warning(s), ${res.summary.errorCount} Error(s), ${res.summary.newOptionsCount} New Option(s).`, res.summary.errorCount ? "warn" : "success");
           render();
         } catch (err) {
           setStatus(err.message || "Activity Excel validation failed.", "error");
@@ -2227,16 +2322,18 @@
         const origLbl = btn.textContent;
         btn.disabled = true;
         btn.textContent = "Applying...";
-        setStatus("Applying Activity Excel updates & auto-registering custom dropdowns...", "info");
+        setStatus("Applying valid Activity Excel rows & auto-registering custom dropdowns...", "info");
         try {
           const res = await apiJson("/api/ldm-leads/activity/excel/upload", { method: "POST", body: JSON.stringify({ fileBase64: au.fileBase64, mode: "commit" }) });
           au.lastResult = res;
+          au.lastReport = res.validationReport || res.rows || au.preview?.validationReport || [];
           au.preview = null;
           au.fileBase64 = "";
           au.fileName = "";
+          au.activeBucket = "all";
           invalidateCache();
           await loadMeta(true);
-          setStatus(`Done: ${res.activitiesLogged} activity row(s) logged, ${res.leadsUpdated} lead(s) updated, ${res.newOptionsAdded} new dropdown option(s) added.`, "success");
+          setStatus(`Done: ${res.activitiesLogged} activity row(s) logged, ${res.leadsUpdated} lead(s) updated, ${res.newOptionsAdded} new option(s) added${res.skippedErrors ? `, ${res.skippedErrors} error row(s) skipped` : ""}.`, "success");
           render();
         } catch (err) {
           setStatus(err.message || "Activity Excel commit failed.", "error");
@@ -2760,8 +2857,10 @@
               <div class="ldm4-detail-meta">${esc(lead.source_code)} ${esc(lead.source_name || "")} · ${esc(lead.enquiry_type_name || "")} · Owner: ${esc(lead.assigned_employee_name || "Unassigned")}</div>
             </div>
             <div class="ldm4-detail-actions">
-              <button type="button" class="ldm4-btn-ghost-light" id="detActTplBtn" title="Download Activity, Follow-up & Qualification Excel Template">Activity Template .xlsx</button>
-              <button type="button" class="ldm4-btn-ghost-light" id="detActExpBtn" title="Export all logged activities">Export Activities .xlsx</button>
+              <button type="button" class="ldm4-btn-ghost-light" id="detActTplBtn" title="Download 8-sheet Activity, Follow-up & Qualification Excel Template">Template .xlsx</button>
+              <button type="button" class="ldm4-btn-ghost-light" id="detActUpBtn" title="Upload & Validate filled Activity Excel (.xlsx)" style="background:rgba(22,163,74,0.35);border-color:rgba(134,239,172,0.7);">Upload &amp; Validate .xlsx</button>
+              <input type="file" id="detActFileInput" accept=".xlsx" hidden>
+              <button type="button" class="ldm4-btn-ghost-light" id="detActExpBtn" title="Export all logged activities">Export .xlsx</button>
               ${stageBadgeHtml(lead.workflow_stage)}
             </div>
           </div>
@@ -2793,6 +2892,34 @@
 
       body.querySelector("#detActTplBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/template.xlsx", "Lead_Activity_Import_Template.xlsx"));
       body.querySelector("#detActExpBtn")?.addEventListener("click", () => downloadFile("/api/ldm-leads/activity/excel/export.xlsx", "Lead_Activities_Export.xlsx"));
+      const detActInp = body.querySelector("#detActFileInput");
+      body.querySelector("#detActUpBtn")?.addEventListener("click", () => detActInp?.click());
+      detActInp?.addEventListener("change", async () => {
+        const f = detActInp.files?.[0];
+        if (!f) return;
+        const btn = body.querySelector("#detActUpBtn");
+        const origLbl = btn?.textContent || "";
+        if (btn) { btn.disabled = true; btn.textContent = "Validating..."; }
+        setStatus(`Validating Activity Excel "${f.name}"...`, "info");
+        try {
+          const b64 = await readFileBase64(f);
+          state.actUpload.fileBase64 = b64;
+          state.actUpload.fileName = f.name;
+          const res = await apiJson("/api/ldm-leads/activity/excel/upload", { method: "POST", body: JSON.stringify({ fileBase64: b64, mode: "preview" }) });
+          state.actUpload.preview = res;
+          state.actUpload.activeBucket = res.summary.errorCount ? "error" : (res.summary.warningCount ? "warning" : "all");
+          state.uploadMode = "activity";
+          state.detail = null;
+          state.tab = "upload";
+          setStatus(`Activity Validation: ${res.summary.readyCount} Ready, ${res.summary.warningCount || 0} Warning(s), ${res.summary.errorCount} Error(s), ${res.summary.newOptionsCount} New Option(s).`, res.summary.errorCount ? "warn" : "success");
+          render();
+        } catch (err) {
+          setStatus(err.message || "Activity Excel validation failed.", "error");
+        } finally {
+          if (btn) { btn.disabled = false; if (origLbl) btn.textContent = origLbl; }
+          detActInp.value = "";
+        }
+      });
       body.querySelectorAll("[data-dtab]").forEach((b) => {
         b.addEventListener("click", () => { state.detail.subTab = b.dataset.dtab; render(); });
       });
