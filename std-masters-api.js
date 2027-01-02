@@ -932,14 +932,18 @@ async function buildOptionsMap(pool, cid, schema) {
     [cid, schema.slug]
   );
 
+  const lookupTargets = [...new Set(schema.fields
+    .filter((field) => (field.type === "combo" || field.type === "multicombo") && field.lookup && field.lookup !== "pin_code")
+    .map((field) => field.lookup))];
+  const lookupResults = await Promise.all(lookupTargets.map(async (target) => [
+    target, await deps.fetchLookupRecords(pool, cid, target, { activeOnly: true, limit: 30 })
+  ]));
+  const lookupByTarget = new Map(lookupResults);
   for (const field of schema.fields) {
     if (field.type !== "combo" && field.type !== "multicombo") continue;
     const set = new Set();
     if (Array.isArray(field.options)) field.options.forEach((o) => set.add(String(o)));
-    if (field.lookup && field.lookup !== "pin_code") {
-      const recs = await deps.fetchLookupRecords(pool, cid, field.lookup, { activeOnly: true, limit: 500 });
-      recs.forEach((r) => set.add(r.name));
-    }
+    if (field.lookup && field.lookup !== "pin_code") (lookupByTarget.get(field.lookup) || []).forEach((r) => set.add(r.name));
     for (const r of existingRes.rows) {
       const val = r.data?.[field.key];
       if (Array.isArray(val)) val.forEach((x) => { if (x) set.add(String(x)); });
