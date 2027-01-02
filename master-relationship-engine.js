@@ -487,6 +487,7 @@
       if (!targetNode) return;
 
       const cap = getCreateCapability(link.target);
+      const isPinTarget = targetNode.slug === "pin_code";
       const edge = {
         id: `E-${String(edgeSeq++).padStart(4, "0")}`,
         sourceSlug: sourceNode.slug,
@@ -508,7 +509,13 @@
         fkTable: targetNode.fkTable,
         roleCode: resolved.roleCode || null,
         canCreateParent: Boolean(cap.allowed),
-        createMode: cap.mode
+        createMode: cap.mode,
+        ...(isPinTarget
+          ? {
+              relationNote:
+                "DB-only link to PIN-01 (Tier 1 Root). Zero external API calls from child form or Excel upload — City, District, State, GST State Code, Country & Currency auto-fill from PostgreSQL PIN-01."
+            }
+          : {})
       };
       edges.push(edge);
       sourceNode.parents.push(edge);

@@ -476,7 +476,7 @@ async function fetchLookupRecords(pool, cid, target, opts = {}) {
   return result.records;
 }
 
-const PIN_LOOKUP_NOTE = "Any valid 6-digit Indian PIN code is validated directly against PostgreSQL PIN-01 during upload";
+const PIN_LOOKUP_NOTE = "Enter any 6-digit PIN Code in the data sheet — server links directly against PostgreSQL PIN-01 (19,250+ records) on upload; District, City, State, Country & Currency auto-fill from PIN-01.";
 
 /**
  * Targeted lookup for specific PIN codes (e.g. Excel import & single-record validation).

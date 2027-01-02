@@ -1622,17 +1622,37 @@ if (req.method === "GET" && urlPath === "/api/business-types") {
         return sendJson(res, 200, { success: true, source: "AUTO_DECODED", data: extracted });
     }
 
-    // 7. PIN CODE API
+    // 7. PIN CODE API (DB-ONLY — online postal fetch restricted strictly to PIN-01 create/sync & Admin Bulk Seeder)
     if (req.method === "GET" && urlPath.startsWith("/api/pincode/")) {
         try {
-            const pin = urlPath.split("/")[3];
-            if (!/^\d{6}$/.test(pin || "")) return sendJson(res,400,{success:false,message:"INVALID PIN CODE"});
-            const apiRes = await fetch("https://api." + "postalpincode.in/pincode/" + pin, { signal: AbortSignal.timeout(6000) });
-            const text = await apiRes.text();
-            res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-            return res.end(text);
-        } catch {
-            return sendJson(res, 502, { error: "PIN API failed" });
+            const pin = String(urlPath.split("/")[3] || "").trim();
+            if (!/^\d{6}$/.test(pin)) return sendJson(res, 400, { success: false, message: "INVALID PIN CODE" });
+            const activeSess = typeof session !== "undefined" && session ? session : await getSession(req);
+            const activeUser = typeof user !== "undefined" && user ? user : activeSess?.user;
+            const cid = activeSess && activeUser ? await resolveAuthorizedCompanyId(req, activeUser, activeSess) : null;
+            if (!cid) return sendJson(res, 404, { success: false, code: "PIN_NOT_FOUND", message: `Add PIN ${pin} in PIN-01 first` });
+            const data = await geoPincodeApi.resolvePincode(pool, cid, pin, { dbOnly: true });
+            const legacyPayload = [{
+                Status: "Success",
+                Message: "Resolved from PostgreSQL PIN-01",
+                PostOffice: [{
+                    Name: data.area_name || data.city_name || pin,
+                    District: data.district_name || data.city_name || "",
+                    Block: data.city_name || data.district_name || "",
+                    State: data.state_name || "",
+                    Country: data.country_name || "India",
+                    Pincode: data.pin_code
+                }]
+            }];
+            res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+            return res.end(JSON.stringify(legacyPayload));
+        } catch (err) {
+            const status = err?.statusCode === 404 ? 404 : 502;
+            return sendJson(res, status, {
+                success: false,
+                code: err?.code || "PIN_NOT_FOUND",
+                message: err?.message || `Add PIN in PIN-01 first`
+            });
         }
     }
 

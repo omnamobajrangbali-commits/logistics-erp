@@ -502,9 +502,27 @@
       });
     }
 
+    function renderPinRuleBanner(g) {
+      const r = g?.pinArchitectureRule;
+      if (!r) return "";
+      const isRoot = g?.identity?.slug === "pin_code";
+      return `
+        <div class="mg-card" style="border-left:4px solid ${isRoot ? "#0f766e" : "#0369a1"};background:${isRoot ? "#f0fdfa" : "#f0f9ff"};">
+          <div class="mg-card-head" style="color:${isRoot ? "#115e59" : "#0c4a6e"};">
+            <span>PIN-01 Two-Layer Architecture · ${esc(r.layer)}</span>
+          </div>
+          <div style="padding:10px 14px;font-size:12.5px;line-height:1.5;color:#0f172a;">
+            <div><strong>Rule:</strong> ${esc(r.summary)}</div>
+            <div style="margin-top:4px;"><strong>Excel Import Rule:</strong> ${esc(r.excelRule)}</div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderFieldsTab(g) {
       const fields = g.fields || [];
       return `
+        ${renderPinRuleBanner(g)}
         <div class="mg-card">
           <div class="mg-card-head">
             <span>Field Criteria &amp; Validation Rules (${fields.length} Fields)</span>
@@ -551,6 +569,7 @@
       const down = g.downstreamChildren || [];
       const order = g.recommendedOrder || [];
       return `
+        ${renderPinRuleBanner(g)}
         ${order.length ? `
           <div class="mg-card">
             <div class="mg-card-head"><span>Recommended Parent-First Fill Order</span></div>
@@ -648,7 +667,7 @@
               <div class="mg-step-num">XL</div>
               <div class="mg-step-body">
                 <strong>Data Sheet: <code>${esc(g.identity.excelDataSheet)}</code></strong>
-                <p>Enter records starting at <strong>Row 2</strong> (never rename Row 1 headers). ${lookupSheets.length ? `Attached Lookup Sheets: ${lookupSheets.map((s) => `<code>${esc(s)}</code>`).join(", ")}.` : "No external lookup sheets required."}</p>
+                <p>Enter records starting at <strong>Row 2</strong> (never rename Row 1 headers). ${lookupSheets.length ? `Attached Lookup Sheets: ${lookupSheets.map((s) => `<code>${esc(s)}</code>`).join(", ")}.` : "No external lookup sheets required."}${g.pinArchitectureRule ? ` <strong>${esc(g.pinArchitectureRule.excelRule)}</strong>` : ""}</p>
               </div>
             </div>
           </div>

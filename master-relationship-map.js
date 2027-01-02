@@ -599,6 +599,7 @@
                     <span>${e.required ? "Mandatory" : "Optional"}</span>
                   </div>
                   <div class="mrm-rel-item-meta">${esc(e.targetCode)} · Field: ${esc(e.fieldKey)} · ${esc(e.cardinality || "N:1")}</div>
+                  ${e.relationNote ? `<div class="mrm-rel-item-meta" style="color:#0369a1;margin-top:3px;">${esc(e.relationNote)}</div>` : ""}
                   <div class="mrm-rel-item-actions">
                     <button type="button" class="mrm-mini-btn" data-jump-slug="${esc(e.targetSlug)}">Focus Tree</button>
                     ${canCreate ? `<button type="button" class="mrm-mini-btn is-create" data-create-parent="${esc(e.targetRaw)}" data-create-ctx="${esc(`${m.title} → ${e.fieldLabel}`)}">+ Create Parent</button>` : ""}
@@ -607,7 +608,9 @@
                 </div>`;
             })
             .join("")
-        : `<div style="font-size:11.5px;color:#64748b;">No Parent dependencies (Root / Independent).</div>`;
+        : (m.slug === "pin_code"
+            ? `<div style="font-size:11.5px;color:#0f766e;font-weight:600;">Tier 1 · Root — Sole master allowed to fetch/sync online postal data (India Post / GeoNames → PostgreSQL). All child forms &amp; Excel uploads read strictly from DB.</div>`
+            : `<div style="font-size:11.5px;color:#64748b;">No Parent dependencies (Root / Independent).</div>`);
 
       const childItems = children.length
         ? children

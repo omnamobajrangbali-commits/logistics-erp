@@ -386,7 +386,7 @@ function normalizeDbPinRecord(pin, row) {
 }
 
 function isUsableDbPin(payload) {
-  return Boolean(payload && payload.geo_source !== "prefix_fallback" && (payload.city_name || payload.district_name) && payload.state_name);
+  return Boolean(payload && payload.geo_source !== "prefix_fallback" && (payload.state_name || payload.city_name || payload.district_name));
 }
 
 async function findActiveCurrency(pool, cid, code = "INR") {
@@ -547,7 +547,10 @@ async function fetchOnlineWithFallback(pin, opts = {}) {
 }
 
 /**
- * Core single-PIN resolver (Layers 1 -> 2 -> 3 -> 4 -> 5).
+ * Core single-PIN resolver.
+ * By default in dbOnly mode (child forms & Excel imports), resolves STRICTLY
+ * from PostgreSQL PIN-01 and NEVER hits external postal APIs.
+ * Layers 2 -> 3 -> 4 -> 5 execute ONLY when opts.dbOnly is false (PIN-01 / Admin seeder).
  */
 async function resolvePincode(pool, cid, rawPin, opts = {}) {
   const pin = String(rawPin ?? "").trim();
@@ -556,11 +559,12 @@ async function resolvePincode(pool, cid, rawPin, opts = {}) {
     err.statusCode = 400;
     throw err;
   }
-  const forceRefresh = Boolean(opts.refresh);
+  const dbOnly = Boolean(opts.dbOnly);
+  const forceRefresh = !dbOnly && Boolean(opts.refresh);
   const skipPersist = Boolean(opts.skipPersist);
   const cacheKey = `${cid || "demo"}|${pin}`;
 
-  // Layer 1 — PostgreSQL PIN-01 cache
+  // Layer 1 — PostgreSQL PIN-01 table (authoritative source)
   if (!forceRefresh && pool && typeof pool.query === "function" && cid) {
     try {
       const dbRes = await pool.query(
@@ -573,7 +577,7 @@ async function resolvePincode(pool, cid, rawPin, opts = {}) {
       if (dbRes.rowCount) {
         const normalized = normalizeDbPinRecord(pin, dbRes.rows[0]);
         if (isUsableDbPin(normalized)) {
-          return { ...normalized, record_id: Number(dbRes.rows[0].record_id) };
+          return { ...normalized, record_id: Number(dbRes.rows[0].record_id), source: "db" };
         }
       }
     } catch (err) {
@@ -581,12 +585,20 @@ async function resolvePincode(pool, cid, rawPin, opts = {}) {
     }
   }
 
+  // Strict DB-only mode: NEVER call external APIs or prefix fallbacks for child forms
+  if (dbOnly) {
+    const err = new Error(`Add PIN ${pin} in PIN-01 first`);
+    err.statusCode = 404;
+    err.code = "PIN_NOT_FOUND";
+    throw err;
+  }
+
   if (!forceRefresh && !opts.providers) {
     const cached = getMemCache(cacheKey);
     if (cached) return { ...cached };
   }
 
-  // Layers 2 -> 3 -> 4 -> 5
+  // Layers 2 -> 3 -> 4 -> 5 (PIN-01 create/sync & Admin Bulk Seeder ONLY)
   const payload = await fetchOnlineWithFallback(pin, opts);
 
   // Only persist verified API rows (never overwrite DB with prefix_fallback)
@@ -610,6 +622,7 @@ async function resolvePincode(pool, cid, rawPin, opts = {}) {
  */
 async function resolvePincodesBulk(pool, cid, rawPins, opts = {}) {
   const inputList = Array.isArray(rawPins) ? rawPins : [];
+  const dbOnly = Boolean(opts.dbOnly);
   const validSet = new Set();
   let invalid = 0;
   for (const item of inputList) {
@@ -625,13 +638,14 @@ async function resolvePincodesBulk(pool, cid, rawPins, opts = {}) {
   const maxPins = opts.unlimited ? validSet.size : Math.min(validSet.size, BULK_MAX_PINS);
   const pins = [...validSet].slice(0, maxPins);
   const results = {};
-  const stats = { total: pins.length, fromDb: 0, fromApi: 0, fromPrefixFallback: 0, invalid };
-  if (!pins.length) return { results, stats };
+  const missingPins = [];
+  const stats = { total: pins.length, fromDb: 0, fromApi: 0, fromPrefixFallback: 0, notFound: 0, invalid };
+  if (!pins.length) return { results, missingPins, stats };
 
   const missing = new Set(pins);
 
-  // Step 1: ONE SQL query for all already-cached PINs in PIN-01
-  if (!opts.refresh && pool && typeof pool.query === "function" && cid) {
+  // Step 1: ONE parameterized SQL query for all PINs in PostgreSQL PIN-01
+  if ((dbOnly || !opts.refresh) && pool && typeof pool.query === "function" && cid) {
     try {
       const dbRes = await pool.query(
         `SELECT record_id, record_code, record_name, data, status
@@ -643,7 +657,7 @@ async function resolvePincodesBulk(pool, cid, rawPins, opts = {}) {
         const pin = cleanStr(row.record_code, 6);
         const normalized = normalizeDbPinRecord(pin, row);
         if (isUsableDbPin(normalized)) {
-          results[pin] = { ...normalized, record_id: Number(row.record_id) };
+          results[pin] = { ...normalized, record_id: Number(row.record_id), source: "db" };
           missing.delete(pin);
           stats.fromDb++;
         }
@@ -651,6 +665,13 @@ async function resolvePincodesBulk(pool, cid, rawPins, opts = {}) {
     } catch (err) {
       console.warn("[PIN-GEO] bulk DB query warning:", err?.code || "", err?.message || err);
     }
+  }
+
+  // Strict DB-only mode: zero external HTTP calls; return unmatched PINs for clear row errors
+  if (dbOnly) {
+    for (const pin of missing) missingPins.push(pin);
+    stats.notFound = missingPins.length;
+    return { results, missingPins, stats };
   }
 
   // Check in-memory positive cache for remaining PINs
@@ -690,6 +711,7 @@ async function resolvePincodesBulk(pool, cid, rawPins, opts = {}) {
             );
           }
         } catch {
+          missingPins.push(pin);
           invalid++;
         }
       })
@@ -701,17 +723,17 @@ async function resolvePincodesBulk(pool, cid, rawPins, opts = {}) {
     await upsertVerifiedPinBatch(pool, cid, toPersist, opts.userId || null);
   }
 
-  return { results, stats };
+  return { results, missingPins, stats };
 }
 
 /**
- * Convenience single-PIN helper for imports (never throws on miss).
+ * Convenience single-PIN helper for imports (DB-only — never calls external HTTP APIs).
  */
 async function resolvePinForImport(pool, cid, rawPin) {
   const pin = String(rawPin ?? "").trim();
   if (!PIN_RE.test(pin)) return null;
   try {
-    return await resolvePincode(pool, cid, pin, { refresh: false });
+    return await resolvePincode(pool, cid, pin, { refresh: false, dbOnly: true });
   } catch {
     return null;
   }
@@ -839,8 +861,11 @@ async function handle(ctx) {
         message: `MAXIMUM ${BULK_MAX_PINS} UNIQUE PIN CODES PER BULK REQUEST.`
       });
     }
+    const scopeRaw = String(body?.scope || body?.master || "").trim().toLowerCase();
+    const allowOnline = scopeRaw === "pin_code" || scopeRaw === "pin-01" || body?.allowOnline === true;
     const out = await resolvePincodesBulk(pool, cid, rawPins, {
-      refresh: Boolean(body?.refresh),
+      refresh: allowOnline && Boolean(body?.refresh),
+      dbOnly: !allowOnline,
       skipPersist: Boolean(skipPersist),
       userId: user?.user_id || null
     });
@@ -862,11 +887,19 @@ async function handle(ctx) {
   }
 
   const parsed = new URL(req.url, "http://localhost");
-  const refresh = parsed.searchParams.get("refresh") === "1" || parsed.searchParams.get("refresh") === "true";
+  const scopeParam = String(parsed.searchParams.get("scope") || parsed.searchParams.get("master") || "").trim().toLowerCase();
+  const explicitDbOnly = parsed.searchParams.get("dbOnly") === "1" || parsed.searchParams.get("dbOnly") === "true";
+  const allowOnline = !explicitDbOnly && (
+    scopeParam === "pin_code" ||
+    scopeParam === "pin-01" ||
+    parsed.searchParams.get("allowOnline") === "1"
+  );
+  const refresh = allowOnline && (parsed.searchParams.get("refresh") === "1" || parsed.searchParams.get("refresh") === "true");
 
   try {
     const data = await resolvePincode(pool, cid, pin, {
       refresh,
+      dbOnly: !allowOnline,
       skipPersist: Boolean(skipPersist),
       userId: user?.user_id || null
     });
@@ -874,6 +907,7 @@ async function handle(ctx) {
   } catch (err) {
     return sendJson(res, err?.statusCode || 502, {
       success: false,
+      code: err?.code || "PIN_LOOKUP_FAILED",
       error: err?.message || "UNABLE TO FETCH PIN CODE DETAILS",
       message: err?.message || "UNABLE TO FETCH PIN CODE DETAILS"
     });

@@ -763,11 +763,15 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
 
     if (recs.length === 0) {
       if (mode === "excel" || rawId || rawCode || field.req) {
+        const attemptedPin = field.lookup === "pin_code" ? (rawCode || rawName || rawId) : "";
+        const isPin = field.lookup === "pin_code";
         fieldErrs.push({
           field: field.label,
           enteredValue: rawId || rawCode || rawName,
-          description: `No records exist in ${meta.title}`,
-          suggestion: `Create records in ${meta.title} (${meta.code || field.lookup}) first.`
+          description: isPin && attemptedPin ? `Add PIN ${attemptedPin} in PIN-01 first` : `No records exist in ${meta.title}`,
+          suggestion: isPin && attemptedPin
+            ? `Open PIN-01 (PIN Code Master) and add ${attemptedPin} before importing this row.`
+            : `Create records in ${meta.title} (${meta.code || field.lookup}) first.`
         });
       }
       continue;
@@ -787,11 +791,14 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
       continue;
     }
     if (rawCode && !hitByCode) {
+      const isPin = field.lookup === "pin_code";
       fieldErrs.push({
         field: `${field.label} Code`,
         enteredValue: rawCode,
-        description: `Invalid ${meta.title} Code "${rawCode}"`,
-        suggestion: `Select a valid Code from the ${meta.sheetName} sheet.`
+        description: isPin ? `Add PIN ${rawCode} in PIN-01 first` : `Invalid ${meta.title} Code "${rawCode}"`,
+        suggestion: isPin
+          ? `Open PIN-01 (PIN Code Master) and add ${rawCode} before importing this row.`
+          : `Select a valid Code from the ${meta.sheetName} sheet.`
       });
       continue;
     }
@@ -845,22 +852,25 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
       }
       dataObj[`${field.key}_id`] = matched.id ? String(matched.id) : "";
       dataObj[`${field.key}_code`] = matched.code;
-      dataObj[field.key] = matched.name;
+      dataObj[field.key] = field.lookup === "pin_code" ? matched.code : matched.name;
       if (matched.id) {
         relations.push({
           field_key: field.key,
           target_master: field.lookup,
           target_id: String(matched.id),
           target_code: matched.code,
-          target_name: matched.name
+          target_name: field.lookup === "pin_code" ? matched.code : matched.name
         });
       }
     } else if (rawName && !(Array.isArray(field.options) && field.options.some((o) => o.toLowerCase() === rawName.toLowerCase()))) {
+      const isPin = field.lookup === "pin_code";
       fieldErrs.push({
         field: field.label,
         enteredValue: rawName,
-        description: `"${rawName}" not found in ${meta.title}`,
-        suggestion: `Select a valid ID, Code, or Name from ${meta.sheetName}.`
+        description: isPin ? `Add PIN ${rawName} in PIN-01 first` : `"${rawName}" not found in ${meta.title}`,
+        suggestion: isPin
+          ? `Open PIN-01 (PIN Code Master) and add ${rawName} before importing this row.`
+          : `Select a valid ID, Code, or Name from ${meta.sheetName}.`
       });
     }
   }
@@ -982,7 +992,7 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
     t,
     await deps.fetchLookupRecords(pool, cid, t, {
       activeOnly: false,
-      limit: t === "pin_code" ? 50 : 500,
+      limit: t === "pin_code" ? 25 : 500,
       allowTemplateCap: t === "pin_code"
     })
   ]));
@@ -1046,7 +1056,7 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
         if (recs.length) {
           sampleRow[`${f.key}_id`] = recs[0].id;
           sampleRow[`${f.key}_code`] = recs[0].code;
-          sampleRow[f.key] = recs[0].name;
+          sampleRow[f.key] = f.lookup === "pin_code" ? recs[0].code : recs[0].name;
         } else {
           sampleRow[f.key] = f.sample ?? "";
         }
@@ -1061,7 +1071,7 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
     ws.addRow(sampleRow);
   }
 
-  // Add Supporting Master Lookup Sheets (PIN_01_LOOKUP capped to 100 sample rows + Row 1 note)
+  // Add Supporting Master Lookup Sheets (PIN_01_LOOKUP capped to 25 sample rows + Row 1 note)
   for (const [t, info] of lookupSheetMap) {
     const isPin = t === "pin_code";
     info.dataStartRow = isPin ? 3 : 2;
@@ -1091,7 +1101,7 @@ async function sendTemplateWorkbook(res, pool, cid, schema, mode = "sample") {
       ls.views = [{ state: "frozen", ySplit: 1 }];
       ls.autoFilter = { from: "A1", to: "D1" };
     }
-    const cappedRecs = isPin ? info.recs.slice(0, 50) : info.recs;
+    const cappedRecs = isPin ? info.recs.slice(0, 25) : info.recs;
     info.sheetRecCount = cappedRecs.length;
     if (cappedRecs.length) {
       cappedRecs.forEach((r) => ls.addRow({ id: r.id, code: r.code, name: r.name, status: r.status }));
@@ -1354,51 +1364,96 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     rawItems.push({ rowNum, raw });
   });
 
-  // Pass 1: bulk-resolve all unique 6-digit PINs ONCE (single DB query + controlled concurrency)
+  // Pass 1: ONE parameterized PostgreSQL PIN-01 batch query (ZERO external HTTP calls on child Excel upload)
+  const extractRowPin = (raw) => {
+    const candidates = [
+      raw.pin_code,
+      raw.pin_code_code,
+      raw.pincode,
+      raw.postal_code,
+      raw.postal_code_code,
+      schema.slug === "pin_code" ? raw[schema.codeField] : ""
+    ];
+    for (const c of candidates) {
+      const s = clean(c, 20).replace(/\D/g, "");
+      if (/^\d{6}$/.test(s) && clean(c, 20).replace(/\s+/g, "").length <= 10) return s;
+    }
+    return "";
+  };
   const allPins = [];
   for (const { raw } of rawItems) {
-    const rawPin = clean(raw.pin_code || raw.pincode || (schema.slug === "pin_code" ? raw[schema.codeField] : ""), 10);
-    if (/^\d{6}$/.test(rawPin)) allPins.push(rawPin);
+    const rawPin = extractRowPin(raw);
+    if (rawPin) allPins.push(rawPin);
   }
-  const bulkPinRes = allPins.length
-    ? await geoPincodeApi.resolvePincodesBulk(pool, cid, allPins, { unlimited: true })
-    : { results: {} };
-  const pinMap = bulkPinRes.results || {};
-  // Pre-seed targeted PIN-01 lookup cache via WHERE record_code = ANY($2::text[])
   const hasPinLookupField = (schema.fields || []).some((f) => f.lookup === "pin_code");
+  const pinLookupRes = allPins.length
+    ? await deps.fetchPinCodesByCodes(pool, cid, allPins)
+    : { records: [], error: null };
   if (hasPinLookupField) {
-    const pinLookupRes = allPins.length
-      ? await deps.fetchPinCodesByCodes(pool, cid, allPins)
-      : { records: [], error: null };
     lookupCache.set("pin_code", pinLookupRes);
+  }
+  const pinMap = {};
+  for (const rec of pinLookupRes.records || []) {
+    const code = clean(rec.code, 6);
+    if (/^\d{6}$/.test(code)) {
+      const m = rec.meta && typeof rec.meta === "object" ? rec.meta : {};
+      pinMap[code] = {
+        record_id: rec.id,
+        pin_code: code,
+        area_name: clean(m.area_name || rec.name || "", 180),
+        city_name: clean(m.city_name || m.city || m.district_name || m.district || "", 120),
+        district_name: clean(m.district_name || m.district || m.city_name || m.city || "", 120),
+        state_name: clean(m.state_name || m.state || "", 120),
+        state_code: clean(m.state_code || "", 10).toUpperCase(),
+        gst_state_code: clean(m.gst_state_code || "", 4),
+        country_name: clean(m.country_name || m.country || "India", 80) || "India",
+        country_iso: clean(m.country_iso || "IN", 8).toUpperCase() || "IN",
+        currency_code: clean(m.currency_code || m.currency || "INR", 12).toUpperCase() || "INR"
+      };
+    }
   }
 
   const candidates = [];
   const baseValidForPool = [];
   for (const { rowNum, raw } of rawItems) {
-    const rawPin = clean(raw.pin_code || raw.pincode || (schema.slug === "pin_code" ? raw[schema.codeField] : ""), 10);
-    const geo = /^\d{6}$/.test(rawPin) ? pinMap[rawPin] : null;
-    if (geo) {
+    const rawPin = extractRowPin(raw);
+    const geo = rawPin ? pinMap[rawPin] : null;
+    if (rawPin && geo) {
+      if (hasPinLookupField || Object.prototype.hasOwnProperty.call(raw, "pin_code")) {
+        raw.pin_code = rawPin;
+        raw.pin_code_code = rawPin;
+        if (geo.record_id) raw.pin_code_id = String(geo.record_id);
+      }
       const fillIfBlank = (k, val) => { if (!clean(raw[k]) && val) raw[k] = val; };
+      const syncFromPin = (k, val) => { if (val) raw[k] = val; };
       fillIfBlank("area_name", geo.area_name);
-      fillIfBlank("city_name", geo.city_name);
-      fillIfBlank("city", geo.city_name);
-      fillIfBlank("district_name", geo.district_name);
-      fillIfBlank("district", geo.district_name);
-      fillIfBlank("state_name", geo.state_name);
-      fillIfBlank("state", geo.state_name);
-      fillIfBlank("state_code", geo.state_code);
-      fillIfBlank("gst_state_code", geo.gst_state_code);
-      fillIfBlank("country_name", geo.country_name);
-      fillIfBlank("country", geo.country_name);
+      // Keep geographic attributes authoritative from PostgreSQL PIN-01 when blank or stale
+      syncFromPin("city_name", geo.city_name);
+      syncFromPin("city", geo.city_name);
+      syncFromPin("district_name", geo.district_name);
+      syncFromPin("district", geo.district_name);
+      syncFromPin("state_name", geo.state_name);
+      syncFromPin("state", geo.state_name);
+      syncFromPin("state_code", geo.state_code);
+      syncFromPin("gst_state_code", geo.gst_state_code);
+      syncFromPin("country_name", geo.country_name);
+      syncFromPin("country", geo.country_name);
       fillIfBlank("country_of_origin", geo.country_name);
       fillIfBlank("country_origin", geo.country_name);
-      fillIfBlank("country_iso", geo.country_iso);
-      fillIfBlank("currency_code", geo.currency_code);
-      fillIfBlank("currency", geo.currency_code);
+      syncFromPin("country_iso", geo.country_iso);
+      syncFromPin("currency_code", geo.currency_code);
+      syncFromPin("currency", geo.currency_code);
     }
     const checked = validateRecordInput(schema, raw, raw.status || defaultStatus, raw.effective_date, { defaultStatus });
     const details = [...checked.fieldErrors];
+    if (rawPin && !geo && schema.slug !== "pin_code" && !hasPinLookupField) {
+      details.push({
+        field: "PIN Code",
+        enteredValue: rawPin,
+        description: `Add PIN ${rawPin} in PIN-01 first`,
+        suggestion: `Open PIN-01 (PIN Code Master) and add ${rawPin} before importing this row.`
+      });
+    }
     const isDuplicate = Boolean(checked.record_code && seenInFile.has(checked.record_code));
     if (isDuplicate) {
       details.push({
@@ -2124,13 +2179,33 @@ async function handle(ctx) {
         );
         if (!r.rowCount) return deny(res, 404, "RECORD NOT FOUND");
       } else {
-        r = await pool.query(
-          `INSERT INTO public.erp_std_master_records
-           (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
-           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
-           RETURNING *`,
-          [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), checked.status, checked.effective_date, evidenceRef, remarks, user?.user_id || null]
-        );
+        try {
+          r = await pool.query(
+            `INSERT INTO public.erp_std_master_records
+             (company_id, master_slug, record_code, record_name, data, status, effective_date, evidence_ref, remarks, created_by, updated_by)
+             VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$10)
+             RETURNING *`,
+            [cid, slug, checked.record_code, checked.record_name, JSON.stringify(checked.data), checked.status, checked.effective_date, evidenceRef, remarks, user?.user_id || null]
+          );
+        } catch (insErr) {
+          if (insErr?.code === "23505" && slug === "pin_code") {
+            const ex = await pool.query(
+              `SELECT * FROM public.erp_std_master_records
+               WHERE company_id=$1 AND master_slug='pin_code' AND record_code=$2
+               LIMIT 1`,
+              [cid, checked.record_code]
+            );
+            const existingRow = ex.rowCount ? serializeRow(ex.rows[0]) : null;
+            return sendJson(res, 409, {
+              success: false,
+              code: "DUPLICATE_PIN",
+              error: `PIN ${checked.record_code} already exists in PIN-01.`,
+              message: `PIN ${checked.record_code} already exists in PIN-01.`,
+              existingRow
+            });
+          }
+          throw insErr;
+        }
       }
       try {
         await syncRelations(pool, cid, slug, r.rows[0].record_id, fkCheck.relations);

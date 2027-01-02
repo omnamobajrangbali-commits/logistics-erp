@@ -819,14 +819,113 @@
       return false;
     }
 
+    function setFormGeoField(key, val) {
+      if (!val) return false;
+      const targetField = schema.fields.find((sf) => sf.key === key);
+      if (!targetField) return false;
+      const el = $el(key);
+      const str = String(val).trim();
+      if (!str) return false;
+      let changed = false;
+      if (targetField.type === "combo") {
+        if (fieldValues[key] !== str) {
+          fieldValues[key] = str;
+          changed = true;
+        }
+        if (el && el.value !== str) {
+          el.value = str;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          changed = true;
+        }
+      } else if (el && targetField.type !== "multicombo") {
+        if (el.value !== str) {
+          el.value = str;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+          changed = true;
+        }
+      }
+      return changed;
+    }
+
+    function applyPinGeoMetadata(meta) {
+      if (!meta || typeof meta !== "object") return;
+      const area = meta.area_name || meta.area || "";
+      const district = meta.district_name || meta.district || "";
+      const city = meta.city_name || meta.city || district || "";
+      const state = meta.state_name || meta.state || "";
+      const stateCode = meta.state_code || "";
+      const gstStateCode = meta.gst_state_code || "";
+      const country = meta.country_name || meta.country || "India";
+      const countryIso = meta.country_iso || "";
+      const currency = meta.currency_code || meta.currency || "";
+
+      setFormGeoField("area_name", area);
+      setFormGeoField("district_name", district);
+      setFormGeoField("district", district);
+      setFormGeoField("city_name", city);
+      setFormGeoField("city", city);
+      setFormGeoField("state_name", state);
+      setFormGeoField("state", state);
+      setFormGeoField("state_code", stateCode);
+      setFormGeoField("gst_state_code", gstStateCode);
+      setFormGeoField("country_name", country);
+      setFormGeoField("country", country);
+      setFormGeoField("country_of_origin", country);
+      setFormGeoField("country_origin", country);
+      setFormGeoField("country_iso", countryIso);
+      setFormGeoField("currency_code", currency);
+      setFormGeoField("currency", currency);
+
+      const formRoot = $el("form") || host;
+      try { window.erpMissingTracker?.rescan?.(formRoot); } catch {}
+      completionNav?.refresh();
+    }
+
+    async function applyPinSelection(field, rec) {
+      const pinCode = String(rec?.code || rec?.meta?.pin_code || rec?.name || "").trim();
+      const input = $el(field.key);
+      fieldValues[field.key] = pinCode;
+      fieldValues[`${field.key}_id`] = rec?.id ? String(rec.id) : "";
+      fieldValues[`${field.key}_code`] = pinCode;
+      if (input) {
+        input.value = pinCode;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      updateFkHint(field);
+      if (rec?.meta && typeof rec.meta === "object" && (rec.meta.district_name || rec.meta.city_name || rec.meta.state_name)) {
+        applyPinGeoMetadata(rec.meta);
+        return;
+      }
+      if (/^\d{6}$/.test(pinCode)) {
+        try {
+          const g = await apiFetch(`/api/geo/pincode/${encodeURIComponent(pinCode)}?dbOnly=1`);
+          if (g && g.success !== false) {
+            applyPinGeoMetadata(g);
+            return;
+          }
+        } catch (err) {
+          notice(err?.message || `Add PIN ${pinCode} in PIN-01 first`, "err");
+        }
+      }
+      const formRoot = $el("form") || host;
+      try { window.erpMissingTracker?.rescan?.(formRoot); } catch {}
+      completionNav?.refresh();
+    }
+
     function applySelectedLookup(field, rec) {
       if (!field || !rec) return;
       const input = $el(field.key);
       if (field.type === "multicombo") {
+        const storedVal = field.lookup === "pin_code" ? (rec.code || rec.name) : rec.name;
         if (!Array.isArray(fieldValues[field.key])) fieldValues[field.key] = [];
-        if (!fieldValues[field.key].includes(rec.name)) fieldValues[field.key].push(rec.name);
+        if (!fieldValues[field.key].includes(storedVal)) fieldValues[field.key].push(storedVal);
         if (input) input.value = "";
         renderChips(field);
+      } else if (field.lookup === "pin_code") {
+        applyPinSelection(field, rec);
+        return;
       } else {
         fieldValues[field.key] = rec.name;
         fieldValues[`${field.key}_id`] = String(rec.id);
@@ -917,35 +1016,30 @@
 
           dd.replaceChildren();
           recs
-            .filter((r) => !currentSelected.has(String(r.name).toLowerCase()))
+            .filter((r) => {
+              const cmpVal = field.lookup === "pin_code" ? (r.code || r.name) : r.name;
+              return !currentSelected.has(String(cmpVal).toLowerCase());
+            })
             .slice(0, 20)
             .forEach((r) => {
               const isInact = r.status === "INACTIVE";
               const b = document.createElement("button");
               b.type = "button";
               b.className = `smx-dd-opt is-rich${isInact ? " is-disabled" : ""}`;
-              b.innerHTML = `<span class="smx-dd-main"><span class="smx-dd-code">${esc(r.code || "#" + r.id)}</span>| ${esc(r.name)}</span><span class="smx-dd-meta">#${esc(r.id)}${isInact ? " · INACTIVE" : ""}</span>`;
+              const pinSub = field.lookup === "pin_code" && r.meta
+                ? [r.meta.district_name || r.meta.city_name, r.meta.state_code || r.meta.state_name].filter(Boolean).join(", ")
+                : "";
+              const labelTxt = pinSub ? `${r.name} (${pinSub})` : r.name;
+              b.innerHTML = `<span class="smx-dd-main"><span class="smx-dd-code">${esc(r.code || "#" + r.id)}</span>| ${esc(labelTxt)}</span><span class="smx-dd-meta">#${esc(r.id)}${isInact ? " · INACTIVE" : ""}</span>`;
               b.onmousedown = (e) => e.preventDefault();
               b.onclick = () => {
                 if (isInact) {
                   notice(`"${r.display}" is INACTIVE. Please select an Active record or activate it first.`, "err");
                   return;
                 }
-                if (field.type === "multicombo") {
-                  if (!Array.isArray(fieldValues[field.key])) fieldValues[field.key] = [];
-                  if (!fieldValues[field.key].includes(r.name)) fieldValues[field.key].push(r.name);
-                  input.value = "";
-                  renderChips(field);
-                } else {
-                  fieldValues[field.key] = r.name;
-                  fieldValues[`${field.key}_id`] = String(r.id);
-                  fieldValues[`${field.key}_code`] = r.code;
-                  input.value = r.name;
-                  updateFkHint(field);
-                }
+                applySelectedLookup(field, r);
                 dd.hidden = true;
                 input.setAttribute("aria-expanded", "false");
-                completionNav?.refresh();
               };
               dd.append(b);
             });
@@ -1190,10 +1284,14 @@
           if (el) el.value = "";
           renderChips(f);
         } else if (f.type === "combo") {
-          fieldValues[f.key] = val || "";
+          const savedCode = row ? (row.data?.[`${f.key}_code`] || "") : "";
+          const displayVal = f.lookup === "pin_code"
+            ? (/^\d{6}$/.test(String(val || "").trim()) ? String(val).trim() : (savedCode || val || ""))
+            : (val || "");
+          fieldValues[f.key] = displayVal;
           fieldValues[`${f.key}_id`] = row ? (row.data?.[`${f.key}_id`] || "") : "";
-          fieldValues[`${f.key}_code`] = row ? (row.data?.[`${f.key}_code`] || "") : "";
-          if (el) el.value = val || "";
+          fieldValues[`${f.key}_code`] = savedCode || (f.lookup === "pin_code" && /^\d{6}$/.test(String(displayVal)) ? String(displayVal) : "");
+          if (el) el.value = displayVal;
           updateFkHint(f);
         } else if (el) {
           el.value = f.type === "date" ? toIsoDateInput(val) : (val ?? "");

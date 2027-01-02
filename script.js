@@ -1528,20 +1528,31 @@ window.erpLookupPincode = async function (rawPin) {
     };
 
     try {
-        const res = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
-        if (res.ok) {
-            const parsed = parsePostalPayload(await res.json());
-            if (parsed) return parsed;
+        const cid = document.documentElement?.dataset?.activeCompanyId || "";
+        const headers = cid ? { "x-company-id": cid } : {};
+        const geoRes = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/geo/pincode/" + pin + "?dbOnly=1", { cache: "no-store", headers });
+        if (geoRes.ok) {
+            const g = await geoRes.json();
+            if (g && g.success !== false && (g.city_name || g.district_name || g.state_name)) {
+                return {
+                    ok: true,
+                    city: g.city_name || g.district_name || "",
+                    district: g.district_name || g.city_name || "",
+                    state: g.state_name || "",
+                    state_code: g.state_code || "",
+                    gst_state_code: g.gst_state_code || "",
+                    country: g.country_name || "India",
+                    currency: g.currency_code || "INR",
+                    source: "PIN-01_DB"
+                };
+            }
         }
     } catch {}
 
     try {
-        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-        const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
-        const direct = await window.fetch("https://api.postalpincode.in/pincode/" + pin, ctrl ? { signal: ctrl.signal } : undefined);
-        if (timer) clearTimeout(timer);
-        if (direct.ok) {
-            const parsed = parsePostalPayload(await direct.json());
+        const res = await (window.erpPreviewDemo?.fetch || window.fetch)("/api/pincode/" + pin, { cache: "no-store" });
+        if (res.ok) {
+            const parsed = parsePostalPayload(await res.json());
             if (parsed) return parsed;
         }
     } catch {}

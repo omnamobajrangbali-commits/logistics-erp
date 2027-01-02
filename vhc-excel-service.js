@@ -806,6 +806,7 @@ async function enrichRowsWithPincodes(rows, opts = {}) {
   if (!pins.length) return rows;
   const { results } = await geoPincodeApi.resolvePincodesBulk(opts.pool || null, opts.cid || null, pins, {
     unlimited: true,
+    dbOnly: true,
     userId: opts.userId || null,
     skipPersist: Boolean(opts.skipPersist)
   });

@@ -261,7 +261,7 @@
     // Re-scan global missing-field / completion tracker immediately so stale BLANK pills clear
     try {
       if (typeof window.erpMissingTracker?.rescan === "function") {
-        window.erpMissingTracker.rescan();
+        window.erpMissingTracker.rescan(container);
       }
     } catch (_) {
       /* ignore */
@@ -269,18 +269,36 @@
     return filled;
   }
 
+  function isPin01Element(el) {
+    if (!el || typeof el.closest !== "function") return false;
+    return Boolean(
+      el.closest('[data-std-slug="pin_code"]') ||
+      el.closest('[data-master-slug="pin_code"]') ||
+      el.closest('[data-mqc-target="pin_code"]') ||
+      el.closest('[data-form-code="PIN-01"]')
+    );
+  }
+
   async function lookup(rawPin, opts = {}) {
     const pin = String(rawPin || "").trim();
     if (!PIN_EXACT_RE.test(pin)) {
       throw new Error("Enter a valid 6-digit PIN code.");
     }
-    const refresh = Boolean(opts.refresh);
+    const allowOnline = Boolean(opts.allowOnline || opts.scope === "pin_code");
+    const refresh = allowOnline && Boolean(opts.refresh);
     const cid = document.documentElement?.dataset?.activeCompanyId || "";
-    const cacheKey = `${cid || "demo"}|${pin}`;
+    const cacheKey = `${cid || "demo"}|${allowOnline ? "online" : "db"}|${pin}`;
     if (!refresh && CLIENT_CACHE.has(cacheKey)) {
       return CLIENT_CACHE.get(cacheKey);
     }
-    const qs = refresh ? "?refresh=1" : "";
+    const params = new URLSearchParams();
+    if (allowOnline) {
+      params.set("scope", "pin_code");
+      if (refresh) params.set("refresh", "1");
+    } else {
+      params.set("dbOnly", "1");
+    }
+    const qs = `?${params.toString()}`;
     const headers = cid ? { "x-company-id": cid } : {};
     const resp = await fetch(`/api/geo/pincode/${encodeURIComponent(pin)}${qs}`, {
       method: "GET",
@@ -291,7 +309,7 @@
     });
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok || json.success === false) {
-      throw new Error(json.message || json.error || `PIN lookup failed (${resp.status})`);
+      throw new Error(json.message || json.error || (!allowOnline ? `Add PIN ${pin} in PIN-01 first` : `PIN lookup failed (${resp.status})`));
     }
     CLIENT_CACHE.set(cacheKey, json);
     return json;
@@ -316,6 +334,7 @@
       return;
     }
 
+    const allowOnline = isPin01Element(pinEl);
     const timer = setTimeout(async () => {
       const prevAc = ACTIVE_ABORTS.get(pinEl);
       if (prevAc) {
@@ -324,9 +343,9 @@
       const ac = typeof AbortController === "function" ? new AbortController() : null;
       if (ac) ACTIVE_ABORTS.set(pinEl, ac);
 
-      setHint(pinEl, `Fetching details for PIN ${pin}...`, "loading");
+      setHint(pinEl, allowOnline ? `Fetching online details for PIN ${pin}...` : `Looking up PIN ${pin} in PIN-01...`, "loading");
       try {
-        const data = await lookup(pin, { signal: ac?.signal });
+        const data = await lookup(pin, { signal: ac?.signal, allowOnline });
         if (!pinEl.isConnected || extractSixDigitPin(pinEl.value) !== pin) return;
         const container = findScopeContainer(pinEl);
         applyToContainer(container, data, { pinEl });
@@ -342,9 +361,7 @@
       } catch (err) {
         if (err && err.name === "AbortError") return;
         if (!pinEl.isConnected) return;
-        setHint(pinEl, err?.message || `PIN ${pin} not found`, "err");
-      } finally {
-        // Shared PIN requests are deduplicated by company + PIN in lookup().
+        setHint(pinEl, err?.message || (!allowOnline ? `Add PIN ${pin} in PIN-01 first` : `PIN ${pin} not found`), "err");
       }
     }, DEBOUNCE_MS);
     TIMERS.set(pinEl, timer);

@@ -332,6 +332,30 @@ async function buildMasterGuideData(pool, cid, targetKey) {
   const lookupFields = fields.filter((f) => f.lookupMeta);
   const missingParents = upstreamParents.filter((p) => p.status !== "READY" && !p.selfRef && !p.optionalCycleSafe);
 
+  const isPinRoot = master.slug === "pin_code";
+  const usesPinLookup = lookupFields.some((f) => f.lookup === "pin_code" || f.lookupMeta?.slug === "pin_code") ||
+    upstreamParents.some((p) => p.slug === "pin_code");
+
+  const pinArchitectureRule = isPinRoot
+    ? {
+        layer: "Layer 1 · Root (Online Fetch Allowed)",
+        code: "PIN-01",
+        summary:
+          "PIN-01 (Tier 1 · Root) is the SOLE master permitted to fetch/sync online postal data (India Post / GeoNames -> PostgreSQL). All downstream masters read strictly from PostgreSQL PIN-01.",
+        excelRule:
+          "Create/sync missing 6-digit PIN codes inside PIN-01 or Admin Bulk Seeder. Child Excel templates cap PIN_01_LOOKUP at 25 sample rows — never dump 19,250 rows into child workbooks."
+      }
+    : usesPinLookup
+      ? {
+          layer: "Layer 2 · Downstream (PostgreSQL DB-Only)",
+          code: master.code,
+          summary:
+            `${master.code} consumes PIN-01 strictly from PostgreSQL (zero external postal API calls). Select/enter a 6-digit PIN Code to auto-fill City, District, State, GST State Code, Country & Currency.`,
+          excelRule:
+            "Enter any 6-digit PIN Code in the Excel data sheet (PIN_01_LOOKUP shows 25 sample rows only). On upload, the server batch-links directly against PostgreSQL PIN-01 and auto-fills blank/stale geo fields; missing PINs report \"Add PIN <pin> in PIN-01 first\"."
+        }
+      : null;
+
   const fillChecklist = [
     {
       step: 1,
@@ -342,22 +366,31 @@ async function buildMasterGuideData(pool, cid, targetKey) {
             : `All ${upstreamParents.length} parent master(s) already have active/usable records (${upstreamParents.map((p) => p.code).join(", ")}).`)
         : "Independent root master — no prerequisite parent masters needed. You can start directly!"
     },
+    ...(pinArchitectureRule
+      ? [
+          {
+            step: 2,
+            title: isPinRoot ? "Two-Layer PIN-01 Rule (Online Sync Root)" : "Two-Layer PIN-01 Rule (DB-Only Child Consumer)",
+            detail: pinArchitectureRule.summary
+          }
+        ]
+      : []),
     {
-      step: 2,
+      step: pinArchitectureRule ? 3 : 2,
       title: "Enter Mandatory (*) Fields",
       detail: mandatoryFields.length
         ? `Required fields (${mandatoryFields.length}): ${mandatoryFields.map((f) => f.label).join(", ")}.`
         : "Complete code, name, and active status fields."
     },
     {
-      step: 3,
+      step: pinArchitectureRule ? 4 : 3,
       title: "Excel Bulk Upload Mapping",
       detail: stdSchema
-        ? `Download Template → fill rows starting at Row 2 of sheet "${excelDataSheet}".${lookupFields.length ? ` Use attached dropdown lookup sheets: ${[...new Set(lookupFields.map((f) => f.lookupMeta.excelLookupSheet))].join(", ")}.` : ""}`
+        ? `Download Template → fill rows starting at Row 2 of sheet "${excelDataSheet}".${lookupFields.length ? ` Use attached dropdown lookup sheets: ${[...new Set(lookupFields.map((f) => f.lookupMeta.excelLookupSheet))].join(", ")}.` : ""}${pinArchitectureRule ? ` ${pinArchitectureRule.excelRule}` : ""}`
         : `Dedicated core form — use the form's own Excel template/export inside ${master.code}.`
     },
     {
-      step: 4,
+      step: pinArchitectureRule ? 5 : 4,
       title: "Use in Downstream Modules",
       detail: downstreamChildren.length
         ? `Active records here automatically appear in dropdowns of: ${downstreamChildren.slice(0, 8).map((c) => `${c.code} ${c.title}`).join(", ")}${downstreamChildren.length > 8 ? ` +${downstreamChildren.length - 8} more` : ""}.`
@@ -366,6 +399,15 @@ async function buildMasterGuideData(pool, cid, targetKey) {
   ];
 
   const commonErrors = [
+    ...(pinArchitectureRule
+      ? [
+          {
+            title: "PIN Not Found in PIN-01",
+            cause: "Entered 6-digit PIN Code does not yet exist in PostgreSQL PIN-01 (child forms never call external postal APIs).",
+            fix: "Add PIN <pin> in PIN-01 first (online fetch/sync runs strictly inside PIN-01 or Admin Bulk Seeder), then retry."
+          }
+        ]
+      : []),
     {
       title: "ID-Code Mismatch / Not Found",
       cause: "Excel upload contains a parent name or code that does not exist in the lookup sheet.",
@@ -379,7 +421,7 @@ async function buildMasterGuideData(pool, cid, targetKey) {
     {
       title: "Duplicate Record Code",
       cause: `${stdSchema?.codeField || "Code"} already exists for this company or repeats inside the same Excel file.`,
-      fix: "Use a unique code or choose 'Update Existing' during Excel import."
+      fix: isPinRoot ? "Use the 1-click \"Use Existing PIN\" option in Quick-Create, or update the existing record." : "Use a unique code or choose 'Update Existing' during Excel import."
     },
     {
       title: "Missing Mandatory / Format Error",
@@ -409,6 +451,7 @@ async function buildMasterGuideData(pool, cid, targetKey) {
       draftCount: selfCnt.draft,
       inactiveCount: selfCnt.inactive
     },
+    pinArchitectureRule,
     fields,
     upstreamParents,
     downstreamChildren,
@@ -1324,7 +1367,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       const rawName = desc.sheetName || `${desc.code || target}_LOOKUP`;
       const sheetName = uniqueSheetName(rawName, usedSheets);
       const isPin = target === "pin_code";
-      const recs = isPin ? (lookupDataMap.get(target) || []).slice(0, 50) : (lookupDataMap.get(target) || []);
+      const recs = isPin ? (lookupDataMap.get(target) || []).slice(0, 25) : (lookupDataMap.get(target) || []);
       lookupSheetMap.set(target, { target, isPin, dataStartRow: isPin ? 3 : 2, sheetName, desc, recs });
     }
   }
@@ -1779,7 +1822,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
       });
     }
 
-    // 3. Supporting <PARENT>_LOOKUP sheets (PIN_01_LOOKUP capped to 100 sample rows + Row 1 note)
+    // 3. Supporting <PARENT>_LOOKUP sheets (PIN_01_LOOKUP capped to 25 sample rows + Row 1 note)
     for (const [, info] of lookupSheetMap) {
       const ls = wb.addWorksheet(info.sheetName);
       ls.columns = [
@@ -1807,7 +1850,7 @@ async function buildGroupExportWorkbook(pool, cid, opts = {}) {
         ls.views = [{ state: "frozen", ySplit: 1 }];
         ls.autoFilter = { from: "A1", to: "D1" };
       }
-      const cappedRecs = info.isPin ? info.recs.slice(0, 50) : info.recs;
+      const cappedRecs = info.isPin ? info.recs.slice(0, 25) : info.recs;
       if (cappedRecs.length) {
         cappedRecs.forEach((r) => ls.addRow({
           id: safeExcelCell(r.id),

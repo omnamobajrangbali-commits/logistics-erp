@@ -24,6 +24,8 @@
     const d = await r.json().catch(() => ({}));
     if (!r.ok || d.success === false) {
       const err = new Error(d.message || d.error || "Request failed");
+      if (d.code) err.code = d.code;
+      if (d.existingRow) err.existingRow = d.existingRow;
       if (Array.isArray(d.fieldErrors)) err.fieldErrors = d.fieldErrors;
       if (Array.isArray(d.errors)) err.errors = d.errors;
       throw err;
@@ -495,7 +497,7 @@
         : `Creating a real record in ${schema.title} (${schema.code}).`;
 
       backdrop.innerHTML = `
-        <div class="mqc-panel" role="dialog" aria-modal="true" aria-label="Create New ${esc(schema.title)}">
+        <div class="mqc-panel" role="dialog" aria-modal="true" data-mqc-target="${esc(canonTarget)}" data-std-slug="${esc(schema.slug || canonTarget)}" aria-label="Create New ${esc(schema.title)}">
           <div class="mqc-head">
             <div class="mqc-head-info">
               <span class="mqc-kicker">${esc(schema.code)} · QUICK-CREATE PARENT MASTER</span>
@@ -542,12 +544,42 @@
       document.body.appendChild(backdrop);
       const $q = (id) => document.getElementById(`${uid}_${id}`);
 
-      const showMsg = (msg, isErr = true) => {
+      const showMsg = (msg, isErr = true, existingPinRow = null) => {
         const box = $q("notice");
         if (!box) return;
-        if (!msg) { box.hidden = true; box.textContent = ""; return; }
-        box.textContent = msg;
+        if (!msg) { box.hidden = true; box.replaceChildren(); return; }
         box.className = `mqc-notice ${isErr ? "is-err" : "is-ok"}`;
+        box.replaceChildren();
+        const span = document.createElement("span");
+        span.textContent = msg;
+        box.appendChild(span);
+        if (existingPinRow && Number(existingPinRow.record_id) > 0) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mqc-btn is-primary";
+          btn.style.marginLeft = "10px";
+          btn.style.padding = "4px 10px";
+          btn.style.fontSize = "12px";
+          btn.textContent = "Use Existing PIN";
+          btn.onclick = () => {
+            const pCode = existingPinRow.record_code || existingPinRow.data?.pin_code || "";
+            const pMeta = existingPinRow.data || {};
+            const area = existingPinRow.record_name || pMeta.area_name || pCode;
+            const rec = {
+              id: Number(existingPinRow.record_id),
+              code: pCode,
+              name: area,
+              status: existingPinRow.status || "ACTIVE",
+              meta: pMeta,
+              display: pCode && area && pCode !== area ? `${pCode} | ${area}` : pCode,
+              raw: existingPinRow
+            };
+            broadcastUpdate(canonTarget, rec);
+            if (typeof opts.onCreated === "function") opts.onCreated(rec);
+            close(rec);
+          };
+          box.appendChild(btn);
+        }
         box.hidden = false;
       };
 
@@ -693,10 +725,11 @@
         };
 
         const applyRec = (rec) => {
-          fieldState[f.key] = rec.name;
+          const storedVal = f.lookup === "pin_code" ? (rec.code || rec.name) : rec.name;
+          fieldState[f.key] = storedVal;
           fieldState[`${f.key}_id`] = String(rec.id);
           fieldState[`${f.key}_code`] = rec.code || "";
-          inp.value = rec.name;
+          inp.value = storedVal;
           setFkHint();
           dd.hidden = true;
         };
@@ -942,6 +975,7 @@
               code: row.record_code || "",
               name: row.record_name || "",
               status: row.status || statusVal,
+              meta: row.data && typeof row.data === "object" ? row.data : {},
               raw: row
             };
           }
@@ -974,7 +1008,19 @@
               if (!firstBadEl) firstBadEl = $q(f.key);
             }
           });
-          showMsg(msg, true);
+          if (canonTarget === "pin_code" && (err.code === "DUPLICATE_PIN" || err.existingRow)) {
+            const pRow = err.existingRow || null;
+            const pCode = pRow?.record_code || ($q("pin_code")?.value || "").trim();
+            showMsg(
+              pRow
+                ? `PIN ${pCode} already exists in PIN-01 (${pRow.data?.district_name || pRow.data?.city_name || pRow.record_name || ""}).`
+                : msg,
+              false,
+              pRow
+            );
+          } else {
+            showMsg(msg, true);
+          }
           if (firstBadEl) {
             firstBadEl.scrollIntoView?.({ block: "center", behavior: "smooth" });
             firstBadEl.focus?.();
