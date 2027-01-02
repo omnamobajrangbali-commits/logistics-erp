@@ -483,20 +483,133 @@ const PIN_LOOKUP_NOTE = "Enter any 6-digit PIN Code in the data sheet — server
  * Uses WHERE record_code = ANY($2::text[]) — never scans or loads all 19,250 rows.
  */
 async function fetchPinCodesByCodes(pool, cid, rawCodes = []) {
-  const codes = [...new Set((rawCodes || []).map((v) => clean(v, 80)).filter(Boolean))];
+  const codes = [...new Set((rawCodes || []).map((v) => {
+    const s = clean(v, 80).replace(/\.0+$/, "");
+    const digits = s.replace(/\s+/g, "");
+    return /^\d{1,6}$/.test(digits) && digits.length <= 6 && s.length <= 10 ? digits.padStart(6, "0") : s;
+  }).filter(Boolean))];
   if (!codes.length) return { records: [], error: null };
+  const records = [];
+  let lastError = null;
+  const BATCH = 500;
+  for (let i = 0; i < codes.length; i += BATCH) {
+    const slice = codes.slice(i, i + BATCH);
+    const res = await safeQuery(
+      pool,
+      `SELECT record_id AS id, record_code AS code, record_name AS name, status, data
+       FROM public.erp_std_master_records
+       WHERE company_id = $1 AND master_slug = 'pin_code' AND record_code = ANY($2::text[])`,
+      [cid, slice],
+      "pin_code_by_codes"
+    );
+    if (res.error) lastError = res.error;
+    for (const r of res.rows || []) {
+      const rawIdStr = String(r.id ?? "").trim();
+      const isIntId = /^\d+$/.test(rawIdStr) && Number.isSafeInteger(Number(rawIdStr));
+      const normId = isIntId ? Number(rawIdStr) : rawIdStr;
+      const code = clean(r.code, 80);
+      const name = clean(r.name, 240);
+      const status = normalizeStatus(r.status);
+      const meta = r.data && typeof r.data === "object" ? r.data : null;
+      records.push({
+        id: normId,
+        code,
+        name,
+        status,
+        ...(meta ? { meta } : {}),
+        display: code && name && code !== name ? `${code} | ${name}` : (name || code || rawIdStr)
+      });
+    }
+  }
+  return { records, error: lastError };
+}
+
+/**
+ * Targeted batch lookup for PIN-01-derived geo fields (city, state, district, country).
+ * Avoids the alphabetical LIMIT 100 cap so bulk imports across all Indian cities validate accurately.
+ */
+async function fetchGeoLookupsByValues(pool, cid, target, rawValues = []) {
+  if (!["city", "state", "district", "country"].includes(target)) {
+    return { records: [], error: null };
+  }
+  const lowers = [...new Set((rawValues || []).map((v) => clean(v, 160).toLowerCase()).filter(Boolean))];
+  if (!lowers.length) return { records: [], error: null };
+  const geoExpr = target === "city"
+    ? "COALESCE(NULLIF(data->>'city_name',''), NULLIF(data->>'city',''), '')"
+    : target === "state"
+      ? "COALESCE(NULLIF(data->>'state_name',''), NULLIF(data->>'state',''), '')"
+      : target === "district"
+        ? "COALESCE(NULLIF(data->>'district_name',''), NULLIF(data->>'district',''), '')"
+        : "COALESCE(NULLIF(data->>'country_name',''), NULLIF(data->>'country',''), 'India')";
+  const codeExpr = target === "state"
+    ? "COALESCE(NULLIF(data->>'state_code',''), '')"
+    : target === "country"
+      ? "COALESCE(NULLIF(data->>'country_iso',''), 'IN')"
+      : "record_code";
+  const records = [];
+  const seen = new Set();
+  let lastError = null;
+  const BATCH = 300;
+  for (let i = 0; i < lowers.length; i += BATCH) {
+    const slice = lowers.slice(i, i + BATCH);
+    const res = await safeQuery(
+      pool,
+      `SELECT DISTINCT ON (LOWER(${geoExpr}))
+              record_id AS id, record_code AS code, ${geoExpr} AS name, status, data
+       FROM public.erp_std_master_records
+       WHERE company_id = $1 AND master_slug = 'pin_code'
+         AND ${geoExpr} <> ''
+         AND (LOWER(${geoExpr}) = ANY($2::text[]) OR LOWER(${codeExpr}) = ANY($2::text[]) OR LOWER(record_code) = ANY($2::text[]))
+       ORDER BY LOWER(${geoExpr}), record_code ASC`,
+      [cid, slice],
+      `geo_by_values_${target}`
+    );
+    if (res.error) lastError = res.error;
+    for (const r of res.rows || []) {
+      const d = r.data && typeof r.data === "object" ? r.data : {};
+      const label = clean(r.name, 180);
+      const code = target === "state" ? clean(d.state_code || label, 80) : target === "country" ? clean(d.country_iso || "IN", 80) : clean(d.pin_code || r.code, 80);
+      const key = `${label.toLowerCase()}|${code.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const rawIdStr = String(r.id ?? "").trim();
+      const normId = /^\d+$/.test(rawIdStr) && Number.isSafeInteger(Number(rawIdStr)) ? Number(rawIdStr) : rawIdStr;
+      records.push({
+        id: normId,
+        code,
+        name: label,
+        status: normalizeStatus(r.status),
+        meta: d,
+        display: code && label && code !== label ? `${code} | ${label}` : (label || code || rawIdStr)
+      });
+    }
+  }
+  return { records, error: lastError };
+}
+
+/**
+ * Targeted batch lookup for standard masters (BY_SLUG[target]) matching ID, Code, or Name.
+ * Ensures child-master bulk imports resolve parents even when parent tables exceed 1,000 rows.
+ */
+async function fetchStdLookupByKeys(pool, cid, target, rawValues = []) {
+  if (!BY_SLUG[target]) return { records: [], error: null };
+  const cleaned = [...new Set((rawValues || []).map((v) => clean(v, 240)).filter(Boolean))];
+  if (!cleaned.length) return { records: [], error: null };
+  const ids = [...new Set(cleaned.filter((v) => /^\d+$/.test(v) && Number.isSafeInteger(Number(v))).map(Number))];
+  const uppers = [...new Set(cleaned.map((v) => v.toUpperCase()))];
+  const lowers = [...new Set(cleaned.map((v) => v.toLowerCase()))];
   const res = await safeQuery(
     pool,
     `SELECT record_id AS id, record_code AS code, record_name AS name, status, data
      FROM public.erp_std_master_records
-     WHERE company_id = $1 AND master_slug = 'pin_code' AND record_code = ANY($2::text[])`,
-    [cid, codes],
-    "pin_code_by_codes"
+     WHERE company_id = $1 AND master_slug = $2
+       AND (record_id = ANY($3::bigint[]) OR UPPER(record_code) = ANY($4::text[]) OR LOWER(record_name) = ANY($5::text[]))`,
+    [cid, target, ids.length ? ids : [-1], uppers, lowers],
+    `std_by_keys_${target}`
   );
   const records = (res.rows || []).map((r) => {
     const rawIdStr = String(r.id ?? "").trim();
-    const isIntId = /^\d+$/.test(rawIdStr) && Number.isSafeInteger(Number(rawIdStr));
-    const normId = isIntId ? Number(rawIdStr) : rawIdStr;
+    const normId = /^\d+$/.test(rawIdStr) && Number.isSafeInteger(Number(rawIdStr)) ? Number(rawIdStr) : rawIdStr;
     const code = clean(r.code, 80);
     const name = clean(r.name, 240);
     const status = normalizeStatus(r.status);
@@ -742,6 +855,8 @@ module.exports = {
   fetchLookupResult,
   fetchLookupRecords,
   fetchPinCodesByCodes,
+  fetchGeoLookupsByValues,
+  fetchStdLookupByKeys,
   fetchLookupStatusCounts,
   getMasterDependencies,
   buildDependencyMap,

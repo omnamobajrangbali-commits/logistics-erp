@@ -108,16 +108,38 @@ async function ensureSchema(pool) {
           import_mode VARCHAR(24) NOT NULL DEFAULT 'skip',
           import_status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
           total_rows INTEGER NOT NULL DEFAULT 0,
+          parsed_rows INTEGER NOT NULL DEFAULT 0,
           inserted_count INTEGER NOT NULL DEFAULT 0,
           updated_count INTEGER NOT NULL DEFAULT 0,
           skipped_count INTEGER NOT NULL DEFAULT 0,
           error_count INTEGER NOT NULL DEFAULT 0,
+          inserted_rows INTEGER NOT NULL DEFAULT 0,
+          updated_rows INTEGER NOT NULL DEFAULT 0,
+          skipped_rows INTEGER NOT NULL DEFAULT 0,
+          failed_rows INTEGER NOT NULL DEFAULT 0,
+          chunk_count INTEGER NOT NULL DEFAULT 1,
+          completed_chunks INTEGER NOT NULL DEFAULT 1,
+          failed_chunks INTEGER NOT NULL DEFAULT 0,
           batch_status VARCHAR(24) NOT NULL DEFAULT 'COMPLETED',
           error_details JSONB NOT NULL DEFAULT '[]'::jsonb,
           imported_by VARCHAR(120) NOT NULL DEFAULT 'system',
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `);
+      for (const colDef of [
+        "parsed_rows INTEGER NOT NULL DEFAULT 0",
+        "inserted_rows INTEGER NOT NULL DEFAULT 0",
+        "updated_rows INTEGER NOT NULL DEFAULT 0",
+        "skipped_rows INTEGER NOT NULL DEFAULT 0",
+        "failed_rows INTEGER NOT NULL DEFAULT 0",
+        "chunk_count INTEGER NOT NULL DEFAULT 1",
+        "completed_chunks INTEGER NOT NULL DEFAULT 1",
+        "failed_chunks INTEGER NOT NULL DEFAULT 0",
+        "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+      ]) {
+        await pool.query(`ALTER TABLE public.erp_std_master_import_batches ADD COLUMN IF NOT EXISTS ${colDef}`);
+      }
       await pool.query(`
         CREATE INDEX IF NOT EXISTS idx_erp_std_imp_batches_co
         ON public.erp_std_master_import_batches (company_id, master_slug, created_at DESC)
@@ -138,15 +160,77 @@ function actorLabel(user) {
   return clean(user?.full_name || user?.username || user?.email || user?.user_id || "system", 120);
 }
 
+const MONTH_MAP = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
+
+function normalizePinString(val) {
+  if (val === null || val === undefined) return "";
+  const raw = String(val).trim();
+  if (!raw) return "";
+  const noDec = raw.replace(/\.0+$/, "");
+  const compact = noDec.replace(/[\s\-]+/g, "");
+  if (/^\d{6}$/.test(compact)) return compact;
+  if (/^\d{1,5}$/.test(compact) && noDec.length <= 6 && /^\d+$/.test(compact)) {
+    return compact; // leave short digit strings untouched so validator reports exact 6-digit error
+  }
+  return noDec;
+}
+
+function extractValidPin6(val) {
+  const s = normalizePinString(val);
+  return /^\d{6}$/.test(s) ? s : "";
+}
+
 function normalizeDate(val) {
   if (!val && val !== 0) return "";
   if (val instanceof Date && !Number.isNaN(val.getTime())) return val.toISOString().slice(0, 10);
+  if (typeof val === "number" && Number.isFinite(val) && val > 20000 && val < 90000) {
+    // Excel serial date (epoch 1899-12-30)
+    const dt = new Date(Math.round((val - 25569) * 86400 * 1000));
+    if (!Number.isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+  }
   const s = String(val).trim();
   if (!s) return "";
   if (isoDateRe.test(s)) return s;
-  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (/^\d{4}-\d{2}-\d{2}[T\s]/.test(s)) return s.slice(0, 10);
+  if (/^\d{5}(\.0+)?$/.test(s)) {
+    const serial = Number(s);
+    if (serial > 20000 && serial < 90000) {
+      const dt = new Date(Math.round((serial - 25569) * 86400 * 1000));
+      if (!Number.isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+    }
+  }
+  const m = s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/);
   if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const mMon = s.match(/^(\d{1,2})[\s\-\/]([A-Za-z]{3,9})[\s\-\/](\d{4})$/);
+  if (mMon) {
+    const mon = MONTH_MAP[mMon[2].slice(0, 3).toLowerCase()];
+    if (mon) return `${mMon[3]}-${mon}-${mMon[1].padStart(2, "0")}`;
+  }
   return s;
+}
+
+function extractExcelCellValue(cell) {
+  if (!cell) return "";
+  const val = cell.value;
+  if (val === null || val === undefined) return "";
+  if (val instanceof Date) return val;
+  if (typeof val === "number" || typeof val === "boolean") return val;
+  if (typeof val === "object") {
+    if (val.result !== undefined && val.result !== null) {
+      return val.result instanceof Date ? val.result : val.result;
+    }
+    if (Array.isArray(val.richText)) {
+      return val.richText.map((part) => String(part?.text ?? "")).join("");
+    }
+    if (val.text !== undefined && val.text !== null) return String(val.text);
+    if (val.hyperlink !== undefined && val.hyperlink !== null) return String(val.hyperlink);
+    if (val.error !== undefined) return "";
+  }
+  try {
+    const txt = cell.text;
+    if (txt !== undefined && txt !== null && txt !== "") return txt;
+  } catch {}
+  return String(val);
 }
 
 function colLetter(n) {
@@ -309,7 +393,8 @@ function validateRecordInput(schema, rawData, statusVal, effDateVal, opts = {}) 
       continue;
     }
     if (field.type === "number" && s !== "") {
-      const n = Number(String(s).replace(/,/g, ""));
+      const cleanedNum = String(s).replace(/,/g, "").replace(/\s+/g, "").replace(/\.$/, "");
+      const n = Number(cleanedNum);
       if (!Number.isFinite(n)) {
         pushErr(field.label, s, `${field.label} must be a valid number`, "Remove letters or symbols and enter a number.");
       } else if (field.min !== undefined && n < field.min) {
@@ -318,6 +403,15 @@ function validateRecordInput(schema, rawData, statusVal, effDateVal, opts = {}) 
         pushErr(field.label, s, `${field.label} must be at most ${field.max}`, `Enter ${field.max} or lower.`);
       }
       data[field.key] = Number.isFinite(n) ? n : s;
+      continue;
+    }
+    if (field.lookup === "pin_code" || /^pin_?code$/i.test(field.key)) {
+      const normPin = normalizePinString(s);
+      if (normPin && !/^\d{6}$/.test(normPin)) {
+        pushErr(field.label, s, `${field.label} must be a valid 6-digit PIN code`, "Enter a 6-digit numeric PIN code (e.g. 400703).");
+      }
+      data[field.key] = normPin;
+      if (fkCode) data[`${field.key}_code`] = normalizePinString(fkCode);
       continue;
     }
     if (field.type === "date" && s !== "") {
@@ -659,11 +753,41 @@ async function resolveAndValidateLookups(pool, cid, schema, dataObj, lookupCache
     const pinTargets = field.lookup === "pin_code"
       ? [...new Set([rawCodeVal, rawNameVal, ...multiVals].filter((v) => /^\d{6}$/.test(v)))]
       : [];
-    if (field.lookup === "pin_code" && !lookupCache.has("pin_code") && pinTargets.length) {
-      const targeted = await deps.fetchPinCodesByCodes(pool, cid, pinTargets);
-      lookupCache.set("pin_code", targeted);
+    if (field.lookup === "pin_code") {
+      const cur = lookupCache.get("pin_code");
+      const curRecs = Array.isArray(cur) ? cur : (cur?.records || []);
+      const haveCodes = new Set(curRecs.map((r) => String(r.code || "").trim()));
+      const missingPins = pinTargets.filter((p) => !haveCodes.has(p));
+      if (missingPins.length && typeof deps.fetchPinCodesByCodes === "function") {
+        const fetched = await deps.fetchPinCodesByCodes(pool, cid, missingPins);
+        const mergedMap = new Map(curRecs.map((r) => [String(r.code || "").trim(), r]));
+        for (const r of fetched.records || []) mergedMap.set(String(r.code || "").trim(), r);
+        lookupCache.set("pin_code", { records: [...mergedMap.values()], error: fetched.error || (cur?.error || null) });
+      } else if (!lookupCache.has("pin_code")) {
+        lookupCache.set("pin_code", { records: [], error: null });
+      }
+    } else if (["city", "state", "district", "country"].includes(field.lookup)) {
+      const geoVals = [...new Set([rawCodeVal, rawNameVal, ...multiVals].filter(Boolean))];
+      const cur = lookupCache.get(field.lookup);
+      const curRecs = Array.isArray(cur) ? cur : (cur?.records || []);
+      const haveLower = new Set();
+      for (const r of curRecs) {
+        if (r.name) haveLower.add(String(r.name).trim().toLowerCase());
+        if (r.code) haveLower.add(String(r.code).trim().toLowerCase());
+        if (r.id !== undefined && r.id !== null) haveLower.add(String(r.id).trim().toLowerCase());
+      }
+      const missingVals = geoVals.filter((v) => !haveLower.has(v.toLowerCase()));
+      if (missingVals.length && typeof deps.fetchGeoLookupsByValues === "function") {
+        const fetched = await deps.fetchGeoLookupsByValues(pool, cid, field.lookup, missingVals);
+        const mergedMap = new Map(curRecs.map((r) => [`${r.id}|${r.code}|${r.name}`, r]));
+        for (const r of fetched.records || []) mergedMap.set(`${r.id}|${r.code}|${r.name}`, r);
+        lookupCache.set(field.lookup, { records: [...mergedMap.values()], error: fetched.error || (cur?.error || null) });
+      } else if (!lookupCache.has(field.lookup)) {
+        const result = await deps.fetchLookupResult(pool, cid, field.lookup, { activeOnly: false, limit: 100 });
+        lookupCache.set(field.lookup, result);
+      }
     } else if (!lookupCache.has(field.lookup)) {
-      const result = await deps.fetchLookupResult(pool, cid, field.lookup, { activeOnly: false, limit: field.lookup === "pin_code" ? 30 : 1000 });
+      const result = await deps.fetchLookupResult(pool, cid, field.lookup, { activeOnly: false, limit: 1000 });
       lookupCache.set(field.lookup, result);
     }
     const cached = lookupCache.get(field.lookup);
@@ -1218,9 +1342,11 @@ async function sendErrorReportWorkbook(res, schema, errors) {
   const ws = wb.addWorksheet("Import_Errors");
   ws.columns = [
     { header: "Excel Row Number", key: "row", width: 17 },
+    { header: "Category", key: "category", width: 16 },
+    { header: "Record Code", key: "code", width: 18 },
     { header: "Field Name", key: "field", width: 24 },
     { header: "Entered Value", key: "enteredValue", width: 24 },
-    { header: "Error Description", key: "description", width: 44 },
+    { header: "Error Description", key: "description", width: 46 },
     { header: "Suggested Correction", key: "suggestion", width: 40 }
   ];
   ws.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -1228,9 +1354,12 @@ async function sendErrorReportWorkbook(res, schema, errors) {
   ws.getRow(1).height = 24;
   ws.views = [{ state: "frozen", ySplit: 1 }];
   (errors || []).forEach((e) => {
+    const cat = e.category || (/(duplicate)/i.test(e.description || e.message || "") ? "Duplicate" : (/(not found|invalid .* (id|code)|add pin|inactive)/i.test(e.description || e.message || "") ? "FK Lookup" : "Validation"));
     if (Array.isArray(e.details) && e.details.length) {
       e.details.forEach((d) => ws.addRow({
-        row: e.row,
+        row: e.row || "",
+        category: d.category || cat,
+        code: e.code || "",
         field: d.field || "",
         enteredValue: d.enteredValue || "",
         description: d.description || e.message || "",
@@ -1239,6 +1368,8 @@ async function sendErrorReportWorkbook(res, schema, errors) {
     } else {
       ws.addRow({
         row: e.row || "",
+        category: cat,
+        code: e.code || "",
         field: e.field || "",
         enteredValue: e.enteredValue || e.code || "",
         description: e.description || e.message || "",
@@ -1256,21 +1387,111 @@ async function sendErrorReportWorkbook(res, schema, errors) {
   res.end(Buffer.from(buf));
 }
 
+function normHdrToken(s) {
+  return String(s || "")
+    .replace(/\*/g, "")
+    .replace(/\((optional|required|mandatory)\)/gi, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+}
+
 function mapHeaderToKey(headerText, schema) {
-  const norm = String(headerText || "").replace(/\*/g, "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-  if (norm === "status") return "status";
+  const norm = normHdrToken(headerText);
+  if (!norm) return null;
+  if (norm === "status" || norm === "record_status") return "status";
   if (norm === "effective_date" || norm === "eff_date") return "effective_date";
-  if (norm === "evidence_ref" || norm === "evidence_reference") return "evidence_ref";
-  if (norm === "remarks" || norm === "notes") return "remarks";
+  if (norm === "evidence_ref" || norm === "evidence_reference" || norm === "ref") return "evidence_ref";
+  if (norm === "remarks" || norm === "notes" || norm === "comments") return "remarks";
+  if (norm === "code" || norm === "master_code" || norm === "record_code") return schema.codeField;
+  if (norm === "name" || norm === "master_name" || norm === "record_name") return schema.nameField;
   for (const f of schema.fields) {
-    const fNorm = f.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const fNorm = normHdrToken(f.label);
+    const fBase = normHdrToken(String(f.label || "").replace(/\([^)]*\)/g, ""));
     if (f.lookup && f.type === "combo") {
-      if (norm === `${f.key}_id` || norm === `${fNorm}_id`) return `${f.key}_id`;
-      if (norm === `${f.key}_code` || norm === `${fNorm}_code`) return `${f.key}_code`;
+      if (norm === `${f.key}_id` || norm === `${fNorm}_id` || (fBase && norm === `${fBase}_id`)) return `${f.key}_id`;
+      if (norm === `${f.key}_code` || norm === `${fNorm}_code` || (fBase && norm === `${fBase}_code`)) return `${f.key}_code`;
+      if (norm === `${f.key}_name` || norm === `${fNorm}_name` || (fBase && norm === `${fBase}_name`)) return f.key;
     }
-    if (norm === f.key || norm === fNorm) return f.key;
+    if (norm === f.key || norm === fNorm || (fBase && norm === fBase)) return f.key;
+    if ((f.lookup === "pin_code" || f.key === "pin_code") && ["pin", "pincode", "pin_code", "postal_code", "zip", "zip_code"].includes(norm)) return f.key;
+    if (f.key === "city" && ["city", "city_name", "town"].includes(norm)) return f.key;
+    if (f.key === "state" && ["state", "state_name"].includes(norm)) return f.key;
+    if (f.key === "district" && ["district", "district_name"].includes(norm)) return f.key;
+    if (f.key === "country" && ["country", "country_name"].includes(norm)) return f.key;
   }
   return null;
+}
+
+/**
+ * Shared batch lookup prefetcher used by BOTH parse and commit/chunk endpoints.
+ * Eliminates single-row cache poisoning (e.g. PIN-01 caching only row 1's PIN)
+ * and bypasses LIMIT 100 / LIMIT 1000 caps for geo and standard parent masters.
+ */
+async function prefetchLookupsForRows(dbClient, cid, schema, rowDatas, lookupCache) {
+  const lookupFields = (schema.fields || []).filter((f) => f.lookup && (f.type === "combo" || f.type === "multicombo"));
+  if (!lookupFields.length || !rowDatas.length) return;
+
+  const pinVals = [];
+  const geoValsByTarget = new Map();
+  const stdValsByTarget = new Map();
+
+  for (const d of rowDatas) {
+    if (!d || typeof d !== "object") continue;
+    for (const f of lookupFields) {
+      const vals = [];
+      if (f.type === "multicombo" && Array.isArray(d[f.key])) {
+        for (const x of d[f.key]) if (clean(x)) vals.push(clean(x, 240));
+      } else {
+        if (clean(d[`${f.key}_id`])) vals.push(clean(d[`${f.key}_id`], 64));
+        if (clean(d[`${f.key}_code`])) vals.push(clean(d[`${f.key}_code`], 80));
+        if (clean(d[f.key])) vals.push(clean(d[f.key], 240));
+      }
+      if (!vals.length) continue;
+      if (f.lookup === "pin_code") {
+        for (const v of vals) {
+          const p = extractValidPin6(v);
+          if (p) pinVals.push(p);
+        }
+      } else if (["city", "state", "district", "country"].includes(f.lookup)) {
+        if (!geoValsByTarget.has(f.lookup)) geoValsByTarget.set(f.lookup, []);
+        geoValsByTarget.get(f.lookup).push(...vals);
+      } else if (BY_SLUG[f.lookup] && !isSelfLookupField(schema, f)) {
+        if (!stdValsByTarget.has(f.lookup)) stdValsByTarget.set(f.lookup, []);
+        stdValsByTarget.get(f.lookup).push(...vals);
+      }
+    }
+  }
+
+  if (pinVals.length && typeof deps.fetchPinCodesByCodes === "function") {
+    const existing = lookupCache.get("pin_code");
+    const exRecs = Array.isArray(existing) ? existing : (existing?.records || []);
+    const res = await deps.fetchPinCodesByCodes(dbClient, cid, pinVals);
+    const map = new Map(exRecs.map((r) => [String(r.code || "").trim(), r]));
+    for (const r of res.records || []) map.set(String(r.code || "").trim(), r);
+    lookupCache.set("pin_code", { records: [...map.values()], error: res.error || (existing?.error || null) });
+  }
+
+  for (const [target, vals] of geoValsByTarget.entries()) {
+    if (typeof deps.fetchGeoLookupsByValues !== "function") continue;
+    const existing = lookupCache.get(target);
+    const exRecs = Array.isArray(existing) ? existing : (existing?.records || []);
+    const res = await deps.fetchGeoLookupsByValues(dbClient, cid, target, vals);
+    const map = new Map(exRecs.map((r) => [`${r.id}|${r.code}|${r.name}`, r]));
+    for (const r of res.records || []) map.set(`${r.id}|${r.code}|${r.name}`, r);
+    lookupCache.set(target, { records: [...map.values()], error: res.error || (existing?.error || null) });
+  }
+
+  for (const [target, vals] of stdValsByTarget.entries()) {
+    if (typeof deps.fetchStdLookupByKeys !== "function") continue;
+    const existing = lookupCache.get(target);
+    const exRecs = Array.isArray(existing) ? existing : (existing?.records || []);
+    const res = await deps.fetchStdLookupByKeys(dbClient, cid, target, vals);
+    const map = new Map(exRecs.map((r) => [`${r.id}|${r.code}`, r]));
+    for (const r of res.records || []) map.set(`${r.id}|${r.code}`, r);
+    lookupCache.set(target, { records: [...map.values()], error: res.error || (existing?.error || null) });
+  }
 }
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -1328,11 +1549,19 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
   }
   if (!ws) return { error: "Excel workbook has no data worksheet." };
 
-  const headerMap = {};
-  ws.getRow(1).eachCell((cell, col) => {
-    const k = mapHeaderToKey(cell.text || cell.value, schema);
-    if (k) headerMap[col] = k;
-  });
+  // Support both Row-1 headers and Row-2 headers (when Row 1 is a banner/title row)
+  const buildHeaderMap = (rowObj) => {
+    const map = {};
+    rowObj.eachCell({ includeEmpty: false }, (cell, col) => {
+      const k = mapHeaderToKey(extractExcelCellValue(cell), schema);
+      if (k && !Object.values(map).includes(k)) map[col] = k;
+    });
+    return map;
+  };
+  const hMap1 = buildHeaderMap(ws.getRow(1));
+  const hMap2 = buildHeaderMap(ws.getRow(2));
+  const headerRowNum = Object.keys(hMap2).length > Object.keys(hMap1).length ? 2 : 1;
+  const headerMap = headerRowNum === 2 ? hMap2 : hMap1;
   if (!Object.keys(headerMap).length) {
     return { error: `Could not recognize any column headers on sheet "${ws.name}". Download the ${schema.code} template first.` };
   }
@@ -1350,14 +1579,14 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
   let rowCount = 0;
 
   const rawItems = [];
-  ws.eachRow((row, rowNum) => {
-    if (rowNum === 1) return;
+  ws.eachRow({ includeEmpty: false }, (row, rowNum) => {
+    if (rowNum <= headerRowNum) return;
     const raw = {};
     let hasAny = false;
     Object.entries(headerMap).forEach(([col, key]) => {
       const cell = row.getCell(Number(col));
-      const v = cell.value instanceof Date ? cell.value : cell.text;
-      if (clean(v)) hasAny = true;
+      const v = extractExcelCellValue(cell);
+      if (v instanceof Date || (typeof v === "number" && Number.isFinite(v)) || clean(v)) hasAny = true;
       raw[key] = v;
     });
     if (!hasAny) return;
@@ -1376,8 +1605,8 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
       schema.slug === "pin_code" ? raw[schema.codeField] : ""
     ];
     for (const c of candidates) {
-      const s = clean(c, 20).replace(/\D/g, "");
-      if (/^\d{6}$/.test(s) && clean(c, 20).replace(/\s+/g, "").length <= 10) return s;
+      const p = extractValidPin6(c);
+      if (p) return p;
     }
     return "";
   };
@@ -1508,6 +1737,9 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
     }
   }
 
+  // Pass 2b: batch-prefetch ALL non-PIN geo & standard master lookups referenced in this file
+  await prefetchLookupsForRows(pool, cid, schema, candidates.map((c) => c.checked.data), lookupCache);
+
   // Pass 3: resolve and validate lookups for every row
   for (const cand of candidates) {
     const { rowNum, raw, checked, details, effectiveStatus } = cand;
@@ -1582,11 +1814,17 @@ async function parseUploadedWorkbook(pool, cid, schema, base64Data, defaultStatu
 
   errors.sort((a, b) => (Number(a.row) || 0) - (Number(b.row) || 0));
   const existingCount = finalValidRows.filter((r) => r.exists).length;
+  const duplicateErrorsCount = errors.filter((e) => /duplicate code/i.test(e.description || e.message || "")).length;
   return {
     totalRows: rowCount,
+    parsedRows: rowCount,
+    headerRow: headerRowNum,
+    sheetName: ws.name,
+    matchedHeaders: Object.values(headerMap),
     validCount: finalValidRows.length,
     newCount: finalValidRows.length - existingCount,
     existingCount,
+    inFileDuplicateCount: duplicateErrorsCount,
     errorCount: errors.length,
     validRows: finalValidRows,
     errors
@@ -1607,6 +1845,9 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
   const importedBy = clean(opts.importedBy || "system", 120);
   const slug = schema.slug;
   const errors = Array.isArray(opts.errors) ? [...opts.errors] : [];
+  const skipHistoryInsert = Boolean(opts.skipHistoryInsert);
+  const totalRowsHint = Number(opts.totalRows) || 0;
+  const parsedRowsHint = Number(opts.parsedRows) || totalRowsHint;
   let rowsToSave = Array.isArray(opts.rows) ? opts.rows : [];
 
   const selfFields = getSelfLookupFields(schema);
@@ -1616,6 +1857,7 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
   let inserted = 0;
   let updated = 0;
   let skipped = 0;
+  let batchId = null;
   const insertOrder = [];
 
   const CHUNK_SIZE = 50;
@@ -1727,6 +1969,10 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
       }
     };
 
+    // Batch-prefetch ALL PIN-01, geo (city/state/district/country), and parent master lookups
+    // across the entire batch/chunk BEFORE iterating rows (fixes row-1 single-PIN cache poisoning).
+    await prefetchLookupsForRows(client, cid, schema, rowsToSave.map((item) => item.data || item), lookupCache);
+
     for (const wave of waves) {
       const waveReady = [];
       for (const item of wave) {
@@ -1736,9 +1982,11 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
         });
         if (checked.errors.length || fkCheck.fieldErrs.length) {
           const allDetails = [...checked.fieldErrors, ...fkCheck.fieldErrs];
+          const isFkOnly = !checked.fieldErrors.length && fkCheck.fieldErrs.length > 0;
           errors.push({
             row: item.row || "",
             code: checked.record_code,
+            category: isFkOnly ? "FK Lookup" : "Validation",
             field: allDetails[0]?.field || "",
             enteredValue: allDetails[0]?.enteredValue || "",
             description: allDetails.map((d) => d.description).join("; "),
@@ -1749,6 +1997,7 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
           continue;
         }
         waveReady.push({
+          row: item.row || "",
           checked,
           finalStatus: mode === "DRAFT" ? "DRAFT" : checked.status,
           evidence_ref: clean(item.evidence_ref, 160),
@@ -1763,10 +2012,20 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
       for (const r of waveReady) {
         const k = r.checked.record_code;
         if (codeIndex.has(k)) {
+          skipped++;
           if (conflictMode === "update") {
             deduped[codeIndex.get(k)] = r;
           } else {
-            skipped++;
+            errors.push({
+              row: r.row || "",
+              code: k,
+              category: "Duplicate",
+              field: schema.codeField,
+              enteredValue: k,
+              description: `Duplicate code "${k}" in same batch (skipped)`,
+              suggestion: "Keep only one row per code or use Update Existing mode.",
+              message: `Duplicate code "${k}" in same batch (skipped)`
+            });
           }
         } else {
           codeIndex.set(k, deduped.length);
@@ -1843,18 +2102,45 @@ async function importParsedRows(pool, cid, schema, opts = {}) {
       }
     }
 
-    const totalProcessed = inserted + updated + skipped + errors.length;
-    const batchStatus = errors.length === 0 ? "COMPLETED" : (inserted + updated > 0 ? "PARTIAL" : "FAILED");
-    await client.query(
-      `INSERT INTO public.erp_std_master_import_batches
-       (company_id, master_slug, file_name, import_mode, import_status, total_rows, inserted_count, updated_count, skipped_count, error_count, batch_status, error_details, imported_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13)`,
-      [cid, slug, fileName, conflictMode, mode, totalProcessed, inserted, updated, skipped, errors.length, batchStatus, JSON.stringify(errors.slice(0, 100)), importedBy]
-    );
+    const computedTotal = inserted + updated + skipped + errors.length;
+    const totalRows = Math.max(totalRowsHint, computedTotal);
+    const parsedRows = Math.max(parsedRowsHint, computedTotal);
+    const failedRows = errors.length;
+    const batchStatus = failedRows === 0 ? "COMPLETED" : (inserted + updated > 0 ? "PARTIAL" : "FAILED");
+
+    if (!skipHistoryInsert) {
+      const bRes = await client.query(
+        `INSERT INTO public.erp_std_master_import_batches
+         (company_id, master_slug, file_name, import_mode, import_status,
+          total_rows, parsed_rows, inserted_count, updated_count, skipped_count, error_count,
+          inserted_rows, updated_rows, skipped_rows, failed_rows,
+          chunk_count, completed_chunks, failed_chunks, batch_status, error_details, imported_by, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$8,$9,$10,$11,1,1,0,$12,$13::jsonb,$14,NOW())
+         RETURNING batch_id`,
+        [cid, slug, fileName, conflictMode, mode, totalRows, parsedRows, inserted, updated, skipped, failedRows, batchStatus, JSON.stringify(errors.slice(0, 2000)), importedBy]
+      );
+      batchId = bRes.rows?.[0]?.batch_id ? Number(bRes.rows[0].batch_id) : null;
+    }
 
     await client.query("COMMIT");
     txOpen = false;
-    return { inserted, updated, skipped, errorCount: errors.length, errors, insertOrder };
+    excelCache.invalidatePrefix(`std-template:${cid}:${slug}:`);
+    return {
+      batchId,
+      batchStatus,
+      total_rows: totalRows,
+      parsed_rows: parsedRows,
+      inserted_rows: inserted,
+      updated_rows: updated,
+      skipped_rows: skipped,
+      failed_rows: failedRows,
+      inserted,
+      updated,
+      skipped,
+      errorCount: failedRows,
+      errors,
+      insertOrder
+    };
   } catch (err) {
     if (txOpen) {
       try { await client.query("ROLLBACK"); } catch {}
@@ -1941,9 +2227,29 @@ async function handle(ctx) {
         return sendJson(res, 200, { success: true, options, dependencies });
       }
       if (sub === "import-history") {
+        if (sub2 && /^\d+$/.test(sub2) && parts[3] === "error-report") {
+          const br = await pool.query(
+            `SELECT error_details FROM public.erp_std_master_import_batches
+             WHERE company_id=$1 AND master_slug=$2 AND batch_id=$3`,
+            [cid, slug, Number(sub2)]
+          );
+          if (!br.rowCount) return deny(res, 404, "IMPORT BATCH NOT FOUND");
+          const errs = Array.isArray(br.rows[0]?.error_details) ? br.rows[0].error_details : [];
+          return await sendErrorReportWorkbook(res, schema, errs);
+        }
         const r = await pool.query(
-          `SELECT batch_id, file_name, import_mode, import_status, total_rows, inserted_count, updated_count,
-                  skipped_count, error_count, batch_status, error_details, imported_by, created_at
+          `SELECT batch_id, file_name, import_mode, import_status,
+                  total_rows,
+                  COALESCE(NULLIF(parsed_rows, 0), total_rows) AS parsed_rows,
+                  inserted_count, updated_count, skipped_count, error_count,
+                  COALESCE(NULLIF(inserted_rows, 0), inserted_count) AS inserted_rows,
+                  COALESCE(NULLIF(updated_rows, 0), updated_count) AS updated_rows,
+                  COALESCE(NULLIF(skipped_rows, 0), skipped_count) AS skipped_rows,
+                  COALESCE(NULLIF(failed_rows, 0), error_count) AS failed_rows,
+                  COALESCE(chunk_count, 1) AS chunk_count,
+                  COALESCE(completed_chunks, 1) AS completed_chunks,
+                  COALESCE(failed_chunks, 0) AS failed_chunks,
+                  batch_status, error_details, imported_by, created_at
            FROM public.erp_std_master_import_batches
            WHERE company_id=$1 AND master_slug=$2
            ORDER BY created_at DESC LIMIT 100`,
@@ -2053,6 +2359,7 @@ async function handle(ctx) {
           deletedCount += del.rowCount;
           deletedCodes.push(...del.rows.map((x) => x.record_code));
         }
+        if (deletedCount > 0) excelCache.invalidatePrefix(`std-template:${cid}:${slug}:`);
         return sendJson(res, 200, {
           success: true,
           deletedCount,
@@ -2086,6 +2393,7 @@ async function handle(ctx) {
         const updatedRows = upd.rows || [];
         const updatedIds = updatedRows.map((x) => Number(x.record_id));
         const updatedCodes = updatedRows.map((x) => x.record_code);
+        if (updatedIds.length > 0) excelCache.invalidatePrefix(`std-template:${cid}:${slug}:`);
         return sendJson(res, 200, {
           success: true,
           status: nextStatus,
@@ -2122,23 +2430,163 @@ async function handle(ctx) {
         return sendJson(res, 200, { success: true, ...parsed });
       }
 
+      if (sub === "excel" && sub2 === "import-start") {
+        const mode = clean(body.importStatus || "DRAFT", 16).toUpperCase() === "ACTIVE" ? "ACTIVE" : "DRAFT";
+        const conflictMode = clean(body.conflictMode || "skip", 16).toLowerCase() === "update" ? "update" : "skip";
+        const fileName = clean(body.fileName || "upload.xlsx", 200);
+        const totalRows = Math.max(0, Number(body.totalRows) || 0);
+        const parsedRows = Math.max(totalRows, Number(body.parsedRows) || 0);
+        const chunkCount = Math.max(0, Number(body.chunkCount) || 0);
+        const initialErrors = Array.isArray(body.initialErrors) ? body.initialErrors.slice(0, 2000) : [];
+        const bRes = await pool.query(
+          `INSERT INTO public.erp_std_master_import_batches
+           (company_id, master_slug, file_name, import_mode, import_status,
+            total_rows, parsed_rows, inserted_count, updated_count, skipped_count, error_count,
+            inserted_rows, updated_rows, skipped_rows, failed_rows,
+            chunk_count, completed_chunks, failed_chunks, batch_status, error_details, imported_by, updated_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,0,0,0,$8,0,0,0,$8,$9,0,0,'RUNNING',$10::jsonb,$11,NOW())
+           RETURNING batch_id`,
+          [cid, slug, fileName, conflictMode, mode, totalRows, parsedRows, initialErrors.length, chunkCount, JSON.stringify(initialErrors), actorLabel(user)]
+        );
+        return sendJson(res, 200, {
+          success: true,
+          batchId: Number(bRes.rows[0].batch_id),
+          chunkCount,
+          total_rows: totalRows,
+          parsed_rows: parsedRows
+        });
+      }
+
+      if (sub === "excel" && sub2 === "import-chunk") {
+        const batchId = Number(body.batchId) || 0;
+        const chunkIndex = Number(body.chunkIndex) || 0;
+        const mode = clean(body.importStatus || "DRAFT", 16).toUpperCase() === "ACTIVE" ? "ACTIVE" : "DRAFT";
+        const conflictMode = clean(body.conflictMode || "skip", 16).toLowerCase() === "update" ? "update" : "skip";
+        const chunkRows = Array.isArray(body.rows) ? body.rows : [];
+        if (!chunkRows.length) return deny(res, 400, "Chunk contains no rows");
+
+        const result = await importParsedRows(pool, cid, schema, {
+          rows: chunkRows,
+          errors: [],
+          importStatus: mode,
+          conflictMode,
+          fileName: clean(body.fileName || "upload.xlsx", 200),
+          userId: user?.user_id || null,
+          importedBy: actorLabel(user),
+          skipHistoryInsert: true
+        });
+        if (batchId > 0) {
+          await pool.query(
+            `UPDATE public.erp_std_master_import_batches
+             SET inserted_count = inserted_count + $1,
+                 inserted_rows = inserted_rows + $1,
+                 updated_count = updated_count + $2,
+                 updated_rows = updated_rows + $2,
+                 skipped_count = skipped_count + $3,
+                 skipped_rows = skipped_rows + $3,
+                 error_count = error_count + $4,
+                 failed_rows = failed_rows + $4,
+                 completed_chunks = completed_chunks + 1,
+                 error_details = (COALESCE(error_details, '[]'::jsonb) || $5::jsonb),
+                 updated_at = NOW()
+             WHERE company_id = $6 AND master_slug = $7 AND batch_id = $8`,
+            [result.inserted, result.updated, result.skipped, result.errorCount, JSON.stringify((result.errors || []).slice(0, 500)), cid, slug, batchId]
+          );
+        }
+        return sendJson(res, 200, {
+          success: true,
+          batchId: batchId || null,
+          chunkIndex,
+          inserted: result.inserted,
+          updated: result.updated,
+          skipped: result.skipped,
+          failed: result.errorCount,
+          errorCount: result.errorCount,
+          errors: result.errors
+        });
+      }
+
+      if (sub === "excel" && sub2 === "import-finish") {
+        const batchId = Number(body.batchId) || 0;
+        const totalRows = Math.max(0, Number(body.totalRows) || 0);
+        const parsedRows = Math.max(totalRows, Number(body.parsedRows) || 0);
+        const inserted = Math.max(0, Number(body.inserted) || 0);
+        const updated = Math.max(0, Number(body.updated) || 0);
+        const skipped = Math.max(0, Number(body.skipped) || 0);
+        const failedChunks = Math.max(0, Number(body.failedChunks) || 0);
+        const completedChunks = Math.max(0, Number(body.completedChunks) || 0);
+        const chunkCount = Math.max(1, Number(body.chunkCount) || completedChunks + failedChunks || 1);
+        const allErrors = Array.isArray(body.errors) ? body.errors.slice(0, 2000) : [];
+        const failedRows = Math.max(allErrors.length, Number(body.failed) || 0);
+        const batchStatus = (failedRows === 0 && failedChunks === 0)
+          ? "COMPLETED"
+          : (inserted + updated > 0 ? "PARTIAL" : "FAILED");
+
+        if (batchId > 0) {
+          await pool.query(
+            `UPDATE public.erp_std_master_import_batches
+             SET total_rows = $1,
+                 parsed_rows = $2,
+                 inserted_count = $3,
+                 inserted_rows = $3,
+                 updated_count = $4,
+                 updated_rows = $4,
+                 skipped_count = $5,
+                 skipped_rows = $5,
+                 error_count = $6,
+                 failed_rows = $6,
+                 chunk_count = $7,
+                 completed_chunks = $8,
+                 failed_chunks = $9,
+                 batch_status = $10,
+                 error_details = $11::jsonb,
+                 updated_at = NOW()
+             WHERE company_id = $12 AND master_slug = $13 AND batch_id = $14`,
+            [totalRows, parsedRows, inserted, updated, skipped, failedRows, chunkCount, completedChunks, failedChunks, batchStatus, JSON.stringify(allErrors), cid, slug, batchId]
+          );
+        }
+        excelCache.invalidatePrefix(`std-template:${cid}:${slug}:`);
+        return sendJson(res, 200, {
+          success: true,
+          batchId: batchId || null,
+          batchStatus,
+          total_rows: totalRows,
+          parsed_rows: parsedRows,
+          inserted_rows: inserted,
+          updated_rows: updated,
+          skipped_rows: skipped,
+          failed_rows: failedRows,
+          inserted,
+          updated,
+          skipped,
+          errorCount: failedRows,
+          errors: allErrors
+        });
+      }
+
       if (sub === "excel" && sub2 === "import") {
         const mode = clean(body.importStatus || "DRAFT", 16).toUpperCase() === "ACTIVE" ? "ACTIVE" : "DRAFT";
         const conflictMode = clean(body.conflictMode || "skip", 16).toLowerCase() === "update" ? "update" : "skip";
         const fileName = clean(body.fileName || "upload.xlsx", 200);
         let rowsToSave = Array.isArray(body.rows) ? body.rows : [];
         let errors = Array.isArray(body.errors) ? [...body.errors] : [];
+        let totalRowsHint = Number(body.totalRows) || 0;
+        let parsedRowsHint = Number(body.parsedRows) || totalRowsHint;
         if (body.workbookBase64 && !rowsToSave.length) {
           const parsed = await parseUploadedWorkbook(pool, cid, schema, body.workbookBase64, mode);
           if (parsed.error) return deny(res, 400, parsed.error);
           rowsToSave = parsed.validRows;
           errors = parsed.errors;
+          totalRowsHint = parsed.totalRows;
+          parsedRowsHint = parsed.parsedRows;
         }
         if (!rowsToSave.length) return deny(res, 400, "No valid rows to import");
 
         const result = await importParsedRows(pool, cid, schema, {
           rows: rowsToSave,
           errors,
+          totalRows: totalRowsHint,
+          parsedRows: parsedRowsHint,
           importStatus: mode,
           conflictMode,
           fileName,
@@ -2148,6 +2596,14 @@ async function handle(ctx) {
 
         return sendJson(res, 200, {
           success: true,
+          batchId: result.batchId,
+          batchStatus: result.batchStatus,
+          total_rows: result.total_rows,
+          parsed_rows: result.parsed_rows,
+          inserted_rows: result.inserted_rows,
+          updated_rows: result.updated_rows,
+          skipped_rows: result.skipped_rows,
+          failed_rows: result.failed_rows,
           inserted: result.inserted,
           updated: result.updated,
           skipped: result.skipped,
@@ -2216,6 +2672,7 @@ async function handle(ctx) {
       } catch (relErr) {
         console.warn("RELATIONS SYNC WARNING:", relErr.message);
       }
+      excelCache.invalidatePrefix(`std-template:${cid}:${slug}:`);
       return sendJson(res, 200, { success: true, row: serializeRow(r.rows[0]) });
     }
 
@@ -2245,6 +2702,7 @@ async function handle(ctx) {
           [cid, slug, id]
         );
         if (!d.rowCount) return deny(res, 404, "RECORD NOT FOUND");
+        excelCache.invalidatePrefix(`std-template:${cid}:${slug}:`);
         return sendJson(res, 200, { success: true, deletedCount: 1, deletedCode: d.rows[0].record_code });
       }
       const r = await pool.query(
@@ -2252,6 +2710,7 @@ async function handle(ctx) {
         [cid, slug, user?.user_id || null, id]
       );
       if (!r.rowCount) return deny(res, 404, "RECORD NOT FOUND");
+      excelCache.invalidatePrefix(`std-template:${cid}:${slug}:`);
       return sendJson(res, 200, { success: true });
     }
 

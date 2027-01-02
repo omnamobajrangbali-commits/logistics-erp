@@ -104,6 +104,14 @@
     finally { if (inflightGets.get(key) === request) inflightGets.delete(key); }
   }
 
+  function invalidateMasterGetCache(slug) {
+    const cid = activeCid();
+    const needle = `|/api/std-masters/${slug}`;
+    for (const k of inflightGets.keys()) {
+      if (k.startsWith(`${cid}${needle}`) || k.includes(needle)) inflightGets.delete(k);
+    }
+  }
+
   async function downloadFile(url, fallbackName, postBody = null) {
     const cid = activeCid();
     const headers = {};
@@ -638,6 +646,7 @@
             </div>
             <div class="smx-modal-foot">
               <button type="button" class="smx-btn" id="${uid}_modalCancel">Cancel</button>
+              <button type="button" class="smx-btn is-warn" id="${uid}_retryChunksBtn" hidden>Retry Failed Chunks</button>
               <button type="button" class="smx-btn is-save" id="${uid}_confirmImpBtn" disabled>Import Valid Rows</button>
             </div>
           </div>
@@ -1860,27 +1869,51 @@
         $el("histBody").innerHTML = `
           <table class="smx-hist-table">
             <thead><tr>
-              <th>Date</th><th>File</th><th>Mode</th><th>Status</th><th>Total</th><th>Added</th><th>Updated</th><th>Skipped</th><th>Errors</th><th>By</th>
+              <th>Date</th><th>File</th><th>Mode</th><th>Status</th><th>Total</th><th>Parsed</th><th>Added</th><th>Updated</th><th>Skipped</th><th>Failed</th><th>Chunks</th><th>By</th><th>Errors</th>
             </tr></thead>
             <tbody>
               ${hRows
                 .map(
-                  (h) => `<tr>
-                    <td style="white-space:nowrap;font-family:'Roboto Mono',monospace;font-size:11px;">${esc(new Date(h.created_at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }))}</td>
-                    <td><strong>${esc(h.file_name)}</strong></td>
-                    <td>${esc(h.import_mode)}</td>
-                    <td>${esc(h.batch_status)}</td>
-                    <td>${esc(h.total_rows)}</td>
-                    <td style="color:#15803d;font-weight:700;">${esc(h.inserted_count)}</td>
-                    <td style="color:#0369a1;font-weight:700;">${esc(h.updated_count)}</td>
-                    <td>${esc(h.skipped_count)}</td>
-                    <td style="color:${h.error_count ? "#b91c1c" : "#64748b"};font-weight:700;">${esc(h.error_count)}</td>
-                    <td>${esc(h.imported_by || "—")}</td>
-                  </tr>`
+                  (h) => {
+                    const tot = Number(h.total_rows ?? 0);
+                    const par = Number(h.parsed_rows ?? tot);
+                    const ins = Number(h.inserted_rows ?? h.inserted_count ?? 0);
+                    const upd = Number(h.updated_rows ?? h.updated_count ?? 0);
+                    const skp = Number(h.skipped_rows ?? h.skipped_count ?? 0);
+                    const fld = Number(h.failed_rows ?? h.error_count ?? 0);
+                    const cc = Number(h.chunk_count ?? 1);
+                    const dc = Number(h.completed_chunks ?? cc);
+                    const fc = Number(h.failed_chunks ?? 0);
+                    const stCls = h.batch_status === "COMPLETED" ? "color:#15803d;" : (h.batch_status === "PARTIAL" ? "color:#b45309;" : (h.batch_status === "FAILED" ? "color:#b91c1c;" : "color:#0369a1;"));
+                    return `<tr>
+                      <td style="white-space:nowrap;font-family:'Roboto Mono',monospace;font-size:11px;">${esc(new Date(h.created_at).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }))}</td>
+                      <td><strong>${esc(h.file_name)}</strong></td>
+                      <td>${esc(h.import_mode)}</td>
+                      <td style="${stCls}font-weight:700;">${esc(h.batch_status)}</td>
+                      <td>${tot}</td>
+                      <td>${par}</td>
+                      <td style="color:#15803d;font-weight:700;">${ins}</td>
+                      <td style="color:#0369a1;font-weight:700;">${upd}</td>
+                      <td>${skp}</td>
+                      <td style="color:${fld ? "#b91c1c" : "#64748b"};font-weight:700;">${fld}</td>
+                      <td style="font-family:'Roboto Mono',monospace;font-size:11px;">${dc}/${cc}${fc ? ` (${fc} err)` : ""}</td>
+                      <td>${esc(h.imported_by || "—")}</td>
+                      <td>${fld > 0 ? `<button type="button" class="smx-btn smx-btn-sm" data-hist-err="${esc(h.batch_id)}" data-hist-file="${esc(h.file_name)}">↓ .xlsx</button>` : "—"}</td>
+                    </tr>`;
+                  }
                 )
                 .join("")}
             </tbody>
           </table>`;
+        $el("histBody").querySelectorAll("button[data-hist-err]").forEach((btn) => {
+          btn.onclick = () => {
+            const bid = btn.dataset.histErr;
+            downloadFile(
+              `/api/std-masters/${slug}/import-history/${bid}/error-report`,
+              `${schema.code}_Batch_${bid}_Errors.xlsx`
+            ).catch((e) => notice(e.message, "err"));
+          };
+        });
       } catch (err) {
         $el("histBody").innerHTML = `<div class="smx-notice is-err">${esc(err.message)}</div>`;
       }
@@ -1889,21 +1922,68 @@
     $el("histX").onclick = () => { histModal.hidden = true; };
     $el("histClose").onclick = () => { histModal.hidden = true; };
 
-    // Drag-and-Drop Upload Modal
+    // Drag-and-Drop Chunked Upload Modal
+    const IMPORT_CHUNK_SIZE = 25;
     let lastParsed = null;
+    let lastErrorRows = [];
+    let chunkState = null;
     const modal = $el("modal");
     const drop = $el("drop");
     const fileInput = $el("fileInput");
     const previewBox = $el("previewBox");
     const errDlBtn = $el("errDlBtn");
     const confirmImpBtn = $el("confirmImpBtn");
+    const retryChunksBtn = $el("retryChunksBtn");
+
+    function renderErrorsTableHtml(errs) {
+      if (!Array.isArray(errs) || !errs.length) return "";
+      const shown = errs.slice(0, 100);
+      const more = errs.length > shown.length ? `<div class="smx-notice" style="margin-top:6px;">Showing first ${shown.length} of ${errs.length} error row(s). Click <strong>Download Error Report (.xlsx)</strong> for the complete list.</div>` : "";
+      return `<table class="smx-err-table"><thead><tr><th>Row #</th><th>Category</th><th>Field</th><th>Entered Value</th><th>Error Description</th><th>Suggested Correction</th></tr></thead><tbody>` +
+        shown.map((e) =>
+          `<tr><td>${esc(e.row)}</td><td>${esc(e.category || "Validation")}</td><td>${esc(e.field || "—")}</td><td>${esc(e.enteredValue || e.code || "—")}</td><td>${esc(e.description || e.message)}</td><td>${esc(e.suggestion || "—")}</td></tr>`
+        ).join("") + `</tbody></table>` + more;
+    }
+
+    function renderChunkProgress() {
+      if (!chunkState) return;
+      const done = chunkState.chunks.filter((c) => c.status === "ok" || c.status === "partial").length;
+      const failed = chunkState.chunks.filter((c) => c.status === "failed").length;
+      const total = chunkState.chunks.length;
+      const pct = total ? Math.round(((done + failed) / total) * 100) : 100;
+      const agg = chunkState.agg;
+      const chipRows = chunkState.chunks.map((c) =>
+        `<div class="smx-chunk-item is-${esc(c.status)}">
+          <span>Chunk ${c.index + 1}/${total} (${c.rows.length} rows)</span>
+          <strong>${c.status === "pending" ? "Queued" : (c.status === "running" ? "Uploading..." : (c.status === "failed" ? `FAILED: ${esc(c.error || "Retry needed")}` : `${c.inserted} added, ${c.updated} upd, ${c.skipped} skip, ${c.failed} err`))}</strong>
+        </div>`
+      ).join("");
+      previewBox.hidden = false;
+      previewBox.innerHTML = `
+        <div class="smx-preview-summary">
+          <span>File: ${esc(chunkState.fileName)} · Total: ${agg.totalRows} · Parsed: ${agg.parsedRows}</span>
+          <span class="ok">Added: ${agg.inserted}</span>
+          <span style="color:#0369a1;">Updated: ${agg.updated}</span>
+          <span>Skipped: ${agg.skipped}</span>
+          <span class="err">Failed: ${agg.errors.length}</span>
+        </div>
+        <div class="smx-prog-track"><div class="smx-prog-bar ${failed ? "has-err" : ""}" style="width:${pct}%;"></div></div>
+        <div class="smx-chunk-list">${chipRows}</div>
+        ${renderErrorsTableHtml(agg.errors)}
+      `;
+      lastErrorRows = agg.errors;
+      errDlBtn.hidden = !(agg.errors.length > 0);
+    }
 
     function closeModal() {
       modal.hidden = true;
       lastParsed = null;
+      lastErrorRows = [];
+      chunkState = null;
       previewBox.hidden = true;
       previewBox.replaceChildren();
       errDlBtn.hidden = true;
+      if (retryChunksBtn) retryChunksBtn.hidden = true;
       confirmImpBtn.disabled = true;
       fileInput.value = "";
     }
@@ -1927,6 +2007,8 @@
       }
       const impBtn = $el("impBtn");
       uploadBusy = true;
+      chunkState = null;
+      if (retryChunksBtn) retryChunksBtn.hidden = true;
       drop.classList.add("is-loading");
       drop.setAttribute("aria-busy", "true");
       fileInput.disabled = true;
@@ -1945,32 +2027,23 @@
           body: JSON.stringify({ workbookBase64: b64, importStatus: impStatus })
         });
         lastParsed = { ...parsed, importStatus: impStatus, fileName: file.name };
+        lastErrorRows = Array.isArray(parsed.errors) ? [...parsed.errors] : [];
         previewBox.hidden = false;
+        const hdrInfo = parsed.headerRow > 1 ? ` · Headers: Row ${parsed.headerRow}` : "";
         let html = `<div class="smx-preview-summary">
-          <span>File: ${esc(file.name)} (${parsed.totalRows} rows)</span>
+          <span>File: ${esc(file.name)} · Sheet: ${esc(parsed.sheetName || "DATA")}${hdrInfo} · ${parsed.totalRows} rows</span>
           <span class="ok">New: ${parsed.newCount ?? parsed.validCount}</span>
           <span style="color:#0369a1;">Existing: ${parsed.existingCount ?? 0}</span>
+          ${parsed.inFileDuplicateCount ? `<span style="color:#b45309;">In-file Dups: ${parsed.inFileDuplicateCount}</span>` : ""}
           <span class="err">Errors: ${parsed.errorCount}</span>
         </div>`;
-        if (parsed.errors?.length) {
-          html +=
-            `<table class="smx-err-table"><thead><tr><th>Row #</th><th>Field</th><th>Entered Value</th><th>Error Description</th><th>Suggested Correction</th></tr></thead><tbody>` +
-            parsed.errors
-              .slice(0, 50)
-              .map(
-                (e) =>
-                  `<tr><td>${esc(e.row)}</td><td>${esc(e.field || "—")}</td><td>${esc(e.enteredValue || e.code || "—")}</td><td>${esc(e.description || e.message)}</td><td>${esc(e.suggestion || "—")}</td></tr>`
-              )
-              .join("") +
-            `</tbody></table>`;
-          errDlBtn.hidden = false;
-        } else {
-          errDlBtn.hidden = true;
-        }
+        html += renderErrorsTableHtml(lastErrorRows);
+        errDlBtn.hidden = !(lastErrorRows.length > 0);
         previewBox.innerHTML = html;
         confirmImpBtn.disabled = !(parsed.validCount > 0);
       } catch (err) {
         lastParsed = null;
+        lastErrorRows = [];
         errDlBtn.hidden = true;
         previewBox.hidden = false;
         previewBox.innerHTML = `<div class="smx-notice is-err">${esc(err.message)}</div>`;
@@ -1985,6 +2058,123 @@
           impBtn.disabled = false;
           impBtn.classList.remove("is-refreshing");
         }
+      }
+    }
+
+    async function executeChunks(onlyFailed = false) {
+      if (!chunkState) return;
+      const targets = chunkState.chunks.filter((c) => onlyFailed ? c.status === "failed" : c.status === "pending");
+      if (!targets.length) return;
+      confirmImpBtn.disabled = true;
+      if (retryChunksBtn) retryChunksBtn.hidden = true;
+      confirmImpBtn.textContent = "Importing Chunks...";
+
+      for (const ch of targets) {
+        ch.status = "running";
+        ch.error = "";
+        renderChunkProgress();
+        let succeeded = false;
+        let lastErr = null;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          try {
+            const res = await apiFetch(`/api/std-masters/${slug}/excel/import-chunk`, {
+              method: "POST",
+              body: JSON.stringify({
+                batchId: chunkState.batchId,
+                chunkIndex: ch.index,
+                rows: ch.rows,
+                importStatus: chunkState.importStatus,
+                conflictMode: chunkState.conflictMode,
+                fileName: chunkState.fileName
+              })
+            });
+            ch.inserted = Number(res.inserted || 0);
+            ch.updated = Number(res.updated || 0);
+            ch.skipped = Number(res.skipped || 0);
+            ch.failed = Number(res.failed ?? res.errorCount ?? 0);
+            ch.errors = Array.isArray(res.errors) ? res.errors : [];
+            ch.status = ch.failed > 0 ? "partial" : "ok";
+            chunkState.agg.inserted += ch.inserted;
+            chunkState.agg.updated += ch.updated;
+            chunkState.agg.skipped += ch.skipped;
+            if (ch.errors.length) chunkState.agg.errors.push(...ch.errors);
+            succeeded = true;
+            break;
+          } catch (err) {
+            lastErr = err;
+            if (attempt < 2 && /HTTP (502|503|504)|Network error|timed out/i.test(String(err?.message || ""))) {
+              await new Promise((r) => setTimeout(r, 900));
+              continue;
+            }
+          }
+        }
+        if (!succeeded) {
+          ch.status = "failed";
+          ch.error = lastErr?.message || "Chunk upload failed";
+          chunkState.agg.errors.push({
+            row: ch.rows.map((x) => x.row).filter(Boolean).join(", "),
+            category: "Chunk Error",
+            field: `Chunk ${ch.index + 1}`,
+            enteredValue: `${ch.rows.length} row(s)`,
+            description: ch.error,
+            suggestion: "Click Retry Failed Chunks to re-upload this batch."
+          });
+        }
+        renderChunkProgress();
+      }
+
+      const completedChunks = chunkState.chunks.filter((c) => c.status === "ok" || c.status === "partial").length;
+      const failedChunks = chunkState.chunks.filter((c) => c.status === "failed").length;
+      const finalRes = await apiFetch(`/api/std-masters/${slug}/excel/import-finish`, {
+        method: "POST",
+        body: JSON.stringify({
+          batchId: chunkState.batchId,
+          totalRows: chunkState.agg.totalRows,
+          parsedRows: chunkState.agg.parsedRows,
+          inserted: chunkState.agg.inserted,
+          updated: chunkState.agg.updated,
+          skipped: chunkState.agg.skipped,
+          failed: chunkState.agg.errors.length,
+          chunkCount: chunkState.chunks.length,
+          completedChunks,
+          failedChunks,
+          errors: chunkState.agg.errors
+        })
+      });
+
+      // Clear caches, notify dependent masters, and ensure imported rows are visible regardless of stale filter
+      invalidateMasterGetCache(slug);
+      const statusSel = $el("statusFilter");
+      const searchEl = $el("search");
+      let filterNote = "";
+      if (finalRes.inserted > 0 || finalRes.updated > 0) {
+        if (statusSel && statusSel.value && statusSel.value !== chunkState.importStatus) {
+          filterNote = ` (Status filter reset from ${statusSel.value} to All so imported ${chunkState.importStatus} rows are visible.)`;
+          statusSel.value = "";
+        }
+        if (searchEl && searchEl.value.trim()) {
+          searchEl.value = "";
+          filterNote += " (Search filter cleared.)";
+        }
+        currentPage = 1;
+      }
+      await loadOptions();
+      await loadList();
+      try {
+        window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target: slug, source: "excel-import", batchId: finalRes.batchId } }));
+      } catch {}
+
+      const impMsg = `Import ${finalRes.batchStatus}: ${finalRes.inserted_rows} added, ${finalRes.updated_rows} updated, ${finalRes.skipped_rows} skipped, ${finalRes.failed_rows} failed (Total: ${finalRes.total_rows}).${filterNote}`;
+      confirmImpBtn.textContent = "Import Valid Rows";
+      if (failedChunks > 0) {
+        if (retryChunksBtn) retryChunksBtn.hidden = false;
+        notice(impMsg, "err");
+      } else if (finalRes.failed_rows > 0) {
+        // Keep modal OPEN so user can inspect exact row errors and download the error report!
+        notice(impMsg, "err");
+      } else {
+        closeModal();
+        notice(impMsg, "ok");
       }
     }
 
@@ -2012,40 +2202,75 @@
     };
     fileInput.onchange = () => handleFile(fileInput.files?.[0]);
     errDlBtn.onclick = () => {
-      if (!lastParsed?.errors?.length) return;
+      const errsToDownload = lastErrorRows.length ? lastErrorRows : (lastParsed?.errors || []);
+      if (!errsToDownload.length) return;
       downloadFile(`/api/std-masters/${slug}/excel/error-report`, `${schema.code}_Import_Errors.xlsx`, {
-        errors: lastParsed.errors
+        errors: errsToDownload
       }).catch((e) => notice(e.message, "err"));
     };
+    if (retryChunksBtn) {
+      retryChunksBtn.onclick = () => {
+        if (!chunkState) return;
+        chunkState.agg.errors = chunkState.agg.errors.filter((e) => e.category !== "Chunk Error");
+        executeChunks(true).catch((err) => notice(err?.message || "Chunk retry failed.", "err"));
+      };
+    }
     confirmImpBtn.onclick = async () => {
       if (!lastParsed?.validRows?.length) return;
       const prevLabel = confirmImpBtn.textContent;
       confirmImpBtn.disabled = true;
-      confirmImpBtn.textContent = "Importing...";
-      let ok = false;
+      confirmImpBtn.textContent = "Starting Batch...";
       try {
         const conflictMode = $el("conflictMode").value;
-        const res = await apiFetch(`/api/std-masters/${slug}/excel/import`, {
+        const impStatus = $el("impStatus").value;
+        const allRows = lastParsed.validRows;
+        const chunks = [];
+        for (let i = 0; i < allRows.length; i += IMPORT_CHUNK_SIZE) {
+          chunks.push({
+            index: chunks.length,
+            rows: allRows.slice(i, i + IMPORT_CHUNK_SIZE),
+            status: "pending",
+            inserted: 0,
+            updated: 0,
+            skipped: 0,
+            failed: 0,
+            errors: [],
+            error: ""
+          });
+        }
+        const initialErrors = Array.isArray(lastParsed.errors) ? [...lastParsed.errors] : [];
+        const startRes = await apiFetch(`/api/std-masters/${slug}/excel/import-start`, {
           method: "POST",
           body: JSON.stringify({
-            rows: lastParsed.validRows,
-            errors: lastParsed.errors || [],
-            importStatus: $el("impStatus").value,
+            fileName: lastParsed.fileName || "upload.xlsx",
+            importStatus: impStatus,
             conflictMode,
-            fileName: lastParsed.fileName || "upload.xlsx"
+            totalRows: lastParsed.totalRows || allRows.length,
+            parsedRows: lastParsed.parsedRows || lastParsed.totalRows || allRows.length,
+            chunkCount: chunks.length,
+            initialErrors
           })
         });
-        ok = true;
-        await loadOptions();
-        await loadList();
-        const impMsg = `Excel import done: ${res.inserted} added, ${res.updated} updated, ${res.skipped || 0} skipped, ${res.errorCount || 0} errors.`;
-        closeModal();
-        notice(impMsg, "ok");
+        chunkState = {
+          batchId: startRes.batchId,
+          fileName: lastParsed.fileName || "upload.xlsx",
+          importStatus: impStatus,
+          conflictMode,
+          chunks,
+          agg: {
+            totalRows: lastParsed.totalRows || allRows.length,
+            parsedRows: lastParsed.parsedRows || lastParsed.totalRows || allRows.length,
+            inserted: 0,
+            updated: 0,
+            skipped: 0,
+            errors: initialErrors
+          }
+        };
+        await executeChunks(false);
       } catch (err) {
-        notice(err?.message || "Excel import failed. Please retry.", "err");
-      } finally {
         confirmImpBtn.textContent = prevLabel;
-        confirmImpBtn.disabled = ok ? true : !(lastParsed?.validRows?.length > 0);
+        confirmImpBtn.disabled = !(lastParsed?.validRows?.length > 0);
+        notice(err?.message || "Excel import failed. Please retry.", "err");
       }
     };
 

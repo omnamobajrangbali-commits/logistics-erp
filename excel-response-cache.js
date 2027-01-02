@@ -37,4 +37,21 @@ function send(res, buffer, filename) {
   return res.end(buffer);
 }
 
-module.exports = { get, set, send };
+function invalidatePrefix(prefix) {
+  const p = String(prefix || "");
+  if (!p) return 0;
+  let removed = 0;
+  for (const k of entries.keys()) {
+    if (k.startsWith(p)) {
+      entries.delete(k);
+      removed++;
+    }
+  }
+  return removed;
+}
+
+function clear() {
+  entries.clear();
+}
+
+module.exports = { get, set, send, invalidatePrefix, clear };
