@@ -2,11 +2,11 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const cid=()=>document.documentElement.dataset.activeCompanyId||"";
-async function api(url,body,methodOverride){
+async function api(url,body,methodOverride,requestOptions={}){
  const headers={};
  const activeCid=cid();
  if(/^\d+$/.test(activeCid)&&Number(activeCid)>0)headers["x-company-id"]=activeCid;
- const options={cache:"no-store",credentials:"same-origin"};
+ const options={cache:"no-store",credentials:"same-origin",...(requestOptions||{})};
  const m=(methodOverride||(body!==undefined?"POST":"GET")).toUpperCase();
  if(m!=="GET"&&m!=="HEAD"){
   options.method=m;
@@ -726,6 +726,7 @@ function enhanceSearchableSelect(select){
  const wasRequired=select.required;
  if(wasRequired){input.required=true;select.required=false;}
  let timer=null;
+ let remoteController=null;
  let lastQuery="";
  const sync=()=>{
   const option=select.selectedOptions?.[0];
@@ -777,7 +778,9 @@ function enhanceSearchableSelect(select){
   let url=endpoint+(endpoint.includes("?")?"&":"?")+"q="+encodeURIComponent(query);
   if(customerId)url+="&customer_id="+encodeURIComponent(customerId);
   try{
-   const result=await api(url);
+   if(remoteController)remoteController.abort();
+   remoteController=typeof AbortController==="function"?new AbortController():null;
+   const result=await api(url,undefined,undefined,{signal:remoteController?.signal});
    if(input.value.trim()!==query)return;
    const rows=kind==="customers"?(result.customers||[]):(result.enquiries||[]);
    const mapped=rows.map(row=>kind==="customers"
@@ -853,22 +856,38 @@ function initErpSearchableSelects(root=document){
  };
  scan(root);
  if(!window.__erpSearchableSelectObserver&&document.body&&typeof MutationObserver!=="undefined"){
+  const pendingNodes=new Set();
+  let scanRaf=0;
   window.__erpSearchableSelectObserver=new MutationObserver(records=>{
-   records.forEach(record=>record.addedNodes.forEach(scan));
+   records.forEach(record=>record.addedNodes.forEach(node=>{
+    if(node.nodeType===1&&(node.matches?.("select")||node.querySelector?.("select")))pendingNodes.add(node);
+   }));
+   if(scanRaf)return;
+   scanRaf=requestAnimationFrame(()=>{
+    scanRaf=0;
+    const nodes=[...pendingNodes];pendingNodes.clear();
+    nodes.forEach(scan);
+   });
   });
-  window.__erpSearchableSelectObserver.observe(document.body,{childList:true,subtree:true});
+  const observeRoot=document.getElementById("companyModuleContainer")||document.getElementById("erpWorkspace")||document.body;
+  window.__erpSearchableSelectObserver.observe(observeRoot,{childList:true,subtree:true});
  }
  if(!window.__erpSearchableComboCloseBound){
   window.__erpSearchableComboCloseBound=true;
+  let activeWrapper=null;
+  document.addEventListener("focusin",ev=>{
+   const wrapper=ev.target?.closest?.(".ef-searchable-select");
+   if(wrapper)activeWrapper=wrapper;
+  },true);
   document.addEventListener("pointerdown",ev=>{
-   document.querySelectorAll(".ef-searchable-select").forEach(wrapper=>{
-    if(!wrapper.contains(ev.target)){
-     const list=wrapper.querySelector(".ef-searchable-options");
-     const input=wrapper.querySelector(".ef-searchable-input");
-     if(list)list.hidden=true;
-     if(input)input.setAttribute("aria-expanded","false");
-    }
-   });
+   const wrapper=ev.target?.closest?.(".ef-searchable-select");
+   if(wrapper){activeWrapper=wrapper;return;}
+   if(!activeWrapper)return;
+   const list=activeWrapper.querySelector(".ef-searchable-options");
+   const input=activeWrapper.querySelector(".ef-searchable-input");
+   if(list)list.hidden=true;
+   if(input)input.setAttribute("aria-expanded","false");
+   activeWrapper=null;
   });
  }
 }
