@@ -774,22 +774,29 @@ async function buildEnrichedGraph(pool, cid) {
  * Returns unified Parent dependencies + Child dependents for any Master (by code or slug),
  * powered strictly by master-relationship-engine.js + live PostgreSQL record counts.
  */
+const dependencyCountCache = new Map();
 async function getMasterDependenciesUnified(pool, cid, key) {
   const profile = relEngine.getMasterProfile(key);
   if (!profile) return null;
 
   const uniqueRawTargets = [...new Set(profile.parents.map((e) => e.targetRaw))];
   const lookupCache = new Map();
-  await Promise.all(
-    uniqueRawTargets.map(async (t) => {
-      if (pool) {
-        const counts = await deps.fetchLookupStatusCounts(pool, cid, t);
-        lookupCache.set(t, counts);
-      } else {
-        lookupCache.set(t, { totalCount: 0, activeCount: 0, draftCount: 0, inactiveCount: 0, error: null });
-      }
-    })
-  );
+  const now = Date.now();
+  await Promise.all(uniqueRawTargets.map(async (t) => {
+    const cacheKey = `${cid}|${t}`;
+    const cached = dependencyCountCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      lookupCache.set(t, cached.value);
+      return;
+    }
+    if (pool) {
+      const counts = await deps.fetchLookupStatusCounts(pool, cid, t);
+      dependencyCountCache.set(cacheKey, { value: counts, expiresAt: now + 5000 });
+      lookupCache.set(t, counts);
+    } else {
+      lookupCache.set(t, { totalCount: 0, activeCount: 0, draftCount: 0, inactiveCount: 0, error: null });
+    }
+  }));
 
   const parents = profile.parents.map((edge) => {
     const entry = lookupCache.get(edge.targetRaw) || { totalCount: 0, activeCount: 0, draftCount: 0, inactiveCount: 0, error: null };
